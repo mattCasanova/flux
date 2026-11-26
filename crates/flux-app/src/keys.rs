@@ -402,9 +402,40 @@ impl Keymap {
         self
     }
 
-    pub fn action_for(&self, key: &Key, mods: ModifiersState) -> Option<Action> {
-        let chord = Chord::from_event(key, mods)?;
-        self.bindings.get(&chord).copied()
+    /// The action bound to a key press.
+    ///
+    /// `logical` is the key as typed (Shift already applied: `!`, `{`);
+    /// `unmodified` is the same physical key with no modifiers (`1`,
+    /// `[`) — winit's `key_without_modifiers()`.
+    ///
+    /// The logical key is matched first, exactly as before. Chords are
+    /// written against the base key (`ctrl+shift+1`), though, and with
+    /// Shift held the logical key is the symbol — so every shifted
+    /// digit and punctuation chord was dead (on Linux: tab 1–9 and
+    /// prev/next tab). When Shift turned the key into a non-letter,
+    /// the unmodified key gets a second try.
+    ///
+    /// The second try is kept that narrow on purpose:
+    /// - letters never need it (they are lowercased), and skipping
+    ///   them keeps layouts where modifiers remap letters ("Dvorak –
+    ///   QWERTY ⌘") from firing chords on the wrong physical key;
+    /// - both keys must be characters — on Linux the unmodified form
+    ///   of numpad 9 is PageUp, which must not scroll when a 9 is typed.
+    pub fn action_for(
+        &self,
+        logical: &Key,
+        unmodified: &Key,
+        mods: ModifiersState,
+    ) -> Option<Action> {
+        let lookup = |key: &Key| {
+            Chord::from_event(key, mods).and_then(|chord| self.bindings.get(&chord).copied())
+        };
+        lookup(logical).or_else(|| {
+            let shifted_symbol = mods.shift_key()
+                && matches!(logical, Key::Character(s) if !s.chars().any(char::is_alphabetic))
+                && matches!(unmodified, Key::Character(_));
+            shifted_symbol.then(|| lookup(unmodified)).flatten()
+        })
     }
 
     /// Chord text for an action, for help/UI. None if unbound.
@@ -466,6 +497,137 @@ mod tests {
         m
     }
 
+    /// A key press where Shift does not change the character.
+    fn press(map: &Keymap, key: &str, mods: ModifiersState) -> Option<Action> {
+        let key = Key::Character(key.into());
+        map.action_for(&key, &key, mods)
+    }
+
+    /// A key press as winit reports it with Shift held: `typed` is the
+    /// logical key, `base` is `key_without_modifiers()`.
+    fn press_shifted(
+        map: &Keymap,
+        typed: &str,
+        base: &str,
+        mods: ModifiersState,
+    ) -> Option<Action> {
+        map.action_for(
+            &Key::Character(typed.into()),
+            &Key::Character(base.into()),
+            mods,
+        )
+    }
+
+    /// Regression: Linux's primary tier is ctrl+shift, and winit hands
+    /// over the shifted symbol as the logical key. Every digit and
+    /// bracket default must still resolve.
+    #[test]
+    fn shifted_digit_and_punctuation_chords_resolve() {
+        let linux = Keymap::defaults_for(false);
+        let ctrl_shift = mods(false, true, false, true);
+        let symbols = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
+        for (i, typed) in symbols.iter().enumerate() {
+            let n = (i + 1) as u8;
+            assert_eq!(
+                press_shifted(&linux, typed, &n.to_string(), ctrl_shift),
+                Some(Action::Tab(n)),
+                "ctrl+shift+{n}"
+            );
+        }
+        assert_eq!(
+            press_shifted(&linux, "{", "[", ctrl_shift),
+            Some(Action::PrevTab)
+        );
+        assert_eq!(
+            press_shifted(&linux, "}", "]", ctrl_shift),
+            Some(Action::NextTab)
+        );
+        // Shifted letters arrive uppercase and already worked.
+        assert_eq!(
+            press_shifted(&linux, "T", "t", ctrl_shift),
+            Some(Action::NewTab)
+        );
+    }
+
+    /// A config that names the shifted symbol itself keeps working.
+    #[test]
+    fn chord_written_with_the_shifted_symbol_still_matches() {
+        let mut o = HashMap::new();
+        o.insert("find".to_string(), "cmd+shift+!".to_string());
+        let map = Keymap::defaults_for(true).with_overrides(&o);
+        assert_eq!(
+            press_shifted(&map, "!", "1", mods(true, false, false, true)),
+            Some(Action::Find)
+        );
+    }
+
+    /// The spelling that matched before this fix keeps priority.
+    #[test]
+    fn typed_symbol_takes_priority_over_the_base_key() {
+        let mut o = HashMap::new();
+        o.insert("find".to_string(), "cmd+shift+!".to_string());
+        o.insert("new_tab".to_string(), "cmd+shift+1".to_string());
+        let map = Keymap::defaults_for(true).with_overrides(&o);
+        assert_eq!(
+            press_shifted(&map, "!", "1", mods(true, false, false, true)),
+            Some(Action::Find)
+        );
+    }
+
+    /// Linux reports numpad 9 (NumLock on) as logical "9" with
+    /// PageUp as the unmodified key. Typing a 9 must not scroll.
+    #[test]
+    fn numpad_digits_do_not_trigger_navigation_chords() {
+        for mac in [true, false] {
+            let map = Keymap::defaults_for(mac);
+            for mods in [ModifiersState::empty(), ModifiersState::SHIFT] {
+                assert_eq!(
+                    map.action_for(
+                        &Key::Character("9".into()),
+                        &Key::Named(NamedKey::PageUp),
+                        mods
+                    ),
+                    None
+                );
+            }
+        }
+    }
+
+    /// Layouts that remap letters under a modifier (Dvorak – QWERTY ⌘)
+    /// report a different unmodified letter. Only the typed one counts.
+    #[test]
+    fn letters_never_fall_back_to_the_unmodified_key() {
+        let map = Keymap::defaults_for(true);
+        // Physical K: QWERTY "k" with Cmd, Dvorak "t" without.
+        assert_eq!(
+            map.action_for(
+                &Key::Character("k".into()),
+                &Key::Character("t".into()),
+                mods(true, false, false, false)
+            ),
+            None
+        );
+        // Same with Shift held: "I" typed, Dvorak "c" underneath.
+        assert_eq!(
+            press_shifted(&map, "I", "c", mods(true, false, false, true)),
+            None
+        );
+    }
+
+    /// Without Shift the unmodified key is never consulted.
+    #[test]
+    fn unshifted_symbols_do_not_fall_back() {
+        let map = Keymap::defaults_for(true);
+        assert_eq!(
+            map.action_for(
+                &Key::Character("ç".into()),
+                &Key::Character("c".into()),
+                mods(true, false, true, false)
+            ),
+            None
+        );
+    }
+
     #[test]
     fn parses_chords_in_any_order_and_case() {
         let a = Chord::parse("Cmd+Shift+Z").unwrap();
@@ -502,21 +664,19 @@ mod tests {
             false,
             !cfg!(target_os = "macos"),
         );
-        assert_eq!(
-            map.action_for(&Key::Character("t".into()), primary),
-            Some(Action::NewTab)
-        );
+        assert_eq!(press(&map, "t", primary), Some(Action::NewTab));
         // Shift+Cmd+T is NOT new_tab — modifiers match exactly.
         let mut plus_shift = primary;
         plus_shift |= ModifiersState::SHIFT;
         if cfg!(target_os = "macos") {
-            assert_eq!(
-                map.action_for(&Key::Character("t".into()), plus_shift),
-                None
-            );
+            assert_eq!(press(&map, "t", plus_shift), None);
         }
         assert_eq!(
-            map.action_for(&Key::Named(NamedKey::PageUp), ModifiersState::empty()),
+            map.action_for(
+                &Key::Named(NamedKey::PageUp),
+                &Key::Named(NamedKey::PageUp),
+                ModifiersState::empty()
+            ),
             Some(Action::ScrollPageUp)
         );
     }
@@ -530,7 +690,7 @@ mod tests {
         o.insert("undo".to_string(), "cmd+".to_string()); // unparsable
         let map = Keymap::defaults().with_overrides(&o);
         assert_eq!(
-            map.action_for(&Key::Character("f".into()), mods(false, true, true, false)),
+            press(&map, "f", mods(false, true, true, false)),
             Some(Action::Find)
         );
         assert_eq!(map.chord_of(Action::ScrollPageUp), None, "unbound");
@@ -545,6 +705,6 @@ mod tests {
             false,
             !cfg!(target_os = "macos"),
         );
-        assert_eq!(map.action_for(&Key::Character("f".into()), primary), None);
+        assert_eq!(press(&map, "f", primary), None);
     }
 }
