@@ -60,7 +60,8 @@ impl App {
             None => return,
         };
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
-        let mut anchor: Option<(f32, f32, usize)> = None; // popup anchor
+        // Popup anchor: (pane x, pane width, cursor row y, cursor col).
+        let mut anchor: Option<(f32, f32, f32, usize)> = None;
         for pane in tab.root.panes() {
             if pane.terminal.is_alt_screen() {
                 continue;
@@ -74,7 +75,12 @@ impl App {
             let top_y = vp.y + vp.height - bar_h;
             if focused {
                 let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
-                anchor = Some((vp.x, cursor_row_y, pane.input.cursor_col_in_line()));
+                anchor = Some((
+                    vp.x,
+                    vp.width,
+                    cursor_row_y,
+                    pane.input.cursor_col_in_line(),
+                ));
             }
             bars.push(flux_renderer::InputBar {
                 origin: [vp.x, top_y],
@@ -91,10 +97,16 @@ impl App {
         renderer.set_input_bars(&bars);
 
         // Autocomplete popup, anchored at the focused pane's cursor.
-        if let (Some(candidates), Some((bar_x, row_y, cursor_col))) = (popup_data, anchor) {
+        if let (Some(candidates), Some((bar_x, bar_w, row_y, cursor_col))) = (popup_data, anchor) {
             let selected = self.autocomplete.selected_index();
-            let anchor_col = cursor_col + 2; // prompt prefix width
-            renderer.set_autocomplete_popup(&candidates, selected, bar_x, anchor_col, row_y);
+            let anchor_col = cursor_col + flux_renderer::INPUT_PREFIX_COLS;
+            renderer.set_autocomplete_popup(
+                &candidates,
+                selected,
+                [bar_x, bar_w],
+                anchor_col,
+                row_y,
+            );
         } else if !matches!(self.popup, PopupState::Search) {
             renderer.hide_autocomplete_popup();
         }

@@ -17,5 +17,5 @@ pub use atlas::GlyphStyle;
 pub use output::PaneView;
 pub use renderer::{AltBgPolicy, CellMetrics, Renderer};
 pub use ui::PopupKind;
-pub use ui::input_bar::InputBar;
+pub use ui::input_bar::{InputBar, PREFIX_CHARS as INPUT_PREFIX_COLS};
 pub use ui::sidebar::{SIDEBAR_TOP_PAD, SidebarEntry};

@@ -20,6 +20,8 @@ pub enum PopupKind {
 struct PopupAnchor {
     /// Left edge of the owning pane's input bar, in pixels.
     pane_x: f32,
+    /// Width of that bar, in pixels.
+    pane_w: f32,
     /// Cursor column inside the bar, prompt prefix included.
     col: usize,
     /// Top of the cursor's editor row, in pixels.
@@ -29,16 +31,15 @@ struct PopupAnchor {
     width_cols: usize,
     cell_w: f32,
     cell_h: f32,
-    window_w: f32,
 }
 
 /// Top-left pixel of the popup: its bottom edge sits on the cursor's
 /// row, its left edge under the cursor column of the owning pane. If
-/// that would run past the window's right edge it slides left, but
-/// never left of the pane itself.
+/// that would run past the pane's right edge (into a split neighbor
+/// or off the window) it slides left, but never left of the pane.
 fn popup_origin(a: PopupAnchor) -> [f32; 2] {
     let wanted_x = a.pane_x + a.col as f32 * a.cell_w;
-    let max_x = a.window_w - a.width_cols as f32 * a.cell_w;
+    let max_x = a.pane_x + a.pane_w - a.width_cols as f32 * a.cell_w;
     let x = wanted_x.min(max_x).max(a.pane_x);
     let y = a.row_y - a.rows as f32 * a.cell_h;
     [x, y]
@@ -49,21 +50,20 @@ impl Renderer {
     ///
     /// `candidates` is the visible list of `(name, kind)` pairs.
     /// `selected` is the highlighted index within that list.
-    /// `anchor_x` is the pixel X of the owning pane's input bar — the
-    /// popup belongs to that pane, wherever the sidebar and splits
-    /// put it. `anchor_col` is the column in the input bar (including
+    /// `pane_span` is the pixel X and width of the owning pane's input
+    /// bar — the popup belongs to that pane, wherever the sidebar and
+    /// splits put it. `anchor_col` is the column in the input bar (including
     /// prefix). `anchor_row_y` is the pixel Y of the cursor's editor row.
     pub fn set_autocomplete_popup(
         &mut self,
         candidates: &[(String, PopupKind)],
         selected: usize,
-        anchor_x: f32,
+        pane_span: [f32; 2],
         anchor_col: usize,
         anchor_row_y: f32,
     ) {
         let cell_w = self.atlas.cell_width;
         let cell_h = self.atlas.cell_height;
-        let window_w = self.gpu.surface_config.width as f32;
         let baseline = self.atlas.baseline_offset;
         let style = self.default_style;
 
@@ -85,14 +85,14 @@ impl Renderer {
             .clamp(16, 40);
 
         let [popup_left_x, popup_top_y] = popup_origin(PopupAnchor {
-            pane_x: anchor_x,
+            pane_x: pane_span[0],
+            pane_w: pane_span[1],
             col: anchor_col,
             row_y: anchor_row_y,
             rows: candidates.len(),
             width_cols,
             cell_w,
             cell_h,
-            window_w,
         });
 
         let bg_normal = self.ui.popup_bg;
@@ -271,13 +271,13 @@ mod tests {
     fn anchor() -> PopupAnchor {
         PopupAnchor {
             pane_x: 0.0,
+            pane_w: 1000.0,
             col: 2,
             row_y: 500.0,
             rows: 3,
             width_cols: 16,
             cell_w: 10.0,
             cell_h: 20.0,
-            window_w: 1000.0,
         }
     }
 
@@ -293,6 +293,7 @@ mod tests {
     fn popup_follows_its_pane() {
         let right_split = PopupAnchor {
             pane_x: 520.0,
+            pane_w: 480.0,
             col: 5,
             ..anchor()
         };
@@ -300,17 +301,26 @@ mod tests {
     }
 
     #[test]
-    fn popup_slides_left_at_the_window_edge_but_stays_in_its_pane() {
+    fn popup_slides_left_at_the_pane_edge_but_stays_in_its_pane() {
         // 16 cols * 10px = 160px wide; cursor at x=950 would overflow.
         let near_edge = PopupAnchor {
             pane_x: 520.0,
+            pane_w: 480.0,
             col: 43,
             ..anchor()
         };
         assert_eq!(popup_origin(near_edge)[0], 840.0);
+        // A left pane: the popup stops at the divider, not the window.
+        let left_split = PopupAnchor {
+            pane_w: 480.0,
+            col: 40,
+            ..anchor()
+        };
+        assert_eq!(popup_origin(left_split)[0], 320.0);
         // A pane narrower than the popup: pinned to the pane's edge.
         let narrow = PopupAnchor {
             pane_x: 900.0,
+            pane_w: 100.0,
             col: 4,
             ..anchor()
         };
