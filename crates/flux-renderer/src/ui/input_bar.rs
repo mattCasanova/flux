@@ -14,8 +14,9 @@ const PROMPT: &str = "❯ ";
 /// Continuation indent for lines 1+. Same width as the prompt so
 /// columns stay aligned.
 const CONTINUATION: &str = "  ";
-/// Character width of both prefixes (must match).
-const PREFIX_CHARS: usize = 2;
+/// Character width of both prefixes (must match). Public so the app
+/// can place things (the autocomplete popup) under the cursor column.
+pub const PREFIX_CHARS: usize = 2;
 
 /// One pane's input bar, positioned by the app's layout.
 #[derive(Debug, Clone)]
