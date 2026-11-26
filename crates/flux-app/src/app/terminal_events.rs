@@ -47,7 +47,7 @@ impl App {
             for event in pane.terminal.drain_events() {
                 match event {
                     TermEvent::PtyWrite(text) => {
-                        let _ = pane.pty.write(text.as_bytes());
+                        pane.send(text.as_bytes());
                     }
                     TermEvent::Title(title) => {
                         // Only the focused pane names its tab.

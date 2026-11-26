@@ -56,19 +56,8 @@ impl App {
 
         let pty_owns = self.raw_mode || self.terminal().map(|t| t.is_executing()).unwrap_or(false);
         if pty_owns {
-            let bracketed = self
-                .terminal()
-                .map(|t| t.is_bracketed_paste())
-                .unwrap_or(false);
             if let Some(pane) = self.pane_mut() {
-                let pty = &mut pane.pty;
-                if bracketed {
-                    let _ = pty.write(b"\x1b[200~");
-                }
-                let _ = pty.write(text.as_bytes());
-                if bracketed {
-                    let _ = pty.write(b"\x1b[201~");
-                }
+                pane.paste(&text);
             }
         } else {
             // Multi-line paste: normalize \r\n to \n, strip trailing \r.

@@ -77,9 +77,10 @@ impl App {
                 (false, false) => b"\x1b[B",
             };
             if let Some(pane) = self.pane_mut() {
-                let pty = &mut pane.pty;
                 for _ in 0..n.unsigned_abs() {
-                    let _ = pty.write(seq);
+                    if !pane.send(seq) {
+                        break;
+                    }
                 }
             }
             return;
