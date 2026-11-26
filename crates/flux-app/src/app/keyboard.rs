@@ -27,7 +27,14 @@ impl App {
             return;
         }
 
-        let action = self.keymap.action_for(&event.logical_key, self.modifiers);
+        let action = {
+            use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+            self.keymap.action_for(
+                &event.logical_key,
+                &event.key_without_modifiers(),
+                self.modifiers,
+            )
+        };
 
         if let Some(action) = action
             && action.is_global()
