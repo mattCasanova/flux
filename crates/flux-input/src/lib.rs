@@ -1,24 +1,17 @@
-//! Input editor, keybindings, and completion for Flux.
+//! Input editor, history, and completion for Flux.
 //!
-//! Handles the fixed input prompt at the bottom of the screen:
-//! - Text buffer with cursor positioning
-//! - Key event routing (editor vs PTY passthrough)
-//! - Command history navigation
-//! - Keybinding management
+//! The per-pane input box at the bottom of each terminal:
 //!
-//! ## Modules
+//! - [editor] — text buffer, cursor, undo/redo
+//! - [history] — command history recall
+//! - [autocomplete] — path completion candidates
 //!
-//! - [editor] — input editor buffer
-//! - [keybindings] — keybinding manager
-//! - [keymap] — key event to terminal escape sequence translation
+//! Shortcuts live in `flux-app` (`keys.rs`), not here.
 
 pub mod autocomplete;
 mod editor;
 pub mod history;
-mod keybindings;
-mod keymap;
 
 pub use autocomplete::{Autocomplete, CandidateKind};
 pub use editor::InputEditor;
 pub use history::CommandHistory;
-pub use keybindings::{Action, KeybindingManager};
