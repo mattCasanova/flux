@@ -17,166 +17,167 @@ use std::collections::HashMap;
 
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
-/// Everything a chord can trigger.
+/// The group an action is listed under in the cheat sheet and the
+/// command palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Action {
-    NewTab,
-    CloseTab,
-    NextTab,
-    PrevTab,
-    /// Jump to tab N (1-based). Not configurable per tab; `tab_1`…
-    /// `tab_9` in config rebind the chord for each N.
-    Tab(u8),
-    Find,
-    Copy,
-    CopyBlockOutput,
-    Paste,
-    Undo,
-    Redo,
-    ScrollLineUp,
-    ScrollLineDown,
-    ScrollPageUp,
-    ScrollPageDown,
-    PrevBlock,
-    NextBlock,
-    SplitRight,
-    SplitDown,
-    ClosePane,
-    FocusPaneLeft,
-    FocusPaneRight,
-    FocusPaneUp,
-    FocusPaneDown,
-    ToggleSidebar,
+pub enum Category {
+    Tabs,
+    Panes,
+    Blocks,
+    Edit,
+    Scroll,
+    View,
+}
+
+impl Category {
+    /// Heading shown above the group.
+    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Tabs => "Tabs",
+            Category::Panes => "Panes",
+            Category::Blocks => "Blocks",
+            Category::Edit => "Edit",
+            Category::Scroll => "Scroll",
+            Category::View => "View",
+        }
+    }
+}
+
+/// When a bound chord is allowed to fire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// Always, and before any popup sees the key: tab and pane
+    /// management and find must work while the search bar or vim owns
+    /// the keyboard.
+    Global,
+    /// After popups, but also while the PTY owns the keyboard (alt
+    /// screen / running command): the clipboard.
+    Anywhere,
+    /// Only at the prompt. Scrolling, undo and block hops are
+    /// editor-side and would steal keys vim wants (PageUp!).
+    Prompt,
+}
+
+/// Everything there is to know about an action besides its chord.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActionInfo {
+    /// The key in `[keys]`: `new_tab`, `split_right`, …
+    pub name: &'static str,
+    /// What a person calls it: "New tab".
+    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
+    pub label: &'static str,
+    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
+    pub category: Category,
+    pub scope: Scope,
+}
+
+/// The action registry. One row per action is the ONLY place an action
+/// is declared: the enum, the list of all actions, config names,
+/// labels, grouping and routing all come from this table. Adding an
+/// action is one row here, one default chord in `defaults_for`, and
+/// one arm in `App::run_action` (the compiler asks for that one).
+macro_rules! actions {
+    ($(
+        $(#[$doc:meta])*
+        $variant:ident => $name:literal, $label:literal, $category:ident, $scope:ident;
+    )*) => {
+        /// Everything a chord can trigger.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Action {
+            $( $(#[$doc])* $variant, )*
+        }
+
+        impl Action {
+            /// Every action, in registry order (the order lists show).
+            pub const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
+
+            pub fn info(self) -> ActionInfo {
+                match self {
+                    $( Action::$variant => ActionInfo {
+                        name: $name,
+                        label: $label,
+                        category: Category::$category,
+                        scope: Scope::$scope,
+                    }, )*
+                }
+            }
+        }
+    };
+}
+
+actions! {
+    NewTab          => "new_tab",           "New tab",                 Tabs,   Global;
+    CloseTab        => "close_tab",         "Close tab",               Tabs,   Global;
+    NextTab         => "next_tab",          "Next tab",                Tabs,   Global;
+    PrevTab         => "prev_tab",          "Previous tab",            Tabs,   Global;
+    Tab1            => "tab_1",             "Go to tab 1",             Tabs,   Global;
+    Tab2            => "tab_2",             "Go to tab 2",             Tabs,   Global;
+    Tab3            => "tab_3",             "Go to tab 3",             Tabs,   Global;
+    Tab4            => "tab_4",             "Go to tab 4",             Tabs,   Global;
+    Tab5            => "tab_5",             "Go to tab 5",             Tabs,   Global;
+    Tab6            => "tab_6",             "Go to tab 6",             Tabs,   Global;
+    Tab7            => "tab_7",             "Go to tab 7",             Tabs,   Global;
+    Tab8            => "tab_8",             "Go to tab 8",             Tabs,   Global;
+    Tab9            => "tab_9",             "Go to tab 9",             Tabs,   Global;
+    SplitRight      => "split_right",       "Split right",             Panes,  Global;
+    SplitDown       => "split_down",        "Split down",              Panes,  Global;
+    ClosePane       => "close_pane",        "Close pane",              Panes,  Global;
+    FocusPaneLeft   => "focus_pane_left",   "Focus pane to the left",  Panes,  Global;
+    FocusPaneRight  => "focus_pane_right",  "Focus pane to the right", Panes,  Global;
+    FocusPaneUp     => "focus_pane_up",     "Focus pane above",        Panes,  Global;
+    FocusPaneDown   => "focus_pane_down",   "Focus pane below",        Panes,  Global;
+    PrevBlock       => "prev_block",        "Select previous block",   Blocks, Prompt;
+    NextBlock       => "next_block",        "Select next block",       Blocks, Prompt;
+    CopyBlockOutput => "copy_block_output", "Copy last block output",  Blocks, Anywhere;
+    Copy            => "copy",              "Copy",                    Edit,   Anywhere;
+    Paste           => "paste",             "Paste",                   Edit,   Anywhere;
+    Undo            => "undo",              "Undo",                    Edit,   Prompt;
+    Redo            => "redo",              "Redo",                    Edit,   Prompt;
+    Find            => "find",              "Find in scrollback",      Edit,   Global;
+    ScrollLineUp    => "scroll_line_up",    "Scroll up one line",      Scroll, Prompt;
+    ScrollLineDown  => "scroll_line_down",  "Scroll down one line",    Scroll, Prompt;
+    ScrollPageUp    => "scroll_page_up",    "Scroll up one page",      Scroll, Prompt;
+    ScrollPageDown  => "scroll_page_down",  "Scroll down one page",    Scroll, Prompt;
+    ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          View,   Global;
 }
 
 impl Action {
-    /// Runs before any popup gets the key: tab management and find
-    /// must work while the search bar or vim owns the keyboard.
+    /// The nine go-to-tab actions, in order: `TABS[0]` is tab 1.
+    pub const TABS: [Action; 9] = [
+        Action::Tab1,
+        Action::Tab2,
+        Action::Tab3,
+        Action::Tab4,
+        Action::Tab5,
+        Action::Tab6,
+        Action::Tab7,
+        Action::Tab8,
+        Action::Tab9,
+    ];
+
+    /// For a go-to-tab action, the zero-based tab index.
+    pub fn tab_index(self) -> Option<usize> {
+        Self::TABS.iter().position(|a| *a == self)
+    }
+
+    /// Runs before any popup gets the key.
     pub fn is_global(self) -> bool {
-        matches!(
-            self,
-            Action::NewTab
-                | Action::CloseTab
-                | Action::NextTab
-                | Action::PrevTab
-                | Action::Tab(_)
-                | Action::Find
-                | Action::SplitRight
-                | Action::SplitDown
-                | Action::ClosePane
-                | Action::FocusPaneLeft
-                | Action::FocusPaneRight
-                | Action::FocusPaneUp
-                | Action::FocusPaneDown
-                | Action::ToggleSidebar
-        )
+        self.info().scope == Scope::Global
     }
 
     /// May fire while the PTY owns the keyboard (alt screen / running
-    /// command). Scrolling, undo and block hops are editor-side and
-    /// would steal keys vim wants (PageUp!), so they only fire at the
-    /// prompt; clipboard, find and tabs work everywhere.
+    /// command).
     pub fn allowed_in_raw(self) -> bool {
-        self.is_global() || matches!(self, Action::Copy | Action::CopyBlockOutput | Action::Paste)
+        self.info().scope != Scope::Prompt
     }
 
-    fn name(self) -> String {
-        match self {
-            Action::NewTab => "new_tab".into(),
-            Action::CloseTab => "close_tab".into(),
-            Action::NextTab => "next_tab".into(),
-            Action::PrevTab => "prev_tab".into(),
-            Action::Tab(n) => format!("tab_{n}"),
-            Action::Find => "find".into(),
-            Action::Copy => "copy".into(),
-            Action::CopyBlockOutput => "copy_block_output".into(),
-            Action::Paste => "paste".into(),
-            Action::Undo => "undo".into(),
-            Action::Redo => "redo".into(),
-            Action::ScrollLineUp => "scroll_line_up".into(),
-            Action::ScrollLineDown => "scroll_line_down".into(),
-            Action::ScrollPageUp => "scroll_page_up".into(),
-            Action::ScrollPageDown => "scroll_page_down".into(),
-            Action::PrevBlock => "prev_block".into(),
-            Action::NextBlock => "next_block".into(),
-            Action::SplitRight => "split_right".into(),
-            Action::SplitDown => "split_down".into(),
-            Action::ClosePane => "close_pane".into(),
-            Action::FocusPaneLeft => "focus_pane_left".into(),
-            Action::FocusPaneRight => "focus_pane_right".into(),
-            Action::FocusPaneUp => "focus_pane_up".into(),
-            Action::FocusPaneDown => "focus_pane_down".into(),
-            Action::ToggleSidebar => "toggle_sidebar".into(),
-        }
+    fn name(self) -> &'static str {
+        self.info().name
     }
 
     fn from_name(name: &str) -> Option<Action> {
-        Some(match name {
-            "new_tab" => Action::NewTab,
-            "close_tab" => Action::CloseTab,
-            "next_tab" => Action::NextTab,
-            "prev_tab" => Action::PrevTab,
-            "find" => Action::Find,
-            "copy" => Action::Copy,
-            "copy_block_output" => Action::CopyBlockOutput,
-            "paste" => Action::Paste,
-            "undo" => Action::Undo,
-            "redo" => Action::Redo,
-            "scroll_line_up" => Action::ScrollLineUp,
-            "scroll_line_down" => Action::ScrollLineDown,
-            "scroll_page_up" => Action::ScrollPageUp,
-            "scroll_page_down" => Action::ScrollPageDown,
-            "prev_block" => Action::PrevBlock,
-            "next_block" => Action::NextBlock,
-            "split_right" => Action::SplitRight,
-            "split_down" => Action::SplitDown,
-            "close_pane" => Action::ClosePane,
-            "focus_pane_left" => Action::FocusPaneLeft,
-            "focus_pane_right" => Action::FocusPaneRight,
-            "focus_pane_up" => Action::FocusPaneUp,
-            "focus_pane_down" => Action::FocusPaneDown,
-            "toggle_sidebar" => Action::ToggleSidebar,
-            _ => {
-                let n: u8 = name.strip_prefix("tab_")?.parse().ok()?;
-                if (1..=9).contains(&n) {
-                    Action::Tab(n)
-                } else {
-                    return None;
-                }
-            }
-        })
-    }
-
-    #[cfg(test)]
-    fn all() -> Vec<Action> {
-        let mut all = vec![
-            Action::NewTab,
-            Action::CloseTab,
-            Action::NextTab,
-            Action::PrevTab,
-            Action::Find,
-            Action::Copy,
-            Action::CopyBlockOutput,
-            Action::Paste,
-            Action::Undo,
-            Action::Redo,
-            Action::ScrollLineUp,
-            Action::ScrollLineDown,
-            Action::ScrollPageUp,
-            Action::ScrollPageDown,
-            Action::PrevBlock,
-            Action::NextBlock,
-            Action::SplitRight,
-            Action::SplitDown,
-            Action::ClosePane,
-            Action::FocusPaneLeft,
-            Action::FocusPaneRight,
-            Action::FocusPaneUp,
-            Action::FocusPaneDown,
-            Action::ToggleSidebar,
-        ];
-        all.extend((1..=9).map(Action::Tab));
-        all
+        Self::ALL.iter().copied().find(|a| a.name() == name)
     }
 }
 
@@ -342,8 +343,8 @@ impl Keymap {
         bind(Action::CloseTab, format!("{primary}+w"));
         bind(Action::NextTab, format!("{primary}+]"));
         bind(Action::PrevTab, format!("{primary}+["));
-        for n in 1..=9u8 {
-            bind(Action::Tab(n), format!("{primary}+{n}"));
+        for (i, tab) in Action::TABS.into_iter().enumerate() {
+            bind(tab, format!("{primary}+{}", i + 1));
         }
         bind(Action::Find, format!("{primary}+f"));
         bind(Action::Copy, format!("{primary}+c"));
@@ -449,7 +450,7 @@ impl Keymap {
 
     #[cfg(test)]
     fn all_actions_bound(&self) -> bool {
-        Action::all().iter().all(|a| self.chord_of(*a).is_some())
+        Action::ALL.iter().all(|a| self.chord_of(*a).is_some())
     }
 }
 
@@ -527,10 +528,10 @@ mod tests {
         let ctrl_shift = mods(false, true, false, true);
         let symbols = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
         for (i, typed) in symbols.iter().enumerate() {
-            let n = (i + 1) as u8;
+            let n = i + 1;
             assert_eq!(
                 press_shifted(&linux, typed, &n.to_string(), ctrl_shift),
-                Some(Action::Tab(n)),
+                Some(Action::TABS[i]),
                 "ctrl+shift+{n}"
             );
         }
@@ -559,6 +560,110 @@ mod tests {
             press_shifted(&map, "!", "1", mods(true, false, false, true)),
             Some(Action::Find)
         );
+    }
+
+    /// The table is the only declaration, so its rows must be sane:
+    /// unique config names in the documented shape, non-empty labels.
+    #[test]
+    fn registry_rows_are_unique_and_well_formed() {
+        let mut names = std::collections::HashSet::new();
+        let mut labels = std::collections::HashSet::new();
+        for action in Action::ALL {
+            let info = action.info();
+            assert!(names.insert(info.name), "duplicate name {}", info.name);
+            assert!(labels.insert(info.label), "duplicate label {}", info.label);
+            assert!(
+                info.name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                "{} is not snake_case",
+                info.name
+            );
+            assert!(!info.label.is_empty() && !info.category.label().is_empty());
+            assert_eq!(Action::from_name(info.name), Some(*action), "round trip");
+        }
+        assert_eq!(Action::from_name("tab_0"), None);
+        assert_eq!(Action::from_name("tab_10"), None);
+        assert_eq!(Action::from_name("nope"), None);
+    }
+
+    /// The names users already have in `[keys]` must keep working.
+    #[test]
+    fn config_names_are_stable() {
+        let expected = [
+            "new_tab",
+            "close_tab",
+            "next_tab",
+            "prev_tab",
+            "tab_1",
+            "tab_2",
+            "tab_3",
+            "tab_4",
+            "tab_5",
+            "tab_6",
+            "tab_7",
+            "tab_8",
+            "tab_9",
+            "find",
+            "copy",
+            "copy_block_output",
+            "paste",
+            "undo",
+            "redo",
+            "scroll_line_up",
+            "scroll_line_down",
+            "scroll_page_up",
+            "scroll_page_down",
+            "prev_block",
+            "next_block",
+            "split_right",
+            "split_down",
+            "close_pane",
+            "focus_pane_left",
+            "focus_pane_right",
+            "focus_pane_up",
+            "focus_pane_down",
+            "toggle_sidebar",
+        ];
+        for name in expected {
+            assert!(Action::from_name(name).is_some(), "{name} vanished");
+        }
+        assert_eq!(Action::ALL.len(), expected.len(), "new action? add it here");
+    }
+
+    /// Routing must match what shipped before the registry: which
+    /// actions fire ahead of popups and which survive raw mode.
+    #[test]
+    fn scopes_match_the_shipped_routing() {
+        use Action::*;
+        let prompt_only = [
+            Undo,
+            Redo,
+            ScrollLineUp,
+            ScrollLineDown,
+            ScrollPageUp,
+            ScrollPageDown,
+            PrevBlock,
+            NextBlock,
+        ];
+        let anywhere = [Copy, CopyBlockOutput, Paste];
+        for action in Action::ALL {
+            let (global, raw) = (action.is_global(), action.allowed_in_raw());
+            if prompt_only.contains(action) {
+                assert!(!global && !raw, "{action:?}");
+            } else if anywhere.contains(action) {
+                assert!(!global && raw, "{action:?}");
+            } else {
+                assert!(global && raw, "{action:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn tab_actions_map_to_their_index() {
+        assert_eq!(Action::Tab1.tab_index(), Some(0));
+        assert_eq!(Action::Tab9.tab_index(), Some(8));
+        assert_eq!(Action::NewTab.tab_index(), None);
     }
 
     /// The spelling that matched before this fix keeps priority.

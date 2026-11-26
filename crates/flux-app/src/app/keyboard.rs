@@ -82,7 +82,20 @@ impl App {
             Action::CloseTab => self.close_current_tab(),
             Action::NextTab => self.cycle_tab(1),
             Action::PrevTab => self.cycle_tab(-1),
-            Action::Tab(n) => self.select_tab(n as usize - 1),
+            Action::Tab1
+            | Action::Tab2
+            | Action::Tab3
+            | Action::Tab4
+            | Action::Tab5
+            | Action::Tab6
+            | Action::Tab7
+            | Action::Tab8
+            | Action::Tab9 => {
+                let Some(index) = action.tab_index() else {
+                    unreachable!("{action:?} is a go-to-tab action");
+                };
+                self.select_tab(index);
+            }
             Action::Find => {
                 if matches!(self.popup, PopupState::Search) {
                     self.close_search();
