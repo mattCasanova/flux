@@ -31,6 +31,65 @@ pub struct Pane {
     pub chrome: (bool, usize),
 }
 
+impl Pane {
+    /// Send bytes to the shell. Returns false when the write failed.
+    ///
+    /// A failed write means the PTY is gone or wedged — the keystroke
+    /// is lost either way, so it is logged (with the pane and size, not
+    /// the bytes: they may be a password) rather than dropped in
+    /// silence. The pane itself is closed by the PTY's `Exited` event.
+    pub fn send(&mut self, bytes: &[u8]) -> bool {
+        match self.pty.write(bytes) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!(
+                    "pane {}: PTY write of {} bytes failed: {e:#}",
+                    self.id,
+                    bytes.len()
+                );
+                false
+            }
+        }
+    }
+
+    /// Send text as one paste: wrapped in bracketed-paste markers when
+    /// the program on the other end asked for them, raw otherwise.
+    pub fn paste(&mut self, text: &str) -> bool {
+        if !self.terminal.is_bracketed_paste() {
+            return self.send(text.as_bytes());
+        }
+        self.send(b"\x1b[200~") && self.send(text.as_bytes()) && self.send(b"\x1b[201~")
+    }
+
+    /// Submit a command line from the input editor and accept it.
+    ///
+    /// Multi-line buffers must reach the shell as ONE unit. Raw
+    /// embedded `\n` is one accept-line per line in zle, which
+    /// shatters loops into per-line parse errors. Bracketed paste
+    /// loads the whole block into the shell's edit buffer; the
+    /// trailing `\r` then accepts it in a single parse.
+    pub fn submit(&mut self, line: &str) -> bool {
+        let sent = if line.contains('\n') {
+            self.paste(line)
+        } else {
+            self.send(line.as_bytes())
+        };
+        sent && self.send(b"\r")
+    }
+
+    /// Resize the terminal grid and tell the shell. A failed PTY
+    /// resize leaves the program drawing for the old size — logged.
+    pub fn resize_grid(&mut self, cols: usize, rows: usize) {
+        self.terminal.resize(cols, rows);
+        if let Err(e) = self.pty.resize(cols as u16, rows as u16) {
+            log::warn!(
+                "pane {}: PTY resize to {cols}x{rows} failed: {e:#}",
+                self.id
+            );
+        }
+    }
+}
+
 /// Which way a split divides its space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SplitAxis {
@@ -602,6 +661,96 @@ mod tests {
         fn name(&self) -> &str {
             "fake"
         }
+    }
+
+    /// A PTY whose writes land in a shared buffer the test can read,
+    /// or fail on demand.
+    struct RecordingPty {
+        written: Arc<std::sync::Mutex<Vec<u8>>>,
+        fail: bool,
+    }
+
+    impl Pty for RecordingPty {
+        fn write(&mut self, data: &[u8]) -> Result<()> {
+            if self.fail {
+                anyhow::bail!("pty closed");
+            }
+            self.written.lock().unwrap().extend_from_slice(data);
+            Ok(())
+        }
+        fn read_events(&self) -> Vec<PtyEvent> {
+            Vec::new()
+        }
+        fn resize(&mut self, _cols: u16, _rows: u16) -> Result<()> {
+            if self.fail {
+                anyhow::bail!("pty closed");
+            }
+            Ok(())
+        }
+    }
+
+    fn recording_pane(fail: bool) -> (Pane, Arc<std::sync::Mutex<Vec<u8>>>) {
+        let written = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let pane = Pane {
+            id: 7,
+            domain_id: 0,
+            pty: Box::new(RecordingPty {
+                written: written.clone(),
+                fail,
+            }),
+            terminal: term(),
+            input: InputEditor::new(),
+            viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
+            chrome: (false, 1),
+        };
+        (pane, written)
+    }
+
+    fn sent(written: &Arc<std::sync::Mutex<Vec<u8>>>) -> String {
+        String::from_utf8(written.lock().unwrap().clone()).unwrap()
+    }
+
+    #[test]
+    fn submit_sends_a_single_line_raw_and_accepts_it() {
+        let (mut pane, written) = recording_pane(false);
+        pane.terminal.process_bytes(b"\x1b[?2004h");
+        assert!(pane.submit("ls -la"));
+        assert_eq!(sent(&written), "ls -la\r");
+    }
+
+    #[test]
+    fn submit_wraps_multi_line_input_only_when_the_shell_asked() {
+        let (mut pane, written) = recording_pane(false);
+        assert!(pane.submit("for x in 1 2\ndo echo $x\ndone"));
+        assert_eq!(sent(&written), "for x in 1 2\ndo echo $x\ndone\r");
+
+        let (mut pane, written) = recording_pane(false);
+        pane.terminal.process_bytes(b"\x1b[?2004h");
+        assert!(pane.submit("a\nb"));
+        assert_eq!(sent(&written), "\x1b[200~a\nb\x1b[201~\r");
+    }
+
+    #[test]
+    fn paste_wraps_by_the_terminal_mode() {
+        let (mut pane, written) = recording_pane(false);
+        assert!(pane.paste("one line"));
+        assert_eq!(sent(&written), "one line");
+
+        let (mut pane, written) = recording_pane(false);
+        pane.terminal.process_bytes(b"\x1b[?2004h");
+        assert!(pane.paste("one line"));
+        assert_eq!(sent(&written), "\x1b[200~one line\x1b[201~");
+    }
+
+    #[test]
+    fn a_dead_pty_reports_failure_instead_of_panicking() {
+        let (mut pane, written) = recording_pane(true);
+        assert!(!pane.send(b"x"));
+        assert!(!pane.paste("x"));
+        assert!(!pane.submit("x"));
+        pane.resize_grid(100, 30);
+        assert_eq!(pane.terminal.cols(), 100, "grid still resizes");
+        assert!(written.lock().unwrap().is_empty());
     }
 
     fn term() -> TerminalState {

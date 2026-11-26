@@ -224,27 +224,8 @@ impl App {
                         self.request_redraw();
                         return;
                     }
-                    // Multi-line buffers must reach the shell as ONE
-                    // unit. Raw embedded \n = one accept-line per line
-                    // in zle, which shatters loops into per-line parse
-                    // errors. Bracketed paste loads the whole block
-                    // into the shell's edit buffer; the trailing \r
-                    // then accepts it in a single parse.
-                    let wrap = line.contains('\n')
-                        && self
-                            .terminal()
-                            .map(|t| t.is_bracketed_paste())
-                            .unwrap_or(false);
                     if let Some(pane) = self.pane_mut() {
-                        let pty = &mut pane.pty;
-                        if wrap {
-                            let _ = pty.write(b"\x1b[200~");
-                            let _ = pty.write(line.as_bytes());
-                            let _ = pty.write(b"\x1b[201~");
-                        } else {
-                            let _ = pty.write(line.as_bytes());
-                        }
-                        let _ = pty.write(b"\r");
+                        pane.submit(&line);
                     }
                 }
                 self.update_input_display();
@@ -399,8 +380,7 @@ impl App {
                 self.update_input_display();
             }
             if let Some(pane) = self.pane_mut() {
-                let pty = &mut pane.pty;
-                let _ = pty.write(text.as_bytes());
+                pane.send(text.as_bytes());
             }
         } else {
             // Typing means the user has moved on — stale selections go.
@@ -534,8 +514,7 @@ impl App {
 
         if let Some(bytes) = bytes {
             if let Some(pane) = self.pane_mut() {
-                let pty = &mut pane.pty;
-                let _ = pty.write(bytes);
+                pane.send(bytes);
             }
         } else if !self.modifiers.super_key()
             && let Some(text) = event.text_with_all_modifiers()
@@ -543,7 +522,7 @@ impl App {
         {
             // Same Cmd-chord guard as cooked mode: Cmd+letter must not
             // leak the letter into vim / Claude / the running command.
-            let _ = pane.pty.write(text.as_bytes());
+            pane.send(text.as_bytes());
         }
 
         self.request_redraw();

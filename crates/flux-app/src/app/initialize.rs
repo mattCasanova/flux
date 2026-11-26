@@ -150,7 +150,7 @@ impl App {
             // (--rcfile / vendor_conf.d) are future work.
             let source_cmd = format!("source '{}'\n", script.display());
             if let Some(pane) = tab.focused_pane_mut() {
-                let _ = pane.pty.write(source_cmd.as_bytes());
+                pane.send(source_cmd.as_bytes());
             }
             log::info!("Shell integration injected: {}", script.display());
         }

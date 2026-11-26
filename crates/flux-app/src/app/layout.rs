@@ -52,8 +52,7 @@ impl App {
                 let total_rows = ((pane.viewport.height / cell_h) as usize).max(1);
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
-                    pane.terminal.resize(cols, rows);
-                    let _ = pane.pty.resize(cols as u16, rows as u16);
+                    pane.resize_grid(cols, rows);
                 }
             }
         }

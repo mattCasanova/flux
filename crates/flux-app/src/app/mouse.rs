@@ -501,7 +501,7 @@ impl App {
         if let Some(bytes) = bytes
             && let Some(pane) = self.pane_mut()
         {
-            let _ = pane.pty.write(&bytes);
+            pane.send(&bytes);
         }
     }
 
