@@ -31,7 +31,13 @@ pub enum Category {
 
 impl Category {
     /// Heading shown above the group.
-    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "read by the cheat sheet and palette, not built yet"
+        )
+    )]
     pub fn label(self) -> &'static str {
         match self {
             Category::Tabs => "Tabs",
@@ -65,9 +71,7 @@ pub struct ActionInfo {
     /// The key in `[keys]`: `new_tab`, `split_right`, …
     pub name: &'static str,
     /// What a person calls it: "New tab".
-    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
     pub label: &'static str,
-    #[allow(dead_code)] // read by the cheat sheet and palette (plan 2.2 / 2.3)
     pub category: Category,
     pub scope: Scope,
 }
@@ -177,7 +181,13 @@ impl Action {
     }
 
     fn from_name(name: &str) -> Option<Action> {
-        Self::ALL.iter().copied().find(|a| a.name() == name)
+        if let Some(action) = Self::ALL.iter().copied().find(|a| a.name() == name) {
+            return Some(action);
+        }
+        // `tab_N` has always been read as a number, so `tab_01` in an
+        // existing config keeps working.
+        let n: usize = name.strip_prefix("tab_")?.parse().ok()?;
+        Self::TABS.get(n.checked_sub(1)?).copied()
     }
 }
 
@@ -582,9 +592,28 @@ mod tests {
             assert!(!info.label.is_empty() && !info.category.label().is_empty());
             assert_eq!(Action::from_name(info.name), Some(*action), "round trip");
         }
-        assert_eq!(Action::from_name("tab_0"), None);
-        assert_eq!(Action::from_name("tab_10"), None);
-        assert_eq!(Action::from_name("nope"), None);
+        for rejected in [
+            "tab_0", "tab_10", "Tab_1", "tab_", "tab_-1", " tab_1", "tab_1 ", "tab_ 1", "nope", "",
+        ] {
+            assert_eq!(Action::from_name(rejected), None, "{rejected:?}");
+        }
+        // Number-parsed spellings the pre-registry code accepted.
+        for (lenient, tab) in [("tab_01", Action::Tab1), ("tab_009", Action::Tab9)] {
+            assert_eq!(Action::from_name(lenient), Some(tab), "{lenient:?}");
+        }
+    }
+
+    /// `TABS` is a second hand-kept list; pin it to the table.
+    #[test]
+    fn tabs_list_matches_the_registry_names() {
+        for (i, tab) in Action::TABS.into_iter().enumerate() {
+            assert_eq!(tab.info().name, format!("tab_{}", i + 1));
+        }
+        let tab_rows = Action::ALL
+            .iter()
+            .filter(|a| a.info().name.starts_with("tab_"))
+            .count();
+        assert_eq!(tab_rows, Action::TABS.len());
     }
 
     /// The names users already have in `[keys]` must keep working.
