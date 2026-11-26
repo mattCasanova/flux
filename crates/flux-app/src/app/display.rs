@@ -93,10 +93,8 @@ impl App {
         // Autocomplete popup, anchored at the focused pane's cursor.
         if let (Some(candidates), Some((bar_x, row_y, cursor_col))) = (popup_data, anchor) {
             let selected = self.autocomplete.selected_index();
-            let anchor_px_x = bar_x;
             let anchor_col = cursor_col + 2; // prompt prefix width
-            let _ = anchor_px_x;
-            renderer.set_autocomplete_popup(&candidates, selected, anchor_col, row_y);
+            renderer.set_autocomplete_popup(&candidates, selected, bar_x, anchor_col, row_y);
         } else if !matches!(self.popup, PopupState::Search) {
             renderer.hide_autocomplete_popup();
         }

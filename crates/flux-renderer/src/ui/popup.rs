@@ -15,23 +15,55 @@ pub enum PopupKind {
     Other,
 }
 
+/// Everything that decides where the popup's top-left corner goes.
+#[derive(Copy, Clone, Debug)]
+struct PopupAnchor {
+    /// Left edge of the owning pane's input bar, in pixels.
+    pane_x: f32,
+    /// Cursor column inside the bar, prompt prefix included.
+    col: usize,
+    /// Top of the cursor's editor row, in pixels.
+    row_y: f32,
+    /// Candidate rows shown.
+    rows: usize,
+    width_cols: usize,
+    cell_w: f32,
+    cell_h: f32,
+    window_w: f32,
+}
+
+/// Top-left pixel of the popup: its bottom edge sits on the cursor's
+/// row, its left edge under the cursor column of the owning pane. If
+/// that would run past the window's right edge it slides left, but
+/// never left of the pane itself.
+fn popup_origin(a: PopupAnchor) -> [f32; 2] {
+    let wanted_x = a.pane_x + a.col as f32 * a.cell_w;
+    let max_x = a.window_w - a.width_cols as f32 * a.cell_w;
+    let x = wanted_x.min(max_x).max(a.pane_x);
+    let y = a.row_y - a.rows as f32 * a.cell_h;
+    [x, y]
+}
+
 impl Renderer {
     /// Render the autocomplete popup above the cursor.
     ///
     /// `candidates` is the visible list of `(name, kind)` pairs.
     /// `selected` is the highlighted index within that list.
-    /// `anchor_col` is the column in the input bar (including prefix).
-    /// `anchor_row_y` is the pixel Y of the cursor's editor row.
+    /// `anchor_x` is the pixel X of the owning pane's input bar — the
+    /// popup belongs to that pane, wherever the sidebar and splits
+    /// put it. `anchor_col` is the column in the input bar (including
+    /// prefix). `anchor_row_y` is the pixel Y of the cursor's editor row.
     pub fn set_autocomplete_popup(
         &mut self,
         candidates: &[(String, PopupKind)],
         selected: usize,
+        anchor_x: f32,
         anchor_col: usize,
         anchor_row_y: f32,
     ) {
         let cell_w = self.atlas.cell_width;
         let cell_h = self.atlas.cell_height;
-        let pad_x = self.padding_x;
+        let window_w = self.gpu.surface_config.width as f32;
         let baseline = self.atlas.baseline_offset;
         let style = self.default_style;
 
@@ -52,9 +84,16 @@ impl Renderer {
             .unwrap_or(20)
             .clamp(16, 40);
 
-        let popup_row_count = candidates.len();
-        let popup_top_y = anchor_row_y - (popup_row_count as f32) * cell_h;
-        let popup_left_x = pad_x + (anchor_col as f32) * cell_w;
+        let [popup_left_x, popup_top_y] = popup_origin(PopupAnchor {
+            pane_x: anchor_x,
+            col: anchor_col,
+            row_y: anchor_row_y,
+            rows: candidates.len(),
+            width_cols,
+            cell_w,
+            cell_h,
+            window_w,
+        });
 
         let bg_normal = self.ui.popup_bg;
         let bg_selected = self.ui.popup_selected_bg;
@@ -222,5 +261,59 @@ impl Renderer {
             self.popup_instances.clear();
             self.rebuild_combined_buffer();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anchor() -> PopupAnchor {
+        PopupAnchor {
+            pane_x: 0.0,
+            col: 2,
+            row_y: 500.0,
+            rows: 3,
+            width_cols: 16,
+            cell_w: 10.0,
+            cell_h: 20.0,
+            window_w: 1000.0,
+        }
+    }
+
+    #[test]
+    fn popup_sits_above_the_cursor_row_at_the_cursor_column() {
+        assert_eq!(popup_origin(anchor()), [20.0, 440.0]);
+    }
+
+    /// Regression: the popup used the window padding as its left edge,
+    /// so with the sidebar shown, or in a right-hand split, it drew
+    /// over the wrong pane.
+    #[test]
+    fn popup_follows_its_pane() {
+        let right_split = PopupAnchor {
+            pane_x: 520.0,
+            col: 5,
+            ..anchor()
+        };
+        assert_eq!(popup_origin(right_split)[0], 570.0);
+    }
+
+    #[test]
+    fn popup_slides_left_at_the_window_edge_but_stays_in_its_pane() {
+        // 16 cols * 10px = 160px wide; cursor at x=950 would overflow.
+        let near_edge = PopupAnchor {
+            pane_x: 520.0,
+            col: 43,
+            ..anchor()
+        };
+        assert_eq!(popup_origin(near_edge)[0], 840.0);
+        // A pane narrower than the popup: pinned to the pane's edge.
+        let narrow = PopupAnchor {
+            pane_x: 900.0,
+            col: 4,
+            ..anchor()
+        };
+        assert_eq!(popup_origin(narrow)[0], 900.0);
     }
 }
