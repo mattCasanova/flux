@@ -2,7 +2,7 @@
 //!
 //! The per-pane input box at the bottom of each terminal:
 //!
-//! - [editor] — text buffer, cursor, undo/redo
+//! - [InputEditor] — text buffer, cursor, undo/redo
 //! - [history] — command history recall
 //! - [autocomplete] — path completion candidates
 //!
