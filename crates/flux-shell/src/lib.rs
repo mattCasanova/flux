@@ -12,7 +12,6 @@
 
 mod bash;
 mod fish;
-mod history;
 pub mod integration;
 mod zsh;
 

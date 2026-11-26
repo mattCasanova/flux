@@ -14,7 +14,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned on purpose: a floating `stable` let CI run a newer clippy
+      # than the one that passed locally. Bump here and in release.yml
+      # together, after running the gates on the new version.
+      - uses: dtolnay/rust-toolchain@1.94.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
