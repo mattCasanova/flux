@@ -98,8 +98,7 @@ impl App {
         self.popup = PopupState::Hidden;
         self.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
-        let pointer = self.mouse.last_cursor_pos;
-        self.set_sidebar_hover(self.tab_at_pixel(pointer.x, pointer.y));
+        self.set_sidebar_hover(self.tab_under_pointer());
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }

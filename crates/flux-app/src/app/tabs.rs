@@ -90,8 +90,7 @@ impl App {
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
         // next click (closing several tabs in a row, as in a browser).
-        let pointer = self.mouse.last_cursor_pos;
-        self.set_sidebar_hover(self.tab_at_pixel(pointer.x, pointer.y));
+        self.set_sidebar_hover(self.tab_under_pointer());
     }
 
     /// A shell exited: drop its pane; if that empties its tab, close
@@ -330,6 +329,16 @@ impl App {
         };
         let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
         iw > 0.0 && x >= ix as f64 && x < (ix + iw) as f64 && y >= iy as f64 && y < (iy + ih) as f64
+    }
+
+    /// The sidebar entry under the pointer right now, if the pointer
+    /// is over the window at all.
+    pub(super) fn tab_under_pointer(&self) -> Option<usize> {
+        if !self.mouse.in_window {
+            return None;
+        }
+        let pointer = self.mouse.last_cursor_pos;
+        self.tab_at_pixel(pointer.x, pointer.y)
     }
 
     /// Track which sidebar entry the pointer is over; redraws the panel

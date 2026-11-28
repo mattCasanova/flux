@@ -47,6 +47,9 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
+    /// The pointer is over the window. `last_cursor_pos` goes stale
+    /// once it leaves; nothing may be hovered from it then.
+    pub(super) in_window: bool,
 }
 
 impl Default for MouseState {
@@ -62,6 +65,7 @@ impl Default for MouseState {
             forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
+            in_window: false,
         }
     }
 }
@@ -102,6 +106,7 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
 impl App {
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
         self.mouse.last_cursor_pos = pos;
+        self.mouse.in_window = true;
 
         // Sidebar hover (not while dragging a selection across it).
         let over_tab = if self.mouse.is_dragging || self.mouse.forwarding_drag {

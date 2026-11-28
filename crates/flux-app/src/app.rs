@@ -233,6 +233,7 @@ impl ApplicationHandler for App {
                 // Keep tracking the pointer: the first click after the
                 // overlay closes must land where the pointer is.
                 self.mouse.last_cursor_pos = position;
+                self.mouse.in_window = true;
             }
 
             WindowEvent::MouseInput { state, .. } if self.overlay_open() => {
@@ -250,6 +251,7 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::CursorLeft { .. } => {
+                self.mouse.in_window = false;
                 self.set_sidebar_hover(None);
             }
 
