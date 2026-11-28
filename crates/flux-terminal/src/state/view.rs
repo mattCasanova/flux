@@ -1,0 +1,492 @@
+//! What a pane shows: the grid snapshot handed to the renderer —
+//! which rows are in view, the hidden live prompt, block header
+//! decoration, the sticky header, and color resolution.
+
+use super::*;
+
+/// What the snapshot should do to the viewport: which live-prompt rows
+/// (grid coordinates, inclusive) to hide, and how far to bump the
+/// display offset to fill blank rows at the top with recent history.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ViewPlan {
+    hidden: Option<(i64, i64)>,
+    bump: usize,
+}
+
+/// Opaque source-over blend; the tint's alpha is the strength.
+pub(super) fn blend_cell(bg: Color, tint: Color) -> Color {
+    let a = tint.a;
+    Color::new(
+        tint.r * a + bg.r * (1.0 - a),
+        tint.g * a + bg.g * (1.0 - a),
+        tint.b * a + bg.b * (1.0 - a),
+        1.0,
+    )
+}
+
+/// Human duration for the block header: sub-second in ms, sub-minute
+/// in tenths of a second, else m+s.
+pub(super) fn format_duration(d: std::time::Duration) -> String {
+    let ms = d.as_millis();
+    if ms < 1_000 {
+        format!("{ms}ms")
+    } else if ms < 60_000 {
+        format!("{:.1}s", d.as_secs_f64())
+    } else {
+        let secs = d.as_secs();
+        format!("{}m{:02}s", secs / 60, secs % 60)
+    }
+}
+
+impl TerminalState {
+    /// Snapshot the current terminal grid for rendering.
+    ///
+    /// With the semantic stream on and the shell waiting at a prompt,
+    /// the live prompt rows are pulled off the bottom of the viewport
+    /// (see `HiddenPrompt`) and `grid.cursor` reports the row above them
+    /// as the bottom-anchor row. Completed spans get their header rows
+    /// tinted, the command echo bold, and failed commands a red tint plus
+    /// `✘ code` at the right edge. `grid.display_offset` stays the
+    /// user's own scroll offset — the hidden-prompt bump is invisible to
+    /// scroll logic and only folded into mouse mapping via
+    /// `viewport_to_point`.
+    pub fn grid_snapshot(&mut self) -> TerminalGrid {
+        let user_offset = self.display_offset();
+        let plan = self.plan_view();
+        self.view_bump = 0;
+        if plan.bump > 0 {
+            self.term.scroll_display(Scroll::Delta(plan.bump as i32));
+            self.view_bump = self.display_offset() - user_offset;
+        }
+
+        let mut grid = self.snapshot_viewport();
+        grid.display_offset = user_offset;
+
+        if let Some(id) = self.selected_block
+            && !self.tracker.spans().any(|s| s.prompt_start == id)
+        {
+            self.selected_block = None; // block pruned or cleared away
+        }
+        if self.blocks_enabled && !self.is_alt_screen() {
+            let offset = user_offset + self.view_bump;
+            self.decorate_spans(&mut grid, offset);
+            if let Some(hidden) = plan.hidden {
+                self.blank_hidden_prompt(&mut grid, hidden, offset, user_offset == 0);
+            }
+        }
+        self.flag_search_matches(&mut grid, user_offset + self.view_bump);
+        if self.blocks_enabled && !self.is_alt_screen() {
+            grid.sticky_header = self.sticky_header(user_offset + self.view_bump);
+        }
+
+        if self.view_bump > 0 {
+            self.term
+                .scroll_display(Scroll::Delta(-(self.view_bump as i32)));
+        }
+        grid
+    }
+
+    /// Plain viewport → `TerminalGrid` conversion at alacritty's current
+    /// display offset.
+    pub(super) fn snapshot_viewport(&self) -> TerminalGrid {
+        let content = self.term.renderable_content();
+        let mut grid = TerminalGrid::new(self.cols, self.rows);
+        // Alacritty's display_iter yields points in GRID coordinates,
+        // where scrolled-into-history rows have NEGATIVE line numbers
+        // (line 0 is the top of the live screen, -1 the line above it).
+        // Viewport row = grid line + display_offset. Getting this wrong
+        // renders a scrolled view as blank — regression-tested below.
+        let display_offset = content.display_offset as i32;
+        grid.display_offset = content.display_offset;
+        grid.history_size = self.term.grid().history_size();
+
+        // Set cursor position (scrolled up, the cursor converts to a row
+        // at/below the viewport bottom and is culled by the bounds check).
+        let cursor_point = content.cursor.point;
+        let cursor_col = cursor_point.column.0;
+        let cursor_row = cursor_point.line.0 + display_offset;
+        if cursor_col < self.cols && (0..self.rows as i32).contains(&cursor_row) {
+            grid.cursor = Some((cursor_col, cursor_row as usize));
+        }
+        grid.cursor_hidden = matches!(
+            content.cursor.shape,
+            alacritty_terminal::vte::ansi::CursorShape::Hidden
+        );
+
+        // Selection range in grid coordinates — alacritty resolves the
+        // content-anchored selection against the current viewport.
+        let selection_range = content.selection;
+
+        for cell in content.display_iter {
+            let col = cell.point.column.0;
+            let row_i = cell.point.line.0 + display_offset;
+            if row_i < 0 {
+                continue;
+            }
+            let row = row_i as usize;
+
+            if col >= self.cols || row >= self.rows {
+                continue;
+            }
+
+            let selected = selection_range
+                .map(|range| range.contains(cell.point))
+                .unwrap_or(false);
+
+            let fg = self.convert_color(cell.fg);
+            let bg = self.convert_color(cell.bg);
+
+            let mut flags = CellFlags::empty();
+            if selected {
+                flags |= CellFlags::SELECTION;
+            }
+            use alacritty_terminal::term::cell::Flags;
+            if cell.flags.contains(Flags::BOLD) {
+                flags |= CellFlags::BOLD;
+            }
+            if cell.flags.contains(Flags::ITALIC) {
+                flags |= CellFlags::ITALIC;
+            }
+            if cell.flags.contains(Flags::UNDERLINE) {
+                flags |= CellFlags::UNDERLINE;
+            }
+            if cell.flags.contains(Flags::HIDDEN) {
+                flags |= CellFlags::HIDDEN;
+            }
+            if cell.flags.contains(Flags::DIM_BOLD) {
+                flags |= CellFlags::DIM;
+            }
+            if cell.flags.contains(Flags::WIDE_CHAR) {
+                flags |= CellFlags::WIDE_CHAR;
+            }
+
+            grid.set(
+                row,
+                col,
+                CellData {
+                    character: cell.c,
+                    fg,
+                    bg,
+                    flags,
+                },
+            );
+        }
+
+        grid
+    }
+
+    /// Decide what the snapshot shows. With the semantic stream on:
+    /// the live prompt's rows are hidden, and blank rows that would sit
+    /// above the content (the renderer bottom-anchors on the last
+    /// content row) are filled with recent history — never older than
+    /// `view_floor`, so a cleared screen stays cleared and a full
+    /// screen stays continuous.
+    pub(super) fn plan_view(&self) -> ViewPlan {
+        let none = ViewPlan {
+            hidden: None,
+            bump: 0,
+        };
+        if !self.blocks_enabled || self.is_alt_screen() {
+            return none;
+        }
+        let history = self.term.grid().history_size();
+        let rows = self.rows as i64;
+        let hidden = self.tracker.live_prompt().map(|(start, end)| {
+            (
+                self.tracker.line(history, start),
+                self.tracker.line(history, end),
+            )
+        });
+        // Last row holding content once the prompt is hidden — the row
+        // the renderer will anchor at the bottom.
+        let last_content_line = match hidden {
+            Some((start_line, _)) if (0..rows).contains(&start_line) => start_line - 1,
+            _ => self.term.grid().cursor.point.line.0 as i64,
+        };
+        let blank_top = (rows - 1 - last_content_line).clamp(0, rows);
+        let screen_top = self.tracker.abs(history, 0);
+        let max_pull = (screen_top - self.view_floor).clamp(0, history as i64);
+        ViewPlan {
+            hidden,
+            bump: blank_top.min(max_pull) as usize,
+        }
+    }
+
+    /// Blank the live prompt rows still inside the viewport and move the
+    /// bottom-anchor row to the last row above them.
+    pub(super) fn blank_hidden_prompt(
+        &self,
+        grid: &mut TerminalGrid,
+        hidden: (i64, i64),
+        offset: usize,
+        at_tail: bool,
+    ) {
+        let blank = CellData {
+            character: ' ',
+            fg: self.theme.foreground,
+            bg: self.theme.background,
+            flags: CellFlags::empty(),
+        };
+        let (start_line, end_line) = hidden;
+        let first_row = start_line + offset as i64;
+        let last_row = end_line + offset as i64;
+        for row in first_row.max(0)..=last_row.min(self.rows as i64 - 1) {
+            for col in 0..self.cols {
+                grid.set(row as usize, col, blank);
+            }
+        }
+        // Anchor: bottom-hugging content against the input bar is a
+        // TAIL-ONLY presentation. The moment the user scrolls, the view
+        // must be a plain window over the buffer — old content enters
+        // at the top edge and slides down per notch, like every
+        // terminal. Keeping the anchor while scrolled pinned content to
+        // the bottom edge instead, which read as "a cover being lifted"
+        // (dogfood, 2026-08-15). At the tail: the row above the prompt
+        // when it's in view; when the prompt sits below the viewport
+        // (bump pulled it off) the whole viewport is content and the
+        // renderer's default anchor (bottom row) is right; at the very
+        // top there is no content to anchor.
+        grid.cursor = if !at_tail || first_row >= self.rows as i64 {
+            None
+        } else if first_row > 0 {
+            Some((0, first_row as usize - 1))
+        } else {
+            None
+        };
+    }
+
+    /// Tint completed / running spans' header rows, embolden the echo,
+    /// and mark failures.
+    pub(super) fn decorate_spans(&self, grid: &mut TerminalGrid, offset: usize) {
+        let history = self.term.grid().history_size();
+        let rows = self.rows as i64;
+        // Visible absolute rows: [lo, hi).
+        let lo = self.tracker.abs(history, -(offset as i32));
+        let hi = lo + rows;
+        for span in self.tracker.spans() {
+            if span.at_prompt() {
+                continue; // the live prompt is hidden, not decorated
+            }
+            let header_end = span.header_end();
+            if header_end <= lo || span.prompt_start >= hi {
+                continue;
+            }
+            self.decorate_header(grid, span, lo, header_end);
+        }
+
+        // Selected-block highlight: tint EVERY visible row of the
+        // selected block (header + output) with the accent-derived
+        // block_selected color (alpha = strength).
+        if let Some(id) = self.selected_block
+            && let Some(span) = self.tracker.spans().find(|s| s.prompt_start == id).copied()
+        {
+            let last = self.tracker.effective_end(&span).unwrap_or(hi).min(hi);
+            let tint = self.theme.ui.block_selected;
+            for abs in span.prompt_start.max(lo)..last {
+                let row = (abs - lo) as usize;
+                if row >= self.rows {
+                    break;
+                }
+                for col in 0..self.cols {
+                    let mut cell = *grid.get(row, col);
+                    cell.bg = blend_cell(cell.bg, tint);
+                    grid.set(row, col, cell);
+                }
+            }
+        }
+    }
+
+    pub(super) fn decorate_header(
+        &self,
+        grid: &mut TerminalGrid,
+        span: &Span,
+        lo: AbsRow,
+        header_end: AbsRow,
+    ) {
+        let failed = span.exit_code.is_some_and(|code| code != 0);
+        let tint = if failed {
+            self.theme.block_failed
+        } else {
+            self.theme.block_header
+        };
+        let default_bg = self.theme.background;
+        let rows = self.rows as i64;
+
+        for abs in span.prompt_start.max(lo)..header_end.min(lo + rows) {
+            let row = (abs - lo) as usize;
+            for col in 0..self.cols {
+                let cell = grid.get(row, col);
+                if cell.bg == default_bg {
+                    let mut tinted = *cell;
+                    tinted.bg = tint;
+                    grid.set(row, col, tinted);
+                }
+            }
+        }
+
+        // Command echo: from the prompt's end through the last header row.
+        if let Some((echo_row, echo_col)) = span.prompt_end {
+            for abs in echo_row.max(lo)..header_end.min(lo + rows) {
+                let row = (abs - lo) as usize;
+                let from = if abs == echo_row { echo_col } else { 0 };
+                for col in from..self.cols {
+                    let mut cell = *grid.get(row, col);
+                    cell.flags |= CellFlags::BOLD;
+                    grid.set(row, col, cell);
+                }
+            }
+        }
+
+        // `✘ code · duration` (failed) or a dim duration (succeeded) at
+        // the right edge of the first header row, only if that space is
+        // blank (a right prompt lives there otherwise).
+        if span.prompt_start >= lo && span.prompt_start < lo + rows {
+            let duration = span.duration.map(format_duration);
+            let label = match (failed, duration) {
+                (true, Some(d)) => format!("✘ {} · {d}", span.exit_code.unwrap_or(0)),
+                (true, None) => format!("✘ {}", span.exit_code.unwrap_or(0)),
+                (false, Some(d)) => d,
+                (false, None) => return,
+            };
+            let row = (span.prompt_start - lo) as usize;
+            let width = label.chars().count() + 1;
+            if width <= self.cols {
+                let start_col = self.cols - width;
+                let blank = (start_col..self.cols).all(|col| grid.get(row, col).character == ' ');
+                if blank {
+                    let fg = if failed {
+                        self.theme.ansi(1)
+                    } else {
+                        self.theme.ansi(8) // dim / bright black
+                    };
+                    for (i, ch) in label.chars().enumerate() {
+                        let mut cell = *grid.get(row, start_col + i);
+                        cell.character = ch;
+                        cell.fg = fg;
+                        if failed {
+                            cell.flags |= CellFlags::BOLD;
+                        }
+                        grid.set(row, start_col + i, cell);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The floating header (#28): when the viewport's top row sits
+    /// inside a block's OUTPUT (its header rows scrolled off above),
+    /// return that block's command so the renderer can pin it along
+    /// the pane's top edge.
+    pub(super) fn sticky_header(&self, offset: usize) -> Option<flux_types::StickyHeader> {
+        let history = self.term.grid().history_size();
+        let top = self.tracker.abs(history, -(offset as i32));
+        let span = *self.tracker.spans().find(|s| {
+            !s.at_prompt()
+                && s.prompt_start < top
+                && s.header_end() <= top
+                && s.end.map(|end| top < end).unwrap_or(true)
+        })?;
+        let (echo_row, echo_col) = span.prompt_end?;
+        let mut command = String::new();
+        for r in echo_row..span.header_end() {
+            let line = self.tracker.line(history, r);
+            if line < -(history as i64) {
+                return None; // header rows already pruned from scrollback
+            }
+            let grid_row = &self.term.grid()[Line(line as i32)];
+            let from = if r == echo_row { echo_col } else { 0 };
+            for col in from..self.cols {
+                let ch = grid_row[Column(col)].c;
+                if ch != '\0' {
+                    command.push(ch);
+                }
+            }
+        }
+        let command = command.trim().to_string();
+        (!command.is_empty()).then(|| flux_types::StickyHeader {
+            command,
+            failed: span.exit_code.is_some_and(|code| code != 0),
+            running: !span.is_closed(),
+        })
+    }
+
+    /// Convert an alacritty color to our Color type.
+    pub(super) fn convert_color(&self, color: alacritty_terminal::vte::ansi::Color) -> Color {
+        match color {
+            alacritty_terminal::vte::ansi::Color::Named(named) => self.named_color(named),
+            alacritty_terminal::vte::ansi::Color::Spec(rgb) => Color::from_rgb(rgb.r, rgb.g, rgb.b),
+            alacritty_terminal::vte::ansi::Color::Indexed(idx) => self.indexed_color(idx),
+        }
+    }
+
+    /// Map named ANSI colors through the resolved theme.
+    pub(super) fn named_color(&self, color: alacritty_terminal::vte::ansi::NamedColor) -> Color {
+        use alacritty_terminal::vte::ansi::NamedColor::*;
+        let t = &self.theme;
+        match color {
+            Black => t.ansi(0),
+            Red => t.ansi(1),
+            Green => t.ansi(2),
+            Yellow => t.ansi(3),
+            Blue => t.ansi(4),
+            Magenta => t.ansi(5),
+            Cyan => t.ansi(6),
+            White => t.ansi(7),
+            BrightBlack => t.ansi(8),
+            BrightRed => t.ansi(9),
+            BrightGreen => t.ansi(10),
+            BrightYellow => t.ansi(11),
+            BrightBlue => t.ansi(12),
+            BrightMagenta => t.ansi(13),
+            BrightCyan => t.ansi(14),
+            BrightWhite => t.ansi(15),
+            Foreground => t.foreground,
+            Background => t.background,
+            Cursor => t.cursor,
+            _ => t.foreground,
+        }
+    }
+
+    /// Map 256-color index to RGB.
+    pub(super) fn indexed_color(&self, idx: u8) -> Color {
+        match idx {
+            0..=15 => {
+                // Standard colors — same as named
+                use alacritty_terminal::vte::ansi::NamedColor;
+                let named = match idx {
+                    0 => NamedColor::Black,
+                    1 => NamedColor::Red,
+                    2 => NamedColor::Green,
+                    3 => NamedColor::Yellow,
+                    4 => NamedColor::Blue,
+                    5 => NamedColor::Magenta,
+                    6 => NamedColor::Cyan,
+                    7 => NamedColor::White,
+                    8 => NamedColor::BrightBlack,
+                    9 => NamedColor::BrightRed,
+                    10 => NamedColor::BrightGreen,
+                    11 => NamedColor::BrightYellow,
+                    12 => NamedColor::BrightBlue,
+                    13 => NamedColor::BrightMagenta,
+                    14 => NamedColor::BrightCyan,
+                    15 => NamedColor::BrightWhite,
+                    _ => unreachable!(),
+                };
+                self.named_color(named)
+            }
+            16..=231 => {
+                // 216-color cube
+                let idx = idx - 16;
+                let r = (idx / 36) * 51;
+                let g = ((idx % 36) / 6) * 51;
+                let b = (idx % 6) * 51;
+                Color::from_rgb(r, g, b)
+            }
+            232..=255 => {
+                // Grayscale ramp
+                let gray = 8 + (idx - 232) * 10;
+                Color::from_rgb(gray, gray, gray)
+            }
+        }
+    }
+}
