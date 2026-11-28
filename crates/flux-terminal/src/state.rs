@@ -1853,6 +1853,32 @@ mod tests {
         assert_eq!(state.take_finished_commands(), [Some(130)]);
     }
 
+    /// Two integrations loaded at once (Flux's and iTerm2's) send
+    /// every marker twice: still one command, with the first D's code.
+    #[test]
+    fn doubled_markers_count_one_finished_command() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        for marker in [A, A, B, B, C, C] {
+            state.process_bytes(marker);
+        }
+        state.process_bytes(&d(3));
+        state.process_bytes(&d(0));
+        assert_eq!(state.take_finished_commands(), [Some(3)]);
+    }
+
+    /// A reset or a screen clear in the middle of a command does not
+    /// lose its end.
+    #[test]
+    fn a_reset_mid_command_keeps_its_end_countable() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        state.process_bytes(A);
+        state.process_bytes(B);
+        state.process_bytes(C);
+        state.process_bytes(b"\x1b[2J\x1bc");
+        state.process_bytes(&d(1));
+        assert_eq!(state.take_finished_commands(), [Some(1)]);
+    }
+
     /// An empty prompt redrawn sends D with no C: not a command.
     #[test]
     fn a_command_end_without_a_start_is_not_a_finished_command() {
