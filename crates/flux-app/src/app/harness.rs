@@ -906,6 +906,62 @@ fn undo_and_redo_work_on_the_input_box() {
     assert_eq!(t.written(0), "");
 }
 
+#[test]
+fn arrows_recall_history_and_move_within_a_multi_line_edit() {
+    let Some(mut t) = TestApp::new() else { return };
+    for command in ["first", "second"] {
+        t.type_text(command);
+        t.key(NamedKey::Enter);
+    }
+    // Up walks back through what was run; Down comes forward again.
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "second");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "first");
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.input(), "second");
+    // Escape abandons the recall.
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "");
+    assert_eq!(
+        t.written(0),
+        "first\rsecond\r",
+        "that Escape was not sent on"
+    );
+
+    // In a two-line edit, Up from the second line moves the cursor;
+    // only from the first line does it reach for history.
+    t.type_text("one");
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.type_text("two");
+    let end = t.cursor();
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "one\ntwo", "still the same edit");
+    assert!(t.cursor() < end, "the cursor moved up a line");
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.cursor(), end);
+}
+
+#[test]
+fn editing_keys_edit_the_input_box() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("abcd");
+    t.key(NamedKey::Backspace);
+    assert_eq!(t.input(), "abc");
+    t.key(NamedKey::Home);
+    assert_eq!(t.cursor(), 0);
+    t.key(NamedKey::Delete);
+    assert_eq!(t.input(), "bc");
+    t.key(NamedKey::End);
+    assert_eq!(t.cursor(), 2);
+    t.key(NamedKey::ArrowLeft);
+    t.type_text("X");
+    assert_eq!(t.input(), "bXc");
+    t.key(NamedKey::ArrowRight);
+    assert_eq!(t.cursor(), 3);
+    assert_eq!(t.written(0), "", "none of it reached the shell");
+}
+
 /// Ctrl+C at the prompt clears what was typed and still reaches the
 /// shell (which redraws its prompt).
 #[test]
