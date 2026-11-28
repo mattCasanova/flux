@@ -42,7 +42,7 @@ impl Renderer {
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
         // Paint order: panes → selection → scrollbars → frames → input
-        // → tabs → popup.
+        // → tabs → titlebar → popup → notice → overlay.
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
         let mut pane_ids: Vec<&u64> = self.pane_instances.keys().collect();
         pane_ids.sort();
@@ -61,6 +61,7 @@ impl Renderer {
         slices.push(&self.titlebar_instances);
         slices.push(&self.popup_instances);
         slices.push(&self.notice_instances);
+        slices.push(&self.overlay_instances);
 
         let total: usize = slices.iter().map(|s| s.len()).sum();
         if total == 0 {

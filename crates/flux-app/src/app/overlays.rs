@@ -1,0 +1,131 @@
+//! The two modal overlays: the shortcut cheat sheet and the command
+//! palette. Content comes from `crate::palette` (pure); this file
+//! opens and closes them and routes keys while one is up.
+//!
+//! Both are modal: while one is open it sees every key first — global
+//! shortcuts included — so nothing happens behind it.
+
+use super::{App, PopupState};
+use crate::keys::Action;
+
+impl App {
+    /// Close whatever overlay or popup is up so a new one can open.
+    fn dismiss_popup(&mut self) {
+        match self.popup {
+            PopupState::Hidden => {}
+            PopupState::Search => self.close_search(),
+            PopupState::Autocomplete => {
+                self.autocomplete.dismiss();
+                self.popup = PopupState::Hidden;
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.hide_autocomplete_popup();
+                }
+            }
+            PopupState::Shortcuts | PopupState::Palette => self.close_overlay(),
+        }
+    }
+
+    pub(super) fn toggle_shortcuts(&mut self) {
+        if matches!(self.popup, PopupState::Shortcuts) {
+            self.close_overlay();
+            return;
+        }
+        self.dismiss_popup();
+        self.popup = PopupState::Shortcuts;
+        self.refresh_overlay();
+    }
+
+    pub(super) fn toggle_palette(&mut self) {
+        if matches!(self.popup, PopupState::Palette) {
+            self.close_overlay();
+            return;
+        }
+        self.dismiss_popup();
+        self.palette = crate::palette::Palette::default();
+        self.popup = PopupState::Palette;
+        self.refresh_overlay();
+    }
+
+    pub(super) fn close_overlay(&mut self) {
+        self.popup = PopupState::Hidden;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_overlay(None);
+        }
+        self.request_redraw();
+    }
+
+    /// Push the open overlay's current content to the renderer. Also
+    /// called after a resize, since the panel is laid out per window.
+    pub(super) fn refresh_overlay(&mut self) {
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        match self.popup {
+            PopupState::Shortcuts => {
+                renderer.set_overlay(Some(&crate::palette::cheat_sheet(&self.keymap)));
+            }
+            PopupState::Palette => {
+                let capacity = renderer.overlay_body_capacity(true, true);
+                renderer.set_overlay(Some(&self.palette.panel(&self.keymap, capacity)));
+            }
+            PopupState::Hidden | PopupState::Autocomplete | PopupState::Search => return,
+        }
+        self.request_redraw();
+    }
+
+    /// A key while an overlay is open. Always consumed.
+    pub(super) fn handle_overlay_key(
+        &mut self,
+        event: &winit::event::KeyEvent,
+        action: Option<Action>,
+    ) {
+        use winit::keyboard::{Key, NamedKey};
+        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+
+        // The two toggles work from inside either overlay: the same
+        // chord closes, the other one switches.
+        match action {
+            Some(Action::ShowShortcuts) => return self.toggle_shortcuts(),
+            Some(Action::CommandPalette) => return self.toggle_palette(),
+            _ => {}
+        }
+        if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+            return self.close_overlay();
+        }
+        if !matches!(self.popup, PopupState::Palette) {
+            // The cheat sheet has nothing to type into.
+            return;
+        }
+
+        match &event.logical_key {
+            Key::Named(NamedKey::Enter) => {
+                let picked = self.palette.picked();
+                self.close_overlay();
+                if let Some(action) = picked {
+                    self.run_action(action);
+                }
+                return;
+            }
+            Key::Named(NamedKey::ArrowDown) => self.palette.step(1),
+            Key::Named(NamedKey::ArrowUp) => self.palette.step(-1),
+            Key::Named(NamedKey::PageDown) => self.palette.step(10),
+            Key::Named(NamedKey::PageUp) => self.palette.step(-10),
+            Key::Named(NamedKey::Backspace) => self.palette.backspace(),
+            _ => {
+                // Chords are not query text.
+                if self.modifiers.super_key() || self.modifiers.control_key() {
+                    return;
+                }
+                let Some(text) = event.text_with_all_modifiers() else {
+                    return;
+                };
+                let printable: String = text.chars().filter(|c| !c.is_control()).collect();
+                if printable.is_empty() {
+                    return;
+                }
+                self.palette.type_text(&printable);
+            }
+        }
+        self.refresh_overlay();
+    }
+}

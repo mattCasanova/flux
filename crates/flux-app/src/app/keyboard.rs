@@ -36,6 +36,13 @@ impl App {
             )
         };
 
+        // A modal overlay sees every key first, global shortcuts
+        // included — nothing may happen behind it.
+        if matches!(self.popup, PopupState::Shortcuts | PopupState::Palette) {
+            self.handle_overlay_key(&event, action);
+            return;
+        }
+
         if let Some(action) = action
             && action.is_global()
             && self.run_action(action)
@@ -46,6 +53,9 @@ impl App {
         // Popup intercept — exhaustive match, no wildcard.
         match &self.popup {
             PopupState::Hidden => {}
+            PopupState::Shortcuts | PopupState::Palette => {
+                unreachable!("modal overlays return before the popup intercept");
+            }
             PopupState::Autocomplete => {
                 if self.handle_autocomplete_key(&event) {
                     return;
@@ -76,7 +86,7 @@ impl App {
 
     /// Perform a keymap action. Returns false when the action declined
     /// the key (Copy with nothing selected) so it falls through.
-    fn run_action(&mut self, action: Action) -> bool {
+    pub(super) fn run_action(&mut self, action: Action) -> bool {
         match action {
             Action::NewTab => self.new_tab(),
             Action::CloseTab => self.close_current_tab(),
@@ -134,6 +144,8 @@ impl App {
             Action::FocusPaneUp => self.focus_pane_direction(0, -1),
             Action::FocusPaneDown => self.focus_pane_direction(0, 1),
             Action::ToggleSidebar => self.toggle_sidebar(),
+            Action::CommandPalette => self.toggle_palette(),
+            Action::ShowShortcuts => self.toggle_shortcuts(),
         }
         true
     }

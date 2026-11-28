@@ -31,13 +31,6 @@ pub enum Category {
 
 impl Category {
     /// Heading shown above the group.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the cheat sheet and palette, not built yet"
-        )
-    )]
     pub fn label(self) -> &'static str {
         match self {
             Category::Tabs => "Tabs",
@@ -144,6 +137,8 @@ actions! {
     ScrollPageUp    => "scroll_page_up",    "Scroll up one page",      Scroll, Prompt;
     ScrollPageDown  => "scroll_page_down",  "Scroll down one page",    Scroll, Prompt;
     ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          View,   Global;
+    CommandPalette  => "command_palette",   "Command palette",         View,   Global;
+    ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      View,   Global;
 }
 
 impl Action {
@@ -282,36 +277,18 @@ fn parse_key(part: &str) -> Option<KeySpec> {
     if let (Some(c), None) = (chars.next(), chars.next()) {
         return Some(KeySpec::Char(c));
     }
-    let named = match part {
-        "up" => NamedKey::ArrowUp,
-        "down" => NamedKey::ArrowDown,
-        "left" => NamedKey::ArrowLeft,
-        "right" => NamedKey::ArrowRight,
-        "enter" | "return" => NamedKey::Enter,
-        "tab" => NamedKey::Tab,
-        "escape" | "esc" => NamedKey::Escape,
-        "backspace" => NamedKey::Backspace,
-        "delete" | "del" => NamedKey::Delete,
-        "home" => NamedKey::Home,
-        "end" => NamedKey::End,
-        "pageup" => NamedKey::PageUp,
-        "pagedown" => NamedKey::PageDown,
+    // Aliases first, then the canonical names.
+    let canonical = match part {
+        "return" => "enter",
+        "esc" => "escape",
+        "del" => "delete",
         "space" => return Some(KeySpec::Char(' ')),
-        "f1" => NamedKey::F1,
-        "f2" => NamedKey::F2,
-        "f3" => NamedKey::F3,
-        "f4" => NamedKey::F4,
-        "f5" => NamedKey::F5,
-        "f6" => NamedKey::F6,
-        "f7" => NamedKey::F7,
-        "f8" => NamedKey::F8,
-        "f9" => NamedKey::F9,
-        "f10" => NamedKey::F10,
-        "f11" => NamedKey::F11,
-        "f12" => NamedKey::F12,
-        _ => return None,
+        other => other,
     };
-    Some(KeySpec::Named(named))
+    NAMED_KEYS
+        .iter()
+        .find(|(_, config, _)| *config == canonical)
+        .map(|(key, _, _)| KeySpec::Named(*key))
 }
 
 /// Chord → action lookup, built from defaults + `[keys]` overrides.
@@ -376,6 +353,8 @@ impl Keymap {
         bind(Action::FocusPaneUp, format!("{primary}+alt+up"));
         bind(Action::FocusPaneDown, format!("{primary}+alt+down"));
         bind(Action::ToggleSidebar, format!("{edit}+b"));
+        bind(Action::CommandPalette, format!("{secondary}+p"));
+        bind(Action::ShowShortcuts, format!("{primary}+/"));
         map
     }
 
@@ -449,13 +428,27 @@ impl Keymap {
         })
     }
 
-    /// Chord text for an action, for help/UI. None if unbound.
-    #[allow(dead_code)] // help overlay / docs generation later
-    pub fn chord_of(&self, action: Action) -> Option<String> {
+    /// The chord bound to an action, if any. When overrides leave an
+    /// action with two chords (they cannot today) the first in sort
+    /// order wins, so the answer is stable.
+    pub fn chord_for(&self, action: Action) -> Option<&Chord> {
         self.bindings
             .iter()
-            .find(|(_, a)| **a == action)
-            .map(|(c, _)| chord_to_string(c))
+            .filter(|(_, a)| **a == action)
+            .map(|(chord, _)| chord)
+            .min_by_key(|chord| chord.to_config_string())
+    }
+
+    /// The chord as `[keys]` spells it (`cmd+shift+up`). None if unbound.
+    #[cfg(test)]
+    fn chord_of(&self, action: Action) -> Option<String> {
+        self.chord_for(action).map(Chord::to_config_string)
+    }
+
+    /// The chord as people read it (`Cmd+Shift+Up`), for the cheat
+    /// sheet and the command palette. None if unbound.
+    pub fn chord_label(&self, action: Action) -> Option<String> {
+        self.chord_for(action).map(Chord::to_label)
     }
 
     #[cfg(test)]
@@ -464,27 +457,93 @@ impl Keymap {
     }
 }
 
-#[allow(dead_code)]
-fn chord_to_string(chord: &Chord) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if chord.cmd {
-        parts.push("cmd".into());
+/// Config spelling and display label of every named key `parse_key`
+/// accepts — the one list both directions read.
+const NAMED_KEYS: &[(NamedKey, &str, &str)] = &[
+    (NamedKey::ArrowUp, "up", "Up"),
+    (NamedKey::ArrowDown, "down", "Down"),
+    (NamedKey::ArrowLeft, "left", "Left"),
+    (NamedKey::ArrowRight, "right", "Right"),
+    (NamedKey::Enter, "enter", "Enter"),
+    (NamedKey::Tab, "tab", "Tab"),
+    (NamedKey::Escape, "escape", "Esc"),
+    (NamedKey::Backspace, "backspace", "Backspace"),
+    (NamedKey::Delete, "delete", "Delete"),
+    (NamedKey::Home, "home", "Home"),
+    (NamedKey::End, "end", "End"),
+    (NamedKey::PageUp, "pageup", "PageUp"),
+    (NamedKey::PageDown, "pagedown", "PageDown"),
+    (NamedKey::F1, "f1", "F1"),
+    (NamedKey::F2, "f2", "F2"),
+    (NamedKey::F3, "f3", "F3"),
+    (NamedKey::F4, "f4", "F4"),
+    (NamedKey::F5, "f5", "F5"),
+    (NamedKey::F6, "f6", "F6"),
+    (NamedKey::F7, "f7", "F7"),
+    (NamedKey::F8, "f8", "F8"),
+    (NamedKey::F9, "f9", "F9"),
+    (NamedKey::F10, "f10", "F10"),
+    (NamedKey::F11, "f11", "F11"),
+    (NamedKey::F12, "f12", "F12"),
+];
+
+impl Chord {
+    fn modifier_names(&self, cmd: &'static str, rest: [&'static str; 3]) -> Vec<&'static str> {
+        [
+            (self.cmd, cmd),
+            (self.ctrl, rest[0]),
+            (self.alt, rest[1]),
+            (self.shift, rest[2]),
+        ]
+        .into_iter()
+        .filter_map(|(held, name)| held.then_some(name))
+        .collect()
     }
-    if chord.ctrl {
-        parts.push("ctrl".into());
+
+    /// The chord as `[keys]` spells it; `Chord::parse` reads it back.
+    pub fn to_config_string(&self) -> String {
+        let mut parts: Vec<String> = self
+            .modifier_names("cmd", ["ctrl", "alt", "shift"])
+            .into_iter()
+            .map(String::from)
+            .collect();
+        parts.push(match &self.key {
+            KeySpec::Char(' ') => "space".into(),
+            KeySpec::Char(c) => c.to_string(),
+            KeySpec::Named(named) => NAMED_KEYS
+                .iter()
+                .find(|(key, _, _)| key == named)
+                .map(|(_, config, _)| (*config).to_string())
+                // Only keys from NAMED_KEYS can be parsed into a chord.
+                .unwrap_or_else(|| format!("{named:?}").to_ascii_lowercase()),
+        });
+        parts.join("+")
     }
-    if chord.alt {
-        parts.push("alt".into());
+
+    /// The chord as people read it: `Cmd+Shift+Up`. The super key is
+    /// `Cmd` on macOS and `Super` elsewhere.
+    pub fn to_label(&self) -> String {
+        let cmd = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Super"
+        };
+        let mut parts: Vec<String> = self
+            .modifier_names(cmd, ["Ctrl", "Alt", "Shift"])
+            .into_iter()
+            .map(String::from)
+            .collect();
+        parts.push(match &self.key {
+            KeySpec::Char(' ') => "Space".into(),
+            KeySpec::Char(c) => c.to_uppercase().collect(),
+            KeySpec::Named(named) => NAMED_KEYS
+                .iter()
+                .find(|(key, _, _)| key == named)
+                .map(|(_, _, label)| (*label).to_string())
+                .unwrap_or_else(|| format!("{named:?}")),
+        });
+        parts.join("+")
     }
-    if chord.shift {
-        parts.push("shift".into());
-    }
-    parts.push(match &chord.key {
-        KeySpec::Char(' ') => "space".into(),
-        KeySpec::Char(c) => c.to_string(),
-        KeySpec::Named(n) => format!("{n:?}").to_ascii_lowercase(),
-    });
-    parts.join("+")
 }
 
 #[cfg(test)]
@@ -653,6 +712,8 @@ mod tests {
             "focus_pane_up",
             "focus_pane_down",
             "toggle_sidebar",
+            "command_palette",
+            "show_shortcuts",
         ];
         for name in expected {
             assert!(Action::from_name(name).is_some(), "{name} vanished");
@@ -693,6 +754,67 @@ mod tests {
         assert_eq!(Action::Tab1.tab_index(), Some(0));
         assert_eq!(Action::Tab9.tab_index(), Some(8));
         assert_eq!(Action::NewTab.tab_index(), None);
+    }
+
+    /// What the cheat sheet prints must be what the config accepts.
+    #[test]
+    fn every_default_chord_round_trips_through_its_config_spelling() {
+        for mac in [true, false] {
+            let map = Keymap::defaults_for(mac);
+            for action in Action::ALL {
+                let chord = map.chord_for(*action).expect("bound");
+                let text = chord.to_config_string();
+                assert_eq!(&Chord::parse(&text).unwrap(), chord, "{text}");
+            }
+        }
+        for (_, config, _) in NAMED_KEYS {
+            let chord = Chord::parse(&format!("ctrl+{config}")).unwrap();
+            assert_eq!(chord.to_config_string(), format!("ctrl+{config}"));
+        }
+        for (alias, canonical) in [("return", "enter"), ("esc", "escape"), ("del", "delete")] {
+            assert_eq!(
+                Chord::parse(alias).unwrap(),
+                Chord::parse(canonical).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn chord_labels_read_like_key_caps() {
+        let cmd = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Super"
+        };
+        let label = |text: &str| Chord::parse(text).unwrap().to_label();
+        assert_eq!(label("cmd+shift+up"), format!("{cmd}+Shift+Up"));
+        assert_eq!(label("ctrl+alt+p"), "Ctrl+Alt+P");
+        assert_eq!(label("pageup"), "PageUp");
+        assert_eq!(label("cmd+/"), format!("{cmd}+/"));
+        assert_eq!(label("alt+space"), "Alt+Space");
+        assert_eq!(label("escape"), "Esc");
+    }
+
+    /// Linux reaches `ctrl+shift+/` as a typed `?`.
+    #[test]
+    fn shortcut_sheet_chord_resolves_on_both_layouts() {
+        assert_eq!(
+            press(
+                &Keymap::defaults_for(true),
+                "/",
+                mods(true, false, false, false)
+            ),
+            Some(Action::ShowShortcuts)
+        );
+        assert_eq!(
+            press_shifted(
+                &Keymap::defaults_for(false),
+                "?",
+                "/",
+                mods(false, true, false, true)
+            ),
+            Some(Action::ShowShortcuts)
+        );
     }
 
     /// The spelling that matched before this fix keeps priority.

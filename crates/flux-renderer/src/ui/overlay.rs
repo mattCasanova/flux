@@ -1,0 +1,623 @@
+//! The overlay panel — one modal box drawn over a dimmed window.
+//!
+//! Two features share it: the shortcut cheat sheet (several columns of
+//! headed rows, nothing selected) and the command palette (a search
+//! line, one column, a highlighted row). The app decides the content;
+//! this module decides where every string goes ([`layout`], pure and
+//! tested) and paints it.
+
+use crate::core::CellInstance;
+use crate::renderer::Renderer;
+use flux_types::Color;
+
+/// What to show. Rows are counted across sections for `selected`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OverlayPanel {
+    pub title: String,
+    /// The text typed so far. `Some` draws a search line with a cursor
+    /// and pins the panel near the top so results growing or
+    /// shrinking do not move it.
+    pub query: Option<String>,
+    pub sections: Vec<OverlaySection>,
+    /// Highlighted row, counted across all sections.
+    pub selected: Option<usize>,
+    /// Columns the sections flow into (at least 1).
+    pub columns: usize,
+    /// Dim line along the bottom: how to use or leave the panel.
+    pub footer: String,
+    /// Least width of one column, in cells. The palette sets it to
+    /// fit its widest possible row, so the box keeps one width while
+    /// the results change under it. 0 = size to the content.
+    pub min_column_cells: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OverlaySection {
+    pub heading: Option<String>,
+    pub rows: Vec<OverlayRow>,
+}
+
+/// One line: what it is on the left, its shortcut on the right.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OverlayRow {
+    pub label: String,
+    pub hint: String,
+}
+
+/// How a run of text is colored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Style {
+    Title,
+    Heading,
+    Label,
+    Hint,
+    Dim,
+    Prompt,
+}
+
+/// A string placed at a cell position inside the panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Run {
+    col: usize,
+    row: usize,
+    text: String,
+    style: Style,
+}
+
+/// Where everything goes, in cells relative to the panel's top-left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Layout {
+    cols: usize,
+    rows: usize,
+    runs: Vec<Run>,
+    /// Highlight bar behind the selected row: (col, row, width).
+    selection: Option<(usize, usize, usize)>,
+    /// Cursor block after the query text: (col, row).
+    cursor: Option<(usize, usize)>,
+}
+
+/// Cells between the panel edge and its text.
+const PAD_COLS: usize = 2;
+const PAD_ROWS: usize = 1;
+/// Cells between two columns of rows.
+const COLUMN_GAP: usize = 4;
+/// Least space between a label and its hint.
+const HINT_GAP: usize = 3;
+/// A column is never narrower than this, so a short list still reads
+/// as a panel and a palette does not jitter as results change.
+const MIN_COLUMN: usize = 36;
+/// Search line prefix, same glyph as the input bar's prompt.
+const PROMPT: &str = "❯ ";
+
+fn width(text: &str) -> usize {
+    text.chars().count()
+}
+
+/// `text` cut to `max` cells, ending in `…` when something was cut.
+fn fit(text: &str, max: usize) -> String {
+    if width(text) <= max {
+        return text.to_string();
+    }
+    if max == 0 {
+        return String::new();
+    }
+    let mut out: String = text.chars().take(max - 1).collect();
+    out.push('…');
+    out
+}
+
+/// One line of a column before it is given a position.
+enum Line<'a> {
+    Heading(&'a str),
+    /// A row and its index across all sections.
+    Row(usize, &'a OverlayRow),
+    Blank,
+}
+
+/// Flow the sections into `columns` columns of roughly equal height.
+/// A section never splits across columns.
+fn flow(sections: &[OverlaySection], columns: usize) -> Vec<Vec<Line<'_>>> {
+    let section_height = |s: &OverlaySection| s.rows.len() + usize::from(s.heading.is_some());
+    // Blank line between sections that share a column.
+    let total: usize =
+        sections.iter().map(section_height).sum::<usize>() + sections.len().saturating_sub(1);
+    let target = total.div_ceil(columns.max(1)).max(1);
+
+    let mut out: Vec<Vec<Line<'_>>> = vec![Vec::new()];
+    let mut index = 0;
+    for section in sections {
+        let height = section_height(section);
+        let current = out.last().map_or(0, Vec::len);
+        let needed = if current == 0 { height } else { height + 1 };
+        // A section goes where its middle falls: it may run past the
+        // target rather than leave the column half empty.
+        if current > 0 && current + needed.div_ceil(2) > target && out.len() < columns {
+            out.push(Vec::new());
+        }
+        let Some(column) = out.last_mut() else {
+            unreachable!("out starts with one column and only grows");
+        };
+        if !column.is_empty() {
+            column.push(Line::Blank);
+        }
+        if let Some(heading) = &section.heading {
+            column.push(Line::Heading(heading));
+        }
+        for row in &section.rows {
+            column.push(Line::Row(index, row));
+            index += 1;
+        }
+    }
+    out
+}
+
+/// Place every string of `panel` in a box that fits `max_cols` x
+/// `max_rows` cells. Content that does not fit is cut: long labels end
+/// in `…`, lines past the bottom are dropped.
+fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
+    let columns = panel.columns.max(1);
+    let all_rows = || panel.sections.iter().flat_map(|s| s.rows.iter());
+    let label_w = all_rows().map(|r| width(&r.label)).max().unwrap_or(0);
+    let hint_w = all_rows().map(|r| width(&r.hint)).max().unwrap_or(0);
+    let heading_w = panel
+        .sections
+        .iter()
+        .filter_map(|s| s.heading.as_deref())
+        .map(width)
+        .max()
+        .unwrap_or(0);
+
+    // Widest a column may be so that all of them fit the window.
+    let chrome = PAD_COLS * 2 + COLUMN_GAP * (columns - 1);
+    let fit_w = max_cols.saturating_sub(chrome) / columns;
+    // The title and footer span all columns; widen the columns until
+    // they fit too, rather than cutting the one line that says how to
+    // get out.
+    let span_w = width(&panel.title).max(width(&panel.footer));
+    let span_share = span_w
+        .saturating_sub(COLUMN_GAP * (columns - 1))
+        .div_ceil(columns);
+    let wanted_w = (label_w + HINT_GAP + hint_w)
+        .max(heading_w)
+        .max(span_share)
+        .max(panel.min_column_cells)
+        .max(MIN_COLUMN);
+    let column_w = wanted_w.min(fit_w).max(1);
+    let cols = (chrome + column_w * columns).min(max_cols.max(1));
+    let inner_w = cols.saturating_sub(PAD_COLS * 2);
+
+    let mut runs = Vec::new();
+    let mut selection = None;
+    let mut cursor = None;
+    let mut row = PAD_ROWS;
+
+    runs.push(Run {
+        col: PAD_COLS,
+        row,
+        text: fit(&panel.title, inner_w),
+        style: Style::Title,
+    });
+    row += 2;
+
+    if let Some(query) = &panel.query {
+        let prompt_w = width(PROMPT);
+        let room = inner_w.saturating_sub(prompt_w + 1);
+        // Keep the END of a long query in view — that is where typing happens.
+        let shown: String = if width(query) > room {
+            let skip = width(query) - room;
+            query.chars().skip(skip).collect()
+        } else {
+            query.clone()
+        };
+        runs.push(Run {
+            col: PAD_COLS,
+            row,
+            text: PROMPT.to_string(),
+            style: Style::Prompt,
+        });
+        cursor = Some((PAD_COLS + prompt_w + width(&shown), row));
+        runs.push(Run {
+            col: PAD_COLS + prompt_w,
+            row,
+            text: shown,
+            style: Style::Label,
+        });
+        row += 2;
+    }
+
+    let footer_rows = if panel.footer.is_empty() { 0 } else { 2 };
+    let body_top = row;
+    let body_room = max_rows.saturating_sub(body_top + footer_rows + PAD_ROWS);
+    let flowed = flow(&panel.sections, columns);
+    let body_rows = flowed
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .min(body_room);
+
+    for (column_index, lines) in flowed.iter().enumerate() {
+        let col = PAD_COLS + column_index * (column_w + COLUMN_GAP);
+        for (line_index, line) in lines.iter().take(body_rows).enumerate() {
+            let row = body_top + line_index;
+            match line {
+                Line::Blank => {}
+                Line::Heading(text) => runs.push(Run {
+                    col,
+                    row,
+                    text: fit(text, column_w),
+                    style: Style::Heading,
+                }),
+                Line::Row(index, item) => {
+                    let hint = fit(&item.hint, column_w);
+                    let hint_cells = width(&hint);
+                    let label_room = if hint_cells == 0 {
+                        column_w
+                    } else {
+                        column_w.saturating_sub(hint_cells + HINT_GAP)
+                    };
+                    if panel.selected == Some(*index) {
+                        // One cell of bleed on each side of the text.
+                        selection = Some((col - 1, row, column_w + 2));
+                    }
+                    runs.push(Run {
+                        col,
+                        row,
+                        text: fit(&item.label, label_room),
+                        style: Style::Label,
+                    });
+                    runs.push(Run {
+                        col: col + column_w - hint_cells,
+                        row,
+                        text: hint,
+                        style: Style::Hint,
+                    });
+                }
+            }
+        }
+    }
+    row = body_top + body_rows;
+
+    if !panel.footer.is_empty() {
+        row += 1;
+        runs.push(Run {
+            col: PAD_COLS,
+            row,
+            text: fit(&panel.footer, inner_w),
+            style: Style::Dim,
+        });
+        row += 1;
+    }
+
+    runs.retain(|run| !run.text.is_empty());
+    Layout {
+        cols,
+        rows: (row + PAD_ROWS).min(max_rows.max(1)),
+        runs,
+        selection,
+        cursor,
+    }
+}
+
+impl Renderer {
+    /// How many body lines (headings, rows, blanks) an overlay with
+    /// this shape can show in the current window. The palette uses it
+    /// to decide how many results to pass.
+    pub fn overlay_body_capacity(&self, has_query: bool, has_footer: bool) -> usize {
+        let (_, max_rows) = self.overlay_max_cells();
+        let fixed =
+            PAD_ROWS * 2 + 2 + if has_query { 2 } else { 0 } + if has_footer { 2 } else { 0 };
+        max_rows.saturating_sub(fixed)
+    }
+
+    /// The largest panel, in cells, that leaves a margin inside the window.
+    fn overlay_max_cells(&self) -> (usize, usize) {
+        let window_w = self.gpu.surface_config.width as f32;
+        let window_h = self.gpu.surface_config.height as f32 - self.content_top;
+        let cols = (window_w / self.atlas.cell_width) as usize;
+        let rows = (window_h / self.atlas.cell_height) as usize;
+        (cols.saturating_sub(4).max(1), rows.saturating_sub(2).max(1))
+    }
+
+    /// Show `panel` over everything else, or hide it with `None`.
+    pub fn set_overlay(&mut self, panel: Option<&OverlayPanel>) {
+        let mut instances = std::mem::take(&mut self.overlay_instances);
+        instances.clear();
+        let Some(panel) = panel else {
+            self.overlay_instances = instances;
+            self.rebuild_combined_buffer();
+            return;
+        };
+
+        let cell_w = self.atlas.cell_width;
+        let cell_h = self.atlas.cell_height;
+        let baseline = self.atlas.baseline_offset;
+        let window_w = self.gpu.surface_config.width as f32;
+        let window_h = self.gpu.surface_config.height as f32;
+        let (max_cols, max_rows) = self.overlay_max_cells();
+        let placed = layout(panel, max_cols, max_rows);
+
+        let panel_w = placed.cols as f32 * cell_w;
+        let panel_h = placed.rows as f32 * cell_h;
+        let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
+        let free_h = (window_h - self.content_top - panel_h).max(0.0);
+        let y = if panel.query.is_some() {
+            // Pinned: results growing or shrinking must not move the box.
+            self.content_top + cell_h.min(free_h)
+        } else {
+            self.content_top + (free_h * 0.5).floor()
+        };
+
+        let rect = |x: f32, y: f32, w: f32, h: f32, c: Color| CellInstance {
+            position: [x, y],
+            size: [w, h],
+            glyph_uv: [0.0, 0.0, 0.0, 0.0],
+            fg_color: [c.r, c.g, c.b, c.a],
+            bg_color: [c.r, c.g, c.b, c.a],
+        };
+
+        let ui = self.ui.clone();
+        let panel_bg = ui.popup_bg;
+        // Dim everything behind, then a 1px border and the panel.
+        instances.push(rect(
+            0.0,
+            0.0,
+            window_w,
+            window_h,
+            Color::new(0.0, 0.0, 0.0, 0.45),
+        ));
+        instances.push(rect(
+            x - 1.0,
+            y - 1.0,
+            panel_w + 2.0,
+            panel_h + 2.0,
+            ui.divider,
+        ));
+        instances.push(rect(x, y, panel_w, panel_h, panel_bg));
+
+        if let Some((col, row, cells)) = placed.selection {
+            instances.push(rect(
+                x + col as f32 * cell_w,
+                y + row as f32 * cell_h,
+                cells as f32 * cell_w,
+                cell_h,
+                ui.popup_selected_bg,
+            ));
+        }
+        if let Some((col, row)) = placed.cursor {
+            instances.push(rect(
+                x + col as f32 * cell_w,
+                y + row as f32 * cell_h,
+                cell_w,
+                cell_h,
+                ui.cursor,
+            ));
+        }
+
+        let regular = self.default_style;
+        let bold = crate::atlas::GlyphStyle::Bold;
+        for run in &placed.runs {
+            let (fg, style) = match run.style {
+                Style::Title => (ui.input_text, bold),
+                Style::Heading => (ui.accent, bold),
+                Style::Label => (ui.input_text, regular),
+                Style::Hint => (ui.input_dim, regular),
+                Style::Dim => (ui.input_dim, regular),
+                Style::Prompt => (ui.accent, regular),
+            };
+            let selected_row = placed.selection.is_some_and(|(_, row, _)| row == run.row);
+            let bg = if selected_row {
+                ui.popup_selected_bg
+            } else {
+                panel_bg
+            };
+            for (i, ch) in run.text.chars().enumerate() {
+                if ch == ' ' {
+                    continue;
+                }
+                let glyph_x = x + (run.col + i) as f32 * cell_w;
+                let glyph_y = y + run.row as f32 * cell_h;
+                self.render_glyph(
+                    ch,
+                    style,
+                    glyph_x,
+                    glyph_y,
+                    baseline,
+                    fg,
+                    bg,
+                    &mut instances,
+                );
+            }
+        }
+
+        self.overlay_instances = instances;
+        self.rebuild_combined_buffer();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(label: &str, hint: &str) -> OverlayRow {
+        OverlayRow {
+            label: label.into(),
+            hint: hint.into(),
+        }
+    }
+
+    fn section(heading: &str, rows: &[(&str, &str)]) -> OverlaySection {
+        OverlaySection {
+            heading: Some(heading.into()),
+            rows: rows.iter().map(|(l, h)| row(l, h)).collect(),
+        }
+    }
+
+    fn run<'a>(layout: &'a Layout, text: &str) -> &'a Run {
+        layout
+            .runs
+            .iter()
+            .find(|r| r.text == text)
+            .unwrap_or_else(|| panic!("no run {text:?} in {:#?}", layout.runs))
+    }
+
+    fn sheet() -> OverlayPanel {
+        OverlayPanel {
+            title: "Keyboard shortcuts".into(),
+            query: None,
+            sections: vec![
+                section("Tabs", &[("New tab", "Cmd+T"), ("Close tab", "Cmd+W")]),
+                section("Panes", &[("Split right", "Cmd+D")]),
+                section("Edit", &[("Copy", "Cmd+C"), ("Paste", "Cmd+V")]),
+            ],
+            selected: None,
+            columns: 2,
+            footer: "Esc to close".into(),
+            min_column_cells: 0,
+        }
+    }
+
+    #[test]
+    fn title_body_and_footer_stack_with_padding() {
+        let placed = layout(&sheet(), 200, 60);
+        assert_eq!(run(&placed, "Keyboard shortcuts").row, PAD_ROWS);
+        let tabs = run(&placed, "Tabs");
+        assert_eq!((tabs.col, tabs.row), (PAD_COLS, PAD_ROWS + 2));
+        assert_eq!(run(&placed, "New tab").row, tabs.row + 1);
+        let footer = run(&placed, "Esc to close");
+        assert_eq!(placed.rows, footer.row + 1 + PAD_ROWS);
+        assert!(placed.selection.is_none() && placed.cursor.is_none());
+    }
+
+    #[test]
+    fn sections_flow_into_balanced_columns_without_splitting() {
+        let placed = layout(&sheet(), 200, 60);
+        let tabs = run(&placed, "Tabs");
+        let panes = run(&placed, "Panes");
+        let edit = run(&placed, "Edit");
+        // 3 + 1 + 2 + 1 + 3 = 10 lines → target 5 per column. Panes'
+        // middle falls inside the first column, so it stays with Tabs;
+        // Edit starts the second at the top.
+        assert_eq!(panes.col, tabs.col);
+        assert_eq!(panes.row, tabs.row + 4, "blank line between sections");
+        assert!(edit.col > tabs.col);
+        assert_eq!(edit.row, tabs.row);
+        assert_eq!(run(&placed, "Copy").col, edit.col);
+    }
+
+    #[test]
+    fn hints_are_right_aligned_within_their_column() {
+        let placed = layout(&sheet(), 200, 60);
+        let first = run(&placed, "Cmd+T");
+        let second = run(&placed, "Cmd+W");
+        assert_eq!(first.col + width("Cmd+T"), second.col + width("Cmd+W"));
+        // Column is MIN_COLUMN wide here; the hint ends on its edge.
+        assert_eq!(first.col + width("Cmd+T"), PAD_COLS + MIN_COLUMN);
+        assert_eq!(placed.cols, PAD_COLS * 2 + MIN_COLUMN * 2 + COLUMN_GAP);
+    }
+
+    #[test]
+    fn palette_has_a_search_line_cursor_and_selection() {
+        let palette = OverlayPanel {
+            title: "Command palette".into(),
+            query: Some("spl".into()),
+            sections: vec![OverlaySection {
+                heading: None,
+                rows: vec![
+                    row("Split right", "Cmd+D"),
+                    row("Split down", "Cmd+Shift+D"),
+                ],
+            }],
+            selected: Some(1),
+            columns: 1,
+            footer: String::new(),
+            min_column_cells: 0,
+        };
+        let placed = layout(&palette, 200, 60);
+        let query = run(&placed, "spl");
+        assert_eq!(query.row, PAD_ROWS + 2);
+        assert_eq!(placed.cursor, Some((query.col + 3, query.row)));
+        let picked = run(&placed, "Split down");
+        assert_eq!(
+            placed.selection,
+            Some((picked.col - 1, picked.row, MIN_COLUMN + 2))
+        );
+        assert_eq!(placed.rows, picked.row + 1 + PAD_ROWS, "no footer rows");
+    }
+
+    #[test]
+    fn a_narrow_window_truncates_labels_and_keeps_hints() {
+        let mut panel = sheet();
+        panel.columns = 1;
+        panel.sections = vec![section(
+            "Panes",
+            &[("Focus the pane on the far right side", "Cmd+Alt+Right")],
+        )];
+        let placed = layout(&panel, 30, 60);
+        assert_eq!(placed.cols, 30);
+        let hint = run(&placed, "Cmd+Alt+Right");
+        assert_eq!(hint.col + width("Cmd+Alt+Right"), 30 - PAD_COLS);
+        let label = placed
+            .runs
+            .iter()
+            .find(|r| r.style == Style::Label)
+            .expect("label run");
+        assert!(label.text.ends_with('…'), "{:?}", label.text);
+        assert!(label.col + width(&label.text) + HINT_GAP <= hint.col);
+    }
+
+    #[test]
+    fn a_short_window_drops_lines_past_the_bottom() {
+        let mut panel = sheet();
+        panel.columns = 1;
+        // Title (2) + footer (2) + padding (2) leaves 3 body lines of 9.
+        let placed = layout(&panel, 200, 9);
+        assert_eq!(placed.rows, 9);
+        assert!(placed.runs.iter().any(|r| r.text == "Close tab"));
+        assert!(!placed.runs.iter().any(|r| r.text == "Panes"));
+        assert!(placed.runs.iter().all(|r| r.row < placed.rows));
+        assert!(placed.runs.iter().any(|r| r.text == "Esc to close"));
+    }
+
+    #[test]
+    fn a_long_query_shows_its_tail() {
+        let palette = OverlayPanel {
+            title: "Command palette".into(),
+            query: Some("abcdefghijklmnopqrstuvwxyz".into()),
+            columns: 1,
+            ..OverlayPanel::default()
+        };
+        let placed = layout(&palette, 20, 60);
+        let shown = placed
+            .runs
+            .iter()
+            .find(|r| r.style == Style::Label)
+            .expect("query run");
+        assert!(shown.text.ends_with('z') && !shown.text.starts_with('a'));
+        let (cursor_col, _) = placed.cursor.expect("cursor");
+        assert!(cursor_col < placed.cols - PAD_COLS + 1);
+    }
+
+    #[test]
+    fn the_box_widens_for_its_footer_and_for_a_requested_minimum() {
+        let mut panel = sheet();
+        panel.columns = 1;
+        panel.footer = "f".repeat(60);
+        let placed = layout(&panel, 200, 60);
+        assert_eq!(placed.cols, 60 + PAD_COLS * 2);
+        assert_eq!(run(&placed, &panel.footer).text.len(), 60, "not cut");
+
+        panel.footer = String::new();
+        panel.min_column_cells = 70;
+        assert_eq!(layout(&panel, 200, 60).cols, 70 + PAD_COLS * 2);
+        // The window still wins.
+        assert_eq!(layout(&panel, 50, 60).cols, 50);
+    }
+
+    #[test]
+    fn an_empty_panel_is_still_a_box() {
+        let placed = layout(&OverlayPanel::default(), 100, 40);
+        assert!(placed.cols >= MIN_COLUMN && placed.rows >= 1);
+        assert!(placed.runs.is_empty());
+    }
+}

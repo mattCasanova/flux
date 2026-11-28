@@ -12,6 +12,7 @@ mod initialize;
 mod keyboard;
 mod layout;
 mod mouse;
+mod overlays;
 mod popup;
 mod scroll;
 mod search;
@@ -74,6 +75,8 @@ pub struct App {
     /// that read this to decide whether to swallow a keystroke.
     pub(crate) popup: PopupState,
     pub(crate) autocomplete: Autocomplete,
+    /// Command palette state: the query and the picked result.
+    pub(crate) palette: crate::palette::Palette,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
@@ -146,6 +149,7 @@ impl App {
             clipboard: None,
             popup: PopupState::Hidden,
             autocomplete: Autocomplete::default(),
+            palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
             close_confirm: None,
             scroll_accum: 0.0,

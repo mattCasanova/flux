@@ -7,6 +7,7 @@ mod config;
 mod keys;
 mod logging;
 mod mux;
+mod palette;
 mod platform;
 
 use anyhow::Result;

@@ -9,4 +9,9 @@ pub enum PopupState {
     Autocomplete,
     /// Search bar is open (F14). Data lives in `App.search`.
     Search,
+    /// Shortcut cheat sheet is open. Modal; content is derived from
+    /// the keymap each time it is drawn.
+    Shortcuts,
+    /// Command palette is open. Modal; data lives in `App.palette`.
+    Palette,
 }

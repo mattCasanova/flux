@@ -3,6 +3,7 @@
 //! `impl Renderer` block with methods for a specific UI element.
 
 pub mod input_bar;
+pub mod overlay;
 mod popup;
 pub mod sidebar;
 mod titlebar;
