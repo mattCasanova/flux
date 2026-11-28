@@ -37,18 +37,21 @@ impl App {
         }
 
         let window = Arc::new(event_loop.create_window(window_attrs)?);
-        let mut renderer = self.create_renderer(&window)?;
+        let inner_size = window.inner_size();
+        self.screen = super::Screen {
+            width: inner_size.width,
+            height: inner_size.height,
+            scale: window.scale_factor() as f32,
+        };
+        let renderer = self.create_renderer(&window)?;
 
-        // Apply padding from config
-        let scale_factor = window.scale_factor() as f32;
+        let scale_factor = self.screen.scale;
         let pad_x = self.config.window.padding_horizontal * scale_factor;
         let pad_y = self.config.window.padding_vertical * scale_factor;
-        renderer.set_padding(pad_x, pad_y);
 
         // Calculate grid dimensions from window size, padding, and cell metrics.
         // Reserve `MIN_INPUT_BAR_ROWS` rows at the bottom for the divider + input editor.
         let metrics = renderer.cell_metrics();
-        let inner_size = window.inner_size();
         let sidebar_w = if self.config.sidebar.visible {
             self.config.sidebar.width * scale_factor
         } else {
@@ -130,10 +133,7 @@ impl App {
             extra_env,
         )));
 
-        let proxy = self.proxy.clone();
-        let wake = Box::new(move || {
-            let _ = proxy.send_event(());
-        });
+        let wake = self.waker();
         let editor = self.new_editor();
         let tab = self.mux.create_tab(
             0,
@@ -182,8 +182,7 @@ impl App {
     }
 
     fn create_renderer(&self, window: &Arc<Window>) -> anyhow::Result<flux_renderer::Renderer> {
-        let scale_factor = window.scale_factor() as f32;
-        let font_size_px = self.font_size * scale_factor;
+        let font_size_px = self.font_size * self.screen.scale;
 
         let mut renderer = flux_renderer::Renderer::new(
             window.clone(),
@@ -192,7 +191,19 @@ impl App {
             self.config.font.line_height,
             self.default_glyph_style(),
         )?;
+        self.configure_renderer(&mut renderer);
+        Ok(renderer)
+    }
 
+    /// Install everything the config says about how things look:
+    /// padding, theme, alt-screen padding policy, scrolled-back tint.
+    /// `self.screen` must be set first — padding scales with it. Shared by
+    /// the windowed renderer and the headless one tests build.
+    pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
+        renderer.set_padding(
+            self.config.window.padding_horizontal * self.screen.scale,
+            self.config.window.padding_vertical * self.screen.scale,
+        );
         let resolved = self.config.theme.resolve();
         renderer.set_clear_color(resolved.background);
         renderer.set_ui_theme(resolved.ui.clone());
@@ -219,8 +230,6 @@ impl App {
                 None => log::warn!("invalid [scrollback] scrolled_background {:?}", hex),
             }
         }
-
-        Ok(renderer)
     }
 
     /// Default glyph style applied to cells with no BOLD/ITALIC flag —

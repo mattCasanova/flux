@@ -26,10 +26,7 @@ impl App {
             self.config.theme.resolve(),
         );
         terminal.set_blocks_enabled(self.config.blocks.enabled);
-        let proxy = self.proxy.clone();
-        let wake = Box::new(move || {
-            let _ = proxy.send_event(());
-        });
+        let wake = self.waker();
         let editor = self.new_editor();
         match self.mux.create_tab(
             0,
@@ -131,10 +128,7 @@ impl App {
             self.config.theme.resolve(),
         );
         terminal.set_blocks_enabled(self.config.blocks.enabled);
-        let proxy = self.proxy.clone();
-        let wake = Box::new(move || {
-            let _ = proxy.send_event(());
-        });
+        let wake = self.waker();
         let editor = self.new_editor();
         match self.mux.split_focused(
             axis,
@@ -280,11 +274,7 @@ impl App {
     /// dot) and push them to the renderer — skipped when nothing
     /// changed, so output floods don't churn the GPU buffers.
     pub(super) fn update_sidebar(&mut self) {
-        let height = self
-            .window
-            .as_ref()
-            .map(|w| w.inner_size().height)
-            .unwrap_or(0);
+        let height = self.screen.height;
         if !self.sidebar_visible {
             // Collapsed: the titlebar hosts the persistent toggle.
             let state = (Vec::new(), 0, None, 0, height);
@@ -396,7 +386,7 @@ impl App {
         let idx = (y / entry_h) as usize;
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
-        let window_h = self.window.as_ref()?.inner_size().height as f64;
+        let window_h = f64::from(self.screen.height);
         let entry_bottom = self.titlebar_height_px() as f64
             + flux_renderer::SIDEBAR_TOP_PAD as f64
             + (idx + 1) as f64 * entry_h;

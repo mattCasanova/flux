@@ -16,30 +16,19 @@
 
 use flux_input::Autocomplete;
 
-use super::{App, PopupState};
+use super::{App, KeyInput, PopupState};
 use crate::keys::Action;
 
 impl App {
-    pub(super) fn handle_keyboard(&mut self, event: winit::event::KeyEvent) {
-        use winit::event::ElementState;
-
-        if event.state != ElementState::Pressed {
-            return;
-        }
-
-        let action = {
-            use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-            self.keymap.action_for(
-                &event.logical_key,
-                &event.key_without_modifiers(),
-                self.modifiers,
-            )
-        };
+    pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
+        let action = self
+            .keymap
+            .action_for(&event.logical, &event.unmodified, self.modifiers);
 
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
         if matches!(self.popup, PopupState::Shortcuts | PopupState::Palette) {
-            self.handle_overlay_key(&event, action);
+            self.handle_overlay_key(event, action);
             return;
         }
 
@@ -57,12 +46,12 @@ impl App {
                 unreachable!("modal overlays return before the popup intercept");
             }
             PopupState::Autocomplete => {
-                if self.handle_autocomplete_key(&event) {
+                if self.handle_autocomplete_key(event) {
                     return;
                 }
             }
             PopupState::Search => {
-                if self.handle_search_key(&event) {
+                if self.handle_search_key(event) {
                     return;
                 }
             }
@@ -166,14 +155,14 @@ impl App {
     /// Handle a key while the autocomplete popup is active. Returns
     /// `true` if the key was consumed (caller should not process it
     /// further).
-    fn handle_autocomplete_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    fn handle_autocomplete_key(&mut self, event: &KeyInput) -> bool {
         use winit::keyboard::{Key, NamedKey};
 
         if !self.autocomplete.active() {
             return false;
         }
 
-        match &event.logical_key {
+        match &event.logical {
             Key::Named(NamedKey::ArrowUp) => {
                 self.autocomplete.select_prev();
                 self.update_input_display();
@@ -224,11 +213,10 @@ impl App {
 
     /// Cooked-mode key handling — keystrokes go through the Flux input editor,
     /// Enter submits the composed line, Ctrl+<letter> bypasses the editor.
-    fn handle_keyboard_cooked(&mut self, event: winit::event::KeyEvent) {
+    fn handle_keyboard_cooked(&mut self, event: &KeyInput) {
         use winit::keyboard::{Key, NamedKey};
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-        match &event.logical_key {
+        match &event.logical {
             // Shift+Enter inserts a newline; Enter submits the buffer.
             Key::Named(NamedKey::Enter) => {
                 if self.modifiers.shift_key() {
@@ -381,7 +369,7 @@ impl App {
             _ => {}
         }
 
-        let Some(text) = event.text_with_all_modifiers() else {
+        let Some(text) = event.text.as_deref() else {
             return;
         };
         if text.is_empty() {
@@ -503,9 +491,8 @@ impl App {
     }
 
     /// Raw-mode key handling — the PTY owns the keyboard.
-    fn handle_keyboard_raw(&mut self, event: winit::event::KeyEvent) {
+    fn handle_keyboard_raw(&mut self, event: &KeyInput) {
         use winit::keyboard::{Key, NamedKey};
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
         // Typing returns a scrolled viewport to the live tail, same as
         // submitting does in cooked mode. No-op on the alt screen where
@@ -521,7 +508,7 @@ impl App {
             .map(|t| t.app_cursor_keys())
             .unwrap_or(false);
 
-        let bytes: Option<&[u8]> = match &event.logical_key {
+        let bytes: Option<&[u8]> = match &event.logical {
             Key::Named(NamedKey::Enter) => Some(b"\r"),
             Key::Named(NamedKey::Backspace) => Some(b"\x7f"),
             Key::Named(NamedKey::Tab) => Some(b"\t"),
@@ -545,7 +532,7 @@ impl App {
                 pane.send(bytes);
             }
         } else if !self.modifiers.super_key()
-            && let Some(text) = event.text_with_all_modifiers()
+            && let Some(text) = event.text.as_deref()
             && let Some(pane) = self.pane_mut()
         {
             // Same Cmd-chord guard as cooked mode: Cmd+letter must not

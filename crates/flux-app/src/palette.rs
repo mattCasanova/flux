@@ -28,7 +28,7 @@ const FIXED_KEYS: [(&str, &str); 6] = [
     ("New line", "Shift+Enter"),
     ("Complete path", "Tab"),
     ("Previous / next command", "Up / Down"),
-    ("Clear input, then block highlight", "Esc"),
+    ("Clear selection or block highlight", "Esc"),
     ("Select text in a full-screen app", "Shift+drag"),
 ];
 

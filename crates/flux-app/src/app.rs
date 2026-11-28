@@ -8,7 +8,10 @@
 
 mod clipboard;
 mod display;
+#[cfg(test)]
+mod harness;
 mod initialize;
+mod input;
 mod keyboard;
 mod layout;
 mod mouse;
@@ -35,6 +38,7 @@ use crate::config::FluxConfig;
 use crate::keys::Keymap;
 use crate::mux::{MuxState, Pane};
 
+pub(crate) use input::{KeyInput, Screen};
 pub(crate) use popup::PopupState;
 
 /// Minimum rows reserved for the input bar: top rule + one input line
@@ -60,8 +64,15 @@ pub struct App {
     pub(crate) config: FluxConfig,
     /// Chord → action bindings: platform defaults + `[keys]`.
     pub(crate) keymap: Keymap,
-    pub(crate) proxy: winit::event_loop::EventLoopProxy<()>,
+    /// Wakes the event loop from another thread — each pane's PTY
+    /// reader calls a clone of it when output arrives.
+    pub(crate) wake: Arc<dyn Fn() + Send + Sync>,
+    /// The window, once created. Only for what truly needs one:
+    /// asking for a redraw and setting the title. Size and scale live
+    /// in `screen`.
     pub(crate) window: Option<Arc<Window>>,
+    /// Size and scale of the drawing surface.
+    pub(crate) screen: Screen,
     pub(crate) renderer: Option<flux_renderer::Renderer>,
     /// Tabs and panes (#40); every keystroke, PTY read, and render
     /// goes through the focused pane.
@@ -148,14 +159,78 @@ impl App {
         self.mux.focused_pane().map(|pane| &pane.input)
     }
 
+    /// A wake callback for one pane's PTY reader thread.
+    pub(crate) fn waker(&self) -> flux_terminal::pty::WakeCallback {
+        let wake = self.wake.clone();
+        Box::new(move || wake())
+    }
+
     /// A fresh editor for a new pane, seeded with the shell history.
     pub(crate) fn new_editor(&self) -> InputEditor {
         InputEditor::with_history(self.base_history.clone())
     }
 
+    /// The display's scale changed (the window moved to another
+    /// monitor); `size` is the window's size in the new pixels.
+    pub(crate) fn on_scale_changed(&mut self, scale: f32, size: (u32, u32)) {
+        self.screen.width = size.0;
+        self.screen.height = size.1;
+        self.handle_scale_change(scale);
+    }
+
+    // ---- mouse entry points ----
+    //
+    // What `window_event` calls for each mouse event. An open overlay
+    // is modal for the mouse too: nothing behind it may be clicked,
+    // dragged or scrolled.
+
+    pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        if self.overlay_open() {
+            self.handle_overlay_wheel(delta);
+        } else {
+            self.handle_mouse_wheel(delta);
+        }
+    }
+
+    pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
+        if self.overlay_open() {
+            // Keep tracking the pointer: the first click after the
+            // overlay closes must land where the pointer is.
+            self.mouse.last_cursor_pos = position;
+            self.mouse.in_window = true;
+        } else {
+            self.handle_mouse_moved(position);
+        }
+    }
+
+    pub(crate) fn on_cursor_left(&mut self) {
+        self.mouse.in_window = false;
+        self.set_sidebar_hover(None);
+    }
+
+    pub(crate) fn on_mouse_button(
+        &mut self,
+        state: winit::event::ElementState,
+        button: winit::event::MouseButton,
+    ) {
+        if self.overlay_open() {
+            if state == winit::event::ElementState::Pressed {
+                self.handle_overlay_mouse_press();
+            }
+            return;
+        }
+        // The release of the press that closed an overlay (or hit the
+        // sidebar) is not a click on what was under it.
+        let swallowed = std::mem::take(&mut self.mouse.swallow_release);
+        if swallowed && state == winit::event::ElementState::Released {
+            return;
+        }
+        self.handle_mouse_input(state, button);
+    }
+
     pub fn new(
         config: FluxConfig,
-        proxy: winit::event_loop::EventLoopProxy<()>,
+        wake: Arc<dyn Fn() + Send + Sync>,
         history: CommandHistory,
     ) -> Self {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
@@ -168,8 +243,9 @@ impl App {
             sidebar_wakeup: None,
             keymap,
             config,
-            proxy,
+            wake,
             window: None,
+            screen: Screen::default(),
             renderer: None,
             mux: MuxState::new(),
             base_history: history,
@@ -216,7 +292,16 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.handle_scale_change(scale_factor as f32);
+                // The window already has its size for the new scale
+                // (the `Resized` that says so comes right after). Lay
+                // out with both new values, not the new scale against
+                // the old size — that resized every shell twice.
+                let Some(window) = &self.window else {
+                    log::error!("scale change with no window; ignoring");
+                    return;
+                };
+                let size = window.inner_size();
+                self.on_scale_changed(scale_factor as f32, (size.width, size.height));
             }
 
             WindowEvent::RedrawRequested => {
@@ -228,54 +313,23 @@ impl ApplicationHandler for App {
                 is_synthetic: false,
                 ..
             } => {
-                self.handle_keyboard(event);
+                // Only presses do anything; releases are dropped here.
+                if event.state == winit::event::ElementState::Pressed {
+                    self.handle_keyboard(&KeyInput::from_event(&event));
+                }
             }
 
             WindowEvent::ModifiersChanged(new) => {
                 self.modifiers = new.state();
             }
 
-            // An open overlay is modal for the mouse too: nothing
-            // behind it may be clicked, dragged or scrolled.
-            WindowEvent::MouseWheel { delta, .. } if self.overlay_open() => {
-                self.handle_overlay_wheel(delta);
-            }
+            WindowEvent::MouseWheel { delta, .. } => self.on_mouse_wheel(delta),
 
-            WindowEvent::CursorMoved { position, .. } if self.overlay_open() => {
-                // Keep tracking the pointer: the first click after the
-                // overlay closes must land where the pointer is.
-                self.mouse.last_cursor_pos = position;
-                self.mouse.in_window = true;
-            }
+            WindowEvent::CursorMoved { position, .. } => self.on_cursor_moved(position),
 
-            WindowEvent::MouseInput { state, .. } if self.overlay_open() => {
-                if state == winit::event::ElementState::Pressed {
-                    self.handle_overlay_mouse_press();
-                }
-            }
+            WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
 
-            WindowEvent::MouseWheel { delta, .. } => {
-                self.handle_mouse_wheel(delta);
-            }
-
-            WindowEvent::CursorMoved { position, .. } => {
-                self.handle_mouse_moved(position);
-            }
-
-            WindowEvent::CursorLeft { .. } => {
-                self.mouse.in_window = false;
-                self.set_sidebar_hover(None);
-            }
-
-            WindowEvent::MouseInput { state, button, .. } => {
-                // The release of the press that closed an overlay is
-                // not a click on what was under it.
-                let swallowed = std::mem::take(&mut self.mouse.swallow_release);
-                if swallowed && state == winit::event::ElementState::Released {
-                    return;
-                }
-                self.handle_mouse_input(state, button);
-            }
+            WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 
             _ => {}
         }

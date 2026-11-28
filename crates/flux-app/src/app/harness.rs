@@ -1,0 +1,1181 @@
+//! Drives a whole `App` with no window: a headless renderer, fake
+//! shells, and key and mouse input fed straight to the same entry
+//! points `window_event` uses.
+//!
+//! This is where "what happens when I press X" is tested — routing
+//! between the input box, the shell and overlays; the modal rules;
+//! sidebar clicks; close confirmations.
+//!
+//! The renderer needs a GPU. Where there is none (a sandbox, a CI
+//! runner without a driver) each test prints `SKIPPED` and passes;
+//! `FLUX_REQUIRE_GPU=1` turns that into a failure, as for the
+//! renderer's pixel tests.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use winit::dpi::PhysicalPosition;
+use winit::event::{ElementState, MouseButton};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+use flux_input::CommandHistory;
+use flux_terminal::pty::{PtyEvent, WakeCallback};
+use flux_terminal::{Domain, DomainId, Pty};
+
+use super::{App, KeyInput, PopupState, Screen};
+use crate::config::FluxConfig;
+use crate::keys::{Action, KeySpec};
+
+/// One fake shell: what was written to it, output waiting to be read
+/// from it, and whether it claims to be in key-reading mode.
+#[derive(Clone, Default)]
+struct Shell {
+    written: Arc<Mutex<Vec<u8>>>,
+    pending: Arc<Mutex<Vec<PtyEvent>>>,
+    raw: Arc<AtomicBool>,
+    /// Every size the app told this shell to take.
+    resizes: Arc<Mutex<Vec<(u16, u16)>>>,
+}
+
+impl Pty for Shell {
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        self.written.lock().unwrap().extend_from_slice(data);
+        Ok(())
+    }
+    fn read_events(&self) -> Vec<PtyEvent> {
+        std::mem::take(&mut *self.pending.lock().unwrap())
+    }
+    fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
+        self.resizes.lock().unwrap().push((cols, rows));
+        Ok(())
+    }
+    fn is_raw_mode(&self) -> bool {
+        self.raw.load(Ordering::SeqCst)
+    }
+}
+
+/// Hands out fake shells and remembers them in spawn order.
+struct Shells {
+    spawned: Arc<Mutex<Vec<Shell>>>,
+}
+
+impl Domain for Shells {
+    fn spawn_pane(
+        &self,
+        _cols: u16,
+        _rows: u16,
+        _wake: WakeCallback,
+    ) -> Result<Box<dyn Pty + Send>> {
+        let shell = Shell::default();
+        self.spawned.lock().unwrap().push(shell.clone());
+        Ok(Box::new(shell))
+    }
+    fn id(&self) -> DomainId {
+        0
+    }
+    fn name(&self) -> &str {
+        "test"
+    }
+}
+
+/// US keyboard: the character Shift turns `c` into, and back.
+const US_SHIFT_PAIRS: &str = "1!2@3#4$5%6^7&8*9(0)-_=+[{]};:'\",<.>/?`~\\|";
+
+fn us_shifted(c: char) -> char {
+    let pairs: Vec<char> = US_SHIFT_PAIRS.chars().collect();
+    pairs
+        .chunks(2)
+        .find(|pair| pair[0] == c)
+        .map_or_else(|| c.to_ascii_uppercase(), |pair| pair[1])
+}
+
+fn us_unshifted(c: char) -> char {
+    let pairs: Vec<char> = US_SHIFT_PAIRS.chars().collect();
+    pairs
+        .chunks(2)
+        .find(|pair| pair[1] == c)
+        .map_or_else(|| c.to_ascii_lowercase(), |pair| pair[0])
+}
+
+// OSC 133 markers, as Flux's shell integration sends them.
+const PROMPT: &[u8] = b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\";
+const RUNNING: &[u8] = b"\x1b]133;C\x1b\\";
+
+fn finished(code: i32) -> Vec<u8> {
+    format!("\x1b]133;D;{code}\x1b\\").into_bytes()
+}
+
+struct TestApp {
+    app: App,
+    shells: Arc<Mutex<Vec<Shell>>>,
+}
+
+impl TestApp {
+    /// An app with one tab at an integrated shell prompt, 1600x1000
+    /// at 2x. `None` (after printing why) when no GPU is available.
+    fn new() -> Option<Self> {
+        let config = FluxConfig::from_str_for_test(include_str!(
+            "../../../../resources/default-config.toml"
+        ))
+        .expect("the shipped default config parses");
+        let screen = Screen {
+            width: 1600,
+            height: 1000,
+            scale: 2.0,
+        };
+        let mut renderer = match flux_renderer::Renderer::new_headless(
+            screen.width,
+            screen.height,
+            "Menlo",
+            config.font.size * screen.scale,
+            config.font.line_height,
+            flux_renderer::GlyphStyle::Regular,
+        ) {
+            Ok(renderer) => renderer,
+            Err(e) => {
+                assert!(
+                    std::env::var("FLUX_REQUIRE_GPU").as_deref() != Ok("1"),
+                    "FLUX_REQUIRE_GPU is set but no headless renderer could be built: {e:#}"
+                );
+                eprintln!("SKIPPED: no headless renderer ({e:#})");
+                return None;
+            }
+        };
+
+        let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100));
+        app.screen = screen;
+        app.configure_renderer(&mut renderer);
+        app.renderer = Some(renderer);
+
+        let shells = Arc::new(Mutex::new(Vec::new()));
+        app.mux.add_domain(Box::new(Shells {
+            spawned: shells.clone(),
+        }));
+        let mut test = Self { app, shells };
+        test.app.new_tab();
+        assert_eq!(test.tabs(), 1, "first tab opened");
+        test.feed(0, PROMPT);
+        Some(test)
+    }
+
+    // ---- shells ----
+
+    fn shell(&self, index: usize) -> Shell {
+        self.shells.lock().unwrap()[index].clone()
+    }
+
+    /// Everything written to shell `index` so far, as text.
+    fn written(&self, index: usize) -> String {
+        String::from_utf8_lossy(&self.shell(index).written.lock().unwrap()).into_owned()
+    }
+
+    /// Shell `index` prints `bytes`; the app processes them.
+    fn feed(&mut self, index: usize, bytes: &[u8]) {
+        self.shell(index)
+            .pending
+            .lock()
+            .unwrap()
+            .push(PtyEvent::Output(bytes.to_vec()));
+        self.app.process_pty_output();
+    }
+
+    /// Shell `index` exits; the app notices.
+    fn exit(&mut self, index: usize) {
+        self.shell(index)
+            .pending
+            .lock()
+            .unwrap()
+            .push(PtyEvent::Exited);
+        self.app.process_pty_output();
+    }
+
+    // ---- keys ----
+
+    /// A key press as winit reports it on a US keyboard: `logical` is
+    /// what was typed with the modifiers applied; the unmodified key
+    /// is the same physical key with none (`?` → `/`, `A` → `a`).
+    fn press(&mut self, logical: Key, text: Option<&str>) {
+        let unmodified = match &logical {
+            Key::Character(s) => {
+                let base: String = s.chars().map(us_unshifted).collect();
+                Key::Character(base.as_str().into())
+            }
+            other => other.clone(),
+        };
+        self.app
+            .handle_keyboard(&KeyInput::new(logical, unmodified, text));
+    }
+
+    fn key(&mut self, named: NamedKey) {
+        // The text winit attaches to the named keys that have any.
+        // macOS reports navigation and function keys as private-use
+        // characters (NSUpArrowFunctionKey = U+F700, …).
+        let text = match named {
+            NamedKey::Enter => Some("\r"),
+            NamedKey::Tab => Some("\t"),
+            NamedKey::Escape => Some("\x1b"),
+            NamedKey::Backspace => Some("\x7f"),
+            NamedKey::ArrowUp => Some("\u{f700}"),
+            NamedKey::ArrowDown => Some("\u{f701}"),
+            NamedKey::ArrowLeft => Some("\u{f702}"),
+            NamedKey::ArrowRight => Some("\u{f703}"),
+            NamedKey::F5 => Some("\u{f708}"),
+            NamedKey::Home => Some("\u{f729}"),
+            NamedKey::End => Some("\u{f72b}"),
+            NamedKey::PageUp => Some("\u{f72c}"),
+            NamedKey::PageDown => Some("\u{f72d}"),
+            NamedKey::Delete => Some("\u{f728}"),
+            _ => None,
+        };
+        self.press(Key::Named(named), text);
+    }
+
+    /// Type printable text, one key press per character.
+    fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            let s = c.to_string();
+            self.press(Key::Character(s.as_str().into()), Some(&s));
+        }
+    }
+
+    /// Press a key with modifiers held. `key` is the unshifted key;
+    /// Shift is applied to it as a US keyboard would, and Ctrl turns
+    /// a letter's text into its control byte, as winit reports it.
+    fn chord(&mut self, mods: ModifiersState, key: Key) {
+        self.app.modifiers = mods;
+        let (logical, text) = match key {
+            Key::Character(s) => {
+                let typed: String = if mods.shift_key() {
+                    s.chars().map(us_shifted).collect()
+                } else {
+                    s.to_string()
+                };
+                let text = match typed.chars().next() {
+                    Some(c) if mods.control_key() && c.is_ascii_alphabetic() => {
+                        char::from(c.to_ascii_lowercase() as u8 & 0x1f).to_string()
+                    }
+                    _ => typed.clone(),
+                };
+                (Key::Character(typed.as_str().into()), Some(text))
+            }
+            other => (other, None),
+        };
+        self.press(logical, text.as_deref());
+        self.app.modifiers = ModifiersState::empty();
+    }
+
+    /// Press whatever chord is bound to `action` on this platform.
+    fn act(&mut self, action: Action) {
+        let chord = self
+            .app
+            .keymap
+            .chord_for(action)
+            .unwrap_or_else(|| panic!("{action:?} has no chord"))
+            .clone();
+        let mut mods = ModifiersState::empty();
+        mods.set(ModifiersState::SUPER, chord.cmd);
+        mods.set(ModifiersState::CONTROL, chord.ctrl);
+        mods.set(ModifiersState::ALT, chord.alt);
+        mods.set(ModifiersState::SHIFT, chord.shift);
+        let logical = match chord.key {
+            KeySpec::Char(c) => Key::Character(c.to_string().as_str().into()),
+            KeySpec::Named(named) => Key::Named(named),
+        };
+        self.chord(mods, logical);
+    }
+
+    // ---- mouse ----
+
+    fn move_to(&mut self, x: f64, y: f64) {
+        self.app.on_cursor_moved(PhysicalPosition::new(x, y));
+    }
+
+    fn mouse_down(&mut self) {
+        self.app
+            .on_mouse_button(ElementState::Pressed, MouseButton::Left);
+    }
+
+    fn mouse_up(&mut self) {
+        self.app
+            .on_mouse_button(ElementState::Released, MouseButton::Left);
+    }
+
+    fn click(&mut self, x: f64, y: f64) {
+        self.move_to(x, y);
+        self.mouse_down();
+        self.mouse_up();
+    }
+
+    /// The middle of sidebar entry `index`.
+    fn sidebar_entry(&self, index: usize) -> (f64, f64) {
+        let renderer = self.app.renderer.as_ref().unwrap();
+        let entry_h = f64::from(renderer.sidebar_entry_height());
+        let top =
+            f64::from(self.app.titlebar_height_px()) + f64::from(flux_renderer::SIDEBAR_TOP_PAD);
+        (
+            f64::from(self.app.sidebar_width_px()) * 0.5,
+            top + (index as f64 + 0.5) * entry_h,
+        )
+    }
+
+    /// The middle of sidebar entry `index`'s close button.
+    fn sidebar_close(&self, index: usize) -> (f64, f64) {
+        let rect = self.app.renderer.as_ref().unwrap().sidebar_close_rect(
+            index,
+            self.app.sidebar_width_px(),
+            self.app.titlebar_height_px(),
+        );
+        (
+            f64::from(rect.x + rect.width * 0.5),
+            f64::from(rect.y + rect.height * 0.5),
+        )
+    }
+
+    /// Somewhere in the middle of the focused pane's output.
+    fn in_pane(&self) -> (f64, f64) {
+        let viewport = self.app.mux.focused_pane().unwrap().viewport;
+        (
+            f64::from(viewport.x + viewport.width * 0.5),
+            f64::from(viewport.y + viewport.height * 0.3),
+        )
+    }
+
+    // ---- what to look at ----
+
+    fn tabs(&self) -> usize {
+        self.app.mux.tabs.len()
+    }
+
+    fn current_tab(&self) -> usize {
+        self.app.mux.current_tab
+    }
+
+    fn panes(&self) -> usize {
+        self.app.mux.focused_tab().unwrap().root.panes().len()
+    }
+
+    /// The focused pane's input box.
+    fn input(&self) -> String {
+        self.app.input_ref().unwrap().buffer().to_string()
+    }
+
+    fn cursor(&self) -> usize {
+        self.app.input_ref().unwrap().cursor()
+    }
+
+    fn overlay(&self) -> bool {
+        self.app.overlay_open()
+    }
+}
+
+// ---- the prompt ----
+
+#[test]
+fn typing_at_the_prompt_fills_the_input_box_and_enter_sends_the_line() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("ls -la");
+    assert_eq!(t.input(), "ls -la");
+    assert_eq!(t.written(0), "", "nothing reaches the shell before Enter");
+
+    t.key(NamedKey::Enter);
+    assert_eq!(t.written(0), "ls -la\r");
+    assert_eq!(t.input(), "", "the box is cleared");
+}
+
+#[test]
+fn an_empty_enter_at_an_integrated_prompt_sends_nothing() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.key(NamedKey::Enter);
+    assert_eq!(t.written(0), "");
+}
+
+#[test]
+fn shift_enter_adds_a_line_and_the_whole_block_is_sent_as_one_paste() {
+    let Some(mut t) = TestApp::new() else { return };
+    // The shell asked for bracketed paste, as zsh does.
+    t.feed(0, b"\x1b[?2004h");
+    t.type_text("for x in 1 2");
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.type_text("do echo $x; done");
+    assert_eq!(t.input(), "for x in 1 2\ndo echo $x; done");
+
+    t.key(NamedKey::Enter);
+    assert_eq!(
+        t.written(0),
+        "\x1b[200~for x in 1 2\ndo echo $x; done\x1b[201~\r"
+    );
+}
+
+#[test]
+fn keys_go_straight_to_a_running_program() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("cat");
+    t.key(NamedKey::Enter);
+    t.feed(0, RUNNING);
+
+    t.type_text("hi");
+    t.key(NamedKey::Enter);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.written(0), "cat\rhi\r\x1b[A");
+    assert_eq!(t.input(), "", "the input box stays out of it");
+
+    // Ctrl+C reaches it as the control byte.
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    assert!(t.written(0).ends_with('\x03'));
+
+    // Back at a prompt, typing is the input box's again.
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    t.type_text("x");
+    assert_eq!(t.input(), "x");
+}
+
+#[test]
+fn unbound_super_chords_type_nothing() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.chord(ModifiersState::SUPER, Key::Character("j".into()));
+    assert_eq!((t.input().as_str(), t.written(0).as_str()), ("", ""));
+
+    t.feed(0, RUNNING);
+    t.chord(ModifiersState::SUPER, Key::Character("j".into()));
+    assert_eq!(t.written(0), "", "nor into a running program");
+}
+
+// ---- tabs and panes ----
+
+#[test]
+fn tab_and_pane_actions_do_what_they_say() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    assert_eq!((t.tabs(), t.current_tab()), (2, 1));
+    t.act(Action::Tab1);
+    assert_eq!(t.current_tab(), 0);
+    t.act(Action::NextTab);
+    assert_eq!(t.current_tab(), 1);
+    t.act(Action::PrevTab);
+    assert_eq!(t.current_tab(), 0);
+
+    t.act(Action::SplitRight);
+    assert_eq!(t.panes(), 2);
+    let right = t.app.mux.focused_pane().unwrap().id;
+    t.act(Action::FocusPaneLeft);
+    let left = t.app.mux.focused_pane().unwrap().id;
+    assert_ne!(left, right, "focus moved to the other pane");
+
+    // Each pane has its own input box.
+    t.type_text("left");
+    t.act(Action::FocusPaneRight);
+    assert_eq!(t.input(), "");
+    t.act(Action::FocusPaneLeft);
+    assert_eq!(t.input(), "left");
+
+    t.act(Action::ClosePane);
+    assert_eq!((t.panes(), t.tabs()), (1, 2));
+    t.act(Action::CloseTab);
+    assert_eq!(t.tabs(), 1);
+    assert!(!t.app.shell_exited);
+}
+
+#[test]
+fn closing_the_last_tab_ends_the_app() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::ClosePane);
+    assert!(t.app.shell_exited, "the lone pane was the lone tab");
+}
+
+/// With one pane the leader+arrow chords have nowhere to go, so they
+/// fall through and move the cursor; with a split they move focus.
+#[test]
+fn pane_focus_arrows_move_the_cursor_when_there_is_one_pane() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("abc");
+    assert_eq!(t.cursor(), 3);
+    t.act(Action::FocusPaneLeft);
+    assert_eq!(t.cursor(), 2, "fell through to the input box");
+
+    t.act(Action::SplitRight);
+    t.type_text("xy");
+    let before = t.app.mux.focused_pane().unwrap().id;
+    t.act(Action::FocusPaneLeft);
+    assert_ne!(t.app.mux.focused_pane().unwrap().id, before);
+    t.act(Action::FocusPaneRight);
+    assert_eq!(t.cursor(), 2, "the cursor in the split pane did not move");
+}
+
+/// A tab's only pane with a command running: the first press warns,
+/// the second closes. (Pane and tab confirmations used to cancel each
+/// other, so this could never close.)
+#[test]
+fn a_lone_busy_pane_closes_on_the_second_press() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+
+    t.act(Action::ClosePane);
+    assert_eq!(t.tabs(), 2, "first press only warns");
+    assert!(t.app.close_confirm.is_some());
+    t.act(Action::ClosePane);
+    assert_eq!(t.tabs(), 1, "second press closes");
+}
+
+#[test]
+fn text_size_keys_refit_the_pane() {
+    let Some(mut t) = TestApp::new() else { return };
+    let cols = |t: &TestApp| t.app.mux.focused_pane().unwrap().terminal.cols();
+    let normal = cols(&t);
+    t.act(Action::FontBigger);
+    t.act(Action::FontBigger);
+    assert!(cols(&t) < normal, "bigger text, fewer columns");
+    t.act(Action::FontReset);
+    assert_eq!(cols(&t), normal);
+    t.act(Action::FontSmaller);
+    assert!(cols(&t) > normal);
+}
+
+// ---- overlays are modal ----
+
+#[test]
+fn the_cheat_sheet_takes_every_key_until_it_is_closed() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::ShowShortcuts);
+    assert!(t.overlay());
+
+    t.type_text("rm -rf");
+    t.key(NamedKey::Enter);
+    t.act(Action::NewTab);
+    t.act(Action::SplitRight);
+    assert_eq!(t.input(), "", "nothing typed into the input box");
+    assert_eq!(t.written(0), "", "nothing sent to the shell");
+    assert_eq!((t.tabs(), t.panes()), (1, 1), "no shortcut ran behind it");
+    assert!(t.overlay(), "still open");
+
+    t.key(NamedKey::Escape);
+    assert!(!t.overlay());
+    t.type_text("ok");
+    assert_eq!(t.input(), "ok");
+}
+
+#[test]
+fn the_same_chord_closes_an_overlay_and_the_other_switches() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::ShowShortcuts);
+    t.act(Action::ShowShortcuts);
+    assert!(!t.overlay(), "pressed again: closed");
+
+    t.act(Action::ShowShortcuts);
+    t.act(Action::CommandPalette);
+    assert!(matches!(t.app.popup, PopupState::Palette), "switched");
+    t.act(Action::CommandPalette);
+    assert!(!t.overlay());
+}
+
+#[test]
+fn the_palette_runs_the_picked_action_and_closes() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    t.type_text("new tab");
+    assert_eq!(t.app.palette.query, "new tab");
+    assert_eq!(t.input(), "", "the query is not the input box");
+
+    t.key(NamedKey::Enter);
+    assert!(!t.overlay());
+    assert_eq!(t.tabs(), 2);
+}
+
+#[test]
+fn the_palette_steps_backspaces_and_survives_no_match() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    t.type_text("split");
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.app.palette.picked(), Some(Action::SplitRight));
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.app.palette.picked(), Some(Action::SplitDown));
+
+    t.type_text("zzz");
+    t.key(NamedKey::Enter);
+    assert!(!t.overlay(), "Enter with no match just closes");
+    assert_eq!(t.panes(), 1);
+
+    t.act(Action::CommandPalette);
+    assert_eq!(t.app.palette.query, "", "reopens empty");
+    t.type_text("ab");
+    t.key(NamedKey::Backspace);
+    assert_eq!(t.app.palette.query, "a");
+}
+
+/// Inside a full-screen program the input box is not in play, so the
+/// palette must not offer what only works at the prompt.
+#[test]
+fn the_palette_hides_prompt_only_actions_while_a_program_runs() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.act(Action::CommandPalette);
+    t.type_text("undo");
+    assert_eq!(t.app.palette.picked(), None);
+    t.key(NamedKey::Escape);
+
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    t.act(Action::CommandPalette);
+    t.type_text("undo");
+    assert_eq!(t.app.palette.picked(), Some(Action::Undo));
+}
+
+#[test]
+fn opening_an_overlay_closes_the_search_bar() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::Find);
+    assert!(matches!(t.app.popup, PopupState::Search));
+    t.type_text("needle");
+    assert_eq!(t.app.search.query, "needle");
+    assert_eq!(t.input(), "", "search text is not the input box");
+
+    t.act(Action::ShowShortcuts);
+    assert!(matches!(t.app.popup, PopupState::Shortcuts));
+    t.key(NamedKey::Escape);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+}
+
+// ---- the mouse ----
+
+#[test]
+fn clicking_a_sidebar_tab_switches_to_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::NewTab);
+    assert_eq!(t.current_tab(), 2);
+
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert_eq!(t.current_tab(), 0);
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    assert!(!t.app.mouse.swallow_release, "the release was consumed");
+}
+
+/// The press that closes an overlay is consumed; so is its release.
+/// A full-screen program that asked for mouse events (vim with
+/// `mouse=a`, Claude Code) would otherwise receive a button release
+/// it never saw pressed.
+#[test]
+fn the_click_that_closes_an_overlay_sends_the_program_nothing() {
+    let Some(mut t) = TestApp::new() else { return };
+    // Alt screen + mouse reporting in SGR encoding.
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+    assert!(t.app.raw_mode());
+    let (x, y) = t.in_pane();
+
+    // A plain click is forwarded: press and release.
+    t.click(x, y);
+    let forwarded = t.written(0);
+    assert!(forwarded.contains("\x1b[<0;"), "{forwarded:?}");
+    assert!(
+        forwarded.ends_with('m'),
+        "release is the lower-case m: {forwarded:?}"
+    );
+
+    // With an overlay up, the same click closes it and sends nothing
+    // — neither the press nor the release.
+    t.act(Action::ShowShortcuts);
+    assert!(t.overlay());
+    t.click(x, y);
+    assert!(!t.overlay());
+    assert_eq!(t.written(0), forwarded, "something leaked to the program");
+
+    // The next click is forwarded again.
+    t.click(x, y);
+    assert_eq!(t.written(0).len(), forwarded.len() * 2);
+}
+
+#[test]
+fn a_click_anywhere_closes_an_overlay_and_does_nothing_else() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    assert_eq!(t.current_tab(), 1);
+    t.act(Action::CommandPalette);
+
+    // Right on tab 0 in the sidebar: it must not switch.
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert!(!t.overlay(), "the click closed the palette");
+    assert_eq!(t.current_tab(), 1, "and did not reach the sidebar");
+
+    // The next click is an ordinary one.
+    t.click(x, y);
+    assert_eq!(t.current_tab(), 0);
+}
+
+#[test]
+fn the_wheel_moves_the_palette_pick_not_the_terminal() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    let first = t.app.palette.picked();
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -2.0));
+    assert_eq!(t.app.palette.selected, 2);
+    assert_ne!(t.app.palette.picked(), first);
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 5.0));
+    assert_eq!(t.app.palette.selected, 0, "clamped at the top");
+}
+
+#[test]
+fn the_sidebar_close_button_closes_that_tab_without_showing_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::NewTab);
+    assert_eq!((t.tabs(), t.current_tab()), (3, 2));
+
+    // Hover tab 0, then click its close button.
+    let (x, y) = t.sidebar_close(0);
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 2);
+    assert_eq!(
+        t.current_tab(),
+        1,
+        "still on the same tab (it moved up a slot)"
+    );
+    // The pointer has not moved: the tab now under it is hovered, so
+    // a second click closes that one too.
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 1);
+}
+
+/// The confirmation belongs to one tab. Armed for a busy tab, it must
+/// not be spent on a different busy tab that slid into its slot.
+#[test]
+fn a_close_confirmation_cannot_be_spent_on_another_tab() {
+    let Some(mut t) = TestApp::new() else { return };
+    for shell in 1..=3 {
+        t.act(Action::NewTab);
+        t.feed(shell, PROMPT);
+    }
+    // Tabs: 0 idle (on screen after the click below), 1 idle, 2 and 3 busy.
+    t.feed(2, RUNNING);
+    t.feed(3, RUNNING);
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+
+    let (cx, cy) = t.sidebar_close(2);
+    t.click(cx, cy);
+    assert_eq!(t.tabs(), 4, "busy tab: first click only warns");
+    assert!(t.app.close_confirm.is_some());
+
+    // Tab 1's shell exits by itself; the other busy tab slides into
+    // slot 2, under the armed confirmation's old position.
+    t.exit(1);
+    assert_eq!(t.tabs(), 3);
+    assert!(
+        t.app.close_confirm.is_some(),
+        "still armed, for the old tab"
+    );
+
+    t.move_to(cx, cy);
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 3, "a different tab: it gets its own warning");
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 2, "and closes on its own second click");
+}
+
+/// Closing anything spends an armed confirmation.
+#[test]
+fn closing_another_tab_disarms_a_pending_confirmation() {
+    let Some(mut t) = TestApp::new() else { return };
+    for shell in 1..=2 {
+        t.act(Action::NewTab);
+        t.feed(shell, PROMPT);
+    }
+    t.feed(2, RUNNING);
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+
+    let (cx, cy) = t.sidebar_close(2);
+    t.click(cx, cy);
+    assert!(t.app.close_confirm.is_some());
+    let (bx, by) = t.sidebar_close(1);
+    t.click(bx, by);
+    assert_eq!(t.tabs(), 2);
+    assert!(t.app.close_confirm.is_none());
+}
+
+#[test]
+fn the_pointer_leaving_the_window_clears_the_hover() {
+    let Some(mut t) = TestApp::new() else { return };
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    t.app.on_cursor_left();
+    assert_eq!(t.app.sidebar_hover, None);
+    // Closing an overlay must not re-hover from the stale position.
+    t.act(Action::ShowShortcuts);
+    t.key(NamedKey::Escape);
+    assert_eq!(t.app.sidebar_hover, None);
+}
+
+#[test]
+fn clicking_a_pane_focuses_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::SplitRight);
+    let right = t.app.mux.focused_pane().unwrap().id;
+    t.act(Action::FocusPaneLeft);
+    let left = t.app.mux.focused_pane().unwrap().id;
+    assert_ne!(left, right);
+
+    // The right pane is the second half of the content area.
+    let (x, y) = t.in_pane();
+    let right_x = x + f64::from(t.app.mux.focused_pane().unwrap().viewport.width);
+    t.click(right_x, y);
+    assert_eq!(t.app.mux.focused_pane().unwrap().id, right);
+}
+
+// ---- the sidebar's picture ----
+
+#[test]
+fn a_background_tab_is_flagged_when_its_command_fails_and_cleared_when_shown() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.act(Action::Tab1);
+
+    t.feed(1, RUNNING);
+    t.feed(1, &finished(2));
+    assert_eq!(
+        t.app.mux.tabs[1].attention,
+        Some(crate::mux::Attention::Failed)
+    );
+    t.act(Action::Tab2);
+    assert_eq!(t.app.mux.tabs[1].attention, None);
+}
+
+// ---- window changes ----
+
+/// Moving to a display with another scale sends the new scale and
+/// then the new size. Each shell must be resized once, to the final
+/// grid — not once against the old size and again against the new.
+#[test]
+fn a_scale_change_resizes_each_shell_once() {
+    let Some(mut t) = TestApp::new() else { return };
+    let before = t.shell(0).resizes.lock().unwrap().len();
+    let grid = |t: &TestApp| {
+        let terminal = &t.app.mux.focused_pane().unwrap().terminal;
+        (terminal.cols(), terminal.rows())
+    };
+    let at_2x = grid(&t);
+
+    // 1600x1000 @2x → the same window on a 1x display: 800x500.
+    t.app.on_scale_changed(1.0, (800, 500));
+    t.app.handle_resize(800, 500);
+    let resizes = t.shell(0).resizes.lock().unwrap()[before..].to_vec();
+    assert!(resizes.len() <= 1, "resized more than once: {resizes:?}");
+    // Same logical size, same font in points: about the same grid.
+    let at_1x = grid(&t);
+    assert!(at_1x.0.abs_diff(at_2x.0) <= 1 && at_1x.1.abs_diff(at_2x.1) <= 1);
+}
+
+#[test]
+fn resizing_the_window_refits_the_grid_and_tells_the_shell() {
+    let Some(mut t) = TestApp::new() else { return };
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    t.app.handle_resize(1200, 1000);
+    let narrower = t.app.mux.focused_pane().unwrap().terminal.cols();
+    assert!(narrower < cols);
+    let last = *t.shell(0).resizes.lock().unwrap().last().unwrap();
+    assert_eq!(usize::from(last.0), narrower);
+}
+
+// ---- the input box ----
+
+#[test]
+fn undo_and_redo_work_on_the_input_box() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("echo one");
+    t.act(Action::Undo);
+    assert_eq!(t.input(), "echo ", "typing is undone a word at a time");
+    t.act(Action::Redo);
+    assert_eq!(t.input(), "echo one");
+    assert_eq!(t.written(0), "");
+}
+
+/// Ctrl+C at the prompt clears what was typed and still reaches the
+/// shell (which redraws its prompt).
+#[test]
+fn ctrl_c_at_the_prompt_clears_the_input_box() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("half a command");
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    assert_eq!(t.input(), "");
+    assert_eq!(t.written(0), "\x03");
+}
+
+/// What Escape does at the prompt today: it leaves the typed text
+/// alone, and with nothing to dismiss the ESC byte goes to the shell.
+/// (Pinned as found — whether Escape should clear the input box
+/// instead is an open question, not a decision made here.)
+#[test]
+fn escape_at_the_prompt_leaves_the_text_and_reaches_the_shell() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("oops");
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "oops");
+    assert_eq!(t.written(0), "\x1b");
+}
+
+/// Tab completes a path against the shell's working directory: one
+/// match completes inline, several open a menu that Tab cycles and
+/// Enter fills in — without running the command.
+#[test]
+fn tab_completes_paths_and_enter_picks_from_the_menu_without_submitting() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-{}", std::process::id()));
+    for name in ["alpha", "albatross", "beta"] {
+        std::fs::create_dir_all(dir.join(name)).unwrap();
+    }
+    // The shell reports its directory (OSC 7).
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+
+    // One match: completed in place, no menu.
+    t.type_text("cd b");
+    t.key(NamedKey::Tab);
+    assert_eq!(t.input(), "cd beta/");
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    let clear = |t: &mut TestApp| t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    clear(&mut t);
+
+    // Two matches: a menu. Enter fills in the pick and does not run it.
+    t.type_text("cd al");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    t.key(NamedKey::Tab);
+    t.key(NamedKey::Enter);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    let filled = t.input();
+    assert!(
+        filled == "cd alpha/" || filled == "cd albatross/",
+        "{filled:?}"
+    );
+    assert!(
+        !t.written(0).contains('\r'),
+        "picking from the menu ran nothing"
+    );
+
+    // Escape closes a menu and leaves the text alone.
+    clear(&mut t);
+    t.type_text("cd al");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    let before = t.written(0);
+    t.key(NamedKey::Escape);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert_eq!(t.input(), "cd al");
+    assert_eq!(t.written(0), before, "that Escape was the menu's");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- scrollback ----
+
+/// Fill shell `index` with enough output to scroll.
+fn fill_scrollback(t: &mut TestApp, index: usize) {
+    let mut out = RUNNING.to_vec();
+    for line in 0..200 {
+        out.extend_from_slice(format!("line {line}\r\n").as_bytes());
+    }
+    out.extend_from_slice(&finished(0));
+    out.extend_from_slice(PROMPT);
+    t.feed(index, &out);
+}
+
+fn offset(t: &TestApp) -> usize {
+    t.app.terminal().unwrap().display_offset()
+}
+
+#[test]
+fn scroll_keys_and_the_wheel_move_through_scrollback_and_typing_returns() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    assert_eq!(offset(&t), 0);
+
+    t.act(Action::ScrollPageUp);
+    let page = offset(&t);
+    assert!(page > 0);
+    t.act(Action::ScrollLineUp);
+    assert_eq!(offset(&t), page + 1);
+    t.act(Action::ScrollPageDown);
+    t.act(Action::ScrollLineDown);
+    assert_eq!(offset(&t), 0);
+
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    assert_eq!(offset(&t), 3, "wheel up goes back in history");
+
+    // Submitting a command snaps back to the live tail.
+    t.type_text("ls");
+    t.key(NamedKey::Enter);
+    assert_eq!(offset(&t), 0);
+}
+
+/// With an overlay open the wheel belongs to the overlay: the
+/// terminal behind it must not scroll.
+#[test]
+fn the_wheel_does_not_scroll_the_terminal_behind_an_overlay() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    for action in [Action::ShowShortcuts, Action::CommandPalette] {
+        t.act(action);
+        t.app
+            .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 5.0));
+        assert_eq!(offset(&t), 0, "{action:?}");
+        t.key(NamedKey::Escape);
+    }
+}
+
+#[test]
+fn search_steps_through_matches_and_escape_closes_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    t.act(Action::Find);
+    t.type_text("line 1");
+    let (first, total) = t.app.terminal().unwrap().search_status().unwrap();
+    assert!(total > 10, "line 1, line 10..19, line 100..199");
+    let first = first.expect("a match is focused");
+
+    t.key(NamedKey::Enter);
+    let (next, _) = t.app.terminal().unwrap().search_status().unwrap();
+    assert_ne!(next, Some(first), "Enter moved to another match");
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    let (back, _) = t.app.terminal().unwrap().search_status().unwrap();
+    assert_eq!(back, Some(first), "Shift+Enter went back");
+
+    assert_eq!(t.input(), "", "none of it reached the input box");
+    assert_eq!(t.written(0), "");
+    t.key(NamedKey::Escape);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(!t.app.terminal().unwrap().search_active());
+}
+
+/// macOS reports arrows and F-keys as private-use characters. They
+/// are key codes: they must never be typed into the search bar, the
+/// palette or the input box.
+#[test]
+fn navigation_and_function_keys_are_never_typed_as_text() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("ab");
+    for key in [NamedKey::F5, NamedKey::ArrowLeft, NamedKey::ArrowRight] {
+        t.key(key);
+    }
+    assert_eq!(t.input(), "ab");
+
+    t.act(Action::Find);
+    t.type_text("x");
+    for key in [
+        NamedKey::ArrowLeft,
+        NamedKey::ArrowRight,
+        NamedKey::F5,
+        NamedKey::Home,
+        NamedKey::PageDown,
+    ] {
+        t.key(key);
+    }
+    assert_eq!(t.app.search.query, "x");
+    t.key(NamedKey::Escape);
+
+    t.act(Action::CommandPalette);
+    t.type_text("y");
+    for key in [NamedKey::ArrowLeft, NamedKey::F5, NamedKey::Home] {
+        t.key(key);
+    }
+    assert_eq!(t.app.palette.query, "y");
+}
+
+#[test]
+fn block_keys_select_blocks_and_escape_clears_the_selection() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    assert!(!t.app.terminal().unwrap().has_block_selection());
+    t.act(Action::PrevBlock);
+    assert!(t.app.terminal().unwrap().has_block_selection());
+    t.key(NamedKey::Escape);
+    assert!(!t.app.terminal().unwrap().has_block_selection());
+}
+
+// ---- full-screen programs ----
+
+/// In a full-screen program with no mouse reporting the wheel becomes
+/// arrow keys (what `less` and `man` expect); with reporting on it is
+/// forwarded as wheel events.
+#[test]
+fn the_wheel_in_a_full_screen_program_becomes_arrows_or_is_forwarded() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1007h");
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 2.0));
+    assert_eq!(t.written(0), "\x1b[A\x1b[A");
+
+    t.feed(0, b"\x1b[?1000h\x1b[?1006h");
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
+    let sent = t.written(0);
+    assert!(
+        sent.contains("\x1b[<65;"),
+        "wheel down as SGR button 65: {sent:?}"
+    );
+}
+
+/// A drag in a mouse-reporting program is forwarded press, motion,
+/// release — and ends cleanly.
+#[test]
+fn a_drag_in_a_mouse_reporting_program_is_forwarded_and_ends() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1002h\x1b[?1006h");
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(x + 200.0, y + 100.0);
+    t.mouse_up();
+    let sent = t.written(0);
+    assert!(sent.starts_with("\x1b[<0;"), "press: {sent:?}");
+    assert!(sent.contains("\x1b[<32;"), "drag motion: {sent:?}");
+    assert!(sent.ends_with('m'), "release: {sent:?}");
+
+    // Nothing more is sent for plain motion afterwards.
+    let len = sent.len();
+    t.move_to(x + 300.0, y);
+    assert_eq!(t.written(0).len(), len);
+}
+
+// ---- selection ----
+
+#[test]
+fn dragging_over_output_selects_text() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    let viewport = t.app.mux.focused_pane().unwrap().viewport;
+    let (x, y) = (
+        f64::from(viewport.x) + 4.0,
+        f64::from(viewport.y + viewport.height * 0.5),
+    );
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(x + 300.0, y);
+    t.mouse_up();
+    let terminal = t.app.terminal().unwrap();
+    assert!(terminal.has_selection());
+    let text = terminal.selection_text().unwrap();
+    assert!(text.starts_with("line "), "{text:?}");
+}
