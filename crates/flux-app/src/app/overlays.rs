@@ -31,6 +31,7 @@ impl App {
             return;
         }
         self.dismiss_popup();
+        self.end_mouse_drag();
         self.popup = PopupState::Shortcuts;
         self.refresh_overlay();
     }
@@ -41,6 +42,8 @@ impl App {
             return;
         }
         self.dismiss_popup();
+        self.end_mouse_drag();
+        self.scroll_accum = 0.0;
         self.palette = crate::palette::Palette {
             pty_owns_keyboard: self.pty_owns_keyboard(),
             ..Default::default()
@@ -55,9 +58,11 @@ impl App {
     }
 
     /// The mouse while an overlay is open: a press anywhere closes it
-    /// (and does nothing else); the wheel moves the palette's pick.
-    /// Nothing reaches the panes, the sidebar or a running program.
+    /// (and does nothing else — its release is swallowed too); the
+    /// wheel moves the palette's pick. Nothing reaches the panes, the
+    /// sidebar or a running program.
     pub(super) fn handle_overlay_mouse_press(&mut self) {
+        self.mouse.swallow_release = true;
         self.close_overlay();
     }
 
@@ -65,19 +70,31 @@ impl App {
         if !matches!(self.popup, PopupState::Palette) {
             return;
         }
-        let lines = match delta {
+        // Same fractional accumulation as terminal scrolling: one
+        // trackpad swipe is dozens of small pixel deltas, and must
+        // move the pick by rows travelled, not by events received.
+        let cell_h = self
+            .renderer
+            .as_ref()
+            .map(|r| r.cell_metrics().height)
+            .unwrap_or(16.0);
+        self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32,
+            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / cell_h,
         };
-        if lines != 0.0 {
-            // Wheel up (positive) moves the pick up.
-            self.palette.step(if lines > 0.0 { -1 } else { 1 });
-            self.refresh_overlay();
+        let whole = self.scroll_accum.trunc();
+        if whole == 0.0 {
+            return;
         }
+        self.scroll_accum -= whole;
+        // Wheel up (positive) moves the pick up.
+        self.palette.step(-(whole as i32));
+        self.refresh_overlay();
     }
 
     pub(super) fn close_overlay(&mut self) {
         self.popup = PopupState::Hidden;
+        self.scroll_accum = 0.0;
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }

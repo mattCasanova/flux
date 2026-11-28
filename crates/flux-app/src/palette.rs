@@ -116,7 +116,10 @@ pub fn score(query: &str, label: &str) -> Option<i32> {
     const MATCH: i32 = 1;
     const WORD_START: i32 = 8;
     const LABEL_START: i32 = 3;
-    const IN_A_ROW: i32 = 5;
+    /// Worth more than a word start, so a typed prefix (`co` → "Copy")
+    /// beats the same letters read as initials ("Copy last block
+    /// Output").
+    const IN_A_ROW: i32 = 9;
     /// The match runs to the end of the label: `tab` is the whole
     /// last word of "Previous tab" but not of "Go to tab 1".
     const LABEL_END: i32 = 2;
@@ -417,6 +420,10 @@ mod tests {
         assert_eq!(top("side")[0], "Toggle sidebar");
         assert_eq!(top("keys")[0], "Keyboard shortcuts");
         assert_eq!(top("close p")[0], "Close pane");
+        // A prefix beats the same letters as initials.
+        assert_eq!(top("co")[0], "Copy");
+        assert_eq!(top("cl")[0], "Close tab");
+        assert_eq!(top("next b")[0], "Select next block");
     }
 
     #[test]

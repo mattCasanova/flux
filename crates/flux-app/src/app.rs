@@ -212,7 +212,11 @@ impl ApplicationHandler for App {
                 self.handle_overlay_wheel(delta);
             }
 
-            WindowEvent::CursorMoved { .. } if self.overlay_open() => {}
+            WindowEvent::CursorMoved { position, .. } if self.overlay_open() => {
+                // Keep tracking the pointer: the first click after the
+                // overlay closes must land where the pointer is.
+                self.mouse.last_cursor_pos = position;
+            }
 
             WindowEvent::MouseInput { state, .. } if self.overlay_open() => {
                 if state == winit::event::ElementState::Pressed {
@@ -229,6 +233,12 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
+                // The release of the press that closed an overlay is
+                // not a click on what was under it.
+                let swallowed = std::mem::take(&mut self.mouse.swallow_release);
+                if swallowed && state == winit::event::ElementState::Released {
+                    return;
+                }
                 self.handle_mouse_input(state, button);
             }
 

@@ -43,6 +43,10 @@ pub(crate) struct MouseState {
     /// Last cell a forwarded drag event was sent for — dedupes the
     /// sub-cell motion spam.
     last_forwarded_cell: Option<CellPos>,
+    /// The press that closed an overlay was consumed; the release
+    /// that follows it must be too, or it would act as a click on
+    /// whatever sits under the pointer.
+    pub(super) swallow_release: bool,
 }
 
 impl Default for MouseState {
@@ -57,6 +61,7 @@ impl Default for MouseState {
             last_autoscroll: None,
             forwarding_drag: false,
             last_forwarded_cell: None,
+            swallow_release: false,
         }
     }
 }
@@ -154,6 +159,21 @@ impl App {
             self.step_drag_autoscroll();
         }
         self.request_redraw();
+    }
+
+    /// End whatever the mouse was in the middle of — a modal overlay
+    /// is about to take the pointer, and the button's release will not
+    /// be delivered here. A selection drag just stops; a drag being
+    /// forwarded to a program gets the release it is owed, so the
+    /// program is not left believing the button is still down.
+    pub(super) fn end_mouse_drag(&mut self) {
+        self.mouse.is_dragging = false;
+        self.mouse.autoscroll = 0;
+        if std::mem::take(&mut self.mouse.forwarding_drag)
+            && let Some(cell) = self.mouse.last_forwarded_cell.take()
+        {
+            self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+        }
     }
 
     pub(super) fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) {
