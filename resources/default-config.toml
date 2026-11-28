@@ -141,32 +141,64 @@ enabled = true
 # super), ctrl, alt (also opt), shift. Keys: a single character, or up,
 # down, left, right, enter, tab, escape, backspace, delete, home, end,
 # pageup, pagedown, space, f1-f12. Modifiers must match exactly.
-# Defaults shown (macOS). On Linux: "cmd" chords become "ctrl+shift"
-# (window-level: new_tab, copy, find, …), editor chords "ctrl"
-# (undo, prev_block, toggle_sidebar), and the shifted siblings
-# (copy_block_output, split_down, close_pane) use "ctrl+alt". These
-# are placeholders until the keymap design pass.
+#
+# The layout has one leader: Cmd on macOS, Ctrl+Shift on Linux (Super
+# belongs to the window manager there, and plain Ctrl must reach the
+# shell). The leader with Shift (macOS) or Ctrl+Alt (Linux) is the
+# "sibling" tier — the same idea on the other axis: split right → split
+# down, close pane → close tab, panes → blocks.
+#
+# Press Cmd+/ (Ctrl+Shift+/) inside Flux for this list, live.
+#
+# Defaults shown for macOS, Linux in the comment where it differs by
+# more than cmd → ctrl+shift.
+#
+# -- Tabs --
 # new_tab          = "cmd+t"
-# close_tab        = "cmd+w"
-# next_tab         = "cmd+]"
-# prev_tab         = "cmd+["
-# tab_1            = "cmd+1"      # … through tab_9
-# find             = "cmd+f"
-# copy             = "cmd+c"      # copies when text is selected
-# copy_block_output = "cmd+shift+c"  # last finished block's output
+# close_tab        = "cmd+shift+w"     # Linux: ctrl+alt+w
+# next_tab         = "cmd+]"           # Linux: ctrl+pagedown
+# prev_tab         = "cmd+["           # Linux: ctrl+pageup
+# tab_1            = "cmd+1"           # … through tab_9. Linux: alt+1 …
+#
+# -- Panes --
+# split_right      = "cmd+enter"
+# split_down       = "cmd+shift+enter" # Linux: ctrl+alt+enter
+# close_pane       = "cmd+w"           # closes the tab when it is the last pane
+# focus_pane_left  = "cmd+left"        # …_right, _up, _down
+#
+# -- Blocks --
+# prev_block       = "cmd+shift+up"    # Linux: ctrl+alt+up
+# next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
+# copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
+#
+# -- Edit --
+# copy             = "cmd+c"           # copies when text is selected
 # paste            = "cmd+v"
-# undo             = "cmd+z"
-# redo             = "cmd+shift+z"
+# undo             = "cmd+z"           # Linux: ctrl+z (at the prompt only;
+# redo             = "cmd+shift+z"     #   a running program still gets ^Z)
+# find             = "cmd+f"
+#
+# -- Scroll --
 # scroll_line_up   = "alt+up"
 # scroll_line_down = "alt+down"
 # scroll_page_up   = "pageup"
 # scroll_page_down = "pagedown"
-# prev_block       = "cmd+up"     # move the block highlight up
-# next_block       = "cmd+down"
-# split_right      = "cmd+d"
-# split_down       = "cmd+shift+d"
-# close_pane       = "cmd+shift+w"
-# focus_pane_left  = "cmd+alt+left"    # …_right, _up, _down
+#
+# -- View --
 # toggle_sidebar   = "cmd+b"
-# command_palette  = "cmd+shift+p"   # run any action by name
-# show_shortcuts   = "cmd+/"         # this list, live, with your rebinds
+# command_palette  = "cmd+shift+p"     # Linux: ctrl+alt+p. Run any action by name
+# show_shortcuts   = "cmd+/"
+#
+# Liked the pre-0.5 layout? On macOS these ten lines bring it back —
+# paste all of them (two pairs swap chords with each other). They are
+# macOS-only: on Linux "cmd" is Super, which the window manager owns.
+# split_right = "cmd+d"
+# split_down = "cmd+shift+d"
+# close_tab = "cmd+w"
+# close_pane = "cmd+shift+w"
+# focus_pane_left = "cmd+alt+left"
+# focus_pane_right = "cmd+alt+right"
+# focus_pane_up = "cmd+alt+up"
+# focus_pane_down = "cmd+alt+down"
+# prev_block = "cmd+up"
+# next_block = "cmd+down"

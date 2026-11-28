@@ -33,7 +33,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Blocks.** Every command is a unit: your own prompt becomes the
   block header, failures are marked red with the exit code, durations
   show on the header, a sticky header pins the command while its
-  output scrolls. Click a block to select it, `Cmd+↑/↓` to walk
+  output scrolls. Click a block to select it, `Cmd+Shift+↑/↓` to walk
   blocks, `Cmd+C` to copy one, `Cmd+Shift+C` to copy the last output,
   double-click a header to re-run it. Blocks survive `clear`, resizes,
   and splits.
@@ -41,7 +41,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   path autocomplete (`Tab`), undo/redo. The shell's own prompt is hidden
   while you type — the input box *is* the prompt — and reappears as the
   block header once the command runs.
-- **Tabs and splits.** `Cmd+T` tabs, `Cmd+D` / `Cmd+Shift+D` splits,
+- **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box.
 - **Sidebar.** Tabs as a left panel showing the current folder, git
   branch, and a running-command indicator per tab. `Cmd+B` toggles it.
@@ -60,20 +60,26 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 
 | | |
 |---|---|
-| `Cmd+T` / `Cmd+W` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new / close / jump / cycle tabs |
-| `Cmd+D` / `Cmd+Shift+D` / `Cmd+Shift+W` / `Cmd+Alt+arrows` | split right / down / close pane / focus pane |
+| `Cmd+T` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new tab / jump / cycle tabs |
+| `Cmd+Enter` / `Cmd+Shift+Enter` | split right / down |
+| `Cmd+arrows` | move between panes |
+| `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
 | `Cmd+B` | toggle sidebar |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
 | `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
-| `Cmd+↑` / `Cmd+↓` | select previous / next block |
+| `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |
 | `Cmd+Z` / `Cmd+Shift+Z` | undo / redo in the input box |
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 
-On Linux the defaults are `Ctrl+Shift`-based (placeholders until the
-Linux keymap is designed around the super key). The generated config
-lists every action.
+One leader key: `Cmd`. Add `Shift` for the sibling of an action (split
+right → split down, close pane → close tab, panes → blocks). On Linux
+the leader is `Ctrl+Shift` and the sibling tier is `Ctrl+Alt`, since
+`Super` belongs to the window manager; tabs are `Alt+1–9` and
+`Ctrl+PageUp/PageDown`. The generated config lists every action, and
+has the lines that bring back the pre-0.5 layout (`Cmd+D` splits,
+`Cmd+W` closes the tab, `Cmd+↑/↓` walks blocks).
 
 ## Configuration
 

@@ -77,7 +77,7 @@ fn default_true() -> bool {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SidebarConfig {
-    /// Start with the sidebar shown. Cmd+Shift+B toggles it live.
+    /// Start with the sidebar shown. Cmd+B toggles it live.
     #[serde(default = "default_true")]
     pub visible: bool,
     /// Sidebar width in logical pixels.

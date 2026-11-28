@@ -139,10 +139,10 @@ impl App {
             Action::SplitRight => self.split_focused(crate::mux::SplitAxis::Horizontal),
             Action::SplitDown => self.split_focused(crate::mux::SplitAxis::Vertical),
             Action::ClosePane => self.close_focused_pane(),
-            Action::FocusPaneLeft => self.focus_pane_direction(-1, 0),
-            Action::FocusPaneRight => self.focus_pane_direction(1, 0),
-            Action::FocusPaneUp => self.focus_pane_direction(0, -1),
-            Action::FocusPaneDown => self.focus_pane_direction(0, 1),
+            Action::FocusPaneLeft => return self.focus_pane_direction(-1, 0),
+            Action::FocusPaneRight => return self.focus_pane_direction(1, 0),
+            Action::FocusPaneUp => return self.focus_pane_direction(0, -1),
+            Action::FocusPaneDown => return self.focus_pane_direction(0, 1),
             Action::ToggleSidebar => self.toggle_sidebar(),
             Action::CommandPalette => self.toggle_palette(),
             Action::ShowShortcuts => self.toggle_shortcuts(),
@@ -316,8 +316,8 @@ impl App {
                 return;
             }
             Key::Named(NamedKey::ArrowUp) => {
-                // Cmd+Up / Cmd+Shift+Up are keymap actions (scroll,
-                // block hop); plain Up is editor/history.
+                // Up with a leader is a keymap action (pane focus,
+                // block hop, scroll); plain Up is editor/history.
                 let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
                 if self.input_ref().is_none_or(|e| e.line_count() == 1) || on_first_line {
                     if let Some(editor) = self.input_mut() {

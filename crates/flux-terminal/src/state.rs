@@ -285,7 +285,7 @@ pub struct TerminalState {
     blocks_enabled: bool,
     /// Active search (F14): compiled regex + the focused match.
     search: Option<SearchState>,
-    /// Selected block (click / Cmd+Up/Down), identified by its span's
+    /// Selected block (click / block-step keys), identified by its span's
     /// `prompt_start` so it survives scrolling. Highlighted whole.
     selected_block: Option<AbsRow>,
     /// Resolved color palette for named/indexed ANSI colors.
@@ -2066,7 +2066,7 @@ mod tests {
         assert_eq!(state.tracker().spans().count(), 2);
     }
 
-    /// The pain-#27 scenario: a Cmd+D split halves the width; blocks
+    /// The pain-#27 scenario: a split halves the width; blocks
     /// (including one whose output line re-wraps and the selection
     /// highlight) must survive.
     #[test]

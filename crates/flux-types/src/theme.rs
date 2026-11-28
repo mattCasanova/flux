@@ -29,8 +29,8 @@ pub struct UiColors {
     pub cursor_text: Color,
     /// Selection tint blended over cell backgrounds (alpha applies).
     pub selection: Color,
-    /// Whole-block highlight when a block is selected (click /
-    /// Cmd+Up/Down). Alpha applies.
+    /// Whole-block highlight when a block is selected (click or the
+    /// block-step keys). Alpha applies.
     pub block_selected: Color,
     /// Search match tint (alpha applies).
     pub search_match: Color,

@@ -328,7 +328,7 @@ mod tests {
         };
         assert_eq!(tabs[0].hint, format!("{cmd}+1 … {cmd}+9"));
         let split = rows.iter().find(|r| r.label == "Split right").unwrap();
-        assert_eq!(split.hint, format!("{cmd}+D"));
+        assert_eq!(split.hint, format!("{cmd}+Enter"));
         assert_eq!(sheet.columns, 2);
         assert!(sheet.query.is_none() && sheet.selected.is_none());
     }

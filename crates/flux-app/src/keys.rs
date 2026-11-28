@@ -307,16 +307,21 @@ impl Keymap {
     /// BOTH layouts on any host (a Linux-only chord collision reached
     /// CI once; see `defaults_have_no_collisions_on_either_platform`).
     ///
-    /// Three modifier tiers: `primary` for the window-level actions,
-    /// `edit` for editor-ish ones, `secondary` for the "shifted
-    /// sibling" of a primary action (copy → copy block, split right →
-    /// split down, close tab → close pane). On Linux `primary` already
-    /// carries Shift, so the sibling tier uses Alt instead. These are
-    /// placeholders until the Omarchy-style keymap pass.
+    /// The layout (keymap pass, 2026-11) follows Omarchy's window keys,
+    /// one leader per platform:
+    ///
+    /// - `leader` — Cmd on macOS; Ctrl+Shift on Linux, where Super
+    ///   belongs to the compositor and plain Ctrl must reach the shell.
+    /// - `sibling` — the leader's second tier (Cmd+Shift / Ctrl+Alt):
+    ///   the same idea on the other axis. Split right → split down,
+    ///   close pane → close tab, panes → blocks, copy → copy block.
+    ///
+    /// Arrows with the leader move between panes; Enter with the
+    /// leader splits; W with the leader closes the thing in front of
+    /// you (the pane, or the tab when it is the last pane).
     pub fn defaults_for(mac: bool) -> Self {
-        let primary = if mac { "cmd" } else { "ctrl+shift" };
-        let edit = if mac { "cmd" } else { "ctrl" };
-        let secondary = if mac { "cmd+shift" } else { "ctrl+alt" };
+        let leader = if mac { "cmd" } else { "ctrl+shift" };
+        let sibling = if mac { "cmd+shift" } else { "ctrl+alt" };
         let mut map = Keymap {
             bindings: HashMap::new(),
         };
@@ -326,35 +331,58 @@ impl Keymap {
                 panic!("default chord collision: {prev:?} and {action:?}");
             }
         };
-        bind(Action::NewTab, format!("{primary}+t"));
-        bind(Action::CloseTab, format!("{primary}+w"));
-        bind(Action::NextTab, format!("{primary}+]"));
-        bind(Action::PrevTab, format!("{primary}+["));
-        for (i, tab) in Action::TABS.into_iter().enumerate() {
-            bind(tab, format!("{primary}+{}", i + 1));
+
+        // Tabs.
+        bind(Action::NewTab, format!("{leader}+t"));
+        bind(Action::CloseTab, format!("{sibling}+w"));
+        if mac {
+            bind(Action::NextTab, "cmd+]".into());
+            bind(Action::PrevTab, "cmd+[".into());
+        } else {
+            // What every Linux terminal and browser uses.
+            bind(Action::NextTab, "ctrl+pagedown".into());
+            bind(Action::PrevTab, "ctrl+pageup".into());
         }
-        bind(Action::Find, format!("{primary}+f"));
-        bind(Action::Copy, format!("{primary}+c"));
-        bind(Action::CopyBlockOutput, format!("{secondary}+c"));
-        bind(Action::Paste, format!("{primary}+v"));
-        bind(Action::Undo, format!("{edit}+z"));
-        bind(Action::Redo, format!("{edit}+shift+z"));
+        let tab_modifier = if mac { "cmd" } else { "alt" };
+        for (i, tab) in Action::TABS.into_iter().enumerate() {
+            bind(tab, format!("{tab_modifier}+{}", i + 1));
+        }
+
+        // Panes.
+        bind(Action::SplitRight, format!("{leader}+enter"));
+        bind(Action::SplitDown, format!("{sibling}+enter"));
+        bind(Action::ClosePane, format!("{leader}+w"));
+        bind(Action::FocusPaneLeft, format!("{leader}+left"));
+        bind(Action::FocusPaneRight, format!("{leader}+right"));
+        bind(Action::FocusPaneUp, format!("{leader}+up"));
+        bind(Action::FocusPaneDown, format!("{leader}+down"));
+
+        // Blocks: the sibling tier of the pane arrows.
+        bind(Action::PrevBlock, format!("{sibling}+up"));
+        bind(Action::NextBlock, format!("{sibling}+down"));
+        bind(Action::CopyBlockOutput, format!("{sibling}+c"));
+
+        // Edit.
+        bind(Action::Copy, format!("{leader}+c"));
+        bind(Action::Paste, format!("{leader}+v"));
+        // At the prompt the editor owns the keyboard, so plain Ctrl+Z
+        // is undo on Linux; under a running program it is never
+        // consulted (prompt-only) and reaches the shell as SIGTSTP.
+        let undo = if mac { "cmd" } else { "ctrl" };
+        bind(Action::Undo, format!("{undo}+z"));
+        bind(Action::Redo, format!("{undo}+shift+z"));
+        bind(Action::Find, format!("{leader}+f"));
+
+        // Scroll.
         bind(Action::ScrollLineUp, "alt+up".into());
         bind(Action::ScrollLineDown, "alt+down".into());
         bind(Action::ScrollPageUp, "pageup".into());
         bind(Action::ScrollPageDown, "pagedown".into());
-        bind(Action::PrevBlock, format!("{edit}+up"));
-        bind(Action::NextBlock, format!("{edit}+down"));
-        bind(Action::SplitRight, format!("{primary}+d"));
-        bind(Action::SplitDown, format!("{secondary}+d"));
-        bind(Action::ClosePane, format!("{secondary}+w"));
-        bind(Action::FocusPaneLeft, format!("{primary}+alt+left"));
-        bind(Action::FocusPaneRight, format!("{primary}+alt+right"));
-        bind(Action::FocusPaneUp, format!("{primary}+alt+up"));
-        bind(Action::FocusPaneDown, format!("{primary}+alt+down"));
-        bind(Action::ToggleSidebar, format!("{edit}+b"));
-        bind(Action::CommandPalette, format!("{secondary}+p"));
-        bind(Action::ShowShortcuts, format!("{primary}+/"));
+
+        // View.
+        bind(Action::ToggleSidebar, format!("{leader}+b"));
+        bind(Action::CommandPalette, format!("{sibling}+p"));
+        bind(Action::ShowShortcuts, format!("{leader}+/"));
         map
     }
 
@@ -595,6 +623,19 @@ mod tests {
     fn shifted_digit_and_punctuation_chords_resolve() {
         let linux = Keymap::defaults_for(false);
         let ctrl_shift = mods(false, true, false, true);
+        // Shifted punctuation in the shipped Linux layout.
+        assert_eq!(
+            press_shifted(&linux, "?", "/", ctrl_shift),
+            Some(Action::ShowShortcuts)
+        );
+        // And any the user binds: digits and brackets under Ctrl+Shift.
+        let mut overrides = HashMap::new();
+        for n in 1..=9 {
+            overrides.insert(format!("tab_{n}"), format!("ctrl+shift+{n}"));
+        }
+        overrides.insert("prev_tab".to_string(), "ctrl+shift+[".to_string());
+        overrides.insert("next_tab".to_string(), "ctrl+shift+]".to_string());
+        let linux = linux.with_overrides(&overrides);
         let symbols = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
         for (i, typed) in symbols.iter().enumerate() {
             let n = i + 1;
@@ -629,6 +670,219 @@ mod tests {
             press_shifted(&map, "!", "1", mods(true, false, false, true)),
             Some(Action::Find)
         );
+    }
+
+    /// The keymap pass, pinned: both layouts, every action. A change
+    /// here is a change to muscle memory — make it on purpose, and
+    /// update `resources/default-config.toml` and the README with it.
+    #[test]
+    fn default_layouts_are_the_agreed_ones() {
+        let layout = |mac: bool| -> Vec<(&'static str, String)> {
+            let map = Keymap::defaults_for(mac);
+            Action::ALL
+                .iter()
+                .map(|a| (a.info().name, map.chord_of(*a).expect("bound")))
+                .collect()
+        };
+        let expect = |rows: &[(&str, &str)]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|(n, c)| (n.to_string(), c.to_string()))
+                .collect()
+        };
+        let own = |rows: Vec<(&'static str, String)>| -> Vec<(String, String)> {
+            rows.into_iter().map(|(n, c)| (n.to_string(), c)).collect()
+        };
+        assert_eq!(
+            own(layout(true)),
+            expect(&[
+                ("new_tab", "cmd+t"),
+                ("close_tab", "cmd+shift+w"),
+                ("next_tab", "cmd+]"),
+                ("prev_tab", "cmd+["),
+                ("tab_1", "cmd+1"),
+                ("tab_2", "cmd+2"),
+                ("tab_3", "cmd+3"),
+                ("tab_4", "cmd+4"),
+                ("tab_5", "cmd+5"),
+                ("tab_6", "cmd+6"),
+                ("tab_7", "cmd+7"),
+                ("tab_8", "cmd+8"),
+                ("tab_9", "cmd+9"),
+                ("split_right", "cmd+enter"),
+                ("split_down", "cmd+shift+enter"),
+                ("close_pane", "cmd+w"),
+                ("focus_pane_left", "cmd+left"),
+                ("focus_pane_right", "cmd+right"),
+                ("focus_pane_up", "cmd+up"),
+                ("focus_pane_down", "cmd+down"),
+                ("prev_block", "cmd+shift+up"),
+                ("next_block", "cmd+shift+down"),
+                ("copy_block_output", "cmd+shift+c"),
+                ("copy", "cmd+c"),
+                ("paste", "cmd+v"),
+                ("undo", "cmd+z"),
+                ("redo", "cmd+shift+z"),
+                ("find", "cmd+f"),
+                ("scroll_line_up", "alt+up"),
+                ("scroll_line_down", "alt+down"),
+                ("scroll_page_up", "pageup"),
+                ("scroll_page_down", "pagedown"),
+                ("toggle_sidebar", "cmd+b"),
+                ("command_palette", "cmd+shift+p"),
+                ("show_shortcuts", "cmd+/"),
+            ])
+        );
+        assert_eq!(
+            own(layout(false)),
+            expect(&[
+                ("new_tab", "ctrl+shift+t"),
+                ("close_tab", "ctrl+alt+w"),
+                ("next_tab", "ctrl+pagedown"),
+                ("prev_tab", "ctrl+pageup"),
+                ("tab_1", "alt+1"),
+                ("tab_2", "alt+2"),
+                ("tab_3", "alt+3"),
+                ("tab_4", "alt+4"),
+                ("tab_5", "alt+5"),
+                ("tab_6", "alt+6"),
+                ("tab_7", "alt+7"),
+                ("tab_8", "alt+8"),
+                ("tab_9", "alt+9"),
+                ("split_right", "ctrl+shift+enter"),
+                ("split_down", "ctrl+alt+enter"),
+                ("close_pane", "ctrl+shift+w"),
+                ("focus_pane_left", "ctrl+shift+left"),
+                ("focus_pane_right", "ctrl+shift+right"),
+                ("focus_pane_up", "ctrl+shift+up"),
+                ("focus_pane_down", "ctrl+shift+down"),
+                ("prev_block", "ctrl+alt+up"),
+                ("next_block", "ctrl+alt+down"),
+                ("copy_block_output", "ctrl+alt+c"),
+                ("copy", "ctrl+shift+c"),
+                ("paste", "ctrl+shift+v"),
+                ("undo", "ctrl+z"),
+                ("redo", "ctrl+shift+z"),
+                ("find", "ctrl+shift+f"),
+                ("scroll_line_up", "alt+up"),
+                ("scroll_line_down", "alt+down"),
+                ("scroll_page_up", "pageup"),
+                ("scroll_page_down", "pagedown"),
+                ("toggle_sidebar", "ctrl+shift+b"),
+                ("command_palette", "ctrl+alt+p"),
+                ("show_shortcuts", "ctrl+shift+/"),
+            ])
+        );
+    }
+
+    /// The generated config promises ten lines that restore the
+    /// pre-0.5 macOS layout. Read them out of the file itself and hold
+    /// it to that.
+    #[test]
+    fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
+        let config = include_str!("../../../resources/default-config.toml");
+        let (_, tail) = config
+            .split_once("# Liked the pre-0.5 layout?")
+            .expect("restore block is in the default config");
+        let overrides: HashMap<String, String> = tail
+            .lines()
+            .filter_map(|line| line.strip_prefix("# ")?.split_once(" = "))
+            .map(|(name, chord)| (name.to_string(), chord.trim_matches('"').to_string()))
+            .collect();
+        assert_eq!(overrides.len(), 10, "{overrides:?}");
+
+        let restored = Keymap::defaults_for(true).with_overrides(&overrides);
+        let old = [
+            ("split_right", "cmd+d"),
+            ("split_down", "cmd+shift+d"),
+            ("close_tab", "cmd+w"),
+            ("close_pane", "cmd+shift+w"),
+            ("focus_pane_left", "cmd+alt+left"),
+            ("focus_pane_right", "cmd+alt+right"),
+            ("focus_pane_up", "cmd+alt+up"),
+            ("focus_pane_down", "cmd+alt+down"),
+            ("prev_block", "cmd+up"),
+            ("next_block", "cmd+down"),
+        ];
+        for (name, chord) in old {
+            let action = Action::from_name(name).unwrap();
+            assert_eq!(restored.chord_of(action).as_deref(), Some(chord), "{name}");
+        }
+        // Nothing was left unbound by a swapped pair, and everything
+        // the lines do not mention kept its default.
+        let now = Keymap::defaults_for(true);
+        for action in Action::ALL {
+            let name = action.info().name;
+            assert!(
+                restored.chord_of(*action).is_some(),
+                "{name} lost its chord"
+            );
+            if !old.iter().any(|(n, _)| *n == name) {
+                assert_eq!(restored.chord_of(*action), now.chord_of(*action), "{name}");
+            }
+        }
+    }
+
+    /// Named-key and Alt+digit defaults, pressed as winit reports them.
+    #[test]
+    fn named_key_and_digit_defaults_resolve_when_pressed() {
+        let named = |map: &Keymap, key: NamedKey, mods: ModifiersState| {
+            map.action_for(&Key::Named(key), &Key::Named(key), mods)
+        };
+        let mac = Keymap::defaults_for(true);
+        let cmd = mods(true, false, false, false);
+        let cmd_shift = mods(true, false, false, true);
+        assert_eq!(named(&mac, NamedKey::Enter, cmd), Some(Action::SplitRight));
+        assert_eq!(
+            named(&mac, NamedKey::Enter, cmd_shift),
+            Some(Action::SplitDown)
+        );
+        assert_eq!(
+            named(&mac, NamedKey::ArrowLeft, cmd),
+            Some(Action::FocusPaneLeft)
+        );
+        assert_eq!(
+            named(&mac, NamedKey::ArrowUp, cmd_shift),
+            Some(Action::PrevBlock)
+        );
+        // Plain and Shift+Enter stay with the editor.
+        assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::empty()), None);
+        assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::SHIFT), None);
+        assert_eq!(press(&mac, "w", cmd), Some(Action::ClosePane));
+        assert_eq!(
+            press_shifted(&mac, "W", "w", cmd_shift),
+            Some(Action::CloseTab)
+        );
+
+        let linux = Keymap::defaults_for(false);
+        let ctrl = mods(false, true, false, false);
+        let ctrl_shift = mods(false, true, false, true);
+        let ctrl_alt = mods(false, true, true, false);
+        let alt = mods(false, false, true, false);
+        assert_eq!(
+            named(&linux, NamedKey::Enter, ctrl_shift),
+            Some(Action::SplitRight)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::Enter, ctrl_alt),
+            Some(Action::SplitDown)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::ArrowDown, ctrl_shift),
+            Some(Action::FocusPaneDown)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::ArrowDown, ctrl_alt),
+            Some(Action::NextBlock)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::PageDown, ctrl),
+            Some(Action::NextTab)
+        );
+        assert_eq!(named(&linux, NamedKey::PageUp, ctrl), Some(Action::PrevTab));
+        assert_eq!(press(&linux, "3", alt), Some(Action::Tab3));
+        assert_eq!(press(&linux, "z", ctrl), Some(Action::Undo));
+        // Plain Ctrl+C is the shell's.
+        assert_eq!(press(&linux, "c", ctrl), None);
     }
 
     /// The table is the only declaration, so its rows must be sane:

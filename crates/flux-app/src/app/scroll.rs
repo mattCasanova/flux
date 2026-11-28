@@ -127,7 +127,7 @@ impl App {
         }
     }
 
-    /// Move the block selection up/down (Cmd+Up / Cmd+Down): the
+    /// Move the block selection up/down (`prev_block` / `next_block`): the
     /// highlight steps to the previous / next block and scrolls it
     /// into view — Warp's block-cursor feel.
     pub(super) fn step_block_selection(&mut self, step: i32) {
