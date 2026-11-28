@@ -22,7 +22,6 @@ impl App {
         let mut exited_panes: Vec<u64> = Vec::new();
         let focused_id = self.mux.focused_pane().map(|pane| pane.id);
         let current_tab = self.mux.current_tab;
-        let mut titles: Vec<(usize, String)> = Vec::new();
         let mut bells: Vec<usize> = Vec::new();
 
         for (tab_idx, pane) in self.mux.all_panes_mut() {
@@ -52,9 +51,10 @@ impl App {
                         pane.reply(text.as_bytes());
                     }
                     TermEvent::Title(title) => {
-                        // Only the focused pane names its tab.
+                        // Every pane keeps its own title; the tab and
+                        // window show the focused pane's.
+                        pane.title = Some(title);
                         if Some(pane.id) == focused_id {
-                            titles.push((tab_idx, title));
                             any_title = true;
                         }
                     }
@@ -62,12 +62,6 @@ impl App {
                 }
             }
         }
-        for (tab_idx, title) in titles {
-            if let Some(tab) = self.mux.tabs.get_mut(tab_idx) {
-                tab.title = Some(title);
-            }
-        }
-
         // Sidebar news: bells and finished commands in background tabs.
         for tab_idx in bells {
             self.mux.note_bell(tab_idx);
@@ -115,10 +109,10 @@ impl App {
             return;
         };
         let raw = terminal.is_alt_screen();
-        if raw == self.raw_mode {
+        if raw == self.was_raw_mode {
             return;
         }
-        self.raw_mode = raw;
+        self.was_raw_mode = raw;
         log::info!("Raw mode (focused pane alt screen): {}", raw);
 
         // The grid contents are about to be swapped wholesale (entering

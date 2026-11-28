@@ -69,10 +69,10 @@ pub struct App {
     /// Shell history loaded at startup — cloned into each new pane's
     /// editor. (Live cross-pane history sync is future work.)
     pub(crate) base_history: CommandHistory,
-    /// True when a full-screen program (vim, less, fzf) owns the keyboard.
-    /// When set, keystrokes route directly to the PTY and Flux's input
-    /// chrome collapses to zero.
-    pub(crate) raw_mode: bool,
+    /// Whether the focused pane was on the alt screen the last time
+    /// `sync_raw_mode` looked — only there to notice the change. To
+    /// ask "is a full-screen program in front?", call `raw_mode()`.
+    pub(crate) was_raw_mode: bool,
     /// Current keyboard modifier state, tracked via `ModifiersChanged` events.
     /// Needed for clipboard shortcuts (Cmd+V / Ctrl+Shift+V) since winit's
     /// `KeyEvent` doesn't carry modifier state directly.
@@ -123,6 +123,14 @@ impl App {
         self.mux.focused_pane().map(|pane| &pane.terminal)
     }
 
+    /// True when a full-screen program (vim, less, fzf) owns the
+    /// focused pane: keystrokes go straight to the PTY and the pane's
+    /// input bar is gone. Asked of the pane each time, so it cannot
+    /// lag behind a focus change.
+    pub(crate) fn raw_mode(&self) -> bool {
+        self.terminal().is_some_and(|t| t.is_alt_screen())
+    }
+
     /// The focused pane (PTY + terminal + editor together — one
     /// borrow, so callers can use all sides without fighting the
     /// borrow checker).
@@ -165,7 +173,7 @@ impl App {
             renderer: None,
             mux: MuxState::new(),
             base_history: history,
-            raw_mode: false,
+            was_raw_mode: false,
             modifiers: ModifiersState::empty(),
             clipboard: None,
             popup: PopupState::Hidden,

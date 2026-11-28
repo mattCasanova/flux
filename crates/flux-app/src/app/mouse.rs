@@ -138,7 +138,7 @@ impl App {
         // held. Shift suppresses forwarding, consistent with the
         // selection bypass.
         if !self.mouse.is_dragging
-            && self.raw_mode
+            && self.raw_mode()
             && !self.modifiers.shift_key()
             && self
                 .terminal()
@@ -228,7 +228,7 @@ impl App {
         // htop, Claude Code), clicks belong to it — encode and forward.
         // Shift is the xterm-standard bypass: Shift+drag always makes a
         // local Flux selection regardless of what the program wants.
-        let program_owns_mouse = self.raw_mode
+        let program_owns_mouse = self.raw_mode()
             && !self.modifiers.shift_key()
             && self
                 .terminal()
@@ -307,7 +307,7 @@ impl App {
         // input bar for re-run. Elsewhere, double-click keeps its
         // word-select meaning.
         if self.mouse.click_count == 2
-            && !self.raw_mode
+            && !self.raw_mode()
             && let Some(command) = self
                 .terminal()
                 .and_then(|t| t.block_command_at_row(cell.row))
@@ -350,7 +350,7 @@ impl App {
     /// highlight when the click landed on no block. Anything that
     /// selected text is a selection, not a click.
     fn maybe_select_block(&mut self) {
-        if self.raw_mode || self.mouse.click_count != 1 {
+        if self.raw_mode() || self.mouse.click_count != 1 {
             return;
         }
         let selected_text = self

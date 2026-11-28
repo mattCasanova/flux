@@ -35,7 +35,7 @@ impl App {
         self.scroll_accum -= whole;
         let n = whole as i32;
 
-        if self.raw_mode {
+        if self.raw_mode() {
             // Alt screen has no scrollback. The standard behaviors:
             // programs that requested mouse reporting (Claude Code,
             // htop, vim mouse=a) get real wheel events in their

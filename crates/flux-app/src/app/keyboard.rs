@@ -160,7 +160,7 @@ impl App {
     /// shell prompt — integration phase Prompt/Input, or no integration
     /// at all — the Flux editor owns the keyboard.
     pub(super) fn pty_owns_keyboard(&self) -> bool {
-        self.raw_mode || self.terminal().map(|t| t.is_executing()).unwrap_or(false)
+        self.raw_mode() || self.terminal().map(|t| t.is_executing()).unwrap_or(false)
     }
 
     /// Handle a key while the autocomplete popup is active. Returns

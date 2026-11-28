@@ -54,7 +54,8 @@ impl App {
             _ => return,
         };
 
-        let pty_owns = self.raw_mode || self.terminal().map(|t| t.is_executing()).unwrap_or(false);
+        let pty_owns =
+            self.raw_mode() || self.terminal().map(|t| t.is_executing()).unwrap_or(false);
         if pty_owns {
             if let Some(pane) = self.pane_mut() {
                 pane.paste(&text);

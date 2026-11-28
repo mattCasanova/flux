@@ -39,6 +39,10 @@ pub struct Pane {
     /// When this pane's program last wrote anything at all, echoes
     /// included. Times the look-up of a newly started program's name.
     pub last_byte: Option<std::time::Instant>,
+    /// Last title this pane's program set via OSC 0/2. Kept per pane
+    /// so a title set while the pane was unfocused is there when it
+    /// is focused.
+    pub title: Option<String>,
 }
 
 /// A running program counts as waiting once it has been silent this
@@ -431,6 +435,7 @@ fn dummy_pane() -> Pane {
         last_output: None,
         last_input: None,
         last_byte: None,
+        title: None,
     }
 }
 
@@ -440,9 +445,6 @@ pub struct Tab {
     pub id: u64,
     pub root: PaneNode,
     pub focus: PaneId,
-    /// Last title the shell set via OSC 0/2 — shown in the tab bar and
-    /// applied to the window when the tab is focused.
-    pub title: Option<String>,
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
     pub attention: Option<Attention>,
@@ -461,6 +463,11 @@ pub enum Attention {
 }
 
 impl Tab {
+    /// The title the focused pane's program set, if any.
+    pub fn title(&self) -> Option<&str> {
+        self.focused_pane()?.title.as_deref()
+    }
+
     /// Record `event`, keeping whichever is more important.
     fn note(&mut self, event: Attention) {
         self.attention = self.attention.max(Some(event));
@@ -563,6 +570,7 @@ impl MuxState {
             last_output: None,
             last_input: None,
             last_byte: None,
+            title: None,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -585,7 +593,6 @@ impl MuxState {
             id: self.next_tab_id,
             focus: pane.id,
             root: PaneNode::Leaf(Box::new(pane)),
-            title: None,
             attention: None,
         };
         self.next_tab_id += 1;
@@ -860,6 +867,36 @@ mod tests {
         }
     }
 
+    /// A title set while a pane was unfocused is the tab's title once
+    /// that pane is focused — it used to be dropped.
+    #[test]
+    fn a_tabs_title_is_its_focused_panes_title() {
+        let mut mux = mux_with_tabs(1);
+        mux.split_focused(
+            SplitAxis::Horizontal,
+            0,
+            80,
+            24,
+            wake(),
+            term(),
+            InputEditor::new(),
+        )
+        .unwrap();
+        let ids = mux.tabs[0].root.ids();
+        let (first, second) = (ids[0], ids[1]);
+        assert_eq!(mux.tabs[0].focus, second, "the new pane has focus");
+        assert_eq!(mux.tabs[0].title(), None);
+
+        // The unfocused pane sets a title; then the focused one does.
+        mux.tabs[0].root.find_mut(first).unwrap().title = Some("build".into());
+        assert_eq!(mux.tabs[0].title(), None);
+        mux.tabs[0].root.find_mut(second).unwrap().title = Some("editor".into());
+        assert_eq!(mux.tabs[0].title(), Some("editor"));
+
+        mux.tabs[0].focus = first;
+        assert_eq!(mux.tabs[0].title(), Some("build"));
+    }
+
     #[test]
     fn activity_needs_all_three_to_call_a_program_waiting() {
         use std::time::Duration;
@@ -1027,6 +1064,7 @@ mod tests {
             last_output: None,
             last_input: None,
             last_byte: None,
+            title: None,
         };
         (pane, written)
     }
