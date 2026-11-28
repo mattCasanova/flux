@@ -32,12 +32,26 @@ pub struct Pane {
     /// When this pane's program last wrote anything. Drives the
     /// working / waiting distinction in the sidebar.
     pub last_output: Option<std::time::Instant>,
+    /// When the user last sent this pane anything (a key, a paste, a
+    /// mouse event, a resize). Output that follows at once is the
+    /// program answering — an echo, a repaint — not it working.
+    pub last_input: Option<std::time::Instant>,
 }
 
 /// A running program counts as waiting once it has been silent this
-/// long (and is reading keys). Long enough to ride out the pauses
-/// between a working program's bursts of output.
-pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_millis(1500);
+/// long (and is reading keys). Longer than the repaint interval of
+/// the usual periodic programs (`top` 1s, `htop` 1.5s, `watch` 2s),
+/// so those read as working instead of flickering between the two.
+pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Output this soon after the user's own input is taken as the answer
+/// to it — the echo of a key, the repaint after a resize.
+pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// A program started by the shell takes a moment to become the
+/// terminal's foreground; its name is looked up again this long after
+/// output, so a silent program (`sleep`, `ssh`) is named promptly.
+pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What a pane's program is doing, as far as can be told from outside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,15 +98,30 @@ impl Pane {
         )
     }
 
-    /// When this pane will turn from working to waiting if it stays
-    /// silent — the moment the sidebar must be redrawn with no event
-    /// to prompt it. `None` when that cannot happen from here.
-    pub fn quiet_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+    /// The program wrote something at `now`. Counts as activity
+    /// unless it came right after the user's own input.
+    pub fn note_output(&mut self, now: std::time::Instant) {
+        let answering = self
+            .last_input
+            .is_some_and(|at| now.saturating_duration_since(at) < ECHO_WINDOW);
+        if !answering {
+            self.last_output = Some(now);
+        }
+    }
+
+    /// The next moment the sidebar's picture of this pane can change
+    /// with no event to prompt it: shortly after output, when the
+    /// program the shell just started has become the foreground and
+    /// can be named; and later, when a program that stays silent
+    /// turns from working to waiting. `None` when neither lies ahead.
+    pub fn next_sidebar_change(&self, now: std::time::Instant) -> Option<std::time::Instant> {
         if !self.terminal.is_executing() {
             return None;
         }
-        let deadline = self.last_output? + QUIET_AFTER;
-        (deadline > now).then_some(deadline)
+        let last = self.last_output?;
+        [last + NAME_SETTLE, last + QUIET_AFTER]
+            .into_iter()
+            .find(|at| *at > now)
     }
 }
 
@@ -104,6 +133,14 @@ impl Pane {
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
     pub fn send(&mut self, bytes: &[u8]) -> bool {
+        self.last_input = Some(std::time::Instant::now());
+        self.reply(bytes)
+    }
+
+    /// Write bytes that are not the user's doing — the terminal's own
+    /// answers to a program's queries. Same as [`Pane::send`], but
+    /// does not count as input.
+    pub fn reply(&mut self, bytes: &[u8]) -> bool {
         match self.pty.write(bytes) {
             Ok(()) => true,
             Err(e) => {
@@ -145,6 +182,8 @@ impl Pane {
     /// Resize the terminal grid and tell the shell. A failed PTY
     /// resize leaves the program drawing for the old size — logged.
     pub fn resize_grid(&mut self, cols: usize, rows: usize) {
+        // The repaint a resize provokes is an answer, not work.
+        self.last_input = Some(std::time::Instant::now());
         self.terminal.resize(cols, rows);
         if let Err(e) = self.pty.resize(cols as u16, rows as u16) {
             log::warn!(
@@ -375,6 +414,7 @@ fn dummy_pane() -> Pane {
         viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
         chrome: (false, 1),
         last_output: None,
+        last_input: None,
     }
 }
 
@@ -505,6 +545,7 @@ impl MuxState {
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
             last_output: None,
+            last_input: None,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -822,24 +863,58 @@ mod tests {
     }
 
     #[test]
-    fn quiet_deadline_is_only_set_while_a_running_pane_can_still_go_quiet() {
+    fn the_sidebar_wakes_for_the_name_then_for_quiet_and_only_while_running() {
         use std::time::{Duration, Instant};
         let (mut pane, _) = recording_pane(false);
         let now = Instant::now();
         pane.last_output = Some(now);
-        assert_eq!(pane.quiet_deadline(now), None, "at a prompt");
+        assert_eq!(pane.next_sidebar_change(now), None, "at a prompt");
 
         pane.terminal.process_bytes(RUN);
-        assert_eq!(pane.quiet_deadline(now), Some(now + QUIET_AFTER));
+        assert_eq!(pane.next_sidebar_change(now), Some(now + NAME_SETTLE));
+        let named = now + NAME_SETTLE + Duration::from_millis(1);
+        assert_eq!(pane.next_sidebar_change(named), Some(now + QUIET_AFTER));
         let later = now + QUIET_AFTER + Duration::from_millis(1);
-        assert_eq!(pane.quiet_deadline(later), None, "already quiet");
+        assert_eq!(pane.next_sidebar_change(later), None, "already quiet");
 
         pane.last_output = None;
-        assert_eq!(pane.quiet_deadline(now), None, "never wrote: quiet now");
+        assert_eq!(pane.next_sidebar_change(now), None, "never wrote");
         // The fake PTY is not in raw mode, so this pane is working.
         assert_eq!(pane.activity(later), Activity::Working);
         pane.terminal.process_bytes(&done(0));
         assert_eq!(pane.activity(later), Activity::AtPrompt);
+    }
+
+    /// Typing into vim or an agent must not make it look busy: the
+    /// echo of your own keys is not the program working.
+    #[test]
+    fn output_right_after_input_is_not_activity() {
+        use std::time::{Duration, Instant};
+        let (mut pane, written) = recording_pane(false);
+        let start = Instant::now();
+        pane.note_output(start);
+        assert_eq!(pane.last_output, Some(start));
+
+        assert!(pane.send(b"x"));
+        let typed = pane.last_input.expect("send stamps input");
+        pane.note_output(typed + Duration::from_millis(5));
+        assert_eq!(pane.last_output, Some(start), "the echo is ignored");
+        // Output that keeps coming after the window is real work.
+        let working = typed + ECHO_WINDOW + Duration::from_millis(1);
+        pane.note_output(working);
+        assert_eq!(pane.last_output, Some(working));
+
+        // The terminal's own replies are not the user typing.
+        pane.last_input = None;
+        assert!(pane.reply(b"\x1b[?1;2c"));
+        assert_eq!(pane.last_input, None);
+        assert_eq!(sent(&written), "x\x1b[?1;2c");
+
+        // A resize provokes a repaint: also an answer.
+        pane.resize_grid(90, 30);
+        let resized = pane.last_input.expect("resize stamps input");
+        pane.note_output(resized + Duration::from_millis(50));
+        assert_eq!(pane.last_output, Some(working));
     }
 
     /// A PTY whose writes land in a shared buffer the test can read,
@@ -882,6 +957,7 @@ mod tests {
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
             last_output: None,
+            last_input: None,
         };
         (pane, written)
     }

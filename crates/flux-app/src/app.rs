@@ -99,9 +99,9 @@ pub struct App {
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
-    /// When the event loop must wake by itself to turn a pane that
-    /// has gone quiet from working to waiting in the sidebar.
-    pub(crate) quiet_wakeup: Option<std::time::Instant>,
+    /// When the event loop must wake by itself to refresh the sidebar
+    /// (a program's name settling, or it going quiet).
+    pub(crate) sidebar_wakeup: Option<std::time::Instant>,
     /// Sidebar entry under the pointer — it shows a close button.
     pub(crate) sidebar_hover: Option<usize>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
@@ -157,7 +157,7 @@ impl App {
             sidebar_visible,
             last_sidebar: None,
             sidebar_hover: None,
-            quiet_wakeup: None,
+            sidebar_wakeup: None,
             keymap,
             config,
             proxy,
@@ -275,14 +275,16 @@ impl ApplicationHandler for App {
 
     /// Runs after every batch of events, just before the loop sleeps.
     ///
-    /// A program going quiet produces no event, so the sidebar's
-    /// working → waiting change needs a wake-up of its own: sleep
-    /// until the next pane could turn quiet, redraw the sidebar when
-    /// that time comes. With nothing running the loop just waits.
+    /// Two things about a running pane change with no event to say so:
+    /// the program the shell just started becomes the foreground (and
+    /// can be named), and a program that stays silent turns from
+    /// working to waiting. The loop sleeps until the next such moment
+    /// and redraws the sidebar when it comes. With nothing running it
+    /// just waits.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = std::time::Instant::now();
-        if self.quiet_wakeup.is_some_and(|at| now >= at) {
-            self.quiet_wakeup = None;
+        if self.sidebar_wakeup.is_some_and(|at| now >= at) {
+            self.sidebar_wakeup = None;
             self.update_sidebar();
             self.request_redraw();
         }
@@ -291,9 +293,9 @@ impl ApplicationHandler for App {
             .tabs
             .iter()
             .flat_map(|tab| tab.root.panes())
-            .filter_map(|pane| pane.quiet_deadline(now))
+            .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
-        self.quiet_wakeup = next;
+        self.sidebar_wakeup = next;
         event_loop.set_control_flow(match next {
             Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
             None => winit::event_loop::ControlFlow::Wait,
