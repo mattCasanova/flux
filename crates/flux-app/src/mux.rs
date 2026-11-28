@@ -29,10 +29,6 @@ pub struct Pane {
     /// Chrome state at the last layout: (alt_screen, input_lines).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
-    /// Whether a command was executing at the last activity check —
-    /// the edge to "not executing" is how a finished command is
-    /// noticed (see [`MuxState::track_activity`]).
-    pub was_executing: bool,
 }
 
 impl Pane {
@@ -313,7 +309,6 @@ fn dummy_pane() -> Pane {
         input: InputEditor::new(),
         viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
         chrome: (false, 1),
-        was_executing: false,
     }
 }
 
@@ -443,7 +438,6 @@ impl MuxState {
             input,
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
-            was_executing: false,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -639,11 +633,10 @@ impl MuxState {
         for (index, tab) in self.tabs.iter_mut().enumerate() {
             let mut noted: Option<Attention> = None;
             for pane in tab.root.panes_mut() {
-                let executing = pane.terminal.is_executing();
-                let finished = pane.was_executing && !executing;
-                pane.was_executing = executing;
-                if finished {
-                    let failed = pane.terminal.last_exit_code().is_some_and(|code| code != 0);
+                // Drained for every tab, the one on screen included,
+                // so nothing old is reported after a tab switch.
+                for code in pane.terminal.take_finished_commands() {
+                    let failed = code.is_some_and(|code| code != 0);
                     noted = noted.max(Some(if failed {
                         Attention::Failed
                     } else {
@@ -781,7 +774,6 @@ mod tests {
             input: InputEditor::new(),
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
-            was_executing: false,
         };
         (pane, written)
     }
@@ -961,6 +953,43 @@ mod tests {
         mux.note_bell(1);
         assert_eq!(mux.tabs[1].attention, Some(Attention::Bell));
         mux.note_bell(7); // no such tab: ignored
+    }
+
+    /// Typed ahead: the first command fails and the shell starts the
+    /// next at once, all inside one batch of output. The failure must
+    /// not be lost, and the later success must not paint over it.
+    #[test]
+    fn a_failure_followed_at_once_by_the_next_command_is_still_flagged() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        feed(&mut mux, 1, RUN);
+        let mut batch = done(2);
+        batch.extend_from_slice(RUN);
+        feed(&mut mux, 1, &batch);
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Failed));
+        feed(&mut mux, 1, &done(0));
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Failed));
+
+        // A whole command inside one batch is seen too.
+        let mut whole = RUN.to_vec();
+        whole.extend_from_slice(&done(0));
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        feed(&mut mux, 1, &whole);
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Finished));
+    }
+
+    /// Commands that finished while a tab was on screen are spent:
+    /// leaving the tab afterwards must not flag it for them.
+    #[test]
+    fn what_finished_on_screen_is_not_reported_after_leaving() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(1);
+        feed(&mut mux, 1, RUN);
+        feed(&mut mux, 1, &done(1));
+        mux.select_tab(0);
+        mux.track_activity();
+        assert_eq!(mux.tabs[1].attention, None);
     }
 
     /// A command that was already running when the tab went to the

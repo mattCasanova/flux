@@ -350,17 +350,22 @@ impl App {
     }
 }
 
-/// The sidebar dot for a tab. Something running now outranks news
-/// about something that already happened.
+/// The sidebar dot for a tab.
+///
+/// A failure or a bell outranks "running": a program that rings for
+/// you is almost always still running, and a tab with a dev server in
+/// one pane and a failed test run in the other must not just stay
+/// green. A plain "finished" does not — if something is running, that
+/// is the more useful thing to know.
 fn tab_status(running: bool, attention: Option<crate::mux::Attention>) -> flux_renderer::TabStatus {
     use crate::mux::Attention;
     use flux_renderer::TabStatus;
-    match (running, attention) {
-        (true, _) => TabStatus::Running,
-        (false, None) => TabStatus::Idle,
-        (false, Some(Attention::Finished)) => TabStatus::Finished,
-        (false, Some(Attention::Failed)) => TabStatus::Failed,
-        (false, Some(Attention::Bell)) => TabStatus::Bell,
+    match (attention, running) {
+        (Some(Attention::Failed), _) => TabStatus::Failed,
+        (Some(Attention::Bell), _) => TabStatus::Bell,
+        (_, true) => TabStatus::Running,
+        (Some(Attention::Finished), false) => TabStatus::Finished,
+        (None, false) => TabStatus::Idle,
     }
 }
 
@@ -413,5 +418,37 @@ fn tab_label(tab: &crate::mux::Tab) -> String {
     match &tab.title {
         Some(title) if !title.is_empty() => title.clone(),
         _ => "shell".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mux::Attention;
+    use flux_renderer::TabStatus;
+
+    #[test]
+    fn failure_and_bell_show_through_a_running_command() {
+        assert_eq!(tab_status(true, Some(Attention::Failed)), TabStatus::Failed);
+        assert_eq!(tab_status(true, Some(Attention::Bell)), TabStatus::Bell);
+        assert_eq!(
+            tab_status(false, Some(Attention::Failed)),
+            TabStatus::Failed
+        );
+        assert_eq!(tab_status(false, Some(Attention::Bell)), TabStatus::Bell);
+    }
+
+    #[test]
+    fn running_outranks_a_plain_finish_and_idle_is_idle() {
+        assert_eq!(
+            tab_status(true, Some(Attention::Finished)),
+            TabStatus::Running
+        );
+        assert_eq!(tab_status(true, None), TabStatus::Running);
+        assert_eq!(
+            tab_status(false, Some(Attention::Finished)),
+            TabStatus::Finished
+        );
+        assert_eq!(tab_status(false, None), TabStatus::Idle);
     }
 }
