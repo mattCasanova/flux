@@ -2066,7 +2066,7 @@ mod tests {
         assert_eq!(state.tracker().spans().count(), 2);
     }
 
-    /// The pain-#27 scenario: a Cmd+D split halves the width; blocks
+    /// The pain-#27 scenario: a split halves the width; blocks
     /// (including one whose output line re-wraps and the selection
     /// highlight) must survive.
     #[test]

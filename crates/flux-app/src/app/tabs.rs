@@ -122,6 +122,18 @@ impl App {
     /// Close the focused pane; closing a tab's last pane closes the tab.
     /// Same two-press confirmation as tabs when a command is running.
     pub(super) fn close_focused_pane(&mut self) {
+        // A tab's only pane IS the tab: close it as one, with one
+        // confirmation. Asking for the pane and then for the tab made
+        // each press cancel the other's confirmation, so a lone pane
+        // with a running command could never be closed this way.
+        let lone_pane = self
+            .mux
+            .focused_tab()
+            .is_some_and(|tab| tab.root.panes().len() == 1);
+        if lone_pane {
+            self.close_current_tab();
+            return;
+        }
         let focused = self.mux.focused_pane().map(|p| p.id);
         let busy = self
             .mux
@@ -297,7 +309,7 @@ impl App {
         (idx < self.mux.tabs.len()).then_some(idx)
     }
 
-    /// Cmd+Shift+B — show/hide the sidebar. Pane widths change; blocks
+    /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks
     /// survive via reflow re-anchoring.
     pub(super) fn toggle_sidebar(&mut self) {
         self.sidebar_visible = !self.sidebar_visible;
