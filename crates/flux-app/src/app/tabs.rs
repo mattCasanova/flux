@@ -514,8 +514,8 @@ fn tab_label(tab: &crate::mux::Tab) -> String {
         }
         return "/".to_string();
     }
-    match &tab.title {
-        Some(title) if !title.is_empty() => title.clone(),
+    match tab.title() {
+        Some(title) if !title.is_empty() => title.to_string(),
         _ => "shell".to_string(),
     }
 }
