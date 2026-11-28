@@ -105,28 +105,78 @@ pub fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
 
 /// How well `query` matches `label`, higher is better; `None` when it
 /// does not match. Every query character must appear in order
-/// (case-insensitive). A run of characters in a row, and matches at
-/// the start of a word, score higher — so `sr` finds "Split right"
-/// ahead of "Scroll up one line".
+/// (case-insensitive, spaces ignored).
+///
+/// The best alignment is scored, not the leftmost: `tab` in "Next tab"
+/// is the word `tab`, not the `t` of "Next". Characters in a row and
+/// matches at the start of a word score higher, and a match at the
+/// very start of the label highest — so `sr` finds "Split right" and
+/// `scroll` puts the scroll actions ahead of "Find in scrollback".
 pub fn score(query: &str, label: &str) -> Option<i32> {
+    const MATCH: i32 = 1;
+    const WORD_START: i32 = 8;
+    const LABEL_START: i32 = 3;
+    const IN_A_ROW: i32 = 5;
+    /// The match runs to the end of the label: `tab` is the whole
+    /// last word of "Previous tab" but not of "Go to tab 1".
+    const LABEL_END: i32 = 2;
+
     let label: Vec<char> = label.to_lowercase().chars().collect();
-    let mut total = 0;
-    let mut at = 0;
-    let mut previous: Option<usize> = None;
-    for wanted in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let found = (at..label.len()).find(|&i| label[i] == wanted)?;
-        total += 1;
-        if found == 0 || label[found - 1] == ' ' {
-            total += 8;
-        }
-        if previous.is_some_and(|p| p + 1 == found) {
-            total += 5;
-        }
-        previous = Some(found);
-        at = found + 1;
-    }
+    let query: Vec<char> = query
+        .to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     // Among equal matches the shorter label is the closer one.
-    Some(total * 100 - label.len() as i32)
+    let finish = |points: i32| points * 100 - label.len() as i32;
+    if query.is_empty() {
+        return Some(finish(0));
+    }
+    if label.is_empty() {
+        return None;
+    }
+
+    let at = |j: usize| {
+        MATCH
+            + if j == 0 {
+                WORD_START + LABEL_START
+            } else if label[j - 1] == ' ' {
+                WORD_START
+            } else {
+                0
+            }
+    };
+    // best[j]: the best score with the current query character matched
+    // at label position j.
+    let mut best: Vec<Option<i32>> = label
+        .iter()
+        .enumerate()
+        .map(|(j, c)| (*c == query[0]).then(|| at(j)))
+        .collect();
+    for wanted in &query[1..] {
+        let mut next: Vec<Option<i32>> = vec![None; label.len()];
+        // Best score among positions before j, kept as we sweep.
+        let mut before: Option<i32> = None;
+        for j in 0..label.len() {
+            if j > 0 {
+                before = before.max(best[j - 1]);
+            }
+            if label[j] != *wanted {
+                continue;
+            }
+            let adjacent = (j > 0).then(|| best[j - 1]).flatten().map(|s| s + IN_A_ROW);
+            if let Some(previous) = before.max(adjacent) {
+                next[j] = Some(previous + at(j));
+            }
+        }
+        best = next;
+    }
+    let last = label.len() - 1;
+    best.into_iter()
+        .enumerate()
+        .filter_map(|(j, s)| s.map(|s| if j == last { s + LABEL_END } else { s }))
+        .max()
+        .map(finish)
 }
 
 /// The palette's own state: what was typed and which result is picked.
@@ -134,6 +184,10 @@ pub fn score(query: &str, label: &str) -> Option<i32> {
 pub struct Palette {
     pub query: String,
     pub selected: usize,
+    /// A program (vim, a running command) owns the keyboard, so the
+    /// input box is not in play: actions that only work at the prompt
+    /// are left out, exactly as their chords are ignored there.
+    pub pty_owns_keyboard: bool,
 }
 
 impl Palette {
@@ -141,10 +195,10 @@ impl Palette {
     /// everything in registry order, minus go-to-tab 2–9 (nine rows of
     /// the same thing) and the palette itself.
     pub fn results(&self) -> Vec<Action> {
-        let candidates = Action::ALL
-            .iter()
-            .copied()
-            .filter(|action| *action != Action::CommandPalette);
+        let candidates = Action::ALL.iter().copied().filter(|action| {
+            *action != Action::CommandPalette
+                && (!self.pty_owns_keyboard || action.allowed_in_raw())
+        });
         if self.query.trim().is_empty() {
             return candidates
                 .filter(|action| action.tab_index().is_none_or(|index| index == 0))
@@ -329,6 +383,67 @@ mod tests {
         assert!(score("splitx", "Split right").is_none());
         assert!(score("", "anything").is_some());
         assert!(score("new tab", "New tab").is_some(), "spaces are ignored");
+        assert_eq!(score("x", ""), None, "nothing matches an empty label");
+        assert!(score("", "").is_some());
+    }
+
+    /// Ranking over the real registry, for the words people will type.
+    #[test]
+    fn common_queries_rank_the_obvious_action_first() {
+        let top = |query: &str| {
+            let mut palette = Palette::default();
+            palette.type_text(query);
+            labels(&palette.results())
+        };
+        let scroll = top("scroll");
+        assert!(scroll[0].starts_with("Scroll"), "{scroll:?}");
+        let find = scroll
+            .iter()
+            .position(|l| *l == "Find in scrollback")
+            .unwrap();
+        assert_eq!(find, 4, "after the four scroll actions: {scroll:?}");
+
+        let tab = top("tab");
+        let go_to = tab.iter().position(|l| l.starts_with("Go to tab")).unwrap();
+        for label in ["New tab", "Next tab", "Close tab", "Previous tab"] {
+            let at = tab.iter().position(|l| *l == label).unwrap();
+            assert!(at < go_to, "{label} below Go to tab: {tab:?}");
+        }
+
+        assert_eq!(top("sr")[0], "Split right");
+        assert_eq!(top("copy")[0], "Copy");
+        assert_eq!(top("paste")[0], "Paste");
+        assert_eq!(top("find")[0], "Find in scrollback");
+        assert_eq!(top("side")[0], "Toggle sidebar");
+        assert_eq!(top("keys")[0], "Keyboard shortcuts");
+        assert_eq!(top("close p")[0], "Close pane");
+    }
+
+    #[test]
+    fn score_takes_the_best_alignment_not_the_leftmost() {
+        // Leftmost would spend the `t` on "Next" and lose the run.
+        assert_eq!(score("tab", "Next tab"), score("tab", "Pick tab"));
+        assert!(score("tab", "Next tab").unwrap() > score("tab", "Text grab").unwrap());
+    }
+
+    /// With a program owning the keyboard the input box is out of
+    /// play; the palette must not offer what the chords refuse.
+    #[test]
+    fn prompt_only_actions_are_hidden_while_a_program_owns_the_keyboard() {
+        let mut palette = Palette {
+            pty_owns_keyboard: true,
+            ..Palette::default()
+        };
+        let offered = palette.results();
+        assert!(!offered.is_empty());
+        for action in &offered {
+            assert!(action.allowed_in_raw(), "{action:?}");
+        }
+        assert!(offered.contains(&Action::Paste) && offered.contains(&Action::NewTab));
+        palette.type_text("undo");
+        assert_eq!(palette.picked(), None);
+        palette.pty_owns_keyboard = false;
+        assert_eq!(palette.picked(), Some(Action::Undo));
     }
 
     #[test]

@@ -41,9 +41,39 @@ impl App {
             return;
         }
         self.dismiss_popup();
-        self.palette = crate::palette::Palette::default();
+        self.palette = crate::palette::Palette {
+            pty_owns_keyboard: self.pty_owns_keyboard(),
+            ..Default::default()
+        };
         self.popup = PopupState::Palette;
         self.refresh_overlay();
+    }
+
+    /// True while the cheat sheet or the palette is up.
+    pub(super) fn overlay_open(&self) -> bool {
+        matches!(self.popup, PopupState::Shortcuts | PopupState::Palette)
+    }
+
+    /// The mouse while an overlay is open: a press anywhere closes it
+    /// (and does nothing else); the wheel moves the palette's pick.
+    /// Nothing reaches the panes, the sidebar or a running program.
+    pub(super) fn handle_overlay_mouse_press(&mut self) {
+        self.close_overlay();
+    }
+
+    pub(super) fn handle_overlay_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        if !matches!(self.popup, PopupState::Palette) {
+            return;
+        }
+        let lines = match delta {
+            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32,
+        };
+        if lines != 0.0 {
+            // Wheel up (positive) moves the pick up.
+            self.palette.step(if lines > 0.0 { -1 } else { 1 });
+            self.refresh_overlay();
+        }
     }
 
     pub(super) fn close_overlay(&mut self) {

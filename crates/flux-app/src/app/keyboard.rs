@@ -156,7 +156,7 @@ impl App {
     /// and interactive programs that never touch the alt screen). At the
     /// shell prompt — integration phase Prompt/Input, or no integration
     /// at all — the Flux editor owns the keyboard.
-    fn pty_owns_keyboard(&self) -> bool {
+    pub(super) fn pty_owns_keyboard(&self) -> bool {
         self.raw_mode || self.terminal().map(|t| t.is_executing()).unwrap_or(false)
     }
 

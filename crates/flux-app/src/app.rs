@@ -206,6 +206,20 @@ impl ApplicationHandler for App {
                 self.modifiers = new.state();
             }
 
+            // An open overlay is modal for the mouse too: nothing
+            // behind it may be clicked, dragged or scrolled.
+            WindowEvent::MouseWheel { delta, .. } if self.overlay_open() => {
+                self.handle_overlay_wheel(delta);
+            }
+
+            WindowEvent::CursorMoved { .. } if self.overlay_open() => {}
+
+            WindowEvent::MouseInput { state, .. } if self.overlay_open() => {
+                if state == winit::event::ElementState::Pressed {
+                    self.handle_overlay_mouse_press();
+                }
+            }
+
             WindowEvent::MouseWheel { delta, .. } => {
                 self.handle_mouse_wheel(delta);
             }

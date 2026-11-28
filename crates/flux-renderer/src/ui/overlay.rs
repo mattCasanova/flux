@@ -151,11 +151,46 @@ fn flow(sections: &[OverlaySection], columns: usize) -> Vec<Vec<Line<'_>>> {
     out
 }
 
+/// Most columns a panel is re-flowed into to avoid cutting it.
+const MAX_COLUMNS: usize = 4;
+
 /// Place every string of `panel` in a box that fits `max_cols` x
-/// `max_rows` cells. Content that does not fit is cut: long labels end
-/// in `…`, lines past the bottom are dropped.
+/// `max_rows` cells.
+///
+/// A panel too tall for the window is re-flowed into more columns
+/// (up to [`MAX_COLUMNS`]) while they fit at full width — a short
+/// window gets a wider cheat sheet, not a cut one. What still does not
+/// fit is cut visibly: long labels end in `…`, and a column that lost
+/// lines ends in a `…` line.
 fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
-    let columns = panel.columns.max(1);
+    let first = panel.columns.max(1);
+    let mut best = layout_with(panel, first, max_cols, max_rows);
+    // The palette is a list under a search line: it scrolls instead.
+    if panel.query.is_some() {
+        return best.layout;
+    }
+    for columns in first + 1..=MAX_COLUMNS {
+        if !best.cut {
+            break;
+        }
+        let wider = layout_with(panel, columns, max_cols, max_rows);
+        if wider.squeezed {
+            break;
+        }
+        best = wider;
+    }
+    best.layout
+}
+
+struct Attempt {
+    layout: Layout,
+    /// Body lines were dropped for lack of height.
+    cut: bool,
+    /// Columns are narrower than their content wants.
+    squeezed: bool,
+}
+
+fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: usize) -> Attempt {
     let all_rows = || panel.sections.iter().flat_map(|s| s.rows.iter());
     let label_w = all_rows().map(|r| width(&r.label)).max().unwrap_or(0);
     let hint_w = all_rows().map(|r| width(&r.hint)).max().unwrap_or(0);
@@ -183,6 +218,7 @@ fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
         .max(panel.min_column_cells)
         .max(MIN_COLUMN);
     let column_w = wanted_w.min(fit_w).max(1);
+    let squeezed = column_w < wanted_w;
     let cols = (chrome + column_w * columns).min(max_cols.max(1));
     let inner_w = cols.saturating_sub(PAD_COLS * 2);
 
@@ -236,9 +272,25 @@ fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
         .unwrap_or(0)
         .min(body_room);
 
+    let cut = flowed.iter().any(|lines| lines.len() > body_rows);
     for (column_index, lines) in flowed.iter().enumerate() {
         let col = PAD_COLS + column_index * (column_w + COLUMN_GAP);
-        for (line_index, line) in lines.iter().take(body_rows).enumerate() {
+        // A column that loses lines gives its last row to a `…`.
+        let lost_lines = lines.len() > body_rows;
+        let shown = if lost_lines {
+            body_rows.saturating_sub(1)
+        } else {
+            body_rows
+        };
+        if lost_lines && body_rows > 0 {
+            runs.push(Run {
+                col,
+                row: body_top + body_rows - 1,
+                text: "…".into(),
+                style: Style::Dim,
+            });
+        }
+        for (line_index, line) in lines.iter().take(shown).enumerate() {
             let row = body_top + line_index;
             match line {
                 Line::Blank => {}
@@ -289,13 +341,26 @@ fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
         row += 1;
     }
 
-    runs.retain(|run| !run.text.is_empty());
-    Layout {
-        cols,
-        rows: (row + PAD_ROWS).min(max_rows.max(1)),
-        runs,
-        selection,
-        cursor,
+    // Whatever the window's size, nothing is placed outside the box.
+    let rows = (row + PAD_ROWS).min(max_rows.max(1));
+    for run in &mut runs {
+        run.text = fit(&run.text, cols.saturating_sub(run.col));
+    }
+    runs.retain(|run| !run.text.is_empty() && run.row < rows);
+    let selection = selection
+        .filter(|(col, row, _)| *row < rows && *col < cols)
+        .map(|(col, row, cells)| (col, row, cells.min(cols - col)));
+    let cursor = cursor.filter(|(col, row)| *row < rows && *col < cols);
+    Attempt {
+        layout: Layout {
+            cols,
+            rows,
+            runs,
+            selection,
+            cursor,
+        },
+        cut,
+        squeezed,
     }
 }
 
@@ -567,16 +632,85 @@ mod tests {
     }
 
     #[test]
-    fn a_short_window_drops_lines_past_the_bottom() {
+    fn a_short_window_gets_more_columns_before_anything_is_cut() {
         let mut panel = sheet();
         panel.columns = 1;
-        // Title (2) + footer (2) + padding (2) leaves 3 body lines of 9.
+        // Title (2) + footer (2) + padding (2) leaves 3 body lines; one
+        // column needs 10. Three columns of one section each fit.
         let placed = layout(&panel, 200, 9);
         assert_eq!(placed.rows, 9);
-        assert!(placed.runs.iter().any(|r| r.text == "Close tab"));
+        for text in ["Tabs", "Panes", "Edit", "Paste", "Esc to close"] {
+            run(&placed, text);
+        }
+        assert!(!placed.runs.iter().any(|r| r.text == "…"));
+        let (tabs, panes, edit) = (
+            run(&placed, "Tabs"),
+            run(&placed, "Panes"),
+            run(&placed, "Edit"),
+        );
+        assert!(tabs.col < panes.col && panes.col < edit.col);
+        assert_eq!((tabs.row, panes.row), (edit.row, edit.row));
+    }
+
+    #[test]
+    fn what_cannot_fit_is_cut_with_a_visible_mark() {
+        let mut panel = sheet();
+        panel.columns = 1;
+        // Too narrow for a second full-width column, too short for one.
+        let placed = layout(&panel, 50, 9);
+        assert_eq!(placed.rows, 9);
+        run(&placed, "Tabs");
+        run(&placed, "New tab");
+        let mark = run(&placed, "…");
+        assert_eq!(mark.row, run(&placed, "New tab").row + 1);
         assert!(!placed.runs.iter().any(|r| r.text == "Panes"));
-        assert!(placed.runs.iter().all(|r| r.row < placed.rows));
-        assert!(placed.runs.iter().any(|r| r.text == "Esc to close"));
+        run(&placed, "Esc to close");
+    }
+
+    #[test]
+    fn the_palette_never_reflows_into_columns() {
+        let mut panel = sheet();
+        panel.columns = 1;
+        panel.query = Some(String::new());
+        let placed = layout(&panel, 200, 11);
+        let tabs = run(&placed, "Tabs");
+        assert!(placed.runs.iter().all(|r| r.col <= tabs.col + MIN_COLUMN));
+    }
+
+    /// Every window size, sane or not: no panic, and nothing — text,
+    /// highlight or cursor — outside the box.
+    #[test]
+    fn nothing_is_ever_placed_outside_the_box() {
+        let mut palette = sheet();
+        palette.columns = 1;
+        palette.query = Some("a long query to overflow small boxes".into());
+        palette.selected = Some(2);
+        for panel in [sheet(), palette, OverlayPanel::default()] {
+            for columns in 0..=3 {
+                let panel = OverlayPanel {
+                    columns,
+                    ..panel.clone()
+                };
+                for max_cols in 0..70 {
+                    for max_rows in 0..30 {
+                        let placed = layout(&panel, max_cols, max_rows);
+                        let at = format!("{columns} columns in {max_cols}x{max_rows}");
+                        assert!(placed.cols <= max_cols.max(1), "{at}");
+                        assert!(placed.rows <= max_rows.max(1), "{at}");
+                        for run in &placed.runs {
+                            assert!(run.row < placed.rows, "{at}: {run:?}");
+                            assert!(run.col + width(&run.text) <= placed.cols, "{at}: {run:?}");
+                        }
+                        if let Some((col, row, cells)) = placed.selection {
+                            assert!(row < placed.rows && col + cells <= placed.cols, "{at}");
+                        }
+                        if let Some((col, row)) = placed.cursor {
+                            assert!(row < placed.rows && col < placed.cols, "{at}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
