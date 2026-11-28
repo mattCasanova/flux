@@ -29,6 +29,10 @@ pub struct Pane {
     /// Chrome state at the last layout: (alt_screen, input_lines).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
+    /// Whether a command was executing at the last activity check —
+    /// the edge to "not executing" is how a finished command is
+    /// noticed (see [`MuxState::track_activity`]).
+    pub was_executing: bool,
 }
 
 impl Pane {
@@ -309,6 +313,7 @@ fn dummy_pane() -> Pane {
         input: InputEditor::new(),
         viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
         chrome: (false, 1),
+        was_executing: false,
     }
 }
 
@@ -321,9 +326,29 @@ pub struct Tab {
     /// Last title the shell set via OSC 0/2 — shown in the tab bar and
     /// applied to the window when the tab is focused.
     pub title: Option<String>,
+    /// Something happened here while the tab was in the background.
+    /// Cleared when the tab is shown.
+    pub attention: Option<Attention>,
+}
+
+/// What happened in a background tab, most important last: a later,
+/// lesser event never hides an earlier, greater one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Attention {
+    /// A command finished successfully (or with an unknown exit code).
+    Finished,
+    /// A program rang the bell — it wants you.
+    Bell,
+    /// A command finished with a non-zero exit code.
+    Failed,
 }
 
 impl Tab {
+    /// Record `event`, keeping whichever is more important.
+    fn note(&mut self, event: Attention) {
+        self.attention = self.attention.max(Some(event));
+    }
+
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.root.find(self.focus)
     }
@@ -418,6 +443,7 @@ impl MuxState {
             input,
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            was_executing: false,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -441,6 +467,7 @@ impl MuxState {
             focus: pane.id,
             root: PaneNode::Leaf(Box::new(pane)),
             title: None,
+            attention: None,
         };
         self.next_tab_id += 1;
         self.tabs.push(tab);
@@ -559,6 +586,7 @@ impl MuxState {
     pub fn select_tab(&mut self, index: usize) -> bool {
         if index < self.tabs.len() && index != self.current_tab {
             self.current_tab = index;
+            self.mark_current_seen();
             true
         } else {
             false
@@ -572,6 +600,7 @@ impl MuxState {
             return false;
         }
         self.current_tab = (self.current_tab as i32 + step).rem_euclid(n as i32) as usize;
+        self.mark_current_seen();
         true
     }
 
@@ -586,8 +615,58 @@ impl MuxState {
                     self.current_tab = self.current_tab.min(self.tabs.len().saturating_sub(1));
                 }
             }
+            // Closing a tab can put a different one on screen.
+            self.mark_current_seen();
         }
         self.tabs.is_empty()
+    }
+
+    /// The tab on screen has been seen: whatever it was flagging is
+    /// no longer news.
+    fn mark_current_seen(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.current_tab) {
+            tab.attention = None;
+        }
+    }
+
+    /// Notice commands that finished since the last call. Run after
+    /// PTY output has been processed. A command finishing in a
+    /// background tab flags that tab ([`Attention::Finished`] or
+    /// [`Attention::Failed`]); in the tab on screen it flags nothing —
+    /// you watched it happen.
+    pub fn track_activity(&mut self) {
+        let current = self.current_tab;
+        for (index, tab) in self.tabs.iter_mut().enumerate() {
+            let mut noted: Option<Attention> = None;
+            for pane in tab.root.panes_mut() {
+                let executing = pane.terminal.is_executing();
+                let finished = pane.was_executing && !executing;
+                pane.was_executing = executing;
+                if finished {
+                    let failed = pane.terminal.last_exit_code().is_some_and(|code| code != 0);
+                    noted = noted.max(Some(if failed {
+                        Attention::Failed
+                    } else {
+                        Attention::Finished
+                    }));
+                }
+            }
+            if index != current
+                && let Some(event) = noted
+            {
+                tab.note(event);
+            }
+        }
+    }
+
+    /// A program in tab `index` rang the bell. Flags the tab unless it
+    /// is the one on screen.
+    pub fn note_bell(&mut self, index: usize) {
+        if index != self.current_tab
+            && let Some(tab) = self.tabs.get_mut(index)
+        {
+            tab.note(Attention::Bell);
+        }
     }
 }
 
@@ -702,6 +781,7 @@ mod tests {
             input: InputEditor::new(),
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            was_executing: false,
         };
         (pane, written)
     }
@@ -800,6 +880,99 @@ mod tests {
                 .unwrap();
         }
         mux
+    }
+
+    const RUN: &[u8] = b"\x1b]133;A\x1b\\\x1b]133;B\x1b\\\x1b]133;C\x1b\\";
+
+    fn done(code: i32) -> Vec<u8> {
+        format!("\x1b]133;D;{code}\x1b\\").into_bytes()
+    }
+
+    fn feed(mux: &mut MuxState, tab: usize, bytes: &[u8]) {
+        let pane = mux.tabs[tab].focused_pane_mut().unwrap();
+        pane.terminal.process_bytes(bytes);
+        mux.track_activity();
+    }
+
+    #[test]
+    fn a_command_finishing_in_a_background_tab_flags_it() {
+        let mut mux = mux_with_tabs(3);
+        mux.select_tab(0);
+        feed(&mut mux, 1, RUN);
+        assert_eq!(mux.tabs[1].attention, None, "still running: no flag yet");
+        feed(&mut mux, 1, &done(0));
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Finished));
+
+        feed(&mut mux, 2, RUN);
+        feed(&mut mux, 2, &done(2));
+        assert_eq!(mux.tabs[2].attention, Some(Attention::Failed));
+        assert_eq!(mux.tabs[0].attention, None);
+    }
+
+    #[test]
+    fn the_tab_on_screen_is_never_flagged() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        feed(&mut mux, 0, RUN);
+        feed(&mut mux, 0, &done(1));
+        mux.note_bell(0);
+        assert_eq!(mux.tabs[0].attention, None);
+    }
+
+    #[test]
+    fn showing_a_tab_clears_its_flag() {
+        let mut mux = mux_with_tabs(3);
+        mux.select_tab(0);
+        for tab in [1, 2] {
+            feed(&mut mux, tab, RUN);
+            feed(&mut mux, tab, &done(1));
+        }
+        mux.select_tab(1);
+        assert_eq!(mux.tabs[1].attention, None, "select");
+        assert_eq!(mux.tabs[2].attention, Some(Attention::Failed), "untouched");
+        mux.cycle_tab(1);
+        assert_eq!(mux.tabs[2].attention, None, "cycle");
+
+        // Closing the tab on screen shows its neighbour.
+        mux.select_tab(0);
+        feed(&mut mux, 1, RUN);
+        feed(&mut mux, 1, &done(0));
+        assert!(mux.tabs[1].attention.is_some());
+        mux.close_tab(0);
+        assert_eq!(mux.current_tab, 0);
+        assert_eq!(mux.tabs[0].attention, None, "close");
+    }
+
+    #[test]
+    fn the_more_important_flag_wins_whatever_the_order() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        feed(&mut mux, 1, RUN);
+        feed(&mut mux, 1, &done(3));
+        mux.note_bell(1);
+        feed(&mut mux, 1, RUN);
+        feed(&mut mux, 1, &done(0));
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Failed));
+
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        feed(&mut mux, 1, RUN);
+        feed(&mut mux, 1, &done(0));
+        mux.note_bell(1);
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Bell));
+        mux.note_bell(7); // no such tab: ignored
+    }
+
+    /// A command that was already running when the tab went to the
+    /// background still flags it when it ends.
+    #[test]
+    fn a_command_started_on_screen_and_finished_off_screen_flags_the_tab() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(1);
+        feed(&mut mux, 1, RUN);
+        mux.select_tab(0);
+        feed(&mut mux, 1, &done(0));
+        assert_eq!(mux.tabs[1].attention, Some(Attention::Finished));
     }
 
     #[test]

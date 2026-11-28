@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use flux_renderer::{
-    GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer, SidebarEntry,
+    GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer, SidebarEntry, TabStatus,
 };
 use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid};
 
@@ -54,17 +54,27 @@ fn main() -> anyhow::Result<()> {
             SidebarEntry {
                 title: "flux".into(),
                 subtitle: "master · ~/src/flux".into(),
-                running: false,
+                status: TabStatus::Idle,
             },
             SidebarEntry {
                 title: "pr-pilates".into(),
                 subtitle: "feat/checkout · ~/src/sites".into(),
-                running: true,
+                status: TabStatus::Running,
             },
             SidebarEntry {
                 title: "~".into(),
                 subtitle: "~".into(),
-                running: false,
+                status: TabStatus::Failed,
+            },
+            SidebarEntry {
+                title: "blog".into(),
+                subtitle: "main".into(),
+                status: TabStatus::Finished,
+            },
+            SidebarEntry {
+                title: "notes".into(),
+                subtitle: String::new(),
+                status: TabStatus::Bell,
             },
         ],
         0,

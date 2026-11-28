@@ -23,6 +23,7 @@ impl App {
         let focused_id = self.mux.focused_pane().map(|pane| pane.id);
         let current_tab = self.mux.current_tab;
         let mut titles: Vec<(usize, String)> = Vec::new();
+        let mut bells: Vec<usize> = Vec::new();
 
         for (tab_idx, pane) in self.mux.all_panes_mut() {
             let mut dirty = false;
@@ -56,9 +57,7 @@ impl App {
                             any_title = true;
                         }
                     }
-                    TermEvent::Bell => {
-                        log::debug!("Bell");
-                    }
+                    TermEvent::Bell => bells.push(tab_idx),
                 }
             }
         }
@@ -67,6 +66,12 @@ impl App {
                 tab.title = Some(title);
             }
         }
+
+        // Sidebar news: bells and finished commands in background tabs.
+        for tab_idx in bells {
+            self.mux.note_bell(tab_idx);
+        }
+        self.mux.track_activity();
 
         for pane_id in exited_panes {
             self.close_tab_with_pane(pane_id);

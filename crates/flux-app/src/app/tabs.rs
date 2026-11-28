@@ -275,7 +275,7 @@ impl App {
             entries.push(flux_renderer::SidebarEntry {
                 title: tab_label(tab),
                 subtitle: branch.unwrap_or_default(),
-                running,
+                status: tab_status(running, tab.attention),
             });
         }
         let focused = self.mux.current_tab;
@@ -347,6 +347,20 @@ impl App {
             .focused_pane()
             .map(|pane| (pane.terminal.cols(), pane.terminal.rows()))
             .unwrap_or((80, 24))
+    }
+}
+
+/// The sidebar dot for a tab. Something running now outranks news
+/// about something that already happened.
+fn tab_status(running: bool, attention: Option<crate::mux::Attention>) -> flux_renderer::TabStatus {
+    use crate::mux::Attention;
+    use flux_renderer::TabStatus;
+    match (running, attention) {
+        (true, _) => TabStatus::Running,
+        (false, None) => TabStatus::Idle,
+        (false, Some(Attention::Finished)) => TabStatus::Finished,
+        (false, Some(Attention::Failed)) => TabStatus::Failed,
+        (false, Some(Attention::Bell)) => TabStatus::Bell,
     }
 }
 
