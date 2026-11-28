@@ -125,13 +125,8 @@ impl App {
     }
 
     /// A key while an overlay is open. Always consumed.
-    pub(super) fn handle_overlay_key(
-        &mut self,
-        event: &winit::event::KeyEvent,
-        action: Option<Action>,
-    ) {
+    pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
         use winit::keyboard::{Key, NamedKey};
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
         // The two toggles work from inside either overlay: the same
         // chord closes, the other one switches.
@@ -140,7 +135,7 @@ impl App {
             Some(Action::CommandPalette) => return self.toggle_palette(),
             _ => {}
         }
-        if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+        if matches!(event.logical, Key::Named(NamedKey::Escape)) {
             return self.close_overlay();
         }
         if !matches!(self.popup, PopupState::Palette) {
@@ -148,7 +143,7 @@ impl App {
             return;
         }
 
-        match &event.logical_key {
+        match &event.logical {
             Key::Named(NamedKey::Enter) => {
                 let picked = self.palette.picked();
                 self.close_overlay();
@@ -167,7 +162,7 @@ impl App {
                 if self.modifiers.super_key() || self.modifiers.control_key() {
                     return;
                 }
-                let Some(text) = event.text_with_all_modifiers() else {
+                let Some(text) = event.text.as_deref() else {
                     return;
                 };
                 let printable: String = text.chars().filter(|c| !c.is_control()).collect();

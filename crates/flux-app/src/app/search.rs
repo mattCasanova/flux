@@ -36,11 +36,10 @@ impl App {
 
     /// Handle a key while the search bar is open. Always consumes the
     /// key — the bar owns the keyboard until Esc.
-    pub(super) fn handle_search_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+    pub(super) fn handle_search_key(&mut self, event: &super::KeyInput) -> bool {
         use winit::keyboard::{Key, NamedKey};
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-        match &event.logical_key {
+        match &event.logical {
             Key::Named(NamedKey::Escape) => {
                 self.close_search();
                 return true;
@@ -72,7 +71,7 @@ impl App {
         if self.modifiers.super_key() || self.modifiers.control_key() {
             return true;
         }
-        if let Some(text) = event.text_with_all_modifiers() {
+        if let Some(text) = event.text.as_deref() {
             let printable: String = text.chars().filter(|c| !c.is_control()).collect();
             if !printable.is_empty() {
                 self.search.query.push_str(&printable);

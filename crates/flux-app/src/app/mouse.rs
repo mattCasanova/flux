@@ -400,11 +400,7 @@ impl App {
             return 0;
         };
         let cell_h = renderer.cell_metrics().height as f64;
-        let scale = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor())
-            .unwrap_or(1.0);
+        let scale = f64::from(self.screen.scale);
         let pad_y = self.config.window.padding_vertical as f64 * scale;
         let top = pad_y;
         let bottom = pad_y + term.rows() as f64 * cell_h;

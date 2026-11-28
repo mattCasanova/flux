@@ -5,9 +5,6 @@
 //! and `handle_scale_change` call into `apply_window_layout` after
 //! reconfiguring the renderer's surface so the grid follows the window.
 
-use std::sync::Arc;
-use winit::window::Window;
-
 use super::App;
 
 impl App {
@@ -18,15 +15,15 @@ impl App {
         // Chrome regions: titlebar strip on top, sidebar on the left.
         let titlebar_h = self.titlebar_height_px();
         let sidebar_w = self.sidebar_width_px();
-        let Some(window) = &self.window else { return };
+        let screen = self.screen;
         let Some(renderer) = &mut self.renderer else {
             return;
         };
 
-        let inner_size = window.inner_size();
+        let inner_size = screen;
         let metrics = renderer.cell_metrics();
-        let pad_x = padding_x(&self.config, window);
-        let pad_y = padding_y(&self.config, window);
+        let pad_x = padding_x(&self.config, screen.scale);
+        let pad_y = padding_y(&self.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
         let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
@@ -66,11 +63,7 @@ impl App {
 
     /// Titlebar strip height in physical pixels.
     pub(super) fn titlebar_height_px(&self) -> f32 {
-        let scale = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor() as f32)
-            .unwrap_or(1.0);
+        let scale = self.screen.scale;
         crate::app::TITLEBAR_LOGICAL_H * scale
     }
 
@@ -78,11 +71,7 @@ impl App {
     /// button sits right of the traffic lights (~78 logical px).
     pub(super) fn update_titlebar(&mut self) {
         let height = self.titlebar_height_px();
-        let scale = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor() as f32)
-            .unwrap_or(1.0);
+        let scale = self.screen.scale;
         if let Some(renderer) = &mut self.renderer {
             renderer.set_titlebar(height, 78.0 * scale);
         }
@@ -93,23 +82,18 @@ impl App {
         if !self.sidebar_visible {
             return 0.0;
         }
-        let scale = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor() as f32)
-            .unwrap_or(1.0);
+        let scale = self.screen.scale;
         self.config.sidebar.width * scale
     }
 
     /// Content rect (pixels) the pane tree is laid out in — same math
     /// as `apply_window_layout`, for callers that only need the rect.
     pub(super) fn content_rect(&self) -> Option<flux_types::Rect> {
-        let window = self.window.as_ref()?;
-        let renderer = self.renderer.as_ref()?;
-        let inner_size = window.inner_size();
-        let pad_x = padding_x(&self.config, window);
-        let pad_y = padding_y(&self.config, window);
-        let _ = renderer;
+        // Nothing is laid out before there is something to draw with.
+        self.renderer.as_ref()?;
+        let inner_size = self.screen;
+        let pad_x = padding_x(&self.config, self.screen.scale);
+        let pad_y = padding_y(&self.config, self.screen.scale);
         let sidebar_w = self.sidebar_width_px();
         let titlebar_h = self.titlebar_height_px();
         let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
@@ -155,6 +139,8 @@ impl App {
         // Reconfigure surface + resize grid + render — all in the same event.
         // Presenting a frame before returning from the resize handler prevents
         // the compositor from stretching a stale frame.
+        self.screen.width = width;
+        self.screen.height = height;
         if let Some(renderer) = &mut self.renderer {
             renderer.resize(width, height);
         }
@@ -181,11 +167,7 @@ impl App {
         if points == self.font_size {
             return;
         }
-        let scale_factor = self
-            .window
-            .as_ref()
-            .map(|w| w.scale_factor() as f32)
-            .unwrap_or(1.0);
+        let scale_factor = self.screen.scale;
         // Only remember the size once the screen really shows it; a
         // failed rebuild must not leave the two disagreeing.
         if self.rebuild_font(points, scale_factor) {
@@ -196,6 +178,7 @@ impl App {
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {}", scale_factor);
+        self.screen.scale = scale_factor;
         self.rebuild_font(self.font_size, scale_factor);
     }
 
@@ -217,10 +200,7 @@ impl App {
         }
 
         // Recalculate grid after font change
-        if let Some(window) = &self.window {
-            let size = window.inner_size();
-            renderer.resize(size.width, size.height);
-        }
+        renderer.resize(self.screen.width, self.screen.height);
         // The atlas is new: every glyph already placed points at the
         // old one. Rebuild everything that draws text, including the
         // pieces that normally skip unchanged content.
@@ -260,13 +240,11 @@ fn stepped_font_size(points: f32, steps: i32) -> f32 {
 /// factor. Pulled out as a free helper so `apply_window_layout` can
 /// compute both dimensions without calling `self.padding_*()` (which
 /// borrows `self.window` and `self.config` simultaneously).
-fn padding_x(config: &crate::config::FluxConfig, window: &Arc<Window>) -> f32 {
-    let scale_factor = window.scale_factor() as f32;
+fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_horizontal * scale_factor
 }
 
-fn padding_y(config: &crate::config::FluxConfig, window: &Arc<Window>) -> f32 {
-    let scale_factor = window.scale_factor() as f32;
+fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_vertical * scale_factor
 }
 

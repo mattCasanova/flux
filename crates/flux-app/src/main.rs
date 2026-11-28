@@ -48,8 +48,14 @@ fn main() -> Result<()> {
     println!("{}", version_line());
 
     let event_loop = EventLoop::new()?;
+    // PTY reader threads wake the loop through this. A failed send
+    // means the loop is gone — the app is exiting — so there is
+    // nothing left to wake.
     let proxy = event_loop.create_proxy();
-    let mut app = App::new(config, proxy, history);
+    let wake = std::sync::Arc::new(move || {
+        let _ = proxy.send_event(());
+    });
+    let mut app = App::new(config, wake, history);
     event_loop.run_app(&mut app)?;
 
     Ok(())
