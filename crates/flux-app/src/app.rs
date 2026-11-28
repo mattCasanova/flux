@@ -170,6 +170,14 @@ impl App {
         InputEditor::with_history(self.base_history.clone())
     }
 
+    /// The display's scale changed (the window moved to another
+    /// monitor); `size` is the window's size in the new pixels.
+    pub(crate) fn on_scale_changed(&mut self, scale: f32, size: (u32, u32)) {
+        self.screen.width = size.0;
+        self.screen.height = size.1;
+        self.handle_scale_change(scale);
+    }
+
     // ---- mouse entry points ----
     //
     // What `window_event` calls for each mouse event. An open overlay
@@ -284,7 +292,18 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.handle_scale_change(scale_factor as f32);
+                // The window already has its size for the new scale
+                // (the `Resized` that says so comes right after). Lay
+                // out with both new values, not the new scale against
+                // the old size — that resized every shell twice.
+                let size = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.inner_size())
+                    .map_or((self.screen.width, self.screen.height), |s| {
+                        (s.width, s.height)
+                    });
+                self.on_scale_changed(scale_factor as f32, size);
             }
 
             WindowEvent::RedrawRequested => {

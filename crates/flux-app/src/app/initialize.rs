@@ -43,13 +43,11 @@ impl App {
             height: inner_size.height,
             scale: window.scale_factor() as f32,
         };
-        let mut renderer = self.create_renderer(&window)?;
+        let renderer = self.create_renderer(&window)?;
 
-        // Apply padding from config
         let scale_factor = self.screen.scale;
         let pad_x = self.config.window.padding_horizontal * scale_factor;
         let pad_y = self.config.window.padding_vertical * scale_factor;
-        renderer.set_padding(pad_x, pad_y);
 
         // Calculate grid dimensions from window size, padding, and cell metrics.
         // Reserve `MIN_INPUT_BAR_ROWS` rows at the bottom for the divider + input editor.
@@ -198,9 +196,14 @@ impl App {
     }
 
     /// Install everything the config says about how things look:
-    /// theme, alt-screen padding policy, scrolled-back tint. Shared by
+    /// padding, theme, alt-screen padding policy, scrolled-back tint.
+    /// `self.screen` must be set first — padding scales with it. Shared by
     /// the windowed renderer and the headless one tests build.
     pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
+        renderer.set_padding(
+            self.config.window.padding_horizontal * self.screen.scale,
+            self.config.window.padding_vertical * self.screen.scale,
+        );
         let resolved = self.config.theme.resolve();
         renderer.set_clear_color(resolved.background);
         renderer.set_ui_theme(resolved.ui.clone());
