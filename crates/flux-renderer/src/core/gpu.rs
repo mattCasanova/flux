@@ -10,7 +10,12 @@ use std::sync::Arc;
 pub(crate) struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
-    pub surface: wgpu::Surface<'static>,
+    /// The window's surface. `None` for a headless context, which
+    /// only ever renders into an offscreen texture (frame capture).
+    pub surface: Option<wgpu::Surface<'static>>,
+    /// Size and format every pipeline and buffer is built against.
+    /// For a headless context nothing is configured with it; it just
+    /// carries the same facts.
     pub surface_config: wgpu::SurfaceConfiguration,
 }
 
@@ -21,14 +26,46 @@ impl GpuContext {
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let surface = instance.create_surface(window)?;
-        let adapter = Self::request_adapter(&instance, &surface)?;
+        let adapter = Self::request_adapter(&instance, Some(&surface))?;
+        log::info!(
+            "Available surface formats: {:?}",
+            surface.get_capabilities(&adapter).formats
+        );
         let (device, queue) = Self::request_device(&adapter)?;
         let surface_config = Self::configure_surface(&surface, &adapter, &device, size);
 
         Ok(Self {
             device,
             queue,
-            surface,
+            surface: Some(surface),
+            surface_config,
+        })
+    }
+
+    /// Initialize wgpu with no window: frames are drawn into an
+    /// offscreen texture and read back (see `Renderer::capture`).
+    /// Fails when the machine has no usable GPU adapter.
+    pub fn headless(width: u32, height: u32) -> Result<Self> {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let adapter = Self::request_adapter(&instance, None)?;
+        let (device, queue) = Self::request_device(&adapter)?;
+        let surface_config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            // Non-sRGB for the same reason as the window surface.
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+        };
+
+        Ok(Self {
+            device,
+            queue,
+            surface: None,
             surface_config,
         })
     }
@@ -38,7 +75,9 @@ impl GpuContext {
         if width > 0 && height > 0 {
             self.surface_config.width = width;
             self.surface_config.height = height;
-            self.surface.configure(&self.device, &self.surface_config);
+            if let Some(surface) = &self.surface {
+                surface.configure(&self.device, &self.surface_config);
+            }
         }
     }
 
@@ -49,19 +88,15 @@ impl GpuContext {
 
     fn request_adapter(
         instance: &wgpu::Instance,
-        surface: &wgpu::Surface,
+        surface: Option<&wgpu::Surface>,
     ) -> Result<wgpu::Adapter> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(surface),
+            compatible_surface: surface,
             force_fallback_adapter: false,
         }))?;
 
         log::info!("GPU adapter: {}", adapter.get_info().name);
-        log::info!(
-            "Available surface formats: {:?}",
-            surface.get_capabilities(&adapter).formats
-        );
 
         Ok(adapter)
     }

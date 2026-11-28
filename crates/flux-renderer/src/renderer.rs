@@ -142,6 +142,32 @@ impl Renderer {
         default_style: GlyphStyle,
     ) -> Result<Self> {
         let gpu = GpuContext::new(window)?;
+        Self::from_gpu(gpu, font_family, font_size, line_height, default_style)
+    }
+
+    /// Create a renderer with no window, `width` x `height` pixels.
+    /// It draws exactly what the windowed one does; read frames back
+    /// with [`Renderer::capture`]. Used by tests and the snapshot
+    /// example so UI work can be looked at without a display.
+    pub fn new_headless(
+        width: u32,
+        height: u32,
+        font_family: &str,
+        font_size: f32,
+        line_height: f32,
+        default_style: GlyphStyle,
+    ) -> Result<Self> {
+        let gpu = GpuContext::headless(width, height)?;
+        Self::from_gpu(gpu, font_family, font_size, line_height, default_style)
+    }
+
+    fn from_gpu(
+        gpu: GpuContext,
+        font_family: &str,
+        font_size: f32,
+        line_height: f32,
+        default_style: GlyphStyle,
+    ) -> Result<Self> {
         let atlas =
             atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font_family, font_size, line_height)?;
         let quad_vertex_buffer = create_quad_buffer(&gpu.device);

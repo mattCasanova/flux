@@ -1,0 +1,192 @@
+//! Pixel tests against a headless renderer: draw real frames on the
+//! GPU, read them back, assert on what is actually on screen.
+//!
+//! These need a GPU. Where a headless renderer cannot be built (a
+//! sandbox, a CI runner without a driver) each test prints `SKIPPED`
+//! with the reason and passes; set `FLUX_REQUIRE_GPU=1` to turn that
+//! into a failure. CI sets it on the macOS job.
+
+use flux_renderer::{Frame, GlyphStyle, InputBar, PopupKind, Renderer};
+use flux_types::{Color, Rect, ResolvedTheme};
+
+const WIDTH: u32 = 800;
+const HEIGHT: u32 = 600;
+
+fn renderer() -> Option<Renderer> {
+    match Renderer::new_headless(WIDTH, HEIGHT, "Menlo", 20.0, 1.2, GlyphStyle::Regular) {
+        Ok(mut renderer) => {
+            let theme = ResolvedTheme::default();
+            renderer.set_clear_color(theme.background);
+            renderer.set_ui_theme(theme.ui);
+            Some(renderer)
+        }
+        Err(e) => {
+            assert!(
+                std::env::var("FLUX_REQUIRE_GPU").as_deref() != Ok("1"),
+                "FLUX_REQUIRE_GPU is set but no headless renderer could be built: {e:#}"
+            );
+            eprintln!("SKIPPED: no headless renderer ({e:#})");
+            None
+        }
+    }
+}
+
+fn rgba(color: Color) -> [u8; 4] {
+    let channel = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [
+        channel(color.r),
+        channel(color.g),
+        channel(color.b),
+        channel(color.a),
+    ]
+}
+
+/// Equal within one step per channel (float → u8 rounding on the GPU).
+fn close(a: [u8; 4], b: [u8; 4]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 1)
+}
+
+#[track_caller]
+fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {
+    let got = frame.pixel(x as u32, y as u32);
+    assert!(
+        close(got, rgba(expected)),
+        "{what}: pixel ({x}, {y}) is {got:?}, expected {:?}",
+        rgba(expected)
+    );
+}
+
+#[test]
+fn an_empty_frame_is_the_clear_color() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let frame = renderer.capture().unwrap();
+    assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
+    assert_eq!(frame.rgba.len(), (WIDTH * HEIGHT * 4) as usize);
+    for (x, y) in [(0.0, 0.0), (400.0, 300.0), (799.0, 599.0)] {
+        assert_pixel(&frame, x, y, theme.background, "empty frame");
+    }
+}
+
+#[test]
+fn capture_follows_a_resize() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    // A width that is not a multiple of wgpu's 256-byte row alignment.
+    renderer.resize(333, 211);
+    let frame = renderer.capture().unwrap();
+    assert_eq!((frame.width, frame.height), (333, 211));
+    assert_eq!(frame.rgba.len(), 333 * 211 * 4);
+    assert_pixel(
+        &frame,
+        332.0,
+        210.0,
+        ResolvedTheme::default().background,
+        "last pixel",
+    );
+}
+
+#[test]
+fn an_oversize_frame_is_an_error_not_a_panic() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    renderer.resize(100_000, 1);
+    let error = renderer.capture().unwrap_err().to_string();
+    assert!(error.contains("100000x1"), "{error}");
+}
+
+#[test]
+fn rects_land_where_they_are_asked_to() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    // A vertical split divider: 1px line centered in a 17px gutter,
+    // so it covers pixel column 400 exactly (an even gutter would put
+    // the line on a pixel boundary and leave the pick to the driver).
+    let gutter = Rect::new(392.0, 0.0, 17.0, HEIGHT as f32);
+    renderer.set_pane_frames(&[gutter], None);
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
+    assert_pixel(&frame, 402.0, 300.0, theme.background, "just right of it");
+    assert_pixel(&frame, 394.0, 300.0, theme.background, "gutter beside it");
+    assert_pixel(&frame, 100.0, 300.0, theme.background, "far from it");
+}
+
+/// Regression for the popup drawing at the window's left edge instead
+/// of over the pane that owns it (wrong with the sidebar shown, or in
+/// a right-hand split).
+#[test]
+fn autocomplete_popup_is_drawn_over_its_own_pane() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let metrics = renderer.cell_metrics();
+    let (cell_w, cell_h) = (metrics.width, metrics.height);
+
+    // A pane occupying the right half of the window.
+    let pane = Rect::new(400.0, 0.0, 400.0, HEIGHT as f32);
+    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    renderer.set_input_bars(&[InputBar {
+        origin: [pane.x, bar_y],
+        width: pane.width,
+        text: "cd s".into(),
+        cursor: Some((0, 4)),
+    }]);
+    let cursor_row_y = bar_y + cell_h;
+    let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
+    renderer.set_autocomplete_popup(
+        &[
+            ("src/".into(), PopupKind::Directory),
+            ("scripts/".into(), PopupKind::Directory),
+        ],
+        0,
+        [pane.x, pane.width],
+        anchor_col,
+        cursor_row_y,
+    );
+    let frame = renderer.capture().unwrap();
+
+    // Two rows tall, ending on the cursor row; left edge at the
+    // cursor's column inside the pane.
+    let popup_x = pane.x + anchor_col as f32 * cell_w;
+    let popup_top = cursor_row_y - 2.0 * cell_h;
+    // Sample the first cell of each row: left padding, no glyph there.
+    let sample_x = popup_x + cell_w * 0.5;
+    assert_pixel(
+        &frame,
+        sample_x,
+        popup_top + cell_h * 0.5,
+        theme.ui.popup_selected_bg,
+        "selected row",
+    );
+    assert_pixel(
+        &frame,
+        sample_x,
+        popup_top + cell_h * 1.5,
+        theme.ui.popup_bg,
+        "second row",
+    );
+    // Where the popup used to be drawn: the same column measured from
+    // the window's left edge. Nothing may be there now.
+    assert_pixel(
+        &frame,
+        anchor_col as f32 * cell_w + cell_w * 0.5,
+        popup_top + cell_h * 0.5,
+        theme.background,
+        "left pane stays clear",
+    );
+    // And nothing above the popup.
+    assert_pixel(
+        &frame,
+        sample_x,
+        popup_top - cell_h * 0.5,
+        theme.background,
+        "above the popup",
+    );
+}
