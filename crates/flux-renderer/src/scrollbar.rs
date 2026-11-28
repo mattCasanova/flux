@@ -4,7 +4,7 @@
 //! area, shown only while the viewport is scrolled into history. Thumb
 //! height is the visible fraction of history+screen; its position maps
 //! `display_offset` onto the track (top = oldest, bottom = live tail).
-//! Rebuilt from `set_grid`, so it always agrees with what's painted.
+//! Rebuilt from `set_pane_grid`, so it always agrees with what's painted.
 
 use crate::core::CellInstance;
 use crate::output::PaneView;

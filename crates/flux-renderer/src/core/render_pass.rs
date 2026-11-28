@@ -3,8 +3,8 @@
 //! Owns the per-frame work that doesn't change with content: acquire a
 //! surface texture, begin a render pass, clear, draw all instances in
 //! one call, submit. Nothing here rebuilds the instance buffer — that
-//! happens in `set_grid` / `set_input_line` via `rebuild_combined_buffer`
-//! in `buffer.rs`.
+//! happens in the `set_*` methods via `rebuild_combined_buffer` in
+//! `buffer.rs`.
 
 use anyhow::Result;
 

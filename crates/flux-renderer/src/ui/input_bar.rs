@@ -33,15 +33,6 @@ pub struct InputBar {
 }
 
 impl Renderer {
-    /// Clear all input bars from the next frame (app shutdown paths).
-    pub fn hide_input_bar(&mut self) {
-        if self.input_instances.is_empty() {
-            return;
-        }
-        self.input_instances.clear();
-        self.rebuild_combined_buffer();
-    }
-
     /// Rebuild every pane's input bar.
     pub fn set_input_bars(&mut self, bars: &[InputBar]) {
         let cell_w = self.atlas.cell_width;

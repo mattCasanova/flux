@@ -1,7 +1,7 @@
 //! Low-level GPU plumbing — device, pipeline, buffers, frame submission.
 //!
 //! Everything here is created once at startup and rarely touched during
-//! feature work. Higher-level rendering logic (set_grid, set_input_line)
+//! feature work. Higher-level rendering logic (set_pane_grid, set_input_bars)
 //! lives in sibling modules at the crate root.
 
 mod buffer;
