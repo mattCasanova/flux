@@ -44,7 +44,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box.
 - **Sidebar.** Tabs as a left panel showing the current folder, git
-  branch, and a running-command indicator per tab. `Cmd+B` toggles it.
+  branch, and the program in front (`claude · main`). A dot per tab
+  says what is going on: filled green while something works, hollow
+  when it has gone quiet and is waiting for you, blue when a command
+  finished while you were elsewhere, red if it failed, yellow for a
+  bell. Hover a tab for its close button. `Cmd+B` toggles the panel.
 - **Shortcut sheet and command palette.** `Cmd+/` lists every action
   with its current key; `Cmd+Shift+P` runs any of them by name.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
@@ -100,9 +104,8 @@ that folder — you can read exactly what you're attaching.
 ## Roadmap
 
 Done: GPU grid, daily-driver editor, blocks, tabs, splits, sidebar,
-themes, keybindings, releases. Next: the keymap design pass (macOS +
-Linux super-key layouts), sidebar v2 (close buttons, agent awareness —
-is Claude in that tab busy or idle?), then persistence and remote
+themes, keybindings, shortcut sheet and command palette, an
+agent-aware sidebar, releases. Next: persistence and remote
 sessions (mux daemon, SSH with integration), then a native SSH client
 and the Kitty protocols for 1.0. Live progress:
 [issues](https://github.com/mattCasanova/flux/issues).
