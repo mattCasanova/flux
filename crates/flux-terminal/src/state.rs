@@ -285,6 +285,12 @@ pub struct TerminalState {
     blocks_enabled: bool,
     /// Active search (F14): compiled regex + the focused match.
     search: Option<SearchState>,
+    /// A command is between its OSC 133 C and D markers. Tracked from
+    /// the marker stream itself (not sampled), on any screen.
+    command_open: bool,
+    /// Exit codes of commands that finished since the last
+    /// `take_finished_commands`, oldest first.
+    finished_commands: Vec<Option<i32>>,
     /// Selected block (click / block-step keys), identified by its span's
     /// `prompt_start` so it survives scrolling. Highlighted whole.
     selected_block: Option<AbsRow>,
@@ -324,6 +330,8 @@ impl TerminalState {
             blocks_enabled: true,
             search: None,
             selected_block: None,
+            command_open: false,
+            finished_commands: Vec::new(),
             event_rx: rx,
             cols,
             rows,
@@ -789,7 +797,23 @@ impl TerminalState {
                     self.view_floor = self.screen_top();
                 }
                 marker => {
-                    // Markers only mean something on the primary grid.
+                    // Every finished command is counted, in order, as
+                    // its end marker goes by — a caller sampling
+                    // `is_executing` between batches would miss a
+                    // command that started and ended inside one, or
+                    // one whose end is followed at once by the next
+                    // command's start. A D with no C before it (an
+                    // empty prompt redrawn) is not a command.
+                    match marker {
+                        StreamEvent::OutputStart => self.command_open = true,
+                        StreamEvent::CommandEnd(code) => {
+                            if std::mem::take(&mut self.command_open) {
+                                self.finished_commands.push(code);
+                            }
+                        }
+                        _ => {}
+                    }
+                    // Row markers only mean something on the primary grid.
                     if self.is_alt_screen() {
                         continue;
                     }
@@ -1341,6 +1365,13 @@ impl TerminalState {
         self.block_capture.cwd()
     }
 
+    /// Exit codes of the commands that finished since the last call,
+    /// oldest first (`None` = the shell did not report one). Draining:
+    /// each command is handed out once.
+    pub fn take_finished_commands(&mut self) -> Vec<Option<i32>> {
+        std::mem::take(&mut self.finished_commands)
+    }
+
     /// Exit code of the last finished command, if known via OSC 133;D.
     pub fn last_exit_code(&self) -> Option<i32> {
         self.block_capture.last_exit_code()
@@ -1792,6 +1823,85 @@ mod tests {
         assert_eq!(top.trim_end(), "line 0");
         // The live cursor is below the scrolled viewport — hidden.
         assert_eq!(grid.cursor, None);
+    }
+
+    #[test]
+    fn finished_commands_are_counted_from_the_markers_in_order() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        assert!(state.take_finished_commands().is_empty());
+
+        // Three commands in ONE batch: fail, succeed, and one still
+        // running at the end. Sampling `is_executing` before and after
+        // would see "not executing → executing" and miss both ends.
+        let mut batch = Vec::new();
+        for code in [2, 0] {
+            batch.extend_from_slice(A);
+            batch.extend_from_slice(B);
+            batch.extend_from_slice(C);
+            batch.extend_from_slice(b"out\r\n");
+            batch.extend_from_slice(&d(code));
+        }
+        batch.extend_from_slice(A);
+        batch.extend_from_slice(B);
+        batch.extend_from_slice(C);
+        state.process_bytes(&batch);
+        assert_eq!(state.take_finished_commands(), [Some(2), Some(0)]);
+        assert!(state.take_finished_commands().is_empty(), "handed out once");
+        assert!(state.is_executing());
+
+        state.process_bytes(&d(130));
+        assert_eq!(state.take_finished_commands(), [Some(130)]);
+    }
+
+    /// Two integrations loaded at once (Flux's and iTerm2's) send
+    /// every marker twice: still one command, with the first D's code.
+    #[test]
+    fn doubled_markers_count_one_finished_command() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        for marker in [A, A, B, B, C, C] {
+            state.process_bytes(marker);
+        }
+        state.process_bytes(&d(3));
+        state.process_bytes(&d(0));
+        assert_eq!(state.take_finished_commands(), [Some(3)]);
+    }
+
+    /// A reset or a screen clear in the middle of a command does not
+    /// lose its end.
+    #[test]
+    fn a_reset_mid_command_keeps_its_end_countable() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        state.process_bytes(A);
+        state.process_bytes(B);
+        state.process_bytes(C);
+        state.process_bytes(b"\x1b[2J\x1bc");
+        state.process_bytes(&d(1));
+        assert_eq!(state.take_finished_commands(), [Some(1)]);
+    }
+
+    /// An empty prompt redrawn sends D with no C: not a command.
+    #[test]
+    fn a_command_end_without_a_start_is_not_a_finished_command() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        state.process_bytes(A);
+        state.process_bytes(B);
+        state.process_bytes(&d(0));
+        state.process_bytes(A);
+        state.process_bytes(&d(1));
+        assert!(state.take_finished_commands().is_empty());
+    }
+
+    /// A full-screen program ending still counts: the markers are
+    /// tracked on any screen.
+    #[test]
+    fn a_command_that_ends_on_the_alt_screen_is_counted() {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        state.process_bytes(A);
+        state.process_bytes(B);
+        state.process_bytes(C);
+        state.process_bytes(b"\x1b[?1049h");
+        state.process_bytes(&d(0));
+        assert_eq!(state.take_finished_commands(), [Some(0)]);
     }
 
     #[test]

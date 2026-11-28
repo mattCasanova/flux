@@ -46,6 +46,12 @@ pub struct UiColors {
     pub tab_focused_text: Color,
     /// Running-command indicator dot in the sidebar.
     pub sidebar_running: Color,
+    /// Sidebar dot: a command finished in a tab you were not looking at.
+    pub sidebar_finished: Color,
+    /// Sidebar dot: that command failed.
+    pub sidebar_failed: Color,
+    /// Sidebar dot: a program in a background tab rang the bell.
+    pub sidebar_bell: Color,
     /// Custom titlebar strip (macOS unified chrome). Defaults to the
     /// main terminal background so the window reads as one surface.
     pub titlebar_bg: Color,
@@ -91,6 +97,9 @@ impl UiColors {
             tab_focused_bg: Color::new(0.16, 0.18, 0.28, 1.0),
             tab_focused_text: accent,
             sidebar_running: ansi[2],
+            sidebar_finished: accent,
+            sidebar_failed: ansi[1],
+            sidebar_bell: ansi[3],
             titlebar_bg: background,
             input_text: foreground,
             input_dim: ansi[8],
@@ -128,6 +137,9 @@ impl UiColors {
             "tab_focused_bg" => &mut self.tab_focused_bg,
             "tab_focused_text" => &mut self.tab_focused_text,
             "sidebar_running" => &mut self.sidebar_running,
+            "sidebar_finished" => &mut self.sidebar_finished,
+            "sidebar_failed" => &mut self.sidebar_failed,
+            "sidebar_bell" => &mut self.sidebar_bell,
             "titlebar_bg" => &mut self.titlebar_bg,
             "input_text" => &mut self.input_text,
             "input_dim" => &mut self.input_dim,

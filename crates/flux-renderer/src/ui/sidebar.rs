@@ -14,8 +14,24 @@ pub struct SidebarEntry {
     pub title: String,
     /// Dim second line: "branch · folder" or the cwd.
     pub subtitle: String,
+    /// What the dot before the title says.
+    pub status: TabStatus,
+}
+
+/// The one thing worth knowing about a tab at a glance.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TabStatus {
+    /// Nothing to report — no dot.
+    #[default]
+    Idle,
     /// A command is executing somewhere in this tab.
-    pub running: bool,
+    Running,
+    /// A command finished here while the tab was in the background.
+    Finished,
+    /// It finished with a non-zero exit code.
+    Failed,
+    /// A program here rang the bell while the tab was in the background.
+    Bell,
 }
 
 /// Vertical padding between the titlebar and the first entry.
@@ -96,14 +112,21 @@ impl Renderer {
                 // Line 1: running dot + title. Column 0 is the dot's
                 // slot (reserved even when idle), title from column 2.
                 let title_y = top + (entry_h * 0.5 - cell_h).max(0.0);
-                if entry.running {
+                let dot = match entry.status {
+                    TabStatus::Idle => None,
+                    TabStatus::Running => Some(self.ui.sidebar_running),
+                    TabStatus::Finished => Some(self.ui.sidebar_finished),
+                    TabStatus::Failed => Some(self.ui.sidebar_failed),
+                    TabStatus::Bell => Some(self.ui.sidebar_bell),
+                };
+                if let Some(color) = dot {
                     self.render_glyph(
                         '●',
                         style,
                         TEXT_INSET,
                         title_y,
                         baseline,
-                        self.ui.sidebar_running,
+                        color,
                         bg,
                         &mut instances,
                     );
