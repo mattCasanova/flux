@@ -11,7 +11,6 @@ mod glyph;
 mod output;
 mod renderer;
 mod scrollbar;
-mod selection;
 mod ui;
 
 pub use atlas::GlyphStyle;

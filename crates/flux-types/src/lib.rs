@@ -8,7 +8,7 @@ use bitflags::bitflags;
 
 mod selection;
 mod theme;
-pub use selection::{CellPos, Selection, SelectionMode};
+pub use selection::CellPos;
 pub use theme::{ResolvedTheme, UiColors};
 
 /// Platform-agnostic RGBA color.

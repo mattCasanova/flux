@@ -1,7 +1,7 @@
-//! Per-glyph rendering helper shared by output and input_chrome.
+//! Per-glyph rendering helper shared by everything that draws text.
 //!
-//! Lives in its own module so `set_grid` and `set_input_line` can both
-//! call into it without either module needing to know about the other.
+//! Lives in its own module so the pane grid, the input bars and the
+//! chrome can all call into it without knowing about each other.
 //! Mutates `self.atlas` (lazy-loads Unicode glyphs on first use) and
 //! appends to the caller's `&mut Vec<CellInstance>`.
 
@@ -19,8 +19,8 @@ impl Renderer {
     /// `placement_left` is the horizontal offset from the cell's origin.
     //
     // Nine arguments is over clippy's default cap but bundling them into a
-    // struct would just move the ceremony to the caller (set_grid /
-    // set_input_line each invoke this in a hot loop). The hot-path shape
+    // struct would just move the ceremony to the caller (the grid and
+    // input-bar loops invoke this per cell). The hot-path shape
     // is the right tradeoff here.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_glyph(

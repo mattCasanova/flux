@@ -76,10 +76,10 @@ impl Renderer {
     }
 
     pub fn hide_sidebar(&mut self) {
-        if self.tab_instances.is_empty() {
+        if self.sidebar_instances.is_empty() {
             return;
         }
-        self.tab_instances.clear();
+        self.sidebar_instances.clear();
         self.rebuild_combined_buffer();
     }
 
@@ -105,7 +105,7 @@ impl Renderer {
         let window_h = self.gpu.surface_config.height as f32;
         let entry_h = self.sidebar_entry_height();
 
-        let mut instances = std::mem::take(&mut self.tab_instances);
+        let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
 
         if width > 0.0 && !entries.is_empty() {
@@ -257,7 +257,7 @@ impl Renderer {
             ));
         }
 
-        self.tab_instances = instances;
+        self.sidebar_instances = instances;
         self.rebuild_combined_buffer();
     }
 }

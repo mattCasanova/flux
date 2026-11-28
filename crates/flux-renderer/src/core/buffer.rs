@@ -1,9 +1,9 @@
 //! Instance buffer management for the renderer.
 //!
-//! Owns the rule that "output + input + (future) selection + popup
-//! instances get concatenated into one GPU buffer and drawn in one
-//! call". Also owns the `color_matches` helper used by `set_grid`
-//! to decide whether a cell's bg rect needs to be emitted at all.
+//! Owns the rule that every element's instance list is concatenated
+//! into one GPU buffer and drawn in one call. Also owns the
+//! `color_matches` helper `set_pane_grid` uses to decide whether a
+//! cell's background rect needs to be emitted at all.
 //!
 //! The `rebuild_combined_buffer` method lives here as an `impl Renderer`
 //! block — same pattern every sibling module uses (see Phase -1 D1).
@@ -28,28 +28,25 @@ pub(crate) fn color_matches(a: Color, b: Color) -> bool {
 }
 
 impl Renderer {
-    /// Rebuild the combined instance buffer from the persistent
-    /// output / selection / input / popup vecs.
+    /// Rebuild the combined instance buffer from the per-element
+    /// instance lists.
     ///
-    /// Paint order: **output → selection → scrollbar → input → popup**. This is
-    /// the draw order inside a single `draw(0..4, 0..instance_count)`
-    /// call, which means later slices render on top of earlier ones.
-    /// The selection tint composites over the grid but under the
-    /// input chrome; popups (autocomplete from F7, search overlay
-    /// from F14) must be visible over everything, so they sit last.
+    /// Everything is one `draw(0..4, 0..instance_count)` call, so the
+    /// order of the lists IS the paint order: later lists draw over
+    /// earlier ones. Selection and search tints are not a list of
+    /// their own — they are baked into each pane's cells.
     ///
     /// Grows the GPU buffer if the combined size exceeds current
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
-        // Paint order: panes → selection → scrollbars → frames → input
-        // → tabs → titlebar → popup → notice → overlay.
+        // Paint order: panes → scrollbars → frames → input → sidebar
+        // → titlebar → popup → notice → overlay.
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
         let mut pane_ids: Vec<&u64> = self.pane_instances.keys().collect();
         pane_ids.sort();
         for id in &pane_ids {
             slices.push(&self.pane_instances[id]);
         }
-        slices.push(&self.selection_instances);
         for id in &pane_ids {
             if let Some(bar) = self.pane_scrollbars.get(id) {
                 slices.push(bar);
@@ -57,7 +54,7 @@ impl Renderer {
         }
         slices.push(&self.frame_instances);
         slices.push(&self.input_instances);
-        slices.push(&self.tab_instances);
+        slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
         slices.push(&self.popup_instances);
         slices.push(&self.notice_instances);

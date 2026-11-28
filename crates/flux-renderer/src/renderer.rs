@@ -79,24 +79,16 @@ pub struct Renderer {
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// Clickable rect of the titlebar's panel-toggle button.
     pub(crate) titlebar_toggle: (f32, f32, f32, f32),
-    /// Instances for the fixed input chrome — rebuilt on `set_input_line`.
+    /// Every pane's input bar — rebuilt by `set_input_bars`.
     pub(crate) input_instances: Vec<CellInstance>,
-    /// Instances for popup overlays (F7 autocomplete, F14 search
-    /// overlay, future command palette, etc.). Paint order is
-    /// output → selection → input → popup, so popups render on top of
-    /// everything else.
+    /// The autocomplete popup or the search bar (never both). Paint
+    /// order is in `rebuild_combined_buffer`.
     pub(crate) popup_instances: Vec<CellInstance>,
-    /// Translucent highlight rects for the active mouse selection
-    /// (F12). Drawn after output so the tint composites over the grid,
-    /// before input/popup so chrome stays readable.
-    pub(crate) selection_instances: Vec<CellInstance>,
-    /// Tab bar across the top (only with 2+ tabs) — rebuilt by
-    /// `set_tab_bar`, drawn with the input chrome.
-    pub(crate) tab_instances: Vec<CellInstance>,
-    /// Pixels the terminal content area is pushed down from the top
-    /// padding — the tab bar's height when it's visible. Applied by
-    /// output/selection/scrollbar rendering; the app adds the same
-    /// offset in pixel→cell mapping.
+    /// The sidebar: panel, tab entries, status dots — rebuilt by
+    /// `set_sidebar`.
+    pub(crate) sidebar_instances: Vec<CellInstance>,
+    /// Height of the titlebar strip in pixels: where the search bar,
+    /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
     /// Padding behavior under alt-screen programs. See [AltBgPolicy].
     pub(crate) alt_bg_policy: AltBgPolicy,
@@ -122,14 +114,6 @@ pub struct Renderer {
     /// Padding around the terminal grid (pixels).
     pub(crate) padding_x: f32,
     pub(crate) padding_y: f32,
-    /// When true, `set_grid` shifts rows down so the shell's cursor row
-    /// ends up at the bottom of the output area. Disabled in raw mode so
-    /// alt-screen programs (vim, less) fill the full grid top-to-bottom.
-    pub(crate) bottom_anchor: bool,
-    /// When true, `set_grid` draws the shell's cursor block. Off by default
-    /// because Flux's input editor owns cursor display in cooked mode; on in
-    /// raw mode so alt-screen programs can show their own cursor.
-    pub(crate) show_shell_cursor: bool,
 }
 
 impl Renderer {
@@ -187,6 +171,9 @@ impl Renderer {
         // Pre-allocate instance buffer — sized for INITIAL_MAX_CELLS, grows if needed.
         let instance_buffer = create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS);
 
+        // Colors until the app installs the user's theme.
+        let default_theme = flux_types::ResolvedTheme::default();
+
         Ok(Self {
             gpu,
             atlas,
@@ -194,8 +181,8 @@ impl Renderer {
             bind_group,
             quad_vertex_buffer,
             uniform_buffer,
-            clear_color: Color::from_hex("#24283b").unwrap(),
-            effective_clear_color: Color::from_hex("#24283b").unwrap(),
+            clear_color: default_theme.background,
+            effective_clear_color: default_theme.background,
             instance_buffer,
             instance_capacity: INITIAL_MAX_CELLS,
             instance_count: 0,
@@ -209,8 +196,7 @@ impl Renderer {
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
             input_instances: Vec::with_capacity(64),
             popup_instances: Vec::new(),
-            selection_instances: Vec::new(),
-            tab_instances: Vec::new(),
+            sidebar_instances: Vec::new(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
             scrolled_bg: None,
@@ -219,9 +205,7 @@ impl Renderer {
             alt_bg_committed: None,
             padding_x: 0.0,
             padding_y: 0.0,
-            bottom_anchor: true,
-            show_shell_cursor: false,
-            ui: flux_types::ResolvedTheme::default().ui,
+            ui: default_theme.ui,
             default_style,
         })
     }
@@ -232,26 +216,9 @@ impl Renderer {
         self.content_top = pixels;
     }
 
-    pub fn content_top(&self) -> f32 {
-        self.content_top
-    }
-
     pub fn set_padding(&mut self, horizontal: f32, vertical: f32) {
         self.padding_x = horizontal;
         self.padding_y = vertical;
-    }
-
-    /// Toggle bottom-anchor rendering of the output grid. Disable for
-    /// raw-mode (alt-screen) programs so they fill the grid top-down.
-    pub fn set_bottom_anchor(&mut self, enabled: bool) {
-        self.bottom_anchor = enabled;
-    }
-
-    /// Toggle rendering of the shell's cursor block. Enable in raw mode so
-    /// alt-screen programs can show their cursor; leave off in cooked mode
-    /// where Flux's own input editor owns the cursor.
-    pub fn set_show_shell_cursor(&mut self, enabled: bool) {
-        self.show_shell_cursor = enabled;
     }
 
     pub fn cell_metrics(&self) -> CellMetrics {
@@ -262,11 +229,9 @@ impl Renderer {
         }
     }
 
-    /// Rows of blank space above the output in bottom-anchor mode, as
-    /// of the last `set_grid`. The app's pixel→cell mapping subtracts
-    /// this so clicks land on the grid rows actually shown.
-    /// Bottom-anchor shift (rows) of `pane_id`'s last frame — mouse
-    /// mapping needs it to invert the layout.
+    /// Rows of blank space above `pane_id`'s output in bottom-anchor
+    /// mode, as of its last `set_pane_grid`. The app's pixel→cell
+    /// mapping subtracts this so clicks land on the rows shown.
     pub fn pane_y_shift_rows(&self, pane_id: u64) -> usize {
         self.pane_y_shift.get(&pane_id).copied().unwrap_or(0)
     }
@@ -324,11 +289,6 @@ impl Renderer {
             ));
         }
         self.rebuild_combined_buffer();
-    }
-
-    #[allow(dead_code)] // single-pane callers; kept for the wrapper API
-    pub fn current_y_shift_rows(&self) -> usize {
-        self.pane_y_shift_rows(0)
     }
 
     /// Re-rasterize the glyph atlas for a new font or size: a monitor
