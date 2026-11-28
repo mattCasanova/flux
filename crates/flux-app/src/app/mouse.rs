@@ -193,15 +193,20 @@ impl App {
         // (the bar sits outside the grid, so nothing below cares).
         if matches!(state, ElementState::Pressed) {
             let pos = self.mouse.last_cursor_pos;
+            // Chrome clicks are whole clicks: their release must not
+            // land on the pane as a click of its own.
             if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 self.toggle_sidebar();
                 return;
             }
             if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 self.close_tab_at(index);
                 return;
             }
             if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 self.select_tab(index);
                 return;
             }
