@@ -1,9 +1,8 @@
 //! Tab orchestration — create, close, switch (Sprint 2).
 //!
-//! One pane per tab. The tab bar renders only with 2+ tabs, so a
-//! single-tab session keeps the chrome-free look. Shortcuts (handled
-//! in keyboard.rs): Cmd+T new, Cmd+W close, Cmd+1-9 jump, Cmd+[ / ]
-//! cycle.
+//! Tabs live in the sidebar; each holds a tree of panes. The chords
+//! that reach these functions are in `crate::keys` (press Cmd+/ for
+//! the live list).
 
 use flux_terminal::state::TerminalState;
 
@@ -158,15 +157,24 @@ impl App {
     }
 
     /// Focus the pane in direction (dx, dy) from the focused one.
-    pub(super) fn focus_pane_direction(&mut self, dx: i32, dy: i32) {
-        let moved = self
-            .mux
-            .focused_tab_mut()
-            .map(|tab| tab.focus_direction(dx, dy))
-            .unwrap_or(false);
-        if moved {
+    ///
+    /// Returns false when the tab has a single pane: there is nowhere
+    /// to go, so the key is not ours and falls through (at the prompt
+    /// the arrow moves the cursor, as it did before panes took the
+    /// leader+arrows chords). With splits the key is always consumed,
+    /// even at an edge — an arrow that sometimes moves focus and
+    /// sometimes the cursor would be worse.
+    pub(super) fn focus_pane_direction(&mut self, dx: i32, dy: i32) -> bool {
+        let Some(tab) = self.mux.focused_tab_mut() else {
+            return false;
+        };
+        if tab.root.panes().len() < 2 {
+            return false;
+        }
+        if tab.focus_direction(dx, dy) {
             self.after_tab_switch();
         }
+        true
     }
 
     /// Focus pane `id` in the current tab (mouse click).

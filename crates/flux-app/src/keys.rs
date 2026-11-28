@@ -774,6 +774,117 @@ mod tests {
         );
     }
 
+    /// The generated config promises ten lines that restore the
+    /// pre-0.5 macOS layout. Read them out of the file itself and hold
+    /// it to that.
+    #[test]
+    fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
+        let config = include_str!("../../../resources/default-config.toml");
+        let (_, tail) = config
+            .split_once("# Liked the pre-0.5 layout?")
+            .expect("restore block is in the default config");
+        let overrides: HashMap<String, String> = tail
+            .lines()
+            .filter_map(|line| line.strip_prefix("# ")?.split_once(" = "))
+            .map(|(name, chord)| (name.to_string(), chord.trim_matches('"').to_string()))
+            .collect();
+        assert_eq!(overrides.len(), 10, "{overrides:?}");
+
+        let restored = Keymap::defaults_for(true).with_overrides(&overrides);
+        let old = [
+            ("split_right", "cmd+d"),
+            ("split_down", "cmd+shift+d"),
+            ("close_tab", "cmd+w"),
+            ("close_pane", "cmd+shift+w"),
+            ("focus_pane_left", "cmd+alt+left"),
+            ("focus_pane_right", "cmd+alt+right"),
+            ("focus_pane_up", "cmd+alt+up"),
+            ("focus_pane_down", "cmd+alt+down"),
+            ("prev_block", "cmd+up"),
+            ("next_block", "cmd+down"),
+        ];
+        for (name, chord) in old {
+            let action = Action::from_name(name).unwrap();
+            assert_eq!(restored.chord_of(action).as_deref(), Some(chord), "{name}");
+        }
+        // Nothing was left unbound by a swapped pair, and everything
+        // the lines do not mention kept its default.
+        let now = Keymap::defaults_for(true);
+        for action in Action::ALL {
+            let name = action.info().name;
+            assert!(
+                restored.chord_of(*action).is_some(),
+                "{name} lost its chord"
+            );
+            if !old.iter().any(|(n, _)| *n == name) {
+                assert_eq!(restored.chord_of(*action), now.chord_of(*action), "{name}");
+            }
+        }
+    }
+
+    /// Named-key and Alt+digit defaults, pressed as winit reports them.
+    #[test]
+    fn named_key_and_digit_defaults_resolve_when_pressed() {
+        let named = |map: &Keymap, key: NamedKey, mods: ModifiersState| {
+            map.action_for(&Key::Named(key), &Key::Named(key), mods)
+        };
+        let mac = Keymap::defaults_for(true);
+        let cmd = mods(true, false, false, false);
+        let cmd_shift = mods(true, false, false, true);
+        assert_eq!(named(&mac, NamedKey::Enter, cmd), Some(Action::SplitRight));
+        assert_eq!(
+            named(&mac, NamedKey::Enter, cmd_shift),
+            Some(Action::SplitDown)
+        );
+        assert_eq!(
+            named(&mac, NamedKey::ArrowLeft, cmd),
+            Some(Action::FocusPaneLeft)
+        );
+        assert_eq!(
+            named(&mac, NamedKey::ArrowUp, cmd_shift),
+            Some(Action::PrevBlock)
+        );
+        // Plain and Shift+Enter stay with the editor.
+        assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::empty()), None);
+        assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::SHIFT), None);
+        assert_eq!(press(&mac, "w", cmd), Some(Action::ClosePane));
+        assert_eq!(
+            press_shifted(&mac, "W", "w", cmd_shift),
+            Some(Action::CloseTab)
+        );
+
+        let linux = Keymap::defaults_for(false);
+        let ctrl = mods(false, true, false, false);
+        let ctrl_shift = mods(false, true, false, true);
+        let ctrl_alt = mods(false, true, true, false);
+        let alt = mods(false, false, true, false);
+        assert_eq!(
+            named(&linux, NamedKey::Enter, ctrl_shift),
+            Some(Action::SplitRight)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::Enter, ctrl_alt),
+            Some(Action::SplitDown)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::ArrowDown, ctrl_shift),
+            Some(Action::FocusPaneDown)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::ArrowDown, ctrl_alt),
+            Some(Action::NextBlock)
+        );
+        assert_eq!(
+            named(&linux, NamedKey::PageDown, ctrl),
+            Some(Action::NextTab)
+        );
+        assert_eq!(named(&linux, NamedKey::PageUp, ctrl), Some(Action::PrevTab));
+        assert_eq!(press(&linux, "3", alt), Some(Action::Tab3));
+        assert_eq!(press(&linux, "z", ctrl), Some(Action::Undo));
+        // Plain Ctrl+C is the shell's.
+        assert_eq!(press(&linux, "c", ctrl), None);
+    }
+
     /// The table is the only declaration, so its rows must be sane:
     /// unique config names in the documented shape, non-empty labels.
     #[test]

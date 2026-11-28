@@ -285,7 +285,7 @@ pub struct TerminalState {
     blocks_enabled: bool,
     /// Active search (F14): compiled regex + the focused match.
     search: Option<SearchState>,
-    /// Selected block (click / Cmd+Up/Down), identified by its span's
+    /// Selected block (click / block-step keys), identified by its span's
     /// `prompt_start` so it survives scrolling. Highlighted whole.
     selected_block: Option<AbsRow>,
     /// Resolved color palette for named/indexed ANSI colors.

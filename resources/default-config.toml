@@ -189,7 +189,9 @@ enabled = true
 # command_palette  = "cmd+shift+p"     # Linux: ctrl+alt+p. Run any action by name
 # show_shortcuts   = "cmd+/"
 #
-# Liked the old layout? These bring it back:
+# Liked the pre-0.5 layout? On macOS these ten lines bring it back —
+# paste all of them (two pairs swap chords with each other). They are
+# macOS-only: on Linux "cmd" is Super, which the window manager owns.
 # split_right = "cmd+d"
 # split_down = "cmd+shift+d"
 # close_tab = "cmd+w"
