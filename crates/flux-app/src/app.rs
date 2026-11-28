@@ -99,6 +99,9 @@ pub struct App {
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
+    /// When the event loop must wake by itself to refresh the sidebar
+    /// (a program's name settling, or it going quiet).
+    pub(crate) sidebar_wakeup: Option<std::time::Instant>,
     /// Sidebar entry under the pointer — it shows a close button.
     pub(crate) sidebar_hover: Option<usize>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
@@ -154,6 +157,7 @@ impl App {
             sidebar_visible,
             last_sidebar: None,
             sidebar_hover: None,
+            sidebar_wakeup: None,
             keymap,
             config,
             proxy,
@@ -267,6 +271,35 @@ impl ApplicationHandler for App {
 
             _ => {}
         }
+    }
+
+    /// Runs after every batch of events, just before the loop sleeps.
+    ///
+    /// Two things about a running pane change with no event to say so:
+    /// the program the shell just started becomes the foreground (and
+    /// can be named), and a program that stays silent turns from
+    /// working to waiting. The loop sleeps until the next such moment
+    /// and redraws the sidebar when it comes. With nothing running it
+    /// just waits.
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let now = std::time::Instant::now();
+        if self.sidebar_wakeup.is_some_and(|at| now >= at) {
+            self.sidebar_wakeup = None;
+            self.update_sidebar();
+            self.request_redraw();
+        }
+        let next = self
+            .mux
+            .tabs
+            .iter()
+            .flat_map(|tab| tab.root.panes())
+            .filter_map(|pane| pane.next_sidebar_change(now))
+            .min();
+        self.sidebar_wakeup = next;
+        event_loop.set_control_flow(match next {
+            Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
+            None => winit::event_loop::ControlFlow::Wait,
+        });
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {

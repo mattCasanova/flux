@@ -36,6 +36,126 @@ pub struct PtyManager {
     rows: u16,
 }
 
+/// What to call process `pid`: the name it was started under (the
+/// basename of its `argv[0]`), else the kernel's short name for it.
+///
+/// `argv[0]` comes first because the kernel's name is the executable
+/// file's, and that can be useless: a natively installed Claude Code
+/// runs from a file named after its version, so the kernel calls it
+/// `2.1.331` where `ps` and the user say `claude`.
+///
+/// `None` if the process is gone or not ours to ask — a root-owned
+/// program (`sudo vim`) cannot be read by either route.
+#[cfg(unix)]
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    let name = process_argv0(pid)
+        .as_deref()
+        .and_then(base_name)
+        .or_else(|| kernel_process_name(pid))?;
+    // Login shells are started as `-zsh`.
+    let name = name.trim_start_matches('-').trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// The last path component of `argv0`, if any.
+#[cfg(unix)]
+fn base_name(argv0: &str) -> Option<String> {
+    let name = argv0.rsplit('/').next()?.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// `argv[0]` out of a `KERN_PROCARGS2` block: a native-endian argc,
+/// the executable's path, NUL padding, then the arguments, each
+/// NUL-terminated.
+#[cfg(any(target_os = "macos", test))]
+fn argv0_from_procargs(block: &[u8]) -> Option<String> {
+    let header = std::mem::size_of::<libc::c_int>();
+    let argc = libc::c_int::from_ne_bytes(block.get(..header)?.try_into().ok()?);
+    if argc < 1 {
+        // No arguments: what follows the path is the environment.
+        return None;
+    }
+    let rest = block.get(header..)?;
+    let path_end = rest.iter().position(|b| *b == 0)?;
+    let rest = &rest[path_end..];
+    let arg_start = rest.iter().position(|b| *b != 0)?;
+    let rest = &rest[arg_start..];
+    let arg_end = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
+    Some(String::from_utf8_lossy(&rest[..arg_end]).into_owned())
+}
+
+#[cfg(target_os = "macos")]
+fn process_argv0(pid: libc::pid_t) -> Option<String> {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+    let mut size: libc::size_t = 0;
+    // SAFETY: a null buffer with a size pointer asks only for the size.
+    let sized = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            mib.len() as libc::c_uint,
+            std::ptr::null_mut(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if sized != 0 || size == 0 {
+        return None;
+    }
+    let mut block = vec![0u8; size];
+    // SAFETY: `block` is valid for `size` bytes; the kernel writes at
+    // most that many and stores the count back in `size`.
+    let read = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            mib.len() as libc::c_uint,
+            block.as_mut_ptr().cast::<libc::c_void>(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if read != 0 {
+        return None;
+    }
+    block.truncate(size);
+    argv0_from_procargs(&block)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn process_argv0(pid: libc::pid_t) -> Option<String> {
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let first = cmdline.split(|b| *b == 0).next()?;
+    (!first.is_empty()).then(|| String::from_utf8_lossy(first).into_owned())
+}
+
+/// The kernel's own short name for `pid` (`comm`).
+#[cfg(target_os = "macos")]
+fn kernel_process_name(pid: libc::pid_t) -> Option<String> {
+    // 2 * MAXCOMLEN + 1, the size libproc documents for names.
+    let mut buffer = [0u8; 33];
+    // SAFETY: the buffer is valid for `buffer.len()` bytes and
+    // proc_name writes at most that many.
+    let written = unsafe {
+        libc::proc_name(
+            pid,
+            buffer.as_mut_ptr().cast::<libc::c_void>(),
+            buffer.len() as u32,
+        )
+    };
+    let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
+    let name = String::from_utf8_lossy(&buffer[..written.min(buffer.len())]);
+    let name = name.trim_end_matches('\0').trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn kernel_process_name(pid: libc::pid_t) -> Option<String> {
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 /// Closing a pane ends its shell, the way closing a terminal window
 /// does: hang up, and kill what will not leave.
 ///
@@ -116,6 +236,29 @@ impl PtyManager {
             cols,
             rows,
         })
+    }
+
+    /// Name of the program in the terminal's foreground, when it is
+    /// something other than the shell itself: `vim`, `cargo`,
+    /// `claude`. `None` at a shell prompt, or when it cannot be found
+    /// out. This is the process group the terminal delivers Ctrl+C to.
+    ///
+    /// Known gaps, all of which read as "no name": a root-owned
+    /// program (`sudo vim`); a pipeline whose first command has exited
+    /// (`git log | less` once git is done — the group's leader is
+    /// gone); a shell that `exec`ed another program (same pid).
+    #[cfg(unix)]
+    pub fn foreground_process_name(&self) -> Option<String> {
+        let foreground = self.master.process_group_leader()?;
+        if u32::try_from(foreground).ok() == self.child_pid() {
+            return None;
+        }
+        process_name(foreground)
+    }
+
+    #[cfg(not(unix))]
+    pub fn foreground_process_name(&self) -> Option<String> {
+        None
     }
 
     /// Process id of the shell, while it is ours.
@@ -271,6 +414,74 @@ mod tests {
             gone_within(pid, Duration::from_secs(5)),
             "shell {pid} ignored the hangup and was not killed"
         );
+    }
+
+    #[test]
+    fn process_name_finds_this_test_binary_and_rejects_nonsense() {
+        let pid = std::process::id() as libc::pid_t;
+        let me = process_name(pid).expect("own name");
+        assert!(me.starts_with("flux_terminal"), "{me}");
+        // Both routes work for our own process.
+        let argv0 = process_argv0(pid).expect("own argv[0]");
+        assert!(argv0.contains("flux_terminal"), "{argv0}");
+        assert!(kernel_process_name(pid).is_some());
+        // pid_t::MAX is not a live process.
+        assert_eq!(process_name(libc::pid_t::MAX), None);
+    }
+
+    /// The case that made argv[0] necessary: the executable file is
+    /// named after a version, the program was started as `claude`.
+    #[test]
+    fn argv0_is_read_out_of_a_procargs_block() {
+        let mut block = 3i32.to_ne_bytes().to_vec();
+        block.extend_from_slice(b"/Users/me/.local/share/claude/versions/2.1.331\0\0\0\0");
+        block.extend_from_slice(b"claude\0--resume\0abc\0");
+        block.extend_from_slice(b"HOME=/Users/me\0");
+        assert_eq!(argv0_from_procargs(&block).as_deref(), Some("claude"));
+
+        // Path-style argv[0], login-shell dash, and junk input.
+        assert_eq!(base_name("/opt/homebrew/bin/nvim").as_deref(), Some("nvim"));
+        assert_eq!(base_name("vim").as_deref(), Some("vim"));
+        assert_eq!(base_name("dir/"), None);
+        assert_eq!(argv0_from_procargs(&[]), None);
+        assert_eq!(argv0_from_procargs(&[0, 0]), None);
+        assert_eq!(argv0_from_procargs(&0i32.to_ne_bytes()), None);
+        let mut only_path = 1i32.to_ne_bytes().to_vec();
+        only_path.extend_from_slice(b"/bin/sh\0\0");
+        assert_eq!(argv0_from_procargs(&only_path), None);
+        // argc 0: the string after the path is the environment, not a name.
+        let mut no_args = 0i32.to_ne_bytes().to_vec();
+        no_args.extend_from_slice(b"/bin/sh\0\0\0HOME=/Users/me\0");
+        assert_eq!(argv0_from_procargs(&no_args), None);
+    }
+
+    /// At a prompt nothing is in front of the shell; run a program and
+    /// its name appears; when it ends, the shell is in front again.
+    #[test]
+    fn foreground_process_name_follows_what_is_running() {
+        let Ok(mut pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+            eprintln!("SKIPPED: no PTY available here");
+            return;
+        };
+        let wait_for = |pty: &PtyManager, wanted: Option<&str>| {
+            let start = Instant::now();
+            loop {
+                let name = pty.foreground_process_name();
+                if name.as_deref() == wanted {
+                    return;
+                }
+                assert!(
+                    start.elapsed() < Duration::from_secs(5),
+                    "foreground stayed {name:?}, wanted {wanted:?}"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for(&pty, None);
+        pty.write(b"sleep 30\n").unwrap();
+        wait_for(&pty, Some("sleep"));
+        pty.write(b"\x03").unwrap();
+        wait_for(&pty, None);
     }
 
     /// Closing a pane drops its `PtyManager`. The shell must go with

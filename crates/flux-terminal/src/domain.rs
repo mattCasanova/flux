@@ -30,6 +30,11 @@ pub trait Pty: Send {
     fn is_raw_mode(&self) -> bool {
         false
     }
+    /// Name of the foreground program when it is not the shell
+    /// (`vim`, `claude`). Domains that cannot know report `None`.
+    fn foreground_process_name(&self) -> Option<String> {
+        None
+    }
 }
 
 impl Pty for PtyManager {
@@ -47,6 +52,10 @@ impl Pty for PtyManager {
 
     fn is_raw_mode(&self) -> bool {
         PtyManager::is_raw_mode(self)
+    }
+
+    fn foreground_process_name(&self) -> Option<String> {
+        PtyManager::foreground_process_name(self)
     }
 }
 

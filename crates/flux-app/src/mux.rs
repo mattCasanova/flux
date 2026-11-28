@@ -29,6 +29,115 @@ pub struct Pane {
     /// Chrome state at the last layout: (alt_screen, input_lines).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
+    /// When this pane's program last wrote anything. Drives the
+    /// working / waiting distinction in the sidebar.
+    pub last_output: Option<std::time::Instant>,
+    /// When the user last sent this pane anything (a key, a paste, a
+    /// mouse event, a resize). Output that follows at once is the
+    /// program answering — an echo, a repaint — not it working.
+    pub last_input: Option<std::time::Instant>,
+    /// When this pane's program last wrote anything at all, echoes
+    /// included. Times the look-up of a newly started program's name.
+    pub last_byte: Option<std::time::Instant>,
+}
+
+/// A running program counts as waiting once it has been silent this
+/// long (and is reading keys). Longer than the repaint interval of
+/// the usual periodic programs (`top` 1s, `htop` 1.5s, `watch` 2s),
+/// so those read as working instead of flickering between the two.
+pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Output this soon after the user's own input is taken as the answer
+/// to it — the echo of a key, the repaint after a resize.
+pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// A program started by the shell takes a moment to become the
+/// terminal's foreground; its name is looked up again this long after
+/// output, so a silent program (`sleep`, `ssh`) is named promptly.
+pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// What a pane's program is doing, as far as can be told from outside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// No command is running: the shell is at its prompt.
+    AtPrompt,
+    /// A command is running and producing output, or is not the kind
+    /// that waits on keys (a build that is merely slow stays here).
+    Working,
+    /// A command is running, has the terminal in key-reading mode,
+    /// and has been quiet for [`QUIET_AFTER`]: it is waiting for you.
+    Waiting,
+}
+
+/// Classify a pane. `reading_keys` is the PTY in raw mode (no line
+/// buffering or echo) — what an editor, a REPL or an agent sets, and a
+/// compiler does not. `quiet_for` is the time since the last output.
+pub fn activity(
+    executing: bool,
+    reading_keys: bool,
+    quiet_for: Option<std::time::Duration>,
+) -> Activity {
+    if !executing {
+        return Activity::AtPrompt;
+    }
+    // Never having written anything counts as quiet from the start.
+    let quiet = quiet_for.is_none_or(|quiet| quiet >= QUIET_AFTER);
+    if reading_keys && quiet {
+        Activity::Waiting
+    } else {
+        Activity::Working
+    }
+}
+
+impl Pane {
+    /// What this pane's program is doing at `now`.
+    pub fn activity(&self, now: std::time::Instant) -> Activity {
+        let executing = self.terminal.is_executing();
+        activity(
+            executing,
+            // Only worth a syscall when something is running.
+            executing && self.pty.is_raw_mode(),
+            self.last_output.map(|at| now.saturating_duration_since(at)),
+        )
+    }
+
+    /// The program wrote something at `now`.
+    ///
+    /// It counts as activity unless it is the program answering the
+    /// user: output right after their input, from a program that was
+    /// quiet until then (a key echoed by an editor or an idle agent).
+    /// A program already at work stays at work however much is typed
+    /// at it.
+    pub fn note_output(&mut self, now: std::time::Instant) {
+        self.last_byte = Some(now);
+        let since = |at: std::time::Instant| now.saturating_duration_since(at);
+        let just_typed = self.last_input.is_some_and(|at| since(at) < ECHO_WINDOW);
+        let was_quiet = self.last_output.is_none_or(|at| since(at) >= QUIET_AFTER);
+        if !(just_typed && was_quiet) {
+            self.last_output = Some(now);
+        }
+    }
+
+    /// The next moment the sidebar's picture of this pane can change
+    /// with no event to prompt it: shortly after output, when the
+    /// program the shell just started has become the foreground and
+    /// can be named; and later, when a program that stays silent
+    /// turns from working to waiting. `None` when neither lies ahead.
+    pub fn next_sidebar_change(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+        if !self.terminal.is_executing() {
+            return None;
+        }
+        // The name follows any byte (the shell's own "command started"
+        // marker included, even when it came as the answer to Enter);
+        // quiet is counted from the last real activity.
+        let name = self.last_byte.map(|at| at + NAME_SETTLE);
+        let quiet = self.last_output.map(|at| at + QUIET_AFTER);
+        [name, quiet]
+            .into_iter()
+            .flatten()
+            .filter(|at| *at > now)
+            .min()
+    }
 }
 
 impl Pane {
@@ -39,6 +148,14 @@ impl Pane {
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
     pub fn send(&mut self, bytes: &[u8]) -> bool {
+        self.last_input = Some(std::time::Instant::now());
+        self.reply(bytes)
+    }
+
+    /// Write bytes that are not the user's doing — the terminal's own
+    /// answers to a program's queries. Same as [`Pane::send`], but
+    /// does not count as input.
+    pub fn reply(&mut self, bytes: &[u8]) -> bool {
         match self.pty.write(bytes) {
             Ok(()) => true,
             Err(e) => {
@@ -80,6 +197,8 @@ impl Pane {
     /// Resize the terminal grid and tell the shell. A failed PTY
     /// resize leaves the program drawing for the old size — logged.
     pub fn resize_grid(&mut self, cols: usize, rows: usize) {
+        // The repaint a resize provokes is an answer, not work.
+        self.last_input = Some(std::time::Instant::now());
         self.terminal.resize(cols, rows);
         if let Err(e) = self.pty.resize(cols as u16, rows as u16) {
             log::warn!(
@@ -309,6 +428,9 @@ fn dummy_pane() -> Pane {
         input: InputEditor::new(),
         viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
         chrome: (false, 1),
+        last_output: None,
+        last_input: None,
+        last_byte: None,
     }
 }
 
@@ -438,6 +560,9 @@ impl MuxState {
             input,
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            last_output: None,
+            last_input: None,
+            last_byte: None,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -735,6 +860,131 @@ mod tests {
         }
     }
 
+    #[test]
+    fn activity_needs_all_three_to_call_a_program_waiting() {
+        use std::time::Duration;
+        let long = Some(QUIET_AFTER + Duration::from_millis(1));
+        let short = Some(QUIET_AFTER - Duration::from_millis(1));
+        // At a prompt nothing else matters.
+        assert_eq!(activity(false, true, long), Activity::AtPrompt);
+        // An agent or editor that has gone quiet: waiting.
+        assert_eq!(activity(true, true, long), Activity::Waiting);
+        assert_eq!(activity(true, true, Some(QUIET_AFTER)), Activity::Waiting);
+        assert_eq!(activity(true, true, None), Activity::Waiting);
+        // Still talking: working.
+        assert_eq!(activity(true, true, short), Activity::Working);
+        // A build that prints nothing for a minute is not waiting on
+        // you — it never asked for keys.
+        assert_eq!(activity(true, false, long), Activity::Working);
+        assert_eq!(activity(true, false, None), Activity::Working);
+    }
+
+    #[test]
+    fn the_sidebar_wakes_for_the_name_then_for_quiet_and_only_while_running() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let now = Instant::now();
+        pane.note_output(now);
+        assert_eq!(pane.next_sidebar_change(now), None, "at a prompt");
+
+        pane.terminal.process_bytes(RUN);
+        assert_eq!(pane.next_sidebar_change(now), Some(now + NAME_SETTLE));
+        let named = now + NAME_SETTLE + Duration::from_millis(1);
+        assert_eq!(pane.next_sidebar_change(named), Some(now + QUIET_AFTER));
+        let later = now + QUIET_AFTER + Duration::from_millis(1);
+        assert_eq!(pane.next_sidebar_change(later), None, "already quiet");
+
+        // The fake PTY is not in raw mode, so this pane is working.
+        assert_eq!(pane.activity(later), Activity::Working);
+        pane.terminal.process_bytes(&done(0));
+        assert_eq!(pane.activity(later), Activity::AtPrompt);
+
+        let (mut fresh, _) = recording_pane(false);
+        fresh.terminal.process_bytes(RUN);
+        assert_eq!(fresh.next_sidebar_change(now), None, "never wrote");
+    }
+
+    /// The everyday case: sit at a prompt, type `sleep 100`, Enter.
+    /// The shell's "command started" marker comes back as the answer
+    /// to Enter — not activity, but it must still schedule the look-up
+    /// that names the program.
+    #[test]
+    fn a_silent_command_started_with_enter_still_gets_its_name_looked_up() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let prompt = Instant::now();
+        pane.note_output(prompt);
+
+        // Ten seconds at the prompt, then Enter and the shell's answer.
+        let enter = prompt + Duration::from_secs(10);
+        pane.last_input = Some(enter);
+        pane.terminal.process_bytes(RUN);
+        let answer = enter + Duration::from_millis(20);
+        pane.note_output(answer);
+
+        assert_eq!(pane.last_output, Some(prompt), "the answer is not activity");
+        assert_eq!(
+            pane.next_sidebar_change(answer),
+            Some(answer + NAME_SETTLE),
+            "but the name look-up is scheduled"
+        );
+        let after = answer + NAME_SETTLE + Duration::from_millis(1);
+        assert_eq!(pane.next_sidebar_change(after), None);
+    }
+
+    /// Typing into vim or an idle agent must not make it look busy:
+    /// the echo of your own keys is not the program working.
+    #[test]
+    fn output_right_after_input_is_not_activity_for_a_quiet_program() {
+        use std::time::{Duration, Instant};
+        let (mut pane, written) = recording_pane(false);
+        let start = Instant::now();
+        pane.note_output(start);
+        assert_eq!(pane.last_output, Some(start));
+
+        // The program has been quiet a while; a key is typed.
+        let typed = start + QUIET_AFTER + Duration::from_secs(1);
+        pane.last_input = Some(typed);
+        pane.note_output(typed + Duration::from_millis(5));
+        assert_eq!(pane.last_output, Some(start), "the echo is ignored");
+        assert_eq!(pane.last_byte, Some(typed + Duration::from_millis(5)));
+        // Output that keeps coming after the window is real work.
+        let working = typed + ECHO_WINDOW + Duration::from_millis(1);
+        pane.note_output(working);
+        assert_eq!(pane.last_output, Some(working));
+
+        // `send` stamps input; the terminal's own replies do not.
+        pane.last_input = None;
+        assert!(pane.reply(b"\x1b[?1;2c"));
+        assert_eq!(pane.last_input, None);
+        assert!(pane.send(b"x"));
+        assert!(pane.last_input.is_some());
+        assert_eq!(sent(&written), "\x1b[?1;2cx");
+
+        // A resize provokes a repaint: also an answer.
+        pane.last_input = None;
+        pane.resize_grid(90, 30);
+        assert!(pane.last_input.is_some(), "resize stamps input");
+    }
+
+    /// Typing ahead at a program that is streaming must not hide its
+    /// work: only a program that was quiet can be "just answering".
+    #[test]
+    fn typing_at_a_working_program_does_not_hide_its_work() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let start = Instant::now();
+        pane.note_output(start);
+        // Keys every 100ms while output streams every 100ms.
+        let mut now = start;
+        for _ in 0..40 {
+            now += Duration::from_millis(100);
+            pane.last_input = Some(now);
+            pane.note_output(now + Duration::from_millis(10));
+        }
+        assert_eq!(pane.last_output, Some(now + Duration::from_millis(10)));
+    }
+
     /// A PTY whose writes land in a shared buffer the test can read,
     /// or fail on demand.
     struct RecordingPty {
@@ -774,6 +1024,9 @@ mod tests {
             input: InputEditor::new(),
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            last_output: None,
+            last_input: None,
+            last_byte: None,
         };
         (pane, written)
     }

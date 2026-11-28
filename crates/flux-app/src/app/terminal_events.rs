@@ -31,6 +31,7 @@ impl App {
                 match event {
                     PtyEvent::Output(bytes) => {
                         pane.terminal.process_bytes(&bytes);
+                        pane.note_output(std::time::Instant::now());
                         dirty = true;
                     }
                     PtyEvent::Exited => {
@@ -48,7 +49,7 @@ impl App {
             for event in pane.terminal.drain_events() {
                 match event {
                     TermEvent::PtyWrite(text) => {
-                        pane.send(text.as_bytes());
+                        pane.reply(text.as_bytes());
                     }
                     TermEvent::Title(title) => {
                         // Only the focused pane names its tab.
