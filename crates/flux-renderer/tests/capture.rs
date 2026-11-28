@@ -119,6 +119,70 @@ fn rects_land_where_they_are_asked_to() {
     assert_pixel(&frame, 100.0, 300.0, theme.background, "far from it");
 }
 
+/// The shell's block cursor in a full-screen program must be visible
+/// on ANY cell — including one with its own background color (vim's
+/// cursorline, a status bar, a selected menu row). The cell's
+/// background used to be painted over the block.
+#[test]
+fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
+    use flux_renderer::PaneView;
+    use flux_types::{CellData, TerminalGrid};
+
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let metrics = renderer.cell_metrics();
+    let highlight = Color::new(0.8, 0.2, 0.2, 1.0);
+
+    let mut grid = TerminalGrid::new(10, 4);
+    grid.cells.fill(CellData {
+        fg: theme.foreground,
+        bg: theme.background,
+        ..CellData::default()
+    });
+    // Row 1 is highlighted end to end; the cursor sits at column 3.
+    for col in 0..10 {
+        grid.set(
+            1,
+            col,
+            CellData {
+                character: ' ',
+                fg: theme.foreground,
+                bg: highlight,
+                ..CellData::default()
+            },
+        );
+    }
+    grid.cursor = Some((3, 1));
+    let view = |show_cursor: bool| PaneView {
+        origin: [0.0, 0.0],
+        bottom_anchor: false,
+        show_cursor,
+        drives_clear_color: false,
+    };
+    let center = |col: f32, row: f32| ((col + 0.5) * metrics.width, (row + 0.5) * metrics.height);
+
+    renderer.set_pane_grid(1, &grid, view(true));
+    let frame = renderer.capture().unwrap();
+    let (x, y) = center(3.0, 1.0);
+    assert_pixel(&frame, x, y, theme.ui.cursor, "cursor cell");
+    let (x, y) = center(4.0, 1.0);
+    assert_pixel(&frame, x, y, highlight, "its highlighted neighbour");
+
+    // Cursor off (the prompt owns it): the cell is just highlighted.
+    renderer.set_pane_grid(1, &grid, view(false));
+    let frame = renderer.capture().unwrap();
+    let (x, y) = center(3.0, 1.0);
+    assert_pixel(&frame, x, y, highlight, "no cursor drawn");
+
+    // A program that hid its cursor gets none either.
+    grid.cursor_hidden = true;
+    renderer.set_pane_grid(1, &grid, view(true));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x, y, highlight, "hidden cursor");
+}
+
 /// True if any pixel in the rect differs from `background`.
 fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> bool {
     let bg = rgba(background);

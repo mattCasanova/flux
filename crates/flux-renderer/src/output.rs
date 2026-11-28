@@ -1,8 +1,8 @@
-//! Output grid rendering — `set_grid`.
+//! Pane grid rendering — `set_pane_grid`.
 //!
-//! Takes a `flux_types::TerminalGrid` and rebuilds `output_instances`
-//! with per-cell backgrounds, glyphs, and the optional shell cursor
-//! block. Handles bottom-anchor y-shift in cooked mode.
+//! Takes one pane's `flux_types::TerminalGrid` and rebuilds that
+//! pane's instances: per-cell backgrounds, glyphs, and the optional
+//! shell cursor block. Handles the bottom-anchor y-shift in cooked mode.
 
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
@@ -166,18 +166,6 @@ impl Renderer {
     /// (the PTY owns the keyboard); at the prompt Flux's input editor
     /// owns cursor display.
     ///
-    /// Single-pane convenience: renders into the whole content area
-    /// with the renderer-level anchor/cursor flags.
-    pub fn set_grid(&mut self, grid: &flux_types::TerminalGrid) {
-        let view = PaneView {
-            origin: [self.padding_x, self.padding_y + self.content_top],
-            bottom_anchor: self.bottom_anchor,
-            show_cursor: self.show_shell_cursor,
-            drives_clear_color: true,
-        };
-        self.set_pane_grid(0, grid, view);
-    }
-
     /// Render one pane's grid at `view.origin`. Instances are kept per
     /// pane so several panes can be on screen; the pane's row shift is
     /// remembered for mouse mapping. Only the pane with
@@ -285,9 +273,8 @@ impl Renderer {
                 let cell = grid.get(row, col);
                 let cell_x = pad_x + col as f32 * cell_w;
                 let cell_y = row_y;
-                let is_under_cursor = self.show_shell_cursor
-                    && !grid.cursor_hidden
-                    && grid.cursor == Some((col, row));
+                let is_under_cursor =
+                    view.show_cursor && !grid.cursor_hidden && grid.cursor == Some((col, row));
 
                 // Selected cells get the selection tint blended over
                 // their background — the flag comes from the terminal's
