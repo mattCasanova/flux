@@ -69,7 +69,13 @@ fn base_name(argv0: &str) -> Option<String> {
 /// NUL-terminated.
 #[cfg(any(target_os = "macos", test))]
 fn argv0_from_procargs(block: &[u8]) -> Option<String> {
-    let rest = block.get(std::mem::size_of::<libc::c_int>()..)?;
+    let header = std::mem::size_of::<libc::c_int>();
+    let argc = libc::c_int::from_ne_bytes(block.get(..header)?.try_into().ok()?);
+    if argc < 1 {
+        // No arguments: what follows the path is the environment.
+        return None;
+    }
+    let rest = block.get(header..)?;
     let path_end = rest.iter().position(|b| *b == 0)?;
     let rest = &rest[path_end..];
     let arg_start = rest.iter().position(|b| *b != 0)?;
@@ -440,9 +446,13 @@ mod tests {
         assert_eq!(argv0_from_procargs(&[]), None);
         assert_eq!(argv0_from_procargs(&[0, 0]), None);
         assert_eq!(argv0_from_procargs(&0i32.to_ne_bytes()), None);
-        let mut only_path = 0i32.to_ne_bytes().to_vec();
+        let mut only_path = 1i32.to_ne_bytes().to_vec();
         only_path.extend_from_slice(b"/bin/sh\0\0");
         assert_eq!(argv0_from_procargs(&only_path), None);
+        // argc 0: the string after the path is the environment, not a name.
+        let mut no_args = 0i32.to_ne_bytes().to_vec();
+        no_args.extend_from_slice(b"/bin/sh\0\0\0HOME=/Users/me\0");
+        assert_eq!(argv0_from_procargs(&no_args), None);
     }
 
     /// At a prompt nothing is in front of the shell; run a program and

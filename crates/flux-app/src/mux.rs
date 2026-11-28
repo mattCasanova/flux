@@ -36,6 +36,9 @@ pub struct Pane {
     /// mouse event, a resize). Output that follows at once is the
     /// program answering — an echo, a repaint — not it working.
     pub last_input: Option<std::time::Instant>,
+    /// When this pane's program last wrote anything at all, echoes
+    /// included. Times the look-up of a newly started program's name.
+    pub last_byte: Option<std::time::Instant>,
 }
 
 /// A running program counts as waiting once it has been silent this
@@ -98,13 +101,19 @@ impl Pane {
         )
     }
 
-    /// The program wrote something at `now`. Counts as activity
-    /// unless it came right after the user's own input.
+    /// The program wrote something at `now`.
+    ///
+    /// It counts as activity unless it is the program answering the
+    /// user: output right after their input, from a program that was
+    /// quiet until then (a key echoed by an editor or an idle agent).
+    /// A program already at work stays at work however much is typed
+    /// at it.
     pub fn note_output(&mut self, now: std::time::Instant) {
-        let answering = self
-            .last_input
-            .is_some_and(|at| now.saturating_duration_since(at) < ECHO_WINDOW);
-        if !answering {
+        self.last_byte = Some(now);
+        let since = |at: std::time::Instant| now.saturating_duration_since(at);
+        let just_typed = self.last_input.is_some_and(|at| since(at) < ECHO_WINDOW);
+        let was_quiet = self.last_output.is_none_or(|at| since(at) >= QUIET_AFTER);
+        if !(just_typed && was_quiet) {
             self.last_output = Some(now);
         }
     }
@@ -118,10 +127,16 @@ impl Pane {
         if !self.terminal.is_executing() {
             return None;
         }
-        let last = self.last_output?;
-        [last + NAME_SETTLE, last + QUIET_AFTER]
+        // The name follows any byte (the shell's own "command started"
+        // marker included, even when it came as the answer to Enter);
+        // quiet is counted from the last real activity.
+        let name = self.last_byte.map(|at| at + NAME_SETTLE);
+        let quiet = self.last_output.map(|at| at + QUIET_AFTER);
+        [name, quiet]
             .into_iter()
-            .find(|at| *at > now)
+            .flatten()
+            .filter(|at| *at > now)
+            .min()
     }
 }
 
@@ -415,6 +430,7 @@ fn dummy_pane() -> Pane {
         chrome: (false, 1),
         last_output: None,
         last_input: None,
+        last_byte: None,
     }
 }
 
@@ -546,6 +562,7 @@ impl MuxState {
             chrome: (false, 1),
             last_output: None,
             last_input: None,
+            last_byte: None,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -867,7 +884,7 @@ mod tests {
         use std::time::{Duration, Instant};
         let (mut pane, _) = recording_pane(false);
         let now = Instant::now();
-        pane.last_output = Some(now);
+        pane.note_output(now);
         assert_eq!(pane.next_sidebar_change(now), None, "at a prompt");
 
         pane.terminal.process_bytes(RUN);
@@ -877,44 +894,95 @@ mod tests {
         let later = now + QUIET_AFTER + Duration::from_millis(1);
         assert_eq!(pane.next_sidebar_change(later), None, "already quiet");
 
-        pane.last_output = None;
-        assert_eq!(pane.next_sidebar_change(now), None, "never wrote");
         // The fake PTY is not in raw mode, so this pane is working.
         assert_eq!(pane.activity(later), Activity::Working);
         pane.terminal.process_bytes(&done(0));
         assert_eq!(pane.activity(later), Activity::AtPrompt);
+
+        let (mut fresh, _) = recording_pane(false);
+        fresh.terminal.process_bytes(RUN);
+        assert_eq!(fresh.next_sidebar_change(now), None, "never wrote");
     }
 
-    /// Typing into vim or an agent must not make it look busy: the
-    /// echo of your own keys is not the program working.
+    /// The everyday case: sit at a prompt, type `sleep 100`, Enter.
+    /// The shell's "command started" marker comes back as the answer
+    /// to Enter — not activity, but it must still schedule the look-up
+    /// that names the program.
     #[test]
-    fn output_right_after_input_is_not_activity() {
+    fn a_silent_command_started_with_enter_still_gets_its_name_looked_up() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let prompt = Instant::now();
+        pane.note_output(prompt);
+
+        // Ten seconds at the prompt, then Enter and the shell's answer.
+        let enter = prompt + Duration::from_secs(10);
+        pane.last_input = Some(enter);
+        pane.terminal.process_bytes(RUN);
+        let answer = enter + Duration::from_millis(20);
+        pane.note_output(answer);
+
+        assert_eq!(pane.last_output, Some(prompt), "the answer is not activity");
+        assert_eq!(
+            pane.next_sidebar_change(answer),
+            Some(answer + NAME_SETTLE),
+            "but the name look-up is scheduled"
+        );
+        let after = answer + NAME_SETTLE + Duration::from_millis(1);
+        assert_eq!(pane.next_sidebar_change(after), None);
+    }
+
+    /// Typing into vim or an idle agent must not make it look busy:
+    /// the echo of your own keys is not the program working.
+    #[test]
+    fn output_right_after_input_is_not_activity_for_a_quiet_program() {
         use std::time::{Duration, Instant};
         let (mut pane, written) = recording_pane(false);
         let start = Instant::now();
         pane.note_output(start);
         assert_eq!(pane.last_output, Some(start));
 
-        assert!(pane.send(b"x"));
-        let typed = pane.last_input.expect("send stamps input");
+        // The program has been quiet a while; a key is typed.
+        let typed = start + QUIET_AFTER + Duration::from_secs(1);
+        pane.last_input = Some(typed);
         pane.note_output(typed + Duration::from_millis(5));
         assert_eq!(pane.last_output, Some(start), "the echo is ignored");
+        assert_eq!(pane.last_byte, Some(typed + Duration::from_millis(5)));
         // Output that keeps coming after the window is real work.
         let working = typed + ECHO_WINDOW + Duration::from_millis(1);
         pane.note_output(working);
         assert_eq!(pane.last_output, Some(working));
 
-        // The terminal's own replies are not the user typing.
+        // `send` stamps input; the terminal's own replies do not.
         pane.last_input = None;
         assert!(pane.reply(b"\x1b[?1;2c"));
         assert_eq!(pane.last_input, None);
-        assert_eq!(sent(&written), "x\x1b[?1;2c");
+        assert!(pane.send(b"x"));
+        assert!(pane.last_input.is_some());
+        assert_eq!(sent(&written), "\x1b[?1;2cx");
 
         // A resize provokes a repaint: also an answer.
+        pane.last_input = None;
         pane.resize_grid(90, 30);
-        let resized = pane.last_input.expect("resize stamps input");
-        pane.note_output(resized + Duration::from_millis(50));
-        assert_eq!(pane.last_output, Some(working));
+        assert!(pane.last_input.is_some(), "resize stamps input");
+    }
+
+    /// Typing ahead at a program that is streaming must not hide its
+    /// work: only a program that was quiet can be "just answering".
+    #[test]
+    fn typing_at_a_working_program_does_not_hide_its_work() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let start = Instant::now();
+        pane.note_output(start);
+        // Keys every 100ms while output streams every 100ms.
+        let mut now = start;
+        for _ in 0..40 {
+            now += Duration::from_millis(100);
+            pane.last_input = Some(now);
+            pane.note_output(now + Duration::from_millis(10));
+        }
+        assert_eq!(pane.last_output, Some(now + Duration::from_millis(10)));
     }
 
     /// A PTY whose writes land in a shared buffer the test can read,
@@ -958,6 +1026,7 @@ mod tests {
             chrome: (false, 1),
             last_output: None,
             last_input: None,
+            last_byte: None,
         };
         (pane, written)
     }
