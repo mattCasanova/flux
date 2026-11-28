@@ -258,6 +258,11 @@ impl App {
             ElementState::Released => {
                 self.mouse.is_dragging = false;
                 self.mouse.autoscroll = 0;
+                // A drag that was being forwarded when its program
+                // left the alt screen ends here too; left set, it
+                // would swallow every later mouse move.
+                self.mouse.forwarding_drag = false;
+                self.mouse.last_forwarded_cell = None;
                 self.maybe_select_block();
             }
         }
