@@ -46,22 +46,51 @@ impl App {
     /// only warns (title flashes "press again to close"); a second
     /// press within `CONFIRM_WINDOW` closes (#58).
     pub(super) fn close_current_tab(&mut self) {
-        let index = self.mux.current_tab;
-        let busy = self
-            .mux
-            .focused_tab()
-            .map(|tab| tab.root.panes().iter().any(|p| p.terminal.is_executing()))
-            .unwrap_or(false);
-        if busy && !self.take_close_confirmation(("tab", index as u64)) {
-            self.arm_close_confirmation(("tab", index as u64), "tab has a running command");
+        self.close_tab_at(self.mux.current_tab);
+    }
+
+    /// Close tab `index` — the one on screen or any other (the
+    /// sidebar's close button). Same two-step confirmation when a
+    /// command is running in it.
+    pub(super) fn close_tab_at(&mut self, index: usize) {
+        let Some(tab) = self.mux.tabs.get(index) else {
+            return;
+        };
+        // Keyed by the tab's id, not its position: positions shift when
+        // another tab closes, and a confirmation armed for one tab must
+        // never be spent on its neighbour.
+        let target = ("tab", tab.id);
+        let busy = tab.root.panes().iter().any(|p| p.terminal.is_executing());
+        let label = tab_label(tab);
+        if busy && !self.take_close_confirmation(target) {
+            let why = format!("\"{label}\" has a running command");
+            self.arm_close_confirmation(target, &why);
             return;
         }
+        // Closing anything spends whatever confirmation was armed.
+        self.close_confirm = None;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.hide_notice();
+        }
+
+        let was_on_screen = index == self.mux.current_tab;
         if self.mux.close_tab(index) {
             self.shell_exited = true;
             self.request_redraw();
-        } else {
-            self.after_tab_switch();
+            return;
         }
+        if was_on_screen {
+            self.after_tab_switch();
+        } else {
+            // The tab on screen did not change: leave its panes, its
+            // search bar and its layout alone.
+            self.update_sidebar();
+            self.request_redraw();
+        }
+        // The list shifted under a pointer that did not move. Hover
+        // whatever is there now, so its close button is live for the
+        // next click (closing several tabs in a row, as in a browser).
+        self.set_sidebar_hover(self.tab_under_pointer());
     }
 
     /// A shell exited: drop its pane; if that empties its tab, close
@@ -203,7 +232,7 @@ impl App {
     /// Arm a close confirmation for `target` and show a notice.
     fn arm_close_confirmation(&mut self, target: (&'static str, u64), why: &str) {
         self.close_confirm = Some((target, std::time::Instant::now()));
-        let text = format!("{why} — press again to close");
+        let text = format!("{why} — again to close");
         if let Some(renderer) = &mut self.renderer {
             renderer.set_notice(&text);
         }
@@ -255,7 +284,7 @@ impl App {
             .unwrap_or(0);
         if !self.sidebar_visible {
             // Collapsed: the titlebar hosts the persistent toggle.
-            let state = (Vec::new(), 0, 0, height);
+            let state = (Vec::new(), 0, None, 0, height);
             if self.last_sidebar.as_ref() != Some(&state) {
                 self.last_sidebar = Some(state);
                 if let Some(renderer) = &mut self.renderer {
@@ -281,14 +310,15 @@ impl App {
         let focused = self.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
-        let state = (entries.clone(), focused, width as u32, height);
+        let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
+        let state = (entries.clone(), focused, hovered, width as u32, height);
         if self.last_sidebar.as_ref() == Some(&state) {
             return;
         }
         self.last_sidebar = Some(state);
         let top = self.titlebar_height_px();
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_sidebar(&entries, focused, width, top);
+            renderer.set_sidebar(&entries, focused, hovered, width, top);
         }
     }
 
@@ -299,6 +329,46 @@ impl App {
         };
         let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
         iw > 0.0 && x >= ix as f64 && x < (ix + iw) as f64 && y >= iy as f64 && y < (iy + ih) as f64
+    }
+
+    /// The sidebar entry under the pointer right now, if the pointer
+    /// is over the window at all.
+    pub(super) fn tab_under_pointer(&self) -> Option<usize> {
+        if !self.mouse.in_window {
+            return None;
+        }
+        let pointer = self.mouse.last_cursor_pos;
+        self.tab_at_pixel(pointer.x, pointer.y)
+    }
+
+    /// Track which sidebar entry the pointer is over; redraws the panel
+    /// when that changes (the hovered entry shows a close button).
+    pub(super) fn set_sidebar_hover(&mut self, hovered: Option<usize>) {
+        if self.sidebar_hover != hovered {
+            self.sidebar_hover = hovered;
+            self.update_sidebar();
+            self.request_redraw();
+        }
+    }
+
+    /// The tab whose close button is at this pixel, if any. Only the
+    /// hovered entry shows one, so only it can be hit.
+    pub(super) fn tab_close_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
+        let index = self.sidebar_hover?;
+        if self.tab_at_pixel(x, y) != Some(index) {
+            return None;
+        }
+        let button = self.renderer.as_ref()?.sidebar_close_rect(
+            index,
+            self.sidebar_width_px(),
+            self.titlebar_height_px(),
+        );
+        let (x, y) = (x as f32, y as f32);
+        let inside = x >= button.x
+            && x < button.x + button.width
+            && y >= button.y
+            && y < button.y + button.height;
+        inside.then_some(index)
     }
 
     /// Which sidebar entry a click lands on, if inside the panel.
@@ -314,7 +384,13 @@ impl App {
             return None;
         }
         let idx = (y / entry_h) as usize;
-        (idx < self.mux.tabs.len()).then_some(idx)
+        // Entries that do not fit the window are not drawn; they must
+        // not be clickable either (same test as the draw loop's).
+        let window_h = self.window.as_ref()?.inner_size().height as f64;
+        let entry_bottom = self.titlebar_height_px() as f64
+            + flux_renderer::SIDEBAR_TOP_PAD as f64
+            + (idx + 1) as f64 * entry_h;
+        (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 
     /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks

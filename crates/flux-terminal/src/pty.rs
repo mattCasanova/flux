@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use anyhow::Result;
-use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// Callback to wake the event loop when PTY output arrives.
 pub type WakeCallback = Box<dyn Fn() + Send>;
@@ -26,11 +26,40 @@ pub enum PtyEvent {
 
 /// Manages a PTY connection to a shell process.
 pub struct PtyManager {
+    /// The shell. Held so it can be told to quit when the pane closes
+    /// — see the `Drop` impl.
+    child: Option<Box<dyn Child + Send + Sync>>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     event_rx: mpsc::Receiver<PtyEvent>,
     cols: u16,
     rows: u16,
+}
+
+/// Closing a pane ends its shell, the way closing a terminal window
+/// does: hang up, and kill what will not leave.
+///
+/// Without this the shell outlived its pane until Flux quit — the
+/// reader thread holds its own handle on the PTY, so dropping the
+/// master never closed it and the kernel never sent the hangup.
+impl Drop for PtyManager {
+    fn drop(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        // Off the UI thread: `kill` sends SIGHUP (the shell passes it
+        // on to its jobs), waits about 200ms, then SIGKILLs a shell
+        // that ignored it; `wait` reaps so no zombie is left.
+        thread::spawn(move || {
+            if let Err(e) = child.kill() {
+                // Usually: it had already exited on its own.
+                log::debug!("PTY child did not take the hangup: {e}");
+            }
+            if let Err(e) = child.wait() {
+                log::warn!("could not reap PTY child: {e}");
+            }
+        });
+    }
 }
 
 impl PtyManager {
@@ -65,7 +94,7 @@ impl PtyManager {
         }
 
         // Spawn the shell
-        let _child = pair.slave.spawn_command(cmd)?;
+        let child = pair.slave.spawn_command(cmd)?;
         // Drop the slave — the child owns it now
         drop(pair.slave);
 
@@ -80,12 +109,18 @@ impl PtyManager {
         log::info!("PTY spawned: {} ({}x{})", shell_path, cols, rows);
 
         Ok(Self {
+            child: Some(child),
             master: pair.master,
             writer,
             event_rx,
             cols,
             rows,
         })
+    }
+
+    /// Process id of the shell, while it is ours.
+    pub fn child_pid(&self) -> Option<u32> {
+        self.child.as_ref().and_then(|child| child.process_id())
     }
 
     /// Read any pending PTY output. Non-blocking — returns empty vec if nothing new.
@@ -181,5 +216,78 @@ impl PtyManager {
                 }
             }
         });
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// True while `pid` exists (a zombie still counts).
+    fn alive(pid: u32) -> bool {
+        // SAFETY: signal 0 sends nothing; it only checks the pid.
+        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+    }
+
+    fn gone_within(pid: u32, limit: Duration) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            if !alive(pid) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    /// A shell with a HUP trap installed still goes when its pane does.
+    #[test]
+    fn a_shell_that_traps_the_hangup_still_ends() {
+        let Ok(mut pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+            eprintln!("SKIPPED: no PTY available here");
+            return;
+        };
+        let pid = pty.child_pid().expect("spawned shell has a pid");
+        // Ignore the hangup, and say so once the trap is in place.
+        pty.write(b"trap '' HUP; echo TRAP''SET\n").unwrap();
+        let start = Instant::now();
+        let mut seen = String::new();
+        while !seen.contains("TRAPSET") {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "shell never confirmed the trap; saw {seen:?}"
+            );
+            for event in pty.read_events() {
+                if let PtyEvent::Output(bytes) = event {
+                    seen.push_str(&String::from_utf8_lossy(&bytes));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        drop(pty);
+        assert!(
+            gone_within(pid, Duration::from_secs(5)),
+            "shell {pid} ignored the hangup and was not killed"
+        );
+    }
+
+    /// Closing a pane drops its `PtyManager`. The shell must go with
+    /// it — it used to live on until Flux itself quit, because the
+    /// reader thread kept the PTY open and nothing signalled the child.
+    #[test]
+    fn dropping_the_manager_ends_the_shell() {
+        let Ok(pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+            eprintln!("SKIPPED: no PTY available here");
+            return;
+        };
+        let pid = pty.child_pid().expect("spawned shell has a pid");
+        assert!(alive(pid), "shell is running");
+        drop(pty);
+        assert!(
+            gone_within(pid, Duration::from_secs(5)),
+            "shell {pid} outlived its pane"
+        );
     }
 }

@@ -47,6 +47,9 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
+    /// The pointer is over the window. `last_cursor_pos` goes stale
+    /// once it leaves; nothing may be hovered from it then.
+    pub(super) in_window: bool,
 }
 
 impl Default for MouseState {
@@ -62,6 +65,7 @@ impl Default for MouseState {
             forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
+            in_window: false,
         }
     }
 }
@@ -102,6 +106,15 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
 impl App {
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
         self.mouse.last_cursor_pos = pos;
+        self.mouse.in_window = true;
+
+        // Sidebar hover (not while dragging a selection across it).
+        let over_tab = if self.mouse.is_dragging || self.mouse.forwarding_drag {
+            None
+        } else {
+            self.tab_at_pixel(pos.x, pos.y)
+        };
+        self.set_sidebar_hover(over_tab);
 
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.
@@ -185,11 +198,20 @@ impl App {
         // (the bar sits outside the grid, so nothing below cares).
         if matches!(state, ElementState::Pressed) {
             let pos = self.mouse.last_cursor_pos;
+            // Chrome clicks are whole clicks: their release must not
+            // land on the pane as a click of its own.
             if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 self.toggle_sidebar();
                 return;
             }
+            if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
+                self.close_tab_at(index);
+                return;
+            }
             if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 self.select_tab(index);
                 return;
             }

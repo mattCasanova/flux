@@ -32,6 +32,7 @@ impl App {
         }
         self.dismiss_popup();
         self.end_mouse_drag();
+        self.set_sidebar_hover(None);
         self.popup = PopupState::Shortcuts;
         self.refresh_overlay();
     }
@@ -43,6 +44,7 @@ impl App {
         }
         self.dismiss_popup();
         self.end_mouse_drag();
+        self.set_sidebar_hover(None);
         self.scroll_accum = 0.0;
         self.palette = crate::palette::Palette {
             pty_owns_keyboard: self.pty_owns_keyboard(),
@@ -95,6 +97,8 @@ impl App {
     pub(super) fn close_overlay(&mut self) {
         self.popup = PopupState::Hidden;
         self.scroll_accum = 0.0;
+        // The pointer may have moved onto the sidebar meanwhile.
+        self.set_sidebar_hover(self.tab_under_pointer());
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }
