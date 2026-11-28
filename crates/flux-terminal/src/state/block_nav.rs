@@ -1,0 +1,225 @@
+//! Blocks as things to act on: which block a row belongs to, the
+//! selected block, stepping between blocks, and their text.
+
+use super::*;
+
+impl TerminalState {
+    /// The command text of the block whose header row is at viewport
+    /// `row` (the row as painted by the last snapshot). Reads the echo
+    /// cells — from the prompt's end column through the header's last
+    /// row — so it works for any prompt without knowing its shape.
+    pub fn block_command_at_row(&self, row: usize) -> Option<String> {
+        if !self.blocks_enabled || self.is_alt_screen() {
+            return None;
+        }
+        let history = self.term.grid().history_size();
+        let offset = self.display_offset() + self.view_bump;
+        let abs = self.tracker.abs(history, row as i32 - offset as i32);
+        let span = self
+            .tracker
+            .spans()
+            .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.header_end())?;
+        let (echo_row, echo_col) = span.prompt_end?;
+        let mut text = String::new();
+        for r in echo_row..span.header_end() {
+            let line = self.tracker.line(history, r);
+            let grid_row = &self.term.grid()[Line(line as i32)];
+            let from = if r == echo_row { echo_col } else { 0 };
+            for col in from..self.cols {
+                let ch = grid_row[Column(col)].c;
+                if ch != '\0' {
+                    text.push(ch);
+                }
+            }
+        }
+        let text = text.trim().to_string();
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// Select the block covering viewport `row` (header OR output) —
+    /// the single-click gesture. The whole block gets the highlight
+    /// tint; identity is the span's `prompt_start`, so it survives
+    /// scrolling. Returns false when the row is in no block (the
+    /// caller clears any existing selection then).
+    pub fn select_block_at_row(&mut self, row: usize) -> bool {
+        if !self.blocks_enabled || self.is_alt_screen() {
+            return false;
+        }
+        let history = self.term.grid().history_size();
+        let offset = self.display_offset() + self.view_bump;
+        let abs = self.tracker.abs(history, row as i32 - offset as i32);
+        let span = self
+            .tracker
+            .spans()
+            .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.end.unwrap_or(AbsRow::MAX))
+            .copied();
+        match span {
+            Some(span) => {
+                self.selected_block = Some(span.prompt_start);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn clear_block_selection(&mut self) {
+        self.selected_block = None;
+    }
+
+    pub fn has_block_selection(&self) -> bool {
+        self.selected_block.is_some()
+    }
+
+    /// Move the block selection to the previous (`-1`) / next (`+1`)
+    /// block, scrolling it into view. With nothing selected, selects
+    /// the newest block. Clamps at both ends.
+    pub fn select_block_step(&mut self, step: i32) -> bool {
+        if !self.blocks_enabled || self.is_alt_screen() {
+            return false;
+        }
+        let starts: Vec<AbsRow> = self
+            .tracker
+            .spans()
+            .filter(|s| !s.at_prompt())
+            .map(|s| s.prompt_start)
+            .collect();
+        if starts.is_empty() {
+            return false;
+        }
+        let target = match self
+            .selected_block
+            .and_then(|id| starts.iter().position(|&s| s == id))
+        {
+            None => starts.len() - 1,
+            Some(idx) => {
+                let next = idx as i64 + step as i64;
+                if next < 0 || next >= starts.len() as i64 {
+                    return false; // clamp — no wrap, edges are edges
+                }
+                next as usize
+            }
+        };
+        self.selected_block = Some(starts[target]);
+        self.ensure_block_visible(starts[target]);
+        true
+    }
+
+    /// Scroll so the selected block's header is on screen (top-aligned
+    /// when it was off-screen; no scroll when already visible).
+    pub(super) fn ensure_block_visible(&mut self, prompt_start: AbsRow) {
+        let history = self.term.grid().history_size();
+        let offset = self.display_offset() as i64;
+        let line = self.tracker.line(history, prompt_start);
+        let top = -offset;
+        let bottom = top + self.rows as i64;
+        if line >= top && line < bottom {
+            return;
+        }
+        let want = (-line).clamp(0, history as i64);
+        self.term
+            .scroll_display(Scroll::Delta((want - offset) as i32));
+    }
+
+    /// Full text (command + output) of the selected block, for Cmd+C
+    /// when no text selection exists.
+    pub fn selected_block_text(&self) -> Option<String> {
+        let id = self.selected_block?;
+        let span = *self.tracker.spans().find(|s| s.prompt_start == id)?;
+        let history = self.term.grid().history_size();
+        let last_abs = match self.tracker.effective_end(&span) {
+            Some(end) => (end - 1).max(span.prompt_start),
+            None => self
+                .tracker
+                .abs(history, self.term.grid().cursor.point.line.0)
+                .max(span.prompt_start),
+        };
+        let top = -(history as i64);
+        let out = self.rows_as_text(span.prompt_start..=last_abs, history, top);
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// Join a range of absolute rows into copyable text: soft-wrapped
+    /// rows concatenate (no newline, no trim — the wrap is a rendering
+    /// artifact), hard line ends get trimmed + newline.
+    pub(super) fn rows_as_text(
+        &self,
+        range: std::ops::RangeInclusive<AbsRow>,
+        history: usize,
+        top: i64,
+    ) -> String {
+        let mut out = String::new();
+        for abs in range {
+            let line = self.tracker.line(history, abs);
+            if line < top {
+                continue;
+            }
+            let grid_row = &self.term.grid()[Line(line as i32)];
+            let mut row_text = String::new();
+            for col in 0..self.cols {
+                let ch = grid_row[Column(col)].c;
+                if ch != '\0' {
+                    row_text.push(ch);
+                }
+            }
+            if self.row_wraps(line) {
+                out.push_str(&row_text);
+            } else {
+                out.push_str(row_text.trim_end());
+                out.push('\n');
+            }
+        }
+        out.trim_end().to_string()
+    }
+
+    /// The output text of the most recent finished block, trailing    /// The output text of the most recent finished block, trailing
+    /// whitespace trimmed per line — Cmd+Shift+C's "copy what just
+    /// happened" without a selection. None when there is no finished
+    /// block or its rows have left scrollback.
+    pub fn last_block_output(&self) -> Option<String> {
+        let history = self.term.grid().history_size();
+        let span = *self.tracker.spans().rev().find(|s| s.is_closed())?;
+        let start = span.output_start?;
+        let end = (span.end? - 1).max(start);
+        if end < start || span.end? <= start {
+            return None;
+        }
+        let top = -(history as i64);
+        let out = self.rows_as_text(start..=end, history, top);
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// Scroll so the previous (`-1`) / next (`+1`) block header sits at
+    /// the top of the viewport. Returns false when there is none.
+    pub fn scroll_to_block(&mut self, step: i32) -> bool {
+        if !self.blocks_enabled || self.is_alt_screen() {
+            return false;
+        }
+        let history = self.term.grid().history_size();
+        let offset = self.display_offset() as i64;
+        // Absolute row currently at the top of the viewport.
+        let top = self.tracker.abs(history, -(offset as i32));
+        let target = if step < 0 {
+            // Nearest header above the viewport top. Headers already in
+            // view can't be brought to the top (the viewport can't
+            // scroll below the tail), so they're not "previous".
+            self.tracker
+                .spans()
+                .filter(|s| !s.at_prompt() && s.prompt_start < top)
+                .map(|s| s.prompt_start)
+                .max()
+        } else {
+            self.tracker
+                .spans()
+                .filter(|s| !s.at_prompt() && s.prompt_start > top)
+                .map(|s| s.prompt_start)
+                .min()
+        };
+        let Some(target) = target else { return false };
+        let line = self.tracker.line(history, target);
+        // offset that puts `line` at viewport row 0: row = line + offset.
+        let want = (-line).clamp(0, history as i64);
+        self.term
+            .scroll_display(Scroll::Delta((want - offset) as i32));
+        true
+    }
+}

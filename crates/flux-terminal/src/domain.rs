@@ -1,8 +1,8 @@
 //! The Domain abstraction — "how to spawn a PTY in this context".
 //!
 //! v0.4's single most important decision (see plans/milestones/
-//! v0.4-multipane.md): only [`LocalDomain`](crate::local_domain::
-//! LocalDomain) exists today, but the mux daemon (UnixDomain), spawned
+//! v0.4-multipane.md): only [`LocalDomain`](crate::LocalDomain)
+//! exists today, but the mux daemon (UnixDomain), spawned
 //! ssh (SshDomainSimple), auto-tmux (SshDomainTmux) and native russh
 //! (SshDomainNative) each become a drop-in trait impl instead of a
 //! refactor through the event loop.
