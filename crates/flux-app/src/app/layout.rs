@@ -181,35 +181,39 @@ impl App {
         if points == self.font_size {
             return;
         }
-        self.font_size = points;
-        log::info!("Font size: {points}pt");
         let scale_factor = self
             .window
             .as_ref()
             .map(|w| w.scale_factor() as f32)
             .unwrap_or(1.0);
-        self.rebuild_font(scale_factor);
+        // Only remember the size once the screen really shows it; a
+        // failed rebuild must not leave the two disagreeing.
+        if self.rebuild_font(points, scale_factor) {
+            self.font_size = points;
+            log::info!("Font size: {points}pt");
+        }
     }
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {}", scale_factor);
-        self.rebuild_font(scale_factor);
+        self.rebuild_font(self.font_size, scale_factor);
     }
 
-    /// Re-rasterize the glyph atlas at the current size and scale,
-    /// then re-fit the grid: cells changed size, so every pane's rows
-    /// and columns do too.
-    fn rebuild_font(&mut self, scale_factor: f32) {
-        let font_size_px = self.font_size * scale_factor;
+    /// Re-rasterize the glyph atlas at `points` and this scale, then
+    /// re-fit the grid: cells changed size, so every pane's rows and
+    /// columns do too. False (and logged) if the rebuild failed —
+    /// nothing on screen changed.
+    fn rebuild_font(&mut self, points: f32, scale_factor: f32) -> bool {
+        let font_size_px = points * scale_factor;
         let font_family = self.config.font.family.clone();
         let line_height = self.config.font.line_height;
 
         let Some(renderer) = &mut self.renderer else {
-            return;
+            return false;
         };
         if let Err(e) = renderer.rebuild_font(&font_family, font_size_px, line_height) {
             log::error!("Failed to rebuild font: {}", e);
-            return;
+            return false;
         }
 
         // Recalculate grid after font change
@@ -232,6 +236,7 @@ impl App {
         }
         self.refresh_overlay();
         self.request_redraw();
+        true
     }
 }
 

@@ -111,6 +111,40 @@ impl GlyphAtlas {
         Ok(atlas)
     }
 
+    /// Re-rasterize for a new font or size, in place.
+    ///
+    /// Keeps the `FontSystem` — building one scans every installed
+    /// font, far too slow to repeat on each press of a text-size key —
+    /// and the GPU texture, which is wiped and refilled. Every region
+    /// handed out before this call is stale afterwards.
+    pub fn reset(
+        &mut self,
+        queue: &wgpu::Queue,
+        font_family: &str,
+        font_size: f32,
+        line_height: f32,
+    ) {
+        let metrics = Metrics::new(font_size, font_size * line_height);
+        let (cell_width, cell_height, baseline_offset) =
+            measure::measure_cell(&mut self.font_system, font_family, &metrics);
+
+        texture::clear_atlas_texture(queue, &self.texture);
+        self.allocator = BucketedAtlasAllocator::new(size2(
+            texture::ATLAS_SIZE as i32,
+            texture::ATLAS_SIZE as i32,
+        ));
+        self.swash_cache = SwashCache::new();
+        self.font_family = font_family.to_string();
+        self.font_size = font_size;
+        self.ascii_regions = [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT];
+        self.unicode_regions = std::array::from_fn(|_| HashMap::new());
+        self.cell_width = cell_width;
+        self.cell_height = cell_height;
+        self.baseline_offset = baseline_offset;
+
+        raster::preload_ascii(self, queue);
+    }
+
     /// Direct `(char, style)` → GlyphRegion lookup. Returns `NULL_REGION`
     /// for anything that doesn't render (control chars, spaces, missing
     /// glyphs). Fast path (ASCII): one branch + one array access, no

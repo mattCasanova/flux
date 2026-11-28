@@ -298,6 +298,11 @@ fn parse_key(part: &str) -> Option<KeySpec> {
 #[derive(Debug, Clone)]
 pub struct Keymap {
     bindings: HashMap<Chord, Action>,
+    /// The chord shown for an action in the cheat sheet and palette.
+    /// A default may bind extra chords to the same action (`cmd+=`,
+    /// `cmd++` and `cmd+shift++` all grow the text); the first one
+    /// bound is the one named.
+    primary: HashMap<Action, Chord>,
 }
 
 impl Keymap {
@@ -327,9 +332,11 @@ impl Keymap {
         let sibling = if mac { "cmd+shift" } else { "ctrl+alt" };
         let mut map = Keymap {
             bindings: HashMap::new(),
+            primary: HashMap::new(),
         };
         let mut bind = |action: Action, chord: String| {
             let chord = Chord::parse(&chord).expect("default chord parses");
+            map.primary.entry(action).or_insert_with(|| chord.clone());
             if let Some(prev) = map.bindings.insert(chord, action) {
                 panic!("default chord collision: {prev:?} and {action:?}");
             }
@@ -391,7 +398,10 @@ impl Keymap {
         // so both "Cmd+=" and "Cmd++" grow the text.
         let zoom = if mac { "cmd" } else { "ctrl" };
         bind(Action::FontBigger, format!("{zoom}+="));
+        // `+` typed with Shift (US), and `+` as its own key (German,
+        // Nordic and Spanish layouts, the numpad).
         bind(Action::FontBigger, format!("{zoom}+shift++"));
+        bind(Action::FontBigger, format!("{zoom}++"));
         bind(Action::FontSmaller, format!("{zoom}+-"));
         bind(Action::FontReset, format!("{zoom}+0"));
         map
@@ -419,13 +429,29 @@ impl Keymap {
             };
             // Only now drop the action's current binding(s).
             self.bindings.retain(|_, a| *a != action);
-            if let Some(chord) = parsed
-                && let Some(prev) = self.bindings.insert(chord, action)
-            {
-                log::warn!(
-                    "[keys] {name} = {chord_text:?} takes over the chord from {}",
-                    prev.name()
-                );
+            self.primary.remove(&action);
+            if let Some(chord) = parsed {
+                self.primary.insert(action, chord.clone());
+                if let Some(prev) = self.bindings.insert(chord.clone(), action) {
+                    log::warn!(
+                        "[keys] {name} = {chord_text:?} takes over the chord from {}",
+                        prev.name()
+                    );
+                    // The loser may have other chords left; name one
+                    // of those, or nothing.
+                    if self.primary.get(&prev) == Some(&chord) {
+                        self.primary.remove(&prev);
+                        let fallback = self
+                            .bindings
+                            .iter()
+                            .filter(|(_, a)| **a == prev)
+                            .map(|(c, _)| c.clone())
+                            .min_by_key(Chord::to_config_string);
+                        if let Some(fallback) = fallback {
+                            self.primary.insert(prev, fallback);
+                        }
+                    }
+                }
             }
         }
         self
@@ -467,15 +493,10 @@ impl Keymap {
         })
     }
 
-    /// The chord bound to an action, if any. When overrides leave an
-    /// action with two chords (they cannot today) the first in sort
-    /// order wins, so the answer is stable.
+    /// The chord to show for an action, if it has one: the first
+    /// default bound to it, or the user's override.
     pub fn chord_for(&self, action: Action) -> Option<&Chord> {
-        self.bindings
-            .iter()
-            .filter(|(_, a)| **a == action)
-            .map(|(chord, _)| chord)
-            .min_by_key(|chord| chord.to_config_string())
+        self.primary.get(&action)
     }
 
     /// The chord as `[keys]` spells it (`cmd+shift+up`). None if unbound.
@@ -858,11 +879,63 @@ mod tests {
             assert_eq!(press(&map, "-", zoom), Some(Action::FontSmaller));
             assert_eq!(press(&map, "0", zoom), Some(Action::FontReset));
 
+            // `+` as its own key: German and Nordic layouts, the numpad.
+            assert_eq!(press(&map, "+", zoom), Some(Action::FontBigger));
+            // The sheet names the first one.
+            let named = map.chord_of(Action::FontBigger).unwrap();
+            assert!(named.ends_with("+="), "{named}");
+
             let overrides = HashMap::from([("font_bigger".to_string(), "f5".to_string())]);
             let map = map.with_overrides(&overrides);
             assert_eq!(press(&map, "=", zoom), None);
+            assert_eq!(press(&map, "+", zoom), None);
             assert_eq!(press_shifted(&map, "+", "=", shifted), None);
+            assert_eq!(map.chord_of(Action::FontBigger).as_deref(), Some("f5"));
         }
+    }
+
+    /// The chord named for an action always fires that action, through
+    /// every kind of override: rebind, unbind, and taking another
+    /// action's chord (its only one, or one of several).
+    #[test]
+    fn the_named_chord_is_always_a_live_binding() {
+        let check = |map: &Keymap| {
+            for action in Action::ALL {
+                if let Some(chord) = map.chord_for(*action) {
+                    assert_eq!(map.bindings.get(chord), Some(action), "{action:?}");
+                }
+                let bound = map.bindings.values().any(|a| a == action);
+                assert_eq!(map.chord_for(*action).is_some(), bound, "{action:?}");
+            }
+        };
+        let base = Keymap::defaults_for(true);
+        check(&base);
+        for overrides in [
+            vec![("find", "ctrl+alt+f")],
+            vec![("undo", "")],
+            // Takes paste's only chord: paste is left unbound.
+            vec![("find", "cmd+v")],
+            // Takes the chord that names font_bigger: it has two left.
+            vec![("find", "cmd+=")],
+            vec![("font_bigger", "cmd+shift+up")],
+        ] {
+            let overrides: HashMap<String, String> = overrides
+                .into_iter()
+                .map(|(n, c)| (n.to_string(), c.to_string()))
+                .collect();
+            check(&base.clone().with_overrides(&overrides));
+        }
+        let stolen = base
+            .clone()
+            .with_overrides(&HashMap::from([("find".to_string(), "cmd+=".to_string())]));
+        assert_eq!(
+            stolen.chord_of(Action::FontBigger).as_deref(),
+            Some("cmd++")
+        );
+        assert_eq!(
+            press(&stolen, "+", mods(true, false, false, false)),
+            Some(Action::FontBigger)
+        );
     }
 
     /// Named-key and Alt+digit defaults, pressed as winit reports them.
