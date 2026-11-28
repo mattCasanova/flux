@@ -183,7 +183,7 @@ impl App {
 
     fn create_renderer(&self, window: &Arc<Window>) -> anyhow::Result<flux_renderer::Renderer> {
         let scale_factor = window.scale_factor() as f32;
-        let font_size_px = self.config.font.size * scale_factor;
+        let font_size_px = self.font_size * scale_factor;
 
         let mut renderer = flux_renderer::Renderer::new(
             window.clone(),

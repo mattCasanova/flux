@@ -188,6 +188,9 @@ enabled = true
 # toggle_sidebar   = "cmd+b"
 # command_palette  = "cmd+shift+p"     # Linux: ctrl+alt+p. Run any action by name
 # show_shortcuts   = "cmd+/"
+# font_bigger      = "cmd+="           # Linux: ctrl+=. Cmd++ works too
+# font_smaller     = "cmd+-"           # Linux: ctrl+-
+# font_reset       = "cmd+0"           # Linux: ctrl+0. Back to [font] size
 #
 # Liked the pre-0.5 layout? On macOS these ten lines bring it back —
 # paste all of them (two pairs swap chords with each other). They are

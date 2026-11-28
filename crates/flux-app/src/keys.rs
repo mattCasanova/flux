@@ -139,6 +139,9 @@ actions! {
     ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          View,   Global;
     CommandPalette  => "command_palette",   "Command palette",         View,   Global;
     ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      View,   Global;
+    FontBigger      => "font_bigger",       "Bigger text",             View,   Global;
+    FontSmaller     => "font_smaller",      "Smaller text",            View,   Global;
+    FontReset       => "font_reset",        "Reset text size",         View,   Global;
 }
 
 impl Action {
@@ -383,6 +386,14 @@ impl Keymap {
         bind(Action::ToggleSidebar, format!("{leader}+b"));
         bind(Action::CommandPalette, format!("{sibling}+p"));
         bind(Action::ShowShortcuts, format!("{leader}+/"));
+        // Text size: the chords every terminal and browser uses. `=`
+        // is the unshifted `+` key; the shifted spelling is bound too,
+        // so both "Cmd+=" and "Cmd++" grow the text.
+        let zoom = if mac { "cmd" } else { "ctrl" };
+        bind(Action::FontBigger, format!("{zoom}+="));
+        bind(Action::FontBigger, format!("{zoom}+shift++"));
+        bind(Action::FontSmaller, format!("{zoom}+-"));
+        bind(Action::FontReset, format!("{zoom}+0"));
         map
     }
 
@@ -730,6 +741,9 @@ mod tests {
                 ("toggle_sidebar", "cmd+b"),
                 ("command_palette", "cmd+shift+p"),
                 ("show_shortcuts", "cmd+/"),
+                ("font_bigger", "cmd+="),
+                ("font_smaller", "cmd+-"),
+                ("font_reset", "cmd+0"),
             ])
         );
         assert_eq!(
@@ -770,6 +784,9 @@ mod tests {
                 ("toggle_sidebar", "ctrl+shift+b"),
                 ("command_palette", "ctrl+alt+p"),
                 ("show_shortcuts", "ctrl+shift+/"),
+                ("font_bigger", "ctrl+="),
+                ("font_smaller", "ctrl+-"),
+                ("font_reset", "ctrl+0"),
             ])
         );
     }
@@ -819,6 +836,32 @@ mod tests {
             if !old.iter().any(|(n, _)| *n == name) {
                 assert_eq!(restored.chord_of(*action), now.chord_of(*action), "{name}");
             }
+        }
+    }
+
+    /// "Cmd+=" and "Cmd++" (Shift held) both grow the text; rebinding
+    /// the action drops both.
+    #[test]
+    fn bigger_text_answers_to_both_spellings_of_plus() {
+        for (mac, zoom) in [
+            (true, mods(true, false, false, false)),
+            (false, mods(false, true, false, false)),
+        ] {
+            let map = Keymap::defaults_for(mac);
+            let mut shifted = zoom;
+            shifted |= ModifiersState::SHIFT;
+            assert_eq!(press(&map, "=", zoom), Some(Action::FontBigger));
+            assert_eq!(
+                press_shifted(&map, "+", "=", shifted),
+                Some(Action::FontBigger)
+            );
+            assert_eq!(press(&map, "-", zoom), Some(Action::FontSmaller));
+            assert_eq!(press(&map, "0", zoom), Some(Action::FontReset));
+
+            let overrides = HashMap::from([("font_bigger".to_string(), "f5".to_string())]);
+            let map = map.with_overrides(&overrides);
+            assert_eq!(press(&map, "=", zoom), None);
+            assert_eq!(press_shifted(&map, "+", "=", shifted), None);
         }
     }
 
@@ -968,6 +1011,9 @@ mod tests {
             "toggle_sidebar",
             "command_palette",
             "show_shortcuts",
+            "font_bigger",
+            "font_smaller",
+            "font_reset",
         ];
         for name in expected {
             assert!(Action::from_name(name).is_some(), "{name} vanished");
