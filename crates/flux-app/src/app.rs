@@ -8,6 +8,8 @@
 
 mod clipboard;
 mod display;
+#[cfg(test)]
+mod harness;
 mod initialize;
 mod input;
 mod keyboard;
