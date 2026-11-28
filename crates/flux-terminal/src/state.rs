@@ -264,8 +264,6 @@ impl TerminalState {
         self.blocks_enabled
     }
 
-    // ---- block navigation (v0.3b seed) ----
-
     /// Feed raw PTY output bytes into the terminal parser.
     ///
     /// Two parsers run over the same bytes:
