@@ -203,20 +203,29 @@ impl TestApp {
             }
             other => other.clone(),
         };
-        self.app.handle_keyboard(&KeyInput {
-            logical,
-            unmodified,
-            text: text.map(str::to_string),
-        });
+        self.app
+            .handle_keyboard(&KeyInput::new(logical, unmodified, text));
     }
 
     fn key(&mut self, named: NamedKey) {
         // The text winit attaches to the named keys that have any.
+        // macOS reports navigation and function keys as private-use
+        // characters (NSUpArrowFunctionKey = U+F700, …).
         let text = match named {
             NamedKey::Enter => Some("\r"),
             NamedKey::Tab => Some("\t"),
             NamedKey::Escape => Some("\x1b"),
             NamedKey::Backspace => Some("\x7f"),
+            NamedKey::ArrowUp => Some("\u{f700}"),
+            NamedKey::ArrowDown => Some("\u{f701}"),
+            NamedKey::ArrowLeft => Some("\u{f702}"),
+            NamedKey::ArrowRight => Some("\u{f703}"),
+            NamedKey::F5 => Some("\u{f708}"),
+            NamedKey::Home => Some("\u{f729}"),
+            NamedKey::End => Some("\u{f72b}"),
+            NamedKey::PageUp => Some("\u{f72c}"),
+            NamedKey::PageDown => Some("\u{f72d}"),
+            NamedKey::Delete => Some("\u{f728}"),
             _ => None,
         };
         self.press(Key::Named(named), text);
@@ -1054,6 +1063,40 @@ fn search_steps_through_matches_and_escape_closes_it() {
     t.key(NamedKey::Escape);
     assert!(matches!(t.app.popup, PopupState::Hidden));
     assert!(!t.app.terminal().unwrap().search_active());
+}
+
+/// macOS reports arrows and F-keys as private-use characters. They
+/// are key codes: they must never be typed into the search bar, the
+/// palette or the input box.
+#[test]
+fn navigation_and_function_keys_are_never_typed_as_text() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("ab");
+    for key in [NamedKey::F5, NamedKey::ArrowLeft, NamedKey::ArrowRight] {
+        t.key(key);
+    }
+    assert_eq!(t.input(), "ab");
+
+    t.act(Action::Find);
+    t.type_text("x");
+    for key in [
+        NamedKey::ArrowLeft,
+        NamedKey::ArrowRight,
+        NamedKey::F5,
+        NamedKey::Home,
+        NamedKey::PageDown,
+    ] {
+        t.key(key);
+    }
+    assert_eq!(t.app.search.query, "x");
+    t.key(NamedKey::Escape);
+
+    t.act(Action::CommandPalette);
+    t.type_text("y");
+    for key in [NamedKey::ArrowLeft, NamedKey::F5, NamedKey::Home] {
+        t.key(key);
+    }
+    assert_eq!(t.app.palette.query, "y");
 }
 
 #[test]

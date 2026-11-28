@@ -25,10 +25,28 @@ impl KeyInput {
     /// Capture a winit key press.
     pub fn from_event(event: &winit::event::KeyEvent) -> Self {
         use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+        Self::new(
+            event.logical_key.clone(),
+            event.key_without_modifiers(),
+            event.text_with_all_modifiers(),
+        )
+    }
+
+    /// Build a key press from its parts, as the platform reported them.
+    ///
+    /// Text made of private-use characters is dropped: macOS reports
+    /// arrows, Home/End, Page Up/Down and the F-keys as characters in
+    /// U+F700–F8FF, which are key codes, not text. Left in, an arrow
+    /// pressed in the search bar or an unbound F-key at the prompt
+    /// would be "typed" as an unprintable glyph.
+    pub fn new(logical: Key, unmodified: Key, text: Option<&str>) -> Self {
+        let is_key_code = |c: char| ('\u{e000}'..='\u{f8ff}').contains(&c);
         Self {
-            logical: event.logical_key.clone(),
-            unmodified: event.key_without_modifiers(),
-            text: event.text_with_all_modifiers().map(str::to_string),
+            logical,
+            unmodified,
+            text: text
+                .filter(|text| !text.chars().any(is_key_code))
+                .map(str::to_string),
         }
     }
 }

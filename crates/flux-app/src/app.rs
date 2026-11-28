@@ -296,14 +296,12 @@ impl ApplicationHandler for App {
                 // (the `Resized` that says so comes right after). Lay
                 // out with both new values, not the new scale against
                 // the old size — that resized every shell twice.
-                let size = self
-                    .window
-                    .as_ref()
-                    .map(|w| w.inner_size())
-                    .map_or((self.screen.width, self.screen.height), |s| {
-                        (s.width, s.height)
-                    });
-                self.on_scale_changed(scale_factor as f32, size);
+                let Some(window) = &self.window else {
+                    log::error!("scale change with no window; ignoring");
+                    return;
+                };
+                let size = window.inner_size();
+                self.on_scale_changed(scale_factor as f32, (size.width, size.height));
             }
 
             WindowEvent::RedrawRequested => {
