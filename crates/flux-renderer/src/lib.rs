@@ -5,6 +5,7 @@
 //! structures only.
 
 mod atlas;
+mod capture;
 mod core;
 mod glyph;
 mod output;
@@ -14,6 +15,7 @@ mod selection;
 mod ui;
 
 pub use atlas::GlyphStyle;
+pub use capture::Frame;
 pub use output::PaneView;
 pub use renderer::{AltBgPolicy, CellMetrics, Renderer};
 pub use ui::PopupKind;
