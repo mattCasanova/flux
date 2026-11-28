@@ -78,6 +78,7 @@ fn main() -> anyhow::Result<()> {
             },
         ],
         0,
+        Some(1),
         sidebar_w,
         titlebar_h,
     );

@@ -45,6 +45,16 @@ pub(crate) const MIN_INPUT_BAR_ROWS: usize = 3;
 /// unified chrome; zero elsewhere — native decorations remain).
 pub(crate) const TITLEBAR_LOGICAL_H: f32 = if cfg!(target_os = "macos") { 34.0 } else { 0.0 };
 
+/// Everything the sidebar's picture depends on: entries, focused
+/// tab, hovered entry, panel width and window height (both px).
+pub(crate) type SidebarState = (
+    Vec<flux_renderer::SidebarEntry>,
+    usize,
+    Option<usize>,
+    u32,
+    u32,
+);
+
 /// Application state — owns the window, renderer, PTY, and terminal state.
 pub struct App {
     pub(crate) config: FluxConfig,
@@ -88,7 +98,9 @@ pub struct App {
     pub(crate) sidebar_visible: bool,
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
-    pub(crate) last_sidebar: Option<(Vec<flux_renderer::SidebarEntry>, usize, u32, u32)>,
+    pub(crate) last_sidebar: Option<SidebarState>,
+    /// Sidebar entry under the pointer — it shows a close button.
+    pub(crate) sidebar_hover: Option<usize>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
     /// lines are consumed per wheel event, the rest accumulates here.
     pub(crate) scroll_accum: f32,
@@ -141,6 +153,7 @@ impl App {
             font_size: config.font.size,
             sidebar_visible,
             last_sidebar: None,
+            sidebar_hover: None,
             keymap,
             config,
             proxy,
@@ -234,6 +247,10 @@ impl ApplicationHandler for App {
 
             WindowEvent::CursorMoved { position, .. } => {
                 self.handle_mouse_moved(position);
+            }
+
+            WindowEvent::CursorLeft { .. } => {
+                self.set_sidebar_hover(None);
             }
 
             WindowEvent::MouseInput { state, button, .. } => {

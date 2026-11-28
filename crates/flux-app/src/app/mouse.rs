@@ -103,6 +103,14 @@ impl App {
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
         self.mouse.last_cursor_pos = pos;
 
+        // Sidebar hover (not while dragging a selection across it).
+        let over_tab = if self.mouse.is_dragging || self.mouse.forwarding_drag {
+            None
+        } else {
+            self.tab_at_pixel(pos.x, pos.y)
+        };
+        self.set_sidebar_hover(over_tab);
+
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.
         if self.mouse.forwarding_drag {
@@ -187,6 +195,10 @@ impl App {
             let pos = self.mouse.last_cursor_pos;
             if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
                 self.toggle_sidebar();
+                return;
+            }
+            if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+                self.close_tab_at(index);
                 return;
             }
             if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
