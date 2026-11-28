@@ -36,6 +36,34 @@ pub struct PtyManager {
     rows: u16,
 }
 
+/// The short name of process `pid` (`comm`: the executable's name,
+/// cut to the kernel's limit). `None` if it is gone or not ours to ask.
+#[cfg(target_os = "macos")]
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    // 2 * MAXCOMLEN + 1, the size libproc documents for names.
+    let mut buffer = [0u8; 33];
+    // SAFETY: the buffer is valid for `buffer.len()` bytes and
+    // proc_name writes at most that many.
+    let written = unsafe {
+        libc::proc_name(
+            pid,
+            buffer.as_mut_ptr().cast::<libc::c_void>(),
+            buffer.len() as u32,
+        )
+    };
+    let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
+    let name = String::from_utf8_lossy(&buffer[..written.min(buffer.len())]);
+    let name = name.trim_end_matches('\0').trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 /// Closing a pane ends its shell, the way closing a terminal window
 /// does: hang up, and kill what will not leave.
 ///
@@ -116,6 +144,24 @@ impl PtyManager {
             cols,
             rows,
         })
+    }
+
+    /// Name of the program in the terminal's foreground, when it is
+    /// something other than the shell itself: `vim`, `cargo`,
+    /// `claude`. `None` at a shell prompt, or when it cannot be found
+    /// out. This is the process group the terminal delivers Ctrl+C to.
+    #[cfg(unix)]
+    pub fn foreground_process_name(&self) -> Option<String> {
+        let foreground = self.master.process_group_leader()?;
+        if u32::try_from(foreground).ok() == self.child_pid() {
+            return None;
+        }
+        process_name(foreground)
+    }
+
+    #[cfg(not(unix))]
+    pub fn foreground_process_name(&self) -> Option<String> {
+        None
     }
 
     /// Process id of the shell, while it is ours.
@@ -271,6 +317,43 @@ mod tests {
             gone_within(pid, Duration::from_secs(5)),
             "shell {pid} ignored the hangup and was not killed"
         );
+    }
+
+    #[test]
+    fn process_name_finds_this_test_binary_and_rejects_nonsense() {
+        let me = process_name(std::process::id() as libc::pid_t).expect("own name");
+        assert!(me.starts_with("flux_terminal"), "{me}");
+        // pid_t::MAX is not a live process.
+        assert_eq!(process_name(libc::pid_t::MAX), None);
+    }
+
+    /// At a prompt nothing is in front of the shell; run a program and
+    /// its name appears; when it ends, the shell is in front again.
+    #[test]
+    fn foreground_process_name_follows_what_is_running() {
+        let Ok(mut pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+            eprintln!("SKIPPED: no PTY available here");
+            return;
+        };
+        let wait_for = |pty: &PtyManager, wanted: Option<&str>| {
+            let start = Instant::now();
+            loop {
+                let name = pty.foreground_process_name();
+                if name.as_deref() == wanted {
+                    return;
+                }
+                assert!(
+                    start.elapsed() < Duration::from_secs(5),
+                    "foreground stayed {name:?}, wanted {wanted:?}"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for(&pty, None);
+        pty.write(b"sleep 30\n").unwrap();
+        wait_for(&pty, Some("sleep"));
+        pty.write(b"\x03").unwrap();
+        wait_for(&pty, None);
     }
 
     /// Closing a pane drops its `PtyManager`. The shell must go with

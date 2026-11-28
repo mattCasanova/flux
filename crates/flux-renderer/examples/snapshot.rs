@@ -76,6 +76,11 @@ fn main() -> anyhow::Result<()> {
                 subtitle: String::new(),
                 status: TabStatus::Bell,
             },
+            SidebarEntry {
+                title: "api".into(),
+                subtitle: "claude · main".into(),
+                status: TabStatus::Waiting,
+            },
         ],
         0,
         Some(1),

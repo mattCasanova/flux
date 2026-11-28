@@ -29,6 +29,71 @@ pub struct Pane {
     /// Chrome state at the last layout: (alt_screen, input_lines).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
+    /// When this pane's program last wrote anything. Drives the
+    /// working / waiting distinction in the sidebar.
+    pub last_output: Option<std::time::Instant>,
+}
+
+/// A running program counts as waiting once it has been silent this
+/// long (and is reading keys). Long enough to ride out the pauses
+/// between a working program's bursts of output.
+pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// What a pane's program is doing, as far as can be told from outside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// No command is running: the shell is at its prompt.
+    AtPrompt,
+    /// A command is running and producing output, or is not the kind
+    /// that waits on keys (a build that is merely slow stays here).
+    Working,
+    /// A command is running, has the terminal in key-reading mode,
+    /// and has been quiet for [`QUIET_AFTER`]: it is waiting for you.
+    Waiting,
+}
+
+/// Classify a pane. `reading_keys` is the PTY in raw mode (no line
+/// buffering or echo) — what an editor, a REPL or an agent sets, and a
+/// compiler does not. `quiet_for` is the time since the last output.
+pub fn activity(
+    executing: bool,
+    reading_keys: bool,
+    quiet_for: Option<std::time::Duration>,
+) -> Activity {
+    if !executing {
+        return Activity::AtPrompt;
+    }
+    // Never having written anything counts as quiet from the start.
+    let quiet = quiet_for.is_none_or(|quiet| quiet >= QUIET_AFTER);
+    if reading_keys && quiet {
+        Activity::Waiting
+    } else {
+        Activity::Working
+    }
+}
+
+impl Pane {
+    /// What this pane's program is doing at `now`.
+    pub fn activity(&self, now: std::time::Instant) -> Activity {
+        let executing = self.terminal.is_executing();
+        activity(
+            executing,
+            // Only worth a syscall when something is running.
+            executing && self.pty.is_raw_mode(),
+            self.last_output.map(|at| now.saturating_duration_since(at)),
+        )
+    }
+
+    /// When this pane will turn from working to waiting if it stays
+    /// silent — the moment the sidebar must be redrawn with no event
+    /// to prompt it. `None` when that cannot happen from here.
+    pub fn quiet_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+        if !self.terminal.is_executing() {
+            return None;
+        }
+        let deadline = self.last_output? + QUIET_AFTER;
+        (deadline > now).then_some(deadline)
+    }
 }
 
 impl Pane {
@@ -309,6 +374,7 @@ fn dummy_pane() -> Pane {
         input: InputEditor::new(),
         viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
         chrome: (false, 1),
+        last_output: None,
     }
 }
 
@@ -438,6 +504,7 @@ impl MuxState {
             input,
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            last_output: None,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -735,6 +802,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn activity_needs_all_three_to_call_a_program_waiting() {
+        use std::time::Duration;
+        let long = Some(QUIET_AFTER + Duration::from_millis(1));
+        let short = Some(QUIET_AFTER - Duration::from_millis(1));
+        // At a prompt nothing else matters.
+        assert_eq!(activity(false, true, long), Activity::AtPrompt);
+        // An agent or editor that has gone quiet: waiting.
+        assert_eq!(activity(true, true, long), Activity::Waiting);
+        assert_eq!(activity(true, true, Some(QUIET_AFTER)), Activity::Waiting);
+        assert_eq!(activity(true, true, None), Activity::Waiting);
+        // Still talking: working.
+        assert_eq!(activity(true, true, short), Activity::Working);
+        // A build that prints nothing for a minute is not waiting on
+        // you — it never asked for keys.
+        assert_eq!(activity(true, false, long), Activity::Working);
+        assert_eq!(activity(true, false, None), Activity::Working);
+    }
+
+    #[test]
+    fn quiet_deadline_is_only_set_while_a_running_pane_can_still_go_quiet() {
+        use std::time::{Duration, Instant};
+        let (mut pane, _) = recording_pane(false);
+        let now = Instant::now();
+        pane.last_output = Some(now);
+        assert_eq!(pane.quiet_deadline(now), None, "at a prompt");
+
+        pane.terminal.process_bytes(RUN);
+        assert_eq!(pane.quiet_deadline(now), Some(now + QUIET_AFTER));
+        let later = now + QUIET_AFTER + Duration::from_millis(1);
+        assert_eq!(pane.quiet_deadline(later), None, "already quiet");
+
+        pane.last_output = None;
+        assert_eq!(pane.quiet_deadline(now), None, "never wrote: quiet now");
+        // The fake PTY is not in raw mode, so this pane is working.
+        assert_eq!(pane.activity(later), Activity::Working);
+        pane.terminal.process_bytes(&done(0));
+        assert_eq!(pane.activity(later), Activity::AtPrompt);
+    }
+
     /// A PTY whose writes land in a shared buffer the test can read,
     /// or fail on demand.
     struct RecordingPty {
@@ -774,6 +881,7 @@ mod tests {
             input: InputEditor::new(),
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
             chrome: (false, 1),
+            last_output: None,
         };
         (pane, written)
     }

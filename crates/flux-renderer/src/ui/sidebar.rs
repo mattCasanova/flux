@@ -26,6 +26,9 @@ pub enum TabStatus {
     Idle,
     /// A command is executing somewhere in this tab.
     Running,
+    /// A program is running but has gone quiet and is reading keys:
+    /// it is waiting for you. Drawn hollow.
+    Waiting,
     /// A command finished here while the tab was in the background.
     Finished,
     /// It finished with a non-zero exit code.
@@ -182,16 +185,19 @@ impl Renderer {
                 // Line 1: running dot + title. Column 0 is the dot's
                 // slot (reserved even when idle), title from column 2.
                 let title_y = top + (entry_h * 0.5 - cell_h).max(0.0);
+                // Filled = something is happening or happened; hollow
+                // = running, but waiting on you.
                 let dot = match entry.status {
                     TabStatus::Idle => None,
-                    TabStatus::Running => Some(self.ui.sidebar_running),
-                    TabStatus::Finished => Some(self.ui.sidebar_finished),
-                    TabStatus::Failed => Some(self.ui.sidebar_failed),
-                    TabStatus::Bell => Some(self.ui.sidebar_bell),
+                    TabStatus::Running => Some(('●', self.ui.sidebar_running)),
+                    TabStatus::Waiting => Some(('○', self.ui.sidebar_running)),
+                    TabStatus::Finished => Some(('●', self.ui.sidebar_finished)),
+                    TabStatus::Failed => Some(('●', self.ui.sidebar_failed)),
+                    TabStatus::Bell => Some(('●', self.ui.sidebar_bell)),
                 };
-                if let Some(color) = dot {
+                if let Some((glyph, color)) = dot {
                     self.render_glyph(
-                        '●',
+                        glyph,
                         style,
                         TEXT_INSET,
                         title_y,

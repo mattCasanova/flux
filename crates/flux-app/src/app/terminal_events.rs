@@ -31,6 +31,7 @@ impl App {
                 match event {
                     PtyEvent::Output(bytes) => {
                         pane.terminal.process_bytes(&bytes);
+                        pane.last_output = Some(std::time::Instant::now());
                         dirty = true;
                     }
                     PtyEvent::Exited => {
