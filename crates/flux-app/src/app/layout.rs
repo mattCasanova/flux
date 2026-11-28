@@ -162,6 +162,7 @@ impl App {
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
+        self.refresh_overlay();
 
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
         if let Err(e) = renderer.render() {
@@ -193,6 +194,7 @@ impl App {
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
+        self.refresh_overlay();
         self.request_redraw();
     }
 }

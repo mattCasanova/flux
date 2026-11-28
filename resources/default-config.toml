@@ -168,3 +168,5 @@ enabled = true
 # close_pane       = "cmd+shift+w"
 # focus_pane_left  = "cmd+alt+left"    # …_right, _up, _down
 # toggle_sidebar   = "cmd+b"
+# command_palette  = "cmd+shift+p"   # run any action by name
+# show_shortcuts   = "cmd+/"         # this list, live, with your rebinds

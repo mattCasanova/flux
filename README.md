@@ -45,6 +45,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   each pane a self-contained terminal with its own input box.
 - **Sidebar.** Tabs as a left panel showing the current folder, git
   branch, and a running-command indicator per tab. `Cmd+B` toggles it.
+- **Shortcut sheet and command palette.** `Cmd+/` lists every action
+  with its current key; `Cmd+Shift+P` runs any of them by name.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.
@@ -61,6 +63,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+T` / `Cmd+W` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new / close / jump / cycle tabs |
 | `Cmd+D` / `Cmd+Shift+D` / `Cmd+Shift+W` / `Cmd+Alt+arrows` | split right / down / close pane / focus pane |
 | `Cmd+B` | toggle sidebar |
+| `Cmd+/` | show every shortcut (reflects your rebinds) |
+| `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+↑` / `Cmd+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |

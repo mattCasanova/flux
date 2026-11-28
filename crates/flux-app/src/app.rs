@@ -12,6 +12,7 @@ mod initialize;
 mod keyboard;
 mod layout;
 mod mouse;
+mod overlays;
 mod popup;
 mod scroll;
 mod search;
@@ -74,6 +75,8 @@ pub struct App {
     /// that read this to decide whether to swallow a keystroke.
     pub(crate) popup: PopupState,
     pub(crate) autocomplete: Autocomplete,
+    /// Command palette state: the query and the picked result.
+    pub(crate) palette: crate::palette::Palette,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
@@ -146,6 +149,7 @@ impl App {
             clipboard: None,
             popup: PopupState::Hidden,
             autocomplete: Autocomplete::default(),
+            palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
             close_confirm: None,
             scroll_accum: 0.0,
@@ -202,6 +206,24 @@ impl ApplicationHandler for App {
                 self.modifiers = new.state();
             }
 
+            // An open overlay is modal for the mouse too: nothing
+            // behind it may be clicked, dragged or scrolled.
+            WindowEvent::MouseWheel { delta, .. } if self.overlay_open() => {
+                self.handle_overlay_wheel(delta);
+            }
+
+            WindowEvent::CursorMoved { position, .. } if self.overlay_open() => {
+                // Keep tracking the pointer: the first click after the
+                // overlay closes must land where the pointer is.
+                self.mouse.last_cursor_pos = position;
+            }
+
+            WindowEvent::MouseInput { state, .. } if self.overlay_open() => {
+                if state == winit::event::ElementState::Pressed {
+                    self.handle_overlay_mouse_press();
+                }
+            }
+
             WindowEvent::MouseWheel { delta, .. } => {
                 self.handle_mouse_wheel(delta);
             }
@@ -211,6 +233,12 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
+                // The release of the press that closed an overlay is
+                // not a click on what was under it.
+                let swallowed = std::mem::take(&mut self.mouse.swallow_release);
+                if swallowed && state == winit::event::ElementState::Released {
+                    return;
+                }
                 self.handle_mouse_input(state, button);
             }
 

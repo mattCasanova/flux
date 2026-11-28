@@ -6,7 +6,9 @@
 //! with the reason and passes; set `FLUX_REQUIRE_GPU=1` to turn that
 //! into a failure. CI sets it on the macOS job.
 
-use flux_renderer::{Frame, GlyphStyle, InputBar, PopupKind, Renderer};
+use flux_renderer::{
+    Frame, GlyphStyle, InputBar, OverlayPanel, OverlayRow, OverlaySection, PopupKind, Renderer,
+};
 use flux_types::{Color, Rect, ResolvedTheme};
 
 const WIDTH: u32 = 800;
@@ -115,6 +117,58 @@ fn rects_land_where_they_are_asked_to() {
     assert_pixel(&frame, 402.0, 300.0, theme.background, "just right of it");
     assert_pixel(&frame, 394.0, 300.0, theme.background, "gutter beside it");
     assert_pixel(&frame, 100.0, 300.0, theme.background, "far from it");
+}
+
+/// The overlay dims the window, draws its panel in the middle over
+/// everything, and leaves nothing behind when hidden.
+#[test]
+fn overlay_dims_the_window_and_goes_away_cleanly() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let panel = OverlayPanel {
+        title: "Keyboard shortcuts".into(),
+        sections: vec![OverlaySection {
+            heading: Some("Tabs".into()),
+            rows: vec![OverlayRow {
+                label: "New tab".into(),
+                hint: "Cmd+T".into(),
+            }],
+        }],
+        columns: 1,
+        ..OverlayPanel::default()
+    };
+    renderer.set_overlay(Some(&panel));
+    let frame = renderer.capture().unwrap();
+
+    // Corner: the theme background under a 45% black scrim.
+    let dimmed = Color::new(
+        theme.background.r * 0.55,
+        theme.background.g * 0.55,
+        theme.background.b * 0.55,
+        1.0,
+    );
+    assert_pixel(&frame, 3.0, 3.0, dimmed, "dimmed corner");
+    // Middle of the window: inside the panel, on its bottom padding
+    // row or between glyphs — find the panel background nearby.
+    let center_row: Vec<[u8; 4]> = (300..500).map(|x| frame.pixel(x, 300)).collect();
+    let panel_bg = rgba(theme.ui.popup_bg);
+    assert!(
+        center_row.iter().any(|p| close(*p, panel_bg)),
+        "no panel background along the window's middle row"
+    );
+
+    renderer.set_overlay(None);
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, 3.0, 3.0, theme.background, "corner after hiding");
+    assert_pixel(
+        &frame,
+        400.0,
+        300.0,
+        theme.background,
+        "middle after hiding",
+    );
 }
 
 /// Regression for the popup drawing at the window's left edge instead
