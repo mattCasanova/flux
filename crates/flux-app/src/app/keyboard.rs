@@ -216,165 +216,148 @@ impl App {
     fn handle_keyboard_cooked(&mut self, event: &KeyInput) {
         use winit::keyboard::{Key, NamedKey};
 
-        match &event.logical {
-            // Shift+Enter inserts a newline; Enter submits the buffer.
-            Key::Named(NamedKey::Enter) => {
-                if self.modifiers.shift_key() {
-                    if let Some(editor) = self.input_mut() {
-                        editor.insert_newline();
-                    }
-                } else {
-                    // Submitting a command returns the viewport to the
-                    // live tail — standard "typing brings you back".
-                    self.snap_to_bottom();
-                    self.clear_selection();
-                    let line = self
-                        .input_mut()
-                        .map(|editor| editor.take_line())
-                        .unwrap_or_default();
-                    // Empty Enter at an integrated prompt is a no-op
-                    // (Warp behavior) — sending \r would mint a bare
-                    // header-only block for nothing.
-                    if line.is_empty() && self.terminal().is_some_and(|t| t.integration_active()) {
-                        self.update_input_display();
-                        self.request_redraw();
-                        return;
-                    }
-                    if let Some(pane) = self.pane_mut() {
-                        pane.submit(&line);
-                    }
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
+        let Key::Named(named) = &event.logical else {
+            return self.type_at_prompt(event.text.as_deref());
+        };
+        match named {
+            NamedKey::Enter => self.enter_at_prompt(),
             // Tab summons the autocomplete popup (when it's open, the
             // popup intercept handles Tab as "commit"). Always
             // swallowed in cooked mode — sending \t to the shell would
             // trigger the shell's own completion under our editor.
-            Key::Named(NamedKey::Tab) => {
-                self.open_autocomplete();
-                return;
-            }
-            Key::Named(NamedKey::Backspace) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.backspace();
-                }
-                self.update_input_display();
-                self.maybe_update_autocomplete();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::Delete) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.delete_forward();
-                }
-                self.update_input_display();
-                self.maybe_update_autocomplete();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::ArrowLeft) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.move_left();
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::ArrowRight) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.move_right();
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::Home) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.home_line();
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::End) => {
-                if let Some(editor) = self.input_mut() {
-                    editor.end_line();
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::ArrowUp) => {
-                // Up with a leader is a keymap action (pane focus,
-                // block hop, scroll); plain Up is editor/history.
-                let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
-                if self.input_ref().is_none_or(|e| e.line_count() == 1) || on_first_line {
-                    if let Some(editor) = self.input_mut() {
-                        editor.history_prev();
-                    }
-                } else {
-                    if let Some(editor) = self.input_mut() {
-                        editor.move_up();
-                    }
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::ArrowDown) => {
-                let on_last_line = self
-                    .input_ref()
-                    .is_none_or(|e| e.cursor_line() + 1 == e.line_count());
-                if self.input_ref().is_none_or(|e| e.line_count() == 1) || on_last_line {
-                    if let Some(editor) = self.input_mut() {
-                        editor.history_next();
-                    }
-                } else {
-                    if let Some(editor) = self.input_mut() {
-                        editor.move_down();
-                    }
-                }
-                self.update_input_display();
-                self.request_redraw();
-                return;
-            }
-            Key::Named(NamedKey::Escape) => {
-                if self.input_ref().is_some_and(|e| e.is_in_history_recall()) {
-                    if let Some(editor) = self.input_mut() {
-                        editor.cancel_history_recall();
-                    }
-                    self.update_input_display();
-                    self.request_redraw();
-                    return;
-                }
-                if self.terminal().map(|t| t.has_selection()).unwrap_or(false) {
-                    self.clear_selection();
-                    return;
-                }
-                if self
-                    .terminal()
-                    .map(|t| t.has_block_selection())
-                    .unwrap_or(false)
-                {
-                    if let Some(pane) = self.pane_mut() {
-                        pane.terminal.clear_block_selection();
-                    }
-                    self.update_display();
-                    self.request_redraw();
-                    return;
+            NamedKey::Tab => self.open_autocomplete(),
+            NamedKey::Backspace => self.edit_input(true, |editor| {
+                editor.backspace();
+            }),
+            NamedKey::Delete => self.edit_input(true, |editor| {
+                editor.delete_forward();
+            }),
+            NamedKey::ArrowLeft => self.edit_input(false, |editor| {
+                editor.move_left();
+            }),
+            NamedKey::ArrowRight => self.edit_input(false, |editor| {
+                editor.move_right();
+            }),
+            NamedKey::Home => self.edit_input(false, |editor| {
+                editor.home_line();
+            }),
+            NamedKey::End => self.edit_input(false, |editor| {
+                editor.end_line();
+            }),
+            NamedKey::ArrowUp => self.arrow_up_at_prompt(),
+            NamedKey::ArrowDown => self.arrow_down_at_prompt(),
+            NamedKey::Escape => {
+                if !self.escape_at_prompt() {
+                    // Nothing to dismiss: the key's text (ESC) goes on
+                    // to the shell like any other control byte.
+                    self.type_at_prompt(event.text.as_deref());
                 }
             }
-            _ => {}
+            _ => self.type_at_prompt(event.text.as_deref()),
         }
+    }
 
-        let Some(text) = event.text.as_deref() else {
+    /// Apply one edit to the focused pane's input box and redraw it.
+    /// `refilter` re-filters an open completion menu — for edits that
+    /// change the text, not ones that only move the cursor.
+    fn edit_input(&mut self, refilter: bool, edit: impl FnOnce(&mut flux_input::InputEditor)) {
+        if let Some(editor) = self.input_mut() {
+            edit(editor);
+        }
+        self.update_input_display();
+        if refilter {
+            self.maybe_update_autocomplete();
+        }
+        self.request_redraw();
+    }
+
+    /// Enter at the prompt: Shift+Enter adds a line, Enter submits.
+    fn enter_at_prompt(&mut self) {
+        if self.modifiers.shift_key() {
+            return self.edit_input(false, |editor| {
+                editor.insert_newline();
+            });
+        }
+        // Submitting a command returns the viewport to the live tail —
+        // standard "typing brings you back".
+        self.snap_to_bottom();
+        self.clear_selection();
+        let line = self
+            .input_mut()
+            .map(|editor| editor.take_line())
+            .unwrap_or_default();
+        // Empty Enter at an integrated prompt is a no-op (Warp
+        // behavior) — sending \r would mint a bare header-only block
+        // for nothing.
+        let nothing_to_run =
+            line.is_empty() && self.terminal().is_some_and(|t| t.integration_active());
+        if !nothing_to_run && let Some(pane) = self.pane_mut() {
+            pane.submit(&line);
+        }
+        self.update_input_display();
+        self.request_redraw();
+    }
+
+    /// Up: recall the previous command, unless the cursor is on a
+    /// lower line of a multi-line edit — then it moves up a line.
+    /// (Up with a leader is a keymap action and never gets here.)
+    fn arrow_up_at_prompt(&mut self) {
+        let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
+        self.edit_input(false, |editor| {
+            if on_first_line {
+                editor.history_prev();
+            } else {
+                editor.move_up();
+            }
+        });
+    }
+
+    /// Down: the mirror of Up — next command from the last line,
+    /// otherwise down a line.
+    fn arrow_down_at_prompt(&mut self) {
+        let on_last_line = self
+            .input_ref()
+            .is_none_or(|e| e.cursor_line() + 1 == e.line_count());
+        self.edit_input(false, |editor| {
+            if on_last_line {
+                editor.history_next();
+            } else {
+                editor.move_down();
+            }
+        });
+    }
+
+    /// Escape dismisses one thing, in this order: a history recall, a
+    /// text selection, a block highlight. False when there was
+    /// nothing to dismiss.
+    fn escape_at_prompt(&mut self) -> bool {
+        if self.input_ref().is_some_and(|e| e.is_in_history_recall()) {
+            self.edit_input(false, |editor| {
+                editor.cancel_history_recall();
+            });
+            return true;
+        }
+        if self.terminal().is_some_and(|t| t.has_selection()) {
+            self.clear_selection();
+            return true;
+        }
+        if self.terminal().is_some_and(|t| t.has_block_selection()) {
+            if let Some(pane) = self.pane_mut() {
+                pane.terminal.clear_block_selection();
+            }
+            self.update_display();
+            self.request_redraw();
+            return true;
+        }
+        false
+    }
+
+    /// A key that carries text, at the prompt: printable text goes
+    /// into the input box, a control byte goes to the shell.
+    fn type_at_prompt(&mut self, text: Option<&str>) {
+        let Some(text) = text.filter(|text| !text.is_empty()) else {
             return;
         };
-        if text.is_empty() {
-            return;
-        }
 
         // Cmd-chords are app/window shortcuts, never text. macOS still
         // reports the plain letter as the key's text with Cmd held, so
@@ -389,6 +372,7 @@ impl App {
         let is_control =
             text.len() == 1 && (text.as_bytes()[0] < 0x20 || text.as_bytes()[0] == 0x7f);
         if is_control {
+            // Ctrl+C abandons what was typed, as it does in a shell.
             if text.as_bytes()[0] == 0x03 {
                 if let Some(editor) = self.input_mut() {
                     editor.clear();
