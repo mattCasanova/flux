@@ -170,19 +170,50 @@ impl App {
         }
     }
 
+    /// Grow or shrink the text by `steps` points (`font_bigger` /
+    /// `font_smaller`).
+    pub(super) fn step_font_size(&mut self, steps: i32) {
+        self.set_font_size(stepped_font_size(self.font_size, steps));
+    }
+
+    /// Change the text size for this session and re-fit every pane.
+    pub(super) fn set_font_size(&mut self, points: f32) {
+        if points == self.font_size {
+            return;
+        }
+        let scale_factor = self
+            .window
+            .as_ref()
+            .map(|w| w.scale_factor() as f32)
+            .unwrap_or(1.0);
+        // Only remember the size once the screen really shows it; a
+        // failed rebuild must not leave the two disagreeing.
+        if self.rebuild_font(points, scale_factor) {
+            self.font_size = points;
+            log::info!("Font size: {points}pt");
+        }
+    }
+
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {}", scale_factor);
+        self.rebuild_font(self.font_size, scale_factor);
+    }
 
-        let font_size_px = self.config.font.size * scale_factor;
+    /// Re-rasterize the glyph atlas at `points` and this scale, then
+    /// re-fit the grid: cells changed size, so every pane's rows and
+    /// columns do too. False (and logged) if the rebuild failed —
+    /// nothing on screen changed.
+    fn rebuild_font(&mut self, points: f32, scale_factor: f32) -> bool {
+        let font_size_px = points * scale_factor;
         let font_family = self.config.font.family.clone();
         let line_height = self.config.font.line_height;
 
         let Some(renderer) = &mut self.renderer else {
-            return;
+            return false;
         };
         if let Err(e) = renderer.rebuild_font(&font_family, font_size_px, line_height) {
             log::error!("Failed to rebuild font: {}", e);
-            return;
+            return false;
         }
 
         // Recalculate grid after font change
@@ -190,12 +221,38 @@ impl App {
             let size = window.inner_size();
             renderer.resize(size.width, size.height);
         }
+        // The atlas is new: every glyph already placed points at the
+        // old one. Rebuild everything that draws text, including the
+        // pieces that normally skip unchanged content.
+        renderer.hide_notice();
+        self.close_confirm = None;
+        self.last_sidebar = None;
 
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
+        if matches!(self.popup, super::PopupState::Search) {
+            self.refresh_search_ui();
+        }
         self.refresh_overlay();
         self.request_redraw();
+        true
+    }
+}
+
+/// Smallest and largest text size the size keys will go to, in points.
+const FONT_SIZE_RANGE: (f32, f32) = (6.0, 72.0);
+
+/// `points` moved by `steps` whole points, kept inside
+/// [`FONT_SIZE_RANGE`]. A size the config put outside the range is
+/// left alone until a step moves it back toward the range.
+fn stepped_font_size(points: f32, steps: i32) -> f32 {
+    let (min, max) = FONT_SIZE_RANGE;
+    let moved = points + steps as f32;
+    if steps > 0 {
+        moved.min(max.max(points))
+    } else {
+        moved.max(min.min(points))
     }
 }
 
@@ -211,4 +268,34 @@ fn padding_x(config: &crate::config::FluxConfig, window: &Arc<Window>) -> f32 {
 fn padding_y(config: &crate::config::FluxConfig, window: &Arc<Window>) -> f32 {
     let scale_factor = window.scale_factor() as f32;
     config.window.padding_vertical * scale_factor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn font_size_steps_by_whole_points() {
+        assert_eq!(stepped_font_size(14.0, 1), 15.0);
+        assert_eq!(stepped_font_size(14.0, -1), 13.0);
+        assert_eq!(stepped_font_size(13.5, 2), 15.5);
+    }
+
+    #[test]
+    fn font_size_stops_at_the_limits() {
+        assert_eq!(stepped_font_size(72.0, 1), 72.0);
+        assert_eq!(stepped_font_size(71.5, 1), 72.0);
+        assert_eq!(stepped_font_size(6.0, -1), 6.0);
+        assert_eq!(stepped_font_size(6.5, -1), 6.0);
+    }
+
+    /// A config size outside the range is not yanked into it by a
+    /// step in the wrong direction.
+    #[test]
+    fn a_size_outside_the_range_only_moves_toward_it() {
+        assert_eq!(stepped_font_size(100.0, 1), 100.0);
+        assert_eq!(stepped_font_size(100.0, -1), 99.0);
+        assert_eq!(stepped_font_size(4.0, -1), 4.0);
+        assert_eq!(stepped_font_size(4.0, 1), 5.0);
+    }
 }

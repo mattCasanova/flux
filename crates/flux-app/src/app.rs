@@ -75,6 +75,9 @@ pub struct App {
     /// that read this to decide whether to swallow a keystroke.
     pub(crate) popup: PopupState,
     pub(crate) autocomplete: Autocomplete,
+    /// Text size as changed at runtime (`font_bigger` & co.), in
+    /// points. Starts at `[font] size`; not written back to the config.
+    pub(crate) font_size: f32,
     /// Command palette state: the query and the picked result.
     pub(crate) palette: crate::palette::Palette,
     /// Find-in-scrollback bar state (F14).
@@ -135,6 +138,7 @@ impl App {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
         let sidebar_visible = config.sidebar.visible;
         Self {
+            font_size: config.font.size,
             sidebar_visible,
             last_sidebar: None,
             keymap,

@@ -48,11 +48,9 @@ pub struct Renderer {
     pub(crate) gpu: GpuContext,
     pub(crate) atlas: atlas::GlyphAtlas,
     pub(crate) pipeline: wgpu::RenderPipeline,
-    pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) bind_group: wgpu::BindGroup,
     pub(crate) quad_vertex_buffer: wgpu::Buffer,
     pub(crate) uniform_buffer: wgpu::Buffer,
-    pub(crate) sampler: wgpu::Sampler,
     pub(crate) clear_color: Color,
     /// The effective clear color used by the next render pass. Normally
     /// equals `clear_color`, but in raw mode we sync it to the alt-screen
@@ -193,11 +191,9 @@ impl Renderer {
             gpu,
             atlas,
             pipeline,
-            bind_group_layout,
             bind_group,
             quad_vertex_buffer,
             uniform_buffer,
-            sampler,
             clear_color: Color::from_hex("#24283b").unwrap(),
             effective_clear_color: Color::from_hex("#24283b").unwrap(),
             instance_buffer,
@@ -335,28 +331,21 @@ impl Renderer {
         self.pane_y_shift_rows(0)
     }
 
-    /// Rebuild the glyph atlas with a new font size (e.g., after scale factor change).
-    /// Called only when moving between monitors with different DPI.
+    /// Re-rasterize the glyph atlas for a new font or size: a monitor
+    /// with a different scale, or the text-size keys. Every glyph
+    /// placed before this is stale — the caller rebuilds all text.
     pub fn rebuild_font(
         &mut self,
         font_family: &str,
         font_size: f32,
         line_height: f32,
     ) -> Result<()> {
-        self.atlas = atlas::GlyphAtlas::new(
-            &self.gpu.device,
-            &self.gpu.queue,
-            font_family,
-            font_size,
-            line_height,
-        )?;
-        self.bind_group = create_bind_group(
-            &self.gpu.device,
-            &self.bind_group_layout,
-            &self.uniform_buffer,
-            &self.atlas.texture_view,
-            &self.sampler,
+        anyhow::ensure!(
+            font_size.is_finite() && font_size > 0.0,
+            "font size must be a positive number, got {font_size}"
         );
+        self.atlas
+            .reset(&self.gpu.queue, font_family, font_size, line_height);
         self.instance_count = 0;
         Ok(())
     }

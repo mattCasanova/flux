@@ -119,6 +119,86 @@ fn rects_land_where_they_are_asked_to() {
     assert_pixel(&frame, 100.0, 300.0, theme.background, "far from it");
 }
 
+/// True if any pixel in the rect differs from `background`.
+fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> bool {
+    let bg = rgba(background);
+    (y as u32..(y + h) as u32)
+        .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
+}
+
+/// The text-size keys and monitor changes rebuild the glyph atlas in
+/// place. Text drawn afterwards must come from the new atlas: right
+/// size, real glyphs, and nothing where the smaller text stopped.
+#[test]
+fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let draw = |renderer: &mut Renderer| {
+        renderer.set_input_bars(&[InputBar {
+            origin: [0.0, 100.0],
+            width: WIDTH as f32,
+            text: "MMMM".into(),
+            cursor: None,
+        }]);
+        renderer.capture().unwrap()
+    };
+
+    let small = renderer.cell_metrics();
+    let before = draw(&mut renderer);
+    // Prompt is 2 cells; the four Ms fill cells 2..6 of the row below
+    // the bar's top rule.
+    let text_y = 100.0 + small.height;
+    assert!(has_ink(
+        &before,
+        2.0 * small.width,
+        text_y,
+        4.0 * small.width,
+        small.height,
+        theme.background
+    ));
+
+    renderer.rebuild_font("Menlo", 40.0, 1.2).unwrap();
+    let big = renderer.cell_metrics();
+    assert!(
+        big.width > small.width * 1.8 && big.height > small.height * 1.8,
+        "20px → 40px should about double the cell"
+    );
+    let after = draw(&mut renderer);
+    let text_y = 100.0 + big.height;
+    // The last M now sits well right of where the small text ended.
+    assert!(has_ink(
+        &after,
+        5.0 * big.width,
+        text_y,
+        big.width,
+        big.height,
+        theme.background
+    ));
+    // And past the text there is nothing — no garbage quads from
+    // regions that pointed into the old atlas.
+    assert!(!has_ink(
+        &after,
+        7.0 * big.width,
+        text_y + 2.0,
+        WIDTH as f32 - 8.0 * big.width,
+        big.height - 4.0,
+        theme.background
+    ));
+
+    // Many rebuilds in a row (a held key) keep working.
+    for size in [22.0, 24.0, 26.0, 28.0, 30.0, 20.0] {
+        renderer.rebuild_font("Menlo", size, 1.2).unwrap();
+    }
+    let back = renderer.cell_metrics();
+    assert_eq!((back.width, back.height), (small.width, small.height));
+    assert_eq!(draw(&mut renderer), before, "same size, same pixels");
+
+    assert!(renderer.rebuild_font("Menlo", 0.0, 1.2).is_err());
+    assert!(renderer.rebuild_font("Menlo", f32::NAN, 1.2).is_err());
+}
+
 /// The overlay dims the window, draws its panel in the middle over
 /// everything, and leaves nothing behind when hidden.
 #[test]
