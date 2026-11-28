@@ -1,9 +1,10 @@
 //! Pixel tests against a headless renderer: draw real frames on the
 //! GPU, read them back, assert on what is actually on screen.
 //!
-//! These need a GPU adapter. Where there is none (a sandbox, a CI
-//! runner without a driver) each test prints `SKIPPED` and passes;
-//! set `FLUX_REQUIRE_GPU=1` to turn a missing adapter into a failure.
+//! These need a GPU. Where a headless renderer cannot be built (a
+//! sandbox, a CI runner without a driver) each test prints `SKIPPED`
+//! with the reason and passes; set `FLUX_REQUIRE_GPU=1` to turn that
+//! into a failure. CI sets it on the macOS job.
 
 use flux_renderer::{Frame, GlyphStyle, InputBar, PopupKind, Renderer};
 use flux_types::{Color, Rect, ResolvedTheme};
@@ -21,10 +22,10 @@ fn renderer() -> Option<Renderer> {
         }
         Err(e) => {
             assert!(
-                std::env::var_os("FLUX_REQUIRE_GPU").is_none(),
-                "FLUX_REQUIRE_GPU is set but no adapter was found: {e:#}"
+                std::env::var("FLUX_REQUIRE_GPU").as_deref() != Ok("1"),
+                "FLUX_REQUIRE_GPU is set but no headless renderer could be built: {e:#}"
             );
-            eprintln!("SKIPPED: no GPU adapter ({e:#})");
+            eprintln!("SKIPPED: no headless renderer ({e:#})");
             None
         }
     }
@@ -89,16 +90,29 @@ fn capture_follows_a_resize() {
 }
 
 #[test]
+fn an_oversize_frame_is_an_error_not_a_panic() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    renderer.resize(100_000, 1);
+    let error = renderer.capture().unwrap_err().to_string();
+    assert!(error.contains("100000x1"), "{error}");
+}
+
+#[test]
 fn rects_land_where_they_are_asked_to() {
     let Some(mut renderer) = renderer() else {
         return;
     };
     let theme = ResolvedTheme::default();
-    // A vertical split divider: 1px line centered in a 16px gutter.
-    let gutter = Rect::new(392.0, 0.0, 16.0, HEIGHT as f32);
+    // A vertical split divider: 1px line centered in a 17px gutter,
+    // so it covers pixel column 400 exactly (an even gutter would put
+    // the line on a pixel boundary and leave the pick to the driver).
+    let gutter = Rect::new(392.0, 0.0, 17.0, HEIGHT as f32);
     renderer.set_pane_frames(&[gutter], None);
     let frame = renderer.capture().unwrap();
-    assert_pixel(&frame, 399.5, 300.0, theme.ui.divider, "divider line");
+    assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
+    assert_pixel(&frame, 402.0, 300.0, theme.background, "just right of it");
     assert_pixel(&frame, 394.0, 300.0, theme.background, "gutter beside it");
     assert_pixel(&frame, 100.0, 300.0, theme.background, "far from it");
 }

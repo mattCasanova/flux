@@ -41,6 +41,11 @@ impl Renderer {
         let width = self.gpu.surface_config.width;
         let height = self.gpu.surface_config.height;
         let format = self.gpu.surface_config.format;
+        let limit = self.gpu.device.limits().max_texture_dimension_2d;
+        anyhow::ensure!(
+            width <= limit && height <= limit,
+            "cannot capture a {width}x{height} frame: this GPU's limit is {limit}px per side"
+        );
         let bgra = match format {
             wgpu::TextureFormat::Rgba8Unorm => false,
             wgpu::TextureFormat::Bgra8Unorm => true,

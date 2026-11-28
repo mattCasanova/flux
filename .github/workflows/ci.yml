@@ -27,3 +27,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+        env:
+          # The pixel tests skip when no GPU is found. macOS runners
+          # have Metal, so there a skip is a failure; Linux runners
+          # have no driver and may skip.
+          FLUX_REQUIRE_GPU: ${{ runner.os == 'macOS' && '1' || '' }}

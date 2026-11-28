@@ -40,7 +40,26 @@ impl Frame {
     }
 
     /// Encode as a PNG file.
+    ///
+    /// Panics on a frame that cannot be a picture: a zero dimension
+    /// (PNG has no such image) or pixel data of the wrong length.
+    /// `Renderer::capture` never builds one; a hand-built `Frame` that
+    /// does is a bug at the call site.
     pub fn to_png(&self) -> Vec<u8> {
+        assert!(
+            self.width > 0 && self.height > 0,
+            "cannot encode a {}x{} frame",
+            self.width,
+            self.height
+        );
+        assert_eq!(
+            self.rgba.len(),
+            self.width as usize * self.height as usize * 4,
+            "frame is {}x{} but holds {} bytes",
+            self.width,
+            self.height,
+            self.rgba.len()
+        );
         // Scanlines: one filter byte (0 = none) then the row.
         let row_bytes = self.width as usize * 4;
         let mut raw = Vec::with_capacity((row_bytes + 1) * self.height as usize);
@@ -203,6 +222,28 @@ mod tests {
         expected.push(0);
         expected.extend(12u8..24);
         assert_eq!(raw, expected);
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot encode a 0x4 frame")]
+    fn zero_width_frame_is_refused_loudly() {
+        Frame {
+            width: 0,
+            height: 4,
+            rgba: Vec::new(),
+        }
+        .to_png();
+    }
+
+    #[test]
+    #[should_panic(expected = "holds 3 bytes")]
+    fn short_pixel_data_is_refused_loudly() {
+        Frame {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 3],
+        }
+        .to_png();
     }
 
     /// More than one stored block (rows * (1 + width * 4) > 65535).
