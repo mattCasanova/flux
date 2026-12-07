@@ -72,6 +72,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+B` | toggle sidebar |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
+| `Cmd+,` | open the config file in your text editor |
 | `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |

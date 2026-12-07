@@ -139,6 +139,7 @@ impl App {
             Action::FontBigger => self.step_font_size(1),
             Action::FontSmaller => self.step_font_size(-1),
             Action::FontReset => self.set_font_size(self.config.font.size),
+            Action::OpenConfig => self.open_config_file(),
         }
         true
     }

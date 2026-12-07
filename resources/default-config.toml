@@ -173,6 +173,9 @@ enabled = true
 # next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
 # copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
 #
+# -- Config --
+# open_config      = "cmd+,"           # this file, in your text editor. Linux: ctrl+,
+#
 # -- Edit --
 # copy             = "cmd+c"           # copies when text is selected
 # paste            = "cmd+v"

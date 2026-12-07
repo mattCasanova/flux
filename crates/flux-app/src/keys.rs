@@ -143,6 +143,7 @@ actions! {
     FontBigger      => "font_bigger",       "Bigger text",             View,   Global;
     FontSmaller     => "font_smaller",      "Smaller text",            View,   Global;
     FontReset       => "font_reset",        "Reset text size",         View,   Global;
+    OpenConfig      => "open_config",       "Open config file",        View,   Global;
 }
 
 impl Action {
@@ -406,6 +407,9 @@ impl Keymap {
         bind(Action::FontBigger, format!("{zoom}++"));
         bind(Action::FontSmaller, format!("{zoom}+-"));
         bind(Action::FontReset, format!("{zoom}+0"));
+        // The settings chord of every macOS app, and of the Linux
+        // editors that have one.
+        bind(Action::OpenConfig, format!("{zoom}+,"));
         map
     }
 
@@ -768,6 +772,7 @@ mod tests {
                 ("font_bigger", "cmd+="),
                 ("font_smaller", "cmd+-"),
                 ("font_reset", "cmd+0"),
+                ("open_config", "cmd+,"),
             ])
         );
         assert_eq!(
@@ -812,6 +817,7 @@ mod tests {
                 ("font_bigger", "ctrl+="),
                 ("font_smaller", "ctrl+-"),
                 ("font_reset", "ctrl+0"),
+                ("open_config", "ctrl+,"),
             ])
         );
     }
@@ -1092,6 +1098,7 @@ mod tests {
             "font_bigger",
             "font_smaller",
             "font_reset",
+            "open_config",
         ];
         for name in expected {
             assert!(Action::from_name(name).is_some(), "{name} vanished");
