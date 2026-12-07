@@ -48,7 +48,6 @@ fn close(a: [u8; 4], b: [u8; 4]) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 1)
 }
 
-#[track_caller]
 /// Whether any pixel of the rectangle differs from `bg`: something
 /// was drawn there.
 fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
@@ -60,6 +59,7 @@ fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
     (y0..y1).any(|y| (x0..x1).any(|x| !close(frame.pixel(x, y), rgba(bg))))
 }
 
+#[track_caller]
 fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {
     let got = frame.pixel(x as u32, y as u32);
     assert!(

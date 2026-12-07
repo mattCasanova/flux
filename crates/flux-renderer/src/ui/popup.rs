@@ -231,6 +231,14 @@ impl Renderer {
         let pane_cols = (pane_span[1] / cell_w).floor() as usize;
         let columns = popup_columns(candidates, pane_cols);
 
+        if columns.width <= ICON_COLS {
+            // A pane too narrow to show even an icon and one letter:
+            // draw nothing rather than spill onto its neighbor.
+            self.popup_instances = instances;
+            self.rebuild_combined_buffer();
+            return;
+        }
+
         let [popup_left_x, popup_top_y] = popup_origin(PopupAnchor {
             pane_x: pane_span[0],
             pane_w: pane_span[1],
@@ -540,7 +548,7 @@ mod tests {
                     assert_eq!(start + "Directory".len() + RIGHT_PAD, c.width);
                     assert!(c.name >= MIN_NAME_COLS, "{pane_cols} cols: {c:?}");
                 }
-                None => assert!(ICON_COLS + c.name + RIGHT_PAD <= c.width.max(4)),
+                None => assert!(c.width <= ICON_COLS || ICON_COLS + c.name + RIGHT_PAD == c.width),
             }
         }
         // 50-col pane: the label stays, the name is cut to fit.
