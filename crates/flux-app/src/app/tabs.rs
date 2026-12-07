@@ -61,7 +61,7 @@ impl App {
         // never be spent on its neighbour.
         let target = ("tab", tab.id);
         let busy = tab.root.panes().iter().any(|p| p.terminal.is_executing());
-        let label = tab_label(tab);
+        let label = tab_name(tab);
         if busy && !self.take_close_confirmation(target) {
             let why = format!("\"{label}\" has a running command");
             self.arm_close_confirmation(target, &why);
@@ -69,9 +69,7 @@ impl App {
         }
         // Closing anything spends whatever confirmation was armed.
         self.close_confirm = None;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.hide_notice();
-        }
+        self.refresh_notice();
 
         let was_on_screen = index == self.mux.current_tab;
         if self.mux.close_tab(index) {
@@ -182,6 +180,50 @@ impl App {
         self.after_tab_switch();
     }
 
+    /// Show the focused pane alone over the whole tab, or bring the
+    /// others back. The hidden panes keep running. Does nothing in a
+    /// tab with one pane.
+    pub(super) fn toggle_pane_zoom(&mut self) {
+        let toggled = self
+            .mux
+            .focused_tab_mut()
+            .is_some_and(|tab| tab.toggle_zoom());
+        if toggled {
+            self.after_tab_switch();
+        }
+    }
+
+    /// The one-line notice that belongs on screen now: a close
+    /// confirmation while it is armed, else "zoomed" for as long as
+    /// the tab hides panes (a pane that fills the tab must never be
+    /// mistaken for the only one), else nothing.
+    pub(crate) fn notice_text(&self) -> Option<String> {
+        if let Some((_, at)) = self.close_confirm
+            && at.elapsed() <= CONFIRM_WINDOW
+        {
+            return Some(self.close_notice.clone());
+        }
+        let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
+        (hidden > 0).then(|| {
+            let panes = if hidden == 1 { "pane" } else { "panes" };
+            format!("zoomed — {hidden} {panes} hidden")
+        })
+    }
+
+    /// Draw (or take down) the notice. Call after anything that
+    /// changes what [`Self::notice_text`] returns, and after anything
+    /// that moves or re-rasterizes it: a resize, a font change.
+    pub(super) fn refresh_notice(&mut self) {
+        let text = self.notice_text();
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        match text {
+            Some(text) => renderer.set_notice(&text),
+            None => renderer.hide_notice(),
+        }
+    }
+
     /// Focus the pane in direction (dx, dy) from the focused one.
     ///
     /// Returns false when the tab has a single pane: there is nowhere
@@ -197,7 +239,10 @@ impl App {
         if tab.root.panes().len() < 2 {
             return false;
         }
-        if tab.focus_direction(dx, dy) {
+        // Toward an edge focus stays put, but the key still ends zoom:
+        // either change needs the new layout drawn.
+        let was_zoomed = tab.is_zoomed();
+        if tab.focus_direction(dx, dy) || was_zoomed {
             self.after_tab_switch();
         }
         true
@@ -209,6 +254,10 @@ impl App {
             && tab.root.contains(id)
             && tab.focus != id
         {
+            // Only visible panes can be clicked, so this is a no-op
+            // today; it keeps "the zoomed pane is the focused one" true
+            // whoever calls this next.
+            tab.unzoom();
             tab.focus = id;
             self.after_tab_switch();
         }
@@ -229,10 +278,8 @@ impl App {
     /// Arm a close confirmation for `target` and show a notice.
     fn arm_close_confirmation(&mut self, target: (&'static str, u64), why: &str) {
         self.close_confirm = Some((target, std::time::Instant::now()));
-        let text = format!("{why} — again to close");
-        if let Some(renderer) = &mut self.renderer {
-            renderer.set_notice(&text);
-        }
+        self.close_notice = format!("{why} — again to close");
+        self.refresh_notice();
         self.request_redraw();
     }
 
@@ -243,9 +290,7 @@ impl App {
             Some((t, at)) if t == target && at.elapsed() <= CONFIRM_WINDOW
         );
         self.close_confirm = None;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.hide_notice();
-        }
+        self.refresh_notice();
         armed
     }
 
@@ -262,6 +307,7 @@ impl App {
             renderer.clear_panes();
         }
         self.apply_window_layout();
+        self.refresh_notice();
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
@@ -495,6 +541,15 @@ fn git_branch(cwd: &std::path::Path) -> Option<String> {
 /// (dogfood 08-23). Home shows as `~`; the shell-set OSC title is
 /// only a fallback when no cwd is known yet.
 fn tab_label(tab: &crate::mux::Tab) -> String {
+    let name = tab_name(tab);
+    if tab.is_zoomed() {
+        format!("{name} (zoomed)")
+    } else {
+        name
+    }
+}
+
+fn tab_name(tab: &crate::mux::Tab) -> String {
     if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();

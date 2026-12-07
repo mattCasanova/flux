@@ -72,6 +72,8 @@ pub struct Renderer {
     pub(crate) frame_instances: Vec<CellInstance>,
     /// Transient one-line notice (top-center), e.g. close confirmation.
     pub(crate) notice_instances: Vec<CellInstance>,
+    /// The text of the notice on screen, if any.
+    pub(crate) notice_text: Option<String>,
     /// The modal overlay panel (cheat sheet, command palette) and its
     /// dimmed backdrop. Drawn last, over everything.
     pub(crate) overlay_instances: Vec<CellInstance>,
@@ -191,6 +193,7 @@ impl Renderer {
             pane_scrollbars: std::collections::HashMap::new(),
             frame_instances: Vec::new(),
             notice_instances: Vec::new(),
+            notice_text: None,
             overlay_instances: Vec::new(),
             titlebar_instances: Vec::new(),
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),

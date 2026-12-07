@@ -105,6 +105,8 @@ pub struct App {
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
     pub(crate) close_confirm: Option<((&'static str, u64), std::time::Instant)>,
+    /// What the armed confirmation says on screen.
+    pub(crate) close_notice: String,
     /// Sidebar shown? (Cmd+B toggles; `[sidebar] visible` seeds.)
     pub(crate) sidebar_visible: bool,
     /// Last sidebar state pushed to the renderer — skip identical
@@ -257,6 +259,7 @@ impl App {
             palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
             close_confirm: None,
+            close_notice: String::new(),
             scroll_accum: 0.0,
             shell_exited: false,
             mouse: mouse::MouseState::default(),
