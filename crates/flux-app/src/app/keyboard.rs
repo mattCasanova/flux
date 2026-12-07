@@ -128,6 +128,7 @@ impl App {
             Action::SplitRight => self.split_focused(crate::mux::SplitAxis::Horizontal),
             Action::SplitDown => self.split_focused(crate::mux::SplitAxis::Vertical),
             Action::ClosePane => self.close_focused_pane(),
+            Action::ZoomPane => self.toggle_pane_zoom(),
             Action::FocusPaneLeft => return self.focus_pane_direction(-1, 0),
             Action::FocusPaneRight => return self.focus_pane_direction(1, 0),
             Action::FocusPaneUp => return self.focus_pane_direction(0, -1),

@@ -69,9 +69,7 @@ impl App {
         }
         // Closing anything spends whatever confirmation was armed.
         self.close_confirm = None;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.hide_notice();
-        }
+        self.clear_notice();
 
         let was_on_screen = index == self.mux.current_tab;
         if self.mux.close_tab(index) {
@@ -182,6 +180,35 @@ impl App {
         self.after_tab_switch();
     }
 
+    /// Show the focused pane alone over the whole tab, or bring the
+    /// others back. The hidden panes keep running. Does nothing in a
+    /// tab with one pane.
+    pub(super) fn toggle_pane_zoom(&mut self) {
+        let toggled = self
+            .mux
+            .focused_tab_mut()
+            .is_some_and(|tab| tab.toggle_zoom());
+        if toggled {
+            self.after_tab_switch();
+        }
+    }
+
+    /// Take down whatever notice is showing. The "zoomed" notice is
+    /// the resting state of a zoomed tab, so it comes straight back:
+    /// a pane that fills the tab is never mistaken for the only one.
+    pub(super) fn clear_notice(&mut self) {
+        let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        if hidden > 0 {
+            let panes = if hidden == 1 { "pane" } else { "panes" };
+            renderer.set_notice(&format!("zoomed — {hidden} {panes} hidden"));
+        } else {
+            renderer.hide_notice();
+        }
+    }
+
     /// Focus the pane in direction (dx, dy) from the focused one.
     ///
     /// Returns false when the tab has a single pane: there is nowhere
@@ -243,9 +270,7 @@ impl App {
             Some((t, at)) if t == target && at.elapsed() <= CONFIRM_WINDOW
         );
         self.close_confirm = None;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.hide_notice();
-        }
+        self.clear_notice();
         armed
     }
 
@@ -262,6 +287,9 @@ impl App {
             renderer.clear_panes();
         }
         self.apply_window_layout();
+        // A tab switch or a new pane layout outdates any confirmation.
+        self.close_confirm = None;
+        self.clear_notice();
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
@@ -495,6 +523,15 @@ fn git_branch(cwd: &std::path::Path) -> Option<String> {
 /// (dogfood 08-23). Home shows as `~`; the shell-set OSC title is
 /// only a fallback when no cwd is known yet.
 fn tab_label(tab: &crate::mux::Tab) -> String {
+    let name = tab_name(tab);
+    if tab.is_zoomed() {
+        format!("{name} (zoomed)")
+    } else {
+        name
+    }
+}
+
+fn tab_name(tab: &crate::mux::Tab) -> String {
     if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();

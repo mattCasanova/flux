@@ -467,7 +467,7 @@ impl App {
     /// Which pane of the current tab a pixel lands in, if any.
     pub(super) fn pane_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<u64> {
         let tab = self.mux.focused_tab()?;
-        tab.root.panes().into_iter().find_map(|p| {
+        tab.visible_panes().into_iter().find_map(|p| {
             let r = p.viewport;
             let inside = pos.x >= r.x as f64
                 && pos.x < (r.x + r.width) as f64

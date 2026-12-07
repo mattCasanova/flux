@@ -39,8 +39,8 @@ impl App {
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
         if let Some(tab) = self.mux.focused_tab_mut() {
-            tab.root.layout(content);
-            for pane in tab.root.panes_mut() {
+            tab.layout(content);
+            for pane in tab.visible_panes_mut() {
                 let alt = pane.terminal.is_alt_screen();
                 // Top rule + input lines + bottom rule (Claude-style box).
                 let chrome_rows = if alt { 0 } else { 2 + pane.input.line_count() };
@@ -86,32 +86,11 @@ impl App {
         self.config.sidebar.width * scale
     }
 
-    /// Content rect (pixels) the pane tree is laid out in — same math
-    /// as `apply_window_layout`, for callers that only need the rect.
-    pub(super) fn content_rect(&self) -> Option<flux_types::Rect> {
-        // Nothing is laid out before there is something to draw with.
-        self.renderer.as_ref()?;
-        let inner_size = self.screen;
-        let pad_x = padding_x(&self.config, self.screen.scale);
-        let pad_y = padding_y(&self.config, self.screen.scale);
-        let sidebar_w = self.sidebar_width_px();
-        let titlebar_h = self.titlebar_height_px();
-        let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
-        let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
-        Some(flux_types::Rect::new(
-            sidebar_w + pad_x,
-            titlebar_h + pad_y,
-            usable_w,
-            usable_h,
-        ))
-    }
-
     /// True when any pane's chrome inputs (alt-screen state, editor
     /// line count) differ from the last layout — relayout needed.
     pub(super) fn chrome_dirty(&self) -> bool {
         self.mux.focused_tab().is_some_and(|tab| {
-            tab.root
-                .panes()
+            tab.visible_panes()
                 .iter()
                 .any(|pane| pane.chrome != (pane.terminal.is_alt_screen(), pane.input.line_count()))
         })
@@ -119,15 +98,8 @@ impl App {
 
     /// Push split dividers + focused accent to the renderer.
     pub(super) fn update_pane_frames(&mut self) {
-        let Some(content) = self.content_rect() else {
-            return;
-        };
         let (gutters, focused) = match self.mux.focused_tab() {
-            Some(tab) => {
-                let mut g = Vec::new();
-                tab.root.dividers(content, &mut g);
-                (g, tab.focused_pane().map(|p| p.viewport))
-            }
+            Some(tab) => (tab.dividers(), tab.focused_pane().map(|p| p.viewport)),
             None => (Vec::new(), None),
         };
         if let Some(renderer) = &mut self.renderer {
@@ -204,11 +176,12 @@ impl App {
         // The atlas is new: every glyph already placed points at the
         // old one. Rebuild everything that draws text, including the
         // pieces that normally skip unchanged content.
-        renderer.hide_notice();
         self.close_confirm = None;
         self.last_sidebar = None;
 
         self.apply_window_layout();
+        // Redrawn with the new glyphs, or taken down.
+        self.clear_notice();
         self.update_display();
         self.update_input_display();
         if matches!(self.popup, super::PopupState::Search) {

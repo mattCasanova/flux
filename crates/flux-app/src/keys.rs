@@ -120,6 +120,7 @@ actions! {
     SplitRight      => "split_right",       "Split right",             Panes,  Global;
     SplitDown       => "split_down",        "Split down",              Panes,  Global;
     ClosePane       => "close_pane",        "Close pane",              Panes,  Global;
+    ZoomPane        => "zoom_pane",         "Zoom pane",               Panes,  Global;
     FocusPaneLeft   => "focus_pane_left",   "Focus pane to the left",  Panes,  Global;
     FocusPaneRight  => "focus_pane_right",  "Focus pane to the right", Panes,  Global;
     FocusPaneUp     => "focus_pane_up",     "Focus pane above",        Panes,  Global;
@@ -362,6 +363,7 @@ impl Keymap {
         bind(Action::SplitRight, format!("{leader}+enter"));
         bind(Action::SplitDown, format!("{sibling}+enter"));
         bind(Action::ClosePane, format!("{leader}+w"));
+        bind(Action::ZoomPane, format!("{sibling}+m"));
         bind(Action::FocusPaneLeft, format!("{leader}+left"));
         bind(Action::FocusPaneRight, format!("{leader}+right"));
         bind(Action::FocusPaneUp, format!("{leader}+up"));
@@ -743,6 +745,7 @@ mod tests {
                 ("split_right", "cmd+enter"),
                 ("split_down", "cmd+shift+enter"),
                 ("close_pane", "cmd+w"),
+                ("zoom_pane", "cmd+shift+m"),
                 ("focus_pane_left", "cmd+left"),
                 ("focus_pane_right", "cmd+right"),
                 ("focus_pane_up", "cmd+up"),
@@ -786,6 +789,7 @@ mod tests {
                 ("split_right", "ctrl+shift+enter"),
                 ("split_down", "ctrl+alt+enter"),
                 ("close_pane", "ctrl+shift+w"),
+                ("zoom_pane", "ctrl+alt+m"),
                 ("focus_pane_left", "ctrl+shift+left"),
                 ("focus_pane_right", "ctrl+shift+right"),
                 ("focus_pane_up", "ctrl+shift+up"),
@@ -1077,6 +1081,7 @@ mod tests {
             "split_right",
             "split_down",
             "close_pane",
+            "zoom_pane",
             "focus_pane_left",
             "focus_pane_right",
             "focus_pane_up",

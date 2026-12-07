@@ -68,6 +68,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+Enter` / `Cmd+Shift+Enter` | split right / down |
 | `Cmd+arrows` | move between panes |
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
+| `Cmd+Shift+M` | zoom: show the focused pane alone, the others keep running; again to restore |
 | `Cmd+B` | toggle sidebar |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |

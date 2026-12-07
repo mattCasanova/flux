@@ -448,6 +448,14 @@ pub struct Tab {
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
     pub attention: Option<Attention>,
+    /// The pane shown alone over the whole tab, its siblings hidden
+    /// but alive. Only ever the focused pane: anything that moves
+    /// focus or reshapes the tree clears it. Read through
+    /// [`Tab::is_zoomed`], never directly.
+    zoomed: Option<PaneId>,
+    /// The rect the tree was last laid out over, so leaving zoom can
+    /// restore every pane's place without the window's help.
+    content: Rect,
 }
 
 /// What happened in a background tab, most important last: a later,
@@ -481,9 +489,95 @@ impl Tab {
         self.root.find_mut(self.focus)
     }
 
+    /// True while the focused pane is shown alone.
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed.is_some()
+    }
+
+    /// Show the focused pane alone, or bring its siblings back.
+    /// Returns false (and does nothing) in a tab with a single pane:
+    /// there is nothing to hide.
+    pub fn toggle_zoom(&mut self) -> bool {
+        if self.is_zoomed() {
+            self.unzoom();
+            return true;
+        }
+        if matches!(self.root, PaneNode::Leaf(_)) {
+            return false;
+        }
+        self.zoomed = Some(self.focus);
+        self.layout(self.content);
+        true
+    }
+
+    /// Leave zoom, if zoomed, and put every pane back in its place.
+    pub fn unzoom(&mut self) {
+        if self.zoomed.take().is_some() {
+            self.layout(self.content);
+        }
+    }
+
+    /// Give every visible pane its viewport inside `content`. Zoomed,
+    /// the focused pane gets all of it and hidden panes keep the size
+    /// they had, so their programs are not told to redraw for a
+    /// screen nobody sees.
+    pub fn layout(&mut self, content: Rect) {
+        self.content = content;
+        match self.zoomed {
+            Some(id) => match self.root.find_mut(id) {
+                Some(pane) => pane.viewport = content,
+                None => {
+                    // Every path that removes a pane clears zoom first.
+                    debug_assert!(false, "zoomed pane {id} is not in its tab");
+                    log::error!("zoomed pane {id} is gone; leaving zoom");
+                    self.zoomed = None;
+                    self.root.layout(content);
+                }
+            },
+            None => self.root.layout(content),
+        }
+    }
+
+    /// Divider lines between the visible panes: none while zoomed.
+    pub fn dividers(&self) -> Vec<Rect> {
+        let mut out = Vec::new();
+        if !self.is_zoomed() {
+            self.root.dividers(self.content, &mut out);
+        }
+        out
+    }
+
+    /// The panes on screen: all of them, or the zoomed one alone.
+    pub fn visible_panes(&self) -> Vec<&Pane> {
+        match self.zoomed {
+            Some(id) => self.root.find(id).into_iter().collect(),
+            None => self.root.panes(),
+        }
+    }
+
+    pub fn visible_panes_mut(&mut self) -> Vec<&mut Pane> {
+        match self.zoomed {
+            Some(id) => self.root.find_mut(id).into_iter().collect(),
+            None => self.root.panes_mut(),
+        }
+    }
+
+    /// How many panes zoom is hiding.
+    pub fn hidden_panes(&self) -> usize {
+        if self.is_zoomed() {
+            self.root.panes().len().saturating_sub(1)
+        } else {
+            0
+        }
+    }
+
     /// Move focus to the pane whose viewport is nearest in `direction`
     /// from the focused pane's center. Returns true if focus moved.
+    ///
+    /// Leaves zoom first: the neighbors come back and focus moves
+    /// among them, as it would have before zooming.
     pub fn focus_direction(&mut self, dx: i32, dy: i32) -> bool {
+        self.unzoom();
         let Some(cur) = self.focused_pane() else {
             return false;
         };
@@ -594,6 +688,8 @@ impl MuxState {
             focus: pane.id,
             root: PaneNode::Leaf(Box::new(pane)),
             attention: None,
+            zoomed: None,
+            content: Rect::new(0.0, 0.0, 0.0, 0.0),
         };
         self.next_tab_id += 1;
         self.tabs.push(tab);
@@ -621,6 +717,8 @@ impl MuxState {
         let pane = self.spawn_pane(domain_id, cols, rows, wake, terminal, input)?;
         let new_id = pane.id;
         let tab = self.tabs.get_mut(self.current_tab).context("no tab")?;
+        // The new pane must be seen, so a split ends zoom.
+        tab.unzoom();
         split_at(&mut tab.root, target, axis, pane);
         tab.focus = new_id;
         Ok(new_id)
@@ -636,6 +734,8 @@ impl MuxState {
         if matches!(tab.root, PaneNode::Leaf(_)) {
             return true;
         }
+        // The zoomed pane is the focused one, and it is going away.
+        tab.unzoom();
         // Focus a neighbor first: the pane after (or before) in layout order.
         let ids = tab.root.ids();
         let idx = ids.iter().position(|&i| i == focus).unwrap_or(0);
@@ -667,7 +767,16 @@ impl MuxState {
             .get(idx + 1)
             .or_else(|| idx.checked_sub(1).and_then(|i| ids.get(i)))
             .copied();
+        // A hidden pane's shell exiting leaves zoom alone; the zoomed
+        // pane's own exit ends it.
+        if tab.zoomed == Some(pane_id) {
+            tab.unzoom();
+        }
         tab.root.remove_leaf(pane_id);
+        if matches!(tab.root, PaneNode::Leaf(_)) {
+            // The last hidden pane is gone: nothing left to zoom over.
+            tab.unzoom();
+        }
         if tab.focus == pane_id {
             tab.focus = neighbor
                 .or_else(|| tab.root.ids().first().copied())

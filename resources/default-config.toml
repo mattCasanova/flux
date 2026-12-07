@@ -165,6 +165,7 @@ enabled = true
 # split_right      = "cmd+enter"
 # split_down       = "cmd+shift+enter" # Linux: ctrl+alt+enter
 # close_pane       = "cmd+w"           # closes the tab when it is the last pane
+# zoom_pane        = "cmd+shift+m"     # show one pane alone; again to restore. Linux: ctrl+alt+m
 # focus_pane_left  = "cmd+left"        # …_right, _up, _down
 #
 # -- Blocks --

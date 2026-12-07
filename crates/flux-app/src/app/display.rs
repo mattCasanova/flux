@@ -16,7 +16,7 @@ impl App {
         };
         let focus = tab.focus;
         let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
-        for pane in tab.root.panes_mut() {
+        for pane in tab.visible_panes_mut() {
             let alt = pane.terminal.is_alt_screen();
             let is_focus = pane.id == focus;
             let show_cursor = is_focus && (alt || pane.terminal.is_executing());
@@ -62,7 +62,7 @@ impl App {
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
         // Popup anchor: (pane x, pane width, cursor row y, cursor col).
         let mut anchor: Option<(f32, f32, f32, usize)> = None;
-        for pane in tab.root.panes() {
+        for pane in tab.visible_panes() {
             if pane.terminal.is_alt_screen() {
                 continue;
             }

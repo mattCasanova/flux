@@ -414,6 +414,11 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
+    /// True while a notice is on screen.
+    pub fn has_notice(&self) -> bool {
+        !self.notice_instances.is_empty()
+    }
+
     pub fn hide_notice(&mut self) {
         if !self.notice_instances.is_empty() {
             self.notice_instances.clear();
