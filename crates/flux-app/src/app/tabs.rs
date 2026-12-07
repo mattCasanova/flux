@@ -267,8 +267,11 @@ impl App {
     /// at `now`, if it is not already. Returns true if it changed.
     pub(crate) fn sync_notice(&mut self, now: std::time::Instant) -> bool {
         let wanted = self.notice_text(now);
-        let shown = self.renderer.as_ref().and_then(|r| r.notice());
-        if shown == wanted.as_deref() {
+        // Nothing to draw with yet: nothing can be out of step.
+        let Some(renderer) = self.renderer.as_ref() else {
+            return false;
+        };
+        if renderer.notice() == wanted.as_deref() {
             return false;
         }
         self.refresh_notice_at(now);

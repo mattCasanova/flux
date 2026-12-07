@@ -1599,7 +1599,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
 }
 
 #[test]
-fn a_lapsed_close_confirmation_comes_down_and_closes_nothing() {
+fn a_lapsed_close_confirmation_comes_down_by_itself() {
     use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
     t.feed(0, PROMPT);
@@ -1617,7 +1617,7 @@ fn a_lapsed_close_confirmation_comes_down_and_closes_nothing() {
 
     t.app.run_timers(deadline);
     assert_eq!(t.app.renderer.as_ref().unwrap().notice(), None);
-    assert_eq!(t.tabs(), 1, "nothing was closed");
+    assert_eq!(t.tabs(), 1, "the timer itself closes nothing");
 }
 
 #[test]
