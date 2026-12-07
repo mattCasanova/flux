@@ -1496,3 +1496,102 @@ fn the_zoom_notice_counts_what_is_still_hidden() {
     t.exit(0);
     assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
 }
+
+// ---- open config ----
+
+/// Replace the desktop opener with one that records what it was asked
+/// to open and answers `result`.
+fn fake_opener(
+    t: &mut TestApp,
+    result: fn() -> std::io::Result<()>,
+) -> Arc<Mutex<Vec<std::path::PathBuf>>> {
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let log = opened.clone();
+    t.app.open_file = Arc::new(move |path| {
+        log.lock().unwrap().push(path.to_path_buf());
+        result()
+    });
+    opened
+}
+
+#[test]
+fn open_config_hands_the_config_file_to_the_desktop() {
+    let Some(mut t) = TestApp::new() else { return };
+    let opened = fake_opener(&mut t, || Ok(()));
+    t.act(Action::OpenConfig);
+    let opened = opened.lock().unwrap();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0], crate::platform::config_file());
+    assert!(opened[0].ends_with("config.toml"));
+    assert!(t.notice_text().contains("restart Flux"));
+    assert_eq!(t.written(0), "", "nothing reaches the shell");
+    assert_eq!(t.input(), "", "and nothing is typed");
+}
+
+#[test]
+fn open_config_works_while_a_program_owns_the_keyboard() {
+    let Some(mut t) = TestApp::new() else { return };
+    let opened = fake_opener(&mut t, || Ok(()));
+    t.feed(0, PROMPT);
+    t.feed(0, RUNNING);
+    t.act(Action::OpenConfig);
+    assert_eq!(opened.lock().unwrap().len(), 1);
+    assert_eq!(t.written(0), "");
+}
+
+#[test]
+fn a_failed_open_says_so_on_screen() {
+    let Some(mut t) = TestApp::new() else { return };
+    fake_opener(&mut t, || Err(std::io::Error::other("no opener here")));
+    t.act(Action::OpenConfig);
+    let notice = t.notice_text();
+    assert!(
+        notice.contains("could not open the config file"),
+        "{notice}"
+    );
+    assert!(notice.contains("no opener here"), "{notice}");
+}
+
+/// Timed notices come down by themselves: the event loop is told
+/// when to wake, and waking then clears them. (A lapsed close
+/// confirmation used to stay on screen until something else redrew.)
+#[test]
+fn timed_notices_come_down_when_their_time_is_up() {
+    use std::time::{Duration, Instant};
+    let Some(mut t) = TestApp::new() else { return };
+    assert_eq!(t.app.run_timers(Instant::now()), None, "nothing pending");
+
+    fake_opener(&mut t, || Ok(()));
+    t.act(Action::OpenConfig);
+    let shown = t.app.flash.as_ref().unwrap().1;
+    let wake = t.app.run_timers(Instant::now()).expect("a wake-up is set");
+    assert!(wake > shown + Duration::from_secs(3) && wake < shown + Duration::from_secs(5));
+    assert!(t.notice(), "still up before its time");
+
+    // Its time passes (moved back rather than slept through).
+    let (text, at) = t.app.flash.clone().unwrap();
+    t.app.flash = Some((text, at - Duration::from_secs(60)));
+    t.app.notice_wakeup = Some(Instant::now());
+    assert_eq!(t.app.run_timers(Instant::now()), None);
+    assert!(!t.notice(), "taken down by the timer alone");
+
+    // The same for a close confirmation nobody followed through on.
+    t.feed(0, PROMPT);
+    t.feed(0, RUNNING);
+    t.act(Action::ClosePane);
+    assert!(t.notice_text().contains("again to close"));
+    assert!(t.app.run_timers(Instant::now()).is_some());
+    let (target, at) = t.app.close_confirm.unwrap();
+    t.app.close_confirm = Some((target, at - Duration::from_secs(60)));
+    t.app.notice_wakeup = Some(Instant::now());
+    t.app.run_timers(Instant::now());
+    assert!(!t.notice());
+    assert_eq!(t.tabs(), 1, "and nothing was closed");
+}
+
+#[test]
+fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
+    let missing = std::env::temp_dir().join("flux-test-no-such-dir/config.toml");
+    let err = crate::platform::open_in_editor(&missing).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+}

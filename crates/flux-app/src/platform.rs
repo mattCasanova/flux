@@ -139,6 +139,50 @@ fn ensure_dir(dir: &Path, label: &'static str) {
     }
 }
 
+/// The user's config file. It exists after the first run, which
+/// writes the commented default.
+pub fn config_file() -> PathBuf {
+    // Not `config_dir()`: naming the file must not create its folder.
+    CurrentPlatform::config_dir().join("config.toml")
+}
+
+/// Hand `path` to the desktop's default text editor and return at
+/// once. An error means the opener could not be started or the file
+/// is not there; what the opener itself reports later is logged.
+pub fn open_in_editor(path: &std::path::Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} does not exist", path.display()),
+        ));
+    }
+    // macOS: `-t` picks the default text editor, whatever (if
+    // anything) is registered for `.toml`.
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg("-t");
+        c
+    };
+    #[cfg(not(target_os = "macos"))]
+    let mut command = std::process::Command::new("xdg-open");
+    let mut child = command
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    // Reap it off the UI thread: some openers stay up as long as the
+    // editor does.
+    let shown = path.display().to_string();
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::error!("opening {shown}: the opener exited with {status}"),
+        Err(e) => log::error!("opening {shown}: {e}"),
+    });
+    Ok(())
+}
+
 /// Get the config directory for the current platform, creating it if
 /// necessary.
 pub fn config_dir() -> PathBuf {

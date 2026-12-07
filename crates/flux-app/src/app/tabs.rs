@@ -14,6 +14,8 @@ use crate::mux::SplitAxis;
 
 /// How long a "press again to close" confirmation stays armed.
 const CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long a passing message (see `flash_notice`) stays current.
+const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 
 impl App {
     /// Open a new tab with a fresh shell and focus it.
@@ -203,11 +205,53 @@ impl App {
         {
             return Some(self.close_notice.clone());
         }
+        if let Some((text, at)) = &self.flash
+            && at.elapsed() <= FLASH_WINDOW
+        {
+            return Some(text.clone());
+        }
         let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
         (hidden > 0).then(|| {
             let panes = if hidden == 1 { "pane" } else { "panes" };
             format!("zoomed — {hidden} {panes} hidden")
         })
+    }
+
+    /// Show `text` as a notice for a few seconds.
+    pub(super) fn flash_notice(&mut self, text: String) {
+        self.flash = Some((text, std::time::Instant::now()));
+        self.refresh_notice();
+        self.request_redraw();
+    }
+
+    /// Open the config file in the desktop's text editor
+    /// (`open_config`). Flux reads it at startup, so the notice says
+    /// when an edit takes effect.
+    pub(super) fn open_config_file(&mut self) {
+        let path = crate::platform::config_file();
+        match (self.open_file)(&path) {
+            Ok(()) => self.flash_notice("config opened — restart Flux to apply changes".into()),
+            Err(e) => {
+                log::error!("could not open {}: {e}", path.display());
+                self.flash_notice(format!("could not open the config file: {e}"));
+            }
+        }
+    }
+
+    /// When the timed notice now current (a close confirmation, a
+    /// passing message) lapses. `None` when nothing on screen is on a
+    /// clock.
+    pub(crate) fn notice_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+        let confirm = self.close_confirm.map(|(_, at)| at + CONFIRM_WINDOW);
+        let flash = self.flash.as_ref().map(|(_, at)| *at + FLASH_WINDOW);
+        // `elapsed() <= WINDOW` still shows at the deadline itself, so
+        // wake just after it.
+        [confirm, flash]
+            .into_iter()
+            .flatten()
+            .filter(|at| *at >= now)
+            .min()
+            .map(|at| at + std::time::Duration::from_millis(1))
     }
 
     /// Draw (or take down) the notice. Call after anything that

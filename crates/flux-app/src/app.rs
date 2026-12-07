@@ -59,6 +59,39 @@ pub(crate) type SidebarState = (
     u32,
 );
 
+/// Opens a file for the user outside Flux.
+pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync>;
+
+impl App {
+    /// Do whatever has come due by `now` — a sidebar refresh, a
+    /// notice whose time is up — and return when to wake next, if
+    /// anything is still pending.
+    pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
+        if self.sidebar_wakeup.is_some_and(|at| now >= at) {
+            self.sidebar_wakeup = None;
+            self.update_sidebar();
+            self.request_redraw();
+        }
+        if self.notice_wakeup.is_some_and(|at| now >= at) {
+            self.notice_wakeup = None;
+            self.refresh_notice();
+            self.request_redraw();
+        }
+        self.sidebar_wakeup = self
+            .mux
+            .tabs
+            .iter()
+            .flat_map(|tab| tab.root.panes())
+            .filter_map(|pane| pane.next_sidebar_change(now))
+            .min();
+        self.notice_wakeup = self.notice_deadline(now);
+        [self.sidebar_wakeup, self.notice_wakeup]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+}
+
 /// Application state — owns the window, renderer, PTY, and terminal state.
 pub struct App {
     pub(crate) config: FluxConfig,
@@ -67,6 +100,11 @@ pub struct App {
     /// Wakes the event loop from another thread — each pane's PTY
     /// reader calls a clone of it when output arrives.
     pub(crate) wake: Arc<dyn Fn() + Send + Sync>,
+    /// Opens a file in the desktop's text editor. A field so tests
+    /// can stand in for the desktop.
+    pub(crate) open_file: OpenFile,
+    /// A short-lived message: what, and when it was shown.
+    pub(crate) flash: Option<(String, std::time::Instant)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.
@@ -115,6 +153,9 @@ pub struct App {
     /// When the event loop must wake by itself to refresh the sidebar
     /// (a program's name settling, or it going quiet).
     pub(crate) sidebar_wakeup: Option<std::time::Instant>,
+    /// When the notice on screen stops being current and must be
+    /// redrawn or taken down.
+    pub(crate) notice_wakeup: Option<std::time::Instant>,
     /// Sidebar entry under the pointer — it shows a close button.
     pub(crate) sidebar_hover: Option<usize>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
@@ -243,9 +284,12 @@ impl App {
             last_sidebar: None,
             sidebar_hover: None,
             sidebar_wakeup: None,
+            notice_wakeup: None,
             keymap,
             config,
             wake,
+            open_file: Arc::new(crate::platform::open_in_editor),
+            flash: None,
             window: None,
             screen: Screen::default(),
             renderer: None,
@@ -347,20 +391,7 @@ impl ApplicationHandler for App {
     /// and redraws the sidebar when it comes. With nothing running it
     /// just waits.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let now = std::time::Instant::now();
-        if self.sidebar_wakeup.is_some_and(|at| now >= at) {
-            self.sidebar_wakeup = None;
-            self.update_sidebar();
-            self.request_redraw();
-        }
-        let next = self
-            .mux
-            .tabs
-            .iter()
-            .flat_map(|tab| tab.root.panes())
-            .filter_map(|pane| pane.next_sidebar_change(now))
-            .min();
-        self.sidebar_wakeup = next;
+        let next = self.run_timers(std::time::Instant::now());
         event_loop.set_control_flow(match next {
             Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
             None => winit::event_loop::ControlFlow::Wait,
