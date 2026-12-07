@@ -1268,7 +1268,10 @@ impl TestApp {
     /// leaves the two apart.
     fn notice(&self) -> bool {
         let drawn = self.app.renderer.as_ref().unwrap().notice();
-        assert_eq!(drawn, self.app.notice_text().as_deref());
+        assert_eq!(
+            drawn,
+            self.app.notice_text(std::time::Instant::now()).as_deref()
+        );
         drawn.is_some()
     }
 
@@ -1524,6 +1527,10 @@ fn open_config_hands_the_config_file_to_the_desktop() {
     assert_eq!(opened[0], crate::platform::config_file());
     assert!(opened[0].ends_with("config.toml"));
     assert!(t.notice_text().contains("restart Flux"));
+    assert!(
+        t.notice_text().starts_with("opening"),
+        "started, not known to have worked"
+    );
     assert_eq!(t.written(0), "", "nothing reaches the shell");
     assert_eq!(t.input(), "", "and nothing is typed");
 }
@@ -1564,29 +1571,68 @@ fn timed_notices_come_down_when_their_time_is_up() {
     fake_opener(&mut t, || Ok(()));
     t.act(Action::OpenConfig);
     let shown = t.app.flash.as_ref().unwrap().1;
-    let wake = t.app.run_timers(Instant::now()).expect("a wake-up is set");
-    assert!(wake > shown + Duration::from_secs(3) && wake < shown + Duration::from_secs(5));
+    let deadline = shown + Duration::from_secs(4);
+    assert_eq!(
+        t.app.run_timers(shown),
+        Some(deadline),
+        "wake at the deadline"
+    );
     assert!(t.notice(), "still up before its time");
 
-    // Its time passes (moved back rather than slept through).
-    let (text, at) = t.app.flash.clone().unwrap();
-    t.app.flash = Some((text, at - Duration::from_secs(60)));
-    t.app.notice_wakeup = Some(Instant::now());
-    assert_eq!(t.app.run_timers(Instant::now()), None);
-    assert!(!t.notice(), "taken down by the timer alone");
+    // Regression (review): another event just before the deadline
+    // must not lose the wake-up...
+    let just_before = deadline - Duration::from_micros(500);
+    assert_eq!(t.app.run_timers(just_before), Some(deadline));
+    let drawn = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice().is_some();
+    assert!(drawn(&t));
+    // ...and at the deadline the notice is down with nothing pending.
+    assert_eq!(t.app.run_timers(deadline), None);
+    assert!(!drawn(&t), "taken down by the timer alone");
+    assert_eq!(t.app.notice_text(deadline), None);
 
-    // The same for a close confirmation nobody followed through on.
+    // An event that lands after the deadline, with no wake-up in
+    // between, takes it down as well.
+    t.act(Action::OpenConfig);
+    let shown = t.app.flash.as_ref().unwrap().1;
+    assert_eq!(t.app.run_timers(shown + Duration::from_secs(9)), None);
+    assert!(!drawn(&t));
+}
+
+#[test]
+fn a_lapsed_close_confirmation_comes_down_and_closes_nothing() {
+    use std::time::Duration;
+    let Some(mut t) = TestApp::new() else { return };
     t.feed(0, PROMPT);
     t.feed(0, RUNNING);
     t.act(Action::ClosePane);
     assert!(t.notice_text().contains("again to close"));
-    assert!(t.app.run_timers(Instant::now()).is_some());
-    let (target, at) = t.app.close_confirm.unwrap();
-    t.app.close_confirm = Some((target, at - Duration::from_secs(60)));
-    t.app.notice_wakeup = Some(Instant::now());
-    t.app.run_timers(Instant::now());
-    assert!(!t.notice());
-    assert_eq!(t.tabs(), 1, "and nothing was closed");
+    let armed = t.app.close_confirm.unwrap().1;
+    let deadline = armed + Duration::from_secs(3);
+    assert_eq!(t.app.notice_deadline(armed), Some(deadline));
+    assert!(
+        t.app
+            .notice_text(deadline - Duration::from_millis(1))
+            .is_some()
+    );
+
+    t.app.run_timers(deadline);
+    assert_eq!(t.app.renderer.as_ref().unwrap().notice(), None);
+    assert_eq!(t.tabs(), 1, "nothing was closed");
+}
+
+#[test]
+fn a_close_confirmation_outranks_a_passing_message() {
+    let Some(mut t) = TestApp::new() else { return };
+    fake_opener(&mut t, || Ok(()));
+    t.feed(0, PROMPT);
+    t.feed(0, RUNNING);
+    t.act(Action::OpenConfig);
+    t.act(Action::ClosePane);
+    assert!(t.notice_text().contains("again to close"));
+    assert!(t.app.flash.is_none(), "the message will not pop back up");
+    // A message asked for while the question is up waits behind it.
+    t.act(Action::OpenConfig);
+    assert!(t.notice_text().contains("again to close"));
 }
 
 #[test]
@@ -1594,4 +1640,7 @@ fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
     let missing = std::env::temp_dir().join("flux-test-no-such-dir/config.toml");
     let err = crate::platform::open_in_editor(&missing).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    // The file is named as the missing thing, not the opener.
+    assert!(err.to_string().contains("does not exist"), "{err}");
+    assert!(err.to_string().contains("config.toml"), "{err}");
 }

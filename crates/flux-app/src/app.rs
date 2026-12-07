@@ -72,9 +72,10 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
-        if self.notice_wakeup.is_some_and(|at| now >= at) {
-            self.notice_wakeup = None;
-            self.refresh_notice();
+        // Compared, not scheduled: a wake-up that arrives a moment
+        // early or is overtaken by another event cannot leave a
+        // lapsed notice on screen.
+        if self.sync_notice(now) {
             self.request_redraw();
         }
         self.sidebar_wakeup = self
@@ -84,8 +85,7 @@ impl App {
             .flat_map(|tab| tab.root.panes())
             .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
-        self.notice_wakeup = self.notice_deadline(now);
-        [self.sidebar_wakeup, self.notice_wakeup]
+        [self.sidebar_wakeup, self.notice_deadline(now)]
             .into_iter()
             .flatten()
             .min()
@@ -153,9 +153,6 @@ pub struct App {
     /// When the event loop must wake by itself to refresh the sidebar
     /// (a program's name settling, or it going quiet).
     pub(crate) sidebar_wakeup: Option<std::time::Instant>,
-    /// When the notice on screen stops being current and must be
-    /// redrawn or taken down.
-    pub(crate) notice_wakeup: Option<std::time::Instant>,
     /// Sidebar entry under the pointer — it shows a close button.
     pub(crate) sidebar_hover: Option<usize>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
@@ -284,7 +281,6 @@ impl App {
             last_sidebar: None,
             sidebar_hover: None,
             sidebar_wakeup: None,
-            notice_wakeup: None,
             keymap,
             config,
             wake,

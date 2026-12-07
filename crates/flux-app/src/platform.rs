@@ -166,12 +166,16 @@ pub fn open_in_editor(path: &std::path::Path) -> std::io::Result<()> {
     };
     #[cfg(not(target_os = "macos"))]
     let mut command = std::process::Command::new("xdg-open");
+    let opener = command.get_program().to_string_lossy().into_owned();
     let mut child = command
         .arg(path)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn()?;
+        .spawn()
+        // Name the opener: a bare "No such file" would read as the
+        // config file being the missing one.
+        .map_err(|e| std::io::Error::new(e.kind(), format!("could not run `{opener}`: {e}")))?;
     // Reap it off the UI thread: some openers stay up as long as the
     // editor does.
     let shown = path.display().to_string();

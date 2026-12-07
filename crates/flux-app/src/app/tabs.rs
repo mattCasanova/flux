@@ -14,6 +14,13 @@ use crate::mux::SplitAxis;
 
 /// How long a "press again to close" confirmation stays armed.
 const CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
+/// Whether something shown at `at` for `window` is still current at
+/// `now`. One rule for the notice text, the wake-up and the second
+/// press: gone at the deadline itself.
+fn live(at: std::time::Instant, window: std::time::Duration, now: std::time::Instant) -> bool {
+    now.saturating_duration_since(at) < window
+}
+
 /// How long a passing message (see `flash_notice`) stays current.
 const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 
@@ -199,14 +206,14 @@ impl App {
     /// confirmation while it is armed, else "zoomed" for as long as
     /// the tab hides panes (a pane that fills the tab must never be
     /// mistaken for the only one), else nothing.
-    pub(crate) fn notice_text(&self) -> Option<String> {
+    pub(crate) fn notice_text(&self, now: std::time::Instant) -> Option<String> {
         if let Some((_, at)) = self.close_confirm
-            && at.elapsed() <= CONFIRM_WINDOW
+            && live(at, CONFIRM_WINDOW, now)
         {
             return Some(self.close_notice.clone());
         }
         if let Some((text, at)) = &self.flash
-            && at.elapsed() <= FLASH_WINDOW
+            && live(*at, FLASH_WINDOW, now)
         {
             return Some(text.clone());
         }
@@ -230,7 +237,11 @@ impl App {
     pub(super) fn open_config_file(&mut self) {
         let path = crate::platform::config_file();
         match (self.open_file)(&path) {
-            Ok(()) => self.flash_notice("config opened — restart Flux to apply changes".into()),
+            // The opener has only been started: say what is happening,
+            // not that it worked.
+            Ok(()) => {
+                self.flash_notice("opening the config file — restart Flux to apply changes".into())
+            }
             Err(e) => {
                 log::error!("could not open {}: {e}", path.display());
                 self.flash_notice(format!("could not open the config file: {e}"));
@@ -238,27 +249,41 @@ impl App {
         }
     }
 
-    /// When the timed notice now current (a close confirmation, a
-    /// passing message) lapses. `None` when nothing on screen is on a
-    /// clock.
+    /// The next moment a timed notice (a close confirmation, a
+    /// passing message) lapses and [`Self::notice_text`] changes.
+    /// `None` when nothing is on a clock. A notice is gone AT its
+    /// deadline (see `live`), so waking then is soon enough.
     pub(crate) fn notice_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
         let confirm = self.close_confirm.map(|(_, at)| at + CONFIRM_WINDOW);
         let flash = self.flash.as_ref().map(|(_, at)| *at + FLASH_WINDOW);
-        // `elapsed() <= WINDOW` still shows at the deadline itself, so
-        // wake just after it.
         [confirm, flash]
             .into_iter()
             .flatten()
-            .filter(|at| *at >= now)
+            .filter(|at| *at > now)
             .min()
-            .map(|at| at + std::time::Duration::from_millis(1))
+    }
+
+    /// Bring the notice on screen in line with [`Self::notice_text`]
+    /// at `now`, if it is not already. Returns true if it changed.
+    pub(crate) fn sync_notice(&mut self, now: std::time::Instant) -> bool {
+        let wanted = self.notice_text(now);
+        let shown = self.renderer.as_ref().and_then(|r| r.notice());
+        if shown == wanted.as_deref() {
+            return false;
+        }
+        self.refresh_notice_at(now);
+        true
     }
 
     /// Draw (or take down) the notice. Call after anything that
     /// changes what [`Self::notice_text`] returns, and after anything
     /// that moves or re-rasterizes it: a resize, a font change.
     pub(super) fn refresh_notice(&mut self) {
-        let text = self.notice_text();
+        self.refresh_notice_at(std::time::Instant::now());
+    }
+
+    fn refresh_notice_at(&mut self, now: std::time::Instant) {
+        let text = self.notice_text(now);
         let Some(renderer) = &mut self.renderer else {
             return;
         };
@@ -322,6 +347,9 @@ impl App {
     /// Arm a close confirmation for `target` and show a notice.
     fn arm_close_confirmation(&mut self, target: (&'static str, u64), why: &str) {
         self.close_confirm = Some((target, std::time::Instant::now()));
+        // A question outranks a passing message; don't let the
+        // message pop back up once the question lapses.
+        self.flash = None;
         self.close_notice = format!("{why} — again to close");
         self.refresh_notice();
         self.request_redraw();
@@ -331,7 +359,7 @@ impl App {
     fn take_close_confirmation(&mut self, target: (&'static str, u64)) -> bool {
         let armed = matches!(
             self.close_confirm,
-            Some((t, at)) if t == target && at.elapsed() <= CONFIRM_WINDOW
+            Some((t, at)) if t == target && live(at, CONFIRM_WINDOW, std::time::Instant::now())
         );
         self.close_confirm = None;
         self.refresh_notice();
