@@ -1263,8 +1263,17 @@ impl TestApp {
         self.app.mux.focused_pane().unwrap().viewport.width
     }
 
+    /// True when a notice is drawn. Also checks the picture agrees
+    /// with what the app says should be up.
     fn notice(&self) -> bool {
-        self.app.renderer.as_ref().unwrap().has_notice()
+        let drawn = self.app.renderer.as_ref().unwrap().has_notice();
+        assert_eq!(drawn, self.app.notice_text().is_some());
+        drawn
+    }
+
+    fn notice_text(&self) -> String {
+        assert!(self.notice());
+        self.app.notice_text().unwrap()
     }
 }
 
@@ -1406,12 +1415,77 @@ fn a_close_confirmation_gives_way_to_the_zoom_notice_again() {
     t.feed(1, PROMPT);
     t.feed(1, RUNNING);
     t.act(Action::ZoomPane);
+    assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
     // First press arms the confirmation; the pane is still there.
     t.act(Action::ClosePane);
     assert_eq!(t.panes(), 2);
-    assert!(t.zoomed() && t.notice());
-    // Second press closes it and ends zoom.
+    assert!(t.zoomed());
+    assert!(t.notice_text().contains("again to close"));
+    // Not followed through: once the window lapses the tab's own
+    // notice is the one that belongs on screen.
+    let (target, at) = t.app.close_confirm.unwrap();
+    t.app.close_confirm = Some((target, at - std::time::Duration::from_secs(10)));
+    t.app.handle_resize(t.app.screen.width, t.app.screen.height);
+    assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
+    // Armed again and followed through: the pane closes, zoom ends.
+    t.act(Action::ClosePane);
+    assert!(t.notice_text().contains("again to close"));
     t.act(Action::ClosePane);
     assert_eq!(t.panes(), 1);
     assert!(!t.zoomed() && !t.notice());
+}
+
+/// Regression (review): an arrow toward the tab's edge ended zoom in
+/// the model but drew nothing, leaving the notice up and the pane's
+/// full-width grid painted over its neighbor.
+#[test]
+fn an_arrow_toward_the_edge_leaves_zoom_and_redraws() {
+    let Some(mut t) = split_app() else { return };
+    let half = t.focus_width();
+    let split_size = *t.shell(1).resizes.lock().unwrap().last().unwrap();
+    let right = t.app.mux.focused_pane().unwrap().id;
+    t.act(Action::ZoomPane);
+    t.act(Action::FocusPaneRight);
+    assert!(!t.zoomed() && !t.notice());
+    assert_eq!(t.app.mux.focused_pane().unwrap().id, right);
+    assert_eq!(t.focus_width(), half);
+    assert_eq!(
+        *t.shell(1).resizes.lock().unwrap().last().unwrap(),
+        split_size
+    );
+}
+
+/// The hidden pane is resized once, on return, to whatever the window
+/// has become — not on every change made while it was hidden.
+#[test]
+fn a_hidden_pane_catches_up_with_the_window_once_on_return() {
+    let Some(mut t) = split_app() else { return };
+    t.act(Action::ZoomPane);
+    let hidden_before = t.resize_count(0);
+    let (w, h) = (t.app.screen.width, t.app.screen.height);
+    t.app.handle_resize(w - 200, h - 100);
+    t.act(Action::FontBigger);
+    t.act(Action::ToggleSidebar);
+    assert_eq!(t.resize_count(0), hidden_before, "left alone while hidden");
+    assert!(t.zoomed() && t.notice());
+
+    t.act(Action::ZoomPane);
+    assert_eq!(
+        t.resize_count(0),
+        hidden_before + 1,
+        "resized once on return"
+    );
+    let left = t.shell(0).resizes.lock().unwrap().last().copied().unwrap();
+    let right = t.shell(1).resizes.lock().unwrap().last().copied().unwrap();
+    assert_eq!(left.1, right.1, "both panes share the new height");
+}
+
+#[test]
+fn the_zoom_notice_counts_what_is_still_hidden() {
+    let Some(mut t) = split_app() else { return };
+    t.act(Action::SplitDown);
+    t.act(Action::ZoomPane);
+    assert_eq!(t.notice_text(), "zoomed — 2 panes hidden");
+    t.exit(0);
+    assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
 }

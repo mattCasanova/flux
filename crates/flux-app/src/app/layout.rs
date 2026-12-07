@@ -121,6 +121,8 @@ impl App {
         self.update_display();
         self.update_input_display();
         self.refresh_overlay();
+        // The notice is centered on the window: place it again.
+        self.refresh_notice();
 
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
         if let Err(e) = renderer.render() {
@@ -181,7 +183,7 @@ impl App {
 
         self.apply_window_layout();
         // Redrawn with the new glyphs, or taken down.
-        self.clear_notice();
+        self.refresh_notice();
         self.update_display();
         self.update_input_display();
         if matches!(self.popup, super::PopupState::Search) {

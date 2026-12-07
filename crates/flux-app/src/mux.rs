@@ -491,7 +491,22 @@ impl Tab {
 
     /// True while the focused pane is shown alone.
     pub fn is_zoomed(&self) -> bool {
-        self.zoomed.is_some()
+        self.zoom_target().is_some()
+    }
+
+    /// The zoomed pane's id, checked against the tree. A zoomed id
+    /// that is not in the tab is a bug (every path that removes a
+    /// pane ends zoom first): say so and treat the tab as not zoomed,
+    /// so no caller is left with an empty pane list.
+    fn zoom_target(&self) -> Option<PaneId> {
+        let id = self.zoomed?;
+        if self.root.contains(id) {
+            Some(id)
+        } else {
+            debug_assert!(false, "zoomed pane {id} is not in its tab");
+            log::error!("zoomed pane {id} is not in its tab; treating the tab as not zoomed");
+            None
+        }
     }
 
     /// Show the focused pane alone, or bring its siblings back.
@@ -523,17 +538,9 @@ impl Tab {
     /// screen nobody sees.
     pub fn layout(&mut self, content: Rect) {
         self.content = content;
-        match self.zoomed {
-            Some(id) => match self.root.find_mut(id) {
-                Some(pane) => pane.viewport = content,
-                None => {
-                    // Every path that removes a pane clears zoom first.
-                    debug_assert!(false, "zoomed pane {id} is not in its tab");
-                    log::error!("zoomed pane {id} is gone; leaving zoom");
-                    self.zoomed = None;
-                    self.root.layout(content);
-                }
-            },
+        self.zoomed = self.zoom_target();
+        match self.zoomed.and_then(|id| self.root.find_mut(id)) {
+            Some(pane) => pane.viewport = content,
             None => self.root.layout(content),
         }
     }
@@ -549,14 +556,14 @@ impl Tab {
 
     /// The panes on screen: all of them, or the zoomed one alone.
     pub fn visible_panes(&self) -> Vec<&Pane> {
-        match self.zoomed {
-            Some(id) => self.root.find(id).into_iter().collect(),
+        match self.zoom_target().and_then(|id| self.root.find(id)) {
+            Some(pane) => vec![pane],
             None => self.root.panes(),
         }
     }
 
     pub fn visible_panes_mut(&mut self) -> Vec<&mut Pane> {
-        match self.zoomed {
+        match self.zoom_target() {
             Some(id) => self.root.find_mut(id).into_iter().collect(),
             None => self.root.panes_mut(),
         }
@@ -565,7 +572,8 @@ impl Tab {
     /// How many panes zoom is hiding.
     pub fn hidden_panes(&self) -> usize {
         if self.is_zoomed() {
-            self.root.panes().len().saturating_sub(1)
+            // Zoomed means the tree holds the zoomed pane, so >= 1.
+            self.root.panes().len() - 1
         } else {
             0
         }
@@ -1524,6 +1532,151 @@ mod tests {
         assert!(!tab.focus_direction(-1, 0), "nothing left of a");
         assert!(tab.focus_direction(1, 0));
         assert!(tab.focus == b || tab.focus == c);
+    }
+
+    /// One tab, two panes side by side over an 800x600 content rect;
+    /// returns (mux, left id, right id). Focus is on the right pane.
+    fn split_tab() -> (MuxState, PaneId, PaneId) {
+        let mut mux = mux_with_tabs(1);
+        let left = mux.focused_pane().unwrap().id;
+        let right = mux
+            .split_focused(
+                SplitAxis::Horizontal,
+                0,
+                40,
+                24,
+                wake(),
+                term(),
+                InputEditor::new(),
+            )
+            .unwrap();
+        mux.tabs[0].layout(Rect::new(0.0, 0.0, 800.0, 600.0));
+        (mux, left, right)
+    }
+
+    fn visible_ids(tab: &Tab) -> Vec<PaneId> {
+        tab.visible_panes().iter().map(|p| p.id).collect()
+    }
+
+    #[test]
+    fn zoom_gives_the_focused_pane_the_whole_tab_and_back() {
+        let (mut mux, left, right) = split_tab();
+        let tab = &mut mux.tabs[0];
+        let content = Rect::new(0.0, 0.0, 800.0, 600.0);
+        let left_before = tab.root.find(left).unwrap().viewport;
+        let right_before = tab.root.find(right).unwrap().viewport;
+        assert_eq!(tab.dividers().len(), 1);
+
+        assert!(tab.toggle_zoom());
+        assert!(tab.is_zoomed());
+        assert_eq!(visible_ids(tab), vec![right]);
+        assert_eq!(tab.hidden_panes(), 1);
+        assert_eq!(tab.root.find(right).unwrap().viewport, content);
+        assert_eq!(
+            tab.root.find(left).unwrap().viewport,
+            left_before,
+            "the hidden pane keeps its place"
+        );
+        assert!(tab.dividers().is_empty(), "no divider to draw");
+
+        // A layout over a new rect while zoomed resizes only the
+        // zoomed pane.
+        let bigger = Rect::new(0.0, 0.0, 1000.0, 700.0);
+        tab.layout(bigger);
+        assert_eq!(tab.root.find(right).unwrap().viewport, bigger);
+        assert_eq!(tab.root.find(left).unwrap().viewport, left_before);
+        tab.layout(content);
+
+        assert!(tab.toggle_zoom());
+        assert!(!tab.is_zoomed());
+        assert_eq!(visible_ids(tab), vec![left, right]);
+        assert_eq!(tab.hidden_panes(), 0);
+        assert_eq!(tab.root.find(right).unwrap().viewport, right_before);
+        assert_eq!(tab.dividers().len(), 1);
+    }
+
+    #[test]
+    fn a_lone_pane_cannot_be_zoomed() {
+        let mut mux = mux_with_tabs(1);
+        assert!(!mux.tabs[0].toggle_zoom());
+        assert!(!mux.tabs[0].is_zoomed());
+    }
+
+    #[test]
+    fn focus_moves_out_of_zoom_among_the_restored_panes() {
+        let (mut mux, left, right) = split_tab();
+        let tab = &mut mux.tabs[0];
+        tab.toggle_zoom();
+        // Toward the edge: nowhere to go, but zoom still ends.
+        assert!(!tab.focus_direction(1, 0));
+        assert!(!tab.is_zoomed());
+        assert_eq!(tab.focus, right);
+
+        tab.toggle_zoom();
+        assert!(tab.focus_direction(-1, 0));
+        assert!(!tab.is_zoomed());
+        assert_eq!(tab.focus, left);
+    }
+
+    #[test]
+    fn splitting_and_closing_end_zoom() {
+        let (mut mux, _, _) = split_tab();
+        mux.tabs[0].toggle_zoom();
+        mux.split_focused(
+            SplitAxis::Vertical,
+            0,
+            40,
+            12,
+            wake(),
+            term(),
+            InputEditor::new(),
+        )
+        .unwrap();
+        assert!(!mux.tabs[0].is_zoomed());
+        assert_eq!(mux.tabs[0].visible_panes().len(), 3);
+
+        mux.tabs[0].toggle_zoom();
+        assert!(!mux.close_focused_pane());
+        assert!(!mux.tabs[0].is_zoomed());
+        assert_eq!(mux.tabs[0].visible_panes().len(), 2);
+    }
+
+    #[test]
+    fn zoom_survives_a_hidden_shell_exiting_unless_it_was_the_last() {
+        let (mut mux, left, right) = split_tab();
+        let third = mux
+            .split_focused(
+                SplitAxis::Vertical,
+                0,
+                40,
+                12,
+                wake(),
+                term(),
+                InputEditor::new(),
+            )
+            .unwrap();
+        mux.tabs[0].toggle_zoom();
+        assert_eq!(mux.tabs[0].hidden_panes(), 2);
+
+        assert_eq!(mux.remove_pane_anywhere(left), None);
+        assert!(mux.tabs[0].is_zoomed());
+        assert_eq!(mux.tabs[0].hidden_panes(), 1);
+        assert_eq!(visible_ids(&mux.tabs[0]), vec![third]);
+
+        assert_eq!(mux.remove_pane_anywhere(right), None);
+        assert!(!mux.tabs[0].is_zoomed(), "nothing left to hide");
+        assert_eq!(visible_ids(&mux.tabs[0]), vec![third]);
+    }
+
+    #[test]
+    fn the_zoomed_shell_exiting_brings_the_others_back() {
+        let (mut mux, left, right) = split_tab();
+        mux.tabs[0].toggle_zoom();
+        assert_eq!(mux.remove_pane_anywhere(right), None);
+        let tab = &mux.tabs[0];
+        assert!(!tab.is_zoomed());
+        assert_eq!(tab.focus, left);
+        assert_eq!(visible_ids(tab), vec![left]);
     }
 
     #[test]
