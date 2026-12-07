@@ -67,21 +67,27 @@ const LABEL_GAP: usize = 2;
 const RIGHT_PAD: usize = 1;
 const MIN_COLS: usize = 16;
 const MAX_COLS: usize = 56;
+/// A pane too narrow to give the name this many cells beside the
+/// label drops the label and keeps the name.
+const MIN_NAME_COLS: usize = 8;
 
 /// Column widths of one popup: `[pad icon gap][name][gap][label][pad]`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 struct PopupColumns {
-    /// Whole popup, in cells.
+    /// Whole popup, in cells. Never wider than the pane.
     width: usize,
     /// Cells the name may use; longer names end in `…`.
     name: usize,
-    /// Column where every label starts, so they line up.
-    label_start: usize,
+    /// Column where every label starts, so they line up. `None` when
+    /// the pane is too narrow for labels.
+    label_start: Option<usize>,
 }
 
-/// Size the popup to its widest name and widest label. When the two
-/// do not fit in `MAX_COLS` the name gives way, never the label.
-fn popup_columns(candidates: &[(String, PopupKind)]) -> PopupColumns {
+/// Size the popup to its widest name and widest label, inside a pane
+/// `pane_cols` wide. When both do not fit the name gives way first;
+/// in a pane too narrow even for that, the labels go.
+fn popup_columns(candidates: &[(String, PopupKind)], pane_cols: usize) -> PopupColumns {
+    debug_assert!(!candidates.is_empty(), "an empty popup is never laid out");
     let widest_name = candidates
         .iter()
         .map(|(name, _)| name.chars().count())
@@ -92,13 +98,25 @@ fn popup_columns(candidates: &[(String, PopupKind)]) -> PopupColumns {
         .map(|(_, kind)| kind.label().len())
         .max()
         .unwrap_or(0);
-    let fixed = ICON_COLS + LABEL_GAP + widest_label + RIGHT_PAD;
-    let width = (fixed + widest_name).clamp(MIN_COLS, MAX_COLS);
-    let name = width - fixed;
-    PopupColumns {
-        width,
-        name,
-        label_start: ICON_COLS + name + LABEL_GAP,
+    let with_label = ICON_COLS + LABEL_GAP + widest_label + RIGHT_PAD;
+    let bare = ICON_COLS + RIGHT_PAD;
+    let limit = MAX_COLS.min(pane_cols);
+
+    if limit >= with_label + MIN_NAME_COLS.min(widest_name) {
+        let width = (with_label + widest_name).max(MIN_COLS).min(limit);
+        let name = width - with_label;
+        PopupColumns {
+            width,
+            name,
+            label_start: Some(ICON_COLS + name + LABEL_GAP),
+        }
+    } else {
+        let width = (bare + widest_name).min(limit);
+        PopupColumns {
+            width,
+            name: width.saturating_sub(bare),
+            label_start: None,
+        }
     }
 }
 
@@ -107,7 +125,10 @@ fn fit_name(name: &str, cols: usize) -> String {
     if name.chars().count() <= cols {
         return name.to_string();
     }
-    let mut cut: String = name.chars().take(cols.saturating_sub(1)).collect();
+    if cols == 0 {
+        return String::new();
+    }
+    let mut cut: String = name.chars().take(cols - 1).collect();
     cut.push('…');
     cut
 }
@@ -116,11 +137,18 @@ fn fit_name(name: &str, cols: usize) -> String {
 /// cell at `(x, y)`. Drawn from rectangles, not glyphs, so it looks the
 /// same in every font.
 fn icon_rects(kind: PopupKind, x: f32, y: f32, cell_w: f32, cell_h: f32) -> Vec<[f32; 4]> {
+    // Snap the cell to whole pixels first, rounding inward, so no
+    // rectangle below can land outside it.
+    let (x, y) = (x.ceil(), y.ceil());
+    let (cell_w, cell_h) = (
+        (cell_w - 1.0).floor().max(1.0),
+        (cell_h - 1.0).floor().max(1.0),
+    );
     let line = (cell_h / 14.0).round().max(1.0);
     match kind {
         PopupKind::Directory => {
             // A folder: a short tab on a wide body.
-            let w = (cell_w * 1.0).floor();
+            let w = cell_w;
             let h = (cell_h * 0.42).floor().max(3.0);
             let tab_h = (h * 0.3).ceil();
             let top = (y + (cell_h - h - tab_h) / 2.0).floor();
@@ -129,7 +157,7 @@ fn icon_rects(kind: PopupKind, x: f32, y: f32, cell_w: f32, cell_h: f32) -> Vec<
         PopupKind::File | PopupKind::Symlink => {
             // A page: an upright outline. A link gets a filled lower
             // half, the way a shortcut badge marks an icon.
-            let w = (cell_w * 0.8).floor().max(3.0);
+            let w = (cell_w * 0.8).floor().max(3.0).min(cell_w);
             let h = (cell_h * 0.6).floor().max(4.0);
             let left = (x + (cell_w - w) / 2.0).floor();
             let top = (y + (cell_h - h) / 2.0).floor();
@@ -147,7 +175,7 @@ fn icon_rects(kind: PopupKind, x: f32, y: f32, cell_w: f32, cell_h: f32) -> Vec<
         }
         PopupKind::Other => {
             // A plain square: sockets, devices and the like.
-            let side = (cell_w * 0.5).floor().max(2.0);
+            let side = (cell_w * 0.5).floor().max(2.0).min(cell_w);
             vec![[
                 (x + (cell_w - side) / 2.0).floor(),
                 (y + (cell_h - side) / 2.0).floor(),
@@ -200,7 +228,8 @@ impl Renderer {
             return;
         }
 
-        let columns = popup_columns(candidates);
+        let pane_cols = (pane_span[1] / cell_w).floor() as usize;
+        let columns = popup_columns(candidates, pane_cols);
 
         let [popup_left_x, popup_top_y] = popup_origin(PopupAnchor {
             pane_x: pane_span[0],
@@ -255,9 +284,11 @@ impl Renderer {
             }
 
             let label_fg = dimmed(fg_file, bg);
-            for (i, ch) in kind.label().chars().enumerate() {
-                let x = col_x(columns.label_start + i);
-                self.render_glyph(ch, style, x, y, baseline, label_fg, bg, &mut instances);
+            if let Some(label_start) = columns.label_start {
+                for (i, ch) in kind.label().chars().enumerate() {
+                    let x = col_x(label_start + i);
+                    self.render_glyph(ch, style, x, y, baseline, label_fg, bg, &mut instances);
+                }
             }
         }
 
@@ -460,22 +491,26 @@ mod tests {
 
     #[test]
     fn popup_fits_the_widest_name_and_the_widest_label() {
-        let c = popup_columns(&rows(&[
-            ("laravel-rust/", PopupKind::Directory),
-            ("notes.md", PopupKind::File),
-        ]));
+        let c = popup_columns(
+            &rows(&[
+                ("laravel-rust/", PopupKind::Directory),
+                ("notes.md", PopupKind::File),
+            ]),
+            200,
+        );
         // 3 icon + 13 name + 2 gap + 9 "Directory" + 1 pad.
         assert_eq!(c.width, 28);
         assert_eq!(c.name, 13);
-        assert_eq!(c.label_start, 18);
+        assert_eq!(c.label_start, Some(18));
     }
 
     #[test]
     fn a_long_name_gives_way_and_the_label_stays_whole() {
         let long = "x".repeat(200);
-        let c = popup_columns(&rows(&[(&long, PopupKind::Directory)]));
+        let c = popup_columns(&rows(&[(&long, PopupKind::Directory)]), 200);
         assert_eq!(c.width, MAX_COLS);
-        assert_eq!(c.label_start + "Directory".len() + RIGHT_PAD, c.width);
+        let label_start = c.label_start.unwrap();
+        assert_eq!(label_start + "Directory".len() + RIGHT_PAD, c.width);
         let shown = fit_name(&long, c.name);
         assert_eq!(shown.chars().count(), c.name);
         assert!(shown.ends_with('…'));
@@ -483,9 +518,55 @@ mod tests {
 
     #[test]
     fn short_lists_keep_the_minimum_width() {
-        let c = popup_columns(&rows(&[("a", PopupKind::File)]));
+        let c = popup_columns(&rows(&[("a", PopupKind::File)]), 200);
         assert_eq!(c.width, MIN_COLS);
-        assert_eq!(c.label_start + "File".len() + RIGHT_PAD, c.width);
+        assert_eq!(c.label_start, Some(ICON_COLS + c.name + LABEL_GAP));
+    }
+
+    /// Regression (review): the popup was sized without regard to its
+    /// pane, so in a split it spilled over the neighbor or off the
+    /// window, label first.
+    #[test]
+    fn popup_is_never_wider_than_its_pane() {
+        let long = "x".repeat(60);
+        let list = rows(&[(&long, PopupKind::Directory), ("a", PopupKind::File)]);
+        for pane_cols in 0..80 {
+            let c = popup_columns(&list, pane_cols);
+            assert!(c.width <= pane_cols, "{pane_cols} cols: {c:?}");
+            assert!(c.width <= MAX_COLS);
+            match c.label_start {
+                Some(start) => {
+                    assert_eq!(start, ICON_COLS + c.name + LABEL_GAP);
+                    assert_eq!(start + "Directory".len() + RIGHT_PAD, c.width);
+                    assert!(c.name >= MIN_NAME_COLS, "{pane_cols} cols: {c:?}");
+                }
+                None => assert!(ICON_COLS + c.name + RIGHT_PAD <= c.width.max(4)),
+            }
+        }
+        // 50-col pane: the label stays, the name is cut to fit.
+        let c = popup_columns(&list, 50);
+        assert_eq!((c.width, c.name, c.label_start), (50, 35, Some(40)));
+        // 20-col pane: no room for a useful name beside the label.
+        let c = popup_columns(&list, 20);
+        assert_eq!((c.width, c.name, c.label_start), (20, 16, None));
+    }
+
+    #[test]
+    fn a_name_with_no_room_draws_nothing() {
+        assert_eq!(fit_name("deploy/", 0), "");
+        assert_eq!(fit_name("deploy/", 1), "…");
+    }
+
+    #[test]
+    fn the_label_color_sits_between_text_and_background() {
+        let c = |v: f32| flux_types::Color {
+            r: v,
+            g: v,
+            b: v,
+            a: 1.0,
+        };
+        let mid = dimmed(c(1.0), c(0.2));
+        assert!((mid.r - 0.6).abs() < 1e-6 && (mid.a - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -502,21 +583,27 @@ mod tests {
             PopupKind::Symlink,
             PopupKind::Other,
         ];
-        // Cell sizes from a tiny font to a large one on a 2x screen.
-        for (cw, ch) in [(5.0, 10.0), (8.0, 17.0), (9.6, 20.0), (22.0, 45.0)] {
-            for kind in kinds {
-                let rects = icon_rects(kind, 100.0, 200.0, cw, ch);
-                assert!(!rects.is_empty(), "{kind:?} draws nothing");
-                for [x, y, w, h] in rects {
-                    assert!(w >= 1.0 && h >= 1.0, "{kind:?} at {cw}x{ch}: empty rect");
-                    assert!(
-                        x >= 100.0 && x + w <= 100.0 + cw,
-                        "{kind:?} at {cw}x{ch}: x"
-                    );
-                    assert!(
-                        y >= 200.0 && y + h <= 200.0 + ch,
-                        "{kind:?} at {cw}x{ch}: y"
-                    );
+        // Cell sizes from a tiny font to a large one on a 2x screen,
+        // at whole and fractional origins: the cell width is a raw
+        // glyph advance, so real origins are rarely whole.
+        let sizes = [
+            (3.5, 7.0),
+            (5.0, 10.0),
+            (8.4, 17.0),
+            (9.63, 20.2),
+            (22.0, 45.0),
+        ];
+        for (cw, ch) in sizes {
+            for (ox, oy) in [(100.0, 200.0), (103.5, 200.4), (100.99, 200.99)] {
+                for kind in kinds {
+                    let rects = icon_rects(kind, ox, oy, cw, ch);
+                    assert!(!rects.is_empty(), "{kind:?} draws nothing");
+                    for [x, y, w, h] in rects {
+                        let at = format!("{kind:?} {cw}x{ch} at ({ox}, {oy})");
+                        assert!(w >= 1.0 && h >= 1.0, "{at}: empty rect");
+                        assert!(x >= ox && x + w <= ox + cw, "{at}: x {x} w {w}");
+                        assert!(y >= oy && y + h <= oy + ch, "{at}: y {y} h {h}");
+                    }
                 }
             }
         }
