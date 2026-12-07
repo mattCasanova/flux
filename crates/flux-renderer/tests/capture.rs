@@ -388,3 +388,66 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         "above the popup",
     );
 }
+
+/// Each popup row carries an icon drawn in the kind's color: a filled
+/// folder, a hollow page, a half-filled page for a link. With
+/// `FLUX_SNAPSHOT_DIR` set the frame is also saved for a look by eye.
+#[test]
+fn autocomplete_popup_rows_show_an_icon_per_kind() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let metrics = renderer.cell_metrics();
+    let (cell_w, cell_h) = (metrics.width, metrics.height);
+
+    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    renderer.set_input_bars(&[InputBar {
+        origin: [0.0, bar_y],
+        width: WIDTH as f32,
+        text: "cd ".into(),
+        cursor: Some((0, 3)),
+    }]);
+    let cursor_row_y = bar_y + cell_h;
+    let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
+    renderer.set_autocomplete_popup(
+        &[
+            ("audits/".into(), PopupKind::Directory),
+            ("laravel-rust/".into(), PopupKind::Directory),
+            ("plan-2026-10-22.md".into(), PopupKind::File),
+            ("current".into(), PopupKind::Symlink),
+        ],
+        1,
+        [0.0, WIDTH as f32],
+        anchor_col,
+        cursor_row_y,
+    );
+    let frame = renderer.capture().unwrap();
+    if let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR") {
+        let path = std::path::PathBuf::from(dir).join("popup-kinds.png");
+        frame.write_png(&path).unwrap();
+    }
+
+    let popup_x = anchor_col as f32 * cell_w;
+    let popup_top = cursor_row_y - 4.0 * cell_h;
+    let icon_x = popup_x + cell_w * 1.5;
+    let row_mid = |row: f32| popup_top + (row + 0.5) * cell_h;
+
+    let ui = theme.ui;
+    assert_pixel(&frame, icon_x, row_mid(0.0), ui.popup_directory, "folder");
+    assert_pixel(
+        &frame,
+        icon_x,
+        row_mid(1.0),
+        ui.popup_directory,
+        "folder on the selected row",
+    );
+    assert_pixel(&frame, icon_x, row_mid(2.0), ui.popup_bg, "page is hollow");
+    assert_pixel(
+        &frame,
+        icon_x,
+        row_mid(3.0) + cell_h * 0.15,
+        ui.popup_symlink,
+        "link's filled half",
+    );
+}
