@@ -48,6 +48,17 @@ fn close(a: [u8; 4], b: [u8; 4]) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 1)
 }
 
+/// Whether any pixel of the rectangle differs from `bg`: something
+/// was drawn there.
+fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
+    let (x0, y0) = (origin[0].ceil() as u32, origin[1].ceil() as u32);
+    let (x1, y1) = (
+        (origin[0] + size[0]).floor() as u32,
+        (origin[1] + size[1]).floor() as u32,
+    );
+    (y0..y1).any(|y| (x0..x1).any(|x| !close(frame.pixel(x, y), rgba(bg))))
+}
+
 #[track_caller]
 fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {
     let got = frame.pixel(x as u32, y as u32);
@@ -386,5 +397,167 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         popup_top - cell_h * 0.5,
         theme.background,
         "above the popup",
+    );
+}
+
+/// Each popup row carries an icon drawn in the kind's color: a filled
+/// folder, a hollow page, a half-filled page for a link. With
+/// `FLUX_SNAPSHOT_DIR` set the frame is also saved for a look by eye.
+#[test]
+fn autocomplete_popup_rows_show_an_icon_per_kind() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let metrics = renderer.cell_metrics();
+    let (cell_w, cell_h) = (metrics.width, metrics.height);
+
+    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    renderer.set_input_bars(&[InputBar {
+        origin: [0.0, bar_y],
+        width: WIDTH as f32,
+        text: "cd ".into(),
+        cursor: Some((0, 3)),
+    }]);
+    let cursor_row_y = bar_y + cell_h;
+    let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
+    renderer.set_autocomplete_popup(
+        &[
+            ("audits/".into(), PopupKind::Directory),
+            ("laravel-rust/".into(), PopupKind::Directory),
+            ("plan-2026-10-22.md".into(), PopupKind::File),
+            ("current".into(), PopupKind::Symlink),
+        ],
+        1,
+        [0.0, WIDTH as f32],
+        anchor_col,
+        cursor_row_y,
+    );
+    let frame = renderer.capture().unwrap();
+    if let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR") {
+        let path = std::path::PathBuf::from(dir).join("popup-kinds.png");
+        frame.write_png(&path).unwrap();
+    }
+
+    let popup_x = anchor_col as f32 * cell_w;
+    let popup_top = cursor_row_y - 4.0 * cell_h;
+    let icon_x = popup_x + cell_w * 1.5;
+    let row_mid = |row: f32| popup_top + (row + 0.5) * cell_h;
+
+    let ui = theme.ui;
+    assert_pixel(&frame, icon_x, row_mid(0.0), ui.popup_directory, "folder");
+    assert_pixel(
+        &frame,
+        icon_x,
+        row_mid(1.0),
+        ui.popup_directory,
+        "folder on the selected row",
+    );
+    assert_pixel(&frame, icon_x, row_mid(2.0), ui.popup_bg, "page is hollow");
+    let cell = |col: f32, row: f32| [popup_x + col * cell_w, popup_top + row * cell_h];
+    assert!(
+        ink_in(&frame, cell(1.0, 2.0), [cell_w, cell_h], ui.popup_bg),
+        "the page's outline is drawn"
+    );
+
+    // Widest name is 18 cells, so labels start at column 3 + 18 + 2.
+    // Each row has a label there and nothing in the gap before it.
+    for (row, bg) in [(0.0, ui.popup_bg), (1.0, ui.popup_selected_bg)] {
+        assert!(
+            ink_in(&frame, cell(23.0, row), [4.0 * cell_w, cell_h], bg),
+            "row {row}: kind label"
+        );
+        assert!(
+            !ink_in(&frame, cell(21.0, row), [2.0 * cell_w - 1.0, cell_h], bg),
+            "row {row}: gap before the label is clear"
+        );
+    }
+    assert_pixel(
+        &frame,
+        icon_x,
+        row_mid(3.0) + cell_h * 0.15,
+        ui.popup_symlink,
+        "link's filled half",
+    );
+}
+
+/// Regression (review): in a narrow split the popup kept its full
+/// width and drew over the neighboring pane. It now stops at its own
+/// pane's edge and cuts the name to keep the label.
+#[test]
+fn autocomplete_popup_stays_inside_a_narrow_pane() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let metrics = renderer.cell_metrics();
+    let (cell_w, cell_h) = (metrics.width, metrics.height);
+
+    // A left-hand pane 30 cells wide; the rest belongs to a neighbor.
+    let pane_w = 30.0 * cell_w + 1.0;
+    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    renderer.set_input_bars(&[InputBar {
+        origin: [0.0, bar_y],
+        width: pane_w,
+        text: "cd ".into(),
+        cursor: Some((0, 3)),
+    }]);
+    let cursor_row_y = bar_y + cell_h;
+    renderer.set_autocomplete_popup(
+        &[(
+            "a-directory-with-a-very-long-name-indeed/".into(),
+            PopupKind::Directory,
+        )],
+        0,
+        [0.0, pane_w],
+        3 + flux_renderer::INPUT_PREFIX_COLS,
+        cursor_row_y,
+    );
+    let frame = renderer.capture().unwrap();
+
+    let row_y = cursor_row_y - cell_h;
+    let ui = theme.ui;
+    // The row fills the pane and ends there.
+    assert_pixel(
+        &frame,
+        0.5 * cell_w,
+        row_y + 2.0,
+        ui.popup_selected_bg,
+        "row start",
+    );
+    assert_pixel(
+        &frame,
+        29.5 * cell_w,
+        row_y + 2.0,
+        ui.popup_selected_bg,
+        "row end",
+    );
+    assert!(
+        !ink_in(
+            &frame,
+            [pane_w + 1.0, row_y],
+            [10.0 * cell_w, cell_h],
+            theme.background
+        ),
+        "nothing is drawn over the neighboring pane"
+    );
+    // "Directory" sits in the last ten cells; the gap before it is clear.
+    assert!(
+        ink_in(
+            &frame,
+            [20.0 * cell_w, row_y],
+            [9.0 * cell_w, cell_h],
+            ui.popup_selected_bg
+        ),
+        "kind label"
+    );
+    assert!(
+        !ink_in(
+            &frame,
+            [18.0 * cell_w + 1.0, row_y],
+            [2.0 * cell_w - 2.0, cell_h],
+            ui.popup_selected_bg
+        ),
+        "gap between the cut name and the label"
     );
 }
