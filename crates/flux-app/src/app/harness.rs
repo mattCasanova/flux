@@ -1263,17 +1263,24 @@ impl TestApp {
         self.app.mux.focused_pane().unwrap().viewport.width
     }
 
-    /// True when a notice is drawn. Also checks the picture agrees
-    /// with what the app says should be up.
+    /// True when a notice is drawn. Also checks that what is drawn
+    /// is what the app says belongs on screen: a missed refresh
+    /// leaves the two apart.
     fn notice(&self) -> bool {
-        let drawn = self.app.renderer.as_ref().unwrap().has_notice();
-        assert_eq!(drawn, self.app.notice_text().is_some());
-        drawn
+        let drawn = self.app.renderer.as_ref().unwrap().notice();
+        assert_eq!(drawn, self.app.notice_text().as_deref());
+        drawn.is_some()
     }
 
     fn notice_text(&self) -> String {
         assert!(self.notice());
-        self.app.notice_text().unwrap()
+        self.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .notice()
+            .unwrap()
+            .to_string()
     }
 }
 

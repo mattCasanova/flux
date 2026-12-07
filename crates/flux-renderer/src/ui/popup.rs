@@ -390,6 +390,7 @@ impl Renderer {
 
         let mut instances = std::mem::take(&mut self.notice_instances);
         instances.clear();
+        self.notice_text = Some(text.to_string());
 
         let text = format!(" {text} ");
         let width = text.chars().count() as f32 * cell_w;
@@ -414,12 +415,13 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// True while a notice is on screen.
-    pub fn has_notice(&self) -> bool {
-        !self.notice_instances.is_empty()
+    /// The notice on screen, if any.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice_text.as_deref()
     }
 
     pub fn hide_notice(&mut self) {
+        self.notice_text = None;
         if !self.notice_instances.is_empty() {
             self.notice_instances.clear();
             self.rebuild_combined_buffer();
