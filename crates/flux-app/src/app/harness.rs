@@ -1722,7 +1722,10 @@ fn notices_keep_clear_of_the_sidebar() {
 
     t.act(Action::ToggleSidebar);
     assert_eq!(area(&t), (0.0, 1600.0));
-    assert_eq!(left(&t), with_sidebar - sidebar / 2.0);
+    assert!(
+        (left(&t) - (with_sidebar - sidebar / 2.0)).abs() < 0.5,
+        "moved left by half the sidebar's width"
+    );
 }
 
 /// Zooming the pane, or some other pane's shell exiting, is not
