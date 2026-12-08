@@ -1688,8 +1688,14 @@ fn notices_have_the_tone_of_what_they_say() {
     assert_eq!(tone(&t), Some(NoticeTone::Info));
     t.act(Action::ZoomPane);
 
-    t.app.flash_notice("opening".into(), NoticeTone::Info);
+    fake_opener(&mut t, || Ok(()));
+    t.act(Action::OpenConfig);
     assert_eq!(tone(&t), Some(NoticeTone::Info));
+    fake_opener(&mut t, || Err(std::io::Error::other("no opener here")));
+    t.act(Action::OpenConfig);
+    assert_eq!(tone(&t), Some(NoticeTone::Warning));
+    t.app.flash = None;
+    t.app.refresh_notice();
 
     t.feed(1, PROMPT);
     t.feed(1, RUNNING);
@@ -1707,8 +1713,36 @@ fn notices_keep_clear_of_the_sidebar() {
     assert!(sidebar > 0.0);
     assert_eq!(area(&t), (sidebar, 1600.0 - sidebar));
 
+    // A notice already up moves with the sidebar.
+    t.app
+        .flash_notice("hello".into(), flux_renderer::NoticeTone::Info);
+    let left = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_left().unwrap();
+    let with_sidebar = left(&t);
+    assert!(with_sidebar > sidebar);
+
     t.act(Action::ToggleSidebar);
     assert_eq!(area(&t), (0.0, 1600.0));
+    assert_eq!(left(&t), with_sidebar - sidebar / 2.0);
+}
+
+/// Zooming the pane, or some other pane's shell exiting, is not
+/// "leaving this pane": the warning stays armed for its second press.
+#[test]
+fn a_pane_close_warning_survives_what_leaves_focus_alone() {
+    let Some(mut t) = split_app() else { return };
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    t.act(Action::PrevTab);
+
+    t.act(Action::ClosePane);
+    t.act(Action::ZoomPane);
+    t.exit(2);
+    assert_eq!(t.tabs(), 1, "the other tab's shell exited");
+    assert!(t.notice_text().contains("press again to close this pane"));
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 1, "the second press closed it");
 }
 
 /// The input bar shows a cursor only where typing lands in it: not
@@ -1762,6 +1796,7 @@ fn snapshot_app_screens_when_asked() {
     let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
+    std::fs::create_dir_all(&dir).expect("create FLUX_SNAPSHOT_DIR");
     let mut t = TestApp::new().expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
     let cwd = std::env::temp_dir().join(format!("flux-camera-{}", std::process::id()));
     for name in ["alpha", "albatross"] {

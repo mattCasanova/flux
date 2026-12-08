@@ -435,6 +435,11 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
+    /// The left edge of the notice on screen, in pixels, if any.
+    pub fn notice_left(&self) -> Option<f32> {
+        self.notice_instances.first().map(|box_| box_.position[0])
+    }
+
     /// The strip notices are centered in: left edge and width.
     pub fn notice_area(&self) -> (f32, f32) {
         self.notice_area

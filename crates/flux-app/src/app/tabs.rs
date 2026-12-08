@@ -391,10 +391,15 @@ impl App {
         if matches!(self.popup, super::PopupState::Search) {
             self.close_search();
         }
-        // "This pane" in a close warning means a pane of the tab that
-        // was on screen. A warning that names a tab still makes sense
-        // from another tab, so that one stays.
-        if matches!(self.close_confirm, Some((("pane", _), _))) {
+        // "This pane" in a close warning means the focused pane. This
+        // runs for more than tab switches (zoom, another pane's shell
+        // exiting), so drop the warning only when focus has left that
+        // pane. A warning that names a tab still makes sense from
+        // another tab, so that one stays.
+        let focused = self.mux.focused_pane().map(|pane| pane.id);
+        if let Some((("pane", armed), _)) = self.close_confirm
+            && focused != Some(armed)
+        {
             self.close_confirm = None;
         }
         // Panes of the previous tab (or a closed pane) must not linger.
@@ -402,7 +407,6 @@ impl App {
             renderer.clear_panes();
         }
         self.apply_window_layout();
-        self.refresh_notice();
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
