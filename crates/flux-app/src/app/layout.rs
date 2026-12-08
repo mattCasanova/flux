@@ -26,6 +26,7 @@ impl App {
         let pad_y = padding_y(&self.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
+        renderer.set_notice_area(sidebar_w, (inner_size.width as f32 - sidebar_w).max(0.0));
         let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
         let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
         let content =
@@ -59,6 +60,9 @@ impl App {
         // resize doesn't leave it stale. Same for the titlebar strip.
         self.update_titlebar();
         self.update_sidebar();
+        // The strip a notice sits in may have moved (sidebar shown or
+        // hidden, window resized).
+        self.refresh_notice();
     }
 
     /// Titlebar strip height in physical pixels.

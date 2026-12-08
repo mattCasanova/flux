@@ -32,6 +32,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 use flux_input::{Autocomplete, CommandHistory, InputEditor};
+use flux_renderer::NoticeTone;
 use flux_terminal::state::TerminalState;
 
 use crate::config::FluxConfig;
@@ -104,7 +105,7 @@ pub struct App {
     /// can stand in for the desktop.
     pub(crate) open_file: OpenFile,
     /// A short-lived message: what, and when it was shown.
-    pub(crate) flash: Option<(String, std::time::Instant)>,
+    pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.

@@ -74,6 +74,10 @@ pub struct Renderer {
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The text of the notice on screen, if any.
     pub(crate) notice_text: Option<String>,
+    /// Left edge and width, in pixels, of the strip a notice is
+    /// centered in: the window less the sidebar. Set by the app's
+    /// layout.
+    pub(crate) notice_area: (f32, f32),
     /// The modal overlay panel (cheat sheet, command palette) and its
     /// dimmed backdrop. Drawn last, over everything.
     pub(crate) overlay_instances: Vec<CellInstance>,
@@ -175,6 +179,7 @@ impl Renderer {
 
         // Colors until the app installs the user's theme.
         let default_theme = flux_types::ResolvedTheme::default();
+        let window_w = gpu.surface_config.width as f32;
 
         Ok(Self {
             gpu,
@@ -194,6 +199,7 @@ impl Renderer {
             frame_instances: Vec::new(),
             notice_instances: Vec::new(),
             notice_text: None,
+            notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
             titlebar_instances: Vec::new(),
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),

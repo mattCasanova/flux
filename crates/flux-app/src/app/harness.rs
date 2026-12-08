@@ -1645,6 +1645,90 @@ fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
     assert!(err.to_string().contains("config.toml"), "{err}");
 }
 
+// ---- notices, as seen by eye ----
+
+/// "This pane" in a close warning means a pane of the tab on screen:
+/// moving to another tab takes the warning down and disarms it.
+#[test]
+fn a_pane_close_warning_does_not_follow_you_to_another_tab() {
+    let Some(mut t) = split_app() else { return };
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::ClosePane);
+    assert_eq!(
+        t.notice_text(),
+        "a command is still running — press again to close this pane"
+    );
+
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    assert!(!t.notice(), "the new tab's pane is idle: no warning");
+
+    // Back on the busy pane the count starts over.
+    t.act(Action::PrevTab);
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 2, "first press warns again");
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 1);
+}
+
+/// A close question and a failure read as warnings; "zoomed" and
+/// "opening" are plain facts.
+#[test]
+fn notices_have_the_tone_of_what_they_say() {
+    use flux_renderer::NoticeTone;
+    let Some(mut t) = split_app() else { return };
+    let tone = |t: &TestApp| {
+        t.app
+            .notice(std::time::Instant::now())
+            .map(|(_, tone)| tone)
+    };
+
+    t.act(Action::ZoomPane);
+    assert_eq!(tone(&t), Some(NoticeTone::Info));
+    t.act(Action::ZoomPane);
+
+    t.app.flash_notice("opening".into(), NoticeTone::Info);
+    assert_eq!(tone(&t), Some(NoticeTone::Info));
+
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::ClosePane);
+    assert_eq!(tone(&t), Some(NoticeTone::Warning));
+}
+
+/// Notices are centered over the panes, clear of the sidebar, and
+/// follow the sidebar when it is hidden.
+#[test]
+fn notices_keep_clear_of_the_sidebar() {
+    let Some(mut t) = TestApp::new() else { return };
+    let area = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_area();
+    let sidebar = t.app.sidebar_width_px();
+    assert!(sidebar > 0.0);
+    assert_eq!(area(&t), (sidebar, 1600.0 - sidebar));
+
+    t.act(Action::ToggleSidebar);
+    assert_eq!(area(&t), (0.0, 1600.0));
+}
+
+/// The input bar shows a cursor only where typing lands in it: not
+/// while a program has the keys.
+#[test]
+fn the_input_bar_has_no_cursor_while_a_program_runs() {
+    use super::display::bar_cursor;
+    let Some(mut t) = TestApp::new() else { return };
+    let cursor = |t: &TestApp, focused| bar_cursor(t.app.mux.focused_pane().unwrap(), focused);
+    assert_eq!(cursor(&t, true), Some((0, 0)));
+    assert_eq!(cursor(&t, false), None, "never on an unfocused pane");
+
+    t.feed(0, RUNNING);
+    assert_eq!(cursor(&t, true), None);
+
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert_eq!(cursor(&t, true), Some((0, 0)));
+}
+
 // ---- camera ----
 
 impl TestApp {

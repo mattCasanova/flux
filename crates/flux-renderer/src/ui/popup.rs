@@ -196,6 +196,15 @@ fn dimmed(fg: flux_types::Color, bg: flux_types::Color) -> flux_types::Color {
     }
 }
 
+/// How a notice reads: something to act on, or something to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeTone {
+    /// Asks for care: a close that needs a second press, a failure.
+    Warning,
+    /// States a fact: the pane is zoomed, a file is opening.
+    Info,
+}
+
 impl Renderer {
     /// Render the autocomplete popup above the cursor.
     ///
@@ -377,15 +386,22 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
+    /// Where notices go: a strip `width` pixels wide starting `x`
+    /// pixels from the window's left edge (the window less the
+    /// sidebar). Takes effect at the next [`Self::set_notice`].
+    pub fn set_notice_area(&mut self, x: f32, width: f32) {
+        self.notice_area = (x, width);
+    }
+
     /// Show a one-line notice centered near the top of the content area
     /// (close confirmations and the like). Own instance list, so it can
     /// coexist with the search bar / autocomplete.
-    pub fn set_notice(&mut self, text: &str) {
+    pub fn set_notice(&mut self, text: &str, tone: NoticeTone) {
         let cell_w = self.atlas.cell_width;
         let cell_h = self.atlas.cell_height;
         let baseline = self.atlas.baseline_offset;
         let style = self.default_style;
-        let window_w = self.gpu.surface_config.width as f32;
+        let (area_x, area_w) = self.notice_area;
         let top_y = self.content_top + self.padding_y * 0.5;
 
         let mut instances = std::mem::take(&mut self.notice_instances);
@@ -394,9 +410,13 @@ impl Renderer {
 
         let text = format!(" {text} ");
         let width = text.chars().count() as f32 * cell_w;
-        let left_x = ((window_w - width) * 0.5).max(0.0);
-        let bg = self.ui.notice_bg;
-        let fg = self.ui.notice_text;
+        // Centered in its strip; a notice wider than the strip starts
+        // at the strip's left edge and runs off the right.
+        let left_x = area_x + ((area_w - width) * 0.5).max(0.0);
+        let (bg, fg) = match tone {
+            NoticeTone::Warning => (self.ui.notice_bg, self.ui.notice_text),
+            NoticeTone::Info => (self.ui.popup_selected_bg, self.ui.input_text),
+        };
         instances.push(CellInstance {
             position: [left_x, top_y],
             size: [width, cell_h],
@@ -413,6 +433,11 @@ impl Renderer {
         }
         self.notice_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// The strip notices are centered in: left edge and width.
+    pub fn notice_area(&self) -> (f32, f32) {
+        self.notice_area
     }
 
     /// The notice on screen, if any.
