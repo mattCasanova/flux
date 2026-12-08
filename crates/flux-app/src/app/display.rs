@@ -89,6 +89,7 @@ impl App {
                 cursor: bar_cursor(pane, focused),
             });
         }
+        self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         let popup_data = self.autocomplete_popup_data();
         let Some(renderer) = &mut self.renderer else {
             return;
@@ -157,8 +158,9 @@ impl App {
 /// Where the cursor goes in `pane`'s input bar, if it has one: only
 /// the focused pane's, and only at a prompt. While a program runs,
 /// keys go to it and its own cursor shows where; a second one in the
-/// bar would point at a box that takes no typing.
+/// bar would point at a box that takes no typing. A full-screen
+/// program has no bar at all.
 pub(super) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usize, usize)> {
-    (focused && !pane.terminal.is_executing())
+    (focused && !pane.terminal.is_alt_screen() && !pane.terminal.is_executing())
         .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
 }

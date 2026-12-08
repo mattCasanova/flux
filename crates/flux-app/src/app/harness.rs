@@ -1721,12 +1721,18 @@ fn the_input_bar_has_no_cursor_while_a_program_runs() {
     assert_eq!(cursor(&t, true), Some((0, 0)));
     assert_eq!(cursor(&t, false), None, "never on an unfocused pane");
 
+    assert!(t.app.bar_cursor_drawn);
+
+    // Nothing is pressed between here and the checks: the shell's
+    // own output must get the bar redrawn.
     t.feed(0, RUNNING);
     assert_eq!(cursor(&t, true), None);
+    assert!(!t.app.bar_cursor_drawn, "the bar was redrawn without it");
 
     t.feed(0, &finished(0));
     t.feed(0, PROMPT);
     assert_eq!(cursor(&t, true), Some((0, 0)));
+    assert!(t.app.bar_cursor_drawn, "and again with it");
 }
 
 // ---- camera ----
