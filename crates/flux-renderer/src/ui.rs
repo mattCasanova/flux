@@ -8,4 +8,4 @@ mod popup;
 pub mod sidebar;
 mod titlebar;
 
-pub use popup::PopupKind;
+pub use popup::{NoticeTone, PopupKind};

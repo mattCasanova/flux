@@ -26,6 +26,7 @@ impl App {
         let pad_y = padding_y(&self.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
+        renderer.set_notice_area(sidebar_w, (inner_size.width as f32 - sidebar_w).max(0.0));
         let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
         let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
         let content =
@@ -59,6 +60,10 @@ impl App {
         // resize doesn't leave it stale. Same for the titlebar strip.
         self.update_titlebar();
         self.update_sidebar();
+        // The strip a notice sits in may have moved (sidebar shown or
+        // hidden, window resized), its glyphs may be new (font change),
+        // or what it says may have changed (another tab): draw it again.
+        self.refresh_notice();
     }
 
     /// Titlebar strip height in physical pixels.
@@ -121,8 +126,6 @@ impl App {
         self.update_display();
         self.update_input_display();
         self.refresh_overlay();
-        // The notice is centered on the window: place it again.
-        self.refresh_notice();
 
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
         if let Err(e) = renderer.render() {
@@ -181,9 +184,8 @@ impl App {
         self.close_confirm = None;
         self.last_sidebar = None;
 
+        // Also redraws the notice with the new glyphs, or takes it down.
         self.apply_window_layout();
-        // Redrawn with the new glyphs, or taken down.
-        self.refresh_notice();
         self.update_display();
         self.update_input_display();
         if matches!(self.popup, super::PopupState::Search) {

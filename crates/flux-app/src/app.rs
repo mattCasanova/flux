@@ -32,6 +32,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 use flux_input::{Autocomplete, CommandHistory, InputEditor};
+use flux_renderer::NoticeTone;
 use flux_terminal::state::TerminalState;
 
 use crate::config::FluxConfig;
@@ -104,7 +105,7 @@ pub struct App {
     /// can stand in for the desktop.
     pub(crate) open_file: OpenFile,
     /// A short-lived message: what, and when it was shown.
-    pub(crate) flash: Option<(String, std::time::Instant)>,
+    pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.
@@ -122,6 +123,10 @@ pub struct App {
     /// `sync_raw_mode` looked — only there to notice the change. To
     /// ask "is a full-screen program in front?", call `raw_mode()`.
     pub(crate) was_raw_mode: bool,
+    /// Whether the input bars as last drawn show a cursor. Compared
+    /// with what belongs there when shell output arrives: a command
+    /// starting or finishing changes it with no key pressed.
+    pub(crate) bar_cursor_drawn: bool,
     /// Current keyboard modifier state, tracked via `ModifiersChanged` events.
     /// Needed for clipboard shortcuts (Cmd+V / Ctrl+Shift+V) since winit's
     /// `KeyEvent` doesn't carry modifier state directly.
@@ -292,6 +297,7 @@ impl App {
             mux: MuxState::new(),
             base_history: history,
             was_raw_mode: false,
+            bar_cursor_drawn: false,
             modifiers: ModifiersState::empty(),
             clipboard: None,
             popup: PopupState::Hidden,

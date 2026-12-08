@@ -1570,7 +1570,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
 
     fake_opener(&mut t, || Ok(()));
     t.act(Action::OpenConfig);
-    let shown = t.app.flash.as_ref().unwrap().1;
+    let shown = t.app.flash.as_ref().unwrap().2;
     let deadline = shown + Duration::from_secs(4);
     assert_eq!(
         t.app.run_timers(shown),
@@ -1593,7 +1593,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
     // An event that lands after the deadline, with no wake-up in
     // between, takes it down as well.
     t.act(Action::OpenConfig);
-    let shown = t.app.flash.as_ref().unwrap().1;
+    let shown = t.app.flash.as_ref().unwrap().2;
     assert_eq!(t.app.run_timers(shown + Duration::from_secs(9)), None);
     assert!(!drawn(&t));
 }
@@ -1643,4 +1643,202 @@ fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
     // The file is named as the missing thing, not the opener.
     assert!(err.to_string().contains("does not exist"), "{err}");
     assert!(err.to_string().contains("config.toml"), "{err}");
+}
+
+// ---- notices, as seen by eye ----
+
+/// "This pane" in a close warning means a pane of the tab on screen:
+/// moving to another tab takes the warning down and disarms it.
+#[test]
+fn a_pane_close_warning_does_not_follow_you_to_another_tab() {
+    let Some(mut t) = split_app() else { return };
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::ClosePane);
+    assert_eq!(
+        t.notice_text(),
+        "a command is still running — press again to close this pane"
+    );
+
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    assert!(!t.notice(), "the new tab's pane is idle: no warning");
+
+    // Back on the busy pane the count starts over.
+    t.act(Action::PrevTab);
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 2, "first press warns again");
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 1);
+}
+
+/// A close question and a failure read as warnings; "zoomed" and
+/// "opening" are plain facts.
+#[test]
+fn notices_have_the_tone_of_what_they_say() {
+    use flux_renderer::NoticeTone;
+    let Some(mut t) = split_app() else { return };
+    let tone = |t: &TestApp| {
+        t.app
+            .notice(std::time::Instant::now())
+            .map(|(_, tone)| tone)
+    };
+
+    t.act(Action::ZoomPane);
+    assert_eq!(tone(&t), Some(NoticeTone::Info));
+    t.act(Action::ZoomPane);
+
+    fake_opener(&mut t, || Ok(()));
+    t.act(Action::OpenConfig);
+    assert_eq!(tone(&t), Some(NoticeTone::Info));
+    fake_opener(&mut t, || Err(std::io::Error::other("no opener here")));
+    t.act(Action::OpenConfig);
+    assert_eq!(tone(&t), Some(NoticeTone::Warning));
+    t.app.flash = None;
+    t.app.refresh_notice();
+
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::ClosePane);
+    assert_eq!(tone(&t), Some(NoticeTone::Warning));
+}
+
+/// Notices are centered over the panes, clear of the sidebar, and
+/// follow the sidebar when it is hidden.
+#[test]
+fn notices_keep_clear_of_the_sidebar() {
+    let Some(mut t) = TestApp::new() else { return };
+    let area = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_area();
+    let sidebar = t.app.sidebar_width_px();
+    assert!(sidebar > 0.0);
+    assert_eq!(area(&t), (sidebar, 1600.0 - sidebar));
+
+    // A notice already up moves with the sidebar.
+    t.app
+        .flash_notice("hello".into(), flux_renderer::NoticeTone::Info);
+    let left = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_left().unwrap();
+    let with_sidebar = left(&t);
+    assert!(with_sidebar > sidebar);
+
+    t.act(Action::ToggleSidebar);
+    assert_eq!(area(&t), (0.0, 1600.0));
+    assert!(
+        (left(&t) - (with_sidebar - sidebar / 2.0)).abs() < 0.5,
+        "moved left by half the sidebar's width"
+    );
+}
+
+/// Zooming the pane, or some other pane's shell exiting, is not
+/// "leaving this pane": the warning stays armed for its second press.
+#[test]
+fn a_pane_close_warning_survives_what_leaves_focus_alone() {
+    let Some(mut t) = split_app() else { return };
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    t.act(Action::PrevTab);
+
+    t.act(Action::ClosePane);
+    t.act(Action::ZoomPane);
+    t.exit(2);
+    assert_eq!(t.tabs(), 1, "the other tab's shell exited");
+    assert!(t.notice_text().contains("press again to close this pane"));
+    t.act(Action::ClosePane);
+    assert_eq!(t.panes(), 1, "the second press closed it");
+}
+
+/// The input bar shows a cursor only where typing lands in it: not
+/// while a program has the keys.
+#[test]
+fn the_input_bar_has_no_cursor_while_a_program_runs() {
+    use super::display::bar_cursor;
+    let Some(mut t) = TestApp::new() else { return };
+    let cursor = |t: &TestApp, focused| bar_cursor(t.app.mux.focused_pane().unwrap(), focused);
+    assert_eq!(cursor(&t, true), Some((0, 0)));
+    assert_eq!(cursor(&t, false), None, "never on an unfocused pane");
+
+    assert!(t.app.bar_cursor_drawn);
+
+    // Nothing is pressed between here and the checks: the shell's
+    // own output must get the bar redrawn.
+    t.feed(0, RUNNING);
+    assert_eq!(cursor(&t, true), None);
+    assert!(!t.app.bar_cursor_drawn, "the bar was redrawn without it");
+
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert_eq!(cursor(&t, true), Some((0, 0)));
+    assert!(t.app.bar_cursor_drawn, "and again with it");
+}
+
+// ---- camera ----
+
+impl TestApp {
+    /// Draw the app as it stands and save it as `name`.png in `dir`.
+    fn shoot(&mut self, dir: &std::path::Path, name: &str) {
+        self.app.update_display();
+        let path = dir.join(format!("{name}.png"));
+        self.app
+            .renderer
+            .as_mut()
+            .unwrap()
+            .capture()
+            .expect("capture")
+            .write_png(&path)
+            .expect("write png");
+        eprintln!("wrote {}", path.display());
+    }
+}
+
+/// Not an assertion — a camera. With `FLUX_SNAPSHOT_DIR` set (and a
+/// GPU), walks the whole app through its screens and saves each as a
+/// PNG there, so they can be looked at. Does nothing otherwise.
+#[test]
+fn snapshot_app_screens_when_asked() {
+    let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("create FLUX_SNAPSHOT_DIR");
+    let mut t = TestApp::new().expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
+    let cwd = std::env::temp_dir().join(format!("flux-camera-{}", std::process::id()));
+    for name in ["alpha", "albatross"] {
+        std::fs::create_dir_all(cwd.join(name)).unwrap();
+    }
+    std::fs::write(cwd.join("almanac.txt"), "x").unwrap();
+    let osc7 = format!("\x1b]7;file://localhost{}\x1b\\", cwd.display());
+
+    // One pane with some output and a completion menu open.
+    t.feed(0, RUNNING);
+    t.feed(0, b"total 3\r\nalbatross  alpha  almanac.txt\r\n");
+    t.feed(0, &finished(0));
+    t.feed(0, osc7.as_bytes());
+    t.feed(0, PROMPT);
+    t.type_text("cd al");
+    t.key(NamedKey::Tab);
+    t.shoot(&dir, "app-popup");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // Two panes; the right one has a program running.
+    t.act(Action::SplitRight);
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.feed(1, b"claude is thinking...\r\n");
+    t.shoot(&dir, "app-split");
+
+    t.act(Action::ZoomPane);
+    t.shoot(&dir, "app-zoomed");
+    t.act(Action::ZoomPane);
+
+    // The warning for closing a pane with a program running.
+    t.act(Action::ClosePane);
+    t.shoot(&dir, "app-close-warning");
+
+    // A second tab, so the sidebar has something to show.
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    t.shoot(&dir, "app-two-tabs");
+
+    std::fs::remove_dir_all(&cwd).unwrap();
 }

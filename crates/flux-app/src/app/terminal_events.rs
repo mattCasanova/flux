@@ -85,6 +85,16 @@ impl App {
             // rendering the next frame.
             self.sync_raw_mode();
 
+            // A command starting or finishing moves the cursor between
+            // the input bar and the program: redraw the bars.
+            let wanted = self
+                .mux
+                .focused_pane()
+                .is_some_and(|pane| super::display::bar_cursor(pane, true).is_some());
+            if wanted != self.bar_cursor_drawn {
+                self.update_input_display();
+            }
+
             // Selections are content-anchored (alacritty's model), so
             // new output does NOT invalidate them — alacritty rotates
             // the anchors with the scrollback and drops the selection

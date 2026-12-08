@@ -7,7 +7,8 @@
 //! into a failure. CI sets it on the macOS job.
 
 use flux_renderer::{
-    Frame, GlyphStyle, InputBar, OverlayPanel, OverlayRow, OverlaySection, PopupKind, Renderer,
+    Frame, GlyphStyle, InputBar, NoticeTone, OverlayPanel, OverlayRow, OverlaySection, PopupKind,
+    Renderer,
 };
 use flux_types::{Color, Rect, ResolvedTheme};
 
@@ -560,4 +561,55 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
         ),
         "gap between the cut name and the label"
     );
+}
+
+/// The leftmost and rightmost pixel of `color` anywhere in `frame`.
+fn span_of(frame: &Frame, color: Color) -> Option<(u32, u32)> {
+    let want = rgba(color);
+    let mut span: Option<(u32, u32)> = None;
+    for y in 0..frame.height {
+        for x in 0..frame.width {
+            if close(frame.pixel(x, y), want) {
+                span = Some(span.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
+            }
+        }
+    }
+    span
+}
+
+/// A notice sits in the middle of the strip it is given (the window
+/// less the sidebar), not the middle of the window, and each tone
+/// has its own colors. Seen by eye first: a warning ran over the
+/// sidebar, and "zoomed" was drawn in the warning's red.
+#[test]
+fn a_notice_is_centered_in_its_area_in_its_tone() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    let (left, width) = (300.0, WIDTH as f32 - 300.0);
+    renderer.set_notice_area(left, width);
+
+    renderer.set_notice("hi", NoticeTone::Warning);
+    let frame = renderer.capture().unwrap();
+    let (lo, hi) = span_of(&frame, ui.notice_bg).expect("a warning-colored box");
+    assert!(lo as f32 >= left, "starts at {lo}, left of its area");
+    let middle = (lo + hi) as f32 / 2.0;
+    assert!(
+        (middle - (left + width / 2.0)).abs() < 2.0,
+        "centered at {middle}, not in the middle of its area"
+    );
+
+    renderer.set_notice("hi", NoticeTone::Info);
+    let frame = renderer.capture().unwrap();
+    assert_eq!(span_of(&frame, ui.notice_bg), None, "no warning color");
+    let info = span_of(&frame, ui.popup_selected_bg).expect("an info-colored box");
+    assert_eq!(info, (lo, hi), "same place, other color");
+
+    // Too wide for its strip: it starts at the strip's edge.
+    renderer.set_notice_area(left, 10.0);
+    renderer.set_notice("hi", NoticeTone::Warning);
+    let frame = renderer.capture().unwrap();
+    let (lo, _) = span_of(&frame, ui.notice_bg).unwrap();
+    assert!((lo as f32 - left).abs() < 1.5, "starts at {lo}");
 }

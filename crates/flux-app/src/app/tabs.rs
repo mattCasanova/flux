@@ -7,7 +7,7 @@
 use flux_terminal::state::TerminalState;
 
 use crate::mux::{Activity, Attention};
-use flux_renderer::TabStatus;
+use flux_renderer::{NoticeTone, TabStatus};
 
 use super::App;
 use crate::mux::SplitAxis;
@@ -72,8 +72,8 @@ impl App {
         let busy = tab.root.panes().iter().any(|p| p.terminal.is_executing());
         let label = tab_name(tab);
         if busy && !self.take_close_confirmation(target) {
-            let why = format!("\"{label}\" has a running command");
-            self.arm_close_confirmation(target, &why);
+            let what = format!("\"{label}\"");
+            self.arm_close_confirmation(target, &what);
             return;
         }
         // Closing anything spends whatever confirmation was armed.
@@ -176,7 +176,7 @@ impl App {
             && busy
             && !self.take_close_confirmation(("pane", id))
         {
-            self.arm_close_confirmation(("pane", id), "pane has a running command");
+            self.arm_close_confirmation(("pane", id), "this pane");
             return;
         }
         if self.mux.close_focused_pane() {
@@ -207,26 +207,35 @@ impl App {
     /// the tab hides panes (a pane that fills the tab must never be
     /// mistaken for the only one), else nothing.
     pub(crate) fn notice_text(&self, now: std::time::Instant) -> Option<String> {
+        self.notice(now).map(|(text, _)| text)
+    }
+
+    /// [`Self::notice_text`] with how it should read: a question or a
+    /// failure as a warning, a plain fact as information.
+    pub(crate) fn notice(&self, now: std::time::Instant) -> Option<(String, NoticeTone)> {
         if let Some((_, at)) = self.close_confirm
             && live(at, CONFIRM_WINDOW, now)
         {
-            return Some(self.close_notice.clone());
+            return Some((self.close_notice.clone(), NoticeTone::Warning));
         }
-        if let Some((text, at)) = &self.flash
+        if let Some((text, tone, at)) = &self.flash
             && live(*at, FLASH_WINDOW, now)
         {
-            return Some(text.clone());
+            return Some((text.clone(), *tone));
         }
         let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
         (hidden > 0).then(|| {
             let panes = if hidden == 1 { "pane" } else { "panes" };
-            format!("zoomed — {hidden} {panes} hidden")
+            (
+                format!("zoomed — {hidden} {panes} hidden"),
+                NoticeTone::Info,
+            )
         })
     }
 
     /// Show `text` as a notice for a few seconds.
-    pub(super) fn flash_notice(&mut self, text: String) {
-        self.flash = Some((text, std::time::Instant::now()));
+    pub(super) fn flash_notice(&mut self, text: String, tone: NoticeTone) {
+        self.flash = Some((text, tone, std::time::Instant::now()));
         self.refresh_notice();
         self.request_redraw();
     }
@@ -239,12 +248,16 @@ impl App {
         match (self.open_file)(&path) {
             // The opener has only been started: say what is happening,
             // not that it worked.
-            Ok(()) => {
-                self.flash_notice("opening the config file — restart Flux to apply changes".into())
-            }
+            Ok(()) => self.flash_notice(
+                "opening the config file — restart Flux to apply changes".into(),
+                NoticeTone::Info,
+            ),
             Err(e) => {
                 log::error!("could not open {}: {e}", path.display());
-                self.flash_notice(format!("could not open the config file: {e}"));
+                self.flash_notice(
+                    format!("could not open the config file: {e}"),
+                    NoticeTone::Warning,
+                );
             }
         }
     }
@@ -255,7 +268,7 @@ impl App {
     /// deadline (see `live`), so waking then is soon enough.
     pub(crate) fn notice_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
         let confirm = self.close_confirm.map(|(_, at)| at + CONFIRM_WINDOW);
-        let flash = self.flash.as_ref().map(|(_, at)| *at + FLASH_WINDOW);
+        let flash = self.flash.as_ref().map(|(_, _, at)| *at + FLASH_WINDOW);
         [confirm, flash]
             .into_iter()
             .flatten()
@@ -286,12 +299,12 @@ impl App {
     }
 
     fn refresh_notice_at(&mut self, now: std::time::Instant) {
-        let text = self.notice_text(now);
+        let notice = self.notice(now);
         let Some(renderer) = &mut self.renderer else {
             return;
         };
-        match text {
-            Some(text) => renderer.set_notice(&text),
+        match notice {
+            Some((text, tone)) => renderer.set_notice(&text, tone),
             None => renderer.hide_notice(),
         }
     }
@@ -347,13 +360,14 @@ impl App {
         }
     }
 
-    /// Arm a close confirmation for `target` and show a notice.
-    fn arm_close_confirmation(&mut self, target: (&'static str, u64), why: &str) {
+    /// Arm a close confirmation for `target` and show a notice that
+    /// names `what` a second press closes.
+    fn arm_close_confirmation(&mut self, target: (&'static str, u64), what: &str) {
         self.close_confirm = Some((target, std::time::Instant::now()));
         // A question outranks a passing message; don't let the
         // message pop back up once the question lapses.
         self.flash = None;
-        self.close_notice = format!("{why} — again to close");
+        self.close_notice = format!("a command is still running — press again to close {what}");
         self.refresh_notice();
         self.request_redraw();
     }
@@ -377,12 +391,22 @@ impl App {
         if matches!(self.popup, super::PopupState::Search) {
             self.close_search();
         }
+        // "This pane" in a close warning means the focused pane. This
+        // runs for more than tab switches (zoom, another pane's shell
+        // exiting), so drop the warning only when focus has left that
+        // pane. A warning that names a tab still makes sense from
+        // another tab, so that one stays.
+        let focused = self.mux.focused_pane().map(|pane| pane.id);
+        if let Some((("pane", armed), _)) = self.close_confirm
+            && focused != Some(armed)
+        {
+            self.close_confirm = None;
+        }
         // Panes of the previous tab (or a closed pane) must not linger.
         if let Some(renderer) = &mut self.renderer {
             renderer.clear_panes();
         }
         self.apply_window_layout();
-        self.refresh_notice();
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
