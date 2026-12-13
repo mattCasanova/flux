@@ -42,7 +42,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   while you type — the input box *is* the prompt — and reappears as the
   block header once the command runs.
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
-  each pane a self-contained terminal with its own input box.
+  each pane a self-contained terminal with its own input box. A new
+  tab or split opens in the folder of the pane you were in.
 - **Sidebar.** Tabs as a left panel showing the current folder, git
   branch, and the program in front (`claude · main`). A dot per tab
   says what is going on: filled green while something works, hollow

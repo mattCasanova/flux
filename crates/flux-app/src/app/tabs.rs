@@ -49,52 +49,69 @@ impl App {
         }
     }
 
-    /// Where a new shell should start so that it opens beside the
-    /// work in hand: the focused pane's folder, as its shell last
-    /// reported it. Nothing when no shell has reported one (no shell
-    /// integration, or no pane yet); the domain then picks.
+    /// Open a new tab or split (`what` names it for messages; `open`
+    /// adds the pane to the mux) with its shell in the focused pane's
+    /// folder, as that pane's shell last reported it. With no folder
+    /// reported (no shell integration, or no pane yet) the domain
+    /// picks.
     ///
-    /// A reported folder that is gone (deleted, or a path on another
-    /// machine reported through ssh) is said on screen, and the shell
-    /// starts where the domain picks, sooner than not start at all.
-    fn spec_beside_focus(&mut self) -> SpawnSpec {
-        let Some(folder) = self
+    /// A reported folder may be unusable: deleted, a path on another
+    /// machine reported through ssh, or closed to this user. The
+    /// shell then starts where the domain picks, sooner than not at
+    /// all, and a notice says so once it has. If nothing can be
+    /// started, that is said on screen too.
+    fn open_beside_focus(
+        &mut self,
+        what: &str,
+        mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
+    ) {
+        let reported = self
             .mux
             .focused_pane()
             .and_then(|pane| pane.terminal.cwd())
-            .map(std::path::Path::to_path_buf)
-        else {
-            return SpawnSpec::default();
-        };
-        if !folder.is_dir() {
-            log::warn!(
-                "{} is not a folder here; starting in the default one",
-                folder.display()
-            );
-            self.flash_notice(
-                format!(
-                    "{} is not here — opened in your home folder",
-                    folder.display()
-                ),
-                NoticeTone::Info,
-            );
-            return SpawnSpec::default();
-        }
-        SpawnSpec {
-            cwd: Some(folder),
+            .map(std::path::Path::to_path_buf);
+        let usable = reported.clone().filter(|folder| folder.is_dir());
+
+        let new = self.new_pane(SpawnSpec {
+            cwd: usable.clone(),
             ..SpawnSpec::default()
+        });
+        let mut result = open(&mut self.mux, new);
+        let mut started_there = usable.is_some();
+        if let (Err(e), Some(folder)) = (&result, &usable) {
+            log::warn!("new {what} would not start in {}: {e:#}", folder.display());
+            started_there = false;
+            let new = self.new_pane(SpawnSpec::default());
+            result = open(&mut self.mux, new);
+        }
+        match result {
+            Ok(()) => {
+                self.after_tab_switch();
+                // A folder was known and the shell is not in it.
+                if let Some(folder) = reported.filter(|_| !started_there) {
+                    self.flash_notice(
+                        format!(
+                            "opened in the default folder — could not start in {}",
+                            short_path(&folder)
+                        ),
+                        NoticeTone::Info,
+                    );
+                }
+            }
+            Err(e) => {
+                log::error!("new {what} failed: {e:#}");
+                self.flash_notice(
+                    format!("could not open a new {what}: {e}"),
+                    NoticeTone::Warning,
+                );
+            }
         }
     }
 
     /// Open a new tab with a fresh shell, in the focused pane's
     /// folder, and focus it.
     pub(super) fn new_tab(&mut self) {
-        let spec = self.spec_beside_focus();
-        let new = self.new_pane(spec);
-        match self.mux.create_tab(new) {
-            Ok(_) => self.after_tab_switch(),
-            Err(e) => log::error!("new tab failed: {e:#}"),
-        }
+        self.open_beside_focus("tab", |mux, new| mux.create_tab(new).map(|_| ()));
     }
 
     /// Close the focused tab; the app exits when the last one goes.
@@ -174,12 +191,7 @@ impl App {
     /// Split the focused pane; the new shell goes right (Horizontal)
     /// or below (Vertical) and takes focus.
     pub(super) fn split_focused(&mut self, axis: SplitAxis) {
-        let spec = self.spec_beside_focus();
-        let new = self.new_pane(spec);
-        match self.mux.split_focused(axis, new) {
-            Ok(_) => self.after_tab_switch(),
-            Err(e) => log::error!("split failed: {e:#}"),
-        }
+        self.open_beside_focus("split", |mux, new| mux.split_focused(axis, new).map(|_| ()));
     }
 
     /// Close the focused pane; closing a tab's last pane closes the tab.
@@ -693,6 +705,24 @@ fn tab_name(tab: &crate::mux::Tab) -> String {
         Some(title) if !title.is_empty() => title.to_string(),
         _ => "shell".to_string(),
     }
+}
+
+/// A path fit for one line of a notice: control characters dropped,
+/// and a long one cut in the middle, keeping both ends.
+pub(super) fn short_path(path: &std::path::Path) -> String {
+    const KEEP: usize = 24;
+    let clean: Vec<char> = path
+        .display()
+        .to_string()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    if clean.len() <= KEEP * 2 + 1 {
+        return clean.into_iter().collect();
+    }
+    let head: String = clean[..KEEP].iter().collect();
+    let tail: String = clean[clean.len() - KEEP..].iter().collect();
+    format!("{head}…{tail}")
 }
 
 #[cfg(test)]
