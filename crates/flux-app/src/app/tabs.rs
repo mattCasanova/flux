@@ -79,7 +79,9 @@ impl App {
         let mut result = open(&mut self.mux, new);
         let mut started_there = usable.is_some();
         if let (Err(e), Some(folder)) = (&result, &usable) {
-            log::warn!("new {what} would not start in {}: {e:#}", folder.display());
+            // Debug form: the path came from terminal output and may
+            // hold escape bytes that have no place in a log.
+            log::warn!("new {what} would not start in {folder:?}: {e:#}");
             started_there = false;
             let new = self.new_pane(SpawnSpec::default());
             result = open(&mut self.mux, new);
@@ -100,8 +102,10 @@ impl App {
             }
             Err(e) => {
                 log::error!("new {what} failed: {e:#}");
+                // The full error is in the log; the notice has one line.
+                let why: String = e.to_string().chars().take(60).collect();
                 self.flash_notice(
-                    format!("could not open a new {what}: {e}"),
+                    format!("could not open a new {what}: {why}"),
                     NoticeTone::Warning,
                 );
             }
