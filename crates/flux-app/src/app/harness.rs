@@ -36,6 +36,8 @@ struct Shell {
     raw: Arc<AtomicBool>,
     /// Every size the app told this shell to take.
     resizes: Arc<Mutex<Vec<(u16, u16)>>>,
+    /// What it was asked to run, and where.
+    spec: flux_terminal::SpawnSpec,
 }
 
 impl Pty for Shell {
@@ -63,12 +65,15 @@ struct Shells {
 impl Domain for Shells {
     fn spawn_pane(
         &self,
-        _spec: &flux_terminal::SpawnSpec,
+        spec: &flux_terminal::SpawnSpec,
         _cols: u16,
         _rows: u16,
         _wake: WakeCallback,
     ) -> Result<Box<dyn Pty + Send>> {
-        let shell = Shell::default();
+        let shell = Shell {
+            spec: spec.clone(),
+            ..Shell::default()
+        };
         self.spawned.lock().unwrap().push(shell.clone());
         Ok(Box::new(shell))
     }
@@ -1644,6 +1649,64 @@ fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
     // The file is named as the missing thing, not the opener.
     assert!(err.to_string().contains("does not exist"), "{err}");
     assert!(err.to_string().contains("config.toml"), "{err}");
+}
+
+// ---- where new shells start ----
+
+impl TestApp {
+    /// Shell `index` reports that it is in `folder` (OSC 7).
+    fn cd(&mut self, index: usize, folder: &std::path::Path) {
+        let report = format!("\x1b]7;file://localhost{}\x1b\\", folder.display());
+        self.feed(index, report.as_bytes());
+    }
+
+    fn started_in(&self, index: usize) -> Option<std::path::PathBuf> {
+        self.shell(index).spec.cwd
+    }
+}
+
+/// A new tab or split opens in the focused pane's folder, as other
+/// terminals do; with no folder known, the choice is the domain's.
+#[test]
+fn new_tabs_and_splits_open_in_the_focused_panes_folder() {
+    let Some(mut t) = TestApp::new() else { return };
+    let here = std::env::temp_dir();
+    assert_eq!(t.started_in(0), None, "the first shell: nothing to follow");
+
+    // No folder reported yet: nothing is asked for.
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    assert_eq!(t.started_in(1), None);
+
+    t.cd(1, &here);
+    t.act(Action::SplitRight);
+    assert_eq!(t.started_in(2), Some(here.clone()), "split");
+    // The new pane has focus and has reported nothing: the tab made
+    // from it follows nothing, not the pane beside it.
+    t.act(Action::NewTab);
+    assert_eq!(t.started_in(3), None);
+
+    t.act(Action::PrevTab);
+    t.act(Action::FocusPaneLeft);
+    t.act(Action::NewTab);
+    assert_eq!(t.started_in(4), Some(here), "tab");
+    assert!(!t.notice(), "nothing to report");
+}
+
+/// A folder that is gone is said on screen, and the shell still
+/// starts.
+#[test]
+fn a_new_pane_beside_a_vanished_folder_still_opens_and_says_so() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.cd(0, std::path::Path::new("/no/such/flux/folder"));
+    t.act(Action::SplitRight);
+    assert_eq!(t.panes(), 2, "the split opened");
+    assert_eq!(t.started_in(1), None);
+    assert!(
+        t.notice_text().contains("/no/such/flux/folder is not here"),
+        "{}",
+        t.notice_text()
+    );
 }
 
 // ---- notices, as seen by eye ----

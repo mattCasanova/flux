@@ -49,9 +49,48 @@ impl App {
         }
     }
 
-    /// Open a new tab with a fresh shell and focus it.
+    /// Where a new shell should start so that it opens beside the
+    /// work in hand: the focused pane's folder, as its shell last
+    /// reported it. Nothing when no shell has reported one (no shell
+    /// integration, or no pane yet); the domain then picks.
+    ///
+    /// A reported folder that is gone (deleted, or a path on another
+    /// machine reported through ssh) is said on screen, and the shell
+    /// starts where the domain picks, sooner than not start at all.
+    fn spec_beside_focus(&mut self) -> SpawnSpec {
+        let Some(folder) = self
+            .mux
+            .focused_pane()
+            .and_then(|pane| pane.terminal.cwd())
+            .map(std::path::Path::to_path_buf)
+        else {
+            return SpawnSpec::default();
+        };
+        if !folder.is_dir() {
+            log::warn!(
+                "{} is not a folder here; starting in the default one",
+                folder.display()
+            );
+            self.flash_notice(
+                format!(
+                    "{} is not here — opened in your home folder",
+                    folder.display()
+                ),
+                NoticeTone::Info,
+            );
+            return SpawnSpec::default();
+        }
+        SpawnSpec {
+            cwd: Some(folder),
+            ..SpawnSpec::default()
+        }
+    }
+
+    /// Open a new tab with a fresh shell, in the focused pane's
+    /// folder, and focus it.
     pub(super) fn new_tab(&mut self) {
-        let new = self.new_pane(SpawnSpec::default());
+        let spec = self.spec_beside_focus();
+        let new = self.new_pane(spec);
         match self.mux.create_tab(new) {
             Ok(_) => self.after_tab_switch(),
             Err(e) => log::error!("new tab failed: {e:#}"),
@@ -135,7 +174,8 @@ impl App {
     /// Split the focused pane; the new shell goes right (Horizontal)
     /// or below (Vertical) and takes focus.
     pub(super) fn split_focused(&mut self, axis: SplitAxis) {
-        let new = self.new_pane(SpawnSpec::default());
+        let spec = self.spec_beside_focus();
+        let new = self.new_pane(spec);
         match self.mux.split_focused(axis, new) {
             Ok(_) => self.after_tab_switch(),
             Err(e) => log::error!("split failed: {e:#}"),
