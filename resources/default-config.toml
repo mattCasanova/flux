@@ -121,12 +121,11 @@ width = 230
 
 [session]
 # Reopen the tabs and splits of the last session at launch, each shell
-# in the folder it was in. The layout is saved as it changes, so this
-# works after a crash too. Shells start fresh: what was running, and
+# in the folder it was in. The layout is saved within a second of any
+# change, so this works after a crash too. Shells start fresh: what was running, and
 # the scrollback, are not kept. Closing the last tab ends the session,
 # so the next launch starts with one new tab. When two copies of Flux
-# run at once, the first keeps the session; the second keeps none
-# until the first has gone.
+# run at once, the first keeps the session and the second keeps none.
 restore = true
 
 [scrollback]

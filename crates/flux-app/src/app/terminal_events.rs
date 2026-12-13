@@ -80,7 +80,7 @@ impl App {
             self.apply_focused_title();
         }
         if folder_changed {
-            self.save_session();
+            self.session_changed();
         }
         // Running dots / cwd / titles live in the sidebar — refresh
         // (change-detected, so floods are cheap).

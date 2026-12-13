@@ -5,15 +5,19 @@
 //!
 //! Rules, each there because its absence lost someone's session:
 //!
-//! - **Saved as you go**, not only on a clean quit: after every change
-//!   to the tabs and whenever a shell changes folder. A crash, a
-//!   killed process or a logout that sends no goodbye still leaves
-//!   the latest picture on disk.
+//! - **Saved as you go**, not only on a clean quit: within a second
+//!   of any change to the tabs, or of a shell changing folder. A
+//!   crash, a killed process or a logout that sends no goodbye still
+//!   leaves a picture at most that old on disk. (Not at once: each
+//!   save flushes to disk, and a program that reports a new folder in
+//!   a loop must not be able to make Flux do that without pause.)
 //! - **One owner.** The running Flux that holds the lock on
 //!   `owner.lock` owns the session. The kernel drops the lock when
 //!   that process ends, however it ends, so a claim can never outlive
 //!   its owner. A second Flux started beside the first says so, and
-//!   neither restores nor saves until the first is gone.
+//!   neither restores nor saves, for as long as it runs: taking the
+//!   session over later would let a scratch window overwrite, or on
+//!   closing delete, the tabs the user means to come back to.
 //! - **Closing the last tab ends the session**: the file is removed
 //!   and the next launch opens one new tab.
 //! - **A layout that cannot be used is set aside** as `last.toml.bad`
@@ -149,7 +153,6 @@ impl App {
     /// Call once the window and renderer stand. A launch that fails
     /// before then never gets here, and so never touches the session.
     pub(crate) fn open_session(&mut self, dir: &Path, size: (usize, usize)) -> Result<()> {
-        self.session_dir = Some(dir.to_path_buf());
         match Session::claim(dir) {
             Ok(Some(session)) => self.session = Some(session),
             Ok(None) => self.flash_notice(
@@ -169,8 +172,11 @@ impl App {
             self.mux.create_tab(new)?;
         }
         // Panes have no size until now: lay the tab out, tell each
-        // shell its size, draw the sidebar and title. Saves, too.
+        // shell its size, draw the sidebar and title.
         self.after_tab_switch();
+        // The first save is not put off: the layout was moved aside
+        // to load it, and must be back under its name at once.
+        self.save_session();
         // Claiming or restoring may have left a message.
         self.refresh_notice();
         Ok(())
@@ -267,9 +273,17 @@ impl App {
         );
     }
 
-    /// Bring the saved layout in line with the tabs as they stand.
-    /// Called after every change to them, when a shell changes
-    /// folder, and on the way out.
+    /// The tabs changed, or a shell changed folder: the saved layout
+    /// is out of date. It is written within [`SAVE_DELAY`], by
+    /// [`Self::run_timers`]; changes until then ride on that write.
+    pub(crate) fn session_changed(&mut self) {
+        if self.session.is_some() && self.session_save_due.is_none() {
+            self.session_save_due = Some(std::time::Instant::now() + SAVE_DELAY);
+        }
+    }
+
+    /// Bring the saved layout in line with the tabs as they stand,
+    /// now.
     ///
     /// With no tabs left (the last one was closed), or with restoring
     /// switched off, there is nothing to come back to and the file is
@@ -277,9 +291,7 @@ impl App {
     /// place and says so on screen, once: a slightly old layout is
     /// better than none, as long as the user knows.
     pub(crate) fn save_session(&mut self) {
-        if self.session.is_none() {
-            self.claim_freed_session();
-        }
+        self.session_save_due = None;
         let layout = self
             .config
             .session
@@ -307,30 +319,18 @@ impl App {
         }
     }
 
-    /// This Flux started beside another and so holds no session. If
-    /// that other one has gone, take the session over: these tabs are
-    /// now the ones to come back to.
-    fn claim_freed_session(&mut self) {
-        let Some(dir) = &self.session_dir else {
-            return;
-        };
-        match Session::claim(dir) {
-            Ok(Some(session)) => {
-                log::info!("the other Flux has gone; this one keeps the session now");
-                self.session = Some(session);
-            }
-            Ok(None) => {}
-            Err(e) => log::debug!("session still not claimable: {e:#}"),
-        }
-    }
-
-    /// The loop is ending: save, and give up the claim.
+    /// The loop is ending: save, and give up the claim. Getting this
+    /// far with restored tabs means Flux survived them, whether or
+    /// not a frame was ever drawn.
     pub(crate) fn close_session(&mut self) {
+        self.confirm_restore();
         self.save_session();
         self.session = None;
-        self.session_dir = None;
     }
 }
+
+/// The longest a change to the tabs waits before it is on disk.
+pub(crate) const SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Read and check the layout in `file`, which must not be huge.
 fn read_layout(file: &Path) -> Result<Layout> {

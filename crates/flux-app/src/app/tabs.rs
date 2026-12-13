@@ -81,7 +81,7 @@ impl App {
         let reported = self
             .mux
             .focused_pane()
-            .and_then(|pane| pane.terminal.cwd())
+            .and_then(|pane| pane.folder())
             .map(std::path::Path::to_path_buf);
         let usable = reported.clone().filter(|folder| folder.is_dir());
 
@@ -174,7 +174,7 @@ impl App {
             // search bar and its layout alone.
             self.update_sidebar();
             self.request_redraw();
-            self.save_session();
+            self.session_changed();
         }
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
@@ -198,7 +198,7 @@ impl App {
                     self.after_tab_switch();
                 } else {
                     self.update_sidebar();
-                    self.save_session();
+                    self.session_changed();
                 }
             }
             None => self.after_tab_switch(),
@@ -476,7 +476,7 @@ impl App {
         self.update_input_display();
         self.request_redraw();
         // The tabs may have changed: keep the saved layout current.
-        self.save_session();
+        self.session_changed();
     }
 
     /// Rebuild the sidebar entries (title, branch · folder, running

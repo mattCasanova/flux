@@ -1720,10 +1720,10 @@ fn new_tabs_and_splits_open_in_the_focused_panes_folder() {
     t.cd(1, &here);
     t.act(Action::SplitRight);
     assert_eq!(t.started_in(2), Some(here.clone()), "split");
-    // The new pane has focus and has reported nothing: the tab made
-    // from it follows nothing, not the pane beside it.
+    // The new pane has focus and has reported nothing yet: a tab
+    // made from it opens where that pane was started.
     t.act(Action::NewTab);
-    assert_eq!(t.started_in(3), None);
+    assert_eq!(t.started_in(3), Some(here.clone()));
 
     t.act(Action::PrevTab);
     t.act(Action::FocusPaneLeft);
@@ -1860,6 +1860,14 @@ impl TestApp {
         Some(t)
     }
 
+    /// Let a second pass with nothing happening: a pending save of
+    /// the session comes due and is written.
+    fn settle(&mut self) {
+        let later = std::time::Instant::now() + super::session::SAVE_DELAY;
+        self.app.run_timers(later);
+        assert!(self.app.session_save_due.is_none());
+    }
+
     /// Quit: what the event loop's `exiting` does.
     fn quit(mut self) {
         self.app.close_session();
@@ -1895,6 +1903,7 @@ fn busy_session(scratch: &Scratch) -> Option<(TestApp, [std::path::PathBuf; 3])>
     t.act(Action::NewTab);
     t.cd(3, c);
     t.act(Action::PrevTab);
+    t.settle();
     Some((t, folders))
 }
 
@@ -1941,6 +1950,7 @@ fn a_crash_does_not_cost_the_session_or_its_folders() {
     // A `cd` and nothing else: no tab is touched afterwards.
     let d = scratch.folder("d");
     t.cd(2, &d);
+    t.settle();
     t.crash();
 
     let again = TestApp::launch(&scratch).unwrap();
@@ -2003,21 +2013,21 @@ fn closing_a_background_tab_is_saved() {
     let (x, y) = t.sidebar_close(2);
     t.click(x, y);
     assert_eq!(t.tabs(), 2);
+    t.settle();
     t.crash();
     assert_eq!(TestApp::launch(&scratch).unwrap().tabs(), 2);
 }
 
 /// A second Flux started beside the first says it keeps no session,
-/// opens no copy of the first one's tabs and leaves its saved layout
-/// alone. Once the first has gone, the second's tabs are the ones to
-/// come back to.
+/// opens no copy of the first one's tabs, and never touches the
+/// saved layout: not while the first runs, not after it has quit,
+/// and not when its own last tab closes.
 #[test]
-fn a_second_flux_keeps_no_session_until_the_first_has_gone() {
+fn a_second_flux_never_touches_the_firsts_session() {
     let scratch = Scratch::new("second");
     let Some((first, _)) = busy_session(&scratch) else {
         return;
     };
-    let saved = scratch.saved();
 
     let mut second = TestApp::launch(&scratch).unwrap();
     assert!(second.app.session.is_none(), "the first one owns it");
@@ -2027,21 +2037,54 @@ fn a_second_flux_keeps_no_session_until_the_first_has_gone() {
         "another Flux is running — this window's tabs will not be kept"
     );
     second.act(Action::NewTab);
-    assert_eq!(
-        scratch.saved(),
-        saved,
-        "the first one's layout is untouched"
-    );
+    second.settle();
 
     first.quit();
+    let saved = scratch.saved();
+    // The session is free now, and the second still leaves it be.
     second.act(Action::NewTab);
-    assert!(second.app.session.is_some(), "the session is free: taken");
+    second.settle();
+    assert!(second.app.session.is_none());
+    assert_eq!(scratch.saved(), saved);
+    for _ in 0..3 {
+        second.act(Action::CloseTab);
+    }
+    assert_eq!(second.app.mux.tabs.len(), 0);
     second.quit();
+    assert_eq!(scratch.saved(), saved);
+
     assert_eq!(
         TestApp::launch(&scratch).unwrap().tabs(),
         3,
-        "the second's tabs"
+        "the first's tabs"
     );
+}
+
+/// A change is written within a second, not at once: a program that
+/// reports a new folder in a loop cannot make Flux flush the disk
+/// without pause.
+#[test]
+fn saves_wait_a_moment_and_ride_together() {
+    let scratch = Scratch::new("delay");
+    let Some((mut t, [a, b, _])) = busy_session(&scratch) else {
+        return;
+    };
+    let saved = scratch.saved();
+    let now = std::time::Instant::now();
+    for _ in 0..50 {
+        t.cd(1, &a);
+        t.cd(1, &b);
+    }
+    t.cd(1, &a);
+    assert_eq!(scratch.saved(), saved, "nothing written yet");
+    let due = t.app.session_save_due.expect("a save is pending");
+    assert!(due <= std::time::Instant::now() + super::session::SAVE_DELAY);
+    // The loop is told to wake for it, and not before.
+    assert_eq!(t.app.run_timers(now), Some(due));
+    assert_eq!(scratch.saved(), saved);
+
+    assert_eq!(t.app.run_timers(due), None);
+    assert_ne!(scratch.saved(), saved, "written once it was due");
 }
 
 /// `[session] restore = false`: nothing is restored, and nothing is
@@ -2114,6 +2157,26 @@ fn a_layout_flux_died_loading_is_met_only_once() {
     assert!(!scratch.has("last.toml.loading"));
     again.crash();
     assert_eq!(TestApp::launch(&scratch).unwrap().tabs(), 1);
+}
+
+/// A clean quit proves Flux survived the tabs it restored, drawn
+/// frame or not: the mark comes down and the session comes back.
+#[test]
+fn a_clean_quit_before_the_first_frame_keeps_the_session() {
+    let scratch = Scratch::new("undrawn-quit");
+    let Some((t, _)) = busy_session(&scratch) else {
+        return;
+    };
+    t.quit();
+
+    let undrawn = TestApp::launch_undrawn(&scratch).unwrap();
+    assert!(scratch.has("last.toml.loading"));
+    undrawn.quit();
+    assert!(!scratch.has("last.toml.loading"));
+
+    let again = TestApp::launch(&scratch).unwrap();
+    assert_eq!(again.tabs(), 3);
+    assert!(!again.notice());
 }
 
 /// A folder deleted since the save, and one that refuses the shell,
@@ -2195,17 +2258,19 @@ fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
     std::fs::create_dir(scratch.dir().join("last.toml.partial")).unwrap();
 
     t.act(Action::NewTab);
+    t.settle();
     assert_eq!(t.notice_text(), "could not save the session — see the log");
     assert_eq!(scratch.saved(), saved);
     t.app.flash = None;
     t.app.refresh_notice();
     t.act(Action::NewTab);
+    t.settle();
     assert!(!t.notice(), "said once, not at every change");
 
-    // Saving works again: the layout catches up, and a later failure
-    // would be said again.
+    // Saving works again: the layout catches up.
     std::fs::remove_dir(scratch.dir().join("last.toml.partial")).unwrap();
     t.act(Action::NewTab);
+    t.settle();
     assert_ne!(scratch.saved(), saved);
 }
 

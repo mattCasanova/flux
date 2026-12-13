@@ -66,8 +66,8 @@ pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> +
 
 impl App {
     /// Do whatever has come due by `now` — a sidebar refresh, a
-    /// notice whose time is up — and return when to wake next, if
-    /// anything is still pending.
+    /// notice whose time is up, a save of the session — and return
+    /// when to wake next, if anything is still pending.
     pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
         if self.sidebar_wakeup.is_some_and(|at| now >= at) {
             self.sidebar_wakeup = None;
@@ -80,6 +80,9 @@ impl App {
         if self.sync_notice(now) {
             self.request_redraw();
         }
+        if self.session_save_due.is_some_and(|at| now >= at) {
+            self.save_session();
+        }
         self.sidebar_wakeup = self
             .mux
             .tabs
@@ -87,10 +90,14 @@ impl App {
             .flat_map(|tab| tab.root.panes())
             .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
-        [self.sidebar_wakeup, self.notice_deadline(now)]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            self.sidebar_wakeup,
+            self.notice_deadline(now),
+            self.session_save_due,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 }
 
@@ -120,10 +127,9 @@ pub struct App {
     /// This Flux's claim on the saved session, if it holds one. See
     /// `session.rs`.
     pub(crate) session: Option<session::Session>,
-    /// Where the session is kept, from launch until quit: lets a Flux
-    /// that started beside another take the session over once that
-    /// one has gone.
-    pub(crate) session_dir: Option<std::path::PathBuf>,
+    /// When the saved layout is next to be written, if it is out of
+    /// date.
+    pub(crate) session_save_due: Option<std::time::Instant>,
     /// True from a restore until the first frame drawn with it.
     pub(crate) restore_unconfirmed: bool,
     /// Shell history loaded at startup — cloned into each new pane's
@@ -304,7 +310,7 @@ impl App {
             palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
             session: None,
-            session_dir: None,
+            session_save_due: None,
             restore_unconfirmed: false,
             close_confirm: None,
             close_notice: String::new(),
