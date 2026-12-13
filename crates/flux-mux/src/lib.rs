@@ -12,6 +12,9 @@
 
 use anyhow::{Context, Result};
 
+pub mod layout;
+pub use layout::{Layout, NodeLayout, TabLayout};
+
 use flux_input::InputEditor;
 use flux_terminal::pty::WakeCallback;
 use flux_terminal::state::TerminalState;
@@ -232,7 +235,8 @@ impl Pane {
 }
 
 /// Which way a split divides its space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SplitAxis {
     /// Panes side by side (left | right).
     Horizontal,
