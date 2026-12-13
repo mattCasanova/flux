@@ -6,13 +6,15 @@ mod app;
 mod config;
 mod keys;
 mod logging;
-mod mux;
 mod palette;
 mod platform;
 
 use anyhow::Result;
+// The tab and pane model lives in its own crate so that it cannot
+// come to depend on the window or the renderer.
 use app::App;
 use flux_input::CommandHistory;
+use flux_mux as mux;
 use winit::event_loop::EventLoop;
 
 fn main() -> Result<()> {

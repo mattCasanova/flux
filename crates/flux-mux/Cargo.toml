@@ -1,0 +1,13 @@
+[package]
+name = "flux-mux"
+description = "Tabs, panes and splits for Flux: the model, with no window or GPU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flux-types = { workspace = true }
+flux-terminal = { workspace = true }
+flux-input = { workspace = true }
+log = { workspace = true }
+anyhow = { workspace = true }

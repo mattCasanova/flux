@@ -44,3 +44,4 @@ flux-renderer = { path = "crates/flux-renderer" }
 flux-terminal = { path = "crates/flux-terminal" }
 flux-shell = { path = "crates/flux-shell" }
 flux-input = { path = "crates/flux-input" }
+flux-mux = { path = "crates/flux-mux" }

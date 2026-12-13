@@ -114,7 +114,7 @@ and the Kitty protocols for 1.0. Live progress:
 
 ## Architecture
 
-A Cargo workspace of six crates:
+A Cargo workspace of seven crates:
 
 ```
 crates/
@@ -123,7 +123,8 @@ crates/
 ├── flux-terminal/    alacritty_terminal + portable-pty, block tracking, search
 ├── flux-shell/       shell detection + integration scripts (zsh, bash, fish)
 ├── flux-input/       the input editor (buffer, history, undo, autocomplete)
-└── flux-app/         window, event loop, mux (tabs/panes), config, keymap
+├── flux-mux/         tabs, panes and splits: the model, with no window or GPU
+└── flux-app/         window, event loop, config, keymap
 ```
 
 The whole UI — grid, sidebar, titlebar, input boxes, popups — is one

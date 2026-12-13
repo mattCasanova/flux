@@ -15,6 +15,7 @@ flux-renderer = { workspace = true }
 flux-terminal = { workspace = true }
 flux-shell = { workspace = true }
 flux-input = { workspace = true }
+flux-mux = { workspace = true }
 winit = { workspace = true }
 pollster = { workspace = true }
 log = { workspace = true }
