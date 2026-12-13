@@ -177,7 +177,14 @@ impl Layout {
     /// save time, not a lost session at the next launch.
     pub fn to_toml(&self) -> Result<String> {
         self.validate().context("this layout cannot be saved")?;
-        toml::to_string(self).context("could not write the layout as TOML")
+        let text = toml::to_string(self).context("could not write the layout as TOML")?;
+        // A shell can report any folder name it likes, however long.
+        ensure!(
+            text.len() <= MAX_FILE_BYTES,
+            "this layout cannot be saved: it is {} bytes; the most read back is {MAX_FILE_BYTES}",
+            text.len()
+        );
+        Ok(text)
     }
 
     /// Read a layout from the text of a TOML file and check it.
@@ -187,11 +194,11 @@ impl Layout {
             "the layout file is {} bytes; the most read is {MAX_FILE_BYTES}",
             text.len()
         );
-        // The parser quotes the line it choked on; keep only the start
-        // of what it says, so one huge line cannot flood the log.
+        // The parser's full report quotes the line it choked on, which
+        // may be huge. Its message alone gives the reason.
         let layout: Layout = toml::from_str(text).map_err(|e| {
-            let said: String = e.to_string().chars().take(300).collect();
-            anyhow::anyhow!("the layout file does not parse: {said}")
+            let reason: String = e.message().chars().take(300).collect();
+            anyhow::anyhow!("the layout file does not parse: {reason}")
         })?;
         layout.validate()?;
         Ok(layout)
@@ -739,7 +746,17 @@ cwd = \"/d\"
         let long_line = format!("version = {}", "9".repeat(100_000));
         let error = format!("{:#}", Layout::from_toml(&long_line).unwrap_err());
         assert!(error.contains("does not parse"), "{error}");
+        assert!(error.contains("number"), "the reason is kept: {error}");
         assert!(error.len() < 400, "{} bytes of error", error.len());
+
+        // A shell that reports an absurd folder cannot make a file
+        // that will not load.
+        let mut layout = busy_layout();
+        layout.tabs[0].root = NodeLayout::Pane {
+            cwd: Some(format!("/{}", "a".repeat(MAX_FILE_BYTES)).into()),
+        };
+        let error = format!("{:#}", layout.to_toml().unwrap_err());
+        assert!(error.contains("cannot be saved"), "{error}");
     }
 
     #[test]
