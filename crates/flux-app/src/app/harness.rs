@@ -36,6 +36,8 @@ struct Shell {
     raw: Arc<AtomicBool>,
     /// Every size the app told this shell to take.
     resizes: Arc<Mutex<Vec<(u16, u16)>>>,
+    /// What it was asked to run, and where.
+    spec: flux_terminal::SpawnSpec,
 }
 
 impl Pty for Shell {
@@ -55,20 +57,42 @@ impl Pty for Shell {
     }
 }
 
+/// Which spawns the fake domain turns down.
+#[derive(Clone, Default, PartialEq)]
+enum Refuse {
+    #[default]
+    Nothing,
+    /// A shell asked to start in this folder (one that exists but
+    /// cannot be entered, say).
+    Folder(std::path::PathBuf),
+    Everything,
+}
+
 /// Hands out fake shells and remembers them in spawn order.
 struct Shells {
     spawned: Arc<Mutex<Vec<Shell>>>,
+    refuse: Arc<Mutex<Refuse>>,
 }
 
 impl Domain for Shells {
     fn spawn_pane(
         &self,
-        _spec: &flux_terminal::SpawnSpec,
+        spec: &flux_terminal::SpawnSpec,
         _cols: u16,
         _rows: u16,
         _wake: WakeCallback,
     ) -> Result<Box<dyn Pty + Send>> {
-        let shell = Shell::default();
+        match &*self.refuse.lock().unwrap() {
+            Refuse::Everything => anyhow::bail!("no shells today"),
+            Refuse::Folder(folder) if spec.cwd.as_ref() == Some(folder) => {
+                anyhow::bail!("cannot enter {}", folder.display())
+            }
+            _ => {}
+        }
+        let shell = Shell {
+            spec: spec.clone(),
+            ..Shell::default()
+        };
         self.spawned.lock().unwrap().push(shell.clone());
         Ok(Box::new(shell))
     }
@@ -110,6 +134,8 @@ fn finished(code: i32) -> Vec<u8> {
 struct TestApp {
     app: App,
     shells: Arc<Mutex<Vec<Shell>>>,
+    /// Set to make the fake domain turn spawns down.
+    refuse: Arc<Mutex<Refuse>>,
 }
 
 impl TestApp {
@@ -150,10 +176,16 @@ impl TestApp {
         app.renderer = Some(renderer);
 
         let shells = Arc::new(Mutex::new(Vec::new()));
+        let refuse = Arc::new(Mutex::new(Refuse::Nothing));
         app.mux.add_domain(Box::new(Shells {
             spawned: shells.clone(),
+            refuse: refuse.clone(),
         }));
-        let mut test = Self { app, shells };
+        let mut test = Self {
+            app,
+            shells,
+            refuse,
+        };
         test.app.new_tab();
         assert_eq!(test.tabs(), 1, "first tab opened");
         test.feed(0, PROMPT);
@@ -1644,6 +1676,120 @@ fn opening_a_missing_file_is_an_error_not_a_silent_nothing() {
     // The file is named as the missing thing, not the opener.
     assert!(err.to_string().contains("does not exist"), "{err}");
     assert!(err.to_string().contains("config.toml"), "{err}");
+}
+
+// ---- where new shells start ----
+
+impl TestApp {
+    /// Shell `index` reports that it is in `folder` (OSC 7).
+    fn cd(&mut self, index: usize, folder: &std::path::Path) {
+        let report = format!("\x1b]7;file://localhost{}\x1b\\", folder.display());
+        self.feed(index, report.as_bytes());
+    }
+
+    fn started_in(&self, index: usize) -> Option<std::path::PathBuf> {
+        self.shell(index).spec.cwd
+    }
+}
+
+/// A new tab or split opens in the focused pane's folder, as other
+/// terminals do; with no folder known, the choice is the domain's.
+#[test]
+fn new_tabs_and_splits_open_in_the_focused_panes_folder() {
+    let Some(mut t) = TestApp::new() else { return };
+    let here = std::env::temp_dir();
+    assert_eq!(t.started_in(0), None, "the first shell: nothing to follow");
+
+    // No folder reported yet: nothing is asked for.
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    assert_eq!(t.started_in(1), None);
+
+    t.cd(1, &here);
+    t.act(Action::SplitRight);
+    assert_eq!(t.started_in(2), Some(here.clone()), "split");
+    // The new pane has focus and has reported nothing: the tab made
+    // from it follows nothing, not the pane beside it.
+    t.act(Action::NewTab);
+    assert_eq!(t.started_in(3), None);
+
+    t.act(Action::PrevTab);
+    t.act(Action::FocusPaneLeft);
+    t.act(Action::NewTab);
+    assert_eq!(t.started_in(4), Some(here), "tab");
+    assert!(!t.notice(), "nothing to report");
+}
+
+/// A folder that is gone is said on screen, and the shell still
+/// starts.
+#[test]
+fn a_new_pane_beside_a_vanished_folder_still_opens_and_says_so() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.cd(0, std::path::Path::new("/no/such/flux/folder"));
+    t.act(Action::SplitRight);
+    assert_eq!(t.panes(), 2, "the split opened");
+    assert_eq!(t.started_in(1), None);
+    assert_eq!(
+        t.notice_text(),
+        "opened in the default folder — could not start in /no/such/flux/folder"
+    );
+}
+
+/// A folder that is there but will not take a shell (closed to this
+/// user): the shell starts in the default folder instead, and the
+/// notice says so. The key used to do nothing but write to the log.
+#[test]
+fn a_folder_that_refuses_the_shell_falls_back_and_says_so() {
+    let Some(mut t) = TestApp::new() else { return };
+    let here = std::env::temp_dir();
+    t.cd(0, &here);
+    *t.refuse.lock().unwrap() = Refuse::Folder(here.clone());
+
+    t.act(Action::NewTab);
+    assert_eq!(t.tabs(), 2, "the tab opened");
+    assert_eq!(t.started_in(1), None, "in the default folder");
+    assert!(
+        t.notice_text()
+            .starts_with("opened in the default folder — could not start in "),
+        "{}",
+        t.notice_text()
+    );
+}
+
+/// When no shell can be started at all, the screen says so: a key
+/// that does nothing is not an answer.
+#[test]
+fn a_tab_or_split_that_cannot_open_says_so() {
+    let Some(mut t) = TestApp::new() else { return };
+    *t.refuse.lock().unwrap() = Refuse::Everything;
+
+    t.act(Action::NewTab);
+    assert_eq!(t.tabs(), 1);
+    assert_eq!(t.notice_text(), "could not open a new tab: no shells today");
+
+    t.act(Action::SplitRight);
+    assert_eq!(t.panes(), 1);
+    assert_eq!(
+        t.notice_text(),
+        "could not open a new split: no shells today"
+    );
+}
+
+/// A long or odd folder name does not push the message off the line.
+#[test]
+fn a_path_in_a_notice_is_kept_short_and_clean() {
+    use super::tabs::short_path;
+    let path = |text: &str| short_path(std::path::Path::new(text));
+    assert_eq!(path("/tmp/a"), "/tmp/a");
+    assert_eq!(path("/tmp/a\x1b[31m\nb"), "/tmp/a[31mb");
+    let long = format!("/start/{}/end", "x".repeat(500));
+    let short = path(&long);
+    assert_eq!(short.chars().count(), 49);
+    assert!(
+        short.starts_with("/start/x") && short.ends_with("x/end"),
+        "{short}"
+    );
+    assert!(short.contains('…'));
 }
 
 // ---- notices, as seen by eye ----
