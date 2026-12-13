@@ -143,8 +143,9 @@ impl App {
         let Some(renderer) = &mut self.renderer else {
             return;
         };
-        if let Err(e) = renderer.render() {
-            log::error!("Render error: {}", e);
+        match renderer.render() {
+            Ok(()) => self.confirm_restore(),
+            Err(e) => log::error!("Render error: {}", e),
         }
     }
 

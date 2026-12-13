@@ -128,8 +128,9 @@ impl App {
         self.refresh_overlay();
 
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
-        if let Err(e) = renderer.render() {
-            log::error!("Resize render error: {}", e);
+        match renderer.render() {
+            Ok(()) => self.confirm_restore(),
+            Err(e) => log::error!("Resize render error: {}", e),
         }
     }
 

@@ -10,7 +10,6 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use flux_terminal::LocalDomain;
-use flux_terminal::state::TerminalState;
 use flux_types::Color;
 
 use super::{App, MIN_INPUT_BAR_ROWS};
@@ -72,15 +71,6 @@ impl App {
             MIN_INPUT_BAR_ROWS
         );
 
-        // Create terminal state
-        let mut terminal = TerminalState::new(
-            cols.max(1),
-            rows.max(1),
-            self.config.scrollback.lines,
-            self.config.theme.resolve(),
-        );
-        terminal.set_blocks_enabled(self.config.blocks.enabled);
-
         // Spawn the PTY with matching dimensions. Shell integration is
         // installed invisibly where the shell supports it: zsh gets a
         // ZDOTDIR bootstrap (nothing typed, nothing echoed at startup);
@@ -133,33 +123,29 @@ impl App {
             extra_env,
         )));
 
-        let wake = self.waker();
-        let editor = self.new_editor();
-        let tab = self.mux.create_tab(crate::mux::NewPane {
-            domain_id: 0,
-            spec: flux_terminal::SpawnSpec::default(),
-            cols: cols.max(1) as u16,
-            rows: rows.max(1) as u16,
-            wake,
-            terminal,
-            input: editor,
-        })?;
+        let source_cmd = script_path
+            .as_ref()
+            .filter(|_| inject_via_pty)
+            .map(|script| format!("source '{}'\n", script.display()));
 
-        if inject_via_pty && let Some(script) = &script_path {
-            // Fallback path (bash/fish): source the script in the new
-            // shell. Visible at startup — their invisible bootstraps
-            // (--rcfile / vendor_conf.d) are future work.
-            let source_cmd = format!("source '{}'\n", script.display());
-            if let Some(pane) = tab.focused_pane_mut()
-                && pane.send(source_cmd.as_bytes())
-            {
-                log::info!("Shell integration injected: {}", script.display());
-            }
-        }
-
-        log::info!("Renderer + PTY initialized");
+        log::info!("Renderer initialized");
         self.renderer = Some(renderer);
         self.window = Some(window);
+
+        // The window and renderer stand, so a session can be claimed:
+        // a launch that fails before this point must not touch it.
+        self.open_session(&crate::platform::sessions_dir(), (cols, rows))?;
+
+        if let Some(source_cmd) = &source_cmd {
+            // Fallback path (bash/fish): source the script in each
+            // shell just started. Visible at startup — their invisible
+            // bootstraps (--rcfile / vendor_conf.d) are future work.
+            for (_, pane) in self.mux.all_panes_mut() {
+                if pane.send(source_cmd.as_bytes()) {
+                    log::info!("Shell integration injected into pane {}", pane.id);
+                }
+            }
+        }
 
         self.update_display();
         self.update_input_display();

@@ -19,6 +19,7 @@ mod overlays;
 mod popup;
 mod scroll;
 mod search;
+mod session;
 mod tabs;
 mod terminal_events;
 
@@ -65,8 +66,8 @@ pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> +
 
 impl App {
     /// Do whatever has come due by `now` — a sidebar refresh, a
-    /// notice whose time is up — and return when to wake next, if
-    /// anything is still pending.
+    /// notice whose time is up, a save of the session — and return
+    /// when to wake next, if anything is still pending.
     pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
         if self.sidebar_wakeup.is_some_and(|at| now >= at) {
             self.sidebar_wakeup = None;
@@ -79,6 +80,9 @@ impl App {
         if self.sync_notice(now) {
             self.request_redraw();
         }
+        if self.session_save_due.is_some_and(|at| now >= at) {
+            self.save_session();
+        }
         self.sidebar_wakeup = self
             .mux
             .tabs
@@ -86,10 +90,14 @@ impl App {
             .flat_map(|tab| tab.root.panes())
             .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
-        [self.sidebar_wakeup, self.notice_deadline(now)]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            self.sidebar_wakeup,
+            self.notice_deadline(now),
+            self.session_save_due,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 }
 
@@ -116,6 +124,14 @@ pub struct App {
     /// Tabs and panes (#40); every keystroke, PTY read, and render
     /// goes through the focused pane.
     pub(crate) mux: MuxState,
+    /// This Flux's claim on the saved session, if it holds one. See
+    /// `session.rs`.
+    pub(crate) session: Option<session::Session>,
+    /// When the saved layout is next to be written, if it is out of
+    /// date.
+    pub(crate) session_save_due: Option<std::time::Instant>,
+    /// True from a restore until the first frame drawn with it.
+    pub(crate) restore_unconfirmed: bool,
     /// Shell history loaded at startup — cloned into each new pane's
     /// editor. (Live cross-pane history sync is future work.)
     pub(crate) base_history: CommandHistory,
@@ -202,17 +218,6 @@ impl App {
     /// Immutable view of the focused pane's editor.
     pub(crate) fn input_ref(&self) -> Option<&InputEditor> {
         self.mux.focused_pane().map(|pane| &pane.input)
-    }
-
-    /// A wake callback for one pane's PTY reader thread.
-    pub(crate) fn waker(&self) -> flux_terminal::pty::WakeCallback {
-        let wake = self.wake.clone();
-        Box::new(move || wake())
-    }
-
-    /// A fresh editor for a new pane, seeded with the shell history.
-    pub(crate) fn new_editor(&self) -> InputEditor {
-        InputEditor::with_history(self.base_history.clone())
     }
 
     /// The display's scale changed (the window moved to another
@@ -304,6 +309,9 @@ impl App {
             autocomplete: Autocomplete::default(),
             palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
+            session: None,
+            session_save_due: None,
+            restore_unconfirmed: false,
             close_confirm: None,
             close_notice: String::new(),
             scroll_accum: 0.0,
@@ -398,6 +406,12 @@ impl ApplicationHandler for App {
             Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
             None => winit::event_loop::ControlFlow::Wait,
         });
+    }
+
+    /// The loop is ending: the window was closed, the app was quit,
+    /// or the last tab went. Save what there is to come back to.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.close_session();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {

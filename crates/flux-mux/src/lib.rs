@@ -50,6 +50,10 @@ pub struct Pane {
     /// so a title set while the pane was unfocused is there when it
     /// is focused.
     pub title: Option<String>,
+    /// The folder this pane's shell was asked to start in, if one
+    /// was. Stands in for the shell's own report until it makes one,
+    /// so a layout saved just after a restore still knows the folder.
+    pub start_dir: Option<std::path::PathBuf>,
 }
 
 /// A running program counts as waiting once it has been silent this
@@ -115,6 +119,12 @@ pub fn activity(
 }
 
 impl Pane {
+    /// The folder this pane's shell is in: what the shell last
+    /// reported, or, until it reports, where it was asked to start.
+    pub fn folder(&self) -> Option<&std::path::Path> {
+        self.terminal.cwd().or(self.start_dir.as_deref())
+    }
+
     /// What this pane's program is doing at `now`.
     pub fn activity(&self, now: std::time::Instant) -> Activity {
         let executing = self.terminal.is_executing();
@@ -458,6 +468,7 @@ fn dummy_pane() -> Pane {
         last_input: None,
         last_byte: None,
         title: None,
+        start_dir: None,
     }
 }
 
@@ -702,6 +713,7 @@ impl MuxState {
             last_input: None,
             last_byte: None,
             title: None,
+            start_dir: spec.cwd,
         };
         self.next_pane_id += 1;
         Ok(pane)
@@ -1187,6 +1199,7 @@ mod tests {
             last_input: None,
             last_byte: None,
             title: None,
+            start_dir: None,
         };
         (pane, written)
     }

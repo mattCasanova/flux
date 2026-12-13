@@ -25,3 +25,8 @@ toml = { workspace = true }
 serde = { workspace = true }
 dirs = { workspace = true }
 arboard = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Already in the build under flux-terminal; here to ask whether the
+# process that claimed the saved session is still running.
+libc = { workspace = true }

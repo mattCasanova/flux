@@ -55,6 +55,9 @@ pub struct FluxConfig {
     /// `[sidebar]` — the left tab panel.
     #[serde(default)]
     pub sidebar: SidebarConfig,
+    /// `[session]` — what carries over from one run to the next.
+    #[serde(default)]
+    pub session: SessionConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -73,6 +76,20 @@ pub struct BlocksConfig {
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct SessionConfig {
+    /// Reopen the last session's tabs and splits, in their folders,
+    /// at launch.
+    #[serde(default = "default_true")]
+    pub restore: bool,
+}
+
+impl Default for SessionConfig {
+    fn default() -> Self {
+        Self { restore: true }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone)]
