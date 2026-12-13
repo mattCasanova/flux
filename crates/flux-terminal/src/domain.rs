@@ -26,9 +26,11 @@ pub struct SpawnSpec {
     /// ends when it exits. `None` runs the domain's shell. Must not be
     /// `Some` of an empty list.
     pub command: Option<Vec<String>>,
-    /// Folder to start in. `None` leaves it to the domain. A folder
-    /// that does not exist is an error, not a quiet fallback: the
-    /// caller knows what the user asked for and what to tell them.
+    /// Folder to start in. `None` leaves it to the domain (the local
+    /// one starts in the home folder). A folder that does not exist
+    /// is an error, not a quiet fallback: the caller knows what the
+    /// user asked for and what to tell them. A caller that would
+    /// rather fall back checks the folder itself before asking.
     pub cwd: Option<PathBuf>,
     /// Environment for this pane, set after the domain's own.
     pub env: Vec<(String, String)>,

@@ -77,16 +77,34 @@ mod tests {
         Some(vec!["/bin/sh".into(), "-c".into(), script.into()])
     }
 
-    /// Run `spec` to its end and return what it printed. `None`
-    /// (after saying so) where no PTY can be opened, as in a sandbox.
-    fn output_of(domain: &LocalDomain, spec: &SpawnSpec) -> Option<String> {
-        let pty = match domain.spawn_pane(spec, 80, 24, Box::new(|| {})) {
-            Ok(pty) => pty,
+    /// False (after saying so) where no PTY can be opened at all, as
+    /// in a sandbox. Asked before spawning, so that a spawn that fails
+    /// for any other reason fails the test instead of skipping it.
+    fn pty_available() -> bool {
+        let size = portable_pty::PtySize {
+            rows: 24,
+            cols: 80,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        match portable_pty::native_pty_system().openpty(size) {
+            Ok(_) => true,
             Err(e) => {
                 eprintln!("SKIPPED: no PTY available here ({e:#})");
-                return None;
+                false
             }
-        };
+        }
+    }
+
+    /// Run `spec` to its end and return what it printed. `None` where
+    /// no PTY can be opened.
+    fn output_of(domain: &LocalDomain, spec: &SpawnSpec) -> Option<String> {
+        if !pty_available() {
+            return None;
+        }
+        let pty = domain
+            .spawn_pane(spec, 80, 24, Box::new(|| {}))
+            .expect("a PTY is available, so the spawn must work");
         let start = Instant::now();
         let mut seen = String::new();
         loop {
@@ -118,8 +136,37 @@ mod tests {
         let Some(seen) = output_of(&domain(&[]), &spec) else {
             return;
         };
-        assert_eq!(seen.trim(), dir.to_str().unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(seen.trim(), dir.to_str().unwrap());
+    }
+
+    /// The path every pane takes today: no command, so the domain's
+    /// own shell, which stays until told to go.
+    #[test]
+    fn the_default_spec_runs_the_domains_shell() {
+        if !pty_available() {
+            return;
+        }
+        let mut pty = domain(&[])
+            .spawn_pane(&SpawnSpec::default(), 80, 24, Box::new(|| {}))
+            .expect("a PTY is available, so the spawn must work");
+        pty.write(b"echo SHELL''HERE; exit\n").unwrap();
+        let start = Instant::now();
+        let mut seen = String::new();
+        'run: loop {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "the shell never left; saw {seen:?}"
+            );
+            for event in pty.read_events() {
+                match event {
+                    PtyEvent::Output(bytes) => seen.push_str(&String::from_utf8_lossy(&bytes)),
+                    PtyEvent::Exited => break 'run,
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(seen.contains("SHELLHERE"), "{seen:?}");
     }
 
     /// A missing folder is refused. (Left alone, the PTY library

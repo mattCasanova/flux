@@ -186,7 +186,7 @@ impl Drop for PtyManager {
 
 impl PtyManager {
     /// Run `program` with `args` in a new PTY, in `cwd` if given
-    /// (else the folder Flux itself was started in).
+    /// (else the user's home folder, which is the PTY library's rule).
     /// `wake` is called from the reader thread whenever new output arrives,
     /// so the main event loop knows to request a redraw. `extra_env`
     /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
