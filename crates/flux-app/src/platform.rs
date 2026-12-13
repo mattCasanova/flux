@@ -254,11 +254,6 @@ pub fn sessions_dir() -> PathBuf {
     dir
 }
 
-/// Where the layout of the last session is kept between runs.
-pub fn session_file() -> PathBuf {
-    sessions_dir().join("last.toml")
-}
-
 /// Directory for crash dumps (F3 writes here; rolling logs live next
 /// to it in `state_dir`).
 pub fn crashes_dir() -> PathBuf {

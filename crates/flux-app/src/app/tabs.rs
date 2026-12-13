@@ -26,27 +26,40 @@ fn live(at: std::time::Instant, window: std::time::Duration, now: std::time::Ins
 const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 
 impl App {
-    /// What a new pane starts with: the grid size that fits now, a
-    /// terminal carrying the config, and an editor with the history.
-    pub(super) fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
-        let (cols, rows) = self.grid_dims_for_new_pane();
-        let (cols, rows) = (cols.max(1), rows.max(1));
-        let mut terminal = TerminalState::new(
-            cols,
-            rows,
-            self.config.scrollback.lines,
-            self.config.theme.resolve(),
-        );
-        terminal.set_blocks_enabled(self.config.blocks.enabled);
-        NewPane {
-            domain_id: 0,
-            spec,
-            cols: cols as u16,
-            rows: rows as u16,
-            wake: self.waker(),
-            terminal,
-            input: self.new_editor(),
+    /// A maker of panes of `size` (columns, rows): each gets a
+    /// terminal carrying the config and an editor with the history.
+    /// It owns what it needs, so it can be used while the mux is
+    /// borrowed.
+    pub(super) fn pane_maker(
+        &self,
+        size: (usize, usize),
+    ) -> impl FnMut(SpawnSpec) -> NewPane + use<> {
+        let (cols, rows) = (size.0.max(1), size.1.max(1));
+        let scrollback = self.config.scrollback.lines;
+        let theme = self.config.theme.resolve();
+        let blocks = self.config.blocks.enabled;
+        let wake = self.wake.clone();
+        let history = self.base_history.clone();
+        move |spec| {
+            let mut terminal = TerminalState::new(cols, rows, scrollback, theme.clone());
+            terminal.set_blocks_enabled(blocks);
+            let wake = wake.clone();
+            NewPane {
+                domain_id: 0,
+                spec,
+                cols: cols as u16,
+                rows: rows as u16,
+                wake: Box::new(move || wake()),
+                terminal,
+                input: flux_input::InputEditor::with_history(history.clone()),
+            }
         }
+    }
+
+    /// What a new pane beside the focused one starts with: that
+    /// pane's grid size, until the layout gives it its own.
+    fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
+        self.pane_maker(self.grid_dims_for_new_pane())(spec)
     }
 
     /// Open a new tab or split (`what` names it for messages; `open`
@@ -460,6 +473,8 @@ impl App {
         self.update_display();
         self.update_input_display();
         self.request_redraw();
+        // The tabs may have changed: keep the saved layout current.
+        self.save_session();
     }
 
     /// Rebuild the sidebar entries (title, branch · folder, running

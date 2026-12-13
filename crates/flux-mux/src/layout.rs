@@ -243,19 +243,23 @@ impl MuxState {
     /// pane starts with, given the folder its shell was in. Only for a
     /// mux with no tabs yet.
     ///
-    /// All or nothing: if the layout is bad or any shell fails to
-    /// start, the shells started so far are dropped, the mux is left
-    /// as it was, and the error says which pane failed. A domain may
-    /// refuse a folder that is no longer there, which fails the whole
-    /// restore; a `make` that would rather start that one pane
-    /// elsewhere must check the folder itself.
+    /// A folder may have gone since the picture was taken, or may
+    /// refuse the shell. One such folder must not cost every tab: a
+    /// pane that will not start in its folder is asked for again with
+    /// none (`make(None)`), and the number of panes that started that
+    /// way is returned for the caller to report.
+    ///
+    /// Otherwise all or nothing: if the layout is bad, or a shell will
+    /// not start even with no folder, the shells started so far are
+    /// dropped, the mux is left as it was, and the error says which
+    /// pane failed.
     ///
     /// Panes have no size until the caller lays the tabs out.
     pub fn restore(
         &mut self,
         layout: &Layout,
         mut make: impl FnMut(Option<&Path>) -> NewPane,
-    ) -> Result<()> {
+    ) -> Result<usize> {
         ensure!(
             self.tabs.is_empty(),
             "a layout can only be restored into a mux with no tabs"
@@ -266,8 +270,9 @@ impl MuxState {
         // every tab is built.
         let (pane_ids, tab_ids) = (self.next_pane_id, self.next_tab_id);
         let mut tabs = Vec::with_capacity(layout.tabs.len());
+        let mut moved = 0;
         for (index, tab) in layout.tabs.iter().enumerate() {
-            match self.build_tab(tab, &mut make) {
+            match self.build_tab(tab, &mut make, &mut moved) {
                 Ok(tab) => tabs.push(tab),
                 Err(e) => {
                     self.next_pane_id = pane_ids;
@@ -278,16 +283,17 @@ impl MuxState {
         }
         self.tabs = tabs;
         self.current_tab = layout.current_tab;
-        Ok(())
+        Ok(moved)
     }
 
     fn build_tab(
         &mut self,
         layout: &TabLayout,
         make: &mut impl FnMut(Option<&Path>) -> NewPane,
+        moved: &mut usize,
     ) -> Result<Tab> {
         let mut ids = Vec::new();
-        let root = self.build_node(&layout.root, make, &mut ids)?;
+        let root = self.build_node(&layout.root, make, &mut ids, moved)?;
         // `validate` checked the number against the pane count.
         let focus = ids
             .get(layout.focus)
@@ -310,12 +316,22 @@ impl MuxState {
         layout: &NodeLayout,
         make: &mut impl FnMut(Option<&Path>) -> NewPane,
         ids: &mut Vec<PaneId>,
+        moved: &mut usize,
     ) -> Result<PaneNode> {
         match layout {
             NodeLayout::Pane { cwd } => {
-                let pane: Pane = self
-                    .spawn_pane(make(cwd.as_deref()))
-                    .with_context(|| format!("pane {} did not start", ids.len()))?;
+                let pane: Pane = match (self.spawn_pane(make(cwd.as_deref())), cwd) {
+                    (Ok(pane), _) => Ok(pane),
+                    (Err(e), Some(folder)) => {
+                        // Debug form: the folder came from terminal
+                        // output and may hold bytes unfit for a log.
+                        log::warn!("pane would not start in {folder:?}: {e:#}");
+                        *moved += 1;
+                        self.spawn_pane(make(None))
+                    }
+                    (Err(e), None) => Err(e),
+                }
+                .with_context(|| format!("pane {} did not start", ids.len()))?;
                 ids.push(pane.id);
                 Ok(PaneNode::Leaf(Box::new(pane)))
             }
@@ -327,8 +343,8 @@ impl MuxState {
             } => Ok(PaneNode::Split {
                 axis: *axis,
                 ratio: *ratio,
-                first: Box::new(self.build_node(first, make, ids)?),
-                second: Box::new(self.build_node(second, make, ids)?),
+                first: Box::new(self.build_node(first, make, ids, moved)?),
+                second: Box::new(self.build_node(second, make, ids, moved)?),
             }),
         }
     }
@@ -370,6 +386,8 @@ mod tests {
     struct Shells {
         folders: Arc<Mutex<Vec<Option<PathBuf>>>>,
         fail_at: Option<usize>,
+        /// A folder no shell may start in.
+        closed: Option<PathBuf>,
         /// How many of its shells have been dropped.
         dropped: Arc<Mutex<usize>>,
     }
@@ -384,6 +402,9 @@ mod tests {
             let mut folders = self.folders.lock().unwrap();
             if self.fail_at == Some(folders.len()) {
                 anyhow::bail!("no more shells");
+            }
+            if spec.cwd.is_some() && spec.cwd == self.closed {
+                anyhow::bail!("that folder is closed");
             }
             folders.push(spec.cwd.clone());
             Ok(Box::new(NoShell(self.dropped.clone())))
@@ -564,7 +585,7 @@ cwd = \"/d\"
             folders: folders.clone(),
             ..Shells::default()
         });
-        mux.restore(&busy_layout(), seed).unwrap();
+        assert_eq!(mux.restore(&busy_layout(), seed).unwrap(), 0);
 
         let asked: Vec<Option<PathBuf>> = ["/a", "/b", "/c", "/d"]
             .iter()
@@ -591,6 +612,29 @@ cwd = \"/d\"
         ids.dedup();
         assert_eq!(ids.len(), 4);
         assert_ne!(mux.tabs[0].id, mux.tabs[1].id);
+    }
+
+    /// A pane whose folder refuses the shell starts with no folder;
+    /// the rest of the session is untouched, and the caller is told
+    /// how many panes moved.
+    #[test]
+    fn one_closed_folder_costs_one_pane_its_folder() {
+        let folders = Arc::new(Mutex::new(Vec::new()));
+        let mut mux = mux(Shells {
+            folders: folders.clone(),
+            closed: Some("/c".into()),
+            ..Shells::default()
+        });
+        assert_eq!(mux.restore(&busy_layout(), seed).unwrap(), 1);
+        let started: Vec<Option<PathBuf>> = vec![
+            Some("/a".into()),
+            Some("/b".into()),
+            None,
+            Some("/d".into()),
+        ];
+        assert_eq!(*folders.lock().unwrap(), started);
+        assert_eq!(mux.tabs.len(), 2);
+        assert_eq!(mux.tabs[1].root.ids().len(), 3);
     }
 
     /// A shell that will not start undoes the whole restore: the

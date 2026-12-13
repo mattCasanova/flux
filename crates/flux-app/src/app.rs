@@ -117,6 +117,9 @@ pub struct App {
     /// Tabs and panes (#40); every keystroke, PTY read, and render
     /// goes through the focused pane.
     pub(crate) mux: MuxState,
+    /// This Flux's claim on the saved session, if it holds one. See
+    /// `session.rs`.
+    pub(crate) session: Option<session::Session>,
     /// Shell history loaded at startup — cloned into each new pane's
     /// editor. (Live cross-pane history sync is future work.)
     pub(crate) base_history: CommandHistory,
@@ -203,17 +206,6 @@ impl App {
     /// Immutable view of the focused pane's editor.
     pub(crate) fn input_ref(&self) -> Option<&InputEditor> {
         self.mux.focused_pane().map(|pane| &pane.input)
-    }
-
-    /// A wake callback for one pane's PTY reader thread.
-    pub(crate) fn waker(&self) -> flux_terminal::pty::WakeCallback {
-        let wake = self.wake.clone();
-        Box::new(move || wake())
-    }
-
-    /// A fresh editor for a new pane, seeded with the shell history.
-    pub(crate) fn new_editor(&self) -> InputEditor {
-        InputEditor::with_history(self.base_history.clone())
     }
 
     /// The display's scale changed (the window moved to another
@@ -305,6 +297,7 @@ impl App {
             autocomplete: Autocomplete::default(),
             palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
+            session: None,
             close_confirm: None,
             close_notice: String::new(),
             scroll_accum: 0.0,
@@ -404,7 +397,7 @@ impl ApplicationHandler for App {
     /// The loop is ending: the window was closed, the app was quit,
     /// or the last tab went. Save what there is to come back to.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        self.save_session(&crate::platform::session_file());
+        self.close_session();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {

@@ -671,6 +671,7 @@ dependencies = [
  "flux-shell",
  "flux-terminal",
  "flux-types",
+ "libc",
  "log",
  "pollster",
  "serde",
