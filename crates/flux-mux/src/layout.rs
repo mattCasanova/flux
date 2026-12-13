@@ -20,10 +20,17 @@ pub const LAYOUT_VERSION: u32 = 1;
 
 /// Most tabs a layout may hold. A file is read from disk and each
 /// pane starts a process, so a bad file must not be able to start
-/// thousands.
+/// more than [`MAX_PANES`] of them.
 pub const MAX_TABS: usize = 64;
 /// Most panes one tab may hold.
 pub const MAX_PANES_PER_TAB: usize = 32;
+/// Most panes a whole layout may hold.
+pub const MAX_PANES: usize = 128;
+/// The smallest and largest share a split may give its first child.
+/// Outside this a pane is too thin to see or to reach.
+pub const RATIO_RANGE: std::ops::RangeInclusive<f32> = 0.05..=0.95;
+/// Largest layout file read, in bytes. A real one is a few kilobytes.
+pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 
 /// Every tab, and which one was on screen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -42,9 +49,10 @@ pub struct Layout {
 pub struct TabLayout {
     /// Number of the pane with focus.
     pub focus: usize,
-    /// Number of the pane shown alone, when the tab is zoomed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub zoomed: Option<usize>,
+    /// True when the focused pane is shown alone. (Only the focused
+    /// pane can be zoomed, so there is no second number to get wrong.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub zoomed: bool,
     pub root: NodeLayout,
 }
 
@@ -102,8 +110,10 @@ impl NodeLayout {
         } = self
         {
             ensure!(
-                ratio.is_finite() && *ratio > 0.0 && *ratio < 1.0,
-                "a split's ratio is {ratio}; it must be between 0 and 1"
+                RATIO_RANGE.contains(ratio),
+                "a split's ratio is {ratio}; it must be from {} to {}",
+                RATIO_RANGE.start(),
+                RATIO_RANGE.end()
             );
             first.check_ratios()?;
             second.check_ratios()?;
@@ -134,6 +144,11 @@ impl Layout {
             self.current_tab,
             self.tabs.len()
         );
+        let total: usize = self.tabs.iter().map(|tab| tab.root.pane_count()).sum();
+        ensure!(
+            total <= MAX_PANES,
+            "the layout has {total} panes in all; the most allowed is {MAX_PANES}"
+        );
         for (index, tab) in self.tabs.iter().enumerate() {
             let panes = tab.root.pane_count();
             ensure!(
@@ -145,12 +160,10 @@ impl Layout {
                 "tab {index} focuses pane {} but has only {panes}",
                 tab.focus
             );
-            if let Some(zoomed) = tab.zoomed {
-                ensure!(
-                    zoomed < panes,
-                    "tab {index} zooms pane {zoomed} but has only {panes}"
-                );
-            }
+            ensure!(
+                !tab.zoomed || panes > 1,
+                "tab {index} is zoomed but has only one pane"
+            );
             tab.root
                 .check_ratios()
                 .with_context(|| format!("in tab {index}"))?;
@@ -158,14 +171,28 @@ impl Layout {
         Ok(())
     }
 
-    /// The layout as the text of a TOML file.
+    /// The layout as the text of a TOML file. Checked first, so that
+    /// what is written is always something [`Self::from_toml`] reads
+    /// back: more tabs or panes than the limits is an error here, at
+    /// save time, not a lost session at the next launch.
     pub fn to_toml(&self) -> Result<String> {
+        self.validate().context("this layout cannot be saved")?;
         toml::to_string(self).context("could not write the layout as TOML")
     }
 
     /// Read a layout from the text of a TOML file and check it.
     pub fn from_toml(text: &str) -> Result<Self> {
-        let layout: Layout = toml::from_str(text).context("the layout file does not parse")?;
+        ensure!(
+            text.len() <= MAX_FILE_BYTES,
+            "the layout file is {} bytes; the most read is {MAX_FILE_BYTES}",
+            text.len()
+        );
+        // The parser quotes the line it choked on; keep only the start
+        // of what it says, so one huge line cannot flood the log.
+        let layout: Layout = toml::from_str(text).map_err(|e| {
+            let said: String = e.to_string().chars().take(300).collect();
+            anyhow::anyhow!("the layout file does not parse: {said}")
+        })?;
         layout.validate()?;
         Ok(layout)
     }
@@ -193,7 +220,7 @@ impl MuxState {
                         debug_assert!(false, "tab focus outside its tree");
                         0
                     }),
-                    zoomed: tab.zoom_target().and_then(number),
+                    zoomed: tab.is_zoomed(),
                     root: NodeLayout::of(&tab.root),
                 }
             })
@@ -211,7 +238,12 @@ impl MuxState {
     ///
     /// All or nothing: if the layout is bad or any shell fails to
     /// start, the shells started so far are dropped, the mux is left
-    /// as it was, and the error says which pane failed.
+    /// as it was, and the error says which pane failed. A domain may
+    /// refuse a folder that is no longer there, which fails the whole
+    /// restore; a `make` that would rather start that one pane
+    /// elsewhere must check the folder itself.
+    ///
+    /// Panes have no size until the caller lays the tabs out.
     pub fn restore(
         &mut self,
         layout: &Layout,
@@ -249,18 +281,17 @@ impl MuxState {
     ) -> Result<Tab> {
         let mut ids = Vec::new();
         let root = self.build_node(&layout.root, make, &mut ids)?;
-        // `validate` checked both numbers against the pane count.
-        let pane = |number: usize| -> Result<PaneId> {
-            ids.get(number)
-                .copied()
-                .with_context(|| format!("pane {number} is not in the tab that was built"))
-        };
+        // `validate` checked the number against the pane count.
+        let focus = ids
+            .get(layout.focus)
+            .copied()
+            .with_context(|| format!("pane {} is not in the tab that was built", layout.focus))?;
         let tab = Tab {
             id: self.next_tab_id,
-            focus: pane(layout.focus)?,
+            focus,
             root,
             attention: None,
-            zoomed: layout.zoomed.map(pane).transpose()?,
+            zoomed: layout.zoomed.then_some(focus),
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
         };
         self.next_tab_id += 1;
@@ -307,7 +338,13 @@ mod tests {
     use flux_terminal::{Domain, DomainId, Pty, SpawnSpec};
     use flux_types::ResolvedTheme;
 
-    struct NoShell;
+    /// A fake shell that counts itself gone when dropped.
+    struct NoShell(Arc<Mutex<usize>>);
+    impl Drop for NoShell {
+        fn drop(&mut self) {
+            *self.0.lock().unwrap() += 1;
+        }
+    }
     impl Pty for NoShell {
         fn write(&mut self, _data: &[u8]) -> Result<()> {
             Ok(())
@@ -326,6 +363,8 @@ mod tests {
     struct Shells {
         folders: Arc<Mutex<Vec<Option<PathBuf>>>>,
         fail_at: Option<usize>,
+        /// How many of its shells have been dropped.
+        dropped: Arc<Mutex<usize>>,
     }
     impl Domain for Shells {
         fn spawn_pane(
@@ -340,7 +379,7 @@ mod tests {
                 anyhow::bail!("no more shells");
             }
             folders.push(spec.cwd.clone());
-            Ok(Box::new(NoShell))
+            Ok(Box::new(NoShell(self.dropped.clone())))
         }
         fn id(&self) -> DomainId {
             0
@@ -410,12 +449,12 @@ mod tests {
             tabs: vec![
                 TabLayout {
                     focus: 0,
-                    zoomed: None,
+                    zoomed: false,
                     root: pane("/a"),
                 },
                 TabLayout {
                     focus: 2,
-                    zoomed: Some(2),
+                    zoomed: true,
                     root: NodeLayout::Split {
                         axis: SplitAxis::Horizontal,
                         ratio: 0.5,
@@ -453,26 +492,20 @@ mod tests {
     /// older and newer copies of Flux can read from each other.
     #[test]
     fn the_file_format_is_what_it_was() {
-        let layout = Layout {
-            version: LAYOUT_VERSION,
-            current_tab: 0,
-            tabs: vec![TabLayout {
-                focus: 1,
-                zoomed: None,
-                root: NodeLayout::Split {
-                    axis: SplitAxis::Horizontal,
-                    ratio: 0.5,
-                    first: Box::new(pane("/a")),
-                    second: Box::new(NodeLayout::Pane { cwd: None }),
-                },
-            }],
-        };
         let text = "\
 version = 1
-current_tab = 0
+current_tab = 1
 
 [[tabs]]
-focus = 1
+focus = 0
+
+[tabs.root]
+kind = \"pane\"
+cwd = \"/a\"
+
+[[tabs]]
+focus = 2
+zoomed = true
 
 [tabs.root]
 kind = \"split\"
@@ -481,13 +514,38 @@ ratio = 0.5
 
 [tabs.root.first]
 kind = \"pane\"
-cwd = \"/a\"
+cwd = \"/b\"
 
 [tabs.root.second]
+kind = \"split\"
+axis = \"vertical\"
+ratio = 0.5
+
+[tabs.root.second.first]
 kind = \"pane\"
+cwd = \"/c\"
+
+[tabs.root.second.second]
+kind = \"pane\"
+cwd = \"/d\"
 ";
-        assert_eq!(layout.to_toml().unwrap(), text);
-        assert_eq!(Layout::from_toml(text).unwrap(), layout);
+        assert_eq!(busy_layout().to_toml().unwrap(), text);
+        assert_eq!(Layout::from_toml(text).unwrap(), busy_layout());
+
+        // A pane whose shell never said where it was has no `cwd` line.
+        let bare = Layout {
+            version: LAYOUT_VERSION,
+            current_tab: 0,
+            tabs: vec![TabLayout {
+                focus: 0,
+                zoomed: false,
+                root: NodeLayout::Pane { cwd: None },
+            }],
+        };
+        let text =
+            "version = 1\ncurrent_tab = 0\n\n[[tabs]]\nfocus = 0\n\n[tabs.root]\nkind = \"pane\"\n";
+        assert_eq!(bare.to_toml().unwrap(), text);
+        assert_eq!(Layout::from_toml(text).unwrap(), bare);
     }
 
     /// Restoring builds the same tabs, each shell asked to start in
@@ -497,7 +555,7 @@ kind = \"pane\"
         let folders = Arc::new(Mutex::new(Vec::new()));
         let mut mux = mux(Shells {
             folders: folders.clone(),
-            fail_at: None,
+            ..Shells::default()
         });
         mux.restore(&busy_layout(), seed).unwrap();
 
@@ -528,20 +586,33 @@ kind = \"pane\"
         assert_ne!(mux.tabs[0].id, mux.tabs[1].id);
     }
 
-    /// A shell that will not start undoes the whole restore.
+    /// A shell that will not start undoes the whole restore: the
+    /// shells already started are dropped and the id counters go back
+    /// to where they stood.
     #[test]
     fn a_failed_restore_leaves_nothing_behind() {
+        let dropped = Arc::new(Mutex::new(0));
+        // Spawn 0 is a tab opened and closed first, so the counters
+        // do not start at zero; the restore's third spawn then fails.
         let mut mux = mux(Shells {
-            fail_at: Some(2),
+            fail_at: Some(3),
+            dropped: dropped.clone(),
             ..Shells::default()
         });
+        mux.create_tab(seed(None)).unwrap();
+        mux.close_tab(0);
+        assert_eq!(*dropped.lock().unwrap(), 1);
+        let before = (mux.next_pane_id, mux.next_tab_id);
+        assert_eq!(before, (1, 1));
+
         let error = mux.restore(&busy_layout(), seed).unwrap_err();
         let error = format!("{error:#}");
         assert!(error.contains("tab 1"), "{error}");
         assert!(error.contains("pane 1"), "{error}");
         assert!(error.contains("no more shells"), "{error}");
         assert!(mux.tabs.is_empty());
-        assert_eq!((mux.next_pane_id, mux.next_tab_id), (0, 0));
+        assert_eq!((mux.next_pane_id, mux.next_tab_id), before);
+        assert_eq!(*dropped.lock().unwrap(), 3, "both started shells are gone");
     }
 
     #[test]
@@ -561,7 +632,7 @@ kind = \"pane\"
             let folders = Arc::new(Mutex::new(Vec::new()));
             let mut mux = mux(Shells {
                 folders: folders.clone(),
-                fail_at: None,
+                ..Shells::default()
             });
             let error = format!("{:#}", mux.restore(&layout, seed).unwrap_err());
             assert!(error.contains(reason), "wanted {reason:?} in {error:?}");
@@ -577,10 +648,22 @@ kind = \"pane\"
         bad(|l| l.tabs.clear(), "no tabs");
         bad(|l| l.current_tab = 2, "shows tab 2");
         bad(|l| l.tabs[1].focus = 3, "focuses pane 3");
-        bad(|l| l.tabs[0].zoomed = Some(1), "zooms pane 1");
+        bad(|l| l.tabs[0].zoomed = true, "zoomed but has only one pane");
         bad(|l| *split(l) = 0.0, "ratio is 0");
         bad(|l| *split(l) = 1.0, "ratio is 1");
+        bad(|l| *split(l) = 0.04, "ratio is 0.04");
+        bad(|l| *split(l) = 0.96, "ratio is 0.96");
+        bad(|l| *split(l) = -0.5, "ratio is -0.5");
+        bad(|l| *split(l) = f32::INFINITY, "ratio is inf");
         bad(|l| *split(l) = f32::NAN, "ratio is NaN");
+        bad(
+            |l| {
+                // Five tabs of 32 panes: each within its own limit.
+                l.tabs = vec![full_tab(); 5];
+                l.current_tab = 0;
+            },
+            "160 panes in all",
+        );
         bad(
             |l| {
                 let tab = l.tabs[0].clone();
@@ -590,19 +673,73 @@ kind = \"pane\"
         );
         bad(
             |l| {
-                let mut root = NodeLayout::Pane { cwd: None };
-                for _ in 0..MAX_PANES_PER_TAB {
-                    root = NodeLayout::Split {
-                        axis: SplitAxis::Vertical,
-                        ratio: 0.5,
-                        first: Box::new(root),
-                        second: Box::new(NodeLayout::Pane { cwd: None }),
-                    };
-                }
-                l.tabs[0].root = root;
+                l.tabs[0].root = NodeLayout::Split {
+                    axis: SplitAxis::Vertical,
+                    ratio: 0.5,
+                    first: Box::new(full_tab().root),
+                    second: Box::new(NodeLayout::Pane { cwd: None }),
+                };
             },
             "33 panes",
         );
+    }
+
+    /// A tab holding exactly the most panes one tab may.
+    fn full_tab() -> TabLayout {
+        let mut root = NodeLayout::Pane { cwd: None };
+        for _ in 1..MAX_PANES_PER_TAB {
+            root = NodeLayout::Split {
+                axis: SplitAxis::Vertical,
+                ratio: 0.5,
+                first: Box::new(root),
+                second: Box::new(NodeLayout::Pane { cwd: None }),
+            };
+        }
+        TabLayout {
+            focus: 0,
+            zoomed: false,
+            root,
+        }
+    }
+
+    /// The limits themselves are allowed; one more is not. And what
+    /// cannot be read back is refused at save time.
+    #[test]
+    fn the_limits_are_inclusive_and_hold_at_save_time() {
+        let one = TabLayout {
+            focus: 0,
+            zoomed: false,
+            root: NodeLayout::Pane { cwd: None },
+        };
+        let mut layout = Layout {
+            version: LAYOUT_VERSION,
+            current_tab: 0,
+            tabs: vec![one.clone(); MAX_TABS],
+        };
+        layout.validate().expect("64 tabs are allowed");
+        layout.tabs = vec![full_tab(); MAX_PANES / MAX_PANES_PER_TAB];
+        layout
+            .validate()
+            .expect("128 panes, 32 to a tab, are allowed");
+        let text = layout.to_toml().expect("and can be saved");
+        assert_eq!(Layout::from_toml(&text).unwrap(), layout);
+
+        layout.tabs.push(one);
+        let error = format!("{:#}", layout.to_toml().unwrap_err());
+        assert!(error.contains("cannot be saved"), "{error}");
+        assert!(error.contains("129 panes in all"), "{error}");
+    }
+
+    #[test]
+    fn a_huge_or_garbled_file_is_refused_briefly() {
+        let huge = "#".repeat(MAX_FILE_BYTES + 1);
+        let error = format!("{:#}", Layout::from_toml(&huge).unwrap_err());
+        assert!(error.contains("bytes"), "{error}");
+
+        let long_line = format!("version = {}", "9".repeat(100_000));
+        let error = format!("{:#}", Layout::from_toml(&long_line).unwrap_err());
+        assert!(error.contains("does not parse"), "{error}");
+        assert!(error.len() < 400, "{} bytes of error", error.len());
     }
 
     #[test]
