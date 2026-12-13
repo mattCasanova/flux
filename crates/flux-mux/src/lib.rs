@@ -21,7 +21,7 @@ use flux_types::Rect;
 /// A single shell instance: its PTY connection and terminal state.
 pub struct Pane {
     pub id: PaneId,
-    #[allow(dead_code)] // read when multi-domain (ssh) lands in v0.5
+    /// Which domain runs this pane; read once there is more than one.
     pub domain_id: DomainId,
     pub pty: Box<dyn Pty + Send>,
     pub terminal: TerminalState,
@@ -459,7 +459,7 @@ fn dummy_pane() -> Pane {
 
 /// A workspace: a pane tree plus which pane has focus.
 pub struct Tab {
-    #[allow(dead_code)] // stable identity once tabs are reorderable
+    /// Stable identity: a tab keeps it when others close or move.
     pub id: u64,
     pub root: PaneNode,
     pub focus: PaneId,
