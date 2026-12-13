@@ -697,6 +697,8 @@ dependencies = [
  "flux-terminal",
  "flux-types",
  "log",
+ "serde",
+ "toml",
 ]
 
 [[package]]

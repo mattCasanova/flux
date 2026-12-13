@@ -1,0 +1,626 @@
+//! A saveable picture of the tabs: which splits, which pane has
+//! focus, and the folder each shell was in. Plain data with no live
+//! shell in it, so it can be written to a file and read back.
+//!
+//! [`MuxState::layout`] takes the picture; [`MuxState::restore`]
+//! rebuilds tabs from one, starting a fresh shell for each pane. What
+//! a shell was running, and its scrollback, are not kept.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::{MuxState, NewPane, Pane, PaneId, PaneNode, SplitAxis, Tab};
+use flux_types::Rect;
+
+/// The format written today. A file with any other number is refused:
+/// guessing at a newer format could open the wrong thing.
+pub const LAYOUT_VERSION: u32 = 1;
+
+/// Most tabs a layout may hold. A file is read from disk and each
+/// pane starts a process, so a bad file must not be able to start
+/// thousands.
+pub const MAX_TABS: usize = 64;
+/// Most panes one tab may hold.
+pub const MAX_PANES_PER_TAB: usize = 32;
+
+/// Every tab, and which one was on screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    pub version: u32,
+    /// Index into `tabs` of the tab on screen.
+    pub current_tab: usize,
+    pub tabs: Vec<TabLayout>,
+}
+
+/// One tab. Panes are numbered in the order the tree lists them:
+/// first child before second, all the way down.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabLayout {
+    /// Number of the pane with focus.
+    pub focus: usize,
+    /// Number of the pane shown alone, when the tab is zoomed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoomed: Option<usize>,
+    pub root: NodeLayout,
+}
+
+/// A pane, or two sub-trees side by side or stacked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NodeLayout {
+    Pane {
+        /// The folder its shell was in, when the shell reported one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<PathBuf>,
+    },
+    Split {
+        axis: SplitAxis,
+        /// The first child's share of the space, between 0 and 1.
+        ratio: f32,
+        first: Box<NodeLayout>,
+        second: Box<NodeLayout>,
+    },
+}
+
+impl NodeLayout {
+    fn of(node: &PaneNode) -> Self {
+        match node {
+            PaneNode::Leaf(pane) => NodeLayout::Pane {
+                cwd: pane.terminal.cwd().map(Path::to_path_buf),
+            },
+            PaneNode::Split {
+                axis,
+                ratio,
+                first,
+                second,
+            } => NodeLayout::Split {
+                axis: *axis,
+                ratio: *ratio,
+                first: Box::new(Self::of(first)),
+                second: Box::new(Self::of(second)),
+            },
+        }
+    }
+
+    fn pane_count(&self) -> usize {
+        match self {
+            NodeLayout::Pane { .. } => 1,
+            NodeLayout::Split { first, second, .. } => first.pane_count() + second.pane_count(),
+        }
+    }
+
+    fn check_ratios(&self) -> Result<()> {
+        if let NodeLayout::Split {
+            ratio,
+            first,
+            second,
+            ..
+        } = self
+        {
+            ensure!(
+                ratio.is_finite() && *ratio > 0.0 && *ratio < 1.0,
+                "a split's ratio is {ratio}; it must be between 0 and 1"
+            );
+            first.check_ratios()?;
+            second.check_ratios()?;
+        }
+        Ok(())
+    }
+}
+
+impl Layout {
+    /// Check that the picture describes something that can be built.
+    /// Everything [`MuxState::restore`] relies on is checked here, so
+    /// that it never has to guess.
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.version == LAYOUT_VERSION,
+            "layout version {} is not one this Flux reads (it reads {LAYOUT_VERSION})",
+            self.version
+        );
+        ensure!(!self.tabs.is_empty(), "the layout has no tabs");
+        ensure!(
+            self.tabs.len() <= MAX_TABS,
+            "the layout has {} tabs; the most allowed is {MAX_TABS}",
+            self.tabs.len()
+        );
+        ensure!(
+            self.current_tab < self.tabs.len(),
+            "the layout shows tab {} but has only {}",
+            self.current_tab,
+            self.tabs.len()
+        );
+        for (index, tab) in self.tabs.iter().enumerate() {
+            let panes = tab.root.pane_count();
+            ensure!(
+                panes <= MAX_PANES_PER_TAB,
+                "tab {index} has {panes} panes; the most allowed is {MAX_PANES_PER_TAB}"
+            );
+            ensure!(
+                tab.focus < panes,
+                "tab {index} focuses pane {} but has only {panes}",
+                tab.focus
+            );
+            if let Some(zoomed) = tab.zoomed {
+                ensure!(
+                    zoomed < panes,
+                    "tab {index} zooms pane {zoomed} but has only {panes}"
+                );
+            }
+            tab.root
+                .check_ratios()
+                .with_context(|| format!("in tab {index}"))?;
+        }
+        Ok(())
+    }
+
+    /// The layout as the text of a TOML file.
+    pub fn to_toml(&self) -> Result<String> {
+        toml::to_string(self).context("could not write the layout as TOML")
+    }
+
+    /// Read a layout from the text of a TOML file and check it.
+    pub fn from_toml(text: &str) -> Result<Self> {
+        let layout: Layout = toml::from_str(text).context("the layout file does not parse")?;
+        layout.validate()?;
+        Ok(layout)
+    }
+}
+
+impl MuxState {
+    /// A picture of the tabs as they stand. `None` when there are no
+    /// tabs: there is nothing to come back to.
+    pub fn layout(&self) -> Option<Layout> {
+        if self.tabs.is_empty() {
+            return None;
+        }
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let ids = tab.root.ids();
+                let number = |id: PaneId| ids.iter().position(|other| *other == id);
+                TabLayout {
+                    // A tab's focus is always one of its panes; were it
+                    // not, say so and fall back to the first, which is
+                    // at least a pane that exists.
+                    focus: number(tab.focus).unwrap_or_else(|| {
+                        log::error!("tab {} focuses a pane it does not hold", tab.id);
+                        debug_assert!(false, "tab focus outside its tree");
+                        0
+                    }),
+                    zoomed: tab.zoom_target().and_then(number),
+                    root: NodeLayout::of(&tab.root),
+                }
+            })
+            .collect();
+        Some(Layout {
+            version: LAYOUT_VERSION,
+            current_tab: self.current_tab,
+            tabs,
+        })
+    }
+
+    /// Build the tabs `layout` describes, asking `make` for what each
+    /// pane starts with, given the folder its shell was in. Only for a
+    /// mux with no tabs yet.
+    ///
+    /// All or nothing: if the layout is bad or any shell fails to
+    /// start, the shells started so far are dropped, the mux is left
+    /// as it was, and the error says which pane failed.
+    pub fn restore(
+        &mut self,
+        layout: &Layout,
+        mut make: impl FnMut(Option<&Path>) -> NewPane,
+    ) -> Result<()> {
+        ensure!(
+            self.tabs.is_empty(),
+            "a layout can only be restored into a mux with no tabs"
+        );
+        layout.validate()?;
+        // Build aside, so a failure part-way leaves nothing behind.
+        // Ids are handed out as panes start; they are only kept if
+        // every tab is built.
+        let (pane_ids, tab_ids) = (self.next_pane_id, self.next_tab_id);
+        let mut tabs = Vec::with_capacity(layout.tabs.len());
+        for (index, tab) in layout.tabs.iter().enumerate() {
+            match self.build_tab(tab, &mut make) {
+                Ok(tab) => tabs.push(tab),
+                Err(e) => {
+                    self.next_pane_id = pane_ids;
+                    self.next_tab_id = tab_ids;
+                    return Err(e.context(format!("could not restore tab {index}")));
+                }
+            }
+        }
+        self.tabs = tabs;
+        self.current_tab = layout.current_tab;
+        Ok(())
+    }
+
+    fn build_tab(
+        &mut self,
+        layout: &TabLayout,
+        make: &mut impl FnMut(Option<&Path>) -> NewPane,
+    ) -> Result<Tab> {
+        let mut ids = Vec::new();
+        let root = self.build_node(&layout.root, make, &mut ids)?;
+        // `validate` checked both numbers against the pane count.
+        let pane = |number: usize| -> Result<PaneId> {
+            ids.get(number)
+                .copied()
+                .with_context(|| format!("pane {number} is not in the tab that was built"))
+        };
+        let tab = Tab {
+            id: self.next_tab_id,
+            focus: pane(layout.focus)?,
+            root,
+            attention: None,
+            zoomed: layout.zoomed.map(pane).transpose()?,
+            content: Rect::new(0.0, 0.0, 0.0, 0.0),
+        };
+        self.next_tab_id += 1;
+        Ok(tab)
+    }
+
+    fn build_node(
+        &mut self,
+        layout: &NodeLayout,
+        make: &mut impl FnMut(Option<&Path>) -> NewPane,
+        ids: &mut Vec<PaneId>,
+    ) -> Result<PaneNode> {
+        match layout {
+            NodeLayout::Pane { cwd } => {
+                let pane: Pane = self
+                    .spawn_pane(make(cwd.as_deref()))
+                    .with_context(|| format!("pane {} did not start", ids.len()))?;
+                ids.push(pane.id);
+                Ok(PaneNode::Leaf(Box::new(pane)))
+            }
+            NodeLayout::Split {
+                axis,
+                ratio,
+                first,
+                second,
+            } => Ok(PaneNode::Split {
+                axis: *axis,
+                ratio: *ratio,
+                first: Box::new(self.build_node(first, make, ids)?),
+                second: Box::new(self.build_node(second, make, ids)?),
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use flux_input::InputEditor;
+    use flux_terminal::pty::{PtyEvent, WakeCallback};
+    use flux_terminal::state::TerminalState;
+    use flux_terminal::{Domain, DomainId, Pty, SpawnSpec};
+    use flux_types::ResolvedTheme;
+
+    struct NoShell;
+    impl Pty for NoShell {
+        fn write(&mut self, _data: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        fn read_events(&self) -> Vec<PtyEvent> {
+            Vec::new()
+        }
+        fn resize(&mut self, _cols: u16, _rows: u16) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Starts fake shells, noting the folder each was asked for, and
+    /// refuses the spawn numbered `fail_at` (counting from 0).
+    #[derive(Default)]
+    struct Shells {
+        folders: Arc<Mutex<Vec<Option<PathBuf>>>>,
+        fail_at: Option<usize>,
+    }
+    impl Domain for Shells {
+        fn spawn_pane(
+            &self,
+            spec: &SpawnSpec,
+            _cols: u16,
+            _rows: u16,
+            _wake: WakeCallback,
+        ) -> Result<Box<dyn Pty + Send>> {
+            let mut folders = self.folders.lock().unwrap();
+            if self.fail_at == Some(folders.len()) {
+                anyhow::bail!("no more shells");
+            }
+            folders.push(spec.cwd.clone());
+            Ok(Box::new(NoShell))
+        }
+        fn id(&self) -> DomainId {
+            0
+        }
+        fn name(&self) -> &str {
+            "test"
+        }
+    }
+
+    fn mux(shells: Shells) -> MuxState {
+        let mut mux = MuxState::new();
+        mux.add_domain(Box::new(shells));
+        mux
+    }
+
+    fn seed(cwd: Option<&Path>) -> NewPane {
+        NewPane {
+            domain_id: 0,
+            spec: SpawnSpec {
+                cwd: cwd.map(Path::to_path_buf),
+                ..SpawnSpec::default()
+            },
+            cols: 80,
+            rows: 24,
+            wake: Box::new(|| {}),
+            terminal: TerminalState::new(80, 24, 100, ResolvedTheme::default()),
+            input: InputEditor::new(),
+        }
+    }
+
+    /// The focused pane's shell reports that it is in `folder` (OSC 7).
+    fn cd(mux: &mut MuxState, folder: &str) {
+        let report = format!("\x1b]7;file://localhost{folder}\x1b\\");
+        mux.focused_pane_mut()
+            .unwrap()
+            .terminal
+            .process_bytes(report.as_bytes());
+    }
+
+    /// Two tabs. The first is one pane in `/a`. The second is
+    /// `/b | (/c over /d)`, zoomed on `/d`, and on screen.
+    fn busy_mux() -> MuxState {
+        let mut mux = mux(Shells::default());
+        mux.create_tab(seed(None)).unwrap();
+        cd(&mut mux, "/a");
+        mux.create_tab(seed(None)).unwrap();
+        cd(&mut mux, "/b");
+        mux.split_focused(SplitAxis::Horizontal, seed(None))
+            .unwrap();
+        cd(&mut mux, "/c");
+        mux.split_focused(SplitAxis::Vertical, seed(None)).unwrap();
+        cd(&mut mux, "/d");
+        mux.focused_tab_mut().unwrap().toggle_zoom();
+        mux
+    }
+
+    fn pane(cwd: &str) -> NodeLayout {
+        NodeLayout::Pane {
+            cwd: Some(cwd.into()),
+        }
+    }
+
+    fn busy_layout() -> Layout {
+        Layout {
+            version: LAYOUT_VERSION,
+            current_tab: 1,
+            tabs: vec![
+                TabLayout {
+                    focus: 0,
+                    zoomed: None,
+                    root: pane("/a"),
+                },
+                TabLayout {
+                    focus: 2,
+                    zoomed: Some(2),
+                    root: NodeLayout::Split {
+                        axis: SplitAxis::Horizontal,
+                        ratio: 0.5,
+                        first: Box::new(pane("/b")),
+                        second: Box::new(NodeLayout::Split {
+                            axis: SplitAxis::Vertical,
+                            ratio: 0.5,
+                            first: Box::new(pane("/c")),
+                            second: Box::new(pane("/d")),
+                        }),
+                    },
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn the_picture_holds_splits_focus_zoom_and_folders() {
+        assert_eq!(busy_mux().layout(), Some(busy_layout()));
+    }
+
+    #[test]
+    fn no_tabs_means_no_picture() {
+        assert_eq!(mux(Shells::default()).layout(), None);
+    }
+
+    /// Written to text and read back, a layout is unchanged.
+    #[test]
+    fn a_layout_survives_the_trip_through_a_file() {
+        let text = busy_layout().to_toml().unwrap();
+        assert_eq!(Layout::from_toml(&text).unwrap(), busy_layout(), "{text}");
+    }
+
+    /// The file format, pinned: a change here is a change to what
+    /// older and newer copies of Flux can read from each other.
+    #[test]
+    fn the_file_format_is_what_it_was() {
+        let layout = Layout {
+            version: LAYOUT_VERSION,
+            current_tab: 0,
+            tabs: vec![TabLayout {
+                focus: 1,
+                zoomed: None,
+                root: NodeLayout::Split {
+                    axis: SplitAxis::Horizontal,
+                    ratio: 0.5,
+                    first: Box::new(pane("/a")),
+                    second: Box::new(NodeLayout::Pane { cwd: None }),
+                },
+            }],
+        };
+        let text = "\
+version = 1
+current_tab = 0
+
+[[tabs]]
+focus = 1
+
+[tabs.root]
+kind = \"split\"
+axis = \"horizontal\"
+ratio = 0.5
+
+[tabs.root.first]
+kind = \"pane\"
+cwd = \"/a\"
+
+[tabs.root.second]
+kind = \"pane\"
+";
+        assert_eq!(layout.to_toml().unwrap(), text);
+        assert_eq!(Layout::from_toml(text).unwrap(), layout);
+    }
+
+    /// Restoring builds the same tabs, each shell asked to start in
+    /// the folder the old one was in.
+    #[test]
+    fn restore_rebuilds_the_tabs_in_their_folders() {
+        let folders = Arc::new(Mutex::new(Vec::new()));
+        let mut mux = mux(Shells {
+            folders: folders.clone(),
+            fail_at: None,
+        });
+        mux.restore(&busy_layout(), seed).unwrap();
+
+        let asked: Vec<Option<PathBuf>> = ["/a", "/b", "/c", "/d"]
+            .iter()
+            .map(|folder| Some(PathBuf::from(folder)))
+            .collect();
+        assert_eq!(*folders.lock().unwrap(), asked);
+
+        // The new shells have not reported a folder yet; once they
+        // do, the picture is the one that was restored.
+        assert_eq!(mux.current_tab, 1);
+        for (tab, folder) in [(0, vec!["/a"]), (1, vec!["/b", "/c", "/d"])] {
+            for (pane, folder) in mux.tabs[tab].root.panes_mut().into_iter().zip(folder) {
+                let report = format!("\x1b]7;file://localhost{folder}\x1b\\");
+                pane.terminal.process_bytes(report.as_bytes());
+            }
+        }
+        assert_eq!(mux.layout(), Some(busy_layout()));
+        assert!(mux.tabs[1].is_zoomed());
+        assert_eq!(mux.tabs[1].visible_panes().len(), 1);
+
+        // Ids are distinct across the whole mux.
+        let mut ids: Vec<PaneId> = mux.tabs.iter().flat_map(|tab| tab.root.ids()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 4);
+        assert_ne!(mux.tabs[0].id, mux.tabs[1].id);
+    }
+
+    /// A shell that will not start undoes the whole restore.
+    #[test]
+    fn a_failed_restore_leaves_nothing_behind() {
+        let mut mux = mux(Shells {
+            fail_at: Some(2),
+            ..Shells::default()
+        });
+        let error = mux.restore(&busy_layout(), seed).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains("tab 1"), "{error}");
+        assert!(error.contains("pane 1"), "{error}");
+        assert!(error.contains("no more shells"), "{error}");
+        assert!(mux.tabs.is_empty());
+        assert_eq!((mux.next_pane_id, mux.next_tab_id), (0, 0));
+    }
+
+    #[test]
+    fn restore_is_only_for_an_empty_mux() {
+        let mut mux = busy_mux();
+        let error = mux.restore(&busy_layout(), seed).unwrap_err();
+        assert!(format!("{error:#}").contains("no tabs"), "{error:#}");
+        assert_eq!(mux.tabs.len(), 2, "untouched");
+    }
+
+    /// Each way a layout can be wrong is named, and starts no shell.
+    #[test]
+    fn a_bad_layout_is_refused_with_the_reason() {
+        let bad = |change: fn(&mut Layout), reason: &str| {
+            let mut layout = busy_layout();
+            change(&mut layout);
+            let folders = Arc::new(Mutex::new(Vec::new()));
+            let mut mux = mux(Shells {
+                folders: folders.clone(),
+                fail_at: None,
+            });
+            let error = format!("{:#}", mux.restore(&layout, seed).unwrap_err());
+            assert!(error.contains(reason), "wanted {reason:?} in {error:?}");
+            assert!(folders.lock().unwrap().is_empty(), "a shell was started");
+        };
+        fn split(layout: &mut Layout) -> &mut f32 {
+            match &mut layout.tabs[1].root {
+                NodeLayout::Split { ratio, .. } => ratio,
+                NodeLayout::Pane { .. } => unreachable!("tab 1 is a split"),
+            }
+        }
+        bad(|l| l.version = 2, "version 2");
+        bad(|l| l.tabs.clear(), "no tabs");
+        bad(|l| l.current_tab = 2, "shows tab 2");
+        bad(|l| l.tabs[1].focus = 3, "focuses pane 3");
+        bad(|l| l.tabs[0].zoomed = Some(1), "zooms pane 1");
+        bad(|l| *split(l) = 0.0, "ratio is 0");
+        bad(|l| *split(l) = 1.0, "ratio is 1");
+        bad(|l| *split(l) = f32::NAN, "ratio is NaN");
+        bad(
+            |l| {
+                let tab = l.tabs[0].clone();
+                l.tabs = vec![tab; MAX_TABS + 1];
+            },
+            "65 tabs",
+        );
+        bad(
+            |l| {
+                let mut root = NodeLayout::Pane { cwd: None };
+                for _ in 0..MAX_PANES_PER_TAB {
+                    root = NodeLayout::Split {
+                        axis: SplitAxis::Vertical,
+                        ratio: 0.5,
+                        first: Box::new(root),
+                        second: Box::new(NodeLayout::Pane { cwd: None }),
+                    };
+                }
+                l.tabs[0].root = root;
+            },
+            "33 panes",
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_layout_is_an_error() {
+        for (text, reason) in [
+            ("not toml at all [", "does not parse"),
+            ("version = 1\ncurrent_tab = 0\ntabs = []\n", "no tabs"),
+            (
+                "version = 1\ncurrent_tab = 0\nsurprise = true\n[[tabs]]\nfocus = 0\n[tabs.root]\nkind = \"pane\"\n",
+                "does not parse",
+            ),
+            (
+                "version = 1\ncurrent_tab = 0\n[[tabs]]\nfocus = 0\n[tabs.root]\nkind = \"window\"\n",
+                "does not parse",
+            ),
+        ] {
+            let error = format!("{:#}", Layout::from_toml(text).unwrap_err());
+            assert!(error.contains(reason), "wanted {reason:?} in {error:?}");
+        }
+    }
+}
