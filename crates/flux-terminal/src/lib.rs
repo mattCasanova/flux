@@ -13,7 +13,7 @@ pub mod state;
 #[cfg(test)]
 mod zsh_e2e;
 
-pub use domain::{Domain, DomainId, PaneId, Pty};
+pub use domain::{Domain, DomainId, PaneId, Pty, SpawnSpec};
 pub use local_domain::LocalDomain;
 
 /// The terminal's input mode — determines where keystrokes go.
