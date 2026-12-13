@@ -174,6 +174,7 @@ impl App {
             // search bar and its layout alone.
             self.update_sidebar();
             self.request_redraw();
+            self.save_session();
         }
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
@@ -197,6 +198,7 @@ impl App {
                     self.after_tab_switch();
                 } else {
                     self.update_sidebar();
+                    self.save_session();
                 }
             }
             None => self.after_tab_switch(),

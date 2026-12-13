@@ -20,6 +20,8 @@ impl App {
         let mut focused_dirty = false;
         let mut any_title = false;
         let mut exited_panes: Vec<u64> = Vec::new();
+        // A shell reported a new folder: the saved layout is stale.
+        let mut folder_changed = false;
         let focused_id = self.mux.focused_pane().map(|pane| pane.id);
         let current_tab = self.mux.current_tab;
         let mut bells: Vec<usize> = Vec::new();
@@ -29,7 +31,9 @@ impl App {
             for event in pane.pty.read_events() {
                 match event {
                     PtyEvent::Output(bytes) => {
+                        let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
                         pane.terminal.process_bytes(&bytes);
+                        folder_changed |= pane.terminal.cwd() != folder.as_deref();
                         pane.note_output(std::time::Instant::now());
                         dirty = true;
                     }
@@ -74,6 +78,9 @@ impl App {
 
         if any_title {
             self.apply_focused_title();
+        }
+        if folder_changed {
+            self.save_session();
         }
         // Running dots / cwd / titles live in the sidebar — refresh
         // (change-detected, so floods are cheap).

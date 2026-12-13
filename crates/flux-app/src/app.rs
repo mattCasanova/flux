@@ -120,6 +120,12 @@ pub struct App {
     /// This Flux's claim on the saved session, if it holds one. See
     /// `session.rs`.
     pub(crate) session: Option<session::Session>,
+    /// Where the session is kept, from launch until quit: lets a Flux
+    /// that started beside another take the session over once that
+    /// one has gone.
+    pub(crate) session_dir: Option<std::path::PathBuf>,
+    /// True from a restore until the first frame drawn with it.
+    pub(crate) restore_unconfirmed: bool,
     /// Shell history loaded at startup — cloned into each new pane's
     /// editor. (Live cross-pane history sync is future work.)
     pub(crate) base_history: CommandHistory,
@@ -298,6 +304,8 @@ impl App {
             palette: crate::palette::Palette::default(),
             search: search::SearchBar::default(),
             session: None,
+            session_dir: None,
+            restore_unconfirmed: false,
             close_confirm: None,
             close_notice: String::new(),
             scroll_accum: 0.0,

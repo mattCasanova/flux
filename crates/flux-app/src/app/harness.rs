@@ -1806,8 +1806,6 @@ fn a_path_in_a_notice_is_kept_short_and_clean() {
 
 // ---- the last session ----
 
-use super::session::Session;
-
 /// A folder for one test's session, removed when dropped.
 struct Scratch(std::path::PathBuf);
 
@@ -1824,6 +1822,9 @@ impl Scratch {
     /// The saved layout.
     fn file(&self) -> std::path::PathBuf {
         self.0.join("last.toml")
+    }
+    fn saved(&self) -> String {
+        std::fs::read_to_string(self.file()).unwrap()
     }
     fn has(&self, name: &str) -> bool {
         self.0.join(name).exists()
@@ -1843,12 +1844,19 @@ impl Drop for Scratch {
 }
 
 impl TestApp {
-    /// A Flux started with its session kept in `scratch`: the same
-    /// call `initialize` makes once the renderer stands.
+    /// A Flux started with its session kept in `scratch`, up to and
+    /// including its first frame: the call `initialize` makes once
+    /// the renderer stands, then what a drawn frame does.
     fn launch(scratch: &Scratch) -> Option<Self> {
+        let mut t = Self::launch_undrawn(scratch)?;
+        t.app.confirm_restore();
+        Some(t)
+    }
+
+    /// As [`Self::launch`], stopping before the first frame.
+    fn launch_undrawn(scratch: &Scratch) -> Option<Self> {
         let mut t = Self::bare()?;
-        let session = Session::claim(scratch.dir());
-        t.app.open_session(session, (80, 24)).unwrap();
+        t.app.open_session(scratch.dir(), (80, 24)).unwrap();
         Some(t)
     }
 
@@ -1857,11 +1865,15 @@ impl TestApp {
         self.app.close_session();
     }
 
-    /// Die without a goodbye: the claim is left behind, as a killed
-    /// process leaves it, naming a process that is gone.
-    fn crash(mut self, scratch: &Scratch) {
-        std::mem::forget(self.app.session.take());
-        std::fs::write(scratch.dir().join("owner.pid"), "999999999").unwrap();
+    /// Die without a goodbye. Nothing is saved; the kernel drops the
+    /// lock, as it does for a killed process.
+    fn crash(self) {
+        drop(self);
+    }
+
+    fn started(&self) -> Vec<Option<std::path::PathBuf>> {
+        let count = self.shells.lock().unwrap().len();
+        (0..count).map(|shell| self.started_in(shell)).collect()
     }
 }
 
@@ -1898,53 +1910,67 @@ fn the_last_session_comes_back_at_launch() {
     let saved = t.app.mux.layout().unwrap();
     t.quit();
     assert!(scratch.has("last.toml"));
-    assert!(!scratch.has("owner.pid"), "the claim is given up");
 
-    let mut again = TestApp::launch(&scratch).unwrap();
+    let again = TestApp::launch(&scratch).unwrap();
     assert_eq!((again.tabs(), again.current_tab()), (3, 1));
     assert_eq!(again.panes(), 2, "the split is back");
     assert_eq!(
-        (0..4)
-            .map(|shell| again.started_in(shell))
-            .collect::<Vec<_>>(),
-        [
-            Some(a.clone()),
-            Some(b.clone()),
-            Some(c.clone()),
-            Some(c.clone())
-        ]
+        again.started(),
+        [Some(a), Some(b), Some(c.clone()), Some(c)]
     );
     assert!(!again.notice(), "nothing to report");
     assert!(!scratch.has("last.toml.loading"), "loaded and done with");
+    assert!(!scratch.has("last.toml.bad"));
     // The pane on screen has a real size and its shell was told it.
     assert!(again.focus_width() > 100.0);
     assert!(again.resize_count(2) > 0);
-
-    // Once the new shells report their folders, the picture is the
-    // one that was saved.
-    for (shell, folder) in [(0, &a), (1, &b), (2, &c), (3, &c)] {
-        again.cd(shell, folder);
-    }
+    // Before any new shell has said where it is, the picture is
+    // already the one that was saved, folders and all.
     assert_eq!(again.app.mux.layout().unwrap(), saved);
 }
 
-/// The layout is saved as the tabs change, so a Flux that dies with
-/// no goodbye still comes back as it was.
+/// The layout is saved as the tabs change and as shells change
+/// folder, so a Flux that dies with no goodbye comes back as it was,
+/// in the right folders, time after time.
 #[test]
-fn a_crash_does_not_cost_the_session() {
+fn a_crash_does_not_cost_the_session_or_its_folders() {
     let scratch = Scratch::new("crash");
-    let Some((t, _)) = busy_session(&scratch) else {
+    let Some((mut t, [a, b, c])) = busy_session(&scratch) else {
         return;
     };
-    t.crash(&scratch);
+    // A `cd` and nothing else: no tab is touched afterwards.
+    let d = scratch.folder("d");
+    t.cd(2, &d);
+    t.crash();
 
     let again = TestApp::launch(&scratch).unwrap();
     assert!(
         again.app.session.is_some(),
-        "a dead owner's claim is taken over"
+        "the dead owner's claim is free"
     );
     assert_eq!((again.tabs(), again.current_tab()), (3, 1));
-    assert_eq!(again.panes(), 2);
+    let folders = [Some(a), Some(b), Some(d), Some(c)];
+    assert_eq!(again.started(), folders);
+    // It dies again at once, before a single shell has reported.
+    again.crash();
+    assert_eq!(TestApp::launch(&scratch).unwrap().started(), folders);
+}
+
+/// A lock file left on disk by a Flux that is gone does not stand in
+/// the way: only a live holder counts.
+#[test]
+fn a_lock_file_left_behind_is_no_claim() {
+    let scratch = Scratch::new("stale-lock");
+    let Some((t, _)) = busy_session(&scratch) else {
+        return;
+    };
+    t.crash();
+    assert!(scratch.has("owner.lock"), "the file outlives its owner");
+
+    let again = TestApp::launch(&scratch).unwrap();
+    assert!(again.app.session.is_some());
+    assert_eq!(again.tabs(), 3);
+    assert!(!again.notice());
 }
 
 /// Closing the last tab ends the session: nothing is left to restore.
@@ -1967,30 +1993,55 @@ fn closing_everything_leaves_no_session_behind() {
     assert!(!again.notice());
 }
 
-/// A second Flux started beside the first neither opens a copy of
-/// its tabs nor touches its saved session, however it ends.
+/// Closing a tab that is not on screen is saved too.
 #[test]
-fn a_second_flux_leaves_the_firsts_session_alone() {
+fn closing_a_background_tab_is_saved() {
+    let scratch = Scratch::new("background");
+    let Some((mut t, _)) = busy_session(&scratch) else {
+        return;
+    };
+    let (x, y) = t.sidebar_close(2);
+    t.click(x, y);
+    assert_eq!(t.tabs(), 2);
+    t.crash();
+    assert_eq!(TestApp::launch(&scratch).unwrap().tabs(), 2);
+}
+
+/// A second Flux started beside the first says it keeps no session,
+/// opens no copy of the first one's tabs and leaves its saved layout
+/// alone. Once the first has gone, the second's tabs are the ones to
+/// come back to.
+#[test]
+fn a_second_flux_keeps_no_session_until_the_first_has_gone() {
     let scratch = Scratch::new("second");
     let Some((first, _)) = busy_session(&scratch) else {
         return;
     };
-    let saved = std::fs::read_to_string(scratch.file()).unwrap();
+    let saved = scratch.saved();
 
     let mut second = TestApp::launch(&scratch).unwrap();
     assert!(second.app.session.is_none(), "the first one owns it");
     assert_eq!(second.tabs(), 1, "a plain tab, not a copy of the first");
+    assert_eq!(
+        second.notice_text(),
+        "another Flux is running — this window's tabs will not be kept"
+    );
     second.act(Action::NewTab);
-    assert_eq!(std::fs::read_to_string(scratch.file()).unwrap(), saved);
-    // Its last tab closes, and it quits.
-    second.act(Action::CloseTab);
-    second.act(Action::CloseTab);
-    second.quit();
-    assert_eq!(std::fs::read_to_string(scratch.file()).unwrap(), saved);
-    assert!(scratch.has("owner.pid"), "the first one's claim stands");
+    assert_eq!(
+        scratch.saved(),
+        saved,
+        "the first one's layout is untouched"
+    );
 
     first.quit();
-    assert_eq!(TestApp::launch(&scratch).unwrap().tabs(), 3);
+    second.act(Action::NewTab);
+    assert!(second.app.session.is_some(), "the session is free: taken");
+    second.quit();
+    assert_eq!(
+        TestApp::launch(&scratch).unwrap().tabs(),
+        3,
+        "the second's tabs"
+    );
 }
 
 /// `[session] restore = false`: nothing is restored, and nothing is
@@ -2002,15 +2053,14 @@ fn restore_can_be_switched_off() {
         return;
     };
     t.quit();
-    assert!(scratch.has("last.toml"));
+    std::fs::write(scratch.dir().join("last.toml.bad"), "old").unwrap();
 
     let mut off = TestApp::bare().unwrap();
     off.app.config.session.restore = false;
-    off.app
-        .open_session(Session::claim(scratch.dir()), (80, 24))
-        .unwrap();
+    off.app.open_session(scratch.dir(), (80, 24)).unwrap();
     assert_eq!(off.tabs(), 1, "a plain first tab");
     assert!(!scratch.has("last.toml"), "the old layout is not kept");
+    assert!(!scratch.has("last.toml.bad"), "nor an older bad one");
     off.act(Action::NewTab);
     off.quit();
     assert!(!scratch.has("last.toml"));
@@ -2028,7 +2078,7 @@ fn a_broken_session_file_is_reported_and_set_aside() {
     assert_eq!(t.tabs(), 1, "a plain first tab");
     assert_eq!(
         t.notice_text(),
-        "could not restore the last session: the layout has no tabs"
+        "last session not restored (kept as last.toml.bad): the layout has no tabs"
     );
     assert!(scratch.has("last.toml.bad"));
     assert!(!scratch.has("last.toml.loading"));
@@ -2036,7 +2086,8 @@ fn a_broken_session_file_is_reported_and_set_aside() {
     assert!(scratch.has("last.toml"));
 }
 
-/// A layout that was being loaded when Flux died is not tried again.
+/// A layout Flux died loading, before it had drawn a frame with it,
+/// is not tried a second time. One it did draw is.
 #[test]
 fn a_layout_flux_died_loading_is_met_only_once() {
     let scratch = Scratch::new("loading");
@@ -2044,16 +2095,25 @@ fn a_layout_flux_died_loading_is_met_only_once() {
         return;
     };
     t.quit();
-    std::fs::rename(scratch.file(), scratch.dir().join("last.toml.loading")).unwrap();
+
+    // Restored, shells started, layout saved again; then it dies
+    // before the first frame.
+    let dying = TestApp::launch_undrawn(&scratch).unwrap();
+    assert_eq!(dying.tabs(), 3);
+    assert!(scratch.has("last.toml.loading"), "the mark is still up");
+    dying.crash();
 
     let again = TestApp::launch(&scratch).unwrap();
-    assert_eq!(again.tabs(), 1);
+    assert_eq!(again.tabs(), 1, "not tried again");
     assert_eq!(
         again.notice_text(),
-        "could not restore the last session: Flux stopped while loading it last time"
+        "last session not restored (kept as last.toml.bad): \
+         Flux stopped while loading it last time"
     );
     assert!(scratch.has("last.toml.bad"));
     assert!(!scratch.has("last.toml.loading"));
+    again.crash();
+    assert_eq!(TestApp::launch(&scratch).unwrap().tabs(), 1);
 }
 
 /// A folder deleted since the save, and one that refuses the shell,
@@ -2068,18 +2128,10 @@ fn folders_that_cannot_be_used_do_not_cost_the_session() {
     std::fs::remove_dir_all(&a).unwrap();
 
     let mut again = TestApp::bare().unwrap();
-    *again.refuse.lock().unwrap() = Refuse::Folder(b.clone());
-    again
-        .app
-        .open_session(Session::claim(scratch.dir()), (80, 24))
-        .unwrap();
+    *again.refuse.lock().unwrap() = Refuse::Folder(b);
+    again.app.open_session(scratch.dir(), (80, 24)).unwrap();
     assert_eq!(again.tabs(), 3);
-    assert_eq!(
-        (0..4)
-            .map(|shell| again.started_in(shell))
-            .collect::<Vec<_>>(),
-        [None, None, Some(c.clone()), Some(c)]
-    );
+    assert_eq!(again.started(), [None, None, Some(c.clone()), Some(c)]);
     assert_eq!(
         again.notice_text(),
         "session restored — 2 folders could not be used; those panes opened in the default folder"
@@ -2098,23 +2150,23 @@ fn a_restore_that_cannot_start_its_shells_is_reported() {
 
     let mut again = TestApp::bare().unwrap();
     *again.refuse.lock().unwrap() = Refuse::Everything;
-    let opened = again
-        .app
-        .open_session(Session::claim(scratch.dir()), (80, 24));
+    let opened = again.app.open_session(scratch.dir(), (80, 24));
     assert!(opened.is_err(), "not even a plain tab could open");
     assert_eq!(again.app.mux.tabs.len(), 0);
+    again.app.refresh_notice();
+    assert_eq!(
+        again.notice_text(),
+        "last session not restored (kept as last.toml.bad): no shells today"
+    );
+    // What `exiting` does after a failed launch.
+    again.quit();
     assert!(
         scratch.has("last.toml.bad"),
         "the layout is kept for a look"
     );
-    again.app.refresh_notice();
-    assert_eq!(
-        again.notice_text(),
-        "could not restore the last session: no shells today"
-    );
 }
 
-/// A Flux that never got as far as claiming a session (its window or
+/// A Flux that never got as far as opening a session (its window or
 /// renderer failed) leaves the saved one exactly as it was.
 #[test]
 fn a_launch_that_fails_early_leaves_the_session_alone() {
@@ -2123,11 +2175,38 @@ fn a_launch_that_fails_early_leaves_the_session_alone() {
         return;
     };
     t.quit();
-    let saved = std::fs::read_to_string(scratch.file()).unwrap();
+    let saved = scratch.saved();
 
     let failed = TestApp::bare().unwrap();
     failed.quit();
-    assert_eq!(std::fs::read_to_string(scratch.file()).unwrap(), saved);
+    assert_eq!(scratch.saved(), saved);
+}
+
+/// A save that fails says so once, and leaves the last good layout
+/// where it was.
+#[test]
+fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
+    let scratch = Scratch::new("save-fails");
+    let Some((mut t, _)) = busy_session(&scratch) else {
+        return;
+    };
+    let saved = scratch.saved();
+    // A folder where the partial file must go: the write fails.
+    std::fs::create_dir(scratch.dir().join("last.toml.partial")).unwrap();
+
+    t.act(Action::NewTab);
+    assert_eq!(t.notice_text(), "could not save the session — see the log");
+    assert_eq!(scratch.saved(), saved);
+    t.app.flash = None;
+    t.app.refresh_notice();
+    t.act(Action::NewTab);
+    assert!(!t.notice(), "said once, not at every change");
+
+    // Saving works again: the layout catches up, and a later failure
+    // would be said again.
+    std::fs::remove_dir(scratch.dir().join("last.toml.partial")).unwrap();
+    t.act(Action::NewTab);
+    assert_ne!(scratch.saved(), saved);
 }
 
 // ---- notices, as seen by eye ----

@@ -78,7 +78,7 @@ impl NodeLayout {
     fn of(node: &PaneNode) -> Self {
         match node {
             PaneNode::Leaf(pane) => NodeLayout::Pane {
-                cwd: pane.terminal.cwd().map(Path::to_path_buf),
+                cwd: pane.folder().map(Path::to_path_buf),
             },
             PaneNode::Split {
                 axis,

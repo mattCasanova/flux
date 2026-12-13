@@ -134,8 +134,7 @@ impl App {
 
         // The window and renderer stand, so a session can be claimed:
         // a launch that fails before this point must not touch it.
-        let session = super::session::Session::claim(&crate::platform::sessions_dir());
-        self.open_session(session, (cols, rows))?;
+        self.open_session(&crate::platform::sessions_dir(), (cols, rows))?;
 
         if let Some(source_cmd) = &source_cmd {
             // Fallback path (bash/fish): source the script in each

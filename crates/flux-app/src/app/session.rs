@@ -6,17 +6,20 @@
 //! Rules, each there because its absence lost someone's session:
 //!
 //! - **Saved as you go**, not only on a clean quit: after every change
-//!   to the tabs. A crash, a killed process or a logout that sends no
-//!   goodbye still leaves the latest picture on disk.
-//! - **One owner.** The first running Flux claims the session with a
-//!   lock file; a second one started beside it neither restores nor
-//!   saves, so it cannot open a copy of the first one's tabs or wipe
-//!   them when it closes.
+//!   to the tabs and whenever a shell changes folder. A crash, a
+//!   killed process or a logout that sends no goodbye still leaves
+//!   the latest picture on disk.
+//! - **One owner.** The running Flux that holds the lock on
+//!   `owner.lock` owns the session. The kernel drops the lock when
+//!   that process ends, however it ends, so a claim can never outlive
+//!   its owner. A second Flux started beside the first says so, and
+//!   neither restores nor saves until the first is gone.
 //! - **Closing the last tab ends the session**: the file is removed
 //!   and the next launch opens one new tab.
-//! - **A file that cannot be used is set aside**, as `last.toml.bad`,
-//!   and said on screen. So is one that was being loaded when Flux
-//!   died, so that a layout Flux cannot survive is met only once.
+//! - **A layout that cannot be used is set aside** as `last.toml.bad`
+//!   and said on screen. So is one Flux died loading: the mark
+//!   `last.toml.loading` stays until the first frame has been drawn,
+//!   so a layout Flux cannot survive is met only once.
 
 use std::path::{Path, PathBuf};
 
@@ -31,48 +34,40 @@ use crate::mux::Layout;
 pub(crate) struct Session {
     /// The saved layout.
     file: PathBuf,
-    /// Holds this process's id while the claim stands.
-    lock: PathBuf,
+    /// Open, and locked, for as long as the claim stands.
+    _lock: std::fs::File,
+    /// The text last written, to skip a write that would change
+    /// nothing.
+    written: Option<String>,
+    /// True while saving is failing, so it is reported once, not at
+    /// every change.
+    failing: bool,
 }
 
 impl Session {
-    /// Claim the session kept in `dir`. `None` when another running
-    /// Flux holds it, or when the claim cannot be made; this Flux then
-    /// runs with no saved session at all.
-    pub(crate) fn claim(dir: &Path) -> Option<Self> {
-        let lock = dir.join("owner.pid");
-        // Twice: once more after clearing a claim left by a process
-        // that is gone.
-        for _ in 0..2 {
-            match write_new(&lock, std::process::id().to_string().as_bytes()) {
-                Ok(()) => {
-                    return Some(Self {
-                        file: dir.join("last.toml"),
-                        lock,
-                    });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let owner = std::fs::read_to_string(&lock)
-                        .ok()
-                        .and_then(|text| text.trim().parse::<u32>().ok());
-                    if owner.is_some_and(process_is_running) {
-                        log::info!("another Flux owns the saved session; this one keeps none");
-                        return None;
-                    }
-                    // Left by a Flux that died, or not a pid at all.
-                    remove(&lock);
-                }
-                Err(e) => {
-                    log::error!("could not claim the session in {}: {e}", dir.display());
-                    return None;
-                }
-            }
+    /// Claim the session kept in `dir`. `Ok(None)` when another
+    /// running Flux holds it.
+    pub(crate) fn claim(dir: &Path) -> Result<Option<Self>> {
+        let path = dir.join("owner.lock");
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(false);
+        private(&mut options);
+        let lock = options
+            .open(&path)
+            .with_context(|| format!("opening {}", path.display()))?;
+        if !lock_now(&lock).with_context(|| format!("locking {}", path.display()))? {
+            return Ok(None);
         }
-        log::error!("could not claim the session in {}", dir.display());
-        None
+        Ok(Some(Self {
+            file: dir.join("last.toml"),
+            _lock: lock,
+            written: None,
+            failing: false,
+        }))
     }
 
-    /// Where a layout sits while it is being loaded.
+    /// The mark that a layout is being loaded: the layout itself,
+    /// moved here until Flux has drawn a frame with it.
     fn loading(&self) -> PathBuf {
         self.file.with_extension("toml.loading")
     }
@@ -84,11 +79,13 @@ impl Session {
 
     /// The saved layout, if there is one, moved aside while it loads.
     /// A layout still marked as loading from the last run is one Flux
-    /// did not survive: it is set aside and reported, not tried again.
+    /// did not survive: it is set aside and reported, not tried again
+    /// (and neither is the copy of it that run may have saved).
     fn take_layout(&self) -> Result<Option<Layout>> {
         let loading = self.loading();
         if loading.exists() {
             self.set_aside(&loading);
+            remove(&self.file);
             anyhow::bail!("Flux stopped while loading it last time");
         }
         match std::fs::rename(&self.file, &loading) {
@@ -112,41 +109,61 @@ impl Session {
         }
     }
 
-    /// Write `layout` over the saved one. Written beside it and moved
-    /// into place, so a crash part-way cannot leave half a layout.
-    fn write(&self, layout: &Layout) -> Result<()> {
+    /// Write `layout` over the saved one, unless it is what is there
+    /// already. Written beside it, flushed to disk and moved into
+    /// place, so a crash or a power cut part-way cannot leave half a
+    /// layout.
+    fn write(&mut self, layout: &Layout) -> Result<()> {
         let text = layout.to_toml()?;
+        if self.written.as_deref() == Some(text.as_str()) {
+            return Ok(());
+        }
         let partial = self.file.with_extension("toml.partial");
         let moved = write_private(&partial, text.as_bytes())
             .and_then(|()| std::fs::rename(&partial, &self.file))
             .with_context(|| format!("writing {}", self.file.display()));
-        if moved.is_err() {
-            remove(&partial);
+        match moved {
+            Ok(()) => {
+                self.written = Some(text);
+                Ok(())
+            }
+            Err(e) => {
+                remove(&partial);
+                Err(e)
+            }
         }
-        moved
     }
-}
 
-impl Drop for Session {
-    /// Give up the claim, so the next Flux to start can take it.
-    fn drop(&mut self) {
-        remove(&self.lock);
+    /// Remove the saved layout: there is nothing to come back to.
+    fn forget(&mut self) {
+        remove(&self.file);
+        self.written = None;
     }
 }
 
 impl App {
-    /// Open the first tabs. With a claimed `session` and restoring
-    /// on, the saved ones; otherwise, or when they cannot be opened,
-    /// one new tab. `size` is the grid a pane filling the window gets.
+    /// Claim the session kept in `dir` and open the first tabs: the
+    /// saved ones, or one new tab. `size` is the grid a pane filling
+    /// the window gets.
     ///
-    /// Call once the renderer exists: this lays the tabs out and
-    /// draws the chrome.
-    pub(crate) fn open_session(
-        &mut self,
-        session: Option<Session>,
-        size: (usize, usize),
-    ) -> Result<()> {
-        self.session = session;
+    /// Call once the window and renderer stand. A launch that fails
+    /// before then never gets here, and so never touches the session.
+    pub(crate) fn open_session(&mut self, dir: &Path, size: (usize, usize)) -> Result<()> {
+        self.session_dir = Some(dir.to_path_buf());
+        match Session::claim(dir) {
+            Ok(Some(session)) => self.session = Some(session),
+            Ok(None) => self.flash_notice(
+                "another Flux is running — this window's tabs will not be kept".into(),
+                NoticeTone::Info,
+            ),
+            Err(e) => {
+                log::error!("could not claim the session: {e:#}");
+                self.flash_notice(
+                    "tabs will not be kept: the session folder cannot be used".into(),
+                    NoticeTone::Warning,
+                );
+            }
+        }
         if !self.restore_session(size) {
             let new = self.pane_maker(size)(SpawnSpec::default());
             self.mux.create_tab(new)?;
@@ -154,21 +171,24 @@ impl App {
         // Panes have no size until now: lay the tab out, tell each
         // shell its size, draw the sidebar and title. Saves, too.
         self.after_tab_switch();
-        // Restoring may have left a message.
+        // Claiming or restoring may have left a message.
         self.refresh_notice();
         Ok(())
     }
 
-    /// Open the saved tabs, if this Flux owns a session, restoring is
-    /// on and there is a saved layout. True when tabs were opened. A
-    /// layout that cannot be used is said on screen and logged.
+    /// Open the saved tabs, if this Flux owns the session, restoring
+    /// is on and there is a saved layout. True when tabs were opened.
+    /// A layout that cannot be used is said on screen and logged.
     fn restore_session(&mut self, size: (usize, usize)) -> bool {
-        if !self.config.session.restore {
-            return false;
-        }
         let Some(session) = &self.session else {
             return false;
         };
+        if !self.config.session.restore {
+            // Off: keep nothing on disk that lists the user's folders.
+            remove(&session.loading());
+            remove(&session.bad());
+            return false;
+        }
         let loading = session.loading();
         let layout = match session.take_layout() {
             Ok(Some(layout)) => layout,
@@ -187,9 +207,8 @@ impl App {
         });
         match restored {
             Ok(moved) => {
-                // Loaded and standing: the copy is no longer needed.
-                // (The caller's layout pass saves the new picture.)
-                remove(&loading);
+                // The mark stays until a frame has been drawn.
+                self.restore_unconfirmed = true;
                 if moved > 0 {
                     let (folders, panes) = if moved == 1 {
                         ("folder", "that pane")
@@ -216,6 +235,17 @@ impl App {
         }
     }
 
+    /// A frame has been drawn. If the tabs on screen were restored,
+    /// Flux has now survived them: drop the "loading" mark.
+    pub(crate) fn confirm_restore(&mut self) {
+        if !std::mem::take(&mut self.restore_unconfirmed) {
+            return;
+        }
+        if let Some(session) = &self.session {
+            remove(&session.loading());
+        }
+    }
+
     fn report_failed_restore(&mut self, error: &anyhow::Error) {
         // Debug form: the text can quote folder names that came from
         // terminal output.
@@ -232,35 +262,65 @@ impl App {
             .take(70)
             .collect();
         self.flash_notice(
-            format!("could not restore the last session: {why}"),
+            format!("last session not restored (kept as last.toml.bad): {why}"),
             NoticeTone::Warning,
         );
     }
 
     /// Bring the saved layout in line with the tabs as they stand.
-    /// Called after every change to them, and on the way out.
+    /// Called after every change to them, when a shell changes
+    /// folder, and on the way out.
     ///
     /// With no tabs left (the last one was closed), or with restoring
     /// switched off, there is nothing to come back to and the file is
-    /// removed. So is a file that could not be replaced: an old layout
-    /// must never pass for the latest.
-    pub(crate) fn save_session(&self) {
-        let Some(session) = &self.session else {
-            return;
-        };
+    /// removed. A save that fails leaves the last good layout in
+    /// place and says so on screen, once: a slightly old layout is
+    /// better than none, as long as the user knows.
+    pub(crate) fn save_session(&mut self) {
+        if self.session.is_none() {
+            self.claim_freed_session();
+        }
         let layout = self
             .config
             .session
             .restore
             .then(|| self.mux.layout())
             .flatten();
-        let Some(layout) = layout else {
-            remove(&session.file);
+        let Some(session) = &mut self.session else {
             return;
         };
-        if let Err(e) = session.write(&layout) {
-            log::error!("could not save the session: {:?}", format!("{e:#}"));
-            remove(&session.file);
+        let Some(layout) = layout else {
+            session.forget();
+            return;
+        };
+        match session.write(&layout) {
+            Ok(()) => session.failing = false,
+            Err(e) => {
+                log::error!("could not save the session: {:?}", format!("{e:#}"));
+                if !std::mem::replace(&mut session.failing, true) {
+                    self.flash_notice(
+                        "could not save the session — see the log".into(),
+                        NoticeTone::Warning,
+                    );
+                }
+            }
+        }
+    }
+
+    /// This Flux started beside another and so holds no session. If
+    /// that other one has gone, take the session over: these tabs are
+    /// now the ones to come back to.
+    fn claim_freed_session(&mut self) {
+        let Some(dir) = &self.session_dir else {
+            return;
+        };
+        match Session::claim(dir) {
+            Ok(Some(session)) => {
+                log::info!("the other Flux has gone; this one keeps the session now");
+                self.session = Some(session);
+            }
+            Ok(None) => {}
+            Err(e) => log::debug!("session still not claimable: {e:#}"),
         }
     }
 
@@ -268,6 +328,7 @@ impl App {
     pub(crate) fn close_session(&mut self) {
         self.save_session();
         self.session = None;
+        self.session_dir = None;
     }
 }
 
@@ -285,15 +346,6 @@ fn read_layout(file: &Path) -> Result<Layout> {
     Layout::from_toml(&text)
 }
 
-/// Create `file`, which must not exist yet, holding `bytes`.
-fn write_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    private(&mut options);
-    options.open(file)?.write_all(bytes)
-}
-
 /// Write `bytes` to `file`, replacing it, readable by this user only:
 /// a layout lists the folders the user works in.
 fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -301,7 +353,11 @@ fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     private(&mut options);
-    options.open(file)?.write_all(bytes)
+    let mut file = options.open(file)?;
+    file.write_all(bytes)?;
+    // On disk before it is moved into place: a power cut must not
+    // leave an empty file under the real name.
+    file.sync_all()
 }
 
 #[cfg(unix)]
@@ -313,23 +369,29 @@ fn private(options: &mut std::fs::OpenOptions) {
 #[cfg(not(unix))]
 fn private(_options: &mut std::fs::OpenOptions) {}
 
-/// True while a process with this id exists.
+/// Take the whole-file lock on `file` without waiting. False when
+/// another process holds it. The kernel releases it when this
+/// process ends, however it ends.
 #[cfg(unix)]
-fn process_is_running(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
-        return false;
-    };
-    // SAFETY: signal 0 sends nothing; it only asks about the pid.
-    // "No permission" (EPERM) still means the process is there.
-    let answer = unsafe { libc::kill(pid, 0) };
-    answer == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+fn lock_now(file: &std::fs::File) -> std::io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: `flock` on a file descriptor this function borrows.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(true);
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        Ok(false)
+    } else {
+        Err(error)
+    }
 }
 
-/// Not known how to ask here: treat the claim as stale, which is the
-/// single-instance behavior.
+/// No lock is taken here yet: every Flux thinks it owns the session,
+/// and the last to save wins. Flux does not ship for this platform.
 #[cfg(not(unix))]
-fn process_is_running(_pid: u32) -> bool {
-    false
+fn lock_now(_file: &std::fs::File) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 /// Remove `file`; its absence is fine, any other failure is logged.
