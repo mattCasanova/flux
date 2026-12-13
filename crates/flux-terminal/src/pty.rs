@@ -6,7 +6,9 @@
 //! - Writing user input to PTY
 //! - Terminal resize handling
 
+use std::ffi::OsStr;
 use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 
@@ -183,18 +185,29 @@ impl Drop for PtyManager {
 }
 
 impl PtyManager {
-    /// Spawn a shell in a new PTY.
+    /// Run `program` with `args` in a new PTY, in `cwd` if given
+    /// (else the folder Flux itself was started in).
     /// `wake` is called from the reader thread whenever new output arrives,
     /// so the main event loop knows to request a redraw. `extra_env`
     /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
-    /// loads shell integration invisibly).
+    /// loads shell integration invisibly); a later entry wins.
     pub fn spawn(
-        shell_path: &str,
+        program: &OsStr,
+        args: &[String],
+        cwd: Option<&Path>,
         cols: u16,
         rows: u16,
         wake: WakeCallback,
         extra_env: &[(String, String)],
     ) -> Result<Self> {
+        // portable-pty quietly starts the child in the home folder
+        // when the one asked for is missing. Refuse instead.
+        if let Some(dir) = cwd
+            && !dir.is_dir()
+        {
+            anyhow::bail!("cannot start in {}: not a folder", dir.display());
+        }
+
         let pty_system = native_pty_system();
 
         let pair = pty_system.openpty(PtySize {
@@ -205,7 +218,11 @@ impl PtyManager {
         })?;
 
         // Set up the shell command
-        let mut cmd = CommandBuilder::new(shell_path);
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        if let Some(dir) = cwd {
+            cmd.cwd(dir);
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("LANG", "en_US.UTF-8");
@@ -226,7 +243,12 @@ impl PtyManager {
         let (event_tx, event_rx) = mpsc::channel();
         Self::spawn_reader_thread(reader, event_tx, wake);
 
-        log::info!("PTY spawned: {} ({}x{})", shell_path, cols, rows);
+        log::info!(
+            "PTY spawned: {} ({}x{})",
+            program.to_string_lossy(),
+            cols,
+            rows
+        );
 
         Ok(Self {
             child: Some(child),
@@ -387,7 +409,15 @@ mod tests {
     /// A shell with a HUP trap installed still goes when its pane does.
     #[test]
     fn a_shell_that_traps_the_hangup_still_ends() {
-        let Ok(mut pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+        let Ok(mut pty) = PtyManager::spawn(
+            OsStr::new("/bin/sh"),
+            &[],
+            None,
+            80,
+            24,
+            Box::new(|| {}),
+            &[],
+        ) else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };
@@ -459,7 +489,15 @@ mod tests {
     /// its name appears; when it ends, the shell is in front again.
     #[test]
     fn foreground_process_name_follows_what_is_running() {
-        let Ok(mut pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+        let Ok(mut pty) = PtyManager::spawn(
+            OsStr::new("/bin/sh"),
+            &[],
+            None,
+            80,
+            24,
+            Box::new(|| {}),
+            &[],
+        ) else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };
@@ -489,7 +527,15 @@ mod tests {
     /// reader thread kept the PTY open and nothing signalled the child.
     #[test]
     fn dropping_the_manager_ends_the_shell() {
-        let Ok(pty) = PtyManager::spawn("/bin/sh", 80, 24, Box::new(|| {}), &[]) else {
+        let Ok(pty) = PtyManager::spawn(
+            OsStr::new("/bin/sh"),
+            &[],
+            None,
+            80,
+            24,
+            Box::new(|| {}),
+            &[],
+        ) else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };

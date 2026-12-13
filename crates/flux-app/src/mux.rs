@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use flux_input::InputEditor;
 use flux_terminal::pty::WakeCallback;
 use flux_terminal::state::TerminalState;
-use flux_terminal::{Domain, DomainId, PaneId, Pty};
+use flux_terminal::{Domain, DomainId, PaneId, Pty, SpawnSpec};
 use flux_types::Rect;
 
 /// A single shell instance: its PTY connection and terminal state.
@@ -59,6 +59,20 @@ pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(30
 /// terminal's foreground; its name is looked up again this long after
 /// output, so a silent program (`sleep`, `ssh`) is named promptly.
 pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Everything needed to start one pane: where and what to run, the
+/// size to tell the shell, and the state the pane starts with (the
+/// terminal carries config: theme, scrollback, blocks).
+pub struct NewPane {
+    pub domain_id: DomainId,
+    pub spec: SpawnSpec,
+    pub cols: u16,
+    pub rows: u16,
+    /// Wakes the event loop when the shell prints.
+    pub wake: WakeCallback,
+    pub terminal: TerminalState,
+    pub input: InputEditor,
+}
 
 /// What a pane's program is doing, as far as can be told from outside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -646,21 +660,22 @@ impl MuxState {
         self.domains.push(domain);
     }
 
-    fn spawn_pane(
-        &mut self,
-        domain_id: DomainId,
-        cols: u16,
-        rows: u16,
-        wake: WakeCallback,
-        terminal: TerminalState,
-        input: InputEditor,
-    ) -> Result<Pane> {
+    fn spawn_pane(&mut self, new: NewPane) -> Result<Pane> {
+        let NewPane {
+            domain_id,
+            spec,
+            cols,
+            rows,
+            wake,
+            terminal,
+            input,
+        } = new;
         let domain = self
             .domains
             .iter()
             .find(|d| d.id() == domain_id)
             .with_context(|| format!("no domain with id {domain_id}"))?;
-        let pty = domain.spawn_pane(cols, rows, wake)?;
+        let pty = domain.spawn_pane(&spec, cols, rows, wake)?;
         let pane = Pane {
             id: self.next_pane_id,
             domain_id,
@@ -678,19 +693,9 @@ impl MuxState {
         Ok(pane)
     }
 
-    /// Spawn a shell in `domain_id` and wrap it in a new tab. The
-    /// caller supplies the `TerminalState` (it carries config: theme,
-    /// scrollback, blocks) and the wake callback for the event loop.
-    pub fn create_tab(
-        &mut self,
-        domain_id: DomainId,
-        cols: u16,
-        rows: u16,
-        wake: WakeCallback,
-        terminal: TerminalState,
-        input: InputEditor,
-    ) -> Result<&mut Tab> {
-        let pane = self.spawn_pane(domain_id, cols, rows, wake, terminal, input)?;
+    /// Start `new` and wrap it in a new tab, which takes focus.
+    pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
+        let pane = self.spawn_pane(new)?;
         let tab = Tab {
             id: self.next_tab_id,
             focus: pane.id,
@@ -707,22 +712,12 @@ impl MuxState {
 
     /// Split the focused pane of the current tab along `axis`; the new
     /// shell goes right/below and takes focus. Returns the new pane id.
-    #[allow(clippy::too_many_arguments)] // spawn inputs; a builder would obscure more than it helps
-    pub fn split_focused(
-        &mut self,
-        axis: SplitAxis,
-        domain_id: DomainId,
-        cols: u16,
-        rows: u16,
-        wake: WakeCallback,
-        terminal: TerminalState,
-        input: InputEditor,
-    ) -> Result<PaneId> {
+    pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
         let target = self
             .focused_tab()
             .map(|t| t.focus)
             .context("no focused pane to split")?;
-        let pane = self.spawn_pane(domain_id, cols, rows, wake, terminal, input)?;
+        let pane = self.spawn_pane(new)?;
         let new_id = pane.id;
         let tab = self.tabs.get_mut(self.current_tab).context("no tab")?;
         // The new pane must be seen, so a split ends zoom.
@@ -961,15 +956,19 @@ mod tests {
     struct FakeDomain {
         id: DomainId,
         spawned: Arc<AtomicU16>,
+        /// Every spec it was asked to start, in order.
+        specs: Arc<std::sync::Mutex<Vec<SpawnSpec>>>,
     }
 
     impl Domain for FakeDomain {
         fn spawn_pane(
             &self,
+            spec: &SpawnSpec,
             cols: u16,
             _rows: u16,
             _wake: WakeCallback,
         ) -> Result<Box<dyn Pty + Send>> {
+            self.specs.lock().unwrap().push(spec.clone());
             self.spawned.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(FakePty {
                 written: Vec::new(),
@@ -989,16 +988,8 @@ mod tests {
     #[test]
     fn a_tabs_title_is_its_focused_panes_title() {
         let mut mux = mux_with_tabs(1);
-        mux.split_focused(
-            SplitAxis::Horizontal,
-            0,
-            80,
-            24,
-            wake(),
-            term(),
-            InputEditor::new(),
-        )
-        .unwrap();
+        mux.split_focused(SplitAxis::Horizontal, seed(0, 80, 24))
+            .unwrap();
         let ids = mux.tabs[0].root.ids();
         let (first, second) = (ids[0], ids[1]);
         assert_eq!(mux.tabs[0].focus, second, "the new pane has focus");
@@ -1241,6 +1232,19 @@ mod tests {
         Box::new(|| {})
     }
 
+    /// The shell, in domain `domain_id`, at `cols` x `rows`.
+    fn seed(domain_id: DomainId, cols: u16, rows: u16) -> NewPane {
+        NewPane {
+            domain_id,
+            spec: SpawnSpec::default(),
+            cols,
+            rows,
+            wake: wake(),
+            terminal: term(),
+            input: InputEditor::new(),
+        }
+    }
+
     #[test]
     fn create_tab_spawns_through_the_domain_and_focuses_it() {
         let spawned = Arc::new(AtomicU16::new(0));
@@ -1248,11 +1252,11 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 7,
             spawned: spawned.clone(),
+            specs: Default::default(),
         }));
         assert!(mux.focused_pane().is_none(), "no tabs yet");
 
-        mux.create_tab(7, 80, 24, wake(), term(), InputEditor::new())
-            .unwrap();
+        mux.create_tab(seed(7, 80, 24)).unwrap();
         assert_eq!(spawned.load(Ordering::SeqCst), 1);
         assert_eq!(mux.tabs.len(), 1);
         assert_eq!(mux.current_tab, 0);
@@ -1262,11 +1266,36 @@ mod tests {
         pane.terminal.process_bytes(b"output\r\n");
 
         // A second tab takes focus; ids stay distinct.
-        mux.create_tab(7, 80, 24, wake(), term(), InputEditor::new())
-            .unwrap();
+        mux.create_tab(seed(7, 80, 24)).unwrap();
         assert_eq!(mux.current_tab, 1);
         assert_ne!(mux.tabs[0].root.ids(), mux.tabs[1].root.ids());
         assert_ne!(mux.tabs[0].id, mux.tabs[1].id);
+    }
+
+    /// What the caller asks to run is what the domain is asked to
+    /// start, for a new tab and for a split alike.
+    #[test]
+    fn the_spec_reaches_the_domain_unchanged() {
+        let specs = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut mux = MuxState::new();
+        mux.add_domain(Box::new(FakeDomain {
+            id: 0,
+            spawned: Arc::new(AtomicU16::new(0)),
+            specs: specs.clone(),
+        }));
+        let in_tmp = SpawnSpec {
+            command: Some(vec!["htop".into()]),
+            cwd: Some("/tmp".into()),
+            env: vec![("A".into(), "b".into())],
+        };
+        mux.create_tab(NewPane {
+            spec: in_tmp.clone(),
+            ..seed(0, 80, 24)
+        })
+        .unwrap();
+        mux.split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
+            .unwrap();
+        assert_eq!(*specs.lock().unwrap(), [in_tmp, SpawnSpec::default()]);
     }
 
     fn mux_with_tabs(n: usize) -> MuxState {
@@ -1274,10 +1303,10 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 0,
             spawned: Arc::new(AtomicU16::new(0)),
+            specs: Default::default(),
         }));
         for _ in 0..n {
-            mux.create_tab(0, 80, 24, wake(), term(), InputEditor::new())
-                .unwrap();
+            mux.create_tab(seed(0, 80, 24)).unwrap();
         }
         mux
     }
@@ -1445,7 +1474,7 @@ mod tests {
     #[test]
     fn create_tab_with_unknown_domain_errors() {
         let mut mux = MuxState::new();
-        let result = mux.create_tab(99, 80, 24, wake(), term(), InputEditor::new());
+        let result = mux.create_tab(seed(99, 80, 24));
         let err = result.err().expect("unknown domain must error");
         assert!(err.to_string().contains("no domain"), "{err}");
     }
@@ -1457,15 +1486,7 @@ mod tests {
         let mut mux = mux_with_tabs(1);
         let first = mux.focused_pane().unwrap().id;
         let new = mux
-            .split_focused(
-                SplitAxis::Horizontal,
-                0,
-                40,
-                24,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
             .unwrap();
         assert_ne!(new, first);
         assert_eq!(mux.focused_pane().unwrap().id, new, "new pane takes focus");
@@ -1492,27 +1513,11 @@ mod tests {
         let mut mux = mux_with_tabs(1);
         let a = mux.focused_pane().unwrap().id;
         let b = mux
-            .split_focused(
-                SplitAxis::Horizontal,
-                0,
-                40,
-                24,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
             .unwrap();
         // Split the right pane vertically: c below b.
         let c = mux
-            .split_focused(
-                SplitAxis::Vertical,
-                0,
-                40,
-                12,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
             .unwrap();
         let tab = mux.focused_tab_mut().unwrap();
         tab.root.layout(Rect::new(0.0, 0.0, 206.0, 106.0));
@@ -1540,15 +1545,7 @@ mod tests {
         let mut mux = mux_with_tabs(1);
         let left = mux.focused_pane().unwrap().id;
         let right = mux
-            .split_focused(
-                SplitAxis::Horizontal,
-                0,
-                40,
-                24,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
             .unwrap();
         mux.tabs[0].layout(Rect::new(0.0, 0.0, 800.0, 600.0));
         (mux, left, right)
@@ -1622,16 +1619,8 @@ mod tests {
     fn splitting_and_closing_end_zoom() {
         let (mut mux, _, _) = split_tab();
         mux.tabs[0].toggle_zoom();
-        mux.split_focused(
-            SplitAxis::Vertical,
-            0,
-            40,
-            12,
-            wake(),
-            term(),
-            InputEditor::new(),
-        )
-        .unwrap();
+        mux.split_focused(SplitAxis::Vertical, seed(0, 40, 12))
+            .unwrap();
         assert!(!mux.tabs[0].is_zoomed());
         assert_eq!(mux.tabs[0].visible_panes().len(), 3);
 
@@ -1645,15 +1634,7 @@ mod tests {
     fn zoom_survives_a_hidden_shell_exiting_unless_it_was_the_last() {
         let (mut mux, left, right) = split_tab();
         let third = mux
-            .split_focused(
-                SplitAxis::Vertical,
-                0,
-                40,
-                12,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
             .unwrap();
         mux.tabs[0].toggle_zoom();
         assert_eq!(mux.tabs[0].hidden_panes(), 2);
@@ -1684,15 +1665,7 @@ mod tests {
         let mut mux = mux_with_tabs(1);
         let a = mux.focused_pane().unwrap().id;
         let b = mux
-            .split_focused(
-                SplitAxis::Horizontal,
-                0,
-                40,
-                24,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
             .unwrap();
         assert_eq!(mux.focused_pane().unwrap().id, b);
         assert!(!mux.close_focused_pane(), "tab still has a pane");
@@ -1706,15 +1679,7 @@ mod tests {
         let mut mux = mux_with_tabs(2);
         // Split tab 1 (current), then go to tab 0.
         let b = mux
-            .split_focused(
-                SplitAxis::Vertical,
-                0,
-                80,
-                12,
-                wake(),
-                term(),
-                InputEditor::new(),
-            )
+            .split_focused(SplitAxis::Vertical, seed(0, 80, 12))
             .unwrap();
         mux.select_tab(0);
         assert_eq!(mux.remove_pane_anywhere(b), None, "tab 1 still has a pane");

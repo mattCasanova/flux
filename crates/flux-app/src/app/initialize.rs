@@ -135,14 +135,15 @@ impl App {
 
         let wake = self.waker();
         let editor = self.new_editor();
-        let tab = self.mux.create_tab(
-            0,
-            cols.max(1) as u16,
-            rows.max(1) as u16,
+        let tab = self.mux.create_tab(crate::mux::NewPane {
+            domain_id: 0,
+            spec: flux_terminal::SpawnSpec::default(),
+            cols: cols.max(1) as u16,
+            rows: rows.max(1) as u16,
             wake,
             terminal,
-            editor,
-        )?;
+            input: editor,
+        })?;
 
         if inject_via_pty && let Some(script) = &script_path {
             // Fallback path (bash/fish): source the script in the new

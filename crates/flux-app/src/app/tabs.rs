@@ -6,8 +6,9 @@
 
 use flux_terminal::state::TerminalState;
 
-use crate::mux::{Activity, Attention};
+use crate::mux::{Activity, Attention, NewPane};
 use flux_renderer::{NoticeTone, TabStatus};
+use flux_terminal::SpawnSpec;
 
 use super::App;
 use crate::mux::SplitAxis;
@@ -25,26 +26,33 @@ fn live(at: std::time::Instant, window: std::time::Duration, now: std::time::Ins
 const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 
 impl App {
-    /// Open a new tab with a fresh shell and focus it.
-    pub(super) fn new_tab(&mut self) {
+    /// What a new pane starts with: the grid size that fits now, a
+    /// terminal carrying the config, and an editor with the history.
+    fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
         let (cols, rows) = self.grid_dims_for_new_pane();
+        let (cols, rows) = (cols.max(1), rows.max(1));
         let mut terminal = TerminalState::new(
-            cols.max(1),
-            rows.max(1),
+            cols,
+            rows,
             self.config.scrollback.lines,
             self.config.theme.resolve(),
         );
         terminal.set_blocks_enabled(self.config.blocks.enabled);
-        let wake = self.waker();
-        let editor = self.new_editor();
-        match self.mux.create_tab(
-            0,
-            cols.max(1) as u16,
-            rows.max(1) as u16,
-            wake,
+        NewPane {
+            domain_id: 0,
+            spec,
+            cols: cols as u16,
+            rows: rows as u16,
+            wake: self.waker(),
             terminal,
-            editor,
-        ) {
+            input: self.new_editor(),
+        }
+    }
+
+    /// Open a new tab with a fresh shell and focus it.
+    pub(super) fn new_tab(&mut self) {
+        let new = self.new_pane(SpawnSpec::default());
+        match self.mux.create_tab(new) {
             Ok(_) => self.after_tab_switch(),
             Err(e) => log::error!("new tab failed: {e:#}"),
         }
@@ -127,25 +135,8 @@ impl App {
     /// Split the focused pane; the new shell goes right (Horizontal)
     /// or below (Vertical) and takes focus.
     pub(super) fn split_focused(&mut self, axis: SplitAxis) {
-        let (cols, rows) = self.grid_dims_for_new_pane();
-        let mut terminal = TerminalState::new(
-            cols.max(1),
-            rows.max(1),
-            self.config.scrollback.lines,
-            self.config.theme.resolve(),
-        );
-        terminal.set_blocks_enabled(self.config.blocks.enabled);
-        let wake = self.waker();
-        let editor = self.new_editor();
-        match self.mux.split_focused(
-            axis,
-            0,
-            cols.max(1) as u16,
-            rows.max(1) as u16,
-            wake,
-            terminal,
-            editor,
-        ) {
+        let new = self.new_pane(SpawnSpec::default());
+        match self.mux.split_focused(axis, new) {
             Ok(_) => self.after_tab_switch(),
             Err(e) => log::error!("split failed: {e:#}"),
         }

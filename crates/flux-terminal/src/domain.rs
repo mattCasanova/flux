@@ -7,6 +7,8 @@
 //! (SshDomainNative) each become a drop-in trait impl instead of a
 //! refactor through the event loop.
 
+use std::path::PathBuf;
+
 use anyhow::Result;
 
 use crate::pty::{PtyEvent, PtyManager, WakeCallback};
@@ -15,6 +17,22 @@ use crate::pty::{PtyEvent, PtyManager, WakeCallback};
 pub type DomainId = u64;
 /// Unique identifier for a pane within a session.
 pub type PaneId = u64;
+
+/// What to run in a new pane, and where. The default is the domain's
+/// own shell in the folder the domain starts shells in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SpawnSpec {
+    /// Program and arguments to run in place of the shell. The pane
+    /// ends when it exits. `None` runs the domain's shell. Must not be
+    /// `Some` of an empty list.
+    pub command: Option<Vec<String>>,
+    /// Folder to start in. `None` leaves it to the domain. A folder
+    /// that does not exist is an error, not a quiet fallback: the
+    /// caller knows what the user asked for and what to tell them.
+    pub cwd: Option<PathBuf>,
+    /// Environment for this pane, set after the domain's own.
+    pub env: Vec<(String, String)>,
+}
 
 /// One end of a spawned shell — everything the app needs from a PTY,
 /// abstracted so remote panes can satisfy it too.
@@ -62,10 +80,16 @@ impl Pty for PtyManager {
 /// A place panes can be spawned — the local machine today; a mux
 /// daemon or an SSH host later.
 pub trait Domain: Send {
-    /// Spawn a new shell in this domain. `wake` is invoked from the
-    /// reader side whenever output arrives so the event loop can
-    /// schedule a redraw.
-    fn spawn_pane(&self, cols: u16, rows: u16, wake: WakeCallback) -> Result<Box<dyn Pty + Send>>;
+    /// Start what `spec` asks for in this domain. `wake` is invoked
+    /// from the reader side whenever output arrives so the event loop
+    /// can schedule a redraw.
+    fn spawn_pane(
+        &self,
+        spec: &SpawnSpec,
+        cols: u16,
+        rows: u16,
+        wake: WakeCallback,
+    ) -> Result<Box<dyn Pty + Send>>;
 
     /// Unique identifier for this domain.
     fn id(&self) -> DomainId;

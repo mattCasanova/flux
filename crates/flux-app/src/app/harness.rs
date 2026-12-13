@@ -63,6 +63,7 @@ struct Shells {
 impl Domain for Shells {
     fn spawn_pane(
         &self,
+        _spec: &flux_terminal::SpawnSpec,
         _cols: u16,
         _rows: u16,
         _wake: WakeCallback,
