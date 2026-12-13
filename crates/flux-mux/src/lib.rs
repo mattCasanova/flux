@@ -1,5 +1,9 @@
 //! Mux state — tabs, panes, and the split tree (#40, v0.4).
 //!
+//! A crate of its own so that the model cannot come to depend on the
+//! window or the renderer: it needs only the terminal, the input
+//! editor and plain geometry.
+//!
 //! The App owns a `MuxState`; every keystroke, PTY read, and render
 //! goes through the focused pane of the current tab. A tab holds a
 //! binary tree of panes (WezTerm's shape): leaves are shells, inner
@@ -17,7 +21,7 @@ use flux_types::Rect;
 /// A single shell instance: its PTY connection and terminal state.
 pub struct Pane {
     pub id: PaneId,
-    #[allow(dead_code)] // read when multi-domain (ssh) lands in v0.5
+    /// Which domain runs this pane; read once there is more than one.
     pub domain_id: DomainId,
     pub pty: Box<dyn Pty + Send>,
     pub terminal: TerminalState,
@@ -455,7 +459,7 @@ fn dummy_pane() -> Pane {
 
 /// A workspace: a pane tree plus which pane has focus.
 pub struct Tab {
-    #[allow(dead_code)] // stable identity once tabs are reorderable
+    /// Stable identity: a tab keeps it when others close or move.
     pub id: u64,
     pub root: PaneNode,
     pub focus: PaneId,
@@ -642,6 +646,12 @@ pub struct MuxState {
     domains: Vec<Box<dyn Domain>>,
     next_pane_id: PaneId,
     next_tab_id: u64,
+}
+
+impl Default for MuxState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MuxState {
@@ -1690,5 +1700,26 @@ mod tests {
             Some(0),
             "root leaf → tab empty"
         );
+    }
+}
+
+#[cfg(test)]
+mod seam {
+    /// The reason this crate exists: the model must not reach for the
+    /// window or the GPU. A dependency added here by mistake fails
+    /// this test, with the reason, before it fails a design.
+    #[test]
+    fn the_model_names_no_window_or_gpu_package() {
+        let manifest = include_str!("../Cargo.toml");
+        let deps = manifest
+            .split("[dependencies]")
+            .nth(1)
+            .expect("the manifest has a [dependencies] table");
+        for banned in ["winit", "wgpu", "flux-renderer", "flux-app", "arboard"] {
+            assert!(
+                !deps.contains(banned),
+                "flux-mux must not depend on {banned}: it is the model, not the view"
+            );
+        }
     }
 }

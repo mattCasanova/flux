@@ -666,6 +666,7 @@ dependencies = [
  "dirs",
  "flexi_logger",
  "flux-input",
+ "flux-mux",
  "flux-renderer",
  "flux-shell",
  "flux-terminal",
@@ -685,6 +686,17 @@ dependencies = [
  "flux-types",
  "log",
  "tempfile",
+]
+
+[[package]]
+name = "flux-mux"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "flux-input",
+ "flux-terminal",
+ "flux-types",
+ "log",
 ]
 
 [[package]]
