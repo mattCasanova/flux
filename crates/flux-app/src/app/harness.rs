@@ -142,6 +142,15 @@ impl TestApp {
     /// An app with one tab at an integrated shell prompt, 1600x1000
     /// at 2x. `None` (after printing why) when no GPU is available.
     fn new() -> Option<Self> {
+        let mut test = Self::bare()?;
+        test.app.new_tab();
+        assert_eq!(test.tabs(), 1, "first tab opened");
+        test.feed(0, PROMPT);
+        Some(test)
+    }
+
+    /// An app as it is at launch before any tab is opened.
+    fn bare() -> Option<Self> {
         let config = FluxConfig::from_str_for_test(include_str!(
             "../../../../resources/default-config.toml"
         ))
@@ -181,15 +190,11 @@ impl TestApp {
             spawned: shells.clone(),
             refuse: refuse.clone(),
         }));
-        let mut test = Self {
+        Some(Self {
             app,
             shells,
             refuse,
-        };
-        test.app.new_tab();
-        assert_eq!(test.tabs(), 1, "first tab opened");
-        test.feed(0, PROMPT);
-        Some(test)
+        })
     }
 
     // ---- shells ----
@@ -1790,6 +1795,209 @@ fn a_path_in_a_notice_is_kept_short_and_clean() {
         "{short}"
     );
     assert!(short.contains('…'));
+}
+
+// ---- the last session ----
+
+/// A folder for one test's session file, removed when dropped.
+struct Scratch(std::path::PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("flux-session-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+    fn file(&self) -> std::path::PathBuf {
+        self.0.join("last.toml")
+    }
+    /// A folder inside, created.
+    fn folder(&self, name: &str) -> std::path::PathBuf {
+        let dir = self.0.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl TestApp {
+    /// What `initialize` does at launch: restore, or open one tab.
+    fn launch(file: &std::path::Path) -> Option<Self> {
+        let mut t = Self::bare()?;
+        if t.app.restore_session(file) {
+            t.app.after_tab_switch();
+        } else {
+            t.app.new_tab();
+        }
+        t.app.refresh_notice();
+        Some(t)
+    }
+}
+
+/// Quit with tabs and a split open; launch again; the same tabs and
+/// splits are there, each shell started in the folder the old one
+/// was in. The file is used once.
+#[test]
+fn the_last_session_comes_back_at_launch() {
+    let scratch = Scratch::new("round-trip");
+    let (a, b, c) = (
+        scratch.folder("a"),
+        scratch.folder("b"),
+        scratch.folder("c"),
+    );
+    let Some(mut t) = TestApp::new() else { return };
+    t.cd(0, &a);
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.cd(1, &b);
+    t.act(Action::SplitRight);
+    t.feed(2, PROMPT);
+    t.cd(2, &c);
+    t.act(Action::NewTab);
+    t.cd(3, &c);
+    t.act(Action::PrevTab);
+    let saved = t.app.mux.layout().unwrap();
+    t.app.save_session(&scratch.file());
+    assert!(scratch.file().exists());
+
+    let mut again = TestApp::launch(&scratch.file()).unwrap();
+    assert!(!scratch.file().exists(), "the file is taken, not left");
+    assert_eq!((again.tabs(), again.current_tab()), (3, 1));
+    assert_eq!(again.panes(), 2, "the split is back");
+    assert_eq!(
+        (0..4)
+            .map(|shell| again.started_in(shell))
+            .collect::<Vec<_>>(),
+        // The fourth shell was opened from the split's new pane.
+        // (A shell that never reports a folder is saved without one.)
+        [
+            Some(a.clone()),
+            Some(b.clone()),
+            Some(c.clone()),
+            Some(c.clone())
+        ]
+    );
+    assert!(!again.notice(), "nothing to report");
+    // The pane on screen has a real size and its shell was told it.
+    assert!(again.focus_width() > 100.0);
+    assert!(again.resize_count(2) > 0);
+
+    // Once the new shells report their folders, the picture is the
+    // one that was saved.
+    for (shell, folder) in [(0, &a), (1, &b), (2, &c), (3, &c)] {
+        again.cd(shell, folder);
+    }
+    assert_eq!(again.app.mux.layout().unwrap(), saved);
+}
+
+/// Closing the last tab ends the session: nothing is left to restore.
+#[test]
+fn closing_everything_leaves_no_session_behind() {
+    let scratch = Scratch::new("empty");
+    let Some(mut t) = TestApp::new() else { return };
+    t.app.save_session(&scratch.file());
+    assert!(scratch.file().exists());
+
+    t.act(Action::CloseTab);
+    assert_eq!(t.app.mux.tabs.len(), 0);
+    t.app.save_session(&scratch.file());
+    assert!(!scratch.file().exists());
+
+    let again = TestApp::launch(&scratch.file()).unwrap();
+    assert_eq!(again.tabs(), 1, "a plain first tab");
+    assert!(!again.notice());
+}
+
+/// `[session] restore = false`: nothing is written and nothing read.
+#[test]
+fn restore_can_be_switched_off() {
+    let scratch = Scratch::new("off");
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.app.save_session(&scratch.file());
+    let saved = std::fs::read_to_string(scratch.file()).unwrap();
+
+    t.app.config.session.restore = false;
+    std::fs::remove_file(scratch.file()).unwrap();
+    t.app.save_session(&scratch.file());
+    assert!(!scratch.file().exists(), "off: nothing written");
+
+    std::fs::write(scratch.file(), &saved).unwrap();
+    let mut off = TestApp::bare().unwrap();
+    off.app.config.session.restore = false;
+    assert!(!off.app.restore_session(&scratch.file()));
+    assert_eq!(off.app.mux.tabs.len(), 0);
+    assert!(scratch.file().exists(), "off: the file is not touched");
+}
+
+/// A file that is not a layout: say so, start fresh, and do not meet
+/// the same file again next time.
+#[test]
+fn a_broken_session_file_is_reported_and_dropped() {
+    let scratch = Scratch::new("broken");
+    std::fs::write(scratch.file(), "version = 1\ncurrent_tab = 7\n").unwrap();
+    let Some(t) = TestApp::launch(&scratch.file()) else {
+        return;
+    };
+    assert_eq!(t.tabs(), 1, "a plain first tab");
+    assert!(
+        t.notice_text()
+            .starts_with("could not restore the last session: "),
+        "{}",
+        t.notice_text()
+    );
+    assert!(!scratch.file().exists());
+}
+
+/// One folder deleted since the save costs that pane its folder, not
+/// the session.
+#[test]
+fn a_folder_gone_since_the_save_does_not_cost_the_session() {
+    let scratch = Scratch::new("gone");
+    let (kept, lost) = (scratch.folder("kept"), scratch.folder("lost"));
+    let Some(mut t) = TestApp::new() else { return };
+    t.cd(0, &kept);
+    t.act(Action::SplitRight);
+    t.cd(1, &lost);
+    t.app.save_session(&scratch.file());
+    std::fs::remove_dir_all(&lost).unwrap();
+
+    let again = TestApp::launch(&scratch.file()).unwrap();
+    assert_eq!(again.panes(), 2);
+    assert_eq!(again.started_in(0), Some(kept));
+    assert_eq!(again.started_in(1), None);
+    assert_eq!(
+        again.notice_text(),
+        "session restored — 1 folder is gone; that pane opened in the default folder"
+    );
+}
+
+/// If the shells will not start, the session is not half-restored:
+/// the failure is reported and nothing is left open by it.
+#[test]
+fn a_restore_that_cannot_start_its_shells_is_reported() {
+    let scratch = Scratch::new("refused");
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.app.save_session(&scratch.file());
+
+    let mut again = TestApp::bare().unwrap();
+    *again.refuse.lock().unwrap() = Refuse::Everything;
+    assert!(!again.app.restore_session(&scratch.file()));
+    assert_eq!(again.app.mux.tabs.len(), 0);
+    again.app.refresh_notice();
+    assert!(
+        again
+            .notice_text()
+            .starts_with("could not restore the last session: "),
+        "{}",
+        again.notice_text()
+    );
 }
 
 // ---- notices, as seen by eye ----

@@ -133,27 +133,34 @@ impl App {
             extra_env,
         )));
 
-        let wake = self.waker();
-        let editor = self.new_editor();
-        let tab = self.mux.create_tab(crate::mux::NewPane {
-            domain_id: 0,
-            spec: flux_terminal::SpawnSpec::default(),
-            cols: cols.max(1) as u16,
-            rows: rows.max(1) as u16,
-            wake,
-            terminal,
-            input: editor,
-        })?;
+        let source_cmd = script_path
+            .as_ref()
+            .filter(|_| inject_via_pty)
+            .map(|script| format!("source '{}'\n", script.display()));
 
-        if inject_via_pty && let Some(script) = &script_path {
-            // Fallback path (bash/fish): source the script in the new
-            // shell. Visible at startup — their invisible bootstraps
-            // (--rcfile / vendor_conf.d) are future work.
-            let source_cmd = format!("source '{}'\n", script.display());
-            if let Some(pane) = tab.focused_pane_mut()
-                && pane.send(source_cmd.as_bytes())
-            {
-                log::info!("Shell integration injected: {}", script.display());
+        let restored = self.restore_session(&crate::platform::session_file());
+        if !restored {
+            let wake = self.waker();
+            let editor = self.new_editor();
+            self.mux.create_tab(crate::mux::NewPane {
+                domain_id: 0,
+                spec: flux_terminal::SpawnSpec::default(),
+                cols: cols.max(1) as u16,
+                rows: rows.max(1) as u16,
+                wake,
+                terminal,
+                input: editor,
+            })?;
+        }
+
+        if let Some(source_cmd) = &source_cmd {
+            // Fallback path (bash/fish): source the script in each
+            // shell just started. Visible at startup — their invisible
+            // bootstraps (--rcfile / vendor_conf.d) are future work.
+            for (_, pane) in self.mux.all_panes_mut() {
+                if pane.send(source_cmd.as_bytes()) {
+                    log::info!("Shell integration injected into pane {}", pane.id);
+                }
             }
         }
 
@@ -161,6 +168,14 @@ impl App {
         self.renderer = Some(renderer);
         self.window = Some(window);
 
+        if restored {
+            // Restored panes have no size yet: lay the tab out, tell
+            // each shell its size, and draw the sidebar and title.
+            self.after_tab_switch();
+        }
+        // Restoring may have left a message, set before there was
+        // anything to draw it with.
+        self.refresh_notice();
         self.update_display();
         self.update_input_display();
         self.request_redraw();

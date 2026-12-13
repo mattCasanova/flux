@@ -119,6 +119,13 @@ visible = true
 # Width in logical pixels.
 width = 230
 
+[session]
+# Reopen the tabs and splits of the last session at launch, each shell
+# in the folder it was in. Shells start fresh: what was running, and
+# the scrollback, are not kept. Closing the last tab ends the session,
+# so the next launch starts with one new tab.
+restore = true
+
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
 # Memory cost is roughly proportional (~100 bytes/line-cell row).

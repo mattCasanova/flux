@@ -28,7 +28,7 @@ const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 impl App {
     /// What a new pane starts with: the grid size that fits now, a
     /// terminal carrying the config, and an editor with the history.
-    fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
+    pub(super) fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
         let (cols, rows) = self.grid_dims_for_new_pane();
         let (cols, rows) = (cols.max(1), rows.max(1));
         let mut terminal = TerminalState::new(

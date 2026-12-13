@@ -44,6 +44,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.
+- **Session restore.** Quit with tabs and splits open and the next
+  launch brings them back, each shell in the folder it was in. Shells
+  start fresh; scrollback and running programs are not kept. Closing
+  the last tab ends the session. `[session] restore = false` turns it
+  off.
 - **Sidebar.** Tabs as a left panel showing the current folder, git
   branch, and the program in front (`claude · main`). A dot per tab
   says what is going on: filled green while something works, hollow

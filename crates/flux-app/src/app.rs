@@ -19,6 +19,7 @@ mod overlays;
 mod popup;
 mod scroll;
 mod search;
+mod session;
 mod tabs;
 mod terminal_events;
 
@@ -398,6 +399,12 @@ impl ApplicationHandler for App {
             Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
             None => winit::event_loop::ControlFlow::Wait,
         });
+    }
+
+    /// The loop is ending: the window was closed, the app was quit,
+    /// or the last tab went. Save what there is to come back to.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.save_session(&crate::platform::session_file());
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
