@@ -2641,6 +2641,221 @@ fn the_files_are_looked_at_once_a_second() {
     assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);
 }
 
+// ---- the theme picker ----
+
+impl TestApp {
+    fn config_text(scratch: &Scratch) -> String {
+        std::fs::read_to_string(scratch.dir().join("config.toml")).unwrap()
+    }
+
+    fn picker_open(&self) -> bool {
+        matches!(self.app.popup, PopupState::Themes)
+    }
+}
+
+/// Moving through the picker shows each theme in the live window.
+/// It is a preview: the config is untouched, and Esc puts back the
+/// theme that was there.
+#[test]
+fn the_picker_previews_as_you_move_and_esc_puts_the_old_theme_back() {
+    let scratch = Scratch::new("picker-preview");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let themes = crate::theme::Themes::built_in();
+    let of = |name: &str| themes.load(name).unwrap().theme;
+    let storm = t.app.theme.clone();
+
+    t.act(Action::PickTheme);
+    assert!(t.picker_open());
+    assert_eq!(t.app.theme, storm, "it opens on the theme in use");
+
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.app.theme, of("tokyo-night"));
+    assert_eq!(t.pane_color(), rgb(of("tokyo-night").background));
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.app.theme, of("catppuccin-latte"));
+    // The window behind the list is not dimmed: its far corner is
+    // the theme's own sidebar color.
+    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    assert_eq!(frame.pixel(20, 980), rgb(of("catppuccin-latte").ui.tab_bg));
+    // Past the end stays on the last.
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.app.theme, of("catppuccin-latte"));
+    assert_eq!(
+        TestApp::config_text(&scratch),
+        SHIPPED_CONFIG,
+        "only a preview"
+    );
+
+    t.key(NamedKey::Escape);
+    assert!(!t.picker_open());
+    assert_eq!(t.app.theme, storm);
+    assert_eq!(t.pane_color(), rgb(storm.background));
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
+    assert!(!t.notice());
+    // And nothing is picked up as a change afterwards.
+    t.look();
+    assert_eq!(t.app.theme, storm);
+}
+
+/// Enter keeps the highlighted theme: in the window, and as one
+/// changed line in the config, comments and all else untouched.
+#[test]
+fn enter_keeps_the_theme_and_writes_one_line_of_the_config() {
+    let scratch = Scratch::new("picker-keep");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::PickTheme);
+    t.type_text("latte");
+    t.key(NamedKey::Enter);
+    assert!(!t.picker_open());
+    let latte = crate::theme::Themes::built_in()
+        .load("catppuccin-latte")
+        .unwrap()
+        .theme;
+    assert_eq!(t.app.theme, latte);
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-latte"));
+    assert_eq!(
+        TestApp::config_text(&scratch),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-latte\""
+        )
+    );
+    assert_eq!(t.notice_text(), "theme: Catppuccin Latte");
+
+    // Flux wrote the file itself: the next look does not take it for
+    // an edit and announce the theme a second time.
+    t.app.flash = None;
+    t.app.refresh_notice();
+    t.look();
+    assert!(!t.notice());
+    assert_eq!(t.app.theme, latte);
+
+    // Opened again, the picker starts on it and marks it.
+    t.act(Action::PickTheme);
+    assert_eq!(
+        t.app.theme_picker.picked().unwrap().name,
+        "catppuccin-latte"
+    );
+    assert_eq!(
+        t.app.theme_picker.current.as_deref(),
+        Some("catppuccin-latte")
+    );
+}
+
+/// Typing narrows the list and shows the best match; with no match
+/// the theme from before is on show, and Enter keeps nothing.
+#[test]
+fn typing_in_the_picker_shows_the_best_match_or_the_old_theme() {
+    let scratch = Scratch::new("picker-type");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let storm = t.app.theme.clone();
+    t.act(Action::PickTheme);
+    t.type_text("day");
+    assert_eq!(
+        t.app.theme,
+        crate::theme::Themes::built_in()
+            .load("tokyo-night-day")
+            .unwrap()
+            .theme
+    );
+    t.type_text("zzz");
+    assert_eq!(t.app.theme, storm, "nothing matches: nothing new on show");
+    t.key(NamedKey::Enter);
+    assert!(!t.picker_open());
+    assert_eq!(t.app.theme, storm);
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
+}
+
+/// Every other way out of the picker is a way back to the old theme:
+/// a click, the picker's own key, or switching to another overlay.
+#[test]
+fn leaving_the_picker_any_other_way_puts_the_old_theme_back() {
+    let Some(mut t) = TestApp::new() else { return };
+    let storm = t.app.theme.clone();
+    let preview = |t: &mut TestApp| {
+        t.act(Action::PickTheme);
+        t.key(NamedKey::ArrowDown);
+        assert_ne!(t.app.theme, storm);
+    };
+
+    preview(&mut t);
+    let (x, y) = t.in_pane();
+    t.click(x, y);
+    assert!(!t.picker_open());
+    assert_eq!(t.app.theme, storm, "a click");
+
+    preview(&mut t);
+    t.act(Action::PickTheme);
+    assert!(!t.picker_open());
+    assert_eq!(t.app.theme, storm, "its own key");
+
+    preview(&mut t);
+    t.act(Action::CommandPalette);
+    assert!(matches!(t.app.popup, PopupState::Palette));
+    assert_eq!(t.app.theme, storm, "another overlay");
+    t.key(NamedKey::Escape);
+
+    preview(&mut t);
+    t.act(Action::ShowShortcuts);
+    assert_eq!(t.app.theme, storm, "the cheat sheet");
+}
+
+/// The picker is reached from the palette by name, and with no
+/// config file to write, Enter still changes the window.
+#[test]
+fn the_picker_opens_from_the_palette() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    t.type_text("change theme");
+    t.key(NamedKey::Enter);
+    assert!(t.picker_open());
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::Enter);
+    assert_eq!(
+        t.app.theme,
+        crate::theme::Themes::built_in()
+            .load("tokyo-night")
+            .unwrap()
+            .theme
+    );
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("tokyo-night"));
+}
+
+/// If the config cannot be written, the theme is kept for the window
+/// and Flux says the choice will not last.
+#[test]
+fn a_config_that_cannot_be_written_is_said() {
+    let scratch = Scratch::new("picker-readonly");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    // The partial file's place is taken by a folder: the write fails.
+    std::fs::create_dir(scratch.dir().join("config.toml.partial")).unwrap();
+    t.act(Action::PickTheme);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::Enter);
+    assert_eq!(
+        t.app.theme,
+        crate::theme::Themes::built_in()
+            .load("tokyo-night")
+            .unwrap()
+            .theme
+    );
+    assert_eq!(
+        t.notice_text(),
+        "theme kept for this window only — the config could not be written"
+    );
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
+}
+
 // ---- notices, as seen by eye ----
 
 /// "This pane" in a close warning means a pane of the tab on screen:
@@ -2837,6 +3052,26 @@ fn snapshot_app_screens_when_asked() {
     t.shoot(&dir, "app-two-tabs");
 
     std::fs::remove_dir_all(&cwd).unwrap();
+
+    // The theme picker over a live preview.
+    {
+        let mut t = TestApp::new().expect("a GPU is required");
+        t.feed(0, RUNNING);
+        t.feed(
+            0,
+            b"\x1b[32mgreen\x1b[0m \x1b[31mred\x1b[0m \x1b[34mblue\x1b[0m plain\r\n",
+        );
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+        t.act(Action::NewTab);
+        t.act(Action::PrevTab);
+        t.act(Action::PickTheme);
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::ArrowDown);
+        t.shoot(&dir, "theme-picker");
+    }
 
     // Every built-in theme, with a little of everything on screen:
     // output in the sixteen colors, a failed command, a split, the

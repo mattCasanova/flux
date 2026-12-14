@@ -146,6 +146,7 @@ enabled = true
 #
 # -- Config --
 # open_config      = "cmd+,"           # this file, in your text editor. Linux: ctrl+,
+# pick_theme       = "cmd+shift+k"     # the theme picker. Linux: ctrl+alt+k
 #
 # -- Edit --
 # copy             = "cmd+c"           # copies when text is selected

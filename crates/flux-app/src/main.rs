@@ -9,6 +9,7 @@ mod logging;
 mod palette;
 mod platform;
 mod theme;
+mod theme_picker;
 
 use anyhow::Result;
 use app::App;

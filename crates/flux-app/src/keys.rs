@@ -144,6 +144,7 @@ actions! {
     FontSmaller     => "font_smaller",      "Smaller text",            View,   Global;
     FontReset       => "font_reset",        "Reset text size",         View,   Global;
     OpenConfig      => "open_config",       "Open config file",        View,   Global;
+    PickTheme       => "pick_theme",        "Change theme",            View,   Global;
 }
 
 impl Action {
@@ -410,6 +411,8 @@ impl Keymap {
         // The settings chord of every macOS app, and of the Linux
         // editors that have one.
         bind(Action::OpenConfig, format!("{zoom}+,"));
+        // K for colors; `{leader}+k` is kept for clearing the pane.
+        bind(Action::PickTheme, format!("{sibling}+k"));
         map
     }
 
@@ -773,6 +776,7 @@ mod tests {
                 ("font_smaller", "cmd+-"),
                 ("font_reset", "cmd+0"),
                 ("open_config", "cmd+,"),
+                ("pick_theme", "cmd+shift+k"),
             ])
         );
         assert_eq!(
@@ -818,6 +822,7 @@ mod tests {
                 ("font_smaller", "ctrl+-"),
                 ("font_reset", "ctrl+0"),
                 ("open_config", "ctrl+,"),
+                ("pick_theme", "ctrl+alt+k"),
             ])
         );
     }
@@ -1099,6 +1104,7 @@ mod tests {
             "font_smaller",
             "font_reset",
             "open_config",
+            "pick_theme",
         ];
         for name in expected {
             assert!(Action::from_name(name).is_some(), "{name} vanished");

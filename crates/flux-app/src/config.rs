@@ -453,6 +453,41 @@ impl FluxConfig {
     }
 }
 
+/// Set `[theme] name` in the config file at `path`, leaving every
+/// other line, comment and blank line as it was. Written beside the
+/// file and moved into place, so a failure part-way leaves the old
+/// file whole.
+pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+    use anyhow::Context;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut document: toml_edit::DocumentMut = text
+        .parse()
+        .with_context(|| format!("{} does not parse", path.display()))?;
+    let theme = document
+        .entry("theme")
+        .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+    let table = theme
+        .as_table_like_mut()
+        .context("`theme` in the config is not a table")?;
+    match table.get_mut("name") {
+        // Change the value in place: a comment after it on the line
+        // stays where it is.
+        Some(toml_edit::Item::Value(value)) => {
+            let decor = value.decor().clone();
+            *value = toml_edit::Value::from(name);
+            *value.decor_mut() = decor;
+        }
+        _ => {
+            table.insert("name", toml_edit::value(name));
+        }
+    }
+    let partial = path.with_extension("toml.partial");
+    std::fs::write(&partial, document.to_string())
+        .and_then(|()| std::fs::rename(&partial, path))
+        .with_context(|| format!("writing {}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,5 +698,60 @@ mod tests {
             "{}",
             problems[0]
         );
+    }
+
+    /// Writing the theme's name changes that one value: comments,
+    /// spacing and every other key come through untouched.
+    #[test]
+    fn setting_the_theme_name_leaves_the_rest_of_the_file_alone() {
+        let dir = std::env::temp_dir().join(format!("flux-setname-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+
+        // The shipped config: only the one line differs afterwards.
+        std::fs::write(&path, DEFAULT_CONFIG_TOML).unwrap();
+        set_theme_name(&path, "catppuccin-latte").unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            after,
+            DEFAULT_CONFIG_TOML.replacen(
+                "name = \"tokyo-night-storm\"",
+                "name = \"catppuccin-latte\"",
+                1
+            )
+        );
+        assert!(!dir.join("config.toml.partial").exists());
+
+        // An older config: a [theme] table with colors and no name,
+        // and a comment on the line.
+        let old = "# mine\n[font]\nsize = 14.0 # big\n\n[theme]\n# colors\nbackground = \"#101010\"\n\n[sidebar]\nwidth = 200\n";
+        std::fs::write(&path, old).unwrap();
+        set_theme_name(&path, "tokyo-night").unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            after,
+            "# mine\n[font]\nsize = 14.0 # big\n\n[theme]\n# colors\nbackground = \"#101010\"\nname = \"tokyo-night\"\n\n[sidebar]\nwidth = 200\n"
+        );
+        // Changing it again keeps a comment after the value.
+        std::fs::write(&path, "[theme]\nname = \"a\" # the theme\n").unwrap();
+        set_theme_name(&path, "b").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[theme]\nname = \"b\" # the theme\n"
+        );
+
+        // No [theme] at all: one is added.
+        std::fs::write(&path, "[font]\nsize = 14.0\n").unwrap();
+        set_theme_name(&path, "tokyo-night").unwrap();
+        let parsed: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert_eq!(parsed["theme"]["name"].as_str(), Some("tokyo-night"));
+        assert_eq!(parsed["font"]["size"].as_float(), Some(14.0));
+
+        // A file that does not parse is left exactly as it was.
+        std::fs::write(&path, "[theme\n").unwrap();
+        assert!(set_theme_name(&path, "x").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[theme\n");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

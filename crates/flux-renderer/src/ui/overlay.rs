@@ -29,6 +29,9 @@ pub struct OverlayPanel {
     /// fit its widest possible row, so the box keeps one width while
     /// the results change under it. 0 = size to the content.
     pub min_column_cells: usize,
+    /// Leave the window behind the panel undimmed: for a panel whose
+    /// choices show in that window as they are highlighted.
+    pub clear_backdrop: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -423,14 +426,17 @@ impl Renderer {
 
         let ui = self.ui.clone();
         let panel_bg = ui.popup_bg;
-        // Dim everything behind, then a 1px border and the panel.
-        instances.push(rect(
-            0.0,
-            0.0,
-            window_w,
-            window_h,
-            Color::new(0.0, 0.0, 0.0, 0.45),
-        ));
+        // Dim everything behind (unless the panel asks not to), then
+        // a 1px border and the panel.
+        if !panel.clear_backdrop {
+            instances.push(rect(
+                0.0,
+                0.0,
+                window_w,
+                window_h,
+                Color::new(0.0, 0.0, 0.0, 0.45),
+            ));
+        }
         instances.push(rect(
             x - 1.0,
             y - 1.0,
@@ -539,6 +545,7 @@ mod tests {
             columns: 2,
             footer: "Esc to close".into(),
             min_column_cells: 0,
+            clear_backdrop: false,
         }
     }
 
@@ -597,6 +604,7 @@ mod tests {
             columns: 1,
             footer: String::new(),
             min_column_cells: 0,
+            clear_backdrop: false,
         };
         let placed = layout(&palette, 200, 60);
         let query = run(&placed, "spl");

@@ -185,6 +185,11 @@ pub struct App {
     pub(crate) font_size: f32,
     /// Command palette state: the query and the picked result.
     pub(crate) palette: crate::palette::Palette,
+    /// Theme picker state: the list, the query, the highlight.
+    pub(crate) theme_picker: crate::theme_picker::ThemePicker,
+    /// The theme, and the faults found in it, from before the picker
+    /// began showing others: what Esc puts back.
+    pub(crate) theme_before_pick: Option<(flux_types::ResolvedTheme, Vec<String>)>,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
@@ -340,6 +345,8 @@ impl App {
             popup: PopupState::Hidden,
             autocomplete: Autocomplete::default(),
             palette: crate::palette::Palette::default(),
+            theme_picker: Default::default(),
+            theme_before_pick: None,
             search: search::SearchBar::default(),
             session: None,
             session_save_due: None,

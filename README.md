@@ -47,7 +47,10 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Themes.** A theme is a file of colors and nothing else, so
   changing it never changes how Flux behaves. Five are built in:
   Tokyo Night (Storm, Night, Day) and Catppuccin (Mocha, Latte). Pick
-  one with `[theme] name = "catppuccin-latte"` in the config. To make
+  one with `Cmd+Shift+K` (or "Change theme" in the command palette):
+  each theme shows in the live window as you move through the list.
+  Enter keeps it and writes `[theme] name` in your config, comments
+  untouched; Esc puts the old one back. To make
   your own, put `<name>.toml` in `~/.config/flux/themes/`; only
   `background` and `foreground` are required, and
   [`resources/themes/tokyo-night-storm.toml`](resources/themes/tokyo-night-storm.toml)
@@ -94,6 +97,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
 | `Cmd+,` | open the config file in your text editor |
+| `Cmd+Shift+K` | change theme: move through the list to preview, Enter keeps, Esc puts back |
 | `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |

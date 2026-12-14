@@ -60,6 +60,24 @@ impl App {
         });
     }
 
+    /// The config file being followed, if one is.
+    pub(crate) fn watched_config(&self) -> Option<&Path> {
+        self.watch.as_ref().map(|watch| watch.config.as_path())
+    }
+
+    /// Flux itself has just written the config and already holds
+    /// what it wrote: note the file as seen, so the next look does
+    /// not take it for the user's edit, and follow the theme file
+    /// the config now leads to.
+    pub(crate) fn config_was_written(&mut self) {
+        let theme = self.theme_file();
+        if let Some(watch) = &mut self.watch {
+            watch.config_seen = stamp(&watch.config);
+            watch.theme_seen = theme.as_deref().and_then(stamp);
+            watch.theme = theme;
+        }
+    }
+
     /// The file the theme in use was read from, if it is the user's.
     fn theme_file(&self) -> Option<PathBuf> {
         self.themes.file_of(self.config.theme.name.as_deref()?)
