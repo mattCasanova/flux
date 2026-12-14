@@ -112,12 +112,7 @@ impl App {
         self.close_overlay();
         self.poll_config_now();
 
-        let already = self
-            .config
-            .theme
-            .name
-            .as_deref()
-            .is_some_and(|name| name.eq_ignore_ascii_case(&entry.name));
+        let already = self.config.theme.name.as_deref() == Some(entry.name.as_str());
         self.config.theme.name = Some(entry.name.clone());
         // From the files as they are now, not from the copy the
         // picker read when it opened: the theme's own file may have
@@ -133,12 +128,19 @@ impl App {
             // The config says so already: nothing to write.
             return;
         }
+        if self.themes.load(&entry.name).is_err() {
+            // Its file went away while the picker was open. That has
+            // just been said; do not write a name that leads nowhere.
+            return;
+        }
         match crate::config::set_theme_name(&file, &entry.name) {
             Ok(()) => {
                 // Flux wrote this itself: nothing to re-read.
                 self.config_was_written();
                 if self.theme_problems.is_empty() {
-                    self.flash_notice(format!("theme: {}", entry.title), NoticeTone::Info);
+                    // In turn: the look just before may have had
+                    // something to say about another setting.
+                    self.flash_after(format!("theme: {}", entry.title), NoticeTone::Info);
                 }
             }
             Err(e) => {
@@ -206,6 +208,9 @@ impl App {
         if let Some((theme, problems)) = self.theme_before_pick.take() {
             self.theme_problems = problems;
             self.apply_theme(theme);
+            if std::mem::take(&mut self.theme_faults_unsaid) {
+                self.report_theme_problems();
+            }
         }
         self.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.

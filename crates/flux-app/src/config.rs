@@ -516,17 +516,22 @@ pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
     // each other's half-made file.
     let partial = real.with_extension(format!("toml.partial-{}", std::process::id()));
     let written = (|| -> std::io::Result<()> {
+        // The same permissions as the file it replaces, from before
+        // a byte is in it: a private config must not sit for a
+        // moment in a file anyone can read.
         let mut file = std::fs::File::create(&partial)?;
-        file.write_all(out.as_bytes())?;
-        // The same permissions as the file it replaces.
         file.set_permissions(about.permissions())?;
+        file.write_all(out.as_bytes())?;
         // On disk before it takes the config's name: a power cut
         // must not leave an empty config.
         file.sync_all()?;
         std::fs::rename(&partial, &real)
     })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&partial);
+    if written.is_err()
+        && let Err(e) = std::fs::remove_file(&partial)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!("could not remove {}: {e}", partial.display());
     }
     written.with_context(|| format!("writing {}", real.display()))
 }

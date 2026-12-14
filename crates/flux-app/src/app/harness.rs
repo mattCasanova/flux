@@ -3227,6 +3227,54 @@ fn a_change_to_the_padding_rule_alone_is_drawn_at_once() {
     );
 }
 
+/// A fault in the theme that turns up while the picker is open is
+/// said when the picker closes, not lost behind it.
+#[test]
+fn a_theme_fault_found_while_the_picker_is_open_is_said_when_it_closes() {
+    let scratch = Scratch::new("picker-fault");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::PickTheme);
+    t.key(NamedKey::ArrowDown);
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"no-such\""),
+    )
+    .unwrap();
+    t.look();
+    assert!(!t.notice(), "not over the picker");
+    t.key(NamedKey::Escape);
+    assert!(
+        t.notice_text().starts_with("no theme called \"no-such\""),
+        "{}",
+        t.notice_text()
+    );
+}
+
+/// A theme whose file was deleted while the picker was open: Enter
+/// says so and does not write its name into the config.
+#[test]
+fn enter_on_a_theme_whose_file_has_gone_writes_nothing() {
+    let scratch = Scratch::new("picker-gone");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let own = scratch.dir().join("paper.toml");
+    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+    t.act(Action::PickTheme);
+    t.type_text("paper");
+    assert_eq!(t.app.theme_picker.picked().unwrap().name, "paper");
+    std::fs::remove_file(&own).unwrap();
+    t.key(NamedKey::Enter);
+    assert!(
+        t.notice_text().starts_with("no theme called \"paper\""),
+        "{}",
+        t.notice_text()
+    );
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
+}
+
 // ---- notices, as seen by eye ----
 
 /// "This pane" in a close warning means a pane of the tab on screen:

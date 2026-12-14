@@ -226,10 +226,19 @@ impl App {
         }
 
         if self.theme_before_pick.is_some() {
+            // Faults found now are said when the picker closes: they
+            // would be lost on screen behind it.
+            self.theme_faults_unsaid = problems != self.theme_problems && !problems.is_empty();
             self.theme_before_pick = Some((theme, problems));
             self.theme_picker
                 .reload(&self.themes, self.config.theme.name.as_deref());
             self.preview_picked_theme();
+            if policy_changed {
+                // The preview may be the same theme as before, in
+                // which case nothing above drew anything.
+                self.update_display();
+                self.request_redraw();
+            }
             return;
         }
 

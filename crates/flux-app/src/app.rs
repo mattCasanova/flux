@@ -192,6 +192,9 @@ pub struct App {
     /// The theme, and the faults found in it, from before the picker
     /// began showing others: what Esc puts back.
     pub(crate) theme_before_pick: Option<(flux_types::ResolvedTheme, Vec<String>)>,
+    /// A fault in the theme turned up while the picker was open, and
+    /// has yet to be said.
+    pub(crate) theme_faults_unsaid: bool,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
@@ -349,6 +352,7 @@ impl App {
             palette: crate::palette::Palette::default(),
             theme_picker: Default::default(),
             theme_before_pick: None,
+            theme_faults_unsaid: false,
             search: search::SearchBar::default(),
             session: None,
             session_save_due: None,
