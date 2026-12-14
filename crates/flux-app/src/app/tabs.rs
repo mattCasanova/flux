@@ -312,25 +312,38 @@ impl App {
         };
         // One line: cut the fault, never the count.
         let room = 96usize.saturating_sub(more.chars().count());
-        let clean: Vec<char> = first.chars().filter(|c| !c.is_control()).collect();
+        let clean: Vec<char> = first
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
         let fault: String = if clean.len() > room {
             clean[..room - 1].iter().chain(&['…']).collect()
         } else {
             clean.into_iter().collect()
         };
-        self.flash_after(format!("{fault}{more}"), NoticeTone::Warning);
+        self.flash_in_turn(format!("{fault}{more}"), NoticeTone::Warning, true);
     }
 
     /// Show `text` as a notice once no other passing message is up:
     /// at once if none is, else when the one showing has had its
     /// time. For messages that must not be lost to a later one.
     pub(crate) fn flash_after(&mut self, text: String, tone: NoticeTone) {
+        self.flash_in_turn(text, tone, false);
+    }
+
+    /// [`Self::flash_after`], saying whether the message is about a
+    /// fault in the theme.
+    fn flash_in_turn(&mut self, text: String, tone: NoticeTone, theme_fault: bool) {
+        let now = std::time::Instant::now();
         let showing = self
             .flash
             .as_ref()
-            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, std::time::Instant::now()));
-        if showing {
-            self.flash_waiting.push_back((text, tone));
+            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
+        let asking = self
+            .close_confirm
+            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
+        if showing || asking {
+            self.flash_waiting.push_back((text, tone, theme_fault));
         } else {
             self.flash_notice(text, tone);
         }
@@ -343,10 +356,15 @@ impl App {
             .flash
             .as_ref()
             .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
-        if showing {
+        // A close question outranks any message: one started now
+        // would spend its time hidden behind it.
+        let asking = self
+            .close_confirm
+            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
+        if showing || asking {
             return false;
         }
-        let Some((text, tone)) = self.flash_waiting.pop_front() else {
+        let Some((text, tone, _)) = self.flash_waiting.pop_front() else {
             return false;
         };
         self.flash = Some((text, tone, now));
@@ -369,7 +387,7 @@ impl App {
             // The opener has only been started: say what is happening,
             // not that it worked.
             Ok(()) => self.flash_notice(
-                "opening the config file — restart Flux to apply changes".into(),
+                "opening the config file — a theme change applies when you save".into(),
                 NoticeTone::Info,
             ),
             Err(e) => {

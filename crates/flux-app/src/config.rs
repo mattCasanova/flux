@@ -33,7 +33,7 @@ fn default_version() -> u32 {
     CURRENT_CONFIG_VERSION
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
@@ -64,7 +64,7 @@ pub struct FluxConfig {
     pub keys: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct BlocksConfig {
     /// Master switch for the semantic stream: hide the shell's live
     /// prompt (Flux's input bar is the prompt), tint completed
@@ -78,7 +78,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SessionConfig {
     /// Reopen the last session's tabs and splits, in their folders,
     /// at launch.
@@ -92,7 +92,7 @@ impl Default for SessionConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SidebarConfig {
     /// Start with the sidebar shown. Cmd+B toggles it live.
     #[serde(default = "default_true")]
@@ -121,7 +121,7 @@ impl Default for BlocksConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ScrollbackConfig {
     /// Scrollback capacity in lines. 0 disables history entirely.
     #[serde(default = "default_scrollback_lines")]
@@ -146,7 +146,7 @@ impl Default for ScrollbackConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FontConfig {
     pub family: String,
     pub size: f32,
@@ -155,7 +155,7 @@ pub struct FontConfig {
     pub line_height: f32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct WindowConfig {
     pub title: String,
     pub width: u32,
@@ -164,7 +164,7 @@ pub struct WindowConfig {
     pub padding_vertical: f32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ThemeConfig {
     /// The theme in use: a built-in one, or a file in the themes
     /// folder (see `theme.rs`). When set, colors come from that theme
@@ -262,8 +262,11 @@ impl ThemeConfig {
             Err(e) => {
                 // The cause first and alone: the notice has one line.
                 // That the default theme is used instead can be seen.
-                log::warn!(
-                    "theme {name:?} was not used; using {}",
+                // Quietly here: this also runs before the user's
+                // themes folder is known. Whoever reports `problems`
+                // logs the fault.
+                log::debug!(
+                    "theme {name:?} not loaded; using {}",
                     crate::theme::DEFAULT_THEME
                 );
                 problems.push(format!("{e:#}"));
@@ -448,6 +451,89 @@ impl FluxConfig {
         eprintln!("     Reset to defaults. Your old config is in the backup.");
         eprintln!();
     }
+}
+
+/// Set `[theme] name` in the config file at `path`, leaving every
+/// other line, comment and blank line as it was, along with the
+/// file's line endings, its permissions, and its being a symlink if
+/// it is one (the file the link points at is the one written).
+///
+/// Written beside the real file and moved into place, so a failure
+/// part-way leaves the old file whole. A file the user has made
+/// read-only is not written: that is an error.
+pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+    use anyhow::Context;
+    use std::io::Write;
+
+    // The real file: a config kept in a dotfiles folder and linked
+    // into place must stay a link, with the change in the real file.
+    let real =
+        std::fs::canonicalize(path).with_context(|| format!("finding {}", path.display()))?;
+    let about = std::fs::metadata(&real).with_context(|| format!("reading {}", real.display()))?;
+    anyhow::ensure!(
+        !about.permissions().readonly(),
+        "{} is read-only",
+        real.display()
+    );
+    let text =
+        std::fs::read_to_string(&real).with_context(|| format!("reading {}", real.display()))?;
+    // toml_edit writes Unix line endings and no byte-order mark;
+    // both are put back as they were found.
+    let (bom, body) = match text.strip_prefix('\u{feff}') {
+        Some(body) => ("\u{feff}", body),
+        None => ("", text.as_str()),
+    };
+    let crlf = body.contains("\r\n");
+
+    let mut document: toml_edit::DocumentMut = body
+        .parse()
+        .with_context(|| format!("{} does not parse", real.display()))?;
+    let theme = document
+        .entry("theme")
+        .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+    let table = theme
+        .as_table_like_mut()
+        .context("`theme` in the config is not a table")?;
+    match table.get_mut("name") {
+        // Change the value in place: a comment after it on the line
+        // stays where it is.
+        Some(toml_edit::Item::Value(value)) => {
+            let decor = value.decor().clone();
+            *value = toml_edit::Value::from(name);
+            *value.decor_mut() = decor;
+        }
+        _ => {
+            table.insert("name", toml_edit::value(name));
+        }
+    }
+    let mut out = document.to_string();
+    if crlf {
+        out = out.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+    let out = format!("{bom}{out}");
+
+    // Named for this process, so two Flux windows cannot write over
+    // each other's half-made file.
+    let partial = real.with_extension(format!("toml.partial-{}", std::process::id()));
+    let written = (|| -> std::io::Result<()> {
+        // The same permissions as the file it replaces, from before
+        // a byte is in it: a private config must not sit for a
+        // moment in a file anyone can read.
+        let mut file = std::fs::File::create(&partial)?;
+        file.set_permissions(about.permissions())?;
+        file.write_all(out.as_bytes())?;
+        // On disk before it takes the config's name: a power cut
+        // must not leave an empty config.
+        file.sync_all()?;
+        std::fs::rename(&partial, &real)
+    })();
+    if written.is_err()
+        && let Err(e) = std::fs::remove_file(&partial)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!("could not remove {}: {e}", partial.display());
+    }
+    written.with_context(|| format!("writing {}", real.display()))
 }
 
 #[cfg(test)]
@@ -660,5 +746,122 @@ mod tests {
             "{}",
             problems[0]
         );
+    }
+
+    /// Writing the theme's name changes that one value: comments,
+    /// spacing and every other key come through untouched.
+    #[test]
+    fn setting_the_theme_name_leaves_the_rest_of_the_file_alone() {
+        let dir = std::env::temp_dir().join(format!("flux-setname-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+
+        // The shipped config: only the one line differs afterwards.
+        std::fs::write(&path, DEFAULT_CONFIG_TOML).unwrap();
+        set_theme_name(&path, "catppuccin-latte").unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            after,
+            DEFAULT_CONFIG_TOML.replacen(
+                "name = \"tokyo-night-storm\"",
+                "name = \"catppuccin-latte\"",
+                1
+            )
+        );
+        assert!(!dir.join("config.toml.partial").exists());
+
+        // An older config: a [theme] table with colors and no name,
+        // and a comment on the line.
+        let old = "# mine\n[font]\nsize = 14.0 # big\n\n[theme]\n# colors\nbackground = \"#101010\"\n\n[sidebar]\nwidth = 200\n";
+        std::fs::write(&path, old).unwrap();
+        set_theme_name(&path, "tokyo-night").unwrap();
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            after,
+            "# mine\n[font]\nsize = 14.0 # big\n\n[theme]\n# colors\nbackground = \"#101010\"\nname = \"tokyo-night\"\n\n[sidebar]\nwidth = 200\n"
+        );
+        // Changing it again keeps a comment after the value.
+        std::fs::write(&path, "[theme]\nname = \"a\" # the theme\n").unwrap();
+        set_theme_name(&path, "b").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[theme]\nname = \"b\" # the theme\n"
+        );
+
+        // No [theme] at all: one is added.
+        std::fs::write(&path, "[font]\nsize = 14.0\n").unwrap();
+        set_theme_name(&path, "tokyo-night").unwrap();
+        let parsed: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert_eq!(parsed["theme"]["name"].as_str(), Some("tokyo-night"));
+        assert_eq!(parsed["font"]["size"].as_float(), Some(14.0));
+
+        // A file that does not parse is left exactly as it was.
+        std::fs::write(&path, "[theme\n").unwrap();
+        assert!(set_theme_name(&path, "x").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[theme\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A config that is a link into a dotfiles folder stays a link:
+    /// the file it points at is the one changed. Permissions and
+    /// Windows line endings come through, and a read-only file is
+    /// refused, not written over.
+    #[cfg(unix)]
+    #[test]
+    fn setting_the_theme_name_respects_links_permissions_and_line_endings() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("flux-setname-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+        let real = dir.join("dotfiles").join("flux.toml");
+        let link = dir.join("config.toml");
+        std::fs::write(&real, "[theme]\nname = \"a\"\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        set_theme_name(&link, "b").unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "still a link"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            "[theme]\nname = \"b\"\n"
+        );
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "permissions kept");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.join("dotfiles"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(leftovers.len(), 1, "no partial file left: {leftovers:?}");
+
+        // Windows line endings and a byte-order mark are kept.
+        std::fs::write(
+            &real,
+            "\u{feff}[font]\r\nsize = 14.0\r\n\r\n[theme]\r\nname = \"a\"\r\n",
+        )
+        .unwrap();
+        set_theme_name(&link, "b").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            "\u{feff}[font]\r\nsize = 14.0\r\n\r\n[theme]\r\nname = \"b\"\r\n"
+        );
+
+        // Read-only: refused, and left as it was.
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let error = format!("{:#}", set_theme_name(&link, "c").unwrap_err());
+        assert!(error.contains("is read-only"), "{error}");
+        assert!(
+            std::fs::read_to_string(&real)
+                .unwrap()
+                .contains("name = \"b\"")
+        );
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

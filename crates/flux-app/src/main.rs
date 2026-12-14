@@ -9,6 +9,7 @@ mod logging;
 mod palette;
 mod platform;
 mod theme;
+mod theme_picker;
 
 use anyhow::Result;
 use app::App;
@@ -61,6 +62,7 @@ fn main() -> Result<()> {
     });
     let mut app = App::new(config, wake, history);
     app.use_themes(theme::Themes::with_dir(platform::themes_dir()));
+    app.watch_config(platform::config_file());
     event_loop.run_app(&mut app)?;
 
     Ok(())

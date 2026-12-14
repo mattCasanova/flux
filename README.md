@@ -47,13 +47,19 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Themes.** A theme is a file of colors and nothing else, so
   changing it never changes how Flux behaves. Five are built in:
   Tokyo Night (Storm, Night, Day) and Catppuccin (Mocha, Latte). Pick
-  one with `[theme] name = "catppuccin-latte"` in the config. To make
+  one with `Cmd+Shift+K` (or "Change theme" in the command palette):
+  each theme shows in the live window as you move through the list.
+  Enter keeps it and writes `[theme] name` in your config, comments
+  untouched; Esc puts the old one back. To make
   your own, put `<name>.toml` in `~/.config/flux/themes/`; only
   `background` and `foreground` are required, and
   [`resources/themes/tokyo-night-storm.toml`](resources/themes/tokyo-night-storm.toml)
-  sets and explains every key. A mistake in a theme file is named on
-  screen at launch and the rest of the file still applies. For now a
-  change of theme takes effect at the next launch.
+  sets and explains every key. Save the config, or your own theme
+  file, and the open window changes within a second: old output, the
+  sidebar and menus included. A mistake in a theme file is named on
+  screen and the rest of the file still applies. (Settings other than
+  the theme still wait for the next launch; Flux says so when you
+  save one.)
 - **Session restore.** The next launch brings back your tabs and
   splits, each shell in the folder it was in, after a quit and after
   a crash alike (the layout is saved within a second of any change). Shells start
@@ -91,6 +97,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
 | `Cmd+,` | open the config file in your text editor |
+| `Cmd+Shift+K` | change theme: move through the list to preview, Enter keeps, Esc puts back |
 | `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |

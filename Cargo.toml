@@ -33,6 +33,9 @@ flexi_logger = "0.31"
 anyhow = "1"
 dirs = "6"
 toml = "0.8"
+# The same parser `toml` is built on, used directly to change one
+# value in a config file and leave its comments alone.
+toml_edit = "0.22"
 serde = { version = "1", features = ["derive"] }
 arboard = "3"
 percent-encoding = "2"

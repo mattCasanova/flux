@@ -14,4 +14,7 @@ pub enum PopupState {
     Shortcuts,
     /// Command palette is open. Modal; data lives in `App.palette`.
     Palette,
+    /// Theme picker is open. Modal; data lives in `App.theme_picker`.
+    /// The highlighted theme is on show in the window behind it.
+    Themes,
 }

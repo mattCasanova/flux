@@ -256,6 +256,13 @@ impl TerminalState {
     /// Enable or disable the semantic stream (live-prompt hiding and
     /// span decoration). Row tracking keeps running either way so
     /// flipping it on later has history to work with.
+    /// Use `theme` from now on. Colors are looked up when the screen
+    /// is read, so text already on it, scrollback included, takes
+    /// the new colors too.
+    pub fn set_theme(&mut self, theme: ResolvedTheme) {
+        self.theme = theme;
+    }
+
     pub fn set_blocks_enabled(&mut self, enabled: bool) {
         self.blocks_enabled = enabled;
     }

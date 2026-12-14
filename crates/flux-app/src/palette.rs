@@ -100,6 +100,7 @@ pub fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
         columns: 2,
         footer: format!("Esc closes · {palette} runs any of these by name · rebind in [keys]"),
         min_column_cells: 0,
+        clear_backdrop: false,
     }
 }
 
@@ -285,6 +286,7 @@ impl Palette {
             columns: 1,
             footer,
             min_column_cells: widest_row,
+            clear_backdrop: false,
         }
     }
 }

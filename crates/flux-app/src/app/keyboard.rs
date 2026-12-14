@@ -27,7 +27,7 @@ impl App {
 
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
-        if matches!(self.popup, PopupState::Shortcuts | PopupState::Palette) {
+        if self.overlay_open() {
             self.handle_overlay_key(event, action);
             return;
         }
@@ -42,7 +42,7 @@ impl App {
         // Popup intercept — exhaustive match, no wildcard.
         match &self.popup {
             PopupState::Hidden => {}
-            PopupState::Shortcuts | PopupState::Palette => {
+            PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
                 unreachable!("modal overlays return before the popup intercept");
             }
             PopupState::Autocomplete => {
@@ -140,6 +140,7 @@ impl App {
             Action::FontSmaller => self.step_font_size(-1),
             Action::FontReset => self.set_font_size(self.config.font.size),
             Action::OpenConfig => self.open_config_file(),
+            Action::PickTheme => self.toggle_theme_picker(),
         }
         true
     }

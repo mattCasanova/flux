@@ -17,6 +17,7 @@ mod layout;
 mod mouse;
 mod overlays;
 mod popup;
+mod reload;
 mod scroll;
 mod search;
 mod session;
@@ -83,6 +84,7 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
+        self.poll_config(now);
         self.next_waiting_flash(now);
         // Compared, not scheduled: a wake-up that arrives a moment
         // early or is overtaken by another event cannot leave a
@@ -104,6 +106,7 @@ impl App {
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
+            self.watch.as_ref().map(|watch| watch.due),
         ]
         .into_iter()
         .flatten()
@@ -121,6 +124,9 @@ pub struct App {
     pub(crate) theme: flux_types::ResolvedTheme,
     /// What was wrong with the theme asked for, for the screen.
     pub(crate) theme_problems: Vec<String>,
+    /// The config and theme files being followed for changes, once
+    /// `watch_config` has been called.
+    pub(crate) watch: Option<reload::Watch>,
     /// Chord → action bindings: platform defaults + `[keys]`.
     pub(crate) keymap: Keymap,
     /// Wakes the event loop from another thread — each pane's PTY
@@ -132,7 +138,9 @@ pub struct App {
     /// A short-lived message: what, and when it was shown.
     pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
     /// Messages waiting their turn behind the one in `flash`.
-    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone)>,
+    /// The flag marks a message about a fault in the theme: those go
+    /// out of date when the theme is read again, and are dropped.
+    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone, bool)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.
@@ -179,6 +187,14 @@ pub struct App {
     pub(crate) font_size: f32,
     /// Command palette state: the query and the picked result.
     pub(crate) palette: crate::palette::Palette,
+    /// Theme picker state: the list, the query, the highlight.
+    pub(crate) theme_picker: crate::theme_picker::ThemePicker,
+    /// The theme, and the faults found in it, from before the picker
+    /// began showing others: what Esc puts back.
+    pub(crate) theme_before_pick: Option<(flux_types::ResolvedTheme, Vec<String>)>,
+    /// A fault in the theme turned up while the picker was open, and
+    /// has yet to be said.
+    pub(crate) theme_faults_unsaid: bool,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
     /// Armed close confirmation: (what, id) and when (#58).
@@ -310,6 +326,7 @@ impl App {
             themes,
             theme,
             theme_problems,
+            watch: None,
             font_size: config.font.size,
             sidebar_visible,
             last_sidebar: None,
@@ -333,6 +350,9 @@ impl App {
             popup: PopupState::Hidden,
             autocomplete: Autocomplete::default(),
             palette: crate::palette::Palette::default(),
+            theme_picker: Default::default(),
+            theme_before_pick: None,
+            theme_faults_unsaid: false,
             search: search::SearchBar::default(),
             session: None,
             session_save_due: None,

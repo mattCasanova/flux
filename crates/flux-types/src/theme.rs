@@ -137,18 +137,28 @@ impl UiColors {
         let white = Color::new(1.0, 1.0, 1.0, 1.0);
         let toward_text = |amount: f32| blend(background, foreground, amount);
         // A recessed surface: darker than the background, by more on
-        // a dark theme, where a small step would not be seen. On a
-        // background too dark to darken, lighter instead.
+        // a dark theme, where a small step would not be seen. Where
+        // darker cannot be told from the background (a black or
+        // near-black one), lighter instead: a surface must always
+        // stand apart from the window it sits in.
         let dark = luminance(background) < 0.5;
         let recessed = |amount: f32| {
-            if luminance(background) < 0.03 {
-                blend(background, white, amount * 0.3)
-            } else {
-                blend(background, black, if dark { amount } else { amount * 0.3 })
+            let darker = blend(background, black, if dark { amount } else { amount * 0.3 });
+            if contrast(darker, background) >= 1.06 {
+                return darker;
             }
+            let mut lighter = darker;
+            for step in 1..=20 {
+                lighter = blend(background, white, step as f32 * 0.01);
+                if contrast(lighter, background) >= 1.06 {
+                    break;
+                }
+            }
+            lighter
         };
         let (accent, red) = (ansi[4], ansi[1]);
         let tab_bg = recessed(0.28);
+        let popup_bg = recessed(0.18);
         let tab_focused_bg = toward_text(0.10);
         let notice_bg = blend(background, red, 0.18);
         let sticky_bg = with_alpha(toward_text(0.10), 0.96);
@@ -180,11 +190,11 @@ impl UiColors {
             titlebar_bg: background,
             input_text: foreground,
             input_dim: readable(toward_text(0.45), background, DIM),
-            popup_bg: recessed(0.18),
+            popup_bg,
             popup_selected_bg: toward_text(0.20),
-            popup_directory: accent,
+            popup_directory: readable(accent, popup_bg, DIM),
             popup_file: foreground,
-            popup_symlink: ansi[5],
+            popup_symlink: readable(ansi[5], popup_bg, DIM),
             notice_bg,
             notice_text: readable(red, notice_bg, PLAIN),
             sticky_bg,
@@ -547,11 +557,21 @@ mod tests {
         assert!(contrast(ui.notice_text, ui.notice_bg) >= 4.5);
         assert!(contrast(ui.sticky_failed_text, ui.sticky_failed_bg) >= 4.5);
 
-        let black = hex("#000000");
-        let ui = UiColors::from_palette(&ansi, hex("#ffffff"), black, hex("#ffffff"));
-        assert_ne!(ui.tab_bg, black, "the sidebar can be told from the window");
-        assert_ne!(ui.popup_bg, black, "and so can a menu");
-        assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+        assert!(contrast(ui.popup_directory, ui.popup_bg) >= 3.0);
+        assert!(contrast(ui.popup_symlink, ui.popup_bg) >= 3.0);
+
+        // Black, and the dark grays just above it, where a darker
+        // surface cannot be seen: the sidebar and menus still stand
+        // apart from the window.
+        for background in ["#000000", "#050505", "#080808", "#0d1117", "#101010"] {
+            let background = hex(background);
+            let ui = UiColors::from_palette(&ansi, hex("#ffffff"), background, hex("#ffffff"));
+            for (surface, what) in [(ui.tab_bg, "sidebar"), (ui.popup_bg, "menu")] {
+                let apart = contrast(surface, background);
+                assert!(apart >= 1.06, "{what} on {background:?}: {apart}");
+            }
+            assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+        }
     }
 
     #[test]

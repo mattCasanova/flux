@@ -58,8 +58,9 @@ padding_vertical = 10
 # Flux works the rest out. The built-in themes are in the Flux
 # repository under resources/themes/, and tokyo-night-storm.toml there
 # sets and explains every key a theme can have: copy it to start.
-# A mistake in a theme file is named on screen when Flux starts; the
-# rest of the file still applies.
+# Change the name below, or a color in your own theme file, and save:
+# the open window changes within a second. A mistake in a theme file
+# is named on screen; the rest of the file still applies.
 name = "tokyo-night-storm"
 
 # Colors used to be set here, key by key (background, foreground, red,
@@ -145,6 +146,7 @@ enabled = true
 #
 # -- Config --
 # open_config      = "cmd+,"           # this file, in your text editor. Linux: ctrl+,
+# pick_theme       = "cmd+shift+k"     # the theme picker. Linux: ctrl+alt+k
 #
 # -- Edit --
 # copy             = "cmd+c"           # copies when text is selected
