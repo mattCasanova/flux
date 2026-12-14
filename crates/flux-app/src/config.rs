@@ -262,8 +262,11 @@ impl ThemeConfig {
             Err(e) => {
                 // The cause first and alone: the notice has one line.
                 // That the default theme is used instead can be seen.
-                log::warn!(
-                    "theme {name:?} was not used; using {}",
+                // Quietly here: this also runs before the user's
+                // themes folder is known. Whoever reports `problems`
+                // logs the fault.
+                log::debug!(
+                    "theme {name:?} not loaded; using {}",
                     crate::theme::DEFAULT_THEME
                 );
                 problems.push(format!("{e:#}"));

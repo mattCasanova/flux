@@ -312,7 +312,10 @@ impl App {
         };
         // One line: cut the fault, never the count.
         let room = 96usize.saturating_sub(more.chars().count());
-        let clean: Vec<char> = first.chars().filter(|c| !c.is_control()).collect();
+        let clean: Vec<char> = first
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
         let fault: String = if clean.len() > room {
             clean[..room - 1].iter().chain(&['…']).collect()
         } else {
@@ -343,7 +346,12 @@ impl App {
             .flash
             .as_ref()
             .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
-        if showing {
+        // A close question outranks any message: one started now
+        // would spend its time hidden behind it.
+        let asking = self
+            .close_confirm
+            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
+        if showing || asking {
             return false;
         }
         let Some((text, tone)) = self.flash_waiting.pop_front() else {
