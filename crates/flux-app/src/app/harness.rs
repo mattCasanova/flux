@@ -158,10 +158,25 @@ impl TestApp {
 
     /// An app as it is at launch before any tab is opened.
     fn bare() -> Option<Self> {
-        let config = FluxConfig::from_str_for_test(include_str!(
+        Self::bare_with(|_| {})
+    }
+
+    /// As [`Self::new`], in the theme called `name`.
+    fn themed(name: &str) -> Option<Self> {
+        let mut test = Self::bare_with(|config| config.theme.name = Some(name.into()))?;
+        test.app.new_tab();
+        test.feed(0, PROMPT);
+        Some(test)
+    }
+
+    /// As [`Self::bare`], with the shipped config changed by `change`
+    /// before the app is built from it.
+    fn bare_with(change: impl FnOnce(&mut FluxConfig)) -> Option<Self> {
+        let mut config = FluxConfig::from_str_for_test(include_str!(
             "../../../../resources/default-config.toml"
         ))
         .expect("the shipped default config parses");
+        change(&mut config);
         let screen = Screen {
             width: 1600,
             height: 1000,
@@ -2274,6 +2289,51 @@ fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
     assert_ne!(scratch.saved(), saved);
 }
 
+// ---- themes ----
+
+/// A theme named in the config colors the window and every pane.
+#[test]
+fn the_named_theme_colors_the_window_and_its_panes() {
+    let Some(t) = TestApp::themed("catppuccin-latte") else {
+        return;
+    };
+    let latte = crate::theme::Themes::built_in()
+        .load("catppuccin-latte")
+        .unwrap()
+        .theme;
+    assert_eq!(t.app.theme, latte);
+    assert!(t.app.theme_problems.is_empty());
+    assert!(!t.notice());
+    // Drawn: the top-left of the pane area is the theme's background.
+    let mut t = t;
+    t.app.update_display();
+    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let pixel = frame.pixel(1500, 500);
+    let want = latte.background;
+    let near = |got: u8, want: f32| (got as f32 - want * 255.0).abs() <= 1.5;
+    assert!(
+        near(pixel[0], want.r) && near(pixel[1], want.g) && near(pixel[2], want.b),
+        "{pixel:?} is not {want:?}"
+    );
+}
+
+/// A theme that is not there: the default look, and a notice that
+/// names the theme asked for.
+#[test]
+fn a_theme_that_is_not_there_is_said_on_screen() {
+    let Some(mut t) = TestApp::themed("tokio-night") else {
+        return;
+    };
+    assert_eq!(t.app.theme, flux_types::ResolvedTheme::default());
+    t.app.report_theme_problems();
+    assert!(
+        t.notice_text()
+            .starts_with("using tokyo-night-storm: there is no theme called \"tokio-night\""),
+        "{}",
+        t.notice_text()
+    );
+}
+
 // ---- notices, as seen by eye ----
 
 /// "This pane" in a close warning means a pane of the tab on screen:
@@ -2470,4 +2530,37 @@ fn snapshot_app_screens_when_asked() {
     t.shoot(&dir, "app-two-tabs");
 
     std::fs::remove_dir_all(&cwd).unwrap();
+
+    // Every built-in theme, with a little of everything on screen:
+    // output in the sixteen colors, a failed command, a split, the
+    // sidebar with a second tab, and a notice.
+    for (name, _) in crate::theme::BUILT_IN {
+        let mut t = TestApp::themed(name).expect("a GPU is required");
+        t.feed(0, RUNNING);
+        let mut colors = String::from("normal ");
+        for color in 0..8 {
+            colors.push_str(&format!("\x1b[3{color}m\u{2588}\u{2588}abc "));
+        }
+        colors.push_str("\x1b[0m\r\nbright ");
+        for color in 0..8 {
+            colors.push_str(&format!("\x1b[9{color}m\u{2588}\u{2588}abc "));
+        }
+        colors.push_str("\x1b[0m\r\nplain text, \x1b[1mbold\x1b[0m, \x1b[7mreversed\x1b[0m\r\n");
+        t.feed(0, colors.as_bytes());
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+        t.feed(0, RUNNING);
+        t.feed(0, b"cargo: this one failed\r\n");
+        t.feed(0, &finished(1));
+        t.feed(0, PROMPT);
+        t.type_text("echo typed in the input box");
+        t.act(Action::SplitRight);
+        t.feed(1, PROMPT);
+        t.feed(1, RUNNING);
+        t.feed(1, b"a program is running here\r\n");
+        t.act(Action::NewTab);
+        t.act(Action::PrevTab);
+        t.act(Action::ClosePane);
+        t.shoot(&dir, &format!("theme-{name}"));
+    }
 }

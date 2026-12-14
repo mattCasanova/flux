@@ -1,0 +1,25 @@
+# Tokyo Night Day (the light one).
+# Colors from tokyonight.nvim by Folke Lemaitre (Apache License 2.0),
+# github.com/folke/tokyonight.nvim, after Tokyo Night by Enkia (MIT).
+name = "Tokyo Night Day"
+
+background = "#e1e2e7"
+foreground = "#3760bf"
+
+black   = "#b4b5b9"
+red     = "#f52a65"
+green   = "#587539"
+yellow  = "#8c6c3e"
+blue    = "#2e7de9"
+magenta = "#9854f1"
+cyan    = "#007197"
+white   = "#6172b0"
+
+bright_black   = "#a1a6c5"
+bright_red     = "#ff4774"
+bright_green   = "#5c8524"
+bright_yellow  = "#a27629"
+bright_blue    = "#358aff"
+bright_magenta = "#a463ff"
+bright_cyan    = "#007ea8"
+bright_white   = "#3760bf"

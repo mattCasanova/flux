@@ -8,6 +8,7 @@ mod keys;
 mod logging;
 mod palette;
 mod platform;
+mod theme;
 
 use anyhow::Result;
 use app::App;
@@ -59,6 +60,7 @@ fn main() -> Result<()> {
         let _ = proxy.send_event(());
     });
     let mut app = App::new(config, wake, history);
+    app.use_themes(theme::Themes::with_dir(platform::themes_dir()));
     event_loop.run_app(&mut app)?;
 
     Ok(())

@@ -1,0 +1,106 @@
+# Tokyo Night Storm — Flux's default theme.
+#
+# This file is also the reference for writing your own: it sets every
+# key a theme can have. Copy it to ~/.config/flux/themes/<name>.toml,
+# change the colors, and put  name = "<name>"  under [theme] in
+# config.toml.
+#
+# A theme holds colors and nothing else. Only `background` and
+# `foreground` are required; leave any other key out and Flux works
+# it out from the rest. Colors are "#rrggbb", or "#rrggbbaa" where a
+# see-through color makes sense (the last two digits are opacity).
+#
+# The palette is Flux's long-standing take on Tokyo Night Storm.
+# Tokyo Night is by Enkia (MIT License), github.com/enkia/tokyo-night-vscode-theme.
+
+# Shown in the theme picker. Defaults to the file's name.
+name = "Tokyo Night Storm"
+
+background = "#24283b"
+foreground = "#c0caf5"
+
+# Defaults to `foreground`.
+cursor = "#c0caf5"
+
+# The eight terminal colors programs ask for by number (0-7) ...
+black   = "#414868"
+red     = "#f7768e"
+green   = "#73daca"
+yellow  = "#e0af68"
+blue    = "#7aa2f7"
+magenta = "#bb9af7"
+cyan    = "#7dcfff"
+white   = "#c0caf5"
+
+# ... and their bright forms (8-15).
+bright_black   = "#6a7799"
+bright_red     = "#ff99a8"
+bright_green   = "#b8e986"
+bright_yellow  = "#f4cc70"
+bright_blue    = "#9cc1ff"
+bright_magenta = "#d6b3ff"
+bright_cyan    = "#a3e6ff"
+bright_white   = "#e0e6ff"
+
+# Tint behind a finished command's prompt line. Left out here: Flux
+# takes the background a shade toward the foreground, and mixes in a
+# little red for a command that failed.
+# block_header = "#303549"
+
+# Everything Flux draws around the terminal. Each key is optional:
+# left out, it is worked out from the colors above.
+[ui]
+# The one accent: the prompt mark, the focused tab's name.
+accent = "#7aa2f7"
+# Thin rules between panes and around the input box.
+divider = "#4d5473"
+# The block cursor, and the character drawn inside it.
+cursor      = "#c0caf5"
+cursor_text = "#24283b"
+
+# Tints laid over text (see-through).
+selection      = "#7aa2f74d"
+block_selected = "#7aa2f733"
+search_match   = "#e0af6859"
+search_focus   = "#ff9e64a6"
+
+scrollbar_thumb = "#99a6cc8c"
+scrollbar_track = "#99a6cc1a"
+
+# The sidebar.
+tab_bg           = "#1a1c2b"
+tab_text         = "#8c99bf"
+tab_focused_bg   = "#292e47"
+tab_focused_text = "#7aa2f7"
+# Its status dots: a command is running; one finished while you were
+# elsewhere; it failed; a program rang the bell.
+sidebar_running  = "#73daca"
+sidebar_finished = "#7aa2f7"
+sidebar_failed   = "#f7768e"
+sidebar_bell     = "#e0af68"
+
+titlebar_bg = "#24283b"
+
+# The input box: its text, and text in panes without focus.
+input_text = "#c0caf5"
+input_dim  = "#6a7799"
+
+# Menus: completion, the command palette, the shortcut sheet.
+popup_bg          = "#1f2335"
+popup_selected_bg = "#3b4261"
+popup_directory   = "#7aa2f7"
+popup_file        = "#c0caf5"
+popup_symlink     = "#bb9af7"
+
+# Warnings at the top of the window.
+notice_bg   = "#3b2f2f"
+notice_text = "#f7768e"
+
+# The command line pinned to the top while its output scrolls.
+sticky_bg          = "#242942f5"
+sticky_failed_bg   = "#4d2933f5"
+sticky_text        = "#bfc9f5"
+sticky_failed_text = "#f7758f"
+
+# The line marking the focused pane.
+pane_accent = "#7aa2f7e6"

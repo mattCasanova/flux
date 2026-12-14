@@ -43,74 +43,35 @@ padding_horizontal = 10
 padding_vertical = 10
 
 [theme]
-# The complete color theme, spelled out so every knob is visible.
-# This is Tokyo Night Storm — change any value to make it yours, or
-# delete a key to fall back to the same built-in default.
-# (Named theme files in ~/.config/flux/themes/ are a future release;
-# that folder is scaffolding for now.)
+# The colors Flux uses. A theme holds colors and nothing else, so
+# changing it never changes how Flux behaves.
+#
+# Built in:
+#   tokyo-night-storm   (the default)
+#   tokyo-night
+#   tokyo-night-day     (light)
+#   catppuccin-mocha
+#   catppuccin-latte    (light)
+#
+# Your own: put <name>.toml in the `themes` folder beside this file
+# and name it here. Only `background` and `foreground` are required;
+# Flux works the rest out. The built-in themes are in the Flux
+# repository under resources/themes/, and tokyo-night-storm.toml there
+# sets and explains every key a theme can have: copy it to start.
+# A mistake in a theme file is named on screen when Flux starts; the
+# rest of the file still applies.
+name = "tokyo-night-storm"
 
-# Terminal background color.
-background = "#24283b"
-
-# Default text (foreground) color.
-foreground = "#c0caf5"
-
-# Cursor color. Defaults to foreground when omitted.
-cursor = "#c0caf5"
-
-# ANSI colors 0-7.
-black   = "#414868"
-red     = "#f7768e"
-green   = "#73daca"
-yellow  = "#e0af68"
-blue    = "#7aa2f7"
-magenta = "#bb9af7"
-cyan    = "#7dcfff"
-white   = "#c0caf5"
-
-# Bright variants (ANSI 8-15).
-bright_black   = "#6a7799"
-bright_red     = "#ff99a8"
-bright_green   = "#b8e986"
-bright_yellow  = "#f4cc70"
-bright_blue    = "#9cc1ff"
-bright_magenta = "#d6b3ff"
-bright_cyan    = "#a3e6ff"
-bright_white   = "#e0e6ff"
-
-# Header tint for completed commands (the prompt + command rows of
-# each block in the output). Derived from `background` when unset —
-# a shade lighter on dark themes, a shade darker on light ones.
-# Failed commands get the same tint with a little `red` mixed in.
-# block_header = "#303549"
+# Colors used to be set here, key by key (background, foreground, red,
+# ..., and a [theme.ui] table). Those keys still work in a config that
+# has no `name`; with `name` set they are ignored.
 
 # Padding color while a full-screen program (vim, Claude Code) runs:
 #   "sync"      adopt the program's background (default; vim fills the
 #               window edge-to-edge)
-#   "theme"     keep the background above, always
+#   "theme"     keep the theme's background, always
 #   "#rrggbb"   pin to any fixed color
 # alt_screen_background = "sync"
-
-[theme.ui]
-# Every chrome color, individually overridable. Defaults derive from
-# the palette above (accent = blue, dim = bright_black, …), so most
-# themes only need [theme]; set keys here to override single slots.
-# 8-digit hex sets alpha where it matters (selection, search tints,
-# scrollbar, sticky header backgrounds).
-#   accent, divider, cursor, cursor_text,
-#   selection, search_match, search_focus,
-#   scrollbar_thumb, scrollbar_track,
-#   tab_bg, tab_text, tab_focused_bg, tab_focused_text,  # sidebar panel
-#   sidebar_running, sidebar_finished, sidebar_failed, sidebar_bell,
-#   titlebar_bg,
-#   input_text, input_dim,
-#   popup_bg, popup_selected_bg, popup_directory, popup_file, popup_symlink,
-#   notice_bg, notice_text,
-#   sticky_bg, sticky_failed_bg, sticky_text, sticky_failed_text,
-#   pane_accent
-# Examples:
-# accent    = "#ff9e64"
-# selection = "#7aa2f74d"   # last byte = opacity
 
 [sidebar]
 # The left tab panel: current folder, branch, and a running-command

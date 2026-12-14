@@ -65,6 +65,15 @@ pub(crate) type SidebarState = (
 pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync>;
 
 impl App {
+    /// Load themes from `themes` from now on, and work the colors out
+    /// again. For before the window exists: nothing is redrawn.
+    pub(crate) fn use_themes(&mut self, themes: crate::theme::Themes) {
+        self.themes = themes;
+        let (theme, problems) = self.config.theme.resolve_with(&self.themes);
+        self.theme = theme;
+        self.theme_problems = problems;
+    }
+
     /// Do whatever has come due by `now` — a sidebar refresh, a
     /// notice whose time is up, a save of the session — and return
     /// when to wake next, if anything is still pending.
@@ -104,6 +113,13 @@ impl App {
 /// Application state — owns the window, renderer, PTY, and terminal state.
 pub struct App {
     pub(crate) config: FluxConfig,
+    /// Where themes are loaded from.
+    pub(crate) themes: crate::theme::Themes,
+    /// The colors in use. Worked out from the config once, and again
+    /// when the theme changes; never per pane.
+    pub(crate) theme: flux_types::ResolvedTheme,
+    /// What was wrong with the theme asked for, for the screen.
+    pub(crate) theme_problems: Vec<String>,
     /// Chord → action bindings: platform defaults + `[keys]`.
     pub(crate) keymap: Keymap,
     /// Wakes the event loop from another thread — each pane's PTY
@@ -285,7 +301,12 @@ impl App {
     ) -> Self {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
         let sidebar_visible = config.sidebar.visible;
+        let themes = crate::theme::Themes::built_in();
+        let (theme, theme_problems) = config.theme.resolve_with(&themes);
         Self {
+            themes,
+            theme,
+            theme_problems,
             font_size: config.font.size,
             sidebar_visible,
             last_sidebar: None,

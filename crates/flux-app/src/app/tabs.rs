@@ -36,7 +36,7 @@ impl App {
     ) -> impl FnMut(SpawnSpec) -> NewPane + use<> {
         let (cols, rows) = (size.0.max(1), size.1.max(1));
         let scrollback = self.config.scrollback.lines;
-        let theme = self.config.theme.resolve();
+        let theme = self.theme.clone();
         let blocks = self.config.blocks.enabled;
         let wake = self.wake.clone();
         let history = self.base_history.clone();
@@ -293,6 +293,24 @@ impl App {
                 NoticeTone::Info,
             )
         })
+    }
+
+    /// Say on screen what was wrong with the theme, if anything: the
+    /// first fault in full and a count of the rest, all of which are
+    /// in the log.
+    pub(crate) fn report_theme_problems(&mut self) {
+        let Some(first) = self.theme_problems.first() else {
+            return;
+        };
+        for problem in &self.theme_problems {
+            log::warn!("{problem}");
+        }
+        let more = match self.theme_problems.len() - 1 {
+            0 => String::new(),
+            n => format!(" (and {n} more in the log)"),
+        };
+        let first: String = first.chars().filter(|c| !c.is_control()).take(90).collect();
+        self.flash_notice(format!("{first}{more}"), NoticeTone::Warning);
     }
 
     /// Show `text` as a notice for a few seconds.
