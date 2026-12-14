@@ -183,19 +183,10 @@ impl App {
         Ok(renderer)
     }
 
-    /// Install everything the config says about how things look:
-    /// padding, theme, alt-screen padding policy, scrolled-back tint.
-    /// `self.screen` must be set first — padding scales with it. Shared by
-    /// the windowed renderer and the headless one tests build.
-    pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
-        renderer.set_padding(
-            self.config.window.padding_horizontal * self.screen.scale,
-            self.config.window.padding_vertical * self.screen.scale,
-        );
-        renderer.set_clear_color(self.theme.background);
-        renderer.set_ui_theme(self.theme.ui.clone());
-
-        let policy = match self.config.theme.alt_screen_background.as_deref() {
+    /// What fills the padding while a full-screen program runs
+    /// (`[theme] alt_screen_background`).
+    pub(super) fn alt_bg_policy(&self) -> flux_renderer::AltBgPolicy {
+        match self.config.theme.alt_screen_background.as_deref() {
             None | Some("sync") => flux_renderer::AltBgPolicy::Sync,
             Some("theme") => flux_renderer::AltBgPolicy::Theme,
             Some(hex) => match Color::from_hex(hex) {
@@ -208,8 +199,22 @@ impl App {
                     flux_renderer::AltBgPolicy::Sync
                 }
             },
-        };
-        renderer.set_alt_bg_policy(policy);
+        }
+    }
+
+    /// Install everything the config says about how things look:
+    /// padding, theme, alt-screen padding policy, scrolled-back tint.
+    /// `self.screen` must be set first — padding scales with it. Shared by
+    /// the windowed renderer and the headless one tests build.
+    pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
+        renderer.set_padding(
+            self.config.window.padding_horizontal * self.screen.scale,
+            self.config.window.padding_vertical * self.screen.scale,
+        );
+        renderer.set_clear_color(self.theme.background);
+        renderer.set_ui_theme(self.theme.ui.clone());
+
+        renderer.set_alt_bg_policy(self.alt_bg_policy());
 
         if let Some(hex) = &self.config.scrollback.scrolled_background {
             match Color::from_hex(hex) {

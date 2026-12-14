@@ -1586,7 +1586,7 @@ fn open_config_hands_the_config_file_to_the_desktop() {
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0], crate::platform::config_file());
     assert!(opened[0].ends_with("config.toml"));
-    assert!(t.notice_text().contains("restart Flux"));
+    assert!(t.notice_text().contains("applies when you save"));
     assert!(
         t.notice_text().starts_with("opening"),
         "started, not known to have worked"
@@ -2620,9 +2620,11 @@ fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
             .unwrap()
             .theme
     );
+    // The theme's word first; the other notice in turn behind it.
+    assert_eq!(t.notice_text(), "theme applied: tokyo-night");
     assert_eq!(
-        t.notice_text(),
-        "config saved — changes outside [theme] take effect at the next launch"
+        t.app.flash_waiting.front().map(|(text, _)| text.as_str()),
+        Some("config saved — changes outside [theme] take effect at the next launch")
     );
 }
 
@@ -2639,6 +2641,204 @@ fn the_files_are_looked_at_once_a_second() {
     // An app that follows no file sets no such alarm.
     let mut plain = TestApp::new().unwrap();
     assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);
+}
+
+/// Custom keys in the config (a table whose order is not fixed) do
+/// not make a theme-only save read as a change to other settings.
+#[test]
+fn a_config_with_custom_keys_still_reads_a_theme_save_as_just_that() {
+    let scratch = Scratch::new("live-keys");
+    let keys = "[keys]\nnew_tab = \"cmd+t\"\nclose_tab = \"cmd+shift+w\"\nnext_tab = \"cmd+]\"\n\
+                prev_tab = \"cmd+[\"\nsplit_right = \"cmd+enter\"\ncopy = \"cmd+c\"\n";
+    let with_keys = SHIPPED_CONFIG.replacen("[keys]\n", keys, 1);
+    assert_ne!(with_keys, SHIPPED_CONFIG);
+    for round in 0..5 {
+        let Some(mut t) = TestApp::bare_with(|config| {
+            *config = FluxConfig::from_str_for_test(&with_keys).unwrap();
+        }) else {
+            return;
+        };
+        t.app.new_tab();
+        std::fs::write(scratch.dir().join("config.toml"), &with_keys).unwrap();
+        t.app.watch_config(scratch.dir().join("config.toml"));
+        std::fs::write(
+            scratch.dir().join("config.toml"),
+            with_keys.replacen("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"", 1),
+        )
+        .unwrap();
+        t.look();
+        assert_eq!(
+            t.notice_text(),
+            "theme applied: tokyo-night",
+            "round {round}"
+        );
+        assert!(t.app.flash_waiting.is_empty(), "round {round}");
+    }
+}
+
+/// `alt_screen_background` sits under [theme] and is applied live;
+/// a save that changes nothing on screen confirms nothing.
+#[test]
+fn the_padding_rule_applies_live_and_nothing_is_confirmed_for_nothing() {
+    let scratch = Scratch::new("live-alt");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let policy = |t: &TestApp| t.app.renderer.as_ref().unwrap().alt_bg_policy();
+    assert_eq!(policy(&t), flux_renderer::AltBgPolicy::Sync);
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "# alt_screen_background = \"sync\"",
+            "alt_screen_background = \"theme\"",
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(policy(&t), flux_renderer::AltBgPolicy::Theme);
+    assert_eq!(t.notice_text(), "theme applied: tokyo-night-storm");
+
+    // A color key that is ignored while a theme is named: the file
+    // changed, the screen did not, and Flux does not say it did.
+    t.app.flash = None;
+    t.app.refresh_notice();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "# alt_screen_background = \"sync\"",
+            "alt_screen_background = \"theme\"\nbackground = \"#123456\"",
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert!(!t.notice(), "{:?}", t.app.flash);
+}
+
+/// The config and the theme's own file saved in the same second:
+/// both are taken in.
+#[test]
+fn a_theme_file_and_the_config_saved_together_are_both_taken_in() {
+    let scratch = Scratch::new("live-both");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let own = scratch.dir().join("paper.toml");
+    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+    let paper = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"paper\"");
+    std::fs::write(scratch.dir().join("config.toml"), &paper).unwrap();
+    t.look();
+    assert_eq!(t.pane_color(), [0xfa, 0xfa, 0xfa, 255]);
+
+    std::fs::write(&own, "background = \"#ddeeff\"\nforeground = \"#111111\"\n").unwrap();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        paper.replacen("width = 230", "width = 300", 1),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(
+        t.pane_color(),
+        [0xdd, 0xee, 0xff, 255],
+        "the theme file's change"
+    );
+    assert_eq!(t.notice_text(), "theme applied: paper");
+    assert_eq!(
+        t.app.flash_waiting.len(),
+        1,
+        "the other notice waits its turn"
+    );
+}
+
+/// A theme fault and a change to another setting in one save: the
+/// fault is shown, and the other notice waits behind it.
+#[test]
+fn a_theme_fault_is_not_lost_behind_the_next_launch_notice() {
+    let scratch = Scratch::new("live-fault");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let both = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"no-such\"").replacen(
+        "width = 230",
+        "width = 300",
+        1,
+    );
+    std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
+    t.look();
+    assert!(
+        t.notice_text().starts_with("no theme called \"no-such\""),
+        "{}",
+        t.notice_text()
+    );
+    assert_eq!(
+        t.app.flash_waiting.front().map(|(text, _)| text.as_str()),
+        Some("config saved — changes outside [theme] take effect at the next launch")
+    );
+}
+
+/// A setting outside [theme] changed once is said once: later theme
+/// saves are confirmed as theme saves.
+#[test]
+fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
+    let scratch = Scratch::new("live-once");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let wider = SHIPPED_CONFIG.replacen("width = 230", "width = 300", 1);
+    std::fs::write(scratch.dir().join("config.toml"), &wider).unwrap();
+    t.look();
+    assert!(
+        t.notice_text()
+            .starts_with("config saved — changes outside [theme]")
+    );
+
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        wider.replacen("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"", 1),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.notice_text(), "theme applied: tokyo-night");
+    assert!(t.app.flash_waiting.is_empty());
+}
+
+/// Under a full-screen program, the window's edge takes the new
+/// theme at once: the color the old theme had settled on is dropped.
+#[test]
+fn the_edge_under_a_full_screen_program_takes_the_new_theme() {
+    let scratch = Scratch::new("live-edge");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    // A program on the alternate screen, painted in the theme's own
+    // background (as vim is with no color scheme of its own).
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[2J\x1b[Hfull screen\r\n");
+    for _ in 0..4 {
+        t.app.update_display();
+    }
+    let edge = |t: &mut TestApp| {
+        let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+        frame.pixel(1596, 996)
+    };
+    let storm = t.app.theme.background;
+    assert_eq!(edge(&mut t), rgb(storm));
+
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-latte\"",
+        ),
+    )
+    .unwrap();
+    t.look();
+    let latte = t.app.theme.background;
+    assert_ne!(latte, storm);
+    assert_eq!(
+        edge(&mut t),
+        rgb(latte),
+        "no frame of the old color is left"
+    );
 }
 
 // ---- the theme picker ----

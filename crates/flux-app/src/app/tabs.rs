@@ -328,11 +328,15 @@ impl App {
     /// at once if none is, else when the one showing has had its
     /// time. For messages that must not be lost to a later one.
     pub(crate) fn flash_after(&mut self, text: String, tone: NoticeTone) {
+        let now = std::time::Instant::now();
         let showing = self
             .flash
             .as_ref()
-            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, std::time::Instant::now()));
-        if showing {
+            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
+        let asking = self
+            .close_confirm
+            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
+        if showing || asking {
             self.flash_waiting.push_back((text, tone));
         } else {
             self.flash_notice(text, tone);
@@ -377,7 +381,7 @@ impl App {
             // The opener has only been started: say what is happening,
             // not that it worked.
             Ok(()) => self.flash_notice(
-                "opening the config file — restart Flux to apply changes".into(),
+                "opening the config file — a theme change applies when you save".into(),
                 NoticeTone::Info,
             ),
             Err(e) => {

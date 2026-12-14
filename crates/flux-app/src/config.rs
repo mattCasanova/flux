@@ -33,7 +33,7 @@ fn default_version() -> u32 {
     CURRENT_CONFIG_VERSION
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
@@ -64,7 +64,7 @@ pub struct FluxConfig {
     pub keys: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct BlocksConfig {
     /// Master switch for the semantic stream: hide the shell's live
     /// prompt (Flux's input bar is the prompt), tint completed
@@ -78,7 +78,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SessionConfig {
     /// Reopen the last session's tabs and splits, in their folders,
     /// at launch.
@@ -92,7 +92,7 @@ impl Default for SessionConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SidebarConfig {
     /// Start with the sidebar shown. Cmd+B toggles it live.
     #[serde(default = "default_true")]
@@ -121,7 +121,7 @@ impl Default for BlocksConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ScrollbackConfig {
     /// Scrollback capacity in lines. 0 disables history entirely.
     #[serde(default = "default_scrollback_lines")]
@@ -146,7 +146,7 @@ impl Default for ScrollbackConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FontConfig {
     pub family: String,
     pub size: f32,
@@ -155,7 +155,7 @@ pub struct FontConfig {
     pub line_height: f32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct WindowConfig {
     pub title: String,
     pub width: u32,
@@ -164,7 +164,7 @@ pub struct WindowConfig {
     pub padding_vertical: f32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ThemeConfig {
     /// The theme in use: a built-in one, or a file in the themes
     /// folder (see `theme.rs`). When set, colors come from that theme

@@ -335,10 +335,28 @@ impl Renderer {
     pub fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
         self.effective_clear_color = color;
+        // A padding color settled on under a full-screen program was
+        // settled on for the old colors: start over, or the window's
+        // edge keeps the old theme's background until the program
+        // next prints.
+        self.alt_bg_candidate = None;
+        self.alt_bg_streak = 0;
+        self.alt_bg_committed = None;
     }
 
     pub fn set_alt_bg_policy(&mut self, policy: AltBgPolicy) {
+        if policy != self.alt_bg_policy {
+            // Whatever the old rule had settled on no longer holds.
+            self.alt_bg_candidate = None;
+            self.alt_bg_streak = 0;
+            self.alt_bg_committed = None;
+        }
         self.alt_bg_policy = policy;
+    }
+
+    /// The rule in force for the padding under a full-screen program.
+    pub fn alt_bg_policy(&self) -> AltBgPolicy {
+        self.alt_bg_policy
     }
 
     pub fn set_scrolled_background(&mut self, color: Option<Color>) {
