@@ -1,6 +1,8 @@
 # Tokyo Night (the darkest of the three).
 # Colors from tokyonight.nvim by Folke Lemaitre (Apache License 2.0),
 # github.com/folke/tokyonight.nvim, after Tokyo Night by Enkia (MIT).
+# Changed for Flux: rewritten from that project's Alacritty file into
+# Flux's theme format. License texts are beside this file.
 name = "Tokyo Night"
 
 background = "#1a1b26"

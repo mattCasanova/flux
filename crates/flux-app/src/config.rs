@@ -1,7 +1,7 @@
 //! Configuration loading.
 //!
 //! On first run, generates a default config from resources/default-config.toml,
-//! which spells out the complete theme so every knob is discoverable.
+//! which names the default theme (colors live in theme files; see `theme.rs`).
 //! Optional keys additionally have code-side defaults (ResolvedTheme,
 //! ScrollbackConfig) so configs written before those keys existed keep
 //! parsing — keep the two in sync when either changes.
@@ -183,10 +183,9 @@ pub struct ThemeConfig {
     /// above; any "#rrggbb" pins to that color.
     #[serde(default)]
     pub alt_screen_background: Option<String>,
-    /// Optional ANSI palette overrides ("#rrggbb"); unset keys keep the
-    /// built-in Tokyo Night Storm values. The full F16 theme system
-    /// (named theme files) replaces this later — this is the minimal
-    /// "colors come from config" step.
+    /// The sixteen colors, set here in the older way ("#rrggbb"):
+    /// used only while `name` is unset; unset keys keep the built-in
+    /// Tokyo Night Storm values.
     #[serde(default)]
     pub black: Option<String>,
     #[serde(default)]
@@ -261,7 +260,13 @@ impl ThemeConfig {
                 loaded.theme
             }
             Err(e) => {
-                problems.push(format!("using {}: {e:#}", crate::theme::DEFAULT_THEME));
+                // The cause first and alone: the notice has one line.
+                // That the default theme is used instead can be seen.
+                log::warn!(
+                    "theme {name:?} was not used; using {}",
+                    crate::theme::DEFAULT_THEME
+                );
+                problems.push(format!("{e:#}"));
                 flux_types::ResolvedTheme::default()
             }
         };
@@ -650,9 +655,8 @@ mod tests {
         assert_eq!(theme, flux_types::ResolvedTheme::default());
         assert_eq!(problems.len(), 1);
         assert!(
-            problems[0].starts_with(
-                "using tokyo-night-storm: there is no theme called \"tokio-night\"; there are: "
-            ),
+            problems[0]
+                .starts_with("no theme called \"tokio-night\" (there are: tokyo-night-storm, "),
             "{}",
             problems[0]
         );

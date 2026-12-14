@@ -9,7 +9,7 @@ use bitflags::bitflags;
 mod selection;
 mod theme;
 pub use selection::CellPos;
-pub use theme::{ResolvedTheme, UiColors};
+pub use theme::{ResolvedTheme, UiColors, contrast};
 
 /// Platform-agnostic RGBA color.
 /// All color values are 0.0 to 1.0.
@@ -38,27 +38,23 @@ impl Color {
     }
 
     /// Parse a hex color string like "#7aa2f7" or "#7aa2f7ff".
+    /// Anything else is `None`: other lengths, signs, and any
+    /// character that is not a hex digit (which also keeps the
+    /// two-by-two slicing below on character boundaries).
     pub fn from_hex(hex: &str) -> Option<Self> {
         let hex = hex.strip_prefix('#').unwrap_or(hex);
+        if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        let pair = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
         match hex.len() {
-            6 => {
-                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-                Some(Self::from_rgb(r, g, b))
-            }
-            8 => {
-                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-                let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
-                Some(Self::new(
-                    r as f32 / 255.0,
-                    g as f32 / 255.0,
-                    b as f32 / 255.0,
-                    a as f32 / 255.0,
-                ))
-            }
+            6 => Some(Self::from_rgb(pair(0)?, pair(2)?, pair(4)?)),
+            8 => Some(Self::new(
+                pair(0)? as f32 / 255.0,
+                pair(2)? as f32 / 255.0,
+                pair(4)? as f32 / 255.0,
+                pair(6)? as f32 / 255.0,
+            )),
             _ => None,
         }
     }
@@ -186,6 +182,32 @@ impl Rect {
             y,
             width,
             height,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_hex_takes_six_or_eight_hex_digits_and_nothing_else() {
+        assert_eq!(Color::from_hex("#ff0000"), Some(Color::from_rgb(255, 0, 0)));
+        assert_eq!(Color::from_hex("00ff00"), Some(Color::from_rgb(0, 255, 0)));
+        assert_eq!(Color::from_hex("#0000ff80").map(|c| c.a > 0.5), Some(true));
+        // Six and eight bytes long, but not hex digits. Some used to
+        // panic (a slice inside a character); `+f` used to parse.
+        for bad in [
+            "a\u{e9}123",
+            "ab\u{20ac}123",
+            "#+f+f+f",
+            "#12",
+            "tomato",
+            "",
+            "#",
+            "#gggggg",
+        ] {
+            assert_eq!(Color::from_hex(bad), None, "{bad:?}");
         }
     }
 }

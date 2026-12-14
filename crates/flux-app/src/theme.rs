@@ -20,6 +20,13 @@ use flux_types::{Color, ResolvedTheme, UiColors};
 /// The theme used when the config names none.
 pub const DEFAULT_THEME: &str = "tokyo-night-storm";
 
+/// The built-in theme whose sixteen colors a light theme borrows
+/// when it does not set its own.
+const LIGHT_STOCK: &str = "catppuccin-latte";
+
+/// The largest theme file read. A real one is two or three kilobytes.
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+
 /// The themes built into Flux: file name (without `.toml`) and text.
 /// `resources/themes/tokyo-night-storm.toml` doubles as the commented
 /// reference for writing one.
@@ -84,9 +91,16 @@ pub struct Loaded {
 /// TOML, or `background` or `foreground` is missing or not a color.
 /// Anything less is a line in [`Loaded::problems`].
 pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e: toml::de::Error| anyhow::anyhow!("not valid TOML: {}", e.message()))?;
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+        // Which line, so a long file can be fixed without a hunt.
+        let line = e
+            .span()
+            .map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
+        match line {
+            Some(line) => anyhow::anyhow!("not valid TOML (line {line}): {}", e.message()),
+            None => anyhow::anyhow!("not valid TOML: {}", e.message()),
+        }
+    })?;
     let mut problems = Vec::new();
 
     let required = |key: &str| -> Result<Color> {
@@ -99,11 +113,22 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
     let foreground = required("foreground")?;
 
     let cursor = optional(&table, "cursor", "", &mut problems).unwrap_or(foreground);
-    // A color a theme leaves out is taken from the default theme:
-    // the sixteen cannot be worked out from two.
-    let mut ansi = ResolvedTheme::default().ansi;
-    for (slot, key) in ansi.iter_mut().zip(ANSI_KEYS) {
-        if let Some(color) = optional(&table, key, "", &mut problems) {
+    // A color a theme leaves out is taken from a built-in theme that
+    // suits the background: the sixteen cannot be worked out from
+    // two, and a dark theme's would vanish on a light page. Looked
+    // up only when one is left out (the stock themes set all their
+    // own, so this never asks for itself).
+    let set: Vec<Option<Color>> = ANSI_KEYS
+        .iter()
+        .map(|key| optional(&table, key, "", &mut problems))
+        .collect();
+    let mut ansi = if set.iter().all(Option::is_some) {
+        [Color::default(); 16]
+    } else {
+        stock_colors(background)
+    };
+    for (slot, color) in ansi.iter_mut().zip(set) {
+        if let Some(color) = color {
             *slot = color;
         }
     }
@@ -118,7 +143,7 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
         Some(toml::Value::Table(ui)) => {
             for key in ui.keys() {
                 if !UiColors::NAMES.contains(&key.as_str()) {
-                    problems.push(format!("[ui] `{key}` is not a color Flux has"));
+                    problems.push(format!("[ui] `{}` is not a color Flux has", tidy(key, 40)));
                 } else if let Some(color) = optional(ui, key, "[ui] ", &mut problems) {
                     theme.ui.set_by_name(key, color);
                 }
@@ -130,7 +155,7 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
     let mut title = fallback_title.to_string();
     match table.get("name") {
         None => {}
-        Some(toml::Value::String(name)) if !name.trim().is_empty() => title = name.trim().into(),
+        Some(toml::Value::String(name)) if !tidy(name, 40).is_empty() => title = tidy(name, 40),
         Some(_) => problems.push("`name` must be a line of text".into()),
     }
 
@@ -140,7 +165,7 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
             "name" | "background" | "foreground" | "cursor" | "block_header" | "ui"
         ) || ANSI_KEYS.contains(&key.as_str());
         if !known {
-            problems.push(format!("`{key}` is not a key a theme has"));
+            problems.push(format!("`{}` is not a key a theme has", tidy(key, 40)));
         }
     }
 
@@ -172,8 +197,57 @@ fn color_of(value: &toml::Value) -> Result<Color> {
     let toml::Value::String(text) = value else {
         bail!("must be a color in quotes, like \"#1a2b3c\"");
     };
-    Color::from_hex(text)
-        .with_context(|| format!("{text:?} is not a color; write \"#rrggbb\" or \"#rrggbbaa\""))
+    Color::from_hex(text).with_context(|| {
+        format!(
+            "\"{}\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\"",
+            tidy(text, 20)
+        )
+    })
+}
+
+/// Text from a theme file made fit to show: one line, no control or
+/// direction-changing characters, at most `most` characters.
+fn tidy(text: &str, most: usize) -> String {
+    let clean: String = text
+        .trim()
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(c, '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .collect();
+    if clean.chars().count() <= most {
+        return clean;
+    }
+    let mut cut: String = clean.chars().take(most.saturating_sub(1)).collect();
+    cut.push('…');
+    cut
+}
+
+/// The sixteen colors of the built-in theme that suits `background`:
+/// the default dark theme's, or the light one's.
+fn stock_colors(background: Color) -> [Color; 16] {
+    let light = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b > 0.5;
+    if !light {
+        return ResolvedTheme::default().ansi;
+    }
+    let (_, text) = BUILT_IN
+        .iter()
+        .find(|(name, _)| *name == LIGHT_STOCK)
+        .expect("the light stock theme is built in");
+    parse(text, LIGHT_STOCK)
+        .expect("the light stock theme is valid")
+        .theme
+        .ansi
+}
+
+/// True for a name that may be a theme's file name: letters, digits,
+/// `-` and `_`. Never a path, so it cannot lead out of the folder.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Where themes come from: the built-in set, and the user's folder
@@ -195,23 +269,29 @@ impl Themes {
     }
 
     /// Load the theme called `name`: a built-in one, else
-    /// `<name>.toml` in the user's folder.
+    /// `<name>.toml` in the user's folder. The error says what is
+    /// wrong in a few words, cause first; the file's full path goes
+    /// to the log, not into the message.
     pub fn load(&self, name: &str) -> Result<Loaded> {
-        if let Some((_, text)) = BUILT_IN.iter().find(|(built_in, _)| *built_in == name) {
-            return parse(text, name).with_context(|| format!("built-in theme {name:?}"));
+        // Letter case is not told apart: on a disk that does not tell
+        // it apart either, `Tokyo-Night.toml` would otherwise stand
+        // in for the built-in theme.
+        if let Some((built_in, text)) = BUILT_IN
+            .iter()
+            .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
+        {
+            return parse(text, built_in).with_context(|| format!("built-in theme {built_in}"));
         }
-        // A name is a file name, never a path out of the folder.
-        let plain = !name.is_empty()
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        if !plain {
-            bail!("{name:?} is not a theme name: use letters, digits, - and _");
+        if !plain_name(name) {
+            bail!(
+                "\"{}\" is not a theme name: use letters, digits, - and _",
+                tidy(name, 30)
+            );
         }
         // Naming what there is turns a typo into a one-line fix.
         let missing = || {
             anyhow::anyhow!(
-                "there is no theme called {name:?}; there are: {}",
+                "no theme called \"{name}\" (there are: {})",
                 self.names().join(", ")
             )
         };
@@ -219,17 +299,36 @@ impl Themes {
             return Err(missing());
         };
         let file = dir.join(format!("{name}.toml"));
-        let text = match std::fs::read_to_string(&file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(missing()),
-            Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
+        let unreadable = |e: std::io::Error| {
+            log::warn!("could not read {}: {e}", file.display());
+            anyhow::anyhow!("theme {name}: its file cannot be read ({})", e.kind())
         };
-        parse(&text, name).with_context(|| format!("in {}", file.display()))
+        let about = match std::fs::metadata(&file) {
+            Ok(about) => about,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(missing()),
+            Err(e) => return Err(unreadable(e)),
+        };
+        // Not a pipe or a device, and not huge: this runs before the
+        // window opens, and must not wait on, or swallow, either.
+        if !about.is_file() {
+            bail!("theme {name}: {name}.toml is not a plain file");
+        }
+        if about.len() > MAX_FILE_BYTES {
+            bail!(
+                "theme {name}: {name}.toml is {} bytes, far too big for a theme",
+                about.len()
+            );
+        }
+        let text = std::fs::read_to_string(&file).map_err(unreadable)?;
+        parse(&text, name).map_err(|e| {
+            log::warn!("{} was not used: {e:#}", file.display());
+            anyhow::anyhow!("theme {name}: {e:#}")
+        })
     }
 
     /// Every theme name that can be loaded: built-in ones first, in
-    /// their own order, then the user's by name. A user file that
-    /// shares a built-in name is left out, since the built-in one wins.
+    /// their own order, then the user's by name. Only names `load`
+    /// would take, and never a second spelling of a built-in one.
     pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
         let Some(dir) = &self.dir else {
@@ -238,7 +337,12 @@ impl Themes {
         let mut own = match std::fs::read_dir(dir) {
             Ok(entries) => entries
                 .filter_map(|entry| theme_name(&entry.ok()?.path()))
-                .filter(|name| !names.contains(name))
+                .filter(|name| {
+                    plain_name(name)
+                        && !names
+                            .iter()
+                            .any(|built_in| built_in.eq_ignore_ascii_case(name))
+                })
                 .collect::<Vec<_>>(),
             Err(e) => {
                 log::warn!("could not list themes in {}: {e}", dir.display());
@@ -253,7 +357,7 @@ impl Themes {
 
 /// The theme name a file stands for, if it is a theme file.
 fn theme_name(path: &Path) -> Option<String> {
-    if path.extension()? != "toml" {
+    if path.extension()? != "toml" || !path.is_file() {
         return None;
     }
     Some(path.file_stem()?.to_str()?.to_string())
@@ -446,7 +550,11 @@ mod tests {
         assert_eq!(loaded.theme.ansi(2), Color::from_hex("#00ff00").unwrap());
         assert_eq!(loaded.theme.ui.accent, Color::from_hex("#ff00ff").unwrap());
         let default = ResolvedTheme::default();
-        assert_eq!(loaded.theme.ansi(1), default.ansi(1), "red: the default's");
+        assert_eq!(
+            loaded.theme.ansi(1),
+            default.ansi(1),
+            "red: the dark stock's"
+        );
         let mut problems = loaded.problems;
         problems.sort();
         assert_eq!(
@@ -470,7 +578,11 @@ mod tests {
                 "background = \"black\"\nforeground = \"#000000\"",
                 "`background`: \"black\" is not a color",
             ),
-            ("background = [", "not valid TOML"),
+            ("background = [", "not valid TOML (line 1)"),
+            (
+                "background = \"#000000\"\nforeground = \"#ffffff\"\nred = \"#ff0000\"\nred = \"#00ff00\"",
+                "not valid TOML (line 4): duplicate key",
+            ),
         ] {
             let error = format!("{:#}", parse(text, "x").unwrap_err());
             assert!(error.contains(why), "wanted {why:?} in {error:?}");
@@ -486,11 +598,31 @@ mod tests {
         std::fs::write(dir.join("paper.toml"), paper).unwrap();
         std::fs::write(dir.join("tokyo-night.toml"), paper).unwrap();
         std::fs::write(dir.join("notes.txt"), "not a theme").unwrap();
+        // Names `load` would refuse are not offered.
+        std::fs::write(dir.join("my theme.toml"), paper).unwrap();
+        std::fs::write(dir.join("dot.ted.toml"), paper).unwrap();
+        std::fs::write(dir.join("Catppuccin-Mocha.toml"), paper).unwrap();
+        std::fs::create_dir(dir.join("folder.toml")).unwrap();
+        std::fs::write(
+            dir.join("huge.toml"),
+            "#".repeat(MAX_FILE_BYTES as usize + 1),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("broken.toml"),
+            "background = \"black\"\nforeground = \"#000000\"\n",
+        )
+        .unwrap();
         let themes = Themes::with_dir(dir.clone());
 
         let mut names: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
-        names.push("paper".into());
+        names.extend(["broken", "huge", "paper"].map(String::from));
         assert_eq!(themes.names(), names);
+        assert_eq!(
+            themes.load("Tokyo-Night").unwrap().theme.background,
+            Color::from_hex("#1a1b26").unwrap(),
+            "a built-in name in any letter case is the built-in theme"
+        );
         assert_eq!(
             themes.load("paper").unwrap().theme.background,
             Color::from_hex("#fafafa").unwrap()
@@ -501,18 +633,98 @@ mod tests {
             "the built-in one, not the file of the same name"
         );
 
-        for (name, why) in [
+        // Each message leads with the cause and fits on a line.
+        for (name, message) in [
             (
                 "missing",
-                "there is no theme called \"missing\"; there are: tokyo-night-storm, \
-                 tokyo-night, tokyo-night-day, catppuccin-mocha, catppuccin-latte, paper",
+                "no theme called \"missing\" (there are: tokyo-night-storm, tokyo-night, \
+                 tokyo-night-day, catppuccin-mocha, catppuccin-latte, broken, huge, paper)",
             ),
-            ("../paper", "is not a theme name"),
-            ("", "is not a theme name"),
+            (
+                "../paper",
+                "\"../paper\" is not a theme name: use letters, digits, - and _",
+            ),
+            ("", "\"\" is not a theme name: use letters, digits, - and _"),
+            (
+                "broken",
+                "theme broken: `background`: \"black\" is not a color; \
+                 write \"#rrggbb\" or \"#rrggbbaa\"",
+            ),
+            (
+                "huge",
+                "theme huge: huge.toml is 262145 bytes, far too big for a theme",
+            ),
         ] {
-            let error = format!("{:#}", themes.load(name).unwrap_err());
-            assert!(error.contains(why), "wanted {why:?} in {error:?}");
+            assert_eq!(format!("{:#}", themes.load(name).unwrap_err()), message);
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A light theme that sets two colors gets sixteen that can be
+    /// read on it, not a dark theme's.
+    #[test]
+    fn a_light_two_color_theme_gets_colors_that_show_on_it() {
+        let light = "background = \"#ffffff\"\nforeground = \"#000000\"\n";
+        let loaded = parse(light, "x").unwrap();
+        assert!(loaded.problems.is_empty());
+        let theme = loaded.theme;
+        for index in [1, 2, 3, 4, 5, 6] {
+            let contrast = flux_types::contrast(theme.ansi(index), theme.background);
+            assert!(contrast >= 2.5, "color {index}: {contrast}");
+        }
+        let dark = "background = \"#000000\"\nforeground = \"#ffffff\"\n";
+        assert_eq!(
+            parse(dark, "x").unwrap().theme.ansi,
+            ResolvedTheme::default().ansi
+        );
+    }
+
+    /// Every built-in theme keeps its chrome text readable on the
+    /// surface it sits on. Dim text and accents are held to 3:1.
+    /// Body text is held to nearly what the theme's own text has on
+    /// its own background (some palettes are soft by design), and
+    /// never needs more than 4.5:1.
+    #[test]
+    fn built_in_themes_have_readable_chrome() {
+        for (name, _) in BUILT_IN {
+            let theme = Themes::built_in().load(name).unwrap().theme;
+            let ui = &theme.ui;
+            let own = flux_types::contrast(theme.foreground, theme.background);
+            let body = (own * 0.85).min(4.5);
+            assert!(own >= 4.0, "{name}: its own text is only {own:.2}");
+            for (text, surface, least, what) in [
+                (ui.tab_text, ui.tab_bg, 3.0, "sidebar text"),
+                (ui.tab_focused_text, ui.tab_focused_bg, 3.0, "focused tab"),
+                (ui.input_dim, theme.background, 3.0, "dim input text"),
+                (ui.input_text, theme.background, body, "input text"),
+                (ui.popup_file, ui.popup_bg, body, "menu text"),
+                (ui.sticky_text, ui.sticky_bg, body, "sticky header"),
+                (ui.notice_text, ui.notice_bg, 4.0, "notice"),
+                (
+                    ui.sticky_failed_text,
+                    ui.sticky_failed_bg,
+                    4.0,
+                    "failed sticky header",
+                ),
+            ] {
+                let contrast = flux_types::contrast(text, surface);
+                assert!(
+                    contrast >= least,
+                    "{name}: {what} is {contrast:.2}, under {least:.2}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn text_from_a_theme_file_is_made_fit_to_show() {
+        assert_eq!(tidy("  Paper  ", 40), "Paper");
+        assert_eq!(tidy("a\x1b[31m\nb\u{202e}c", 40), "a[31mbc");
+        assert_eq!(tidy(&"x".repeat(100), 10), format!("{}…", "x".repeat(9)));
+        let long = format!(
+            "name = \"{}\"\nbackground = \"#000000\"\nforeground = \"#ffffff\"\n",
+            "n".repeat(500)
+        );
+        assert_eq!(parse(&long, "x").unwrap().title.chars().count(), 40);
     }
 }

@@ -1,6 +1,7 @@
 # Catppuccin Mocha (dark).
 # Colors from Catppuccin (MIT License, Copyright (c) 2021 Catppuccin),
-# github.com/catppuccin/alacritty.
+# github.com/catppuccin/alacritty. Rewritten into Flux's theme format;
+# the license text is beside this file.
 name = "Catppuccin Mocha"
 
 background = "#1e1e2e"

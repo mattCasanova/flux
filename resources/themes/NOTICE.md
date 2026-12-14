@@ -9,6 +9,11 @@ own code is MIT licensed; these palettes keep their authors' terms.
 | `tokyo-night.toml`, `tokyo-night-day.toml` | `extras/alacritty` in tokyonight.nvim by Folke Lemaitre, <https://github.com/folke/tokyonight.nvim> | Apache License 2.0 |
 | `catppuccin-mocha.toml`, `catppuccin-latte.toml` | <https://github.com/catppuccin/alacritty> | MIT, Copyright (c) 2021 Catppuccin |
 
+The license texts are in this folder: `LICENSE-APACHE-2.0.txt`,
+`LICENSE-MIT-tokyo-night.txt`, `LICENSE-MIT-catppuccin.txt`. Each theme
+file names its source in its first lines, and those lines are compiled
+into Flux with the theme.
+
 Only the sixteen terminal colors, background, foreground and cursor
-are taken from those sources. Every other color Flux draws with is
+are taken from those sources, rewritten into Flux's theme format. Every other color Flux draws with is
 worked out by Flux from them.

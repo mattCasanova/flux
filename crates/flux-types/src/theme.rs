@@ -134,14 +134,30 @@ impl UiColors {
         cursor: Color,
     ) -> Self {
         let black = Color::new(0.0, 0.0, 0.0, 1.0);
+        let white = Color::new(1.0, 1.0, 1.0, 1.0);
         let toward_text = |amount: f32| blend(background, foreground, amount);
         // A recessed surface: darker than the background, by more on
-        // a dark theme, where a small step would not be seen.
+        // a dark theme, where a small step would not be seen. On a
+        // background too dark to darken, lighter instead.
         let dark = luminance(background) < 0.5;
-        let recessed =
-            |amount: f32| blend(background, black, if dark { amount } else { amount * 0.3 });
+        let recessed = |amount: f32| {
+            if luminance(background) < 0.03 {
+                blend(background, white, amount * 0.3)
+            } else {
+                blend(background, black, if dark { amount } else { amount * 0.3 })
+            }
+        };
         let (accent, red) = (ansi[4], ansi[1]);
+        let tab_bg = recessed(0.28);
+        let tab_focused_bg = toward_text(0.10);
+        let notice_bg = blend(background, red, 0.18);
         let sticky_bg = with_alpha(toward_text(0.10), 0.96);
+        let sticky_failed_bg = with_alpha(blend(sticky_bg, red, 0.22), 0.96);
+        // Text is held to a least contrast against the surface it
+        // sits on: a palette whose own text or accent is soft would
+        // otherwise give chrome too faint to read.
+        const DIM: f32 = 3.0;
+        const PLAIN: f32 = 4.5;
         Self {
             accent,
             divider: toward_text(0.22),
@@ -153,28 +169,28 @@ impl UiColors {
             search_focus: with_alpha(ansi[3], 0.70),
             scrollbar_thumb: with_alpha(foreground, 0.45),
             scrollbar_track: with_alpha(foreground, 0.10),
-            tab_bg: recessed(0.28),
-            tab_text: toward_text(0.60),
-            tab_focused_bg: toward_text(0.10),
-            tab_focused_text: accent,
+            tab_bg,
+            tab_text: readable(toward_text(0.60), tab_bg, DIM),
+            tab_focused_bg,
+            tab_focused_text: readable(accent, tab_focused_bg, DIM),
             sidebar_running: ansi[2],
             sidebar_finished: accent,
             sidebar_failed: red,
             sidebar_bell: ansi[3],
             titlebar_bg: background,
             input_text: foreground,
-            input_dim: toward_text(0.45),
+            input_dim: readable(toward_text(0.45), background, DIM),
             popup_bg: recessed(0.18),
             popup_selected_bg: toward_text(0.20),
             popup_directory: accent,
             popup_file: foreground,
             popup_symlink: ansi[5],
-            notice_bg: blend(background, red, 0.18),
-            notice_text: red,
+            notice_bg,
+            notice_text: readable(red, notice_bg, PLAIN),
             sticky_bg,
-            sticky_failed_bg: with_alpha(blend(sticky_bg, red, 0.22), 0.96),
+            sticky_failed_bg,
             sticky_text: foreground,
-            sticky_failed_text: red,
+            sticky_failed_text: readable(red, sticky_failed_bg, PLAIN),
             pane_accent: with_alpha(accent, 0.9),
         }
     }
@@ -264,9 +280,50 @@ fn with_alpha(color: Color, alpha: f32) -> Color {
     Color::new(color.r, color.g, color.b, alpha)
 }
 
-/// How light a color looks, from 0 (black) to 1 (white).
+/// How light a color looks, from 0 (black) to 1 (white). A quick
+/// measure on the stored values, good for telling light from dark.
 fn luminance(color: Color) -> f32 {
     0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+}
+
+/// The contrast between two colors as WCAG measures it: 1 for the
+/// same color, 21 for black on white. About 3 is the least for large
+/// or dim text, 4.5 for body text.
+pub fn contrast(a: Color, b: Color) -> f32 {
+    fn linear(channel: f32) -> f32 {
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn light(color: Color) -> f32 {
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    }
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// `text`, moved toward black or white (whichever stands out more on
+/// `surface`) by the least that gives it `least` contrast there.
+/// Unchanged when it has that already.
+fn readable(text: Color, surface: Color, least: f32) -> Color {
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    let white = Color::new(1.0, 1.0, 1.0, 1.0);
+    let surface = Color::new(surface.r, surface.g, surface.b, 1.0);
+    let end = if contrast(black, surface) > contrast(white, surface) {
+        black
+    } else {
+        white
+    };
+    let mut result = text;
+    for step in 0..=20 {
+        result = blend(text, end, step as f32 / 20.0);
+        if contrast(result, surface) >= least {
+            break;
+        }
+    }
+    Color::new(result.r, result.g, result.b, text.a)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -470,5 +527,39 @@ mod tests {
                 "the sidebar is a surface of its own"
             );
         }
+    }
+
+    /// A palette with soft text of its own (a blue on pale gray, as
+    /// in a light Tokyo Night) still gets chrome that can be read,
+    /// and a pure black background still gets surfaces that can be
+    /// told from it.
+    #[test]
+    fn soft_palettes_and_black_backgrounds_still_get_usable_chrome() {
+        let hex = |s: &str| Color::from_hex(s).unwrap();
+        let mut ansi = [hex("#808080"); 16];
+        ansi[1] = hex("#f52a65");
+        ansi[4] = hex("#2e7de9");
+        let (background, foreground) = (hex("#e1e2e7"), hex("#3760bf"));
+        let ui = UiColors::from_palette(&ansi, foreground, background, foreground);
+        assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+        assert!(contrast(ui.input_dim, background) >= 3.0);
+        assert!(contrast(ui.tab_focused_text, ui.tab_focused_bg) >= 3.0);
+        assert!(contrast(ui.notice_text, ui.notice_bg) >= 4.5);
+        assert!(contrast(ui.sticky_failed_text, ui.sticky_failed_bg) >= 4.5);
+
+        let black = hex("#000000");
+        let ui = UiColors::from_palette(&ansi, hex("#ffffff"), black, hex("#ffffff"));
+        assert_ne!(ui.tab_bg, black, "the sidebar can be told from the window");
+        assert_ne!(ui.popup_bg, black, "and so can a menu");
+        assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+    }
+
+    #[test]
+    fn contrast_is_the_wcag_measure() {
+        let black = Color::new(0.0, 0.0, 0.0, 1.0);
+        let white = Color::new(1.0, 1.0, 1.0, 1.0);
+        assert!((contrast(black, white) - 21.0).abs() < 0.01);
+        assert!((contrast(white, white) - 1.0).abs() < 0.001);
+        assert_eq!(contrast(black, white), contrast(white, black));
     }
 }

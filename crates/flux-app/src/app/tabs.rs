@@ -23,7 +23,7 @@ fn live(at: std::time::Instant, window: std::time::Duration, now: std::time::Ins
 }
 
 /// How long a passing message (see `flash_notice`) stays current.
-const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
+pub(super) const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
 
 impl App {
     /// A maker of panes of `size` (columns, rows): each gets a
@@ -296,8 +296,9 @@ impl App {
     }
 
     /// Say on screen what was wrong with the theme, if anything: the
-    /// first fault in full and a count of the rest, all of which are
-    /// in the log.
+    /// first fault and a count of the rest, all of which are in the
+    /// log. Shown after any notice already up, not over it: at launch
+    /// the session may have had something to say first.
     pub(crate) fn report_theme_problems(&mut self) {
         let Some(first) = self.theme_problems.first() else {
             return;
@@ -307,10 +308,49 @@ impl App {
         }
         let more = match self.theme_problems.len() - 1 {
             0 => String::new(),
-            n => format!(" (and {n} more in the log)"),
+            n => format!(" (+{n} more in the log)"),
         };
-        let first: String = first.chars().filter(|c| !c.is_control()).take(90).collect();
-        self.flash_notice(format!("{first}{more}"), NoticeTone::Warning);
+        // One line: cut the fault, never the count.
+        let room = 96usize.saturating_sub(more.chars().count());
+        let clean: Vec<char> = first.chars().filter(|c| !c.is_control()).collect();
+        let fault: String = if clean.len() > room {
+            clean[..room - 1].iter().chain(&['…']).collect()
+        } else {
+            clean.into_iter().collect()
+        };
+        self.flash_after(format!("{fault}{more}"), NoticeTone::Warning);
+    }
+
+    /// Show `text` as a notice once no other passing message is up:
+    /// at once if none is, else when the one showing has had its
+    /// time. For messages that must not be lost to a later one.
+    pub(crate) fn flash_after(&mut self, text: String, tone: NoticeTone) {
+        let showing = self
+            .flash
+            .as_ref()
+            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, std::time::Instant::now()));
+        if showing {
+            self.flash_waiting.push_back((text, tone));
+        } else {
+            self.flash_notice(text, tone);
+        }
+    }
+
+    /// The passing message has had its time: show the next one
+    /// waiting, if any. True if one was shown.
+    pub(crate) fn next_waiting_flash(&mut self, now: std::time::Instant) -> bool {
+        let showing = self
+            .flash
+            .as_ref()
+            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
+        if showing {
+            return false;
+        }
+        let Some((text, tone)) = self.flash_waiting.pop_front() else {
+            return false;
+        };
+        self.flash = Some((text, tone, now));
+        true
     }
 
     /// Show `text` as a notice for a few seconds.

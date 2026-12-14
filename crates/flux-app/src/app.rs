@@ -83,6 +83,7 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
+        self.next_waiting_flash(now);
         // Compared, not scheduled: a wake-up that arrives a moment
         // early or is overtaken by another event cannot leave a
         // lapsed notice on screen.
@@ -130,6 +131,8 @@ pub struct App {
     pub(crate) open_file: OpenFile,
     /// A short-lived message: what, and when it was shown.
     pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
+    /// Messages waiting their turn behind the one in `flash`.
+    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.
@@ -317,6 +320,7 @@ impl App {
             wake,
             open_file: Arc::new(crate::platform::open_in_editor),
             flash: None,
+            flash_waiting: Default::default(),
             window: None,
             screen: Screen::default(),
             renderer: None,
