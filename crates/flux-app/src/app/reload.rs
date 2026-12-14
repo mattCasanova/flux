@@ -145,8 +145,14 @@ impl App {
     fn read_config(&mut self, file: &Path, seen: Stamp) -> Read {
         let text = match std::fs::read_to_string(file) {
             Ok(text) => text,
+            // Gone or unreadable: what is in force stays. Said once
+            // in the log, not every second; when the file comes back
+            // its stamp differs again and it is read.
             Err(e) => {
                 log::warn!("config not re-read ({}): {e}", file.display());
+                if let Some(watch) = &mut self.watch {
+                    watch.config_seen = seen;
+                }
                 return Read::Later;
             }
         };
@@ -202,23 +208,45 @@ impl App {
     /// and put them on screen. Faults in the theme are said; with
     /// none, `confirm` set, and something on screen in fact changed,
     /// a short word that it was applied.
+    ///
+    /// While the theme picker is open the window shows a preview, not
+    /// the theme in force. The new colors then go to what the picker
+    /// puts back on Esc, and the picker's list is read again, so that
+    /// neither Esc nor Enter can bring back colors from before the
+    /// file changed.
     pub(crate) fn retheme(&mut self, confirm: bool) {
         let (theme, problems) = self.config.theme.resolve_with(&self.themes);
         let policy = self.alt_bg_policy();
-        let changed = theme != self.theme
-            || problems != self.theme_problems
-            || self
-                .renderer
-                .as_ref()
-                .is_some_and(|renderer| renderer.alt_bg_policy() != policy);
-        self.theme_problems = problems;
+        let policy_changed = self
+            .renderer
+            .as_ref()
+            .is_some_and(|renderer| renderer.alt_bg_policy() != policy);
         if let Some(renderer) = &mut self.renderer {
             renderer.set_alt_bg_policy(policy);
         }
+
+        if self.theme_before_pick.is_some() {
+            self.theme_before_pick = Some((theme, problems));
+            self.theme_picker
+                .reload(&self.themes, self.config.theme.name.as_deref());
+            self.preview_picked_theme();
+            return;
+        }
+
+        let changed = theme != self.theme || problems != self.theme_problems || policy_changed;
+        self.theme_problems = problems;
         self.apply_theme(theme);
+        if policy_changed {
+            // `apply_theme` does nothing for an unchanged theme, and
+            // the padding is only worked out when a pane is drawn.
+            self.update_display();
+            self.request_redraw();
+        }
         // The latest state of the files is what matters: an older
-        // message about the theme, shown or waiting, is out of date.
-        self.flash_waiting.clear();
+        // message about the theme's faults, shown or waiting, is out
+        // of date. Other messages waiting keep their turn.
+        self.flash_waiting
+            .retain(|(_, _, theme_fault)| !theme_fault);
         if !self.theme_problems.is_empty() {
             self.flash = None;
             self.report_theme_problems();
@@ -231,6 +259,15 @@ impl App {
                 .unwrap_or_else(|| "colors from config.toml".into());
             self.flash_notice(format!("theme applied: {name}"), NoticeTone::Info);
         }
+    }
+
+    /// Look at the followed files now, whatever the time.
+    pub(crate) fn poll_config_now(&mut self) {
+        let now = Instant::now();
+        if let Some(watch) = &mut self.watch {
+            watch.due = now;
+        }
+        self.poll_config(now);
     }
 
     /// Put `theme` on screen: every pane's text, old output included,

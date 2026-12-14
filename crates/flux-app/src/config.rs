@@ -454,16 +454,40 @@ impl FluxConfig {
 }
 
 /// Set `[theme] name` in the config file at `path`, leaving every
-/// other line, comment and blank line as it was. Written beside the
-/// file and moved into place, so a failure part-way leaves the old
-/// file whole.
+/// other line, comment and blank line as it was, along with the
+/// file's line endings, its permissions, and its being a symlink if
+/// it is one (the file the link points at is the one written).
+///
+/// Written beside the real file and moved into place, so a failure
+/// part-way leaves the old file whole. A file the user has made
+/// read-only is not written: that is an error.
 pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
     use anyhow::Context;
+    use std::io::Write;
+
+    // The real file: a config kept in a dotfiles folder and linked
+    // into place must stay a link, with the change in the real file.
+    let real =
+        std::fs::canonicalize(path).with_context(|| format!("finding {}", path.display()))?;
+    let about = std::fs::metadata(&real).with_context(|| format!("reading {}", real.display()))?;
+    anyhow::ensure!(
+        !about.permissions().readonly(),
+        "{} is read-only",
+        real.display()
+    );
     let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let mut document: toml_edit::DocumentMut = text
+        std::fs::read_to_string(&real).with_context(|| format!("reading {}", real.display()))?;
+    // toml_edit writes Unix line endings and no byte-order mark;
+    // both are put back as they were found.
+    let (bom, body) = match text.strip_prefix('\u{feff}') {
+        Some(body) => ("\u{feff}", body),
+        None => ("", text.as_str()),
+    };
+    let crlf = body.contains("\r\n");
+
+    let mut document: toml_edit::DocumentMut = body
         .parse()
-        .with_context(|| format!("{} does not parse", path.display()))?;
+        .with_context(|| format!("{} does not parse", real.display()))?;
     let theme = document
         .entry("theme")
         .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
@@ -482,10 +506,29 @@ pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
             table.insert("name", toml_edit::value(name));
         }
     }
-    let partial = path.with_extension("toml.partial");
-    std::fs::write(&partial, document.to_string())
-        .and_then(|()| std::fs::rename(&partial, path))
-        .with_context(|| format!("writing {}", path.display()))
+    let mut out = document.to_string();
+    if crlf {
+        out = out.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+    let out = format!("{bom}{out}");
+
+    // Named for this process, so two Flux windows cannot write over
+    // each other's half-made file.
+    let partial = real.with_extension(format!("toml.partial-{}", std::process::id()));
+    let written = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&partial)?;
+        file.write_all(out.as_bytes())?;
+        // The same permissions as the file it replaces.
+        file.set_permissions(about.permissions())?;
+        // On disk before it takes the config's name: a power cut
+        // must not leave an empty config.
+        file.sync_all()?;
+        std::fs::rename(&partial, &real)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written.with_context(|| format!("writing {}", real.display()))
 }
 
 #[cfg(test)]
@@ -752,6 +795,68 @@ mod tests {
         std::fs::write(&path, "[theme\n").unwrap();
         assert!(set_theme_name(&path, "x").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[theme\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A config that is a link into a dotfiles folder stays a link:
+    /// the file it points at is the one changed. Permissions and
+    /// Windows line endings come through, and a read-only file is
+    /// refused, not written over.
+    #[cfg(unix)]
+    #[test]
+    fn setting_the_theme_name_respects_links_permissions_and_line_endings() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("flux-setname-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+        let real = dir.join("dotfiles").join("flux.toml");
+        let link = dir.join("config.toml");
+        std::fs::write(&real, "[theme]\nname = \"a\"\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        set_theme_name(&link, "b").unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "still a link"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            "[theme]\nname = \"b\"\n"
+        );
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "permissions kept");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.join("dotfiles"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(leftovers.len(), 1, "no partial file left: {leftovers:?}");
+
+        // Windows line endings and a byte-order mark are kept.
+        std::fs::write(
+            &real,
+            "\u{feff}[font]\r\nsize = 14.0\r\n\r\n[theme]\r\nname = \"a\"\r\n",
+        )
+        .unwrap();
+        set_theme_name(&link, "b").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            "\u{feff}[font]\r\nsize = 14.0\r\n\r\n[theme]\r\nname = \"b\"\r\n"
+        );
+
+        // Read-only: refused, and left as it was.
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let error = format!("{:#}", set_theme_name(&link, "c").unwrap_err());
+        assert!(error.contains("is read-only"), "{error}");
+        assert!(
+            std::fs::read_to_string(&real)
+                .unwrap()
+                .contains("name = \"b\"")
+        );
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

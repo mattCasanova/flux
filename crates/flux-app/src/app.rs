@@ -138,7 +138,9 @@ pub struct App {
     /// A short-lived message: what, and when it was shown.
     pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
     /// Messages waiting their turn behind the one in `flash`.
-    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone)>,
+    /// The flag marks a message about a fault in the theme: those go
+    /// out of date when the theme is read again, and are dropped.
+    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone, bool)>,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.

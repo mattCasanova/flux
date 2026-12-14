@@ -84,7 +84,7 @@ impl App {
     /// Show the highlighted theme in the window, and redraw the
     /// picker over it. With nothing highlighted (no theme matches
     /// what was typed) the theme from before stays on show.
-    fn preview_picked_theme(&mut self) {
+    pub(super) fn preview_picked_theme(&mut self) {
         let theme = match self.theme_picker.picked() {
             Some(entry) => Some(entry.theme.clone()),
             None => self
@@ -106,26 +106,40 @@ impl App {
             // Nothing highlighted: Enter keeps nothing.
             return self.close_overlay();
         };
-        self.theme_before_pick = None;
+        // Close first, putting the old theme back, and take in any
+        // save not yet seen: what is written below must go on top of
+        // the file as it now is, and must not hide a change to it.
         self.close_overlay();
+        self.poll_config_now();
+
+        let already = self
+            .config
+            .theme
+            .name
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&entry.name));
         self.config.theme.name = Some(entry.name.clone());
-        self.theme_problems = entry
-            .problems
-            .iter()
-            .map(|problem| format!("theme {}: {problem}", entry.name))
-            .collect();
-        self.apply_theme(entry.theme);
+        // From the files as they are now, not from the copy the
+        // picker read when it opened: the theme's own file may have
+        // been saved since. Faults in it are said.
+        self.retheme(false);
 
         let Some(file) = self.watched_config().map(std::path::Path::to_path_buf) else {
             // No config file is being followed (as in tests of other
             // things): the choice holds for this window.
             return;
         };
+        if already {
+            // The config says so already: nothing to write.
+            return;
+        }
         match crate::config::set_theme_name(&file, &entry.name) {
             Ok(()) => {
                 // Flux wrote this itself: nothing to re-read.
                 self.config_was_written();
-                self.flash_notice(format!("theme: {}", entry.title), NoticeTone::Info);
+                if self.theme_problems.is_empty() {
+                    self.flash_notice(format!("theme: {}", entry.title), NoticeTone::Info);
+                }
             }
             Err(e) => {
                 log::error!("could not write the theme to {}: {e:#}", file.display());

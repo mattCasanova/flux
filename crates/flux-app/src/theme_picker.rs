@@ -34,6 +34,11 @@ pub struct ThemePicker {
     pub unusable: Vec<String>,
     /// The theme named in the config when the picker opened.
     pub current: Option<String>,
+    /// True until the user moves or types, when the theme in use is
+    /// not on the list (colors set in the config itself, or a theme
+    /// that would not load). Nothing is highlighted then, so that
+    /// opening the picker does not by itself change the window.
+    pub untouched: bool,
 }
 
 impl ThemePicker {
@@ -55,20 +60,34 @@ impl ThemePicker {
                 Err(e) => unusable.push(format!("{e:#}")),
             }
         }
-        let selected = current
-            .and_then(|current| {
-                entries
-                    .iter()
-                    .position(|entry| entry.name.eq_ignore_ascii_case(current))
-            })
-            .unwrap_or(0);
+        let on_list = current.and_then(|current| {
+            entries
+                .iter()
+                .position(|entry| entry.name.eq_ignore_ascii_case(current))
+        });
         Self {
             query: String::new(),
-            selected,
+            selected: on_list.unwrap_or(0),
             entries,
             unusable,
             current: current.map(str::to_string),
+            untouched: on_list.is_none(),
         }
+    }
+
+    /// Read the themes again (a file changed while the picker was
+    /// open), keeping what was typed and, where it still exists, the
+    /// highlighted theme.
+    pub fn reload(&mut self, themes: &Themes, current: Option<&str>) {
+        let picked = self.picked().map(|entry| entry.name.clone());
+        let fresh = Self::open(themes, current);
+        self.entries = fresh.entries;
+        self.unusable = fresh.unusable;
+        self.current = fresh.current;
+        let results = self.results();
+        let kept = picked.and_then(|name| results.iter().position(|entry| entry.name == name));
+        let last = results.len().saturating_sub(1);
+        self.selected = kept.unwrap_or(self.selected.min(last));
     }
 
     /// The themes matching what was typed, best first; all of them,
@@ -93,21 +112,31 @@ impl ThemePicker {
 
     /// The highlighted theme: the one on show, and the one Enter keeps.
     pub fn picked(&self) -> Option<&Entry> {
+        if self.untouched {
+            return None;
+        }
         self.results().get(self.selected).copied()
     }
 
     pub fn type_text(&mut self, text: &str) {
         self.query.push_str(text);
         self.selected = 0;
+        self.untouched = false;
     }
 
     pub fn backspace(&mut self) {
         self.query.pop();
         self.selected = 0;
+        self.untouched = false;
     }
 
-    /// Move the highlight, stopping at both ends.
+    /// Move the highlight, stopping at both ends. The first move in
+    /// a picker with nothing highlighted lands on the first theme.
     pub fn step(&mut self, by: i32) {
+        if std::mem::take(&mut self.untouched) {
+            self.selected = 0;
+            return;
+        }
         let last = self.results().len().saturating_sub(1);
         self.selected = self.selected.saturating_add_signed(by as isize).min(last);
     }
@@ -145,9 +174,13 @@ impl ThemePicker {
             .get(selected)
             .and_then(|entry| entry.problems.first())
             .or(self.unusable.first().filter(|_| results.is_empty()));
+        let fault = fault.filter(|_| !self.untouched);
         let footer = match (fault, results.is_empty()) {
             (Some(fault), _) => fault.chars().take(70).collect(),
             (None, true) => "No matching theme · Esc closes".to_string(),
+            (None, false) if self.untouched => {
+                format!("{} themes · arrows preview · Esc closes", results.len())
+            }
             (None, false) => format!(
                 "{} of {} · Enter keeps · Esc puts back",
                 selected + 1,
@@ -163,7 +196,7 @@ impl ThemePicker {
         OverlayPanel {
             title: "Change theme".into(),
             query: Some(self.query.clone()),
-            selected: (!results.is_empty()).then_some(selected - first),
+            selected: (!results.is_empty() && !self.untouched).then_some(selected - first),
             sections: vec![OverlaySection {
                 heading: None,
                 rows,
@@ -200,13 +233,25 @@ mod tests {
         assert_eq!(rows[3].hint, "in use · built in");
         assert_eq!(panel.selected, Some(3));
         assert_eq!(panel.footer, "4 of 5 · Enter keeps · Esc puts back");
-        // No theme named in the config: the list starts at the top.
-        assert_eq!(ThemePicker::open(&Themes::built_in(), None).selected, 0);
+        // No theme named in the config (its colors are the config's
+        // own): nothing is highlighted until the first move, which
+        // lands on the first theme.
+        let mut unnamed = ThemePicker::open(&Themes::built_in(), None);
+        assert_eq!(unnamed.picked(), None);
+        assert_eq!(unnamed.panel(10).selected, None);
+        assert_eq!(
+            unnamed.panel(10).footer,
+            "5 themes · arrows preview · Esc closes"
+        );
+        unnamed.step(1);
+        assert_eq!(unnamed.picked().unwrap().name, "tokyo-night-storm");
+        unnamed.step(1);
+        assert_eq!(unnamed.picked().unwrap().name, "tokyo-night");
     }
 
     #[test]
     fn typing_narrows_the_list_by_either_name() {
-        let mut picker = picker(None);
+        let mut picker = picker(Some("tokyo-night-storm"));
         picker.type_text("latte");
         assert_eq!(picker.picked().unwrap().name, "catppuccin-latte");
         assert_eq!(picker.results().len(), 1);
@@ -226,7 +271,7 @@ mod tests {
 
     #[test]
     fn the_highlight_stops_at_both_ends_and_the_list_scrolls_with_it() {
-        let mut picker = picker(None);
+        let mut picker = picker(Some("tokyo-night-storm"));
         picker.step(-3);
         assert_eq!(picker.selected, 0);
         picker.step(99);
