@@ -51,9 +51,12 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   your own, put `<name>.toml` in `~/.config/flux/themes/`; only
   `background` and `foreground` are required, and
   [`resources/themes/tokyo-night-storm.toml`](resources/themes/tokyo-night-storm.toml)
-  sets and explains every key. A mistake in a theme file is named on
-  screen at launch and the rest of the file still applies. For now a
-  change of theme takes effect at the next launch.
+  sets and explains every key. Save the config, or your own theme
+  file, and the open window changes within a second: old output, the
+  sidebar and menus included. A mistake in a theme file is named on
+  screen and the rest of the file still applies. (Settings other than
+  the theme still wait for the next launch; Flux says so when you
+  save one.)
 - **Session restore.** The next launch brings back your tabs and
   splits, each shell in the folder it was in, after a quit and after
   a crash alike (the layout is saved within a second of any change). Shells start

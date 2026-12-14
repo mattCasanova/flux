@@ -96,9 +96,11 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
         let line = e
             .span()
             .map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
+        // The parser's message can run over two lines; make it one.
+        let why = e.message().lines().collect::<Vec<_>>().join(", ");
         match line {
-            Some(line) => anyhow::anyhow!("not valid TOML (line {line}): {}", e.message()),
-            None => anyhow::anyhow!("not valid TOML: {}", e.message()),
+            Some(line) => anyhow::anyhow!("not valid TOML (line {line}): {why}"),
+            None => anyhow::anyhow!("not valid TOML: {why}"),
         }
     })?;
     let mut problems = Vec::new();
@@ -324,6 +326,19 @@ impl Themes {
             log::warn!("{} was not used: {e:#}", file.display());
             anyhow::anyhow!("theme {name}: {e:#}")
         })
+    }
+
+    /// The file a theme called `name` is read from: `None` for a
+    /// built-in theme, for a name that cannot be a file's, and when
+    /// there is no themes folder. The file need not exist.
+    pub fn file_of(&self, name: &str) -> Option<PathBuf> {
+        let built_in = BUILT_IN
+            .iter()
+            .any(|(built_in, _)| built_in.eq_ignore_ascii_case(name));
+        if built_in || !plain_name(name) {
+            return None;
+        }
+        Some(self.dir.as_ref()?.join(format!("{name}.toml")))
     }
 
     /// Every theme name that can be loaded: built-in ones first, in

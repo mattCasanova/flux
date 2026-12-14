@@ -2409,6 +2409,238 @@ fn a_theme_notice_waits_behind_a_session_notice() {
     assert!(t.app.flash_waiting.is_empty());
 }
 
+// ---- changes picked up while running ----
+
+const SHIPPED_CONFIG: &str = include_str!("../../../../resources/default-config.toml");
+
+impl TestApp {
+    /// An app following a config file in `scratch`, which holds the
+    /// shipped config, with `scratch` as its themes folder too.
+    fn watching(scratch: &Scratch) -> Option<Self> {
+        let mut t = Self::new()?;
+        std::fs::write(scratch.dir().join("config.toml"), SHIPPED_CONFIG).unwrap();
+        t.app
+            .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
+        t.app.watch_config(scratch.dir().join("config.toml"));
+        Some(t)
+    }
+
+    /// The moment Flux next looks at its files comes: it looks.
+    /// (The alarm is brought forward to now, not the clock put
+    /// ahead: notices are timed by the real clock.)
+    fn look(&mut self) {
+        let now = std::time::Instant::now();
+        self.app.watch.as_mut().unwrap().due = now;
+        self.app.run_timers(now);
+    }
+
+    /// The color drawn in an empty stretch of the pane.
+    fn pane_color(&mut self) -> [u8; 4] {
+        self.app.update_display();
+        let frame = self.app.renderer.as_mut().unwrap().capture().unwrap();
+        frame.pixel(1500, 500)
+    }
+}
+
+fn shipped_config_with(change: &str, to: &str) -> String {
+    assert!(
+        SHIPPED_CONFIG.contains(change),
+        "{change:?} is in the shipped config"
+    );
+    SHIPPED_CONFIG.replacen(change, to, 1)
+}
+
+fn rgb(color: flux_types::Color) -> [u8; 4] {
+    let byte = |v: f32| (v * 255.0).round() as u8;
+    [byte(color.r), byte(color.g), byte(color.b), 255]
+}
+
+/// Save the config with another theme named: the open window takes
+/// it within a second, old output and chrome included, and says so.
+#[test]
+fn saving_the_config_with_another_theme_recolors_the_open_window() {
+    let scratch = Scratch::new("live-theme");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let storm = t.app.theme.clone();
+    assert_eq!(t.pane_color(), rgb(storm.background));
+    t.act(Action::NewTab);
+    t.act(Action::PrevTab);
+
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-latte\"",
+        ),
+    )
+    .unwrap();
+    // Not before it is time to look.
+    let due = t.app.watch.as_ref().unwrap().due;
+    t.app.run_timers(due - std::time::Duration::from_millis(1));
+    assert_eq!(t.app.theme, storm);
+
+    t.look();
+    let latte = crate::theme::Themes::built_in()
+        .load("catppuccin-latte")
+        .unwrap()
+        .theme;
+    assert_eq!(t.app.theme, latte);
+    assert_eq!(t.pane_color(), rgb(latte.background));
+    assert_eq!(t.notice_text(), "theme applied: catppuccin-latte");
+    // The sidebar was redrawn in the new colors (its cache was not
+    // trusted), and a pane in a tab not on screen has them too.
+    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    assert_eq!(frame.pixel(200, 900), rgb(latte.ui.tab_bg));
+    t.act(Action::NextTab);
+    assert_eq!(t.pane_color(), rgb(latte.background));
+
+    // Nothing changed since: looking again does nothing.
+    t.app.flash = None;
+    t.app.refresh_notice();
+    t.look();
+    assert!(!t.notice());
+}
+
+/// A theme of the user's own is followed too: save a color, see it.
+/// A mistake saved into it is said; the fix is confirmed.
+#[test]
+fn editing_your_own_theme_file_shows_as_you_save() {
+    let scratch = Scratch::new("live-own");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let own = scratch.dir().join("paper.toml");
+    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"paper\""),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.pane_color(), [0xfa, 0xfa, 0xfa, 255]);
+    assert_eq!(t.notice_text(), "theme applied: paper");
+
+    std::fs::write(&own, "background = \"#eeeedd\"\nforeground = \"#111111\"\n").unwrap();
+    t.look();
+    assert_eq!(t.pane_color(), [0xee, 0xee, 0xdd, 255]);
+
+    std::fs::write(
+        &own,
+        "background = \"#eeeedd\"\nforeground = \"#111111\"\nred = \"tomato\"\n",
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(
+        t.notice_text(),
+        "theme paper: `red`: \"tomato\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\""
+    );
+    assert_eq!(
+        t.pane_color(),
+        [0xee, 0xee, 0xdd, 255],
+        "the rest still applies"
+    );
+
+    std::fs::write(
+        &own,
+        "background = \"#eeeedd\"\nforeground = \"#111111\"\nred = \"#cc0000\"\n",
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.notice_text(), "theme applied: paper");
+
+    // A file that stops being a theme at all: the default look, said.
+    std::fs::write(&own, "background = \n").unwrap();
+    t.look();
+    assert!(
+        t.notice_text()
+            .starts_with("theme paper: not valid TOML (line 1)"),
+        "{}",
+        t.notice_text()
+    );
+    assert_eq!(t.app.theme, flux_types::ResolvedTheme::default());
+}
+
+/// A config saved with a mistake changes nothing and is left as it
+/// was saved: it is being edited, not replaced.
+#[test]
+fn a_config_saved_with_a_mistake_changes_nothing() {
+    let scratch = Scratch::new("live-broken");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = t.app.theme.clone();
+    let broken = "[theme]\nname = \"catppuccin-latte\nsize = 3\n";
+    std::fs::write(scratch.dir().join("config.toml"), broken).unwrap();
+    t.look();
+    assert_eq!(t.app.theme, before);
+    assert!(
+        t.notice_text().starts_with("config not applied — line 2: "),
+        "{}",
+        t.notice_text()
+    );
+    assert_eq!(
+        std::fs::read_to_string(scratch.dir().join("config.toml")).unwrap(),
+        broken
+    );
+    assert!(!scratch.has("config.toml.bak"));
+
+    // Mended: taken in.
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\""),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.notice_text(), "theme applied: tokyo-night");
+}
+
+/// A change outside the theme is not applied to the running window,
+/// and Flux says so; a theme change saved with it still is.
+#[test]
+fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
+    let scratch = Scratch::new("live-rest");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let width = t.app.config.sidebar.width;
+    let both = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"")
+        .replacen("width = 230", "width = 300", 1);
+    std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
+    t.look();
+    assert_eq!(
+        t.app.config.sidebar.width, width,
+        "not applied to the open window"
+    );
+    assert_eq!(
+        t.app.theme,
+        crate::theme::Themes::built_in()
+            .load("tokyo-night")
+            .unwrap()
+            .theme
+    );
+    assert_eq!(
+        t.notice_text(),
+        "config saved — changes outside [theme] take effect at the next launch"
+    );
+}
+
+/// The files are looked at once a second and the loop is told when.
+#[test]
+fn the_files_are_looked_at_once_a_second() {
+    let scratch = Scratch::new("live-poll");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let due = t.app.watch.as_ref().unwrap().due;
+    assert_eq!(t.app.run_timers(due - super::reload::POLL / 2), Some(due));
+    assert_eq!(t.app.run_timers(due), Some(due + super::reload::POLL));
+    // An app that follows no file sets no such alarm.
+    let mut plain = TestApp::new().unwrap();
+    assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);
+}
+
 // ---- notices, as seen by eye ----
 
 /// "This pane" in a close warning means a pane of the tab on screen:

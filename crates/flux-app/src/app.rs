@@ -17,6 +17,7 @@ mod layout;
 mod mouse;
 mod overlays;
 mod popup;
+mod reload;
 mod scroll;
 mod search;
 mod session;
@@ -83,6 +84,7 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
+        self.poll_config(now);
         self.next_waiting_flash(now);
         // Compared, not scheduled: a wake-up that arrives a moment
         // early or is overtaken by another event cannot leave a
@@ -104,6 +106,7 @@ impl App {
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
+            self.watch.as_ref().map(|watch| watch.due),
         ]
         .into_iter()
         .flatten()
@@ -121,6 +124,9 @@ pub struct App {
     pub(crate) theme: flux_types::ResolvedTheme,
     /// What was wrong with the theme asked for, for the screen.
     pub(crate) theme_problems: Vec<String>,
+    /// The config and theme files being followed for changes, once
+    /// `watch_config` has been called.
+    pub(crate) watch: Option<reload::Watch>,
     /// Chord → action bindings: platform defaults + `[keys]`.
     pub(crate) keymap: Keymap,
     /// Wakes the event loop from another thread — each pane's PTY
@@ -310,6 +316,7 @@ impl App {
             themes,
             theme,
             theme_problems,
+            watch: None,
             font_size: config.font.size,
             sidebar_visible,
             last_sidebar: None,
