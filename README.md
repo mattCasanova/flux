@@ -44,6 +44,16 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.
+- **Themes.** A theme is a file of colors and nothing else, so
+  changing it never changes how Flux behaves. Five are built in:
+  Tokyo Night (Storm, Night, Day) and Catppuccin (Mocha, Latte). Pick
+  one with `[theme] name = "catppuccin-latte"` in the config. To make
+  your own, put `<name>.toml` in `~/.config/flux/themes/`; only
+  `background` and `foreground` are required, and
+  [`resources/themes/tokyo-night-storm.toml`](resources/themes/tokyo-night-storm.toml)
+  sets and explains every key. A mistake in a theme file is named on
+  screen at launch and the rest of the file still applies. For now a
+  change of theme takes effect at the next launch.
 - **Session restore.** The next launch brings back your tabs and
   splits, each shell in the folder it was in, after a quit and after
   a crash alike (the layout is saved within a second of any change). Shells start

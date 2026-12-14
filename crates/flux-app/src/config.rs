@@ -1,7 +1,7 @@
 //! Configuration loading.
 //!
 //! On first run, generates a default config from resources/default-config.toml,
-//! which spells out the complete theme so every knob is discoverable.
+//! which names the default theme (colors live in theme files; see `theme.rs`).
 //! Optional keys additionally have code-side defaults (ResolvedTheme,
 //! ScrollbackConfig) so configs written before those keys existed keep
 //! parsing — keep the two in sync when either changes.
@@ -166,18 +166,26 @@ pub struct WindowConfig {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ThemeConfig {
-    pub background: String,
-    pub foreground: String,
+    /// The theme in use: a built-in one, or a file in the themes
+    /// folder (see `theme.rs`). When set, colors come from that theme
+    /// alone and the color keys below are ignored.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Colors set here, in the config, are the older way: they apply
+    /// only while `name` is unset, over Tokyo Night Storm.
+    #[serde(default)]
+    pub background: Option<String>,
+    #[serde(default)]
+    pub foreground: Option<String>,
     /// Padding color while an alt-screen program (vim, Claude Code)
     /// runs: "sync" adopts the program's background so its colorscheme
     /// fills edge-to-edge (default); "theme" pins to `background`
     /// above; any "#rrggbb" pins to that color.
     #[serde(default)]
     pub alt_screen_background: Option<String>,
-    /// Optional ANSI palette overrides ("#rrggbb"); unset keys keep the
-    /// built-in Tokyo Night Storm values. The full F16 theme system
-    /// (named theme files) replaces this later — this is the minimal
-    /// "colors come from config" step.
+    /// The sixteen colors, set here in the older way ("#rrggbb"):
+    /// used only while `name` is unset; unset keys keep the built-in
+    /// Tokyo Night Storm values.
     #[serde(default)]
     pub black: Option<String>,
     #[serde(default)]
@@ -226,8 +234,85 @@ pub struct ThemeConfig {
 }
 
 impl ThemeConfig {
-    /// Resolve config strings into a validated color theme. Invalid
-    /// hex values warn and keep the built-in default for that slot.
+    /// The theme to use, and what went wrong on the way, one line
+    /// each, for the screen.
+    ///
+    /// With `name` set, that theme and nothing from this table's
+    /// color keys. A named theme that cannot be loaded is reported
+    /// and the default theme is used. With `name` unset, the colors
+    /// in this table over the default, as before themes had files.
+    pub fn resolve_with(
+        &self,
+        themes: &crate::theme::Themes,
+    ) -> (flux_types::ResolvedTheme, Vec<String>) {
+        let Some(name) = &self.name else {
+            return (self.resolve(), Vec::new());
+        };
+        let mut problems = Vec::new();
+        let theme = match themes.load(name) {
+            Ok(loaded) => {
+                problems.extend(
+                    loaded
+                        .problems
+                        .into_iter()
+                        .map(|problem| format!("theme {name}: {problem}")),
+                );
+                loaded.theme
+            }
+            Err(e) => {
+                // The cause first and alone: the notice has one line.
+                // That the default theme is used instead can be seen.
+                log::warn!(
+                    "theme {name:?} was not used; using {}",
+                    crate::theme::DEFAULT_THEME
+                );
+                problems.push(format!("{e:#}"));
+                flux_types::ResolvedTheme::default()
+            }
+        };
+        if self.sets_colors() {
+            // Not a fault, but a surprise if unsaid: the user may be
+            // editing colors that no longer do anything.
+            log::info!(
+                "[theme] names {name:?}; the color keys in config.toml are not used. \
+                 Move them into a theme file to keep them."
+            );
+        }
+        (theme, problems)
+    }
+
+    /// True when this table sets any color itself.
+    pub fn sets_colors(&self) -> bool {
+        self.background.is_some()
+            || self.foreground.is_some()
+            || self.cursor.is_some()
+            || self.block_header.is_some()
+            || !self.ui.is_empty()
+            || [
+                &self.black,
+                &self.red,
+                &self.green,
+                &self.yellow,
+                &self.blue,
+                &self.magenta,
+                &self.cyan,
+                &self.white,
+                &self.bright_black,
+                &self.bright_red,
+                &self.bright_green,
+                &self.bright_yellow,
+                &self.bright_blue,
+                &self.bright_magenta,
+                &self.bright_cyan,
+                &self.bright_white,
+            ]
+            .iter()
+            .any(|color| color.is_some())
+    }
+
+    /// The colors set in this table, over Tokyo Night Storm: the way
+    /// colors were chosen before themes had files. Invalid hex values
+    /// warn and keep the built-in default for that slot.
     pub fn resolve(&self) -> flux_types::ResolvedTheme {
         use flux_types::Color;
         let mut theme = flux_types::ResolvedTheme::default();
@@ -240,8 +325,16 @@ impl ThemeConfig {
             }
         }
 
-        apply(&mut theme.background, Some(&self.background), "background");
-        apply(&mut theme.foreground, Some(&self.foreground), "foreground");
+        apply(
+            &mut theme.background,
+            self.background.as_deref(),
+            "background",
+        );
+        apply(
+            &mut theme.foreground,
+            self.foreground.as_deref(),
+            "foreground",
+        );
         // Cursor follows foreground unless explicitly set.
         theme.cursor = theme.foreground;
         apply(&mut theme.cursor, self.cursor.as_deref(), "cursor");
@@ -476,6 +569,96 @@ mod tests {
         assert_eq!(
             theme.ui.input_text,
             flux_types::Color::from_hex("#eeeeee").unwrap()
+        );
+    }
+
+    fn theme_of(toml: &str) -> ThemeConfig {
+        #[derive(Deserialize)]
+        struct Only {
+            theme: ThemeConfig,
+        }
+        toml::from_str::<Only>(toml).unwrap().theme
+    }
+
+    /// The config Flux writes on a first run names the default theme,
+    /// and gets the look Flux has always had, with nothing to report.
+    #[test]
+    fn the_shipped_config_names_the_default_theme() {
+        let config = FluxConfig::from_str_for_test(DEFAULT_CONFIG_TOML).unwrap();
+        assert_eq!(
+            config.theme.name.as_deref(),
+            Some(crate::theme::DEFAULT_THEME)
+        );
+        assert!(!config.theme.sets_colors());
+        let (theme, problems) = config.theme.resolve_with(&crate::theme::Themes::built_in());
+        assert_eq!(problems, Vec::<String>::new());
+        let default = flux_types::ResolvedTheme::default();
+        assert_eq!(theme.background, default.background);
+        assert_eq!(theme.ansi, default.ansi);
+    }
+
+    /// A config from before themes had files: no `name`, colors set
+    /// key by key. It looks exactly as it did.
+    #[test]
+    fn colors_in_an_older_config_still_apply() {
+        let old = theme_of(
+            r##"
+            [theme]
+            background = "#101010"
+            foreground = "#fafafa"
+            red = "#ff0000"
+            [theme.ui]
+            accent = "#00ff00"
+            "##,
+        );
+        assert!(old.sets_colors());
+        let (theme, problems) = old.resolve_with(&crate::theme::Themes::built_in());
+        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(theme, old.resolve(), "the old rule, untouched");
+        assert_eq!(
+            theme.background,
+            flux_types::Color::from_hex("#101010").unwrap()
+        );
+        assert_eq!(
+            theme.ui.accent,
+            flux_types::Color::from_hex("#00ff00").unwrap()
+        );
+    }
+
+    /// Once a theme is named, colors come from it alone: color keys
+    /// left in the config cannot bend it.
+    #[test]
+    fn a_named_theme_is_not_bent_by_colors_left_in_the_config() {
+        let both = theme_of(
+            r##"
+            [theme]
+            name = "catppuccin-latte"
+            background = "#101010"
+            red = "#ff0000"
+            "##,
+        );
+        let (theme, problems) = both.resolve_with(&crate::theme::Themes::built_in());
+        assert_eq!(problems, Vec::<String>::new());
+        let latte = crate::theme::Themes::built_in()
+            .load("catppuccin-latte")
+            .unwrap()
+            .theme;
+        assert_eq!(theme, latte);
+    }
+
+    /// A theme that cannot be loaded is said, by name, with the ones
+    /// there are; Flux starts in the default theme.
+    #[test]
+    fn a_theme_that_is_not_there_is_reported_and_the_default_used() {
+        let typo = theme_of("[theme]\nname = \"tokio-night\"\n");
+        let (theme, problems) = typo.resolve_with(&crate::theme::Themes::built_in());
+        assert_eq!(theme, flux_types::ResolvedTheme::default());
+        assert_eq!(problems.len(), 1);
+        assert!(
+            problems[0]
+                .starts_with("no theme called \"tokio-night\" (there are: tokyo-night-storm, "),
+            "{}",
+            problems[0]
         );
     }
 }

@@ -118,6 +118,120 @@ impl UiColors {
         }
     }
 
+    /// The chrome for any palette, light or dark, worked out from the
+    /// palette alone: each slot is the background shaded toward the
+    /// foreground or toward black, or one of the sixteen colors. A
+    /// theme that names only its base colors gets chrome that sits
+    /// with them; a theme file may then set any slot itself.
+    ///
+    /// ([`Self::derive`] is the older rule: it carries fixed colors
+    /// taken from Tokyo Night Storm, and is kept for colors set in
+    /// `config.toml` so that those configs look as they always did.)
+    pub fn from_palette(
+        ansi: &[Color; 16],
+        foreground: Color,
+        background: Color,
+        cursor: Color,
+    ) -> Self {
+        let black = Color::new(0.0, 0.0, 0.0, 1.0);
+        let white = Color::new(1.0, 1.0, 1.0, 1.0);
+        let toward_text = |amount: f32| blend(background, foreground, amount);
+        // A recessed surface: darker than the background, by more on
+        // a dark theme, where a small step would not be seen. On a
+        // background too dark to darken, lighter instead.
+        let dark = luminance(background) < 0.5;
+        let recessed = |amount: f32| {
+            if luminance(background) < 0.03 {
+                blend(background, white, amount * 0.3)
+            } else {
+                blend(background, black, if dark { amount } else { amount * 0.3 })
+            }
+        };
+        let (accent, red) = (ansi[4], ansi[1]);
+        let tab_bg = recessed(0.28);
+        let tab_focused_bg = toward_text(0.10);
+        let notice_bg = blend(background, red, 0.18);
+        let sticky_bg = with_alpha(toward_text(0.10), 0.96);
+        let sticky_failed_bg = with_alpha(blend(sticky_bg, red, 0.22), 0.96);
+        // Text is held to a least contrast against the surface it
+        // sits on: a palette whose own text or accent is soft would
+        // otherwise give chrome too faint to read.
+        const DIM: f32 = 3.0;
+        const PLAIN: f32 = 4.5;
+        Self {
+            accent,
+            divider: toward_text(0.22),
+            cursor,
+            cursor_text: background,
+            selection: with_alpha(accent, 0.30),
+            block_selected: with_alpha(accent, 0.20),
+            search_match: with_alpha(ansi[3], 0.35),
+            search_focus: with_alpha(ansi[3], 0.70),
+            scrollbar_thumb: with_alpha(foreground, 0.45),
+            scrollbar_track: with_alpha(foreground, 0.10),
+            tab_bg,
+            tab_text: readable(toward_text(0.60), tab_bg, DIM),
+            tab_focused_bg,
+            tab_focused_text: readable(accent, tab_focused_bg, DIM),
+            sidebar_running: ansi[2],
+            sidebar_finished: accent,
+            sidebar_failed: red,
+            sidebar_bell: ansi[3],
+            titlebar_bg: background,
+            input_text: foreground,
+            input_dim: readable(toward_text(0.45), background, DIM),
+            popup_bg: recessed(0.18),
+            popup_selected_bg: toward_text(0.20),
+            popup_directory: accent,
+            popup_file: foreground,
+            popup_symlink: ansi[5],
+            notice_bg,
+            notice_text: readable(red, notice_bg, PLAIN),
+            sticky_bg,
+            sticky_failed_bg,
+            sticky_text: foreground,
+            sticky_failed_text: readable(red, sticky_failed_bg, PLAIN),
+            pane_accent: with_alpha(accent, 0.9),
+        }
+    }
+
+    /// The name of every slot, as a theme file spells it.
+    pub const NAMES: [&'static str; 33] = [
+        "accent",
+        "divider",
+        "cursor",
+        "cursor_text",
+        "selection",
+        "block_selected",
+        "search_match",
+        "search_focus",
+        "scrollbar_thumb",
+        "scrollbar_track",
+        "tab_bg",
+        "tab_text",
+        "tab_focused_bg",
+        "tab_focused_text",
+        "sidebar_running",
+        "sidebar_finished",
+        "sidebar_failed",
+        "sidebar_bell",
+        "titlebar_bg",
+        "input_text",
+        "input_dim",
+        "popup_bg",
+        "popup_selected_bg",
+        "popup_directory",
+        "popup_file",
+        "popup_symlink",
+        "notice_bg",
+        "notice_text",
+        "sticky_bg",
+        "sticky_failed_bg",
+        "sticky_text",
+        "sticky_failed_text",
+        "pane_accent",
+    ];
+
     /// Override one slot by its config key name. Unknown names return
     /// false so the caller can warn.
     pub fn set_by_name(&mut self, name: &str, color: Color) -> bool {
@@ -166,6 +280,52 @@ fn with_alpha(color: Color, alpha: f32) -> Color {
     Color::new(color.r, color.g, color.b, alpha)
 }
 
+/// How light a color looks, from 0 (black) to 1 (white). A quick
+/// measure on the stored values, good for telling light from dark.
+fn luminance(color: Color) -> f32 {
+    0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+}
+
+/// The contrast between two colors as WCAG measures it: 1 for the
+/// same color, 21 for black on white. About 3 is the least for large
+/// or dim text, 4.5 for body text.
+pub fn contrast(a: Color, b: Color) -> f32 {
+    fn linear(channel: f32) -> f32 {
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn light(color: Color) -> f32 {
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    }
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// `text`, moved toward black or white (whichever stands out more on
+/// `surface`) by the least that gives it `least` contrast there.
+/// Unchanged when it has that already.
+fn readable(text: Color, surface: Color, least: f32) -> Color {
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    let white = Color::new(1.0, 1.0, 1.0, 1.0);
+    let surface = Color::new(surface.r, surface.g, surface.b, 1.0);
+    let end = if contrast(black, surface) > contrast(white, surface) {
+        black
+    } else {
+        white
+    };
+    let mut result = text;
+    for step in 0..=20 {
+        result = blend(text, end, step as f32 / 20.0);
+        if contrast(result, surface) >= least {
+            break;
+        }
+    }
+    Color::new(result.r, result.g, result.b, text.a)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedTheme {
     /// ANSI colors 0–15: black, red, green, yellow, blue, magenta,
@@ -212,6 +372,27 @@ impl ResolvedTheme {
     pub fn rederive_block_colors(&mut self) {
         self.block_header = Self::derive_block_header(self.background, self.foreground);
         self.block_failed = Self::derive_block_failed(self.block_header, self.ansi(1));
+    }
+
+    /// A theme from its base colors alone: the block tints and all
+    /// the chrome are worked out from them ([`UiColors::from_palette`]).
+    pub fn from_base(
+        ansi: [Color; 16],
+        foreground: Color,
+        background: Color,
+        cursor: Color,
+    ) -> Self {
+        let mut theme = Self {
+            ansi,
+            foreground,
+            background,
+            cursor,
+            block_header: Color::default(),
+            block_failed: Color::default(),
+            ui: UiColors::from_palette(&ansi, foreground, background, cursor),
+        };
+        theme.rederive_block_colors();
+        theme
     }
 
     /// Recompute the chrome palette from the current base colors.
@@ -268,5 +449,117 @@ impl Default for ResolvedTheme {
         theme.rederive_block_colors();
         theme.rederive_ui();
         theme
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_named_slot_can_be_set_and_none_is_missing_from_the_list() {
+        let mut ui = ResolvedTheme::default().ui;
+        let marker = Color::new(0.25, 0.5, 0.75, 1.0);
+        for name in UiColors::NAMES {
+            assert!(ui.set_by_name(name, marker), "{name} is not a slot");
+        }
+        // Every slot was reached: none still holds its old color.
+        let all_marker = UiColors {
+            accent: marker,
+            divider: marker,
+            cursor: marker,
+            cursor_text: marker,
+            selection: marker,
+            block_selected: marker,
+            search_match: marker,
+            search_focus: marker,
+            scrollbar_thumb: marker,
+            scrollbar_track: marker,
+            tab_bg: marker,
+            tab_text: marker,
+            tab_focused_bg: marker,
+            tab_focused_text: marker,
+            sidebar_running: marker,
+            sidebar_finished: marker,
+            sidebar_failed: marker,
+            sidebar_bell: marker,
+            titlebar_bg: marker,
+            input_text: marker,
+            input_dim: marker,
+            popup_bg: marker,
+            popup_selected_bg: marker,
+            popup_directory: marker,
+            popup_file: marker,
+            popup_symlink: marker,
+            notice_bg: marker,
+            notice_text: marker,
+            sticky_bg: marker,
+            sticky_failed_bg: marker,
+            sticky_text: marker,
+            sticky_failed_text: marker,
+            pane_accent: marker,
+        };
+        assert_eq!(ui, all_marker);
+        assert!(!ui.set_by_name("no_such_slot", marker));
+    }
+
+    /// Chrome worked out from a palette keeps its text readable on
+    /// its own surfaces, on a light theme as on a dark one.
+    #[test]
+    fn chrome_from_a_palette_stays_readable_light_or_dark() {
+        let gray = |v: f32| Color::new(v, v, v, 1.0);
+        for (background, foreground) in [(gray(0.1), gray(0.9)), (gray(0.95), gray(0.2))] {
+            let mut ansi = [gray(0.5); 16];
+            ansi[1] = Color::new(0.9, 0.2, 0.3, 1.0);
+            ansi[4] = Color::new(0.3, 0.5, 0.9, 1.0);
+            let ui = UiColors::from_palette(&ansi, foreground, background, foreground);
+            let apart = |a: Color, b: Color| (luminance(a) - luminance(b)).abs();
+            assert!(apart(ui.tab_text, ui.tab_bg) > 0.3, "sidebar text");
+            assert!(apart(ui.input_text, background) > 0.5, "input text");
+            assert!(apart(ui.popup_file, ui.popup_bg) > 0.5, "menu text");
+            assert!(
+                apart(ui.sticky_text, ui.sticky_bg) > 0.5,
+                "sticky header text"
+            );
+            assert!(apart(ui.divider, background) > 0.05, "dividers can be seen");
+            assert!(
+                apart(ui.tab_bg, background) > 0.01,
+                "the sidebar is a surface of its own"
+            );
+        }
+    }
+
+    /// A palette with soft text of its own (a blue on pale gray, as
+    /// in a light Tokyo Night) still gets chrome that can be read,
+    /// and a pure black background still gets surfaces that can be
+    /// told from it.
+    #[test]
+    fn soft_palettes_and_black_backgrounds_still_get_usable_chrome() {
+        let hex = |s: &str| Color::from_hex(s).unwrap();
+        let mut ansi = [hex("#808080"); 16];
+        ansi[1] = hex("#f52a65");
+        ansi[4] = hex("#2e7de9");
+        let (background, foreground) = (hex("#e1e2e7"), hex("#3760bf"));
+        let ui = UiColors::from_palette(&ansi, foreground, background, foreground);
+        assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+        assert!(contrast(ui.input_dim, background) >= 3.0);
+        assert!(contrast(ui.tab_focused_text, ui.tab_focused_bg) >= 3.0);
+        assert!(contrast(ui.notice_text, ui.notice_bg) >= 4.5);
+        assert!(contrast(ui.sticky_failed_text, ui.sticky_failed_bg) >= 4.5);
+
+        let black = hex("#000000");
+        let ui = UiColors::from_palette(&ansi, hex("#ffffff"), black, hex("#ffffff"));
+        assert_ne!(ui.tab_bg, black, "the sidebar can be told from the window");
+        assert_ne!(ui.popup_bg, black, "and so can a menu");
+        assert!(contrast(ui.tab_text, ui.tab_bg) >= 3.0);
+    }
+
+    #[test]
+    fn contrast_is_the_wcag_measure() {
+        let black = Color::new(0.0, 0.0, 0.0, 1.0);
+        let white = Color::new(1.0, 1.0, 1.0, 1.0);
+        assert!((contrast(black, white) - 21.0).abs() < 0.01);
+        assert!((contrast(white, white) - 1.0).abs() < 0.001);
+        assert_eq!(contrast(black, white), contrast(white, black));
     }
 }

@@ -147,6 +147,7 @@ impl App {
             }
         }
 
+        self.report_theme_problems();
         self.update_display();
         self.update_input_display();
         self.request_redraw();
@@ -191,9 +192,8 @@ impl App {
             self.config.window.padding_horizontal * self.screen.scale,
             self.config.window.padding_vertical * self.screen.scale,
         );
-        let resolved = self.config.theme.resolve();
-        renderer.set_clear_color(resolved.background);
-        renderer.set_ui_theme(resolved.ui.clone());
+        renderer.set_clear_color(self.theme.background);
+        renderer.set_ui_theme(self.theme.ui.clone());
 
         let policy = match self.config.theme.alt_screen_background.as_deref() {
             None | Some("sync") => flux_renderer::AltBgPolicy::Sync,

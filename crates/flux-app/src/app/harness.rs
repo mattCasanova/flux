@@ -158,10 +158,25 @@ impl TestApp {
 
     /// An app as it is at launch before any tab is opened.
     fn bare() -> Option<Self> {
-        let config = FluxConfig::from_str_for_test(include_str!(
+        Self::bare_with(|_| {})
+    }
+
+    /// As [`Self::new`], in the theme called `name`.
+    fn themed(name: &str) -> Option<Self> {
+        let mut test = Self::bare_with(|config| config.theme.name = Some(name.into()))?;
+        test.app.new_tab();
+        test.feed(0, PROMPT);
+        Some(test)
+    }
+
+    /// As [`Self::bare`], with the shipped config changed by `change`
+    /// before the app is built from it.
+    fn bare_with(change: impl FnOnce(&mut FluxConfig)) -> Option<Self> {
+        let mut config = FluxConfig::from_str_for_test(include_str!(
             "../../../../resources/default-config.toml"
         ))
         .expect("the shipped default config parses");
+        change(&mut config);
         let screen = Screen {
             width: 1600,
             height: 1000,
@@ -2274,6 +2289,126 @@ fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
     assert_ne!(scratch.saved(), saved);
 }
 
+// ---- themes ----
+
+/// A theme named in the config colors the window and every pane.
+#[test]
+fn the_named_theme_colors_the_window_and_its_panes() {
+    let Some(t) = TestApp::themed("catppuccin-latte") else {
+        return;
+    };
+    let latte = crate::theme::Themes::built_in()
+        .load("catppuccin-latte")
+        .unwrap()
+        .theme;
+    assert_eq!(t.app.theme, latte);
+    assert!(t.app.theme_problems.is_empty());
+    assert!(!t.notice());
+    // Drawn: an empty stretch of the pane is the theme's background.
+    let mut t = t;
+    t.app.update_display();
+    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let pixel = frame.pixel(1500, 500);
+    let want = latte.background;
+    let near = |got: u8, want: f32| (got as f32 - want * 255.0).abs() <= 1.5;
+    assert!(
+        near(pixel[0], want.r) && near(pixel[1], want.g) && near(pixel[2], want.b),
+        "{pixel:?} is not {want:?}"
+    );
+}
+
+/// A theme that is not there: the default look, and a notice that
+/// leads with what is wrong and fits on its line, list of names and
+/// all.
+#[test]
+fn a_theme_that_is_not_there_is_said_on_screen() {
+    let Some(mut t) = TestApp::themed("tokio-night") else {
+        return;
+    };
+    assert_eq!(t.app.theme, flux_types::ResolvedTheme::default());
+    t.app.report_theme_problems();
+    assert_eq!(
+        t.notice_text(),
+        "no theme called \"tokio-night\" (there are: tokyo-night-storm, tokyo-night, tokyo-night-day, catp…"
+    );
+    assert!(t.notice_text().chars().count() <= 96);
+}
+
+/// A theme of the user's own, from their themes folder, colors the
+/// app; a mistake in it is shown with the count of the rest.
+#[test]
+fn a_users_own_theme_is_used_and_its_mistakes_are_counted() {
+    let scratch = Scratch::new("own-theme");
+    std::fs::write(
+        scratch.dir().join("paper.toml"),
+        "background = \"#fafafa\"\nforeground = \"#111111\"\nred = \"tomato\"\ngreen = 3\n",
+    )
+    .unwrap();
+    let Some(mut t) = TestApp::bare_with(|config| config.theme.name = Some("paper".into())) else {
+        return;
+    };
+    assert_eq!(
+        t.app.theme_problems.len(),
+        1,
+        "not found among the built-ins"
+    );
+
+    t.app
+        .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
+    assert_eq!(
+        t.app.theme.background,
+        flux_types::Color::from_hex("#fafafa").unwrap()
+    );
+    t.app.new_tab();
+    t.app.report_theme_problems();
+    assert_eq!(
+        t.notice_text(),
+        "theme paper: `red`: \"tomato\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\" (+1 more in the log)"
+    );
+}
+
+/// A theme fault at launch waits its turn behind a notice about the
+/// session: neither is lost.
+#[test]
+fn a_theme_notice_waits_behind_a_session_notice() {
+    let Some(mut t) = TestApp::themed("tokio-night") else {
+        return;
+    };
+    t.app.flash_notice(
+        "another Flux is running".into(),
+        flux_renderer::NoticeTone::Info,
+    );
+    t.app.report_theme_problems();
+    assert_eq!(
+        t.notice_text(),
+        "another Flux is running",
+        "first come, first shown"
+    );
+
+    // Its time passes; the theme's turn comes with no key pressed.
+    let shown = t.app.flash.as_ref().unwrap().2;
+    let later = shown + super::tabs::FLASH_WINDOW;
+    let wake = t.app.run_timers(later);
+    let drawn = t
+        .app
+        .renderer
+        .as_ref()
+        .unwrap()
+        .notice()
+        .unwrap()
+        .to_string();
+    assert!(
+        drawn.starts_with("no theme called \"tokio-night\""),
+        "{drawn}"
+    );
+    assert_eq!(
+        wake,
+        Some(later + super::tabs::FLASH_WINDOW),
+        "and it lapses in turn"
+    );
+    assert!(t.app.flash_waiting.is_empty());
+}
+
 // ---- notices, as seen by eye ----
 
 /// "This pane" in a close warning means a pane of the tab on screen:
@@ -2470,4 +2605,37 @@ fn snapshot_app_screens_when_asked() {
     t.shoot(&dir, "app-two-tabs");
 
     std::fs::remove_dir_all(&cwd).unwrap();
+
+    // Every built-in theme, with a little of everything on screen:
+    // output in the sixteen colors, a failed command, a split, the
+    // sidebar with a second tab, and a notice.
+    for (name, _) in crate::theme::BUILT_IN {
+        let mut t = TestApp::themed(name).expect("a GPU is required");
+        t.feed(0, RUNNING);
+        let mut colors = String::from("normal ");
+        for color in 0..8 {
+            colors.push_str(&format!("\x1b[3{color}m\u{2588}\u{2588}abc "));
+        }
+        colors.push_str("\x1b[0m\r\nbright ");
+        for color in 0..8 {
+            colors.push_str(&format!("\x1b[9{color}m\u{2588}\u{2588}abc "));
+        }
+        colors.push_str("\x1b[0m\r\nplain text, \x1b[1mbold\x1b[0m, \x1b[7mreversed\x1b[0m\r\n");
+        t.feed(0, colors.as_bytes());
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+        t.feed(0, RUNNING);
+        t.feed(0, b"cargo: this one failed\r\n");
+        t.feed(0, &finished(1));
+        t.feed(0, PROMPT);
+        t.type_text("echo typed in the input box");
+        t.act(Action::SplitRight);
+        t.feed(1, PROMPT);
+        t.feed(1, RUNNING);
+        t.feed(1, b"a program is running here\r\n");
+        t.act(Action::NewTab);
+        t.act(Action::PrevTab);
+        t.act(Action::ClosePane);
+        t.shoot(&dir, &format!("theme-{name}"));
+    }
 }

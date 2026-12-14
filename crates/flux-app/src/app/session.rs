@@ -155,10 +155,13 @@ impl App {
     pub(crate) fn open_session(&mut self, dir: &Path, size: (usize, usize)) -> Result<()> {
         match Session::claim(dir) {
             Ok(Some(session)) => self.session = Some(session),
-            Ok(None) => self.flash_notice(
-                "another Flux is running — this window's tabs will not be kept".into(),
-                NoticeTone::Info,
-            ),
+            Ok(None) => {
+                log::info!("another Flux owns the saved session; this one keeps none");
+                self.flash_notice(
+                    "another Flux is running — this window's tabs will not be kept".into(),
+                    NoticeTone::Info,
+                )
+            }
             Err(e) => {
                 log::error!("could not claim the session: {e:#}");
                 self.flash_notice(
@@ -216,6 +219,7 @@ impl App {
                 // The mark stays until a frame has been drawn.
                 self.restore_unconfirmed = true;
                 if moved > 0 {
+                    log::warn!("session restored; {moved} folder(s) could not be used");
                     let (folders, panes) = if moved == 1 {
                         ("folder", "that pane")
                     } else {
