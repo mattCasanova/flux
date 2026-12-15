@@ -1195,3 +1195,45 @@ fn scrolled_up_view_still_hides_live_prompt_and_keeps_offset() {
     assert_eq!(TerminalState::grid_row_text(&grid, 23), "line 49");
     assert_eq!(state.display_offset(), 10, "user offset restored");
 }
+
+/// Bold text is drawn in the bright variant of its color, as iTerm
+/// and Terminal.app draw it — where the color has one, and unless the
+/// theme says not to.
+#[test]
+fn bold_text_takes_the_bright_color_when_the_theme_asks() {
+    let theme = ResolvedTheme::default();
+    assert!(theme.bold_is_bright, "on unless turned off");
+    // One letter each: plain cyan, bold cyan, bold cyan by number,
+    // bold bright cyan, bold in a color above 15, bold RGB, bold in
+    // the default foreground.
+    let bytes: &[u8] = b"\x1b[36ma\x1b[0m\x1b[1;36mb\x1b[0m\x1b[1;38;5;6mc\x1b[0m\
+\x1b[1;96md\x1b[0m\x1b[1;38;5;200me\x1b[0m\x1b[1;38;2;1;2;3mf\x1b[0m\x1b[1mg\x1b[0m";
+    let colors = |theme: ResolvedTheme| {
+        let mut state = TerminalState::new(80, 24, 1000, theme);
+        state.process_bytes(bytes);
+        let grid = state.grid_snapshot();
+        (0..7).map(|col| grid.get(0, col).fg).collect::<Vec<_>>()
+    };
+    let (cyan, bright_cyan) = (theme.ansi(6), theme.ansi(14));
+    assert_ne!(cyan, bright_cyan);
+
+    let on = colors(theme.clone());
+    assert_eq!(on[0], cyan, "plain text keeps its color");
+    assert_eq!(on[1], bright_cyan, "bold cyan is bright cyan");
+    assert_eq!(on[2], bright_cyan, "also when asked for by number");
+    assert_eq!(on[3], bright_cyan, "bright stays bright");
+    assert_eq!(
+        on[6], theme.foreground,
+        "the default color has no bright one"
+    );
+
+    let off = colors(ResolvedTheme {
+        bold_is_bright: false,
+        ..theme.clone()
+    });
+    assert_eq!(off[1], cyan, "off: bold text keeps the color it was given");
+    assert_eq!(off[2], cyan);
+    // What has no bright variant is the same either way.
+    assert_eq!((on[4], on[5]), (off[4], off[5]));
+    assert_eq!(off[5], Color::from_rgb(1, 2, 3));
+}

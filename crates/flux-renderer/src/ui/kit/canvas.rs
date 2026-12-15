@@ -1,0 +1,184 @@
+//! The canvas: the one thing a screen draws on.
+
+use crate::atlas::{GlyphAtlas, Icon, UiLine, UiWeight, ui_line_height};
+use crate::core::CellInstance;
+use flux_types::{Color, Rect, UiColors};
+
+use super::{measure, shape};
+
+/// A row's words: its label, the dimmer line under it (empty for
+/// none), and how the label is set.
+pub(crate) struct Label<'t> {
+    pub text: &'t str,
+    pub detail: &'t str,
+    pub weight: UiWeight,
+    pub color: Color,
+}
+
+/// Where a screen's drawing goes, with what it needs to draw: the
+/// screen's scale, the theme's chrome colors, and the glyph cache.
+pub(crate) struct Canvas<'a> {
+    atlas: &'a mut GlyphAtlas,
+    queue: &'a wgpu::Queue,
+    scale: f32,
+    /// The theme's chrome colors.
+    pub ui: &'a UiColors,
+    /// What has been drawn so far, in paint order.
+    pub out: &'a mut Vec<CellInstance>,
+}
+
+impl<'a> Canvas<'a> {
+    pub fn new(
+        atlas: &'a mut GlyphAtlas,
+        queue: &'a wgpu::Queue,
+        scale: f32,
+        ui: &'a UiColors,
+        out: &'a mut Vec<CellInstance>,
+    ) -> Self {
+        Self {
+            atlas,
+            queue,
+            scale,
+            ui,
+            out,
+        }
+    }
+
+    /// `points` in pixels on this screen.
+    pub fn pt(&self, points: f32) -> f32 {
+        points * self.scale
+    }
+
+    // ---- shapes ----
+
+    /// A plain filled box.
+    pub fn fill(&mut self, rect: Rect, color: Color) {
+        self.out.push(shape::fill(rect, color));
+    }
+
+    /// A filled box with round corners; `radius` in pixels.
+    pub fn rounded(&mut self, rect: Rect, radius: f32, color: Color) {
+        self.out.push(shape::rounded(rect, radius, color));
+    }
+
+    /// A box with round corners and a border just inside its edge;
+    /// `radius` and `border` in pixels.
+    pub fn outlined(&mut self, rect: Rect, radius: f32, border: f32, fill: Color, line: Color) {
+        self.out
+            .push(shape::outlined(rect, radius, border, fill, line));
+    }
+
+    /// The soft shadow of a box. Draw it before the box.
+    pub fn shadow(&mut self, rect: Rect, radius: f32, blur: f32, offset: (f32, f32), color: Color) {
+        self.out
+            .extend(shape::shadow(rect, radius, blur, offset, color));
+    }
+
+    // ---- text and icons ----
+
+    /// Shape `text` at `size` pixels, cut with `…` to `max_width`.
+    pub fn text(&mut self, text: &str, size: f32, weight: UiWeight, max_width: f32) -> UiLine {
+        self.atlas.fit_ui(self.queue, text, size, weight, max_width)
+    }
+
+    /// Shape `text` at `size` pixels, dropping letters from its
+    /// start until what is left fits `max_width`: for text being
+    /// typed, whose end must stay in view.
+    pub fn text_tail(&mut self, text: &str, size: f32, weight: UiWeight, max_width: f32) -> UiLine {
+        self.atlas
+            .fit_ui_tail(self.queue, text, size, weight, max_width)
+    }
+
+    /// Draw a shaped line with its left edge at `x` and the top of
+    /// its line box at `y`, over whatever is already there.
+    pub fn draw(&mut self, line: &UiLine, x: f32, y: f32, color: Color) {
+        // Whole pixels, or every glyph is smeared across two.
+        let (x, y) = (x.round(), y.round());
+        for glyph in &line.glyphs {
+            self.out.push(CellInstance {
+                position: [x + glyph.x, y + glyph.y],
+                size: [glyph.region.pixel_width, glyph.region.pixel_height],
+                glyph_uv: glyph.region.uv,
+                fg_color: [color.r, color.g, color.b, color.a],
+                // The same color with no alpha: the glyph's edge fades
+                // out instead of toward some other color.
+                bg_color: [color.r, color.g, color.b, 0.0],
+                shape: [0.0; 4],
+            });
+        }
+    }
+
+    /// Draw `icon` in the square `size` pixels on a side whose
+    /// top-left corner is (`x`, `y`).
+    pub fn icon(&mut self, icon: Icon, x: f32, y: f32, size: f32, color: Color) {
+        let line = self.atlas.shape_icon(self.queue, icon, size.round());
+        self.draw(&line, x, y, color);
+    }
+
+    // ---- parts made of those ----
+
+    /// A floating panel: a soft shadow, then a box with round corners
+    /// and a thin border.
+    pub fn panel(&mut self, rect: Rect) {
+        let radius = self.pt(measure::PANEL_RADIUS);
+        self.shadow(
+            rect,
+            radius,
+            self.pt(measure::PANEL_SHADOW_BLUR),
+            (0.0, self.pt(measure::PANEL_SHADOW_DROP)),
+            Color::new(0.0, 0.0, 0.0, measure::PANEL_SHADOW_ALPHA),
+        );
+        self.outlined(
+            rect,
+            radius,
+            self.pt(measure::HAIRLINE),
+            self.ui.popup_bg,
+            self.ui.divider,
+        );
+    }
+
+    /// A status dot filling `rect`: a disc, or a ring when `hollow`.
+    pub fn dot(&mut self, rect: Rect, color: Color, hollow: bool) {
+        if hollow {
+            self.outlined(
+                rect,
+                rect.width,
+                self.pt(measure::RING),
+                Color::new(color.r, color.g, color.b, 0.0),
+                color,
+            );
+        } else {
+            self.rounded(rect, rect.width, color);
+        }
+    }
+
+    /// The mark behind a row: `color`, with the row radius.
+    pub fn row_mark(&mut self, rect: Rect, color: Color) {
+        self.rounded(rect, self.pt(measure::RADIUS), color);
+    }
+
+    /// A row's label with its optional second, dimmer line under
+    /// it, the pair centered in the height of `row` with their left
+    /// edge at `x`, each cut to `room` pixels.
+    pub fn label(&mut self, what: Label<'_>, x: f32, row: Rect, room: f32) {
+        let Label {
+            text: label,
+            detail,
+            weight,
+            color,
+        } = what;
+        let label_size = self.pt(measure::LABEL_PT);
+        let detail_size = self.pt(measure::DETAIL_PT);
+        let label_line = ui_line_height(label_size);
+        let lines = if detail.is_empty() {
+            label_line
+        } else {
+            label_line + ui_line_height(detail_size)
+        };
+        let top = row.y + ((row.height - lines) * 0.5).round();
+        let shaped = self.text(label, label_size, weight, room);
+        self.draw(&shaped, x, top, color);
+        let shaped = self.text(detail, detail_size, UiWeight::Regular, room);
+        self.draw(&shaped, x, top + label_line, self.ui.input_dim);
+    }
+}

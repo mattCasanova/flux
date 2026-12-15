@@ -74,6 +74,11 @@ name = "tokyo-night-storm"
 #   "#rrggbb"   pin to any fixed color
 # alt_screen_background = "sync"
 
+# Bold text in the bright variant of its color (bold blue is drawn in
+# bright blue), as iTerm and Terminal.app do. `false` draws bold text
+# in the color it was given.
+bold_is_bright = true
+
 [sidebar]
 # The left tab panel: current folder, branch, and a running-command
 # dot per tab. Cmd+B (toggle_sidebar) or the panel icon shows/hides it.

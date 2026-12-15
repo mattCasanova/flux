@@ -8,7 +8,7 @@
 
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, measure};
+use crate::ui::kit::{self, Canvas, between, measure};
 use flux_types::{Color, Rect};
 
 /// What to show. Rows are counted across sections for `selected`.
@@ -96,28 +96,6 @@ pub enum OverlayHit {
     /// [`OverlayPanel::selected`] is.
     Row(usize),
 }
-
-/// The panel's look, in points.
-const PANEL_SHADOW_BLUR: f32 = 28.0;
-const PANEL_SHADOW_DROP: f32 = 10.0;
-const PANEL_SHADOW_ALPHA: f32 = 0.5;
-/// The title's text size and the height of one row of the panel,
-/// in points.
-const TITLE_PT: f32 = 15.0;
-const ROW_PT: f32 = 22.0;
-/// The panel is laid out on a grid of rows and narrow columns. A
-/// column is this share of the text size: a little more than the
-/// UI font's average letter, so a string of n letters nearly always
-/// fits n columns. One that does not is cut when it is drawn.
-const UNIT_PER_TEXT: f32 = 0.5;
-/// The search icon at the start of the search line, in points.
-const SEARCH_ICON_PT: f32 = 14.0;
-/// Width of the text cursor in the search line, in points.
-const CARET_PT: f32 = 1.5;
-/// How far the search field reaches above and below its row.
-const FIELD_BLEED_PT: f32 = 5.0;
-/// Least space between a label and its hint, in points.
-const HINT_GAP_PT: f32 = 14.0;
 
 /// Grid columns between the panel edge and its text.
 const PAD_COLS: usize = 2;
@@ -431,10 +409,10 @@ impl Renderer {
     /// The panel's grid on this screen, in pixels: the width of one
     /// column and the height of one row.
     fn overlay_grid(&self) -> (f32, f32) {
-        let unit = (self.pt(measure::LABEL_PT) * UNIT_PER_TEXT)
+        let unit = (self.pt(measure::LABEL_PT) * measure::PANEL_UNIT_PER_TEXT)
             .round()
             .max(1.0);
-        (unit, self.pt(ROW_PT).round().max(1.0))
+        (unit, self.pt(measure::PANEL_ROW).round().max(1.0))
     }
 
     /// The largest panel, in cells, that leaves a margin inside the window.
@@ -534,35 +512,26 @@ impl Renderer {
 
         let ui = self.ui.clone();
         let panel_bg = ui.popup_bg;
-        // Dim everything behind (unless the panel asks not to), then
-        // a 1px border and the panel.
+        let hover = self.overlay_hover;
+        let mut canvas = Canvas::new(
+            &mut self.atlas,
+            &self.gpu.queue,
+            self.ui_scale,
+            &ui,
+            &mut instances,
+        );
+        // Dim everything behind (unless the panel asks not to).
         if !panel.clear_backdrop {
-            instances.push(kit::fill(
+            canvas.fill(
                 Rect::new(0.0, 0.0, window_w, window_h),
-                Color::new(0.0, 0.0, 0.0, 0.45),
-            ));
+                Color::new(0.0, 0.0, 0.0, measure::SCRIM_ALPHA),
+            );
         }
-        // A soft shadow lifts the panel off what is behind it; the
-        // panel itself has round corners and a thin border.
         // Whole pixels: a box whose edge falls between two loses half
         // of its border there.
         let (y, panel_w, panel_h) = (y.round(), panel_w.round(), panel_h.round());
         let panel_rect = Rect::new(x, y, panel_w, panel_h);
-        let radius = self.pt(measure::PANEL_RADIUS);
-        instances.extend(kit::shadow(
-            panel_rect,
-            radius,
-            self.pt(PANEL_SHADOW_BLUR),
-            (0.0, self.pt(PANEL_SHADOW_DROP)),
-            Color::new(0.0, 0.0, 0.0, PANEL_SHADOW_ALPHA),
-        ));
-        instances.push(kit::outlined(
-            panel_rect,
-            radius,
-            self.pt(1.0),
-            panel_bg,
-            ui.divider,
-        ));
+        canvas.panel(panel_rect);
 
         let bar = |col: usize, row: usize, cells: usize| {
             Rect::new(
@@ -581,34 +550,29 @@ impl Renderer {
         // The row under the pointer, in a panel whose rows can be
         // picked: a fainter bar than the selected row's.
         if panel.query.is_some()
-            && let Some(hover) = self.overlay_hover
+            && let Some(hover) = hover
             && panel.selected != Some(hover)
             && let Some(&(_, col, row, cells)) =
                 placed.bars.iter().find(|(index, ..)| *index == hover)
         {
-            let faint = kit::between(panel_bg, ui.popup_selected_bg);
-            instances.push(kit::rounded(
-                bar(col, row, cells),
-                self.pt(measure::RADIUS),
-                faint,
-            ));
+            let faint = between(panel_bg, ui.popup_selected_bg);
+            canvas.row_mark(bar(col, row, cells), faint);
         }
         if let Some((col, row, cells)) = placed.selection {
-            instances.push(kit::rounded(
+            canvas.row_mark(
                 Rect::new(
                     x + col as f32 * cell_w,
                     y + row as f32 * cell_h,
                     cells as f32 * cell_w,
                     cell_h,
                 ),
-                self.pt(measure::RADIUS),
                 ui.popup_selected_bg,
-            ));
+            );
         }
-        let text_size = self.pt(measure::LABEL_PT);
-        let title_size = self.pt(TITLE_PT);
+        let text_size = canvas.pt(measure::LABEL_PT);
+        let title_size = canvas.pt(measure::PANEL_TITLE_PT);
         let right_edge = x + (placed.cols.saturating_sub(PAD_COLS)) as f32 * cell_w;
-        let hint_gap = self.pt(HINT_GAP_PT);
+        let hint_gap = canvas.pt(measure::HINT_GAP);
         let top_of = |row: usize, size: f32| {
             y + row as f32 * cell_h + ((cell_h - ui_line_height(size)) * 0.5).round()
         };
@@ -621,23 +585,23 @@ impl Renderer {
                 .iter()
                 .find(|run| run.row == row && run.style == Style::Label);
             let field_left = x + (PAD_COLS as f32 - 1.0) * cell_w;
-            let bleed = self.pt(FIELD_BLEED_PT);
-            instances.push(kit::outlined(
+            let bleed = canvas.pt(measure::SEARCH_FIELD_BLEED);
+            canvas.outlined(
                 Rect::new(
                     field_left,
                     y + row as f32 * cell_h - bleed,
                     right_edge + cell_w - field_left,
                     cell_h + bleed * 2.0,
                 ),
-                self.pt(measure::RADIUS),
-                self.pt(1.0),
+                canvas.pt(measure::RADIUS),
+                canvas.pt(measure::HAIRLINE),
                 ui.popup_selected_bg,
                 ui.divider,
-            ));
+            );
             let (left, typed_w) = match typed {
                 Some(run) => {
                     let left = x + run.col as f32 * cell_w;
-                    let line = self.fit_ui_tail(
+                    let line = canvas.text_tail(
                         &run.text,
                         text_size,
                         UiWeight::Regular,
@@ -648,15 +612,15 @@ impl Renderer {
                 None => (x + cursor_col as f32 * cell_w, 0.0),
             };
             let caret_h = (text_size * 1.25).round();
-            instances.push(kit::fill(
+            canvas.fill(
                 Rect::new(
-                    (left + typed_w + self.pt(1.0)).round(),
+                    (left + typed_w + canvas.pt(measure::CARET_GAP)).round(),
                     y + row as f32 * cell_h + ((cell_h - caret_h) * 0.5).round(),
-                    self.pt(CARET_PT),
+                    canvas.pt(measure::CARET),
                     caret_h,
                 ),
                 ui.cursor,
-            ));
+            );
         }
 
         // Text is placed by its real width, known only here. A hint
@@ -689,36 +653,29 @@ impl Renderer {
                     runs.next_if(|next| next.style == Style::Hint && next.row == run.row)
             {
                 let hint_right = x + (hint.col + width(&hint.text)) as f32 * cell_w;
-                let line = self.fit_ui(&hint.text, text_size, UiWeight::Regular, hint_right - left);
+                let line = canvas.text(&hint.text, text_size, UiWeight::Regular, hint_right - left);
                 let hint_left = hint_right - line.width;
-                self.push_ui_line(
-                    &line,
-                    hint_left,
-                    top_of(hint.row, text_size),
-                    ui.input_dim,
-                    &mut instances,
-                );
+                canvas.draw(&line, hint_left, top_of(hint.row, text_size), ui.input_dim);
                 room = hint_left - hint_gap - left;
             }
             if run.style == Style::Prompt {
-                let icon = self.pt(SEARCH_ICON_PT).round();
+                let icon = canvas.pt(measure::SEARCH_ICON).round();
                 let row_top = y + run.row as f32 * cell_h;
-                self.push_icon(
+                canvas.icon(
                     Icon::Search,
                     left,
                     row_top + ((cell_h - icon) * 0.5).round(),
                     icon,
                     ui.input_dim,
-                    &mut instances,
                 );
                 continue;
             }
             // What is typed keeps its end in view: that is where the
             // typing happens.
             let line = if on_cursor_row && run.style == Style::Label {
-                self.fit_ui_tail(&run.text, size, weight, room.max(0.0))
+                canvas.text_tail(&run.text, size, weight, room.max(0.0))
             } else {
-                self.fit_ui(&run.text, size, weight, room.max(0.0))
+                canvas.text(&run.text, size, weight, room.max(0.0))
             };
             // A hint with no label before it still ends on its edge.
             let start = if run.style == Style::Hint {
@@ -726,7 +683,7 @@ impl Renderer {
             } else {
                 left
             };
-            self.push_ui_line(&line, start, top_of(run.row, size), fg, &mut instances);
+            canvas.draw(&line, start, top_of(run.row, size), fg);
         }
 
         self.overlay_instances = instances;

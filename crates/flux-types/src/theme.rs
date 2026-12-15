@@ -369,6 +369,11 @@ pub struct ResolvedTheme {
     /// Every chrome color (input bar, tabs, popups, …). Derived from
     /// the base palette; each slot overridable via `[theme.ui]`.
     pub ui: UiColors,
+    /// Draw bold text in the bright variant of its color, as iTerm
+    /// and Terminal.app do: bold blue is drawn in bright blue. Only
+    /// the eight plain colors have a bright variant; a color given
+    /// by number above 15 or as RGB is left alone.
+    pub bold_is_bright: bool,
 }
 
 impl ResolvedTheme {
@@ -415,6 +420,7 @@ impl ResolvedTheme {
             block_header: Color::default(),
             block_failed: Color::default(),
             ui: UiColors::from_palette(&ansi, foreground, background, cursor),
+            bold_is_bright: true,
         };
         theme.rederive_block_colors();
         theme
@@ -470,6 +476,7 @@ impl Default for ResolvedTheme {
                 Color::default(),
                 Color::default(),
             ),
+            bold_is_bright: true,
         };
         theme.rederive_block_colors();
         theme.rederive_ui();

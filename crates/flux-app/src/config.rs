@@ -183,6 +183,11 @@ pub struct ThemeConfig {
     /// above; any "#rrggbb" pins to that color.
     #[serde(default)]
     pub alt_screen_background: Option<String>,
+    /// Draw bold text in the bright variant of its color (bold blue
+    /// in bright blue), as iTerm and Terminal.app do. On unless set
+    /// to false. Applies with any theme.
+    #[serde(default)]
+    pub bold_is_bright: Option<bool>,
     /// The sixteen colors, set here in the older way ("#rrggbb"):
     /// used only while `name` is unset; unset keys keep the built-in
     /// Tokyo Night Storm values.
@@ -242,6 +247,18 @@ impl ThemeConfig {
     /// and the default theme is used. With `name` unset, the colors
     /// in this table over the default, as before themes had files.
     pub fn resolve_with(
+        &self,
+        themes: &crate::theme::Themes,
+    ) -> (flux_types::ResolvedTheme, Vec<String>) {
+        let (mut theme, problems) = self.colors_with(themes);
+        // Not a color, and not the theme's to say: it goes with
+        // whichever theme is in use.
+        theme.bold_is_bright = self.bold_is_bright.unwrap_or(true);
+        (theme, problems)
+    }
+
+    /// The colors alone: from the named theme, or from the keys here.
+    fn colors_with(
         &self,
         themes: &crate::theme::Themes,
     ) -> (flux_types::ResolvedTheme, Vec<String>) {

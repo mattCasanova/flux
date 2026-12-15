@@ -3,11 +3,8 @@
 //! Draws a floating list of candidates above the input bar cursor,
 //! using the `popup_instances` vec. Selected row gets a highlight bg.
 
-use crate::atlas::{UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, measure};
-use flux_types::{Color, Rect};
 
 /// Everything that decides where the popup's top-left corner goes.
 #[derive(Copy, Clone, Debug)]
@@ -61,13 +58,6 @@ impl PopupKind {
         }
     }
 }
-
-/// A notice's measures, in points: a pill near the top of the
-/// content, set in the UI font.
-const NOTICE_HEIGHT_PT: f32 = 28.0;
-const NOTICE_PAD_PT: f32 = 14.0;
-/// Space above the pill, and kept clear at each end of its strip.
-const NOTICE_MARGIN_PT: f32 = 8.0;
 
 /// Columns before the name: one of padding, the icon, one gap.
 const ICON_COLS: usize = 3;
@@ -204,15 +194,6 @@ fn dimmed(fg: flux_types::Color, bg: flux_types::Color) -> flux_types::Color {
         b: (fg.b + bg.b) / 2.0,
         a: fg.a,
     }
-}
-
-/// How a notice reads: something to act on, or something to know.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoticeTone {
-    /// Asks for care: a close that needs a second press, a failure.
-    Warning,
-    /// States a fact: the pane is zoomed, a file is opening.
-    Info,
 }
 
 impl Renderer {
@@ -397,85 +378,6 @@ impl Renderer {
 
         self.popup_instances = instances;
         self.rebuild_combined_buffer();
-    }
-
-    /// Where notices go: a strip `width` pixels wide starting `x`
-    /// pixels from the window's left edge (the window less the
-    /// sidebar). Takes effect at the next [`Self::set_notice`].
-    pub fn set_notice_area(&mut self, x: f32, width: f32) {
-        self.notice_area = (x, width);
-    }
-
-    /// Show a one-line notice centered near the top of the content area
-    /// (close confirmations and the like). Own instance list, so it can
-    /// coexist with the search bar / autocomplete.
-    pub fn set_notice(&mut self, text: &str, tone: NoticeTone) {
-        let (area_x, area_w) = self.notice_area;
-        let size = self.pt(measure::LABEL_PT);
-        let pad_x = self.pt(NOTICE_PAD_PT).round();
-        let height = self.pt(NOTICE_HEIGHT_PT).round();
-        let margin = self.pt(NOTICE_MARGIN_PT).round();
-        let top_y = (self.content_top + margin).round();
-
-        let mut instances = std::mem::take(&mut self.notice_instances);
-        instances.clear();
-        self.notice_text = Some(text.to_string());
-
-        // A notice too long for its strip is cut with a mark, not run
-        // off the window's edge.
-        let room = (area_w - (pad_x + margin) * 2.0).max(0.0);
-        let line = self.fit_ui(text, size, UiWeight::Regular, room);
-        let width = (line.width + pad_x * 2.0).round();
-        // Centered in its strip.
-        let left_x = (area_x + ((area_w - width) * 0.5).max(0.0)).round();
-        let (bg, fg) = match tone {
-            NoticeTone::Warning => (self.ui.notice_bg, self.ui.notice_text),
-            NoticeTone::Info => (self.ui.popup_selected_bg, self.ui.input_text),
-        };
-        let pill = Rect::new(left_x, top_y, width, height);
-        let radius = self.pt(measure::RADIUS);
-        instances.extend(kit::shadow(
-            pill,
-            radius,
-            self.pt(12.0),
-            (0.0, self.pt(4.0)),
-            Color::new(0.0, 0.0, 0.0, 0.35),
-        ));
-        instances.push(kit::rounded(pill, radius, bg));
-        self.push_ui_line(
-            &line,
-            left_x + pad_x,
-            top_y + ((height - ui_line_height(size)) * 0.5).round(),
-            fg,
-            &mut instances,
-        );
-        self.notice_left = Some(left_x);
-        self.notice_instances = instances;
-        self.rebuild_combined_buffer();
-    }
-
-    /// The left edge of the notice on screen, in pixels, if any.
-    pub fn notice_left(&self) -> Option<f32> {
-        self.notice_left
-    }
-
-    /// The strip notices are centered in: left edge and width.
-    pub fn notice_area(&self) -> (f32, f32) {
-        self.notice_area
-    }
-
-    /// The notice on screen, if any.
-    pub fn notice(&self) -> Option<&str> {
-        self.notice_text.as_deref()
-    }
-
-    pub fn hide_notice(&mut self) {
-        self.notice_text = None;
-        self.notice_left = None;
-        if !self.notice_instances.is_empty() {
-            self.notice_instances.clear();
-            self.rebuild_combined_buffer();
-        }
     }
 
     /// Hide the autocomplete popup.

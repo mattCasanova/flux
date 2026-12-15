@@ -96,7 +96,10 @@ impl App {
                 .as_ref()
                 .map(|(theme, _)| theme.clone()),
         };
-        if let Some(theme) = theme {
+        if let Some(mut theme) = theme {
+            // A theme is colors. What the config says of how they are
+            // used goes with whichever theme is on show.
+            theme.bold_is_bright = self.config.theme.bold_is_bright.unwrap_or(true);
             self.apply_theme(theme);
         }
         self.refresh_overlay();

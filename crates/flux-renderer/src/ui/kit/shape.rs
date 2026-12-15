@@ -1,10 +1,9 @@
-//! The parts Flux's own screens are built from: boxes with round
-//! corners, borders and soft shadows, sized in points so they come
-//! out the same on a Retina screen and a plain one.
+//! Shapes: boxes with round corners, borders and soft shadows.
 //!
 //! Each function returns one instance for the cell shader, which
 //! draws it as a shape when `shape` is not all zero (see
-//! `resources/shaders/cell.wgsl`).
+//! `resources/shaders/cell.wgsl`). Screens do not call these: they
+//! draw through [`super::Canvas`].
 
 use crate::core::CellInstance;
 use flux_types::{Color, Rect};
@@ -77,18 +76,6 @@ pub(crate) fn shadow(
         shape: [radius.max(0.0), 0.0, blur, 0.0],
         ..fill(grown, color)
     })
-}
-
-/// Measures every screen shares, in points: one place to change how
-/// round a row is or how big a label is, everywhere at once.
-pub(crate) mod measure {
-    /// Corner radius of a row's highlight, a field, a button.
-    pub(crate) const RADIUS: f32 = 7.0;
-    /// Corner radius of a floating panel.
-    pub(crate) const PANEL_RADIUS: f32 = 10.0;
-    /// A row's main text, and the smaller line under it.
-    pub(crate) const LABEL_PT: f32 = 13.0;
-    pub(crate) const DETAIL_PT: f32 = 11.5;
 }
 
 /// Halfway between two colors: a fainter mark than either.
