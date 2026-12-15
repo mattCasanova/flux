@@ -1237,3 +1237,21 @@ fn bold_text_takes_the_bright_color_when_the_theme_asks() {
     assert_eq!((on[4], on[5]), (off[4], off[5]));
     assert_eq!(off[5], Color::from_rgb(1, 2, 3));
 }
+
+/// `ls -G` on macOS sends bold and the color as two sequences, and
+/// ends with a reset of the colors alone. The folder's name is
+/// bright all the same.
+#[test]
+fn bold_and_color_sent_apart_are_bright_together() {
+    let theme = ResolvedTheme::default();
+    let mut state = TerminalState::new(80, 24, 1000, theme.clone());
+    state.process_bytes(b"\x1b[1m\x1b[36mfolder\x1b[39;49m\x1b[0m plain");
+    let grid = state.grid_snapshot();
+    assert_eq!(grid.get(0, 0).fg, theme.ansi(14), "bright cyan");
+    assert_eq!(grid.get(0, 5).fg, theme.ansi(14));
+    assert_eq!(
+        grid.get(0, 7).fg,
+        theme.foreground,
+        "and plain text after it"
+    );
+}
