@@ -70,6 +70,10 @@ pub(crate) enum StreamEvent {
     HistoryCleared,
     /// RIS (`ESC c`) — full terminal reset, screen and history gone.
     Reset,
+    /// OSC 7501 `?` — the program asks whether Flux listens for its
+    /// status. An event, so that the answer goes out where the
+    /// question stood among the other things it asked.
+    StatusAsked,
 }
 
 /// Side-channel OSC interceptor. See module docs for the design rationale.
@@ -87,7 +91,6 @@ pub(crate) struct BlockCapture {
     /// What the program says it is doing (OSC 7501), and whether it
     /// has asked if Flux listens and not yet been answered.
     status: crate::status::Records,
-    status_asked: bool,
     /// The records changed since the last `take_status_changed`.
     status_changed: bool,
 }
@@ -120,11 +123,6 @@ impl BlockCapture {
         &self.status
     }
 
-    /// True once if the program has asked whether Flux listens.
-    pub(crate) fn take_status_asked(&mut self) -> bool {
-        std::mem::take(&mut self.status_asked)
-    }
-
     /// True once if the program's records have changed.
     pub(crate) fn take_status_changed(&mut self) -> bool {
         std::mem::take(&mut self.status_changed)
@@ -135,15 +133,16 @@ impl BlockCapture {
     fn handle_osc_7501(&mut self, params: &[&[u8]]) {
         let [_, body] = params else { return };
         match self.status.hear(body) {
-            crate::status::Heard::Question => self.status_asked = true,
+            crate::status::Heard::Question => self.events.push(StreamEvent::StatusAsked),
             crate::status::Heard::Report => self.status_changed = true,
             crate::status::Heard::Nothing => {}
         }
     }
 
-    /// The program's word no longer stands: it has exited (the shell
-    /// is at a new prompt) or the terminal was reset.
-    fn forget_status(&mut self) {
+    /// The program's word no longer stands: its command has ended, a
+    /// new one has begun, the shell is at a new prompt, the terminal
+    /// was reset, or the program that spoke is seen to be gone.
+    pub(crate) fn forget_status(&mut self) {
         if self.status.forget() {
             self.status_changed = true;
         }
@@ -198,11 +197,15 @@ impl BlockCapture {
                 log::debug!("OSC 133;B — command start");
             }
             "C" => {
+                // Whatever was said at the prompt (a background job,
+                // a straggler) is not this command's word.
+                self.forget_status();
                 self.phase = Some(ShellPhase::Executing);
                 self.events.push(StreamEvent::OutputStart);
                 log::debug!("OSC 133;C — execution start");
             }
             _ if sub.starts_with("D") => {
+                self.forget_status();
                 self.phase = Some(ShellPhase::Idle);
                 // Exit code may follow as params[2] or after ";".
                 let exit_code = params

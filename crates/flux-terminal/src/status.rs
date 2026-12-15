@@ -137,10 +137,11 @@ impl Records {
                 continue;
             };
             let (key, value) = (key.trim(), value.trim());
-            if key.is_empty()
-                || key.len() > KEY_MOST
-                || !key.bytes().all(|b| b.is_ascii_lowercase())
-            {
+            // Over a limit, the whole report is void.
+            if key.len() > KEY_MOST {
+                return Heard::Nothing;
+            }
+            if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
                 continue;
             }
             if !value.bytes().all(value_byte) {
@@ -190,11 +191,12 @@ impl Records {
                 // Text that is too long, does not decode, or holds a
                 // control character voids the whole report.
                 "title" => match text(value, TITLE) {
-                    Some(text) => record.title = Some(text),
+                    // A label of nothing that shows is no label.
+                    Some(text) => record.title = Some(text).filter(|text| !text.is_empty()),
                     None => return Heard::Nothing,
                 },
                 "msg" => match text(value, MSG) {
-                    Some(text) => record.msg = Some(text),
+                    Some(text) => record.msg = Some(text).filter(|text| !text.is_empty()),
                     None => return Heard::Nothing,
                 },
                 _ => {}
@@ -316,21 +318,41 @@ fn text(encoded: &str, (most_encoded, most_decoded): (usize, usize)) -> Option<S
         return None;
     }
     let text = String::from_utf8(bytes).ok()?;
-    if text.chars().any(char::is_control) {
+    // One line of plain text: a control character or a line break
+    // of any kind voids it.
+    if text
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
         return None;
     }
-    Some(
-        text.chars()
-            .filter(|c| {
-                !matches!(
-                    *c,
-                    '\u{200B}'..='\u{200F}'
-                        | '\u{202A}'..='\u{202E}'
-                        | '\u{2060}'..='\u{2069}'
-                        | '\u{FEFF}'
-                )
-            })
-            .collect(),
+    let shown: String = text.chars().filter(|c| !unseen(*c)).collect();
+    Some(shown.trim().to_string())
+}
+
+/// A character that draws nothing, or changes how its neighbors are
+/// drawn or ordered: direction marks and overrides, zero-width and
+/// filler characters, variation selectors, tags.
+fn unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E0FFF}'
     )
 }
 
@@ -478,6 +500,50 @@ mod tests {
         assert_eq!(records.hear(b"state=clear:id=agents"), Heard::Nothing);
         assert_eq!(records.hear(b"state=clear"), Heard::Report);
         assert_eq!(records.summary(), None);
+    }
+
+    #[test]
+    fn ties_go_to_the_programs_own_record_and_clear_is_exact() {
+        // All working: the summary's words are the program's own.
+        let mut records = heard(&[
+            "state=working:id=ab:progress=10",
+            "state=working:progress=70",
+            "state=working:id=a:progress=20",
+        ]);
+        assert_eq!(records.summary().unwrap().progress, Some(70));
+        // `a` is not `ab`.
+        records.hear(b"state=clear:id=a");
+        assert_eq!(records.len(), 2);
+        assert!(records.by_id.contains_key("ab"));
+    }
+
+    #[test]
+    fn limits_are_on_the_encoded_text_and_on_keys() {
+        assert_eq!(
+            Records::default().hear(b"state=done:title=Rmx1eA=="),
+            Heard::Report
+        );
+        // 260 encoded bytes, 195 decoded: over both of a title's limits.
+        let long = format!("state=done:title={}", "QUFB".repeat(65));
+        assert_eq!(Records::default().hear(long.as_bytes()), Heard::Nothing);
+        // 260 encoded bytes that decode to 4: over the encoded one only.
+        let padded = format!("state=done:title=Rmx1eA{}", "=".repeat(254));
+        assert_eq!(Records::default().hear(padded.as_bytes()), Heard::Nothing);
+        let key = "state=done:abcdefghijklmnopq=1";
+        assert_eq!(Records::default().hear(key.as_bytes()), Heard::Nothing);
+    }
+
+    #[test]
+    fn a_label_of_nothing_that_shows_is_no_label() {
+        // A Hangul filler and a braille blank.
+        let records = heard(&["state=working:title=44Wk4qCA"]);
+        assert_eq!(records.summary().unwrap().title, None);
+        // A line separator voids the report.
+        let mut records = Records::default();
+        assert_eq!(records.hear(b"state=working:msg=YeKAqGI="), Heard::Nothing);
+        // A word joiner (U+2060) and an isolate (U+2067) are dropped.
+        let records = heard(&["state=working:msg=YeKBoGLigadj"]);
+        assert_eq!(records.summary().unwrap().msg.as_deref(), Some("abc"));
     }
 
     #[test]

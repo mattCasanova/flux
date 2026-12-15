@@ -889,7 +889,8 @@ fn tab_card(
             .as_ref()
             .filter(|_| matches!(said.state, State::Working | State::Blocked))
         {
-            lines.push(line(Icon::Info, msg.clone(), CardTone::Plain));
+            // In quotes: these are the program's words, not Flux's.
+            lines.push(line(Icon::Info, format!("“{msg}”"), CardTone::Plain));
         }
         if said.under > 0 {
             lines.push(line(

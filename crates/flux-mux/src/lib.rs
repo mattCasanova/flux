@@ -56,6 +56,10 @@ pub struct Pane {
     /// The state the pane's program last reported (OSC 7501), to
     /// tell when it changes.
     pub said: Option<flux_terminal::status::State>,
+    /// The program in front when the pane's program was reporting,
+    /// once it could be named: when another is in front, the one that
+    /// spoke is gone and its word with it.
+    pub said_by: Option<String>,
     /// The folder this pane's shell was asked to start in, if one
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
@@ -160,6 +164,31 @@ impl Pane {
             executing && self.pty.is_raw_mode(),
             self.last_output.map(|at| now.saturating_duration_since(at)),
         )
+    }
+
+    /// A program that reported its status and then died without a
+    /// word (killed, or run by a script that carries on) leaves its
+    /// last report behind. Here it is noticed: the program in front is
+    /// no longer the one that was there while the reports came.
+    ///
+    /// Programs on the far side of `ssh` or `tmux` cannot be seen
+    /// this way: their word stands until the command here ends.
+    pub fn drop_status_of_a_program_that_left(&mut self) {
+        if self.terminal.program_status().is_none() {
+            self.said_by = None;
+            return;
+        }
+        let in_front = self.pty.foreground_process_name();
+        match (&self.said_by, in_front) {
+            // Not yet named: a program just started is not at once
+            // the terminal's foreground.
+            (None, named) => self.said_by = named,
+            (Some(spoke), Some(now)) if *spoke == now => {}
+            (Some(_), _) => {
+                self.terminal.forget_program_status();
+                self.said_by = None;
+            }
+        }
     }
 
     /// The program wrote something at `now`.
@@ -507,6 +536,7 @@ fn dummy_pane() -> Pane {
         title: None,
         command_title: None,
         said: None,
+        said_by: None,
         start_dir: None,
     }
 }
@@ -767,6 +797,7 @@ impl MuxState {
             title: None,
             command_title: None,
             said: None,
+            said_by: None,
             start_dir: spec.cwd,
         };
         self.next_pane_id += 1;
@@ -1056,6 +1087,7 @@ impl MuxState {
                 // so nothing old is reported after a tab switch.
                 // A program that reports finishing its work (an agent
                 // done with a turn) is noted like a command that did.
+                pane.drop_status_of_a_program_that_left();
                 let says = pane.terminal.program_status().map(|said| said.state);
                 if says != pane.said {
                     use flux_terminal::status::State;
@@ -1368,6 +1400,7 @@ mod tests {
             title: None,
             command_title: None,
             said: None,
+            said_by: None,
             start_dir: None,
         };
         (pane, written)

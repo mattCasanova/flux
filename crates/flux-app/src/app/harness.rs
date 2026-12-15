@@ -5352,7 +5352,10 @@ fn a_program_that_reports_its_status_is_taken_at_its_word() {
         Some("Needs you: permission")
     );
     let lines: Vec<String> = card.lines.into_iter().map(|line| line.text).collect();
-    assert!(lines.contains(&"Run cargo test?".to_string()), "{lines:?}");
+    assert!(
+        lines.contains(&"“Run cargo test?”".to_string()),
+        "the program's line, in quotes: {lines:?}"
+    );
     assert_eq!(
         lines.last().map(String::as_str),
         Some("claude-code"),
@@ -5394,6 +5397,26 @@ fn a_turn_finished_in_a_background_tab_is_noted() {
     // A program that needs you outranks even that.
     t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
     assert_eq!(status(&t, 0), flux_renderer::TabStatus::NeedsYou);
+    // Going idle from idle, or finishing with nothing begun, is not
+    // news.
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.feed(0, b"\x1b]7501;state=idle\x07");
+    t.feed(0, b"\x1b]7501;state=done\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Idle);
+}
+
+/// Without shell marks Flux cannot tell a running program from the
+/// prompt, and a report is not taken for a running program's.
+#[test]
+fn a_status_report_with_no_command_running_moves_no_dot() {
+    let Some(mut t) = TestApp::new() else { return };
+    let status = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].status;
+    t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
+    assert_eq!(status(&t), flux_renderer::TabStatus::Idle);
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

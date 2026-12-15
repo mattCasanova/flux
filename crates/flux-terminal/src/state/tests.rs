@@ -1377,12 +1377,20 @@ fn a_real_agents_status_reports_are_followed() {
     state.process_bytes(C);
     assert!(state.drain_events().is_empty());
     state.process_bytes(b"\x1b[>0q\x1b[?u\x1b]7501;?\x07\x1b[c");
-    let answers: Vec<_> = state
+    // Answered once, and before the answer to "what terminal are
+    // you" that was asked after it: a program may take the other
+    // order for a no.
+    let written: Vec<String> = state
         .drain_events()
         .into_iter()
-        .filter(|event| matches!(event, TermEvent::PtyWrite(text) if text == ANSWER))
+        .filter_map(|event| match event {
+            TermEvent::PtyWrite(text) => Some(text),
+            _ => None,
+        })
         .collect();
-    assert_eq!(answers.len(), 1, "answered once");
+    assert_eq!(written.iter().filter(|text| *text == ANSWER).count(), 1);
+    assert_eq!(written.last().map(|text| text.ends_with('c')), Some(true));
+    assert_eq!(written.iter().position(|text| text == ANSWER), Some(0));
     assert_eq!(state.program_status(), None);
     assert!(!state.take_program_status_changed());
 
@@ -1401,6 +1409,16 @@ fn a_real_agents_status_reports_are_followed() {
         Some("claude-code")
     );
 
+    // What Grok's CLI sent at startup the same day: stopped on its
+    // "Trust this folder?" question.
+    state.process_bytes(
+        b"\x1b]7501;state=blocked:kind=permission:app=grok:msg=VHJ1c3QgdGhpcyBmb2xkZXI/\x07",
+    );
+    let grok = state.program_status().unwrap();
+    assert_eq!(grok.state, State::Blocked);
+    assert_eq!(grok.kind, Some(crate::status::Kind::Permission));
+    assert_eq!(grok.msg.as_deref(), Some("Trust this folder?"));
+
     // A report cut in two by a read is still one report.
     state.process_bytes(b"\x1b]7501;state=wor");
     state.process_bytes(b"king\x1b\\");
@@ -1409,5 +1427,63 @@ fn a_real_agents_status_reports_are_followed() {
     state.process_bytes(b"\x1b]133;D;0\x1b\\");
     state.process_bytes(A);
     assert_eq!(said(&state), None, "the shell is back: nothing stands");
+    assert!(state.take_program_status_changed());
+}
+
+fn answers(state: &TerminalState) -> usize {
+    state
+        .drain_events()
+        .into_iter()
+        .filter(|event| matches!(event, TermEvent::PtyWrite(text) if text == crate::status::ANSWER))
+        .count()
+}
+
+/// The status question is answered for a running command, not at an
+/// idle prompt (the answer would land on the command line), and a
+/// flood of questions in one read gets one answer. A shell that
+/// marks nothing is always answered.
+#[test]
+fn the_status_question_is_answered_only_where_it_is_safe() {
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes(b"\x1b]7501;?\x07");
+    assert_eq!(answers(&state), 0, "at the prompt");
+    state.process_bytes(b"cat x\r\n");
+    state.process_bytes(C);
+    state.process_bytes(&b"\x1b]7501;?\x07".repeat(500));
+    assert_eq!(answers(&state), 1, "one for a flood");
+    state.process_bytes(b"\x1b]7501;?\x07");
+    assert_eq!(answers(&state), 1, "and again when asked again");
+
+    let mut plain = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    plain.process_bytes(b"\x1b]7501;?\x07");
+    assert_eq!(answers(&plain), 1, "no shell marks: answered");
+}
+
+/// What a program said stands only for its own command: a report
+/// made at the prompt is gone when a command starts, one made by a
+/// command is gone when it ends, and a reset forgets all.
+#[test]
+fn a_programs_word_stands_only_for_its_own_command() {
+    let said = |state: &TerminalState| state.program_status().map(|said| said.state);
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes(b"\x1b]7501;state=blocked\x07");
+    assert!(said(&state).is_some());
+    state.process_bytes(b"vim\r\n");
+    state.process_bytes(C);
+    assert_eq!(said(&state), None, "said at the prompt, not by vim");
+
+    state.process_bytes(b"\x1b]7501;state=working\x07");
+    state.process_bytes(b"\x1b]133;D;0\x1b\\");
+    assert_eq!(said(&state), None, "its command has ended");
+
+    state.process_bytes(b"\x1b]7501;state=working\x07");
+    state.process_bytes(b"\x1b[!p");
+    assert!(said(&state).is_some(), "a soft reset keeps it");
+    state.process_bytes(b"\x1bc");
+    assert_eq!(said(&state), None, "a full reset does not");
+
+    state.process_bytes(b"\x1b]7501;state=working\x07");
+    state.forget_program_status();
+    assert_eq!(said(&state), None);
     assert!(state.take_program_status_changed());
 }
