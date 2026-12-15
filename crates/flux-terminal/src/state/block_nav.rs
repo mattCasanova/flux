@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// The most of a command's echo that is read back: output written
+/// over an idle prompt can put thousands of rows between the prompt
+/// and the command's start, and none of that is the command.
+const COMMAND_ROWS: i64 = 8;
+const COMMAND_CHARS: usize = 400;
+
 impl TerminalState {
     /// The command text of the block whose header row is at viewport
     /// `row` (the row as painted by the last snapshot). Reads the echo
@@ -15,24 +21,66 @@ impl TerminalState {
         let history = self.term.grid().history_size();
         let offset = self.display_offset() + self.view_bump;
         let abs = self.tracker.abs(history, row as i32 - offset as i32);
-        let span = self
+        let span = *self
             .tracker
             .spans()
             .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.header_end())?;
+        self.command_of(&span)
+    }
+
+    /// The command line of the span that has just begun to run: the
+    /// newest one.
+    pub(super) fn running_command_text(&self) -> Option<String> {
+        let span = *self.tracker.spans().last()?;
+        self.command_of(&span)
+    }
+
+    /// The command text echoed in `span`'s header rows: at most
+    /// [`COMMAND_ROWS`] rows and [`COMMAND_CHARS`] characters of it.
+    /// Rows that have left the grid (pushed out of the scrollback, or
+    /// cleared) are passed over: this runs on every command, on
+    /// whatever the screen holds.
+    fn command_of(&self, span: &crate::spans::Span) -> Option<String> {
+        use alacritty_terminal::term::cell::Flags;
+        let grid = self.term.grid();
+        let history = grid.history_size();
         let (echo_row, echo_col) = span.prompt_end?;
+        let last_row = span.header_end().min(echo_row + COMMAND_ROWS);
         let mut text = String::new();
-        for r in echo_row..span.header_end() {
+        // A row that ran on into the next is joined to it as it was
+        // typed; rows that ended are joined with a space.
+        let mut ran_on = true;
+        for r in echo_row..last_row {
             let line = self.tracker.line(history, r);
-            let grid_row = &self.term.grid()[Line(line as i32)];
+            if line < -(history as i64) || line >= self.rows as i64 {
+                continue;
+            }
+            let grid_row = &grid[Line(line as i32)];
             let from = if r == echo_row { echo_col } else { 0 };
-            for col in from..self.cols {
-                let ch = grid_row[Column(col)].c;
-                if ch != '\0' {
-                    text.push(ch);
+            let mut row_text = String::new();
+            let mut wraps = false;
+            for col in from..self.cols.min(grid.columns()) {
+                let cell = &grid_row[Column(col)];
+                wraps = cell.flags.contains(Flags::WRAPLINE);
+                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) || cell.c == '\0' {
+                    continue;
                 }
+                row_text.push(cell.c);
+            }
+            if !ran_on {
+                text.push(' ');
+            }
+            text.push_str(if wraps {
+                &row_text
+            } else {
+                row_text.trim_end()
+            });
+            ran_on = wraps;
+            if text.chars().count() >= COMMAND_CHARS {
+                break;
             }
         }
-        let text = text.trim().to_string();
+        let text: String = text.trim().chars().take(COMMAND_CHARS).collect();
         (!text.is_empty()).then_some(text)
     }
 

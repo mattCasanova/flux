@@ -40,7 +40,7 @@ impl Renderer {
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
         // Paint order: panes → scrollbars → frames → input → page
-        // → popup → sidebar → titlebar → notice → overlay. (The
+        // → popup → sidebar → titlebar → card → notice → overlay. (The
         // popup — find bar, completions — belongs to a pane, and a
         // rail that is open lies over the panes.)
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
@@ -60,6 +60,7 @@ impl Renderer {
         slices.push(&self.popup_instances);
         slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
+        slices.push(&self.card_instances);
         slices.push(&self.notice_instances);
         slices.push(&self.overlay_instances);
 

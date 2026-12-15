@@ -3535,6 +3535,30 @@ fn snapshot_app_screens_when_asked() {
     t.key(NamedKey::Escape);
     t.act(Action::ClosePane);
 
+    // The card beside a hovered entry, for a tab whose program has
+    // named its session.
+    {
+        let mut t = TestApp::new().expect("a GPU is required");
+        t.cd(0, &cwd);
+        t.feed(0, b"cargo test --workspace\r\n");
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(1));
+        t.feed(0, PROMPT);
+        t.act(Action::NewTab);
+        t.feed(1, PROMPT);
+        t.cd(1, &cwd);
+        t.feed(1, b"claude\r\n");
+        t.feed(1, RUNNING);
+        t.command_under_way();
+        t.feed(1, b"\x1b]2;Flux plan audit and execution\x07");
+        let (x, y) = t.sidebar_entry(1);
+        t.move_to(x, y);
+        t.shoot(&dir, "app-card");
+        let (x, y) = t.sidebar_entry(0);
+        t.move_to(x, y);
+        t.shoot(&dir, "app-card-failed");
+    }
+
     std::fs::remove_dir_all(&cwd).unwrap();
 
     // The theme picker over a live preview.
@@ -4866,6 +4890,12 @@ fn the_rail_jumps_when_motion_is_off() {
 }
 
 impl TestApp {
+    /// Wait until a title counts as the running program's own, not
+    /// the shell's word that a command has started.
+    fn command_under_way(&self) {
+        std::thread::sleep(flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(15));
+    }
+
     /// Make the sidebar a rail and open it with the pointer on entry
     /// 0. Returns the rail's width, the full width, and the entry's y.
     fn open_rail(&mut self) -> (f64, f64, f64) {
@@ -5104,6 +5134,179 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     t.mouse_down();
     t.mouse_up();
     assert_eq!(t.tabs(), 1, "the click closed the tab");
+}
+
+/// A running program's own title is the entry's top line, with the
+/// folder moved to the second; at the prompt the folder has the top
+/// line again, whatever title was left behind.
+#[test]
+fn a_running_programs_title_leads_its_entry() {
+    let Some(mut t) = TestApp::new() else { return };
+    let folder = std::env::temp_dir().join(format!("flux-card-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+    t.cd(0, &folder);
+    let entry = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].clone();
+    t.feed(0, b"\x1b]2;me@mac:~\x07");
+    assert_eq!(entry(&t).title, name, "a shell's own title is not shown");
+
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    assert_eq!(entry(&t).title, name, "no title yet");
+    // The shell's own word that a command began (fish, oh-my-zsh).
+    t.feed(0, b"\x1b]2;claude\x07");
+    assert_eq!(
+        entry(&t).title,
+        name,
+        "the shell's title is not the program's"
+    );
+    t.command_under_way();
+    t.feed(0, b"\x1b]2;  Plan audit  \x07");
+    assert_eq!(entry(&t).title, "Plan audit");
+    assert_eq!(entry(&t).subtitle, name, "the folder moves down");
+
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert_eq!(entry(&t).title, name, "a title left behind is not shown");
+    t.feed(0, b"sleep 9\r\n");
+    t.feed(0, RUNNING);
+    assert_eq!(entry(&t).title, name, "nor for the next command");
+
+    // A second start mark is not a new command: the title stands.
+    t.command_under_way();
+    t.feed(0, b"\x1b]2;Napping\x07");
+    assert_eq!(entry(&t).title, "Napping");
+    t.feed(0, RUNNING);
+    assert_eq!(entry(&t).title, "Napping");
+    // The program takes its title back.
+    t.feed(0, b"\x1b]2;\x07");
+    assert_eq!(entry(&t).title, name);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Hovering an entry puts a card beside the panel: the state, the
+/// title, the folder in full, the last command and how it went, and
+/// what is in front. It goes when the pointer does, and an overlay
+/// takes it down.
+#[test]
+fn a_hovered_entry_shows_its_card() {
+    let Some(mut t) = TestApp::new() else { return };
+    let folder = std::env::temp_dir().join(format!("flux-card2-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    t.cd(0, &folder);
+    assert!(t.app.last_card.is_none(), "no card with nothing hovered");
+    let texts = |t: &TestApp| -> Vec<String> {
+        let (card, ..) = t.app.last_card.clone().expect("a card");
+        card.lines.into_iter().map(|line| line.text).collect()
+    };
+
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    let (card, left, top) = t.app.last_card.clone().expect("a card");
+    assert_eq!(card.state, None, "nothing going on");
+    assert_eq!(left, t.app.sidebar_width_px() as u32, "beside the panel");
+    assert!(f64::from(top) < y && y < f64::from(top) + 200.0);
+    assert_eq!(
+        texts(&t),
+        [folder.display().to_string(), "Shell".to_string()],
+        "the folder in full, and what is in front"
+    );
+    let drawn = t
+        .app
+        .renderer
+        .as_ref()
+        .unwrap()
+        .sidebar_card_rect()
+        .unwrap();
+    assert!(drawn.x >= left as f32 && drawn.width > 0.0);
+
+    // A command runs, and its program names the session.
+    t.feed(0, b"cargo build --release\r\n");
+    t.feed(0, RUNNING);
+    t.command_under_way();
+    t.feed(0, b"\x1b]2;Building\x07");
+    let (card, ..) = t.app.last_card.clone().unwrap();
+    assert_eq!(
+        card.state.map(|(_, words)| words).as_deref(),
+        Some("Working")
+    );
+    let lines = texts(&t);
+    assert_eq!(lines[0], "Building");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("cargo build --release · running")),
+        "{lines:?}"
+    );
+
+    // It fails.
+    t.feed(0, &finished(3));
+    t.feed(0, PROMPT);
+    let lines = texts(&t);
+    assert!(!lines.contains(&"Building".to_string()), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("cargo build --release · failed (3) · ")),
+        "{lines:?}"
+    );
+
+    // An overlay takes the card down; so does the pointer leaving.
+    t.act(Action::ShowShortcuts);
+    assert!(t.app.last_card.is_none());
+    assert!(
+        t.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .sidebar_card_rect()
+            .is_none()
+    );
+    t.act(Action::ShowShortcuts);
+    assert!(t.app.last_card.is_some(), "the pointer is still there");
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    assert!(t.app.last_card.is_none());
+
+    // The card is level with its entry, and goes with the sidebar.
+    t.act(Action::NewTab);
+    let entry_h = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let (x, y0) = t.sidebar_entry(0);
+    t.move_to(x, y0);
+    let (_, _, top0) = t.app.last_card.clone().unwrap();
+    let (x, y1) = t.sidebar_entry(1);
+    t.move_to(x, y1);
+    let (_, _, top1) = t.app.last_card.clone().unwrap();
+    assert_eq!(top1 - top0, entry_h as u32);
+    t.act(Action::ToggleSidebar);
+    assert!(t.app.last_card.is_none(), "a card for a hidden sidebar");
+    assert!(
+        t.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .sidebar_card_rect()
+            .is_none()
+    );
+    t.act(Action::ToggleSidebar);
+    t.act(Action::CloseTab);
+
+    // New colors or a new text size: the card is drawn again.
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    assert!(t.app.last_card.is_some());
+    t.app.forget_sidebar();
+    assert!(t.app.last_card.is_none());
+    t.app.update_sidebar();
+    assert!(t.app.last_card.is_some());
+
+    // The settings tab has no card.
+    t.act(Action::OpenSettings);
+    let (x, y) = t.sidebar_entry(1);
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar_hover, Some(1));
+    assert!(t.app.last_card.is_none());
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

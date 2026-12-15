@@ -106,6 +106,20 @@ fn faded(color: Color, shown: f32) -> Color {
     Color::new(color.r, color.g, color.b, color.a * shown.clamp(0.0, 1.0))
 }
 
+/// The dot for a status: its color, and whether it is drawn hollow.
+/// Filled = something is happening or happened; hollow = running,
+/// but waiting on you; none = idle.
+pub(crate) fn status_mark(ui: &flux_types::UiColors, status: TabStatus) -> Option<(Color, bool)> {
+    match status {
+        TabStatus::Idle => None,
+        TabStatus::Running => Some((ui.sidebar_running, false)),
+        TabStatus::Waiting => Some((ui.sidebar_running, true)),
+        TabStatus::Finished => Some((ui.sidebar_finished, false)),
+        TabStatus::Failed => Some((ui.sidebar_failed, false)),
+        TabStatus::Bell => Some((ui.sidebar_bell, false)),
+    }
+}
+
 /// A panel `labels` open (0 is the rail, 1 the full panel) shows the
 /// close button on its hovered entry: only when fully open. The app
 /// asks the same question before it takes a click for the button.
@@ -241,14 +255,7 @@ impl Renderer {
                 let icon_x = inset + pad;
                 let icon_y = entry_top + ((entry_h - icon) * 0.5).round();
                 canvas.icon(entry.icon, icon_x, icon_y, icon, title_fg);
-                let dot = match entry.status {
-                    TabStatus::Idle => None,
-                    TabStatus::Running => Some((ui.sidebar_running, false)),
-                    TabStatus::Waiting => Some((ui.sidebar_running, true)),
-                    TabStatus::Finished => Some((ui.sidebar_finished, false)),
-                    TabStatus::Failed => Some((ui.sidebar_failed, false)),
-                    TabStatus::Bell => Some((ui.sidebar_bell, false)),
-                };
+                let dot = status_mark(&ui, entry.status);
                 if let Some((color, hollow)) = dot {
                     let size = canvas.pt(measure::STATUS_DOT).round();
                     let reach = canvas.pt(measure::STATUS_DOT_REACH).round();

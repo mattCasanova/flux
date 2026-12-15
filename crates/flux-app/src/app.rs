@@ -242,6 +242,9 @@ pub struct App {
     pub(crate) sidebar_wakeup: Option<std::time::Instant>,
     /// Sidebar entry under the pointer — it shows a close button.
     pub(crate) sidebar_hover: Option<usize>,
+    /// The card on show beside the hovered entry, and where: what
+    /// was last handed to the renderer.
+    pub(crate) last_card: Option<(flux_renderer::SidebarCard, u32, u32)>,
     /// Fractional scroll remainder from trackpad pixel deltas — whole
     /// lines are consumed per wheel event, the rest accumulates here.
     pub(crate) scroll_accum: f32,
@@ -407,6 +410,7 @@ impl App {
             clock_ahead: std::time::Duration::ZERO,
             last_sidebar: None,
             sidebar_hover: None,
+            last_card: None,
             sidebar_wakeup: None,
             keymap,
             config,

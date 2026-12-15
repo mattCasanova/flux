@@ -19,7 +19,8 @@ pub(crate) use shape::{between, contains};
 mod tests {
     /// The screens built on the kit, by source. A new screen goes on
     /// this list.
-    const SCREENS: [(&str, &str); 5] = [
+    const SCREENS: [(&str, &str); 6] = [
+        ("card.rs", include_str!("../card.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
         ("sidebar.rs", include_str!("../sidebar.rs")),
         ("notice.rs", include_str!("../notice.rs")),

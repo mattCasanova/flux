@@ -1255,3 +1255,112 @@ fn bold_and_color_sent_apart_are_bright_together() {
         "and plain text after it"
     );
 }
+
+fn at_prompt(cols: usize, scrollback: usize) -> TerminalState {
+    let mut state = TerminalState::new(cols, 24, scrollback, ResolvedTheme::default());
+    state.process_bytes(A);
+    state.process_bytes(b"$ ");
+    state.process_bytes(B);
+    state
+}
+
+/// The last command is kept as it starts: its text as echoed, then
+/// its exit code and time when it ends. It is the newest command,
+/// not the first.
+#[test]
+fn the_last_command_is_kept_with_how_it_went() {
+    let mut state = at_prompt(80, 1000);
+    assert!(state.last_command().is_none());
+    state.process_bytes(b"cargo build\r\n");
+    state.process_bytes(C);
+    let running = state.last_command().unwrap().clone();
+    assert_eq!(running.text, "cargo build");
+    assert_eq!(running.finished, None);
+
+    // A second start mark is the same command.
+    state.process_bytes(C);
+    assert_eq!(state.last_command().unwrap().started, running.started);
+
+    state.process_bytes(b"error\r\n\x1b]133;D;101\x1b\\");
+    let (code, _) = state.last_command().unwrap().finished.unwrap();
+    assert_eq!(code, Some(101));
+
+    state.process_bytes(A);
+    state.process_bytes(b"$ ");
+    state.process_bytes(B);
+    state.process_bytes(b"ls -la\r\n");
+    state.process_bytes(C);
+    assert_eq!(state.last_command().unwrap().text, "ls -la");
+    // A new prompt with no end mark: the command is over all the same.
+    state.process_bytes(A);
+    assert!(state.last_command().unwrap().finished.is_some());
+}
+
+/// A command that wraps is read as typed; one continued on a second
+/// line is joined with a single space; wide characters are not
+/// doubled.
+#[test]
+fn a_long_or_many_line_command_is_read_as_typed() {
+    let mut state = at_prompt(20, 1000);
+    state.process_bytes(b"echo aaaaaaaaaaaaaaaaaaaaaaaaa\r\n");
+    state.process_bytes(C);
+    assert_eq!(
+        state.last_command().unwrap().text,
+        "echo aaaaaaaaaaaaaaaaaaaaaaaaa"
+    );
+    state.process_bytes(b"\x1b]133;D;0\x1b\\");
+
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes("echo 日本 \\\r\n> b\r\n".as_bytes());
+    state.process_bytes(C);
+    assert_eq!(state.last_command().unwrap().text, "echo 日本 \\ > b");
+}
+
+/// Output written over an idle prompt can push the prompt's rows out
+/// of the scrollback, or clear them, before the next command starts.
+/// Reading the command then must not panic, and must not take the
+/// output for the command.
+#[test]
+fn a_prompt_buried_or_cleared_before_its_command_is_survived() {
+    let mut state = at_prompt(80, 100);
+    for i in 0..3000 {
+        state.process_bytes(format!("background line {i}\r\n").as_bytes());
+    }
+    state.process_bytes(b"ls\r\n");
+    state.process_bytes(C);
+    let text = &state.last_command().unwrap().text;
+    assert!(text.chars().count() <= 400, "{} chars", text.len());
+
+    let mut state = at_prompt(80, 100);
+    for i in 0..60 {
+        state.process_bytes(format!("background line {i}\r\n").as_bytes());
+    }
+    state.process_bytes(b"\x1b[3J");
+    state.process_bytes(b"ls\r\n");
+    state.process_bytes(C);
+    assert!(state.last_command().unwrap().text.chars().count() <= 400);
+
+    // Still on screen, but a long way down: only the first rows of
+    // the echo are the command.
+    let mut state = at_prompt(80, 10_000);
+    for i in 0..500 {
+        state.process_bytes(format!("background line {i}\r\n").as_bytes());
+    }
+    state.process_bytes(C);
+    assert!(state.last_command().unwrap().text.chars().count() <= 400);
+}
+
+/// A command started while a full-screen program has the screen is
+/// still a new command, with no text to show.
+#[test]
+fn a_command_begun_on_the_alt_screen_is_a_new_command() {
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes(b"first\r\n");
+    state.process_bytes(C);
+    state.process_bytes(b"\x1b]133;D;0\x1b\\");
+    state.process_bytes(b"\x1b[?1049h");
+    state.process_bytes(C);
+    let last = state.last_command().unwrap();
+    assert_eq!(last.finished, None);
+    assert_eq!(last.text, "");
+}

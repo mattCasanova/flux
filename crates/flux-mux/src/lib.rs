@@ -50,6 +50,9 @@ pub struct Pane {
     /// so a title set while the pane was unfocused is there when it
     /// is focused.
     pub title: Option<String>,
+    /// The title a running command gave the pane, and when that
+    /// command started: it stands only while that command runs.
+    pub command_title: Option<(String, std::time::Instant)>,
     /// The folder this pane's shell was asked to start in, if one
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
@@ -70,6 +73,10 @@ pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(30
 /// terminal's foreground; its name is looked up again this long after
 /// output, so a silent program (`sleep`, `ssh`) is named promptly.
 pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// A title set this soon after a command starts is taken for the
+/// shell's own (its "now running: …" title), not the program's.
+pub const TITLE_SETTLE: std::time::Duration = std::time::Duration::from_millis(60);
 
 /// Everything needed to start one pane: where and what to run, the
 /// size to tell the shell, and the state the pane starts with (the
@@ -479,6 +486,7 @@ fn dummy_pane() -> Pane {
         last_input: None,
         last_byte: None,
         title: None,
+        command_title: None,
         start_dir: None,
     }
 }
@@ -737,6 +745,7 @@ impl MuxState {
             last_input: None,
             last_byte: None,
             title: None,
+            command_title: None,
             start_dir: spec.cwd,
         };
         self.next_pane_id += 1;
@@ -1323,6 +1332,7 @@ mod tests {
             last_input: None,
             last_byte: None,
             title: None,
+            command_title: None,
             start_dir: None,
         };
         (pane, written)

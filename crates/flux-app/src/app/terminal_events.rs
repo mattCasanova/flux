@@ -57,7 +57,30 @@ impl App {
                     TermEvent::Title(title) => {
                         // Every pane keeps its own title; the tab and
                         // window show the focused pane's.
-                        pane.title = Some(title);
+                        // A title is the running program's own only
+                        // if it comes once the command is under way.
+                        // Shells set one as a command starts (fish and
+                        // oh-my-zsh write the command line there), and
+                        // titles are read after the whole batch, so the
+                        // order within it is not known: a title within
+                        // a moment of the start is taken for the
+                        // shell's.
+                        pane.command_title = pane
+                            .terminal
+                            .last_command()
+                            .filter(|running| {
+                                running.finished.is_none()
+                                    && pane.terminal.is_executing()
+                                    && running.started.elapsed() >= flux_mux::TITLE_SETTLE
+                                    && !title.is_empty()
+                            })
+                            .map(|running| (title.clone(), running.started))
+                            .or_else(|| {
+                                // An earlier title of this command
+                                // stands until the program changes it.
+                                pane.command_title.take().filter(|_| !title.is_empty())
+                            });
+                        pane.title = (!title.is_empty()).then_some(title);
                         if Some(pane.id) == focused_id {
                             any_title = true;
                         }
