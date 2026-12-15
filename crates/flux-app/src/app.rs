@@ -301,6 +301,9 @@ pub struct App {
     /// The history panel's rows, as places in the history: what a
     /// click on a row takes.
     pub(crate) history_shown: Vec<usize>,
+    /// Which of the completion menu's candidates is its first row:
+    /// the menu shows only as many as fit above the cursor.
+    pub(crate) menu_first: usize,
     /// How the focused input box was last painted, for tests to read.
     #[cfg(test)]
     pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
@@ -490,6 +493,7 @@ impl App {
             slow_folders: std::collections::HashSet::new(),
             menu_detail: None,
             history_shown: Vec::new(),
+            menu_first: 0,
             #[cfg(test)]
             input_paint: Vec::new(),
             last_sidebar: None,

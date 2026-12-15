@@ -13,8 +13,8 @@ use flux_renderer::MenuDetail;
 const COUNT_MOST: usize = 1000;
 
 /// The card for the entry at `path`, shown as `shown` (the path as it
-/// will be typed). `count_items` is false for a folder on a disk
-/// known to be slow to list.
+/// will be typed). `count_items` is false to leave a folder's
+/// entries uncounted.
 pub(super) fn detail(path: &Path, shown: &str, now: SystemTime, count_items: bool) -> MenuDetail {
     let mut mode = None;
     let facts = match std::fs::symlink_metadata(path) {
@@ -22,7 +22,10 @@ pub(super) fn detail(path: &Path, shown: &str, now: SystemTime, count_items: boo
             let kind = if meta.is_symlink() {
                 match std::fs::read_link(path) {
                     Ok(target) => format!("Link to {}", target.display()),
-                    Err(_) => "Link".to_string(),
+                    Err(e) => {
+                        log::debug!("reading the link {}: {e}", path.display());
+                        "Link".to_string()
+                    }
                 }
             } else if meta.is_dir() {
                 match count_items.then(|| items_in(path)).flatten() {
@@ -57,7 +60,16 @@ pub(super) fn detail(path: &Path, shown: &str, now: SystemTime, count_items: boo
 /// How many entries the folder at `path` holds, in words. `None` if
 /// it cannot be listed.
 fn items_in(path: &Path) -> Option<String> {
-    let count = std::fs::read_dir(path).ok()?.take(COUNT_MOST + 1).count();
+    let entries = match std::fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(e) => {
+            // Often a folder this user may not open: its row says
+            // "Directory" and its permissions say why.
+            log::debug!("counting what is in {}: {e}", path.display());
+            return None;
+        }
+    };
+    let count = entries.take(COUNT_MOST + 1).count();
     Some(match count {
         0 => "empty".to_string(),
         1 => "1 item".to_string(),

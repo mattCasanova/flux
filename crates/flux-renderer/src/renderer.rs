@@ -136,6 +136,7 @@ pub struct Renderer {
     /// of one, how many), and the card beside it.
     pub(crate) menu_rows: Option<(flux_types::Rect, f32, usize)>,
     pub(crate) menu_detail_rect: Option<flux_types::Rect>,
+    pub(crate) menu_rect: Option<flux_types::Rect>,
     /// The sidebar: panel, tab entries, status dots — rebuilt by
     /// `set_sidebar`.
     pub(crate) sidebar_instances: Vec<CellInstance>,
@@ -275,6 +276,7 @@ impl Renderer {
             popup_instances: Vec::new(),
             menu_rows: None,
             menu_detail_rect: None,
+            menu_rect: None,
             sidebar_instances: Vec::new(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,

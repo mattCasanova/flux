@@ -156,9 +156,19 @@ fn wrapped(path: &str, cells: usize, lines: usize) -> Vec<String> {
 /// left of it if that side has more room. It is `wanted` wide where
 /// there is room for that, narrower where there is not, and not
 /// shown (`None`) where neither side has room for `least`.
-fn detail_side(menu: Rect, wanted: f32, least: f32, window_w: f32, gap: f32) -> Option<(f32, f32)> {
-    let right = window_w - gap - (menu.x + menu.width + gap);
-    let left = menu.x - gap * 2.0;
+///
+/// `bounds` is the left and right edge it must stay between: the
+/// menu's pane on the left (beyond it may be the sidebar, which is
+/// drawn over it), the window on the right.
+fn detail_side(
+    menu: Rect,
+    wanted: f32,
+    least: f32,
+    bounds: (f32, f32),
+    gap: f32,
+) -> Option<(f32, f32)> {
+    let right = bounds.1 - gap - (menu.x + menu.width + gap);
+    let left = menu.x - gap - (bounds.0 + gap);
     if right >= wanted || right >= left {
         let width = right.min(wanted);
         (width >= least).then(|| ((menu.x + menu.width + gap).round(), width.round()))
@@ -197,6 +207,7 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
         self.menu_rows = None;
+        self.menu_rect = None;
         self.menu_detail_rect = None;
         if !candidates.is_empty() {
             let style = self.default_style;
@@ -313,21 +324,23 @@ impl Renderer {
                     row_h,
                     candidates.len(),
                 ));
+                self.menu_rect = Some(rect);
 
-                // The card beside it, level with the lit row.
+                // The card beside it, level with the lit row, where
+                // a side has room for it.
+                let side = detail_side(
+                    rect,
+                    canvas.pt(measure::MENU_DETAIL_WIDTH).round(),
+                    canvas.pt(measure::MENU_DETAIL_LEAST).round(),
+                    (pane_span[0], window.0),
+                    margin + pad,
+                );
                 if let Some(detail) =
                     detail.filter(|d| !d.path.is_empty() || !d.facts.is_empty() || d.mode.is_some())
+                    && let Some((card_x, width)) = side
                 {
                     let card_pad = canvas.pt(measure::CARD_PAD).round();
                     let fact_row = canvas.pt(measure::CARD_ROW).round();
-                    let side = detail_side(
-                        rect,
-                        canvas.pt(measure::MENU_DETAIL_WIDTH).round(),
-                        canvas.pt(measure::MENU_DETAIL_LEAST).round(),
-                        window.0,
-                        margin + pad,
-                    );
-                    let (card_x, width) = side.unwrap_or((0.0, 0.0));
                     let cells = ((width - card_pad * 2.0).max(0.0) / cell_w).floor() as usize;
                     let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
                     let gap = canvas.pt(measure::CARD_GAP).round();
@@ -341,7 +354,7 @@ impl Renderer {
                     let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
                     let height = card_pad * 2.0 + path_h + between + fact_row * fact_rows as f32;
                     let row_y = rows_top + selected.min(candidates.len() - 1) as f32 * row_h - pad;
-                    if side.is_some() {
+                    {
                         let card = Rect::new(
                             card_x,
                             detail_top(row_y, height, rect.y + rect.height, margin + pad),
@@ -385,6 +398,24 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
+    /// How many rows of the completion menu fit in `room` pixels
+    /// (from the top of the panes to the cursor's row). The app
+    /// gives no more: a taller menu would cover the line being
+    /// typed.
+    pub fn autocomplete_fit(&self, room: f32) -> usize {
+        let row_h = (self.atlas.cell_height + self.pt(measure::HISTORY_ROW_PAD))
+            .max(self.pt(measure::HISTORY_ROW_LEAST))
+            .round();
+        let frame =
+            (self.pt(measure::MENU_PAD).round() + self.pt(measure::MENU_MARGIN).round()) * 2.0;
+        ((room - frame) / row_h).floor().max(0.0) as usize
+    }
+
+    /// The whole card of the completion menu, if it is up.
+    pub fn autocomplete_rect(&self) -> Option<Rect> {
+        self.menu_rect
+    }
+
     /// Which row of the completion menu is at (`x`, `y`), if the
     /// menu is up and the point is on one.
     pub fn autocomplete_row_at(&self, x: f32, y: f32) -> Option<usize> {
@@ -421,6 +452,7 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
         self.menu_rows = None;
+        self.menu_rect = None;
         self.menu_detail_rect = None;
 
         let status = if total == 0 {
@@ -487,6 +519,7 @@ impl Renderer {
     /// Hide the autocomplete popup.
     pub fn hide_autocomplete_popup(&mut self) {
         self.menu_rows = None;
+        self.menu_rect = None;
         self.menu_detail_rect = None;
         if !self.popup_instances.is_empty() {
             self.popup_instances.clear();
@@ -607,23 +640,30 @@ mod tests {
         let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
         // Right of the menu, as wide as wanted.
         assert_eq!(
-            detail_side(menu, 300.0, 150.0, 1000.0, 8.0),
+            detail_side(menu, 300.0, 150.0, (0.0, 1000.0), 8.0),
             Some((458.0, 300.0))
         );
         // Less room than wanted: narrower, still on the right.
         assert_eq!(
-            detail_side(menu, 300.0, 150.0, 700.0, 8.0),
+            detail_side(menu, 300.0, 150.0, (0.0, 700.0), 8.0),
             Some((458.0, 234.0))
         );
         // More room on the left: there, against the menu.
         let far = Rect::new(600.0, 300.0, 250.0, 120.0);
         assert_eq!(
-            detail_side(far, 300.0, 150.0, 1000.0, 8.0),
+            detail_side(far, 300.0, 150.0, (0.0, 1000.0), 8.0),
             Some((292.0, 300.0))
         );
+        // The left room ends at the pane's edge (a sidebar is beyond
+        // it): the card is cut to what is there, or not shown.
+        assert_eq!(
+            detail_side(far, 300.0, 150.0, (400.0, 1000.0), 8.0),
+            Some((408.0, 184.0))
+        );
+        assert_eq!(detail_side(far, 300.0, 150.0, (460.0, 1000.0), 8.0), None);
         // Neither side has the least: none.
         let wide = Rect::new(100.0, 300.0, 800.0, 120.0);
-        assert_eq!(detail_side(wide, 300.0, 150.0, 1000.0, 8.0), None);
+        assert_eq!(detail_side(wide, 300.0, 150.0, (0.0, 1000.0), 8.0), None);
 
         // Level with its row; ending no lower than the menu; not
         // off the top of the window.

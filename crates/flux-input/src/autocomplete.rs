@@ -417,6 +417,36 @@ fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
 mod tests {
     use super::*;
 
+    /// The entry stood on can be picked by its place in the list,
+    /// and is known by where it is on disk and how it will be typed.
+    #[test]
+    fn the_entry_stood_on_is_known_by_its_path() {
+        let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src/alpha")).unwrap();
+        std::fs::write(dir.join("src/beta.rs"), "x").unwrap();
+        let mut ac = Autocomplete::default();
+        assert_eq!(ac.selected_path(), None);
+        assert!(!ac.select(0), "nothing is on offer");
+
+        ac.trigger(&dir, "cat src/", 8, 4, "cat").unwrap();
+        assert_eq!(ac.listed(), dir.join("src"));
+        assert_eq!(
+            ac.selected_path(),
+            Some((dir.join("src/alpha"), "src/alpha/".to_string()))
+        );
+        assert!(ac.select(1));
+        assert_eq!(
+            ac.selected_path(),
+            Some((dir.join("src/beta.rs"), "src/beta.rs".to_string()))
+        );
+        assert!(!ac.select(2), "past the last");
+        assert_eq!(ac.selected_index(), 1, "left where it was");
+        ac.dismiss();
+        assert_eq!(ac.selected_path(), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn trigger_on_cd_space() {
         let result = Autocomplete::should_trigger("cd ", 3);

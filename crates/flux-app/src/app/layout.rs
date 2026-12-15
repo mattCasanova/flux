@@ -79,18 +79,49 @@ impl App {
     /// Take the UI's font and size from the config: everything set
     /// in it is measured and drawn again.
     pub(crate) fn apply_ui_font(&mut self) {
+        self.refuse_missing_ui_family();
         let ui_scale = self.ui_scale();
         let family = self.config.ui.font_family.clone();
         if let Some(renderer) = &mut self.renderer {
             renderer.set_ui_scale(ui_scale);
-            if !renderer.set_ui_family(&family) {
-                log::warn!("no font named \"{family}\" is installed; the UI keeps its font");
-            }
+            renderer.set_ui_family(&family);
         }
-        self.forget_sidebar();
-        self.apply_window_layout();
-        self.update_display();
-        self.request_redraw();
+        // Every glyph of the UI is a new size. The font is built
+        // again, which empties the glyph store (or each size tried
+        // would stay in it until it was full) and lays out and draws
+        // everything that shows text: panels, an open menu, a notice.
+        let scale_factor = self.screen.scale;
+        if !self.rebuild_font(self.font_size, scale_factor) {
+            self.forget_sidebar();
+            self.apply_window_layout();
+            self.update_display();
+            self.update_input_display();
+            self.refresh_overlay();
+            self.request_redraw();
+        }
+    }
+
+    /// A UI font named in the config that is not installed is not
+    /// used, here or later: the name is dropped (the system's font
+    /// stays) and a notice says so. For launch; a save of the config
+    /// is checked as it is read.
+    pub(crate) fn refuse_missing_ui_family(&mut self) {
+        let family = self.config.ui.font_family.trim().to_string();
+        let missing = !family.is_empty()
+            && self
+                .renderer
+                .as_ref()
+                .is_some_and(|renderer| !renderer.has_font_family(&family));
+        if missing {
+            log::warn!("config: no font named \"{family}\" is installed; the UI uses the system's");
+            self.config.ui.font_family.clear();
+            self.flash_notice(
+                format!(
+                    "config: no font named \"{family}\" is installed; the UI uses the system's"
+                ),
+                flux_renderer::NoticeTone::Warning,
+            );
+        }
     }
 
     /// Titlebar strip height in physical pixels.

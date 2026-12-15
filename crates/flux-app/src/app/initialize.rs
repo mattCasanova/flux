@@ -143,6 +143,7 @@ impl App {
         log::info!("Renderer initialized");
         self.renderer = Some(renderer);
         self.window = Some(window);
+        self.refuse_missing_ui_family();
 
         // The window and renderer stand, so a session can be claimed:
         // a launch that fails before this point must not touch it.
@@ -221,12 +222,9 @@ impl App {
     pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
         renderer.set_cursor(self.config.cursor.look(), self.cursor_on);
         renderer.set_ui_scale(self.ui_scale());
-        if !renderer.set_ui_family(&self.config.ui.font_family) {
-            log::warn!(
-                "config: no font named \"{}\" is installed; the UI uses the system's",
-                self.config.ui.font_family
-            );
-        }
+        // A name that is not installed leaves the font as it was;
+        // `refuse_missing_ui_family` is what says so.
+        renderer.set_ui_family(&self.config.ui.font_family);
         renderer.set_padding(
             self.config.window.padding_horizontal * self.screen.scale,
             self.config.window.padding_vertical * self.screen.scale,

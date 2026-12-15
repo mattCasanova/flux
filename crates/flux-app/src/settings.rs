@@ -115,7 +115,6 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
                 Setting::InputColor,
                 Setting::CursorUnderline,
                 Setting::CursorBlink,
-                Setting::UiSize,
             ],
         ),
         ("Theme and colors", colors),
@@ -136,6 +135,10 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
             "Files and keys",
             vec![Setting::ConfigFile, Setting::Shortcuts],
         ),
+        // Alone on its page: changing it resizes the page under the
+        // pointer, and there must be no other row for the next click
+        // to land on.
+        ("Interface", vec![Setting::UiSize]),
     ]
 }
 
@@ -200,7 +203,9 @@ impl Setting {
             Setting::FontSize => "Terminal text, in points",
             Setting::FontFamily => "A monospace font installed on this computer",
             Setting::LineHeight => "Row height as a multiple of the text size",
-            Setting::UiSize => "The sidebar, menus and this page, in points",
+            Setting::UiSize => {
+                "The sidebar, menus and this page, in points. The page moves as it changes"
+            }
             Setting::Padding => "Space between the window's edge and the text, in points",
             Setting::InputColor => {
                 "As you type: green for a command that exists, red for one that does not"

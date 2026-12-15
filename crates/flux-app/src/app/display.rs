@@ -223,8 +223,34 @@ impl App {
                 .map(|bar| bar.paint.clone())
                 .unwrap_or_default();
         }
-        let popup_data = self.autocomplete_popup_data();
-        let detail = popup_data.as_ref().and_then(|_| self.menu_detail());
+        // The menu shows the candidates that fit between the top of
+        // the panes and the cursor's row, the one stood on among them.
+        let menu_room = anchor.map_or(0.0, |(_, _, row_y, _)| row_y - panes_top);
+        let fit = self
+            .renderer
+            .as_ref()
+            .map_or(0, |renderer| renderer.autocomplete_fit(menu_room));
+        let selected = self.autocomplete.selected_index();
+        let popup_data = self
+            .autocomplete_popup_data()
+            .filter(|_| fit > 0)
+            .map(|all| {
+                let first = selected
+                    .saturating_sub(fit - 1)
+                    .min(all.len().saturating_sub(fit));
+                let shown: Vec<_> = all.into_iter().skip(first).take(fit).collect();
+                (first, shown)
+            });
+        self.menu_first = popup_data.as_ref().map_or(0, |(first, _)| *first);
+        let detail = match &popup_data {
+            Some(_) => self.menu_detail(),
+            None => {
+                // The menu is down: what was known of an entry is
+                // looked up afresh next time.
+                self.menu_detail = None;
+                None
+            }
+        };
         let Some(renderer) = &mut self.renderer else {
             return;
         };
@@ -232,8 +258,10 @@ impl App {
         renderer.set_history_panel(history.as_ref());
 
         // Autocomplete popup, anchored at the focused pane's cursor.
-        if let (Some(candidates), Some((bar_x, bar_w, row_y, cursor_col))) = (popup_data, anchor) {
-            let selected = self.autocomplete.selected_index();
+        if let (Some((first, candidates)), Some((bar_x, bar_w, row_y, cursor_col))) =
+            (popup_data, anchor)
+        {
+            let selected = selected.saturating_sub(first);
             let anchor_col = cursor_col + flux_renderer::INPUT_PREFIX_COLS;
             renderer.set_autocomplete_popup(
                 &candidates,
@@ -257,11 +285,30 @@ impl App {
         {
             return Some(detail.clone());
         }
-        // A folder on a disk slow to answer is not listed to count
-        // what is in it.
-        let count_items = !self.slow_folders.contains(self.autocomplete.listed());
-        let detail =
-            super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), count_items);
+        // The disk is asked on the thread that draws. A folder whose
+        // entries were once slow to answer for is not asked again:
+        // its entries get a card with their path and no more.
+        let listed = self.autocomplete.listed().to_path_buf();
+        let detail = if self.slow_folders.contains(&listed) {
+            flux_renderer::MenuDetail {
+                path: shown,
+                ..Default::default()
+            }
+        } else {
+            let began = std::time::Instant::now();
+            let detail =
+                super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), true);
+            let took = began.elapsed();
+            if took > crate::input_color::SLOW {
+                log::warn!(
+                    "looking at {} took {took:?}; entries of {} are no longer looked at",
+                    path.display(),
+                    listed.display()
+                );
+                self.slow_folders.insert(listed);
+            }
+            detail
+        };
         self.menu_detail = Some((path, detail.clone()));
         Some(detail)
     }
