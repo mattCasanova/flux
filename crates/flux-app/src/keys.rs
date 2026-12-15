@@ -81,15 +81,15 @@ macro_rules! actions {
     )*) => {
         /// Everything a chord can trigger.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub enum Action {
+        pub(crate) enum Action {
             $( $(#[$doc])* $variant, )*
         }
 
         impl Action {
             /// Every action, in registry order (the order lists show).
-            pub const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
+            pub(crate) const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
 
-            pub fn info(self) -> ActionInfo {
+            pub(crate) fn info(self) -> ActionInfo {
                 match self {
                     $( Action::$variant => ActionInfo {
                         name: $name,

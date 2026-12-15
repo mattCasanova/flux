@@ -88,17 +88,17 @@ impl EventListener for EventProxy {
     fn send_event(&self, event: Event) {
         match event {
             Event::PtyWrite(text) => {
-                let _ = self.tx.send(TermEvent::PtyWrite(text));
+                drop(self.tx.send(TermEvent::PtyWrite(text)));
             }
             Event::Title(title) => {
-                let _ = self.tx.send(TermEvent::Title(title));
+                drop(self.tx.send(TermEvent::Title(title)));
             }
             // The program took its title back: none is set now.
             Event::ResetTitle => {
-                let _ = self.tx.send(TermEvent::Title(String::new()));
+                drop(self.tx.send(TermEvent::Title(String::new())));
             }
             Event::Bell => {
-                let _ = self.tx.send(TermEvent::Bell);
+                drop(self.tx.send(TermEvent::Bell));
             }
             _ => {}
         }
@@ -447,9 +447,10 @@ impl TerminalState {
                     if !at_prompt && self.status_answers_left > 0 {
                         self.status_answers_left -= 1;
                         // The receiver is this struct's own field.
-                        let _ = self
-                            .reply_tx
-                            .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string()));
+                        drop(
+                            self.reply_tx
+                                .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string())),
+                        );
                     }
                 }
                 StreamEvent::KeyboardPushed => {
@@ -886,5 +887,11 @@ impl TerminalState {
                 self.reanchor_spans(fingerprints);
             }
         }
+    }
+}
+
+impl std::fmt::Debug for TerminalState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TerminalState").finish_non_exhaustive()
     }
 }

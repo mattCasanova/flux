@@ -35,7 +35,7 @@ pub enum CandidateKind {
     Other,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Autocomplete {
     all_candidates: Vec<Candidate>,
     /// Indices into `all_candidates` that match the current prefix.
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn the_entry_stood_on_is_known_by_its_path() {
         let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        drop(fs::remove_dir_all(&dir));
         fs::create_dir_all(dir.join("src/alpha")).unwrap();
         fs::write(dir.join("src/beta.rs"), "x").unwrap();
         let mut ac = Autocomplete::default();

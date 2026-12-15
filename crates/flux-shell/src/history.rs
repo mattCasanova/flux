@@ -13,6 +13,7 @@ pub type Ran = (String, Option<u64>);
 /// A shell's history file and how to read it. Remembers what the
 /// file looked like when last read, so it is read again only once
 /// the shell has written to it.
+#[derive(Debug)]
 pub struct HistoryFile {
     path: PathBuf,
     parse: fn(&[u8]) -> Vec<Ran>,

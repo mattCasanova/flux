@@ -139,7 +139,7 @@ impl GlyphAtlas {
         text: &str,
         size: f32,
         line_height: f32,
-        attrs: &Attrs,
+        attrs: &Attrs<'_>,
         only: Option<&[cosmic_text::fontdb::ID]>,
     ) -> UiLine {
         let metrics = Metrics::new(size, line_height);

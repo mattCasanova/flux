@@ -19,6 +19,7 @@ mod zsh;
 use std::path::{Path, PathBuf};
 
 /// How to inject the shell integration script on startup.
+#[derive(Debug)]
 pub enum InjectionMethod {
     /// Source a file in the shell's rc file
     RcFile {

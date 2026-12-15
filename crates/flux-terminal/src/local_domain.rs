@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use crate::domain::{Domain, DomainId, Pty, SpawnSpec};
 use crate::pty::{PtyManager, WakeCallback};
 
+#[derive(Debug)]
 pub struct LocalDomain {
     id: DomainId,
     shell: PathBuf,

@@ -311,6 +311,7 @@ pub enum SplitAxis {
 
 /// The pane tree: leaves are shells, inner nodes split their space
 /// between two children at `ratio` (first child's share, 0..1).
+#[derive(Debug)]
 pub enum PaneNode {
     Leaf(Box<Pane>),
     /// No panes at all: the tab shows one of Flux's own pages.
@@ -544,6 +545,7 @@ fn dummy_pane() -> Pane {
 }
 
 /// A workspace: a pane tree plus which pane has focus.
+#[derive(Debug)]
 pub struct Tab {
     /// Stable identity: a tab keeps it when others close or move.
     pub id: u64,
@@ -2066,5 +2068,23 @@ mod seam {
                 "flux-mux must not depend on {banned}: it is the model, not the view"
             );
         }
+    }
+}
+
+impl std::fmt::Debug for Pane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pane").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for NewPane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewPane").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for MuxState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MuxState").finish_non_exhaustive()
     }
 }

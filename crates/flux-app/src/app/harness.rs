@@ -1910,7 +1910,7 @@ struct Scratch(std::path::PathBuf);
 impl Scratch {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("flux-session-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
@@ -1937,7 +1937,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 
@@ -6437,7 +6437,7 @@ fn a_click_on_a_history_row_takes_that_command() {
 fn the_completion_menu_says_more_about_the_entry_stood_on() {
     let Some(mut t) = TestApp::new() else { return };
     let dir = std::env::temp_dir().join(format!("flux-harness-menu-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(dir.join("alpha/inner")).unwrap();
     std::fs::write(dir.join("alpha/one.rs"), "x").unwrap();
     std::fs::write(dir.join("alps.txt"), vec![b'x'; 2_500]).unwrap();
@@ -6541,7 +6541,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
 fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     let Some(mut t) = TestApp::new() else { return };
     let dir = std::env::temp_dir().join(format!("flux-harness-fit-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     for i in 0..12 {
         std::fs::create_dir_all(dir.join(format!("entry{i:02}"))).unwrap();
     }
@@ -6613,7 +6613,7 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
 fn the_completion_card_is_fresh_and_clear_of_the_sidebar() {
     let Some(mut t) = TestApp::new() else { return };
     let dir = std::env::temp_dir().join(format!("flux-harness-card-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a1"), vec![b'x'; 5_000]).unwrap();
     std::fs::write(dir.join("a2"), "x").unwrap();

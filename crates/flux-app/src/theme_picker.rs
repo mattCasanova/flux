@@ -296,7 +296,7 @@ mod tests {
     #[test]
     fn a_users_theme_is_marked_as_theirs_and_its_fault_shown() {
         let dir = std::env::temp_dir().join(format!("flux-picker-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("paper.toml"),

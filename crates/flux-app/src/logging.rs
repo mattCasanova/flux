@@ -62,7 +62,7 @@ fn init_file_logger() -> anyhow::Result<()> {
 static CRASH_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn install_panic_hook() {
-    let _ = CRASH_DIR.set(platform::crashes_dir());
+    drop(CRASH_DIR.set(platform::crashes_dir()));
 
     // Preserve the default hook so debug builds still print the panic
     // + backtrace to stderr; our file write + user message run after.

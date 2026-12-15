@@ -24,6 +24,7 @@ use crate::core::{
 use flux_types::Color;
 
 /// Cell dimensions in pixels.
+#[derive(Debug, Clone, Copy)]
 pub struct CellMetrics {
     pub width: f32,
     pub height: f32,
@@ -595,5 +596,11 @@ impl Renderer {
 
     pub fn set_scrolled_background(&mut self, color: Option<Color>) {
         self.scrolled_bg = color;
+    }
+}
+
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer").finish_non_exhaustive()
     }
 }

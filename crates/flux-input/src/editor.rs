@@ -11,7 +11,7 @@ use crate::history::CommandHistory;
 /// The cursor is tracked as a byte offset into `buffer` and is always kept
 /// on a character boundary. All mutating methods leave the buffer in a
 /// valid UTF-8 state.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct InputEditor {
     buffer: String,
     /// Cursor position as a byte offset into `buffer`.
@@ -1030,7 +1030,7 @@ mod tests {
     fn take_line_resets_undo_history() {
         let mut e = InputEditor::new();
         type_str(&mut e, "ls");
-        let _ = e.take_line();
+        drop(e.take_line());
         assert!(!e.undo());
         assert_eq!(e.buffer(), "");
     }

@@ -474,8 +474,8 @@ impl Themes {
             .context("there is no themes folder to save a theme in")?;
         let set = |document: &mut toml_edit::DocumentMut| -> Result<()> {
             let hex = toml_edit::Value::from(color.to_hex());
-            let table = match slot {
-                Slot::Base(_) => document.as_table_mut() as &mut dyn toml_edit::TableLike,
+            let table: &mut dyn toml_edit::TableLike = match slot {
+                Slot::Base(_) => document.as_table_mut(),
                 Slot::Ui(_) => document
                     .entry("ui")
                     .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
@@ -846,7 +846,7 @@ mod tests {
     #[test]
     fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
         let dir = std::env::temp_dir().join(format!("flux-themes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let paper = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
         std::fs::write(dir.join("paper.toml"), paper).unwrap();
@@ -1009,7 +1009,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("flux-theme-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

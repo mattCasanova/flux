@@ -130,6 +130,7 @@ pub struct StickyHeader {
 }
 
 /// A grid of cells — the renderer's input.
+#[derive(Debug)]
 pub struct TerminalGrid {
     pub cells: Vec<CellData>,
     pub cols: usize,

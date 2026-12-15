@@ -88,7 +88,7 @@ impl GpuContext {
 
     fn request_adapter(
         instance: &wgpu::Instance,
-        surface: Option<&wgpu::Surface>,
+        surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<wgpu::Adapter> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -114,7 +114,7 @@ impl GpuContext {
     /// Use non-sRGB format — our colors are already in sRGB space (hex from theme file).
     /// Using an sRGB format would double-gamma them, making colors appear washed out.
     fn configure_surface(
-        surface: &wgpu::Surface,
+        surface: &wgpu::Surface<'_>,
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
         size: winit::dpi::PhysicalSize<u32>,

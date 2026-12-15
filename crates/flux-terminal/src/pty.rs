@@ -6,6 +6,11 @@
 //! - Writing user input to PTY
 //! - Terminal resize handling
 
+#![expect(
+    unsafe_code,
+    reason = "the terminal device is opened, sized, read and written through libc; every call is in this file and each says why it is sound"
+)]
+
 use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -19,6 +24,7 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 pub type WakeCallback = Box<dyn Fn() + Send>;
 
 /// Messages from the PTY read thread to the main thread.
+#[derive(Debug)]
 pub enum PtyEvent {
     /// New output bytes from the shell.
     Output(Vec<u8>),
@@ -364,17 +370,17 @@ impl PtyManager {
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) => {
-                        let _ = tx.send(PtyEvent::Exited);
+                        drop(tx.send(PtyEvent::Exited));
                         wake();
                         break;
                     }
                     Ok(n) => {
-                        let _ = tx.send(PtyEvent::Output(buf[..n].to_vec()));
+                        drop(tx.send(PtyEvent::Output(buf[..n].to_vec())));
                         wake(); // Tell the event loop to redraw
                     }
                     Err(e) => {
                         log::error!("PTY read error: {}", e);
-                        let _ = tx.send(PtyEvent::Exited);
+                        drop(tx.send(PtyEvent::Exited));
                         wake();
                         break;
                     }
@@ -546,5 +552,11 @@ mod tests {
             gone_within(pid, Duration::from_secs(5)),
             "shell {pid} outlived its pane"
         );
+    }
+}
+
+impl std::fmt::Debug for PtyManager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PtyManager").finish_non_exhaustive()
     }
 }

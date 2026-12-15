@@ -1133,7 +1133,7 @@ mod tests {
     #[test]
     fn a_new_table_goes_below_the_files_last_comments() {
         let dir = std::env::temp_dir().join(format!("flux-newtable-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
         std::fs::write(
@@ -1168,7 +1168,7 @@ mod tests {
     #[test]
     fn setting_the_theme_name_leaves_the_rest_of_the_file_alone() {
         let dir = std::env::temp_dir().join(format!("flux-setname-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
 
@@ -1227,7 +1227,7 @@ mod tests {
     fn setting_the_theme_name_respects_links_permissions_and_line_endings() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("flux-setname-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
         let real = dir.join("dotfiles").join("flux.toml");
         let link = dir.join("config.toml");

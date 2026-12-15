@@ -416,9 +416,9 @@ mod tests {
     #[test]
     fn what_is_not_a_command_is_not_claimed_as_one() {
         // Arrays, arithmetic, other assignments, a function made.
-        assert_eq!(commands("a=(1 2 3)"), [] as [&str; 0]);
+        assert_eq!(commands("a=(1 2 3)"), [""; 0]);
         assert_eq!(commands("echo $((1+2))"), ["echo"]);
-        assert_eq!(commands("((x++))"), [] as [&str; 0]);
+        assert_eq!(commands("((x++))"), [""; 0]);
         assert_eq!(commands("x+=1 arr[2]=y ls"), ["ls"]);
         assert_eq!(commands("foo() { ls }"), ["{", "ls"]);
         assert_eq!(

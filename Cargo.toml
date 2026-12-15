@@ -50,7 +50,8 @@ flux-input = { path = "crates/flux-input" }
 flux-mux = { path = "crates/flux-mux" }
 
 [workspace.lints.rust]
-unsafe_code = "warn"
+# Denied, not warned: the two places that need it say so by name.
+unsafe_code = "deny"
 missing_debug_implementations = "warn"
 missing_docs = "warn"
 missing_copy_implementations = "warn"

@@ -171,9 +171,9 @@ mod tests {
             ["mailto:me@example.com"]
         );
         assert_eq!(found("file:///tmp/a.txt"), ["file:///tmp/a.txt"]);
-        assert_eq!(found("no links here: ftp://x ssh://y"), [] as [&str; 0]);
-        assert_eq!(found("xhttp://not.one"), [] as [&str; 0]);
-        assert_eq!(found("https:// alone"), [] as [&str; 0]);
+        assert_eq!(found("no links here: ftp://x ssh://y"), [""; 0]);
+        assert_eq!(found("xhttp://not.one"), [""; 0]);
+        assert_eq!(found("https:// alone"), [""; 0]);
     }
 
     #[test]
@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(found("http://[::1]:8080/x"), ["http://[::1]:8080/x"]);
         assert_eq!(found("https://a.b/c\u{200b}d"), ["https://a.b/c"]);
         // Times and paths with colons are not links.
-        assert_eq!(found("12:34:56 drwxr-xr-x a:b file: x"), [] as [&str; 0]);
+        assert_eq!(found("12:34:56 drwxr-xr-x a:b file: x"), [""; 0]);
     }
 
     /// A screenful of closing brackets after a URL, or of colons with

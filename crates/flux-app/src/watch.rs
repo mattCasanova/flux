@@ -196,7 +196,7 @@ mod tests {
     /// is due at once.
     fn watching(name: &str) -> (PathBuf, ConfigWatch, Instant) {
         let dir = std::env::temp_dir().join(format!("flux-watch-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("config.toml");
         std::fs::write(&file, SHIPPED).unwrap();

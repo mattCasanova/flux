@@ -132,11 +132,12 @@ fn same(command: &str) -> String {
 
 /// The history every pane shares. Cloning it gives another handle on
 /// the same commands.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct CommandHistory {
     store: Arc<Mutex<Store>>,
 }
 
+#[derive(Debug)]
 struct Store {
     entries: Vec<Entry>,
     /// The place of `entries[0]`: how many commands have been
