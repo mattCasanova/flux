@@ -165,15 +165,15 @@ pub fn title(action: Action) -> String {
 pub mod mac {
     //! The plan made real with `muda`, AppKit's menus behind it.
 
-    use std::sync::mpsc::{Receiver, Sender, channel};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+    use std::sync::mpsc::{Receiver, channel};
 
     use anyhow::Context;
     use muda::accelerator::Accelerator;
     use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 
     use super::{Entry, Role, SystemItem, menus, title};
-    use crate::keys::{Action, Keymap};
+    use crate::keys::{Action, Chord, Keymap};
 
     /// The installed menu bar. The system shows it for as long as
     /// this is kept.
@@ -217,22 +217,16 @@ pub mod mac {
         menu.init_for_nsapp();
 
         let (send, receive) = channel();
-        // The handler must be `Sync`; a `Sender` is not.
-        let send: Mutex<Sender<Action>> = Mutex::new(send);
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             let Some(action) = Action::from_name(event.id.as_ref()) else {
                 log::error!("a menu item with no action was picked: {:?}", event.id);
                 return;
             };
-            let sent = match send.lock() {
-                Ok(send) => send.send(action).is_ok(),
-                Err(_) => false,
-            };
-            if sent {
-                wake();
-            } else {
-                // The app is on its way out: nobody is left to act.
-                log::debug!("menu action {action:?} dropped: the app is closing");
+            match send.send(action) {
+                Ok(()) => wake(),
+                // The receiver is gone only when the app is: nobody
+                // is left to act.
+                Err(_) => log::debug!("menu action {action:?} dropped: the app is closing"),
             }
         })));
         Ok((MenuBar { _menu: menu }, receive))
@@ -246,15 +240,34 @@ pub mod mac {
         if !chord.cmd {
             return None;
         }
-        let spelled = chord.to_config_string();
-        match spelled.parse::<Accelerator>() {
+        match accelerator(chord) {
             Ok(accelerator) => Some(accelerator),
             Err(e) => {
                 log::warn!(
-                    "the menu cannot show {spelled} for {}: {e}; the key itself still works",
+                    "the menu cannot show {} for {}: {e}; the key itself still works",
+                    chord.to_config_string(),
                     action.info().label
                 );
                 None
+            }
+        }
+    }
+
+    fn accelerator(chord: &Chord) -> Result<Accelerator, muda::accelerator::AcceleratorParseError> {
+        chord.to_config_string().parse()
+    }
+
+    /// Every chord Flux ships with Cmd in it can be shown in a menu.
+    /// One that could not would lose its menu key without a word in
+    /// any test.
+    #[test]
+    fn every_default_cmd_chord_can_be_a_menu_key() {
+        let keymap = Keymap::defaults_for(true);
+        for action in Action::ALL {
+            if let Some(chord) = keymap.chord_for(*action).filter(|chord| chord.cmd)
+                && let Err(e) = accelerator(chord)
+            {
+                panic!("{action:?} ({}): {e}", chord.to_config_string());
             }
         }
     }

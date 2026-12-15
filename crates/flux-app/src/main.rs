@@ -6,6 +6,9 @@ mod app;
 mod config;
 mod keys;
 mod logging;
+// The plan is the same everywhere and tested everywhere; only macOS
+// has a menu bar to build from it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod menu;
 mod palette;
 mod platform;

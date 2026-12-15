@@ -213,6 +213,16 @@ pub struct Chord {
 }
 
 impl Chord {
+    /// The chord's modifiers, as winit reports them held.
+    pub fn modifiers(&self) -> ModifiersState {
+        let mut mods = ModifiersState::empty();
+        mods.set(ModifiersState::SUPER, self.cmd);
+        mods.set(ModifiersState::CONTROL, self.ctrl);
+        mods.set(ModifiersState::ALT, self.alt);
+        mods.set(ModifiersState::SHIFT, self.shift);
+        mods
+    }
+
     /// Parse `"cmd+shift+z"`. Order-insensitive; case-insensitive.
     pub fn parse(text: &str) -> Result<Chord, String> {
         let mut chord = Chord {

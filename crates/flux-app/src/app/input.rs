@@ -32,6 +32,33 @@ impl KeyInput {
         )
     }
 
+    /// The key press that `chord` stands for, as a US keyboard would
+    /// report it: for a menu item to do what its key does.
+    pub fn from_chord(chord: &crate::keys::Chord) -> Self {
+        use crate::keys::KeySpec;
+        match chord.key {
+            KeySpec::Named(named) => Self::new(Key::Named(named), Key::Named(named), None),
+            KeySpec::Char(c) => {
+                let typed = if chord.shift {
+                    c.to_ascii_uppercase()
+                } else {
+                    c
+                };
+                // Ctrl turns a letter into its control byte.
+                let text = if chord.ctrl && c.is_ascii_alphabetic() {
+                    char::from(c.to_ascii_lowercase() as u8 & 0x1f)
+                } else {
+                    typed
+                };
+                Self::new(
+                    Key::Character(typed.to_string().as_str().into()),
+                    Key::Character(c.to_string().as_str().into()),
+                    Some(text.to_string().as_str()),
+                )
+            }
+        }
+    }
+
     /// Build a key press from its parts, as the platform reported them.
     ///
     /// Text made of private-use characters is dropped: macOS reports

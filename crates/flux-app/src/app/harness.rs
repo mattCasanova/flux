@@ -3751,46 +3751,82 @@ fn a_menu_pick_runs_its_action() {
     assert_eq!(t.tabs(), tabs + 2);
 }
 
-/// A key would be swallowed by an open overlay; a menu pick puts the
-/// overlay away and then acts. The overlays' own items switch or
-/// close them, as their keys do.
+/// A menu item does what its key does, wherever the key would be
+/// swallowed, declined or handed on. With a full-screen program
+/// running, with the palette open, and at a plain prompt, a pick
+/// leaves the app exactly where the key press leaves it.
 #[test]
-fn a_menu_pick_puts_an_open_overlay_away_first() {
-    let Some(mut t) = TestApp::new() else { return };
-    let now = std::time::Instant::now;
-    t.app.run_menu_action(Action::CommandPalette, now());
-    assert!(t.overlay(), "the item opened the palette");
-    let tabs = t.tabs();
-    t.app.run_menu_action(Action::NewTab, now());
-    assert!(!t.overlay());
-    assert_eq!(t.tabs(), tabs + 1);
-
-    t.app.last_menu_action = None;
-    t.app.run_menu_action(Action::CommandPalette, now());
-    t.app.run_menu_action(Action::ShowShortcuts, now());
-    assert!(matches!(t.app.popup, PopupState::Shortcuts), "switched");
-    t.app.last_menu_action = None;
-    t.app.run_menu_action(Action::ShowShortcuts, now());
-    assert!(!t.overlay(), "its own item closes it");
+fn a_menu_pick_does_what_its_key_does() {
+    // (what was set up, what is compared)
+    let picks = [
+        Action::NewTab,
+        Action::Paste,
+        Action::Undo,
+        // In a tab of one pane these decline, and the arrow goes on
+        // to the prompt or the program.
+        Action::FocusPaneLeft,
+        Action::PrevBlock,
+        Action::ScrollPageUp,
+        Action::CommandPalette,
+        Action::ShowShortcuts,
+    ];
+    type SetUp = fn(&mut TestApp);
+    let scenes: [(&str, SetUp); 3] = [
+        ("at the prompt", |t| t.type_text("hello")),
+        ("under a full-screen program", |t| {
+            t.feed(0, RUNNING);
+            t.feed(0, b"\x1b[?1049h");
+        }),
+        ("with the palette open", |t| t.act(Action::CommandPalette)),
+    ];
+    for (scene, set_up) in scenes {
+        for action in picks {
+            let state = |by_menu: bool| {
+                let mut t = TestApp::new()?;
+                set_up(&mut t);
+                t.app.last_key_action = None;
+                if by_menu {
+                    t.app.run_menu_action(action, std::time::Instant::now());
+                } else {
+                    t.act(action);
+                }
+                let pane = t.app.mux.focused_pane().unwrap();
+                Some((
+                    t.tabs(),
+                    format!("{:?}", std::mem::discriminant(&t.app.popup)),
+                    t.written(0),
+                    pane.input.cursor(),
+                    t.app.modifiers,
+                ))
+            };
+            let (Some(by_key), Some(by_menu)) = (state(false), state(true)) else {
+                return;
+            };
+            assert_eq!(by_menu, by_key, "{action:?} {scene}: menu pick against key");
+        }
+    }
 }
 
-/// While a full-screen program has the keyboard, the prompt's items
-/// (undo, scrolling, block hops) do nothing, and the rest still work.
+/// An action with no key still runs from its menu item: an overlay
+/// is put away first, and the prompt's own actions wait while a
+/// program has the keyboard.
 #[test]
-fn prompt_only_menu_items_do_nothing_under_a_full_screen_program() {
+fn a_menu_pick_of_an_unbound_action_still_runs() {
     let Some(mut t) = TestApp::new() else { return };
-    t.feed(0, RUNNING);
-    t.feed(0, b"\x1b[?1049h");
-    assert!(t.app.raw_mode());
+    let unbind: std::collections::HashMap<String, String> =
+        [("new_tab".to_string(), String::new())].into();
+    t.app.keymap = t.app.keymap.clone().with_overrides(&unbind);
+    assert!(t.app.keymap.chord_for(Action::NewTab).is_none());
     let now = std::time::Instant::now;
-    for action in [Action::Undo, Action::ScrollPageUp, Action::PrevBlock] {
-        assert!(!action.allowed_in_raw());
-        t.app.run_menu_action(action, now());
-    }
-    assert_eq!(t.written(0), "", "nothing was sent to the program");
     let tabs = t.tabs();
     t.app.run_menu_action(Action::NewTab, now());
     assert_eq!(t.tabs(), tabs + 1);
+
+    t.act(Action::CommandPalette);
+    t.app.last_menu_action = None;
+    t.app.run_menu_action(Action::NewTab, now());
+    assert!(!t.overlay(), "the overlay was put away");
+    assert_eq!(t.tabs(), tabs + 2);
 }
 
 /// A chord that is also a menu item's key runs its action once, even

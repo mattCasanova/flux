@@ -45,7 +45,12 @@ impl App {
             }
             self.last_key_action = Some((action, now));
         }
+        self.route_key(event, action);
+    }
 
+    /// Send a key press, and the action its chord is bound to, where
+    /// they belong. Order of operations in the module docs.
+    fn route_key(&mut self, event: &KeyInput, action: Option<Action>) {
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
         if self.overlay_open() {
@@ -105,11 +110,7 @@ impl App {
         }
     }
 
-    /// A menu item was picked, by the mouse or by its key. It does
-    /// what the action's own key would do here and now, with two
-    /// differences a menu needs: an open overlay is put away first
-    /// (a key would be swallowed by it), and an item that cannot act
-    /// just now does nothing.
+    /// A menu item was picked, by the mouse or by its key.
     pub(crate) fn run_menu_action(&mut self, action: Action, now: std::time::Instant) {
         if just_ran(self.last_key_action, action, now) {
             // The key has just run it: the system delivered both.
@@ -117,21 +118,29 @@ impl App {
         }
         self.last_menu_action = Some((action, now));
 
-        if self.overlay_open() {
-            // The three overlays' own items switch or close them.
-            match action {
-                Action::ShowShortcuts => return self.toggle_shortcuts(),
-                Action::CommandPalette => return self.toggle_palette(),
-                Action::PickTheme => return self.toggle_theme_picker(),
-                _ => self.close_overlay(),
+        match self.keymap.chord_for(action).cloned() {
+            // The item has a key: do exactly what pressing it would,
+            // here and now — swallowed by an open overlay, handed on
+            // to the prompt or the program when the action declines.
+            // (When the system takes a chord for the menu, this is
+            // the only way that press reaches Flux at all.)
+            Some(chord) => {
+                let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
+                self.route_key(&KeyInput::from_chord(&chord), Some(action));
+                self.modifiers = held;
+            }
+            // No key to stand in for: the same rules, applied here.
+            None => {
+                if self.overlay_open() {
+                    self.close_overlay();
+                }
+                // Editing and scrolling belong to the prompt; while a
+                // program has the keyboard they are its business.
+                if !self.pty_owns_keyboard() || action.allowed_in_raw() {
+                    self.run_action(action);
+                }
             }
         }
-        // Editing and scrolling belong to the prompt; while a program
-        // has the keyboard they are its business.
-        if self.pty_owns_keyboard() && !action.allowed_in_raw() {
-            return;
-        }
-        self.run_action(action);
         self.request_redraw();
     }
 
