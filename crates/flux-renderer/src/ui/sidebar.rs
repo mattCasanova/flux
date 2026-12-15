@@ -6,7 +6,7 @@
 
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit;
+use crate::ui::kit::{self, measure};
 use flux_types::{Color, Rect};
 
 /// One tab's sidebar row, prepared by the app.
@@ -44,14 +44,11 @@ const TOP_PAD_PT: f32 = 6.0;
 const ENTRY_PT: f32 = 46.0;
 /// Space between the panel's edge and an entry's highlight.
 const ENTRY_INSET_PT: f32 = 6.0;
-const ENTRY_RADIUS_PT: f32 = 7.0;
 /// Space inside the highlight, left and right of its content.
 const ENTRY_PAD_PT: f32 = 10.0;
 /// The status dot and the slot kept for it before the text.
 const DOT_PT: f32 = 7.0;
 const DOT_SLOT_PT: f32 = 16.0;
-const TITLE_PT: f32 = 13.0;
-const SUBTITLE_PT: f32 = 11.0;
 /// The close button: a square.
 const CLOSE_PT: f32 = 18.0;
 const CLOSE_ICON_PT: f32 = 13.0;
@@ -132,14 +129,9 @@ impl Renderer {
             instances.push(kit::fill(panel, ui.tab_bg));
 
             // Hover: the focused color at half strength.
-            let hover_bg = Color::new(
-                (ui.tab_bg.r + ui.tab_focused_bg.r) * 0.5,
-                (ui.tab_bg.g + ui.tab_focused_bg.g) * 0.5,
-                (ui.tab_bg.b + ui.tab_focused_bg.b) * 0.5,
-                1.0,
-            );
-            let title_size = self.pt(TITLE_PT);
-            let subtitle_size = self.pt(SUBTITLE_PT);
+            let hover_bg = kit::between(ui.tab_bg, ui.tab_focused_bg);
+            let title_size = self.pt(measure::LABEL_PT);
+            let subtitle_size = self.pt(measure::DETAIL_PT);
             let text_left = inset + pad + self.pt(DOT_SLOT_PT).round();
             let text_right = width - inset - pad;
 
@@ -167,7 +159,7 @@ impl Renderer {
                             (width - inset * 2.0).max(0.0),
                             entry_h - gap * 2.0,
                         ),
-                        self.pt(ENTRY_RADIUS_PT),
+                        self.pt(measure::RADIUS),
                         bg,
                     ));
                 }

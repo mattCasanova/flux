@@ -2,6 +2,7 @@
 //! output that isn't shell content. Each submodule adds an
 //! `impl Renderer` block with methods for a specific UI element.
 
+pub mod controls;
 pub mod input_bar;
 mod kit;
 pub mod overlay;
