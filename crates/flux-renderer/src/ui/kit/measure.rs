@@ -1,0 +1,140 @@
+//! Every size the kit's parts share, in points. A screen does not
+//! carry a radius or a text size of its own: it comes from here, so
+//! one edit changes it everywhere.
+
+/// Corner radius of a row's highlight, a field, a button.
+pub(crate) const RADIUS: f32 = 7.0;
+/// Corner radius of a floating panel.
+pub(crate) const PANEL_RADIUS: f32 = 10.0;
+/// A row's main text, and the smaller line under it.
+pub(crate) const LABEL_PT: f32 = 13.0;
+pub(crate) const DETAIL_PT: f32 = 11.5;
+/// A floating panel's shadow: how far it spreads, how far it falls,
+/// and how dark it is.
+pub(crate) const PANEL_SHADOW_BLUR: f32 = 28.0;
+pub(crate) const PANEL_SHADOW_DROP: f32 = 10.0;
+pub(crate) const PANEL_SHADOW_ALPHA: f32 = 0.5;
+
+// ---- titlebar ----
+
+/// The sidebar button's icon, and the space either side of it.
+pub(crate) const TITLEBAR_ICON: f32 = 16.0;
+pub(crate) const TITLEBAR_ICON_PAD: f32 = 6.0;
+
+// ---- notice ----
+
+/// The pill's height, the space inside each end, and the space
+/// above it (also kept clear at each end of its strip).
+pub(crate) const NOTICE_HEIGHT: f32 = 28.0;
+pub(crate) const NOTICE_PAD: f32 = 14.0;
+pub(crate) const NOTICE_MARGIN: f32 = 8.0;
+pub(crate) const NOTICE_SHADOW_BLUR: f32 = 12.0;
+pub(crate) const NOTICE_SHADOW_DROP: f32 = 4.0;
+pub(crate) const NOTICE_SHADOW_ALPHA: f32 = 0.35;
+
+// ---- sidebar ----
+
+/// Space between the titlebar and the first entry.
+pub(crate) const SIDEBAR_TOP_PAD: f32 = 6.0;
+/// Height of one entry: a title line over a dim line.
+pub(crate) const SIDEBAR_ENTRY: f32 = 46.0;
+/// Space between the panel's edge and an entry's highlight, and
+/// inside the highlight left and right of its content.
+pub(crate) const SIDEBAR_ENTRY_INSET: f32 = 6.0;
+pub(crate) const SIDEBAR_ENTRY_PAD: f32 = 10.0;
+/// A tab's status dot, and the slot kept for it before the text.
+pub(crate) const STATUS_DOT: f32 = 7.0;
+/// How thick the ring of a hollow dot is.
+pub(crate) const RING: f32 = 1.5;
+pub(crate) const STATUS_DOT_SLOT: f32 = 16.0;
+/// The gap between two entries' highlights.
+pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
+/// A close button: the square that can be pressed, and the icon in it.
+pub(crate) const CLOSE_BUTTON: f32 = 18.0;
+/// Least space between an entry's text and its close button.
+pub(crate) const CLOSE_GAP: f32 = 4.0;
+pub(crate) const CLOSE_ICON: f32 = 13.0;
+
+// ---- pages (the settings screen) ----
+
+/// The list of sections down the left: its width, the space inside
+/// its edges, one entry's height, and the space above the first.
+pub(crate) const PAGE_NAV_WIDTH: f32 = 176.0;
+pub(crate) const PAGE_NAV_PAD: f32 = 10.0;
+pub(crate) const PAGE_NAV_ROW: f32 = 30.0;
+pub(crate) const PAGE_NAV_TOP: f32 = 18.0;
+/// Space either side of the rows, and the most they spread to.
+pub(crate) const PAGE_PAD: f32 = 30.0;
+pub(crate) const PAGE_MAX_WIDTH: f32 = 680.0;
+/// The heading over the rows: its text size, the space above it and
+/// the space under it.
+pub(crate) const HEADING_PT: f32 = 20.0;
+pub(crate) const PAGE_HEADING_TOP: f32 = 26.0;
+pub(crate) const PAGE_HEADING_GAP: f32 = 18.0;
+/// One row's height, and how far its highlight reaches past its text.
+pub(crate) const PAGE_ROW: f32 = 56.0;
+pub(crate) const PAGE_ROW_PAD: f32 = 12.0;
+/// The gap between two rows' highlights, the gap between two
+/// section entries, and the least space between a row's text and
+/// its control.
+pub(crate) const PAGE_ROW_GAP: f32 = 4.0;
+pub(crate) const PAGE_NAV_GAP: f32 = 2.0;
+pub(crate) const PAGE_CONTROL_GAP: f32 = 16.0;
+/// Space under the line at the foot of the section list.
+pub(crate) const PAGE_FOOTER_BOTTOM: f32 = 14.0;
+/// A hairline, and the ring around the row the keyboard is on.
+pub(crate) const HAIRLINE: f32 = 1.0;
+pub(crate) const FOCUS_RING: f32 = 1.5;
+
+// ---- floating panels (palette, theme picker, shortcut sheet) ----
+
+/// The title's text size, and the height of one row.
+pub(crate) const PANEL_TITLE_PT: f32 = 15.0;
+pub(crate) const PANEL_ROW: f32 = 22.0;
+/// A panel is laid out on a grid of rows and narrow columns. A
+/// column is this share of the label size: a little more than the UI
+/// font's average letter, so a string of n letters nearly always
+/// fits n columns. One that does not is cut when it is drawn.
+pub(crate) const PANEL_UNIT_PER_TEXT: f32 = 0.5;
+/// The search icon at the start of a search line.
+pub(crate) const SEARCH_ICON: f32 = 14.0;
+/// How far a search field reaches above and below its row.
+pub(crate) const SEARCH_FIELD_BLEED: f32 = 5.0;
+/// Least space between a label and the hint at its row's far end.
+pub(crate) const HINT_GAP: f32 = 14.0;
+/// Width of a text cursor, and the space before it.
+pub(crate) const CARET: f32 = 1.5;
+pub(crate) const CARET_GAP: f32 = 1.0;
+/// How dark the window behind a panel is made.
+pub(crate) const SCRIM_ALPHA: f32 = 0.45;
+
+// ---- controls ----
+
+/// The height every control but the toggle shares.
+pub(crate) const CONTROL_HEIGHT: f32 = 26.0;
+/// A toggle's track, and the space between the track and its knob.
+pub(crate) const TOGGLE_WIDTH: f32 = 40.0;
+pub(crate) const TOGGLE_HEIGHT: f32 = 22.0;
+pub(crate) const TOGGLE_INSET: f32 = 3.0;
+/// A stepper: each button, the room for the number between them, and
+/// the size of the − and + on the buttons.
+pub(crate) const STEPPER_BUTTON: f32 = 26.0;
+pub(crate) const STEPPER_VALUE: f32 = 52.0;
+pub(crate) const STEPPER_MARK_PT: f32 = 15.0;
+/// A text field: its width, the space inside each end, and the room
+/// kept at the end of its text for the text cursor.
+pub(crate) const FIELD_WIDTH: f32 = 170.0;
+pub(crate) const FIELD_PAD: f32 = 9.0;
+pub(crate) const FIELD_CARET_ROOM: f32 = 3.0;
+/// A pick-from-list: the space inside each end and around its
+/// chevron, and the chevron.
+pub(crate) const CHOICE_PAD: f32 = 10.0;
+pub(crate) const CHEVRON: f32 = 14.0;
+/// A button: the space inside each end.
+pub(crate) const BUTTON_PAD: f32 = 14.0;
+/// A color swatch, its corner radius, the gap to its hex field, and
+/// the hex field's width.
+pub(crate) const SWATCH: f32 = 22.0;
+pub(crate) const SWATCH_RADIUS: f32 = 5.0;
+pub(crate) const SWATCH_GAP: f32 = 10.0;
+pub(crate) const HEX_FIELD_WIDTH: f32 = 96.0;

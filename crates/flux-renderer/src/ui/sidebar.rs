@@ -6,8 +6,8 @@
 
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, measure};
-use flux_types::{Color, Rect};
+use crate::ui::kit::{Canvas, Label, between, measure};
+use flux_types::Rect;
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,21 +38,6 @@ pub enum TabStatus {
     Bell,
 }
 
-/// The sidebar's measures, in points.
-const TOP_PAD_PT: f32 = 6.0;
-/// Height of one entry: a title line over a dim line.
-const ENTRY_PT: f32 = 46.0;
-/// Space between the panel's edge and an entry's highlight.
-const ENTRY_INSET_PT: f32 = 6.0;
-/// Space inside the highlight, left and right of its content.
-const ENTRY_PAD_PT: f32 = 10.0;
-/// The status dot and the slot kept for it before the text.
-const DOT_PT: f32 = 7.0;
-const DOT_SLOT_PT: f32 = 16.0;
-/// The close button: a square.
-const CLOSE_PT: f32 = 18.0;
-const CLOSE_ICON_PT: f32 = 13.0;
-
 /// Where entry `index`'s close button sits: a square in the middle
 /// of the entry's height, just inside the right end of its highlight. One
 /// function decides it for drawing and for click hit-testing, so
@@ -62,13 +47,22 @@ const CLOSE_ICON_PT: f32 = 13.0;
 /// none: the rect is empty, so nothing is drawn and nothing is hit.
 fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
     let pt = |points: f32| (points * scale).round();
-    let entry_top = top + pt(TOP_PAD_PT) + index as f32 * pt(ENTRY_PT);
-    let x = width - pt(ENTRY_INSET_PT) - pt(ENTRY_PAD_PT) * 0.5 - pt(CLOSE_PT);
-    let text_left = pt(ENTRY_INSET_PT) + pt(ENTRY_PAD_PT) + pt(DOT_SLOT_PT);
-    let size = if x < text_left { 0.0 } else { pt(CLOSE_PT) };
+    let entry_top = top + pt(measure::SIDEBAR_TOP_PAD) + index as f32 * pt(measure::SIDEBAR_ENTRY);
+    let x = width
+        - pt(measure::SIDEBAR_ENTRY_INSET)
+        - pt(measure::SIDEBAR_ENTRY_PAD) * 0.5
+        - pt(measure::CLOSE_BUTTON);
+    let text_left = pt(measure::SIDEBAR_ENTRY_INSET)
+        + pt(measure::SIDEBAR_ENTRY_PAD)
+        + pt(measure::STATUS_DOT_SLOT);
+    let size = if x < text_left {
+        0.0
+    } else {
+        pt(measure::CLOSE_BUTTON)
+    };
     Rect::new(
         x.max(0.0),
-        entry_top + ((pt(ENTRY_PT) - size) * 0.5).round(),
+        entry_top + ((pt(measure::SIDEBAR_ENTRY) - size) * 0.5).round(),
         size,
         size,
     )
@@ -83,12 +77,12 @@ impl Renderer {
 
     /// Height of one sidebar entry in pixels.
     pub fn sidebar_entry_height(&self) -> f32 {
-        self.pt(ENTRY_PT).round()
+        self.pt(measure::SIDEBAR_ENTRY).round()
     }
 
     /// Pixels between the titlebar and the first entry.
     pub fn sidebar_top_pad(&self) -> f32 {
-        self.pt(TOP_PAD_PT).round()
+        self.pt(measure::SIDEBAR_TOP_PAD).round()
     }
 
     pub fn hide_sidebar(&mut self) {
@@ -116,23 +110,25 @@ impl Renderer {
         let window_h = self.gpu.surface_config.height as f32;
         let entry_h = self.sidebar_entry_height();
         let first_top = top + self.sidebar_top_pad();
-        let inset = self.pt(ENTRY_INSET_PT).round();
-        let pad = self.pt(ENTRY_PAD_PT).round();
+        let scale = self.ui_scale;
         let ui = self.ui.clone();
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
+        let mut canvas = Canvas::new(&mut self.atlas, &self.gpu.queue, scale, &ui, &mut instances);
+        let inset = canvas.pt(measure::SIDEBAR_ENTRY_INSET).round();
+        let pad = canvas.pt(measure::SIDEBAR_ENTRY_PAD).round();
 
         if width > 0.0 && !entries.is_empty() {
             // Panel background, titlebar to window bottom.
             let panel = Rect::new(0.0, top, width, (window_h - top).max(0.0));
-            instances.push(kit::fill(panel, ui.tab_bg));
+            canvas.fill(panel, ui.tab_bg);
 
             // Hover: the focused color at half strength.
-            let hover_bg = kit::between(ui.tab_bg, ui.tab_focused_bg);
-            let title_size = self.pt(measure::LABEL_PT);
-            let subtitle_size = self.pt(measure::DETAIL_PT);
-            let text_left = inset + pad + self.pt(DOT_SLOT_PT).round();
+            let hover_bg = between(ui.tab_bg, ui.tab_focused_bg);
+            let title_size = canvas.pt(measure::LABEL_PT);
+            let subtitle_size = canvas.pt(measure::DETAIL_PT);
+            let text_left = inset + pad + canvas.pt(measure::STATUS_DOT_SLOT).round();
             let text_right = width - inset - pad;
 
             for (idx, entry) in entries.iter().enumerate() {
@@ -151,17 +147,17 @@ impl Renderer {
                 };
                 if let Some(bg) = bg {
                     // A hair of space between neighbors' highlights.
-                    let gap = self.pt(1.0).round();
-                    instances.push(kit::rounded(
+                    let gap = canvas.pt(measure::SIDEBAR_ENTRY_GAP).round();
+                    canvas.rounded(
                         Rect::new(
                             inset,
                             entry_top + gap,
                             (width - inset * 2.0).max(0.0),
                             entry_h - gap * 2.0,
                         ),
-                        self.pt(measure::RADIUS),
+                        canvas.pt(measure::RADIUS),
                         bg,
-                    ));
+                    );
                 }
 
                 // The two lines sit together in the middle of the entry.
@@ -179,18 +175,17 @@ impl Renderer {
                 // The hovered entry gives its right end to the close
                 // button; its text stops short of it.
                 let mut room = text_right - text_left;
-                let button = close_rect(idx, width, top, self.ui_scale);
+                let button = close_rect(idx, width, top, scale);
                 if is_hovered && button.width > 0.0 {
-                    let icon = self.pt(CLOSE_ICON_PT).round();
-                    self.push_icon(
+                    let icon = canvas.pt(measure::CLOSE_ICON).round();
+                    canvas.icon(
                         Icon::X,
                         button.x + ((button.width - icon) * 0.5).round(),
                         button.y + ((button.height - icon) * 0.5).round(),
                         icon,
                         ui.tab_text,
-                        &mut instances,
                     );
-                    room = button.x - self.pt(4.0) - text_left;
+                    room = button.x - canvas.pt(measure::CLOSE_GAP) - text_left;
                 }
 
                 // Filled = something is happening or happened; hollow
@@ -205,24 +200,14 @@ impl Renderer {
                     TabStatus::Bell => Some((ui.sidebar_bell, false)),
                 };
                 if let Some((color, hollow)) = dot {
-                    let size = self.pt(DOT_PT).round();
+                    let size = canvas.pt(measure::STATUS_DOT).round();
                     let rect = Rect::new(
                         inset + pad,
                         title_top + ((title_line - size) * 0.5).round(),
                         size,
                         size,
                     );
-                    instances.push(if hollow {
-                        kit::outlined(
-                            rect,
-                            size,
-                            self.pt(1.5),
-                            Color::new(color.r, color.g, color.b, 0.0),
-                            color,
-                        )
-                    } else {
-                        kit::rounded(rect, size, color)
-                    });
+                    canvas.dot(rect, color, hollow);
                 }
 
                 let title_fg = if is_focused {
@@ -236,24 +221,25 @@ impl Renderer {
                     UiWeight::Regular
                 };
                 let room = room.max(0.0);
-                let title = self.fit_ui(&entry.title, title_size, weight, room);
-                self.push_ui_line(&title, text_left, title_top, title_fg, &mut instances);
-                let subtitle = self.fit_ui(&entry.subtitle, subtitle_size, UiWeight::Regular, room);
-                self.push_ui_line(
-                    &subtitle,
+                canvas.label(
+                    Label {
+                        text: &entry.title,
+                        detail: &entry.subtitle,
+                        weight,
+                        color: title_fg,
+                    },
                     text_left,
-                    title_top + title_line,
-                    ui.input_dim,
-                    &mut instances,
+                    Rect::new(text_left, entry_top, room, entry_h),
+                    room,
                 );
             }
 
             // Hairline between panel and content.
-            let line = self.pt(1.0).round().max(1.0);
-            instances.push(kit::fill(
+            let line = canvas.pt(measure::HAIRLINE).round().max(1.0);
+            canvas.fill(
                 Rect::new(width - line, top, line, (window_h - top).max(0.0)),
                 ui.divider,
-            ));
+            );
         }
 
         self.sidebar_instances = instances;
