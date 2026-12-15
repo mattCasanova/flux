@@ -3,10 +3,13 @@
 //! chrome color under the traffic lights and hosts the persistent
 //! buttons — today, the sidebar panel toggle.
 
+use crate::atlas::Icon;
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use crate::ui::kit;
-use flux_types::{Color, Rect};
+use flux_types::Color;
+
+/// The sidebar button's icon, in points.
+const TOGGLE_ICON_PT: f32 = 16.0;
 
 impl Renderer {
     /// The panel-toggle button's current clickable rect (physical px),
@@ -37,27 +40,16 @@ impl Renderer {
             // Hairline under the strip.
             instances.push(rect(0.0, height - 1.0, window_w, 1.0, self.ui.divider));
 
-            // Panel-toggle icon, vertically centered: a small window
-            // outline with its left pane filled. Sized in points, so
-            // it is the same size next to the traffic lights on any
-            // screen.
-            let (gw, gh) = (self.pt(16.0).round(), self.pt(12.0).round());
+            // The sidebar button, vertically centered. Sized in
+            // points, so it is the same size next to the traffic
+            // lights on any screen.
+            let size = self.pt(TOGGLE_ICON_PT).round();
             let pad = self.pt(6.0).round();
-            let line = self.pt(1.25);
             let gx = (toggle_x + pad).round();
-            let gy = ((height - gh) * 0.5).round();
+            let gy = ((height - size) * 0.5).round();
             let ink = self.ui.tab_text;
-            instances.push(kit::outlined(
-                Rect::new(gx, gy, gw, gh),
-                self.pt(2.5),
-                line,
-                bg,
-                ink,
-            ));
-            instances.push(kit::fill(
-                Rect::new(gx + line, gy + line, self.pt(4.0), gh - line * 2.0),
-                ink,
-            ));
+            self.push_icon(Icon::PanelLeft, gx, gy, size, ink, &mut instances);
+            let gw = size;
             self.titlebar_toggle = (gx - pad, 0.0, gw + pad * 2.0, height);
         } else {
             self.titlebar_toggle = (0.0, 0.0, 0.0, 0.0);

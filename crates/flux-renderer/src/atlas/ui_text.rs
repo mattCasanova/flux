@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
 
 use super::GlyphAtlas;
+use super::icons::{ICON_FAMILY, Icon};
 use super::raster;
 use super::region::GlyphRegion;
 
@@ -20,6 +21,9 @@ const MAC_UI_FAMILY: &str = ".SF NS";
 
 /// Set once the "no font" error has been logged.
 static NO_FONT_SAID: AtomicBool = AtomicBool::new(false);
+
+/// Set once a missing icon has been logged.
+static NO_ICON_SAID: AtomicBool = AtomicBool::new(false);
 
 /// How heavy UI text is drawn.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -97,15 +101,46 @@ impl GlyphAtlas {
         } else {
             text
         };
-        let metrics = Metrics::new(size, line_height(size));
-        let mut buffer = Buffer::new(&mut self.font_system, metrics);
-        let family = match &self.ui_family {
+        // Cloned: the name must outlive the borrow of the atlas below.
+        let ui_family = self.ui_family.clone();
+        let family = match &ui_family {
             Some(name) => Family::Name(name),
             None => Family::SansSerif,
         };
         let attrs = Attrs::new().family(family).weight(weight.weight());
+        self.shape_line(queue, text, size, line_height(size), &attrs)
+    }
+
+    /// Shape `icon` to fill a square `size` pixels on a side: its
+    /// glyph, placed from the square's top-left corner.
+    pub(crate) fn shape_icon(&mut self, queue: &wgpu::Queue, icon: Icon, size: f32) -> UiLine {
+        if !(size.is_finite() && size > 0.0) {
+            return UiLine::default();
+        }
+        let attrs = Attrs::new().family(Family::Name(ICON_FAMILY));
+        let mut text = [0u8; 4];
+        let text: &str = icon.glyph().encode_utf8(&mut text);
+        let line = self.shape_line(queue, text, size, size, &attrs);
+        if line.glyphs.is_empty() && !NO_ICON_SAID.swap(true, Ordering::Relaxed) {
+            log::error!("the icon font has no glyph for {icon:?}: it will not be drawn");
+        }
+        line
+    }
+
+    /// Shape one line of `text` with `attrs` in a line box
+    /// `line_height` pixels tall.
+    fn shape_line(
+        &mut self,
+        queue: &wgpu::Queue,
+        text: &str,
+        size: f32,
+        line_height: f32,
+        attrs: &Attrs,
+    ) -> UiLine {
+        let metrics = Metrics::new(size, line_height);
+        let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(&mut self.font_system, None, None);
-        buffer.set_text(&mut self.font_system, text, &attrs, Shaping::Advanced, None);
+        buffer.set_text(&mut self.font_system, text, attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.font_system, false);
 
         // (cache key, pen position) for each glyph, read out before

@@ -738,13 +738,15 @@ fn the_titlebar_button_grows_with_the_screen_scale() {
     };
     let (w1, h1, hit1) = ink_width(&mut renderer, 1.0);
     let (w2, h2, hit2) = ink_width(&mut renderer, 2.0);
+    // Thin strokes are mostly soft-edged pixels at 1x, so only the
+    // 2x size is held to a number; 1x must be smaller and there.
     assert!(
-        (15..=17).contains(&w1) && (11..=13).contains(&h1),
-        "at 1x the icon is {w1}x{h1}, expected about 16x12"
+        (20..=32).contains(&w2) && (20..=32).contains(&h2),
+        "at 2x the icon is {w2}x{h2}, expected most of a 32px square"
     );
     assert!(
-        (31..=33).contains(&w2) && (23..=25).contains(&h2),
-        "at 2x the icon is {w2}x{h2}, expected about 32x24"
+        w1 >= 6 && h1 >= 6 && w1 * 3 < w2 * 2 && h1 * 3 < h2 * 2,
+        "at 1x the icon is {w1}x{h1}, against {w2}x{h2} at 2x"
     );
     assert_eq!(hit2, hit1 * 2.0, "the clickable area scales too");
 }
@@ -1130,4 +1132,41 @@ fn a_notice_is_a_pill_that_stays_in_its_strip() {
             "the corner at ({x}, {y}) is filled: the box is square"
         );
     }
+}
+
+/// Every icon Flux names has a glyph in the icon font it ships.
+#[test]
+fn every_icon_is_in_the_icon_font() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    assert_eq!(renderer.missing_icons(), vec![]);
+}
+
+/// The search line starts with a search icon, not a letter: its ink
+/// is a square-ish mark in the dim color, left of the text cursor.
+#[test]
+fn the_search_line_starts_with_an_icon() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let dim = ui.input_dim;
+    renderer.set_ui_theme(ui);
+    let mut panel = one_row("", "", Some(""));
+    panel.sections.clear();
+    let frame = draw(&mut renderer, &panel);
+    let (x0, y0, x1, y1) = bounds_of(&frame, dim).expect("an icon in the dim color");
+    let (caret_x, ..) = bounds_of(&frame, cursor).unwrap();
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    assert!(
+        (16..=28).contains(&w) && (16..=28).contains(&h),
+        "the search icon is {w}x{h}, expected about 21x21 of a 28px square"
+    );
+    assert!(
+        x1 < caret_x,
+        "the icon ends at {x1}, the cursor is at {caret_x}"
+    );
 }

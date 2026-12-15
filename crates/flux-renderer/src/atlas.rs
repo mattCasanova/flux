@@ -13,6 +13,7 @@
 //! size to get bitmap data the GPU can sample. A sprite atlas doesn't need
 //! this because sprites are already pixels.
 
+mod icons;
 mod measure;
 mod raster;
 mod region;
@@ -20,6 +21,7 @@ mod style;
 mod texture;
 mod ui_text;
 
+pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{UiLine, UiWeight, line_height as ui_line_height};
 
@@ -87,6 +89,9 @@ impl GlyphAtlas {
         line_height: f32,
     ) -> Result<Self> {
         let mut font_system = FontSystem::new();
+        font_system
+            .db_mut()
+            .load_font_data(icons::ICON_FONT.to_vec());
         let swash_cache = SwashCache::new();
         let ui_family = ui_text::pick_ui_family(&font_system);
 

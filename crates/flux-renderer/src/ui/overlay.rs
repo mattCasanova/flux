@@ -6,7 +6,7 @@
 //! this module decides where every string goes ([`layout`], pure and
 //! tested) and paints it.
 
-use crate::atlas::{UiWeight, ui_line_height};
+use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit;
 use flux_types::{Color, Rect};
@@ -97,6 +97,8 @@ const ROW_PT: f32 = 22.0;
 /// UI font's average letter, so a string of n letters nearly always
 /// fits n columns. One that does not is cut when it is drawn.
 const UNIT_PER_TEXT: f32 = 0.5;
+/// The search icon at the start of the search line, in points.
+const SEARCH_ICON_PT: f32 = 14.0;
 /// Width of the text cursor in the search line, in points.
 const CARET_PT: f32 = 1.5;
 /// How far the search field reaches above and below its row.
@@ -114,8 +116,9 @@ const HINT_GAP: usize = 3;
 /// A column is never narrower than this, so a short list still reads
 /// as a panel and a palette does not jitter as results change.
 const MIN_COLUMN: usize = 40;
-/// Search line prefix, same glyph as the input bar's prompt.
-const PROMPT: &str = "❯ ";
+/// The room kept before the search text, in cells: a search icon is
+/// drawn there. (The text itself is only a stand-in for the layout.)
+const PROMPT: &str = "❯  ";
 
 fn width(text: &str) -> usize {
     text.chars().count()
@@ -586,6 +589,19 @@ impl Renderer {
                     &mut instances,
                 );
                 room = hint_left - hint_gap - left;
+            }
+            if run.style == Style::Prompt {
+                let icon = self.pt(SEARCH_ICON_PT).round();
+                let row_top = y + run.row as f32 * cell_h;
+                self.push_icon(
+                    Icon::Search,
+                    left,
+                    row_top + ((cell_h - icon) * 0.5).round(),
+                    icon,
+                    ui.input_dim,
+                    &mut instances,
+                );
+                continue;
             }
             // What is typed keeps its end in view: that is where the
             // typing happens.
