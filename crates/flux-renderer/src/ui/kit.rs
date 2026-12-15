@@ -78,3 +78,25 @@ pub(crate) fn shadow(
         ..fill(grown, color)
     })
 }
+
+/// Measures every screen shares, in points: one place to change how
+/// round a row is or how big a label is, everywhere at once.
+pub(crate) mod measure {
+    /// Corner radius of a row's highlight, a field, a button.
+    pub(crate) const RADIUS: f32 = 7.0;
+    /// Corner radius of a floating panel.
+    pub(crate) const PANEL_RADIUS: f32 = 10.0;
+    /// A row's main text, and the smaller line under it.
+    pub(crate) const LABEL_PT: f32 = 13.0;
+    pub(crate) const DETAIL_PT: f32 = 11.5;
+}
+
+/// Halfway between two colors: a fainter mark than either.
+pub(crate) fn between(a: Color, b: Color) -> Color {
+    Color::new((a.r + b.r) * 0.5, (a.g + b.g) * 0.5, (a.b + b.b) * 0.5, 1.0)
+}
+
+/// Whether the point (`x`, `y`) is inside `rect`.
+pub(crate) fn contains(rect: &Rect, x: f32, y: f32) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+}

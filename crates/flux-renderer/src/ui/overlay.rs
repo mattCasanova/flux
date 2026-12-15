@@ -8,7 +8,7 @@
 
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit;
+use crate::ui::kit::{self, measure};
 use flux_types::{Color, Rect};
 
 /// What to show. Rows are counted across sections for `selected`.
@@ -98,13 +98,11 @@ pub enum OverlayHit {
 }
 
 /// The panel's look, in points.
-const PANEL_RADIUS: f32 = 10.0;
-const ROW_RADIUS: f32 = 6.0;
 const PANEL_SHADOW_BLUR: f32 = 28.0;
 const PANEL_SHADOW_DROP: f32 = 10.0;
 const PANEL_SHADOW_ALPHA: f32 = 0.5;
-/// Text size and the height of one row of the panel, in points.
-const TEXT_PT: f32 = 13.0;
+/// The title's text size and the height of one row of the panel,
+/// in points.
 const TITLE_PT: f32 = 15.0;
 const ROW_PT: f32 = 22.0;
 /// The panel is laid out on a grid of rows and narrow columns. A
@@ -433,7 +431,9 @@ impl Renderer {
     /// The panel's grid on this screen, in pixels: the width of one
     /// column and the height of one row.
     fn overlay_grid(&self) -> (f32, f32) {
-        let unit = (self.pt(TEXT_PT) * UNIT_PER_TEXT).round().max(1.0);
+        let unit = (self.pt(measure::LABEL_PT) * UNIT_PER_TEXT)
+            .round()
+            .max(1.0);
         (unit, self.pt(ROW_PT).round().max(1.0))
     }
 
@@ -449,7 +449,7 @@ impl Renderer {
 
     /// What of the overlay the point (`x`, `y`), in pixels, is over.
     pub fn overlay_hit(&self, x: f32, y: f32) -> OverlayHit {
-        let inside = |r: &Rect| x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+        let inside = |r: &Rect| kit::contains(r, x, y);
         if !self.overlay_rect.as_ref().is_some_and(inside) {
             return OverlayHit::Outside;
         }
@@ -548,7 +548,7 @@ impl Renderer {
         // of its border there.
         let (y, panel_w, panel_h) = (y.round(), panel_w.round(), panel_h.round());
         let panel_rect = Rect::new(x, y, panel_w, panel_h);
-        let radius = self.pt(PANEL_RADIUS);
+        let radius = self.pt(measure::PANEL_RADIUS);
         instances.extend(kit::shadow(
             panel_rect,
             radius,
@@ -586,15 +586,10 @@ impl Renderer {
             && let Some(&(_, col, row, cells)) =
                 placed.bars.iter().find(|(index, ..)| *index == hover)
         {
-            let faint = Color::new(
-                (panel_bg.r + ui.popup_selected_bg.r) * 0.5,
-                (panel_bg.g + ui.popup_selected_bg.g) * 0.5,
-                (panel_bg.b + ui.popup_selected_bg.b) * 0.5,
-                1.0,
-            );
+            let faint = kit::between(panel_bg, ui.popup_selected_bg);
             instances.push(kit::rounded(
                 bar(col, row, cells),
-                self.pt(ROW_RADIUS),
+                self.pt(measure::RADIUS),
                 faint,
             ));
         }
@@ -606,11 +601,11 @@ impl Renderer {
                     cells as f32 * cell_w,
                     cell_h,
                 ),
-                self.pt(ROW_RADIUS),
+                self.pt(measure::RADIUS),
                 ui.popup_selected_bg,
             ));
         }
-        let text_size = self.pt(TEXT_PT);
+        let text_size = self.pt(measure::LABEL_PT);
         let title_size = self.pt(TITLE_PT);
         let right_edge = x + (placed.cols.saturating_sub(PAD_COLS)) as f32 * cell_w;
         let hint_gap = self.pt(HINT_GAP_PT);
@@ -634,7 +629,7 @@ impl Renderer {
                     right_edge + cell_w - field_left,
                     cell_h + bleed * 2.0,
                 ),
-                self.pt(ROW_RADIUS),
+                self.pt(measure::RADIUS),
                 self.pt(1.0),
                 ui.popup_selected_bg,
                 ui.divider,

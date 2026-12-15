@@ -6,7 +6,7 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use crate::ui::kit;
+use crate::ui::kit::{self, measure};
 use flux_types::{Color, Rect};
 
 /// Everything that decides where the popup's top-left corner goes.
@@ -64,10 +64,8 @@ impl PopupKind {
 
 /// A notice's measures, in points: a pill near the top of the
 /// content, set in the UI font.
-const NOTICE_TEXT_PT: f32 = 13.0;
 const NOTICE_HEIGHT_PT: f32 = 28.0;
 const NOTICE_PAD_PT: f32 = 14.0;
-const NOTICE_RADIUS_PT: f32 = 8.0;
 /// Space above the pill, and kept clear at each end of its strip.
 const NOTICE_MARGIN_PT: f32 = 8.0;
 
@@ -413,7 +411,7 @@ impl Renderer {
     /// coexist with the search bar / autocomplete.
     pub fn set_notice(&mut self, text: &str, tone: NoticeTone) {
         let (area_x, area_w) = self.notice_area;
-        let size = self.pt(NOTICE_TEXT_PT);
+        let size = self.pt(measure::LABEL_PT);
         let pad_x = self.pt(NOTICE_PAD_PT).round();
         let height = self.pt(NOTICE_HEIGHT_PT).round();
         let margin = self.pt(NOTICE_MARGIN_PT).round();
@@ -435,7 +433,7 @@ impl Renderer {
             NoticeTone::Info => (self.ui.popup_selected_bg, self.ui.input_text),
         };
         let pill = Rect::new(left_x, top_y, width, height);
-        let radius = self.pt(NOTICE_RADIUS_PT);
+        let radius = self.pt(measure::RADIUS);
         instances.extend(kit::shadow(
             pill,
             radius,
