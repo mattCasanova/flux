@@ -738,13 +738,15 @@ fn the_titlebar_button_grows_with_the_screen_scale() {
     };
     let (w1, h1, hit1) = ink_width(&mut renderer, 1.0);
     let (w2, h2, hit2) = ink_width(&mut renderer, 2.0);
+    // Thin strokes are mostly soft-edged pixels at 1x, so only the
+    // 2x size is held to a number; 1x must be smaller and there.
     assert!(
-        (15..=17).contains(&w1) && (11..=13).contains(&h1),
-        "at 1x the icon is {w1}x{h1}, expected about 16x12"
+        (20..=32).contains(&w2) && (20..=32).contains(&h2),
+        "at 2x the icon is {w2}x{h2}, expected most of a 32px square"
     );
     assert!(
-        (31..=33).contains(&w2) && (23..=25).contains(&h2),
-        "at 2x the icon is {w2}x{h2}, expected about 32x24"
+        w1 >= 6 && h1 >= 6 && w1 * 3 < w2 * 2 && h1 * 3 < h2 * 2,
+        "at 1x the icon is {w1}x{h1}, against {w2}x{h2} at 2x"
     );
     assert_eq!(hit2, hit1 * 2.0, "the clickable area scales too");
 }
@@ -1130,4 +1132,147 @@ fn a_notice_is_a_pill_that_stays_in_its_strip() {
             "the corner at ({x}, {y}) is filled: the box is square"
         );
     }
+}
+
+/// Every icon Flux names has a glyph in the icon font it ships.
+#[test]
+fn every_icon_is_in_the_icon_font() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    assert_eq!(renderer.missing_icons(), vec![]);
+}
+
+/// The search line starts with a search icon, not a letter: its ink
+/// is a square-ish mark in the dim color, left of the text cursor.
+#[test]
+fn the_search_line_starts_with_an_icon() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let dim = ui.input_dim;
+    renderer.set_ui_theme(ui);
+    let mut panel = one_row("", "", Some(""));
+    panel.sections.clear();
+    let frame = draw(&mut renderer, &panel);
+    let (x0, y0, x1, y1) = bounds_of(&frame, dim).expect("an icon in the dim color");
+    let (caret_x, ..) = bounds_of(&frame, cursor).unwrap();
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    assert!(
+        (16..=28).contains(&w) && (16..=28).contains(&h),
+        "the search icon is {w}x{h}, expected about 21x21 of a 28px square"
+    );
+    assert!(
+        x1 < caret_x,
+        "the icon ends at {x1}, the cursor is at {caret_x}"
+    );
+}
+
+/// The row under the pointer in a palette gets a faint bar of its
+/// own; the selected row keeps the strong one; a sheet with no search
+/// line (rows for reading) gets none.
+#[test]
+fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    let faint = Color::new(
+        (ui.popup_bg.r + ui.popup_selected_bg.r) * 0.5,
+        (ui.popup_bg.g + ui.popup_selected_bg.g) * 0.5,
+        (ui.popup_bg.b + ui.popup_selected_bg.b) * 0.5,
+        1.0,
+    );
+    let rows = |query: Option<&str>| OverlayPanel {
+        query: query.map(str::to_string),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: ["one", "two", "three"]
+                .iter()
+                .map(|label| OverlayRow {
+                    label: (*label).into(),
+                    hint: String::new(),
+                })
+                .collect(),
+        }],
+        selected: query.map(|_| 0),
+        columns: 1,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    };
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&rows(Some(""))));
+    let (x, y) = renderer.overlay_row_center(2).unwrap();
+    assert_eq!(
+        renderer.overlay_hit(x, y),
+        flux_renderer::OverlayHit::Row(2)
+    );
+    assert_eq!(
+        renderer.overlay_hit(1.0, 1.0),
+        flux_renderer::OverlayHit::Outside
+    );
+
+    assert!(renderer.set_overlay_hover(Some(2)));
+    assert!(!renderer.set_overlay_hover(Some(2)), "nothing changed");
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x + 100.0, y, faint, "the hovered row");
+    let (_, selected_y) = renderer.overlay_row_center(0).unwrap();
+    assert_pixel(
+        &frame,
+        x + 100.0,
+        selected_y,
+        ui.popup_selected_bg,
+        "the selected row",
+    );
+
+    // Hovering the selected row adds nothing to it.
+    renderer.set_overlay_hover(Some(0));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(
+        &frame,
+        x + 100.0,
+        selected_y,
+        ui.popup_selected_bg,
+        "still selected",
+    );
+    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "no longer hovered");
+
+    // A sheet for reading has no bar under the pointer.
+    renderer.set_overlay(Some(&rows(None)));
+    let (x, y) = renderer.overlay_row_center(2).unwrap();
+    renderer.set_overlay_hover(Some(1));
+    renderer.set_overlay_hover(Some(2));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "a reading row");
+
+    // Hiding the overlay forgets where it was.
+    renderer.set_overlay(None);
+    assert_eq!(
+        renderer.overlay_hit(x, y),
+        flux_renderer::OverlayHit::Outside
+    );
+}
+
+/// An icon sits in the middle of its square, not against its left
+/// edge: the sidebar button's ink is centered in its clickable area.
+#[test]
+fn an_icon_is_centered_in_its_square() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_titlebar(68.0, 156.0);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.tab_text).expect("the button is drawn");
+    let (hit_x, hit_y, hit_w, hit_h) = renderer.titlebar_toggle_rect();
+    let ink = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+    let middle = (hit_x + hit_w / 2.0, hit_y + hit_h / 2.0);
+    assert!(
+        (ink.0 - middle.0).abs() <= 1.5 && (ink.1 - middle.1).abs() <= 1.5,
+        "the icon's ink is centered at {ink:?}, its button at {middle:?}"
+    );
 }

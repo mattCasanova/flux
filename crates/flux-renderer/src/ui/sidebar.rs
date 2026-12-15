@@ -4,7 +4,7 @@
 //! title; the focused entry gets a rounded highlight and accent
 //! text. Built from the kit: UI font, shapes, sizes in points.
 
-use crate::atlas::{UiWeight, ui_line_height};
+use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit;
 use flux_types::{Color, Rect};
@@ -54,6 +54,7 @@ const TITLE_PT: f32 = 13.0;
 const SUBTITLE_PT: f32 = 11.0;
 /// The close button: a square.
 const CLOSE_PT: f32 = 18.0;
+const CLOSE_ICON_PT: f32 = 13.0;
 
 /// Where entry `index`'s close button sits: a square in the middle
 /// of the entry's height, just inside the right end of its highlight. One
@@ -188,11 +189,12 @@ impl Renderer {
                 let mut room = text_right - text_left;
                 let button = close_rect(idx, width, top, self.ui_scale);
                 if is_hovered && button.width > 0.0 {
-                    let mark = self.fit_ui("×", self.pt(15.0), UiWeight::Regular, button.width);
-                    self.push_ui_line(
-                        &mark,
-                        button.x + ((button.width - mark.width) * 0.5).round(),
-                        button.y + ((button.height - ui_line_height(self.pt(15.0))) * 0.5).round(),
+                    let icon = self.pt(CLOSE_ICON_PT).round();
+                    self.push_icon(
+                        Icon::X,
+                        button.x + ((button.width - icon) * 0.5).round(),
+                        button.y + ((button.height - icon) * 0.5).round(),
+                        icon,
                         ui.tab_text,
                         &mut instances,
                     );

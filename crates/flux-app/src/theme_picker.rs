@@ -130,6 +130,13 @@ impl ThemePicker {
         self.untouched = false;
     }
 
+    /// Put the highlight on result `index`, or the last if there
+    /// are fewer.
+    pub fn select(&mut self, index: usize) {
+        self.untouched = false;
+        self.selected = index.min(self.results().len().saturating_sub(1));
+    }
+
     /// Move the highlight, stopping at both ends. The first move in
     /// a picker with nothing highlighted lands on the first theme.
     pub fn step(&mut self, by: i32) {

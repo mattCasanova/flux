@@ -1,7 +1,7 @@
 //! UI text on the renderer: shape a string in the UI font and turn
 //! it into instances. See `atlas::ui_text`.
 
-use crate::atlas::{UiLine, UiWeight};
+use crate::atlas::{Icon, UiLine, UiWeight};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use flux_types::Color;
@@ -30,6 +30,36 @@ impl Renderer {
     ) -> UiLine {
         self.atlas
             .fit_ui_tail(&self.gpu.queue, text, size, weight, max_width)
+    }
+
+    /// Draw `icon` in the square `size` pixels on a side whose
+    /// top-left corner is (`x`, `y`).
+    pub(crate) fn push_icon(
+        &mut self,
+        icon: Icon,
+        x: f32,
+        y: f32,
+        size: f32,
+        color: Color,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        let line = self.atlas.shape_icon(&self.gpu.queue, icon, size.round());
+        self.push_ui_line(&line, x, y, color, instances);
+    }
+
+    /// The icons the icon font has no glyph for: none, unless the
+    /// font and the icon list have come apart.
+    #[doc(hidden)]
+    pub fn missing_icons(&mut self) -> Vec<Icon> {
+        Icon::ALL
+            .into_iter()
+            .filter(|icon| {
+                self.atlas
+                    .shape_icon(&self.gpu.queue, *icon, 32.0)
+                    .glyphs
+                    .is_empty()
+            })
+            .collect()
     }
 
     /// Draw a shaped line with its left edge at `x` and the top of

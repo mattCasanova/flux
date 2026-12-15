@@ -13,6 +13,7 @@
 //! size to get bitmap data the GPU can sample. A sprite atlas doesn't need
 //! this because sprites are already pixels.
 
+mod icons;
 mod measure;
 mod raster;
 mod region;
@@ -20,6 +21,7 @@ mod style;
 mod texture;
 mod ui_text;
 
+pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{UiLine, UiWeight, line_height as ui_line_height};
 
@@ -63,6 +65,9 @@ pub(crate) struct GlyphAtlas {
     /// The "atlas is full" error has been logged since the atlas was
     /// last emptied.
     pub(crate) full_said: bool,
+    /// The faces of the icon font compiled in: an icon is drawn from
+    /// these and no other font.
+    pub(crate) icon_faces: Vec<cosmic_text::fontdb::ID>,
     /// The family UI text is drawn in; None is the system sans-serif.
     pub(crate) ui_family: Option<String>,
     /// UI glyphs by cosmic-text's key. None: nothing to draw.
@@ -87,6 +92,16 @@ impl GlyphAtlas {
         line_height: f32,
     ) -> Result<Self> {
         let mut font_system = FontSystem::new();
+        let icon_faces = font_system
+            .db_mut()
+            .load_font_source(cosmic_text::fontdb::Source::Binary(std::sync::Arc::new(
+                icons::ICON_FONT,
+            )))
+            .to_vec();
+        anyhow::ensure!(
+            !icon_faces.is_empty(),
+            "the icon font compiled into Flux could not be read"
+        );
         let swash_cache = SwashCache::new();
         let ui_family = ui_text::pick_ui_family(&font_system);
 
@@ -114,6 +129,7 @@ impl GlyphAtlas {
             ascii_regions: [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT],
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
             full_said: false,
+            icon_faces,
             ui_family,
             ui_regions: HashMap::new(),
             cell_width,

@@ -47,6 +47,11 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
+    /// Where the pointer was when a click on one overlay opened
+    /// another. Until the pointer moves away from there, clicks pick
+    /// nothing: the second click of a double-click must not land on
+    /// whatever row the new overlay put under it.
+    pub(super) overlay_click_guard: Option<PhysicalPosition<f64>>,
     /// The pointer is over the window. `last_cursor_pos` goes stale
     /// once it leaves; nothing may be hovered from it then.
     pub(super) in_window: bool,
@@ -65,6 +70,7 @@ impl Default for MouseState {
             forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
+            overlay_click_guard: None,
             in_window: false,
         }
     }

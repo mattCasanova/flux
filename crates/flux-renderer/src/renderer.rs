@@ -83,6 +83,15 @@ pub struct Renderer {
     /// The modal overlay panel (cheat sheet, command palette) and its
     /// dimmed backdrop. Drawn last, over everything.
     pub(crate) overlay_instances: Vec<CellInstance>,
+    /// The panel on screen, kept to draw it again when only the
+    /// pointer moved.
+    pub(crate) overlay_panel: Option<crate::ui::overlay::OverlayPanel>,
+    /// Where the panel is, in pixels, and where each of its rows is
+    /// with the row's index: what the pointer is tested against.
+    pub(crate) overlay_rect: Option<flux_types::Rect>,
+    pub(crate) overlay_rows: Vec<(flux_types::Rect, usize)>,
+    /// The row under the pointer, if any.
+    pub(crate) overlay_hover: Option<usize>,
     /// Custom titlebar strip + its buttons.
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// Clickable rect of the titlebar's panel-toggle button.
@@ -207,6 +216,10 @@ impl Renderer {
             notice_left: None,
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
+            overlay_panel: None,
+            overlay_rect: None,
+            overlay_rows: Vec::new(),
+            overlay_hover: None,
             titlebar_instances: Vec::new(),
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
             input_instances: Vec::with_capacity(64),

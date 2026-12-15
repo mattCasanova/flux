@@ -167,6 +167,12 @@ real reproduction steps are the most useful thing you can send. A
 
 MIT — see [LICENSE](LICENSE).
 
+Flux ships a few things made by others, under their own terms: the
+built-in color themes (see
+[`resources/themes/NOTICE.md`](resources/themes/NOTICE.md)) and icons
+from [Lucide](https://lucide.dev), ISC and MIT (see
+[`resources/icon-font/`](resources/icon-font/README.md)).
+
 ---
 
 The project is named after the flux capacitor. The default window title

@@ -234,6 +234,12 @@ impl Palette {
         self.selected = 0;
     }
 
+    /// Put the highlight on result `index`, or the last if there
+    /// are fewer.
+    pub fn select(&mut self, index: usize) {
+        self.selected = index.min(self.results().len().saturating_sub(1));
+    }
+
     /// Move the highlight, stopping at both ends.
     pub fn step(&mut self, by: i32) {
         let last = self.results().len().saturating_sub(1);
