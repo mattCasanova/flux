@@ -53,6 +53,9 @@ pub struct Pane {
     /// The title a running command gave the pane, and when that
     /// command started: it stands only while that command runs.
     pub command_title: Option<(String, std::time::Instant)>,
+    /// The state the pane's program last reported (OSC 7501), to
+    /// tell when it changes.
+    pub said: Option<flux_terminal::status::State>,
     /// The folder this pane's shell was asked to start in, if one
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
@@ -103,6 +106,12 @@ pub enum Activity {
     /// A command is running, has the terminal in key-reading mode,
     /// and has been quiet for [`QUIET_AFTER`]: it is waiting for you.
     Waiting,
+    /// The program says it has stopped for the person (OSC 7501
+    /// `blocked`): it needs you, and why is in its report.
+    Blocked,
+    /// The program is running and says it has nothing going on (its
+    /// own `idle`, `done` or `error`): an agent at its own prompt.
+    Resting,
 }
 
 /// Classify a pane. `reading_keys` is the PTY in raw mode (no line
@@ -135,6 +144,16 @@ impl Pane {
     /// What this pane's program is doing at `now`.
     pub fn activity(&self, now: std::time::Instant) -> Activity {
         let executing = self.terminal.is_executing();
+        // A program that says what it is doing is taken at its word;
+        // the guess below is for the ones that say nothing.
+        if executing && let Some(said) = self.terminal.program_status() {
+            use flux_terminal::status::State;
+            return match said.state {
+                State::Blocked => Activity::Blocked,
+                State::Working => Activity::Working,
+                State::Idle | State::Done | State::Error => Activity::Resting,
+            };
+        }
         activity(
             executing,
             // Only worth a syscall when something is running.
@@ -487,6 +506,7 @@ fn dummy_pane() -> Pane {
         last_byte: None,
         title: None,
         command_title: None,
+        said: None,
         start_dir: None,
     }
 }
@@ -746,6 +766,7 @@ impl MuxState {
             last_byte: None,
             title: None,
             command_title: None,
+            said: None,
             start_dir: spec.cwd,
         };
         self.next_pane_id += 1;
@@ -1033,6 +1054,19 @@ impl MuxState {
             for pane in tab.root.panes_mut() {
                 // Drained for every tab, the one on screen included,
                 // so nothing old is reported after a tab switch.
+                // A program that reports finishing its work (an agent
+                // done with a turn) is noted like a command that did.
+                let says = pane.terminal.program_status().map(|said| said.state);
+                if says != pane.said {
+                    use flux_terminal::status::State;
+                    let was_busy = matches!(pane.said, Some(State::Working | State::Blocked));
+                    noted = noted.max(match says {
+                        Some(State::Done) if was_busy => Some(Attention::Finished),
+                        Some(State::Error) if was_busy => Some(Attention::Failed),
+                        _ => None,
+                    });
+                    pane.said = says;
+                }
                 for code in pane.terminal.take_finished_commands() {
                     let failed = code.is_some_and(|code| code != 0);
                     noted = noted.max(Some(if failed {
@@ -1333,6 +1367,7 @@ mod tests {
             last_byte: None,
             title: None,
             command_title: None,
+            said: None,
             start_dir: None,
         };
         (pane, written)

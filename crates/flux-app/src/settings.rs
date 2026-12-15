@@ -37,6 +37,7 @@ fn color_detail(slot: Slot) -> &'static str {
         "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
             "A tab's status dot"
         }
+        "sidebar_blocked" => "The dot of a tab that needs you",
         _ => "",
     }
 }

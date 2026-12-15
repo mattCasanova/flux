@@ -1364,3 +1364,50 @@ fn a_command_begun_on_the_alt_screen_is_a_new_command() {
     assert_eq!(last.finished, None);
     assert_eq!(last.text, "");
 }
+
+/// The status sequences a real Claude Code turn sent on 2026-12-15
+/// (v2.1.x, captured from a pty with the question answered), in
+/// order, through the whole terminal: the question is answered once,
+/// each report is the pane's status, and a new prompt forgets them.
+#[test]
+fn a_real_agents_status_reports_are_followed() {
+    use crate::status::{ANSWER, State};
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes(b"claude\r\n");
+    state.process_bytes(C);
+    assert!(state.drain_events().is_empty());
+    state.process_bytes(b"\x1b[>0q\x1b[?u\x1b]7501;?\x07\x1b[c");
+    let answers: Vec<_> = state
+        .drain_events()
+        .into_iter()
+        .filter(|event| matches!(event, TermEvent::PtyWrite(text) if text == ANSWER))
+        .collect();
+    assert_eq!(answers.len(), 1, "answered once");
+    assert_eq!(state.program_status(), None);
+    assert!(!state.take_program_status_changed());
+
+    let said = |state: &TerminalState| state.program_status().map(|said| said.state);
+    state.process_bytes(b"\x1b]7501;state=idle:app=claude-code\x07");
+    assert_eq!(said(&state), Some(State::Idle));
+    assert!(state.take_program_status_changed());
+    assert!(!state.take_program_status_changed());
+    state.process_bytes(b"\x1b]7501;state=working:app=claude-code\x07");
+    assert_eq!(said(&state), Some(State::Working));
+    state.process_bytes(b"\x1b]0;Greeting reply\x07");
+    state.process_bytes(b"\x1b]7501;state=done:app=claude-code\x07");
+    assert_eq!(said(&state), Some(State::Done));
+    assert_eq!(
+        state.program_status().unwrap().app.as_deref(),
+        Some("claude-code")
+    );
+
+    // A report cut in two by a read is still one report.
+    state.process_bytes(b"\x1b]7501;state=wor");
+    state.process_bytes(b"king\x1b\\");
+    assert_eq!(said(&state), Some(State::Working));
+
+    state.process_bytes(b"\x1b]133;D;0\x1b\\");
+    state.process_bytes(A);
+    assert_eq!(said(&state), None, "the shell is back: nothing stands");
+    assert!(state.take_program_status_changed());
+}

@@ -85,7 +85,15 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   says what is going on: filled green while something works, hollow
   when it has gone quiet and is waiting for you, blue when a command
   finished while you were elsewhere, red if it failed, yellow for a
-  bell. Hover a tab for its close button. `Cmd+B` toggles the panel;
+  bell, purple when a program has stopped to ask you something. A
+  program can say what it is doing itself: Flux speaks the Program
+  Status Protocol (OSC 7501), which Claude Code uses, so its tab
+  shows working, finished and "needs you" (a permission, a question)
+  with no setup. Programs that say nothing are guessed at as before.
+  While a program runs, a title it sets (an agent's session name)
+  leads its entry. Hover an entry for a card with the folder in
+  full, the branch, the last command and how it went. Hover a tab
+  for its close button. `Cmd+B` toggles the panel;
   `Cmd+Shift+B` shrinks it to a rail of icons that opens over the
   panes while the pointer is on it (`[sidebar] animate = false` for
   no motion).

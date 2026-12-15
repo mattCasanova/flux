@@ -218,6 +218,9 @@ pub struct TerminalState {
     /// Resolved color palette for named/indexed ANSI colors.
     theme: ResolvedTheme,
     event_rx: mpsc::Receiver<TermEvent>,
+    /// For the one thing Flux itself says to a program: yes, it
+    /// listens for status reports.
+    reply_tx: mpsc::Sender<TermEvent>,
     cols: usize,
     rows: usize,
 }
@@ -246,6 +249,7 @@ impl TerminalState {
     /// scrollback capacity in lines, and resolved color theme.
     pub fn new(cols: usize, rows: usize, scrollback_lines: usize, theme: ResolvedTheme) -> Self {
         let (tx, rx) = mpsc::channel();
+        let reply_tx = tx.clone();
         let event_proxy = EventProxy { tx };
 
         let config = TermConfig {
@@ -274,6 +278,7 @@ impl TerminalState {
             finished_commands: Vec::new(),
             last_command: None,
             event_rx: rx,
+            reply_tx,
             cols,
             rows,
         }
@@ -321,6 +326,23 @@ impl TerminalState {
             self.feed_step(step);
             self.settle_history();
         }
+        if self.block_capture.take_status_asked() {
+            // The receiver is this struct's own field: it cannot be gone.
+            let _ = self
+                .reply_tx
+                .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string()));
+        }
+    }
+
+    /// What the program here says it is doing (OSC 7501), if it has
+    /// said anything since the shell's last prompt.
+    pub fn program_status(&self) -> Option<crate::status::Summary> {
+        self.block_capture.status().summary()
+    }
+
+    /// True once after the program's word on what it is doing changes.
+    pub fn take_program_status_changed(&mut self) -> bool {
+        self.block_capture.take_status_changed()
     }
 
     fn feed_step(&mut self, bytes: &[u8]) {

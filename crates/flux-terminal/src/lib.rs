@@ -10,6 +10,7 @@ pub mod local_domain;
 pub mod pty;
 mod spans;
 pub mod state;
+pub mod status;
 #[cfg(test)]
 mod zsh_e2e;
 
