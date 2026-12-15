@@ -1390,7 +1390,13 @@ fn a_real_agents_status_reports_are_followed() {
         .collect();
     assert_eq!(written.iter().filter(|text| *text == ANSWER).count(), 1);
     assert_eq!(written.last().map(|text| text.ends_with('c')), Some(true));
-    assert_eq!(written.iter().position(|text| text == ANSWER), Some(0));
+    // (The keyboard question asked first is answered first.)
+    assert_eq!(written.first().map(String::as_str), Some("\x1b[?0u"));
+    assert_eq!(
+        written.iter().position(|text| text == ANSWER),
+        Some(written.len() - 2),
+        "just ahead of the last answer"
+    );
     assert_eq!(state.program_status(), None);
     assert!(!state.take_program_status_changed());
 

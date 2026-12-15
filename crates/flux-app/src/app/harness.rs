@@ -5653,6 +5653,47 @@ fn a_working_tab_has_a_bar_that_slides_or_fills() {
     assert!(!t.app.sweeping);
 }
 
+/// A program running in the terminal is sent modified keys the old
+/// way until it asks for the newer one; then Shift+Enter is told
+/// apart from Enter — what Claude Code needs to start a new line.
+#[test]
+fn a_running_program_is_sent_keys_as_it_asked_for_them() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h");
+    assert!(t.app.raw_mode());
+    let sent = |t: &TestApp, from: usize| t.written(0)[from..].to_string();
+
+    // Asked whether it speaks the protocol, Flux says yes: nothing on.
+    t.feed(0, b"\x1b[?u");
+    assert_eq!(sent(&t, 0), "\x1b[?0u");
+
+    // The old way: what it can say, it says; Shift+Enter is Enter.
+    let at = t.written(0).len();
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Tab));
+    t.chord(ModifiersState::CONTROL, Key::Named(NamedKey::ArrowRight));
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.key(NamedKey::F5);
+    assert_eq!(sent(&t, at), "\x1b[Z\x1b[1;5C\r\x1b[15~");
+
+    // The program turns on "tell keys apart" (with "alternate keys",
+    // as Claude Code did when captured on 2026-12-15: `CSI > 5 u`).
+    t.feed(0, b"\x1b[>5u");
+    let at = t.written(0).len();
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.key(NamedKey::Enter);
+    t.key(NamedKey::Escape);
+    t.type_text("a");
+    assert_eq!(sent(&t, at), "\x1b[13;2u\r\x1b[27ua");
+
+    // And off again when it leaves.
+    t.feed(0, b"\x1b[<u");
+    let at = t.written(0).len();
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    assert_eq!(sent(&t, at), "\r");
+}
+
 /// Each sidebar entry carries its kind's icon and the key that goes
 /// to it.
 #[test]

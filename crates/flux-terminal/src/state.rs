@@ -228,6 +228,20 @@ pub struct TerminalState {
     rows: usize,
 }
 
+/// How the program has asked for keys to be sent to it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyboardAsked {
+    /// Arrow keys in their application form (DECCKM).
+    pub app_cursor: bool,
+    /// Kitty keyboard protocol: tell apart keys the old sequences
+    /// cannot (Shift+Enter from Enter, Ctrl+I from Tab).
+    pub tell_apart: bool,
+    /// Kitty keyboard protocol: every key as an escape sequence.
+    pub all_keys: bool,
+    /// Kitty keyboard protocol: send the text a key types with it.
+    pub with_text: bool,
+}
+
 /// A length of time as the block header says it: `340ms`, `2.4s`,
 /// `3m07s`.
 pub fn human_duration(d: std::time::Duration) -> String {
@@ -256,6 +270,9 @@ impl TerminalState {
         let event_proxy = EventProxy { tx };
 
         let config = TermConfig {
+            // Programs may ask for the Kitty keyboard protocol (and
+            // are told, when they ask, that Flux has it).
+            kitty_keyboard: true,
             scrolling_history: scrollback_lines + HISTORY_SLACK,
             ..TermConfig::default()
         };
@@ -723,6 +740,18 @@ impl TerminalState {
     /// (DECSET 1003 any-event tracking only — Claude Code enables this).
     pub fn reports_mouse_motion(&self) -> bool {
         self.term.mode().contains(TermMode::MOUSE_MOTION)
+    }
+
+    /// What the program has asked of the keyboard: see
+    /// [`KeyboardAsked`].
+    pub fn keyboard_asked(&self) -> KeyboardAsked {
+        let mode = self.term.mode();
+        KeyboardAsked {
+            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            tell_apart: mode.contains(TermMode::DISAMBIGUATE_ESC_CODES),
+            all_keys: mode.contains(TermMode::REPORT_ALL_KEYS_AS_ESC),
+            with_text: mode.contains(TermMode::REPORT_ASSOCIATED_TEXT),
+        }
     }
 
     /// True when the application cursor-keys mode is active (DECCKM) —

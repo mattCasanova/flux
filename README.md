@@ -114,6 +114,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   no motion).
 - **Shortcut sheet and command palette.** `Cmd+/` lists every action
   with its current key; `Cmd+Shift+P` runs any of them by name.
+- **Keys reach programs as pressed.** Shift+Tab, Ctrl+arrows and
+  function keys are sent with their modifiers, and Flux speaks the
+  Kitty keyboard protocol for programs that ask for it: Shift+Enter
+  is a new line in Claude Code, Ctrl+I is not Tab in Neovim. (Option
+  types its characters, as on any Mac; it is not sent as Alt.)
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.
