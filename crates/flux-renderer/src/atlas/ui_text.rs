@@ -108,7 +108,7 @@ impl GlyphAtlas {
             None => Family::SansSerif,
         };
         let attrs = Attrs::new().family(family).weight(weight.weight());
-        self.shape_line(queue, text, size, line_height(size), &attrs)
+        self.shape_line(queue, text, size, line_height(size), &attrs, None)
     }
 
     /// Shape `icon` to fill a square `size` pixels on a side: its
@@ -120,7 +120,10 @@ impl GlyphAtlas {
         let attrs = Attrs::new().family(Family::Name(ICON_FAMILY));
         let mut text = [0u8; 4];
         let text: &str = icon.glyph().encode_utf8(&mut text);
-        let line = self.shape_line(queue, text, size, size, &attrs);
+        // Only the bundled font's own glyph will do. A letter from
+        // some fallback font, or its "missing" box, is not the icon.
+        let faces = self.icon_faces.clone();
+        let line = self.shape_line(queue, text, size, size, &attrs, Some(&faces));
         if line.glyphs.is_empty() && !NO_ICON_SAID.swap(true, Ordering::Relaxed) {
             log::error!("the icon font has no glyph for {icon:?}: it will not be drawn");
         }
@@ -128,7 +131,8 @@ impl GlyphAtlas {
     }
 
     /// Shape one line of `text` with `attrs` in a line box
-    /// `line_height` pixels tall.
+    /// `line_height` pixels tall. With `only`, glyphs that are not
+    /// real glyphs of one of those font faces are left out.
     fn shape_line(
         &mut self,
         queue: &wgpu::Queue,
@@ -136,6 +140,7 @@ impl GlyphAtlas {
         size: f32,
         line_height: f32,
         attrs: &Attrs,
+        only: Option<&[cosmic_text::fontdb::ID]>,
     ) -> UiLine {
         let metrics = Metrics::new(size, line_height);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
@@ -150,12 +155,19 @@ impl GlyphAtlas {
         if let Some(run) = buffer.layout_runs().next() {
             width = run.line_w;
             for glyph in run.glyphs {
+                if only.is_some_and(|faces| glyph.glyph_id == 0 || !faces.contains(&glyph.font_id))
+                {
+                    continue;
+                }
                 let physical = glyph.physical((0.0, run.line_y), 1.0);
                 keys.push((physical.cache_key, physical.x as f32, physical.y as f32));
             }
         }
 
-        if keys.is_empty() && !text.trim().is_empty() && !NO_FONT_SAID.swap(true, Ordering::Relaxed)
+        if only.is_none()
+            && keys.is_empty()
+            && !text.trim().is_empty()
+            && !NO_FONT_SAID.swap(true, Ordering::Relaxed)
         {
             log::error!("no font could draw UI text ({text:?}): Flux's panels will be blank");
         }

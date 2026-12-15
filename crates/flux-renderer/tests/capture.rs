@@ -1255,3 +1255,24 @@ fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
         flux_renderer::OverlayHit::Outside
     );
 }
+
+/// An icon sits in the middle of its square, not against its left
+/// edge: the sidebar button's ink is centered in its clickable area.
+#[test]
+fn an_icon_is_centered_in_its_square() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_titlebar(68.0, 156.0);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.tab_text).expect("the button is drawn");
+    let (hit_x, hit_y, hit_w, hit_h) = renderer.titlebar_toggle_rect();
+    let ink = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+    let middle = (hit_x + hit_w / 2.0, hit_y + hit_h / 2.0);
+    assert!(
+        (ink.0 - middle.0).abs() <= 1.5 && (ink.1 - middle.1).abs() <= 1.5,
+        "the icon's ink is centered at {ink:?}, its button at {middle:?}"
+    );
+}

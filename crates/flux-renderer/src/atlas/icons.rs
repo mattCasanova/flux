@@ -5,7 +5,7 @@
 /// The icon font, and the family name it carries.
 pub(crate) const ICON_FONT: &[u8] =
     include_bytes!("../../../../resources/icon-font/lucide-subset.ttf");
-pub(crate) const ICON_FAMILY: &str = "lucide";
+pub(crate) const ICON_FAMILY: &str = "Flux Icons";
 
 /// An icon Flux can draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

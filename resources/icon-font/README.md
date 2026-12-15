@@ -5,6 +5,11 @@ of [Lucide](https://lucide.dev) 1.92.0 (`lucide-static` on npm,
 `font/lucide.ttf`). Lucide is ISC licensed, with some icons from
 Feather under MIT; both texts are in `LICENSE-lucide.txt`.
 
+The subset carries its own family name, "Flux Icons", so a Lucide font
+installed on the system is never used in its place, and its glyphs'
+left bearings are corrected (the source font's are all zero, which
+draws every icon flush left).
+
 The font is compiled into Flux. Each icon is one glyph at a private
 code point, listed in `crates/flux-renderer/src/atlas/icons.rs`.
 
