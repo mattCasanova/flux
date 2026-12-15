@@ -357,6 +357,17 @@ impl Renderer {
             .write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
     }
 
+    /// Whether a font of this family is installed (or compiled in).
+    /// Names are compared without regard to case, as fonts are
+    /// looked up.
+    pub fn has_font_family(&self, family: &str) -> bool {
+        self.atlas.font_system.db().faces().any(|face| {
+            face.families
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(family))
+        })
+    }
+
     /// Install the resolved chrome palette.
     pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;

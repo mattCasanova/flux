@@ -4110,3 +4110,212 @@ fn a_setting_that_cannot_be_saved_says_so() {
     );
     assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
 }
+
+/// With the page in front, the prompt's own actions have nothing to
+/// act on, however they are asked for: palette, menu or key.
+#[test]
+fn nothing_reaches_the_prompt_under_the_settings_page() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.type_text("hello");
+    t.act(Action::OpenSettings);
+    // As the palette runs a picked row, and as the menu runs an
+    // item with no key.
+    for action in [
+        Action::Undo,
+        Action::Paste,
+        Action::ScrollPageUp,
+        Action::PrevBlock,
+    ] {
+        assert!(t.app.run_action(action), "{action:?} was taken by the page");
+    }
+    t.act(Action::Undo);
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "hello", "the prompt was not touched");
+    assert_eq!(t.written(0), "");
+}
+
+/// Opening the page puts away what belonged to the pane: the find
+/// bar would otherwise sit over it.
+#[test]
+fn opening_settings_closes_the_find_bar() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::Find);
+    assert!(matches!(t.app.popup, PopupState::Search));
+    t.act(Action::OpenSettings);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(t.app.settings_shown());
+}
+
+/// The page shows what is on screen, not only what the file says:
+/// after Cmd+B the toggle reads off, and after zooming the stepper
+/// steps from the size in the window.
+#[test]
+fn settings_show_and_step_from_what_the_window_has() {
+    use flux_renderer::{Control, RowPart};
+    let scratch = Scratch::new("settings-live");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let size = t.app.font_size;
+    t.act(Action::FontBigger);
+    t.act(Action::FontBigger);
+    t.act(Action::FontBigger);
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(1, RowPart::More);
+    t.click(x, y);
+    assert_eq!(t.app.font_size, size + 4.0, "one more than the zoomed size");
+    assert_eq!(t.app.config.font.size, size + 4.0);
+
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.sidebar_visible);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let shown = t.app.settings_config();
+    assert_eq!(
+        crate::settings::Setting::SidebarVisible.control(&shown, "", None),
+        Control::Toggle(false),
+        "the toggle shows the sidebar as it is"
+    );
+    let (x, y) = t.settings_part(0, RowPart::Control);
+    t.click(x, y);
+    assert!(t.app.sidebar_visible, "one click brings it back");
+    assert!(TestApp::config_text(&scratch).contains("visible = true"));
+}
+
+/// Whole numbers the file keeps without a decimal point stay so.
+#[test]
+fn a_setting_keeps_the_files_way_of_writing_numbers() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-ints");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(4, RowPart::More);
+    t.click(x, y);
+    let text = TestApp::config_text(&scratch);
+    assert!(text.contains("padding_horizontal = 12\n"), "{text}");
+    assert!(text.contains("padding_vertical = 12\n"));
+    let reread: crate::config::FluxConfig = toml::from_str(&text).expect("still a config");
+    assert_eq!(reread.window.padding_horizontal, 12.0);
+}
+
+/// A font that is not installed is refused by name, not saved and
+/// quietly swapped for another.
+#[test]
+fn a_font_that_is_not_installed_is_refused() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-nofont");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = t.app.config.font.family.clone();
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    t.type_text("NoSuchFontXyz");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.config.font.family, before);
+    assert!(
+        t.notice_text().contains("is installed"),
+        "{:?}",
+        t.notice_text()
+    );
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
+}
+
+/// Text being typed is kept when the page is left by a click on a
+/// tab, as it is by a click elsewhere on the page.
+#[test]
+fn typed_text_is_kept_when_the_page_is_left() {
+    use flux_renderer::RowPart;
+    let Some(mut t) = TestApp::new() else { return };
+    let before = t.app.config.font.family.clone();
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..before.chars().count() {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("Monaco");
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert!(!t.app.settings_shown());
+    assert_eq!(t.app.config.font.family, "Monaco");
+}
+
+/// A save of the file that Flux has not yet looked at is taken in
+/// before a setting is written on top of it, not marked as seen.
+#[test]
+fn a_setting_does_not_hide_an_edit_made_to_the_file_meanwhile() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-race");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::OpenSettings);
+    // The user saves a new theme name; Flux has not looked yet.
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-latte\"",
+        ),
+    )
+    .unwrap();
+    let (x, y) = t.settings_part(1, RowPart::More);
+    t.click(x, y);
+    assert_eq!(
+        t.app.config.theme.name.as_deref(),
+        Some("catppuccin-latte"),
+        "the edit was taken in"
+    );
+    let text = TestApp::config_text(&scratch);
+    assert!(
+        text.contains("name = \"catppuccin-latte\""),
+        "and kept in the file"
+    );
+    assert!(text.contains("size = 15.0"), "with the setting on top");
+}
+
+/// The settings entry in the sidebar has a close button like a
+/// tab's, the wheel scrolls the page and not the pane under it, and
+/// a click on the page is not also a click on that pane.
+#[test]
+fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::SplitRight);
+    t.act(Action::OpenSettings);
+    let focused = t.app.mux.focused_pane().unwrap().id;
+
+    // A press on the page: taken, and its release swallowed.
+    let (x, y) = t.settings_section(0);
+    t.move_to(x + 400.0, y + 300.0);
+    t.mouse_down();
+    assert!(
+        t.app.mouse.swallow_release,
+        "the release will not reach a pane"
+    );
+    t.mouse_up();
+    assert_eq!(
+        t.app.mux.focused_pane().unwrap().id,
+        focused,
+        "no pane was clicked"
+    );
+
+    // The wheel over the page scrolls it. In a window this tall
+    // every row fits, so nothing moves — and nothing reaches the pane.
+    let first = t.app.settings.as_ref().unwrap().first_row;
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
+    assert_eq!(t.app.settings.as_ref().unwrap().first_row, first);
+    assert_eq!(t.written(0), "");
+
+    // Its close button.
+    let (x, y) = t.sidebar_close(1);
+    t.move_to(x, y);
+    t.mouse_down();
+    t.mouse_up();
+    assert!(t.app.settings.is_none(), "the page is closed");
+    assert_eq!(t.tabs(), 1, "and no tab was");
+}

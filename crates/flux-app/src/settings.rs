@@ -192,7 +192,9 @@ impl Setting {
         let step = |value: f64, range| match up {
             Some(up) => {
                 let next = stepped(value, range, up);
-                if next == round2(value as f32) {
+                // At an end, or outside the range already: a press
+                // never moves a value the other way.
+                if (up && next <= value) || (!up && next >= value) {
                     Outcome::Nothing
                 } else {
                     set(Value::Float(next))
@@ -225,6 +227,12 @@ impl Setting {
                 None => Outcome::Nothing,
             },
         }
+    }
+
+    /// Whether the config file writes this setting's whole numbers
+    /// without a decimal point (`width = 230`, not `230.0`).
+    pub fn whole_numbers_are_integers(self) -> bool {
+        matches!(self, Setting::Padding | Setting::SidebarWidth)
     }
 
     /// The change that typed text asks for, or why it cannot be one.
@@ -268,7 +276,10 @@ impl Change {
             (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
             (Setting::ScrollbackLines, Value::Int(v)) => {
-                config.scrollback.lines = usize::try_from(*v).unwrap_or(SCROLLBACK.0 as usize);
+                let (least, most, _) = SCROLLBACK;
+                // In range by construction; clamped so the cast is
+                // exact whatever built the change.
+                config.scrollback.lines = (*v).clamp(least, most) as usize;
             }
             (setting, value) => {
                 unreachable!("{setting:?} cannot be set to {value:?}")

@@ -166,6 +166,11 @@ impl App {
                     return true;
                 }
                 super::settings::OnSettings::StepsAside => self.hide_settings(),
+                // The prompt's and the pane's own actions (paste,
+                // undo, scrolling, block hops) have nothing to act
+                // on while the page is in front, however they were
+                // asked for: key, palette or menu.
+                super::settings::OnSettings::Stays if !action.is_global() => return true,
                 super::settings::OnSettings::Stays => {}
             }
         }

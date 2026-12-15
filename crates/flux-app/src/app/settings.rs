@@ -10,9 +10,12 @@ use flux_renderer::{NoticeTone, PageHit, RowPart};
 use flux_types::Rect;
 use winit::keyboard::{Key, NamedKey};
 
-use super::{App, KeyInput};
+use super::{App, KeyInput, PopupState};
 use crate::keys::Action;
 use crate::settings::{Change, Outcome, Setting, SettingsState, Value};
+
+/// The most characters a typed setting may hold.
+const TYPED_MOST: usize = 100;
 
 impl App {
     /// The settings page is what the window is showing.
@@ -23,6 +26,13 @@ impl App {
     /// Show the settings page (`open_settings`), opening it if it is
     /// not yet in the sidebar.
     pub(crate) fn open_settings(&mut self) {
+        // What belongs to the pane goes with it: the find bar or a
+        // completion menu would otherwise sit over the page, and a
+        // drag begun on the pane would carry on under it.
+        if matches!(self.popup, PopupState::Search | PopupState::Autocomplete) {
+            self.dismiss_popup();
+        }
+        self.end_mouse_drag();
         self.settings.get_or_insert_with(SettingsState::default);
         self.settings_shown = true;
         self.settings_changed_look();
@@ -33,15 +43,16 @@ impl App {
         if !self.settings_shown {
             return;
         }
+        // Text being typed is kept, as a click elsewhere on the page
+        // keeps it: leaving is not cancelling.
+        self.stop_typing_a_setting(true);
         self.settings_shown = false;
-        if let Some(state) = &mut self.settings {
-            state.typing = None;
-        }
         self.settings_changed_look();
     }
 
     /// Take the settings page out of the sidebar altogether.
     pub(crate) fn close_settings(&mut self) {
+        self.stop_typing_a_setting(true);
         if self.settings.take().is_none() {
             return;
         }
@@ -79,6 +90,17 @@ impl App {
         }
     }
 
+    /// The config as the page shows it and steps from: the file's
+    /// settings, with what this window has changed for itself since
+    /// (text size by `Cmd+=`, the sidebar by `Cmd+B`) in their place.
+    /// A row then shows what is on screen, and a press moves from it.
+    pub(crate) fn settings_config(&self) -> crate::config::FluxConfig {
+        let mut config = self.config.clone();
+        config.font.size = self.font_size;
+        config.sidebar.visible = self.sidebar_visible;
+        config
+    }
+
     /// What of the page the pointer is over.
     fn settings_under_pointer(&self) -> PageHit {
         let at = self.mouse.last_cursor_pos;
@@ -107,7 +129,7 @@ impl App {
                     Some(file) => super::tabs::short_path(file),
                     None => "not saved: no settings file".to_string(),
                 };
-                Some(state.view(&self.config, &theme, &file))
+                Some(state.view(&self.settings_config(), &theme, &file))
             }
             _ => None,
         };
@@ -224,7 +246,8 @@ impl App {
                         && let Some((_, text)) =
                             self.settings.as_mut().and_then(|s| s.typing.as_mut())
                     {
-                        text.push_str(&printable);
+                        let room = TYPED_MOST.saturating_sub(text.chars().count());
+                        text.extend(printable.chars().take(room));
                     }
                 }
             }
@@ -295,7 +318,8 @@ impl App {
             return;
         };
         // The arrow keys ask a toggle for "less" and "more": off, on.
-        let outcome = match (setting.pressed(RowPart::Control, &self.config), part) {
+        let shown = self.settings_config();
+        let outcome = match (setting.pressed(RowPart::Control, &shown), part) {
             (Outcome::Set(change), RowPart::Less | RowPart::More)
                 if matches!(change.value, Value::Bool(_)) =>
             {
@@ -306,7 +330,7 @@ impl App {
                     Outcome::Nothing
                 }
             }
-            _ => setting.pressed(part, &self.config),
+            _ => setting.pressed(part, &shown),
         };
         match outcome {
             Outcome::Nothing => {}
@@ -336,7 +360,21 @@ impl App {
         if !keep {
             return;
         }
-        match setting.typed(&text) {
+        let typed = setting.typed(&text).and_then(|change| match &change.value {
+            // A font that is not installed would be swapped for some
+            // other without a word: refuse it by name instead.
+            Value::Text(family)
+                if setting == Setting::FontFamily
+                    && self
+                        .renderer
+                        .as_ref()
+                        .is_some_and(|renderer| !renderer.has_font_family(family)) =>
+            {
+                Err(format!("no font named \"{family}\" is installed"))
+            }
+            _ => Ok(change),
+        });
+        match typed {
             Ok(change) => {
                 let mut after = self.config.clone();
                 change.apply(&mut after);
@@ -350,6 +388,10 @@ impl App {
 
     /// Carry out a change: in this window now, and in the config file.
     pub(crate) fn apply_setting(&mut self, change: Change) {
+        // Take in any save of the file not yet seen: what is written
+        // below goes on top of the file as it now is, and must not
+        // hide a change made to it.
+        self.poll_config_now();
         change.apply(&mut self.config);
         match change.setting {
             Setting::FontSize => {
@@ -398,6 +440,9 @@ impl App {
         let value = match &change.value {
             Value::Bool(v) => toml_edit::Value::from(*v),
             Value::Int(v) => toml_edit::Value::from(*v),
+            Value::Float(v) if v.fract() == 0.0 && change.setting.whole_numbers_are_integers() => {
+                toml_edit::Value::from(*v as i64)
+            }
             Value::Float(v) => toml_edit::Value::from(*v),
             Value::Text(v) => toml_edit::Value::from(v.as_str()),
         };
