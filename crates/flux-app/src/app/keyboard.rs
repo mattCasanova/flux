@@ -576,52 +576,46 @@ impl App {
 
     /// Raw-mode key handling — the PTY owns the keyboard.
     fn handle_keyboard_raw(&mut self, event: &KeyInput) {
-        use winit::keyboard::{Key, NamedKey};
+        use winit::keyboard::Key;
 
         // Typing returns a scrolled viewport to the live tail, same as
         // submitting does in cooked mode. No-op on the alt screen where
         // the offset is always 0.
         self.snap_to_bottom();
 
-        // DECCKM (application cursor keys): arrows/Home/End switch from
-        // CSI (`\x1b[A`) to SS3 (`\x1bOA`) encoding. vim, less, and most
-        // TUIs set it; sending the wrong form breaks arrow handling in
-        // stricter programs.
-        let app_cursor = self
+        // What the program has asked of the keyboard: arrows in
+        // their application form (vim, less), and the newer way of
+        // saying keys that tells Shift+Enter from Enter.
+        let asked = self
             .terminal()
-            .map(|t| t.app_cursor_keys())
-            .unwrap_or(false);
-
-        let bytes: Option<&[u8]> = match &event.logical {
-            Key::Named(NamedKey::Enter) => Some(b"\r"),
-            Key::Named(NamedKey::Backspace) => Some(b"\x7f"),
-            Key::Named(NamedKey::Tab) => Some(b"\t"),
-            Key::Named(NamedKey::Escape) => Some(b"\x1b"),
-            Key::Named(NamedKey::ArrowUp) => Some(if app_cursor { b"\x1bOA" } else { b"\x1b[A" }),
-            Key::Named(NamedKey::ArrowDown) => Some(if app_cursor { b"\x1bOB" } else { b"\x1b[B" }),
-            Key::Named(NamedKey::ArrowRight) => {
-                Some(if app_cursor { b"\x1bOC" } else { b"\x1b[C" })
-            }
-            Key::Named(NamedKey::ArrowLeft) => Some(if app_cursor { b"\x1bOD" } else { b"\x1b[D" }),
-            Key::Named(NamedKey::Home) => Some(if app_cursor { b"\x1bOH" } else { b"\x1b[H" }),
-            Key::Named(NamedKey::End) => Some(if app_cursor { b"\x1bOF" } else { b"\x1b[F" }),
-            Key::Named(NamedKey::PageUp) => Some(b"\x1b[5~"),
-            Key::Named(NamedKey::PageDown) => Some(b"\x1b[6~"),
-            Key::Named(NamedKey::Delete) => Some(b"\x1b[3~"),
-            _ => None,
+            .map(|t| t.keyboard_asked())
+            .unwrap_or_default();
+        let asked = crate::key_bytes::Asked {
+            app_cursor: asked.app_cursor,
+            tell_apart: asked.tell_apart,
+            all_keys: asked.all_keys,
+            with_text: asked.with_text,
         };
-
-        if let Some(bytes) = bytes {
-            if let Some(pane) = self.pane_mut() {
-                pane.send(bytes);
-            }
-        } else if !self.modifiers.super_key()
-            && let Some(text) = event.text.as_deref()
+        // A Cmd chord is Flux's own: nothing of it leaks into vim,
+        // Claude or the running command.
+        // (Cmd+Backspace alone goes through, as it always has.)
+        if self.modifiers.super_key()
+            && event.logical != Key::Named(winit::keyboard::NamedKey::Backspace)
+        {
+            self.request_redraw();
+            return;
+        }
+        let bytes = crate::key_bytes::bytes(
+            &event.logical,
+            &event.unmodified,
+            event.text.as_deref(),
+            self.modifiers,
+            asked,
+        );
+        if let Some(bytes) = bytes
             && let Some(pane) = self.pane_mut()
         {
-            // Same Cmd-chord guard as cooked mode: Cmd+letter must not
-            // leak the letter into vim / Claude / the running command.
-            pane.send(text.as_bytes());
+            pane.send(&bytes);
         }
 
         self.request_redraw();

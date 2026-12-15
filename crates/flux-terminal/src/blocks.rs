@@ -70,6 +70,10 @@ pub(crate) enum StreamEvent {
     HistoryCleared,
     /// RIS (`ESC c`) — full terminal reset, screen and history gone.
     Reset,
+    /// `CSI > flags u` — the program put a keyboard mode on its
+    /// stack (Kitty keyboard protocol); `CSI < n u` — it took `n` off.
+    KeyboardPushed,
+    KeyboardPopped(u16),
     /// OSC 7501 `?` — the program asks whether Flux listens for its
     /// status. An event, so that the answer goes out where the
     /// question stood among the other things it asked.
@@ -293,6 +297,24 @@ impl Perform for BlockCapture {
         _ignore: bool,
         action: char,
     ) {
+        // The keyboard mode stack: counted here, so that Flux can
+        // keep it short (see `TerminalState::apply_stream_events`).
+        if action == 'u' {
+            match intermediates {
+                [b'>'] => self.events.push(StreamEvent::KeyboardPushed),
+                [b'<'] => {
+                    let count = params
+                        .iter()
+                        .next()
+                        .and_then(|p| p.first().copied())
+                        .unwrap_or(1)
+                        .max(1);
+                    self.events.push(StreamEvent::KeyboardPopped(count));
+                }
+                _ => {}
+            }
+            return;
+        }
         if action != 'J' || !intermediates.is_empty() {
             return;
         }

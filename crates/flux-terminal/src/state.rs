@@ -221,11 +221,33 @@ pub struct TerminalState {
     /// For the one thing Flux itself says to a program: yes, it
     /// listens for status reports.
     reply_tx: mpsc::Sender<TermEvent>,
+    /// How deep the program's keyboard-mode stack is, on the main
+    /// screen and on the alternate one. Flux keeps count because the
+    /// terminal library does not bound it safely: past its own limit
+    /// it removes from the wrong stack, and panics.
+    keyboard_depth: [u16; 2],
     /// How many more times the status question is answered in this
     /// batch of bytes: a flood of questions gets one answer.
     status_answers_left: u8,
     cols: usize,
     rows: usize,
+}
+
+/// The deepest a program's keyboard-mode stack may get.
+const KEYBOARD_DEPTH_MOST: u16 = 32;
+
+/// How the program has asked for keys to be sent to it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyboardAsked {
+    /// Arrow keys in their application form (DECCKM).
+    pub app_cursor: bool,
+    /// Kitty keyboard protocol: tell apart keys the old sequences
+    /// cannot (Shift+Enter from Enter, Ctrl+I from Tab).
+    pub tell_apart: bool,
+    /// Kitty keyboard protocol: every key as an escape sequence.
+    pub all_keys: bool,
+    /// Kitty keyboard protocol: send the text a key types with it.
+    pub with_text: bool,
 }
 
 /// A length of time as the block header says it: `340ms`, `2.4s`,
@@ -256,6 +278,9 @@ impl TerminalState {
         let event_proxy = EventProxy { tx };
 
         let config = TermConfig {
+            // Programs may ask for the Kitty keyboard protocol (and
+            // are told, when they ask, that Flux has it).
+            kitty_keyboard: true,
             scrolling_history: scrollback_lines + HISTORY_SLACK,
             ..TermConfig::default()
         };
@@ -282,6 +307,7 @@ impl TerminalState {
             last_command: None,
             event_rx: rx,
             reply_tx,
+            keyboard_depth: [0; 2],
             status_answers_left: 1,
             cols,
             rows,
@@ -426,6 +452,21 @@ impl TerminalState {
                             .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string()));
                     }
                 }
+                StreamEvent::KeyboardPushed => {
+                    let screen = usize::from(self.is_alt_screen());
+                    self.keyboard_depth[screen] += 1;
+                    // No program needs more than a few; one that
+                    // pushes without end has its newest taken back.
+                    if self.keyboard_depth[screen] > KEYBOARD_DEPTH_MOST {
+                        use alacritty_terminal::vte::ansi::Handler;
+                        self.term.pop_keyboard_modes(1);
+                        self.keyboard_depth[screen] -= 1;
+                    }
+                }
+                StreamEvent::KeyboardPopped(count) => {
+                    let screen = usize::from(self.is_alt_screen());
+                    self.keyboard_depth[screen] = self.keyboard_depth[screen].saturating_sub(count);
+                }
                 StreamEvent::ScreenCleared => {
                     if self.is_alt_screen() {
                         continue;
@@ -453,6 +494,7 @@ impl TerminalState {
                     // primary grid is active (and empty).
                     self.tracker.reset(history_before);
                     self.view_floor = self.screen_top();
+                    self.keyboard_depth = [0; 2];
                 }
                 marker => {
                     // Every finished command is counted, in order, as
@@ -466,6 +508,22 @@ impl TerminalState {
                     // screen is up; its text is read below, when the
                     // prompt's rows can be. A second start mark for a
                     // command already running is not a new command.
+                    // The command is over (or a new prompt is up with
+                    // no word that it ended): whatever keyboard mode
+                    // its program left on is taken off. A program
+                    // that died without tidying up would otherwise
+                    // leave Ctrl+C arriving as an escape sequence
+                    // that interrupts nothing.
+                    if matches!(
+                        marker,
+                        StreamEvent::PromptStart | StreamEvent::CommandEnd(_)
+                    ) && !self.is_alt_screen()
+                        && self.keyboard_depth[0] > 0
+                    {
+                        use alacritty_terminal::vte::ansi::Handler;
+                        self.term.pop_keyboard_modes(u16::MAX);
+                        self.keyboard_depth[0] = 0;
+                    }
                     let mut began = false;
                     match marker {
                         StreamEvent::PromptStart => {
@@ -531,7 +589,9 @@ impl TerminalState {
                         StreamEvent::ScreenCleared
                         | StreamEvent::HistoryCleared
                         | StreamEvent::Reset
-                        | StreamEvent::StatusAsked => unreachable!(),
+                        | StreamEvent::StatusAsked
+                        | StreamEvent::KeyboardPushed
+                        | StreamEvent::KeyboardPopped(_) => unreachable!(),
                     }
                 }
             }
@@ -723,6 +783,18 @@ impl TerminalState {
     /// (DECSET 1003 any-event tracking only — Claude Code enables this).
     pub fn reports_mouse_motion(&self) -> bool {
         self.term.mode().contains(TermMode::MOUSE_MOTION)
+    }
+
+    /// What the program has asked of the keyboard: see
+    /// [`KeyboardAsked`].
+    pub fn keyboard_asked(&self) -> KeyboardAsked {
+        let mode = self.term.mode();
+        KeyboardAsked {
+            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            tell_apart: mode.contains(TermMode::DISAMBIGUATE_ESC_CODES),
+            all_keys: mode.contains(TermMode::REPORT_ALL_KEYS_AS_ESC),
+            with_text: mode.contains(TermMode::REPORT_ASSOCIATED_TEXT),
+        }
     }
 
     /// True when the application cursor-keys mode is active (DECCKM) —
