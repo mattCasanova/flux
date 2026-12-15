@@ -41,6 +41,13 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   path autocomplete (`Tab`), undo/redo. The shell's own prompt is hidden
   while you type — the input box *is* the prompt — and reappears as the
   block header once the command runs.
+- **A colored command line.** As you type, a command your shell can
+  run turns green and one it cannot turns red; options, strings and
+  variables get their own colors, and a word that names a file or
+  folder that exists is underlined. Aliases and functions count: the
+  zsh integration tells Flux what the shell can run (names only).
+  With bash and fish nothing is called missing. `[input] color =
+  false` turns it off.
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.

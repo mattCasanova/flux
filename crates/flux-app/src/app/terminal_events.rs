@@ -22,6 +22,9 @@ impl App {
         let mut exited_panes: Vec<u64> = Vec::new();
         // A shell reported a new folder: the saved layout is stale.
         let mut folder_changed = false;
+        // A shell said anew what it can run: what is typed may be
+        // painted differently now.
+        let mut names_changed = false;
         let focused_id = self.mux.focused_pane().map(|pane| pane.id);
         let current_tab = self.mux.current_tab;
         let mut bells: Vec<usize> = Vec::new();
@@ -34,6 +37,7 @@ impl App {
                         let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
                         pane.terminal.process_bytes(&bytes);
                         folder_changed |= pane.terminal.cwd() != folder.as_deref();
+                        names_changed |= pane.terminal.take_shell_names_changed();
                         pane.note_output(std::time::Instant::now());
                         dirty = true;
                     }
@@ -121,7 +125,9 @@ impl App {
                 .mux
                 .focused_pane()
                 .is_some_and(|pane| super::display::bar_cursor(pane, true).is_some());
-            if wanted != self.bar_cursor_drawn {
+            // So do a new folder and new names: what is typed there
+            // is painted by them.
+            if wanted != self.bar_cursor_drawn || folder_changed || names_changed {
                 self.update_input_display();
             }
 

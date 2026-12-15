@@ -4,6 +4,7 @@
 
 mod app;
 mod config;
+mod input_color;
 mod keys;
 mod logging;
 // The plan is the same everywhere and tested everywhere; only macOS

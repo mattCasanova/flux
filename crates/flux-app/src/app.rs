@@ -234,6 +234,12 @@ pub struct App {
     /// seen open without waiting for it.
     #[cfg(test)]
     pub(crate) clock_ahead: std::time::Duration,
+    /// Folders where looking for files as the command line is typed
+    /// has been slow (a mount that hangs): not looked in again.
+    pub(crate) slow_folders: std::collections::HashSet<std::path::PathBuf>,
+    /// How the focused input box was last painted, for tests to read.
+    #[cfg(test)]
+    pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
@@ -408,6 +414,9 @@ impl App {
             rail_was_moving: false,
             #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
+            slow_folders: std::collections::HashSet::new(),
+            #[cfg(test)]
+            input_paint: Vec::new(),
             last_sidebar: None,
             sidebar_hover: None,
             last_card: None,

@@ -155,3 +155,46 @@ fn real_zsh_session_yields_spans_rows_and_exit_codes() {
     // Each header is exactly one row: C fired on the row after the echo.
     assert_eq!(t.output_start, Some(t.prompt_start + 1));
 }
+
+/// A real zsh tells Flux what it can run, and tells it again when
+/// that changes: an alias and a function made at the prompt are
+/// known by the next one; private (`_name`) functions are left out.
+#[test]
+fn real_zsh_reports_the_names_it_can_run() {
+    let Some(state) = drive_zsh(&[
+        "alias fluxalias='echo hi'",
+        "fluxfunc() { : }; _fluxprivate() { : }",
+        "true",
+    ]) else {
+        return;
+    };
+    let names = state.shell_names().expect("zsh said what it can run");
+    for known in ["ls", "cd", "if", "fluxalias", "fluxfunc"] {
+        assert!(names.contains(known), "{known} is missing");
+    }
+    assert!(!names.contains("_fluxprivate"));
+    assert!(!names.iter().any(|name| name.starts_with("__flux")));
+    assert!(names.len() > 100, "only {} names", names.len());
+}
+
+/// A program installed after the shell started is known by the next
+/// prompt (zsh itself would not see it before `rehash`), and one
+/// alias swapped for another — the count unchanged — is too.
+#[test]
+fn real_zsh_notices_a_new_program_and_a_swapped_alias() {
+    let bin = tempfile::tempdir().expect("tempdir");
+    let dir = bin.path().display().to_string();
+    let Some(state) = drive_zsh(&[
+        &format!("path+=({dir}); alias fluxone=ls"),
+        // (A folder's change time is kept in whole seconds: the new
+        // file must land in a later one than the last look.)
+        &format!("sleep 1.1; print '#!/bin/sh' > {dir}/fluxnewtool; chmod +x {dir}/fluxnewtool"),
+        "unalias fluxone; alias fluxtwo=ls",
+        "true",
+    ]) else {
+        return;
+    };
+    let names = state.shell_names().expect("zsh said what it can run");
+    assert!(names.contains("fluxnewtool"), "the new program is missing");
+    assert!(names.contains("fluxtwo") && !names.contains("fluxone"));
+}

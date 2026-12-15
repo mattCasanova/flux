@@ -51,6 +51,7 @@ pub enum Setting {
     LineHeight,
     Padding,
     BoldBright,
+    InputColor,
     SidebarVisible,
     SidebarWidth,
     SidebarRail,
@@ -105,6 +106,7 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
                 Setting::LineHeight,
                 Setting::Padding,
                 Setting::BoldBright,
+                Setting::InputColor,
             ],
         ),
         ("Theme and colors", colors),
@@ -165,6 +167,7 @@ impl Setting {
             Setting::LineHeight => "Line height",
             Setting::Padding => "Padding",
             Setting::BoldBright => "Bright bold text",
+            Setting::InputColor => "Color the command line",
             Setting::SidebarVisible => "Show sidebar",
             Setting::SidebarWidth => "Sidebar width",
             Setting::SidebarRail => "Icons only",
@@ -185,6 +188,9 @@ impl Setting {
             Setting::FontFamily => "A monospace font installed on this computer",
             Setting::LineHeight => "Row height as a multiple of the text size",
             Setting::Padding => "Space between the window's edge and the text, in points",
+            Setting::InputColor => {
+                "As you type: green for a command that exists, red for one that does not"
+            }
             Setting::BoldBright => {
                 "Draw bold text in the bright variant of its color, as iTerm does"
             }
@@ -210,6 +216,7 @@ impl Setting {
             // One number for both; see `Change::keys`.
             Setting::Padding => Some(("window", "padding_horizontal")),
             Setting::BoldBright => Some(("theme", "bold_is_bright")),
+            Setting::InputColor => Some(("input", "color")),
             Setting::SidebarVisible => Some(("sidebar", "visible")),
             Setting::SidebarWidth => Some(("sidebar", "width")),
             Setting::SidebarRail => Some(("sidebar", "rail")),
@@ -253,6 +260,7 @@ impl Setting {
                 Control::Stepper(plain(f64::from(config.window.padding_horizontal)))
             }
             Setting::BoldBright => Control::Toggle(config.theme.bold_is_bright.unwrap_or(true)),
+            Setting::InputColor => Control::Toggle(config.input.color),
             Setting::SidebarVisible => Control::Toggle(config.sidebar.visible),
             Setting::SidebarWidth => Control::Stepper(plain(f64::from(config.sidebar.width))),
             Setting::SidebarRail => Control::Toggle(config.sidebar.rail),
@@ -299,6 +307,7 @@ impl Setting {
             Setting::ConfigFile => Outcome::Run(Action::OpenConfig),
             Setting::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Setting::BoldBright => set(Value::Bool(!config.theme.bold_is_bright.unwrap_or(true))),
+            Setting::InputColor => set(Value::Bool(!config.input.color)),
             Setting::SidebarVisible => set(Value::Bool(!config.sidebar.visible)),
             Setting::SidebarRail => set(Value::Bool(!config.sidebar.rail)),
             Setting::SidebarAnimate => set(Value::Bool(!config.sidebar.animate)),
@@ -379,6 +388,7 @@ impl Change {
                 config.window.padding_vertical = *v as f32;
             }
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
+            (Setting::InputColor, Value::Bool(v)) => config.input.color = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
             (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
@@ -673,7 +683,7 @@ mod tests {
     #[test]
     fn the_keyboard_row_stays_in_view() {
         let mut state = SettingsState::default();
-        assert_eq!(state.rows().len(), 5);
+        assert_eq!(state.rows().len(), 6);
         state.step(1, 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
         for _ in 0..10 {
@@ -681,13 +691,13 @@ mod tests {
         }
         assert_eq!(
             (state.focus, state.first_row),
-            (Some(4), 2),
+            (Some(5), 3),
             "last row, scrolled"
         );
-        state.step(-4, 3);
+        state.step(-5, 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
         state.scroll(10, 3);
-        assert_eq!(state.first_row, 2, "scrolling stops at the end");
+        assert_eq!(state.first_row, 3, "scrolling stops at the end");
         state.show_section(1);
         assert_eq!((state.focus, state.first_row), (None, 0));
     }

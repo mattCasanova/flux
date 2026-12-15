@@ -102,6 +102,15 @@ animate = true
 # run at once, the first keeps the session and the second keeps none.
 restore = true
 
+[input]
+# Color the command line as you type: a command your shell can run is
+# green and one it cannot is red (zsh only: other shells do not tell
+# Flux what they can run, so nothing is called missing there);
+# options, strings and variables get their own colors; a word that
+# names a file or folder that exists is underlined. The colors are
+# the theme's own red, green, yellow, magenta and cyan.
+color = true
+
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
 # Memory cost is roughly proportional (~100 bytes/line-cell row).

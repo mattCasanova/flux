@@ -202,6 +202,48 @@ fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> 
         .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
 }
 
+/// The input bar draws each character in the color it is handed, on
+/// the right line of a text of several, and only in the bar being
+/// typed in.
+#[test]
+fn the_input_bar_paints_its_text_as_told() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let red = Color::new(1.0, 0.0, 0.0, 1.0);
+    let cell = renderer.cell_metrics();
+    let bar = |cursor| InputBar {
+        origin: [0.0, 100.0],
+        width: WIDTH as f32,
+        text: "MM\nMMMM".into(),
+        cursor,
+        // The second and third M of the second line.
+        paint: vec![flux_renderer::InputPaint {
+            start: 4,
+            end: 6,
+            color: Some(red),
+            underline: false,
+        }],
+    };
+    renderer.set_input_bars(&[bar(Some((0, 0)))]);
+    let frame = renderer.capture().unwrap();
+    let (left, top, right, bottom) = bounds_of(&frame, red).expect("red text");
+    let second_line = 100.0 + 2.0 * cell.height;
+    assert!(
+        top as f32 >= second_line && (bottom as f32) < second_line + cell.height,
+        "on the second line: {top}..{bottom}"
+    );
+    assert!(
+        left as f32 >= 3.0 * cell.width && (right as f32) < 5.0 * cell.width + 1.0,
+        "its second and third characters: {left}..{right}"
+    );
+
+    // A bar nobody is typing in is drawn dim, whatever paint it has.
+    renderer.set_input_bars(&[bar(None)]);
+    let frame = renderer.capture().unwrap();
+    assert_eq!(bounds_of(&frame, red), None);
+}
+
 /// The text-size keys and monitor changes rebuild the glyph atlas in
 /// place. Text drawn afterwards must come from the new atlas: right
 /// size, real glyphs, and nothing where the smaller text stopped.
@@ -217,6 +259,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
             width: WIDTH as f32,
             text: "MMMM".into(),
             cursor: None,
+            paint: Vec::new(),
         }]);
         renderer.capture().unwrap()
     };
@@ -347,6 +390,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         width: pane.width,
         text: "cd s".into(),
         cursor: Some((0, 4)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
@@ -419,6 +463,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         width: WIDTH as f32,
         text: "cd ".into(),
         cursor: Some((0, 3)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
@@ -502,6 +547,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
         width: pane_w,
         text: "cd ".into(),
         cursor: Some((0, 3)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     renderer.set_autocomplete_popup(

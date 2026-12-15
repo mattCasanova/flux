@@ -3565,6 +3565,15 @@ fn snapshot_app_screens_when_asked() {
         let (x, y) = t.sidebar_entry(1);
         t.move_to(x, y);
         t.shoot(&dir, "app-card-needs-you");
+
+        // The command line, colored as typed: a command the shell
+        // can run, a path that is there, a string, and a typo.
+        t.move_to(1200.0, 400.0);
+        t.act(Action::PrevTab);
+        t.feed(0, b"\x1b]7770;names;git grep ls cat\x1b\\");
+        std::fs::create_dir_all(cwd.join("src")).unwrap();
+        t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
+        t.shoot(&dir, "app-input-color");
     }
 
     std::fs::remove_dir_all(&cwd).unwrap();
@@ -5417,6 +5426,74 @@ fn a_status_report_with_no_command_running_moves_no_dot() {
     let status = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].status;
     t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
     assert_eq!(status(&t), flux_renderer::TabStatus::Idle);
+}
+
+/// The command line is colored as it is typed, from what the shell
+/// says it can run: a known command in the theme's green, an unknown
+/// one in its red, a string in yellow. The setting turns it off.
+#[test]
+fn the_command_line_is_colored_as_it_is_typed() {
+    let Some(mut t) = TestApp::new() else { return };
+    let color_of = |t: &TestApp, at: usize| {
+        t.app
+            .input_paint
+            .iter()
+            .find(|paint| paint.start <= at && at < paint.end)
+            .and_then(|paint| paint.color)
+            .and_then(|color| t.app.theme.ansi.iter().position(|ansi| *ansi == color))
+    };
+    // The shell has said nothing yet: no command is called missing.
+    t.type_text("gerp");
+    assert!(t.app.input_paint.is_empty(), "{:?}", t.app.input_paint);
+
+    t.feed(0, b"\x1b]7770;names;git grep ls\x1b\\");
+    t.type_text(" ");
+    assert_eq!(color_of(&t, 0), Some(1), "not a command: red");
+    for _ in 0..5 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("git commit -m 'x'");
+    assert_eq!(color_of(&t, 0), Some(2), "a command: green");
+    assert_eq!(color_of(&t, 4), None, "an argument: plain");
+    assert_eq!(color_of(&t, 11), Some(6), "an option");
+    assert_eq!(color_of(&t, 14), Some(3), "a string");
+
+    // The shell says anew what it can run: what is already typed is
+    // painted by it at once, with no key pressed.
+    t.feed(0, b"\x1b]7770;names;grep ls\x1b\\");
+    assert_eq!(color_of(&t, 0), Some(1), "git is gone");
+
+    // Only the box being typed in is painted.
+    t.act(Action::SplitRight);
+    assert!(t.app.input_paint.is_empty(), "the new pane's box is empty");
+    t.act(Action::ClosePane);
+
+    // Off in the config: plain again, at once.
+    t.app.config.input.color = false;
+    t.app.update_input_display();
+    assert!(t.app.input_paint.is_empty());
+}
+
+/// `[input] color` saved in the config file takes effect in the open
+/// window, on what is already typed.
+#[test]
+fn saving_the_color_switch_repaints_what_is_typed() {
+    let scratch = Scratch::new("live-input");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.feed(0, b"\x1b]7770;names;ls\x1b\\");
+    t.type_text("ls -l");
+    assert!(!t.app.input_paint.is_empty());
+    let file = scratch.dir().join("config.toml");
+    std::fs::write(
+        &file,
+        SHIPPED_CONFIG.replacen("color = true", "color = false", 1),
+    )
+    .unwrap();
+    t.look();
+    assert!(!t.app.config.input.color);
+    assert!(t.app.input_paint.is_empty(), "still painted");
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes
