@@ -400,6 +400,19 @@ impl App {
     }
 
     pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
+        if self.mouse.sidebar_drag {
+            // The edge of the sidebar is held: the move is its, and
+            // nothing under the pointer hears of it.
+            self.mouse.last_cursor_pos = position;
+            self.mouse.in_window = true;
+            self.drag_sidebar_edge(position.x);
+            return;
+        }
+        self.route_cursor_moved(position);
+        self.show_pointer_shape();
+    }
+
+    fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
         if self.overlay_open() {
             // Keep tracking the pointer: the first click after the
             // overlay closes must land where the pointer is.
@@ -422,6 +435,7 @@ impl App {
 
     pub(crate) fn on_cursor_left(&mut self) {
         self.mouse.in_window = false;
+        self.show_pointer_shape();
         self.set_sidebar_hover(None);
         self.aim_rail();
         if self.overlay_open() {
@@ -442,6 +456,10 @@ impl App {
                 // comes by the path below and is swallowed there.)
                 winit::event::ElementState::Released => self.mouse.swallow_release = false,
             }
+            return;
+        }
+        // The sidebar's edge, beside the panes or the settings page.
+        if self.sidebar_edge_button(state, button) {
             return;
         }
         if self.settings_shown()

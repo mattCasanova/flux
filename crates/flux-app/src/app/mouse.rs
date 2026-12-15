@@ -23,6 +23,10 @@ use flux_types::CellPos;
 use super::{App, PopupState};
 
 const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
+/// How far either side of the sidebar's edge, in points, a press
+/// still takes hold of it.
+const SIDEBAR_EDGE_REACH_PT: f32 = 3.0;
+
 const MULTI_CLICK_DIST_PX: f64 = 5.0;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
@@ -47,6 +51,12 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
+    /// The sidebar's edge is being dragged, to make it wider or
+    /// narrower.
+    pub(super) sidebar_drag: bool,
+    /// The pointer is drawn as the two-way arrow of a divider that
+    /// can be dragged.
+    pub(super) resize_pointer: bool,
     /// When and where a press last took a row of the completion menu
     /// or the history panel (or landed on either).
     pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
@@ -73,6 +83,8 @@ impl Default for MouseState {
             forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
+            sidebar_drag: false,
+            resize_pointer: false,
             took_row: None,
             overlay_click_guard: None,
             in_window: false,
@@ -340,6 +352,84 @@ impl App {
                 self.maybe_select_block();
                 // The drag is over: the pointer may be on the rail.
                 self.aim_rail();
+            }
+        }
+    }
+
+    // ---- dragging the sidebar's edge ----
+
+    /// Is (`x`, `y`) on the sidebar's right edge, where a drag makes
+    /// it wider or narrower? Only the full panel has such an edge:
+    /// the rail is as wide as its icons.
+    pub(super) fn on_sidebar_edge(&self, x: f64, y: f64) -> bool {
+        if !self.sidebar_visible || self.sidebar_rail || self.overlay_open() {
+            return false;
+        }
+        let edge = f64::from(self.sidebar_width_px());
+        let reach = f64::from(SIDEBAR_EDGE_REACH_PT * self.screen.scale);
+        (x - edge).abs() <= reach && y >= f64::from(self.titlebar_height_px())
+    }
+
+    /// A press or release of the left button, for the sidebar's
+    /// edge: a press on it starts a drag, and the release ends one,
+    /// writing the new width to the config. True if the event was
+    /// the edge's.
+    pub(super) fn sidebar_edge_button(&mut self, state: ElementState, button: MouseButton) -> bool {
+        if button != MouseButton::Left {
+            return false;
+        }
+        let at = self.mouse.last_cursor_pos;
+        match state {
+            ElementState::Pressed if self.on_sidebar_edge(at.x, at.y) => {
+                self.mouse.sidebar_drag = true;
+                true
+            }
+            ElementState::Released if self.mouse.sidebar_drag => {
+                self.mouse.sidebar_drag = false;
+                let width = f64::from(self.config.sidebar.width);
+                // Through the settings' own path: the window already
+                // has the width; this writes it to the file.
+                self.apply_setting(crate::settings::Change {
+                    setting: crate::settings::Setting::SidebarWidth,
+                    value: crate::settings::Value::Float(width),
+                });
+                self.show_pointer_shape();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The pointer moved while the sidebar's edge is held: the
+    /// sidebar is as wide as where the pointer is, in whole points
+    /// and within the widths the settings page allows.
+    pub(super) fn drag_sidebar_edge(&mut self, x: f64) {
+        let (least, most) = crate::settings::SIDEBAR_WIDTH_RANGE;
+        let width = (x / f64::from(self.screen.scale))
+            .round()
+            .clamp(least, most) as f32;
+        if width != self.config.sidebar.width {
+            self.config.sidebar.width = width;
+            self.relayout_everything();
+            self.request_redraw();
+        }
+    }
+
+    /// Draw the pointer as what it is over: a two-way arrow on the
+    /// sidebar's edge (and for as long as it is dragged), the usual
+    /// arrow elsewhere.
+    pub(super) fn show_pointer_shape(&mut self) {
+        let at = self.mouse.last_cursor_pos;
+        let resize =
+            self.mouse.sidebar_drag || (self.mouse.in_window && self.on_sidebar_edge(at.x, at.y));
+        if resize != self.mouse.resize_pointer {
+            self.mouse.resize_pointer = resize;
+            if let Some(window) = &self.window {
+                window.set_cursor(if resize {
+                    winit::window::CursorIcon::ColResize
+                } else {
+                    winit::window::CursorIcon::Default
+                });
             }
         }
     }
