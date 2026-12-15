@@ -666,12 +666,12 @@ impl App {
         inside.then_some(index)
     }
 
-    /// True when this pixel is on the sidebar panel as it is drawn
-    /// right now: a rail that is open reaches over the panes, and
-    /// takes the mouse there. Whatever is on the panel — an entry or
+    /// True when this pixel is on the sidebar panel: a rail that is
+    /// open, or on its way open, reaches over the panes and takes
+    /// the mouse there. Whatever is on the panel — an entry or
     /// the blank below them — nothing under it gets the mouse.
     pub(super) fn on_sidebar(&self, x: f64, y: f64) -> bool {
-        let width = f64::from(self.sidebar_drawn_px(self.now()));
+        let width = f64::from(self.sidebar_reach_px(self.now()));
         x >= 0.0 && x < width && y >= f64::from(self.titlebar_height_px())
     }
 

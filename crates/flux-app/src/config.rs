@@ -41,6 +41,8 @@ const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
 const PADDING: (f32, f32) = (0.0, 400.0);
 const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
 const SCROLLBACK_MOST: usize = 10_000_000;
+/// The window's starting width and height, in points.
+const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FluxConfig {
@@ -474,7 +476,8 @@ impl FluxConfig {
         let mut config = self.clone();
         let mut refused = Vec::new();
         let mut check = |what: &str, value: &mut f32, kept: f32, (least, most): (f32, f32)| {
-            if !(value.is_finite() && *value >= least && *value <= most) {
+            // (`nan` fails both comparisons, so it is refused too.)
+            if !(*value >= least && *value <= most) {
                 refused.push(format!(
                     "{what} = {value} is not between {least} and {most}; keeping {kept}"
                 ));
@@ -517,6 +520,26 @@ impl FluxConfig {
                 config.scrollback.lines, fallback.scrollback.lines
             ));
             config.scrollback.lines = fallback.scrollback.lines;
+        }
+        let (least, most) = WINDOW_SIDE;
+        for (what, value, kept) in [
+            (
+                "[window] width",
+                &mut config.window.width,
+                fallback.window.width,
+            ),
+            (
+                "[window] height",
+                &mut config.window.height,
+                fallback.window.height,
+            ),
+        ] {
+            if *value < least || *value > most {
+                refused.push(format!(
+                    "{what} = {value} is not between {least} and {most}; keeping {kept}"
+                ));
+                *value = kept;
+            }
         }
         (config, refused)
     }
@@ -684,6 +707,89 @@ pub fn edit_toml_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shipped() -> FluxConfig {
+        toml::from_str(DEFAULT_CONFIG_TOML).unwrap()
+    }
+
+    /// The ends of each range are themselves usable; one step past
+    /// either end is not, and the fallback's value is kept — the
+    /// fallback handed in, not the shipped default.
+    #[test]
+    fn each_number_is_kept_within_its_range_and_refused_outside_it() {
+        let mut fallback = shipped();
+        fallback.font.size = 17.0;
+        fallback.font.line_height = 1.5;
+        fallback.window.padding_horizontal = 3.0;
+        fallback.window.padding_vertical = 5.0;
+        fallback.sidebar.width = 333.0;
+        fallback.scrollback.lines = 77;
+        fallback.window.width = 900;
+        fallback.window.height = 700;
+
+        type Field = fn(&mut FluxConfig) -> &mut f32;
+        let floats: [(&str, Field, (f32, f32)); 5] = [
+            ("[font] size", |c| &mut c.font.size, FONT_SIZE),
+            (
+                "[font] line_height",
+                |c| &mut c.font.line_height,
+                LINE_HEIGHT,
+            ),
+            (
+                "[window] padding_horizontal",
+                |c| &mut c.window.padding_horizontal,
+                PADDING,
+            ),
+            (
+                "[window] padding_vertical",
+                |c| &mut c.window.padding_vertical,
+                PADDING,
+            ),
+            ("[sidebar] width", |c| &mut c.sidebar.width, SIDEBAR_WIDTH),
+        ];
+        for (what, field, (least, most)) in floats {
+            for edge in [least, most] {
+                let mut config = shipped();
+                *field(&mut config) = edge;
+                let (mut usable, refused) = config.usable_or(&fallback);
+                assert!(refused.is_empty(), "{what} = {edge}: {refused:?}");
+                assert_eq!(*field(&mut usable), edge);
+            }
+            for bad in [least - 0.01, most + 0.01, f32::NAN, f32::INFINITY] {
+                let mut config = shipped();
+                *field(&mut config) = bad;
+                let (mut usable, refused) = config.usable_or(&fallback);
+                assert_eq!(refused.len(), 1, "{what} = {bad}");
+                assert!(refused[0].starts_with(what), "{refused:?}");
+                let kept = *field(&mut fallback.clone());
+                assert_eq!(*field(&mut usable), kept, "{what} = {bad}");
+            }
+        }
+
+        let mut config = shipped();
+        config.scrollback.lines = SCROLLBACK_MOST;
+        assert!(config.usable_or(&fallback).1.is_empty());
+        config.scrollback.lines = SCROLLBACK_MOST + 1;
+        let (usable, refused) = config.usable_or(&fallback);
+        assert!(refused[0].starts_with("[scrollback] lines"), "{refused:?}");
+        assert_eq!(usable.scrollback.lines, 77);
+
+        for (width, height, bad) in [
+            (WINDOW_SIDE.0, WINDOW_SIDE.1, 0),
+            (0, 800, 1),
+            (1200, 4_000_000_000, 1),
+            (WINDOW_SIDE.0 - 1, WINDOW_SIDE.1 + 1, 2),
+        ] {
+            let mut config = shipped();
+            config.window.width = width;
+            config.window.height = height;
+            let (usable, refused) = config.usable_or(&fallback);
+            assert_eq!(refused.len(), bad, "{width}x{height}: {refused:?}");
+            if bad == 2 {
+                assert_eq!((usable.window.width, usable.window.height), (900, 700));
+            }
+        }
+    }
 
     #[test]
     fn pre_theme_config_still_parses_and_resolves_defaults() {

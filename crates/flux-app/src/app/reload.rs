@@ -175,14 +175,19 @@ impl App {
 
         live_settings(&mut self.config, &usable);
         // Of what this save changed, what is not a live setting waits.
-        // Compared between the file before and after, both as Flux
-        // can use them: a change taken in now is not said to wait,
+        // Compared between the file before and after: a change taken
+        // in now is not said to wait,
         // and a wait said at an earlier save is not said again.
         let waits = {
-            let (mut was, _) = before.usable_or(&old);
+            let mut was = before.clone();
             live_settings(&mut was, &usable);
             was.theme = usable.theme.clone();
-            was != usable
+            // What the window runs with: the live settings as just
+            // taken, the rest as Flux started. A save that puts the
+            // file back to that has nothing waiting.
+            let mut running = self.config.clone();
+            running.theme = usable.theme.clone();
+            was != usable && running != usable
         };
         let applied = self.config != old;
 
@@ -206,11 +211,12 @@ impl App {
             self.configure_renderer(&mut renderer);
             self.renderer = Some(renderer);
         }
-        if self.config.sidebar.visible != old.sidebar.visible {
+        let sidebar_switched = self.config.sidebar.visible != old.sidebar.visible
+            || self.config.sidebar.rail != old.sidebar.rail;
+        if sidebar_switched {
             self.sidebar_visible = self.config.sidebar.visible;
-        }
-        if self.config.sidebar.rail != old.sidebar.rail {
             self.sidebar_rail = self.config.sidebar.rail;
+            // A rail starts closed, and opens if the pointer is on it.
             self.rail = crate::rail::Reveal::closed(self.now());
         }
         if self.config.window != old.window || self.config.sidebar != old.sidebar {
@@ -218,6 +224,9 @@ impl App {
             self.apply_window_layout();
             self.update_display();
             self.update_input_display();
+        }
+        if sidebar_switched {
+            self.aim_rail();
         }
         if applied {
             // The settings page shows values; they may be new.

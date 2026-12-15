@@ -312,8 +312,10 @@ impl App {
     pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
         if self.overlay_open() {
             self.handle_overlay_wheel(delta);
-        } else if self.pointer_on_sidebar() {
-            // The panel does not scroll, and what it covers must not.
+        } else if self.sidebar_rail && self.pointer_on_sidebar() {
+            // A rail lies over the panes: it does not scroll, and
+            // what it covers must not. (Over the full panel, which
+            // covers nothing, the wheel scrolls the pane as before.)
         } else if self.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
         } else {

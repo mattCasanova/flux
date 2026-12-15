@@ -132,6 +132,17 @@ impl App {
         (rail + (full.max(rail) - rail) * self.rail.at(now)).round()
     }
 
+    /// How far across the window the panel takes the mouse at `now`.
+    /// A rail on its way open already has its full width — a pointer
+    /// that outruns the opening is still on it. On its way closed it
+    /// has what is drawn.
+    pub(super) fn sidebar_reach_px(&self, now: std::time::Instant) -> f32 {
+        if self.sidebar_visible && self.sidebar_rail && self.rail.opening() {
+            return self.sidebar_full_px().max(self.sidebar_rail_px());
+        }
+        self.sidebar_drawn_px(now)
+    }
+
     /// Open the rail while the pointer is on the panel, close it
     /// when it is not. Nothing to do for a full or hidden sidebar.
     pub(crate) fn aim_rail(&mut self) {
@@ -161,6 +172,8 @@ impl App {
         self.update_display();
         self.update_input_display();
         self.request_redraw();
+        // The pointer may be resting on it.
+        self.aim_rail();
     }
 
     /// True when any pane's chrome inputs (alt-screen state, editor

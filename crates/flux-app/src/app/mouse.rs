@@ -250,6 +250,15 @@ impl App {
             }
         }
 
+        // A release on the panel with no drag behind it belongs to
+        // nothing under the panel.
+        if matches!(state, ElementState::Released) && !self.mouse.dragging() && {
+            let pos = self.mouse.last_cursor_pos;
+            self.on_sidebar(pos.x, pos.y)
+        } {
+            return;
+        }
+
         // When the program requested mouse reporting (vim `mouse=a`,
         // htop, Claude Code), clicks belong to it — encode and forward.
         // Shift is the xterm-standard bypass: Shift+drag always makes a
@@ -261,19 +270,29 @@ impl App {
                 .map(|t| t.wants_mouse_reporting())
                 .unwrap_or(false);
         if program_owns_mouse {
-            let Some(cell) = self.pixel_to_cell(self.mouse.last_cursor_pos) else {
-                return;
-            };
+            let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
             match state {
                 ElementState::Pressed => {
+                    let Some(cell) = cell else { return };
                     self.mouse.forwarding_drag = true;
                     self.mouse.last_forwarded_cell = Some(cell);
                     self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
                 }
                 ElementState::Released => {
-                    self.mouse.forwarding_drag = false;
-                    self.mouse.last_forwarded_cell = None;
-                    self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+                    // A press the program was sent is owed its
+                    // release wherever the pointer has got to: off
+                    // the grid, at the last cell it was told of.
+                    let was_down = std::mem::take(&mut self.mouse.forwarding_drag);
+                    let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
+                        (Some(cell), _) => Some(cell),
+                        (None, last) if was_down => last,
+                        (None, _) => None,
+                    };
+                    if let Some(cell) = cell {
+                        self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+                    }
+                    // The drag is over: the pointer may be on the rail.
+                    self.aim_rail();
                 }
             }
             return;
@@ -290,6 +309,8 @@ impl App {
                 self.mouse.forwarding_drag = false;
                 self.mouse.last_forwarded_cell = None;
                 self.maybe_select_block();
+                // The drag is over: the pointer may be on the rail.
+                self.aim_rail();
             }
         }
     }
