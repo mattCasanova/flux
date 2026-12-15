@@ -307,7 +307,11 @@ impl Pane {
     pub fn resize_grid(&mut self, cols: usize, rows: usize) {
         // The repaint a resize provokes is an answer, not work.
         self.last_input = Some(std::time::Instant::now());
-        self.terminal.resize(cols, rows);
+        // A size the terminal refuses (it has logged why) is not
+        // told to the shell either: the two must agree.
+        if !self.terminal.resize(cols, rows) {
+            return;
+        }
         if let Err(e) = self
             .pty
             .resize(num::u16_from_usize(cols), num::u16_from_usize(rows))

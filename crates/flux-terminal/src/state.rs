@@ -202,6 +202,13 @@ pub struct TerminalState {
     /// cleared (except for the block that cleared it — see
     /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, and resets.
     view_floor: AbsRow,
+    /// What each block looked like when a full-screen program took
+    /// the screen, kept while it has it. A width change then reflows
+    /// the main screen out of sight; when the program leaves, the
+    /// blocks are found again by these. `None` on the main screen.
+    blocks_before_alt: Option<Vec<reflow::SpanFingerprint>>,
+    /// The width changed while a full-screen program had the screen.
+    width_changed_under_alt: bool,
     /// Master switch for the semantic stream (prompt hiding + span
     /// decoration). Off = classic stream.
     blocks_enabled: bool,
@@ -308,6 +315,8 @@ impl TerminalState {
             last_history: 0,
             view_bump: 0,
             view_floor: 0,
+            blocks_before_alt: None,
+            width_changed_under_alt: false,
             blocks_enabled: true,
             search: None,
             selected_block: None,
@@ -365,8 +374,42 @@ impl TerminalState {
     pub fn process_bytes(&mut self, bytes: &[u8]) {
         self.status_answers_left = 1;
         for step in bytes.chunks(FEED_STEP) {
+            let was_alt = self.is_alt_screen();
+            // The blocks are read from the main screen while it is
+            // still the one in front: after the switch it is out of
+            // reach.
+            let before =
+                (!was_alt && asks_for_alt_screen(step)).then(|| self.capture_span_fingerprints());
             self.feed_step(step);
             self.settle_history();
+            match (was_alt, self.is_alt_screen()) {
+                (false, true) => self.blocks_before_alt = before,
+                (true, false) => self.find_blocks_after_alt(),
+                _ => {}
+            }
+        }
+    }
+
+    /// A full-screen program has given the screen back. If the width
+    /// changed while it had it, the main screen was reflowed and the
+    /// blocks' rows are no longer theirs: find each again by what it
+    /// looked like before.
+    fn find_blocks_after_alt(&mut self) {
+        let before = self.blocks_before_alt.take();
+        if !std::mem::take(&mut self.width_changed_under_alt) {
+            return;
+        }
+        if let Some(blocks) = before {
+            self.reanchor_spans(blocks);
+        } else {
+            // The program's request for the screen was not seen
+            // whole (it was cut between two reads), so nothing says
+            // what the blocks looked like. Their rows are wrong now;
+            // marks on wrong rows are worse than none.
+            log::warn!(
+                "the width changed under a full-screen program whose start was not seen whole: earlier blocks are no longer marked"
+            );
+            self.reanchor_spans(Vec::new());
         }
     }
 
@@ -948,18 +991,28 @@ impl TerminalState {
     /// zle's redraw. A row-only change moves lines between screen and
     /// history without creating or destroying content rows, so absolute
     /// rows stay valid (regression-tested below).
-    pub fn resize(&mut self, cols: usize, rows: usize) {
-        // A terminal has at least one cell. The layout never asks for
-        // less; were it to, the sums below divide by the width.
+    ///
+    /// False, and nothing changed, for a size with no columns or no
+    /// rows: a terminal has at least one cell.
+    pub fn resize(&mut self, cols: usize, rows: usize) -> bool {
+        // The layout never asks for less; were it to, the sums below
+        // divide by the width.
         if cols == 0 || rows == 0 {
             log::error!("a terminal cannot be {cols} by {rows}; its size is left as it was");
-            return;
+            return false;
         }
         let cols_changed = cols != self.cols;
+        // Under a full-screen program the grid in front is its own,
+        // not the one the blocks are on: they are found again when
+        // it leaves (`find_blocks_after_alt`).
+        let under_alt = self.is_alt_screen();
+        if cols_changed && under_alt {
+            self.width_changed_under_alt = true;
+        }
         // A width change reflows the scrollback and scrambles row
         // identity — capture each block's content fingerprint first,
         // re-anchor afterwards (pain #27: blocks survive splits).
-        let fingerprints = cols_changed.then(|| self.capture_span_fingerprints());
+        let fingerprints = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
         self.cols = cols;
         self.rows = rows;
         let dims = TermDimensions { cols, rows };
@@ -972,7 +1025,36 @@ impl TerminalState {
                 self.reanchor_spans(fingerprints);
             }
         }
+        true
     }
+}
+
+/// Do these bytes ask for the alternate screen (`CSI ? 1049 h`, and
+/// the older 1047 and 47, alone or among other modes)? A quick look
+/// before the bytes are fed, so that the blocks can be read while
+/// the main screen is still in front. A request cut in two by the
+/// end of `bytes` is not seen.
+fn asks_for_alt_screen(bytes: &[u8]) -> bool {
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(3).position(|w| w == b"\x1b[?") {
+        let Some(params) = rest.get(at + 3..) else {
+            return false;
+        };
+        let end = params
+            .iter()
+            .position(|b| !(b.is_ascii_digit() || *b == b';'))
+            .unwrap_or(params.len());
+        let (modes, after) = params.split_at(end);
+        if after.first() == Some(&b'h')
+            && modes
+                .split(|b| *b == b';')
+                .any(|mode| matches!(mode, b"1049" | b"1047" | b"47"))
+        {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 impl std::fmt::Debug for TerminalState {

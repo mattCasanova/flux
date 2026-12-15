@@ -427,6 +427,7 @@ impl Change {
     /// Put the change into `config`. A value of the wrong kind for
     /// its setting is a bug in this file: it says so in the log,
     /// changes nothing, and the answer is false.
+    #[must_use = "a change that was not made must not be written or shown as made"]
     pub(crate) fn apply(&self, config: &mut FluxConfig) -> bool {
         match (self.setting, &self.value) {
             (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
@@ -633,7 +634,7 @@ mod tests {
             panic!("a toggle press sets a value");
         };
         assert_eq!(change.value, Value::Bool(!was));
-        change.apply(&mut config);
+        assert!(change.apply(&mut config));
         assert_eq!(config.session.restore, !was);
         assert_eq!(
             Setting::RestoreTabs.control(&config, "", &ResolvedTheme::default(), None),
@@ -687,7 +688,7 @@ mod tests {
             if let Outcome::Set(change) =
                 Setting::LineHeight.pressed(part, &config, &ResolvedTheme::default())
             {
-                change.apply(&mut config);
+                assert!(change.apply(&mut config));
             }
             let Control::Stepper(shown) =
                 Setting::LineHeight.control(&config, "", &ResolvedTheme::default(), None)
@@ -719,7 +720,7 @@ mod tests {
             panic!()
         };
         assert_eq!(change.keys().len(), 2);
-        change.apply(&mut config);
+        assert!(change.apply(&mut config));
         assert_eq!(
             (
                 config.window.padding_horizontal,

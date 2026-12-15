@@ -394,7 +394,9 @@ impl App {
                 // color is not in the config; setting it checks for
                 // itself.)
                 let mut after = self.config.clone();
-                change.apply(&mut after);
+                if !change.apply(&mut after) {
+                    return;
+                }
                 if after != self.config || matches!(change.setting, Setting::Color(_)) {
                     self.apply_setting(&change);
                 }
@@ -504,7 +506,9 @@ impl App {
                 setting: Setting::Theme,
                 value: Value::Text(name.clone()),
             };
-            change.apply(&mut self.config);
+            if !change.apply(&mut self.config) {
+                return;
+            }
             if !self.write_setting(&change) {
                 // The config still names the old theme, so the copy
                 // would be forgotten at the next look at the file and

@@ -82,8 +82,9 @@ impl App {
         if let Some(watch) = &mut self.watch {
             watch.wrote_config(|config| {
                 // Applied to the window before it was written; a
-                // value of the wrong kind never gets this far.
-                change.apply(config);
+                // value of the wrong kind never gets this far, and
+                // if one did, `apply` has logged it.
+                let _applied = change.apply(config);
             });
         }
     }

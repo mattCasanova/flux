@@ -235,7 +235,10 @@ impl TerminalGrid {
             bg: Color::new(0.0, 0.0, 0.0, 1.0),
             flags: CellFlags::empty(),
         };
-        self.cells.get(row * self.cols + col).unwrap_or_else(|| {
+        let cell = (col < self.cols)
+            .then(|| self.cells.get(row * self.cols + col))
+            .flatten();
+        cell.unwrap_or_else(|| {
             self.outside("read", row, col);
             &BLANK
         })
@@ -245,7 +248,11 @@ impl TerminalGrid {
     /// in the caller: it is written to the log as an error and
     /// nothing is set.
     pub fn set(&mut self, row: usize, col: usize, cell: CellData) {
-        if let Some(place) = self.cells.get_mut(row * self.cols + col) {
+        let cols = self.cols;
+        let place = (col < cols)
+            .then(|| self.cells.get_mut(row * cols + col))
+            .flatten();
+        if let Some(place) = place {
             *place = cell;
         } else {
             self.outside("set", row, col);
@@ -327,8 +334,14 @@ mod tests {
         grid.set(1, 1, mark);
         assert_eq!(grid.get(1, 1).character, 'x');
         assert_eq!(*grid.get(2, 0), CellData::default());
+        // A column past the row's end is outside too: it is not the
+        // next row's first cell.
+        grid.set(1, 0, mark);
+        assert_eq!(*grid.get(0, 2), CellData::default());
+        grid.set(0, 2, CellData::default());
+        assert_eq!(grid.get(1, 0).character, 'x', "written over from row 0");
         grid.set(5, 5, mark);
         assert_eq!(grid.cells.len(), 4);
-        assert_eq!(grid.cells.iter().filter(|c| c.character == 'x').count(), 1);
+        assert_eq!(grid.cells.iter().filter(|c| c.character == 'x').count(), 2);
     }
 }
