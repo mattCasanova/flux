@@ -92,6 +92,12 @@ pub struct Renderer {
     pub(crate) overlay_rows: Vec<(flux_types::Rect, usize)>,
     /// The row under the pointer, if any.
     pub(crate) overlay_hover: Option<usize>,
+    /// A page shown in place of the panes (the settings screen).
+    pub(crate) page_instances: Vec<CellInstance>,
+    /// Where the page is, and what on it can be pressed: later
+    /// entries lie over earlier ones.
+    pub(crate) page_area: Option<flux_types::Rect>,
+    pub(crate) page_hits: Vec<(flux_types::Rect, crate::ui::page::PageHit)>,
     /// Custom titlebar strip + its buttons.
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// Clickable rect of the titlebar's panel-toggle button.
@@ -216,6 +222,9 @@ impl Renderer {
             notice_left: None,
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
+            page_instances: Vec::new(),
+            page_area: None,
+            page_hits: Vec::new(),
             overlay_panel: None,
             overlay_rect: None,
             overlay_rows: Vec::new(),

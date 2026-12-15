@@ -39,8 +39,8 @@ impl Renderer {
     /// Grows the GPU buffer if the combined size exceeds current
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
-        // Paint order: panes → scrollbars → frames → input → sidebar
-        // → titlebar → popup → notice → overlay.
+        // Paint order: panes → scrollbars → frames → input → page
+        // → sidebar → titlebar → popup → notice → overlay.
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
         let mut pane_ids: Vec<&u64> = self.pane_instances.keys().collect();
         pane_ids.sort();
@@ -54,6 +54,7 @@ impl Renderer {
         }
         slices.push(&self.frame_instances);
         slices.push(&self.input_instances);
+        slices.push(&self.page_instances);
         slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
         slices.push(&self.popup_instances);
