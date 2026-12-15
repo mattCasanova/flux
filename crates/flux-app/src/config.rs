@@ -469,13 +469,66 @@ pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
 /// read-only is not written: that is an error.
 pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
     use anyhow::Context;
+    edit_toml_file(path, |document| {
+        for (table_name, key, new) in values {
+            let item = document
+                .entry(table_name)
+                .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+            let table = item
+                .as_table_like_mut()
+                .with_context(|| format!("`{table_name}` in the config is not a table"))?;
+            set_in_place(table, key, new.clone())
+                .with_context(|| format!("[{table_name}] in the config"))?;
+        }
+        Ok(())
+    })
+}
+
+/// Set `key` in `table` to `value`. A value already there is changed
+/// in place, so a comment after it stays on its line. A key that
+/// holds a table of its own is not a value to replace: that is an
+/// error, and the table is left alone.
+pub fn set_in_place(
+    table: &mut dyn toml_edit::TableLike,
+    key: &str,
+    value: toml_edit::Value,
+) -> Result<()> {
+    match table.get_mut(key) {
+        Some(toml_edit::Item::Value(old)) => {
+            let decor = old.decor().clone();
+            *old = value;
+            *old.decor_mut() = decor;
+        }
+        Some(toml_edit::Item::None) | None => {
+            table.insert(key, toml_edit::Item::Value(value));
+        }
+        Some(_) => anyhow::bail!("`{key}` is a table, not a value"),
+    }
+    Ok(())
+}
+
+/// Change the TOML file at `path` with `edit`, keeping every line,
+/// comment and blank line `edit` does not touch, along with the
+/// file's line endings, byte-order mark, permissions, and its being
+/// a symlink if it is one (the file the link points at is the one
+/// written).
+///
+/// Written beside the real file and moved into place, so a failure
+/// part-way leaves the old file whole. A file the user has made
+/// read-only is not written: that is an error.
+pub fn edit_toml_file(
+    path: &Path,
+    edit: impl FnOnce(&mut toml_edit::DocumentMut) -> Result<()>,
+) -> Result<()> {
+    use anyhow::Context;
     use std::io::Write;
 
-    // The real file: a config kept in a dotfiles folder and linked
-    // into place must stay a link, with the change in the real file.
+    // The real file: one kept in a dotfiles folder and linked into
+    // place must stay a link, with the change in the real file.
     let real =
         std::fs::canonicalize(path).with_context(|| format!("finding {}", path.display()))?;
     let about = std::fs::metadata(&real).with_context(|| format!("reading {}", real.display()))?;
+    anyhow::ensure!(about.is_file(), "{} is not a plain file", real.display());
     anyhow::ensure!(
         !about.permissions().readonly(),
         "{} is read-only",
@@ -494,26 +547,7 @@ pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Res
     let mut document: toml_edit::DocumentMut = body
         .parse()
         .with_context(|| format!("{} does not parse", real.display()))?;
-    for (table_name, key, new) in values {
-        let item = document
-            .entry(table_name)
-            .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
-        let table = item
-            .as_table_like_mut()
-            .with_context(|| format!("`{table_name}` in the config is not a table"))?;
-        match table.get_mut(key) {
-            // Change the value in place: a comment after it on the
-            // line stays where it is.
-            Some(toml_edit::Item::Value(value)) => {
-                let decor = value.decor().clone();
-                *value = new.clone();
-                *value.decor_mut() = decor;
-            }
-            _ => {
-                table.insert(key, toml_edit::Item::Value(new.clone()));
-            }
-        }
-    }
+    edit(&mut document)?;
     let mut out = document.to_string();
     if crlf {
         out = out.replace("\r\n", "\n").replace('\n', "\r\n");

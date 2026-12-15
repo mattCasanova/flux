@@ -440,24 +440,16 @@ impl App {
         };
         // On top of the files as they now are.
         self.poll_config_now();
-        if slot.color_in(&self.theme) == color {
+        // As a hex code, which is all a theme file can hold: many
+        // worked-out colors fall between two codes, and typing such
+        // a color's own code back must not count as a change.
+        if slot.color_in(&self.theme).to_hex() == color.to_hex() {
             return;
         }
         let before = self.config.theme.name.clone();
-        // The chrome colors a config sets the old way, for a theme
-        // written out from it. In key order, so the file is the same
-        // each time.
-        let mut ui: Vec<(String, String)> = self
-            .config
-            .theme
-            .ui
-            .iter()
-            .map(|(key, hex)| (key.clone(), hex.clone()))
-            .collect();
-        ui.sort();
         let name = match self
             .themes
-            .set_color(before.as_deref(), &self.theme, &ui, slot, color)
+            .set_color(before.as_deref(), &self.theme, slot, color)
         {
             Ok(name) => name,
             Err(e) => {
@@ -474,10 +466,26 @@ impl App {
                 value: Value::Text(name.clone()),
             };
             change.apply(&mut self.config);
-            self.write_setting(&change);
+            if !self.write_setting(&change) {
+                // The config still names the old theme, so the copy
+                // would be forgotten at the next look at the file and
+                // made again at the next edit. Undo it, and say so.
+                self.themes.discard(&name);
+                self.config.theme.name = before;
+                // In place of the general wording: here nothing
+                // changed, in the window or anywhere.
+                self.flash_notice(
+                    "color not changed — the settings file could not be written".into(),
+                    NoticeTone::Warning,
+                );
+                return;
+            }
             let title = match self.themes.load(&name) {
                 Ok(loaded) => loaded.title,
-                Err(_) => name.clone(),
+                Err(e) => {
+                    log::error!("the theme just written does not load: {e:#}");
+                    name.clone()
+                }
             };
             self.flash_after(format!("now editing a copy: {title}"), NoticeTone::Info);
         }
@@ -498,11 +506,13 @@ impl App {
 
     /// Put `change` in the config file. A failure is said, and the
     /// change holds for this window.
-    fn write_setting(&mut self, change: &Change) {
+    ///
+    /// False only for a file that was there to write and could not be.
+    fn write_setting(&mut self, change: &Change) -> bool {
         let Some(file) = self.watched_config().map(std::path::Path::to_path_buf) else {
             // No config file is being followed (as in tests of other
             // things): the change holds for this window.
-            return;
+            return true;
         };
         let value = match &change.value {
             Value::Bool(v) => toml_edit::Value::from(*v),
@@ -521,7 +531,10 @@ impl App {
         match crate::config::set_values(&file, &values) {
             // Flux wrote this itself: nothing to re-read, and the
             // file as last read now holds this change too.
-            Ok(()) => self.setting_was_written(change),
+            Ok(()) => {
+                self.setting_was_written(change);
+                true
+            }
             Err(e) => {
                 log::error!(
                     "could not write {:?} to {}: {e:#}",
@@ -532,6 +545,7 @@ impl App {
                     "changed for this window only — the settings file could not be written".into(),
                     NoticeTone::Warning,
                 );
+                false
             }
         }
     }

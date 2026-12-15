@@ -289,6 +289,11 @@ impl Slot {
 
     /// The key as a person reads it: "Bright black", "Tab focused bg".
     pub fn label(self) -> String {
+        // Two slots are called `cursor`: the terminal's, and the one
+        // in Flux's own input box and fields.
+        if self == Slot::Ui("cursor") {
+            return "Input cursor".to_string();
+        }
         let words = self.key().replace('_', " ");
         let mut letters = words.chars();
         match letters.next() {
@@ -315,48 +320,43 @@ impl Slot {
     }
 }
 
-/// The text of a theme file that sets the base colors of `theme` and
-/// the chrome colors in `ui` (key and hex code, as a config's
-/// `[theme.ui]` holds them): what colors set the old way in the
-/// config become when they are first edited as a theme.
-fn written_out(title: &str, theme: &ResolvedTheme, ui: &[(String, String)]) -> String {
+/// The text of a theme file that sets every color of `theme`: what
+/// colors set the old way in the config become when they are first
+/// edited as a theme. Every chrome color is written, worked out or
+/// not, so that the window looks the same the moment after as the
+/// moment before.
+fn written_out(title: &str, theme: &ResolvedTheme) -> String {
     let mut text = format!("name = {}\n\n", toml_edit::Value::from(title));
+    let line = |key: &str, color: Color| format!("{key} = \"{}\"\n", color.to_hex());
     for slot in Slot::all() {
         if let Slot::Base(key) = slot {
-            text.push_str(&format!("{key} = \"{}\"\n", slot.color_in(theme).to_hex()));
+            text.push_str(&line(key, slot.color_in(theme)));
         }
     }
-    if !ui.is_empty() {
-        text.push_str("\n[ui]\n");
-        for (key, hex) in ui {
-            text.push_str(&format!(
-                "{key} = {}\n",
-                toml_edit::Value::from(hex.as_str())
-            ));
+    text.push_str(&line("block_header", theme.block_header));
+    text.push_str("\n[ui]\n");
+    for slot in Slot::all() {
+        if let Slot::Ui(key) = slot {
+            text.push_str(&line(key, slot.color_in(theme)));
         }
     }
     text
 }
 
-/// Write `text` to `file` whole: beside it first, then moved into
-/// place, so a failure part-way leaves what was there.
-fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
+/// Write `text` to `file`, which must not exist yet: a copy never
+/// lands on a file of the user's, even one made a moment ago by
+/// another window.
+fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    let partial = file.with_extension(format!("toml.partial-{}", std::process::id()));
-    let written = (|| {
-        let mut out = std::fs::File::create(&partial)?;
-        if let Ok(about) = std::fs::metadata(file) {
-            out.set_permissions(about.permissions())?;
-        }
-        out.write_all(text.as_bytes())?;
-        out.sync_all()?;
-        std::fs::rename(&partial, file)
-    })();
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)?;
+    let written = out.write_all(text.as_bytes()).and_then(|()| out.sync_all());
     if written.is_err()
-        && let Err(e) = std::fs::remove_file(&partial)
-        && e.kind() != std::io::ErrorKind::NotFound
+        && let Err(e) = std::fs::remove_file(file)
     {
-        log::warn!("could not remove {}: {e}", partial.display());
+        log::warn!("could not remove {}: {e}", file.display());
     }
     written
 }
@@ -441,17 +441,17 @@ impl Themes {
     /// holds it.
     ///
     /// The user's own theme is changed in its file, comments and all
-    /// else kept. A built-in theme is never changed: a copy of it is
-    /// made in the user's folder, under a name not yet taken, and the
-    /// color is set in the copy. With no theme named (`current` is
-    /// `None`: colors set the old way, in the config), the colors in
-    /// force (`in_force`, and `ui` for the chrome colors the config
-    /// sets) are written out as a theme called `custom` first.
+    /// else kept (see `config::edit_toml_file`: a linked file stays a
+    /// link, a read-only one is refused). A built-in theme is never
+    /// changed: a copy of it is made in the user's folder, under a
+    /// name not yet taken, and the color is set in the copy. With no
+    /// theme named (`current` is `None`: colors set the old way, in
+    /// the config), the colors in force are written out as a theme
+    /// called `custom` first.
     pub fn set_color(
         &self,
         current: Option<&str>,
         in_force: &ResolvedTheme,
-        ui: &[(String, String)],
         slot: Slot,
         color: Color,
     ) -> Result<String> {
@@ -459,67 +459,74 @@ impl Themes {
             .dir
             .as_ref()
             .context("there is no themes folder to save a theme in")?;
+        let set = |document: &mut toml_edit::DocumentMut| -> Result<()> {
+            let hex = toml_edit::Value::from(color.to_hex());
+            let table = match slot {
+                Slot::Base(_) => document.as_table_mut() as &mut dyn toml_edit::TableLike,
+                Slot::Ui(_) => document
+                    .entry("ui")
+                    .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+                    .as_table_like_mut()
+                    .context("`ui` is not a table")?,
+            };
+            crate::config::set_in_place(table, slot.key(), hex)
+        };
         let built_in = current.and_then(|name| {
             BUILT_IN
                 .iter()
                 .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
         });
-        // The file to change, its text now, and its name as a theme.
-        let (name, text) = match (current, built_in) {
-            (Some(name), None) => {
-                let file = self
-                    .file_of(name)
-                    .with_context(|| format!("\"{}\" is not a theme name", tidy(name, 30)))?;
-                let text = std::fs::read_to_string(&file)
-                    .with_context(|| format!("theme {name}: its file cannot be read"))?;
-                (name.to_string(), text)
-            }
-            (Some(_), Some((base, text))) => {
+        // A theme of the user's own: its file, in place.
+        if let (Some(name), None) = (current, built_in) {
+            let file = self
+                .file_of(name)
+                .with_context(|| format!("\"{}\" is not a theme name", tidy(name, 30)))?;
+            crate::config::edit_toml_file(&file, set).with_context(|| format!("theme {name}"))?;
+            return Ok(name.to_string());
+        }
+        // Otherwise a new file, begun from what is in force.
+        let (wanted, text) = match built_in {
+            Some((base, text)) => {
                 let title = parse(text, base)?.title;
                 let mut document: toml_edit::DocumentMut = text
                     .parse()
                     .with_context(|| format!("built-in theme {base} does not parse"))?;
                 document["name"] = toml_edit::value(format!("{title} (custom)"));
-                (
-                    self.free_name(&format!("{base}-custom"))?,
-                    document.to_string(),
-                )
+                (format!("{base}-custom"), document.to_string())
             }
-            (None, _) => (
-                self.free_name("custom")?,
-                written_out("Custom", in_force, ui),
-            ),
+            None => ("custom".to_string(), written_out("Custom", in_force)),
         };
-
-        let mut document: toml_edit::DocumentMut = text
-            .parse()
-            .with_context(|| format!("theme {name}: its file does not parse"))?;
-        let hex = toml_edit::Value::from(color.to_hex());
-        let table = match slot {
-            Slot::Base(_) => document.as_table_mut() as &mut dyn toml_edit::TableLike,
-            Slot::Ui(_) => document
-                .entry("ui")
-                .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
-                .as_table_like_mut()
-                .with_context(|| format!("theme {name}: `ui` is not a table"))?,
-        };
-        match table.get_mut(slot.key()) {
-            // In place: a comment after the value stays on its line.
-            Some(toml_edit::Item::Value(value)) => {
-                let decor = value.decor().clone();
-                *value = hex;
-                *value.decor_mut() = decor;
-            }
-            _ => {
-                table.insert(slot.key(), toml_edit::Item::Value(hex));
-            }
-        }
+        let mut document: toml_edit::DocumentMut =
+            text.parse().context("the new theme does not parse")?;
+        set(&mut document)?;
         std::fs::create_dir_all(dir)
             .with_context(|| format!("making the themes folder {}", dir.display()))?;
-        let file = dir.join(format!("{name}.toml"));
-        write_whole(&file, &document.to_string())
-            .with_context(|| format!("writing {}", file.display()))?;
-        Ok(name)
+        // A name can be taken between looking and writing (another
+        // window): the write refuses a file that is there, and the
+        // next free name is tried.
+        for _ in 0..8 {
+            let name = self.free_name(&wanted)?;
+            let file = dir.join(format!("{name}.toml"));
+            match write_new(&file, &document.to_string()) {
+                Ok(()) => return Ok(name),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e).with_context(|| format!("writing {}", file.display())),
+            }
+        }
+        bail!("could not find a free name for the new theme")
+    }
+
+    /// Remove a theme file Flux made a moment ago and cannot use
+    /// after all. Only ever called with a name `set_color` returned
+    /// for a new file.
+    pub fn discard(&self, name: &str) {
+        let Some(file) = self.file_of(name) else {
+            log::error!("asked to discard {name:?}, which is not a theme file");
+            return;
+        };
+        if let Err(e) = std::fs::remove_file(&file) {
+            log::warn!("could not remove {}: {e}", file.display());
+        }
     }
 
     /// `wanted`, or `wanted-2`, `wanted-3`, …: the first that is not
@@ -987,7 +994,6 @@ mod tests {
             .set_color(
                 Some("catppuccin-mocha"),
                 &shipped.theme,
-                &[],
                 Slot::Base("red"),
                 pink,
             )
@@ -1007,7 +1013,6 @@ mod tests {
             .set_color(
                 Some("catppuccin-mocha"),
                 &shipped.theme,
-                &[],
                 Slot::Base("green"),
                 pink,
             )
@@ -1033,7 +1038,7 @@ mod tests {
         let before = themes.load("mine").unwrap().theme;
         let blue = Color::from_hex("#0000ff").unwrap();
         let name = themes
-            .set_color(Some("mine"), &before, &[], Slot::Base("background"), blue)
+            .set_color(Some("mine"), &before, Slot::Base("background"), blue)
             .unwrap();
         assert_eq!(name, "mine");
         assert_eq!(
@@ -1041,7 +1046,7 @@ mod tests {
             text.replace("#101010", "#0000ff")
         );
         themes
-            .set_color(Some("mine"), &before, &[], Slot::Ui("accent"), blue)
+            .set_color(Some("mine"), &before, Slot::Ui("accent"), blue)
             .unwrap();
         let after = std::fs::read_to_string(dir.join("mine.toml")).unwrap();
         assert!(
@@ -1054,38 +1059,101 @@ mod tests {
     }
 
     /// With no theme named, the colors in force are written out as a
-    /// theme called `custom`, with the one color changed.
+    /// theme called `custom`, with the one color changed and every
+    /// other color — the chrome's and the block header's too — exactly
+    /// as it was on screen.
     #[test]
-    fn a_color_set_with_no_theme_named_writes_the_colors_out() {
+    fn a_color_set_with_no_theme_named_writes_every_color_out() {
         let dir = scratch("legacy");
         let themes = Themes::with_dir(dir.clone());
-        let in_force = Themes::built_in().load("tokyo-night").unwrap().theme;
-        let ui = vec![("accent".to_string(), "#112233".to_string())];
+        // As a config with its own colors resolves: chrome worked
+        // out the old way, a block header and a chrome color set.
+        let mut in_force = ResolvedTheme {
+            block_header: Color::from_hex("#ff0000").unwrap(),
+            ..ResolvedTheme::default()
+        };
+        in_force.ui.accent = Color::from_hex("#112233").unwrap();
         let white = Color::from_hex("#ffffff").unwrap();
         let name = themes
-            .set_color(None, &in_force, &ui, Slot::Base("cursor"), white)
+            .set_color(None, &in_force, Slot::Base("cursor"), white)
             .unwrap();
         assert_eq!(name, "custom");
         let written = themes.load("custom").unwrap();
         assert!(written.problems.is_empty(), "{:?}", written.problems);
         assert_eq!(written.theme.cursor, white);
-        assert_eq!(written.theme.background, in_force.background);
-        assert_eq!(written.theme.ansi, in_force.ansi);
-        assert_eq!(written.theme.ui.accent.to_hex(), "#112233");
+        for slot in Slot::all() {
+            if slot != Slot::Base("cursor") {
+                assert_eq!(
+                    slot.color_in(&written.theme).to_hex(),
+                    slot.color_in(&in_force).to_hex(),
+                    "{}",
+                    slot.key()
+                );
+            }
+        }
+        assert_eq!(written.theme.block_header.to_hex(), "#ff0000");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The user's theme file is handled with the config's care: a
+    /// linked file stays a link and the real file takes the change,
+    /// a read-only file is refused, and a key that holds a table is
+    /// not replaced.
+    #[cfg(unix)]
+    #[test]
+    fn a_users_theme_file_is_changed_with_care() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("care");
+        let real = scratch("care-dotfiles").join("mine.toml");
+        let text = "background = \"#101010\"\r\nforeground = \"#eeeeee\"\r\n";
+        std::fs::write(&real, text).unwrap();
+        std::os::unix::fs::symlink(&real, dir.join("mine.toml")).unwrap();
+        let themes = Themes::with_dir(dir.clone());
+        let theme = themes.load("mine").unwrap().theme;
+        let blue = Color::from_hex("#0000ff").unwrap();
+        themes
+            .set_color(Some("mine"), &theme, Slot::Base("foreground"), blue)
+            .unwrap();
+        assert!(
+            std::fs::symlink_metadata(dir.join("mine.toml"))
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "still a link"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            text.replace("#eeeeee", "#0000ff"),
+            "the real file changed, line endings kept"
+        );
+
+        std::fs::write(
+            &real,
+            "background = \"#101010\"\nforeground = \"#eeeeee\"\n[red]\nx = 1\n",
+        )
+        .unwrap();
+        let error = themes
+            .set_color(Some("mine"), &theme, Slot::Base("red"), blue)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("is a table"), "{error:#}");
+
+        std::fs::write(&real, text).unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let error = themes
+            .set_color(Some("mine"), &theme, Slot::Base("background"), blue)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("read-only"), "{error:#}");
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), text);
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(real.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_color_cannot_be_saved_without_a_themes_folder() {
         let theme = ResolvedTheme::default();
         let error = Themes::built_in()
-            .set_color(
-                Some("tokyo-night"),
-                &theme,
-                &[],
-                Slot::Base("red"),
-                theme.cursor,
-            )
+            .set_color(Some("tokyo-night"), &theme, Slot::Base("red"), theme.cursor)
             .unwrap_err();
         assert!(
             format!("{error:#}").contains("no themes folder"),

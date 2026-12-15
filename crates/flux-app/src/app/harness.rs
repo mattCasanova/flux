@@ -4404,3 +4404,110 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
         t.notice_text()
     );
 }
+
+/// Pressing Enter on a color without changing it changes nothing —
+/// also for a worked-out color that falls between two hex codes, and
+/// so reads back a hair different from what is on screen.
+#[test]
+fn a_color_typed_back_as_it_was_makes_no_copy() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-noop");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    // Mocha works most of its chrome out, off the hex grid.
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-mocha\"",
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    let files = |scratch: &Scratch| std::fs::read_dir(scratch.dir()).unwrap().count();
+    let before = files(&scratch);
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    // Every row on screen: focus its field, then Enter.
+    for row in 1..6 {
+        let (x, y) = t.settings_part(row, RowPart::Control);
+        t.click(x, y);
+        t.key(NamedKey::Enter);
+    }
+    // And far down the list, among the worked-out chrome colors.
+    for _ in 0..30 {
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::Enter);
+        t.key(NamedKey::Enter);
+    }
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    assert_eq!(files(&scratch), before, "no theme file was made");
+}
+
+/// The copy made for a built-in theme is followed like any theme
+/// file: a save of it by hand shows in the window.
+#[test]
+fn the_copy_of_a_built_in_theme_is_followed_for_edits() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-watch");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..9 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("#ffffff");
+    t.key(NamedKey::Enter);
+    let copy = scratch.dir().join("tokyo-night-storm-custom.toml");
+    let text = std::fs::read_to_string(&copy).unwrap();
+    assert!(text.contains("#ffffff"));
+    std::fs::write(&copy, text.replace("#ffffff", "#00ff00")).unwrap();
+    t.look();
+    assert_eq!(t.app.theme.foreground.to_hex(), "#00ff00");
+}
+
+/// If the config cannot be written, a copy of a built-in theme would
+/// be forgotten and made again at every edit: it is undone instead,
+/// and the failure said.
+#[test]
+fn a_copy_is_undone_when_the_config_cannot_name_it() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-readonly");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    let before = t.app.theme.clone();
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..9 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("#ffffff");
+    t.key(NamedKey::Enter);
+    assert_eq!(
+        t.app.config.theme.name.as_deref(),
+        Some("tokyo-night-storm")
+    );
+    assert_eq!(t.app.theme, before);
+    assert!(!scratch.dir().join("tokyo-night-storm-custom.toml").exists());
+    assert!(
+        t.notice_text().starts_with("color not changed"),
+        "{:?}",
+        t.notice_text()
+    );
+}
