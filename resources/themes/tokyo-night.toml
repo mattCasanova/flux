@@ -7,6 +7,7 @@ name = "Tokyo Night"
 
 background = "#1a1b26"
 foreground = "#c0caf5"
+cursor     = "#c0caf5"
 
 black   = "#15161e"
 red     = "#f7768e"
@@ -25,3 +26,56 @@ bright_blue    = "#8db0ff"
 bright_magenta = "#c7a9ff"
 bright_cyan    = "#a4daff"
 bright_white   = "#c0caf5"
+
+# Tint behind a finished command's prompt line.
+block_header = "#242632"
+
+# The chrome, from the same palette: its darker background for side
+# panels, its highlight for what is raised, its blue for the accent.
+[ui]
+accent  = "#7aa2f7"
+divider = "#3b4261"
+cursor      = "#c0caf5"
+cursor_text = "#1a1b26"
+
+selection      = "#7aa2f74d"
+block_selected = "#7aa2f733"
+search_match   = "#e0af6859"
+search_focus   = "#ff9e64a6"
+
+scrollbar_thumb = "#737aa28c"
+scrollbar_track = "#737aa21a"
+
+tab_bg           = "#16161e"
+tab_text         = "#737aa2"
+tab_focused_bg   = "#292e42"
+tab_focused_text = "#7aa2f7"
+sidebar_running  = "#9ece6a"
+sidebar_finished = "#7aa2f7"
+sidebar_failed   = "#f7768e"
+sidebar_bell     = "#e0af68"
+sidebar_blocked  = "#bb9af7"
+
+titlebar_bg = "#1a1b26"
+
+input_text = "#c0caf5"
+input_dim  = "#737aa2"
+
+popup_bg          = "#16161e"
+popup_selected_bg = "#292e42"
+popup_directory   = "#7aa2f7"
+popup_file        = "#c0caf5"
+popup_symlink     = "#bb9af7"
+
+notice_bg   = "#422b39"
+notice_text = "#f7768e"
+
+sticky_bg          = "#292e42f5"
+sticky_failed_bg   = "#5c4055f5"
+sticky_text        = "#c0caf5"
+sticky_failed_text = "#c0caf5"
+
+pane_accent = "#7aa2f7e6"
+
+input_rule   = "#3b4261"
+input_prompt = "#7aa2f7"

@@ -29,6 +29,9 @@ bright_magenta = "#f2a4db"
 bright_cyan    = "#5abfb5"
 bright_white   = "#b5bfe2"
 
+# Tint behind a finished command's prompt line.
+block_header = "#393d50"
+
 [ui]
 accent  = "#ca9ee6"
 divider = "#51576d"
@@ -65,7 +68,12 @@ popup_file        = "#c6d0f5"
 popup_symlink     = "#f4b8e4"
 
 sticky_bg   = "#414559f5"
+sticky_failed_bg   = "#6a5464f5"
+sticky_failed_text = "#ccd5f6"
 sticky_text = "#c6d0f5"
+
+notice_bg   = "#514251"
+notice_text = "#eda3a5"
 
 pane_accent = "#ca9ee6e6"
 

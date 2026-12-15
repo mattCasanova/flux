@@ -42,10 +42,10 @@ bright_magenta = "#d6b3ff"
 bright_cyan    = "#a3e6ff"
 bright_white   = "#e0e6ff"
 
-# Tint behind a finished command's prompt line. Left out here: Flux
-# takes the background a shade toward the foreground, and mixes in a
-# little red for a command that failed.
-# block_header = "#303549"
+# Tint behind a finished command's prompt line. (Leave it out of a
+# theme of your own and Flux takes the background a shade toward the
+# foreground.)
+block_header = "#303549"
 
 # Everything Flux draws around the terminal. Each key is optional:
 # left out, it is worked out from the colors above.
