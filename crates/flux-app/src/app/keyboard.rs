@@ -596,10 +596,12 @@ impl App {
             all_keys: asked.all_keys,
             with_text: asked.with_text,
         };
-        // A Cmd chord is Flux's own: its letter must not leak into
-        // vim, Claude or the running command.
-        let types_a_character = !matches!(&event.logical, Key::Named(named) if *named != winit::keyboard::NamedKey::Space);
-        if self.modifiers.super_key() && types_a_character {
+        // A Cmd chord is Flux's own: nothing of it leaks into vim,
+        // Claude or the running command.
+        // (Cmd+Backspace alone goes through, as it always has.)
+        if self.modifiers.super_key()
+            && event.logical != Key::Named(winit::keyboard::NamedKey::Backspace)
+        {
             self.request_redraw();
             return;
         }

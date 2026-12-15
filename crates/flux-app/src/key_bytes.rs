@@ -45,6 +45,19 @@ enum Old {
     Letter(u8),
 }
 
+/// A character key's code for the new way: the bare key's character,
+/// lower case.
+fn code_of(plain: &Key) -> Option<char> {
+    match plain {
+        Key::Character(c) => c
+            .chars()
+            .next()
+            .map(|c| c.to_lowercase().next().unwrap_or(c)),
+        Key::Named(NamedKey::Space) => Some(' '),
+        _ => None,
+    }
+}
+
 fn old_form(key: NamedKey) -> Option<Old> {
     Some(match key {
         NamedKey::ArrowUp => Old::Letter(b'A'),
@@ -135,6 +148,18 @@ pub(crate) fn bytes(
         // (A named key with neither — Space, which types a
         // character — is handled below with the keys that do.)
         if let Some(form) = old_form(*named) {
+            let new_way = asked.tell_apart || asked.all_keys;
+            // Option with Left or Right, the old way, on a Mac: the
+            // shell's own "back a word" and "forward a word", as
+            // Terminal.app sends them. Readline and zsh know these
+            // out of the box, and do not know `CSI 1;3D`.
+            if cfg!(target_os = "macos") && !new_way && held == 0b10 {
+                match named {
+                    NamedKey::ArrowLeft => return Some(b"\x1bb".to_vec()),
+                    NamedKey::ArrowRight => return Some(b"\x1bf".to_vec()),
+                    _ => {}
+                }
+            }
             return Some(match form {
                 Old::Tilde(number) if held == 0 => format!("\x1b[{number}~").into_bytes(),
                 Old::Tilde(number) => format!("\x1b[{number};{}~", held + 1).into_bytes(),
@@ -149,6 +174,10 @@ pub(crate) fn bytes(
                     };
                     vec![0x1b, lead, letter]
                 }
+                // A modified F3 the old way is `CSI 1;5R`, the shape
+                // of a cursor-position report; the new way has its
+                // own form for it.
+                Old::Letter(b'R') if new_way => format!("\x1b[13;{}~", held + 1).into_bytes(),
                 Old::Letter(letter) => {
                     format!("\x1b[1;{}{}", held + 1, char::from(letter)).into_bytes()
                 }
@@ -158,14 +187,7 @@ pub(crate) fn bytes(
 
     // A key with a character. Its code is the character of the bare
     // key, lower case: Ctrl+Shift+A is `a` with two modifiers.
-    let code = match plain {
-        Key::Character(c) => c
-            .chars()
-            .next()
-            .map(|c| c.to_lowercase().next().unwrap_or(c)),
-        Key::Named(NamedKey::Space) => Some(' '),
-        _ => None,
-    };
+    let code = code_of(plain);
     // Option on a Mac types characters (`Option+3` is `#` on some
     // layouts): it is not sent as Alt, and the character it types is
     // sent as itself.
@@ -173,6 +195,26 @@ pub(crate) fn bytes(
     if let Some(code) = code {
         if asked.all_keys {
             let typed = text.filter(|text| !text.chars().any(char::is_control));
+            // A character that is not this key's own, plain or
+            // shifted (Option+a types `å`; a composed `é`; Caps
+            // Lock): the code would name the wrong key. With its text
+            // alongside, the program has it; without, the character
+            // is sent as itself.
+            let own = |typed: &str| {
+                let mut chars = typed.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(c), None) => {
+                        c == code || (mods.shift_key() && c.to_lowercase().next() == Some(code))
+                    }
+                    _ => false,
+                }
+            };
+            if let Some(typed) = typed
+                && !own(typed)
+                && !asked.with_text
+            {
+                return Some(typed.as_bytes().to_vec());
+            }
             return Some(new_form(
                 code as u32,
                 chord,
@@ -327,6 +369,77 @@ mod tests {
         assert_eq!(send(NONE, " ", APART), " ");
         assert_eq!(send(CTRL, "\0", APART), "\x1b[32;5u");
         assert_eq!(send(NONE, " ", ALL), "\x1b[32u");
+    }
+
+    #[test]
+    fn option_and_the_arrows_the_old_way() {
+        // Up and Down have no word of the shell's own.
+        assert_eq!(named(NamedKey::ArrowUp, ALT, OLD), "\x1b[1;3A");
+        if cfg!(target_os = "macos") {
+            assert_eq!(named(NamedKey::ArrowLeft, ALT, OLD), "\x1bb", "back a word");
+            assert_eq!(named(NamedKey::ArrowRight, ALT, OLD), "\x1bf");
+        } else {
+            assert_eq!(named(NamedKey::ArrowLeft, ALT, OLD), "\x1b[1;3D");
+        }
+        // A program that asked for the new way gets the key itself.
+        assert_eq!(named(NamedKey::ArrowLeft, ALT, APART), "\x1b[1;3D");
+        assert_eq!(named(NamedKey::ArrowLeft, ALT | SHIFT, OLD), "\x1b[1;4D");
+        // Escape is never doubled.
+        assert_eq!(named(NamedKey::Escape, ALT, OLD), "\x1b");
+    }
+
+    #[test]
+    fn every_function_key_has_its_number() {
+        let plain: Vec<String> = [
+            NamedKey::F1,
+            NamedKey::F2,
+            NamedKey::F3,
+            NamedKey::F4,
+            NamedKey::F5,
+            NamedKey::F6,
+            NamedKey::F7,
+            NamedKey::F8,
+            NamedKey::F9,
+            NamedKey::F10,
+            NamedKey::F11,
+            NamedKey::F12,
+            NamedKey::Insert,
+        ]
+        .into_iter()
+        .map(|key| named(key, NONE, OLD))
+        .collect();
+        assert_eq!(
+            plain,
+            [
+                "\x1bOP", "\x1bOQ", "\x1bOR", "\x1bOS", "\x1b[15~", "\x1b[17~", "\x1b[18~",
+                "\x1b[19~", "\x1b[20~", "\x1b[21~", "\x1b[23~", "\x1b[24~", "\x1b[2~"
+            ]
+        );
+        assert_eq!(named(NamedKey::F3, CTRL, OLD), "\x1b[1;5R");
+        assert_eq!(
+            named(NamedKey::F3, CTRL, APART),
+            "\x1b[13;5~",
+            "not a cursor report"
+        );
+        assert_eq!(named(NamedKey::F4, CTRL, APART), "\x1b[1;5S");
+    }
+
+    #[test]
+    fn a_character_that_is_not_the_keys_own_is_not_sent_as_the_key() {
+        // Option+a types `å`; Caps Lock gives `A` with no Shift held.
+        assert_eq!(typed("a", "å", ALT, ALL), "å");
+        assert_eq!(typed("3", "#", ALT, ALL), "#");
+        assert_eq!(typed("a", "A", NONE, ALL), "A");
+        let with_text = Asked {
+            with_text: true,
+            ..ALL
+        };
+        assert_eq!(typed("a", "å", ALT, with_text), "\x1b[97;;229u");
+        // The code is the bare key's, lower case, whatever case the
+        // system reports it in.
+        assert_eq!(typed("A", "\x01", CTRL, APART), "\x1b[97;5u");
+        // Option is not sent as Alt for a key that types.
+        assert_eq!(typed("a", "\x01", CTRL | ALT, APART), "\x1b[97;5u");
     }
 
     #[test]

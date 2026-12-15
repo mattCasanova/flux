@@ -1543,3 +1543,46 @@ fn reversed_text_swaps_its_colors() {
     );
     assert_eq!(colors(4), (theme.foreground, theme.background));
 }
+
+/// A program may ask for the newer keyboard protocol; the terminal
+/// keeps its stack of modes short, and takes the modes off when the
+/// command ends — a program that died without tidying up must not
+/// leave Ctrl+C arriving as a sequence that interrupts nothing.
+#[test]
+fn the_keyboard_mode_is_bounded_and_ends_with_its_command() {
+    let mut state = at_prompt(80, 1000);
+    state.process_bytes(b"claude\r\n");
+    state.process_bytes(C);
+    assert!(!state.keyboard_asked().tell_apart);
+    state.process_bytes(b"\x1b[>5u");
+    assert!(state.keyboard_asked().tell_apart);
+    state.process_bytes(b"\x1b[<u");
+    assert!(!state.keyboard_asked().tell_apart, "popped by the program");
+
+    // Thousands of pushes (a hostile file, `cat` to the screen) are
+    // survived, and one pop per push kept still unwinds them.
+    state.process_bytes(&b"\x1b[>1u".repeat(5000));
+    assert!(state.keyboard_asked().tell_apart);
+    state.process_bytes(&b"\x1b[<u".repeat(40));
+    assert!(
+        !state.keyboard_asked().tell_apart,
+        "the stack was kept short"
+    );
+
+    // Left on by a program that is gone: off at the command's end.
+    state.process_bytes(b"\x1b[>1u");
+    state.process_bytes(b"\x1b]133;D;137\x1b\\");
+    assert!(!state.keyboard_asked().tell_apart);
+    state.process_bytes(b"\x1b[>1u");
+    state.process_bytes(A);
+    assert!(!state.keyboard_asked().tell_apart, "and at a new prompt");
+
+    // A full-screen program's mode is its screen's own: the main
+    // screen's is untouched by it.
+    state.process_bytes(b"\x1b[?1049h\x1b[>1u");
+    assert!(state.keyboard_asked().tell_apart);
+    state.process_bytes(b"\x1b[?1049l");
+    assert!(!state.keyboard_asked().tell_apart);
+    state.process_bytes(b"\x1b[>1u\x1bc");
+    assert!(!state.keyboard_asked().tell_apart, "a reset clears it");
+}
