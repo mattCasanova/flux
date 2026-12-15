@@ -109,6 +109,10 @@ impl App {
     /// What of the page the pointer is over.
     fn settings_under_pointer(&self) -> PageHit {
         let at = self.mouse.last_cursor_pos;
+        // An open rail lies over the page, and takes the mouse there.
+        if self.pointer_on_sidebar() {
+            return PageHit::Outside;
+        }
         match &self.renderer {
             Some(renderer) if self.mouse.in_window => renderer.page_hit(at.x as f32, at.y as f32),
             _ => PageHit::Outside,

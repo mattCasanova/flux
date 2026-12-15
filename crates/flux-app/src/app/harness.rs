@@ -4747,7 +4747,8 @@ impl TestApp {
     /// Let the rail finish opening or closing: the clock has run
     /// past its travel time, and the timers have had their look.
     fn settle_rail(&mut self) {
-        let later = std::time::Instant::now() + crate::rail::TRAVEL * 2;
+        self.app.clock_ahead += crate::rail::TRAVEL * 2;
+        let later = self.app.now();
         self.app.run_timers(later);
         self.app.run_timers(later);
     }
@@ -4827,11 +4828,6 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
 
     // A click far out on the open panel, over where the pane is,
     // goes to the tab and not to the pane.
-    t.app.rail = {
-        let mut open = crate::rail::Reveal::closed(now() - crate::rail::TRAVEL * 4);
-        open.aim(true, false, now() - crate::rail::TRAVEL * 4);
-        open
-    };
     assert_eq!(t.current_tab(), 1);
     t.click(f64::from(full) - 60.0, y);
     assert_eq!(t.current_tab(), 0, "the click chose the tab");
@@ -4867,6 +4863,174 @@ fn the_rail_jumps_when_motion_is_off() {
         t.app.config.sidebar.width * t.app.screen.scale
     );
     assert!(!t.app.rail.moving(now));
+}
+
+impl TestApp {
+    /// Make the sidebar a rail and open it with the pointer on entry
+    /// 0. Returns the rail's width, the full width, and the entry's y.
+    fn open_rail(&mut self) -> (f64, f64, f64) {
+        self.act(Action::SidebarRail);
+        let rail = f64::from(self.app.sidebar_width_px());
+        let full = f64::from(self.app.config.sidebar.width * self.app.screen.scale);
+        let (_, y) = self.sidebar_entry(0);
+        self.move_to(rail * 0.5, y);
+        self.settle_rail();
+        assert_eq!(f64::from(self.app.sidebar_drawn_px(self.app.now())), full);
+        (rail, full, y)
+    }
+}
+
+/// An open rail lies over the pane. A full-screen program there that
+/// asked for the mouse hears nothing of what the pointer does on the
+/// panel: not its moves, not the wheel, not a click on the blank
+/// below the entries.
+#[test]
+fn an_open_rail_keeps_the_mouse_from_the_program_under_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1003h\x1b[?1006h");
+    let (_, full, y) = t.open_rail();
+    let blank = f64::from(t.app.screen.height) - 40.0;
+    let sent = t.written(0);
+
+    // Out where the pane is, on an entry and on the blank below.
+    t.move_to(full - 60.0, y);
+    t.move_to(full - 80.0, blank);
+    assert_eq!(t.written(0), sent, "the program was told of a move");
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
+    assert_eq!(t.written(0), sent, "the program was sent the wheel");
+    t.click(full - 80.0, blank);
+    assert_eq!(t.written(0), sent, "the program was sent a click");
+    assert!(t.app.rail.opening(), "the panel stays open");
+
+    // Off the panel the program hears the pointer again.
+    t.move_to(full + 120.0, blank - 200.0);
+    assert_ne!(t.written(0), sent);
+}
+
+/// At the prompt, a press on the blank of an open rail is not a
+/// press on the pane under it: no selection starts there.
+#[test]
+fn a_press_on_the_blank_of_an_open_rail_is_not_a_press_on_the_pane() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    let (_, full, _) = t.open_rail();
+    let blank = f64::from(t.app.screen.height) - 40.0;
+    t.move_to(full - 80.0, blank);
+    t.mouse_down();
+    assert!(!t.app.mouse.dragging(), "a selection began under the panel");
+    t.move_to(full - 40.0, blank - 60.0);
+    t.mouse_up();
+    assert!(
+        t.app
+            .mux
+            .focused_pane()
+            .unwrap()
+            .terminal
+            .selection_text()
+            .is_none_or(|text| text.is_empty())
+    );
+}
+
+/// The settings page is under an open rail too: a click on an entry,
+/// out past the rail's own width, chooses the tab.
+#[test]
+fn an_open_rail_takes_clicks_over_the_settings_page() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    assert_eq!(t.current_tab(), 1);
+    let (_, full, y) = t.open_rail();
+    t.move_to(full - 60.0, y);
+    assert_eq!(t.app.sidebar_hover, Some(0), "the entry is hovered");
+    t.click(full - 60.0, y);
+    assert_eq!(t.current_tab(), 0, "the click chose the tab");
+}
+
+/// A drag begun in a pane that passes over the rail does not open
+/// it.
+#[test]
+fn a_drag_from_a_pane_does_not_open_the_rail() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(rail * 0.5, y);
+    assert!(!t.app.rail.opening(), "the drag opened the rail");
+    t.mouse_up();
+}
+
+/// Hidden while open and shown again with the pointer elsewhere, the
+/// rail comes back closed.
+#[test]
+fn a_rail_hidden_while_open_comes_back_closed() {
+    let Some(mut t) = TestApp::new() else { return };
+    let (rail, ..) = t.open_rail();
+    t.act(Action::ToggleSidebar);
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.rail.opening());
+    assert_eq!(f64::from(t.app.sidebar_drawn_px(t.app.now())), rail);
+}
+
+/// An overlay takes the pointer: opening one closes the rail, and
+/// closing it opens the rail again if the pointer is still there.
+/// The pointer leaving the window closes it as well.
+#[test]
+fn an_overlay_or_the_pointer_leaving_closes_the_rail() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.open_rail();
+    t.act(Action::ShowShortcuts);
+    assert!(!t.app.rail.opening(), "open under an overlay");
+    t.act(Action::ShowShortcuts);
+    assert!(!t.overlay());
+    assert!(t.app.rail.opening(), "the pointer is still on it");
+    t.settle_rail();
+    t.app.on_cursor_left();
+    assert!(!t.app.rail.opening(), "the pointer has left the window");
+}
+
+/// The close button is drawn only on a fully open panel, and only
+/// then does a click land on it: on the way open, the same spot is
+/// the entry.
+#[test]
+fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(rail * 0.5, y);
+    let button_at = |t: &TestApp| {
+        let rect = t.app.renderer.as_ref().unwrap().sidebar_close_rect(
+            0,
+            t.app.sidebar_drawn_px(t.app.now()),
+            t.app.titlebar_height_px(),
+        );
+        (
+            f64::from(rect.x + rect.width * 0.5),
+            f64::from(rect.y + rect.height * 0.5),
+        )
+    };
+
+    // A fifth of the way through its travel.
+    t.app.clock_ahead += crate::rail::TRAVEL / 5;
+    let (x, y) = button_at(&t);
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    assert_eq!(t.app.tab_close_at_pixel(x, y), None, "a button not drawn");
+
+    t.settle_rail();
+    let (x, y) = button_at(&t);
+    t.move_to(x, y);
+    assert_eq!(t.app.tab_close_at_pixel(x, y), Some(0));
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 1, "the click closed the tab");
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

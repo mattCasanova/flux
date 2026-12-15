@@ -211,7 +211,7 @@ impl App {
         }
         if self.config.sidebar.rail != old.sidebar.rail {
             self.sidebar_rail = self.config.sidebar.rail;
-            self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+            self.rail = crate::rail::Reveal::closed(self.now());
         }
         if self.config.window != old.window || self.config.sidebar != old.sidebar {
             self.last_sidebar = None;

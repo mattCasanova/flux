@@ -230,6 +230,10 @@ pub struct App {
     /// The rail was moving at the last look: one more draw is owed
     /// when it stops, to land exactly open or closed.
     pub(crate) rail_was_moving: bool,
+    /// Tests run the clock forward by this much, so a rail can be
+    /// seen open without waiting for it.
+    #[cfg(test)]
+    pub(crate) clock_ahead: std::time::Duration,
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
@@ -296,9 +300,20 @@ impl App {
     // is modal for the mouse too: nothing behind it may be clicked,
     // dragged or scrolled.
 
+    /// The time, for whatever moves on screen. (The one place it is
+    /// read, so that tests can run it forward.)
+    pub(crate) fn now(&self) -> std::time::Instant {
+        #[cfg(test)]
+        return std::time::Instant::now() + self.clock_ahead;
+        #[cfg(not(test))]
+        std::time::Instant::now()
+    }
+
     pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
         if self.overlay_open() {
             self.handle_overlay_wheel(delta);
+        } else if self.pointer_on_sidebar() {
+            // The panel does not scroll, and what it covers must not.
         } else if self.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
         } else {
@@ -386,6 +401,8 @@ impl App {
             sidebar_rail: config_rail,
             rail: crate::rail::Reveal::closed(std::time::Instant::now()),
             rail_was_moving: false,
+            #[cfg(test)]
+            clock_ahead: std::time::Duration::ZERO,
             last_sidebar: None,
             sidebar_hover: None,
             sidebar_wakeup: None,
@@ -506,7 +523,7 @@ impl ApplicationHandler for App {
     /// and redraws the sidebar when it comes. With nothing running it
     /// just waits.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let next = self.run_timers(std::time::Instant::now());
+        let next = self.run_timers(self.now());
         event_loop.set_control_flow(match next {
             Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
             None => winit::event_loop::ControlFlow::Wait,

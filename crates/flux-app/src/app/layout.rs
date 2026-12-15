@@ -138,13 +138,10 @@ impl App {
         if !(self.sidebar_visible && self.sidebar_rail) {
             return;
         }
-        let now = std::time::Instant::now();
-        let at = self.mouse.last_cursor_pos;
-        let on_panel = self.mouse.in_window
-            && !self.overlay_open()
-            && at.x >= 0.0
-            && at.x < f64::from(self.sidebar_drawn_px(now))
-            && at.y >= f64::from(self.titlebar_height_px());
+        let now = self.now();
+        // A drag that began in a pane and passes over the rail is
+        // still that drag: it does not open the panel.
+        let on_panel = !self.overlay_open() && !self.mouse.dragging() && self.pointer_on_sidebar();
         if on_panel != self.rail.opening() {
             self.rail.aim(on_panel, self.config.sidebar.animate, now);
             self.rail_was_moving = true;
@@ -158,7 +155,7 @@ impl App {
     pub(super) fn toggle_sidebar_rail(&mut self) {
         self.sidebar_rail = !self.sidebar_rail || !self.sidebar_visible;
         self.sidebar_visible = true;
-        self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+        self.rail = crate::rail::Reveal::closed(self.now());
         self.last_sidebar = None;
         self.apply_window_layout();
         self.update_display();

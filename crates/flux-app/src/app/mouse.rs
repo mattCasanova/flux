@@ -109,19 +109,32 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
     Some(vec![0x1b, b'[', b'M', 32 + b, cx as u8, cy as u8])
 }
 
+impl MouseState {
+    /// The left button is held on a drag begun in a pane: a
+    /// selection, or one forwarded to the program there.
+    pub(crate) fn dragging(&self) -> bool {
+        self.is_dragging || self.forwarding_drag
+    }
+}
+
 impl App {
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
         self.mouse.last_cursor_pos = pos;
         self.mouse.in_window = true;
 
         // Sidebar hover (not while dragging a selection across it).
-        let over_tab = if self.mouse.is_dragging || self.mouse.forwarding_drag {
+        let over_tab = if self.mouse.dragging() {
             None
         } else {
             self.tab_at_pixel(pos.x, pos.y)
         };
         self.set_sidebar_hover(over_tab);
         self.aim_rail();
+        // On the panel the pointer is the panel's: the program under
+        // an open rail is not told of it.
+        if !self.mouse.dragging() && self.on_sidebar(pos.x, pos.y) {
+            return;
+        }
 
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.
@@ -220,6 +233,12 @@ impl App {
             if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
                 self.mouse.swallow_release = true;
                 self.select_tab(index);
+                return;
+            }
+            // The blank of the panel is still the panel: the press
+            // is not a click on the pane an open rail covers.
+            if self.on_sidebar(pos.x, pos.y) {
+                self.mouse.swallow_release = true;
                 return;
             }
             // Clicking another pane focuses it; the click continues as a

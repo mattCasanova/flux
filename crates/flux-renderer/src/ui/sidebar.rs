@@ -106,6 +106,13 @@ fn faded(color: Color, shown: f32) -> Color {
     Color::new(color.r, color.g, color.b, color.a * shown.clamp(0.0, 1.0))
 }
 
+/// A panel `labels` open (0 is the rail, 1 the full panel) shows the
+/// close button on its hovered entry: only when fully open. The app
+/// asks the same question before it takes a click for the button.
+pub fn sidebar_shows_close(labels: f32) -> bool {
+    labels > 0.99
+}
+
 impl Renderer {
     /// The panel's width as a rail, in pixels: an icon and the space
     /// around it.
@@ -192,7 +199,7 @@ impl Renderer {
             let text_right = width - inset - pad;
             // The words are worth drawing once they can be read.
             let words = labels > 0.05;
-            let whole = labels > 0.99;
+            let whole = sidebar_shows_close(labels);
 
             for (idx, entry) in entries.iter().enumerate() {
                 let entry_top = first_top + idx as f32 * entry_h;

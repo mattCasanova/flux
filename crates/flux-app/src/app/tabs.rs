@@ -528,7 +528,7 @@ impl App {
     /// dot) and push them to the renderer — skipped when nothing
     /// changed, so output floods don't churn the GPU buffers.
     pub(super) fn update_sidebar(&mut self) {
-        self.update_sidebar_at(std::time::Instant::now());
+        self.update_sidebar_at(self.now());
     }
 
     /// [`Self::update_sidebar`] as of `now`: where a rail on its way
@@ -646,9 +646,16 @@ impl App {
         if self.tab_at_pixel(x, y) != Some(index) {
             return None;
         }
+        let now = self.now();
+        // A rail shows the button only once it is fully open; until
+        // then the entry's key is drawn there, and a click is on the
+        // entry.
+        if !flux_renderer::sidebar_shows_close(self.rail_open(now)) {
+            return None;
+        }
         let button = self.renderer.as_ref()?.sidebar_close_rect(
             index,
-            self.sidebar_drawn_px(std::time::Instant::now()),
+            self.sidebar_drawn_px(now),
             self.titlebar_height_px(),
         );
         let (x, y) = (x as f32, y as f32);
@@ -659,12 +666,25 @@ impl App {
         inside.then_some(index)
     }
 
+    /// True when this pixel is on the sidebar panel as it is drawn
+    /// right now: a rail that is open reaches over the panes, and
+    /// takes the mouse there. Whatever is on the panel — an entry or
+    /// the blank below them — nothing under it gets the mouse.
+    pub(super) fn on_sidebar(&self, x: f64, y: f64) -> bool {
+        let width = f64::from(self.sidebar_drawn_px(self.now()));
+        x >= 0.0 && x < width && y >= f64::from(self.titlebar_height_px())
+    }
+
+    /// [`Self::on_sidebar`] for where the pointer is, if it is over
+    /// the window at all.
+    pub(super) fn pointer_on_sidebar(&self) -> bool {
+        let at = self.mouse.last_cursor_pos;
+        self.mouse.in_window && self.on_sidebar(at.x, at.y)
+    }
+
     /// Which sidebar entry a click lands on, if inside the panel.
     pub(super) fn tab_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
-        // The panel as drawn: a rail that is open takes the mouse
-        // over the panes it covers.
-        let width = self.sidebar_drawn_px(std::time::Instant::now()) as f64;
-        if width <= 0.0 || x < 0.0 || x >= width {
+        if !self.on_sidebar(x, y) {
             return None;
         }
         let renderer = self.renderer.as_ref()?;
@@ -686,6 +706,10 @@ impl App {
     /// survive via reflow re-anchoring.
     pub(super) fn toggle_sidebar(&mut self) {
         self.sidebar_visible = !self.sidebar_visible;
+        // A rail comes back closed, and opens only if the pointer is
+        // on it.
+        self.rail = crate::rail::Reveal::closed(self.now());
+        self.aim_rail();
         self.last_sidebar = None;
         self.apply_window_layout();
         self.update_display();

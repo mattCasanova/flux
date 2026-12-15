@@ -21,5 +21,5 @@ pub use ui::input_bar::{InputBar, PREFIX_CHARS as INPUT_PREFIX_COLS};
 pub use ui::kit::controls::Control;
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use ui::page::{PageHit, PageRow, PageView, RowPart};
-pub use ui::sidebar::{SidebarEntry, SidebarLook, TabStatus};
+pub use ui::sidebar::{SidebarEntry, SidebarLook, TabStatus, sidebar_shows_close};
 pub use ui::{NoticeTone, PopupKind};
