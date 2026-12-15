@@ -400,13 +400,14 @@ impl App {
     }
 
     pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.mouse.sidebar_drag {
+        if self.mouse.sidebar_drag.is_some() {
             // The edge of the sidebar is held: the move is its, and
             // nothing under the pointer hears of it.
             self.mouse.last_cursor_pos = position;
             self.mouse.in_window = true;
-            self.drag_sidebar_edge(position.x);
-            return;
+            if self.drag_sidebar_edge(position.x) {
+                return;
+            }
         }
         self.route_cursor_moved(position);
         self.show_pointer_shape();
@@ -448,6 +449,14 @@ impl App {
         state: winit::event::ElementState,
         button: winit::event::MouseButton,
     ) {
+        // The release of a held sidebar edge, whatever has opened
+        // over the window since it was taken hold of.
+        if state == winit::event::ElementState::Released
+            && self.mouse.sidebar_drag.is_some()
+            && self.sidebar_edge_button(state, button)
+        {
+            return;
+        }
         if self.overlay_open() {
             match state {
                 winit::event::ElementState::Pressed => self.handle_overlay_mouse_press(button),
@@ -629,6 +638,10 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => self.on_cursor_moved(position),
 
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
+
+            // The button's release may go to whatever took the
+            // keyboard: a held sidebar edge is let go here.
+            WindowEvent::Focused(false) => self.end_sidebar_drag(),
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 

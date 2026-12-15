@@ -830,6 +830,7 @@ impl App {
     /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks
     /// survive via reflow re-anchoring.
     pub(super) fn toggle_sidebar(&mut self) {
+        self.end_sidebar_drag();
         self.sidebar_visible = !self.sidebar_visible;
         // A rail comes back closed, and opens only if the pointer is
         // on it.
