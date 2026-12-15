@@ -19,5 +19,6 @@ pub use output::PaneView;
 pub use renderer::{AltBgPolicy, CellMetrics, Renderer};
 pub use ui::input_bar::{InputBar, PREFIX_CHARS as INPUT_PREFIX_COLS};
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
+pub use ui::page::{Control, PageHit, PageRow, PageView, RowPart};
 pub use ui::sidebar::{SidebarEntry, TabStatus};
 pub use ui::{NoticeTone, PopupKind};

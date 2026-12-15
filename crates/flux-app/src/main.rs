@@ -12,6 +12,7 @@ mod logging;
 mod menu;
 mod palette;
 mod platform;
+mod settings;
 mod theme;
 mod theme_picker;
 

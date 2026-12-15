@@ -5,6 +5,7 @@
 pub mod input_bar;
 mod kit;
 pub mod overlay;
+pub mod page;
 mod popup;
 pub mod sidebar;
 mod text;

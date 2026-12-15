@@ -453,15 +453,21 @@ impl FluxConfig {
     }
 }
 
-/// Set `[theme] name` in the config file at `path`, leaving every
-/// other line, comment and blank line as it was, along with the
-/// file's line endings, its permissions, and its being a symlink if
-/// it is one (the file the link points at is the one written).
+/// Set `[theme] name` in the config file at `path`. See [`set_values`].
+pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+    set_values(path, &[("theme", "name", toml_edit::Value::from(name))])
+}
+
+/// Set each `[table] key = value` in the config file at `path`,
+/// leaving every other line, comment and blank line as it was, along
+/// with the file's line endings, its permissions, and its being a
+/// symlink if it is one (the file the link points at is the one
+/// written). All of them or none: one write.
 ///
 /// Written beside the real file and moved into place, so a failure
 /// part-way leaves the old file whole. A file the user has made
 /// read-only is not written: that is an error.
-pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
     use anyhow::Context;
     use std::io::Write;
 
@@ -488,22 +494,24 @@ pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
     let mut document: toml_edit::DocumentMut = body
         .parse()
         .with_context(|| format!("{} does not parse", real.display()))?;
-    let theme = document
-        .entry("theme")
-        .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
-    let table = theme
-        .as_table_like_mut()
-        .context("`theme` in the config is not a table")?;
-    match table.get_mut("name") {
-        // Change the value in place: a comment after it on the line
-        // stays where it is.
-        Some(toml_edit::Item::Value(value)) => {
-            let decor = value.decor().clone();
-            *value = toml_edit::Value::from(name);
-            *value.decor_mut() = decor;
-        }
-        _ => {
-            table.insert("name", toml_edit::value(name));
+    for (table_name, key, new) in values {
+        let item = document
+            .entry(table_name)
+            .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+        let table = item
+            .as_table_like_mut()
+            .with_context(|| format!("`{table_name}` in the config is not a table"))?;
+        match table.get_mut(key) {
+            // Change the value in place: a comment after it on the
+            // line stays where it is.
+            Some(toml_edit::Item::Value(value)) => {
+                let decor = value.decor().clone();
+                *value = new.clone();
+                *value.decor_mut() = decor;
+            }
+            _ => {
+                table.insert(key, toml_edit::Item::Value(new.clone()));
+            }
         }
     }
     let mut out = document.to_string();

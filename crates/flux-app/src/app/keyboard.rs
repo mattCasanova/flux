@@ -58,6 +58,18 @@ impl App {
             return;
         }
 
+        // The settings page takes the keyboard from the panes under
+        // it: global chords still run, everything else is the page's.
+        if self.settings_shown() {
+            match action {
+                Some(action) if action.is_global() => {
+                    self.run_action(action);
+                }
+                _ => self.handle_settings_key(event),
+            }
+            return;
+        }
+
         if let Some(action) = action
             && action.is_global()
             && self.run_action(action)
@@ -147,6 +159,21 @@ impl App {
     /// Perform a keymap action. Returns false when the action declined
     /// the key (Copy with nothing selected) so it falls through.
     pub(super) fn run_action(&mut self, action: Action) -> bool {
+        if self.settings_shown() {
+            match super::settings::on_settings(action) {
+                super::settings::OnSettings::Closes => {
+                    self.close_settings();
+                    return true;
+                }
+                super::settings::OnSettings::StepsAside => self.hide_settings(),
+                // The prompt's and the pane's own actions (paste,
+                // undo, scrolling, block hops) have nothing to act
+                // on while the page is in front, however they were
+                // asked for: key, palette or menu.
+                super::settings::OnSettings::Stays if !action.is_global() => return true,
+                super::settings::OnSettings::Stays => {}
+            }
+        }
         match action {
             Action::NewTab => self.new_tab(),
             Action::CloseTab => self.close_current_tab(),
@@ -210,6 +237,7 @@ impl App {
             Action::FontBigger => self.step_font_size(1),
             Action::FontSmaller => self.step_font_size(-1),
             Action::FontReset => self.set_font_size(self.config.font.size),
+            Action::OpenSettings => self.open_settings(),
             Action::OpenConfig => self.open_config_file(),
             Action::PickTheme => self.toggle_theme_picker(),
         }

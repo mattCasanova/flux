@@ -21,7 +21,7 @@ use crate::keys::Action;
 
 impl App {
     /// Close whatever overlay or popup is up so a new one can open.
-    fn dismiss_popup(&mut self) {
+    pub(super) fn dismiss_popup(&mut self) {
         match self.popup {
             PopupState::Hidden => {}
             PopupState::Search => self.close_search(),
@@ -320,6 +320,8 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }
+        // The page under the overlay may show what the overlay chose.
+        self.refresh_settings();
         self.request_redraw();
     }
 

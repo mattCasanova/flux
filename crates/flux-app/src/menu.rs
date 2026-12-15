@@ -61,6 +61,7 @@ pub fn menus() -> Vec<MenuSpec> {
             entries: vec![
                 Sys(SystemItem::About),
                 Sep,
+                Do(A::OpenSettings),
                 Do(A::OpenConfig),
                 Do(A::PickTheme),
                 Sep,
@@ -156,7 +157,9 @@ pub fn menus() -> Vec<MenuSpec> {
 pub fn title(action: Action) -> String {
     let label = action.info().label;
     match action {
-        Action::PickTheme | Action::CommandPalette | Action::Find => format!("{label}…"),
+        Action::PickTheme | Action::CommandPalette | Action::Find | Action::OpenSettings => {
+            format!("{label}…")
+        }
         _ => label.to_string(),
     }
 }

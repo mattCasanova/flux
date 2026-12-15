@@ -1,0 +1,592 @@
+//! The settings screen's content: which settings it shows, how each
+//! reads its value from the config, and what a press does to it.
+//!
+//! Plain data and pure functions; the app (`app/settings.rs`) shows
+//! the page, applies a change to the running window and writes it to
+//! the config file. A setting listed here is one that takes effect
+//! without a restart unless its line of explanation says otherwise.
+
+use flux_renderer::{Control, PageRow, PageView, RowPart};
+
+use crate::config::FluxConfig;
+use crate::keys::Action;
+
+/// One row of the settings screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Setting {
+    Theme,
+    FontSize,
+    FontFamily,
+    LineHeight,
+    Padding,
+    SidebarVisible,
+    SidebarWidth,
+    RestoreTabs,
+    ScrollbackLines,
+    ConfigFile,
+    Shortcuts,
+}
+
+/// A value a setting is given.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Text(String),
+}
+
+/// One setting set to one value: what is applied to the running
+/// window and written to the config file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub setting: Setting,
+    pub value: Value,
+}
+
+/// What a press on a row asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Nothing,
+    Set(Change),
+    /// Start typing over the row's text, which is this now.
+    Edit(String),
+    /// Not a value: something to do.
+    Run(Action),
+}
+
+/// The sections, in order, each with its rows.
+pub const SECTIONS: &[(&str, &[Setting])] = &[
+    (
+        "Appearance",
+        &[
+            Setting::Theme,
+            Setting::FontSize,
+            Setting::FontFamily,
+            Setting::LineHeight,
+            Setting::Padding,
+        ],
+    ),
+    ("Sidebar", &[Setting::SidebarVisible, Setting::SidebarWidth]),
+    ("Session", &[Setting::RestoreTabs, Setting::ScrollbackLines]),
+    ("Files and keys", &[Setting::ConfigFile, Setting::Shortcuts]),
+];
+
+/// Limits a stepper stops at, and how far one press moves.
+const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
+const LINE_HEIGHT: (f64, f64, f64) = (0.8, 2.5, 0.05);
+const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
+const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
+const SCROLLBACK: (i64, i64, i64) = (1_000, 1_000_000, 1_000);
+
+/// `value` moved one step up or down within `(least, most, step)`,
+/// kept on the step's grid so repeated presses do not drift.
+fn stepped(value: f64, (least, most, step): (f64, f64, f64), up: bool) -> f64 {
+    let moved = if up { value + step } else { value - step };
+    let on_grid = (moved / step).round() * step;
+    // Two decimals is finer than any step here, and keeps 1.2500001
+    // out of the config file.
+    ((on_grid.clamp(least, most)) * 100.0).round() / 100.0
+}
+
+/// A number as the page and the config file show it: no trailing
+/// zeros, no `.0` on a whole number.
+fn plain(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{value:.0}")
+    } else {
+        format!("{value}")
+    }
+}
+
+impl Setting {
+    pub fn label(self) -> &'static str {
+        match self {
+            Setting::Theme => "Theme",
+            Setting::FontSize => "Text size",
+            Setting::FontFamily => "Font",
+            Setting::LineHeight => "Line height",
+            Setting::Padding => "Padding",
+            Setting::SidebarVisible => "Show sidebar",
+            Setting::SidebarWidth => "Sidebar width",
+            Setting::RestoreTabs => "Restore tabs",
+            Setting::ScrollbackLines => "Scrollback",
+            Setting::ConfigFile => "Settings file",
+            Setting::Shortcuts => "Keyboard shortcuts",
+        }
+    }
+
+    pub fn detail(self) -> &'static str {
+        match self {
+            Setting::Theme => "Colors for the whole window",
+            Setting::FontSize => "Terminal text, in points",
+            Setting::FontFamily => "A monospace font installed on this computer",
+            Setting::LineHeight => "Row height as a multiple of the text size",
+            Setting::Padding => "Space between the window's edge and the text, in points",
+            Setting::SidebarVisible => "The list of tabs down the left",
+            Setting::SidebarWidth => "In points",
+            Setting::RestoreTabs => "Reopen tabs and splits at launch. Starts with the next launch",
+            Setting::ScrollbackLines => "Lines kept per pane. Applies to new tabs and splits",
+            Setting::ConfigFile => "Everything here is saved to it, and it has more",
+            Setting::Shortcuts => "Every key, on one sheet. Rebind them in the settings file",
+        }
+    }
+
+    /// Where the setting lives in the config file: table and key.
+    /// None for a row that is not a value.
+    pub fn place(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Setting::Theme => Some(("theme", "name")),
+            Setting::FontSize => Some(("font", "size")),
+            Setting::FontFamily => Some(("font", "family")),
+            Setting::LineHeight => Some(("font", "line_height")),
+            // One number for both; see `Change::keys`.
+            Setting::Padding => Some(("window", "padding_horizontal")),
+            Setting::SidebarVisible => Some(("sidebar", "visible")),
+            Setting::SidebarWidth => Some(("sidebar", "width")),
+            Setting::RestoreTabs => Some(("session", "restore")),
+            Setting::ScrollbackLines => Some(("scrollback", "lines")),
+            Setting::ConfigFile | Setting::Shortcuts => None,
+        }
+    }
+
+    /// The control showing the setting's value in `config`. `theme`
+    /// is the title of the theme in use; `typing` is the text being
+    /// typed into this row, if it is being edited.
+    pub fn control(self, config: &FluxConfig, theme: &str, typing: Option<&str>) -> Control {
+        match self {
+            Setting::Theme => Control::Choice(theme.to_string()),
+            Setting::FontSize => Control::Stepper(plain(f64::from(config.font.size))),
+            Setting::FontFamily => Control::Text {
+                value: typing.unwrap_or(&config.font.family).to_string(),
+                editing: typing.is_some(),
+            },
+            Setting::LineHeight => Control::Stepper(plain(round2(config.font.line_height))),
+            Setting::Padding => {
+                Control::Stepper(plain(f64::from(config.window.padding_horizontal)))
+            }
+            Setting::SidebarVisible => Control::Toggle(config.sidebar.visible),
+            Setting::SidebarWidth => Control::Stepper(plain(f64::from(config.sidebar.width))),
+            Setting::RestoreTabs => Control::Toggle(config.session.restore),
+            Setting::ScrollbackLines => Control::Stepper(config.scrollback.lines.to_string()),
+            Setting::ConfigFile => Control::Button("Open".into()),
+            Setting::Shortcuts => Control::Button("Show".into()),
+        }
+    }
+
+    /// What a press on `part` of the row asks for, given `config`.
+    pub fn pressed(self, part: RowPart, config: &FluxConfig) -> Outcome {
+        let set = |value| {
+            Outcome::Set(Change {
+                setting: self,
+                value,
+            })
+        };
+        // Which way a stepper goes; the row's body and a plain press
+        // of the control do nothing to a number.
+        let up = match part {
+            RowPart::More => Some(true),
+            RowPart::Less => Some(false),
+            RowPart::Body | RowPart::Control => None,
+        };
+        let step = |value: f64, range| match up {
+            Some(up) => {
+                let next = stepped(value, range, up);
+                // At an end, or outside the range already: a press
+                // never moves a value the other way.
+                if (up && next <= value) || (!up && next >= value) {
+                    Outcome::Nothing
+                } else {
+                    set(Value::Float(next))
+                }
+            }
+            None => Outcome::Nothing,
+        };
+        match self {
+            Setting::Theme => Outcome::Run(Action::PickTheme),
+            Setting::ConfigFile => Outcome::Run(Action::OpenConfig),
+            Setting::Shortcuts => Outcome::Run(Action::ShowShortcuts),
+            Setting::SidebarVisible => set(Value::Bool(!config.sidebar.visible)),
+            Setting::RestoreTabs => set(Value::Bool(!config.session.restore)),
+            Setting::FontFamily => Outcome::Edit(config.font.family.clone()),
+            Setting::FontSize => step(f64::from(config.font.size), FONT_SIZE),
+            Setting::LineHeight => step(f64::from(config.font.line_height), LINE_HEIGHT),
+            Setting::Padding => step(f64::from(config.window.padding_horizontal), PADDING),
+            Setting::SidebarWidth => step(f64::from(config.sidebar.width), SIDEBAR_WIDTH),
+            Setting::ScrollbackLines => match up {
+                Some(up) => {
+                    let (least, most, by) = SCROLLBACK;
+                    let now = i64::try_from(config.scrollback.lines).unwrap_or(most);
+                    let next = if up { now + by } else { now - by }.clamp(least, most);
+                    if next == now {
+                        Outcome::Nothing
+                    } else {
+                        set(Value::Int(next))
+                    }
+                }
+                None => Outcome::Nothing,
+            },
+        }
+    }
+
+    /// Whether the config file writes this setting's whole numbers
+    /// without a decimal point (`width = 230`, not `230.0`).
+    pub fn whole_numbers_are_integers(self) -> bool {
+        matches!(self, Setting::Padding | Setting::SidebarWidth)
+    }
+
+    /// The change that typed text asks for, or why it cannot be one.
+    pub fn typed(self, text: &str) -> Result<Change, String> {
+        match self {
+            Setting::FontFamily => {
+                let family = text.trim();
+                if family.is_empty() {
+                    return Err("a font needs a name".into());
+                }
+                Ok(Change {
+                    setting: self,
+                    value: Value::Text(family.to_string()),
+                })
+            }
+            other => Err(format!("{} is not typed", other.label())),
+        }
+    }
+}
+
+/// An `f32` from the config as the two-decimal number it stands for
+/// (0.05 steps of an `f32` do not survive a trip through `f64`).
+fn round2(value: f32) -> f64 {
+    (f64::from(value) * 100.0).round() / 100.0
+}
+
+impl Change {
+    /// Put the change into `config`. A value of the wrong kind for
+    /// its setting is a bug in this file, and says so.
+    pub fn apply(&self, config: &mut FluxConfig) {
+        match (self.setting, &self.value) {
+            (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
+            (Setting::FontSize, Value::Float(v)) => config.font.size = *v as f32,
+            (Setting::FontFamily, Value::Text(family)) => config.font.family = family.clone(),
+            (Setting::LineHeight, Value::Float(v)) => config.font.line_height = *v as f32,
+            (Setting::Padding, Value::Float(v)) => {
+                config.window.padding_horizontal = *v as f32;
+                config.window.padding_vertical = *v as f32;
+            }
+            (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
+            (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
+            (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
+            (Setting::ScrollbackLines, Value::Int(v)) => {
+                let (least, most, _) = SCROLLBACK;
+                // In range by construction; clamped so the cast is
+                // exact whatever built the change.
+                config.scrollback.lines = (*v).clamp(least, most) as usize;
+            }
+            (setting, value) => {
+                unreachable!("{setting:?} cannot be set to {value:?}")
+            }
+        }
+    }
+
+    /// Every (table, key) in the config file the change is written
+    /// to. Padding is one number on the page and two keys in the file.
+    pub fn keys(&self) -> Vec<(&'static str, &'static str)> {
+        match self.setting {
+            Setting::Padding => vec![
+                ("window", "padding_horizontal"),
+                ("window", "padding_vertical"),
+            ],
+            other => other.place().into_iter().collect(),
+        }
+    }
+}
+
+/// Where the settings screen is: the section shown, the row the keys
+/// are on, how far it is scrolled, and any text being typed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SettingsState {
+    pub section: usize,
+    pub focus: Option<usize>,
+    pub first_row: usize,
+    /// The row whose text is being typed over, and the text so far.
+    pub typing: Option<(Setting, String)>,
+}
+
+impl SettingsState {
+    /// The rows of the section shown.
+    pub fn rows(&self) -> &'static [Setting] {
+        SECTIONS[self.section.min(SECTIONS.len() - 1)].1
+    }
+
+    /// Show section `index`, from its top, with nothing being typed.
+    pub fn show_section(&mut self, index: usize) {
+        self.section = index.min(SECTIONS.len() - 1);
+        self.focus = None;
+        self.first_row = 0;
+        self.typing = None;
+    }
+
+    /// Move the keyboard's row by `by`, stopping at both ends, and
+    /// scroll so that it is one of the `fits` rows on screen.
+    pub fn step(&mut self, by: i32, fits: usize) {
+        let last = self.rows().len().saturating_sub(1);
+        let next = match self.focus {
+            None if by >= 0 => 0,
+            None => last,
+            Some(row) => row.saturating_add_signed(by as isize).min(last),
+        };
+        self.focus = Some(next);
+        self.keep_in_view(next, fits);
+    }
+
+    /// Scroll by `by` rows, stopping at both ends.
+    pub fn scroll(&mut self, by: i32, fits: usize) {
+        let most = self.rows().len().saturating_sub(fits.max(1));
+        self.first_row = self.first_row.saturating_add_signed(by as isize).min(most);
+    }
+
+    fn keep_in_view(&mut self, row: usize, fits: usize) {
+        let fits = fits.max(1);
+        if row < self.first_row {
+            self.first_row = row;
+        } else if row >= self.first_row + fits {
+            self.first_row = row + 1 - fits;
+        }
+    }
+
+    /// The page to draw for `config`.
+    pub fn view(&self, config: &FluxConfig, theme: &str, file: &str) -> PageView {
+        let (heading, rows) = SECTIONS[self.section.min(SECTIONS.len() - 1)];
+        PageView {
+            sections: SECTIONS
+                .iter()
+                .map(|(name, _)| (*name).to_string())
+                .collect(),
+            section: self.section,
+            heading: heading.to_string(),
+            rows: rows
+                .iter()
+                .map(|setting| {
+                    let typing = self
+                        .typing
+                        .as_ref()
+                        .filter(|(row, _)| row == setting)
+                        .map(|(_, text)| text.as_str());
+                    PageRow {
+                        label: setting.label().into(),
+                        detail: setting.detail().into(),
+                        control: setting.control(config, theme, typing),
+                    }
+                })
+                .collect(),
+            focus: self.focus,
+            footer: file.to_string(),
+            first_row: self.first_row,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config() -> FluxConfig {
+        toml::from_str(include_str!("../../../resources/default-config.toml"))
+            .expect("the shipped default config parses")
+    }
+
+    /// Every value row says where it lives in the file, and that
+    /// place exists in the shipped config: a row cannot write a key
+    /// the config does not read.
+    #[test]
+    fn every_value_setting_names_a_real_config_key() {
+        let shipped: toml::Table =
+            toml::from_str(include_str!("../../../resources/default-config.toml")).unwrap();
+        for (_, rows) in SECTIONS {
+            for setting in *rows {
+                let change_keys = match setting.place() {
+                    Some(place) => vec![place],
+                    None => continue,
+                };
+                for (table, key) in change_keys {
+                    let found = shipped
+                        .get(table)
+                        .and_then(|t| t.as_table())
+                        .is_some_and(|t| t.contains_key(key));
+                    assert!(
+                        found,
+                        "{setting:?}: [{table}] {key} is not in the default config"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_setting_is_listed_once() {
+        let all: Vec<Setting> = SECTIONS
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().copied())
+            .collect();
+        for setting in &all {
+            assert_eq!(
+                all.iter().filter(|s| *s == setting).count(),
+                1,
+                "{setting:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_toggle_flips_and_a_change_lands_in_the_config() {
+        let mut config = config();
+        let was = config.session.restore;
+        let Outcome::Set(change) = Setting::RestoreTabs.pressed(RowPart::Control, &config) else {
+            panic!("a toggle press sets a value");
+        };
+        assert_eq!(change.value, Value::Bool(!was));
+        change.apply(&mut config);
+        assert_eq!(config.session.restore, !was);
+        assert_eq!(
+            Setting::RestoreTabs.control(&config, "", None),
+            Control::Toggle(!was)
+        );
+    }
+
+    #[test]
+    fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
+        let mut config = config();
+        config.font.size = 14.0;
+        let press = |part, config: &FluxConfig| Setting::FontSize.pressed(part, config);
+        assert_eq!(
+            press(RowPart::More, &config),
+            Outcome::Set(Change {
+                setting: Setting::FontSize,
+                value: Value::Float(15.0)
+            })
+        );
+        assert_eq!(press(RowPart::Body, &config), Outcome::Nothing);
+        assert_eq!(press(RowPart::Control, &config), Outcome::Nothing);
+        config.font.size = 48.0;
+        assert_eq!(
+            press(RowPart::More, &config),
+            Outcome::Nothing,
+            "at the top"
+        );
+        config.font.size = 6.0;
+        assert_eq!(
+            press(RowPart::Less, &config),
+            Outcome::Nothing,
+            "at the bottom"
+        );
+        // A size between steps goes to the next whole one.
+        config.font.size = 13.5;
+        let Outcome::Set(change) = press(RowPart::More, &config) else {
+            panic!()
+        };
+        assert_eq!(change.value, Value::Float(15.0));
+    }
+
+    /// Twenty presses up and twenty down of a 0.05 step land exactly
+    /// where they began, and never show a number like 1.2500001.
+    #[test]
+    fn small_steps_do_not_drift() {
+        let mut config = config();
+        config.font.line_height = 1.2;
+        let mut press = |part| {
+            if let Outcome::Set(change) = Setting::LineHeight.pressed(part, &config) {
+                change.apply(&mut config);
+            }
+            let Control::Stepper(shown) = Setting::LineHeight.control(&config, "", None) else {
+                panic!()
+            };
+            assert!(shown.len() <= 4, "shown as {shown}");
+            shown
+        };
+        for _ in 0..20 {
+            press(RowPart::More);
+        }
+        assert_eq!(press(RowPart::Body), "2.2");
+        let mut last = String::new();
+        for _ in 0..20 {
+            last = press(RowPart::Less);
+        }
+        assert_eq!(last, "1.2");
+    }
+
+    #[test]
+    fn padding_is_one_number_and_two_keys() {
+        let mut config = config();
+        config.window.padding_horizontal = 10.0;
+        config.window.padding_vertical = 4.0;
+        let Outcome::Set(change) = Setting::Padding.pressed(RowPart::More, &config) else {
+            panic!()
+        };
+        assert_eq!(change.keys().len(), 2);
+        change.apply(&mut config);
+        assert_eq!(
+            (
+                config.window.padding_horizontal,
+                config.window.padding_vertical
+            ),
+            (12.0, 12.0)
+        );
+    }
+
+    #[test]
+    fn typed_text_is_trimmed_and_an_empty_font_is_refused() {
+        assert_eq!(
+            Setting::FontFamily.typed("  Menlo "),
+            Ok(Change {
+                setting: Setting::FontFamily,
+                value: Value::Text("Menlo".into())
+            })
+        );
+        assert!(Setting::FontFamily.typed("   ").is_err());
+        assert!(Setting::FontSize.typed("12").is_err());
+    }
+
+    #[test]
+    fn the_keyboard_row_stays_in_view() {
+        let mut state = SettingsState::default();
+        assert_eq!(state.rows().len(), 5);
+        state.step(1, 3);
+        assert_eq!((state.focus, state.first_row), (Some(0), 0));
+        for _ in 0..10 {
+            state.step(1, 3);
+        }
+        assert_eq!(
+            (state.focus, state.first_row),
+            (Some(4), 2),
+            "last row, scrolled"
+        );
+        state.step(-4, 3);
+        assert_eq!((state.focus, state.first_row), (Some(0), 0));
+        state.scroll(10, 3);
+        assert_eq!(state.first_row, 2, "scrolling stops at the end");
+        state.show_section(1);
+        assert_eq!((state.focus, state.first_row), (None, 0));
+    }
+
+    #[test]
+    fn the_view_shows_what_is_being_typed() {
+        let config = config();
+        let state = SettingsState {
+            typing: Some((Setting::FontFamily, "Menl".into())),
+            ..SettingsState::default()
+        };
+        let page = state.view(&config, "Tokyo Night Storm", "~/config.toml");
+        assert_eq!(page.heading, "Appearance");
+        assert_eq!(
+            page.rows[0].control,
+            Control::Choice("Tokyo Night Storm".into())
+        );
+        assert_eq!(
+            page.rows[2].control,
+            Control::Text {
+                value: "Menl".into(),
+                editing: true
+            }
+        );
+        assert_eq!(page.footer, "~/config.toml");
+    }
+}
