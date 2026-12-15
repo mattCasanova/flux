@@ -13,18 +13,6 @@ use flux_terminal::SpawnSpec;
 use super::App;
 use crate::mux::SplitAxis;
 
-/// How long a "press again to close" confirmation stays armed.
-const CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
-/// Whether something shown at `at` for `window` is still current at
-/// `now`. One rule for the notice text, the wake-up and the second
-/// press: gone at the deadline itself.
-fn live(at: std::time::Instant, window: std::time::Duration, now: std::time::Instant) -> bool {
-    now.saturating_duration_since(at) < window
-}
-
-/// How long a passing message (see `flash_notice`) stays current.
-pub(super) const FLASH_WINDOW: std::time::Duration = std::time::Duration::from_secs(4);
-
 impl App {
     /// A maker of panes of `size` (columns, rows): each gets a
     /// terminal carrying the config and an editor with the history.
@@ -166,7 +154,7 @@ impl App {
             return;
         }
         // Closing anything spends whatever confirmation was armed.
-        self.close_confirm = None;
+        self.notices.drop_question();
         self.refresh_notice();
 
         let was_on_screen = index == self.mux.current_tab;
@@ -283,15 +271,8 @@ impl App {
     /// [`Self::notice_text`] with how it should read: a question or a
     /// failure as a warning, a plain fact as information.
     pub(crate) fn notice(&self, now: std::time::Instant) -> Option<(String, NoticeTone)> {
-        if let Some((_, at)) = self.close_confirm
-            && live(at, CONFIRM_WINDOW, now)
-        {
-            return Some((self.close_notice.clone(), NoticeTone::Warning));
-        }
-        if let Some((text, tone, at)) = &self.flash
-            && live(*at, FLASH_WINDOW, now)
-        {
-            return Some((text.clone(), *tone));
+        if let Some(theirs) = self.notices.current(now) {
+            return Some(theirs);
         }
         let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
         (hidden > 0).then(|| {
@@ -343,45 +324,21 @@ impl App {
     /// fault in the theme.
     fn flash_in_turn(&mut self, text: String, tone: NoticeTone, theme_fault: bool) {
         let now = std::time::Instant::now();
-        let showing = self
-            .flash
-            .as_ref()
-            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
-        let asking = self
-            .close_confirm
-            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
-        if showing || asking {
-            self.flash_waiting.push_back((text, tone, theme_fault));
-        } else {
-            self.flash_notice(text, tone);
+        if self.notices.say_in_turn(text, tone, theme_fault, now) {
+            self.refresh_notice();
+            self.request_redraw();
         }
     }
 
     /// The passing message has had its time: show the next one
     /// waiting, if any. True if one was shown.
     pub(crate) fn next_waiting_flash(&mut self, now: std::time::Instant) -> bool {
-        let showing = self
-            .flash
-            .as_ref()
-            .is_some_and(|(_, _, at)| live(*at, FLASH_WINDOW, now));
-        // A close question outranks any message: one started now
-        // would spend its time hidden behind it.
-        let asking = self
-            .close_confirm
-            .is_some_and(|(_, at)| live(at, CONFIRM_WINDOW, now));
-        if showing || asking {
-            return false;
-        }
-        let Some((text, tone, _)) = self.flash_waiting.pop_front() else {
-            return false;
-        };
-        self.flash = Some((text, tone, now));
-        true
+        self.notices.next_in_turn(now)
     }
 
     /// Show `text` as a notice for a few seconds.
     pub(super) fn flash_notice(&mut self, text: String, tone: NoticeTone) {
-        self.flash = Some((text, tone, std::time::Instant::now()));
+        self.notices.say(text, tone, std::time::Instant::now());
         self.refresh_notice();
         self.request_redraw();
     }
@@ -413,13 +370,7 @@ impl App {
     /// `None` when nothing is on a clock. A notice is gone AT its
     /// deadline (see `live`), so waking then is soon enough.
     pub(crate) fn notice_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
-        let confirm = self.close_confirm.map(|(_, at)| at + CONFIRM_WINDOW);
-        let flash = self.flash.as_ref().map(|(_, _, at)| *at + FLASH_WINDOW);
-        [confirm, flash]
-            .into_iter()
-            .flatten()
-            .filter(|at| *at > now)
-            .min()
+        self.notices.deadline(now)
     }
 
     /// Bring the notice on screen in line with [`Self::notice_text`]
@@ -511,22 +462,18 @@ impl App {
     /// Arm a close confirmation for `target` and show a notice that
     /// names `what` a second press closes.
     fn arm_close_confirmation(&mut self, target: (&'static str, u64), what: &str) {
-        self.close_confirm = Some((target, std::time::Instant::now()));
-        // A question outranks a passing message; don't let the
-        // message pop back up once the question lapses.
-        self.flash = None;
-        self.close_notice = format!("a command is still running — press again to close {what}");
+        self.notices.ask(
+            target,
+            format!("a command is still running — press again to close {what}"),
+            std::time::Instant::now(),
+        );
         self.refresh_notice();
         self.request_redraw();
     }
 
     /// True (and disarms) if `target` was armed within the window.
     fn take_close_confirmation(&mut self, target: (&'static str, u64)) -> bool {
-        let armed = matches!(
-            self.close_confirm,
-            Some((t, at)) if t == target && live(at, CONFIRM_WINDOW, std::time::Instant::now())
-        );
-        self.close_confirm = None;
+        let armed = self.notices.answer(target, std::time::Instant::now());
         self.refresh_notice();
         armed
     }
@@ -545,10 +492,10 @@ impl App {
         // pane. A warning that names a tab still makes sense from
         // another tab, so that one stays.
         let focused = self.mux.focused_pane().map(|pane| pane.id);
-        if let Some((("pane", armed), _)) = self.close_confirm
+        if let Some(("pane", armed)) = self.notices.asked_about()
             && focused != Some(armed)
         {
-            self.close_confirm = None;
+            self.notices.drop_question();
         }
         // Panes of the previous tab (or a closed pane) must not linger.
         if let Some(renderer) = &mut self.renderer {

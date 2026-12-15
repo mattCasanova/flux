@@ -574,7 +574,7 @@ fn a_lone_busy_pane_closes_on_the_second_press() {
 
     t.act(Action::ClosePane);
     assert_eq!(t.tabs(), 2, "first press only warns");
-    assert!(t.app.close_confirm.is_some());
+    assert!(t.app.notices.asked_about().is_some());
     t.act(Action::ClosePane);
     assert_eq!(t.tabs(), 1, "second press closes");
 }
@@ -826,14 +826,14 @@ fn a_close_confirmation_cannot_be_spent_on_another_tab() {
     let (cx, cy) = t.sidebar_close(2);
     t.click(cx, cy);
     assert_eq!(t.tabs(), 4, "busy tab: first click only warns");
-    assert!(t.app.close_confirm.is_some());
+    assert!(t.app.notices.asked_about().is_some());
 
     // Tab 1's shell exits by itself; the other busy tab slides into
     // slot 2, under the armed confirmation's old position.
     t.exit(1);
     assert_eq!(t.tabs(), 3);
     assert!(
-        t.app.close_confirm.is_some(),
+        t.app.notices.asked_about().is_some(),
         "still armed, for the old tab"
     );
 
@@ -860,11 +860,11 @@ fn closing_another_tab_disarms_a_pending_confirmation() {
 
     let (cx, cy) = t.sidebar_close(2);
     t.click(cx, cy);
-    assert!(t.app.close_confirm.is_some());
+    assert!(t.app.notices.asked_about().is_some());
     let (bx, by) = t.sidebar_close(1);
     t.click(bx, by);
     assert_eq!(t.tabs(), 2);
-    assert!(t.app.close_confirm.is_none());
+    assert!(t.app.notices.asked_about().is_none());
 }
 
 #[test]
@@ -1492,8 +1492,9 @@ fn a_close_confirmation_gives_way_to_the_zoom_notice_again() {
     assert!(t.notice_text().contains("again to close"));
     // Not followed through: once the window lapses the tab's own
     // notice is the one that belongs on screen.
-    let (target, at) = t.app.close_confirm.unwrap();
-    t.app.close_confirm = Some((target, at - std::time::Duration::from_secs(10)));
+    t.app
+        .notices
+        .age_question(std::time::Duration::from_secs(10));
     t.app.handle_resize(t.app.screen.width, t.app.screen.height);
     assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
     // Armed again and followed through: the pane closes, zoom ends.
@@ -1629,7 +1630,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
 
     fake_opener(&mut t, || Ok(()));
     t.act(Action::OpenConfig);
-    let shown = t.app.flash.as_ref().unwrap().2;
+    let shown = t.app.notices.passing_since().unwrap();
     let deadline = shown + Duration::from_secs(4);
     assert_eq!(
         t.app.run_timers(shown),
@@ -1652,7 +1653,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
     // An event that lands after the deadline, with no wake-up in
     // between, takes it down as well.
     t.act(Action::OpenConfig);
-    let shown = t.app.flash.as_ref().unwrap().2;
+    let shown = t.app.notices.passing_since().unwrap();
     assert_eq!(t.app.run_timers(shown + Duration::from_secs(9)), None);
     assert!(!drawn(&t));
 }
@@ -1665,7 +1666,7 @@ fn a_lapsed_close_confirmation_comes_down_by_itself() {
     t.feed(0, RUNNING);
     t.act(Action::ClosePane);
     assert!(t.notice_text().contains("again to close"));
-    let armed = t.app.close_confirm.unwrap().1;
+    let armed = t.app.notices.asked_at().unwrap();
     let deadline = armed + Duration::from_secs(3);
     assert_eq!(t.app.notice_deadline(armed), Some(deadline));
     assert!(
@@ -1688,7 +1689,10 @@ fn a_close_confirmation_outranks_a_passing_message() {
     t.act(Action::OpenConfig);
     t.act(Action::ClosePane);
     assert!(t.notice_text().contains("again to close"));
-    assert!(t.app.flash.is_none(), "the message will not pop back up");
+    assert!(
+        t.app.notices.passing_since().is_none(),
+        "the message will not pop back up"
+    );
     // A message asked for while the question is up waits behind it.
     t.act(Action::OpenConfig);
     assert!(t.notice_text().contains("again to close"));
@@ -2275,7 +2279,7 @@ fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
     t.settle();
     assert_eq!(t.notice_text(), "could not save the session — see the log");
     assert_eq!(scratch.saved(), saved);
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
     t.act(Action::NewTab);
     t.settle();
@@ -2385,8 +2389,8 @@ fn a_theme_notice_waits_behind_a_session_notice() {
     );
 
     // Its time passes; the theme's turn comes with no key pressed.
-    let shown = t.app.flash.as_ref().unwrap().2;
-    let later = shown + super::tabs::FLASH_WINDOW;
+    let shown = t.app.notices.passing_since().unwrap();
+    let later = shown + crate::notices::FLASH_WINDOW;
     let wake = t.app.run_timers(later);
     let drawn = t
         .app
@@ -2402,10 +2406,10 @@ fn a_theme_notice_waits_behind_a_session_notice() {
     );
     assert_eq!(
         wake,
-        Some(later + super::tabs::FLASH_WINDOW),
+        Some(later + crate::notices::FLASH_WINDOW),
         "and it lapses in turn"
     );
-    assert!(t.app.flash_waiting.is_empty());
+    assert!(t.app.notices.waiting().is_empty());
 }
 
 // ---- changes picked up while running ----
@@ -2496,7 +2500,7 @@ fn saving_the_config_with_another_theme_recolors_the_open_window() {
     assert_eq!(t.pane_color(), rgb(latte.background));
 
     // Nothing changed since: looking again does nothing.
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
     t.look();
     assert!(!t.notice());
@@ -2622,7 +2626,7 @@ fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
     // The theme's word first; the other notice in turn behind it.
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
     assert_eq!(
-        t.app.flash_waiting.front().map(|(text, ..)| text.as_str()),
+        t.app.notices.waiting().first().copied(),
         Some("config saved — changes outside [theme] take effect at the next launch")
     );
 }
@@ -2671,7 +2675,7 @@ fn a_config_with_custom_keys_still_reads_a_theme_save_as_just_that() {
             "theme applied: tokyo-night",
             "round {round}"
         );
-        assert!(t.app.flash_waiting.is_empty(), "round {round}");
+        assert!(t.app.notices.waiting().is_empty(), "round {round}");
     }
 }
 
@@ -2699,7 +2703,7 @@ fn the_padding_rule_applies_live_and_nothing_is_confirmed_for_nothing() {
 
     // A color key that is ignored while a theme is named: the file
     // changed, the screen did not, and Flux does not say it did.
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -2710,7 +2714,7 @@ fn the_padding_rule_applies_live_and_nothing_is_confirmed_for_nothing() {
     )
     .unwrap();
     t.look();
-    assert!(!t.notice(), "{:?}", t.app.flash);
+    assert!(!t.notice(), "{:?}", t.app.notices);
 }
 
 /// The config and the theme's own file saved in the same second:
@@ -2742,7 +2746,7 @@ fn a_theme_file_and_the_config_saved_together_are_both_taken_in() {
     );
     assert_eq!(t.notice_text(), "theme applied: paper");
     assert_eq!(
-        t.app.flash_waiting.len(),
+        t.app.notices.waiting().len(),
         1,
         "the other notice waits its turn"
     );
@@ -2769,7 +2773,7 @@ fn a_theme_fault_is_not_lost_behind_the_next_launch_notice() {
         t.notice_text()
     );
     assert_eq!(
-        t.app.flash_waiting.front().map(|(text, ..)| text.as_str()),
+        t.app.notices.waiting().first().copied(),
         Some("config saved — changes outside [theme] take effect at the next launch")
     );
 }
@@ -2797,7 +2801,7 @@ fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
     .unwrap();
     t.look();
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
-    assert!(t.app.flash_waiting.is_empty());
+    assert!(t.app.notices.waiting().is_empty());
 }
 
 /// Under a full-screen program, the window's edge takes the new
@@ -2929,7 +2933,7 @@ fn enter_keeps_the_theme_and_writes_one_line_of_the_config() {
 
     // Flux wrote the file itself: the next look does not take it for
     // an edit and announce the theme a second time.
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
     t.look();
     assert!(!t.notice());
@@ -3323,7 +3327,7 @@ fn notices_have_the_tone_of_what_they_say() {
     fake_opener(&mut t, || Err(std::io::Error::other("no opener here")));
     t.act(Action::OpenConfig);
     assert_eq!(tone(&t), Some(NoticeTone::Warning));
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
 
     t.feed(1, PROMPT);
@@ -4429,7 +4433,7 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
 
     // Flux wrote both files itself: the next look takes neither for
     // an edit.
-    t.app.flash = None;
+    t.app.notices.drop_passing();
     t.app.refresh_notice();
     t.look();
     assert!(!t.notice(), "said: {:?}", t.notice_text());

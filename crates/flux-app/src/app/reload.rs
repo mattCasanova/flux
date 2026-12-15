@@ -264,10 +264,9 @@ impl App {
         // The latest state of the files is what matters: an older
         // message about the theme's faults, shown or waiting, is out
         // of date. Other messages waiting keep their turn.
-        self.flash_waiting
-            .retain(|(_, _, theme_fault)| !theme_fault);
+        self.notices.drop_waiting_theme_faults();
         if !self.theme_problems.is_empty() {
-            self.flash = None;
+            self.notices.drop_passing();
             self.report_theme_problems();
         } else if confirm && changed {
             let name = self

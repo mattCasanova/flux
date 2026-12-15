@@ -201,7 +201,7 @@ impl App {
         // The atlas is new: every glyph already placed points at the
         // old one. Rebuild everything that draws text, including the
         // pieces that normally skip unchanged content.
-        self.close_confirm = None;
+        self.notices.drop_question();
         self.last_sidebar = None;
 
         // Also redraws the notice with the new glyphs, or takes it down.
