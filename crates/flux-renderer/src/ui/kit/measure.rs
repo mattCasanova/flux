@@ -9,6 +9,11 @@ pub(crate) const PANEL_RADIUS: f32 = 10.0;
 /// A row's main text, and the smaller line under it.
 pub(crate) const LABEL_PT: f32 = 13.0;
 pub(crate) const DETAIL_PT: f32 = 11.5;
+/// Line widths: a hairline (a border, a divider), the ring around
+/// the row or field the keyboard is on, and the ring of a hollow dot.
+pub(crate) const HAIRLINE: f32 = 1.0;
+pub(crate) const FOCUS_RING: f32 = 1.5;
+pub(crate) const RING: f32 = 1.5;
 /// A floating panel's shadow: how far it spreads, how far it falls,
 /// and how dark it is.
 pub(crate) const PANEL_SHADOW_BLUR: f32 = 28.0;
@@ -44,16 +49,14 @@ pub(crate) const SIDEBAR_ENTRY_INSET: f32 = 6.0;
 pub(crate) const SIDEBAR_ENTRY_PAD: f32 = 10.0;
 /// A tab's status dot, and the slot kept for it before the text.
 pub(crate) const STATUS_DOT: f32 = 7.0;
-/// How thick the ring of a hollow dot is.
-pub(crate) const RING: f32 = 1.5;
 pub(crate) const STATUS_DOT_SLOT: f32 = 16.0;
 /// The gap between two entries' highlights.
 pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
 /// A close button: the square that can be pressed, and the icon in it.
 pub(crate) const CLOSE_BUTTON: f32 = 18.0;
+pub(crate) const CLOSE_ICON: f32 = 13.0;
 /// Least space between an entry's text and its close button.
 pub(crate) const CLOSE_GAP: f32 = 4.0;
-pub(crate) const CLOSE_ICON: f32 = 13.0;
 
 // ---- pages (the settings screen) ----
 
@@ -82,9 +85,6 @@ pub(crate) const PAGE_NAV_GAP: f32 = 2.0;
 pub(crate) const PAGE_CONTROL_GAP: f32 = 16.0;
 /// Space under the line at the foot of the section list.
 pub(crate) const PAGE_FOOTER_BOTTOM: f32 = 14.0;
-/// A hairline, and the ring around the row the keyboard is on.
-pub(crate) const HAIRLINE: f32 = 1.0;
-pub(crate) const FOCUS_RING: f32 = 1.5;
 
 // ---- floating panels (palette, theme picker, shortcut sheet) ----
 

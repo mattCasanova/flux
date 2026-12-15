@@ -148,14 +148,13 @@ impl Renderer {
                 if let Some(bg) = bg {
                     // A hair of space between neighbors' highlights.
                     let gap = canvas.pt(measure::SIDEBAR_ENTRY_GAP).round();
-                    canvas.rounded(
+                    canvas.row_mark(
                         Rect::new(
                             inset,
                             entry_top + gap,
                             (width - inset * 2.0).max(0.0),
                             entry_h - gap * 2.0,
                         ),
-                        canvas.pt(measure::RADIUS),
                         bg,
                     );
                 }

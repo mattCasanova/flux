@@ -39,10 +39,12 @@ mod tests {
             .join("\n")
     }
 
-    /// The kit is a layer, and this holds the line: a screen draws
-    /// through the canvas and takes its sizes from `measure`. It does
-    /// not build a raw instance, turn a bare number into pixels, or
-    /// keep a size of its own.
+    /// The kit is a layer, and this keeps the easy slips out: a screen
+    /// draws through the canvas and takes its sizes from `measure`.
+    /// It does not build a raw instance, turn a bare number into
+    /// pixels, or keep a size of its own. (A check of the text, not a
+    /// proof: a size smuggled through a `let` gets past it. Review
+    /// catches those.)
     #[test]
     fn screens_draw_through_the_kit_only() {
         for (name, source) in SCREENS {
@@ -63,7 +65,7 @@ mod tests {
                     "{name}:{}: a bare number of points; name it in kit/measure.rs: {line}",
                     number + 1
                 );
-                let own_size = line.trim_start().starts_with("const ") && line.contains(": f32");
+                let own_size = line.contains("const ") && line.contains(": f32");
                 assert!(
                     !own_size,
                     "{name}:{}: a size of its own; it belongs in kit/measure.rs: {line}",

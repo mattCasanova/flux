@@ -1,6 +1,12 @@
 //! Flux-owned UI elements — everything drawn on top of the terminal
-//! output that isn't shell content. Each submodule adds an
-//! `impl Renderer` block with methods for a specific UI element.
+//! output that isn't shell content.
+//!
+//! `kit` is what they are built from: a canvas, shapes, text, icons,
+//! controls, and one file of sizes. The screens set in the UI font
+//! (overlay, page, sidebar, notice, titlebar) draw through it and
+//! nothing else. The input bar, the completion menu and the find bar
+//! sit on the terminal's own grid and font. Each screen adds an
+//! `impl Renderer` block with the methods the app calls.
 
 pub mod input_bar;
 pub mod kit;
@@ -9,7 +15,6 @@ pub mod overlay;
 pub mod page;
 mod popup;
 pub mod sidebar;
-mod text;
 mod titlebar;
 
 pub use notice::NoticeTone;

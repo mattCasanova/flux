@@ -559,14 +559,13 @@ impl Renderer {
             canvas.row_mark(bar(col, row, cells), faint);
         }
         if let Some((col, row, cells)) = placed.selection {
-            canvas.rounded(
+            canvas.row_mark(
                 Rect::new(
                     x + col as f32 * cell_w,
                     y + row as f32 * cell_h,
                     cells as f32 * cell_w,
                     cell_h,
                 ),
-                canvas.pt(measure::RADIUS),
                 ui.popup_selected_bg,
             );
         }
