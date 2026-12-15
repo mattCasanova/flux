@@ -1,0 +1,7 @@
+# Limits clippy holds the code to. They only go down.
+#
+# The longest function today is 225 lines (the camera test); the
+# longest in shipped code is 211. Level 4 of the gates plan brings
+# this to 100, then 60, as the long screen-drawing functions are
+# split into parts.
+too-many-lines-threshold = 225

@@ -22,7 +22,10 @@ impl Renderer {
     // struct would just move the ceremony to the caller (the grid and
     // input-bar loops invoke this per cell). The hot-path shape
     // is the right tradeoff here.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "called once per cell: a struct of these would be built and taken apart at every call"
+    )]
     pub(crate) fn render_glyph(
         &mut self,
         character: char,

@@ -24,11 +24,12 @@ pub(crate) struct Reveal {
 
 impl Reveal {
     /// Closed, and going nowhere.
-    pub(crate) fn closed(now: Instant) -> Self {
+    pub(crate) const fn closed(now: Instant) -> Self {
         Self {
             from: 0.0,
             to: 0.0,
-            since: now.checked_sub(TRAVEL).unwrap(),
+            // With nowhere to go it is at rest whenever it began.
+            since: now,
         }
     }
 

@@ -29,7 +29,10 @@ impl App {
             Err(e) => log::error!("no menu bar: {e:#}"),
         }
 
-        #[allow(unused_mut)]
+        #[cfg_attr(
+            not(target_os = "macos"),
+            expect(unused_mut, reason = "changed only on macOS, for the title bar")
+        )]
         let mut window_attrs = Window::default_attributes()
             .with_title(&self.config.window.title)
             .with_inner_size(winit::dpi::LogicalSize::new(

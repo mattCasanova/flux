@@ -2,10 +2,12 @@
 //!
 //! A bare `as` between number types can lose something without
 //! saying so: a fraction, a sign, the top bits, or the last digits
-//! of a large count. Flux does not use `as` for numbers anywhere
-//! else (clippy's cast lints refuse it). A conversion that can lose
-//! something is one of the functions here, and its name and its doc
-//! say what happens when the value does not fit.
+//! of a large count. Clippy's cast lints refuse every such `as` in
+//! Flux outside this file. A conversion that can lose something is
+//! one of the functions here, and its name and its doc say what
+//! happens when the value does not fit. (An `as` those lints pass,
+//! such as a `u32` to a `usize` or an enum to its number, is still
+//! written as `as`.)
 //!
 //! Two rules cover all of them:
 //!
@@ -15,7 +17,9 @@
 //!   first (`.round()`, `.floor()`, `.ceil()`) to say which way.
 //! - **Between whole-number types:** a value that does not fit
 //!   becomes the nearest the type holds (its least or its most). It
-//!   never wraps round.
+//!   never wraps round. That it did not fit is a bug somewhere, so
+//!   it is also written to the log as an error: a wrong number is
+//!   never passed on in silence.
 //!
 //! A conversion that loses nothing is `From` (`f64::from(x)`,
 //! `usize::from(n)`) and needs none of these.
@@ -28,6 +32,22 @@
     clippy::cast_sign_loss,
     reason = "this module is where lossy number casts are given names"
 )]
+
+/// `n` as a `T`, or `limit` (and an error in the log) if it does not
+/// fit.
+fn fit<S, T>(n: S, limit: T) -> T
+where
+    S: Copy + std::fmt::Display,
+    T: TryFrom<S>,
+{
+    T::try_from(n).unwrap_or_else(|_| {
+        log::error!(
+            "the number {n} does not fit a {}; its limit is used instead",
+            std::any::type_name::<T>()
+        );
+        limit
+    })
+}
 
 /// A count as a length: `n` rows are `f32_from_usize(n) * row_height`
 /// pixels. Exact up to 16,777,216; above that the nearest value an
@@ -132,108 +152,99 @@ pub const fn u8_from_f32(x: f32) -> u8 {
     x as u8
 }
 
-/// The whole part of `x` as a `u16`: the fraction is dropped, below
-/// 0 or not-a-number is 0, above 65,535 is 65,535.
-#[must_use]
-pub const fn u16_from_f32(x: f32) -> u16 {
-    x as u16
-}
-
 /// A count as an `i64` (a row counted from the first line ever
 /// printed, which may be compared with rows before it): the most an
 /// `i64` holds if it is larger.
 #[must_use]
 pub fn i64_from_usize(n: usize) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
+    fit(n, i64::MAX)
 }
 
 /// A count as an `i32` (alacritty's line numbers are `i32`): the
 /// most an `i32` holds if it is larger.
 #[must_use]
 pub fn i32_from_usize(n: usize) -> i32 {
-    i32::try_from(n).unwrap_or(i32::MAX)
+    fit(n, i32::MAX)
 }
 
 /// A count as a `u32`: `u32::MAX` if it is larger.
 #[must_use]
 pub fn u32_from_usize(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+    fit(n, u32::MAX)
 }
 
 /// A count as a `u16` (a terminal's size in cells, as the system
 /// takes it): 65,535 if it is larger.
 #[must_use]
 pub fn u16_from_usize(n: usize) -> u16 {
-    u16::try_from(n).unwrap_or(u16::MAX)
+    fit(n, u16::MAX)
 }
 
 /// A count as a byte: 255 if it is larger.
 #[must_use]
 pub fn u8_from_usize(n: usize) -> u8 {
-    u8::try_from(n).unwrap_or(u8::MAX)
+    fit(n, u8::MAX)
 }
 
 /// A `u64` as a count: the most a `usize` holds if it is larger
 /// (it never is where a `usize` is 64 bits).
 #[must_use]
 pub fn usize_from_u64(n: u64) -> usize {
-    usize::try_from(n).unwrap_or(usize::MAX)
+    fit(n, usize::MAX)
 }
 
 /// A `u64` as an `i64`: `i64::MAX` if it is larger.
 #[must_use]
 pub fn i64_from_u64(n: u64) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
+    fit(n, i64::MAX)
 }
 
 /// An `i64` as a `u64`: 0 if it is negative.
 #[must_use]
 pub fn u64_from_i64(n: i64) -> u64 {
-    u64::try_from(n.max(0)).unwrap_or(0)
+    fit(n, 0)
 }
 
 /// A `u64` as a `u32`: `u32::MAX` if it is larger.
 #[must_use]
 pub fn u32_from_u64(n: u64) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
-}
-
-/// A `u32` as a byte: 255 if it is larger.
-#[must_use]
-pub fn u8_from_u32(n: u32) -> u8 {
-    u8::try_from(n).unwrap_or(u8::MAX)
+    fit(n, u32::MAX)
 }
 
 /// An `i64` as a count: 0 if it is negative, the most a `usize`
 /// holds if it is larger.
 #[must_use]
 pub fn usize_from_i64(n: i64) -> usize {
-    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+    if n < 0 { fit(n, 0) } else { fit(n, usize::MAX) }
 }
 
 /// An `i32` as a count: 0 if it is negative.
 #[must_use]
 pub fn usize_from_i32(n: i32) -> usize {
-    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+    if n < 0 { fit(n, 0) } else { fit(n, usize::MAX) }
 }
 
 /// An `i64` as an `i32`: the least or the most an `i32` holds if it
 /// is beyond them.
 #[must_use]
 pub fn i32_from_i64(n: i64) -> i32 {
-    i32::try_from(n.clamp(i64::from(i32::MIN), i64::from(i32::MAX))).unwrap_or(0)
+    if n < 0 {
+        fit(n, i32::MIN)
+    } else {
+        fit(n, i32::MAX)
+    }
 }
 
 /// A `u32` as an `i32`: `i32::MAX` if it is larger.
 #[must_use]
 pub fn i32_from_u32(n: u32) -> i32 {
-    i32::try_from(n).unwrap_or(i32::MAX)
+    fit(n, i32::MAX)
 }
 
 /// An `i32` as a `u32`: 0 if it is negative.
 #[must_use]
 pub fn u32_from_i32(n: i32) -> u32 {
-    u32::try_from(n.max(0)).unwrap_or(0)
+    fit(n, 0)
 }
 
 #[cfg(test)]
@@ -258,8 +269,6 @@ mod tests {
         assert_eq!(u8_from_f32(255.9), 255);
         assert_eq!(u8_from_f32(300.0), 255);
         assert_eq!(u8_from_f32(-1.0), 0);
-        assert_eq!(u16_from_f32(70_000.0), u16::MAX);
-        assert_eq!(u16_from_f32(12.7), 12);
         assert_eq!(i32_from_f64(-2.9), -2);
         assert_eq!(i32_from_f64(f64::NAN), 0);
         assert_eq!(i64_from_f64(1e300), i64::MAX);
@@ -290,8 +299,6 @@ mod tests {
         assert_eq!(u64_from_i64(-4), 0);
         assert_eq!(u64_from_i64(4), 4);
         assert_eq!(u32_from_u64(u64::MAX), u32::MAX);
-        assert_eq!(u8_from_u32(256), 255);
-        assert_eq!(u8_from_u32(0xAB), 0xAB);
     }
 
     #[test]

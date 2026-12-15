@@ -394,9 +394,9 @@ fn base64(encoded: &str) -> Option<Vec<u8>> {
         if bits >= 8 {
             bits -= 8;
             // `held` keeps fewer than `bits` bits between digits, so
-            // what is left above the low `bits` is one byte. No `num`
-            // function for u32 to u8; were it ever more than a byte,
-            // the text is refused rather than a wrong byte written.
+            // what is left above the low `bits` is one byte. Were it
+            // ever more, the text is refused rather than a wrong
+            // byte written.
             out.push(u8::try_from(held >> bits).ok()?);
             held &= (1 << bits) - 1;
         }

@@ -87,7 +87,8 @@ variant_size_differences = "warn"
 #   `must_use_candidate` asks for the mark, and the compiler then
 #   refuses to let it be ignored).
 # - unused_crate_dependencies: wrong for a crate with tests and a
-#   binary; `cargo machete` does this job in the gate.
+#   binary. `cargo machete` is to do this job in the gate (Level 8
+#   of the gates plan).
 # - the `rust_20xx_compatibility` groups: advice for moving to an
 #   edition Flux is already on.
 
@@ -106,9 +107,10 @@ redundant_pub_crate = "allow"
 suboptimal_flops = "allow"
 # - option_if_let_else turns a plain `if let … else` into closures
 #   passed to `map_or_else`. Flux writes the guard and the early
-#   return (coding-quality.md, rule 2).
+#   return.
 option_if_let_else = "allow"
-# - too_many_lines: 14 functions are over the limit today. Level 4 of
-#   the gates plan sets the limit in clippy.toml and brings them
-#   under it; this line goes then.
-too_many_lines = "allow"
+# No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`,
+# which names its reason and is itself an error once the lint no
+# longer fires there.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"

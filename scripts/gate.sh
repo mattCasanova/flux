@@ -31,7 +31,7 @@ other=x86_64-unknown-linux-gnu
 if [ "$(uname -s)" = "Darwin" ]; then
     if rustup target list --installed | grep -qx "$other"; then
         step "lints for Linux"
-        cargo clippy -p flux-app --all-targets --target "$other" -- -D warnings
+        cargo clippy --workspace --all-targets --target "$other" -- -D warnings
     elif [ -n "${CI:-}" ]; then
         # CI's Linux runner does this natively.
         echo "gate: no $other target on this runner; the Linux runner checks it"

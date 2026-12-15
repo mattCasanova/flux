@@ -51,7 +51,6 @@ const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 pub(crate) struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
-    #[allow(dead_code)] // consumed by F2 config migration (#55)
     pub version: u32,
     pub font: FontConfig,
     pub window: WindowConfig,
