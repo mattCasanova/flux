@@ -30,6 +30,7 @@ pub(crate) use ui_text::{
 pub(crate) use region::{GlyphRegion, NULL_REGION};
 pub(crate) use style::STYLE_COUNT;
 
+use flux_types::num;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -116,8 +117,8 @@ impl GlyphAtlas {
         texture::clear_atlas_texture(queue, &texture);
         let texture_view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let allocator = BucketedAtlasAllocator::new(size2(
-            texture::ATLAS_SIZE as i32,
-            texture::ATLAS_SIZE as i32,
+            num::i32_from_u32(texture::ATLAS_SIZE),
+            num::i32_from_u32(texture::ATLAS_SIZE),
         ));
 
         let mut atlas = Self {
@@ -162,8 +163,8 @@ impl GlyphAtlas {
 
         texture::clear_atlas_texture(queue, &self.texture);
         self.allocator = BucketedAtlasAllocator::new(size2(
-            texture::ATLAS_SIZE as i32,
-            texture::ATLAS_SIZE as i32,
+            num::i32_from_u32(texture::ATLAS_SIZE),
+            num::i32_from_u32(texture::ATLAS_SIZE),
         ));
         self.swash_cache = SwashCache::new();
         self.font_family = font_family.to_string();

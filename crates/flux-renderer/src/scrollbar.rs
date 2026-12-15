@@ -9,7 +9,7 @@
 use crate::core::CellInstance;
 use crate::output::PaneView;
 use crate::renderer::Renderer;
-use flux_types::{Color, TerminalGrid};
+use flux_types::{Color, TerminalGrid, num};
 
 impl Renderer {
     pub(crate) fn set_scrollbar(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
@@ -23,21 +23,22 @@ impl Renderer {
             let cell_w = self.atlas.cell_width;
 
             let area_y = view.origin[1];
-            let area_h = grid.rows as f32 * cell_h;
+            let area_h = num::f32_from_usize(grid.rows) * cell_h;
 
             // Right edge of the pane's grid; the bar sits just past the
             // last column (in the padding for a full-width pane, in the
             // split gutter otherwise).
             let width = (self.padding_x * 0.3).clamp(2.0, 5.0);
-            let x = view.origin[0] + grid.cols as f32 * cell_w + 1.0;
+            let x = view.origin[0] + num::f32_from_usize(grid.cols) * cell_w + 1.0;
 
-            let total = (grid.history_size + grid.rows) as f32;
+            let total = num::f32_from_usize(grid.history_size + grid.rows);
             let min_thumb = cell_h.max(12.0);
-            let thumb_h = (area_h * grid.rows as f32 / total)
+            let thumb_h = (area_h * num::f32_from_usize(grid.rows) / total)
                 .max(min_thumb)
                 .min(area_h);
             // 1.0 = scrolled to the oldest line, 0.0 = live tail.
-            let up = grid.display_offset.min(grid.history_size) as f32 / grid.history_size as f32;
+            let up = num::f32_from_usize(grid.display_offset.min(grid.history_size))
+                / num::f32_from_usize(grid.history_size);
             let thumb_y = area_y + (area_h - thumb_h) * (1.0 - up);
 
             let rect = |x: f32, y: f32, w: f32, h: f32, c: Color| CellInstance {

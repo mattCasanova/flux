@@ -59,6 +59,21 @@ pub const fn f32_from_f64(x: f64) -> f32 {
     x as f32
 }
 
+/// A `u64` (a file's size in bytes) as an `f64`. Exact up to 2^53;
+/// above that the nearest value an `f64` holds.
+#[must_use]
+pub const fn f64_from_u64(n: u64) -> f64 {
+    n as f64
+}
+
+/// A `u128` (a time in nanoseconds) as an `f32`: the nearest value
+/// an `f32` holds, exact only up to 16,777,216. For a ratio of two
+/// such numbers, where the last digits do not matter.
+#[must_use]
+pub const fn f32_from_u128(n: u128) -> f32 {
+    n as f32
+}
+
 /// A count as an `f64`. Exact up to 2^53.
 #[must_use]
 pub const fn f64_from_usize(n: usize) -> f64 {
@@ -93,6 +108,20 @@ pub const fn u32_from_f32(x: f32) -> u32 {
 #[must_use]
 pub const fn i32_from_f32(x: f32) -> i32 {
     x as i32
+}
+
+/// [`i32_from_f32`] for an `f64`.
+#[must_use]
+pub const fn i32_from_f64(x: f64) -> i32 {
+    x as i32
+}
+
+/// The whole part of `x` as an `i64`: the fraction is dropped
+/// (toward zero), not-a-number is 0, a value beyond an `i64` either
+/// way is its least or its most.
+#[must_use]
+pub const fn i64_from_f64(x: f64) -> i64 {
+    x as i64
 }
 
 /// The whole part of `x` as a byte (a color channel already scaled
@@ -141,6 +170,37 @@ pub fn u16_from_usize(n: usize) -> u16 {
 /// A count as a byte: 255 if it is larger.
 #[must_use]
 pub fn u8_from_usize(n: usize) -> u8 {
+    u8::try_from(n).unwrap_or(u8::MAX)
+}
+
+/// A `u64` as a count: the most a `usize` holds if it is larger
+/// (it never is where a `usize` is 64 bits).
+#[must_use]
+pub fn usize_from_u64(n: u64) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+/// A `u64` as an `i64`: `i64::MAX` if it is larger.
+#[must_use]
+pub fn i64_from_u64(n: u64) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// An `i64` as a `u64`: 0 if it is negative.
+#[must_use]
+pub fn u64_from_i64(n: i64) -> u64 {
+    u64::try_from(n.max(0)).unwrap_or(0)
+}
+
+/// A `u64` as a `u32`: `u32::MAX` if it is larger.
+#[must_use]
+pub fn u32_from_u64(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// A `u32` as a byte: 255 if it is larger.
+#[must_use]
+pub fn u8_from_u32(n: u32) -> u8 {
     u8::try_from(n).unwrap_or(u8::MAX)
 }
 
@@ -200,6 +260,10 @@ mod tests {
         assert_eq!(u8_from_f32(-1.0), 0);
         assert_eq!(u16_from_f32(70_000.0), u16::MAX);
         assert_eq!(u16_from_f32(12.7), 12);
+        assert_eq!(i32_from_f64(-2.9), -2);
+        assert_eq!(i32_from_f64(f64::NAN), 0);
+        assert_eq!(i64_from_f64(1e300), i64::MAX);
+        assert_eq!(i64_from_f64(42.0), 42);
     }
 
     #[test]
@@ -221,6 +285,13 @@ mod tests {
         assert_eq!(i32_from_u32(u32::MAX), i32::MAX);
         assert_eq!(u32_from_i32(-1), 0);
         assert_eq!(u32_from_i32(9), 9);
+        assert_eq!(usize_from_u64(12), 12);
+        assert_eq!(i64_from_u64(u64::MAX), i64::MAX);
+        assert_eq!(u64_from_i64(-4), 0);
+        assert_eq!(u64_from_i64(4), 4);
+        assert_eq!(u32_from_u64(u64::MAX), u32::MAX);
+        assert_eq!(u8_from_u32(256), 255);
+        assert_eq!(u8_from_u32(0xAB), 0xAB);
     }
 
     #[test]
@@ -232,5 +303,7 @@ mod tests {
         assert_eq!(f32_from_f64(0.5), 0.5);
         assert_eq!(f32_from_f64(1e300), f32::INFINITY);
         assert_eq!(f64_from_usize(1 << 40), 1_099_511_627_776.0);
+        assert_eq!(f64_from_u64(4_210), 4_210.0);
+        assert_eq!(f32_from_u128(1_500_000) / f32_from_u128(3_000_000), 0.5);
     }
 }

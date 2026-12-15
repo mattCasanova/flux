@@ -12,7 +12,7 @@
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, Label, between, measure};
-use flux_types::{Color, Rect};
+use flux_types::{Color, Rect, num};
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,7 +88,9 @@ pub enum TabStatus {
 /// none: the rect is empty, so nothing is drawn and nothing is hit.
 fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
     let pt = |points: f32| (points * scale).round();
-    let entry_top = top + pt(measure::SIDEBAR_TOP_PAD) + index as f32 * pt(measure::SIDEBAR_ENTRY);
+    let entry_top = top
+        + pt(measure::SIDEBAR_TOP_PAD)
+        + num::f32_from_usize(index) * pt(measure::SIDEBAR_ENTRY);
     let x = width
         - pt(measure::SIDEBAR_ENTRY_INSET)
         - pt(measure::SIDEBAR_ENTRY_PAD) * 0.5
@@ -201,7 +203,7 @@ impl Renderer {
             labels,
             floating,
         } = look;
-        let window_h = self.gpu.surface_config.height as f32;
+        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let entry_h = self.sidebar_entry_height();
         let first_top = top + self.sidebar_top_pad();
         let scale = self.ui_scale;
@@ -238,7 +240,7 @@ impl Renderer {
             let whole = sidebar_shows_close(labels);
 
             for (idx, entry) in entries.iter().enumerate() {
-                let entry_top = first_top + idx as f32 * entry_h;
+                let entry_top = first_top + num::f32_from_usize(idx) * entry_h;
                 if entry_top + entry_h > window_h {
                     break;
                 }
@@ -311,12 +313,13 @@ impl Renderer {
                             // the left end to just off the right.
                             let front = -head + (track + piece + head * 2.0) * eased;
                             let steps = measure::SWEEP_TAIL_STEPS;
-                            let step = piece / steps as f32;
+                            let step = piece / num::f32_from_usize(steps);
                             for n in 0..steps {
                                 // 0 at the tail's end, 1 at the head.
-                                let near = (n + 1) as f32 / steps as f32;
-                                let from = (front - piece + step * n as f32).max(0.0);
-                                let to = (front - piece + step * (n + 1) as f32).min(track);
+                                let near = num::f32_from_usize(n + 1) / num::f32_from_usize(steps);
+                                let from = (front - piece + step * num::f32_from_usize(n)).max(0.0);
+                                let to =
+                                    (front - piece + step * num::f32_from_usize(n + 1)).min(track);
                                 if to <= from {
                                     continue;
                                 }

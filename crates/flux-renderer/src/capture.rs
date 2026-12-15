@@ -9,6 +9,7 @@
 //! RGBA, no filtering, and "stored" (uncompressed) deflate blocks.
 //! Files are large but valid everywhere, and Flux needs no image crate.
 
+use flux_types::num;
 use std::io::Write;
 use std::path::Path;
 
@@ -97,7 +98,7 @@ impl Frame {
 }
 
 fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(&num::u32_from_usize(data.len()).to_be_bytes());
     let start = out.len();
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
@@ -117,7 +118,7 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
     }
     while let Some(block) = blocks.next() {
         let last = blocks.peek().is_none();
-        let len = block.len() as u16;
+        let len = num::u16_from_usize(block.len());
         out.push(u8::from(last));
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&(!len).to_le_bytes());

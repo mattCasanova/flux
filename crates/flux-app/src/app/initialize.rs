@@ -4,6 +4,7 @@
 //! `Renderer::new`, spawns the shell in a PTY with matching grid
 //! dimensions, and installs the initial frame.
 
+use flux_types::num;
 use std::sync::Arc;
 
 use winit::event_loop::ActiveEventLoop;
@@ -52,7 +53,7 @@ impl App {
         self.screen = super::Screen {
             width: inner_size.width,
             height: inner_size.height,
-            scale: window.scale_factor() as f32,
+            scale: num::f32_from_f64(window.scale_factor()),
         };
         let renderer = self.create_renderer(&window)?;
 
@@ -69,10 +70,10 @@ impl App {
             0.0
         };
         let titlebar_h = crate::app::TITLEBAR_LOGICAL_H * scale_factor;
-        let usable_w = (pad_x.mul_add(-2.0, inner_size.width as f32) - sidebar_w).max(0.0);
-        let usable_h = (pad_y.mul_add(-2.0, inner_size.height as f32) - titlebar_h).max(0.0);
-        let cols = (usable_w / metrics.width) as usize;
-        let total_rows = (usable_h / metrics.height) as usize;
+        let usable_w = (num::f32_from_u32(inner_size.width) - pad_x * 2.0 - sidebar_w).max(0.0);
+        let usable_h = (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
+        let cols = num::usize_from_f32(usable_w / metrics.width);
+        let total_rows = num::usize_from_f32(usable_h / metrics.height);
         let rows = total_rows.saturating_sub(MIN_INPUT_BAR_ROWS);
         log::info!(
             "Grid: {cols}x{rows} (padding {pad_x}x{pad_y}, chrome {MIN_INPUT_BAR_ROWS} rows)"

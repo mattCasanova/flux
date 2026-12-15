@@ -428,8 +428,15 @@ impl InputEditor {
         if oldest == search.matches.len() {
             return;
         }
-        let to = (at as i64 + i64::from(by)).clamp(oldest as i64, search.matches.len() as i64 - 1);
-        self.stand_on(search.matches[to as usize]);
+        let newest = search.matches.len() - 1;
+        let steps = usize::try_from(by.unsigned_abs()).unwrap_or(usize::MAX);
+        let to = if by < 0 {
+            at.saturating_sub(steps)
+        } else {
+            at.saturating_add(steps)
+        }
+        .clamp(oldest, newest);
+        self.stand_on(search.matches[to]);
     }
 
     /// Leave the search with the command stood on in the buffer, to

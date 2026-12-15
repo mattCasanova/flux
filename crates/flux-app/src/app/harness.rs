@@ -11,6 +11,7 @@
 //! `FLUX_REQUIRE_GPU=1` turns that into a failure, as for the
 //! renderer's pixel tests.
 
+use flux_types::num;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -389,7 +390,7 @@ impl TestApp {
         let top = f64::from(self.app.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
         (
             f64::from(self.app.sidebar_width_px()) * 0.5,
-            (index as f64 + 0.5).mul_add(entry_h, top),
+            top + (num::f64_from_usize(index) + 0.5) * entry_h,
         )
     }
 
@@ -401,8 +402,8 @@ impl TestApp {
             self.app.titlebar_height_px(),
         );
         (
-            f64::from(rect.width.mul_add(0.5, rect.x)),
-            f64::from(rect.height.mul_add(0.5, rect.y)),
+            f64::from(rect.x + rect.width * 0.5),
+            f64::from(rect.y + rect.height * 0.5),
         )
     }
 
@@ -410,8 +411,8 @@ impl TestApp {
     fn in_pane(&self) -> (f64, f64) {
         let viewport = self.app.mux.focused_pane().unwrap().viewport;
         (
-            f64::from(viewport.width.mul_add(0.5, viewport.x)),
-            f64::from(viewport.height.mul_add(0.3, viewport.y)),
+            f64::from(viewport.x + viewport.width * 0.5),
+            f64::from(viewport.y + viewport.height * 0.3),
         )
     }
 
@@ -1363,7 +1364,7 @@ fn dragging_over_output_selects_text() {
     let viewport = t.app.mux.focused_pane().unwrap().viewport;
     let (x, y) = (
         f64::from(viewport.x) + 4.0,
-        f64::from(viewport.height.mul_add(0.5, viewport.y)),
+        f64::from(viewport.y + viewport.height * 0.5),
     );
     t.move_to(x, y);
     t.mouse_down();
@@ -2393,7 +2394,7 @@ fn the_named_theme_colors_the_window_and_its_panes() {
     let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
     let pixel = frame.pixel(1500, 500);
     let want = latte.background;
-    let near = |got: u8, want: f32| want.mul_add(-255.0, f32::from(got)).abs() <= 1.5;
+    let near = |got: u8, want: f32| (f32::from(got) - want * 255.0).abs() <= 1.5;
     assert!(
         near(pixel[0], want.r) && near(pixel[1], want.g) && near(pixel[2], want.b),
         "{pixel:?} is not {want:?}"
@@ -2534,7 +2535,7 @@ fn shipped_config_with(change: &str, to: &str) -> String {
 }
 
 fn rgb(color: flux_types::Color) -> [u8; 4] {
-    let byte = |v: f32| (v * 255.0).round() as u8;
+    let byte = |v: f32| num::u8_from_f32((v * 255.0).round());
     [byte(color.r), byte(color.g), byte(color.b), 255]
 }
 
@@ -3884,7 +3885,7 @@ fn a_click_on_the_panel_itself_keeps_it_open() {
     let (x, row_y) = t.overlay_row(0);
     // Two rows up from the first result: the search line.
     let (_, next_y) = t.overlay_row(1);
-    t.click(x, 2.0f64.mul_add(-(next_y - row_y), row_y));
+    t.click(x, row_y - 2.0 * (next_y - row_y));
     assert!(t.overlay(), "a click on the search line closed the palette");
     let tabs = t.tabs();
     t.click(2.0, f64::from(t.app.screen.height) - 2.0);
@@ -5318,8 +5319,8 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
             t.app.titlebar_height_px(),
         );
         (
-            f64::from(rect.width.mul_add(0.5, rect.x)),
-            f64::from(rect.height.mul_add(0.5, rect.y)),
+            f64::from(rect.x + rect.width * 0.5),
+            f64::from(rect.y + rect.height * 0.5),
         )
     };
 
@@ -5407,7 +5408,11 @@ fn a_hovered_entry_shows_its_card() {
     t.move_to(x, y);
     let (card, left, top) = t.app.last_card.clone().expect("a card");
     assert_eq!(card.state, None, "nothing going on");
-    assert_eq!(left, t.app.sidebar_width_px() as u32, "beside the panel");
+    assert_eq!(
+        left,
+        num::u32_from_f32(t.app.sidebar_width_px()),
+        "beside the panel"
+    );
     assert!(f64::from(top) < y && y < f64::from(top) + 200.0);
     assert_eq!(
         texts(&t),
@@ -5421,7 +5426,7 @@ fn a_hovered_entry_shows_its_card() {
         .unwrap()
         .sidebar_card_rect()
         .unwrap();
-    assert!(drawn.x >= left as f32 && drawn.width > 0.0);
+    assert!(drawn.x >= num::f32_from_u32(left) && drawn.width > 0.0);
 
     // A command runs, and its program names the session.
     t.feed(0, b"cargo build --release\r\n");
@@ -5480,7 +5485,7 @@ fn a_hovered_entry_shows_its_card() {
     let (x, y1) = t.sidebar_entry(1);
     t.move_to(x, y1);
     let (_, _, top1) = t.app.last_card.clone().unwrap();
-    assert_eq!(top1 - top0, entry_h as u32);
+    assert_eq!(top1 - top0, num::u32_from_f32(entry_h));
     t.act(Action::ToggleSidebar);
     assert!(t.app.last_card.is_none(), "a card for a hidden sidebar");
     assert!(
@@ -5885,8 +5890,8 @@ impl TestApp {
         // Find it by asking where a known cell is: walk the pane's
         // area until `pixel_to_cell` says this one.
         let viewport = self.app.mux.focused_pane().unwrap().viewport;
-        let x = f64::from((col as f32 + 0.5).mul_add(metrics.width, viewport.x));
-        let mut y = f64::from(metrics.height).mul_add(0.5, f64::from(viewport.y));
+        let x = f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width);
+        let mut y = f64::from(viewport.y) + f64::from(metrics.height) * 0.5;
         while y < f64::from(viewport.y + viewport.height) {
             let at = self.app.pixel_to_cell(PhysicalPosition::new(x, y));
             if at.is_some_and(|cell| cell.row == row && cell.col == col) {
@@ -6077,8 +6082,8 @@ fn walking_back_through_history_shows_it_as_a_list() {
     assert_eq!(t.input(), "ls -la");
     // It stands on the input bar, above it.
     let pane = t.app.mux.focused_pane().unwrap().viewport;
-    let bottom = tall.mul_add(count as f32 + 2.0, top);
-    assert!(bottom <= pane.y + pane.height && bottom > pane.height.mul_add(0.5, pane.y));
+    let bottom = top + tall * (num::f32_from_usize(count) + 2.0);
+    assert!(bottom <= pane.y + pane.height && bottom > pane.y + pane.height * 0.5);
 
     t.key(NamedKey::ArrowUp);
     t.key(NamedKey::ArrowUp);
@@ -6222,7 +6227,7 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     );
     // It ends where the input bar begins, and one more row would
     // not have fitted.
-    let bar_top = cell.mul_add(-3.0, pane.y + pane.height);
+    let bar_top = pane.y + pane.height - cell * 3.0;
     assert!((panel.y + panel.height - bar_top).abs() < 1.0);
     let (_, row_h) = t.app.renderer.as_ref().unwrap().history_measures();
     assert!(panel.y - row_h < panes_top, "room was left unused");
@@ -6278,8 +6283,13 @@ fn the_history_panel_lights_the_command_stood_on() {
     t.app.update_display();
     let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
     // Just inside the right edge of each row, past any text.
-    let x = pane.width.mul_add(0.6, pane.x) as u32;
-    let row = |index: usize| frame.pixel(x, tall.mul_add(index as f32 + 0.5, top) as u32);
+    let x = num::u32_from_f32(pane.x + pane.width * 0.6);
+    let row = |index: usize| {
+        frame.pixel(
+            x,
+            num::u32_from_f32(top + tall * (num::f32_from_usize(index) + 0.5)),
+        )
+    };
     assert_eq!(row(0), plain);
     assert_eq!(row(1), lit, "the row stood on");
     assert_eq!(row(2), plain);
@@ -6417,7 +6427,7 @@ fn a_click_on_a_history_row_takes_that_command() {
     let (top, row_h, count) = renderer.history_rows().unwrap();
     let panel = renderer.history_panel_rect().unwrap();
     assert_eq!(count, 3);
-    let x = f64::from(panel.width.mul_add(0.5, panel.x));
+    let x = f64::from(panel.x + panel.width * 0.5);
 
     // The title row: nothing happens, and the block under the panel
     // is not picked out.
@@ -6427,7 +6437,7 @@ fn a_click_on_a_history_row_takes_that_command() {
     assert!(!t.app.terminal().unwrap().has_block_selection());
 
     // The middle row.
-    t.click(x, f64::from(row_h.mul_add(1.5, top)));
+    t.click(x, f64::from(top + row_h * 1.5));
     assert_eq!(t.input(), "cargo build");
     assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
     assert!(!t.app.input_ref().unwrap().is_in_history_recall());
@@ -6476,8 +6486,8 @@ fn the_completion_menu_says_more_about_the_entry_stood_on() {
     // A click on the first row fills it in and closes the menu; the
     // command is not run.
     t.click(
-        f64::from(rows.width.mul_add(0.5, rows.x)),
-        f64::from(row_h.mul_add(0.5, rows.y)),
+        f64::from(rows.x + rows.width * 0.5),
+        f64::from(rows.y + row_h * 0.5),
     );
     assert_eq!(t.input(), "cat alpha/");
     assert!(matches!(t.app.popup, PopupState::Hidden));
@@ -6560,7 +6570,7 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
         t.app.update_input_display();
         let pane = t.app.mux.focused_pane().unwrap().viewport;
         let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
-        let cursor_row = cell.mul_add(-2.0, pane.y + pane.height);
+        let cursor_row = pane.y + pane.height - cell * 2.0;
         let renderer = t.app.renderer.as_ref().unwrap();
         let (card, _, count) = match (renderer.autocomplete_rect(), renderer.autocomplete_rows()) {
             (Some(card), Some((_, row_h, count))) => (card, row_h, count),
@@ -6599,10 +6609,7 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
         .unwrap()
         .autocomplete_rows()
         .unwrap();
-    t.click(
-        f64::from(rows.x + 30.0),
-        f64::from(row_h.mul_add(0.5, rows.y)),
-    );
+    t.click(f64::from(rows.x + 30.0), f64::from(rows.y + row_h * 0.5));
     assert_eq!(t.input(), "cd entry03/", "the first row shown");
 
     // The interface at its largest, in the same short window.
@@ -6675,7 +6682,7 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
     let renderer = t.app.renderer.as_ref().unwrap();
     let panel = renderer.history_panel_rect().unwrap();
     let (top, row_h, _) = renderer.history_rows().unwrap();
-    let x = f64::from(panel.width.mul_add(0.5, panel.x));
+    let x = f64::from(panel.x + panel.width * 0.5);
 
     // The title row.
     t.click(x, f64::from(panel.y + 4.0));
@@ -6684,7 +6691,7 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
 
     // A double-click on a row: the command is taken once, and the
     // second press does not land on the pane.
-    let y = f64::from(row_h.mul_add(0.5, top));
+    let y = f64::from(top + row_h * 0.5);
     t.click(x, y);
     assert_eq!(t.input(), "git pull");
     assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
@@ -6712,10 +6719,7 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
         .history_panel_rect()
         .unwrap();
     // The first row is "git pull"; the walk stands on the last.
-    let (over, y) = (
-        f64::from(panel.x + 20.0),
-        f64::from(row_h.mul_add(0.5, top)),
-    );
+    let (over, y) = (f64::from(panel.x + 20.0), f64::from(top + row_h * 0.5));
     assert!(
         t.app.on_sidebar(over, y),
         "the open rail covers the panel's edge"
@@ -6760,7 +6764,7 @@ fn dragging_the_sidebar_edge_resizes_it_and_saves_the_width() {
 
     // Press, drag 50 points right, let go.
     t.mouse_down();
-    t.move_to(50.0f64.mul_add(scale, edge), 400.0);
+    t.move_to(edge + 50.0 * scale, 400.0);
     assert_eq!(t.app.config.sidebar.width, 280.0);
     assert!(cols(&t) < cols_was, "the pane made room as it moved");
     assert!(
@@ -6800,7 +6804,7 @@ fn dragging_the_sidebar_edge_resizes_it_and_saves_the_width() {
     let edge = f64::from(t.app.sidebar_width_px());
     t.move_to(edge, 400.0);
     t.mouse_down();
-    t.move_to(100.0f64.mul_add(-scale, edge), 400.0);
+    t.move_to(edge - 100.0 * scale, 400.0);
     assert_eq!(t.app.config.sidebar.width, 380.0);
     t.act(Action::CommandPalette);
     t.mouse_up();

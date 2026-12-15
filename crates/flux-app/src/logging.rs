@@ -11,6 +11,7 @@
 //! this module sends data over the network — this is local diagnostics,
 //! not telemetry.
 
+use flux_types::num;
 use std::io::Write;
 use std::panic::PanicHookInfo;
 use std::path::PathBuf;
@@ -158,7 +159,7 @@ fn timestamp_filename() -> String {
 }
 
 fn format_timestamp(unix_seconds: u64) -> String {
-    let days = (unix_seconds / 86_400) as i64;
+    let days = num::i64_from_u64(unix_seconds / 86_400);
     let secs = unix_seconds % 86_400;
     let (year, month, day) = civil_from_days(days);
     format!(
@@ -174,18 +175,22 @@ fn format_timestamp(unix_seconds: u64) -> String {
 
 /// Civil date from days since the Unix epoch — Howard Hinnant's
 /// algorithm (public domain).
-const fn civil_from_days(days: i64) -> (i32, u32, u32) {
+fn civil_from_days(days: i64) -> (i32, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097) as u64;
+    let doe = num::u64_from_i64(z.rem_euclid(146_097));
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
+    let y = num::i64_from_u64(yoe) + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if m <= 2 { y + 1 } else { y };
-    (year as i32, m as u32, d as u32)
+    (
+        num::i32_from_i64(year),
+        num::u32_from_u64(m),
+        num::u32_from_u64(d),
+    )
 }
 
 #[cfg(test)]

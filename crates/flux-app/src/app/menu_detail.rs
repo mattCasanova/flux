@@ -87,7 +87,7 @@ fn size(bytes: u64) -> String {
     if bytes < 1000 {
         return format!("{bytes} bytes");
     }
-    let mut value = bytes as f64 / 1000.0;
+    let mut value = flux_types::num::f64_from_u64(bytes) / 1000.0;
     let mut unit = 0;
     while value >= 999.5 && unit + 1 < UNITS.len() {
         value /= 1000.0;

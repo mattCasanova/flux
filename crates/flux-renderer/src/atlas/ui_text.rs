@@ -7,6 +7,7 @@
 //! calls for. Glyphs share the terminal's atlas texture and are cached
 //! by cosmic-text's key (font, glyph, size).
 
+use flux_types::num;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
@@ -160,7 +161,11 @@ impl GlyphAtlas {
                     continue;
                 }
                 let physical = glyph.physical((0.0, run.line_y), 1.0);
-                keys.push((physical.cache_key, physical.x as f32, physical.y as f32));
+                keys.push((
+                    physical.cache_key,
+                    num::f32_from_i32(physical.x),
+                    num::f32_from_i32(physical.y),
+                ));
             }
         }
 

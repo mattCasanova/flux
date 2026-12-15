@@ -20,6 +20,7 @@ use flux_terminal::pty::WakeCallback;
 use flux_terminal::state::TerminalState;
 use flux_terminal::{Domain, DomainId, PaneId, Pty, SpawnSpec};
 use flux_types::Rect;
+use flux_types::num;
 
 /// A single shell instance: its PTY connection and terminal state.
 pub struct Pane {
@@ -305,7 +306,10 @@ impl Pane {
         // The repaint a resize provokes is an answer, not work.
         self.last_input = Some(std::time::Instant::now());
         self.terminal.resize(cols, rows);
-        if let Err(e) = self.pty.resize(cols as u16, rows as u16) {
+        if let Err(e) = self
+            .pty
+            .resize(num::u16_from_usize(cols), num::u16_from_usize(rows))
+        {
             log::warn!(
                 "pane {}: PTY resize to {cols}x{rows} failed: {e:#}",
                 self.id
@@ -749,7 +753,7 @@ impl Tab {
             let (px, py) = center(pane.viewport);
             let (ox, oy) = (px - cx, py - cy);
             // Must lie in the requested direction.
-            let along = ox.mul_add(dx as f32, oy * dy as f32);
+            let along = ox * num::f32_from_i32(dx) + oy * num::f32_from_i32(dy);
             if along <= 0.0 {
                 continue;
             }
@@ -769,7 +773,7 @@ impl Tab {
 }
 
 const fn center(r: Rect) -> (f32, f32) {
-    (r.width.mul_add(0.5, r.x), r.height.mul_add(0.5, r.y))
+    (r.x + r.width * 0.5, r.y + r.height * 0.5)
 }
 
 /// All tabs, the focus, and the domains panes can spawn in.
@@ -1065,7 +1069,12 @@ impl MuxState {
         if n < 2 {
             return false;
         }
-        self.current_tab = (self.current_tab as i32 + step).rem_euclid(n as i32) as usize;
+        // Round the ring of tabs, either way.
+        let (at, count) = (
+            num::i64_from_usize(self.current_tab),
+            num::i64_from_usize(n),
+        );
+        self.current_tab = num::usize_from_i64((at + i64::from(step)).rem_euclid(count));
         self.mark_current_seen();
         true
     }

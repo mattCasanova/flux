@@ -13,6 +13,7 @@ use alacritty_terminal::term::Config as TermConfig;
 use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte;
+use flux_types::num;
 use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid};
 
 use crate::blocks::{BlockCapture, ShellPhase, StreamEvent};
@@ -133,7 +134,7 @@ impl Dimensions for TermDimensions {
     }
 
     fn bottommost_line(&self) -> Line {
-        Line(self.rows as i32 - 1)
+        Line(num::i32_from_usize(self.rows) - 1)
     }
 }
 
@@ -679,7 +680,7 @@ impl TerminalState {
     /// applied, so clicks land on what was actually painted).
     fn viewport_to_point(&self, col: usize, row: usize) -> Point {
         let offset = self.display_offset() + self.view_bump;
-        let line = Line(row as i32 - offset as i32);
+        let line = Line(num::i32_from_usize(row) - num::i32_from_usize(offset));
         Point::new(line, Column(col.min(self.cols.saturating_sub(1))))
     }
 
@@ -884,7 +885,7 @@ impl TerminalState {
     #[cfg(test)]
     pub(crate) fn debug_row_text_abs(&self, abs: AbsRow) -> String {
         let history = self.term.grid().history_size();
-        self.row_text(self.tracker.line(history, abs) as i32)
+        self.row_text(num::i32_from_i64(self.tracker.line(history, abs)))
     }
 
     /// Text of a viewport row of a snapshot, trailing blanks trimmed.

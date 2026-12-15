@@ -5,6 +5,7 @@
 //! the live list).
 
 use flux_terminal::state::TerminalState;
+use flux_types::num;
 
 use crate::keys::Action;
 use crate::mux::{Activity, Attention, NewPane};
@@ -36,8 +37,8 @@ impl App {
             NewPane {
                 domain_id: 0,
                 spec,
-                cols: cols as u16,
-                rows: rows as u16,
+                cols: num::u16_from_usize(cols),
+                rows: num::u16_from_usize(rows),
                 wake: Box::new(move || wake()),
                 terminal,
                 input: flux_input::InputEditor::with_history(history.clone()),
@@ -634,20 +635,19 @@ impl App {
         // entry. Its own check: it says things the entries do not.
         let placed = card.zip(hovered).and_then(|(card, index)| {
             let renderer = self.renderer.as_ref()?;
-            let top = (index as f32).mul_add(
-                renderer.sidebar_entry_height(),
-                self.titlebar_height_px() + renderer.sidebar_top_pad(),
-            );
-            Some((card, width as u32, top as u32))
+            let top = self.titlebar_height_px()
+                + renderer.sidebar_top_pad()
+                + num::f32_from_usize(index) * renderer.sidebar_entry_height();
+            Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
         });
         self.show_sidebar_card(placed);
         let state = (
             entries.clone(),
             focused,
             hovered,
-            width as u32,
+            num::u32_from_f32(width),
             height,
-            (labels * 1000.0).round() as u32,
+            num::u32_from_f32((labels * 1000.0).round()),
             floating,
         );
         if self.last_sidebar.as_ref() == Some(&state) {
@@ -684,7 +684,7 @@ impl App {
     fn sweep_phase(&self, now: std::time::Instant) -> f32 {
         let crossing = super::SWEEP_CROSSING.as_nanos();
         let into = now.saturating_duration_since(self.sweep_from).as_nanos() % crossing;
-        into as f32 / crossing as f32
+        num::f32_from_u128(into) / num::f32_from_u128(crossing)
     }
 
     /// Draw the next frame of the sliding bars and nothing else: the
@@ -701,9 +701,9 @@ impl App {
             }
         }
         let look = flux_renderer::SidebarLook {
-            width: *width as f32,
+            width: num::f32_from_u32(*width),
             top: 0.0,
-            labels: *labels as f32 / 1000.0,
+            labels: num::f32_from_u32(*labels) / 1000.0,
             floating: *floating,
         };
         let (entries, focused, hovered) = (entries.clone(), *focused, *hovered);
@@ -730,7 +730,11 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             match &card {
                 Some((card, left, top)) => {
-                    renderer.set_sidebar_card(Some(card), *left as f32, *top as f32);
+                    renderer.set_sidebar_card(
+                        Some(card),
+                        num::f32_from_u32(*left),
+                        num::f32_from_u32(*top),
+                    );
                 }
                 None => renderer.set_sidebar_card(None, 0.0, 0.0),
             }
@@ -790,7 +794,7 @@ impl App {
             self.sidebar_drawn_px(now),
             self.titlebar_height_px(),
         );
-        let (x, y) = (x as f32, y as f32);
+        let (x, y) = (num::f32_from_f64(x), num::f32_from_f64(y));
         let inside = x >= button.x
             && x < button.x + button.width
             && y >= button.y
@@ -826,12 +830,12 @@ impl App {
         if y < 0.0 {
             return None;
         }
-        let idx = (y / entry_h) as usize;
+        let idx = num::usize_from_f64(y / entry_h);
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
         let window_h = f64::from(self.screen.height);
         let entry_bottom =
-            ((idx + 1) as f64).mul_add(entry_h, f64::from(self.titlebar_height_px()) + top_pad);
+            f64::from(self.titlebar_height_px()) + top_pad + num::f64_from_usize(idx + 1) * entry_h;
         (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 

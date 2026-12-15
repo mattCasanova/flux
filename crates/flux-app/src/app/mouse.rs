@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+use flux_types::num;
 use std::time::{Duration, Instant};
 
 use winit::dpi::PhysicalPosition;
@@ -123,7 +124,14 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
     if cx > 255 || cy > 255 {
         return None;
     }
-    Some(vec![0x1b, b'[', b'M', 32 + b, cx as u8, cy as u8])
+    Some(vec![
+        0x1b,
+        b'[',
+        b'M',
+        32 + b,
+        num::u8_from_usize(cx),
+        num::u8_from_usize(cy),
+    ])
 }
 
 impl MouseState {
@@ -269,7 +277,7 @@ impl App {
                 return;
             }
             // Under the sidebar's check: an open rail lies over these.
-            if self.click_on_menu_or_history(pos.x as f32, pos.y as f32) {
+            if self.click_on_menu_or_history(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)) {
                 self.mouse.swallow_release = true;
                 self.mouse.took_row = Some((now, pos));
                 return;
@@ -421,9 +429,11 @@ impl App {
             return false;
         }
         let (least, most) = crate::settings::SIDEBAR_WIDTH_RANGE;
-        let width = (x / f64::from(self.screen.scale))
-            .round()
-            .clamp(least, most) as f32;
+        let width = num::f32_from_f64(
+            (x / f64::from(self.screen.scale))
+                .round()
+                .clamp(least, most),
+        );
         if width != self.config.sidebar.width {
             self.config.sidebar.width = width;
             self.relayout_everything();
@@ -488,7 +498,7 @@ impl App {
         }
         let row = renderer.history_rows().and_then(|(top, row_h, count)| {
             let row = ((y - top) / row_h).floor();
-            (y >= top && (row as usize) < count).then_some(row as usize)
+            (y >= top && num::usize_from_f32(row) < count).then_some(num::usize_from_f32(row))
         });
         if let Some(row) = row {
             let taken = self.history_shown.get(row).copied().is_some_and(|place| {
@@ -633,12 +643,12 @@ impl App {
         let scale = f64::from(self.screen.scale);
         let pad_y = f64::from(self.config.window.padding_vertical) * scale;
         let top = pad_y;
-        let bottom = (term.rows() as f64).mul_add(cell_h, pad_y);
+        let bottom = pad_y + num::f64_from_usize(term.rows()) * cell_h;
 
         if pos.y < top {
-            (((top - pos.y) / cell_h).ceil() as i32).min(5)
+            num::i32_from_f64(((top - pos.y) / cell_h).ceil()).min(5)
         } else if pos.y > bottom {
-            -((((pos.y - bottom) / cell_h).ceil() as i32).min(5))
+            -(num::i32_from_f64(((pos.y - bottom) / cell_h).ceil()).min(5))
         } else {
             0
         }
@@ -718,8 +728,8 @@ impl App {
             return None;
         }
 
-        let col = (x / cell_w) as usize;
-        let visual_row = (y / cell_h) as usize;
+        let col = num::usize_from_f64(x / cell_w);
+        let visual_row = num::usize_from_f64(y / cell_h);
 
         // Undo the bottom-anchor shift: visual row N shows grid row
         // N - y_shift_rows. Clicks in the blank space above the output
@@ -748,8 +758,8 @@ impl App {
 
         let x = (pos.x - f64::from(vp.x)).max(0.0);
         let y = (pos.y - f64::from(vp.y)).max(0.0);
-        let col = ((x / cell_w) as usize).min(cols.saturating_sub(1));
-        let visual_row = (y / cell_h) as usize;
+        let col = num::usize_from_f64(x / cell_w).min(cols.saturating_sub(1));
+        let visual_row = num::usize_from_f64(y / cell_h);
         let row = visual_row
             .saturating_sub(y_shift_rows)
             .min(rows.saturating_sub(1));

@@ -27,6 +27,7 @@ mod settings;
 mod tabs;
 mod terminal_events;
 
+use flux_types::num;
 use std::sync::Arc;
 
 use arboard::Clipboard;
@@ -603,7 +604,7 @@ impl ApplicationHandler for App {
                     return;
                 };
                 let size = window.inner_size();
-                self.on_scale_changed(scale_factor as f32, (size.width, size.height));
+                self.on_scale_changed(num::f32_from_f64(scale_factor), (size.width, size.height));
             }
 
             WindowEvent::Occluded(hidden) => {

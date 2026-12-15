@@ -17,6 +17,8 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use flux_types::num;
+
 /// Absolute row index — see module docs. Signed so grid-line math
 /// (`abs - dropped - history`) never underflows mid-expression.
 pub(crate) type AbsRow = i64;
@@ -104,14 +106,14 @@ impl SpanTracker {
 
     /// Absolute row for a grid line given the current history size.
     pub(crate) fn abs(&self, history_size: usize, line: i32) -> AbsRow {
-        self.dropped + history_size as AbsRow + AbsRow::from(line)
+        self.dropped + num::i64_from_usize(history_size) + AbsRow::from(line)
     }
 
     /// Grid line for an absolute row given the current history size.
     /// Negative = in history, `>= rows` = below the screen (never for
     /// real rows, but the math is total).
-    pub(crate) const fn line(&self, history_size: usize, abs: AbsRow) -> i64 {
-        abs - self.dropped - history_size as AbsRow
+    pub(crate) fn line(&self, history_size: usize, abs: AbsRow) -> i64 {
+        abs - self.dropped - num::i64_from_usize(history_size)
     }
 
     #[cfg(test)]
@@ -210,20 +212,20 @@ impl SpanTracker {
     /// slack truncation). Absolute rows stay valid; spans that fell
     /// off entirely are pruned.
     pub(crate) fn history_dropped(&mut self, n: usize) {
-        self.dropped += n as AbsRow;
+        self.dropped += num::i64_from_usize(n);
         self.prune();
     }
 
     /// `CSI 3 J` — history of `history_before` lines wiped. Screen rows
     /// keep their identity; everything that lived in history is gone.
     pub(crate) fn history_cleared(&mut self, history_before: usize) {
-        self.dropped += history_before as AbsRow;
+        self.dropped += num::i64_from_usize(history_before);
         self.prune();
     }
 
     /// RIS — screen and history wiped. Nothing to decorate any more.
     pub(crate) fn reset(&mut self, history_before: usize) {
-        self.dropped += history_before as AbsRow;
+        self.dropped += num::i64_from_usize(history_before);
         self.spans.clear();
     }
 

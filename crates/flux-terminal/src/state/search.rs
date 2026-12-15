@@ -62,7 +62,7 @@ impl TerminalState {
                 // Search backwards from the bottom of the live screen so
                 // the newest match is focused first (like a pager's `?`).
                 let origin = Point::new(
-                    Line(self.rows as i32 - 1),
+                    Line(num::i32_from_usize(self.rows) - 1),
                     Column(self.cols.saturating_sub(1)),
                 );
                 self.search_step_from(origin, Direction::Left);
@@ -90,7 +90,10 @@ impl TerminalState {
     /// Focus the next match below the current one (wraps).
     pub fn search_next(&mut self) {
         let Some(focused) = self.search.as_ref().and_then(|s| s.focused.clone()) else {
-            let origin = Point::new(Line(-(self.term.grid().history_size() as i32)), Column(0));
+            let origin = Point::new(
+                Line(-(num::i32_from_usize(self.term.grid().history_size()))),
+                Column(0),
+            );
             self.search_step_from(origin, Direction::Right);
             return;
         };
@@ -102,7 +105,7 @@ impl TerminalState {
     pub fn search_prev(&mut self) {
         let Some(focused) = self.search.as_ref().and_then(|s| s.focused.clone()) else {
             let origin = Point::new(
-                Line(self.rows as i32 - 1),
+                Line(num::i32_from_usize(self.rows) - 1),
                 Column(self.cols.saturating_sub(1)),
             );
             self.search_step_from(origin, Direction::Left);
@@ -132,8 +135,8 @@ impl TerminalState {
     /// Scroll so grid `line` sits inside the viewport (centered when it
     /// was outside). No-op if already visible.
     pub(super) fn scroll_line_into_view(&mut self, line: i32) {
-        let offset = self.display_offset() as i32;
-        let rows = self.rows as i32;
+        let offset = num::i32_from_usize(self.display_offset());
+        let rows = num::i32_from_usize(self.rows);
         let top = -offset;
         if line >= top && line < top + rows {
             return;
@@ -153,9 +156,12 @@ impl TerminalState {
         let mut regex = search.regex.clone();
         let mut count = 0usize;
         let mut position: Option<usize> = None;
-        let mut origin = Point::new(Line(-(self.term.grid().history_size() as i32)), Column(0));
+        let mut origin = Point::new(
+            Line(-(num::i32_from_usize(self.term.grid().history_size()))),
+            Column(0),
+        );
         let bottom = Point::new(
-            Line(self.rows as i32 - 1),
+            Line(num::i32_from_usize(self.rows) - 1),
             Column(self.cols.saturating_sub(1)),
         );
         while let Some(m) = self.term.regex_search_right(&mut regex, origin, bottom) {
@@ -181,9 +187,9 @@ impl TerminalState {
             return;
         };
         let mut regex = search.regex.clone();
-        let top = Point::new(Line(-(offset as i32)), Column(0));
+        let top = Point::new(Line(-(num::i32_from_usize(offset))), Column(0));
         let bottom = Point::new(
-            Line(self.rows as i32 - 1 - offset as i32),
+            Line(num::i32_from_usize(self.rows) - 1 - num::i32_from_usize(offset)),
             Column(self.cols.saturating_sub(1)),
         );
         let mut origin = top;
@@ -194,14 +200,15 @@ impl TerminalState {
             let focused = search.focused.as_ref() == Some(&m);
             let mut point = *m.start();
             loop {
-                let row = point.line.0 + offset as i32;
-                if (0..self.rows as i32).contains(&row) && point.column.0 < self.cols {
-                    let mut cell = *grid.get(row as usize, point.column.0);
+                let row = point.line.0 + num::i32_from_usize(offset);
+                if (0..num::i32_from_usize(self.rows)).contains(&row) && point.column.0 < self.cols
+                {
+                    let mut cell = *grid.get(num::usize_from_i32(row), point.column.0);
                     cell.flags |= CellFlags::SEARCH_MATCH;
                     if focused {
                         cell.flags |= CellFlags::SEARCH_FOCUS;
                     }
-                    grid.set(row as usize, point.column.0, cell);
+                    grid.set(num::usize_from_i32(row), point.column.0, cell);
                 }
                 if point >= *m.end() {
                     break;

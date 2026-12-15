@@ -2,7 +2,7 @@
 
 use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiLine, UiWeight, ui_line_height};
 use crate::core::CellInstance;
-use flux_types::{Color, Rect, UiColors};
+use flux_types::{Color, Rect, UiColors, num};
 
 use super::{measure, shape};
 
@@ -159,7 +159,7 @@ impl<'a> Canvas<'a> {
             }
             self.out.push(CellInstance {
                 position: [
-                    x + i as f32 * cell_w + region.placement_left,
+                    x + num::f32_from_usize(i) * cell_w + region.placement_left,
                     y + baseline - region.placement_top,
                 ],
                 size: [region.pixel_width, region.pixel_height],

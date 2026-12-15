@@ -20,6 +20,10 @@ use std::thread;
 use anyhow::Result;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+// Used where a process is asked for by name (macOS) and in the tests.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+use flux_types::num;
+
 /// Callback to wake the event loop when PTY output arrives.
 pub type WakeCallback = Box<dyn Fn() + Send>;
 
@@ -100,7 +104,7 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
     let sized = unsafe {
         libc::sysctl(
             mib.as_mut_ptr(),
-            mib.len() as libc::c_uint,
+            num::u32_from_usize(mib.len()),
             std::ptr::null_mut(),
             &raw mut size,
             std::ptr::null_mut(),
@@ -116,7 +120,7 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
     let read = unsafe {
         libc::sysctl(
             mib.as_mut_ptr(),
-            mib.len() as libc::c_uint,
+            num::u32_from_usize(mib.len()),
             block.as_mut_ptr().cast::<libc::c_void>(),
             &raw mut size,
             std::ptr::null_mut(),
@@ -148,7 +152,7 @@ fn kernel_process_name(pid: libc::pid_t) -> Option<String> {
         libc::proc_name(
             pid,
             buffer.as_mut_ptr().cast::<libc::c_void>(),
-            buffer.len() as u32,
+            num::u32_from_usize(buffer.len()),
         )
     };
     let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
@@ -406,7 +410,7 @@ mod tests {
     /// True while `pid` exists (a zombie still counts).
     fn alive(pid: u32) -> bool {
         // SAFETY: signal 0 sends nothing; it only checks the pid.
-        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+        unsafe { libc::kill(num::i32_from_u32(pid), 0) == 0 }
     }
 
     fn gone_within(pid: u32, limit: Duration) -> bool {
@@ -462,7 +466,7 @@ mod tests {
 
     #[test]
     fn process_name_finds_this_test_binary_and_rejects_nonsense() {
-        let pid = std::process::id() as libc::pid_t;
+        let pid = num::i32_from_u32(std::process::id());
         let me = process_name(pid).expect("own name");
         assert!(me.starts_with("flux_terminal"), "{me}");
         // Both routes work for our own process.

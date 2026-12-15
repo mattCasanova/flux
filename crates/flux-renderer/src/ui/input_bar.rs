@@ -8,6 +8,7 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
+use flux_types::num;
 
 /// Prompt prefix for line 0.
 const PROMPT: &str = "❯ ";
@@ -70,7 +71,7 @@ impl Renderer {
             let [bar_x, bar_y] = bar.origin;
             let focused = bar.cursor.is_some();
             let lines: Vec<&str> = bar.text.split('\n').collect();
-            let max_cols = (bar.width / cell_w) as usize;
+            let max_cols = num::usize_from_f32(bar.width / cell_w);
 
             // Rules above and below the editor lines — the input reads
             // as a bordered box (Claude-style).
@@ -98,7 +99,7 @@ impl Renderer {
             };
             rule(bar_y + cell_h * 0.5, &mut instances);
             rule(
-                bar_y + (1 + line_count) as f32 * cell_h + cell_h * 0.5,
+                bar_y + num::f32_from_usize(1 + line_count) * cell_h + cell_h * 0.5,
                 &mut instances,
             );
 
@@ -123,14 +124,14 @@ impl Renderer {
             let mut line_start = 0;
 
             for (line_idx, line_text) in lines.iter().enumerate() {
-                let line_y = bar_y + (1 + line_idx) as f32 * cell_h;
+                let line_y = bar_y + num::f32_from_usize(1 + line_idx) * cell_h;
                 let prefix = if line_idx == 0 { PROMPT } else { CONTINUATION };
 
                 for (i, ch) in prefix.chars().enumerate() {
                     if i >= max_cols {
                         break;
                     }
-                    let x = bar_x + (i as f32) * cell_w;
+                    let x = bar_x + num::f32_from_usize(i) * cell_w;
                     if ch != ' ' {
                         self.render_glyph(
                             ch,
@@ -153,7 +154,7 @@ impl Renderer {
                 let block = self.cursor_style == crate::CursorStyle::Block;
                 let mut late_cursor: Option<CellInstance> = None;
                 if let Some((_, cursor_col)) = cursor_here {
-                    let cx = bar_x + (PREFIX_CHARS + cursor_col) as f32 * cell_w;
+                    let cx = bar_x + num::f32_from_usize(PREFIX_CHARS + cursor_col) * cell_w;
                     let (position, size) = self.cursor_rect(cx, line_y);
                     let cursor = CellInstance {
                         position,
@@ -186,7 +187,7 @@ impl Renderer {
                     if PREFIX_CHARS + i >= max_cols {
                         break;
                     }
-                    let x = bar_x + (PREFIX_CHARS + i) as f32 * cell_w;
+                    let x = bar_x + num::f32_from_usize(PREFIX_CHARS + i) * cell_w;
                     let (color, underline) = painted
                         .get(line_start + i)
                         .copied()

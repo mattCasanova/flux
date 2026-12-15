@@ -319,7 +319,7 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
     assert!(line < 0, "prompt row scrolled into history: {line}");
-    assert_eq!(state.row_text(line as i32), "P1> first");
+    assert_eq!(state.row_text(num::i32_from_i64(line)), "P1> first");
 
     // Push far past the cap in one call: history is truncated back
     // to 40 in steps and the drops are counted exactly.
@@ -341,8 +341,8 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     let last = state.tracker().spans().last().copied().unwrap();
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, last.prompt_start);
-    assert_eq!(state.row_text(line as i32), "P2> second");
-    assert_eq!(state.row_text(line as i32 + 1), "out2");
+    assert_eq!(state.row_text(num::i32_from_i64(line)), "P2> second");
+    assert_eq!(state.row_text(num::i32_from_i64(line) + 1), "out2");
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn history_cleared_keeps_screen_row_identity() {
     assert_eq!(state.term.grid().history_size(), 0);
     let line_after = state.tracker().line(0, start);
     assert_eq!(line_after, line_before, "screen row keeps its identity");
-    assert_eq!(state.row_text(line_after as i32), "P>");
+    assert_eq!(state.row_text(num::i32_from_i64(line_after)), "P>");
     assert_eq!(state.tracker().spans().count(), 1, "history span pruned");
 }
 
@@ -392,15 +392,19 @@ fn row_resize_keeps_span_rows_column_resize_drops_them() {
     state.resize(80, 30);
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
-    assert_eq!(state.row_text(line as i32), "P> cmd", "after growing rows");
-    assert_eq!(state.row_text(line as i32 + 1), "out");
+    assert_eq!(
+        state.row_text(num::i32_from_i64(line)),
+        "P> cmd",
+        "after growing rows"
+    );
+    assert_eq!(state.row_text(num::i32_from_i64(line) + 1), "out");
 
     // Shrink rows: lines are pushed into history.
     state.resize(80, 12);
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
     assert_eq!(
-        state.row_text(line as i32),
+        state.row_text(num::i32_from_i64(line)),
         "P> cmd",
         "after shrinking rows"
     );

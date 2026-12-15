@@ -6,6 +6,7 @@
 //! reconfiguring the renderer's surface so the grid follows the window.
 
 use super::App;
+use flux_types::num;
 
 impl App {
     /// Recompute the grid dimensions from the current window size, accounting
@@ -26,9 +27,12 @@ impl App {
         let pad_y = padding_y(&self.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
-        renderer.set_notice_area(sidebar_w, (inner_size.width as f32 - sidebar_w).max(0.0));
-        let usable_w = (pad_x.mul_add(-2.0, inner_size.width as f32) - sidebar_w).max(0.0);
-        let usable_h = (pad_y.mul_add(-2.0, inner_size.height as f32) - titlebar_h).max(0.0);
+        renderer.set_notice_area(
+            sidebar_w,
+            (num::f32_from_u32(inner_size.width) - sidebar_w).max(0.0),
+        );
+        let usable_w = (num::f32_from_u32(inner_size.width) - pad_x * 2.0 - sidebar_w).max(0.0);
+        let usable_h = (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
         let content =
             flux_types::Rect::new(sidebar_w + pad_x, titlebar_h + pad_y, usable_w, usable_h);
         let cell_w = metrics.width;
@@ -46,8 +50,8 @@ impl App {
                 // Top rule + input lines + bottom rule (Claude-style box).
                 let chrome_rows = if alt { 0 } else { 2 + pane.input.line_count() };
                 pane.chrome = (alt, pane.input.line_count());
-                let cols = ((pane.viewport.width / cell_w) as usize).max(1);
-                let total_rows = ((pane.viewport.height / cell_h) as usize).max(1);
+                let cols = num::usize_from_f32(pane.viewport.width / cell_w).max(1);
+                let total_rows = num::usize_from_f32(pane.viewport.height / cell_h).max(1);
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
                     pane.resize_grid(cols, rows);
@@ -185,9 +189,7 @@ impl App {
             return self.sidebar_full_px();
         }
         let (rail, full) = (self.sidebar_rail_px(), self.sidebar_full_px());
-        (full.max(rail) - rail)
-            .mul_add(self.rail.at(now), rail)
-            .round()
+        (rail + (full.max(rail) - rail) * self.rail.at(now)).round()
     }
 
     /// How far across the window the panel takes the mouse at `now`.
@@ -263,8 +265,8 @@ impl App {
         let outer = flux_types::Rect::new(
             left,
             top,
-            (self.screen.width as f32 - left).max(0.0),
-            (self.screen.height as f32 - top).max(0.0),
+            (num::f32_from_u32(self.screen.width) - left).max(0.0),
+            (num::f32_from_u32(self.screen.height) - top).max(0.0),
         );
         if let Some(renderer) = &mut self.renderer {
             renderer.set_pane_frames(&gutters, focused, bounds, outer);
@@ -383,7 +385,7 @@ const FONT_SIZE_RANGE: (f32, f32) = (6.0, 72.0);
 /// left alone until a step moves it back toward the range.
 fn stepped_font_size(points: f32, steps: i32) -> f32 {
     let (min, max) = FONT_SIZE_RANGE;
-    let moved = points + steps as f32;
+    let moved = points + num::f32_from_i32(steps);
     if steps > 0 {
         moved.min(max.max(points))
     } else {

@@ -10,7 +10,7 @@
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, measure};
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 /// One command in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +64,7 @@ fn row_room(room: f32, when: f32, gap: f32, cell_w: f32) -> (usize, bool) {
     if cell_w.is_nan() || cell_w <= 0.0 {
         return (0, false);
     }
-    let cells = |pixels: f32| (pixels.max(0.0) / cell_w).floor() as usize;
+    let cells = |pixels: f32| num::usize_from_f32((pixels.max(0.0) / cell_w).floor());
     let beside = cells(room - when - gap);
     if when > 0.0 && beside >= measure::HISTORY_LEAST_COMMAND {
         (beside, true)
@@ -131,7 +131,7 @@ impl Renderer {
             let hair = canvas.pt(measure::HAIRLINE).round().max(1.0);
             let small = canvas.pt(measure::DETAIL_PT);
             let small_line = ui_line_height(small);
-            let height = title_h + row_h * panel.rows.len() as f32 + hint_h;
+            let height = title_h + row_h * num::f32_from_usize(panel.rows.len()) + hint_h;
             let top = (panel.bottom - height).round();
             let rect = Rect::new(panel.x, top, panel.width, height);
             let inner = (panel.width - pad * 2.0).max(0.0);
@@ -156,7 +156,7 @@ impl Renderer {
             let command_x = panel.x + pad + icon + icon_gap;
             let room = panel.x + panel.width - pad - command_x;
             for (index, row) in panel.rows.iter().enumerate() {
-                let y = rows_top + index as f32 * row_h;
+                let y = rows_top + num::f32_from_usize(index) * row_h;
                 let lit = panel.selected == Some(index);
                 let (text, dim) = if lit {
                     (ui.popup_selected_text, ui.popup_selected_text)
@@ -202,7 +202,7 @@ impl Renderer {
             }
 
             // The keys, under a line.
-            let hints_top = rows_top + row_h * panel.rows.len() as f32;
+            let hints_top = rows_top + row_h * num::f32_from_usize(panel.rows.len());
             canvas.fill(Rect::new(panel.x, hints_top, panel.width, hair), ui.divider);
             let cap_h = canvas.pt(measure::KEYCAP_HEIGHT).round();
             let cap_pad = canvas.pt(measure::KEYCAP_PAD).round();
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_row_gives_the_time_up_before_the_command() {
-        let least = measure::HISTORY_LEAST_COMMAND as f32;
+        let least = num::f32_from_usize(measure::HISTORY_LEAST_COMMAND);
         // Cells of 10 pixels; a time 90 wide with 20 clear before it.
         assert_eq!(row_room(800.0, 90.0, 20.0, 10.0), (69, true));
         // Just room for the least of a command beside the time.

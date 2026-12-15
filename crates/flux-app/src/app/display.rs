@@ -4,6 +4,7 @@
 //! entirely in `flux-renderer`.
 
 use super::{App, PopupState};
+use flux_types::num;
 
 impl App {
     /// Render every pane of the current tab. The focused pane decides
@@ -129,7 +130,7 @@ impl App {
             let vp = pane.viewport;
             // The bar hugs the bottom of the pane's viewport:
             // top rule + input lines + bottom rule.
-            let bar_h = (2 + lines) as f32 * metrics.height;
+            let bar_h = num::f32_from_usize(2 + lines) * metrics.height;
             let top_y = vp.y + vp.height - bar_h;
             // Not while the completion menu is up: it stands in the
             // same place.
@@ -139,15 +140,16 @@ impl App {
             {
                 // What fits between the top of the panes and this
                 // pane's input bar.
-                let fit = ((top_y - panes_top - history_frame) / history_row)
-                    .floor()
-                    .max(0.0) as usize;
+                let fit = num::usize_from_f32(
+                    ((top_y - panes_top - history_frame) / history_row)
+                        .floor()
+                        .max(0.0),
+                );
                 history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
             }
             if focused {
-                let cursor_row_y = metrics
-                    .height
-                    .mul_add((1 + pane.input.cursor_line()) as f32, top_y);
+                let cursor_row_y =
+                    top_y + metrics.height * num::f32_from_usize(1 + pane.input.cursor_line());
                 anchor = Some((
                     vp.x,
                     vp.width,

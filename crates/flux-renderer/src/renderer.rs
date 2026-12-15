@@ -21,7 +21,7 @@ use crate::core::{
     create_bind_group_layout, create_cell_pipeline, create_instance_buffer, create_quad_buffer,
     create_sampler, create_uniform_buffer,
 };
-use flux_types::Color;
+use flux_types::{Color, num};
 
 /// Cell dimensions in pixels.
 #[derive(Debug, Clone, Copy)]
@@ -237,7 +237,7 @@ impl Renderer {
 
         // Colors until the app installs the user's theme.
         let default_theme = flux_types::ResolvedTheme::default();
-        let window_w = gpu.surface_config.width as f32;
+        let window_w = num::f32_from_u32(gpu.surface_config.width);
 
         Ok(Self {
             gpu,
@@ -475,7 +475,7 @@ impl Renderer {
     /// Fit the surface to a window now `width` by `height` pixels.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.gpu.resize(width, height);
-        let uniforms = Uniforms::ortho(width as f32, height as f32);
+        let uniforms = Uniforms::ortho(num::f32_from_u32(width), num::f32_from_u32(height));
         self.gpu
             .queue
             .write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));

@@ -11,6 +11,7 @@
 //! leaving any other way puts back the theme that was there.
 
 use flux_renderer::{NoticeTone, OverlayHit};
+use flux_types::num;
 
 use super::{App, PopupState};
 
@@ -177,7 +178,7 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         match &self.renderer {
             Some(renderer) if self.mouse.in_window => {
-                renderer.overlay_hit(at.x as f32, at.y as f32)
+                renderer.overlay_hit(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
             }
             _ => OverlayHit::Outside,
         }
@@ -291,7 +292,9 @@ impl App {
             .map_or(16.0, |r| r.cell_metrics().height);
         self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / cell_h,
+            winit::event::MouseScrollDelta::PixelDelta(position) => {
+                num::f32_from_f64(position.y) / cell_h
+            }
         };
         let whole = self.scroll_accum.trunc();
         if whole == 0.0 {
@@ -300,10 +303,10 @@ impl App {
         self.scroll_accum -= whole;
         // Wheel up (positive) moves the pick up.
         if matches!(self.popup, PopupState::Themes) {
-            self.theme_picker.step(-(whole as i32));
+            self.theme_picker.step(-num::i32_from_f32(whole));
             return self.preview_picked_theme();
         }
-        self.palette.step(-(whole as i32));
+        self.palette.step(-num::i32_from_f32(whole));
         self.refresh_overlay();
     }
 

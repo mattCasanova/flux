@@ -10,7 +10,7 @@
 
 use super::types::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::Color;
+use flux_types::{Color, num};
 
 /// Starting capacity for the instance buffer. Enough for a 200×60 grid
 /// without reallocating. Grows on demand in `rebuild_combined_buffer`.
@@ -133,7 +133,7 @@ impl Renderer {
             skip = skip.saturating_sub(1);
         }
 
-        self.instance_count = total as u32;
+        self.instance_count = num::u32_from_usize(total);
         self.lists_unsent = false;
         self.sent_before_sidebar = before_sidebar;
     }

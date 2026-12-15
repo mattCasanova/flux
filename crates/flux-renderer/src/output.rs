@@ -7,7 +7,7 @@
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
 use crate::renderer::Renderer;
-use flux_types::{CellFlags, Color, TerminalGrid};
+use flux_types::{CellFlags, Color, TerminalGrid, num};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
@@ -78,10 +78,10 @@ const ALT_BG_STABLE_FRAMES: u32 = 3;
 
 fn quantize(color: Color) -> [u8; 4] {
     [
-        (color.r * 255.0) as u8,
-        (color.g * 255.0) as u8,
-        (color.b * 255.0) as u8,
-        (color.a * 255.0) as u8,
+        num::u8_from_f32(color.r * 255.0),
+        num::u8_from_f32(color.g * 255.0),
+        num::u8_from_f32(color.b * 255.0),
+        num::u8_from_f32(color.a * 255.0),
     ]
 }
 
@@ -183,7 +183,7 @@ impl Renderer {
             0
         };
         self.pane_y_shift.insert(pane_id, y_shift_rows);
-        let y_shift = y_shift_rows as f32 * cell_h;
+        let y_shift = num::f32_from_usize(y_shift_rows) * cell_h;
 
         // Padding / clear color policy:
         // - Alt screen: per `alt_bg_policy` — default syncs to the
@@ -235,7 +235,7 @@ impl Renderer {
         // uniformly regardless of which glyph sits under it.
         // Nothing may paint below the pane's grid area — not into the
         // input bar, not into a split neighbor.
-        let pane_bottom = pad_y + grid.rows as f32 * cell_h;
+        let pane_bottom = pad_y + num::f32_from_usize(grid.rows) * cell_h;
 
         // A blinking cursor in its off half is simply not there.
         let show_cursor = view.show_cursor && self.cursor_on;
@@ -243,10 +243,10 @@ impl Renderer {
         if show_cursor
             && !grid.cursor_hidden
             && let Some((col, row)) = grid.cursor
-            && pad_y + row as f32 * cell_h + y_shift + cell_h <= pane_bottom + 0.5
+            && pad_y + num::f32_from_usize(row) * cell_h + y_shift + cell_h <= pane_bottom + 0.5
         {
-            let cursor_x = pad_x + col as f32 * cell_w;
-            let cursor_y = pad_y + row as f32 * cell_h + y_shift;
+            let cursor_x = pad_x + num::f32_from_usize(col) * cell_w;
+            let cursor_y = pad_y + num::f32_from_usize(row) * cell_h + y_shift;
             let cursor_color = self.ui.cursor;
             let (position, size) = self.cursor_rect(cursor_x, cursor_y);
             let cursor = CellInstance {
@@ -279,13 +279,13 @@ impl Renderer {
         }
 
         for row in 0..grid.rows {
-            let row_y = pad_y + row as f32 * cell_h + y_shift;
+            let row_y = pad_y + num::f32_from_usize(row) * cell_h + y_shift;
             if row_y + cell_h > pane_bottom + 0.5 {
                 break; // shifted below the pane — clipped
             }
             for col in 0..grid.cols {
                 let cell = grid.get(row, col);
-                let cell_x = pad_x + col as f32 * cell_w;
+                let cell_x = pad_x + num::f32_from_usize(col) * cell_w;
                 let cell_y = row_y;
                 // Only a block covers its character, which is then
                 // drawn in the cursor's own text color.
@@ -396,7 +396,7 @@ impl Renderer {
             } else {
                 self.ui.sticky_text
             };
-            let width = grid.cols as f32 * cell_w;
+            let width = num::f32_from_usize(grid.cols) * cell_w;
             instances.push(CellInstance {
                 position: [pad_x, pad_y],
                 size: [width, cell_h],
@@ -410,7 +410,7 @@ impl Renderer {
             let baseline = self.atlas.baseline_offset;
             let style = self.default_style;
             for (i, ch) in text.chars().enumerate() {
-                if (i + 1) as f32 * cell_w > width {
+                if num::f32_from_usize(i + 1) * cell_w > width {
                     break;
                 }
                 if ch == ' ' {
@@ -424,7 +424,7 @@ impl Renderer {
                 self.render_glyph(
                     ch,
                     style,
-                    pad_x + i as f32 * cell_w,
+                    pad_x + num::f32_from_usize(i) * cell_w,
                     pad_y,
                     baseline,
                     color,

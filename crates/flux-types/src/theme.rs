@@ -185,7 +185,7 @@ impl UiColors {
             }
             let mut lighter = darker;
             for step in 1..=20 {
-                lighter = blend(background, white, step as f32 * 0.01);
+                lighter = blend(background, white, crate::num::f32_from_i32(step) * 0.01);
                 if contrast(lighter, background) >= 1.06 {
                     break;
                 }
@@ -380,7 +380,7 @@ const fn with_alpha(color: Color, alpha: f32) -> Color {
 /// How light a color looks, from 0 (black) to 1 (white). A quick
 /// measure on the stored values, good for telling light from dark.
 fn luminance(color: Color) -> f32 {
-    0.0722f32.mul_add(color.b, 0.2126f32.mul_add(color.r, 0.7152 * color.g))
+    0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 
 /// The contrast between two colors as WCAG measures it: 1 for the
@@ -396,10 +396,7 @@ pub fn contrast(a: Color, b: Color) -> f32 {
         }
     }
     fn light(color: Color) -> f32 {
-        0.0722f32.mul_add(
-            linear(color.b),
-            0.2126f32.mul_add(linear(color.r), 0.7152 * linear(color.g)),
-        )
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
     }
     let (a, b) = (light(a), light(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
@@ -419,7 +416,7 @@ fn readable(text: Color, surface: Color, least: f32) -> Color {
     };
     let mut result = text;
     for step in 0..=20 {
-        result = blend(text, end, step as f32 / 20.0);
+        result = blend(text, end, crate::num::f32_from_i32(step) / 20.0);
         if contrast(result, surface) >= least {
             break;
         }
@@ -520,9 +517,9 @@ impl ResolvedTheme {
 /// Opaque source-over blend: `base` with `amount` of `tint` on top.
 fn blend(base: Color, tint: Color, amount: f32) -> Color {
     Color::new(
-        (tint.r - base.r).mul_add(amount, base.r),
-        (tint.g - base.g).mul_add(amount, base.g),
-        (tint.b - base.b).mul_add(amount, base.b),
+        base.r + (tint.r - base.r) * amount,
+        base.g + (tint.g - base.g) * amount,
+        base.b + (tint.b - base.b) * amount,
         1.0,
     )
 }

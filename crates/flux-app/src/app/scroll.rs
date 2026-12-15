@@ -7,6 +7,7 @@
 //! snap-back gate on the output path — only an explicit snap when the
 //! user submits a command.
 
+use flux_types::num;
 use winit::event::MouseScrollDelta;
 
 use super::App;
@@ -24,7 +25,7 @@ impl App {
         // event so slow scrolling still moves.
         let lines = match delta {
             MouseScrollDelta::LineDelta(_, y) => y,
-            MouseScrollDelta::PixelDelta(pos) => pos.y as f32 / cell_h,
+            MouseScrollDelta::PixelDelta(pos) => num::f32_from_f64(pos.y) / cell_h,
         };
         self.scroll_accum += lines;
         let whole = self.scroll_accum.trunc();
@@ -32,7 +33,7 @@ impl App {
             return;
         }
         self.scroll_accum -= whole;
-        let n = whole as i32;
+        let n = num::i32_from_f32(whole);
 
         if self.raw_mode() {
             // Alt screen has no scrollback. The standard behaviors:

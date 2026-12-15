@@ -7,6 +7,7 @@
 //! without a restart unless its line of explanation says otherwise.
 
 use flux_renderer::{Control, PageRow, PageView, RowPart};
+use flux_types::num;
 
 use flux_types::{Color, ResolvedTheme};
 
@@ -421,20 +422,24 @@ impl Change {
     pub(crate) fn apply(&self, config: &mut FluxConfig) {
         match (self.setting, &self.value) {
             (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
-            (Setting::FontSize, Value::Float(v)) => config.font.size = *v as f32,
+            (Setting::FontSize, Value::Float(v)) => config.font.size = num::f32_from_f64(*v),
             (Setting::FontFamily, Value::Text(family)) => config.font.family.clone_from(family),
-            (Setting::LineHeight, Value::Float(v)) => config.font.line_height = *v as f32,
-            (Setting::UiSize, Value::Float(v)) => config.ui.font_size = *v as f32,
+            (Setting::LineHeight, Value::Float(v)) => {
+                config.font.line_height = num::f32_from_f64(*v)
+            }
+            (Setting::UiSize, Value::Float(v)) => config.ui.font_size = num::f32_from_f64(*v),
             (Setting::Padding, Value::Float(v)) => {
-                config.window.padding_horizontal = *v as f32;
-                config.window.padding_vertical = *v as f32;
+                config.window.padding_horizontal = num::f32_from_f64(*v);
+                config.window.padding_vertical = num::f32_from_f64(*v);
             }
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
             (Setting::InputColor, Value::Bool(v)) => config.input.color = *v,
             (Setting::CursorUnderline, Value::Text(style)) => config.cursor.style.clone_from(style),
             (Setting::CursorBlink, Value::Bool(v)) => config.cursor.blink = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
-            (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
+            (Setting::SidebarWidth, Value::Float(v)) => {
+                config.sidebar.width = num::f32_from_f64(*v)
+            }
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
             (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
@@ -442,7 +447,7 @@ impl Change {
                 let (least, most, _) = SCROLLBACK;
                 // In range by construction; clamped so the cast is
                 // exact whatever built the change.
-                config.scrollback.lines = (*v).clamp(least, most) as usize;
+                config.scrollback.lines = num::usize_from_i64((*v).clamp(least, most));
             }
             // Kept in the theme's file; the config does not hold it.
             (Setting::Color(_), Value::Text(_)) => {}
@@ -739,9 +744,9 @@ mod tests {
             (Some(rows - 1), rows - 3),
             "last row, scrolled"
         );
-        state.step(-(rows as i32 - 1), 3);
+        state.step(-(num::i32_from_usize(rows) - 1), 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
-        state.scroll(rows as i32 + 4, 3);
+        state.scroll(num::i32_from_usize(rows) + 4, 3);
         assert_eq!(state.first_row, rows - 3, "scrolling stops at the end");
         state.show_section(1);
         assert_eq!((state.focus, state.first_row), (None, 0));
