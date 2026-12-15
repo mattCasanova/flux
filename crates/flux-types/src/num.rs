@@ -1,0 +1,236 @@
+//! Conversions between number types, each by name.
+//!
+//! A bare `as` between number types can lose something without
+//! saying so: a fraction, a sign, the top bits, or the last digits
+//! of a large count. Flux does not use `as` for numbers anywhere
+//! else (clippy's cast lints refuse it). A conversion that can lose
+//! something is one of the functions here, and its name and its doc
+//! say what happens when the value does not fit.
+//!
+//! Two rules cover all of them:
+//!
+//! - **To a whole number, from a fraction:** the fraction is dropped
+//!   (toward zero), a value below the type's least is its least, a
+//!   value above its most is its most, and not-a-number is 0. Round
+//!   first (`.round()`, `.floor()`, `.ceil()`) to say which way.
+//! - **Between whole-number types:** a value that does not fit
+//!   becomes the nearest the type holds (its least or its most). It
+//!   never wraps round.
+//!
+//! A conversion that loses nothing is `From` (`f64::from(x)`,
+//! `usize::from(n)`) and needs none of these.
+
+// The one place these casts are written. Each function's doc is the
+// reason its cast is sound.
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "this module is where lossy number casts are given names"
+)]
+
+/// A count as a length: `n` rows are `f32_from_usize(n) * row_height`
+/// pixels. Exact up to 16,777,216; above that the nearest value an
+/// `f32` holds (no window has that many cells or pixels).
+#[must_use]
+pub const fn f32_from_usize(n: usize) -> f32 {
+    n as f32
+}
+
+/// A `u32` (a pixel size, a color byte widened) as an `f32`. Exact
+/// up to 16,777,216; above that the nearest value an `f32` holds.
+#[must_use]
+pub const fn f32_from_u32(n: u32) -> f32 {
+    n as f32
+}
+
+/// An `i32` (an offset in pixels or cells, either way from zero) as
+/// an `f32`. Exact between -16,777,216 and 16,777,216.
+#[must_use]
+pub const fn f32_from_i32(n: i32) -> f32 {
+    n as f32
+}
+
+/// An `f64` (a pointer position from the window system, a number
+/// from a config file) as the `f32` Flux draws with: the nearest
+/// value an `f32` holds, infinity if it is beyond them all.
+#[must_use]
+pub const fn f32_from_f64(x: f64) -> f32 {
+    x as f32
+}
+
+/// A count as an `f64`. Exact up to 2^53.
+#[must_use]
+pub const fn f64_from_usize(n: usize) -> f64 {
+    n as f64
+}
+
+/// The whole part of `x` as a count: the fraction is dropped, a
+/// negative value or not-a-number is 0, a value too large is the
+/// most a `usize` holds.
+#[must_use]
+pub const fn usize_from_f32(x: f32) -> usize {
+    x as usize
+}
+
+/// [`usize_from_f32`] for an `f64`.
+#[must_use]
+pub const fn usize_from_f64(x: f64) -> usize {
+    x as usize
+}
+
+/// The whole part of `x` as a `u32` (a pixel position or size): the
+/// fraction is dropped, a negative value or not-a-number is 0, a
+/// value too large is `u32::MAX`.
+#[must_use]
+pub const fn u32_from_f32(x: f32) -> u32 {
+    x as u32
+}
+
+/// The whole part of `x` as an `i32`: the fraction is dropped
+/// (toward zero), not-a-number is 0, a value beyond an `i32` either
+/// way is its least or its most.
+#[must_use]
+pub const fn i32_from_f32(x: f32) -> i32 {
+    x as i32
+}
+
+/// The whole part of `x` as a byte (a color channel already scaled
+/// to 0–255): the fraction is dropped, below 0 or not-a-number is
+/// 0, above 255 is 255.
+#[must_use]
+pub const fn u8_from_f32(x: f32) -> u8 {
+    x as u8
+}
+
+/// The whole part of `x` as a `u16`: the fraction is dropped, below
+/// 0 or not-a-number is 0, above 65,535 is 65,535.
+#[must_use]
+pub const fn u16_from_f32(x: f32) -> u16 {
+    x as u16
+}
+
+/// A count as an `i64` (a row counted from the first line ever
+/// printed, which may be compared with rows before it): the most an
+/// `i64` holds if it is larger.
+#[must_use]
+pub fn i64_from_usize(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// A count as an `i32` (alacritty's line numbers are `i32`): the
+/// most an `i32` holds if it is larger.
+#[must_use]
+pub fn i32_from_usize(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+/// A count as a `u32`: `u32::MAX` if it is larger.
+#[must_use]
+pub fn u32_from_usize(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// A count as a `u16` (a terminal's size in cells, as the system
+/// takes it): 65,535 if it is larger.
+#[must_use]
+pub fn u16_from_usize(n: usize) -> u16 {
+    u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+/// A count as a byte: 255 if it is larger.
+#[must_use]
+pub fn u8_from_usize(n: usize) -> u8 {
+    u8::try_from(n).unwrap_or(u8::MAX)
+}
+
+/// An `i64` as a count: 0 if it is negative, the most a `usize`
+/// holds if it is larger.
+#[must_use]
+pub fn usize_from_i64(n: i64) -> usize {
+    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+}
+
+/// An `i32` as a count: 0 if it is negative.
+#[must_use]
+pub fn usize_from_i32(n: i32) -> usize {
+    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+}
+
+/// An `i64` as an `i32`: the least or the most an `i32` holds if it
+/// is beyond them.
+#[must_use]
+pub fn i32_from_i64(n: i64) -> i32 {
+    i32::try_from(n.clamp(i64::from(i32::MIN), i64::from(i32::MAX))).unwrap_or(0)
+}
+
+/// A `u32` as an `i32`: `i32::MAX` if it is larger.
+#[must_use]
+pub fn i32_from_u32(n: u32) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+/// An `i32` as a `u32`: 0 if it is negative.
+#[must_use]
+pub fn u32_from_i32(n: i32) -> u32 {
+    u32::try_from(n.max(0)).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fraction_is_dropped_and_what_does_not_fit_is_the_nearest() {
+        assert_eq!(usize_from_f32(3.99), 3);
+        assert_eq!(usize_from_f32(-0.5), 0);
+        assert_eq!(usize_from_f32(-7.0), 0);
+        assert_eq!(usize_from_f32(f32::NAN), 0);
+        assert_eq!(usize_from_f32(f32::INFINITY), usize::MAX);
+        assert_eq!(usize_from_f64(2.5), 2);
+        assert_eq!(usize_from_f64(-1.0), 0);
+        assert_eq!(u32_from_f32(1e12), u32::MAX);
+        assert_eq!(u32_from_f32(-3.0), 0);
+        assert_eq!(u32_from_f32(f32::NAN), 0);
+        assert_eq!(i32_from_f32(-3.9), -3);
+        assert_eq!(i32_from_f32(1e12), i32::MAX);
+        assert_eq!(i32_from_f32(-1e12), i32::MIN);
+        assert_eq!(u8_from_f32(255.9), 255);
+        assert_eq!(u8_from_f32(300.0), 255);
+        assert_eq!(u8_from_f32(-1.0), 0);
+        assert_eq!(u16_from_f32(70_000.0), u16::MAX);
+        assert_eq!(u16_from_f32(12.7), 12);
+    }
+
+    #[test]
+    fn a_whole_number_that_does_not_fit_never_wraps() {
+        assert_eq!(i64_from_usize(7), 7);
+        assert_eq!(i64_from_usize(usize::MAX), i64::MAX);
+        assert_eq!(i32_from_usize(usize::MAX), i32::MAX);
+        assert_eq!(u32_from_usize(usize::MAX), u32::MAX);
+        assert_eq!(u16_from_usize(70_000), u16::MAX);
+        assert_eq!(u16_from_usize(80), 80);
+        assert_eq!(u8_from_usize(256), 255);
+        assert_eq!(usize_from_i64(-1), 0);
+        assert_eq!(usize_from_i64(42), 42);
+        assert_eq!(usize_from_i32(-5), 0);
+        assert_eq!(usize_from_i32(5), 5);
+        assert_eq!(i32_from_i64(i64::MAX), i32::MAX);
+        assert_eq!(i32_from_i64(i64::MIN), i32::MIN);
+        assert_eq!(i32_from_i64(-9), -9);
+        assert_eq!(i32_from_u32(u32::MAX), i32::MAX);
+        assert_eq!(u32_from_i32(-1), 0);
+        assert_eq!(u32_from_i32(9), 9);
+    }
+
+    #[test]
+    fn a_count_as_a_length_is_exact_for_any_screen() {
+        assert_eq!(f32_from_usize(0), 0.0);
+        assert_eq!(f32_from_usize(16_777_216), 16_777_216.0);
+        assert_eq!(f32_from_u32(4_096), 4_096.0);
+        assert_eq!(f32_from_i32(-300), -300.0);
+        assert_eq!(f32_from_f64(0.5), 0.5);
+        assert_eq!(f32_from_f64(1e300), f32::INFINITY);
+        assert_eq!(f64_from_usize(1 << 40), 1_099_511_627_776.0);
+    }
+}
