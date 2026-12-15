@@ -64,6 +64,8 @@ impl App {
         // hidden, window resized), its glyphs may be new (font change),
         // or what it says may have changed (another tab): draw it again.
         self.refresh_notice();
+        // The settings page fills the same space the panes do.
+        self.refresh_settings();
     }
 
     /// Titlebar strip height in physical pixels.
@@ -152,6 +154,13 @@ impl App {
             self.font_size = points;
             log::info!("Font size: {points}pt");
         }
+    }
+
+    /// The font's family or line height changed in the config: draw
+    /// with it. A failure is logged and the old font stays.
+    pub(super) fn refit_font(&mut self) {
+        let scale_factor = self.screen.scale;
+        self.rebuild_font(self.font_size, scale_factor);
     }
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {

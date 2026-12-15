@@ -3469,6 +3469,13 @@ fn snapshot_app_screens_when_asked() {
     t.feed(2, PROMPT);
     t.shoot(&dir, "app-two-tabs");
 
+    // The settings page, with the keyboard on a row.
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&dir, "app-settings");
+    t.act(Action::ClosePane);
+
     std::fs::remove_dir_all(&cwd).unwrap();
 
     // The theme picker over a live preview.
@@ -3863,4 +3870,243 @@ fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
     t.app.last_menu_action = Some((Action::NewTab, long_ago));
     t.act(Action::NewTab);
     assert_eq!(t.tabs(), tabs + 3);
+}
+
+// ---- the settings page ----
+
+impl TestApp {
+    /// The middle of `part` of settings row `row`.
+    fn settings_part(&self, row: usize, part: flux_renderer::RowPart) -> (f64, f64) {
+        let hit = flux_renderer::PageHit::Row(row, part);
+        let (x, y) = self
+            .app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .page_center_of(hit)
+            .unwrap_or_else(|| panic!("{hit:?} is not on the page"));
+        (f64::from(x), f64::from(y))
+    }
+
+    fn settings_section(&self, index: usize) -> (f64, f64) {
+        let (x, y) = self
+            .app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .page_center_of(flux_renderer::PageHit::Section(index))
+            .expect("the section is on the page");
+        (f64::from(x), f64::from(y))
+    }
+}
+
+/// The settings page opens like a tab: listed in the sidebar after
+/// the tabs, shown in place of the panes, and closed by the key that
+/// closes a tab. The shell under it gets none of the keys.
+#[test]
+fn settings_open_as_a_tab_of_their_own() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    assert!(!t.app.settings_shown());
+    t.act(Action::OpenSettings);
+    assert!(t.app.settings_shown());
+    let (entries, focused, ..) = t.app.last_sidebar.clone().expect("a sidebar");
+    assert_eq!(entries.len(), 3, "two tabs and the settings entry");
+    assert_eq!(entries[2].title, "Settings");
+    assert_eq!(focused, 2, "the settings entry is the one in front");
+
+    // Typing goes nowhere near a shell.
+    t.type_text("rm -rf");
+    t.key(NamedKey::Enter);
+    assert_eq!((t.written(0), t.written(1)), (String::new(), String::new()));
+    assert_eq!(t.input(), "");
+
+    // A click on a tab goes back to it; the entry stays.
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert!(!t.app.settings_shown());
+    assert_eq!(t.current_tab(), 0);
+    assert!(t.app.settings.is_some(), "still in the sidebar");
+    // A click on its entry brings it back.
+    let (x, y) = t.sidebar_entry(2);
+    t.click(x, y);
+    assert!(t.app.settings_shown());
+
+    // The close key closes the page, not a pane or a tab.
+    t.act(Action::ClosePane);
+    assert!(t.app.settings.is_none());
+    assert_eq!(t.tabs(), 2);
+    let (entries, ..) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(entries.len(), 2);
+}
+
+/// Escape and the tab keys step back to the panes; a new tab takes
+/// the page's place on screen.
+#[test]
+fn the_settings_page_steps_aside_for_tabs_and_panes() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::Escape);
+    assert!(!t.app.settings_shown() && t.app.settings.is_some());
+    t.act(Action::OpenSettings);
+    t.act(Action::NewTab);
+    assert!(!t.app.settings_shown());
+    assert_eq!(t.tabs(), 2);
+    t.type_text("ls");
+    assert_eq!(t.input(), "ls", "the prompt has the keyboard again");
+}
+
+/// A stepper press changes the window at once and one line of the
+/// config file, and Flux does not take its own write for an edit.
+#[test]
+fn a_setting_changes_the_window_and_one_line_of_the_file() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-size");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let size = t.app.font_size;
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    t.act(Action::OpenSettings);
+    // Appearance: theme, text size, font, line height, padding.
+    let (x, y) = t.settings_part(1, RowPart::More);
+    t.click(x, y);
+    t.click(x, y);
+    assert_eq!(t.app.font_size, size + 2.0);
+    assert_eq!(t.app.config.font.size, size + 2.0);
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        "bigger text, fewer columns"
+    );
+    assert_eq!(
+        TestApp::config_text(&scratch),
+        shipped_config_with(
+            &format!("size = {size:.1}"),
+            &format!("size = {:.1}", size + 2.0)
+        )
+    );
+    // The next look at the files says nothing: Flux wrote it.
+    t.look();
+    assert!(!t.notice(), "said: {:?}", t.notice_text());
+    assert!(t.app.settings_shown());
+}
+
+/// A toggle on the Sidebar section hides the sidebar now and says so
+/// in the file; the keyboard can do everything the mouse can.
+#[test]
+fn settings_work_from_the_keyboard() {
+    let scratch = Scratch::new("settings-keys");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    assert!(t.app.sidebar_visible);
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::Tab);
+    assert_eq!(t.app.settings.as_ref().unwrap().section, 1, "Sidebar");
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::Enter);
+    assert!(!t.app.sidebar_visible, "Enter flipped the toggle");
+    assert!(TestApp::config_text(&scratch).contains("visible = false"));
+    // Right means "on" for a toggle; again changes nothing.
+    t.key(NamedKey::ArrowRight);
+    assert!(t.app.sidebar_visible);
+    t.key(NamedKey::ArrowRight);
+    assert!(t.app.sidebar_visible);
+    assert!(TestApp::config_text(&scratch).contains("visible = true"));
+
+    // Width, by the arrow keys.
+    let width = t.app.config.sidebar.width;
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowLeft);
+    assert_eq!(t.app.config.sidebar.width, width - 10.0);
+}
+
+/// Typing a font name: Enter keeps it, Escape drops it, and an empty
+/// name is refused with the reason on screen.
+#[test]
+fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-font");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = t.app.config.font.family.clone();
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..before.chars().count() {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("Monaco");
+    assert_eq!(t.app.config.font.family, before, "not until Enter");
+    t.key(NamedKey::Escape);
+    assert_eq!(t.app.config.font.family, before, "Escape drops it");
+    assert!(t.app.settings_shown(), "and only ends the typing");
+
+    t.click(x, y);
+    for _ in 0..before.chars().count() {
+        t.key(NamedKey::Backspace);
+    }
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.config.font.family, before, "an empty name is refused");
+    assert!(
+        t.notice_text().contains("a font needs a name"),
+        "{:?}",
+        t.notice_text()
+    );
+
+    t.click(x, y);
+    for _ in 0..before.chars().count() {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("Monaco");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.config.font.family, "Monaco");
+    assert!(TestApp::config_text(&scratch).contains("family = \"Monaco\""));
+}
+
+/// The theme row opens the picker over the page, and the section
+/// list switches sections.
+#[test]
+fn the_theme_row_opens_the_picker_and_sections_switch() {
+    use flux_renderer::RowPart;
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(2);
+    t.click(x, y);
+    assert_eq!(t.app.settings.as_ref().unwrap().section, 2);
+    let (x, y) = t.settings_section(0);
+    t.click(x, y);
+    let (x, y) = t.settings_part(0, RowPart::Control);
+    t.click(x, y);
+    assert!(t.picker_open());
+    assert!(t.app.settings_shown(), "the page is still under it");
+    t.key(NamedKey::Escape);
+    assert!(!t.picker_open() && t.app.settings_shown());
+}
+
+/// A config that cannot be written: the change holds for the window
+/// and the failure is said.
+#[test]
+fn a_setting_that_cannot_be_saved_says_so() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-readonly");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    let size = t.app.font_size;
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_part(1, RowPart::Less);
+    t.click(x, y);
+    assert_eq!(t.app.font_size, size - 1.0, "changed in the window");
+    assert!(
+        t.notice_text().contains("could not be written"),
+        "{:?}",
+        t.notice_text()
+    );
+    assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
 }

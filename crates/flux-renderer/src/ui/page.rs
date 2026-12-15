@@ -90,11 +90,11 @@ pub enum PageHit {
 pub type PageHover = Option<PageHit>;
 
 // Measures, in points.
-const NAV_WIDTH: f32 = 208.0;
+const NAV_WIDTH: f32 = 176.0;
 const NAV_PAD: f32 = 10.0;
 const NAV_ROW: f32 = 30.0;
 const NAV_TOP: f32 = 18.0;
-const CONTENT_PAD: f32 = 36.0;
+const CONTENT_PAD: f32 = 30.0;
 const CONTENT_MAX: f32 = 680.0;
 const HEADING_PT: f32 = 20.0;
 const HEADING_TOP: f32 = 26.0;
@@ -109,7 +109,7 @@ const TOGGLE_W: f32 = 40.0;
 const TOGGLE_H: f32 = 22.0;
 const STEP_BUTTON: f32 = 26.0;
 const STEP_VALUE: f32 = 52.0;
-const FIELD_W: f32 = 200.0;
+const FIELD_W: f32 = 170.0;
 const SWATCH: f32 = 22.0;
 const HEX_W: f32 = 96.0;
 

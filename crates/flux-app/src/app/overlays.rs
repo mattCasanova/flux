@@ -320,6 +320,8 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }
+        // The page under the overlay may show what the overlay chose.
+        self.refresh_settings();
         self.request_redraw();
     }
 

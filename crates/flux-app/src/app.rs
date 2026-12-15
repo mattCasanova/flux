@@ -21,6 +21,7 @@ mod reload;
 mod scroll;
 mod search;
 mod session;
+mod settings;
 mod tabs;
 mod terminal_events;
 
@@ -142,6 +143,10 @@ pub struct App {
     /// and when. A chord that is also a menu item's key must run its
     /// action once, whichever of the two the system delivers — or
     /// both.
+    /// The settings page, while it has a place in the sidebar, and
+    /// whether it is what the window shows (not a tab's panes).
+    pub(crate) settings: Option<crate::settings::SettingsState>,
+    pub(crate) settings_shown: bool,
     pub(crate) last_key_action: Option<(crate::keys::Action, std::time::Instant)>,
     pub(crate) last_menu_action: Option<(crate::keys::Action, std::time::Instant)>,
     /// Opens a file in the desktop's text editor. A field so tests
@@ -284,6 +289,8 @@ impl App {
     pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
         if self.overlay_open() {
             self.handle_overlay_wheel(delta);
+        } else if self.settings_shown() && self.handle_settings_wheel(delta) {
+            // The page scrolled.
         } else {
             self.handle_mouse_wheel(delta);
         }
@@ -296,6 +303,14 @@ impl App {
             self.mouse.last_cursor_pos = position;
             self.mouse.in_window = true;
             self.handle_overlay_pointer();
+        } else if self.settings_shown() {
+            // Over the page, nothing under it is hovered; beside it,
+            // the sidebar still is.
+            self.mouse.last_cursor_pos = position;
+            self.mouse.in_window = true;
+            let over_page = self.handle_settings_pointer();
+            let tab = (!over_page).then(|| self.tab_under_pointer()).flatten();
+            self.set_sidebar_hover(tab);
         } else {
             self.handle_mouse_moved(position);
         }
@@ -322,6 +337,12 @@ impl App {
                 // comes by the path below and is swallowed there.)
                 winit::event::ElementState::Released => self.mouse.swallow_release = false,
             }
+            return;
+        }
+        if self.settings_shown()
+            && state == winit::event::ElementState::Pressed
+            && self.handle_settings_press(button)
+        {
             return;
         }
         // The release of the press that closed an overlay (or hit the
@@ -385,6 +406,8 @@ impl App {
             menu_actions: None,
             #[cfg(target_os = "macos")]
             menu_bar: None,
+            settings: None,
+            settings_shown: false,
             last_key_action: None,
             last_menu_action: None,
         }

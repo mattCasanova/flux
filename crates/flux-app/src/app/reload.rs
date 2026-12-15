@@ -85,6 +85,16 @@ impl App {
         }
     }
 
+    /// Flux has just written `change` to the config: note the file
+    /// as seen, and that what was last read from it now holds the
+    /// change too — the next save by the user must not report it.
+    pub(crate) fn setting_was_written(&mut self, change: &crate::settings::Change) {
+        if let Some(watch) = &mut self.watch {
+            watch.config_seen = stamp(&watch.config);
+            change.apply(&mut watch.config_read);
+        }
+    }
+
     /// The file the theme in use was read from, if it is the user's.
     fn theme_file(&self) -> Option<PathBuf> {
         self.themes.file_of(self.config.theme.name.as_deref()?)

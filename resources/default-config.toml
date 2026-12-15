@@ -145,7 +145,8 @@ enabled = true
 # copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
 #
 # -- Config --
-# open_config      = "cmd+,"           # this file, in your text editor. Linux: ctrl+,
+# open_settings    = "cmd+,"           # the settings screen. Linux: ctrl+,
+# open_config      = "cmd+shift+,"     # this file, in your text editor. Linux: ctrl+alt+,
 # pick_theme       = "cmd+shift+k"     # the theme picker. Linux: ctrl+alt+k
 #
 # -- Edit --
