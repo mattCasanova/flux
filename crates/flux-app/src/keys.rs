@@ -20,7 +20,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 /// The group an action is listed under in the cheat sheet and the
 /// command palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Category {
+pub(crate) enum Category {
     Tabs,
     Panes,
     Blocks,
@@ -31,7 +31,7 @@ pub enum Category {
 
 impl Category {
     /// Heading shown above the group.
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Category::Tabs => "Tabs",
             Category::Panes => "Panes",
@@ -45,7 +45,7 @@ impl Category {
 
 /// When a bound chord is allowed to fire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Scope {
+pub(crate) enum Scope {
     /// Always, and before any popup sees the key: tab and pane
     /// management and find must work while the search bar or vim owns
     /// the keyboard.
@@ -60,7 +60,7 @@ pub enum Scope {
 
 /// Everything there is to know about an action besides its chord.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ActionInfo {
+pub(crate) struct ActionInfo {
     /// The key in `[keys]`: `new_tab`, `split_right`, …
     pub name: &'static str,
     /// What a person calls it: "New tab".
@@ -81,15 +81,15 @@ macro_rules! actions {
     )*) => {
         /// Everything a chord can trigger.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub enum Action {
+        pub(crate) enum Action {
             $( $(#[$doc])* $variant, )*
         }
 
         impl Action {
             /// Every action, in registry order (the order lists show).
-            pub const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
+            pub(crate) const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
 
-            pub fn info(self) -> ActionInfo {
+            pub(crate) fn info(self) -> ActionInfo {
                 match self {
                     $( Action::$variant => ActionInfo {
                         name: $name,
@@ -151,7 +151,7 @@ actions! {
 
 impl Action {
     /// The nine go-to-tab actions, in order: `TABS[0]` is tab 1.
-    pub const TABS: [Action; 9] = [
+    pub(crate) const TABS: [Action; 9] = [
         Action::Tab1,
         Action::Tab2,
         Action::Tab3,
@@ -164,18 +164,18 @@ impl Action {
     ];
 
     /// For a go-to-tab action, the zero-based tab index.
-    pub fn tab_index(self) -> Option<usize> {
+    pub(crate) fn tab_index(self) -> Option<usize> {
         Self::TABS.iter().position(|a| *a == self)
     }
 
     /// Runs before any popup gets the key.
-    pub fn is_global(self) -> bool {
+    pub(crate) fn is_global(self) -> bool {
         self.info().scope == Scope::Global
     }
 
     /// May fire while the PTY owns the keyboard (alt screen / running
     /// command).
-    pub fn allowed_in_raw(self) -> bool {
+    pub(crate) fn allowed_in_raw(self) -> bool {
         self.info().scope != Scope::Prompt
     }
 
@@ -197,7 +197,7 @@ impl Action {
 
 /// The key half of a chord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum KeySpec {
+pub(crate) enum KeySpec {
     /// A character key, lowercased.
     Char(char),
     Named(NamedKey),
@@ -206,7 +206,7 @@ pub enum KeySpec {
 /// A modifier set + key. Modifiers must match exactly (Cmd+Shift+Z is
 /// not Cmd+Z), so a binding never fires on a superset chord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Chord {
+pub(crate) struct Chord {
     pub cmd: bool,
     pub ctrl: bool,
     pub alt: bool,
@@ -216,7 +216,7 @@ pub struct Chord {
 
 impl Chord {
     /// The chord's modifiers, as winit reports them held.
-    pub fn modifiers(&self) -> ModifiersState {
+    pub(crate) fn modifiers(&self) -> ModifiersState {
         let mut mods = ModifiersState::empty();
         mods.set(ModifiersState::SUPER, self.cmd);
         mods.set(ModifiersState::CONTROL, self.ctrl);
@@ -226,7 +226,7 @@ impl Chord {
     }
 
     /// Parse `"cmd+shift+z"`. Order-insensitive; case-insensitive.
-    pub fn parse(text: &str) -> Result<Chord, String> {
+    pub(crate) fn parse(text: &str) -> Result<Chord, String> {
         let mut chord = Chord {
             cmd: false,
             ctrl: false,
@@ -267,7 +267,7 @@ impl Chord {
     }
 
     /// The chord a key event represents, if it is bindable at all.
-    pub fn from_event(key: &Key, mods: ModifiersState) -> Option<Chord> {
+    pub(crate) fn from_event(key: &Key, mods: ModifiersState) -> Option<Chord> {
         let key = match key {
             Key::Character(s) => {
                 let mut chars = s.chars();
@@ -312,7 +312,7 @@ fn parse_key(part: &str) -> Option<KeySpec> {
 
 /// Chord → action lookup, built from defaults + `[keys]` overrides.
 #[derive(Debug, Clone)]
-pub struct Keymap {
+pub(crate) struct Keymap {
     bindings: HashMap<Chord, Action>,
     /// The chord shown for an action in the cheat sheet and palette.
     /// A default may bind extra chords to the same action (`cmd+=`,
@@ -323,7 +323,7 @@ pub struct Keymap {
 
 impl Keymap {
     /// Platform defaults: Cmd-based on macOS, Ctrl(+Shift) elsewhere.
-    pub fn defaults() -> Self {
+    pub(crate) fn defaults() -> Self {
         Self::defaults_for(cfg!(target_os = "macos"))
     }
 
@@ -343,7 +343,7 @@ impl Keymap {
     /// Arrows with the leader move between panes; Enter with the
     /// leader splits; W with the leader closes the thing in front of
     /// you (the pane, or the tab when it is the last pane).
-    pub fn defaults_for(mac: bool) -> Self {
+    pub(crate) fn defaults_for(mac: bool) -> Self {
         let leader = if mac { "cmd" } else { "ctrl+shift" };
         let sibling = if mac { "cmd+shift" } else { "ctrl+alt" };
         let mut map = Keymap {
@@ -435,7 +435,7 @@ impl Keymap {
 
     /// Apply `[keys]` overrides. Each entry rebinds one action; an
     /// empty string unbinds it. Problems are logged, never fatal.
-    pub fn with_overrides(mut self, overrides: &HashMap<String, String>) -> Self {
+    pub(crate) fn with_overrides(mut self, overrides: &HashMap<String, String>) -> Self {
         for (name, chord_text) in overrides {
             let Some(action) = Action::from_name(name) else {
                 log::warn!("[keys] unknown action {name:?}; ignoring");
@@ -502,7 +502,7 @@ impl Keymap {
     ///   QWERTY ⌘") from firing chords on the wrong physical key;
     /// - both keys must be characters — on Linux the unmodified form
     ///   of numpad 9 is PageUp, which must not scroll when a 9 is typed.
-    pub fn action_for(
+    pub(crate) fn action_for(
         &self,
         logical: &Key,
         unmodified: &Key,
@@ -521,7 +521,7 @@ impl Keymap {
 
     /// The chord to show for an action, if it has one: the first
     /// default bound to it, or the user's override.
-    pub fn chord_for(&self, action: Action) -> Option<&Chord> {
+    pub(crate) fn chord_for(&self, action: Action) -> Option<&Chord> {
         self.primary.get(&action)
     }
 
@@ -533,7 +533,7 @@ impl Keymap {
 
     /// The chord as people read it (`Cmd+Shift+Up`), for the cheat
     /// sheet and the command palette. None if unbound.
-    pub fn chord_label(&self, action: Action) -> Option<String> {
+    pub(crate) fn chord_label(&self, action: Action) -> Option<String> {
         self.chord_for(action).map(Chord::to_label)
     }
 
@@ -587,7 +587,7 @@ impl Chord {
     }
 
     /// The chord as `[keys]` spells it; `Chord::parse` reads it back.
-    pub fn to_config_string(&self) -> String {
+    pub(crate) fn to_config_string(&self) -> String {
         let mut parts: Vec<String> = self
             .modifier_names("cmd", ["ctrl", "alt", "shift"])
             .into_iter()
@@ -609,7 +609,7 @@ impl Chord {
     /// The chord as short as it can be said, for where room is
     /// tight: `⇧⌘1` on macOS, the same as [`Self::to_label`]
     /// elsewhere (those keyboards do not print these signs).
-    pub fn to_symbols(&self) -> String {
+    pub(crate) fn to_symbols(&self) -> String {
         if !cfg!(target_os = "macos") {
             return self.to_label();
         }
@@ -632,7 +632,7 @@ impl Chord {
 
     /// The chord as people read it: `Cmd+Shift+Up`. The super key is
     /// `Cmd` on macOS and `Super` elsewhere.
-    pub fn to_label(&self) -> String {
+    pub(crate) fn to_label(&self) -> String {
         let cmd = if cfg!(target_os = "macos") {
             "Cmd"
         } else {

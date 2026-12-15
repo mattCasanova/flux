@@ -14,11 +14,13 @@ use flux_types::{Color, Rect};
 /// What to show. Rows are counted across sections for `selected`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OverlayPanel {
+    /// The panel's title line.
     pub title: String,
     /// The text typed so far. `Some` draws a search line with a cursor
     /// and pins the panel near the top so results growing or
     /// shrinking do not move it.
     pub query: Option<String>,
+    /// The rows, in groups, in the order they flow into the columns.
     pub sections: Vec<OverlaySection>,
     /// Highlighted row, counted across all sections.
     pub selected: Option<usize>,
@@ -35,16 +37,21 @@ pub struct OverlayPanel {
     pub clear_backdrop: bool,
 }
 
+/// A group of rows, under a heading if it has one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OverlaySection {
+    /// The line over the rows. `None` draws none and takes no line.
     pub heading: Option<String>,
+    /// The rows, top to bottom.
     pub rows: Vec<OverlayRow>,
 }
 
 /// One line: what it is on the left, its shortcut on the right.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OverlayRow {
+    /// What the row is, on the left.
     pub label: String,
+    /// The text on the right, most often the row's shortcut. Empty for none.
     pub hint: String,
 }
 

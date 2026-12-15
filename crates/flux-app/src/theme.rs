@@ -18,7 +18,7 @@ use anyhow::{Context, Result, bail};
 use flux_types::{Color, ResolvedTheme, UiColors};
 
 /// The theme used when the config names none.
-pub const DEFAULT_THEME: &str = "tokyo-night-storm";
+pub(crate) const DEFAULT_THEME: &str = "tokyo-night-storm";
 
 /// The built-in theme whose sixteen colors a light theme borrows
 /// when it does not set its own.
@@ -30,7 +30,7 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 /// The themes built into Flux: file name (without `.toml`) and text.
 /// `resources/themes/tokyo-night-storm.toml` doubles as the commented
 /// reference for writing one.
-pub const BUILT_IN: [(&str, &str); 8] = [
+pub(crate) const BUILT_IN: [(&str, &str); 8] = [
     (
         "tokyo-night-storm",
         include_str!("../../../resources/themes/tokyo-night-storm.toml"),
@@ -87,7 +87,7 @@ const ANSI_KEYS: [&str; 16] = [
 
 /// A theme read from a file.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Loaded {
+pub(crate) struct Loaded {
     /// The name to show for it.
     pub title: String,
     pub theme: ResolvedTheme,
@@ -102,7 +102,7 @@ pub struct Loaded {
 /// An error only when there is nothing to build on: the text is not
 /// TOML, or `background` or `foreground` is missing or not a color.
 /// Anything less is a line in [`Loaded::problems`].
-pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
+pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
         // Which line, so a long file can be fixed without a hunt.
         let line = e
@@ -274,7 +274,7 @@ fn plain_name(name: &str) -> bool {
 /// One color a theme sets: a key at the top of its file, or one
 /// under `[ui]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Slot {
+pub(crate) enum Slot {
     /// `background`, `foreground`, `cursor` and the sixteen numbered
     /// colors.
     Base(&'static str),
@@ -284,7 +284,7 @@ pub enum Slot {
 
 impl Slot {
     /// Every slot, in the order a theme file lists them.
-    pub fn all() -> Vec<Slot> {
+    pub(crate) fn all() -> Vec<Slot> {
         ["background", "foreground", "cursor"]
             .into_iter()
             .chain(ANSI_KEYS)
@@ -294,14 +294,14 @@ impl Slot {
     }
 
     /// The key as the theme file spells it.
-    pub fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Slot::Base(key) | Slot::Ui(key) => key,
         }
     }
 
     /// The key as a person reads it: "Bright black", "Tab focused bg".
-    pub fn label(self) -> String {
+    pub(crate) fn label(self) -> String {
         // Two slots are called `cursor`: the terminal's, and the one
         // in Flux's own input box and fields.
         if self == Slot::Ui("cursor") {
@@ -316,7 +316,7 @@ impl Slot {
     }
 
     /// The slot's color in `theme`.
-    pub fn color_in(self, theme: &ResolvedTheme) -> Color {
+    pub(crate) fn color_in(self, theme: &ResolvedTheme) -> Color {
         match self {
             Slot::Base("background") => theme.background,
             Slot::Base("foreground") => theme.foreground,
@@ -377,18 +377,18 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
 /// Where themes come from: the built-in set, and the user's folder
 /// when there is one.
 #[derive(Debug, Clone, Default)]
-pub struct Themes {
+pub(crate) struct Themes {
     dir: Option<PathBuf>,
 }
 
 impl Themes {
     /// The built-in themes only.
-    pub fn built_in() -> Self {
+    pub(crate) fn built_in() -> Self {
         Self::default()
     }
 
     /// The built-in themes, and the files in `dir`.
-    pub fn with_dir(dir: PathBuf) -> Self {
+    pub(crate) fn with_dir(dir: PathBuf) -> Self {
         Self { dir: Some(dir) }
     }
 
@@ -396,7 +396,7 @@ impl Themes {
     /// `<name>.toml` in the user's folder. The error says what is
     /// wrong in a few words, cause first; the file's full path goes
     /// to the log, not into the message.
-    pub fn load(&self, name: &str) -> Result<Loaded> {
+    pub(crate) fn load(&self, name: &str) -> Result<Loaded> {
         // Letter case is not told apart: on a disk that does not tell
         // it apart either, `Tokyo-Night.toml` would otherwise stand
         // in for the built-in theme.
@@ -461,7 +461,7 @@ impl Themes {
     /// theme named (`current` is `None`: colors set the old way, in
     /// the config), the colors in force are written out as a theme
     /// called `custom` first.
-    pub fn set_color(
+    pub(crate) fn set_color(
         &self,
         current: Option<&str>,
         in_force: &ResolvedTheme,
@@ -474,8 +474,8 @@ impl Themes {
             .context("there is no themes folder to save a theme in")?;
         let set = |document: &mut toml_edit::DocumentMut| -> Result<()> {
             let hex = toml_edit::Value::from(color.to_hex());
-            let table = match slot {
-                Slot::Base(_) => document.as_table_mut() as &mut dyn toml_edit::TableLike,
+            let table: &mut dyn toml_edit::TableLike = match slot {
+                Slot::Base(_) => document.as_table_mut(),
                 Slot::Ui(_) => document
                     .entry("ui")
                     .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
@@ -532,7 +532,7 @@ impl Themes {
     /// Remove a theme file Flux made a moment ago and cannot use
     /// after all. Only ever called with a name `set_color` returned
     /// for a new file.
-    pub fn discard(&self, name: &str) {
+    pub(crate) fn discard(&self, name: &str) {
         let Some(file) = self.file_of(name) else {
             log::error!("asked to discard {name:?}, which is not a theme file");
             return;
@@ -558,7 +558,7 @@ impl Themes {
     /// The file a theme called `name` is read from: `None` for a
     /// built-in theme, for a name that cannot be a file's, and when
     /// there is no themes folder. The file need not exist.
-    pub fn file_of(&self, name: &str) -> Option<PathBuf> {
+    pub(crate) fn file_of(&self, name: &str) -> Option<PathBuf> {
         let built_in = BUILT_IN
             .iter()
             .any(|(built_in, _)| built_in.eq_ignore_ascii_case(name));
@@ -571,7 +571,7 @@ impl Themes {
     /// Every theme name that can be loaded: built-in ones first, in
     /// their own order, then the user's by name. Only names `load`
     /// would take, and never a second spelling of a built-in one.
-    pub fn names(&self) -> Vec<String> {
+    pub(crate) fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
         let Some(dir) = &self.dir else {
             return names;
@@ -846,7 +846,7 @@ mod tests {
     #[test]
     fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
         let dir = std::env::temp_dir().join(format!("flux-themes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let paper = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
         std::fs::write(dir.join("paper.toml"), paper).unwrap();
@@ -1009,7 +1009,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("flux-theme-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

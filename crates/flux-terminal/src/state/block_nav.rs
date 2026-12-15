@@ -40,7 +40,7 @@ impl TerminalState {
     /// Rows that have left the grid (pushed out of the scrollback, or
     /// cleared) are passed over: this runs on every command, on
     /// whatever the screen holds.
-    fn command_of(&self, span: &crate::spans::Span) -> Option<String> {
+    fn command_of(&self, span: &Span) -> Option<String> {
         use alacritty_terminal::term::cell::Flags;
         let grid = self.term.grid();
         let history = grid.history_size();
@@ -110,10 +110,12 @@ impl TerminalState {
         }
     }
 
+    /// Select no block.
     pub fn clear_block_selection(&mut self) {
         self.selected_block = None;
     }
 
+    /// Whether a block is selected.
     pub fn has_block_selection(&self) -> bool {
         self.selected_block.is_some()
     }

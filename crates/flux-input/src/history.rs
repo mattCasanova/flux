@@ -46,6 +46,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+/// How many commands a history keeps unless told otherwise.
 pub const DEFAULT_MAX_SIZE: usize = 10_000;
 
 /// How far apart, in seconds, Flux's note of a command and the
@@ -132,11 +133,12 @@ fn same(command: &str) -> String {
 
 /// The history every pane shares. Cloning it gives another handle on
 /// the same commands.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct CommandHistory {
     store: Arc<Mutex<Store>>,
 }
 
+#[derive(Debug)]
 struct Store {
     entries: Vec<Entry>,
     /// The place of `entries[0]`: how many commands have been
@@ -552,6 +554,7 @@ impl CommandHistory {
         self.store().entries.len()
     }
 
+    /// Whether no commands are kept.
     pub fn is_empty(&self) -> bool {
         self.store().entries.is_empty()
     }

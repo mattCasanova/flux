@@ -92,7 +92,7 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
     let started = Instant::now();
     loop {
         if started.elapsed() > OVERALL_TIMEOUT {
-            let _ = child.kill();
+            drop(child.kill());
             panic!("zsh e2e timed out; spans so far: {:?}", state.debug_spans());
         }
         match rx.recv_timeout(Duration::from_millis(200)) {
@@ -115,7 +115,7 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
-    let _ = child.wait();
+    drop(child.wait());
     Some(state)
 }
 

@@ -30,7 +30,7 @@ pub(crate) struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    pub fn new(
+    pub(crate) fn new(
         atlas: &'a mut GlyphAtlas,
         queue: &'a wgpu::Queue,
         scale: f32,
@@ -47,31 +47,45 @@ impl<'a> Canvas<'a> {
     }
 
     /// `points` in pixels on this screen.
-    pub fn pt(&self, points: f32) -> f32 {
+    pub(crate) fn pt(&self, points: f32) -> f32 {
         points * self.scale
     }
 
     // ---- shapes ----
 
     /// A plain filled box.
-    pub fn fill(&mut self, rect: Rect, color: Color) {
+    pub(crate) fn fill(&mut self, rect: Rect, color: Color) {
         self.out.push(shape::fill(rect, color));
     }
 
     /// A filled box with round corners; `radius` in pixels.
-    pub fn rounded(&mut self, rect: Rect, radius: f32, color: Color) {
+    pub(crate) fn rounded(&mut self, rect: Rect, radius: f32, color: Color) {
         self.out.push(shape::rounded(rect, radius, color));
     }
 
     /// A box with round corners and a border just inside its edge;
     /// `radius` and `border` in pixels.
-    pub fn outlined(&mut self, rect: Rect, radius: f32, border: f32, fill: Color, line: Color) {
+    pub(crate) fn outlined(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        border: f32,
+        fill: Color,
+        line: Color,
+    ) {
         self.out
             .push(shape::outlined(rect, radius, border, fill, line));
     }
 
     /// The soft shadow of a box. Draw it before the box.
-    pub fn shadow(&mut self, rect: Rect, radius: f32, blur: f32, offset: (f32, f32), color: Color) {
+    pub(crate) fn shadow(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        blur: f32,
+        offset: (f32, f32),
+        color: Color,
+    ) {
         self.out
             .extend(shape::shadow(rect, radius, blur, offset, color));
     }
@@ -79,21 +93,33 @@ impl<'a> Canvas<'a> {
     // ---- text and icons ----
 
     /// Shape `text` at `size` pixels, cut with `…` to `max_width`.
-    pub fn text(&mut self, text: &str, size: f32, weight: UiWeight, max_width: f32) -> UiLine {
+    pub(crate) fn text(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
         self.atlas.fit_ui(self.queue, text, size, weight, max_width)
     }
 
     /// Shape `text` at `size` pixels, dropping letters from its
     /// start until what is left fits `max_width`: for text being
     /// typed, whose end must stay in view.
-    pub fn text_tail(&mut self, text: &str, size: f32, weight: UiWeight, max_width: f32) -> UiLine {
+    pub(crate) fn text_tail(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
         self.atlas
             .fit_ui_tail(self.queue, text, size, weight, max_width)
     }
 
     /// Draw a shaped line with its left edge at `x` and the top of
     /// its line box at `y`, over whatever is already there.
-    pub fn draw(&mut self, line: &UiLine, x: f32, y: f32, color: Color) {
+    pub(crate) fn draw(&mut self, line: &UiLine, x: f32, y: f32, color: Color) {
         // Whole pixels, or every glyph is smeared across two.
         let (x, y) = (x.round(), y.round());
         for glyph in &line.glyphs {
@@ -111,7 +137,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// The terminal's own cell: its width and height in pixels.
-    pub fn cell(&self) -> (f32, f32) {
+    pub(crate) fn cell(&self) -> (f32, f32) {
         (self.atlas.cell_width, self.atlas.cell_height)
     }
 
@@ -119,7 +145,7 @@ impl<'a> Canvas<'a> {
     /// first cell's top-left corner at (`x`, `y`): for commands and
     /// file names, which are read as they are typed. The caller cuts
     /// it to the cells there is room for.
-    pub fn mono(&mut self, text: &str, style: GlyphStyle, x: f32, y: f32, color: Color) {
+    pub(crate) fn mono(&mut self, text: &str, style: GlyphStyle, x: f32, y: f32, color: Color) {
         let (x, y) = (x.round(), y.round());
         let (cell_w, _) = self.cell();
         let baseline = self.atlas.baseline_offset;
@@ -147,7 +173,7 @@ impl<'a> Canvas<'a> {
 
     /// Draw `icon` in the square `size` pixels on a side whose
     /// top-left corner is (`x`, `y`).
-    pub fn icon(&mut self, icon: Icon, x: f32, y: f32, size: f32, color: Color) {
+    pub(crate) fn icon(&mut self, icon: Icon, x: f32, y: f32, size: f32, color: Color) {
         let line = self.atlas.shape_icon(self.queue, icon, size.round());
         self.draw(&line, x, y, color);
     }
@@ -156,7 +182,7 @@ impl<'a> Canvas<'a> {
 
     /// A floating panel: a soft shadow, then a box with round corners
     /// and a thin border.
-    pub fn panel(&mut self, rect: Rect) {
+    pub(crate) fn panel(&mut self, rect: Rect) {
         let radius = self.pt(measure::PANEL_RADIUS);
         self.shadow(
             rect,
@@ -175,7 +201,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// A status dot filling `rect`: a disc, or a ring when `hollow`.
-    pub fn dot(&mut self, rect: Rect, color: Color, hollow: bool) {
+    pub(crate) fn dot(&mut self, rect: Rect, color: Color, hollow: bool) {
         if hollow {
             self.outlined(
                 rect,
@@ -190,14 +216,14 @@ impl<'a> Canvas<'a> {
     }
 
     /// The mark behind a row: `color`, with the row radius.
-    pub fn row_mark(&mut self, rect: Rect, color: Color) {
+    pub(crate) fn row_mark(&mut self, rect: Rect, color: Color) {
         self.rounded(rect, self.pt(measure::RADIUS), color);
     }
 
     /// A row's label with its optional second, dimmer line under
     /// it, the pair centered in the height of `row` with their left
     /// edge at `x`, each cut to `room` pixels.
-    pub fn label(&mut self, what: Label<'_>, x: f32, row: Rect, room: f32) {
+    pub(crate) fn label(&mut self, what: Label<'_>, x: f32, row: Rect, room: f32) {
         let Label {
             text: label,
             detail,

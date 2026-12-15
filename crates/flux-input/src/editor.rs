@@ -11,7 +11,7 @@ use crate::history::CommandHistory;
 /// The cursor is tracked as a byte offset into `buffer` and is always kept
 /// on a character boundary. All mutating methods leave the buffer in a
 /// valid UTF-8 state.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct InputEditor {
     buffer: String,
     /// Cursor position as a byte offset into `buffer`.
@@ -76,6 +76,7 @@ impl EditKind {
 }
 
 impl InputEditor {
+    /// An empty editor with an empty in-memory history.
     pub fn new() -> Self {
         Self::default()
     }
@@ -88,6 +89,7 @@ impl InputEditor {
         }
     }
 
+    /// The text typed so far.
     pub fn buffer(&self) -> &str {
         &self.buffer
     }
@@ -196,21 +198,25 @@ impl InputEditor {
         self.buffer.replace_range(self.cursor..next, "");
     }
 
+    /// Move the cursor one character left. Ends the open undo group.
     pub fn move_left(&mut self) {
         self.break_group();
         self.cursor = self.prev_char_boundary();
     }
 
+    /// Move the cursor one character right. Ends the open undo group.
     pub fn move_right(&mut self) {
         self.break_group();
         self.cursor = self.next_char_boundary();
     }
 
+    /// Move the cursor to the start of the buffer.
     pub fn home(&mut self) {
         self.break_group();
         self.cursor = 0;
     }
 
+    /// Move the cursor to the end of the buffer.
     pub fn end(&mut self) {
         self.break_group();
         self.cursor = self.buffer.len();
@@ -1030,7 +1036,7 @@ mod tests {
     fn take_line_resets_undo_history() {
         let mut e = InputEditor::new();
         type_str(&mut e, "ls");
-        let _ = e.take_line();
+        drop(e.take_line());
         assert!(!e.undo());
         assert_eq!(e.buffer(), "");
     }

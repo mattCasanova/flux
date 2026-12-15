@@ -11,7 +11,7 @@ use crate::keys::Action;
 
 /// Items the system provides and handles by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SystemItem {
+pub(crate) enum SystemItem {
     About,
     Services,
     Hide,
@@ -24,7 +24,7 @@ pub enum SystemItem {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Entry {
+pub(crate) enum Entry {
     Action(Action),
     System(SystemItem),
     Separator,
@@ -32,7 +32,7 @@ pub enum Entry {
 
 /// What the system should know a menu as, beyond its title.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
+pub(crate) enum Role {
     /// The first menu, titled with the app's name by the system.
     App,
     Plain,
@@ -43,14 +43,14 @@ pub enum Role {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MenuSpec {
+pub(crate) struct MenuSpec {
     pub title: &'static str,
     pub role: Role,
     pub entries: Vec<Entry>,
 }
 
 /// The whole menu bar, left to right.
-pub fn menus() -> Vec<MenuSpec> {
+pub(crate) fn menus() -> Vec<MenuSpec> {
     use Action as A;
     use Entry::{Action as Do, Separator as Sep, System as Sys};
     let tabs = Action::TABS.iter().map(|tab| Do(*tab));
@@ -155,7 +155,7 @@ pub fn menus() -> Vec<MenuSpec> {
 
 /// An action's wording in a menu: its label, with the mark Mac menus
 /// give an item that opens something to choose from.
-pub fn title(action: Action) -> String {
+pub(crate) fn title(action: Action) -> String {
     let label = action.info().label;
     match action {
         Action::PickTheme | Action::CommandPalette | Action::Find | Action::OpenSettings => {
@@ -166,7 +166,7 @@ pub fn title(action: Action) -> String {
 }
 
 #[cfg(target_os = "macos")]
-pub mod mac {
+pub(crate) mod mac {
     //! The plan made real with `muda`, AppKit's menus behind it.
 
     use std::sync::Arc;
@@ -181,7 +181,7 @@ pub mod mac {
 
     /// The installed menu bar. The system shows it for as long as
     /// this is kept.
-    pub struct MenuBar {
+    pub(crate) struct MenuBar {
         _menu: Menu,
     }
 
@@ -190,7 +190,7 @@ pub mod mac {
     ///
     /// A picked item's action comes out of the returned receiver;
     /// `wake` is called after each one so the event loop looks.
-    pub fn install(
+    pub(crate) fn install(
         keymap: &Keymap,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> anyhow::Result<(MenuBar, Receiver<Action>)> {

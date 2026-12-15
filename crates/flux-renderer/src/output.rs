@@ -170,7 +170,7 @@ impl Renderer {
     /// pane so several panes can be on screen; the pane's row shift is
     /// remembered for mouse mapping. Only the pane with
     /// `drives_clear_color` decides the window's padding color.
-    pub fn set_pane_grid(&mut self, pane_id: u64, grid: &flux_types::TerminalGrid, view: PaneView) {
+    pub fn set_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
         let cell_w = self.atlas.cell_width;
         let cell_h = self.atlas.cell_height;
         let baseline = self.atlas.baseline_offset;

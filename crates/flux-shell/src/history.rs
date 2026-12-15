@@ -13,6 +13,7 @@ pub type Ran = (String, Option<u64>);
 /// A shell's history file and how to read it. Remembers what the
 /// file looked like when last read, so it is read again only once
 /// the shell has written to it.
+#[derive(Debug)]
 pub struct HistoryFile {
     path: PathBuf,
     parse: fn(&[u8]) -> Vec<Ran>,
@@ -22,6 +23,8 @@ pub struct HistoryFile {
 }
 
 impl HistoryFile {
+    /// A history file at `path`, not read yet. `parse` turns the
+    /// file's bytes into commands, oldest first.
     pub fn new(path: PathBuf, parse: fn(&[u8]) -> Vec<Ran>) -> Self {
         Self {
             path,
@@ -30,6 +33,7 @@ impl HistoryFile {
         }
     }
 
+    /// Where the file is.
     pub fn path(&self) -> &Path {
         &self.path
     }

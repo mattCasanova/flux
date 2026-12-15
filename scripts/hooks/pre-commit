@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Runs before every commit. A commit that does not pass is refused.
+# Turned on for a checkout with:
+#     git config core.hooksPath scripts/hooks
+exec "$(git rev-parse --show-toplevel)/scripts/gate.sh" --quick

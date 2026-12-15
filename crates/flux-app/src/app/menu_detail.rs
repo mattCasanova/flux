@@ -169,7 +169,7 @@ mod tests {
     fn the_card_says_what_an_entry_is() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("flux-menu-detail-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(dir.join("src/inner")).unwrap();
         std::fs::write(dir.join("src/a.rs"), "x").unwrap();
         std::fs::write(dir.join("notes.md"), vec![b'x'; 4_210]).unwrap();

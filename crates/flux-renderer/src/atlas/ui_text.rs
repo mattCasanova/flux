@@ -27,7 +27,7 @@ static NO_ICON_SAID: AtomicBool = AtomicBool::new(false);
 
 /// How heavy UI text is drawn.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum UiWeight {
+pub(crate) enum UiWeight {
     Regular,
     Semibold,
 }
@@ -139,7 +139,7 @@ impl GlyphAtlas {
         text: &str,
         size: f32,
         line_height: f32,
-        attrs: &Attrs,
+        attrs: &Attrs<'_>,
         only: Option<&[cosmic_text::fontdb::ID]>,
     ) -> UiLine {
         let metrics = Metrics::new(size, line_height);

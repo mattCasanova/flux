@@ -164,7 +164,7 @@ impl App {
 }
 
 /// Application state — owns the window, renderer, PTY, and terminal state.
-pub struct App {
+pub(crate) struct App {
     pub(crate) config: FluxConfig,
     /// Where themes are loaded from.
     pub(crate) themes: crate::theme::Themes,
@@ -486,7 +486,7 @@ impl App {
         self.handle_mouse_input(state, button);
     }
 
-    pub fn new(
+    pub(crate) fn new(
         config: FluxConfig,
         wake: Arc<dyn Fn() + Send + Sync>,
         history: CommandHistory,

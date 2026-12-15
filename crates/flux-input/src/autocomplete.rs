@@ -21,21 +21,34 @@ const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
 
 const MAX_VISIBLE: usize = 12;
 
+/// An entry of the listed folder that the popup can offer.
 #[derive(Debug, Clone)]
 pub struct Candidate {
+    /// The entry's file name alone, with no folder before it and no
+    /// trailing slash.
     pub name: String,
+    /// What the entry is on disk.
     pub kind: CandidateKind,
 }
 
+/// What a candidate is on disk. Decides its icon and color, and
+/// whether a slash follows its name when it is taken.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum CandidateKind {
+    /// A folder.
     Directory,
+    /// A regular file.
     File,
+    /// A symbolic link, wherever it leads.
     Symlink,
+    /// Anything else (a socket, a device), or an entry whose kind
+    /// could not be read.
     Other,
 }
 
-#[derive(Default)]
+/// The path-completion popup for one input bar: the folder's
+/// entries, the ones that match what is typed, and the chosen row.
+#[derive(Debug, Default)]
 pub struct Autocomplete {
     all_candidates: Vec<Candidate>,
     /// Indices into `all_candidates` that match the current prefix.
@@ -55,18 +68,24 @@ pub struct Autocomplete {
 }
 
 impl Autocomplete {
+    /// Whether the popup is open.
     pub fn active(&self) -> bool {
         self.active
     }
 
+    /// Index of the chosen row among `visible_candidates`, from 0.
     pub fn selected_index(&self) -> usize {
         self.selected
     }
 
+    /// Byte offset in the editor buffer where the token being
+    /// completed starts.
     pub fn token_start(&self) -> usize {
         self.token_start
     }
 
+    /// The candidates that match the typed prefix, in the order shown.
+    /// At most `MAX_VISIBLE` (12) of them.
     pub fn visible_candidates(&self) -> Vec<&Candidate> {
         self.visible
             .iter()
@@ -122,8 +141,7 @@ impl Autocomplete {
         let mut expanded = expand_shell_vars(raw_partial);
         // If expansion produced a directory path without a trailing /,
         // append it so the path splitter treats it as a complete dir.
-        let expansion_added_slash =
-            !expanded.ends_with('/') && std::path::Path::new(&expanded).is_dir();
+        let expansion_added_slash = !expanded.ends_with('/') && Path::new(&expanded).is_dir();
         if expansion_added_slash {
             expanded.push('/');
         }
@@ -133,7 +151,7 @@ impl Autocomplete {
         let (list_dir, prefix) = if let Some(last_slash) = partial.rfind('/') {
             let dir_part = &partial[..=last_slash];
             let file_part = &partial[last_slash + 1..];
-            let resolved = if std::path::Path::new(dir_part).is_absolute() {
+            let resolved = if Path::new(dir_part).is_absolute() {
                 std::path::PathBuf::from(dir_part)
             } else {
                 cwd.join(dir_part)
@@ -208,6 +226,7 @@ impl Autocomplete {
         }
     }
 
+    /// Move the choice down a row. Stops at the last row shown.
     pub fn select_next(&mut self) {
         if !self.active {
             return;
@@ -218,6 +237,7 @@ impl Autocomplete {
         }
     }
 
+    /// Move the choice up a row. Stops at the first.
     pub fn select_prev(&mut self) {
         if !self.active {
             return;
@@ -279,7 +299,7 @@ impl Autocomplete {
     }
 
     /// The folder whose entries are on offer.
-    pub fn listed(&self) -> &std::path::Path {
+    pub fn listed(&self) -> &Path {
         &self.listed
     }
 
@@ -310,6 +330,7 @@ impl Autocomplete {
         Some((self.token_start, replacement))
     }
 
+    /// Close the popup and forget the listing.
     pub fn dismiss(&mut self) {
         self.active = false;
         self.all_candidates.clear();
@@ -422,9 +443,9 @@ mod tests {
     #[test]
     fn the_entry_stood_on_is_known_by_its_path() {
         let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("src/alpha")).unwrap();
-        std::fs::write(dir.join("src/beta.rs"), "x").unwrap();
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir_all(dir.join("src/alpha")).unwrap();
+        fs::write(dir.join("src/beta.rs"), "x").unwrap();
         let mut ac = Autocomplete::default();
         assert_eq!(ac.selected_path(), None);
         assert!(!ac.select(0), "nothing is on offer");
@@ -444,7 +465,7 @@ mod tests {
         assert_eq!(ac.selected_index(), 1, "left where it was");
         ac.dismiss();
         assert_eq!(ac.selected_path(), None);
-        std::fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -479,8 +500,8 @@ mod tests {
     #[test]
     fn cd_shows_only_directories() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("subdir")).unwrap();
-        std::fs::write(dir.path().join("file.txt"), "").unwrap();
+        fs::create_dir(dir.path().join("subdir")).unwrap();
+        fs::write(dir.path().join("file.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
         ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
@@ -495,8 +516,8 @@ mod tests {
     #[test]
     fn ls_shows_files_and_directories() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("subdir")).unwrap();
-        std::fs::write(dir.path().join("file.txt"), "").unwrap();
+        fs::create_dir(dir.path().join("subdir")).unwrap();
+        fs::write(dir.path().join("file.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
         ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
@@ -511,8 +532,8 @@ mod tests {
     #[test]
     fn hides_dotfiles() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join(".hidden")).unwrap();
-        std::fs::write(dir.path().join("visible.txt"), "").unwrap();
+        fs::create_dir(dir.path().join(".hidden")).unwrap();
+        fs::write(dir.path().join("visible.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
         ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
@@ -525,7 +546,7 @@ mod tests {
     #[test]
     fn commit_appends_slash_for_dirs() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("mydir")).unwrap();
+        fs::create_dir(dir.path().join("mydir")).unwrap();
 
         let mut ac = Autocomplete::default();
         ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
@@ -537,9 +558,9 @@ mod tests {
     #[test]
     fn filter_narrows_candidates() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("alpha")).unwrap();
-        std::fs::create_dir(dir.path().join("beta")).unwrap();
-        std::fs::write(dir.path().join("gamma.txt"), "").unwrap();
+        fs::create_dir(dir.path().join("alpha")).unwrap();
+        fs::create_dir(dir.path().join("beta")).unwrap();
+        fs::write(dir.path().join("gamma.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
         ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();

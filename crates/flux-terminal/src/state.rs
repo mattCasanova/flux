@@ -88,17 +88,17 @@ impl EventListener for EventProxy {
     fn send_event(&self, event: Event) {
         match event {
             Event::PtyWrite(text) => {
-                let _ = self.tx.send(TermEvent::PtyWrite(text));
+                drop(self.tx.send(TermEvent::PtyWrite(text)));
             }
             Event::Title(title) => {
-                let _ = self.tx.send(TermEvent::Title(title));
+                drop(self.tx.send(TermEvent::Title(title)));
             }
             // The program took its title back: none is set now.
             Event::ResetTitle => {
-                let _ = self.tx.send(TermEvent::Title(String::new()));
+                drop(self.tx.send(TermEvent::Title(String::new())));
             }
             Event::Bell => {
-                let _ = self.tx.send(TermEvent::Bell);
+                drop(self.tx.send(TermEvent::Bell));
             }
             _ => {}
         }
@@ -124,16 +124,16 @@ impl Dimensions for TermDimensions {
         self.cols
     }
 
-    fn last_column(&self) -> alacritty_terminal::index::Column {
-        alacritty_terminal::index::Column(self.cols.saturating_sub(1))
+    fn last_column(&self) -> Column {
+        Column(self.cols.saturating_sub(1))
     }
 
-    fn topmost_line(&self) -> alacritty_terminal::index::Line {
-        alacritty_terminal::index::Line(0)
+    fn topmost_line(&self) -> Line {
+        Line(0)
     }
 
-    fn bottommost_line(&self) -> alacritty_terminal::index::Line {
-        alacritty_terminal::index::Line(self.rows as i32 - 1)
+    fn bottommost_line(&self) -> Line {
+        Line(self.rows as i32 - 1)
     }
 }
 
@@ -314,9 +314,6 @@ impl TerminalState {
         }
     }
 
-    /// Enable or disable the semantic stream (live-prompt hiding and
-    /// span decoration). Row tracking keeps running either way so
-    /// flipping it on later has history to work with.
     /// Use `theme` from now on. Colors are looked up when the screen
     /// is read, so text already on it, scrollback included, takes
     /// the new colors too.
@@ -324,10 +321,14 @@ impl TerminalState {
         self.theme = theme;
     }
 
+    /// Enable or disable the semantic stream (live-prompt hiding and
+    /// span decoration). Row tracking keeps running either way so
+    /// flipping it on later has history to work with.
     pub fn set_blocks_enabled(&mut self, enabled: bool) {
         self.blocks_enabled = enabled;
     }
 
+    /// Whether the semantic stream is on.
     pub fn blocks_enabled(&self) -> bool {
         self.blocks_enabled
     }
@@ -447,9 +448,10 @@ impl TerminalState {
                     if !at_prompt && self.status_answers_left > 0 {
                         self.status_answers_left -= 1;
                         // The receiver is this struct's own field.
-                        let _ = self
-                            .reply_tx
-                            .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string()));
+                        drop(
+                            self.reply_tx
+                                .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string())),
+                        );
                     }
                 }
                 StreamEvent::KeyboardPushed => {
@@ -622,10 +624,12 @@ impl TerminalState {
         self.last_history = self.term.grid().history_size();
     }
 
+    /// Width of the screen in cells.
     pub fn cols(&self) -> usize {
         self.cols
     }
 
+    /// Height of the screen in cells, scrollback not counted.
     pub fn rows(&self) -> usize {
         self.rows
     }
@@ -637,14 +641,17 @@ impl TerminalState {
         self.term.scroll_display(Scroll::Delta(lines));
     }
 
+    /// Scroll one screen up into history.
     pub fn scroll_page_up(&mut self) {
         self.term.scroll_display(Scroll::PageUp);
     }
 
+    /// Scroll one screen down, toward the live tail.
     pub fn scroll_page_down(&mut self) {
         self.term.scroll_display(Scroll::PageDown);
     }
 
+    /// Scroll back down to the live tail.
     pub fn scroll_to_bottom(&mut self) {
         self.term.scroll_display(Scroll::Bottom);
     }
@@ -686,10 +693,13 @@ impl TerminalState {
         }
     }
 
+    /// Drop the text selection, if there is one.
     pub fn clear_terminal_selection(&mut self) {
         self.term.selection = None;
     }
 
+    /// Whether there is a text selection, even an empty one (a
+    /// click that never dragged).
     pub fn has_selection(&self) -> bool {
         self.term.selection.is_some()
     }
@@ -886,5 +896,11 @@ impl TerminalState {
                 self.reanchor_spans(fingerprints);
             }
         }
+    }
+}
+
+impl std::fmt::Debug for TerminalState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TerminalState").finish_non_exhaustive()
     }
 }

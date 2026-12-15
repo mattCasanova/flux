@@ -128,7 +128,7 @@ impl Renderer {
                         bytemuck::cast_slice(slice),
                     );
                 }
-                offset += (slice.len() * std::mem::size_of::<CellInstance>()) as u64;
+                offset += (slice.len() * size_of::<CellInstance>()) as u64;
             }
             skip = skip.saturating_sub(1);
         }

@@ -3,12 +3,12 @@
 use crate::{InjectionMethod, Shell};
 use std::path::{Path, PathBuf};
 
-pub struct Fish {
+pub(crate) struct Fish {
     binary: PathBuf,
 }
 
 impl Fish {
-    pub fn new(binary: PathBuf) -> Self {
+    pub(crate) fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }

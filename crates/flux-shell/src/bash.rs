@@ -3,12 +3,12 @@
 use crate::{InjectionMethod, Shell};
 use std::path::{Path, PathBuf};
 
-pub struct Bash {
+pub(crate) struct Bash {
     binary: PathBuf,
 }
 
 impl Bash {
-    pub fn new(binary: PathBuf) -> Self {
+    pub(crate) fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }

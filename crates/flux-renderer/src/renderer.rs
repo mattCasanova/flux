@@ -24,9 +24,13 @@ use crate::core::{
 use flux_types::Color;
 
 /// Cell dimensions in pixels.
+#[derive(Debug, Clone, Copy)]
 pub struct CellMetrics {
+    /// Width of one cell, in pixels.
     pub width: f32,
+    /// Height of one cell (one text row), in pixels.
     pub height: f32,
+    /// Distance from a cell's top down to the glyph baseline, in pixels.
     pub baseline_offset: f32,
 }
 
@@ -43,7 +47,6 @@ pub enum AltBgPolicy {
     Fixed(Color),
 }
 
-/// The renderer — owns all GPU state and renders frames.
 /// The shape of the text cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CursorStyle {
@@ -54,6 +57,7 @@ pub enum CursorStyle {
     Underline,
 }
 
+/// The renderer — owns all GPU state and renders frames.
 pub struct Renderer {
     pub(crate) gpu: GpuContext,
     pub(crate) atlas: atlas::GlyphAtlas,
@@ -294,17 +298,18 @@ impl Renderer {
         })
     }
 
-    /// Set the horizontal and vertical padding between the window edge and the grid.
     /// Push the content area down by `pixels` (the tab bar height).
     pub fn set_content_top(&mut self, pixels: f32) {
         self.content_top = pixels;
     }
 
+    /// Set the horizontal and vertical padding between the window edge and the grid.
     pub fn set_padding(&mut self, horizontal: f32, vertical: f32) {
         self.padding_x = horizontal;
         self.padding_y = vertical;
     }
 
+    /// The size of a cell in the current font, in pixels.
     pub fn cell_metrics(&self) -> CellMetrics {
         CellMetrics {
             baseline_offset: self.atlas.baseline_offset,
@@ -467,6 +472,7 @@ impl Renderer {
         Ok(())
     }
 
+    /// Fit the surface to a window now `width` by `height` pixels.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.gpu.resize(width, height);
         let uniforms = Uniforms::ortho(width as f32, height as f32);
@@ -522,10 +528,14 @@ impl Renderer {
         }
     }
 
+    /// Use these chrome colors from now on.
     pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;
     }
 
+    /// Set the window's background: the color the frame is cleared to,
+    /// which shows in the padding. Forgets any padding color taken from
+    /// a full-screen program.
     pub fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
         self.effective_clear_color = color;
@@ -538,6 +548,8 @@ impl Renderer {
         self.alt_bg_committed = None;
     }
 
+    /// Set how the padding is colored while a full-screen program has
+    /// the grid.
     pub fn set_alt_bg_policy(&mut self, policy: AltBgPolicy) {
         if policy != self.alt_bg_policy {
             // Whatever the old rule had settled on no longer holds.
@@ -593,7 +605,15 @@ impl Renderer {
         points * self.ui_scale
     }
 
+    /// Set the padding tint shown while the view is scrolled up into
+    /// history. `None` keeps the plain background.
     pub fn set_scrolled_background(&mut self, color: Option<Color>) {
         self.scrolled_bg = color;
+    }
+}
+
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer").finish_non_exhaustive()
     }
 }

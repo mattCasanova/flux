@@ -60,7 +60,12 @@ fn plain_name(word: &str) -> bool {
 }
 
 /// How to paint `line`, whose cursor is before character `cursor`.
-pub(crate) fn paint(line: &str, cursor: usize, around: &Around, theme: &ResolvedTheme) -> Painted {
+pub(crate) fn paint(
+    line: &str,
+    cursor: usize,
+    around: &Around<'_>,
+    theme: &ResolvedTheme,
+) -> Painted {
     let mut on_disk_for = std::time::Duration::ZERO;
     if line.len() > LINE_MOST {
         return Painted {
@@ -147,7 +152,7 @@ pub(crate) fn paint(line: &str, cursor: usize, around: &Around, theme: &Resolved
 
 /// True if the word names something on disk: as typed, from the
 /// pane's folder, with `~` as home and `\ ` as a space.
-fn exists(word: &str, around: &Around) -> bool {
+fn exists(word: &str, around: &Around<'_>) -> bool {
     let mut plain = String::with_capacity(word.len());
     let mut chars = word.chars();
     while let Some(c) = chars.next() {
@@ -191,7 +196,11 @@ mod tests {
     }
 
     /// (text, color, underline) for each painted part.
-    fn painted(line: &str, cursor: usize, around: &Around) -> Vec<(String, Option<usize>, bool)> {
+    fn painted(
+        line: &str,
+        cursor: usize,
+        around: &Around<'_>,
+    ) -> Vec<(String, Option<usize>, bool)> {
         let theme = ResolvedTheme::default();
         let chars: Vec<char> = line.chars().collect();
         paint(line, cursor, around, &theme)

@@ -36,13 +36,18 @@ pub struct UiColors {
     pub search_match: Color,
     /// Focused search match tint (alpha applies).
     pub search_focus: Color,
+    /// The scrollbar's thumb (alpha applies).
     pub scrollbar_thumb: Color,
+    /// The track the scrollbar's thumb runs in (alpha applies).
     pub scrollbar_track: Color,
     /// Sidebar panel background (the `tab_*` names predate the
     /// sidebar; they style it now).
     pub tab_bg: Color,
+    /// Titles and icons of the sidebar's tabs, other than the focused one.
     pub tab_text: Color,
+    /// Background of the focused tab's row in the sidebar.
     pub tab_focused_bg: Color,
+    /// Title and icon of the focused tab.
     pub tab_focused_text: Color,
     /// Running-command indicator dot in the sidebar.
     pub sidebar_running: Color,
@@ -61,23 +66,40 @@ pub struct UiColors {
     pub input_text: Color,
     /// Input bar text on unfocused panes; also secondary UI text.
     pub input_dim: Color,
+    /// Background of floating panels: the completion popup, menus,
+    /// overlays and their controls.
     pub popup_bg: Color,
+    /// Background of the chosen row in a popup or menu; also of an
+    /// info notice and a state chip.
     pub popup_selected_bg: Color,
     /// Text on `popup_selected_bg`: the chosen row of a menu, a
     /// passing notice, a state chip.
     pub popup_selected_text: Color,
+    /// A directory's name and icon in the completion popup.
     pub popup_directory: Color,
+    /// A file's name and icon in the completion popup; anything
+    /// that is not a directory or a symlink is drawn this way too.
     pub popup_file: Color,
+    /// A symlink's name and icon in the completion popup.
     pub popup_symlink: Color,
+    /// Background of a warning notice.
     pub notice_bg: Color,
+    /// Text of a warning notice.
     pub notice_text: Color,
+    /// Background of the floating block header.
     pub sticky_bg: Color,
+    /// Background of the floating block header when the command failed.
     pub sticky_failed_bg: Color,
+    /// Text of the floating block header.
     pub sticky_text: Color,
+    /// Text of the floating block header when the command failed.
     pub sticky_failed_text: Color,
+    /// The border drawn around the focused pane when there is more
+    /// than one.
     pub pane_accent: Color,
     /// The rules above and below the input box, and its `❯`.
     pub input_rule: Color,
+    /// The input box's `❯`. Takes `accent` unless the theme sets it.
     pub input_prompt: Color,
 }
 
@@ -221,7 +243,6 @@ impl UiColors {
         }
     }
 
-    /// The name of every slot, as a theme file spells it.
     /// Slots that take their color from another unless set
     /// themselves: (the slot, the one it follows).
     pub const FOLLOWS: [(&'static str, &'static str); 3] = [
@@ -245,6 +266,7 @@ impl UiColors {
         }
     }
 
+    /// The name of every slot, as a theme file spells it.
     pub const NAMES: [&'static str; 37] = [
         "accent",
         "divider",
@@ -398,13 +420,18 @@ fn readable(text: Color, surface: Color, least: f32) -> Color {
     Color::new(result.r, result.g, result.b, text.a)
 }
 
+/// A color theme with every color settled: the base palette, the
+/// block tints and the chrome.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedTheme {
     /// ANSI colors 0–15: black, red, green, yellow, blue, magenta,
     /// cyan, white, then the bright variants in the same order.
     pub ansi: [Color; 16],
+    /// Default text color, for cells that name no color of their own.
     pub foreground: Color,
+    /// Default background color, for cells that name none.
     pub background: Color,
+    /// The cursor color the theme names. `ui.cursor` starts as this.
     pub cursor: Color,
     /// Background tint for a completed command's header rows (prompt +
     /// echo) in the semantic stream. Derived from `background` unless

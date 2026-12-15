@@ -17,7 +17,7 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::config::FluxConfig;
 
 /// How often the files are looked at.
-pub const POLL: Duration = Duration::from_secs(1);
+pub(crate) const POLL: Duration = Duration::from_secs(1);
 
 /// What is known of a file without reading it: enough to tell that
 /// it has changed. `None` for a file that is not there.
@@ -29,7 +29,7 @@ fn stamp(file: &Path) -> Stamp {
 }
 
 /// The files being followed, as last seen.
-pub struct ConfigWatch {
+pub(crate) struct ConfigWatch {
     config: PathBuf,
     config_seen: Stamp,
     /// The config as last read from the file: what the next reading
@@ -44,7 +44,7 @@ pub struct ConfigWatch {
 
 /// What one look found.
 #[derive(Debug, PartialEq)]
-pub struct Seen {
+pub(crate) struct Seen {
     /// What a changed config file said, if it changed and was read.
     pub config: Option<ConfigRead>,
     /// The theme's own file changed.
@@ -53,7 +53,7 @@ pub struct Seen {
 
 /// A changed config file, read.
 #[derive(Debug, PartialEq)]
-pub enum ConfigRead {
+pub(crate) enum ConfigRead {
     /// It parses. `config` is what it holds and `before` what the
     /// file held when last read; the flags say what differs.
     Taken {
@@ -70,7 +70,12 @@ pub enum ConfigRead {
 impl ConfigWatch {
     /// Follow `config`, which was read as `loaded`, and `theme`, the
     /// file of the theme it names if that is one of the user's.
-    pub fn new(config: PathBuf, loaded: FluxConfig, theme: Option<PathBuf>, now: Instant) -> Self {
+    pub(crate) fn new(
+        config: PathBuf,
+        loaded: FluxConfig,
+        theme: Option<PathBuf>,
+        now: Instant,
+    ) -> Self {
         Self {
             config_seen: stamp(&config),
             config_read: loaded,
@@ -82,12 +87,12 @@ impl ConfigWatch {
     }
 
     /// The config file being followed.
-    pub fn file(&self) -> &Path {
+    pub(crate) fn file(&self) -> &Path {
         &self.config
     }
 
     /// Look at the files if it is time to. `None` when it is not.
-    pub fn look(&mut self, now: Instant) -> Option<Seen> {
+    pub(crate) fn look(&mut self, now: Instant) -> Option<Seen> {
         if now < self.due {
             return None;
         }
@@ -166,7 +171,7 @@ impl ConfigWatch {
 
     /// The config now names a theme kept in `theme` (or a built-in
     /// one, or none): follow that file from here on, as it now is.
-    pub fn follow_theme(&mut self, theme: Option<PathBuf>) {
+    pub(crate) fn follow_theme(&mut self, theme: Option<PathBuf>) {
         self.theme_seen = theme.as_deref().and_then(stamp);
         self.theme = theme;
     }
@@ -175,7 +180,7 @@ impl ConfigWatch {
     /// `change` does: note the file as seen, so the next look does
     /// not take it for the user's edit, and that what was last read
     /// from it now holds the change too.
-    pub fn wrote_config(&mut self, change: impl FnOnce(&mut FluxConfig)) {
+    pub(crate) fn wrote_config(&mut self, change: impl FnOnce(&mut FluxConfig)) {
         self.config_seen = stamp(&self.config);
         change(&mut self.config_read);
     }
@@ -191,7 +196,7 @@ mod tests {
     /// is due at once.
     fn watching(name: &str) -> (PathBuf, ConfigWatch, Instant) {
         let dir = std::env::temp_dir().join(format!("flux-watch-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("config.toml");
         std::fs::write(&file, SHIPPED).unwrap();

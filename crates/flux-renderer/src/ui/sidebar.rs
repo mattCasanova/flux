@@ -17,6 +17,7 @@ use flux_types::{Color, Rect};
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SidebarEntry {
+    /// The entry's first line: the tab's label.
     pub title: String,
     /// Dim second line: "branch · folder" or the cwd.
     pub subtitle: String,
@@ -168,6 +169,7 @@ impl Renderer {
         self.pt(measure::SIDEBAR_TOP_PAD).round()
     }
 
+    /// Take the sidebar off the screen.
     pub fn hide_sidebar(&mut self) {
         if self.sidebar_instances.is_empty() {
             return;

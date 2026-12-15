@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 /// Platform-specific behavior.
-pub trait Platform {
+pub(crate) trait Platform {
     /// Directory for user config files (`config.toml`, themes, etc.)
     fn config_dir() -> PathBuf;
 
@@ -40,7 +40,7 @@ pub trait Platform {
 
 /// macOS platform.
 #[cfg(target_os = "macos")]
-pub struct CurrentPlatform;
+pub(crate) struct CurrentPlatform;
 
 #[cfg(target_os = "macos")]
 impl Platform for CurrentPlatform {
@@ -66,7 +66,7 @@ impl Platform for CurrentPlatform {
 
 /// Linux platform.
 #[cfg(target_os = "linux")]
-pub struct CurrentPlatform;
+pub(crate) struct CurrentPlatform;
 
 #[cfg(target_os = "linux")]
 impl Platform for CurrentPlatform {
@@ -141,7 +141,7 @@ fn ensure_dir(dir: &Path, label: &'static str) {
 
 /// The user's config file. It exists after the first run, which
 /// writes the commented default.
-pub fn config_file() -> PathBuf {
+pub(crate) fn config_file() -> PathBuf {
     // Not `config_dir()`: naming the file must not create its folder.
     CurrentPlatform::config_dir().join("config.toml")
 }
@@ -155,7 +155,7 @@ const OPENER: &str = "xdg-open";
 /// or mail address to whatever handles it, a file to the text editor
 /// (on Linux: its folder, shown), a folder to the file manager.
 /// Nothing here can run a file or an app that output merely named.
-pub fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
+pub(crate) fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
     use crate::app::links::Open;
     let refuse = |why: &str| {
         Err(std::io::Error::new(
@@ -217,7 +217,7 @@ pub fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
 /// Hand `path` to the desktop's default text editor and return at
 /// once. An error means the opener could not be started or the file
 /// is not there; what the opener itself reports later is logged.
-pub fn open_in_editor(path: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn open_in_editor(path: &Path) -> std::io::Result<()> {
     if !path.exists() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -257,21 +257,21 @@ pub fn open_in_editor(path: &std::path::Path) -> std::io::Result<()> {
 
 /// Get the config directory for the current platform, creating it if
 /// necessary.
-pub fn config_dir() -> PathBuf {
+pub(crate) fn config_dir() -> PathBuf {
     let dir = CurrentPlatform::config_dir();
     ensure_dir(&dir, "config");
     dir
 }
 
 /// Get the durable data directory (history, saved sessions).
-pub fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     let dir = CurrentPlatform::data_dir();
     ensure_dir(&dir, "data");
     dir
 }
 
 /// Get the app state directory (logs, crash dumps).
-pub fn state_dir() -> PathBuf {
+pub(crate) fn state_dir() -> PathBuf {
     let dir = CurrentPlatform::state_dir();
     ensure_dir(&dir, "state");
     dir
@@ -279,7 +279,7 @@ pub fn state_dir() -> PathBuf {
 
 /// Get the regenerable cache directory. F16 theme system is the
 /// expected first consumer (compiled theme snapshots).
-pub fn cache_dir() -> PathBuf {
+pub(crate) fn cache_dir() -> PathBuf {
     let dir = CurrentPlatform::cache_dir();
     ensure_dir(&dir, "cache");
     dir
@@ -296,14 +296,14 @@ pub fn cache_dir() -> PathBuf {
 //   cache_dir/             (reserved; compiled theme snapshots in F16)
 
 /// Directory for user-supplied theme TOML files.
-pub fn themes_dir() -> PathBuf {
+pub(crate) fn themes_dir() -> PathBuf {
     let dir = config_dir().join("themes");
     ensure_dir(&dir, "themes");
     dir
 }
 
 /// Directory the auto-injected shell integration scripts are written to.
-pub fn shell_integration_dir() -> PathBuf {
+pub(crate) fn shell_integration_dir() -> PathBuf {
     let dir = config_dir().join("shell");
     ensure_dir(&dir, "shell integration");
     dir
@@ -311,12 +311,12 @@ pub fn shell_integration_dir() -> PathBuf {
 
 /// Path of the command history file (the file itself is created lazily
 /// by `CommandHistory` on first append).
-pub fn history_file() -> PathBuf {
+pub(crate) fn history_file() -> PathBuf {
     data_dir().join("history")
 }
 
 /// Directory for saved session state (v0.5 persistence).
-pub fn sessions_dir() -> PathBuf {
+pub(crate) fn sessions_dir() -> PathBuf {
     let dir = data_dir().join("sessions");
     ensure_dir(&dir, "sessions");
     dir
@@ -324,7 +324,7 @@ pub fn sessions_dir() -> PathBuf {
 
 /// Directory for crash dumps (F3 writes here; rolling logs live next
 /// to it in `state_dir`).
-pub fn crashes_dir() -> PathBuf {
+pub(crate) fn crashes_dir() -> PathBuf {
     let dir = state_dir().join("crashes");
     ensure_dir(&dir, "crashes");
     dir
@@ -333,7 +333,7 @@ pub fn crashes_dir() -> PathBuf {
 /// Create the full on-disk directory tree. Called once at startup so a
 /// first run leaves a complete, discoverable layout rather than dirs
 /// appearing ad hoc as features first touch them.
-pub fn ensure_layout() {
+pub(crate) fn ensure_layout() {
     themes_dir();
     shell_integration_dir();
     sessions_dir();

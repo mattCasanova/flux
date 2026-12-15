@@ -24,8 +24,11 @@ pub enum CardTone {
 /// One line of the card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardLine {
+    /// The icon before the text, if the line has one.
     pub icon: Option<Icon>,
+    /// What the line says.
     pub text: String,
+    /// How much the line stands out.
     pub tone: CardTone,
     /// When the text is too long, cut its start and keep its end: a
     /// folder's last names say more than its first.
@@ -38,6 +41,7 @@ pub struct SidebarCard {
     /// The chip at the top: the tab's state and the words for it.
     /// `None` for a tab with nothing going on.
     pub state: Option<(TabStatus, String)>,
+    /// The lines under the chip, top to bottom.
     pub lines: Vec<CardLine>,
 }
 

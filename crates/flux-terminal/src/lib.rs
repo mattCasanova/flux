@@ -19,6 +19,7 @@ pub use domain::{Domain, DomainId, PaneId, Pty, SpawnSpec};
 pub use local_domain::LocalDomain;
 
 /// The terminal's input mode — determines where keystrokes go.
+#[derive(Debug, Clone, Copy)]
 pub enum InputMode {
     /// Input editor captures keystrokes. Normal operation.
     Editor,

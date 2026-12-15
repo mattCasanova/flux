@@ -6,9 +6,9 @@
 //!
 //! ## Supported Shells
 //!
-//! - [zsh] — Zsh (default on macOS)
-//! - [bash] — Bash
-//! - [fish] — Fish
+//! - zsh (default on macOS)
+//! - bash
+//! - fish
 
 mod bash;
 mod fish;
@@ -19,14 +19,23 @@ mod zsh;
 use std::path::{Path, PathBuf};
 
 /// How to inject the shell integration script on startup.
+#[derive(Debug)]
 pub enum InjectionMethod {
     /// Source a file in the shell's rc file
     RcFile {
+        /// The rc file to add the line to.
         rc_path: PathBuf,
+        /// The shell line that sources the integration script if
+        /// it is there.
         source_line: String,
     },
     /// Set an environment variable
-    EnvVar { key: String, value: String },
+    EnvVar {
+        /// The variable's name.
+        key: String,
+        /// What to set it to.
+        value: String,
+    },
 }
 
 /// Shell abstraction — all shell-specific behavior behind one interface.

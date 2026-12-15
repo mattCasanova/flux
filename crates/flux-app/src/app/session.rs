@@ -377,6 +377,10 @@ fn private(_options: &mut std::fs::OpenOptions) {}
 /// another process holds it. The kernel releases it when this
 /// process ends, however it ends.
 #[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "the standard library has no non-blocking file lock; this is the one call to flock"
+)]
 fn lock_now(file: &std::fs::File) -> std::io::Result<bool> {
     use std::os::fd::AsRawFd;
     // SAFETY: `flock` on a file descriptor this function borrows.

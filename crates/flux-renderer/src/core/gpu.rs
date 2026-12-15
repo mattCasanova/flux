@@ -21,7 +21,7 @@ pub(crate) struct GpuContext {
 
 impl GpuContext {
     /// Initialize wgpu with a winit window.
-    pub fn new(window: Arc<winit::window::Window>) -> Result<Self> {
+    pub(crate) fn new(window: Arc<winit::window::Window>) -> Result<Self> {
         let size = window.inner_size();
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -45,7 +45,7 @@ impl GpuContext {
     /// Initialize wgpu with no window: frames are drawn into an
     /// offscreen texture and read back (see `Renderer::capture`).
     /// Fails when the machine has no usable GPU adapter.
-    pub fn headless(width: u32, height: u32) -> Result<Self> {
+    pub(crate) fn headless(width: u32, height: u32) -> Result<Self> {
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = Self::request_adapter(&instance, None)?;
@@ -71,7 +71,7 @@ impl GpuContext {
     }
 
     /// Resize the surface when the window size changes.
-    pub fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         if width > 0 && height > 0 {
             self.surface_config.width = width;
             self.surface_config.height = height;
@@ -82,13 +82,13 @@ impl GpuContext {
     }
 
     /// Get the surface texture format.
-    pub fn format(&self) -> wgpu::TextureFormat {
+    pub(crate) fn format(&self) -> wgpu::TextureFormat {
         self.surface_config.format
     }
 
     fn request_adapter(
         instance: &wgpu::Instance,
-        surface: Option<&wgpu::Surface>,
+        surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<wgpu::Adapter> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -114,7 +114,7 @@ impl GpuContext {
     /// Use non-sRGB format — our colors are already in sRGB space (hex from theme file).
     /// Using an sRGB format would double-gamma them, making colors appear washed out.
     fn configure_surface(
-        surface: &wgpu::Surface,
+        surface: &wgpu::Surface<'_>,
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
         size: winit::dpi::PhysicalSize<u32>,

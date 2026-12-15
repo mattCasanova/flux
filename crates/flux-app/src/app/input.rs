@@ -23,7 +23,7 @@ pub(crate) struct KeyInput {
 
 impl KeyInput {
     /// Capture a winit key press.
-    pub fn from_event(event: &winit::event::KeyEvent) -> Self {
+    pub(crate) fn from_event(event: &winit::event::KeyEvent) -> Self {
         use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
         Self::new(
             event.logical_key.clone(),
@@ -34,7 +34,7 @@ impl KeyInput {
 
     /// The key press that `chord` stands for, as a US keyboard would
     /// report it: for a menu item to do what its key does.
-    pub fn from_chord(chord: &crate::keys::Chord) -> Self {
+    pub(crate) fn from_chord(chord: &crate::keys::Chord) -> Self {
         use crate::keys::KeySpec;
         match chord.key {
             KeySpec::Named(named) => Self::new(Key::Named(named), Key::Named(named), None),
@@ -66,7 +66,7 @@ impl KeyInput {
     /// U+F700–F8FF, which are key codes, not text. Left in, an arrow
     /// pressed in the search bar or an unbound F-key at the prompt
     /// would be "typed" as an unprintable glyph.
-    pub fn new(logical: Key, unmodified: Key, text: Option<&str>) -> Self {
+    pub(crate) fn new(logical: Key, unmodified: Key, text: Option<&str>) -> Self {
         let is_key_code = |c: char| ('\u{e000}'..='\u{f8ff}').contains(&c);
         Self {
             logical,

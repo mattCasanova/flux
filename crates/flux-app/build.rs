@@ -1,3 +1,7 @@
+//! Build script: passes the short git hash of HEAD to the build as
+//! `FLUX_GIT_SHA` (`unknown` when git cannot say), and reruns when
+//! HEAD moves.
+
 use std::process::Command;
 
 fn main() {

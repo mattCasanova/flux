@@ -15,8 +15,12 @@ use std::path::Path;
 /// One rendered frame: tightly packed RGBA, row 0 at the top.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// The pixels: 4 bytes each, `width * height * 4` in all, left to
+    /// right within a row.
     pub rgba: Vec<u8>,
 }
 

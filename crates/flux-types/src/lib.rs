@@ -15,9 +15,13 @@ pub use theme::{ResolvedTheme, UiColors, contrast};
 /// All color values are 0.0 to 1.0.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Color {
+    /// Red, 0.0 to 1.0.
     pub r: f32,
+    /// Green, 0.0 to 1.0.
     pub g: f32,
+    /// Blue, 0.0 to 1.0.
     pub b: f32,
+    /// Alpha, 0.0 (clear) to 1.0 (opaque).
     pub a: f32,
 }
 
@@ -84,13 +88,22 @@ bitflags! {
     /// Cell rendering flags.
     #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
     pub struct CellFlags: u32 {
+        /// Bold text.
         const BOLD       = 0b0000_0001;
+        /// Italic text.
         const ITALIC     = 0b0000_0010;
+        /// Underlined: the program asked for it, or the cell is in a link.
         const UNDERLINE  = 0b0000_0100;
+        /// The cursor is on this cell. Nothing sets it today: the grid's
+        /// `cursor` field says where the cursor is.
         const CURSOR     = 0b0000_1000;
+        /// Cell is inside the text selection.
         const SELECTION  = 0b0001_0000;
+        /// Cell holds a character two cells wide.
         const WIDE_CHAR  = 0b0010_0000;
+        /// Dim (faint) text.
         const DIM        = 0b0100_0000;
+        /// Hidden text (SGR 8): there, but not to be shown.
         const HIDDEN     = 0b1000_0000;
         /// Cell is inside a search match.
         const SEARCH_MATCH = 0b0001_0000_0000;
@@ -102,9 +115,13 @@ bitflags! {
 /// Data for a single terminal cell. No GPU concepts — just what to render.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct CellData {
+    /// The character to draw; a space for an empty cell.
     pub character: char,
+    /// Text color, already resolved from the theme.
     pub fg: Color,
+    /// Background color, already resolved from the theme.
     pub bg: Color,
+    /// How to draw the cell: bold, selected, in a search match, and so on.
     pub flags: CellFlags,
 }
 
@@ -123,16 +140,23 @@ impl Default for CellData {
 /// while the block's own header rows are scrolled off above.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StickyHeader {
+    /// The block's command line, as the header shows it. Never empty.
     pub command: String,
+    /// The command exited nonzero.
     pub failed: bool,
     /// Block still executing (no exit yet).
     pub running: bool,
 }
 
 /// A grid of cells — the renderer's input.
+#[derive(Debug)]
 pub struct TerminalGrid {
+    /// Every cell, row by row: `cols * rows` of them, the cell at
+    /// (row, col) at index `row * cols + col`.
     pub cells: Vec<CellData>,
+    /// Width of the grid in cells.
     pub cols: usize,
+    /// Height of the grid in cells.
     pub rows: usize,
     /// Cursor position (col, row) — the shell's cursor, or the row the
     /// renderer should bottom-anchor on when the live prompt is hidden.
@@ -164,6 +188,7 @@ pub struct TerminalGrid {
 pub struct GridLink {
     /// (row, col) of each cell.
     pub cells: Vec<(usize, usize)>,
+    /// Where the link leads: the URL or other target to open.
     pub target: String,
 }
 
@@ -175,6 +200,8 @@ impl TerminalGrid {
             .find(|link| link.cells.contains(&(row, col)))
     }
 
+    /// A grid of `cols` by `rows` blank cells, with no cursor, no
+    /// scrollback and no links.
     pub fn new(cols: usize, rows: usize) -> Self {
         Self {
             cells: vec![CellData::default(); cols * rows],
@@ -203,13 +230,18 @@ impl TerminalGrid {
 /// A rectangle in pixel coordinates.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Rect {
+    /// Left edge, in pixels.
     pub x: f32,
+    /// Top edge, in pixels; y grows downward.
     pub y: f32,
+    /// Width in pixels.
     pub width: f32,
+    /// Height in pixels.
     pub height: f32,
 }
 
 impl Rect {
+    /// A rectangle from its top-left corner and its size, in pixels.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,

@@ -8,7 +8,7 @@
 //! of its own.
 
 mod canvas;
-pub mod controls;
+pub(crate) mod controls;
 pub(crate) mod measure;
 mod shape;
 

@@ -10,12 +10,12 @@
 use std::time::{Duration, Instant};
 
 /// How long the rail takes to open or close.
-pub const TRAVEL: Duration = Duration::from_millis(170);
+pub(crate) const TRAVEL: Duration = Duration::from_millis(170);
 /// How often it is redrawn on the way.
-pub const FRAME: Duration = Duration::from_millis(16);
+pub(crate) const FRAME: Duration = Duration::from_millis(16);
 
 #[derive(Debug, Clone, Copy)]
-pub struct Reveal {
+pub(crate) struct Reveal {
     /// How far open it was when it last set off, and where to.
     from: f32,
     to: f32,
@@ -24,7 +24,7 @@ pub struct Reveal {
 
 impl Reveal {
     /// Closed, and going nowhere.
-    pub fn closed(now: Instant) -> Self {
+    pub(crate) fn closed(now: Instant) -> Self {
         Self {
             from: 0.0,
             to: 0.0,
@@ -35,7 +35,7 @@ impl Reveal {
     /// Head for open or closed from wherever it is now. With
     /// `animate` off it is there at once. Does nothing if it is
     /// already headed there.
-    pub fn aim(&mut self, open: bool, animate: bool, now: Instant) {
+    pub(crate) fn aim(&mut self, open: bool, animate: bool, now: Instant) {
         let to = if open { 1.0 } else { 0.0 };
         if to == self.to {
             return;
@@ -49,7 +49,7 @@ impl Reveal {
 
     /// How far open it is at `now`: 0 is the rail, 1 is fully open.
     /// It sets off fast and settles gently.
-    pub fn at(&self, now: Instant) -> f32 {
+    pub(crate) fn at(&self, now: Instant) -> f32 {
         let gone = now.saturating_duration_since(self.since).as_secs_f32() / TRAVEL.as_secs_f32();
         let t = gone.clamp(0.0, 1.0);
         let eased = 1.0 - (1.0 - t).powi(3);
@@ -57,12 +57,12 @@ impl Reveal {
     }
 
     /// Still on its way at `now`.
-    pub fn moving(&self, now: Instant) -> bool {
+    pub(crate) fn moving(&self, now: Instant) -> bool {
         self.from != self.to && now.saturating_duration_since(self.since) < TRAVEL
     }
 
     /// Where it is headed: open or closed.
-    pub fn opening(&self) -> bool {
+    pub(crate) fn opening(&self) -> bool {
         self.to > 0.5
     }
 }

@@ -21,21 +21,10 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --workspace
-      # The tab and pane model must build with no window or GPU
-      # package anywhere beneath it, direct or not.
-      - name: Model crate stays free of the GUI
-        shell: bash
-        run: |
-          if cargo tree -p flux-mux -e normal | grep -E 'winit|wgpu|cosmic-text|arboard|flux-renderer|flux-app'; then
-            echo "flux-mux must not depend on a window or GPU package" >&2
-            exit 1
-          fi
+      # One script, the same one run before every merge:
+      # format, lints (warnings are errors), docs, tests.
+      - name: Gate
+        run: scripts/gate.sh
         env:
           # The pixel tests skip when no GPU is found. macOS runners
           # have Metal, so there a skip is a failure; Linux runners

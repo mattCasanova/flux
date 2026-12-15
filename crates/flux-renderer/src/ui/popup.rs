@@ -16,9 +16,13 @@ use flux_types::Rect;
 /// icon and the label at the end of the row.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PopupKind {
+    /// A folder.
     Directory,
+    /// A regular file.
     File,
+    /// A symbolic link.
     Symlink,
+    /// Anything else: the menu calls it "Special".
     Other,
 }
 
