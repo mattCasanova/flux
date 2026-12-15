@@ -203,7 +203,7 @@ impl ThemePicker {
             }],
             columns: 1,
             footer,
-            min_column_cells: widest_row.max(44),
+            min_column_cells: widest_row.max(60),
             // The window behind is the preview: leave it undimmed.
             clear_backdrop: true,
         }

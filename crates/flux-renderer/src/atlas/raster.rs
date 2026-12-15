@@ -22,7 +22,18 @@ pub(crate) fn rasterize(
     style: GlyphStyle,
 ) -> Option<GlyphRegion> {
     let cache_key = cache_key_for_char(atlas, ch, style)?;
+    rasterize_key(atlas, queue, cache_key)
+}
 
+/// Rasterize the glyph cosmic-text knows by `cache_key` (a font, a
+/// glyph in it, a size) and pack it into the atlas. None for a glyph
+/// with no pixels, a kind the atlas cannot hold (color emoji), or a
+/// full atlas.
+pub(crate) fn rasterize_key(
+    atlas: &mut GlyphAtlas,
+    queue: &wgpu::Queue,
+    cache_key: CacheKey,
+) -> Option<GlyphRegion> {
     let image = atlas
         .swash_cache
         .get_image(&mut atlas.font_system, cache_key)

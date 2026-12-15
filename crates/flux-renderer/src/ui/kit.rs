@@ -42,9 +42,14 @@ pub(crate) fn outlined(
     fill_color: Color,
     line: Color,
 ) -> CellInstance {
+    if border <= 0.0 {
+        // No border: the line color must not reach the shader, which
+        // would take a square, borderless box for a glyph cell.
+        return rounded(rect, radius, fill_color);
+    }
     CellInstance {
         fg_color: rgba(line),
-        shape: [radius.max(0.0), border.max(0.0), 0.0, 0.0],
+        shape: [radius.max(0.0), border, 0.0, 0.0],
         ..fill(rect, fill_color)
     }
 }

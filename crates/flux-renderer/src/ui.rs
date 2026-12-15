@@ -7,6 +7,7 @@ mod kit;
 pub mod overlay;
 mod popup;
 pub mod sidebar;
+mod text;
 mod titlebar;
 
 pub use popup::{NoticeTone, PopupKind};

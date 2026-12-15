@@ -748,3 +748,132 @@ fn the_titlebar_button_grows_with_the_screen_scale() {
     );
     assert_eq!(hit2, hit1 * 2.0, "the clickable area scales too");
 }
+
+/// A one-row panel with nothing else in the label's color.
+fn one_row(label: &str, hint: &str, query: Option<&str>) -> OverlayPanel {
+    OverlayPanel {
+        title: String::new(),
+        query: query.map(str::to_string),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: vec![OverlayRow {
+                label: label.into(),
+                hint: hint.into(),
+            }],
+        }],
+        columns: 1,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    }
+}
+
+fn draw(renderer: &mut Renderer, panel: &OverlayPanel) -> Frame {
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(panel));
+    renderer.capture().unwrap()
+}
+
+/// Panels are set in a proportional font: eight `i`s take far less
+/// room than eight `M`s. In the terminal's font they are the same.
+#[test]
+fn panel_text_is_proportional() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let span = |renderer: &mut Renderer, label: &str| {
+        let frame = draw(renderer, &one_row(label, "", None));
+        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
+        x1 - x0
+    };
+    let narrow = span(&mut renderer, "iiiiiiii");
+    let wide = span(&mut renderer, "MMMMMMMM");
+    assert!(
+        wide > narrow * 2,
+        "eight Ms are {wide}px and eight is {narrow}px: that is not a proportional font"
+    );
+}
+
+/// A hint ends on the same right edge whatever its length, and is
+/// not cut while its row has room.
+#[test]
+fn hints_end_on_one_edge_and_are_kept_whole() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let edges = |renderer: &mut Renderer, hint: &str| {
+        let frame = draw(renderer, &one_row("Go", hint, None));
+        let (x0, _, x1, _) = bounds_of(&frame, theme.ui.input_dim).expect("the hint is drawn");
+        let (_, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
+        (x0, x1, panel_right)
+    };
+    let (short_left, short_right, panel_right) = edges(&mut renderer, "Cmd+T");
+    let (long_left, long_right, _) = edges(&mut renderer, "Cmd+Shift+WWWW");
+    assert!(
+        short_right.abs_diff(long_right) <= 3,
+        "hints end at {short_right} and {long_right}"
+    );
+    assert!(
+        short_right < panel_right && panel_right - short_right < 60,
+        "the hint ends at {short_right}, the panel at {panel_right}"
+    );
+    // The long one is wider by about its extra letters: nothing cut.
+    assert!(
+        short_left - long_left > 100,
+        "the long hint starts at {long_left}, the short at {short_left}: was it cut?"
+    );
+}
+
+/// The search line has a thin text cursor that moves with what is
+/// typed.
+#[test]
+fn the_search_line_has_a_thin_cursor_after_the_text() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    // A color nothing else on screen has.
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    renderer.set_ui_theme(ui);
+    let caret = |renderer: &mut Renderer, query: &str| {
+        let frame = draw(renderer, &one_row("Go", "", Some(query)));
+        bounds_of(&frame, cursor).expect("the search line has a cursor")
+    };
+    let (x0, y0, x1, y1) = caret(&mut renderer, "");
+    assert!(
+        x1 - x0 < 4 && y1 - y0 > 20,
+        "an empty search line's cursor is {}x{}",
+        x1 - x0 + 1,
+        y1 - y0 + 1
+    );
+    let (typed_x, ..) = caret(&mut renderer, "split");
+    assert!(
+        typed_x > x0 + 30,
+        "the cursor is at {typed_x} after typing, {x0} before"
+    );
+}
+
+/// Panel text has its own size: making the terminal's text bigger
+/// does not change it, and it is still drawn after the glyph atlas
+/// is rebuilt.
+#[test]
+fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let size = |renderer: &mut Renderer| {
+        let frame = draw(renderer, &one_row("Hxhx Hxhx", "", None));
+        let (x0, y0, x1, y1) = bounds_of(&frame, ink).expect("the label is drawn");
+        (x1 - x0, y1 - y0)
+    };
+    let before = size(&mut renderer);
+    renderer.rebuild_font("Menlo", 34.0, 1.2).unwrap();
+    let after = size(&mut renderer);
+    assert_eq!(
+        before, after,
+        "the label changed size with the terminal font"
+    );
+}

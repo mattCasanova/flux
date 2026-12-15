@@ -18,8 +18,10 @@ mod raster;
 mod region;
 mod style;
 mod texture;
+mod ui_text;
 
 pub use style::GlyphStyle;
+pub(crate) use ui_text::{UiLine, UiWeight, line_height as ui_line_height};
 
 pub(crate) use region::{GlyphRegion, NULL_REGION};
 pub(crate) use style::STYLE_COUNT;
@@ -58,6 +60,11 @@ pub(crate) struct GlyphAtlas {
     pub(crate) ascii_regions: [[GlyphRegion; ASCII_COUNT]; STYLE_COUNT],
     pub(crate) unicode_regions: [HashMap<char, GlyphRegion>; STYLE_COUNT],
 
+    /// The family UI text is drawn in; None is the system sans-serif.
+    pub(crate) ui_family: Option<String>,
+    /// UI glyphs by cosmic-text's key. None: nothing to draw.
+    pub(crate) ui_regions: HashMap<cosmic_text::CacheKey, Option<GlyphRegion>>,
+
     // Cell dimensions (for the renderer's layout calculations)
     pub cell_width: f32,
     pub cell_height: f32,
@@ -78,6 +85,7 @@ impl GlyphAtlas {
     ) -> Result<Self> {
         let mut font_system = FontSystem::new();
         let swash_cache = SwashCache::new();
+        let ui_family = ui_text::pick_ui_family(&font_system);
 
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
@@ -102,6 +110,8 @@ impl GlyphAtlas {
             font_size,
             ascii_regions: [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT],
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
+            ui_family,
+            ui_regions: HashMap::new(),
             cell_width,
             cell_height,
             baseline_offset,
@@ -138,6 +148,7 @@ impl GlyphAtlas {
         self.font_size = font_size;
         self.ascii_regions = [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT];
         self.unicode_regions = std::array::from_fn(|_| HashMap::new());
+        self.ui_regions.clear();
         self.cell_width = cell_width;
         self.cell_height = cell_height;
         self.baseline_offset = baseline_offset;
