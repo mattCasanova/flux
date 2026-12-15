@@ -1,9 +1,9 @@
 //! Flux's icons: glyphs of a small icon font compiled into the
-//! binary (a subset of Lucide; see `resources/icons/README.md`).
+//! binary (a subset of Lucide; see `resources/icon-font/README.md`).
 //! They are shaped and cached like any other UI glyph.
 
 /// The icon font, and the family name it carries.
-pub(crate) const ICON_FONT: &[u8] = include_bytes!("../../../../resources/icons/lucide-subset.ttf");
+pub(crate) const ICON_FONT: &[u8] = include_bytes!("../../../../resources/icon-font/lucide-subset.ttf");
 pub(crate) const ICON_FAMILY: &str = "lucide";
 
 /// An icon Flux can draw.
