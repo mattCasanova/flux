@@ -30,6 +30,9 @@ bright_magenta = "#e0aaff"
 bright_cyan    = "#a3e6ff"
 bright_white   = "#e0e6ff"
 
+# Tint behind a finished command's prompt line.
+block_header = "#2d2f46"
+
 [ui]
 accent  = "#ff4785"
 divider = "#4d5473"

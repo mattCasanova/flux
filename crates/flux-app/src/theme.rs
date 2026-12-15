@@ -934,6 +934,28 @@ mod tests {
     /// Body text is held to nearly what the theme's own text has on
     /// its own background (some palettes are soft by design), and
     /// never needs more than 4.5:1.
+    /// A built-in theme says every color itself. Flux's rules for
+    /// working a color out from the others are for themes people
+    /// write, which may leave things out; a theme Flux ships leaves
+    /// nothing to them (Matt, 2026-12-15). A new color slot fails
+    /// this until every theme has chosen its color for it.
+    #[test]
+    fn built_in_themes_set_every_color() {
+        for (name, text) in BUILT_IN {
+            let table: toml::Table = toml::from_str(text).unwrap();
+            for key in ["background", "foreground", "cursor", "block_header"]
+                .into_iter()
+                .chain(ANSI_KEYS)
+            {
+                assert!(table.contains_key(key), "{name} does not set `{key}`");
+            }
+            let ui = table["ui"].as_table().unwrap();
+            for key in UiColors::NAMES {
+                assert!(ui.contains_key(key), "{name} does not set [ui] `{key}`");
+            }
+        }
+    }
+
     #[test]
     fn built_in_themes_have_readable_chrome() {
         for (name, _) in BUILT_IN {
