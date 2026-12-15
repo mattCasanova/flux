@@ -57,9 +57,22 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   sets and explains every key. Save the config, or your own theme
   file, and the open window changes within a second: old output, the
   sidebar and menus included. A mistake in a theme file is named on
-  screen and the rest of the file still applies. (Settings other than
-  the theme still wait for the next launch; Flux says so when you
-  save one.)
+  screen and the rest of the file still applies. Bold text takes the
+  bright color, as iTerm's does (`[theme] bold_is_bright = false`
+  turns that off).
+- **Settings screen.** `Cmd+,` opens Settings as a tab: text size,
+  font, padding, sidebar, session, and every color of the theme with
+  a swatch and an editable hex code. Each change shows at once and is
+  written to your config with its comments kept. A built-in theme is
+  never changed: the first color you edit makes a copy
+  (`<name>-custom`) and edits that. Editing `config.toml` by hand
+  works as before (`Cmd+Shift+,` opens it), and on save the same
+  settings apply to the open window; the few that cannot (window
+  size, key bindings) wait for the next launch, and Flux says so. A
+  value Flux cannot draw with, such as a text size of 0, is refused
+  and named on screen.
+- **Menu bar** (macOS). Every action is in the menus, each with its
+  current key.
 - **Session restore.** The next launch brings back your tabs and
   splits, each shell in the folder it was in, after a quit and after
   a crash alike (the layout is saved within a second of any change). Shells start
@@ -72,7 +85,10 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   says what is going on: filled green while something works, hollow
   when it has gone quiet and is waiting for you, blue when a command
   finished while you were elsewhere, red if it failed, yellow for a
-  bell. Hover a tab for its close button. `Cmd+B` toggles the panel.
+  bell. Hover a tab for its close button. `Cmd+B` toggles the panel;
+  `Cmd+Shift+B` shrinks it to a rail of icons that opens over the
+  panes while the pointer is on it (`[sidebar] animate = false` for
+  no motion).
 - **Shortcut sheet and command palette.** `Cmd+/` lists every action
   with its current key; `Cmd+Shift+P` runs any of them by name.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
@@ -93,10 +109,10 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+arrows` | move between panes |
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
 | `Cmd+Shift+M` | zoom: show the focused pane alone, the others keep running; again to restore |
-| `Cmd+B` | toggle sidebar |
+| `Cmd+B` / `Cmd+Shift+B` | toggle sidebar / shrink it to icons |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
-| `Cmd+,` | open the config file in your text editor |
+| `Cmd+,` / `Cmd+Shift+,` | settings / open the config file in your text editor |
 | `Cmd+Shift+K` | change theme: move through the list to preview, Enter keeps, Esc puts back |
 | `Cmd+Shift+P` | command palette: type a few letters, Enter runs the action |
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
