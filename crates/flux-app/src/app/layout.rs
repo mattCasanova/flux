@@ -188,12 +188,27 @@ impl App {
 
     /// Push split dividers + focused accent to the renderer.
     pub(super) fn update_pane_frames(&mut self) {
-        let (gutters, focused) = match self.mux.focused_tab() {
-            Some(tab) => (tab.dividers(), tab.focused_pane().map(|p| p.viewport)),
-            None => (Vec::new(), None),
+        let (gutters, focused, bounds) = match self.mux.focused_tab() {
+            Some(tab) => (
+                tab.dividers(),
+                tab.focused_pane().map(|p| p.viewport),
+                tab.content(),
+            ),
+            None => (Vec::new(), None, flux_types::Rect::new(0.0, 0.0, 0.0, 0.0)),
         };
+        // The border may stand in the window's padding, so that it
+        // is as far from the text on every side as it is on the side
+        // of a divider; never past it.
+        let pad_x = self.config.window.padding_horizontal * self.screen.scale;
+        let pad_y = self.config.window.padding_vertical * self.screen.scale;
+        let bounds = flux_types::Rect::new(
+            bounds.x - pad_x,
+            bounds.y - pad_y,
+            bounds.width + pad_x * 2.0,
+            bounds.height + pad_y * 2.0,
+        );
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_pane_frames(&gutters, focused);
+            renderer.set_pane_frames(&gutters, focused, bounds);
         }
     }
 

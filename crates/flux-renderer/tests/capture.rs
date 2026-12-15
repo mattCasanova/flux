@@ -123,7 +123,11 @@ fn rects_land_where_they_are_asked_to() {
     // so it covers pixel column 400 exactly (an even gutter would put
     // the line on a pixel boundary and leave the pick to the driver).
     let gutter = Rect::new(392.0, 0.0, 17.0, HEIGHT as f32);
-    renderer.set_pane_frames(&[gutter], None);
+    renderer.set_pane_frames(
+        &[gutter],
+        None,
+        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+    );
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
     assert_pixel(&frame, 402.0, 300.0, theme.background, "just right of it");
@@ -200,6 +204,79 @@ fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> 
     let bg = rgba(background);
     (y as u32..(y + h) as u32)
         .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
+}
+
+/// The cursor is a block over its cell or a bar along the cell's
+/// foot, and in a blink's off half it is not drawn at all.
+#[test]
+fn the_cursor_is_a_block_or_an_underline_or_not_there() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    renderer.set_ui_theme(ui);
+    let cell = renderer.cell_metrics();
+    let mut draw = |style, on| {
+        renderer.set_cursor(style, on);
+        renderer.set_input_bars(&[InputBar {
+            origin: [0.0, 100.0],
+            width: WIDTH as f32,
+            text: String::new(),
+            cursor: Some((0, 0)),
+            paint: Vec::new(),
+        }]);
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, cursor).map(|(_, top, _, bottom)| (top, bottom - top + 1))
+    };
+    let line_y = (100.0 + cell.height) as u32;
+    let (top, tall) = draw(flux_renderer::CursorStyle::Block, true).expect("a block");
+    assert_eq!(top, line_y);
+    assert!(
+        (tall as f32 - cell.height).abs() <= 1.0,
+        "a cell tall: {tall}"
+    );
+
+    let (top, tall) = draw(flux_renderer::CursorStyle::Underline, true).expect("a bar");
+    assert!(tall <= (cell.height * 0.25) as u32, "a thin bar: {tall}");
+    assert!(
+        (top + tall) as f32 >= 100.0 + 2.0 * cell.height - 1.0,
+        "at the cell's foot: {top}+{tall}"
+    );
+
+    assert_eq!(draw(flux_renderer::CursorStyle::Block, false), None);
+}
+
+/// With two panes, the one in focus has a border all the way round,
+/// in the pane-accent color; with one pane there is none.
+#[test]
+fn the_focused_pane_has_a_border_all_round() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let accent = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.pane_accent = accent;
+    renderer.set_ui_theme(ui);
+    let bounds = Rect::new(0.0, 50.0, WIDTH as f32, HEIGHT as f32 - 50.0);
+    let gutter = Rect::new(396.0, 50.0, 8.0, bounds.height);
+    let right = Rect::new(404.0, 50.0, 396.0, bounds.height);
+    renderer.set_pane_frames(&[gutter], Some(right), bounds);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, accent).expect("a border");
+    // Its left side runs down the middle of the gutter; the others
+    // lie along the edge of the room.
+    assert_eq!((x0, y0, x1, y1), (400, 50, WIDTH - 1, HEIGHT - 1));
+    // A border, not a filled box.
+    assert!(!close(frame.pixel(600, 300), rgba(accent)));
+    for (x, y) in [(600, 50), (600, HEIGHT - 1), (400, 300), (WIDTH - 1, 300)] {
+        assert!(close(frame.pixel(x, y), rgba(accent)), "no side at {x},{y}");
+    }
+
+    renderer.set_pane_frames(&[], Some(bounds), bounds);
+    let frame = renderer.capture().unwrap();
+    assert_eq!(bounds_of(&frame, accent), None, "one pane: no border");
 }
 
 /// The input bar draws each character in the color it is handed, on

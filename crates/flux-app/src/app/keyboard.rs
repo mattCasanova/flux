@@ -34,6 +34,7 @@ fn just_ran(
 
 impl App {
     pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
+        self.wake_cursor();
         let action = self
             .keymap
             .action_for(&event.logical, &event.unmodified, self.modifiers);

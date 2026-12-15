@@ -72,6 +72,9 @@ pub struct FluxConfig {
     /// `[input]` — the box commands are typed in.
     #[serde(default)]
     pub input: InputConfig,
+    /// `[cursor]` — the text cursor's shape, and whether it blinks.
+    #[serde(default)]
+    pub cursor: CursorConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -90,6 +93,42 @@ pub struct BlocksConfig {
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct CursorConfig {
+    /// `"block"` or `"underline"`.
+    #[serde(default = "default_cursor_style")]
+    pub style: String,
+    /// Blink, about once a second. Off by default: a cursor that
+    /// stays put is easier to find, and nothing is redrawn while the
+    /// window is idle.
+    #[serde(default)]
+    pub blink: bool,
+}
+
+fn default_cursor_style() -> String {
+    "block".into()
+}
+
+impl Default for CursorConfig {
+    fn default() -> Self {
+        Self {
+            style: default_cursor_style(),
+            blink: false,
+        }
+    }
+}
+
+impl CursorConfig {
+    /// The style as the renderer knows it. A style that is neither
+    /// is refused before it gets here (see `FluxConfig::usable_or`).
+    pub fn look(&self) -> flux_renderer::CursorStyle {
+        match self.style.as_str() {
+            "underline" => flux_renderer::CursorStyle::Underline,
+            _ => flux_renderer::CursorStyle::Block,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -537,6 +576,13 @@ impl FluxConfig {
                 config.scrollback.lines, fallback.scrollback.lines
             ));
             config.scrollback.lines = fallback.scrollback.lines;
+        }
+        if !matches!(config.cursor.style.as_str(), "block" | "underline") {
+            refused.push(format!(
+                "[cursor] style = \"{}\" is neither \"block\" nor \"underline\"; keeping \"{}\"",
+                config.cursor.style, fallback.cursor.style
+            ));
+            config.cursor.style = fallback.cursor.style.clone();
         }
         let (least, most) = WINDOW_SIDE;
         for (what, value, kept) in [

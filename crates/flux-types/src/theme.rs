@@ -73,6 +73,9 @@ pub struct UiColors {
     pub sticky_text: Color,
     pub sticky_failed_text: Color,
     pub pane_accent: Color,
+    /// The rules above and below the input box, and its `❯`.
+    pub input_rule: Color,
+    pub input_prompt: Color,
 }
 
 impl UiColors {
@@ -118,6 +121,8 @@ impl UiColors {
             sticky_text: Color::new(0.75, 0.79, 0.96, 1.0),
             sticky_failed_text: Color::new(0.97, 0.46, 0.56, 1.0),
             pane_accent: with_alpha(accent, 0.9),
+            input_rule: hex("#4d5473"),
+            input_prompt: accent,
         }
     }
 
@@ -206,11 +211,13 @@ impl UiColors {
             sticky_text: foreground,
             sticky_failed_text: readable(red, sticky_failed_bg, PLAIN),
             pane_accent: with_alpha(accent, 0.9),
+            input_rule: toward_text(0.22),
+            input_prompt: accent,
         }
     }
 
     /// The name of every slot, as a theme file spells it.
-    pub const NAMES: [&'static str; 34] = [
+    pub const NAMES: [&'static str; 36] = [
         "accent",
         "divider",
         "cursor",
@@ -245,6 +252,8 @@ impl UiColors {
         "sticky_text",
         "sticky_failed_text",
         "pane_accent",
+        "input_rule",
+        "input_prompt",
     ];
 
     /// Override one slot by its config key name. Unknown names return
@@ -301,6 +310,8 @@ impl UiColors {
             "sticky_text" => &mut self.sticky_text,
             "sticky_failed_text" => &mut self.sticky_failed_text,
             "pane_accent" => &mut self.pane_accent,
+            "input_rule" => &mut self.input_rule,
+            "input_prompt" => &mut self.input_prompt,
             _ => return None,
         };
         Some(slot)
@@ -537,6 +548,8 @@ mod tests {
             sticky_text: marker,
             sticky_failed_text: marker,
             pane_accent: marker,
+            input_rule: marker,
+            input_prompt: marker,
         };
         assert_eq!(ui, all_marker);
         assert!(!ui.set_by_name("no_such_slot", marker));

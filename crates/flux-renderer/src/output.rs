@@ -237,7 +237,9 @@ impl Renderer {
         // input bar, not into a split neighbor.
         let pane_bottom = pad_y + grid.rows as f32 * cell_h;
 
-        if view.show_cursor
+        // A blinking cursor in its off half is simply not there.
+        let show_cursor = view.show_cursor && self.cursor_on;
+        if show_cursor
             && !grid.cursor_hidden
             && let Some((col, row)) = grid.cursor
             && pad_y + row as f32 * cell_h + y_shift + cell_h <= pane_bottom + 0.5
@@ -245,9 +247,10 @@ impl Renderer {
             let cursor_x = pad_x + col as f32 * cell_w;
             let cursor_y = pad_y + row as f32 * cell_h + y_shift;
             let cursor_color = self.ui.cursor;
+            let (position, size) = self.cursor_rect(cursor_x, cursor_y);
             instances.push(CellInstance {
-                position: [cursor_x, cursor_y],
-                size: [cell_w, cell_h],
+                position,
+                size,
                 glyph_uv: [0.0, 0.0, 0.0, 0.0],
                 fg_color: [
                     cursor_color.r,
@@ -274,8 +277,12 @@ impl Renderer {
                 let cell = grid.get(row, col);
                 let cell_x = pad_x + col as f32 * cell_w;
                 let cell_y = row_y;
-                let is_under_cursor =
-                    view.show_cursor && !grid.cursor_hidden && grid.cursor == Some((col, row));
+                // Only a block covers its character, which is then
+                // drawn in the cursor's own text color.
+                let is_under_cursor = show_cursor
+                    && self.cursor_style == crate::CursorStyle::Block
+                    && !grid.cursor_hidden
+                    && grid.cursor == Some((col, row));
 
                 // Selected cells get the selection tint blended over
                 // their background — the flag comes from the terminal's

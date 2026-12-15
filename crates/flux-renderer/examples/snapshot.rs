@@ -121,7 +121,7 @@ fn main() -> anyhow::Result<()> {
         content.height,
     );
     let divider = Rect::new(content.x + pane_w, content.y, gutter, content.height);
-    renderer.set_pane_frames(&[divider], Some(right));
+    renderer.set_pane_frames(&[divider], Some(right), content);
 
     let bar_rows = 3; // rule + one line + rule
     let mut bars = Vec::new();

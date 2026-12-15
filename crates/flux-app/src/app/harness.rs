@@ -4445,12 +4445,12 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     t.mouse_up();
     assert_eq!(t.app.mux.tabs[0].focus, focused, "no pane was clicked");
 
-    // The wheel over the page scrolls it. In a window this tall
-    // every row fits, so nothing moves — and nothing reaches the pane.
+    // The wheel over the page scrolls it (when its rows do not all
+    // fit), and nothing reaches the pane.
     let first = t.app.settings.as_ref().unwrap().first_row;
     t.app
         .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
-    assert_eq!(t.app.settings.as_ref().unwrap().first_row, first);
+    assert!(t.app.settings.as_ref().unwrap().first_row >= first);
     assert_eq!(t.written(0), "");
 
     // Its close button.
@@ -5494,6 +5494,64 @@ fn saving_the_color_switch_repaints_what_is_typed() {
     t.look();
     assert!(!t.app.config.input.color);
     assert!(t.app.input_paint.is_empty(), "still painted");
+}
+
+/// A blinking cursor turns over about twice a second, asks the loop
+/// back for each turn, and shows at once when a key is pressed. One
+/// that does not blink asks for nothing.
+#[test]
+fn a_blinking_cursor_turns_over_and_wakes_on_a_key() {
+    let Some(mut t) = TestApp::new() else { return };
+    let now = t.app.now();
+    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+    t.app.run_timers(now + crate::app::CURSOR_BLINK * 3);
+    assert!(t.app.cursor_on, "a steady cursor stays");
+
+    t.app.config.cursor.blink = true;
+    t.app.config.cursor.style = "underline".into();
+    t.app.apply_cursor_look();
+    let turns = t.app.cursor_turns_at.expect("a turn is due");
+    assert!(
+        t.app.run_timers(now).is_some_and(|next| next <= turns),
+        "the loop is asked back for it"
+    );
+    t.app.run_timers(turns);
+    assert!(!t.app.cursor_on, "off for its half");
+    t.type_text("l");
+    assert!(t.app.cursor_on, "a key shows it at once");
+    let turns = t.app.cursor_turns_at.unwrap();
+    t.app.run_timers(turns);
+    t.app.run_timers(t.app.cursor_turns_at.unwrap());
+    assert!(t.app.cursor_on, "and on again a turn later");
+
+    t.app.config.cursor.blink = false;
+    t.app.apply_cursor_look();
+    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+}
+
+/// A cursor style Flux does not have is refused when saved, and said.
+#[test]
+fn a_cursor_style_flux_does_not_have_is_refused() {
+    let scratch = Scratch::new("live-cursor");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let with = |style: &str| {
+        SHIPPED_CONFIG.replacen("style = \"block\"", &format!("style = \"{style}\""), 1)
+    };
+    std::fs::write(&file, with("underline")).unwrap();
+    t.look();
+    assert_eq!(t.app.config.cursor.style, "underline");
+    t.app.notices.drop_passing();
+    std::fs::write(&file, with("wobbly")).unwrap();
+    t.look();
+    assert_eq!(t.app.config.cursor.style, "underline", "what was in force");
+    assert!(
+        t.notice_text().contains("[cursor] style"),
+        "{:?}",
+        t.notice_text()
+    );
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

@@ -51,6 +51,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.
+- **The pane in focus** has a border all the way round, in the
+  theme's `pane_accent`. The cursor is a block or an underline and
+  can blink (`[cursor] style`, `blink`, or Settings); the lines and
+  `❯` of the input box have theme colors of their own (`input_rule`,
+  `input_prompt`).
 - **Themes.** A theme is a file of colors and nothing else, so
   changing it never changes how Flux behaves. Five are built in:
   Tokyo Night (Storm, Night, Day) and Catppuccin (Mocha, Latte). Pick

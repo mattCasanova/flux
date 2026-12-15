@@ -720,6 +720,8 @@ mod tests {
                 "sticky_failed_text",
             ),
             (file.ui.pane_accent, code.ui.pane_accent, "pane_accent"),
+            (file.ui.input_rule, code.ui.input_rule, "input_rule"),
+            (file.ui.input_prompt, code.ui.input_prompt, "input_prompt"),
         ];
         assert_eq!(pairs.len(), UiColors::NAMES.len());
         for (file, code, name) in pairs {

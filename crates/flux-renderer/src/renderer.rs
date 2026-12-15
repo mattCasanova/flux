@@ -44,6 +44,16 @@ pub enum AltBgPolicy {
 }
 
 /// The renderer — owns all GPU state and renders frames.
+/// The shape of the text cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CursorStyle {
+    /// A block over the whole cell, the character in it inverted.
+    #[default]
+    Block,
+    /// A bar under the character.
+    Underline,
+}
+
 pub struct Renderer {
     pub(crate) gpu: GpuContext,
     pub(crate) atlas: atlas::GlyphAtlas,
@@ -133,6 +143,10 @@ pub struct Renderer {
     /// Chrome palette — every UI color the renderer paints, resolved
     /// from `[theme]` + `[theme.ui]`. See `flux_types::UiColors`.
     pub(crate) ui: flux_types::UiColors,
+    /// How the text cursor is drawn, and whether it shows just now
+    /// (a blinking cursor is off half the time).
+    pub(crate) cursor_style: CursorStyle,
+    pub(crate) cursor_on: bool,
     /// Default glyph style applied to cells with no bold/italic flags.
     /// Driven by `[font] weight = "bold"` / `style = "italic"` in the config
     /// file, so users can set a baseline weight the whole terminal inherits.
@@ -249,6 +263,8 @@ impl Renderer {
             padding_x: 0.0,
             padding_y: 0.0,
             ui: default_theme.ui,
+            cursor_style: CursorStyle::default(),
+            cursor_on: true,
             default_style,
         })
     }
@@ -297,12 +313,16 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// Draw split dividers (`gutters`) and an accent along the focused
-    /// pane's top edge when there is more than one pane.
+    /// Draw split dividers (`gutters`) and, when there is more than
+    /// one pane, a border around the focused one. The border runs
+    /// down the middle of the gutters beside the pane — over their
+    /// divider lines — and along the edge of `bounds` (the room all
+    /// the panes share) where the pane touches it.
     pub fn set_pane_frames(
         &mut self,
         gutters: &[flux_types::Rect],
         focused: Option<flux_types::Rect>,
+        bounds: flux_types::Rect,
     ) {
         let divider = self.ui.divider;
         let accent = self.ui.pane_accent;
@@ -325,12 +345,25 @@ impl Renderer {
             self.frame_instances.push(rect(line, divider));
         }
         if let Some(f) = focused
-            && !gutters.is_empty()
+            && let Some(gutter) = gutters.first()
         {
-            self.frame_instances.push(rect(
-                flux_types::Rect::new(f.x, f.y - 2.0, f.width, 1.5),
-                accent,
-            ));
+            // Half a gutter out from the pane puts each side on the
+            // divider there; at the edge of the room it stops short.
+            let line = self.ui_scale.round().max(1.0);
+            let reach = (gutter.width.min(gutter.height) * 0.5).floor();
+            let left = (f.x - reach).max(bounds.x);
+            let top = (f.y - reach).max(bounds.y);
+            let right = (f.x + f.width + reach).min(bounds.x + bounds.width);
+            let bottom = (f.y + f.height + reach).min(bounds.y + bounds.height);
+            let (wide, tall) = (right - left, bottom - top);
+            for side in [
+                flux_types::Rect::new(left, top, wide, line),
+                flux_types::Rect::new(left, bottom - line, wide, line),
+                flux_types::Rect::new(left, top, line, tall),
+                flux_types::Rect::new(right - line, top, line, tall),
+            ] {
+                self.frame_instances.push(rect(side, accent));
+            }
         }
         self.rebuild_combined_buffer();
     }
@@ -389,6 +422,26 @@ impl Renderer {
     }
 
     /// Install the resolved chrome palette.
+    /// How to draw the text cursor from now on, and whether it shows.
+    /// Takes effect when the panes and input bars are next drawn.
+    pub fn set_cursor(&mut self, style: CursorStyle, on: bool) {
+        self.cursor_style = style;
+        self.cursor_on = on;
+    }
+
+    /// The cursor's box in a cell at (`x`, `y`): the whole cell for a
+    /// block, a bar along its foot for an underline.
+    pub(crate) fn cursor_rect(&self, x: f32, y: f32) -> ([f32; 2], [f32; 2]) {
+        let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
+        match self.cursor_style {
+            CursorStyle::Block => ([x, y], [cell_w, cell_h]),
+            CursorStyle::Underline => {
+                let thick = (cell_h * 0.12).round().max(2.0);
+                ([x, y + cell_h - thick], [cell_w, thick])
+            }
+        }
+    }
+
     pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;
     }

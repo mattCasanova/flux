@@ -66,6 +66,9 @@ pub(crate) type SidebarState = (
     bool,
 );
 
+/// How long a blinking cursor shows, and how long it hides.
+pub(crate) const CURSOR_BLINK: std::time::Duration = std::time::Duration::from_millis(530);
+
 /// Opens a file for the user outside Flux.
 pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync>;
 
@@ -106,6 +109,11 @@ impl App {
         if self.session_save_due.is_some_and(|at| now >= at) {
             self.save_session();
         }
+        if self.cursor_turns_at.is_some_and(|at| now >= at) {
+            self.cursor_on = !self.cursor_on;
+            self.cursor_turns_at = Some(now + CURSOR_BLINK);
+            self.show_cursor_phase();
+        }
         self.sidebar_wakeup = self
             .mux
             .tabs
@@ -118,6 +126,7 @@ impl App {
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
+            self.cursor_turns_at,
             self.watch.as_ref().map(|watch| watch.due),
         ]
         .into_iter()
@@ -234,6 +243,10 @@ pub struct App {
     /// seen open without waiting for it.
     #[cfg(test)]
     pub(crate) clock_ahead: std::time::Duration,
+    /// A blinking cursor: whether it shows just now, and when it
+    /// next turns over. `None` when the cursor does not blink.
+    pub(crate) cursor_on: bool,
+    pub(crate) cursor_turns_at: Option<std::time::Instant>,
     /// Folders where looking for files as the command line is typed
     /// has been slow (a mount that hangs): not looked in again.
     pub(crate) slow_folders: std::collections::HashSet<std::path::PathBuf>,
@@ -414,6 +427,11 @@ impl App {
             rail_was_moving: false,
             #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
+            cursor_on: true,
+            cursor_turns_at: config
+                .cursor
+                .blink
+                .then(|| std::time::Instant::now() + CURSOR_BLINK),
             slow_folders: std::collections::HashSet::new(),
             #[cfg(test)]
             input_paint: Vec::new(),

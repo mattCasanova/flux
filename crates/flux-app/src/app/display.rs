@@ -45,6 +45,52 @@ impl App {
     /// with no cursor). Re-runs layout first when any pane's chrome
     /// (alt state, editor line count) changed — that resizes only the
     /// panes whose dimensions actually changed.
+    /// Take the cursor's shape and blinking from the config: for
+    /// launch, and whenever either is changed.
+    pub(crate) fn apply_cursor_look(&mut self) {
+        self.cursor_on = true;
+        self.cursor_turns_at = self
+            .config
+            .cursor
+            .blink
+            .then(|| self.now() + super::CURSOR_BLINK);
+        self.show_cursor_phase();
+    }
+
+    /// Draw the cursor as it now is: shown or, in a blink's off half,
+    /// not.
+    pub(crate) fn show_cursor_phase(&mut self) {
+        let style = self.config.cursor.look();
+        let on = self.cursor_on;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_cursor(style, on);
+        }
+        self.update_display();
+        self.update_input_display();
+        self.request_redraw();
+    }
+
+    /// A key was pressed: a blinking cursor shows at once and starts
+    /// its count again, so it is never hidden while you type.
+    pub(crate) fn wake_cursor(&mut self) {
+        if self.cursor_turns_at.is_none() {
+            return;
+        }
+        self.cursor_turns_at = Some(self.now() + super::CURSOR_BLINK);
+        if !self.cursor_on {
+            self.cursor_on = true;
+            let style = self.config.cursor.look();
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_cursor(style, true);
+            }
+            // The key's own handling redraws what it changes; this
+            // covers a key that changes nothing on screen.
+            self.update_display();
+            self.update_input_display();
+            self.request_redraw();
+        }
+    }
+
     pub(super) fn update_input_display(&mut self) {
         if self.chrome_dirty() {
             self.apply_window_layout();
