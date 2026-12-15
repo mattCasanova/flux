@@ -80,10 +80,10 @@ fn write_crash_report(info: &PanicHookInfo<'_>) -> Option<PathBuf> {
     let mut file = std::fs::File::create(&path).ok()?;
 
     let backtrace = std::backtrace::Backtrace::force_capture();
-    let location = info
-        .location()
-        .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
-        .unwrap_or_else(|| "<unknown>".to_string());
+    let location = info.location().map_or_else(
+        || "<unknown>".to_string(),
+        |l| format!("{}:{}:{}", l.file(), l.line(), l.column()),
+    );
 
     writeln!(
         file,
@@ -146,7 +146,7 @@ fn panic_message(info: &PanicHookInfo<'_>) -> String {
     }
 }
 
-/// yyyy-mm-ddTHH-MM-SS from SystemTime — avoids pulling in `chrono`
+/// yyyy-mm-ddTHH-MM-SS from `SystemTime` — avoids pulling in `chrono`
 /// for a filename. Two crashes in the same second overwrite; fine for
 /// a local report.
 fn timestamp_filename() -> String {
@@ -174,7 +174,7 @@ fn format_timestamp(unix_seconds: u64) -> String {
 
 /// Civil date from days since the Unix epoch — Howard Hinnant's
 /// algorithm (public domain).
-fn civil_from_days(days: i64) -> (i32, u32, u32) {
+const fn civil_from_days(days: i64) -> (i32, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097) as u64;

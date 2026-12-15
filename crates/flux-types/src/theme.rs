@@ -108,6 +108,7 @@ impl UiColors {
     /// after base-color overrides so a custom background/blue flows
     /// into the chrome automatically; individual `[theme.ui]` keys
     /// then override single slots.
+    #[must_use]
     pub fn derive(ansi: &[Color; 16], foreground: Color, background: Color, cursor: Color) -> Self {
         let hex = |s: &str| Color::from_hex(s).expect("built-in ui hex is valid");
         let accent = ansi[4];
@@ -161,6 +162,7 @@ impl UiColors {
     /// ([`Self::derive`] is the older rule: it carries fixed colors
     /// taken from Tokyo Night Storm, and is kept for colors set in
     /// `config.toml` so that those configs look as they always did.)
+    #[must_use]
     pub fn from_palette(
         ansi: &[Color; 16],
         foreground: Color,
@@ -321,6 +323,7 @@ impl UiColors {
 
     /// The color in the slot with this config key name, if there is
     /// such a slot.
+    #[must_use]
     pub fn get_by_name(&self, name: &str) -> Option<Color> {
         self.clone().slot_mut(name).map(|slot| *slot)
     }
@@ -370,19 +373,20 @@ impl UiColors {
     }
 }
 
-fn with_alpha(color: Color, alpha: f32) -> Color {
+const fn with_alpha(color: Color, alpha: f32) -> Color {
     Color::new(color.r, color.g, color.b, alpha)
 }
 
 /// How light a color looks, from 0 (black) to 1 (white). A quick
 /// measure on the stored values, good for telling light from dark.
 fn luminance(color: Color) -> f32 {
-    0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+    0.0722f32.mul_add(color.b, 0.2126f32.mul_add(color.r, 0.7152 * color.g))
 }
 
 /// The contrast between two colors as WCAG measures it: 1 for the
 /// same color, 21 for black on white. About 3 is the least for large
 /// or dim text, 4.5 for body text.
+#[must_use]
 pub fn contrast(a: Color, b: Color) -> f32 {
     fn linear(channel: f32) -> f32 {
         if channel <= 0.04045 {
@@ -392,7 +396,10 @@ pub fn contrast(a: Color, b: Color) -> f32 {
         }
     }
     fn light(color: Color) -> f32 {
-        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+        0.0722f32.mul_add(
+            linear(color.b),
+            0.2126f32.mul_add(linear(color.r), 0.7152 * linear(color.g)),
+        )
     }
     let (a, b) = (light(a), light(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
@@ -452,19 +459,22 @@ pub struct ResolvedTheme {
 
 impl ResolvedTheme {
     /// ANSI palette lookup for indices 0–15.
-    pub fn ansi(&self, idx: usize) -> Color {
+    #[must_use]
+    pub const fn ansi(&self, idx: usize) -> Color {
         self.ansi[idx & 0xf]
     }
 
     /// The default header tint for a background: nudged a step toward
     /// the foreground so it reads as "a shade lighter" on dark themes
     /// and "a shade darker" on light ones.
+    #[must_use]
     pub fn derive_block_header(background: Color, foreground: Color) -> Color {
         blend(background, foreground, 0.08)
     }
 
     /// The default failed-header tint: the header tint with a little of
     /// the theme's red in it.
+    #[must_use]
     pub fn derive_block_failed(block_header: Color, red: Color) -> Color {
         blend(block_header, red, 0.22)
     }
@@ -480,6 +490,7 @@ impl ResolvedTheme {
 
     /// A theme from its base colors alone: the block tints and all
     /// the chrome are worked out from them ([`UiColors::from_palette`]).
+    #[must_use]
     pub fn from_base(
         ansi: [Color; 16],
         foreground: Color,
@@ -509,9 +520,9 @@ impl ResolvedTheme {
 /// Opaque source-over blend: `base` with `amount` of `tint` on top.
 fn blend(base: Color, tint: Color, amount: f32) -> Color {
     Color::new(
-        base.r + (tint.r - base.r) * amount,
-        base.g + (tint.g - base.g) * amount,
-        base.b + (tint.b - base.b) * amount,
+        (tint.r - base.r).mul_add(amount, base.r),
+        (tint.g - base.g).mul_add(amount, base.g),
+        (tint.b - base.b).mul_add(amount, base.b),
         1.0,
     )
 }

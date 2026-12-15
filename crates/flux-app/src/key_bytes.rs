@@ -58,7 +58,7 @@ fn code_of(plain: &Key) -> Option<char> {
     }
 }
 
-fn old_form(key: NamedKey) -> Option<Old> {
+const fn old_form(key: NamedKey) -> Option<Old> {
     Some(match key {
         NamedKey::ArrowUp => Old::Letter(b'A'),
         NamedKey::ArrowDown => Old::Letter(b'B'),

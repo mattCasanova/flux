@@ -8,7 +8,7 @@ pub(crate) struct Zsh {
 }
 
 impl Zsh {
-    pub(crate) fn new(binary: PathBuf) -> Self {
+    pub(crate) const fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }
@@ -18,14 +18,15 @@ impl Shell for Zsh {
         &self.binary
     }
 
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "zsh"
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = std::env::var("HISTFILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".zsh_history"));
+        let path = std::env::var("HISTFILE").map_or_else(
+            |_| dirs::home_dir().unwrap().join(".zsh_history"),
+            PathBuf::from,
+        );
         crate::history::HistoryFile::new(path, crate::history::zsh)
     }
 
@@ -36,7 +37,7 @@ impl Shell for Zsh {
     fn injection_method(&self) -> InjectionMethod {
         InjectionMethod::RcFile {
             rc_path: dirs::home_dir().unwrap().join(".zshrc"),
-            source_line: r#"[ -f ~/.config/flux/shell/flux-integration.zsh ] && source ~/.config/flux/shell/flux-integration.zsh"#.into(),
+            source_line: r"[ -f ~/.config/flux/shell/flux-integration.zsh ] && source ~/.config/flux/shell/flux-integration.zsh".into(),
         }
     }
 

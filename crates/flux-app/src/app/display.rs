@@ -145,7 +145,9 @@ impl App {
                 history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
             }
             if focused {
-                let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
+                let cursor_row_y = metrics
+                    .height
+                    .mul_add((1 + pane.input.cursor_line()) as f32, top_y);
                 anchor = Some((
                     vp.x,
                     vp.width,
@@ -172,7 +174,7 @@ impl App {
                             &text,
                             cursor,
                             &crate::input_color::Around {
-                                names: names.map(|names| names.as_ref()),
+                                names: names.map(AsRef::as_ref),
                                 look_on_disk: folder
                                     .is_none_or(|folder| !self.slow_folders.contains(folder)),
                                 folder,
@@ -242,14 +244,13 @@ impl App {
                 (first, shown)
             });
         self.menu_first = popup_data.as_ref().map_or(0, |(first, _)| *first);
-        let detail = match &popup_data {
-            Some(_) => self.menu_detail(),
-            None => {
-                // The menu is down: what was known of an entry is
-                // looked up afresh next time.
-                self.menu_detail = None;
-                None
-            }
+        let detail = if popup_data.is_some() {
+            self.menu_detail()
+        } else {
+            // The menu is down: what was known of an entry is
+            // looked up afresh next time.
+            self.menu_detail = None;
+            None
         };
         let Some(renderer) = &mut self.renderer else {
             return;
@@ -351,7 +352,7 @@ impl App {
         };
         match renderer.render() {
             Ok(()) => self.confirm_restore(),
-            Err(e) => log::error!("Render error: {}", e),
+            Err(e) => log::error!("Render error: {e}"),
         }
     }
 
@@ -424,7 +425,7 @@ fn history_panel(
         ),
     };
     let hint = |keys: &[&str], does: &str| flux_renderer::KeyHint {
-        keys: keys.iter().map(|key| key.to_string()).collect(),
+        keys: keys.iter().map(ToString::to_string).collect(),
         does: does.into(),
     };
     let mut hints = vec![

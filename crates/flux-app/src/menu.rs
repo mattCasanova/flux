@@ -167,7 +167,7 @@ pub(crate) fn title(action: Action) -> String {
 
 #[cfg(target_os = "macos")]
 pub(crate) mod mac {
-    //! The plan made real with `muda`, AppKit's menus behind it.
+    //! The plan made real with `muda`, `AppKit`'s menus behind it.
 
     use std::sync::Arc;
     use std::sync::mpsc::{Receiver, channel};
@@ -238,7 +238,7 @@ pub(crate) mod mac {
 
     /// The key shown beside a menu item, which the system also acts
     /// on. Only chords with Cmd: a menu must never take a key that
-    /// would otherwise be typed (Tab, Enter, PageUp).
+    /// would otherwise be typed (Tab, Enter, `PageUp`).
     fn key_equivalent(keymap: &Keymap, action: Action) -> Option<Accelerator> {
         let chord = keymap.chord_for(action)?;
         if !chord.cmd {

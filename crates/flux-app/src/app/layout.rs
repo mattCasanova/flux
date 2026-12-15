@@ -27,8 +27,8 @@ impl App {
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
         renderer.set_notice_area(sidebar_w, (inner_size.width as f32 - sidebar_w).max(0.0));
-        let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
-        let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
+        let usable_w = (pad_x.mul_add(-2.0, inner_size.width as f32) - sidebar_w).max(0.0);
+        let usable_h = (pad_y.mul_add(-2.0, inner_size.height as f32) - titlebar_h).max(0.0);
         let content =
             flux_types::Rect::new(sidebar_w + pad_x, titlebar_h + pad_y, usable_w, usable_h);
         let cell_w = metrics.width;
@@ -185,7 +185,9 @@ impl App {
             return self.sidebar_full_px();
         }
         let (rail, full) = (self.sidebar_rail_px(), self.sidebar_full_px());
-        (rail + (full.max(rail) - rail) * self.rail.at(now)).round()
+        (full.max(rail) - rail)
+            .mul_add(self.rail.at(now), rail)
+            .round()
     }
 
     /// How far across the window the panel takes the mouse at `now`.
@@ -287,7 +289,7 @@ impl App {
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
         match renderer.render() {
             Ok(()) => self.confirm_restore(),
-            Err(e) => log::error!("Resize render error: {}", e),
+            Err(e) => log::error!("Resize render error: {e}"),
         }
     }
 
@@ -319,7 +321,7 @@ impl App {
     }
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
-        log::info!("Scale factor changed to {}", scale_factor);
+        log::info!("Scale factor changed to {scale_factor}");
         self.screen.scale = scale_factor;
         let ui_scale = self.ui_scale();
         if let Some(renderer) = &mut self.renderer {
@@ -348,7 +350,7 @@ impl App {
             return false;
         };
         if let Err(e) = renderer.rebuild_font(&font_family, font_size_px, line_height) {
-            log::error!("Failed to rebuild font: {}", e);
+            log::error!("Failed to rebuild font: {e}");
             return false;
         }
 

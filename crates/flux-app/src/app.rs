@@ -342,7 +342,7 @@ impl App {
     /// input bar is gone. Asked of the pane each time, so it cannot
     /// lag behind a focus change.
     pub(crate) fn raw_mode(&self) -> bool {
-        self.terminal().is_some_and(|t| t.is_alt_screen())
+        self.terminal().is_some_and(TerminalState::is_alt_screen)
     }
 
     /// The focused pane (PTY + terminal + editor together — one
@@ -573,7 +573,7 @@ impl ApplicationHandler for App {
         }
 
         if let Err(e) = self.initialize(event_loop) {
-            log::error!("Failed to initialize: {}", e);
+            log::error!("Failed to initialize: {e}");
             event_loop.exit();
         }
     }

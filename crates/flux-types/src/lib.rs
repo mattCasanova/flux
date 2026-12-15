@@ -27,16 +27,18 @@ pub struct Color {
 
 impl Color {
     /// Create a color from 0.0-1.0 float values.
+    #[must_use]
     pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
     }
 
     /// Create a color from 0-255 integer values.
+    #[must_use]
     pub fn from_rgb(r: u8, g: u8, b: u8) -> Self {
         Self {
-            r: r as f32 / 255.0,
-            g: g as f32 / 255.0,
-            b: b as f32 / 255.0,
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
             a: 1.0,
         }
     }
@@ -45,6 +47,7 @@ impl Color {
     /// Anything else is `None`: other lengths, signs, and any
     /// character that is not a hex digit (which also keeps the
     /// two-by-two slicing below on character boundaries).
+    #[must_use]
     pub fn from_hex(hex: &str) -> Option<Self> {
         let hex = hex.strip_prefix('#').unwrap_or(hex);
         if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -54,10 +57,10 @@ impl Color {
         match hex.len() {
             6 => Some(Self::from_rgb(pair(0)?, pair(2)?, pair(4)?)),
             8 => Some(Self::new(
-                pair(0)? as f32 / 255.0,
-                pair(2)? as f32 / 255.0,
-                pair(4)? as f32 / 255.0,
-                pair(6)? as f32 / 255.0,
+                f32::from(pair(0)?) / 255.0,
+                f32::from(pair(2)?) / 255.0,
+                f32::from(pair(4)?) / 255.0,
+                f32::from(pair(6)?) / 255.0,
             )),
             _ => None,
         }
@@ -67,6 +70,7 @@ impl Color {
 impl Color {
     /// The color as a theme file spells it: `#rrggbb`, or `#rrggbbaa`
     /// when it is not fully opaque. `from_hex` reads it back.
+    #[must_use]
     pub fn to_hex(self) -> String {
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         let (r, g, b, a) = (byte(self.r), byte(self.g), byte(self.b), byte(self.a));
@@ -194,6 +198,7 @@ pub struct GridLink {
 
 impl TerminalGrid {
     /// The link on the cell at (`row`, `col`), if there is one.
+    #[must_use]
     pub fn link_at(&self, row: usize, col: usize) -> Option<&GridLink> {
         self.links
             .iter()
@@ -202,6 +207,7 @@ impl TerminalGrid {
 
     /// A grid of `cols` by `rows` blank cells, with no cursor, no
     /// scrollback and no links.
+    #[must_use]
     pub fn new(cols: usize, rows: usize) -> Self {
         Self {
             cells: vec![CellData::default(); cols * rows],
@@ -217,6 +223,7 @@ impl TerminalGrid {
     }
 
     /// Get a cell at (row, col).
+    #[must_use]
     pub fn get(&self, row: usize, col: usize) -> &CellData {
         &self.cells[row * self.cols + col]
     }
@@ -242,6 +249,7 @@ pub struct Rect {
 
 impl Rect {
     /// A rectangle from its top-left corner and its size, in pixels.
+    #[must_use]
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,

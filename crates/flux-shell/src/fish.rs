@@ -8,7 +8,7 @@ pub(crate) struct Fish {
 }
 
 impl Fish {
-    pub(crate) fn new(binary: PathBuf) -> Self {
+    pub(crate) const fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }
@@ -18,15 +18,17 @@ impl Shell for Fish {
         &self.binary
     }
 
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "fish"
     }
 
     fn history(&self) -> crate::history::HistoryFile {
         // fish keeps it under ~/.local/share on every system.
         let path = std::env::var("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".local/share"))
+            .map_or_else(
+                |_| dirs::home_dir().unwrap().join(".local/share"),
+                PathBuf::from,
+            )
             .join("fish/fish_history");
         crate::history::HistoryFile::new(path, crate::history::fish)
     }

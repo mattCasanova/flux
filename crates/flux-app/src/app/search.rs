@@ -102,7 +102,9 @@ impl App {
 
     /// Push bar text + highlights to the renderer.
     pub(super) fn refresh_search_ui(&mut self) {
-        let status = self.terminal().and_then(|t| t.search_status());
+        let status = self
+            .terminal()
+            .and_then(flux_terminal::state::TerminalState::search_status);
         let (position, total) = status.unwrap_or((None, 0));
         let query = self.search.query.clone();
         if let Some(renderer) = &mut self.renderer {

@@ -160,7 +160,7 @@ impl App {
                 self.flash_notice(
                     "another Flux is running — this window's tabs will not be kept".into(),
                     NoticeTone::Info,
-                )
+                );
             }
             Err(e) => {
                 log::error!("could not claim the session: {e:#}");
@@ -334,7 +334,7 @@ impl App {
 }
 
 /// The longest a change to the tabs waits before it is on disk.
-pub(crate) const SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+pub(super) const SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Read and check the layout in `file`, which must not be huge.
 fn read_layout(file: &Path) -> Result<Layout> {

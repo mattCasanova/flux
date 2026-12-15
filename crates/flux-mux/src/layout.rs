@@ -77,16 +77,16 @@ pub enum NodeLayout {
         /// The first child's share of the space, between 0 and 1.
         ratio: f32,
         /// The left or top child.
-        first: Box<NodeLayout>,
+        first: Box<Self>,
         /// The right or bottom child.
-        second: Box<NodeLayout>,
+        second: Box<Self>,
     },
 }
 
 impl NodeLayout {
     fn of(node: &PaneNode) -> Self {
         match node {
-            PaneNode::Leaf(pane) => NodeLayout::Pane {
+            PaneNode::Leaf(pane) => Self::Pane {
                 cwd: pane.folder().map(Path::to_path_buf),
             },
             PaneNode::Split {
@@ -94,7 +94,7 @@ impl NodeLayout {
                 ratio,
                 first,
                 second,
-            } => NodeLayout::Split {
+            } => Self::Split {
                 axis: *axis,
                 ratio: *ratio,
                 first: Box::new(Self::of(first)),
@@ -109,13 +109,13 @@ impl NodeLayout {
 
     fn pane_count(&self) -> usize {
         match self {
-            NodeLayout::Pane { .. } => 1,
-            NodeLayout::Split { first, second, .. } => first.pane_count() + second.pane_count(),
+            Self::Pane { .. } => 1,
+            Self::Split { first, second, .. } => first.pane_count() + second.pane_count(),
         }
     }
 
     fn check_ratios(&self) -> Result<()> {
-        if let NodeLayout::Split {
+        if let Self::Split {
             ratio,
             first,
             second,
@@ -209,7 +209,7 @@ impl Layout {
         );
         // The parser's full report quotes the line it choked on, which
         // may be huge. Its message alone gives the reason.
-        let layout: Layout = toml::from_str(text).map_err(|e| {
+        let layout: Self = toml::from_str(text).map_err(|e| {
             let reason: String = e.message().chars().take(300).collect();
             anyhow::anyhow!("the layout file does not parse: {reason}")
         })?;
@@ -221,6 +221,7 @@ impl Layout {
 impl MuxState {
     /// A picture of the tabs as they stand. `None` when there are no
     /// tabs: there is nothing to come back to.
+    #[must_use]
     pub fn layout(&self) -> Option<Layout> {
         // A page is not part of what comes back at the next launch:
         // only tabs with shells are in the picture.
@@ -442,7 +443,7 @@ mod tests {
         fn id(&self) -> DomainId {
             0
         }
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "test"
         }
     }

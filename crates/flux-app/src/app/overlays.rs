@@ -33,7 +33,7 @@ impl App {
                 }
             }
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
-                self.close_overlay()
+                self.close_overlay();
             }
         }
     }
@@ -165,7 +165,7 @@ impl App {
 
     /// True while the cheat sheet, the palette or the theme picker
     /// is up.
-    pub(super) fn overlay_open(&self) -> bool {
+    pub(super) const fn overlay_open(&self) -> bool {
         matches!(
             self.popup,
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes
@@ -240,7 +240,7 @@ impl App {
         let shown_selected = self
             .renderer
             .as_ref()
-            .and_then(|renderer| renderer.overlay_selected());
+            .and_then(flux_renderer::Renderer::overlay_selected);
         match self.popup {
             PopupState::Palette => {
                 let Some(shown) = shown_selected else {
@@ -288,8 +288,7 @@ impl App {
         let cell_h = self
             .renderer
             .as_ref()
-            .map(|r| r.cell_metrics().height)
-            .unwrap_or(16.0);
+            .map_or(16.0, |r| r.cell_metrics().height);
         self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
             winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / cell_h,

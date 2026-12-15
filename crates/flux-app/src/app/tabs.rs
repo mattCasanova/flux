@@ -235,8 +235,7 @@ impl App {
         let busy = self
             .mux
             .focused_pane()
-            .map(|p| p.terminal.is_executing())
-            .unwrap_or(false);
+            .is_some_and(|p| p.terminal.is_executing());
         if let Some(id) = focused
             && busy
             && !self.take_close_confirmation(("pane", id))
@@ -261,7 +260,7 @@ impl App {
         let toggled = self
             .mux
             .focused_tab_mut()
-            .is_some_and(|tab| tab.toggle_zoom());
+            .is_some_and(flux_mux::Tab::toggle_zoom);
         if toggled {
             self.after_tab_switch();
         }
@@ -281,7 +280,10 @@ impl App {
         if let Some(theirs) = self.notices.current(now) {
             return Some(theirs);
         }
-        let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
+        let hidden = self
+            .mux
+            .focused_tab()
+            .map_or(0, flux_mux::Tab::hidden_panes);
         (hidden > 0).then(|| {
             let panes = if hidden == 1 { "pane" } else { "panes" };
             (
@@ -561,7 +563,7 @@ impl App {
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
                 .focused_pane()
-                .and_then(|p| p.terminal.cwd().map(|c| c.to_path_buf()));
+                .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
             let branch = cwd.as_deref().and_then(git_branch);
             let activities: Vec<Activity> =
                 tab.root.panes().iter().map(|p| p.activity(now)).collect();
@@ -596,7 +598,7 @@ impl App {
                 hint: Action::TABS
                     .get(index)
                     .and_then(|go| self.keymap.chord_for(*go))
-                    .map(|chord| chord.to_symbols())
+                    .map(super::super::keys::Chord::to_symbols)
                     .unwrap_or_default(),
                 sweep: (status == TabStatus::Running)
                     .then(|| {
@@ -632,9 +634,10 @@ impl App {
         // entry. Its own check: it says things the entries do not.
         let placed = card.zip(hovered).and_then(|(card, index)| {
             let renderer = self.renderer.as_ref()?;
-            let top = self.titlebar_height_px()
-                + renderer.sidebar_top_pad()
-                + index as f32 * renderer.sidebar_entry_height();
+            let top = (index as f32).mul_add(
+                renderer.sidebar_entry_height(),
+                self.titlebar_height_px() + renderer.sidebar_top_pad(),
+            );
             Some((card, width as u32, top as u32))
         });
         self.show_sidebar_card(placed);
@@ -741,7 +744,11 @@ impl App {
             return false;
         };
         let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
-        iw > 0.0 && x >= ix as f64 && x < (ix + iw) as f64 && y >= iy as f64 && y < (iy + ih) as f64
+        iw > 0.0
+            && x >= f64::from(ix)
+            && x < f64::from(ix + iw)
+            && y >= f64::from(iy)
+            && y < f64::from(iy + ih)
     }
 
     /// The sidebar entry under the pointer right now, if the pointer
@@ -813,9 +820,9 @@ impl App {
             return None;
         }
         let renderer = self.renderer.as_ref()?;
-        let entry_h = renderer.sidebar_entry_height() as f64;
+        let entry_h = f64::from(renderer.sidebar_entry_height());
         let top_pad = f64::from(renderer.sidebar_top_pad());
-        let y = y - self.titlebar_height_px() as f64 - top_pad;
+        let y = y - f64::from(self.titlebar_height_px()) - top_pad;
         if y < 0.0 {
             return None;
         }
@@ -823,7 +830,8 @@ impl App {
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
         let window_h = f64::from(self.screen.height);
-        let entry_bottom = self.titlebar_height_px() as f64 + top_pad + (idx + 1) as f64 * entry_h;
+        let entry_bottom =
+            ((idx + 1) as f64).mul_add(entry_h, f64::from(self.titlebar_height_px()) + top_pad);
         (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 
@@ -848,8 +856,7 @@ impl App {
         let title = self
             .mux
             .focused_tab()
-            .map(tab_label)
-            .unwrap_or_else(|| self.config.window.title.clone());
+            .map_or_else(|| self.config.window.title.clone(), tab_label);
         if let Some(window) = &self.window {
             window.set_title(&title);
         }
@@ -858,10 +865,9 @@ impl App {
     /// Grid dimensions a new pane should get — same math as
     /// `apply_window_layout`, evaluated for the current window.
     fn grid_dims_for_new_pane(&self) -> (usize, usize) {
-        self.mux
-            .focused_pane()
-            .map(|pane| (pane.terminal.cols(), pane.terminal.rows()))
-            .unwrap_or((80, 24))
+        self.mux.focused_pane().map_or((80, 24), |pane| {
+            (pane.terminal.cols(), pane.terminal.rows())
+        })
     }
 }
 
@@ -948,11 +954,7 @@ fn tab_card(
     };
     let mut lines = Vec::new();
     if let Some(title) = session_title(tab) {
-        lines.push(line(
-            Icon::SquareTerminal,
-            title.to_string(),
-            CardTone::Strong,
-        ));
+        lines.push(line(Icon::SquareTerminal, title, CardTone::Strong));
     }
     if let Some(said) = &said {
         // The program's own line on what it is doing or asking.
@@ -1070,7 +1072,7 @@ fn tab_name(tab: &crate::mux::Tab) -> String {
         None => {}
     }
     match session_title(tab) {
-        Some(title) => title.to_string(),
+        Some(title) => title,
         None => folder_name(tab),
     }
 }

@@ -28,7 +28,7 @@ impl Reveal {
         Self {
             from: 0.0,
             to: 0.0,
-            since: now - TRAVEL,
+            since: now.checked_sub(TRAVEL).unwrap(),
         }
     }
 
@@ -53,7 +53,7 @@ impl Reveal {
         let gone = now.saturating_duration_since(self.since).as_secs_f32() / TRAVEL.as_secs_f32();
         let t = gone.clamp(0.0, 1.0);
         let eased = 1.0 - (1.0 - t).powi(3);
-        self.from + (self.to - self.from) * eased
+        (self.to - self.from).mul_add(eased, self.from)
     }
 
     /// Still on its way at `now`.

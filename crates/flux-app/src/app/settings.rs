@@ -293,7 +293,7 @@ impl App {
                     self.press_setting(row, RowPart::Less);
                 }
             }
-            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => {
+            Key::Named(NamedKey::Enter | NamedKey::Space) => {
                 if let Some(row) = focus {
                     self.press_setting(row, RowPart::Control);
                 }
@@ -573,7 +573,7 @@ impl App {
 }
 
 /// What an action does when the settings page is the tab in front.
-pub(crate) enum OnSettings {
+pub(super) enum OnSettings {
     /// It is about tabs, or about Flux as a whole: it runs as ever.
     /// (Closing a pane closes the page's tab; a new tab opens beside
     /// it; the palette opens over it.)
@@ -582,7 +582,7 @@ pub(crate) enum OnSettings {
     HasNothingToActOn,
 }
 
-pub(crate) fn on_settings(action: Action) -> OnSettings {
+pub(super) fn on_settings(action: Action) -> OnSettings {
     match action {
         Action::SplitRight
         | Action::SplitDown

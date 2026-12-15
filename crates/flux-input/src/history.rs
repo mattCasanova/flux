@@ -363,6 +363,7 @@ impl CommandHistory {
 
     /// In-memory-only history with no persistence. Used in tests and
     /// when `platform::data_dir()` fails.
+    #[must_use]
     pub fn in_memory(max_size: usize) -> Self {
         Self::new(Store::new(None, max_size))
     }
@@ -370,6 +371,7 @@ impl CommandHistory {
     /// The history at startup: Flux's own file at `path` and the
     /// shell's commands (`shell`, oldest first, each with when it
     /// ran if the shell says), as one list.
+    #[must_use]
     pub fn load(path: PathBuf, max_size: usize, shell: Vec<Ran>) -> Self {
         let mut own = Vec::new();
         match std::fs::File::open(&path) {
@@ -425,6 +427,7 @@ impl CommandHistory {
     /// oldest first): the commands in it that are new since it was
     /// last given, which are those run in other terminals. They go
     /// at the end. Returns how many were added.
+    #[must_use]
     pub fn take_in(&self, shell: Vec<Ran>) -> usize {
         let shell = entries_of(shell);
         let mut store = self.store();
@@ -437,12 +440,11 @@ impl CommandHistory {
         let mut nth_untimed = 0;
         let mut added = 0;
         for (command, at) in shell {
-            let new = match at {
-                Some(at) => store.taken.insert((command.clone(), at)),
-                None => {
-                    nth_untimed += 1;
-                    nth_untimed > fresh
-                }
+            let new = if let Some(at) = at {
+                store.taken.insert((command.clone(), at))
+            } else {
+                nth_untimed += 1;
+                nth_untimed > fresh
             };
             if new
                 && !store.was_run_here(&command, at)
@@ -506,12 +508,14 @@ impl CommandHistory {
 
     /// The command at `place`. `None` past either end: before
     /// [`Self::first`] the command has been dropped for age.
+    #[must_use]
     pub fn get(&self, place: usize) -> Option<String> {
         self.store().get(place).map(|entry| entry.command.clone())
     }
 
     /// When the command at `place` ran, in seconds since 1970, if
     /// Flux knows.
+    #[must_use]
     pub fn at(&self, place: usize) -> Option<u64> {
         self.store().get(place).and_then(|entry| entry.at)
     }
@@ -519,6 +523,7 @@ impl CommandHistory {
     /// The commands that hold every one of `words` (lower case),
     /// somewhere, in any case: their places, oldest first. A command
     /// run many times is counted once, where it was run last.
+    #[must_use]
     pub fn holding(&self, words: &[String]) -> Vec<usize> {
         let store = self.store();
         let mut seen = HashSet::new();
@@ -539,22 +544,26 @@ impl CommandHistory {
     }
 
     /// The place of the oldest command kept.
+    #[must_use]
     pub fn first(&self) -> usize {
         self.store().first
     }
 
     /// The place after the newest command: where the next will go.
+    #[must_use]
     pub fn end(&self) -> usize {
         let store = self.store();
         store.first + store.entries.len()
     }
 
     /// How many commands are kept.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.store().entries.len()
     }
 
     /// Whether no commands are kept.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.store().entries.is_empty()
     }
@@ -610,7 +619,7 @@ mod tests {
     #[test]
     fn suppresses_empty() {
         let h = CommandHistory::in_memory(100);
-        h.append("".into());
+        h.append(String::new());
         h.append("   ".into());
         assert_eq!(h.len(), 0);
         assert!(h.is_empty());
@@ -743,7 +752,7 @@ mod tests {
         );
     }
 
-    /// A shell that keeps no times (zsh without EXTENDED_HISTORY,
+    /// A shell that keeps no times (zsh without `EXTENDED_HISTORY`,
     /// bash as it comes): its commands first, in its order, less
     /// those Flux ran and so has a time for; then Flux's own.
     #[test]
@@ -904,7 +913,7 @@ mod tests {
 
     #[test]
     fn where_the_new_commands_begin() {
-        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let list = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(fresh_from(&[], &list(&["a", "b"])), 0);
         assert_eq!(fresh_from(&list(&["a", "b"]), &list(&["a", "b"])), 2);
         assert_eq!(fresh_from(&list(&["a", "b"]), &list(&["a", "b", "c"])), 2);
@@ -1127,6 +1136,7 @@ mod tests {
 
 /// How long ago `then` was, as a person says it: "just now",
 /// "5 minutes ago", "3 months ago". Both in seconds since 1970.
+#[must_use]
 pub fn ago(then: u64, now: u64) -> String {
     let secs = now.saturating_sub(then);
     let (count, unit) = match secs {

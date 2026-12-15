@@ -149,7 +149,10 @@ fn main() -> anyhow::Result<()> {
             },
         );
         bars.push(InputBar {
-            origin: [pane.x, pane.y + pane.height - bar_rows as f32 * cell_h],
+            origin: [
+                pane.x,
+                (bar_rows as f32).mul_add(-cell_h, pane.y + pane.height),
+            ],
             width: pane.width,
             text: typed.into(),
             cursor: focused.then_some((0, typed.chars().count())),

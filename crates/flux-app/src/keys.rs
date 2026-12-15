@@ -31,14 +31,14 @@ pub(crate) enum Category {
 
 impl Category {
     /// Heading shown above the group.
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
-            Category::Tabs => "Tabs",
-            Category::Panes => "Panes",
-            Category::Blocks => "Blocks",
-            Category::Edit => "Edit",
-            Category::Scroll => "Scroll",
-            Category::View => "View",
+            Self::Tabs => "Tabs",
+            Self::Panes => "Panes",
+            Self::Blocks => "Blocks",
+            Self::Edit => "Edit",
+            Self::Scroll => "Scroll",
+            Self::View => "View",
         }
     }
 }
@@ -54,7 +54,7 @@ pub(crate) enum Scope {
     /// screen / running command): the clipboard.
     Anywhere,
     /// Only at the prompt. Scrolling, undo and block hops are
-    /// editor-side and would steal keys vim wants (PageUp!).
+    /// editor-side and would steal keys vim wants (`PageUp`!).
     Prompt,
 }
 
@@ -89,7 +89,7 @@ macro_rules! actions {
             /// Every action, in registry order (the order lists show).
             pub(crate) const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
 
-            pub(crate) fn info(self) -> ActionInfo {
+            pub(crate) const fn info(self) -> ActionInfo {
                 match self {
                     $( Action::$variant => ActionInfo {
                         name: $name,
@@ -151,16 +151,16 @@ actions! {
 
 impl Action {
     /// The nine go-to-tab actions, in order: `TABS[0]` is tab 1.
-    pub(crate) const TABS: [Action; 9] = [
-        Action::Tab1,
-        Action::Tab2,
-        Action::Tab3,
-        Action::Tab4,
-        Action::Tab5,
-        Action::Tab6,
-        Action::Tab7,
-        Action::Tab8,
-        Action::Tab9,
+    pub(crate) const TABS: [Self; 9] = [
+        Self::Tab1,
+        Self::Tab2,
+        Self::Tab3,
+        Self::Tab4,
+        Self::Tab5,
+        Self::Tab6,
+        Self::Tab7,
+        Self::Tab8,
+        Self::Tab9,
     ];
 
     /// For a go-to-tab action, the zero-based tab index.
@@ -180,11 +180,11 @@ impl Action {
     }
 
     /// The action's name in `[keys]`, also its id in the menu bar.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         self.info().name
     }
 
-    pub(crate) fn from_name(name: &str) -> Option<Action> {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
         if let Some(action) = Self::ALL.iter().copied().find(|a| a.name() == name) {
             return Some(action);
         }
@@ -226,8 +226,8 @@ impl Chord {
     }
 
     /// Parse `"cmd+shift+z"`. Order-insensitive; case-insensitive.
-    pub(crate) fn parse(text: &str) -> Result<Chord, String> {
-        let mut chord = Chord {
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+        let mut chord = Self {
             cmd: false,
             ctrl: false,
             alt: false,
@@ -267,7 +267,7 @@ impl Chord {
     }
 
     /// The chord a key event represents, if it is bindable at all.
-    pub(crate) fn from_event(key: &Key, mods: ModifiersState) -> Option<Chord> {
+    pub(crate) fn from_event(key: &Key, mods: ModifiersState) -> Option<Self> {
         let key = match key {
             Key::Character(s) => {
                 let mut chars = s.chars();
@@ -281,7 +281,7 @@ impl Chord {
             Key::Named(named) => KeySpec::Named(*named),
             _ => return None,
         };
-        Some(Chord {
+        Some(Self {
             cmd: mods.super_key(),
             ctrl: mods.control_key(),
             alt: mods.alt_key(),
@@ -346,7 +346,7 @@ impl Keymap {
     pub(crate) fn defaults_for(mac: bool) -> Self {
         let leader = if mac { "cmd" } else { "ctrl+shift" };
         let sibling = if mac { "cmd+shift" } else { "ctrl+alt" };
-        let mut map = Keymap {
+        let mut map = Self {
             bindings: HashMap::new(),
             primary: HashMap::new(),
         };
@@ -501,7 +501,7 @@ impl Keymap {
     ///   them keeps layouts where modifiers remap letters ("Dvorak –
     ///   QWERTY ⌘") from firing chords on the wrong physical key;
     /// - both keys must be characters — on Linux the unmodified form
-    ///   of numpad 9 is PageUp, which must not scroll when a 9 is typed.
+    ///   of numpad 9 is `PageUp`, which must not scroll when a 9 is typed.
     pub(crate) fn action_for(
         &self,
         logical: &Key,
@@ -599,9 +599,10 @@ impl Chord {
             KeySpec::Named(named) => NAMED_KEYS
                 .iter()
                 .find(|(key, _, _)| key == named)
-                .map(|(_, config, _)| (*config).to_string())
-                // Only keys from NAMED_KEYS can be parsed into a chord.
-                .unwrap_or_else(|| format!("{named:?}").to_ascii_lowercase()),
+                .map_or_else(
+                    || format!("{named:?}").to_ascii_lowercase(),
+                    |(_, config, _)| (*config).to_string(),
+                ),
         });
         parts.join("+")
     }
@@ -649,8 +650,10 @@ impl Chord {
             KeySpec::Named(named) => NAMED_KEYS
                 .iter()
                 .find(|(key, _, _)| key == named)
-                .map(|(_, _, label)| (*label).to_string())
-                .unwrap_or_else(|| format!("{named:?}")),
+                .map_or_else(
+                    || format!("{named:?}"),
+                    |(_, _, label)| (*label).to_string(),
+                ),
         });
         parts.join("+")
     }
@@ -985,9 +988,8 @@ mod tests {
                 .collect();
             check(&base.clone().with_overrides(&overrides));
         }
-        let stolen = base
-            .clone()
-            .with_overrides(&HashMap::from([("find".to_string(), "cmd+=".to_string())]));
+        let stolen =
+            base.with_overrides(&HashMap::from([("find".to_string(), "cmd+=".to_string())]));
         assert_eq!(
             stolen.chord_of(Action::FontBigger).as_deref(),
             Some("cmd++")
@@ -1268,8 +1270,8 @@ mod tests {
         );
     }
 
-    /// Linux reports numpad 9 (NumLock on) as logical "9" with
-    /// PageUp as the unmodified key. Typing a 9 must not scroll.
+    /// Linux reports numpad 9 (`NumLock` on) as logical "9" with
+    /// `PageUp` as the unmodified key. Typing a 9 must not scroll.
     #[test]
     fn numpad_digits_do_not_trigger_navigation_chords() {
         for mac in [true, false] {
@@ -1341,7 +1343,7 @@ mod tests {
 
     /// Both platform layouts, checked on any host: every action bound,
     /// and `bind` panics on a collision (which is what Linux CI hit —
-    /// ctrl+shift+c doubled as copy AND copy_block_output).
+    /// ctrl+shift+c doubled as copy AND `copy_block_output`).
     #[test]
     fn defaults_have_no_collisions_on_either_platform() {
         assert!(Keymap::defaults_for(true).all_actions_bound(), "macOS");
@@ -1379,7 +1381,7 @@ mod tests {
     fn overrides_rebind_unbind_and_ignore_garbage() {
         let mut o = HashMap::new();
         o.insert("find".to_string(), "ctrl+alt+f".to_string());
-        o.insert("scroll_page_up".to_string(), "".to_string());
+        o.insert("scroll_page_up".to_string(), String::new());
         o.insert("not_an_action".to_string(), "cmd+q".to_string());
         o.insert("undo".to_string(), "cmd+".to_string()); // unparsable
         let map = Keymap::defaults().with_overrides(&o);

@@ -16,8 +16,7 @@ impl App {
         let cell_h = self
             .renderer
             .as_ref()
-            .map(|r| r.cell_metrics().height)
-            .unwrap_or(16.0);
+            .map_or(16.0, |r| r.cell_metrics().height);
 
         // Both delta kinds accumulate fractionally: trackpads emit many
         // sub-line pixel deltas, and some mice report half-line ticks.
@@ -133,8 +132,7 @@ impl App {
     pub(super) fn step_block_selection(&mut self, step: i32) {
         let moved = self
             .pane_mut()
-            .map(|pane| pane.terminal.select_block_step(step))
-            .unwrap_or(false);
+            .is_some_and(|pane| pane.terminal.select_block_step(step));
         if moved {
             self.update_display();
             self.request_redraw();

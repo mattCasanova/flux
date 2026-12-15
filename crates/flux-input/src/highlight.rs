@@ -66,11 +66,12 @@ const BEFORE_A_COMMAND: [&str; 20] = [
     "!",
 ];
 
-fn is_operator(c: char) -> bool {
+const fn is_operator(c: char) -> bool {
     matches!(c, '|' | '&' | ';' | '(' | ')' | '<' | '>')
 }
 
 /// Split `line` into its parts, in order. Whitespace is in no part.
+#[must_use]
 pub fn parts(line: &str) -> Vec<Part> {
     let chars: Vec<char> = line.chars().collect();
     let mut out = Vec::new();
