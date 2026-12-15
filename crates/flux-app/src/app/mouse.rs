@@ -20,7 +20,7 @@ use winit::event::{ElementState, MouseButton};
 use flux_terminal::state::SelectMode;
 use flux_types::CellPos;
 
-use super::App;
+use super::{App, PopupState};
 
 const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
 const MULTI_CLICK_DIST_PX: f64 = 5.0;
@@ -47,6 +47,9 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
+    /// When and where a press last took a row of the completion menu
+    /// or the history panel (or landed on either).
+    pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
     /// Where the pointer was when a click on one overlay opened
     /// another. Until the pointer moves away from there, clicks pick
     /// nothing: the second click of a double-click must not land on
@@ -70,6 +73,7 @@ impl Default for MouseState {
             forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
+            took_row: None,
             overlay_click_guard: None,
             in_window: false,
         }
@@ -241,6 +245,24 @@ impl App {
                 self.mouse.swallow_release = true;
                 return;
             }
+            // The second press of a double-click whose first took a
+            // row: the row is gone from under the pointer, and the
+            // pane now there was not what was clicked.
+            let now = Instant::now();
+            if self.mouse.took_row.take().is_some_and(|(at, was)| {
+                now.duration_since(at) < MULTI_CLICK_WINDOW
+                    && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                    && (was.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+            }) {
+                self.mouse.swallow_release = true;
+                return;
+            }
+            // Under the sidebar's check: an open rail lies over these.
+            if self.click_on_menu_or_history(pos.x as f32, pos.y as f32) {
+                self.mouse.swallow_release = true;
+                self.mouse.took_row = Some((now, pos));
+                return;
+            }
             // Clicking another pane focuses it; the click continues as a
             // click in that pane.
             if let Some(id) = self.pane_at_pixel(pos)
@@ -320,6 +342,55 @@ impl App {
                 self.aim_rail();
             }
         }
+    }
+
+    /// A press on the completion menu or the history panel: on a
+    /// row, it takes that row (the name is filled in; the command is
+    /// put in the input box to edit or run). Anywhere else on either
+    /// it does nothing, and is not a click on the pane underneath.
+    /// False if the press was on neither.
+    fn click_on_menu_or_history(&mut self, x: f32, y: f32) -> bool {
+        let Some(renderer) = &self.renderer else {
+            return false;
+        };
+        let inside = |rect: flux_types::Rect| {
+            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+        };
+        if matches!(self.popup, PopupState::Autocomplete) {
+            if let Some(row) = renderer.autocomplete_row_at(x, y) {
+                let index = self.menu_first + row;
+                if self.autocomplete.select(index) {
+                    self.commit_autocomplete_selection();
+                } else {
+                    log::error!("the completion menu drew row {index}, which it does not have");
+                }
+                return true;
+            }
+            let on_menu = renderer.autocomplete_rect().is_some_and(inside)
+                || renderer.autocomplete_detail_rect().is_some_and(inside);
+            if on_menu {
+                return true;
+            }
+        }
+        if !renderer.history_panel_rect().is_some_and(inside) {
+            return false;
+        }
+        let row = renderer.history_rows().and_then(|(top, row_h, count)| {
+            let row = ((y - top) / row_h).floor();
+            (y >= top && (row as usize) < count).then_some(row as usize)
+        });
+        if let Some(row) = row {
+            let taken = self.history_shown.get(row).copied().is_some_and(|place| {
+                self.input_mut()
+                    .is_some_and(|editor| editor.take_from_history(place))
+            });
+            if !taken {
+                log::error!("the history panel drew row {row}, which has no command to take");
+            }
+            self.update_input_display();
+            self.request_redraw();
+        }
+        true
     }
 
     fn handle_mouse_pressed(&mut self) {

@@ -91,6 +91,7 @@ pub struct Renderer {
     /// (top of the first, height of each, how many).
     pub(crate) history_instances: Vec<CellInstance>,
     pub(crate) history_rows: Option<(f32, f32, usize)>,
+    pub(crate) history_rect: Option<flux_types::Rect>,
     /// The card beside a sidebar entry, and where it is.
     pub(crate) card_instances: Vec<CellInstance>,
     pub(crate) card_rect: Option<flux_types::Rect>,
@@ -131,6 +132,11 @@ pub struct Renderer {
     /// The autocomplete popup or the search bar (never both). Paint
     /// order is in `rebuild_combined_buffer`.
     pub(crate) popup_instances: Vec<CellInstance>,
+    /// The completion menu's rows on screen (their box, the height
+    /// of one, how many), and the card beside it.
+    pub(crate) menu_rows: Option<(flux_types::Rect, f32, usize)>,
+    pub(crate) menu_detail_rect: Option<flux_types::Rect>,
+    pub(crate) menu_rect: Option<flux_types::Rect>,
     /// The sidebar: panel, tab entries, status dots — rebuilt by
     /// `set_sidebar`.
     pub(crate) sidebar_instances: Vec<CellInstance>,
@@ -249,6 +255,7 @@ impl Renderer {
             frame_instances: Vec::new(),
             history_instances: Vec::new(),
             history_rows: None,
+            history_rect: None,
             card_instances: Vec::new(),
             card_rect: None,
             notice_instances: Vec::new(),
@@ -267,6 +274,9 @@ impl Renderer {
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
             input_instances: Vec::with_capacity(64),
             popup_instances: Vec::new(),
+            menu_rows: None,
+            menu_detail_rect: None,
+            menu_rect: None,
             sidebar_instances: Vec::new(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
@@ -551,6 +561,31 @@ impl Renderer {
             "the screen scale must be a positive number, got {scale}"
         );
         self.ui_scale = scale;
+    }
+
+    /// Set the font of the UI: `family` by name, or the system's own
+    /// for an empty name. False, and nothing changed, if no font of
+    /// that name is installed.
+    pub fn set_ui_family(&mut self, family: &str) -> bool {
+        let family = family.trim();
+        if family.is_empty() {
+            self.atlas.ui_family = atlas::system_ui_family(&self.atlas.font_system);
+            return true;
+        }
+        // The name as the font itself spells it.
+        let found = self.atlas.font_system.db().faces().find_map(|face| {
+            face.families
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(family))
+                .map(|(name, _)| name.clone())
+        });
+        match found {
+            Some(name) => {
+                self.atlas.ui_family = Some(name);
+                true
+            }
+            None => false,
+        }
     }
 
     /// `points` in pixels on this screen.

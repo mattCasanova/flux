@@ -23,7 +23,9 @@ mod ui_text;
 
 pub use icons::Icon;
 pub use style::GlyphStyle;
-pub(crate) use ui_text::{UiLine, UiWeight, line_height as ui_line_height};
+pub(crate) use ui_text::{
+    UiLine, UiWeight, line_height as ui_line_height, pick_ui_family as system_ui_family,
+};
 
 pub(crate) use region::{GlyphRegion, NULL_REGION};
 pub(crate) use style::STYLE_COUNT;

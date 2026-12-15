@@ -42,6 +42,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.session.restore = from.session.restore;
     into.input.color = from.input.color;
     into.cursor = from.cursor.clone();
+    into.ui = from.ui.clone();
     into.scrollback.lines = from.scrollback.lines;
 }
 
@@ -163,6 +164,19 @@ impl App {
             ));
             usable.font.family = old.font.family.clone();
         }
+        if usable.ui.font_family != old.ui.font_family
+            && !usable.ui.font_family.trim().is_empty()
+            && self
+                .renderer
+                .as_ref()
+                .is_some_and(|renderer| !renderer.has_font_family(usable.ui.font_family.trim()))
+        {
+            refused.push(format!(
+                "no font named \"{}\" is installed; the UI keeps its font",
+                usable.ui.font_family
+            ));
+            usable.ui.font_family = old.ui.font_family.clone();
+        }
         if let Some(first) = refused.first() {
             for line in &refused {
                 log::warn!("config: {line}");
@@ -235,6 +249,9 @@ impl App {
         }
         if self.config.cursor != old.cursor {
             self.apply_cursor_look();
+        }
+        if self.config.ui != old.ui {
+            self.apply_ui_font();
         }
         if applied {
             // The settings page shows values; they may be new.

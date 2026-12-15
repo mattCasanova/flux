@@ -15,6 +15,7 @@ mod input;
 mod keyboard;
 mod layout;
 pub(crate) mod links;
+mod menu_detail;
 mod mouse;
 mod overlays;
 mod popup;
@@ -294,6 +295,15 @@ pub struct App {
     /// Folders where looking for files as the command line is typed
     /// has been slow (a mount that hangs): not looked in again.
     pub(crate) slow_folders: std::collections::HashSet<std::path::PathBuf>,
+    /// The card beside the completion menu, and the entry it is
+    /// about: looked up on disk when the menu moves to another.
+    pub(crate) menu_detail: Option<(std::path::PathBuf, flux_renderer::MenuDetail)>,
+    /// The history panel's rows, as places in the history: what a
+    /// click on a row takes.
+    pub(crate) history_shown: Vec<usize>,
+    /// Which of the completion menu's candidates is its first row:
+    /// the menu shows only as many as fit above the cursor.
+    pub(crate) menu_first: usize,
     /// How the focused input box was last painted, for tests to read.
     #[cfg(test)]
     pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
@@ -481,6 +491,9 @@ impl App {
                 .then(|| std::time::Instant::now() + CURSOR_BLINK),
             painted_line: None,
             slow_folders: std::collections::HashSet::new(),
+            menu_detail: None,
+            history_shown: Vec::new(),
+            menu_first: 0,
             #[cfg(test)]
             input_paint: Vec::new(),
             last_sidebar: None,

@@ -61,6 +61,16 @@ fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
 }
 
 #[track_caller]
+/// True if any pixel of the box is `color`.
+fn has_color(frame: &Frame, origin: [f32; 2], size: [f32; 2], color: Color) -> bool {
+    let (x0, y0) = (origin[0].ceil() as u32, origin[1].ceil() as u32);
+    let (x1, y1) = (
+        (origin[0] + size[0]).floor() as u32,
+        (origin[1] + size[1]).floor() as u32,
+    );
+    (y0..y1).any(|y| (x0..x1).any(|x| close(frame.pixel(x, y), rgba(color))))
+}
+
 fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {
     let got = frame.pixel(x as u32, y as u32);
     assert!(
@@ -612,26 +622,30 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         [pane.x, pane.width],
         anchor_col,
         cursor_row_y,
+        None,
     );
+    let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
     let frame = renderer.capture().unwrap();
 
-    // Two rows tall, ending on the cursor row; left edge at the
-    // cursor's column inside the pane.
-    let popup_x = pane.x + anchor_col as f32 * cell_w;
-    let popup_top = cursor_row_y - 2.0 * cell_h;
-    // Sample the first cell of each row: left padding, no glyph there.
-    let sample_x = popup_x + cell_w * 0.5;
+    // Two rows, standing above the cursor's row, their left edge at
+    // the cursor's column inside the pane.
+    assert_eq!(count, 2);
+    assert!((rows.x - (pane.x + anchor_col as f32 * cell_w)).abs() <= 1.0);
+    assert!(rows.y + rows.height <= cursor_row_y);
+    assert!(rows.y + rows.height > cursor_row_y - cell_h);
+    // The end of each row, past its words: the lit one and the plain.
+    let sample_x = rows.x + rows.width - 8.0;
     assert_pixel(
         &frame,
         sample_x,
-        popup_top + cell_h * 0.5,
+        rows.y + row_h * 0.5,
         theme.ui.popup_selected_bg,
         "selected row",
     );
     assert_pixel(
         &frame,
         sample_x,
-        popup_top + cell_h * 1.5,
+        rows.y + row_h * 1.5,
         theme.ui.popup_bg,
         "second row",
     );
@@ -640,23 +654,24 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     assert_pixel(
         &frame,
         anchor_col as f32 * cell_w + cell_w * 0.5,
-        popup_top + cell_h * 0.5,
+        rows.y + row_h * 0.5,
         theme.background,
         "left pane stays clear",
     );
-    // And nothing above the popup.
+    // It is a card and no wider: nothing but its shadow beside it,
+    // and the pane's own color well clear of it.
     assert_pixel(
         &frame,
-        sample_x,
-        popup_top - cell_h * 0.5,
+        rows.x + rows.width + 120.0,
+        rows.y + row_h * 0.5,
         theme.background,
-        "above the popup",
+        "right of the card",
     );
 }
 
-/// Each popup row carries an icon drawn in the kind's color: a filled
-/// folder, a hollow page, a half-filled page for a link. With
-/// `FLUX_SNAPSHOT_DIR` set the frame is also saved for a look by eye.
+/// Each row carries an icon in its kind's color, the name, and the
+/// kind in words. With `FLUX_SNAPSHOT_DIR` set the frame is also
+/// saved for a look by eye.
 #[test]
 fn autocomplete_popup_rows_show_an_icon_per_kind() {
     let Some(mut renderer) = renderer() else {
@@ -664,7 +679,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
     };
     let theme = ResolvedTheme::default();
     let metrics = renderer.cell_metrics();
-    let (cell_w, cell_h) = (metrics.width, metrics.height);
+    let cell_h = metrics.height;
 
     let bar_y = HEIGHT as f32 - 3.0 * cell_h;
     renderer.set_input_bars(&[InputBar {
@@ -676,6 +691,11 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
+    let detail = flux_renderer::MenuDetail {
+        path: "plans/laravel-rust/".into(),
+        facts: vec!["Directory · 12 items".into(), "Changed 2 days ago".into()],
+        mode: Some("rwxr-xr-x".into()),
+    };
     renderer.set_autocomplete_popup(
         &[
             ("audits/".into(), PopupKind::Directory),
@@ -687,58 +707,64 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         [0.0, WIDTH as f32],
         anchor_col,
         cursor_row_y,
+        Some(&detail),
     );
+    let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
+    let card = renderer.autocomplete_detail_rect().expect("its card");
     let frame = renderer.capture().unwrap();
     if let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR") {
         let path = std::path::PathBuf::from(dir).join("popup-kinds.png");
         frame.write_png(&path).unwrap();
     }
-
-    let popup_x = anchor_col as f32 * cell_w;
-    let popup_top = cursor_row_y - 4.0 * cell_h;
-    let icon_x = popup_x + cell_w * 1.5;
-    let row_mid = |row: f32| popup_top + (row + 0.5) * cell_h;
+    assert_eq!(count, 4);
 
     let ui = theme.ui;
-    assert_pixel(&frame, icon_x, row_mid(0.0), ui.popup_directory, "folder");
-    assert_pixel(
-        &frame,
-        icon_x,
-        row_mid(1.0),
-        ui.popup_selected_text,
-        "on the selected row, in the color made to be read there",
-    );
-    assert_pixel(&frame, icon_x, row_mid(2.0), ui.popup_bg, "page is hollow");
-    let cell = |col: f32, row: f32| [popup_x + col * cell_w, popup_top + row * cell_h];
-    assert!(
-        ink_in(&frame, cell(1.0, 2.0), [cell_w, cell_h], ui.popup_bg),
-        "the page's outline is drawn"
-    );
-
-    // Widest name is 18 cells, so labels start at column 3 + 18 + 2.
-    // Each row has a label there and nothing in the gap before it.
-    for (row, bg) in [(0.0, ui.popup_bg), (1.0, ui.popup_selected_bg)] {
+    // The first part of each row holds its icon, then its name.
+    let lead = |row: usize| [rows.x + 6.0, rows.y + row as f32 * row_h + 2.0];
+    let lead_size = [rows.width * 0.5, row_h - 4.0];
+    for (row, bg, ink) in [
+        (0, ui.popup_bg, ui.popup_directory),
+        (1, ui.popup_selected_bg, ui.popup_selected_text),
+        (2, ui.popup_bg, ui.popup_file),
+        (3, ui.popup_bg, ui.popup_symlink),
+    ] {
         assert!(
-            ink_in(&frame, cell(23.0, row), [4.0 * cell_w, cell_h], bg),
-            "row {row}: kind label"
+            ink_in(&frame, lead(row), lead_size, bg),
+            "row {row}: an icon and a name"
         );
         assert!(
-            !ink_in(&frame, cell(21.0, row), [2.0 * cell_w - 1.0, cell_h], bg),
-            "row {row}: gap before the label is clear"
+            has_color(&frame, lead(row), lead_size, ink),
+            "row {row}: in its kind's color"
         );
     }
-    assert_pixel(
+    // The card is beside the menu, ends no lower than it, and has
+    // words in it.
+    assert!(card.x >= rows.x + rows.width);
+    assert!(card.y + card.height <= rows.y + rows.height + 8.0);
+    assert!(ink_in(
         &frame,
-        icon_x,
-        row_mid(3.0) + cell_h * 0.15,
-        ui.popup_symlink,
-        "link's filled half",
+        [card.x + 6.0, card.y + 6.0],
+        [card.width - 12.0, card.height - 12.0],
+        ui.popup_bg
+    ));
+
+    // No card asked for: none drawn.
+    renderer.set_autocomplete_popup(
+        &[("audits/".into(), PopupKind::Directory)],
+        0,
+        [0.0, WIDTH as f32],
+        anchor_col,
+        cursor_row_y,
+        None,
     );
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
+    renderer.hide_autocomplete_popup();
+    assert_eq!(renderer.autocomplete_rows(), None);
 }
 
 /// Regression (review): in a narrow split the popup kept its full
-/// width and drew over the neighboring pane. It now stops at its own
-/// pane's edge and cuts the name to keep the label.
+/// width and drew over the neighboring pane. It now stops inside its
+/// own pane and cuts the name.
 #[test]
 fn autocomplete_popup_stays_inside_a_narrow_pane() {
     let Some(mut renderer) = renderer() else {
@@ -759,63 +785,47 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
         paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
-    renderer.set_autocomplete_popup(
-        &[(
-            "a-directory-with-a-very-long-name-indeed/".into(),
-            PopupKind::Directory,
-        )],
-        0,
-        [0.0, pane_w],
-        3 + flux_renderer::INPUT_PREFIX_COLS,
-        cursor_row_y,
-    );
+    let name = "a-directory-with-a-very-long-name-indeed/";
+    let show = |renderer: &mut Renderer, width: f32| {
+        renderer.set_autocomplete_popup(
+            &[(name.into(), PopupKind::Directory)],
+            0,
+            [0.0, width],
+            3 + flux_renderer::INPUT_PREFIX_COLS,
+            cursor_row_y,
+            None,
+        );
+    };
+    show(&mut renderer, pane_w);
+    let (rows, row_h, _) = renderer.autocomplete_rows().expect("the menu");
     let frame = renderer.capture().unwrap();
 
-    let row_y = cursor_row_y - cell_h;
     let ui = theme.ui;
-    // The row fills the pane and ends there.
+    // The card is inside the pane, edge to edge of what it has.
+    assert!(rows.x >= 0.0 && rows.x + rows.width <= pane_w);
+    assert!(rows.width > pane_w * 0.8, "it uses the room: {rows:?}");
     assert_pixel(
         &frame,
-        0.5 * cell_w,
-        row_y + 2.0,
-        ui.popup_selected_bg,
-        "row start",
-    );
-    assert_pixel(
-        &frame,
-        29.5 * cell_w,
-        row_y + 2.0,
+        // Inside the lit row's end, past the last word.
+        rows.x + rows.width - 8.0,
+        rows.y + row_h * 0.5,
         ui.popup_selected_bg,
         "row end",
     );
+    // Well clear of its shadow, the neighbor is untouched.
     assert!(
-        !ink_in(
+        !has_color(
             &frame,
-            [pane_w + 1.0, row_y],
-            [10.0 * cell_w, cell_h],
-            theme.background
-        ),
-        "nothing is drawn over the neighboring pane"
-    );
-    // "Directory" sits in the last ten cells; the gap before it is clear.
-    assert!(
-        ink_in(
-            &frame,
-            [20.0 * cell_w, row_y],
-            [9.0 * cell_w, cell_h],
+            [pane_w + 2.0, rows.y],
+            [10.0 * cell_w, row_h],
             ui.popup_selected_bg
         ),
-        "kind label"
+        "nothing of the row is drawn over the neighboring pane"
     );
-    assert!(
-        !ink_in(
-            &frame,
-            [18.0 * cell_w + 1.0, row_y],
-            [2.0 * cell_w - 2.0, cell_h],
-            ui.popup_selected_bg
-        ),
-        "gap between the cut name and the label"
-    );
+
+    // A pane too narrow for an icon and one letter: no menu at all.
+    show(&mut renderer, 40.0);
+    assert_eq!(renderer.autocomplete_rows(), None);
 }
 
 /// The leftmost and rightmost pixel of `color` anywhere in `frame`.

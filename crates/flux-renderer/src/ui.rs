@@ -4,8 +4,9 @@
 //! `kit` is what they are built from: a canvas, shapes, text, icons,
 //! controls, and one file of sizes. The screens set in the UI font
 //! (overlay, page, sidebar, card, notice, titlebar) draw through it and
-//! nothing else. The input bar, the completion menu and the find bar
-//! sit on the terminal's own grid and font. Each screen adds an
+//! nothing else. The history panel and the completion menu are built
+//! from it too, with commands and names in the terminal's font. The
+//! input bar and the find bar sit on the terminal's own grid and font. Each screen adds an
 //! `impl Renderer` block with the methods the app calls.
 
 pub mod card;
@@ -20,4 +21,4 @@ pub mod sidebar;
 mod titlebar;
 
 pub use notice::NoticeTone;
-pub use popup::PopupKind;
+pub use popup::{MenuDetail, PopupKind};

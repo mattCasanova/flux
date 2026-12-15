@@ -49,6 +49,8 @@ pub struct Autocomplete {
     /// full replacement path since the raw buffer contains unexpanded
     /// vars that `rfind('/')` can't split correctly.
     raw_dir_token: String,
+    /// The folder that was listed: every candidate is in it.
+    listed: std::path::PathBuf,
     active: bool,
 }
 
@@ -148,6 +150,7 @@ impl Autocomplete {
         };
 
         self.all_candidates = list_directory(&list_dir, dirs_only)?;
+        self.listed = list_dir;
         self.token_start = token_start;
         self.prefix = prefix;
         // Build the raw directory token for commit — the unexpanded
@@ -242,6 +245,42 @@ impl Autocomplete {
         if max > 0 {
             self.selected = (self.selected + max - 1) % max;
         }
+    }
+
+    /// Stand on the candidate at `index` of those shown. False if
+    /// there is none there.
+    pub fn select(&mut self, index: usize) -> bool {
+        if !self.active || index >= self.visible.len().min(MAX_VISIBLE) {
+            return false;
+        }
+        self.selected = index;
+        true
+    }
+
+    /// The candidate stood on: where it is on disk, and its path as
+    /// it will be typed (`src/lib.rs`, `$HOME/Documents/`).
+    pub fn selected_path(&self) -> Option<(std::path::PathBuf, String)> {
+        if !self.active {
+            return None;
+        }
+        let cand = self
+            .visible
+            .get(self.selected)
+            .and_then(|&i| self.all_candidates.get(i))?;
+        let slash = if cand.kind == CandidateKind::Directory {
+            "/"
+        } else {
+            ""
+        };
+        Some((
+            self.listed.join(&cand.name),
+            format!("{}{}{slash}", self.raw_dir_token, cand.name),
+        ))
+    }
+
+    /// The folder whose entries are on offer.
+    pub fn listed(&self) -> &std::path::Path {
+        &self.listed
     }
 
     /// Number of candidates currently shown.
@@ -377,6 +416,36 @@ fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The entry stood on can be picked by its place in the list,
+    /// and is known by where it is on disk and how it will be typed.
+    #[test]
+    fn the_entry_stood_on_is_known_by_its_path() {
+        let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src/alpha")).unwrap();
+        std::fs::write(dir.join("src/beta.rs"), "x").unwrap();
+        let mut ac = Autocomplete::default();
+        assert_eq!(ac.selected_path(), None);
+        assert!(!ac.select(0), "nothing is on offer");
+
+        ac.trigger(&dir, "cat src/", 8, 4, "cat").unwrap();
+        assert_eq!(ac.listed(), dir.join("src"));
+        assert_eq!(
+            ac.selected_path(),
+            Some((dir.join("src/alpha"), "src/alpha/".to_string()))
+        );
+        assert!(ac.select(1));
+        assert_eq!(
+            ac.selected_path(),
+            Some((dir.join("src/beta.rs"), "src/beta.rs".to_string()))
+        );
+        assert!(!ac.select(2), "past the last");
+        assert_eq!(ac.selected_index(), 1, "left where it was");
+        ac.dismiss();
+        assert_eq!(ac.selected_path(), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn trigger_on_cd_space() {

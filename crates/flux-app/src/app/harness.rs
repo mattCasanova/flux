@@ -3693,6 +3693,40 @@ fn snapshot_app_screens_when_asked() {
         t.shoot(&dir, "app-history-search");
         t.key(NamedKey::Escape);
 
+        // The completion menu, with its card.
+        let here = std::env::current_dir().unwrap();
+        let repo = here.parent().and_then(|p| p.parent()).unwrap_or(&here);
+        t.feed(
+            0,
+            format!("\x1b]7;file://localhost{}\x1b\\", repo.display()).as_bytes(),
+        );
+        t.type_text("cat ");
+        t.key(NamedKey::Tab);
+        t.key(NamedKey::ArrowDown);
+        t.shoot(&dir, "app-menu");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+        t.type_text("cat crates/flux-terminal/src/state/");
+        t.key(NamedKey::Tab);
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::ArrowDown);
+        t.shoot(&dir, "app-menu-file");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+        // The UI's text at 17 points: sidebar, settings, a menu.
+        t.app.config.ui.font_size = 17.0;
+        t.app.apply_ui_font();
+        t.shoot(&dir, "app-ui-large");
+        t.act(Action::OpenSettings);
+        t.shoot(&dir, "app-ui-large-settings");
+        t.act(Action::CommandPalette);
+        t.shoot(&dir, "app-ui-large-palette");
+        t.key(NamedKey::Escape);
+        t.app.close_current_tab();
+        t.app.config.ui.font_size = 13.0;
+        t.app.apply_ui_font();
+
         // A working tab's bar, part way across; and one that knows
         // how far along it is.
         t.feed(0, b"make\r\n");
@@ -6164,21 +6198,27 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     t.act(Action::SplitDown);
     t.feed(1, PROMPT);
     assert!(t.app.focus_pane_direction(0, -1), "to the top pane");
-    t.app.handle_resize(1600, 620);
+    t.app.handle_resize(1600, 900);
+    let whole = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_panel_rect();
+    let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
     let pane = t.app.mux.focused_pane().unwrap().viewport;
     assert_eq!(pane.y, panes_top);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo 11");
-    let (top, tall, count) = rows(&t).expect("a panel, cut down");
+    let (_, _, count) = rows(&t).expect("a panel, cut down");
     assert!((1..9).contains(&count), "{count} rows");
+    let panel = whole(&t).unwrap();
     assert!(
-        top - tall >= panes_top,
-        "its title ({}) is above the panes ({panes_top})",
-        top - tall
+        panel.y >= panes_top,
+        "its top ({}) is above the panes ({panes_top})",
+        panel.y
     );
-    // It ends where the input bar begins.
-    let bar_top = pane.y + pane.height - tall * 3.0;
-    assert!((top + tall * (count as f32 + 2.0) - bar_top).abs() < 1.0);
+    // It ends where the input bar begins, and one more row would
+    // not have fitted.
+    let bar_top = pane.y + pane.height - cell * 3.0;
+    assert!((panel.y + panel.height - bar_top).abs() < 1.0);
+    let (_, row_h) = t.app.renderer.as_ref().unwrap().history_measures();
+    assert!(panel.y - row_h < panes_top, "room was left unused");
     // Walking above what is shown moves the list, still that tall.
     for _ in 0..count + 2 {
         t.key(NamedKey::ArrowUp);
@@ -6191,9 +6231,10 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     assert!(t.app.focus_pane_direction(0, 1), "to the bottom pane");
     let below = t.app.mux.focused_pane().unwrap().viewport;
     t.key(NamedKey::ArrowUp);
-    let (top, tall, count) = rows(&t).expect("a panel");
+    let (_, _, count) = rows(&t).expect("a panel");
     assert_eq!(count, 9, "room for all, over the pane above");
-    assert!(top < below.y && top - tall >= panes_top);
+    let panel = whole(&t).unwrap();
+    assert!(panel.y < below.y && panel.y >= panes_top);
     t.key(NamedKey::Escape);
     assert!(t.app.focus_pane_direction(0, -1));
 
@@ -6202,6 +6243,7 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo 11");
     assert_eq!(rows(&t), None);
+    assert_eq!(whole(&t), None);
 }
 
 /// The row stood on is lit, and in a pane too narrow for a command
@@ -6352,6 +6394,324 @@ fn panes_share_one_history() {
     assert_eq!(t.input(), "cargo test");
 }
 
+/// A click on a row of the history panel puts that command in the
+/// input box, to edit or run, and takes the panel down. A click
+/// anywhere else on the panel is not a click on the pane under it.
+#[test]
+fn a_click_on_a_history_row_takes_that_command() {
+    let Some(mut t) = TestApp::new() else { return };
+    for command in ["git pull", "cargo build", "ls -la"] {
+        t.app.base_history.append(command.into());
+    }
+    t.feed(0, b"some output to select\r\n");
+    t.type_text("draft");
+    t.key(NamedKey::ArrowUp);
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let (top, row_h, count) = renderer.history_rows().unwrap();
+    let panel = renderer.history_panel_rect().unwrap();
+    assert_eq!(count, 3);
+    let x = f64::from(panel.x + panel.width * 0.5);
+
+    // The title row: nothing happens, and the block under the panel
+    // is not picked out.
+    t.click(x, f64::from(panel.y + 4.0));
+    assert_eq!(t.input(), "ls -la");
+    assert!(t.app.renderer.as_ref().unwrap().history_rows().is_some());
+    assert!(!t.app.terminal().unwrap().has_block_selection());
+
+    // The middle row.
+    t.click(x, f64::from(top + row_h * 1.5));
+    assert_eq!(t.input(), "cargo build");
+    assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
+    assert!(!t.app.input_ref().unwrap().is_in_history_recall());
+    let sent = t.written(0);
+    t.type_text(" --release");
+    t.key(NamedKey::Enter);
+    assert!(t.written(0)[sent.len()..].starts_with("cargo build --release"));
+}
+
+/// The completion menu is a card of rows, each a name and its kind,
+/// with a second card beside it that says more about the row stood
+/// on. A click on a row fills that name in.
+#[test]
+fn the_completion_menu_says_more_about_the_entry_stood_on() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-menu-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("alpha/inner")).unwrap();
+    std::fs::write(dir.join("alpha/one.rs"), "x").unwrap();
+    std::fs::write(dir.join("alps.txt"), vec![b'x'; 2_500]).unwrap();
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    t.type_text("cat al");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+
+    let detail = |t: &TestApp| t.app.menu_detail.clone().unwrap().1;
+    assert_eq!(detail(&t).path, "alpha/");
+    assert_eq!(detail(&t).facts[0], "Directory · 2 items");
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let (rows, row_h, count) = renderer.autocomplete_rows().unwrap();
+    assert_eq!(count, 2);
+    let card = renderer.autocomplete_detail_rect().expect("the card");
+    assert!(card.x >= rows.x + rows.width, "beside the menu");
+    // The menu stands above the input bar, inside its pane.
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    assert!(rows.x >= pane.x && rows.x + rows.width <= pane.x + pane.width);
+    assert!(rows.y + rows.height <= pane.y + pane.height);
+
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(detail(&t).path, "alps.txt");
+    assert_eq!(detail(&t).facts[0], "File · 2.5 KB");
+
+    // A click on the first row fills it in and closes the menu; the
+    // command is not run.
+    t.click(
+        f64::from(rows.x + rows.width * 0.5),
+        f64::from(rows.y + row_h * 0.5),
+    );
+    assert_eq!(t.input(), "cat alpha/");
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(!t.written(0).contains('\r'));
+    let renderer = t.app.renderer.as_ref().unwrap();
+    assert_eq!(renderer.autocomplete_rows(), None);
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The interface's text size is on a settings page of its own: the
+/// page resizes under the pointer as it changes, so pressing again
+/// where "+" was must never change some other setting. The config a
+/// window starts with sizes the interface too.
+#[test]
+fn the_interface_size_stepper_changes_nothing_else() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    let section = crate::settings::sections()
+        .iter()
+        .position(|(_, rows)| rows == &[crate::settings::Setting::UiSize])
+        .expect("a page with the interface size alone on it");
+    let (x, y) = t.settings_section(section);
+    t.click(x, y);
+    let before = t.app.config.clone();
+    let entry = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+
+    let (x, y) = t.settings_part(0, flux_renderer::RowPart::More);
+    for _ in 0..12 {
+        t.click(x, y);
+    }
+    let after = t.app.config.clone();
+    assert!(after.ui.font_size > 13.0 && after.ui.font_size <= 20.0);
+    let mut same_but_size = after.clone();
+    same_but_size.ui = before.ui.clone();
+    assert_eq!(
+        format!("{same_but_size:?}"),
+        format!("{before:?}"),
+        "another setting was changed"
+    );
+    let grown = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    assert!(
+        (grown / entry - after.ui.font_size / 13.0).abs() < 0.03,
+        "the sidebar is drawn at the new size"
+    );
+
+    // A window that starts with a size in its config is drawn at it.
+    let Some(mut started) = TestApp::bare_with(|config| config.ui.font_size = 19.5) else {
+        return;
+    };
+    started.app.new_tab();
+    let at_start = started
+        .app
+        .renderer
+        .as_ref()
+        .unwrap()
+        .sidebar_entry_height();
+    assert!(
+        (at_start / entry - 1.5).abs() < 0.03,
+        "{at_start} from {entry}"
+    );
+}
+
+/// A menu with more entries than fit above the cursor shows the ones
+/// that fit, the one stood on among them. It never covers the line
+/// being typed or runs off the top, at any interface size.
+#[test]
+fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-fit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for i in 0..12 {
+        std::fs::create_dir_all(dir.join(format!("entry{i:02}"))).unwrap();
+    }
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    let check = |t: &mut TestApp, what: &str| {
+        t.app.update_input_display();
+        let pane = t.app.mux.focused_pane().unwrap().viewport;
+        let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
+        let cursor_row = pane.y + pane.height - cell * 2.0;
+        let renderer = t.app.renderer.as_ref().unwrap();
+        let (card, _, count) = match (renderer.autocomplete_rect(), renderer.autocomplete_rows()) {
+            (Some(card), Some((_, row_h, count))) => (card, row_h, count),
+            other => panic!("{what}: no menu: {other:?}"),
+        };
+        assert!(card.y >= pane.y, "{what}: off the top: {card:?}");
+        assert!(
+            card.y + card.height <= cursor_row,
+            "{what}: over the line being typed: {card:?} against {cursor_row}"
+        );
+        count
+    };
+    t.type_text("cd e");
+    t.key(NamedKey::Tab);
+    assert_eq!(check(&mut t, "roomy"), 12);
+
+    t.app.handle_resize(1600, 600);
+    let few = check(&mut t, "short window");
+    assert!((1..12).contains(&few), "{few} rows");
+    // Walking down past what is shown moves the list: the entry
+    // stood on is always among the rows, and a click on a row takes
+    // the entry drawn there.
+    for _ in 0..few + 2 {
+        t.key(NamedKey::ArrowDown);
+    }
+    assert_eq!(check(&mut t, "walked"), few);
+    assert_eq!(t.app.menu_first, 3);
+    assert_eq!(
+        t.app.menu_detail.clone().unwrap().1.path,
+        format!("entry{:02}/", few + 2)
+    );
+    let (rows, row_h, _) = t
+        .app
+        .renderer
+        .as_ref()
+        .unwrap()
+        .autocomplete_rows()
+        .unwrap();
+    t.click(f64::from(rows.x + 30.0), f64::from(rows.y + row_h * 0.5));
+    assert_eq!(t.input(), "cd entry03/", "the first row shown");
+
+    // The interface at its largest, in the same short window.
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.app.config.ui.font_size = 24.0;
+    t.app.apply_ui_font();
+    t.type_text("cd e");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    let large = check(&mut t, "largest interface");
+    assert!(large >= 1 && large <= few);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The card beside the menu is looked up afresh each time the menu
+/// opens, and stays clear of the sidebar.
+#[test]
+fn the_completion_card_is_fresh_and_clear_of_the_sidebar() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-card-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a1"), vec![b'x'; 5_000]).unwrap();
+    std::fs::write(dir.join("a2"), "x").unwrap();
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    let facts = |t: &TestApp| t.app.menu_detail.clone().map(|(_, detail)| detail.facts);
+    t.type_text("cat a");
+    t.key(NamedKey::Tab);
+    assert_eq!(facts(&t).unwrap()[0], "File · 5.0 KB");
+    t.key(NamedKey::Escape);
+    assert_eq!(facts(&t), None, "forgotten when the menu goes");
+    std::fs::write(dir.join("a1"), vec![b'x'; 90_000]).unwrap();
+    t.key(NamedKey::Tab);
+    assert_eq!(facts(&t).unwrap()[0], "File · 90 KB");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // The cursor far to the right in a narrow window: the card goes
+    // left of the menu, and not under the sidebar.
+    t.app.handle_resize(1300, 1000);
+    t.type_text(&format!("cat {}a", " ".repeat(28)));
+    t.key(NamedKey::Tab);
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let menu = renderer.autocomplete_rect().expect("the menu");
+    if let Some(card) = renderer.autocomplete_detail_rect() {
+        assert!(card.x + card.width <= menu.x, "left of the menu: {card:?}");
+        assert!(card.x >= pane.x, "under the sidebar: {card:?} in {pane:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Presses on the panels are theirs alone: a press on the menu's
+/// card or the history panel's title is not a click on the block
+/// under it, the second press of a double-click on a row is not
+/// either, and a slid-out rail over a panel takes the press itself.
+#[test]
+fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    // Output from top to bottom, so that a block is under any point.
+    fill_scrollback(&mut t, 0);
+    for command in ["git pull", "cargo build", "ls -la"] {
+        t.app.base_history.append(command.into());
+    }
+    let block = |t: &TestApp| t.app.terminal().unwrap().has_block_selection();
+    t.key(NamedKey::ArrowUp);
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let panel = renderer.history_panel_rect().unwrap();
+    let (top, row_h, _) = renderer.history_rows().unwrap();
+    let x = f64::from(panel.x + panel.width * 0.5);
+
+    // The title row.
+    t.click(x, f64::from(panel.y + 4.0));
+    assert!(!block(&t), "the block under the title was picked out");
+    assert_eq!(t.input(), "ls -la");
+
+    // A double-click on a row: the command is taken once, and the
+    // second press does not land on the pane.
+    let y = f64::from(top + row_h * 0.5);
+    t.click(x, y);
+    assert_eq!(t.input(), "git pull");
+    assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
+    t.click(x, y);
+    assert!(!block(&t), "the second press picked out a block");
+    assert!(!t.app.mouse.swallow_release, "the release was let through");
+    // A later click there is an ordinary one.
+    t.app.mouse.took_row = None;
+    t.click(x, y);
+    assert!(block(&t));
+    t.app.pane_mut().unwrap().terminal.clear_block_selection();
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // The rail, slid out over the panel: a press on its blank takes
+    // no row.
+    t.open_rail();
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "ls -la");
+    let (top, row_h, _) = t.app.renderer.as_ref().unwrap().history_rows().unwrap();
+    let panel = t
+        .app
+        .renderer
+        .as_ref()
+        .unwrap()
+        .history_panel_rect()
+        .unwrap();
+    // The first row is "git pull"; the walk stands on the last.
+    let (over, y) = (f64::from(panel.x + 20.0), f64::from(top + row_h * 0.5));
+    assert!(
+        t.app.on_sidebar(over, y),
+        "the open rail covers the panel's edge"
+    );
+    t.click(over, y);
+    assert_eq!(t.input(), "ls -la", "a row under the rail was taken");
+    assert!(t.app.renderer.as_ref().unwrap().history_rows().is_some());
+}
+
 /// What another terminal has run since Flux started is there when
 /// a walk back begins: the shell's history file is read again once
 /// it has changed.
@@ -6436,6 +6796,8 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
         ),
         ("width = 230", "width = nan", "[sidebar] width"),
         ("width = 230", "width = 100000", "[sidebar] width"),
+        ("font_size = 13.0", "font_size = 0", "[ui] font_size"),
+        ("font_size = 13.0", "font_size = 300", "[ui] font_size"),
     ] {
         t.app.notices.drop_passing();
         let text = SHIPPED_CONFIG.replacen(find, bad, 1);
@@ -6450,6 +6812,7 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
         assert_eq!(t.app.config.font.size, 14.0, "{bad}");
         assert_eq!(t.app.config.font.line_height, 1.2, "{bad}");
         assert_eq!(t.app.config.sidebar.width, 230.0, "{bad}");
+        assert_eq!(t.app.config.ui.font_size, 13.0, "{bad}");
         assert_eq!(
             t.app.mux.focused_pane().unwrap().terminal.cols(),
             cols,
@@ -6460,6 +6823,64 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
             "{bad}: nothing claims it was applied"
         );
     }
+}
+
+/// The UI has its own text size, apart from the terminal's: saved in
+/// the config, the sidebar's rows and the page grow with it at once,
+/// and the terminal's text does not change. Its font can be named,
+/// and one that is not installed is refused.
+#[test]
+fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
+    let scratch = Scratch::new("live-ui-font");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let entry = |t: &TestApp| t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let cell = |t: &TestApp| t.app.renderer.as_ref().unwrap().cell_metrics().height;
+    let (was, cell_was) = (entry(&t), cell(&t));
+    let save = |t: &mut TestApp, text: String| {
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+    };
+
+    save(
+        &mut t,
+        shipped_config_with("font_size = 13.0", "font_size = 19.5"),
+    );
+    assert_eq!(t.app.config.ui.font_size, 19.5);
+    assert!(
+        (entry(&t) / was - 1.5).abs() < 0.02,
+        "{} from {was}",
+        entry(&t)
+    );
+    assert_eq!(cell(&t), cell_was, "the terminal's text is its own size");
+    // Clicks go by the new measure: the second entry is where the
+    // renderer now says it is.
+    t.app.new_tab();
+    t.feed(1, PROMPT);
+    assert_eq!(t.current_tab(), 1);
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert_eq!(t.current_tab(), 0);
+
+    // A font by name; then one that is not there.
+    save(
+        &mut t,
+        shipped_config_with("font_family = \"\"", "font_family = \"menlo\""),
+    );
+    assert_eq!(t.app.config.ui.font_family, "menlo");
+    assert!((entry(&t) - was).abs() < 0.5, "the size went back");
+    t.app.notices.drop_passing();
+    save(
+        &mut t,
+        shipped_config_with("font_family = \"\"", "font_family = \"No Such Font\""),
+    );
+    assert!(
+        t.notice_text().contains("no font named \"No Such Font\""),
+        "{:?}",
+        t.notice_text()
+    );
+    assert_eq!(t.app.config.ui.font_family, "menlo", "kept");
 }
 
 /// A font that is not installed is refused when saved in the config

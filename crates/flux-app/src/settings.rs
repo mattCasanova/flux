@@ -52,6 +52,7 @@ pub enum Setting {
     FontSize,
     FontFamily,
     LineHeight,
+    UiSize,
     Padding,
     BoldBright,
     InputColor,
@@ -134,12 +135,17 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
             "Files and keys",
             vec![Setting::ConfigFile, Setting::Shortcuts],
         ),
+        // Alone on its page: changing it resizes the page under the
+        // pointer, and there must be no other row for the next click
+        // to land on.
+        ("Interface", vec![Setting::UiSize]),
     ]
 }
 
 /// Limits a stepper stops at, and how far one press moves.
 const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
 const LINE_HEIGHT: (f64, f64, f64) = (0.8, 2.5, 0.05);
+const UI_SIZE: (f64, f64, f64) = (10.0, 20.0, 1.0);
 const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
 const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
 const SCROLLBACK: (i64, i64, i64) = (1_000, 1_000_000, 1_000);
@@ -172,6 +178,7 @@ impl Setting {
             Setting::FontSize => "Text size",
             Setting::FontFamily => "Font",
             Setting::LineHeight => "Line height",
+            Setting::UiSize => "Interface text size",
             Setting::Padding => "Padding",
             Setting::BoldBright => "Bright bold text",
             Setting::InputColor => "Color the command line",
@@ -196,6 +203,9 @@ impl Setting {
             Setting::FontSize => "Terminal text, in points",
             Setting::FontFamily => "A monospace font installed on this computer",
             Setting::LineHeight => "Row height as a multiple of the text size",
+            Setting::UiSize => {
+                "The sidebar, menus and this page, in points. The page moves as it changes"
+            }
             Setting::Padding => "Space between the window's edge and the text, in points",
             Setting::InputColor => {
                 "As you type: green for a command that exists, red for one that does not"
@@ -224,6 +234,7 @@ impl Setting {
             Setting::FontSize => Some(("font", "size")),
             Setting::FontFamily => Some(("font", "family")),
             Setting::LineHeight => Some(("font", "line_height")),
+            Setting::UiSize => Some(("ui", "font_size")),
             // One number for both; see `Change::keys`.
             Setting::Padding => Some(("window", "padding_horizontal")),
             Setting::BoldBright => Some(("theme", "bold_is_bright")),
@@ -269,6 +280,7 @@ impl Setting {
                 editing: typing.is_some(),
             },
             Setting::LineHeight => Control::Stepper(plain(round2(config.font.line_height))),
+            Setting::UiSize => Control::Stepper(plain(f64::from(config.ui.font_size))),
             Setting::Padding => {
                 Control::Stepper(plain(f64::from(config.window.padding_horizontal)))
             }
@@ -339,6 +351,7 @@ impl Setting {
             Setting::FontFamily => Outcome::Edit(config.font.family.clone()),
             Setting::FontSize => step(f64::from(config.font.size), FONT_SIZE),
             Setting::LineHeight => step(f64::from(config.font.line_height), LINE_HEIGHT),
+            Setting::UiSize => step(f64::from(config.ui.font_size), UI_SIZE),
             Setting::Padding => step(f64::from(config.window.padding_horizontal), PADDING),
             Setting::SidebarWidth => step(f64::from(config.sidebar.width), SIDEBAR_WIDTH),
             Setting::ScrollbackLines => match up {
@@ -407,6 +420,7 @@ impl Change {
             (Setting::FontSize, Value::Float(v)) => config.font.size = *v as f32,
             (Setting::FontFamily, Value::Text(family)) => config.font.family = family.clone(),
             (Setting::LineHeight, Value::Float(v)) => config.font.line_height = *v as f32,
+            (Setting::UiSize, Value::Float(v)) => config.ui.font_size = *v as f32,
             (Setting::Padding, Value::Float(v)) => {
                 config.window.padding_horizontal = *v as f32;
                 config.window.padding_vertical = *v as f32;

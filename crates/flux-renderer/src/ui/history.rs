@@ -1,12 +1,16 @@
-//! The history panel: the commands run before, in a list above the
+//! The history panel: the commands run before, in a band above the
 //! input bar, with when each ran. Shown while the arrow keys walk
-//! back through history; the row the walk stands on is lit.
+//! back through history, or a search narrows it; the row stood on is
+//! lit.
 //!
-//! Set in the terminal's own font, as the input bar and the
-//! completion menu are: these are commands, and they line up.
+//! Built from the kit, in two fonts: a command is in the terminal's
+//! own (it is read as it was typed, and lines up with the input box
+//! under it); the title, the times and the keys are in the UI font.
 
-use crate::core::CellInstance;
+use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
+use crate::ui::kit::{Canvas, measure};
+use flux_types::Rect;
 
 /// One command in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +18,14 @@ pub struct HistoryRow {
     pub command: String,
     /// When it ran, in words ("2 hours ago"); empty if not known.
     pub when: String,
+}
+
+/// What some keys do, for the line under the rows: the keys, each
+/// drawn as a key cap, and the words after them ("to navigate").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyHint {
+    pub keys: Vec<String>,
+    pub does: String,
 }
 
 /// The list, placed by the app: it stands on `bottom` (the top of
@@ -26,43 +38,63 @@ pub struct HistoryPanel {
     /// The line over the rows: what this is, and what is being
     /// searched for if anything is.
     pub title: String,
-    /// Oldest first.
+    /// Oldest first. No more than fit: see
+    /// [`Renderer::history_measures`].
     pub rows: Vec<HistoryRow>,
     /// The lit row, if any row is.
     pub selected: Option<usize>,
     /// The line under the rows: how to move and how to leave.
-    pub hint: String,
+    pub hints: Vec<KeyHint>,
 }
 
-/// Blank columns inside each edge.
-const PAD_COLS: usize = 2;
+/// How many cells of a command fit in a row, and whether its time is
+/// shown. The row has `room` pixels between the command's left edge
+/// and the panel's right padding; the time is `when` pixels wide and
+/// keeps `gap` clear before it. A row too narrow for
+/// [`measure::HISTORY_LEAST_COMMAND`] cells beside the time gives
+/// the time up, and the command has the row.
+fn row_room(room: f32, when: f32, gap: f32, cell_w: f32) -> (usize, bool) {
+    if cell_w.is_nan() || cell_w <= 0.0 {
+        return (0, false);
+    }
+    let cells = |pixels: f32| (pixels.max(0.0) / cell_w).floor() as usize;
+    let beside = cells(room - when - gap);
+    if when > 0.0 && beside >= measure::HISTORY_LEAST_COMMAND {
+        (beside, true)
+    } else {
+        (cells(room), false)
+    }
+}
 
-/// The panel's lines that are not commands: the title, a gap, the
-/// hint.
-pub const HISTORY_FRAME_LINES: usize = 3;
-
-/// The fewest columns of a command worth showing beside its time. In
-/// a pane too narrow for that the time is left out.
-const LEAST_COMMAND_COLS: usize = 16;
-
-/// Where a row's two parts go in a panel `cols` columns wide: how
-/// many columns the command has, and the column its time (`when`
-/// columns long) starts at. The time ends at the right edge with two
-/// blank columns before it. `None` for the time when it would leave
-/// the command fewer than [`LEAST_COMMAND_COLS`]: the command then
-/// has the whole row.
-fn row_columns(cols: usize, when: usize) -> (usize, Option<usize>) {
-    let edge = cols.saturating_sub(PAD_COLS);
-    let when_col = edge
-        .checked_sub(when)
-        .filter(|col| *col >= PAD_COLS + LEAST_COMMAND_COLS + 2);
-    let room = when_col
-        .map_or(edge, |col| col - 2)
-        .saturating_sub(PAD_COLS);
-    (room, when_col)
+/// `command` in at most `cells` characters, on one line: a line
+/// break is shown as `↵`, and a cut is marked.
+fn fitted(command: &str, cells: usize) -> String {
+    let flat = command.chars().map(|c| if c == '\n' { '↵' } else { c });
+    if command.chars().count() <= cells {
+        flat.collect()
+    } else if cells == 0 {
+        String::new()
+    } else {
+        flat.take(cells - 1).chain(std::iter::once('…')).collect()
+    }
 }
 
 impl Renderer {
+    /// The panel's heights in pixels: of everything that is not a
+    /// command (the title and the line of keys), and of one command's
+    /// row. The app gives no more rows than fit above the bar.
+    pub fn history_measures(&self) -> (f32, f32) {
+        let frame = self.pt(measure::HISTORY_TITLE_ROW).round()
+            + self.pt(measure::HISTORY_HINT_ROW).round();
+        (frame, self.history_row_height())
+    }
+
+    fn history_row_height(&self) -> f32 {
+        (self.atlas.cell_height + self.pt(measure::HISTORY_ROW_PAD))
+            .max(self.pt(measure::HISTORY_ROW_LEAST))
+            .round()
+    }
+
     /// Show the history panel, or take it down.
     pub fn set_history_panel(&mut self, panel: Option<&HistoryPanel>) {
         if panel.is_none() && self.history_instances.is_empty() {
@@ -71,107 +103,146 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.history_instances);
         instances.clear();
         self.history_rows = None;
+        self.history_rect = None;
         if let Some(panel) = panel {
-            let cell_w = self.atlas.cell_width;
-            let cell_h = self.atlas.cell_height;
-            let baseline = self.atlas.baseline_offset;
+            let row_h = self.history_row_height();
             let style = self.default_style;
             let ui = self.ui.clone();
-            let cols = (panel.width / cell_w) as usize;
-            // Title, the rows, a gap, the hint. The app gives no
-            // more rows than fit above the bar.
-            let lines = panel.rows.len() + HISTORY_FRAME_LINES;
-            let height = lines as f32 * cell_h;
-            let top = (panel.bottom - height).round();
-            let solid = |x: f32, y: f32, w: f32, h: f32, c: flux_types::Color| CellInstance {
-                position: [x, y],
-                size: [w, h],
-                glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                fg_color: [c.r, c.g, c.b, c.a],
-                bg_color: [c.r, c.g, c.b, c.a],
-                shape: [0.0; 4],
-            };
-            instances.push(solid(panel.x, top, panel.width, height, ui.popup_bg));
-            instances.push(solid(panel.x, top, panel.width, 1.0, ui.divider));
-
-            let mut write = |text: &str,
-                             col: usize,
-                             line: usize,
-                             fg: flux_types::Color,
-                             bg: flux_types::Color,
-                             instances: &mut Vec<CellInstance>| {
-                let y = top + line as f32 * cell_h;
-                for (i, ch) in text.chars().enumerate() {
-                    if col + i >= cols.saturating_sub(PAD_COLS) {
-                        break;
-                    }
-                    if ch != ' ' {
-                        let x = panel.x + (col + i) as f32 * cell_w;
-                        self.render_glyph(ch, style, x, y, baseline, fg, bg, instances);
-                    }
-                }
-            };
-            write(
-                &panel.title,
-                PAD_COLS,
-                0,
-                ui.input_dim,
-                ui.popup_bg,
+            let mut canvas = Canvas::new(
+                &mut self.atlas,
+                &self.gpu.queue,
+                self.ui_scale,
+                &ui,
                 &mut instances,
             );
+            let (cell_w, cell_h) = canvas.cell();
+            let pad = canvas.pt(measure::HISTORY_PAD).round();
+            let title_h = canvas.pt(measure::HISTORY_TITLE_ROW).round();
+            let hint_h = canvas.pt(measure::HISTORY_HINT_ROW).round();
+            let icon = canvas.pt(measure::CARD_ICON).round();
+            let icon_gap = canvas.pt(measure::HISTORY_ICON_GAP).round();
+            let hair = canvas.pt(measure::HAIRLINE).round().max(1.0);
+            let small = canvas.pt(measure::DETAIL_PT);
+            let small_line = ui_line_height(small);
+            let height = title_h + row_h * panel.rows.len() as f32 + hint_h;
+            let top = (panel.bottom - height).round();
+            let rect = Rect::new(panel.x, top, panel.width, height);
+            let inner = (panel.width - pad * 2.0).max(0.0);
 
+            canvas.fill(rect, ui.popup_bg);
+            canvas.fill(Rect::new(panel.x, top, panel.width, hair), ui.divider);
+
+            // The title, and a line under it.
+            let title = canvas.text(&panel.title, small, UiWeight::Semibold, inner);
+            canvas.draw(
+                &title,
+                panel.x + pad,
+                top + ((title_h - small_line) * 0.5).round(),
+                ui.input_dim,
+            );
+            canvas.fill(
+                Rect::new(panel.x, top + title_h - hair, panel.width, hair),
+                ui.divider,
+            );
+
+            let rows_top = top + title_h;
+            let command_x = panel.x + pad + icon + icon_gap;
+            let room = panel.x + panel.width - pad - command_x;
             for (index, row) in panel.rows.iter().enumerate() {
-                let line = index + 1;
+                let y = rows_top + index as f32 * row_h;
                 let lit = panel.selected == Some(index);
-                let (fg, dim, bg) = if lit {
-                    (
-                        ui.popup_selected_text,
-                        ui.popup_selected_text,
-                        ui.popup_selected_bg,
-                    )
+                let (text, dim) = if lit {
+                    (ui.popup_selected_text, ui.popup_selected_text)
                 } else {
-                    (ui.input_text, ui.input_dim, ui.popup_bg)
+                    (ui.input_text, ui.input_dim)
                 };
                 if lit {
-                    instances.push(solid(
-                        panel.x + cell_w,
-                        top + line as f32 * cell_h,
-                        (panel.width - cell_w * 2.0).max(0.0),
-                        cell_h,
-                        bg,
-                    ));
+                    let inset = (pad * 0.5).round();
+                    canvas.row_mark(
+                        Rect::new(
+                            panel.x + inset,
+                            y,
+                            (panel.width - inset * 2.0).max(0.0),
+                            row_h,
+                        ),
+                        ui.popup_selected_bg,
+                    );
                 }
-                // The time ends at the right edge; the command has
-                // what is left, and is cut with a mark if it is longer.
-                let (room, when_col) = row_columns(cols, row.when.chars().count());
-                let command: Vec<char> = row
-                    .command
-                    .chars()
-                    .map(|c| if c == '\n' { '↵' } else { c })
-                    .collect();
-                let shown: String = if command.len() > room {
-                    command
-                        .iter()
-                        .take(room.saturating_sub(1))
-                        .chain(std::iter::once(&'…'))
-                        .collect()
-                } else {
-                    command.into_iter().collect()
-                };
-                write(&shown, PAD_COLS, line, fg, bg, &mut instances);
-                if let Some(when_col) = when_col {
-                    write(&row.when, when_col, line, dim, bg, &mut instances);
+                canvas.icon(
+                    Icon::Terminal,
+                    panel.x + pad,
+                    y + ((row_h - icon) * 0.5).round(),
+                    icon,
+                    dim,
+                );
+                let when = canvas.text(&row.when, small, UiWeight::Regular, room.max(0.0));
+                let (cells, timed) = row_room(room, when.width, icon_gap * 2.0, cell_w);
+                canvas.mono(
+                    &fitted(&row.command, cells),
+                    style,
+                    command_x,
+                    y + ((row_h - cell_h) * 0.5).round(),
+                    text,
+                );
+                if timed {
+                    canvas.draw(
+                        &when,
+                        panel.x + panel.width - pad - when.width,
+                        y + ((row_h - small_line) * 0.5).round(),
+                        dim,
+                    );
                 }
             }
-            write(
-                &panel.hint,
-                PAD_COLS,
-                panel.rows.len() + 2,
-                ui.input_dim,
-                ui.popup_bg,
-                &mut instances,
-            );
-            self.history_rows = Some((top + cell_h, cell_h, panel.rows.len()));
+
+            // The keys, under a line.
+            let hints_top = rows_top + row_h * panel.rows.len() as f32;
+            canvas.fill(Rect::new(panel.x, hints_top, panel.width, hair), ui.divider);
+            let cap_h = canvas.pt(measure::KEYCAP_HEIGHT).round();
+            let cap_pad = canvas.pt(measure::KEYCAP_PAD).round();
+            let cap_gap = canvas.pt(measure::KEYCAP_GAP).round();
+            let cap_radius = canvas.pt(measure::KEYCAP_RADIUS);
+            let hint_gap = canvas.pt(measure::HISTORY_HINT_GAP).round();
+            let cap_y = hints_top + ((hint_h - cap_h) * 0.5).round();
+            let text_y = hints_top + ((hint_h - small_line) * 0.5).round();
+            let right = panel.x + panel.width - pad;
+            let mut x = panel.x + pad;
+            'hints: for hint in &panel.hints {
+                // A hint is drawn whole or not at all.
+                let keys: Vec<_> = hint
+                    .keys
+                    .iter()
+                    .map(|key| canvas.text(key, small, UiWeight::Regular, inner))
+                    .collect();
+                let does = canvas.text(&hint.does, small, UiWeight::Regular, inner);
+                let wide: f32 = keys
+                    .iter()
+                    .map(|key| key.width.max(cap_h - cap_pad * 2.0) + cap_pad * 2.0 + cap_gap)
+                    .sum::<f32>()
+                    + does.width;
+                if x + wide > right {
+                    break 'hints;
+                }
+                for key in &keys {
+                    let cap_w = (key.width.max(cap_h - cap_pad * 2.0) + cap_pad * 2.0).round();
+                    canvas.rounded(
+                        Rect::new(x, cap_y, cap_w, cap_h),
+                        cap_radius,
+                        ui.tab_focused_bg,
+                    );
+                    canvas.draw(
+                        key,
+                        x + ((cap_w - key.width) * 0.5).round(),
+                        cap_y + ((cap_h - small_line) * 0.5).round(),
+                        ui.tab_text,
+                    );
+                    x += cap_w + cap_gap;
+                }
+                canvas.draw(&does, x, text_y, ui.input_dim);
+                x += does.width + hint_gap;
+            }
+
+            self.history_rows = Some((rows_top, row_h, panel.rows.len()));
+            self.history_rect = Some(rect);
         }
         self.history_instances = instances;
         self.rebuild_combined_buffer();
@@ -182,6 +253,11 @@ impl Renderer {
     pub fn history_rows(&self) -> Option<(f32, f32, usize)> {
         self.history_rows
     }
+
+    /// The whole panel's place on screen, if it is shown.
+    pub fn history_panel_rect(&self) -> Option<Rect> {
+        self.history_rect
+    }
 }
 
 #[cfg(test)]
@@ -190,17 +266,32 @@ mod tests {
 
     #[test]
     fn a_row_gives_the_time_up_before_the_command() {
-        // 80 columns, "3 months ago": the time ends two in from the
-        // edge, the command has what is left less a gap of two.
-        assert_eq!(row_columns(80, 12), (62, Some(66)));
-        // Just room for sixteen columns of command and the time.
-        assert_eq!(row_columns(34, 12), (16, Some(20)));
-        // One column less: no time, and the command has the row.
-        assert_eq!(row_columns(33, 12), (29, None));
-        // A row with no time to show.
-        assert_eq!(row_columns(33, 0), (27, Some(31)));
-        // Too narrow for anything: nothing, and no underflow.
-        assert_eq!(row_columns(3, 12), (0, None));
-        assert_eq!(row_columns(0, 12), (0, None));
+        let least = measure::HISTORY_LEAST_COMMAND as f32;
+        // Cells of 10 pixels; a time 90 wide with 20 clear before it.
+        assert_eq!(row_room(800.0, 90.0, 20.0, 10.0), (69, true));
+        // Just room for the least of a command beside the time.
+        assert_eq!(
+            row_room(least * 10.0 + 110.0, 90.0, 20.0, 10.0),
+            (measure::HISTORY_LEAST_COMMAND, true)
+        );
+        // A pixel less: no time, and the command has the row.
+        let (cells, timed) = row_room(least * 10.0 + 109.0, 90.0, 20.0, 10.0);
+        assert!(!timed);
+        assert_eq!(cells, measure::HISTORY_LEAST_COMMAND + 10);
+        // A row with no time to show has the whole row.
+        assert_eq!(row_room(300.0, 0.0, 20.0, 10.0), (30, false));
+        // Too narrow for anything, and a font not yet measured.
+        assert_eq!(row_room(-5.0, 90.0, 20.0, 10.0), (0, false));
+        assert_eq!(row_room(300.0, 90.0, 20.0, 0.0), (0, false));
+    }
+
+    #[test]
+    fn a_command_is_cut_to_its_cells_on_one_line() {
+        assert_eq!(fitted("git pull", 20), "git pull");
+        assert_eq!(fitted("git pull", 8), "git pull");
+        assert_eq!(fitted("git pull", 5), "git …");
+        assert_eq!(fitted("for f\ndo", 20), "for f↵do");
+        assert_eq!(fitted("git pull", 1), "…");
+        assert_eq!(fitted("git pull", 0), "");
     }
 }

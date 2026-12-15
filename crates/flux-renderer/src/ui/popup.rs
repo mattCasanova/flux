@@ -1,40 +1,16 @@
-//! Autocomplete popup rendering.
+//! The completion menu, its detail card, and the find bar.
 //!
-//! Draws a floating list of candidates above the input bar cursor,
-//! using the `popup_instances` vec. Selected row gets a highlight bg.
+//! The menu is a floating card above the cursor: each row an icon,
+//! the name, and the kind in words. Built from the kit, in two
+//! fonts: a name is in the terminal's own (it is what will be typed
+//! into the input box under it), the kind in the UI font. Beside it
+//! a second card says more about the row stood on.
 
+use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-
-/// Everything that decides where the popup's top-left corner goes.
-#[derive(Copy, Clone, Debug)]
-struct PopupAnchor {
-    /// Left edge of the owning pane's input bar, in pixels.
-    pane_x: f32,
-    /// Width of that bar, in pixels.
-    pane_w: f32,
-    /// Cursor column inside the bar, prompt prefix included.
-    col: usize,
-    /// Top of the cursor's editor row, in pixels.
-    row_y: f32,
-    /// Candidate rows shown.
-    rows: usize,
-    width_cols: usize,
-    cell_w: f32,
-    cell_h: f32,
-}
-
-/// Top-left pixel of the popup: its bottom edge sits on the cursor's
-/// row, its left edge under the cursor column of the owning pane. If
-/// that would run past the pane's right edge (into a split neighbor
-/// or off the window) it slides left, but never left of the pane.
-fn popup_origin(a: PopupAnchor) -> [f32; 2] {
-    let wanted_x = a.pane_x + a.col as f32 * a.cell_w;
-    let max_x = a.pane_x + a.pane_w - a.width_cols as f32 * a.cell_w;
-    let x = wanted_x.min(max_x).max(a.pane_x);
-    let y = a.row_y - a.rows as f32 * a.cell_h;
-    [x, y]
-}
+use crate::ui::kit::{Canvas, measure};
+use flux_types::Rect;
 
 /// Candidate kind for popup rendering: decides the text color, the
 /// icon and the label at the end of the row.
@@ -57,155 +33,168 @@ impl PopupKind {
             PopupKind::Other => "Special",
         }
     }
-}
 
-/// Columns before the name: one of padding, the icon, one gap.
-const ICON_COLS: usize = 3;
-/// Columns between the name and its kind label.
-const LABEL_GAP: usize = 2;
-/// Padding after the label.
-const RIGHT_PAD: usize = 1;
-const MIN_COLS: usize = 16;
-const MAX_COLS: usize = 56;
-/// A pane too narrow to give the name this many cells beside the
-/// label drops the label and keeps the name.
-const MIN_NAME_COLS: usize = 8;
-
-/// Column widths of one popup: `[pad icon gap][name][gap][label][pad]`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-struct PopupColumns {
-    /// Whole popup, in cells. Never wider than the pane.
-    width: usize,
-    /// Cells the name may use; longer names end in `…`.
-    name: usize,
-    /// Column where every label starts, so they line up. `None` when
-    /// the pane is too narrow for labels.
-    label_start: Option<usize>,
-}
-
-/// Size the popup to its widest name and widest label, inside a pane
-/// `pane_cols` wide. When both do not fit the name gives way first;
-/// in a pane too narrow even for that, the labels go.
-fn popup_columns(candidates: &[(String, PopupKind)], pane_cols: usize) -> PopupColumns {
-    debug_assert!(!candidates.is_empty(), "an empty popup is never laid out");
-    let widest_name = candidates
-        .iter()
-        .map(|(name, _)| name.chars().count())
-        .max()
-        .unwrap_or(0);
-    let widest_label = candidates
-        .iter()
-        .map(|(_, kind)| kind.label().len())
-        .max()
-        .unwrap_or(0);
-    let with_label = ICON_COLS + LABEL_GAP + widest_label + RIGHT_PAD;
-    let bare = ICON_COLS + RIGHT_PAD;
-    let limit = MAX_COLS.min(pane_cols);
-
-    if limit >= with_label + MIN_NAME_COLS.min(widest_name) {
-        let width = (with_label + widest_name).max(MIN_COLS).min(limit);
-        let name = width - with_label;
-        PopupColumns {
-            width,
-            name,
-            label_start: Some(ICON_COLS + name + LABEL_GAP),
+    fn icon(self) -> Icon {
+        match self {
+            PopupKind::Directory => Icon::Folder,
+            PopupKind::File | PopupKind::Symlink | PopupKind::Other => Icon::File,
         }
+    }
+}
+
+/// More about the row stood on, for the card beside the menu: its
+/// path, and a few facts each on a line.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MenuDetail {
+    /// In the terminal's font, on as many lines as it needs (up to
+    /// three).
+    pub path: String,
+    /// In the UI font: the kind, the size, when it changed.
+    pub facts: Vec<String>,
+    /// Who may do what with it, as `ls -l` writes it (`rw-r--r--`):
+    /// in the terminal's font, where its nine places line up.
+    pub mode: Option<String>,
+}
+
+/// How a row's width is shared out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct MenuColumns {
+    /// Cells of a name shown; a longer name is cut.
+    name_cells: usize,
+    /// Whether the kind is written after the name.
+    label: bool,
+    /// The whole card's width in pixels.
+    width: f32,
+}
+
+/// Share out a row. `longest` is the longest name in cells, `fixed`
+/// the pixels a row needs besides its name and label (padding, icon,
+/// gaps), `label` the widest label with the gap before it, and
+/// `most` the widest the card may be (its pane, less a margin).
+///
+/// The name gives way first, down to [`measure::MENU_LEAST_NAME`]
+/// cells; then the label goes; then the name gives way again. `None`
+/// when not even one cell of a name fits: nothing is drawn rather
+/// than spill onto the pane next door.
+fn menu_columns(
+    longest: usize,
+    fixed: f32,
+    label: f32,
+    cell_w: f32,
+    least: f32,
+    most: f32,
+) -> Option<MenuColumns> {
+    if cell_w.is_nan() || cell_w <= 0.0 {
+        return None;
+    }
+    let longest = longest.clamp(1, measure::MENU_MOST_NAME);
+    let cells = |pixels: f32| (pixels.max(0.0) / cell_w).floor() as usize;
+    let with_label = cells(most - fixed - label);
+    let (name_cells, label_shown) = if with_label >= longest.min(measure::MENU_LEAST_NAME) {
+        (with_label.min(longest), true)
     } else {
-        let width = (bare + widest_name).min(limit);
-        PopupColumns {
-            width,
-            name: width.saturating_sub(bare),
-            label_start: None,
-        }
+        (cells(most - fixed).min(longest), false)
+    };
+    if name_cells == 0 {
+        return None;
+    }
+    let width = fixed + name_cells as f32 * cell_w + if label_shown { label } else { 0.0 };
+    Some(MenuColumns {
+        name_cells,
+        label: label_shown,
+        width: width.max(least).min(most).round(),
+    })
+}
+
+/// The card's left edge: at the cursor, slid left if it would run
+/// past its pane's right edge, but never left of the pane.
+fn menu_left(cursor_x: f32, width: f32, pane_x: f32, pane_w: f32, margin: f32) -> f32 {
+    cursor_x
+        .min(pane_x + pane_w - margin - width)
+        .max(pane_x + margin)
+        .round()
+}
+
+/// `name` in at most `cells` characters, cut with a mark.
+fn fit_name(name: &str, cells: usize) -> String {
+    if name.chars().count() <= cells {
+        name.to_string()
+    } else if cells == 0 {
+        String::new()
+    } else {
+        name.chars()
+            .take(cells - 1)
+            .chain(std::iter::once('…'))
+            .collect()
     }
 }
 
-/// The name as drawn: whole if it fits in `cols`, else cut with `…`.
-fn fit_name(name: &str, cols: usize) -> String {
-    if name.chars().count() <= cols {
-        return name.to_string();
+/// `path` on lines of at most `cells` characters, at most `lines`
+/// of them. A line ends after a `/` where it can, so a name is not
+/// split; the last line is cut with a mark if there is more.
+fn wrapped(path: &str, cells: usize, lines: usize) -> Vec<String> {
+    if cells == 0 || lines == 0 {
+        return Vec::new();
     }
-    if cols == 0 {
-        return String::new();
+    let mut rest: Vec<char> = path.chars().collect();
+    let mut out = Vec::new();
+    while !rest.is_empty() {
+        if out.len() + 1 == lines || rest.len() <= cells {
+            out.push(fit_name(&rest.iter().collect::<String>(), cells));
+            break;
+        }
+        let end = rest[..cells]
+            .iter()
+            .rposition(|c| *c == '/')
+            .map_or(cells, |slash| slash + 1);
+        out.push(rest.drain(..end).collect());
     }
-    let mut cut: String = name.chars().take(cols - 1).collect();
-    cut.push('…');
-    cut
+    out
 }
 
-/// The icon for `kind` as solid rectangles `[x, y, w, h]` inside the
-/// cell at `(x, y)`. Drawn from rectangles, not glyphs, so it looks the
-/// same in every font.
-fn icon_rects(kind: PopupKind, x: f32, y: f32, cell_w: f32, cell_h: f32) -> Vec<[f32; 4]> {
-    // Snap the cell to whole pixels first, rounding inward, so no
-    // rectangle below can land outside it.
-    let (x, y) = (x.ceil(), y.ceil());
-    let (cell_w, cell_h) = (
-        (cell_w - 1.0).floor().max(1.0),
-        (cell_h - 1.0).floor().max(1.0),
-    );
-    let line = (cell_h / 14.0).round().max(1.0);
-    match kind {
-        PopupKind::Directory => {
-            // A folder: a short tab on a wide body.
-            let w = cell_w;
-            let h = (cell_h * 0.42).floor().max(3.0);
-            let tab_h = (h * 0.3).ceil();
-            let top = (y + (cell_h - h - tab_h) / 2.0).floor();
-            vec![[x, top, (w * 0.45).ceil(), tab_h], [x, top + tab_h, w, h]]
-        }
-        PopupKind::File | PopupKind::Symlink => {
-            // A page: an upright outline. A link gets a filled lower
-            // half, the way a shortcut badge marks an icon.
-            let w = (cell_w * 0.8).floor().max(3.0).min(cell_w);
-            let h = (cell_h * 0.6).floor().max(4.0);
-            let left = (x + (cell_w - w) / 2.0).floor();
-            let top = (y + (cell_h - h) / 2.0).floor();
-            let mut rects = vec![
-                [left, top, w, line],
-                [left, top + h - line, w, line],
-                [left, top, line, h],
-                [left + w - line, top, line, h],
-            ];
-            if kind == PopupKind::Symlink {
-                let half = (h / 2.0).floor();
-                rects.push([left, top + h - half, w, half]);
-            }
-            rects
-        }
-        PopupKind::Other => {
-            // A plain square: sockets, devices and the like.
-            let side = (cell_w * 0.5).floor().max(2.0).min(cell_w);
-            vec![[
-                (x + (cell_w - side) / 2.0).floor(),
-                (y + (cell_h - side) / 2.0).floor(),
-                side,
-                side,
-            ]]
-        }
+/// The detail card's left edge and width: right of the menu, or
+/// left of it if that side has more room. It is `wanted` wide where
+/// there is room for that, narrower where there is not, and not
+/// shown (`None`) where neither side has room for `least`.
+///
+/// `bounds` is the left and right edge it must stay between: the
+/// menu's pane on the left (beyond it may be the sidebar, which is
+/// drawn over it), the window on the right.
+fn detail_side(
+    menu: Rect,
+    wanted: f32,
+    least: f32,
+    bounds: (f32, f32),
+    gap: f32,
+) -> Option<(f32, f32)> {
+    let right = bounds.1 - gap - (menu.x + menu.width + gap);
+    let left = menu.x - gap - (bounds.0 + gap);
+    if right >= wanted || right >= left {
+        let width = right.min(wanted);
+        (width >= least).then(|| ((menu.x + menu.width + gap).round(), width.round()))
+    } else {
+        let width = left.min(wanted);
+        (width >= least).then(|| ((menu.x - gap - width).round(), width.round()))
     }
 }
 
-/// `fg` moved halfway toward `bg`: the quiet color of the kind label.
-fn dimmed(fg: flux_types::Color, bg: flux_types::Color) -> flux_types::Color {
-    flux_types::Color {
-        r: (fg.r + bg.r) / 2.0,
-        g: (fg.g + bg.g) / 2.0,
-        b: (fg.b + bg.b) / 2.0,
-        a: fg.a,
-    }
+/// The detail card's top: level with the row stood on, but ending
+/// no lower than the menu does (`menu_bottom`: under that is the
+/// line being typed), and not off the top of the window.
+fn detail_top(row_y: f32, height: f32, menu_bottom: f32, gap: f32) -> f32 {
+    row_y.min(menu_bottom - height).max(gap).round()
 }
 
 impl Renderer {
-    /// Render the autocomplete popup above the cursor.
+    /// Show the completion menu above the cursor.
     ///
-    /// `candidates` is the visible list of `(name, kind)` pairs; each
-    /// row shows an icon, the name and the kind in words.
-    /// `selected` is the highlighted index within that list.
-    /// `pane_span` is the pixel X and width of the owning pane's input
-    /// bar — the popup belongs to that pane, wherever the sidebar and
-    /// splits put it. `anchor_col` is the column in the input bar (including
-    /// prefix). `anchor_row_y` is the pixel Y of the cursor's editor row.
+    /// `candidates` is the visible list of `(name, kind)` pairs;
+    /// `selected` the lit one. `pane_span` is the pixel X and width of
+    /// the owning pane's input bar: the menu belongs to that pane,
+    /// wherever the sidebar and splits put it. `anchor_col` is the
+    /// cursor's column in the input bar (prompt included) and
+    /// `anchor_row_y` the top of its row. `detail` is what the card
+    /// beside the menu says about the lit row, if anything.
     pub fn set_autocomplete_popup(
         &mut self,
         candidates: &[(String, PopupKind)],
@@ -213,99 +202,240 @@ impl Renderer {
         pane_span: [f32; 2],
         anchor_col: usize,
         anchor_row_y: f32,
+        detail: Option<&MenuDetail>,
     ) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
-
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
+        self.menu_rows = None;
+        self.menu_rect = None;
+        self.menu_detail_rect = None;
+        if !candidates.is_empty() {
+            let style = self.default_style;
+            let ui = self.ui.clone();
+            let window = (
+                self.gpu.surface_config.width as f32,
+                self.gpu.surface_config.height as f32,
+            );
+            let mut canvas = Canvas::new(
+                &mut self.atlas,
+                &self.gpu.queue,
+                self.ui_scale,
+                &ui,
+                &mut instances,
+            );
+            let (cell_w, cell_h) = canvas.cell();
+            let pad = canvas.pt(measure::MENU_PAD).round();
+            let row_pad = canvas.pt(measure::MENU_ROW_PAD).round();
+            let row_h = (cell_h + canvas.pt(measure::HISTORY_ROW_PAD))
+                .max(canvas.pt(measure::HISTORY_ROW_LEAST))
+                .round();
+            let icon = canvas.pt(measure::MENU_ICON).round();
+            let icon_gap = canvas.pt(measure::HISTORY_ICON_GAP).round();
+            let label_gap = canvas.pt(measure::MENU_LABEL_GAP).round();
+            let margin = canvas.pt(measure::MENU_MARGIN).round();
+            let label_size = canvas.pt(measure::LABEL_PT);
+            let small = canvas.pt(measure::DETAIL_PT);
 
-        if candidates.is_empty() {
-            self.popup_instances = instances;
-            self.rebuild_combined_buffer();
-            return;
-        }
+            let labels: Vec<_> = candidates
+                .iter()
+                .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
+                .collect();
+            let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
+            let longest = candidates
+                .iter()
+                .map(|(name, _)| name.chars().count())
+                .max()
+                .unwrap_or(0);
+            let fixed = (pad + row_pad) * 2.0 + icon + icon_gap;
+            let columns = menu_columns(
+                longest,
+                fixed,
+                label_gap + label_w,
+                cell_w,
+                canvas.pt(measure::MENU_LEAST),
+                pane_span[1] - margin * 2.0,
+            );
+            if let Some(columns) = columns {
+                let height = pad * 2.0 + row_h * candidates.len() as f32;
+                let left = menu_left(
+                    pane_span[0] + anchor_col as f32 * cell_w,
+                    columns.width,
+                    pane_span[0],
+                    pane_span[1],
+                    margin,
+                );
+                // It stands just clear of the cursor's row, and is
+                // not pushed off the top of the window.
+                let top = (anchor_row_y - margin - height).max(margin).round();
+                let rect = Rect::new(left, top, columns.width, height);
+                canvas.panel(rect);
 
-        let pane_cols = (pane_span[1] / cell_w).floor() as usize;
-        let columns = popup_columns(candidates, pane_cols);
+                let rows_top = top + pad;
+                for (index, ((name, kind), label)) in candidates.iter().zip(&labels).enumerate() {
+                    let y = rows_top + index as f32 * row_h;
+                    let lit = index == selected;
+                    if lit {
+                        canvas.row_mark(
+                            Rect::new(left + pad, y, columns.width - pad * 2.0, row_h),
+                            ui.popup_selected_bg,
+                        );
+                    }
+                    // On the lit row everything is in the one color
+                    // made to be read on it.
+                    let (text, dim) = match kind {
+                        _ if lit => (ui.popup_selected_text, ui.popup_selected_text),
+                        PopupKind::Directory => (ui.popup_directory, ui.input_dim),
+                        PopupKind::Symlink => (ui.popup_symlink, ui.input_dim),
+                        PopupKind::File | PopupKind::Other => (ui.popup_file, ui.input_dim),
+                    };
+                    let x = left + pad + row_pad;
+                    canvas.icon(
+                        kind.icon(),
+                        x,
+                        y + ((row_h - icon) * 0.5).round(),
+                        icon,
+                        text,
+                    );
+                    let name_x = x + icon + icon_gap;
+                    canvas.mono(
+                        &fit_name(name, columns.name_cells),
+                        style,
+                        name_x,
+                        y + ((row_h - cell_h) * 0.5).round(),
+                        text,
+                    );
+                    if columns.label {
+                        let shown = name.chars().count().min(columns.name_cells);
+                        canvas.draw(
+                            label,
+                            name_x + shown as f32 * cell_w + label_gap,
+                            y + ((row_h - ui_line_height(label_size)) * 0.5).round(),
+                            dim,
+                        );
+                    }
+                }
+                self.menu_rows = Some((
+                    Rect::new(
+                        left,
+                        rows_top,
+                        columns.width,
+                        row_h * candidates.len() as f32,
+                    ),
+                    row_h,
+                    candidates.len(),
+                ));
+                self.menu_rect = Some(rect);
 
-        if columns.width <= ICON_COLS {
-            // A pane too narrow to show even an icon and one letter:
-            // draw nothing rather than spill onto its neighbor.
-            self.popup_instances = instances;
-            self.rebuild_combined_buffer();
-            return;
-        }
-
-        let [popup_left_x, popup_top_y] = popup_origin(PopupAnchor {
-            pane_x: pane_span[0],
-            pane_w: pane_span[1],
-            col: anchor_col,
-            row_y: anchor_row_y,
-            rows: candidates.len(),
-            width_cols: columns.width,
-            cell_w,
-            cell_h,
-        });
-
-        let bg_normal = self.ui.popup_bg;
-        let bg_selected = self.ui.popup_selected_bg;
-        let fg_dir = self.ui.popup_directory;
-        let fg_file = self.ui.popup_file;
-        let fg_symlink = self.ui.popup_symlink;
-        let solid = |rect: [f32; 4], c: flux_types::Color| CellInstance {
-            position: [rect[0], rect[1]],
-            size: [rect[2], rect[3]],
-            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-            fg_color: [c.r, c.g, c.b, c.a],
-            bg_color: [c.r, c.g, c.b, c.a],
-            shape: [0.0; 4],
-        };
-
-        for (row_idx, (name, kind)) in candidates.iter().enumerate() {
-            let y = popup_top_y + (row_idx as f32) * cell_h;
-            let is_selected = row_idx == selected;
-            let bg = if is_selected { bg_selected } else { bg_normal };
-            let col_x = |col: usize| popup_left_x + col as f32 * cell_w;
-
-            // Full-row background.
-            let row = [popup_left_x, y, columns.width as f32 * cell_w, cell_h];
-            instances.push(solid(row, bg));
-
-            // On the chosen row everything is in the one color made
-            // to be read on it.
-            let fg = match kind {
-                _ if is_selected => self.ui.popup_selected_text,
-                PopupKind::Directory => fg_dir,
-                PopupKind::File => fg_file,
-                PopupKind::Symlink => fg_symlink,
-                PopupKind::Other => fg_file,
-            };
-
-            for rect in icon_rects(*kind, col_x(1), y, cell_w, cell_h) {
-                instances.push(solid(rect, fg));
-            }
-
-            for (i, ch) in fit_name(name, columns.name).chars().enumerate() {
-                if ch != ' ' {
-                    let x = col_x(ICON_COLS + i);
-                    self.render_glyph(ch, style, x, y, baseline, fg, bg, &mut instances);
+                // The card beside it, level with the lit row, where
+                // a side has room for it.
+                let side = detail_side(
+                    rect,
+                    canvas.pt(measure::MENU_DETAIL_WIDTH).round(),
+                    canvas.pt(measure::MENU_DETAIL_LEAST).round(),
+                    (pane_span[0], window.0),
+                    margin + pad,
+                );
+                if let Some(detail) =
+                    detail.filter(|d| !d.path.is_empty() || !d.facts.is_empty() || d.mode.is_some())
+                    && let Some((card_x, width)) = side
+                {
+                    let card_pad = canvas.pt(measure::CARD_PAD).round();
+                    let fact_row = canvas.pt(measure::CARD_ROW).round();
+                    let cells = ((width - card_pad * 2.0).max(0.0) / cell_w).floor() as usize;
+                    let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
+                    let gap = canvas.pt(measure::CARD_GAP).round();
+                    let path_h = cell_h * path.len() as f32;
+                    let between =
+                        if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
+                            0.0
+                        } else {
+                            (gap * 0.5).round()
+                        };
+                    let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
+                    let height = card_pad * 2.0 + path_h + between + fact_row * fact_rows as f32;
+                    let row_y = rows_top + selected.min(candidates.len() - 1) as f32 * row_h - pad;
+                    {
+                        let card = Rect::new(
+                            card_x,
+                            detail_top(row_y, height, rect.y + rect.height, margin + pad),
+                            width,
+                            height,
+                        );
+                        canvas.panel(card);
+                        let x = card.x + card_pad;
+                        let mut y = card.y + card_pad;
+                        for line in &path {
+                            canvas.mono(line, style, x, y, ui.input_text);
+                            y += cell_h;
+                        }
+                        y += between;
+                        for fact in &detail.facts {
+                            let line =
+                                canvas.text(fact, small, UiWeight::Regular, width - card_pad * 2.0);
+                            canvas.draw(
+                                &line,
+                                x,
+                                y + ((fact_row - ui_line_height(small)) * 0.5).round(),
+                                ui.input_dim,
+                            );
+                            y += fact_row;
+                        }
+                        if let Some(mode) = &detail.mode {
+                            canvas.mono(
+                                &fit_name(mode, cells),
+                                style,
+                                x,
+                                y + ((fact_row - cell_h) * 0.5).round(),
+                                ui.input_dim,
+                            );
+                        }
+                        self.menu_detail_rect = Some(card);
+                    }
                 }
             }
-
-            let label_fg = dimmed(if is_selected { fg } else { fg_file }, bg);
-            if let Some(label_start) = columns.label_start {
-                for (i, ch) in kind.label().chars().enumerate() {
-                    let x = col_x(label_start + i);
-                    self.render_glyph(ch, style, x, y, baseline, label_fg, bg, &mut instances);
-                }
-            }
         }
-
         self.popup_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// How many rows of the completion menu fit in `room` pixels
+    /// (from the top of the panes to the cursor's row). The app
+    /// gives no more: a taller menu would cover the line being
+    /// typed.
+    pub fn autocomplete_fit(&self, room: f32) -> usize {
+        let row_h = (self.atlas.cell_height + self.pt(measure::HISTORY_ROW_PAD))
+            .max(self.pt(measure::HISTORY_ROW_LEAST))
+            .round();
+        let frame =
+            (self.pt(measure::MENU_PAD).round() + self.pt(measure::MENU_MARGIN).round()) * 2.0;
+        ((room - frame) / row_h).floor().max(0.0) as usize
+    }
+
+    /// The whole card of the completion menu, if it is up.
+    pub fn autocomplete_rect(&self) -> Option<Rect> {
+        self.menu_rect
+    }
+
+    /// Which row of the completion menu is at (`x`, `y`), if the
+    /// menu is up and the point is on one.
+    pub fn autocomplete_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        let (rows, row_h, count) = self.menu_rows?;
+        if x < rows.x || x >= rows.x + rows.width || y < rows.y {
+            return None;
+        }
+        let index = ((y - rows.y) / row_h) as usize;
+        (index < count).then_some(index)
+    }
+
+    /// The rows of the completion menu on screen: the box they fill,
+    /// the height of each, and how many. `None` when it is not up.
+    pub fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
+        self.menu_rows
+    }
+
+    /// Where the card beside the completion menu is, if it is shown.
+    pub fn autocomplete_detail_rect(&self) -> Option<Rect> {
+        self.menu_detail_rect
     }
 
     /// Render the search bar (F14) in the top-right corner of the
@@ -321,6 +451,9 @@ impl Renderer {
 
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
+        self.menu_rows = None;
+        self.menu_rect = None;
+        self.menu_detail_rect = None;
 
         let status = if total == 0 {
             if query.is_empty() {
@@ -385,6 +518,9 @@ impl Renderer {
 
     /// Hide the autocomplete popup.
     pub fn hide_autocomplete_popup(&mut self) {
+        self.menu_rows = None;
+        self.menu_rect = None;
+        self.menu_detail_rect = None;
         if !self.popup_instances.is_empty() {
             self.popup_instances.clear();
             self.rebuild_combined_buffer();
@@ -396,205 +532,158 @@ impl Renderer {
 mod tests {
     use super::*;
 
-    fn anchor() -> PopupAnchor {
-        PopupAnchor {
-            pane_x: 0.0,
-            pane_w: 1000.0,
-            col: 2,
-            row_y: 500.0,
-            rows: 3,
-            width_cols: 16,
-            cell_w: 10.0,
-            cell_h: 20.0,
-        }
+    const CELL: f32 = 10.0;
+    const FIXED: f32 = 60.0;
+    const LABEL: f32 = 80.0;
+
+    fn columns(longest: usize, most: f32) -> Option<MenuColumns> {
+        menu_columns(longest, FIXED, LABEL, CELL, 120.0, most)
     }
 
     #[test]
-    fn popup_sits_above_the_cursor_row_at_the_cursor_column() {
-        assert_eq!(popup_origin(anchor()), [20.0, 440.0]);
-    }
-
-    /// Regression: the popup used the window padding as its left edge,
-    /// so with the sidebar shown, or in a right-hand split, it drew
-    /// over the wrong pane.
-    #[test]
-    fn popup_follows_its_pane() {
-        let right_split = PopupAnchor {
-            pane_x: 520.0,
-            pane_w: 480.0,
-            col: 5,
-            ..anchor()
-        };
-        assert_eq!(popup_origin(right_split)[0], 570.0);
-    }
-
-    #[test]
-    fn popup_slides_left_at_the_pane_edge_but_stays_in_its_pane() {
-        // 16 cols * 10px = 160px wide; cursor at x=950 would overflow.
-        let near_edge = PopupAnchor {
-            pane_x: 520.0,
-            pane_w: 480.0,
-            col: 43,
-            ..anchor()
-        };
-        assert_eq!(popup_origin(near_edge)[0], 840.0);
-        // A left pane: the popup stops at the divider, not the window.
-        let left_split = PopupAnchor {
-            pane_w: 480.0,
-            col: 40,
-            ..anchor()
-        };
-        assert_eq!(popup_origin(left_split)[0], 320.0);
-        // A pane narrower than the popup: pinned to the pane's edge.
-        let narrow = PopupAnchor {
-            pane_x: 900.0,
-            pane_w: 100.0,
-            col: 4,
-            ..anchor()
-        };
-        assert_eq!(popup_origin(narrow)[0], 900.0);
-    }
-
-    fn rows(names: &[(&str, PopupKind)]) -> Vec<(String, PopupKind)> {
-        names.iter().map(|(n, k)| (n.to_string(), *k)).collect()
-    }
-
-    #[test]
-    fn popup_fits_the_widest_name_and_the_widest_label() {
-        let c = popup_columns(
-            &rows(&[
-                ("laravel-rust/", PopupKind::Directory),
-                ("notes.md", PopupKind::File),
-            ]),
-            200,
+    fn the_menu_is_as_wide_as_its_longest_name_and_label() {
+        let fits = columns(12, 1000.0).unwrap();
+        assert_eq!((fits.name_cells, fits.label), (12, true));
+        assert_eq!(fits.width, FIXED + 120.0 + LABEL);
+        // Short lists keep a least width.
+        assert_eq!(columns(1, 1000.0).unwrap().width, FIXED + 10.0 + LABEL);
+        assert_eq!(
+            menu_columns(1, 10.0, 0.0, CELL, 120.0, 1000.0)
+                .unwrap()
+                .width,
+            120.0
         );
-        // 3 icon + 13 name + 2 gap + 9 "Directory" + 1 pad.
-        assert_eq!(c.width, 28);
-        assert_eq!(c.name, 13);
-        assert_eq!(c.label_start, Some(18));
     }
 
     #[test]
-    fn a_long_name_gives_way_and_the_label_stays_whole() {
-        let long = "x".repeat(200);
-        let c = popup_columns(&rows(&[(&long, PopupKind::Directory)]), 200);
-        assert_eq!(c.width, MAX_COLS);
-        let label_start = c.label_start.unwrap();
-        assert_eq!(label_start + "Directory".len() + RIGHT_PAD, c.width);
-        let shown = fit_name(&long, c.name);
-        assert_eq!(shown.chars().count(), c.name);
-        assert!(shown.ends_with('…'));
+    fn a_long_name_gives_way_and_the_label_stays() {
+        let cut = columns(40, FIXED + LABEL + 200.0).unwrap();
+        assert_eq!((cut.name_cells, cut.label), (20, true));
+        assert_eq!(cut.width, FIXED + LABEL + 200.0);
+        // No name is given more than the most.
+        let long = columns(500, 100_000.0).unwrap();
+        assert_eq!(long.name_cells, measure::MENU_MOST_NAME);
     }
 
     #[test]
-    fn short_lists_keep_the_minimum_width() {
-        let c = popup_columns(&rows(&[("a", PopupKind::File)]), 200);
-        assert_eq!(c.width, MIN_COLS);
-        assert_eq!(c.label_start, Some(ICON_COLS + c.name + LABEL_GAP));
-    }
-
-    /// Regression (review): the popup was sized without regard to its
-    /// pane, so in a split it spilled over the neighbor or off the
-    /// window, label first.
-    #[test]
-    fn popup_is_never_wider_than_its_pane() {
-        let long = "x".repeat(60);
-        let list = rows(&[(&long, PopupKind::Directory), ("a", PopupKind::File)]);
-        for pane_cols in 0..80 {
-            let c = popup_columns(&list, pane_cols);
-            assert!(c.width <= pane_cols, "{pane_cols} cols: {c:?}");
-            assert!(c.width <= MAX_COLS);
-            match c.label_start {
-                Some(start) => {
-                    assert_eq!(start, ICON_COLS + c.name + LABEL_GAP);
-                    assert_eq!(start + "Directory".len() + RIGHT_PAD, c.width);
-                    assert!(c.name >= MIN_NAME_COLS, "{pane_cols} cols: {c:?}");
-                }
-                None => assert!(c.width <= ICON_COLS || ICON_COLS + c.name + RIGHT_PAD == c.width),
-            }
+    fn a_narrow_pane_loses_the_label_then_the_name_then_the_menu() {
+        let least = measure::MENU_LEAST_NAME as f32 * CELL;
+        // Room for the least of a name beside the label: both.
+        assert!(columns(40, FIXED + LABEL + least).unwrap().label);
+        // A pixel less: the label goes and the name has its room.
+        let bare = columns(40, FIXED + LABEL + least - 1.0).unwrap();
+        assert!(!bare.label);
+        assert_eq!(bare.name_cells, measure::MENU_LEAST_NAME + 7);
+        // A short name needs less to keep its label.
+        assert!(columns(3, FIXED + LABEL + 30.0).unwrap().label);
+        // Never wider than its pane.
+        for most in [70.0, 100.0, 250.0, 400.0] {
+            let got = columns(40, most).unwrap();
+            assert!(got.width <= most, "{got:?} in {most}");
         }
-        // 50-col pane: the label stays, the name is cut to fit.
-        let c = popup_columns(&list, 50);
-        assert_eq!((c.width, c.name, c.label_start), (50, 35, Some(40)));
-        // 20-col pane: no room for a useful name beside the label.
-        let c = popup_columns(&list, 20);
-        assert_eq!((c.width, c.name, c.label_start), (20, 16, None));
+        // Not one cell of a name: nothing.
+        assert_eq!(columns(40, FIXED + 9.0), None);
+        assert_eq!(menu_columns(40, FIXED, LABEL, 0.0, 120.0, 500.0), None);
     }
 
     #[test]
-    fn a_name_with_no_room_draws_nothing() {
-        assert_eq!(fit_name("deploy/", 0), "");
-        assert_eq!(fit_name("deploy/", 1), "…");
+    fn the_menu_starts_at_the_cursor_and_stays_in_its_pane() {
+        // Pane from 100 to 700, a margin of 4.
+        assert_eq!(menu_left(300.0, 200.0, 100.0, 600.0, 4.0), 300.0);
+        assert_eq!(
+            menu_left(650.0, 200.0, 100.0, 600.0, 4.0),
+            496.0,
+            "slid left"
+        );
+        assert_eq!(menu_left(50.0, 200.0, 100.0, 600.0, 4.0), 104.0);
+        // Wider than its pane's room: at the pane's left, not left of it.
+        assert_eq!(menu_left(300.0, 900.0, 100.0, 600.0, 4.0), 104.0);
     }
 
     #[test]
-    fn the_label_color_sits_between_text_and_background() {
-        let c = |v: f32| flux_types::Color {
-            r: v,
-            g: v,
-            b: v,
-            a: 1.0,
-        };
-        let mid = dimmed(c(1.0), c(0.2));
-        assert!((mid.r - 0.6).abs() < 1e-6 && (mid.a - 1.0).abs() < 1e-6);
+    fn a_name_is_cut_with_a_mark() {
+        assert_eq!(fit_name("src", 8), "src");
+        assert_eq!(fit_name("resources/", 10), "resources/");
+        assert_eq!(fit_name("resources/", 6), "resou…");
+        assert_eq!(fit_name("resources/", 1), "…");
+        assert_eq!(fit_name("resources/", 0), "");
     }
 
     #[test]
-    fn a_name_that_fits_is_shown_whole() {
-        assert_eq!(fit_name("deploy/", 7), "deploy/");
-        assert_eq!(fit_name("deploy/", 6), "deplo…");
+    fn a_path_is_wrapped_onto_a_few_lines() {
+        assert_eq!(wrapped("crates/flux", 20, 3), vec!["crates/flux"]);
+        // A line ends after a slash where it can.
+        assert_eq!(
+            wrapped("crates/flux-terminal/src/state/search.rs", 34, 3),
+            vec!["crates/flux-terminal/src/state/", "search.rs"]
+        );
+        assert_eq!(
+            wrapped("crates/flux-terminal/src/state/search.rs", 26, 3),
+            vec!["crates/flux-terminal/src/", "state/search.rs"]
+        );
+        // A name longer than a line is split where the line ends.
+        assert_eq!(
+            wrapped("a-very-long-name-with-no-slash.txt", 16, 3),
+            vec!["a-very-long-name", "-with-no-slash.t", "xt"]
+        );
+        // Out of lines: the last is cut with a mark.
+        assert_eq!(
+            wrapped("crates/flux-terminal/src/state/search.rs", 10, 2),
+            vec!["crates/", "flux-term…"]
+        );
+        assert!(wrapped("abc", 0, 3).is_empty());
+        assert!(wrapped("", 10, 3).is_empty());
     }
 
     #[test]
-    fn every_icon_stays_inside_its_cell() {
+    fn the_detail_card_goes_where_there_is_room() {
+        let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
+        // Right of the menu, as wide as wanted.
+        assert_eq!(
+            detail_side(menu, 300.0, 150.0, (0.0, 1000.0), 8.0),
+            Some((458.0, 300.0))
+        );
+        // Less room than wanted: narrower, still on the right.
+        assert_eq!(
+            detail_side(menu, 300.0, 150.0, (0.0, 700.0), 8.0),
+            Some((458.0, 234.0))
+        );
+        // More room on the left: there, against the menu.
+        let far = Rect::new(600.0, 300.0, 250.0, 120.0);
+        assert_eq!(
+            detail_side(far, 300.0, 150.0, (0.0, 1000.0), 8.0),
+            Some((292.0, 300.0))
+        );
+        // The left room ends at the pane's edge (a sidebar is beyond
+        // it): the card is cut to what is there, or not shown.
+        assert_eq!(
+            detail_side(far, 300.0, 150.0, (400.0, 1000.0), 8.0),
+            Some((408.0, 184.0))
+        );
+        assert_eq!(detail_side(far, 300.0, 150.0, (460.0, 1000.0), 8.0), None);
+        // Neither side has the least: none.
+        let wide = Rect::new(100.0, 300.0, 800.0, 120.0);
+        assert_eq!(detail_side(wide, 300.0, 150.0, (0.0, 1000.0), 8.0), None);
+
+        // Level with its row; ending no lower than the menu; not
+        // off the top of the window.
+        assert_eq!(detail_top(330.0, 80.0, 600.0, 8.0), 330.0);
+        assert_eq!(detail_top(590.0, 80.0, 600.0, 8.0), 520.0);
+        assert_eq!(detail_top(-20.0, 80.0, 600.0, 8.0), 8.0);
+        assert_eq!(detail_top(50.0, 80.0, 60.0, 8.0), 8.0);
+    }
+
+    #[test]
+    fn each_kind_has_its_label_and_an_icon() {
         let kinds = [
             PopupKind::Directory,
             PopupKind::File,
             PopupKind::Symlink,
             PopupKind::Other,
         ];
-        // Cell sizes from a tiny font to a large one on a 2x screen,
-        // at whole and fractional origins: the cell width is a raw
-        // glyph advance, so real origins are rarely whole.
-        let sizes = [
-            (3.5, 7.0),
-            (5.0, 10.0),
-            (8.4, 17.0),
-            (9.63, 20.2),
-            (22.0, 45.0),
-        ];
-        for (cw, ch) in sizes {
-            for (ox, oy) in [(100.0, 200.0), (103.5, 200.4), (100.99, 200.99)] {
-                for kind in kinds {
-                    let rects = icon_rects(kind, ox, oy, cw, ch);
-                    assert!(!rects.is_empty(), "{kind:?} draws nothing");
-                    for [x, y, w, h] in rects {
-                        let at = format!("{kind:?} {cw}x{ch} at ({ox}, {oy})");
-                        assert!(w >= 1.0 && h >= 1.0, "{at}: empty rect");
-                        assert!(x >= ox && x + w <= ox + cw, "{at}: x {x} w {w}");
-                        assert!(y >= oy && y + h <= oy + ch, "{at}: y {y} h {h}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn each_kind_has_its_own_icon_and_label() {
-        let kinds = [
-            PopupKind::Directory,
-            PopupKind::File,
-            PopupKind::Symlink,
-            PopupKind::Other,
-        ];
-        for (i, a) in kinds.iter().enumerate() {
-            for b in &kinds[i + 1..] {
-                assert_ne!(a.label(), b.label());
-                assert_ne!(
-                    icon_rects(*a, 0.0, 0.0, 10.0, 20.0),
-                    icon_rects(*b, 0.0, 0.0, 10.0, 20.0)
-                );
-            }
-        }
+        let labels: std::collections::HashSet<_> = kinds.iter().map(|k| k.label()).collect();
+        assert_eq!(labels.len(), kinds.len());
+        assert_eq!(PopupKind::Directory.icon(), Icon::Folder);
+        assert_eq!(PopupKind::File.icon(), Icon::File);
     }
 }
