@@ -518,7 +518,7 @@ impl App {
         self.request_redraw();
     }
 
-    fn relayout_everything(&mut self) {
+    pub(super) fn relayout_everything(&mut self) {
         self.forget_sidebar();
         self.apply_window_layout();
         self.update_display();

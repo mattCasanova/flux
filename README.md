@@ -65,6 +65,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   zsh integration tells Flux what the shell can run (names only).
   With bash and fish nothing is called missing. `[input] color =
   false` turns it off.
+- **A sidebar you can size by hand.** Drag its right edge; the width
+  is saved to `[sidebar] width` when you let go.
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.

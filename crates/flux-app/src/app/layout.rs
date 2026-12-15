@@ -220,6 +220,7 @@ impl App {
     /// Switch the sidebar between the full panel and the rail
     /// (`sidebar_rail`), showing it if it was hidden.
     pub(super) fn toggle_sidebar_rail(&mut self) {
+        self.end_sidebar_drag();
         self.sidebar_rail = !self.sidebar_rail || !self.sidebar_visible;
         self.sidebar_visible = true;
         self.rail = crate::rail::Reveal::closed(self.now());

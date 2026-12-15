@@ -148,6 +148,9 @@ const LINE_HEIGHT: (f64, f64, f64) = (0.8, 2.5, 0.05);
 const UI_SIZE: (f64, f64, f64) = (10.0, 20.0, 1.0);
 const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
 const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
+/// The narrowest and widest the sidebar is set to here or by
+/// dragging its edge, in points.
+pub const SIDEBAR_WIDTH_RANGE: (f64, f64) = (SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1);
 const SCROLLBACK: (i64, i64, i64) = (1_000, 1_000_000, 1_000);
 
 /// `value` moved one step up or down within `(least, most, step)`,

@@ -6712,6 +6712,115 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
     assert!(t.app.renderer.as_ref().unwrap().history_rows().is_some());
 }
 
+/// The sidebar's right edge can be dragged: the pointer says so, the
+/// panes make room as it moves, and the width is in the config when
+/// it is let go. The rail has no such edge.
+#[test]
+fn dragging_the_sidebar_edge_resizes_it_and_saves_the_width() {
+    let scratch = Scratch::new("sidebar-drag");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let scale = f64::from(t.app.screen.scale);
+    let edge = f64::from(t.app.sidebar_width_px());
+    assert_eq!(edge, 230.0 * scale);
+    let cols = |t: &TestApp| t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols_was = cols(&t);
+    let sent = t.written(0);
+
+    // Near the edge the pointer is the two-way arrow; away, not.
+    t.move_to(edge + 60.0, 400.0);
+    assert!(!t.app.mouse.resize_pointer);
+    t.move_to(edge + 2.0, 400.0);
+    assert!(t.app.mouse.resize_pointer);
+
+    // A press and release with no move between changes nothing and
+    // writes nothing.
+    let config_file = scratch.dir().join("config.toml");
+    let changed = |file: &std::path::Path| std::fs::metadata(file).unwrap().modified().unwrap();
+    let written = changed(&config_file);
+    t.mouse_down();
+    assert!(!t.app.mouse.dragging(), "the pane took the press too");
+    t.mouse_up();
+    assert_eq!(t.app.config.sidebar.width, 230.0);
+    assert_eq!(changed(&config_file), written);
+
+    // Press, drag 50 points right, let go.
+    t.mouse_down();
+    t.move_to(edge + 50.0 * scale, 400.0);
+    assert_eq!(t.app.config.sidebar.width, 280.0);
+    assert!(cols(&t) < cols_was, "the pane made room as it moved");
+    assert!(
+        !TestApp::config_text(&scratch).contains("width = 280"),
+        "written only when let go"
+    );
+    t.mouse_up();
+    assert!(
+        TestApp::config_text(&scratch).contains("width = 280"),
+        "{}",
+        TestApp::config_text(&scratch)
+    );
+    assert_eq!(f64::from(t.app.sidebar_width_px()), 280.0 * scale);
+    // The drag was the sidebar's: no text was selected, no block
+    // picked out, and the shell heard nothing but its new size.
+    assert!(!t.app.terminal().unwrap().has_selection());
+    assert!(!t.app.terminal().unwrap().has_block_selection());
+    assert_eq!(t.written(0), sent);
+    // Let go away from the edge, the pointer is the arrow again.
+    t.move_to(edge + 400.0, 400.0);
+    assert!(!t.app.mouse.resize_pointer);
+
+    // It stops at the narrowest and the widest the settings allow.
+    let edge = f64::from(t.app.sidebar_width_px());
+    t.move_to(edge, 400.0);
+    t.mouse_down();
+    t.move_to(5.0, 400.0);
+    assert_eq!(t.app.config.sidebar.width, 120.0);
+    t.move_to(5_000.0, 400.0);
+    assert_eq!(t.app.config.sidebar.width, 480.0);
+    t.mouse_up();
+    assert!(TestApp::config_text(&scratch).contains("width = 480"));
+
+    // Something opening over the window mid-drag ends the drag: the
+    // width so far is kept and written, and later moves with no
+    // button held do not resize anything.
+    let edge = f64::from(t.app.sidebar_width_px());
+    t.move_to(edge, 400.0);
+    t.mouse_down();
+    t.move_to(edge - 100.0 * scale, 400.0);
+    assert_eq!(t.app.config.sidebar.width, 380.0);
+    t.act(Action::CommandPalette);
+    t.mouse_up();
+    assert_eq!(t.app.mouse.sidebar_drag, None);
+    assert!(TestApp::config_text(&scratch).contains("width = 380"));
+    t.key(NamedKey::Escape);
+    t.move_to(900.0, 400.0);
+    assert_eq!(t.app.config.sidebar.width, 380.0);
+    assert!(!t.app.mouse.resize_pointer);
+
+    // Hiding the sidebar mid-drag ends it too.
+    let edge = f64::from(t.app.sidebar_width_px());
+    t.move_to(edge, 400.0);
+    t.mouse_down();
+    t.act(Action::ToggleSidebar);
+    assert_eq!(t.app.mouse.sidebar_drag, None);
+    t.move_to(edge + 200.0, 400.0);
+    t.mouse_up();
+    assert_eq!(t.app.config.sidebar.width, 380.0);
+    t.act(Action::ToggleSidebar);
+
+    // A rail is as wide as its icons: nothing to drag.
+    t.act(Action::SidebarRail);
+    t.settle_rail();
+    let rail = f64::from(t.app.sidebar_width_px());
+    t.move_to(rail, 400.0);
+    assert!(!t.app.mouse.resize_pointer);
+    t.mouse_down();
+    t.move_to(rail + 100.0, 400.0);
+    t.mouse_up();
+    assert_eq!(t.app.config.sidebar.width, 380.0);
+}
+
 /// What another terminal has run since Flux started is there when
 /// a walk back begins: the shell's history file is read again once
 /// it has changed.
