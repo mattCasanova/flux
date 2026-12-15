@@ -252,3 +252,18 @@ from [Lucide](https://lucide.dev), ISC and MIT (see
 
 The project is named after the flux capacitor. The default window title
 is "Flux — 1.21 gigawatts." Yes, we're committed to the bit.
+
+## The gate
+
+A change is committed and merged only if `scripts/gate.sh` passes:
+format, every compiler and clippy lint with warnings as errors (on
+macOS and for Linux), a docs build with no warnings, and the tests.
+CI runs the same script. Which lints are on is in `Cargo.toml` under
+`[workspace.lints]`; one is switched off only there, by name, with
+its reason.
+
+To have git run the quick form of it before each commit:
+
+```
+git config core.hooksPath scripts/hooks
+```

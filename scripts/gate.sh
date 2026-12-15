@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# The gate: what a change must pass to be committed or merged.
+#
+#   scripts/gate.sh           everything (run before a merge, and by CI)
+#   scripts/gate.sh --quick   what the pre-commit hook runs: all but
+#                             the tests and the docs build
+#
+# Every warning is an error here, the compiler's and clippy's alike.
+# Which lints are on is in Cargo.toml (`[workspace.lints]`) and
+# clippy.toml; this script only runs them. A rule is loosened there,
+# by name and with its reason, never here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+quick=false
+[ "${1:-}" = "--quick" ] && quick=true
+
+step() {
+    printf '\n== %s\n' "$1"
+}
+
+step "format"
+cargo fmt --all --check
+
+step "lints, every target, warnings are errors"
+cargo clippy --workspace --all-targets -- -D warnings
+
+# The other system Flux must build for. On a Mac this checks the
+# Linux build; CI's Linux runner checks it natively above.
+other=x86_64-unknown-linux-gnu
+if [ "$(uname -s)" = "Darwin" ]; then
+    if rustup target list --installed | grep -qx "$other"; then
+        step "lints for Linux"
+        cargo clippy -p flux-app --all-targets --target "$other" -- -D warnings
+    elif [ -n "${CI:-}" ]; then
+        # CI's Linux runner does this natively.
+        echo "gate: no $other target on this runner; the Linux runner checks it"
+    else
+        echo "gate: the $other target is not installed (rustup target add $other)" >&2
+        exit 1
+    fi
+fi
+
+# The tab and pane model must build with no window or GPU package
+# anywhere beneath it, direct or not.
+step "the model crate stays free of the GUI"
+if cargo tree -p flux-mux -e normal | grep -E 'winit|wgpu|cosmic-text|arboard|flux-renderer|flux-app'; then
+    echo "gate: flux-mux must not depend on a window or GPU package" >&2
+    exit 1
+fi
+
+if $quick; then
+    printf '\ngate (quick): passed\n'
+    exit 0
+fi
+
+step "docs build with no warning"
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet
+
+step "tests"
+cargo test --workspace --quiet
+
+printf '\ngate: passed\n'
