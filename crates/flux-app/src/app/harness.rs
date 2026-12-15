@@ -3731,3 +3731,100 @@ fn a_right_click_on_a_palette_row_runs_nothing() {
     t.right_click(2.0, f64::from(t.app.screen.height) - 2.0);
     assert!(!t.overlay());
 }
+
+// ---- the menu bar ----
+
+/// A pick in the menu bar reaches the app through its queue and does
+/// what the action's key does.
+#[test]
+fn a_menu_pick_runs_its_action() {
+    let Some(mut t) = TestApp::new() else { return };
+    let (send, receive) = std::sync::mpsc::channel();
+    t.app.menu_actions = Some(receive);
+    send.send(Action::NewTab).unwrap();
+    send.send(Action::NewTab).unwrap();
+    let tabs = t.tabs();
+    t.app.run_menu_picks();
+    assert_eq!(t.tabs(), tabs + 2);
+    // Nothing waiting: nothing happens.
+    t.app.run_menu_picks();
+    assert_eq!(t.tabs(), tabs + 2);
+}
+
+/// A key would be swallowed by an open overlay; a menu pick puts the
+/// overlay away and then acts. The overlays' own items switch or
+/// close them, as their keys do.
+#[test]
+fn a_menu_pick_puts_an_open_overlay_away_first() {
+    let Some(mut t) = TestApp::new() else { return };
+    let now = std::time::Instant::now;
+    t.app.run_menu_action(Action::CommandPalette, now());
+    assert!(t.overlay(), "the item opened the palette");
+    let tabs = t.tabs();
+    t.app.run_menu_action(Action::NewTab, now());
+    assert!(!t.overlay());
+    assert_eq!(t.tabs(), tabs + 1);
+
+    t.app.last_menu_action = None;
+    t.app.run_menu_action(Action::CommandPalette, now());
+    t.app.run_menu_action(Action::ShowShortcuts, now());
+    assert!(matches!(t.app.popup, PopupState::Shortcuts), "switched");
+    t.app.last_menu_action = None;
+    t.app.run_menu_action(Action::ShowShortcuts, now());
+    assert!(!t.overlay(), "its own item closes it");
+}
+
+/// While a full-screen program has the keyboard, the prompt's items
+/// (undo, scrolling, block hops) do nothing, and the rest still work.
+#[test]
+fn prompt_only_menu_items_do_nothing_under_a_full_screen_program() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h");
+    assert!(t.app.raw_mode());
+    let now = std::time::Instant::now;
+    for action in [Action::Undo, Action::ScrollPageUp, Action::PrevBlock] {
+        assert!(!action.allowed_in_raw());
+        t.app.run_menu_action(action, now());
+    }
+    assert_eq!(t.written(0), "", "nothing was sent to the program");
+    let tabs = t.tabs();
+    t.app.run_menu_action(Action::NewTab, now());
+    assert_eq!(t.tabs(), tabs + 1);
+}
+
+/// A chord that is also a menu item's key runs its action once, even
+/// if the system hands Flux both the key and the menu pick. Two
+/// presses apart in time are two presses.
+#[test]
+fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
+    use std::time::{Duration, Instant};
+    let Some(mut t) = TestApp::new() else { return };
+    let tabs = t.tabs();
+
+    // Key first, then the menu pick of the same press.
+    t.act(Action::NewTab);
+    let (_, pressed) = t.app.last_key_action.expect("the key was noted");
+    t.app
+        .run_menu_action(Action::NewTab, pressed + Duration::from_millis(5));
+    assert_eq!(t.tabs(), tabs + 1, "one press, one tab");
+    // Another action at the same moment is its own press.
+    t.app
+        .run_menu_action(Action::SplitRight, pressed + Duration::from_millis(5));
+    assert_eq!(t.app.mux.focused_tab().unwrap().visible_panes().len(), 2);
+    // The same item picked later is a second press.
+    t.app
+        .run_menu_action(Action::NewTab, pressed + Duration::from_millis(400));
+    assert_eq!(t.tabs(), tabs + 2);
+
+    // Menu pick first, then the key of the same press: stamped in
+    // the future so the key, pressed now, is surely within reach.
+    t.app.last_menu_action = Some((Action::NewTab, Instant::now() + Duration::from_secs(5)));
+    t.act(Action::NewTab);
+    assert_eq!(t.tabs(), tabs + 2, "the key of a press the menu ran");
+    // A pick long ago does not eat a key.
+    let long_ago = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+    t.app.last_menu_action = Some((Action::NewTab, long_ago));
+    t.act(Action::NewTab);
+    assert_eq!(t.tabs(), tabs + 3);
+}

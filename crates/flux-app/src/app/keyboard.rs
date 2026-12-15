@@ -19,11 +19,32 @@ use flux_input::Autocomplete;
 use super::{App, KeyInput, PopupState};
 use crate::keys::Action;
 
+/// How close together a key and a menu pick of the same action count
+/// as one press delivered twice. Far shorter than key repeat.
+const SAME_PRESS: std::time::Duration = std::time::Duration::from_millis(30);
+
+/// `last` is `action`, run within [`SAME_PRESS`] before `now`.
+fn just_ran(
+    last: Option<(Action, std::time::Instant)>,
+    action: Action,
+    now: std::time::Instant,
+) -> bool {
+    last.is_some_and(|(ran, at)| ran == action && now.saturating_duration_since(at) < SAME_PRESS)
+}
+
 impl App {
     pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
         let action = self
             .keymap
             .action_for(&event.logical, &event.unmodified, self.modifiers);
+        if let Some(action) = action {
+            let now = std::time::Instant::now();
+            if just_ran(self.last_menu_action, action, now) {
+                // The menu bar has just run this chord's action.
+                return;
+            }
+            self.last_key_action = Some((action, now));
+        }
 
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
@@ -71,6 +92,47 @@ impl App {
         }
 
         self.handle_keyboard_cooked(event);
+    }
+
+    /// Run what was picked in the menu bar since the last look.
+    pub(crate) fn run_menu_picks(&mut self) {
+        let picked: Vec<Action> = match &self.menu_actions {
+            Some(actions) => actions.try_iter().collect(),
+            None => return,
+        };
+        for action in picked {
+            self.run_menu_action(action, std::time::Instant::now());
+        }
+    }
+
+    /// A menu item was picked, by the mouse or by its key. It does
+    /// what the action's own key would do here and now, with two
+    /// differences a menu needs: an open overlay is put away first
+    /// (a key would be swallowed by it), and an item that cannot act
+    /// just now does nothing.
+    pub(crate) fn run_menu_action(&mut self, action: Action, now: std::time::Instant) {
+        if just_ran(self.last_key_action, action, now) {
+            // The key has just run it: the system delivered both.
+            return;
+        }
+        self.last_menu_action = Some((action, now));
+
+        if self.overlay_open() {
+            // The three overlays' own items switch or close them.
+            match action {
+                Action::ShowShortcuts => return self.toggle_shortcuts(),
+                Action::CommandPalette => return self.toggle_palette(),
+                Action::PickTheme => return self.toggle_theme_picker(),
+                _ => self.close_overlay(),
+            }
+        }
+        // Editing and scrolling belong to the prompt; while a program
+        // has the keyboard they are its business.
+        if self.pty_owns_keyboard() && !action.allowed_in_raw() {
+            return;
+        }
+        self.run_action(action);
+        self.request_redraw();
     }
 
     /// Perform a keymap action. Returns false when the action declined

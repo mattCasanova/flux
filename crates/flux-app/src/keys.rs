@@ -177,11 +177,12 @@ impl Action {
         self.info().scope != Scope::Prompt
     }
 
-    fn name(self) -> &'static str {
+    /// The action's name in `[keys]`, also its id in the menu bar.
+    pub(crate) fn name(self) -> &'static str {
         self.info().name
     }
 
-    fn from_name(name: &str) -> Option<Action> {
+    pub(crate) fn from_name(name: &str) -> Option<Action> {
         if let Some(action) = Self::ALL.iter().copied().find(|a| a.name() == name) {
             return Some(action);
         }

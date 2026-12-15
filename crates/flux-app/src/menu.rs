@@ -1,0 +1,350 @@
+//! The menu bar: every action, grouped the way a Mac app groups them.
+//!
+//! The keymap, the command palette and the shortcut sheet all read
+//! the action table in `keys.rs`; so does this. [`menus`] is the plan
+//! — plain data, the same on every platform, and tested: each action
+//! appears in exactly one menu. On macOS, `mac::install` turns it
+//! into the system's menu bar. A menu item does what its key does: it
+//! hands the action to `App::run_menu_action`.
+
+use crate::keys::Action;
+
+/// Items the system provides and handles by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemItem {
+    About,
+    Services,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Minimize,
+    Zoom,
+    Fullscreen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    Action(Action),
+    System(SystemItem),
+    Separator,
+}
+
+/// What the system should know a menu as, beyond its title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// The first menu, titled with the app's name by the system.
+    App,
+    Plain,
+    /// The system adds the list of windows.
+    Window,
+    /// The system adds a search field over every menu item.
+    Help,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuSpec {
+    pub title: &'static str,
+    pub role: Role,
+    pub entries: Vec<Entry>,
+}
+
+/// The whole menu bar, left to right.
+pub fn menus() -> Vec<MenuSpec> {
+    use Action as A;
+    use Entry::{Action as Do, Separator as Sep, System as Sys};
+    let tabs = Action::TABS.iter().map(|tab| Do(*tab));
+    vec![
+        MenuSpec {
+            title: "Flux",
+            role: Role::App,
+            entries: vec![
+                Sys(SystemItem::About),
+                Sep,
+                Do(A::OpenConfig),
+                Do(A::PickTheme),
+                Sep,
+                Sys(SystemItem::Services),
+                Sep,
+                Sys(SystemItem::Hide),
+                Sys(SystemItem::HideOthers),
+                Sys(SystemItem::ShowAll),
+                Sep,
+                Sys(SystemItem::Quit),
+            ],
+        },
+        MenuSpec {
+            title: "Shell",
+            role: Role::Plain,
+            entries: vec![
+                Do(A::NewTab),
+                Do(A::SplitRight),
+                Do(A::SplitDown),
+                Sep,
+                Do(A::ClosePane),
+                Do(A::CloseTab),
+            ],
+        },
+        MenuSpec {
+            title: "Edit",
+            role: Role::Plain,
+            entries: vec![
+                Do(A::Undo),
+                Do(A::Redo),
+                Sep,
+                Do(A::Copy),
+                Do(A::Paste),
+                Do(A::CopyBlockOutput),
+                Sep,
+                Do(A::Find),
+            ],
+        },
+        MenuSpec {
+            title: "View",
+            role: Role::Plain,
+            entries: vec![
+                Do(A::CommandPalette),
+                Sep,
+                Do(A::ToggleSidebar),
+                Do(A::ZoomPane),
+                Sep,
+                Do(A::FontBigger),
+                Do(A::FontSmaller),
+                Do(A::FontReset),
+                Sep,
+                Do(A::ScrollLineUp),
+                Do(A::ScrollLineDown),
+                Do(A::ScrollPageUp),
+                Do(A::ScrollPageDown),
+                Sep,
+                Sys(SystemItem::Fullscreen),
+            ],
+        },
+        MenuSpec {
+            title: "Go",
+            role: Role::Plain,
+            entries: [Do(A::NextTab), Do(A::PrevTab), Sep]
+                .into_iter()
+                .chain(tabs)
+                .chain([
+                    Sep,
+                    Do(A::FocusPaneLeft),
+                    Do(A::FocusPaneRight),
+                    Do(A::FocusPaneUp),
+                    Do(A::FocusPaneDown),
+                    Sep,
+                    Do(A::PrevBlock),
+                    Do(A::NextBlock),
+                ])
+                .collect(),
+        },
+        MenuSpec {
+            title: "Window",
+            role: Role::Window,
+            entries: vec![Sys(SystemItem::Minimize), Sys(SystemItem::Zoom)],
+        },
+        MenuSpec {
+            title: "Help",
+            role: Role::Help,
+            entries: vec![Do(A::ShowShortcuts)],
+        },
+    ]
+}
+
+/// An action's wording in a menu: its label, with the mark Mac menus
+/// give an item that opens something to choose from.
+pub fn title(action: Action) -> String {
+    let label = action.info().label;
+    match action {
+        Action::PickTheme | Action::CommandPalette | Action::Find => format!("{label}…"),
+        _ => label.to_string(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub mod mac {
+    //! The plan made real with `muda`, AppKit's menus behind it.
+
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Arc, Mutex};
+
+    use anyhow::Context;
+    use muda::accelerator::Accelerator;
+    use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+
+    use super::{Entry, Role, SystemItem, menus, title};
+    use crate::keys::{Action, Keymap};
+
+    /// The installed menu bar. The system shows it for as long as
+    /// this is kept.
+    pub struct MenuBar {
+        _menu: Menu,
+    }
+
+    /// Build the menu bar and make it the app's. Call once, on the
+    /// main thread, after the event loop has started.
+    ///
+    /// A picked item's action comes out of the returned receiver;
+    /// `wake` is called after each one so the event loop looks.
+    pub fn install(
+        keymap: &Keymap,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> anyhow::Result<(MenuBar, Receiver<Action>)> {
+        let menu = Menu::new();
+        for spec in menus() {
+            let submenu = Submenu::new(spec.title, true);
+            for entry in &spec.entries {
+                match entry {
+                    Entry::Separator => submenu.append(&PredefinedMenuItem::separator()),
+                    Entry::System(item) => submenu.append(&system_item(*item)),
+                    Entry::Action(action) => submenu.append(&MenuItem::with_id(
+                        action.name(),
+                        title(*action),
+                        true,
+                        key_equivalent(keymap, *action),
+                    )),
+                }
+                .with_context(|| format!("adding {entry:?} to the {} menu", spec.title))?;
+            }
+            menu.append(&submenu)
+                .with_context(|| format!("adding the {} menu", spec.title))?;
+            match spec.role {
+                Role::Window => submenu.set_as_windows_menu_for_nsapp(),
+                Role::Help => submenu.set_as_help_menu_for_nsapp(),
+                Role::App | Role::Plain => {}
+            }
+        }
+        menu.init_for_nsapp();
+
+        let (send, receive) = channel();
+        // The handler must be `Sync`; a `Sender` is not.
+        let send: Mutex<Sender<Action>> = Mutex::new(send);
+        MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+            let Some(action) = Action::from_name(event.id.as_ref()) else {
+                log::error!("a menu item with no action was picked: {:?}", event.id);
+                return;
+            };
+            let sent = match send.lock() {
+                Ok(send) => send.send(action).is_ok(),
+                Err(_) => false,
+            };
+            if sent {
+                wake();
+            } else {
+                // The app is on its way out: nobody is left to act.
+                log::debug!("menu action {action:?} dropped: the app is closing");
+            }
+        })));
+        Ok((MenuBar { _menu: menu }, receive))
+    }
+
+    /// The key shown beside a menu item, which the system also acts
+    /// on. Only chords with Cmd: a menu must never take a key that
+    /// would otherwise be typed (Tab, Enter, PageUp).
+    fn key_equivalent(keymap: &Keymap, action: Action) -> Option<Accelerator> {
+        let chord = keymap.chord_for(action)?;
+        if !chord.cmd {
+            return None;
+        }
+        let spelled = chord.to_config_string();
+        match spelled.parse::<Accelerator>() {
+            Ok(accelerator) => Some(accelerator),
+            Err(e) => {
+                log::warn!(
+                    "the menu cannot show {spelled} for {}: {e}; the key itself still works",
+                    action.info().label
+                );
+                None
+            }
+        }
+    }
+
+    fn system_item(item: SystemItem) -> PredefinedMenuItem {
+        match item {
+            SystemItem::About => PredefinedMenuItem::about(
+                Some("About Flux"),
+                Some(AboutMetadata {
+                    name: Some("Flux".into()),
+                    version: Some(env!("CARGO_PKG_VERSION").into()),
+                    ..AboutMetadata::default()
+                }),
+            ),
+            SystemItem::Services => PredefinedMenuItem::services(None),
+            SystemItem::Hide => PredefinedMenuItem::hide(Some("Hide Flux")),
+            SystemItem::HideOthers => PredefinedMenuItem::hide_others(None),
+            SystemItem::ShowAll => PredefinedMenuItem::show_all(None),
+            SystemItem::Quit => PredefinedMenuItem::quit(Some("Quit Flux")),
+            SystemItem::Minimize => PredefinedMenuItem::minimize(None),
+            SystemItem::Zoom => PredefinedMenuItem::zoom(None),
+            SystemItem::Fullscreen => PredefinedMenuItem::fullscreen(None),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A new action that nobody adds to a menu fails here, and so
+    /// does one listed twice.
+    #[test]
+    fn every_action_is_in_exactly_one_menu() {
+        let listed: Vec<Action> = menus()
+            .iter()
+            .flat_map(|menu| menu.entries.clone())
+            .filter_map(|entry| match entry {
+                Entry::Action(action) => Some(action),
+                _ => None,
+            })
+            .collect();
+        for action in Action::ALL {
+            let times = listed.iter().filter(|listed| *listed == action).count();
+            assert_eq!(times, 1, "{action:?} is in {times} menus");
+        }
+        assert_eq!(listed.len(), Action::ALL.len());
+    }
+
+    #[test]
+    fn menus_are_tidy() {
+        let menus = menus();
+        assert_eq!(menus[0].role, Role::App, "the app menu comes first");
+        for menu in &menus {
+            let entries = &menu.entries;
+            assert!(!entries.is_empty(), "{} is empty", menu.title);
+            assert_ne!(
+                entries[0],
+                Entry::Separator,
+                "{} starts with a line",
+                menu.title
+            );
+            assert_ne!(
+                entries[entries.len() - 1],
+                Entry::Separator,
+                "{} ends with a line",
+                menu.title
+            );
+            assert!(
+                !entries
+                    .windows(2)
+                    .any(|pair| pair == [Entry::Separator, Entry::Separator]),
+                "{} has two lines together",
+                menu.title
+            );
+        }
+        let quit = Entry::System(SystemItem::Quit);
+        assert_eq!(
+            menus[0].entries.last(),
+            Some(&quit),
+            "Quit ends the app menu"
+        );
+        for role in [Role::Window, Role::Help] {
+            assert_eq!(menus.iter().filter(|menu| menu.role == role).count(), 1);
+        }
+    }
+
+    #[test]
+    fn items_that_open_a_chooser_say_so() {
+        assert_eq!(title(Action::PickTheme), "Change theme…");
+        assert_eq!(title(Action::NewTab), "New tab");
+    }
+}

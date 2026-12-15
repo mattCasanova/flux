@@ -16,6 +16,18 @@ use super::{App, MIN_INPUT_BAR_ROWS};
 
 impl App {
     pub(super) fn initialize(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        // The menu bar first: without it there is no Quit item. A
+        // failure is not fatal — every key still works, and closing
+        // the window still quits — but it is said.
+        #[cfg(target_os = "macos")]
+        match crate::menu::mac::install(&self.keymap, self.wake.clone()) {
+            Ok((bar, actions)) => {
+                self.menu_bar = Some(bar);
+                self.menu_actions = Some(actions);
+            }
+            Err(e) => log::error!("no menu bar: {e:#}"),
+        }
+
         #[allow(unused_mut)]
         let mut window_attrs = Window::default_attributes()
             .with_title(&self.config.window.title)

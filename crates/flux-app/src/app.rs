@@ -132,6 +132,18 @@ pub struct App {
     /// Wakes the event loop from another thread — each pane's PTY
     /// reader calls a clone of it when output arrives.
     pub(crate) wake: Arc<dyn Fn() + Send + Sync>,
+    /// Actions picked in the menu bar, waiting to be run. None where
+    /// there is no menu bar (Linux, tests).
+    pub(crate) menu_actions: Option<std::sync::mpsc::Receiver<crate::keys::Action>>,
+    /// The menu bar itself, kept for as long as it should show.
+    #[cfg(target_os = "macos")]
+    pub(crate) menu_bar: Option<crate::menu::mac::MenuBar>,
+    /// The last action a key ran and the last one the menu bar ran,
+    /// and when. A chord that is also a menu item's key must run its
+    /// action once, whichever of the two the system delivers — or
+    /// both.
+    pub(crate) last_key_action: Option<(crate::keys::Action, std::time::Instant)>,
+    pub(crate) last_menu_action: Option<(crate::keys::Action, std::time::Instant)>,
     /// Opens a file in the desktop's text editor. A field so tests
     /// can stand in for the desktop.
     pub(crate) open_file: OpenFile,
@@ -370,6 +382,11 @@ impl App {
             scroll_accum: 0.0,
             shell_exited: false,
             mouse: mouse::MouseState::default(),
+            menu_actions: None,
+            #[cfg(target_os = "macos")]
+            menu_bar: None,
+            last_key_action: None,
+            last_menu_action: None,
         }
     }
 }
@@ -468,6 +485,8 @@ impl ApplicationHandler for App {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
+        // A wake-up is either shell output or a pick in the menu bar.
+        self.run_menu_picks();
         // PTY output arrived — process and redraw
         self.process_pty_output();
         if self.shell_exited {
