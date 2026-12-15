@@ -22,7 +22,18 @@ pub(crate) fn rasterize(
     style: GlyphStyle,
 ) -> Option<GlyphRegion> {
     let cache_key = cache_key_for_char(atlas, ch, style)?;
+    rasterize_key(atlas, queue, cache_key)
+}
 
+/// Rasterize the glyph cosmic-text knows by `cache_key` (a font, a
+/// glyph in it, a size) and pack it into the atlas. None for a glyph
+/// with no pixels, a kind the atlas cannot hold (color emoji), or a
+/// full atlas.
+pub(crate) fn rasterize_key(
+    atlas: &mut GlyphAtlas,
+    queue: &wgpu::Queue,
+    cache_key: CacheKey,
+) -> Option<GlyphRegion> {
     let image = atlas
         .swash_cache
         .get_image(&mut atlas.font_system, cache_key)
@@ -41,7 +52,16 @@ pub(crate) fn rasterize(
     let gw = image.placement.width as i32;
     let gh = image.placement.height as i32;
 
-    let alloc = atlas.allocator.allocate(size2(gw + 2, gh + 2))?;
+    let Some(alloc) = atlas.allocator.allocate(size2(gw + 2, gh + 2)) else {
+        // Said once per fill: a full atlas fails for every new glyph.
+        if !std::mem::replace(&mut atlas.full_said, true) {
+            log::error!(
+                "the glyph atlas ({ATLAS_SIZE}px) is full: glyphs not yet drawn will be missing \
+                 until the text size next changes"
+            );
+        }
+        return None;
+    };
     let atlas_x = alloc.rectangle.min.x as u32 + 1;
     let atlas_y = alloc.rectangle.min.y as u32 + 1;
 

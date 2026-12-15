@@ -613,3 +613,521 @@ fn a_notice_is_centered_in_its_area_in_its_tone() {
     let (lo, _) = span_of(&frame, ui.notice_bg).unwrap();
     assert!((lo as f32 - left).abs() < 1.5, "starts at {lo}");
 }
+
+/// The box around every pixel of `color` in the frame.
+fn bounds_of(frame: &Frame, color: Color) -> Option<(u32, u32, u32, u32)> {
+    let mut found: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..frame.height {
+        for x in 0..frame.width {
+            if close(frame.pixel(x, y), rgba(color)) {
+                let (x0, y0, x1, y1) = found.unwrap_or((x, y, x, y));
+                found = Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)));
+            }
+        }
+    }
+    found
+}
+
+fn plain_panel() -> OverlayPanel {
+    OverlayPanel {
+        title: "Change theme".into(),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: vec![OverlayRow {
+                label: "Tokyo Night".into(),
+                hint: "built in".into(),
+            }],
+        }],
+        columns: 1,
+        // No dimming, so the window around the panel keeps its color.
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    }
+}
+
+/// An overlay panel has round corners: the very corner of its box
+/// shows what is behind it, while the edges and the inside are drawn.
+#[test]
+fn an_overlay_panel_has_round_corners() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&plain_panel()));
+    let frame = renderer.capture().unwrap();
+
+    let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
+    assert!(x1 - x0 > 100 && y1 - y0 > 60, "the border is panel-sized");
+    // 10pt corners at 2x are 20px: well inside that, on the edge.
+    let mid_x = (x0 + x1) / 2;
+    assert_pixel(
+        &frame,
+        mid_x as f32,
+        y0 as f32,
+        theme.ui.divider,
+        "top edge",
+    );
+    for (x, y, which) in [
+        (x0, y0, "top left"),
+        (x1, y0, "top right"),
+        (x0, y1, "bottom left"),
+        (x1, y1, "bottom right"),
+    ] {
+        let got = frame.pixel(x, y);
+        assert!(
+            !close(got, rgba(theme.ui.divider)) && !close(got, rgba(theme.ui.popup_bg)),
+            "the {which} corner pixel is part of the panel ({got:?}): the corner is square"
+        );
+    }
+    // Just inside where the curve ends, the panel is filled.
+    assert_pixel(
+        &frame,
+        (x0 + 22) as f32,
+        (y0 + 22) as f32,
+        theme.ui.popup_bg,
+        "inside the corner",
+    );
+}
+
+/// The panel casts a soft shadow: darker than the window just below
+/// it, fading to nothing further away.
+#[test]
+fn an_overlay_panel_casts_a_shadow_that_fades() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&plain_panel()));
+    let frame = renderer.capture().unwrap();
+    let (x0, _, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
+    let mid_x = (x0 + x1) / 2;
+
+    let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    let window = light(rgba(theme.background));
+    let near = light(frame.pixel(mid_x, y1 + 6));
+    let further = light(frame.pixel(mid_x, y1 + 40));
+    assert!(
+        near + 12 < window,
+        "no shadow under the panel: {near} against a window of {window}"
+    );
+    assert!(
+        near < further,
+        "the shadow does not fade: {near} near, {further} further out"
+    );
+    assert_pixel(&frame, 5.0, 5.0, theme.background, "far from the panel");
+}
+
+/// The sidebar button in the titlebar is sized in points: on a 2x
+/// screen it is drawn twice as large, not left at 1x size.
+#[test]
+fn the_titlebar_button_grows_with_the_screen_scale() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let ink_width = |renderer: &mut Renderer, scale: f32| {
+        renderer.set_ui_scale(scale);
+        renderer.set_titlebar(34.0 * scale, 78.0 * scale);
+        let frame = renderer.capture().unwrap();
+        let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.tab_text)
+            .expect("the button is drawn in the tab text color");
+        let (_, _, hit_w, _) = renderer.titlebar_toggle_rect();
+        (x1 - x0 + 1, y1 - y0 + 1, hit_w)
+    };
+    let (w1, h1, hit1) = ink_width(&mut renderer, 1.0);
+    let (w2, h2, hit2) = ink_width(&mut renderer, 2.0);
+    assert!(
+        (15..=17).contains(&w1) && (11..=13).contains(&h1),
+        "at 1x the icon is {w1}x{h1}, expected about 16x12"
+    );
+    assert!(
+        (31..=33).contains(&w2) && (23..=25).contains(&h2),
+        "at 2x the icon is {w2}x{h2}, expected about 32x24"
+    );
+    assert_eq!(hit2, hit1 * 2.0, "the clickable area scales too");
+}
+
+/// A one-row panel with nothing else in the label's color.
+fn one_row(label: &str, hint: &str, query: Option<&str>) -> OverlayPanel {
+    OverlayPanel {
+        title: String::new(),
+        query: query.map(str::to_string),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: vec![OverlayRow {
+                label: label.into(),
+                hint: hint.into(),
+            }],
+        }],
+        columns: 1,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    }
+}
+
+fn draw(renderer: &mut Renderer, panel: &OverlayPanel) -> Frame {
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(panel));
+    renderer.capture().unwrap()
+}
+
+/// Panels are set in a proportional font: eight `i`s take far less
+/// room than eight `M`s. In the terminal's font they are the same.
+#[test]
+fn panel_text_is_proportional() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let span = |renderer: &mut Renderer, label: &str| {
+        let frame = draw(renderer, &one_row(label, "", None));
+        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
+        x1 - x0
+    };
+    let narrow = span(&mut renderer, "iiiiiiii");
+    let wide = span(&mut renderer, "MMMMMMMM");
+    assert!(
+        wide > narrow * 2,
+        "eight Ms are {wide}px and eight is {narrow}px: that is not a proportional font"
+    );
+}
+
+/// A hint ends on the same right edge whatever its length, and is
+/// not cut while its row has room.
+#[test]
+fn hints_end_on_one_edge_and_are_kept_whole() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let edges = |renderer: &mut Renderer, hint: &str| {
+        let frame = draw(renderer, &one_row("Go", hint, None));
+        let (x0, _, x1, _) = bounds_of(&frame, theme.ui.input_dim).expect("the hint is drawn");
+        let (_, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
+        (x0, x1, panel_right)
+    };
+    let (short_left, short_right, panel_right) = edges(&mut renderer, "Cmd+T");
+    let (long_left, long_right, _) = edges(&mut renderer, "Cmd+Shift+WWWW");
+    assert!(
+        short_right.abs_diff(long_right) <= 3,
+        "hints end at {short_right} and {long_right}"
+    );
+    assert!(
+        short_right < panel_right && panel_right - short_right < 60,
+        "the hint ends at {short_right}, the panel at {panel_right}"
+    );
+    // The long one is wider by about its extra letters: nothing cut.
+    assert!(
+        short_left - long_left > 100,
+        "the long hint starts at {long_left}, the short at {short_left}: was it cut?"
+    );
+}
+
+/// The search line has a thin text cursor that moves with what is
+/// typed.
+#[test]
+fn the_search_line_has_a_thin_cursor_after_the_text() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    // A color nothing else on screen has.
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    renderer.set_ui_theme(ui);
+    let caret = |renderer: &mut Renderer, query: &str| {
+        let frame = draw(renderer, &one_row("Go", "", Some(query)));
+        bounds_of(&frame, cursor).expect("the search line has a cursor")
+    };
+    let (x0, y0, x1, y1) = caret(&mut renderer, "");
+    assert!(
+        x1 - x0 < 4 && y1 - y0 > 20,
+        "an empty search line's cursor is {}x{}",
+        x1 - x0 + 1,
+        y1 - y0 + 1
+    );
+    let (typed_x, ..) = caret(&mut renderer, "split");
+    assert!(
+        typed_x > x0 + 30,
+        "the cursor is at {typed_x} after typing, {x0} before"
+    );
+}
+
+/// Panel text has its own size: making the terminal's text bigger
+/// does not change it, and it is still drawn after the glyph atlas
+/// is rebuilt.
+#[test]
+fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let size = |renderer: &mut Renderer| {
+        let frame = draw(renderer, &one_row("Hxhx Hxhx", "", None));
+        let (x0, y0, x1, y1) = bounds_of(&frame, ink).expect("the label is drawn");
+        (x1 - x0, y1 - y0)
+    };
+    let before = size(&mut renderer);
+    renderer.rebuild_font("Menlo", 34.0, 1.2).unwrap();
+    let after = size(&mut renderer);
+    assert_eq!(
+        before, after,
+        "the label changed size with the terminal font"
+    );
+}
+
+fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarEntry {
+    flux_renderer::SidebarEntry {
+        title: title.into(),
+        subtitle: "main".into(),
+        status,
+    }
+}
+
+/// The focused sidebar entry is a rounded highlight set in from the
+/// panel's edges, not a bar across it.
+#[test]
+fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    let entries = [tab("flux", flux_renderer::TabStatus::Idle)];
+    renderer.set_sidebar(&entries, 0, None, 400.0, 0.0);
+    let frame = renderer.capture().unwrap();
+
+    let (x0, y0, x1, y1) = bounds_of(&frame, ui.tab_focused_bg).expect("a highlight is drawn");
+    assert!(
+        x0 >= 10 && x1 <= 390,
+        "the highlight spans {x0}..{x1} of a 400px panel"
+    );
+    assert!(y1 - y0 > 70, "the highlight is {}px tall", y1 - y0);
+    // Its corner pixel is the panel showing through.
+    assert_pixel(&frame, x0 as f32, y0 as f32, ui.tab_bg, "highlight corner");
+    assert_pixel(&frame, 2.0, ((y0 + y1) / 2) as f32, ui.tab_bg, "panel edge");
+}
+
+/// Status dots are drawn shapes: a filled disc for running, a ring
+/// for waiting, nothing for idle.
+#[test]
+fn sidebar_status_dots_are_discs_and_rings() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    // Focus an entry that is not shown, so nothing else is in play.
+    let dot = |renderer: &mut Renderer, status| {
+        renderer.set_sidebar(&[tab("x", status)], 9, None, 400.0, 0.0);
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, ui.sidebar_running).map(|(x0, y0, x1, y1)| {
+            let center = frame.pixel((x0 + x1) / 2, (y0 + y1) / 2);
+            (
+                x1 - x0 + 1,
+                y1 - y0 + 1,
+                close(center, rgba(ui.sidebar_running)),
+            )
+        })
+    };
+    assert_eq!(dot(&mut renderer, flux_renderer::TabStatus::Idle), None);
+    let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Running).unwrap();
+    assert!(
+        (10..=14).contains(&w) && (10..=14).contains(&h),
+        "a {w}x{h} dot"
+    );
+    assert!(filled, "a running dot is filled");
+    let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Waiting).unwrap();
+    assert!(
+        (10..=14).contains(&w) && (10..=14).contains(&h),
+        "a {w}x{h} ring"
+    );
+    assert!(!filled, "a waiting dot is a ring");
+}
+
+/// The sidebar is sized in points: everything doubles on a 2x screen.
+#[test]
+fn sidebar_entries_grow_with_the_screen_scale() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    renderer.set_ui_scale(1.0);
+    let (h1, pad1) = (renderer.sidebar_entry_height(), renderer.sidebar_top_pad());
+    let close1 = renderer.sidebar_close_rect(0, 200.0, 34.0);
+    renderer.set_ui_scale(2.0);
+    assert_eq!(renderer.sidebar_entry_height(), h1 * 2.0);
+    assert_eq!(renderer.sidebar_top_pad(), pad1 * 2.0);
+    let close2 = renderer.sidebar_close_rect(0, 400.0, 68.0);
+    assert_eq!(close2.width, close1.width * 2.0);
+    assert_eq!(close2.x, close1.x * 2.0);
+}
+
+/// A query too wide for the search field keeps its end in view: the
+/// cursor stays inside the panel, at the field's far end.
+#[test]
+fn a_long_wide_query_keeps_its_end_and_the_cursor_in_the_field() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let divider = ui.divider;
+    renderer.set_ui_theme(ui);
+    let frame = draw(&mut renderer, &one_row("Go", "", Some(&"W".repeat(80))));
+    let (caret_x, ..) = bounds_of(&frame, cursor).expect("the search line has a cursor");
+    let (panel_left, _, panel_right, _) = bounds_of(&frame, divider).unwrap();
+    assert!(
+        caret_x < panel_right,
+        "the cursor is at {caret_x}, past the panel's edge at {panel_right}"
+    );
+    assert!(
+        caret_x > (panel_left + panel_right) / 2,
+        "the cursor is at {caret_x}: the end of the query is not in view"
+    );
+}
+
+/// A label too long for its row stops short of the hint.
+#[test]
+fn a_long_label_stops_short_of_its_hint() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.resize(420, HEIGHT);
+    let frame = draw(
+        &mut renderer,
+        &one_row(&"MW".repeat(40), "Cmd+Shift+Enter", None),
+    );
+    let (_, _, label_right, _) = bounds_of(&frame, theme.ui.input_text).expect("a label");
+    let (hint_left, _, hint_right, _) = bounds_of(&frame, theme.ui.input_dim).expect("a hint");
+    assert!(
+        label_right + 10 < hint_left,
+        "the label ends at {label_right}, the hint starts at {hint_left}"
+    );
+    assert!(
+        hint_right < 420,
+        "the hint ends at {hint_right}, off the window"
+    );
+}
+
+/// What is cut from a too-long query is its start. The letter before
+/// the cursor is the last one typed (a tall `W`), not an ellipsis,
+/// which has ink only at the foot of the line.
+#[test]
+fn a_long_query_is_cut_at_its_start_not_its_end() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let ink = ui.input_text;
+    renderer.set_ui_theme(ui);
+    let mut panel = one_row("", "", Some(&"W".repeat(80)));
+    panel.sections.clear();
+    let frame = draw(&mut renderer, &panel);
+    let (caret_x, caret_top, _, caret_bottom) =
+        bounds_of(&frame, cursor).expect("the search line has a cursor");
+    let upper_half = caret_top..(caret_top + caret_bottom) / 2;
+    let tall_ink = upper_half
+        .clone()
+        .any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
+    assert!(
+        tall_ink,
+        "no letter stands just before the cursor: the query's end was cut"
+    );
+}
+
+/// In a sheet with several columns, a heading wider than its column
+/// is cut there, not run into the next column.
+#[test]
+fn a_wide_heading_keeps_to_its_column() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let rows = |label: &str| -> Vec<OverlayRow> {
+        (0..4)
+            .map(|_| OverlayRow {
+                label: label.into(),
+                hint: String::new(),
+            })
+            .collect()
+    };
+    let panel = OverlayPanel {
+        sections: vec![
+            OverlaySection {
+                heading: Some("W".repeat(60)),
+                rows: rows("a"),
+            },
+            OverlaySection {
+                heading: None,
+                rows: rows("b"),
+            },
+        ],
+        columns: 2,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    };
+    let frame = draw(&mut renderer, &panel);
+    let (_, _, heading_right, _) = bounds_of(&frame, theme.ui.accent).expect("a heading");
+    let (panel_left, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
+    let middle = (panel_left + panel_right) / 2;
+    assert!(
+        heading_right < middle,
+        "the heading runs to {heading_right}, past the middle of the panel at {middle}: \
+         it is in the second column"
+    );
+}
+
+/// A line break in a label is drawn as a space: the text after it is
+/// still there.
+#[test]
+fn text_after_a_line_break_is_still_drawn() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let span = |renderer: &mut Renderer, label: &str| {
+        let frame = draw(renderer, &one_row(label, "", None));
+        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
+        x1 - x0
+    };
+    let first = span(&mut renderer, "MM");
+    let both = span(&mut renderer, "MM\nMM");
+    assert!(
+        both > first * 2,
+        "{both}px with the second line, {first}px without"
+    );
+}
+
+/// A notice is a pill with round corners, and one too long for its
+/// strip is cut to fit inside it.
+#[test]
+fn a_notice_is_a_pill_that_stays_in_its_strip() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    let (left, width) = (200.0, 300.0);
+    renderer.set_notice_area(left, width);
+    renderer.set_notice(&"a very long notice ".repeat(12), NoticeTone::Warning);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, ui.notice_bg).expect("a warning-colored box");
+    assert!(
+        x0 as f32 >= left && x1 as f32 <= left + width,
+        "the notice spans {x0}..{x1}, outside its strip {left}..{}",
+        left + width
+    );
+    assert!(x1 - x0 > 200, "the notice is only {}px wide", x1 - x0);
+    for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        assert!(
+            !close(frame.pixel(x, y), rgba(ui.notice_bg)),
+            "the corner at ({x}, {y}) is filled: the box is square"
+        );
+    }
+}

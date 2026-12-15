@@ -3,8 +3,11 @@
 //! Draws a floating list of candidates above the input bar cursor,
 //! using the `popup_instances` vec. Selected row gets a highlight bg.
 
+use crate::atlas::{UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
+use crate::ui::kit;
+use flux_types::{Color, Rect};
 
 /// Everything that decides where the popup's top-left corner goes.
 #[derive(Copy, Clone, Debug)]
@@ -58,6 +61,15 @@ impl PopupKind {
         }
     }
 }
+
+/// A notice's measures, in points: a pill near the top of the
+/// content, set in the UI font.
+const NOTICE_TEXT_PT: f32 = 13.0;
+const NOTICE_HEIGHT_PT: f32 = 28.0;
+const NOTICE_PAD_PT: f32 = 14.0;
+const NOTICE_RADIUS_PT: f32 = 8.0;
+/// Space above the pill, and kept clear at each end of its strip.
+const NOTICE_MARGIN_PT: f32 = 8.0;
 
 /// Columns before the name: one of padding, the icon, one gap.
 const ICON_COLS: usize = 3;
@@ -270,6 +282,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [c.r, c.g, c.b, c.a],
             bg_color: [c.r, c.g, c.b, c.a],
+            shape: [0.0; 4],
         };
 
         for (row_idx, (name, kind)) in candidates.iter().enumerate() {
@@ -355,6 +368,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [bg.r, bg.g, bg.b, bg.a],
             bg_color: [bg.r, bg.g, bg.b, bg.a],
+            shape: [0.0; 4],
         });
         // Accent stripe on the left edge.
         instances.push(CellInstance {
@@ -363,6 +377,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [accent.r, accent.g, accent.b, accent.a],
             bg_color: [accent.r, accent.g, accent.b, accent.a],
+            shape: [0.0; 4],
         });
 
         let query_len = query.chars().count();
@@ -397,47 +412,53 @@ impl Renderer {
     /// (close confirmations and the like). Own instance list, so it can
     /// coexist with the search bar / autocomplete.
     pub fn set_notice(&mut self, text: &str, tone: NoticeTone) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
         let (area_x, area_w) = self.notice_area;
-        let top_y = self.content_top + self.padding_y * 0.5;
+        let size = self.pt(NOTICE_TEXT_PT);
+        let pad_x = self.pt(NOTICE_PAD_PT).round();
+        let height = self.pt(NOTICE_HEIGHT_PT).round();
+        let margin = self.pt(NOTICE_MARGIN_PT).round();
+        let top_y = (self.content_top + margin).round();
 
         let mut instances = std::mem::take(&mut self.notice_instances);
         instances.clear();
         self.notice_text = Some(text.to_string());
 
-        let text = format!(" {text} ");
-        let width = text.chars().count() as f32 * cell_w;
-        // Centered in its strip; a notice wider than the strip starts
-        // at the strip's left edge and runs off the right.
-        let left_x = area_x + ((area_w - width) * 0.5).max(0.0);
+        // A notice too long for its strip is cut with a mark, not run
+        // off the window's edge.
+        let room = (area_w - (pad_x + margin) * 2.0).max(0.0);
+        let line = self.fit_ui(text, size, UiWeight::Regular, room);
+        let width = (line.width + pad_x * 2.0).round();
+        // Centered in its strip.
+        let left_x = (area_x + ((area_w - width) * 0.5).max(0.0)).round();
         let (bg, fg) = match tone {
             NoticeTone::Warning => (self.ui.notice_bg, self.ui.notice_text),
             NoticeTone::Info => (self.ui.popup_selected_bg, self.ui.input_text),
         };
-        instances.push(CellInstance {
-            position: [left_x, top_y],
-            size: [width, cell_h],
-            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-            fg_color: [bg.r, bg.g, bg.b, bg.a],
-            bg_color: [bg.r, bg.g, bg.b, bg.a],
-        });
-        for (i, ch) in text.chars().enumerate() {
-            if ch == ' ' {
-                continue;
-            }
-            let x = left_x + i as f32 * cell_w;
-            self.render_glyph(ch, style, x, top_y, baseline, fg, bg, &mut instances);
-        }
+        let pill = Rect::new(left_x, top_y, width, height);
+        let radius = self.pt(NOTICE_RADIUS_PT);
+        instances.extend(kit::shadow(
+            pill,
+            radius,
+            self.pt(12.0),
+            (0.0, self.pt(4.0)),
+            Color::new(0.0, 0.0, 0.0, 0.35),
+        ));
+        instances.push(kit::rounded(pill, radius, bg));
+        self.push_ui_line(
+            &line,
+            left_x + pad_x,
+            top_y + ((height - ui_line_height(size)) * 0.5).round(),
+            fg,
+            &mut instances,
+        );
+        self.notice_left = Some(left_x);
         self.notice_instances = instances;
         self.rebuild_combined_buffer();
     }
 
     /// The left edge of the notice on screen, in pixels, if any.
     pub fn notice_left(&self) -> Option<f32> {
-        self.notice_instances.first().map(|box_| box_.position[0])
+        self.notice_left
     }
 
     /// The strip notices are centered in: left edge and width.
@@ -452,6 +473,7 @@ impl Renderer {
 
     pub fn hide_notice(&mut self) {
         self.notice_text = None;
+        self.notice_left = None;
         if !self.notice_instances.is_empty() {
             self.notice_instances.clear();
             self.rebuild_combined_buffer();

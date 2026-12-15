@@ -1,0 +1,216 @@
+//! Text for Flux's own screens: a proportional font, shaped a whole
+//! string at a time so letters sit where the font wants them.
+//!
+//! The terminal grid draws one character per cell from a monospace
+//! font. Panels, settings and the sidebar read better in the kind of
+//! font the rest of the system uses, at whatever size the design
+//! calls for. Glyphs share the terminal's atlas texture and are cached
+//! by cosmic-text's key (font, glyph, size).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
+
+use super::GlyphAtlas;
+use super::raster;
+use super::region::GlyphRegion;
+
+/// macOS's own UI font, as cosmic-text's font list names it.
+const MAC_UI_FAMILY: &str = ".SF NS";
+
+/// Set once the "no font" error has been logged.
+static NO_FONT_SAID: AtomicBool = AtomicBool::new(false);
+
+/// How heavy UI text is drawn.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum UiWeight {
+    Regular,
+    Semibold,
+}
+
+impl UiWeight {
+    fn weight(self) -> Weight {
+        match self {
+            UiWeight::Regular => Weight::NORMAL,
+            UiWeight::Semibold => Weight::SEMIBOLD,
+        }
+    }
+}
+
+/// One glyph of a shaped line: where its bitmap goes, measured from
+/// the line's left edge and its top.
+#[derive(Debug, Copy, Clone)]
+pub(crate) struct PlacedGlyph {
+    pub x: f32,
+    pub y: f32,
+    pub region: GlyphRegion,
+}
+
+/// A shaped line of UI text.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct UiLine {
+    pub glyphs: Vec<PlacedGlyph>,
+    /// How far the pen moved: the width to lay the next thing out by.
+    pub width: f32,
+}
+
+/// The family UI text is drawn in: the system's UI font where there
+/// is one, else whatever the system calls sans-serif. Looked up once.
+pub(crate) fn pick_ui_family(font_system: &FontSystem) -> Option<String> {
+    let has = font_system
+        .db()
+        .faces()
+        .any(|face| face.families.iter().any(|(name, _)| name == MAC_UI_FAMILY));
+    if has {
+        log::info!("UI font: {MAC_UI_FAMILY}");
+        Some(MAC_UI_FAMILY.to_string())
+    } else {
+        log::info!("UI font: {MAC_UI_FAMILY} is not installed; using a generic sans-serif");
+        None
+    }
+}
+
+/// The line height UI text of `size` pixels is laid out in.
+pub(crate) fn line_height(size: f32) -> f32 {
+    (size * 1.3).round()
+}
+
+impl GlyphAtlas {
+    /// Shape `text` as one line of UI text `size` pixels tall. Text
+    /// that does not fit is the caller's to cut: see `fit_ui`.
+    pub(crate) fn shape_ui(
+        &mut self,
+        queue: &wgpu::Queue,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+    ) -> UiLine {
+        if text.is_empty() || !(size.is_finite() && size > 0.0) {
+            return UiLine::default();
+        }
+        // One line only: a line break or tab in a name is drawn as a
+        // space, not as the end of the text.
+        let flat;
+        let text = if text.contains(|c: char| c.is_control()) {
+            flat = text.replace(|c: char| c.is_control(), " ");
+            flat.as_str()
+        } else {
+            text
+        };
+        let metrics = Metrics::new(size, line_height(size));
+        let mut buffer = Buffer::new(&mut self.font_system, metrics);
+        let family = match &self.ui_family {
+            Some(name) => Family::Name(name),
+            None => Family::SansSerif,
+        };
+        let attrs = Attrs::new().family(family).weight(weight.weight());
+        buffer.set_size(&mut self.font_system, None, None);
+        buffer.set_text(&mut self.font_system, text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.font_system, false);
+
+        // (cache key, pen position) for each glyph, read out before
+        // the atlas is borrowed again to rasterize.
+        let mut keys = Vec::new();
+        let mut width = 0.0f32;
+        if let Some(run) = buffer.layout_runs().next() {
+            width = run.line_w;
+            for glyph in run.glyphs {
+                let physical = glyph.physical((0.0, run.line_y), 1.0);
+                keys.push((physical.cache_key, physical.x as f32, physical.y as f32));
+            }
+        }
+
+        if keys.is_empty() && !text.trim().is_empty() && !NO_FONT_SAID.swap(true, Ordering::Relaxed)
+        {
+            log::error!("no font could draw UI text ({text:?}): Flux's panels will be blank");
+        }
+
+        let mut glyphs = Vec::with_capacity(keys.len());
+        for (key, pen_x, baseline) in keys {
+            let region = match self.ui_regions.get(&key) {
+                Some(region) => *region,
+                None => {
+                    let region = raster::rasterize_key(self, queue, key);
+                    self.ui_regions.insert(key, region);
+                    region
+                }
+            };
+            // None: a space, or a glyph the atlas cannot hold.
+            if let Some(region) = region {
+                glyphs.push(PlacedGlyph {
+                    x: pen_x + region.placement_left,
+                    y: baseline - region.placement_top,
+                    region,
+                });
+            }
+        }
+        UiLine { glyphs, width }
+    }
+
+    /// Shape `text`, dropping letters from its start until what is
+    /// left is no wider than `max_width` pixels: for text being typed,
+    /// whose end must stay in view.
+    pub(crate) fn fit_ui_tail(
+        &mut self,
+        queue: &wgpu::Queue,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
+        let whole = self.shape_ui(queue, text, size, weight);
+        if whole.width <= max_width {
+            return whole;
+        }
+        let chars: Vec<char> = text.chars().collect();
+        // The fewest letters to drop: `low` never fits, `high` does.
+        let (mut low, mut high) = (0usize, chars.len());
+        let mut best = UiLine::default();
+        while high - low > 1 {
+            let mid = (low + high) / 2;
+            let tail: String = chars[mid..].iter().collect();
+            let line = self.shape_ui(queue, &tail, size, weight);
+            if line.width <= max_width {
+                best = line;
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        best
+    }
+
+    /// Shape `text`, cutting it with an ellipsis if it is wider than
+    /// `max_width` pixels.
+    pub(crate) fn fit_ui(
+        &mut self,
+        queue: &wgpu::Queue,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
+        let whole = self.shape_ui(queue, text, size, weight);
+        if whole.width <= max_width {
+            return whole;
+        }
+        // Drop characters from the end until it fits with the mark.
+        let chars: Vec<char> = text.chars().collect();
+        let (mut low, mut high) = (0usize, chars.len());
+        let mut best = UiLine::default();
+        while low < high {
+            let mid = (low + high).div_ceil(2);
+            let mut cut: String = chars[..mid].iter().collect();
+            cut.truncate(cut.trim_end().len());
+            cut.push('…');
+            let line = self.shape_ui(queue, &cut, size, weight);
+            if line.width <= max_width {
+                best = line;
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        best
+    }
+}

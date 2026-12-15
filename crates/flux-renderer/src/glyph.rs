@@ -48,6 +48,7 @@ impl Renderer {
             glyph_uv: region.uv,
             fg_color: [fg.r, fg.g, fg.b, fg.a],
             bg_color: [bg.r, bg.g, bg.b, bg.a],
+            shape: [0.0; 4],
         });
     }
 }

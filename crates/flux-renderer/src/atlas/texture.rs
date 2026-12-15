@@ -2,7 +2,7 @@
 //! setup that isolates the atlas size constant and the texture format
 //! from the rasterization logic.
 
-pub(crate) const ATLAS_SIZE: u32 = 1024;
+pub(crate) const ATLAS_SIZE: u32 = 2048;
 
 pub(crate) fn create_atlas_texture(device: &wgpu::Device) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {

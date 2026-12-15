@@ -74,6 +74,8 @@ pub struct Renderer {
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The text of the notice on screen, if any.
     pub(crate) notice_text: Option<String>,
+    /// Left edge of the notice's box on screen, if one is shown.
+    pub(crate) notice_left: Option<f32>,
     /// Left edge and width, in pixels, of the strip a notice is
     /// centered in: the window less the sidebar. Set by the app's
     /// layout.
@@ -117,6 +119,9 @@ pub struct Renderer {
     /// Driven by `[font] weight = "bold"` / `style = "italic"` in the config
     /// file, so users can set a baseline weight the whole terminal inherits.
     pub(crate) default_style: GlyphStyle,
+    /// Pixels per point on this screen (2 on Retina). Flux's own
+    /// screens are sized in points and multiplied by this.
+    pub(crate) ui_scale: f32,
     /// Padding around the terminal grid (pixels).
     pub(crate) padding_x: f32,
     pub(crate) padding_y: f32,
@@ -199,6 +204,7 @@ impl Renderer {
             frame_instances: Vec::new(),
             notice_instances: Vec::new(),
             notice_text: None,
+            notice_left: None,
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
             titlebar_instances: Vec::new(),
@@ -212,6 +218,7 @@ impl Renderer {
             alt_bg_candidate: None,
             alt_bg_streak: 0,
             alt_bg_committed: None,
+            ui_scale: 1.0,
             padding_x: 0.0,
             padding_y: 0.0,
             ui: default_theme.ui,
@@ -278,6 +285,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [c.r, c.g, c.b, c.a],
             bg_color: [c.r, c.g, c.b, c.a],
+            shape: [0.0; 4],
         };
         self.frame_instances.clear();
         for g in gutters {
@@ -357,6 +365,21 @@ impl Renderer {
     /// The rule in force for the padding under a full-screen program.
     pub fn alt_bg_policy(&self) -> AltBgPolicy {
         self.alt_bg_policy
+    }
+
+    /// Tell the renderer how many pixels a point is on this screen.
+    /// The caller redraws whatever is on screen afterwards.
+    pub fn set_ui_scale(&mut self, scale: f32) {
+        assert!(
+            scale.is_finite() && scale > 0.0,
+            "the screen scale must be a positive number, got {scale}"
+        );
+        self.ui_scale = scale;
+    }
+
+    /// `points` in pixels on this screen.
+    pub(crate) fn pt(&self, points: f32) -> f32 {
+        points * self.ui_scale
     }
 
     pub fn set_scrolled_background(&mut self, color: Option<Color>) {

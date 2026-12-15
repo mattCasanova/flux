@@ -371,8 +371,7 @@ impl TestApp {
     fn sidebar_entry(&self, index: usize) -> (f64, f64) {
         let renderer = self.app.renderer.as_ref().unwrap();
         let entry_h = f64::from(renderer.sidebar_entry_height());
-        let top =
-            f64::from(self.app.titlebar_height_px()) + f64::from(flux_renderer::SIDEBAR_TOP_PAD);
+        let top = f64::from(self.app.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
         (
             f64::from(self.app.sidebar_width_px()) * 0.5,
             top + (index as f64 + 0.5) * entry_h,

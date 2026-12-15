@@ -1,11 +1,12 @@
 //! Sidebar — the left tab panel (replaces the top tab bar,
 //! sidebar-direction.md). Two-line entries: title, then a dim
 //! subtitle (branch · folder). A running-command dot sits before the
-//! title; the focused entry gets a highlight and accent text. Drawn
-//! with the same instanced rects + atlas glyphs as everything else.
+//! title; the focused entry gets a rounded highlight and accent
+//! text. Built from the kit: UI font, shapes, sizes in points.
 
-use crate::core::CellInstance;
+use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
+use crate::ui::kit;
 use flux_types::{Color, Rect};
 
 /// One tab's sidebar row, prepared by the app.
@@ -37,23 +38,41 @@ pub enum TabStatus {
     Bell,
 }
 
-/// Vertical padding between the titlebar and the first entry.
-pub const SIDEBAR_TOP_PAD: f32 = 8.0;
-/// Left text inset, in pixels.
-const TEXT_INSET: f32 = 10.0;
+/// The sidebar's measures, in points.
+const TOP_PAD_PT: f32 = 6.0;
+/// Height of one entry: a title line over a dim line.
+const ENTRY_PT: f32 = 46.0;
+/// Space between the panel's edge and an entry's highlight.
+const ENTRY_INSET_PT: f32 = 6.0;
+const ENTRY_RADIUS_PT: f32 = 7.0;
+/// Space inside the highlight, left and right of its content.
+const ENTRY_PAD_PT: f32 = 10.0;
+/// The status dot and the slot kept for it before the text.
+const DOT_PT: f32 = 7.0;
+const DOT_SLOT_PT: f32 = 16.0;
+const TITLE_PT: f32 = 13.0;
+const SUBTITLE_PT: f32 = 11.0;
+/// The close button: a square.
+const CLOSE_PT: f32 = 18.0;
 
-/// Where entry `index`'s close button sits: two cells wide on the
-/// title line, hugging the panel's right edge. One function decides
-/// it for drawing and for click hit-testing, so they cannot disagree.
-fn close_rect(index: usize, width: f32, top: f32, entry_h: f32, cell: (f32, f32)) -> Rect {
-    let (cell_w, cell_h) = cell;
-    let entry_top = top + SIDEBAR_TOP_PAD + index as f32 * entry_h;
-    let button_w = cell_w * 2.0;
+/// Where entry `index`'s close button sits: a square in the middle
+/// of the entry's height, just inside the right end of its highlight. One
+/// function decides it for drawing and for click hit-testing, so
+/// they cannot disagree. `scale` is pixels per point.
+///
+/// A panel too narrow to hold the button beside the status dot has
+/// none: the rect is empty, so nothing is drawn and nothing is hit.
+fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
+    let pt = |points: f32| (points * scale).round();
+    let entry_top = top + pt(TOP_PAD_PT) + index as f32 * pt(ENTRY_PT);
+    let x = width - pt(ENTRY_INSET_PT) - pt(ENTRY_PAD_PT) * 0.5 - pt(CLOSE_PT);
+    let text_left = pt(ENTRY_INSET_PT) + pt(ENTRY_PAD_PT) + pt(DOT_SLOT_PT);
+    let size = if x < text_left { 0.0 } else { pt(CLOSE_PT) };
     Rect::new(
-        (width - TEXT_INSET - button_w).max(0.0),
-        entry_top + (entry_h * 0.5 - cell_h).max(0.0),
-        button_w,
-        cell_h,
+        x.max(0.0),
+        entry_top + ((pt(ENTRY_PT) - size) * 0.5).round(),
+        size,
+        size,
     )
 }
 
@@ -61,18 +80,17 @@ impl Renderer {
     /// The clickable rect of entry `index`'s close button, for a panel
     /// `width` wide starting at `top`. Shown only on the hovered entry.
     pub fn sidebar_close_rect(&self, index: usize, width: f32, top: f32) -> Rect {
-        close_rect(
-            index,
-            width,
-            top,
-            self.sidebar_entry_height(),
-            (self.atlas.cell_width, self.atlas.cell_height),
-        )
+        close_rect(index, width, top, self.ui_scale)
     }
 
     /// Height of one sidebar entry in pixels.
     pub fn sidebar_entry_height(&self) -> f32 {
-        (self.atlas.cell_height * 2.0 + 10.0).round()
+        self.pt(ENTRY_PT).round()
+    }
+
+    /// Pixels between the titlebar and the first entry.
+    pub fn sidebar_top_pad(&self) -> f32 {
+        self.pt(TOP_PAD_PT).round()
     }
 
     pub fn hide_sidebar(&mut self) {
@@ -97,163 +115,150 @@ impl Renderer {
         width: f32,
         top: f32,
     ) {
-        let panel_top = top;
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
         let window_h = self.gpu.surface_config.height as f32;
         let entry_h = self.sidebar_entry_height();
+        let first_top = top + self.sidebar_top_pad();
+        let inset = self.pt(ENTRY_INSET_PT).round();
+        let pad = self.pt(ENTRY_PAD_PT).round();
+        let ui = self.ui.clone();
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
 
         if width > 0.0 && !entries.is_empty() {
-            let rect = |x: f32, y: f32, w: f32, h: f32, c: Color| CellInstance {
-                position: [x, y],
-                size: [w, h],
-                glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                fg_color: [c.r, c.g, c.b, c.a],
-                bg_color: [c.r, c.g, c.b, c.a],
-            };
-
             // Panel background, titlebar to window bottom.
-            instances.push(rect(
-                0.0,
-                top,
-                width,
-                (window_h - top).max(0.0),
-                self.ui.tab_bg,
-            ));
+            let panel = Rect::new(0.0, top, width, (window_h - top).max(0.0));
+            instances.push(kit::fill(panel, ui.tab_bg));
 
-            let text_cols = (((width - TEXT_INSET * 2.0) / cell_w) as usize).max(4);
+            // Hover: the focused color at half strength.
+            let hover_bg = Color::new(
+                (ui.tab_bg.r + ui.tab_focused_bg.r) * 0.5,
+                (ui.tab_bg.g + ui.tab_focused_bg.g) * 0.5,
+                (ui.tab_bg.b + ui.tab_focused_bg.b) * 0.5,
+                1.0,
+            );
+            let title_size = self.pt(TITLE_PT);
+            let subtitle_size = self.pt(SUBTITLE_PT);
+            let text_left = inset + pad + self.pt(DOT_SLOT_PT).round();
+            let text_right = width - inset - pad;
+
             for (idx, entry) in entries.iter().enumerate() {
-                let top = top + SIDEBAR_TOP_PAD + idx as f32 * entry_h;
-                if top + entry_h > window_h {
+                let entry_top = first_top + idx as f32 * entry_h;
+                if entry_top + entry_h > window_h {
                     break;
                 }
                 let is_focused = idx == focused;
                 let is_hovered = hovered == Some(idx);
-                // Hover: the focused color at half strength.
-                let hover_bg = Color::new(
-                    (self.ui.tab_bg.r + self.ui.tab_focused_bg.r) * 0.5,
-                    (self.ui.tab_bg.g + self.ui.tab_focused_bg.g) * 0.5,
-                    (self.ui.tab_bg.b + self.ui.tab_focused_bg.b) * 0.5,
-                    1.0,
-                );
-                if is_focused {
-                    instances.push(rect(0.0, top, width, entry_h, self.ui.tab_focused_bg));
-                    // Accent sliver on the left edge.
-                    instances.push(rect(0.0, top, 2.0, entry_h, self.ui.accent));
+                let bg = if is_focused {
+                    Some(ui.tab_focused_bg)
                 } else if is_hovered {
-                    instances.push(rect(0.0, top, width, entry_h, hover_bg));
+                    Some(hover_bg)
+                } else {
+                    None
+                };
+                if let Some(bg) = bg {
+                    // A hair of space between neighbors' highlights.
+                    let gap = self.pt(1.0).round();
+                    instances.push(kit::rounded(
+                        Rect::new(
+                            inset,
+                            entry_top + gap,
+                            (width - inset * 2.0).max(0.0),
+                            entry_h - gap * 2.0,
+                        ),
+                        self.pt(ENTRY_RADIUS_PT),
+                        bg,
+                    ));
+                }
+
+                // The two lines sit together in the middle of the entry.
+                let title_line = ui_line_height(title_size);
+                let subtitle_line = ui_line_height(subtitle_size);
+                // An entry with nothing to say below has its title alone
+                // in the middle.
+                let lines = if entry.subtitle.is_empty() {
+                    title_line
+                } else {
+                    title_line + subtitle_line
+                };
+                let title_top = entry_top + ((entry_h - lines) * 0.5).round();
+
+                // The hovered entry gives its right end to the close
+                // button; its text stops short of it.
+                let mut room = text_right - text_left;
+                let button = close_rect(idx, width, top, self.ui_scale);
+                if is_hovered && button.width > 0.0 {
+                    let mark = self.fit_ui("×", self.pt(15.0), UiWeight::Regular, button.width);
+                    self.push_ui_line(
+                        &mark,
+                        button.x + ((button.width - mark.width) * 0.5).round(),
+                        button.y + ((button.height - ui_line_height(self.pt(15.0))) * 0.5).round(),
+                        ui.tab_text,
+                        &mut instances,
+                    );
+                    room = button.x - self.pt(4.0) - text_left;
+                }
+
+                // Filled = something is happening or happened; hollow
+                // = running, but waiting on you. Idle has no dot; its
+                // slot stays, so titles line up.
+                let dot = match entry.status {
+                    TabStatus::Idle => None,
+                    TabStatus::Running => Some((ui.sidebar_running, false)),
+                    TabStatus::Waiting => Some((ui.sidebar_running, true)),
+                    TabStatus::Finished => Some((ui.sidebar_finished, false)),
+                    TabStatus::Failed => Some((ui.sidebar_failed, false)),
+                    TabStatus::Bell => Some((ui.sidebar_bell, false)),
+                };
+                if let Some((color, hollow)) = dot {
+                    let size = self.pt(DOT_PT).round();
+                    let rect = Rect::new(
+                        inset + pad,
+                        title_top + ((title_line - size) * 0.5).round(),
+                        size,
+                        size,
+                    );
+                    instances.push(if hollow {
+                        kit::outlined(
+                            rect,
+                            size,
+                            self.pt(1.5),
+                            Color::new(color.r, color.g, color.b, 0.0),
+                            color,
+                        )
+                    } else {
+                        kit::rounded(rect, size, color)
+                    });
                 }
 
                 let title_fg = if is_focused {
-                    self.ui.tab_focused_text
+                    ui.tab_focused_text
                 } else {
-                    self.ui.tab_text
+                    ui.tab_text
                 };
-                let bg = if is_focused {
-                    self.ui.tab_focused_bg
-                } else if is_hovered {
-                    hover_bg
+                let weight = if is_focused {
+                    UiWeight::Semibold
                 } else {
-                    self.ui.tab_bg
+                    UiWeight::Regular
                 };
-                // The hovered entry gives its last cells to the close
-                // button; its text stops short of it.
-                let text_cols = if is_hovered {
-                    text_cols.saturating_sub(3)
-                } else {
-                    text_cols
-                };
-                if is_hovered {
-                    let button = close_rect(idx, width, panel_top, entry_h, (cell_w, cell_h));
-                    self.render_glyph(
-                        '×',
-                        style,
-                        button.x + cell_w * 0.5,
-                        button.y,
-                        baseline,
-                        self.ui.tab_text,
-                        bg,
-                        &mut instances,
-                    );
-                }
-
-                // Line 1: running dot + title. Column 0 is the dot's
-                // slot (reserved even when idle), title from column 2.
-                let title_y = top + (entry_h * 0.5 - cell_h).max(0.0);
-                // Filled = something is happening or happened; hollow
-                // = running, but waiting on you.
-                let dot = match entry.status {
-                    TabStatus::Idle => None,
-                    TabStatus::Running => Some(('●', self.ui.sidebar_running)),
-                    TabStatus::Waiting => Some(('○', self.ui.sidebar_running)),
-                    TabStatus::Finished => Some(('●', self.ui.sidebar_finished)),
-                    TabStatus::Failed => Some(('●', self.ui.sidebar_failed)),
-                    TabStatus::Bell => Some(('●', self.ui.sidebar_bell)),
-                };
-                if let Some((glyph, color)) = dot {
-                    self.render_glyph(
-                        glyph,
-                        style,
-                        TEXT_INSET,
-                        title_y,
-                        baseline,
-                        color,
-                        bg,
-                        &mut instances,
-                    );
-                }
-                const TEXT_COL: usize = 2;
-                let title_chars = truncated(&entry.title, text_cols.saturating_sub(TEXT_COL));
-                for (i, ch) in title_chars.into_iter().enumerate() {
-                    if ch == ' ' {
-                        continue;
-                    }
-                    let x = TEXT_INSET + (TEXT_COL + i) as f32 * cell_w;
-                    self.render_glyph(
-                        ch,
-                        style,
-                        x,
-                        title_y,
-                        baseline,
-                        title_fg,
-                        bg,
-                        &mut instances,
-                    );
-                }
-
-                // Line 2: dim subtitle.
-                let sub_y = title_y + cell_h;
-                let sub_chars = truncated(&entry.subtitle, text_cols.saturating_sub(TEXT_COL));
-                for (i, ch) in sub_chars.into_iter().enumerate() {
-                    if ch == ' ' {
-                        continue;
-                    }
-                    let x = TEXT_INSET + (TEXT_COL + i) as f32 * cell_w;
-                    self.render_glyph(
-                        ch,
-                        style,
-                        x,
-                        sub_y,
-                        baseline,
-                        self.ui.input_dim,
-                        bg,
-                        &mut instances,
-                    );
-                }
+                let room = room.max(0.0);
+                let title = self.fit_ui(&entry.title, title_size, weight, room);
+                self.push_ui_line(&title, text_left, title_top, title_fg, &mut instances);
+                let subtitle = self.fit_ui(&entry.subtitle, subtitle_size, UiWeight::Regular, room);
+                self.push_ui_line(
+                    &subtitle,
+                    text_left,
+                    title_top + title_line,
+                    ui.input_dim,
+                    &mut instances,
+                );
             }
 
             // Hairline between panel and content.
-            instances.push(rect(
-                width - 1.0,
-                top,
-                1.0,
-                (window_h - top).max(0.0),
-                self.ui.divider,
+            let line = self.pt(1.0).round().max(1.0);
+            instances.push(kit::fill(
+                Rect::new(width - line, top, line, (window_h - top).max(0.0)),
+                ui.divider,
             ));
         }
 
@@ -262,48 +267,39 @@ impl Renderer {
     }
 }
 
-/// Chars of `text` fitted to `max` columns, ellipsized.
-fn truncated(text: &str, max: usize) -> Vec<char> {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= max {
-        chars
-    } else if max == 0 {
-        Vec::new()
-    } else {
-        let mut out: Vec<char> = chars[..max - 1].to_vec();
-        out.push('…');
-        out
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn close_button_hugs_the_right_edge_of_its_entry_title_line() {
-        // 480px panel below a 68px titlebar; entries 60px tall; 16x28 cells.
-        let first = close_rect(0, 480.0, 68.0, 60.0, (16.0, 28.0));
-        assert_eq!(first.x + first.width, 480.0 - TEXT_INSET);
-        assert_eq!(first.width, 32.0);
-        assert_eq!(first.y, 68.0 + SIDEBAR_TOP_PAD + 2.0);
-        assert_eq!(first.height, 28.0);
+    fn close_button_sits_inside_the_right_end_of_its_entry() {
+        // A 480px panel below a 68px titlebar, on a 2x screen.
+        let first = close_rect(0, 480.0, 68.0, 2.0);
+        assert_eq!(first.width, 36.0);
+        assert_eq!(first.height, 36.0);
+        // Inside the highlight, which ends 12px from the panel's edge.
+        assert!(first.x + first.width < 480.0 - 12.0);
+        assert!(first.x + first.width > 480.0 - 40.0);
+        // In the middle of the entry's height.
+        assert_eq!(first.y + first.height * 0.5, 68.0 + 12.0 + 46.0);
 
-        let third = close_rect(2, 480.0, 68.0, 60.0, (16.0, 28.0));
-        assert_eq!(third.y, first.y + 120.0);
+        let third = close_rect(2, 480.0, 68.0, 2.0);
+        assert_eq!(third.y, first.y + 2.0 * 92.0);
         assert_eq!(third.x, first.x);
     }
 
     #[test]
-    fn close_button_stays_on_screen_in_a_very_narrow_panel() {
-        let button = close_rect(0, 20.0, 0.0, 60.0, (16.0, 28.0));
-        assert_eq!(button.x, 0.0);
+    fn close_button_is_half_the_size_on_a_plain_screen() {
+        let button = close_rect(0, 240.0, 34.0, 1.0);
+        assert_eq!((button.width, button.height), (18.0, 18.0));
     }
 
     #[test]
-    fn truncated_keeps_short_text_and_ellipsizes_long() {
-        assert_eq!(truncated("flux", 10), ['f', 'l', 'u', 'x']);
-        assert_eq!(truncated("pr-pilates", 5), ['p', 'r', '-', 'p', '…']);
-        assert!(truncated("anything", 0).is_empty());
+    fn a_very_narrow_panel_has_no_close_button() {
+        let button = close_rect(0, 20.0, 0.0, 2.0);
+        assert_eq!((button.width, button.height), (0.0, 0.0));
+        assert!(button.x >= 0.0);
+        // Just wide enough for the dot's slot and the button.
+        assert!(close_rect(0, 140.0, 0.0, 2.0).width > 0.0);
     }
 }
