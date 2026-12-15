@@ -107,6 +107,8 @@ impl App {
         };
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
         let mut slow: Option<std::path::PathBuf> = None;
+        // The list of past commands, while the arrows walk it.
+        let mut history: Option<flux_renderer::HistoryPanel> = None;
         let mut newly_painted = None;
         // Popup anchor: (pane x, pane width, cursor row y, cursor col).
         let mut anchor: Option<(f32, f32, f32, usize)> = None;
@@ -121,6 +123,9 @@ impl App {
             // top rule + input lines + bottom rule.
             let bar_h = (2 + lines) as f32 * metrics.height;
             let top_y = vp.y + vp.height - bar_h;
+            if focused && bar_cursor(pane, true).is_some() {
+                history = history_panel(&pane.input, vp.x, top_y, vp.width);
+            }
             if focused {
                 let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
                 anchor = Some((
@@ -203,6 +208,7 @@ impl App {
             return;
         };
         renderer.set_input_bars(&bars);
+        renderer.set_history_panel(history.as_ref());
 
         // Autocomplete popup, anchored at the focused pane's cursor.
         if let (Some(candidates), Some((bar_x, bar_w, row_y, cursor_col))) = (popup_data, anchor) {
@@ -272,4 +278,46 @@ impl App {
 pub(super) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usize, usize)> {
     (focused && !pane.terminal.is_alt_screen() && !pane.terminal.is_executing())
         .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
+}
+
+/// How many commands the history panel shows at once.
+const HISTORY_ROWS: usize = 9;
+
+/// The history panel for an editor that is walking back through its
+/// history: the commands around the one it stands on, oldest first,
+/// each with when it ran. `None` when a new command is being typed.
+///
+/// The newest commands are shown until the walk goes above them;
+/// then the list moves with it, the command stood on at the top.
+fn history_panel(
+    editor: &flux_input::InputEditor,
+    x: f32,
+    bottom: f32,
+    width: f32,
+) -> Option<flux_renderer::HistoryPanel> {
+    let at = editor.history_cursor()?;
+    let history = editor.history();
+    let len = history.len();
+    let first = at.min(len.saturating_sub(HISTORY_ROWS));
+    let last = (first + HISTORY_ROWS).min(len);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let rows = (first..last)
+        .map(|index| flux_renderer::HistoryRow {
+            command: history.get(index).unwrap_or_default().to_string(),
+            when: history
+                .at(index)
+                .map(|then| flux_input::history::ago(then, now))
+                .unwrap_or_default(),
+        })
+        .collect();
+    Some(flux_renderer::HistoryPanel {
+        x,
+        bottom,
+        width,
+        rows,
+        selected: at - first,
+        hint: "↑ ↓ to move · enter runs · esc dismisses".into(),
+    })
 }

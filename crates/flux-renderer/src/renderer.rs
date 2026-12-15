@@ -87,6 +87,10 @@ pub struct Renderer {
     pub(crate) pane_scrollbars: std::collections::HashMap<u64, Vec<CellInstance>>,
     /// Split dividers + focused-pane accent, rebuilt by `set_pane_frames`.
     pub(crate) frame_instances: Vec<CellInstance>,
+    /// The history panel above an input bar, and where its rows are
+    /// (top of the first, height of each, how many).
+    pub(crate) history_instances: Vec<CellInstance>,
+    pub(crate) history_rows: Option<(f32, f32, usize)>,
     /// The card beside a sidebar entry, and where it is.
     pub(crate) card_instances: Vec<CellInstance>,
     pub(crate) card_rect: Option<flux_types::Rect>,
@@ -243,6 +247,8 @@ impl Renderer {
             pane_y_shift: std::collections::HashMap::new(),
             pane_scrollbars: std::collections::HashMap::new(),
             frame_instances: Vec::new(),
+            history_instances: Vec::new(),
+            history_rows: None,
             card_instances: Vec::new(),
             card_rect: None,
             notice_instances: Vec::new(),

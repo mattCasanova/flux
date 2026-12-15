@@ -296,6 +296,22 @@ impl InputEditor {
         }
     }
 
+    /// Where in the history a recall stands (0 is the oldest command),
+    /// or `None` when a new command is being typed.
+    pub fn history_cursor(&self) -> Option<usize> {
+        self.history_cursor
+    }
+
+    /// The history, to add to it from outside the editor.
+    pub fn history_mut(&mut self) -> &mut CommandHistory {
+        &mut self.history
+    }
+
+    /// The history this editor recalls from.
+    pub fn history(&self) -> &CommandHistory {
+        &self.history
+    }
+
     /// True when the buffer holds a recalled history entry rather than
     /// a fresh draft.
     pub fn is_in_history_recall(&self) -> bool {

@@ -3582,6 +3582,33 @@ fn snapshot_app_screens_when_asked() {
         t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
         t.shoot(&dir, "app-input-color");
 
+        // The history panel, a few commands back.
+        for _ in 0..40 {
+            t.key(NamedKey::Backspace);
+        }
+        for (ago, command) in [
+            (95 * 86_400, "claude --resume b3a50c65"),
+            (15 * 86_400, "cd ~/Downloads/"),
+            (86_400, "cd ~/src/flux/"),
+            (4 * 3_600, "git pull"),
+            (3_600, "cargo run --release"),
+        ] {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            t.app
+                .pane_mut()
+                .unwrap()
+                .input
+                .history_mut()
+                .append_at(command.into(), Some(now - ago));
+        }
+        t.key(NamedKey::ArrowUp);
+        t.key(NamedKey::ArrowUp);
+        t.shoot(&dir, "app-history");
+        t.key(NamedKey::Escape);
+
         // A working tab's bar, part way across; and one that knows
         // how far along it is.
         t.feed(0, b"make\r\n");
@@ -5899,6 +5926,52 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
     let (x, y) = t.cell_center(0, 25);
     t.cmd_click(x, y);
     assert_ne!(t.written(0), sent, "the program did not get its click");
+}
+
+/// Up at the prompt opens the history panel above the input bar:
+/// the commands run before, the one stood on lit. It follows the
+/// arrows, and goes when a command is taken or the walk is left.
+#[test]
+fn walking_back_through_history_shows_it_as_a_list() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    for command in ["git pull", "cargo build", "ls -la"] {
+        t.type_text(command);
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    assert_eq!(rows(&t), None, "not while a new command is typed");
+    t.type_text("dra");
+    assert_eq!(rows(&t), None);
+
+    t.key(NamedKey::ArrowUp);
+    let (top, tall, count) = rows(&t).expect("the panel");
+    assert_eq!(count, 3);
+    assert_eq!(t.input(), "ls -la");
+    // It stands on the input bar, above it.
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let bottom = top + tall * (count as f32 + 2.0);
+    assert!(bottom <= pane.y + pane.height && bottom > pane.y + pane.height * 0.5);
+
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "git pull");
+    assert!(rows(&t).is_some());
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.input(), "cargo build");
+
+    // Esc leaves the walk: the draft is back and the panel gone.
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
+    // Enter on a recalled command runs it, and the panel goes.
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::Enter);
+    assert!(t.written(0).ends_with("ls -la\r") || t.written(0).ends_with("ls -la\n"));
+    assert_eq!(rows(&t), None);
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

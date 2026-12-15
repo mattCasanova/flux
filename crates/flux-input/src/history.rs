@@ -6,6 +6,11 @@
 //! is seeded from the shell's own history file (via `flux-shell`) so
 //! the user starts with their full existing history.
 //!
+//! A command Flux itself ran is written with the time it ran, in the
+//! form zsh's own history uses (`: 1700000000:0;command`); a line
+//! without one is a command from before Flux kept times, or one taken
+//! from the shell's history at first run.
+//!
 //! Duplicate-consecutive commands are suppressed. Empty commands are
 //! dropped. On load, entries past `max_size` are truncated from the
 //! front (oldest dropped first).
@@ -16,9 +21,46 @@ use std::path::{Path, PathBuf};
 
 pub const DEFAULT_MAX_SIZE: usize = 10_000;
 
+/// One command, and when it ran if that is known (seconds since
+/// 1970).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    command: String,
+    at: Option<u64>,
+}
+
+impl Entry {
+    /// A line of the history file.
+    fn read(line: &str) -> Self {
+        let timed = line.strip_prefix(": ").and_then(|rest| {
+            let (at, rest) = rest.split_once(':')?;
+            let (_took, command) = rest.split_once(';')?;
+            Some((at.parse::<u64>().ok()?, command))
+        });
+        match timed {
+            Some((at, command)) => Self {
+                command: command.replace("\\n", "\n"),
+                at: Some(at),
+            },
+            None => Self {
+                command: line.replace("\\n", "\n"),
+                at: None,
+            },
+        }
+    }
+
+    fn written(&self) -> String {
+        let command = self.command.replace('\n', "\\n");
+        match self.at {
+            Some(at) => format!(": {at}:0;{command}"),
+            None => command,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct CommandHistory {
-    entries: Vec<String>,
+    entries: Vec<Entry>,
     path: Option<PathBuf>,
     max_size: usize,
 }
@@ -44,9 +86,9 @@ impl CommandHistory {
         match std::fs::File::open(&path) {
             Ok(file) => {
                 for line in BufReader::new(file).lines().map_while(Result::ok) {
-                    let command = line.replace("\\n", "\n");
-                    if !command.is_empty() {
-                        entries.push(command);
+                    let entry = Entry::read(&line);
+                    if !entry.command.is_empty() {
+                        entries.push(entry);
                     }
                 }
             }
@@ -55,6 +97,7 @@ impl CommandHistory {
                 entries = shell_entries
                     .into_iter()
                     .filter(|s| !s.trim().is_empty())
+                    .map(|command| Entry { command, at: None })
                     .collect();
             }
             Err(e) => {
@@ -63,6 +106,7 @@ impl CommandHistory {
                 entries = shell_entries
                     .into_iter()
                     .filter(|s| !s.trim().is_empty())
+                    .map(|command| Entry { command, at: None })
                     .collect();
             }
         }
@@ -84,14 +128,23 @@ impl CommandHistory {
     /// the most recent entry are dropped. Writes through to the file
     /// immediately (append mode — no full rewrite).
     pub fn append(&mut self, command: String) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|since| since.as_secs());
+        self.append_at(command, now);
+    }
+
+    /// [`Self::append`], as of `at`.
+    pub fn append_at(&mut self, command: String, at: Option<u64>) {
         if command.trim().is_empty() {
             return;
         }
-        if self.entries.last() == Some(&command) {
+        if self.entries.last().map(|last| &last.command) == Some(&command) {
             return;
         }
-
-        self.entries.push(command.clone());
+        let entry = Entry { command, at };
+        self.entries.push(entry.clone());
 
         if self.entries.len() > self.max_size {
             let excess = self.entries.len() - self.max_size;
@@ -99,24 +152,29 @@ impl CommandHistory {
         }
 
         if let Some(path) = &self.path
-            && let Err(e) = Self::write_append(path, &command)
+            && let Err(e) = Self::write_append(path, &entry)
         {
             log::warn!("Failed to append to history {}: {}", path.display(), e);
         }
     }
 
-    fn write_append(path: &Path, command: &str) -> std::io::Result<()> {
+    fn write_append(path: &Path, entry: &Entry) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-        let escaped = command.replace('\n', "\\n");
-        writeln!(file, "{}", escaped)?;
+        writeln!(file, "{}", entry.written())?;
         Ok(())
     }
 
     pub fn get(&self, index: usize) -> Option<&str> {
-        self.entries.get(index).map(|s| s.as_str())
+        self.entries.get(index).map(|entry| entry.command.as_str())
+    }
+
+    /// When the command at `index` ran, in seconds since 1970, if
+    /// Flux knows.
+    pub fn at(&self, index: usize) -> Option<u64> {
+        self.entries.get(index).and_then(|entry| entry.at)
     }
 
     pub fn len(&self) -> usize {
@@ -243,5 +301,66 @@ mod tests {
         let h2 = CommandHistory::load(path, 100, vec!["shell-cmd".into()]);
         assert_eq!(h2.len(), 1);
         assert_eq!(h2.get(0), Some("flux-cmd"));
+    }
+}
+
+/// How long ago `then` was, as a person says it: "just now",
+/// "5 minutes ago", "3 months ago". Both in seconds since 1970.
+pub fn ago(then: u64, now: u64) -> String {
+    let secs = now.saturating_sub(then);
+    let (count, unit) = match secs {
+        0..=59 => return "just now".into(),
+        60..=3_599 => (secs / 60, "minute"),
+        3_600..=86_399 => (secs / 3_600, "hour"),
+        86_400..=604_799 => (secs / 86_400, "day"),
+        604_800..=2_591_999 => (secs / 604_800, "week"),
+        2_592_000..=31_535_999 => (secs / 2_592_000, "month"),
+        _ => (secs / 31_536_000, "year"),
+    };
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{s} ago")
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    fn a_command_is_kept_with_when_it_ran() {
+        let dir = std::env::temp_dir().join(format!("flux-histtime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("history");
+        // Lines from before times were kept, and one from zsh's form.
+        std::fs::write(&path, "ls\n: 1700000000:0;git pull\necho a\\nb\n").unwrap();
+        let mut history = CommandHistory::load(path.clone(), 100, Vec::new());
+        assert_eq!(history.get(0), Some("ls"));
+        assert_eq!(history.at(0), None);
+        assert_eq!(history.get(1), Some("git pull"));
+        assert_eq!(history.at(1), Some(1_700_000_000));
+        assert_eq!(history.get(2), Some("echo a\nb"));
+
+        history.append_at("cargo test\n--all".into(), Some(1_800_000_000));
+        let reloaded = CommandHistory::load(path, 100, Vec::new());
+        assert_eq!(reloaded.len(), 4);
+        assert_eq!(reloaded.get(3), Some("cargo test\n--all"));
+        assert_eq!(reloaded.at(3), Some(1_800_000_000));
+        assert_eq!(reloaded.at(0), None, "old lines are left as they were");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn how_long_ago_is_said_as_a_person_would() {
+        let now = 2_000_000_000;
+        let said = |secs: u64| ago(now - secs, now);
+        assert_eq!(said(5), "just now");
+        assert_eq!(said(60), "1 minute ago");
+        assert_eq!(said(59 * 60), "59 minutes ago");
+        assert_eq!(said(3_600), "1 hour ago");
+        assert_eq!(said(4 * 3_600), "4 hours ago");
+        assert_eq!(said(86_400), "1 day ago");
+        assert_eq!(said(14 * 86_400), "2 weeks ago");
+        assert_eq!(said(95 * 86_400), "3 months ago");
+        assert_eq!(said(800 * 86_400), "2 years ago");
+        assert_eq!(ago(now + 50, now), "just now", "a clock that went back");
     }
 }
