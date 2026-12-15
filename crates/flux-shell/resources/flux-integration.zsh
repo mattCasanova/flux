@@ -1,6 +1,7 @@
 # Flux shell integration for zsh.
 # Emits OSC 7 (cwd) and OSC 133 (prompt/command lifecycle) sequences
-# so Flux can track the shell state.
+# so Flux can track the shell state, and tells Flux the names this
+# shell can run (so its input box can color a command as you type).
 #
 # Lifecycle markers: A = prompt start, B = prompt end (input begins),
 # C = command execution start, D;code = command finished.
@@ -30,7 +31,29 @@ __flux_command_start() {
 # never mutates precmd_functions mid-iteration.
 __flux_ensure_hook_order() {
     local others=(${precmd_functions:#__flux_*})
-    precmd_functions=(__flux_command_finished __flux_update_cwd "${others[@]}" __flux_wrap_prompt)
+    precmd_functions=(__flux_command_finished __flux_update_cwd "${others[@]}" __flux_report_names __flux_wrap_prompt)
+}
+
+# Tell Flux every name this shell can run: commands on PATH, builtins,
+# reserved words, aliases and functions. Flux's input box is not zsh's
+# line editor, so it cannot ask as you type; it is told, here, and
+# again only when something has changed (a new PATH, a new alias or
+# function, a `rehash`). Names only: never what an alias expands to.
+# Runs after the user's own precmd hooks, late enough to see what
+# their rc files defined.
+__flux_report_names() {
+    emulate -L zsh
+    local sig="$PATH:${#commands}:${#aliases}:${#functions}"
+    [[ $sig == ${__flux_names_sig:-} ]] && return 0
+    typeset -g __flux_names_sig=$sig
+    local -a names
+    # Completion and private functions (`_git`, `__flux_*`) are not
+    # things anyone types.
+    names=(${(k)commands} ${(k)builtins} ${(k)reswords} ${(k)aliases} ${(k)functions:#_*})
+    # A name with a space, a `;` or a control character in it cannot
+    # be sent in this message, and is not typed as a bare word either.
+    names=(${names:#*[^A-Za-z0-9._+:@,/%=!?\[\]{}~^-]*})
+    printf '\x1b]7770;names;%s\x1b\\' "${(j: :)names}"
 }
 
 __flux_update_cwd() {
@@ -63,7 +86,7 @@ __flux_wrap_prompt() {
 # Order matters: __flux_command_finished MUST run first so $? is still
 # the previous command's exit code before any other precmd hook
 # overwrites it; __flux_wrap_prompt MUST run last (see above).
-precmd_functions=(__flux_command_finished __flux_update_cwd "${precmd_functions[@]}" __flux_wrap_prompt)
+precmd_functions=(__flux_command_finished __flux_update_cwd "${precmd_functions[@]}" __flux_report_names __flux_wrap_prompt)
 preexec_functions+=(__flux_command_start)
 
 # Emit cwd immediately so the very first prompt has it (the first

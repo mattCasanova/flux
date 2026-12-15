@@ -40,6 +40,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.sidebar.rail = from.sidebar.rail;
     into.sidebar.animate = from.sidebar.animate;
     into.session.restore = from.session.restore;
+    into.input.color = from.input.color;
     into.scrollback.lines = from.scrollback.lines;
 }
 

@@ -1,0 +1,241 @@
+//! The colors of the command line as it is typed.
+//!
+//! `flux_input::highlight` says what each part of the line is; this
+//! says how to paint it, which needs two things the splitter does not
+//! have: the names the shell can run (told by its integration), and
+//! the disk (is this word a file that is there?).
+//!
+//! A command the shell can run is green. One it cannot is red — but
+//! only when the shell has said what it can run; with a shell that
+//! tells Flux nothing, no command is called missing. A word still
+//! being typed that could yet become a command is left plain. An
+//! argument that names something on disk is underlined.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use flux_input::highlight::{Kind, parts};
+use flux_renderer::InputPaint;
+use flux_types::ResolvedTheme;
+
+/// A line longer than this is not colored: nobody reads it as a
+/// command, and the work is per keystroke.
+const LINE_MOST: usize = 20_000;
+/// The most words looked for on disk in one line.
+const PATHS_MOST: usize = 48;
+
+/// What the painter knows of the pane the line is typed in.
+pub(crate) struct Around<'a> {
+    /// Every name the shell can run, if it has said.
+    pub names: Option<&'a HashSet<String>>,
+    /// The folder relative paths start from.
+    pub folder: Option<&'a Path>,
+    pub home: Option<PathBuf>,
+}
+
+/// How to paint `line`, whose cursor is before character `cursor`.
+pub(crate) fn paint(
+    line: &str,
+    cursor: usize,
+    around: &Around,
+    theme: &ResolvedTheme,
+) -> Vec<InputPaint> {
+    if line.len() > LINE_MOST {
+        return Vec::new();
+    }
+    let chars: Vec<char> = line.chars().collect();
+    let (red, green, yellow, magenta, cyan) = (
+        theme.ansi[1],
+        theme.ansi[2],
+        theme.ansi[3],
+        theme.ansi[5],
+        theme.ansi[6],
+    );
+    let mut looked = 0;
+    let mut out = Vec::new();
+    for part in parts(line) {
+        let text: String = chars[part.start..part.end].iter().collect();
+        let mut on_disk = |text: &str| {
+            looked += 1;
+            looked <= PATHS_MOST && exists(text, around)
+        };
+        let (color, underline) = match part.kind {
+            Kind::Command => {
+                let typing = cursor == part.end;
+                if text.contains('/') || text.starts_with('~') {
+                    // A program named by its path.
+                    (on_disk(&text).then_some(green), false)
+                } else {
+                    match around.names {
+                        None => (None, false),
+                        Some(names) if names.contains(&text) => (Some(green), false),
+                        // Not yet a command, but the start of one.
+                        Some(names) if typing && names.iter().any(|n| n.starts_with(&text)) => {
+                            (None, false)
+                        }
+                        Some(_) => (Some(red), false),
+                    }
+                }
+            }
+            Kind::Argument => (None, on_disk(&text)),
+            Kind::Option => (Some(cyan), false),
+            Kind::String => (Some(yellow), false),
+            Kind::Variable => (Some(magenta), false),
+            Kind::Operator => (Some(theme.ui.accent), false),
+            Kind::Comment => (Some(theme.ui.input_dim), false),
+            Kind::Plain => (None, false),
+        };
+        if color.is_some() || underline {
+            out.push(InputPaint {
+                start: part.start,
+                end: part.end,
+                color,
+                underline,
+            });
+        }
+    }
+    out
+}
+
+/// True if the word names something on disk: as typed, from the
+/// pane's folder, with `~` as home and `\ ` as a space.
+fn exists(word: &str, around: &Around) -> bool {
+    let mut plain = String::with_capacity(word.len());
+    let mut chars = word.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => plain.extend(chars.next()),
+            c => plain.push(c),
+        }
+    }
+    let path = if plain == "~" {
+        match &around.home {
+            Some(home) => home.clone(),
+            None => return false,
+        }
+    } else if let Some(rest) = plain.strip_prefix("~/") {
+        match &around.home {
+            Some(home) => home.join(rest),
+            None => return false,
+        }
+    } else if Path::new(&plain).is_absolute() {
+        PathBuf::from(&plain)
+    } else {
+        match around.folder {
+            Some(folder) => folder.join(&plain),
+            None => return false,
+        }
+    };
+    // `symlink_metadata`: a link is there even if what it points to
+    // is not, and nothing is followed onto another disk to find out.
+    path.symlink_metadata().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: &[&str]) -> HashSet<String> {
+        list.iter().map(|name| name.to_string()).collect()
+    }
+
+    /// (text, color, underline) for each painted part.
+    fn painted(line: &str, cursor: usize, around: &Around) -> Vec<(String, Option<usize>, bool)> {
+        let theme = ResolvedTheme::default();
+        let chars: Vec<char> = line.chars().collect();
+        paint(line, cursor, around, &theme)
+            .into_iter()
+            .map(|paint| {
+                (
+                    chars[paint.start..paint.end].iter().collect(),
+                    paint
+                        .color
+                        .and_then(|color| theme.ansi.iter().position(|ansi| *ansi == color)),
+                    paint.underline,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_command_is_green_if_the_shell_can_run_it_and_red_if_not() {
+        let known = names(&["git", "grep", "gs"]);
+        let around = Around {
+            names: Some(&known),
+            folder: None,
+            home: None,
+        };
+        let line = "git status | gerp x";
+        assert_eq!(
+            painted(line, 0, &around)
+                .into_iter()
+                .filter(|(text, ..)| text == "git" || text == "gerp")
+                .collect::<Vec<_>>(),
+            [
+                ("git".to_string(), Some(2), false),
+                ("gerp".to_string(), Some(1), false)
+            ]
+        );
+        // Still typing a word that could become a command: plain.
+        assert!(painted("gi", 2, &around).is_empty());
+        // The cursor has moved on: it is what it is.
+        assert_eq!(painted("gi x", 4, &around)[0].1, Some(1));
+        // Nothing starts with it: red at once.
+        assert_eq!(painted("zz", 2, &around)[0].1, Some(1));
+    }
+
+    #[test]
+    fn a_shell_that_says_nothing_has_no_missing_commands() {
+        let around = Around {
+            names: None,
+            folder: None,
+            home: None,
+        };
+        let got = painted("nosuch -x 'a' $HOME", 0, &around);
+        assert_eq!(
+            got,
+            [
+                ("-x".to_string(), Some(6), false),
+                ("'a'".to_string(), Some(3), false),
+                ("$HOME".to_string(), Some(5), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_word_that_names_something_on_disk_is_underlined() {
+        let folder = std::env::temp_dir().join(format!("flux-paint-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::fs::write(folder.join("a b.txt"), "x").unwrap();
+        std::fs::write(folder.join("run.sh"), "x").unwrap();
+        let known = names(&["cat"]);
+        let around = Around {
+            names: Some(&known),
+            folder: Some(&folder),
+            home: Some(folder.clone()),
+        };
+        let got = painted(r"cat src nope a\ b.txt ~/src ~", 0, &around);
+        let underlined: Vec<&str> = got
+            .iter()
+            .filter(|(_, _, underline)| *underline)
+            .map(|(text, ..)| text.as_str())
+            .collect();
+        assert_eq!(underlined, ["src", r"a\ b.txt", "~/src", "~"]);
+        // A program named by its path: green if it is there, plain
+        // (never red) if not.
+        assert_eq!(painted("./run.sh", 0, &around)[0].1, Some(2));
+        assert!(painted("./nope.sh", 0, &around).is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_huge_line_is_left_alone() {
+        let around = Around {
+            names: None,
+            folder: None,
+            home: None,
+        };
+        let line = format!("echo {}", "'x' ".repeat(10_000));
+        assert!(paint(&line, 0, &around, &ResolvedTheme::default()).is_empty());
+    }
+}

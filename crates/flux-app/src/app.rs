@@ -234,6 +234,9 @@ pub struct App {
     /// seen open without waiting for it.
     #[cfg(test)]
     pub(crate) clock_ahead: std::time::Duration,
+    /// How the focused input box was last painted, for tests to read.
+    #[cfg(test)]
+    pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
@@ -408,6 +411,8 @@ impl App {
             rail_was_moving: false,
             #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
+            #[cfg(test)]
+            input_paint: Vec::new(),
             last_sidebar: None,
             sidebar_hover: None,
             last_card: None,

@@ -217,6 +217,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
             width: WIDTH as f32,
             text: "MMMM".into(),
             cursor: None,
+            paint: Vec::new(),
         }]);
         renderer.capture().unwrap()
     };
@@ -347,6 +348,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         width: pane.width,
         text: "cd s".into(),
         cursor: Some((0, 4)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
@@ -419,6 +421,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         width: WIDTH as f32,
         text: "cd ".into(),
         cursor: Some((0, 3)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
@@ -502,6 +505,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
         width: pane_w,
         text: "cd ".into(),
         cursor: Some((0, 3)),
+        paint: Vec::new(),
     }]);
     let cursor_row_y = bar_y + cell_h;
     renderer.set_autocomplete_popup(

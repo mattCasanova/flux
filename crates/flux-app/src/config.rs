@@ -69,6 +69,9 @@ pub struct FluxConfig {
     /// `[session]` — what carries over from one run to the next.
     #[serde(default)]
     pub session: SessionConfig,
+    /// `[input]` — the box commands are typed in.
+    #[serde(default)]
+    pub input: InputConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -87,6 +90,20 @@ pub struct BlocksConfig {
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct InputConfig {
+    /// Color the command line as it is typed: commands, options,
+    /// strings, paths that exist.
+    #[serde(default = "default_true")]
+    pub color: bool,
+}
+
+impl Default for InputConfig {
+    fn default() -> Self {
+        Self { color: true }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]

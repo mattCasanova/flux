@@ -338,6 +338,14 @@ impl TerminalState {
         self.block_capture.forget_status();
     }
 
+    /// Every name the shell here can run — commands, builtins,
+    /// aliases, functions — if its integration has said. `None` for
+    /// a shell that tells Flux nothing (then nothing is known to be
+    /// missing either).
+    pub fn shell_names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
+        self.block_capture.names()
+    }
+
     /// What the program here says it is doing (OSC 7501), if it has
     /// said anything since the shell's last prompt.
     pub fn program_status(&self) -> Option<crate::status::Summary> {

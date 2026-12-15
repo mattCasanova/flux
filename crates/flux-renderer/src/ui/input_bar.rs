@@ -30,6 +30,19 @@ pub struct InputBar {
     /// Cursor `(row, col)` in character coordinates — Some only on the
     /// focused pane's bar.
     pub cursor: Option<(usize, usize)>,
+    /// Colors for parts of `text`, by character position (newlines
+    /// counted). Empty for one plain color.
+    pub paint: Vec<InputPaint>,
+}
+
+/// How to draw characters `start..end` of an input bar's text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InputPaint {
+    pub start: usize,
+    pub end: usize,
+    /// `None` keeps the bar's own text color.
+    pub color: Option<flux_types::Color>,
+    pub underline: bool,
 }
 
 impl Renderer {
@@ -92,6 +105,20 @@ impl Renderer {
                 (dim_color, dim_color)
             };
 
+            // The paint for each character of the whole text.
+            let mut painted: Vec<(Option<flux_types::Color>, bool)> = Vec::new();
+            if focused && !bar.paint.is_empty() {
+                painted.resize(bar.text.chars().count(), (None, false));
+                for paint in &bar.paint {
+                    let end = paint.end.min(painted.len());
+                    for slot in painted.iter_mut().take(end).skip(paint.start) {
+                        *slot = (paint.color, paint.underline);
+                    }
+                }
+            }
+            // Where each line starts in that text.
+            let mut line_start = 0;
+
             for (line_idx, line_text) in lines.iter().enumerate() {
                 let line_y = bar_y + (1 + line_idx) as f32 * cell_h;
                 let prefix = if line_idx == 0 { PROMPT } else { CONTINUATION };
@@ -145,6 +172,23 @@ impl Renderer {
                         break;
                     }
                     let x = bar_x + (PREFIX_CHARS + i) as f32 * cell_w;
+                    let (color, underline) = painted
+                        .get(line_start + i)
+                        .copied()
+                        .unwrap_or((None, false));
+                    let own = color.unwrap_or(text_fg);
+                    if underline && cursor_here.is_none_or(|(_, col)| col != i) {
+                        // A line one pixel thick under the cell's text.
+                        let c = [own.r, own.g, own.b, own.a];
+                        instances.push(CellInstance {
+                            position: [x, (line_y + cell_h - 2.0).round()],
+                            size: [cell_w, 1.0],
+                            glyph_uv: [0.0, 0.0, 0.0, 0.0],
+                            fg_color: c,
+                            bg_color: c,
+                            shape: [0.0; 4],
+                        });
+                    }
                     if ch == ' ' {
                         continue;
                     }
@@ -152,10 +196,12 @@ impl Renderer {
                     let (fg, bg) = if is_under_cursor {
                         (self.ui.cursor_text, cursor_color)
                     } else {
-                        (text_fg, bg_color)
+                        (own, bg_color)
                     };
                     self.render_glyph(ch, style, x, line_y, baseline, fg, bg, &mut instances);
                 }
+                // The newline is a character of the text too.
+                line_start += line_text.chars().count() + 1;
             }
         }
 

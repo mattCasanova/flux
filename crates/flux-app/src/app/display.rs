@@ -82,14 +82,40 @@ impl App {
                     pane.input.cursor_col_in_line(),
                 ));
             }
+            let text = pane.input.buffer().to_string();
+            // Colored only where it is being typed.
+            let paint = if focused && self.config.input.color && !text.is_empty() {
+                let cursor = text[..pane.input.cursor().min(text.len())].chars().count();
+                crate::input_color::paint(
+                    &text,
+                    cursor,
+                    &crate::input_color::Around {
+                        names: pane.terminal.shell_names().map(|names| names.as_ref()),
+                        folder: pane.folder(),
+                        home: dirs::home_dir(),
+                    },
+                    &self.theme,
+                )
+            } else {
+                Vec::new()
+            };
             bars.push(flux_renderer::InputBar {
                 origin: [vp.x, top_y],
                 width: vp.width,
-                text: pane.input.buffer().to_string(),
+                text,
                 cursor: bar_cursor(pane, focused),
+                paint,
             });
         }
         self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
+        #[cfg(test)]
+        {
+            self.input_paint = bars
+                .iter()
+                .find(|bar| bar.cursor.is_some())
+                .map(|bar| bar.paint.clone())
+                .unwrap_or_default();
+        }
         let popup_data = self.autocomplete_popup_data();
         let Some(renderer) = &mut self.renderer else {
             return;

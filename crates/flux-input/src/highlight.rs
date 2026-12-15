@@ -1,0 +1,381 @@
+//! A command line split into the parts worth coloring: the command,
+//! its options, strings, variables, the signs that join commands.
+//!
+//! Text in, a list of parts out. It knows quoting and the signs
+//! `| & ; ( ) < >`, and that the word after `|`, `&&` or `;` is a
+//! command again. It is not a shell parser and does not try to be:
+//! loops, here-documents and nested `$( … )` get these plain rules.
+//! It never runs anything and never looks at the disk; whether a
+//! command exists or a path is there is for the caller to say.
+
+/// What a part of the line is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A whole bare word where a command goes.
+    Command,
+    /// A whole bare word that is an argument: maybe a path.
+    Argument,
+    /// A word that starts with `-`.
+    Option,
+    /// A quoted stretch, quotes included; an open one runs to the end.
+    String,
+    /// `$name`, `${…}`, `$(`…`)`'s sign: a variable or the like.
+    Variable,
+    /// `|`, `&&`, `;`, `>` and their kin.
+    Operator,
+    /// `#` to the end of the line.
+    Comment,
+    /// `NAME=value` before a command, and bare pieces of a word that
+    /// also has quotes or variables in it.
+    Plain,
+}
+
+/// A part: characters `start..end` of the line (counted in
+/// characters, not bytes), and what it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub start: usize,
+    pub end: usize,
+    pub kind: Kind,
+}
+
+/// Words after which the next word is a command too.
+const BEFORE_A_COMMAND: [&str; 11] = [
+    "sudo",
+    "env",
+    "time",
+    "command",
+    "exec",
+    "nohup",
+    "xargs",
+    "builtin",
+    "noglob",
+    "nocorrect",
+    "doas",
+];
+
+fn is_operator(c: char) -> bool {
+    matches!(c, '|' | '&' | ';' | '(' | ')' | '<' | '>')
+}
+
+/// Split `line` into its parts, in order. Whitespace is in no part.
+pub fn parts(line: &str) -> Vec<Part> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    // The next bare word is a command.
+    let mut command_next = true;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\n' {
+            command_next = true;
+            i += 1;
+        } else if c.is_whitespace() {
+            i += 1;
+        } else if c == '#' {
+            let end = chars[i..]
+                .iter()
+                .position(|c| *c == '\n')
+                .map_or(chars.len(), |at| i + at);
+            out.push(Part {
+                start: i,
+                end,
+                kind: Kind::Comment,
+            });
+            i = end;
+        } else if is_operator(c) {
+            let start = i;
+            while i < chars.len() && is_operator(chars[i]) {
+                i += 1;
+            }
+            out.push(Part {
+                start,
+                end: i,
+                kind: Kind::Operator,
+            });
+            // After a redirect comes a file; after the rest, a command.
+            let sign: String = chars[start..i].iter().collect();
+            command_next = !(sign.contains('<') || sign.contains('>') || sign == ")");
+        } else {
+            i = word(&chars, i, &mut command_next, &mut out);
+        }
+    }
+    out
+}
+
+/// Take the word starting at `start`; returns where it ends.
+fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Part>) -> usize {
+    // The word's pieces: quoted, variable, or bare.
+    let mut pieces: Vec<Part> = Vec::new();
+    let mut i = start;
+    let mut bare_from = start;
+    let bare = |from: usize, to: usize, pieces: &mut Vec<Part>| {
+        if to > from {
+            pieces.push(Part {
+                start: from,
+                end: to,
+                kind: Kind::Plain,
+            });
+        }
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() || is_operator(c) {
+            break;
+        }
+        match c {
+            '\\' => i = (i + 2).min(chars.len()),
+            '\'' | '"' => {
+                bare(bare_from, i, &mut pieces);
+                let open = i;
+                i += 1;
+                while i < chars.len() && chars[i] != c {
+                    // In double quotes a backslash guards the next one.
+                    if c == '"' && chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i = (i + 1).min(chars.len());
+                pieces.push(Part {
+                    start: open,
+                    end: i,
+                    kind: Kind::String,
+                });
+                bare_from = i;
+            }
+            '$' => {
+                bare(bare_from, i, &mut pieces);
+                let open = i;
+                i += 1;
+                if chars.get(i) == Some(&'{') {
+                    while i < chars.len() && chars[i] != '}' {
+                        i += 1;
+                    }
+                    i = (i + 1).min(chars.len());
+                } else if chars.get(i) == Some(&'(') {
+                    // `$(`: the sign is colored; what is inside is a
+                    // command line of its own, taken by the caller.
+                    pieces.push(Part {
+                        start: open,
+                        end: i,
+                        kind: Kind::Variable,
+                    });
+                    out.append(&mut pieces);
+                    return i;
+                } else {
+                    while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                        i += 1;
+                    }
+                    // `$?`, `$$`, `$1`, `$@` and the like.
+                    if i == open + 1 && chars.get(i).is_some_and(|c| "?$!#@*-".contains(*c)) {
+                        i += 1;
+                    }
+                }
+                pieces.push(Part {
+                    start: open,
+                    end: i,
+                    kind: Kind::Variable,
+                });
+                bare_from = i;
+            }
+            _ => i += 1,
+        }
+    }
+    bare(bare_from, i, &mut pieces);
+
+    let whole_bare = pieces.len() == 1 && pieces[0].kind == Kind::Plain;
+    let text: String = chars[start..i].iter().collect();
+    if *command_next {
+        // `NAME=value` before the command is not the command.
+        let assignment = text.split_once('=').is_some_and(|(name, _)| {
+            !name.is_empty()
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                && !name.starts_with(|c: char| c.is_ascii_digit())
+        });
+        if assignment {
+            out.append(&mut pieces);
+            return i;
+        }
+        // An option between `sudo` and its command (`sudo -u me ls`).
+        // Whether it takes a word of its own cannot be known, so
+        // which later word is the command cannot either: none is
+        // marked as one, and so none can be called missing.
+        if text.starts_with('-') && whole_bare {
+            pieces[0].kind = Kind::Option;
+            *command_next = false;
+            out.append(&mut pieces);
+            return i;
+        }
+        if whole_bare {
+            pieces[0].kind = Kind::Command;
+        }
+        *command_next = BEFORE_A_COMMAND.contains(&text.as_str());
+    } else if whole_bare {
+        pieces[0].kind = if text.starts_with('-') {
+            Kind::Option
+        } else {
+            Kind::Argument
+        };
+    }
+    out.append(&mut pieces);
+    i
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Kind::*;
+
+    /// The parts of `line` as (text, kind).
+    fn split(line: &str) -> Vec<(std::string::String, Kind)> {
+        let chars: Vec<char> = line.chars().collect();
+        parts(line)
+            .into_iter()
+            .map(|part| (chars[part.start..part.end].iter().collect(), part.kind))
+            .collect()
+    }
+
+    fn expect(line: &str, wanted: &[(&str, Kind)]) {
+        let got = split(line);
+        let wanted: Vec<(std::string::String, Kind)> = wanted
+            .iter()
+            .map(|(text, kind)| (text.to_string(), *kind))
+            .collect();
+        assert_eq!(got, wanted, "{line:?}");
+    }
+
+    #[test]
+    fn a_command_its_options_and_arguments() {
+        expect(
+            "git commit -m 'a b' --amend src/main.rs",
+            &[
+                ("git", Command),
+                ("commit", Argument),
+                ("-m", Option),
+                ("'a b'", String),
+                ("--amend", Option),
+                ("src/main.rs", Argument),
+            ],
+        );
+        expect("  ls  ", &[("ls", Command)]);
+        expect("", &[]);
+    }
+
+    #[test]
+    fn the_word_after_a_joining_sign_is_a_command_again() {
+        expect(
+            "cat x | grep -i y && echo ok; ls",
+            &[
+                ("cat", Command),
+                ("x", Argument),
+                ("|", Operator),
+                ("grep", Command),
+                ("-i", Option),
+                ("y", Argument),
+                ("&&", Operator),
+                ("echo", Command),
+                ("ok", Argument),
+                (";", Operator),
+                ("ls", Command),
+            ],
+        );
+        // After a redirect comes a file, not a command.
+        expect(
+            "make 2> err.log",
+            &[
+                ("make", Command),
+                ("2", Argument),
+                (">", Operator),
+                ("err.log", Argument),
+            ],
+        );
+        expect("a\nb", &[("a", Command), ("b", Command)]);
+    }
+
+    #[test]
+    fn words_before_the_real_command() {
+        expect(
+            "FOO=1 BAR='x y' sudo env ls -l",
+            &[
+                ("FOO=1", Plain),
+                ("BAR=", Plain),
+                ("'x y'", String),
+                ("sudo", Command),
+                ("env", Command),
+                ("ls", Command),
+                ("-l", Option),
+            ],
+        );
+        // An option of `sudo`'s own: which word is the command is
+        // not known, and none is claimed.
+        expect(
+            "sudo -u me ls",
+            &[
+                ("sudo", Command),
+                ("-u", Option),
+                ("me", Argument),
+                ("ls", Argument),
+            ],
+        );
+    }
+
+    #[test]
+    fn strings_variables_and_comments() {
+        expect(
+            r#"echo "a $HOME b" ${x:-1}/bin $? # done | not"#,
+            &[
+                ("echo", Command),
+                (r#""a $HOME b""#, String),
+                ("${x:-1}", Variable),
+                ("/bin", Plain),
+                ("$?", Variable),
+                ("# done | not", Comment),
+            ],
+        );
+        // An open quote runs to the end; a guarded quote does not close.
+        expect(
+            r#"echo "a \" b"#,
+            &[("echo", Command), (r#""a \" b"#, String)],
+        );
+        expect("echo 'open", &[("echo", Command), ("'open", String)]);
+        expect(r"ls a\ b", &[("ls", Command), (r"a\ b", Argument)]);
+        // What is inside `$(` is a command line of its own.
+        expect(
+            "echo $(date +%s)",
+            &[
+                ("echo", Command),
+                ("$", Variable),
+                ("(", Operator),
+                ("date", Command),
+                ("+%s", Argument),
+                (")", Operator),
+            ],
+        );
+    }
+
+    #[test]
+    fn positions_are_in_characters_and_nothing_overlaps() {
+        let line = "écho 'ünï' | wc -l # ✓";
+        let found = parts(line);
+        assert_eq!((found[0].start, found[0].end), (0, 4));
+        assert_eq!((found[1].start, found[1].end), (5, 10));
+        let count = line.chars().count();
+        let mut at = 0;
+        for part in &found {
+            assert!(part.start >= at && part.end > part.start && part.end <= count);
+            at = part.end;
+        }
+    }
+
+    #[test]
+    fn odd_ends_do_not_panic() {
+        for line in [
+            "\\", "$", "${", "\"", "'", "a\\", "$(", "|", ">>", "a=", "=a", "-",
+        ] {
+            let found = parts(line);
+            let count = line.chars().count();
+            assert!(found.iter().all(|part| part.end <= count), "{line:?}");
+        }
+    }
+}

@@ -155,3 +155,24 @@ fn real_zsh_session_yields_spans_rows_and_exit_codes() {
     // Each header is exactly one row: C fired on the row after the echo.
     assert_eq!(t.output_start, Some(t.prompt_start + 1));
 }
+
+/// A real zsh tells Flux what it can run, and tells it again when
+/// that changes: an alias and a function made at the prompt are
+/// known by the next one; private (`_name`) functions are left out.
+#[test]
+fn real_zsh_reports_the_names_it_can_run() {
+    let Some(state) = drive_zsh(&[
+        "alias fluxalias='echo hi'",
+        "fluxfunc() { : }; _fluxprivate() { : }",
+        "true",
+    ]) else {
+        return;
+    };
+    let names = state.shell_names().expect("zsh said what it can run");
+    for known in ["ls", "cd", "if", "fluxalias", "fluxfunc"] {
+        assert!(names.contains(known), "{known} is missing");
+    }
+    assert!(!names.contains("_fluxprivate"));
+    assert!(!names.iter().any(|name| name.starts_with("__flux")));
+    assert!(names.len() > 100, "only {} names", names.len());
+}

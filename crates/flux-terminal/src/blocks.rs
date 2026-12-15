@@ -76,6 +76,11 @@ pub(crate) enum StreamEvent {
     StatusAsked,
 }
 
+/// The most names taken from one report, and the longest: a shell
+/// has a few thousand; anything can print the sequence.
+const NAMES_MOST: usize = 50_000;
+const NAME_MOST: usize = 128;
+
 /// Side-channel OSC interceptor. See module docs for the design rationale.
 #[derive(Default)]
 pub(crate) struct BlockCapture {
@@ -88,6 +93,9 @@ pub(crate) struct BlockCapture {
     /// Events fired since the last `take_events` — drained by the
     /// terminal after every feed run.
     events: Vec<StreamEvent>,
+    /// Every name the shell says it can run (commands, builtins,
+    /// aliases, functions), as its integration last reported them.
+    names: Option<std::sync::Arc<std::collections::HashSet<String>>>,
     /// What the program says it is doing (OSC 7501), and whether it
     /// has asked if Flux listens and not yet been answered.
     status: crate::status::Records,
@@ -117,6 +125,27 @@ impl BlockCapture {
 
     pub(crate) fn last_exit_code(&self) -> Option<i32> {
         self.last_exit_code
+    }
+
+    pub(crate) fn names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
+        self.names.as_ref()
+    }
+
+    /// OSC 7770 `names;a b c`: Flux's own message from its shell
+    /// integration, listing what the shell can run. Each report
+    /// replaces the last.
+    fn handle_osc_7770(&mut self, params: &[&[u8]]) {
+        let [_, b"names", list] = params else { return };
+        let Ok(list) = std::str::from_utf8(list) else {
+            return;
+        };
+        let names = list
+            .split(' ')
+            .filter(|name| !name.is_empty() && name.len() <= NAME_MOST)
+            .take(NAMES_MOST)
+            .map(str::to_string)
+            .collect();
+        self.names = Some(std::sync::Arc::new(names));
     }
 
     pub(crate) fn status(&self) -> &crate::status::Records {
@@ -234,6 +263,7 @@ impl Perform for BlockCapture {
             b"7" => self.handle_osc_7(params),
             b"133" => self.handle_osc_133(params),
             b"7501" => self.handle_osc_7501(params),
+            b"7770" => self.handle_osc_7770(params),
             _ => {}
         }
     }

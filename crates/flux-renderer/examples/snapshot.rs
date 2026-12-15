@@ -147,6 +147,7 @@ fn main() -> anyhow::Result<()> {
             width: pane.width,
             text: typed.into(),
             cursor: focused.then_some((0, typed.chars().count())),
+            paint: Vec::new(),
         });
     }
     renderer.set_input_bars(&bars);
