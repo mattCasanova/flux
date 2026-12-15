@@ -74,6 +74,10 @@ pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(30
 /// output, so a silent program (`sleep`, `ssh`) is named promptly.
 pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
 
+/// A title set this soon after a command starts is taken for the
+/// shell's own (its "now running: …" title), not the program's.
+pub const TITLE_SETTLE: std::time::Duration = std::time::Duration::from_millis(60);
+
 /// Everything needed to start one pane: where and what to run, the
 /// size to tell the shell, and the state the pane starts with (the
 /// terminal carries config: theme, scrollback, blocks).

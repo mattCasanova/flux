@@ -637,10 +637,20 @@ impl App {
         }
     }
 
+    /// What was last drawn of the sidebar and its card no longer
+    /// stands (new colors, a new font, a new size): draw both afresh
+    /// at the next update.
+    pub(super) fn forget_sidebar(&mut self) {
+        self.last_sidebar = None;
+        self.last_card = None;
+    }
+
     /// Put the card on screen, or take it down: nothing is redrawn
     /// when it is as it was.
     fn show_sidebar_card(&mut self, card: Option<(flux_renderer::SidebarCard, u32, u32)>) {
-        if self.last_card == card {
+        // (Taking down is not skipped: after `forget_sidebar` there is
+        // no telling whether one is up. The renderer makes it cheap.)
+        if card.is_some() && self.last_card == card {
             return;
         }
         if let Some(renderer) = &mut self.renderer {
@@ -754,7 +764,7 @@ impl App {
         // on it.
         self.rail = crate::rail::Reveal::closed(self.now());
         self.aim_rail();
-        self.last_sidebar = None;
+        self.forget_sidebar();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();

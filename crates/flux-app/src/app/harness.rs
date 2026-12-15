@@ -3549,6 +3549,7 @@ fn snapshot_app_screens_when_asked() {
         t.cd(1, &cwd);
         t.feed(1, b"claude\r\n");
         t.feed(1, RUNNING);
+        t.command_under_way();
         t.feed(1, b"\x1b]2;Flux plan audit and execution\x07");
         let (x, y) = t.sidebar_entry(1);
         t.move_to(x, y);
@@ -4889,6 +4890,12 @@ fn the_rail_jumps_when_motion_is_off() {
 }
 
 impl TestApp {
+    /// Wait until a title counts as the running program's own, not
+    /// the shell's word that a command has started.
+    fn command_under_way(&self) {
+        std::thread::sleep(flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(15));
+    }
+
     /// Make the sidebar a rail and open it with the pointer on entry
     /// 0. Returns the rail's width, the full width, and the entry's y.
     fn open_rail(&mut self) -> (f64, f64, f64) {
@@ -5146,6 +5153,14 @@ fn a_running_programs_title_leads_its_entry() {
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     assert_eq!(entry(&t).title, name, "no title yet");
+    // The shell's own word that a command began (fish, oh-my-zsh).
+    t.feed(0, b"\x1b]2;claude\x07");
+    assert_eq!(
+        entry(&t).title,
+        name,
+        "the shell's title is not the program's"
+    );
+    t.command_under_way();
     t.feed(0, b"\x1b]2;  Plan audit  \x07");
     assert_eq!(entry(&t).title, "Plan audit");
     assert_eq!(entry(&t).subtitle, name, "the folder moves down");
@@ -5156,6 +5171,16 @@ fn a_running_programs_title_leads_its_entry() {
     t.feed(0, b"sleep 9\r\n");
     t.feed(0, RUNNING);
     assert_eq!(entry(&t).title, name, "nor for the next command");
+
+    // A second start mark is not a new command: the title stands.
+    t.command_under_way();
+    t.feed(0, b"\x1b]2;Napping\x07");
+    assert_eq!(entry(&t).title, "Napping");
+    t.feed(0, RUNNING);
+    assert_eq!(entry(&t).title, "Napping");
+    // The program takes its title back.
+    t.feed(0, b"\x1b]2;\x07");
+    assert_eq!(entry(&t).title, name);
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
@@ -5198,6 +5223,7 @@ fn a_hovered_entry_shows_its_card() {
     // A command runs, and its program names the session.
     t.feed(0, b"cargo build --release\r\n");
     t.feed(0, RUNNING);
+    t.command_under_way();
     t.feed(0, b"\x1b]2;Building\x07");
     let (card, ..) = t.app.last_card.clone().unwrap();
     assert_eq!(
@@ -5241,6 +5267,38 @@ fn a_hovered_entry_shows_its_card() {
     let (x, y) = t.in_pane();
     t.move_to(x, y);
     assert!(t.app.last_card.is_none());
+
+    // The card is level with its entry, and goes with the sidebar.
+    t.act(Action::NewTab);
+    let entry_h = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let (x, y0) = t.sidebar_entry(0);
+    t.move_to(x, y0);
+    let (_, _, top0) = t.app.last_card.clone().unwrap();
+    let (x, y1) = t.sidebar_entry(1);
+    t.move_to(x, y1);
+    let (_, _, top1) = t.app.last_card.clone().unwrap();
+    assert_eq!(top1 - top0, entry_h as u32);
+    t.act(Action::ToggleSidebar);
+    assert!(t.app.last_card.is_none(), "a card for a hidden sidebar");
+    assert!(
+        t.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .sidebar_card_rect()
+            .is_none()
+    );
+    t.act(Action::ToggleSidebar);
+    t.act(Action::CloseTab);
+
+    // New colors or a new text size: the card is drawn again.
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    assert!(t.app.last_card.is_some());
+    t.app.forget_sidebar();
+    assert!(t.app.last_card.is_none());
+    t.app.update_sidebar();
+    assert!(t.app.last_card.is_some());
 
     // The settings tab has no card.
     t.act(Action::OpenSettings);

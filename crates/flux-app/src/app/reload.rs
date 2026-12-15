@@ -220,7 +220,7 @@ impl App {
             self.rail = crate::rail::Reveal::closed(self.now());
         }
         if self.config.window != old.window || self.config.sidebar != old.sidebar {
-            self.last_sidebar = None;
+            self.forget_sidebar();
             self.apply_window_layout();
             self.update_display();
             self.update_input_display();
@@ -326,7 +326,7 @@ impl App {
         }
         // Chrome that is only redrawn when its content changes was
         // drawn in the old colors.
-        self.last_sidebar = None;
+        self.forget_sidebar();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();

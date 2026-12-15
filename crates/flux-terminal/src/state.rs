@@ -93,6 +93,10 @@ impl EventListener for EventProxy {
             Event::Title(title) => {
                 let _ = self.tx.send(TermEvent::Title(title));
             }
+            // The program took its title back: none is set now.
+            Event::ResetTitle => {
+                let _ = self.tx.send(TermEvent::Title(String::new()));
+            }
             Event::Bell => {
                 let _ = self.tx.send(TermEvent::Bell);
             }
@@ -400,8 +404,37 @@ impl TerminalState {
                     // one whose end is followed at once by the next
                     // command's start. A D with no C before it (an
                     // empty prompt redrawn) is not a command.
+                    // A command begins: remembered here, whatever
+                    // screen is up; its text is read below, when the
+                    // prompt's rows can be. A second start mark for a
+                    // command already running is not a new command.
+                    let mut began = false;
                     match marker {
-                        StreamEvent::OutputStart => self.command_open = true,
+                        StreamEvent::PromptStart => {
+                            // A prompt with no end mark before it
+                            // (Ctrl-C at the prompt, a shell that
+                            // sends none): the command is over.
+                            if let Some(last) = &mut self.last_command
+                                && last.finished.is_none()
+                            {
+                                last.finished = Some((None, last.started.elapsed()));
+                            }
+                        }
+                        StreamEvent::OutputStart => {
+                            self.command_open = true;
+                            if self
+                                .last_command
+                                .as_ref()
+                                .is_none_or(|last| last.finished.is_some())
+                            {
+                                began = true;
+                                self.last_command = Some(LastCommand {
+                                    text: String::new(),
+                                    started: std::time::Instant::now(),
+                                    finished: None,
+                                });
+                            }
+                        }
                         StreamEvent::CommandEnd(code) => {
                             if std::mem::take(&mut self.command_open) {
                                 self.finished_commands.push(code);
@@ -429,11 +462,12 @@ impl TerminalState {
                             self.tracker.output_start(row);
                             // Read now: once a full-screen program has
                             // the screen the echo cannot be read back.
-                            self.last_command = Some(LastCommand {
-                                text: self.running_command_text().unwrap_or_default(),
-                                started: std::time::Instant::now(),
-                                finished: None,
-                            });
+                            if began {
+                                let text = self.running_command_text().unwrap_or_default();
+                                if let Some(last) = &mut self.last_command {
+                                    last.text = text;
+                                }
+                            }
                         }
                         StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code),
                         StreamEvent::ScreenCleared

@@ -516,7 +516,7 @@ impl App {
     }
 
     fn relayout_everything(&mut self) {
-        self.last_sidebar = None;
+        self.forget_sidebar();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();

@@ -167,7 +167,7 @@ impl App {
         self.sidebar_rail = !self.sidebar_rail || !self.sidebar_visible;
         self.sidebar_visible = true;
         self.rail = crate::rail::Reveal::closed(self.now());
-        self.last_sidebar = None;
+        self.forget_sidebar();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
@@ -256,7 +256,7 @@ impl App {
             // The text keeps its old size (the failure is logged), but
             // the chrome is already measured at the new scale for
             // clicks: draw it there too, so the two agree.
-            self.last_sidebar = None;
+            self.forget_sidebar();
             self.apply_window_layout();
             self.request_redraw();
         }
@@ -285,7 +285,7 @@ impl App {
         // old one. Rebuild everything that draws text, including the
         // pieces that normally skip unchanged content.
         self.notices.drop_question();
-        self.last_sidebar = None;
+        self.forget_sidebar();
 
         // Also redraws the notice with the new glyphs, or takes it down.
         self.apply_window_layout();

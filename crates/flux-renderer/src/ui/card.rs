@@ -47,6 +47,9 @@ impl Renderer {
     /// longest line needs, up to a limit, and moves up if it would
     /// run off the bottom of the window. `None` takes it down.
     pub fn set_sidebar_card(&mut self, card: Option<&SidebarCard>, left: f32, top: f32) {
+        if card.is_none() && self.card_instances.is_empty() {
+            return;
+        }
         let mut instances = std::mem::take(&mut self.card_instances);
         instances.clear();
         self.card_rect = None;
@@ -108,8 +111,9 @@ impl Renderer {
                         // A mark where the cut is: at the start for a
                         // line that keeps its end.
                         let mark = canvas.text("…", size, weight, room);
-                        let whole = canvas.text(&line.text, size, weight, f32::MAX);
-                        let (lead, shaped) = if line.keep_end && whole.width > room {
+                        let too_long = line.keep_end
+                            && canvas.text(&line.text, size, weight, f32::MAX).width > room;
+                        let (lead, shaped) = if too_long {
                             let tail =
                                 canvas.text_tail(&line.text, size, weight, room - mark.width);
                             (Some(mark), tail)
