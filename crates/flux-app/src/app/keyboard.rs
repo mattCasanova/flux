@@ -509,6 +509,9 @@ impl App {
     /// lower line of a multi-line edit — then it moves up a line.
     /// (Up with a leader is a keymap action and never gets here.)
     fn arrow_up_at_prompt(&mut self) {
+        if self.arrow_moves_block_selection(-1) {
+            return;
+        }
         let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
         if on_first_line {
             self.take_in_shell_history();
@@ -525,6 +528,9 @@ impl App {
     /// Down: the mirror of Up — next command from the last line,
     /// otherwise down a line.
     fn arrow_down_at_prompt(&mut self) {
+        if self.arrow_moves_block_selection(1) {
+            return;
+        }
         let on_last_line = self
             .input_ref()
             .is_none_or(|e| e.cursor_line() + 1 == e.line_count());
@@ -535,6 +541,29 @@ impl App {
                 editor.move_down();
             }
         });
+    }
+
+    /// With a block of output selected (it was clicked), the arrows
+    /// belong to the blocks: Up and Down move the selection from one
+    /// to the next. Down from the newest block lets go, and the
+    /// arrows are the input box's again. So do Esc, a click on the
+    /// input box, and typing. True if the arrow was taken.
+    fn arrow_moves_block_selection(&mut self, step: i32) -> bool {
+        if !self.terminal().is_some_and(|t| t.has_block_selection()) {
+            return false;
+        }
+        let moved = self
+            .pane_mut()
+            .is_some_and(|pane| pane.terminal.select_block_step(step));
+        if !moved
+            && step > 0
+            && let Some(pane) = self.pane_mut()
+        {
+            pane.terminal.clear_block_selection();
+        }
+        self.update_display();
+        self.request_redraw();
+        true
     }
 
     /// Escape dismisses one thing, in this order: a history recall, a
@@ -593,8 +622,16 @@ impl App {
                 pane.send(text.as_bytes());
             }
         } else {
-            // Typing means the user has moved on — stale selections go.
+            // Typing means the user has moved on — stale selections go,
+            // and with the block selection the arrows come back to
+            // the input box.
             self.clear_selection();
+            if let Some(pane) = self.pane_mut()
+                && pane.terminal.has_block_selection()
+            {
+                pane.terminal.clear_block_selection();
+                self.update_display();
+            }
             if let Some(editor) = self.input_mut() {
                 editor.insert_str(text);
             }

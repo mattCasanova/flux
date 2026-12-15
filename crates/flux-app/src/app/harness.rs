@@ -1240,6 +1240,50 @@ fn block_keys_select_blocks_and_escape_clears_the_selection() {
     assert!(!t.app.terminal().unwrap().has_block_selection());
 }
 
+/// With a block selected, plain Up and Down move from block to
+/// block and leave the command history alone. Down from the newest
+/// block, or typing, gives the arrows back to the input box.
+#[test]
+fn arrows_move_the_block_selection_while_a_block_is_selected() {
+    let Some(mut t) = TestApp::new() else { return };
+    for name in ["one", "two", "three"] {
+        t.type_text(&format!("echo {name}"));
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, format!("{name}\r\n").as_bytes());
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    let selected = |t: &TestApp| t.app.terminal().unwrap().selected_block_text();
+    let has = |t: &TestApp, word: &str| selected(t).is_some_and(|text| text.contains(word));
+
+    t.act(Action::PrevBlock);
+    assert!(has(&t, "three"), "{:?}", selected(&t));
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "two"), "{:?}", selected(&t));
+    assert_eq!(t.input(), "", "the history was not walked");
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "one"), "stops at the oldest");
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    assert!(has(&t, "three"));
+    // Down from the newest: back to the input box.
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(selected(&t), None);
+    assert_eq!(t.input(), "");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three", "the arrows are history's again");
+    t.key(NamedKey::Escape);
+
+    // Typing lets go of the block too.
+    t.act(Action::PrevBlock);
+    t.type_text("l");
+    assert_eq!(selected(&t), None);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three");
+}
+
 // ---- full-screen programs ----
 
 /// In a full-screen program with no mouse reporting the wheel becomes
