@@ -6,6 +6,7 @@
 
 mod blocks;
 pub mod domain;
+pub mod links;
 pub mod local_domain;
 pub mod pty;
 mod spans;

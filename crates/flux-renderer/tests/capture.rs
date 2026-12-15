@@ -207,6 +207,65 @@ fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> 
         .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
 }
 
+/// Underlined cells (SGR 4, and links) have a line under them in the
+/// text's color; their neighbors do not.
+#[test]
+fn underlined_text_has_a_line_under_it() {
+    use flux_renderer::PaneView;
+    use flux_types::{CellData, CellFlags, TerminalGrid};
+
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let ink = Color::new(0.0, 1.0, 1.0, 1.0);
+    let metrics = renderer.cell_metrics();
+    let mut grid = TerminalGrid::new(10, 4);
+    grid.cells.fill(CellData {
+        fg: theme.foreground,
+        bg: theme.background,
+        ..CellData::default()
+    });
+    // Blanks, so the only ink in the color is the line itself.
+    for col in 2..5 {
+        grid.set(
+            1,
+            col,
+            CellData {
+                character: ' ',
+                fg: ink,
+                bg: theme.background,
+                flags: CellFlags::UNDERLINE,
+            },
+        );
+    }
+    renderer.set_pane_grid(
+        1,
+        &grid,
+        PaneView {
+            origin: [0.0, 0.0],
+            bottom_anchor: false,
+            show_cursor: false,
+            drives_clear_color: false,
+        },
+    );
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, ink).expect("a line");
+    assert!(
+        (x0 as f32 - 2.0 * metrics.width).abs() <= 1.0,
+        "from cell 2: {x0}"
+    );
+    assert!(
+        (x1 as f32 - 5.0 * metrics.width).abs() <= 1.5,
+        "to cell 4: {x1}"
+    );
+    assert!(y1 - y0 < 4, "a thin line: {y0}..{y1}");
+    assert!(
+        y0 as f32 > 1.6 * metrics.height && (y1 as f32) < 2.0 * metrics.height,
+        "under row 1: {y0}..{y1}"
+    );
+}
+
 /// An underline cursor in a pane shows on a cell with a background
 /// of its own, and under a letter with a tail; in a blink's off half
 /// no cursor of either kind is drawn there.

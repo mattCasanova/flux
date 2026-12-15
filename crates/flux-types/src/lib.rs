@@ -153,9 +153,28 @@ pub struct TerminalGrid {
     /// Floating header for the block whose output spans the viewport
     /// top (its own header rows scrolled off above). Renderer overlay.
     pub sticky_header: Option<StickyHeader>,
+    /// The links on show: URLs found in the text, and links a
+    /// program marked itself (OSC 8). Their cells are underlined.
+    pub links: Vec<GridLink>,
+}
+
+/// A link in a grid: the cells it covers, in reading order (it may
+/// run on over a wrapped line), and where it leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GridLink {
+    /// (row, col) of each cell.
+    pub cells: Vec<(usize, usize)>,
+    pub target: String,
 }
 
 impl TerminalGrid {
+    /// The link on the cell at (`row`, `col`), if there is one.
+    pub fn link_at(&self, row: usize, col: usize) -> Option<&GridLink> {
+        self.links
+            .iter()
+            .find(|link| link.cells.contains(&(row, col)))
+    }
+
     pub fn new(cols: usize, rows: usize) -> Self {
         Self {
             cells: vec![CellData::default(); cols * rows],
@@ -166,6 +185,7 @@ impl TerminalGrid {
             display_offset: 0,
             history_size: 0,
             sticky_header: None,
+            links: Vec::new(),
         }
     }
 

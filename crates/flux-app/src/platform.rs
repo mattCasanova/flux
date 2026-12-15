@@ -146,6 +146,74 @@ pub fn config_file() -> PathBuf {
     CurrentPlatform::config_dir().join("config.toml")
 }
 
+#[cfg(target_os = "macos")]
+const OPENER: &str = "open";
+#[cfg(not(target_os = "macos"))]
+const OPENER: &str = "xdg-open";
+
+/// Hand a Cmd+clicked link to the desktop and return at once: a web
+/// or mail address to whatever handles it, a file to the text editor
+/// (on Linux: its folder, shown), a folder to the file manager.
+/// Nothing here can run a file or an app that output merely named.
+pub fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
+    use crate::app::links::Open;
+    let refuse = |why: &str| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            why.to_string(),
+        ))
+    };
+    let (opener, args): (&str, Vec<std::ffi::OsString>) = match what {
+        // The last check before the desktop has it: a web or mail
+        // address and nothing else. A `file:` URL here would be
+        // opened as if double-clicked — an app would run.
+        Open::Url(url) => {
+            let lower = url.to_ascii_lowercase();
+            if !["https://", "http://", "mailto:"]
+                .iter()
+                .any(|scheme| lower.starts_with(scheme))
+            {
+                return refuse("not a web or mail address");
+            }
+            (OPENER, vec![url.into()])
+        }
+        Open::File(path) | Open::Folder(path) if !path.is_absolute() => {
+            return refuse("not a full path");
+        }
+        // The text editor, by name: never whatever the file's type
+        // is registered to (a script, an installer).
+        #[cfg(target_os = "macos")]
+        Open::File(path) => (OPENER, vec!["-t".into(), path.into()]),
+        // Shown in the file manager, never opened: an app bundle is
+        // a folder, and opening it would run it.
+        #[cfg(target_os = "macos")]
+        Open::Folder(path) => (OPENER, vec!["-R".into(), path.into()]),
+        // `xdg-open` has no "as text" and no "reveal": a file's
+        // folder is opened in its place, which runs nothing.
+        #[cfg(not(target_os = "macos"))]
+        Open::File(path) => match path.parent() {
+            Some(folder) => (OPENER, vec![folder.into()]),
+            None => return refuse("no folder to show"),
+        },
+        #[cfg(not(target_os = "macos"))]
+        Open::Folder(path) => (OPENER, vec![path.into()]),
+    };
+    let mut child = std::process::Command::new(opener)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| std::io::Error::new(e.kind(), format!("could not run `{opener}`: {e}")))?;
+    let shown = format!("{what:?}");
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::error!("opening {shown}: `{opener}` exited with {status}"),
+        Err(e) => log::error!("opening {shown}: {e}"),
+    });
+    Ok(())
+}
+
 /// Hand `path` to the desktop's default text editor and return at
 /// once. An error means the opener could not be started or the file
 /// is not there; what the opener itself reports later is logged.
@@ -271,4 +339,29 @@ pub fn ensure_layout() {
     sessions_dir();
     crashes_dir();
     cache_dir();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::links::Open;
+
+    /// The last check before the desktop has a link: only a web or
+    /// mail address is handed over as a URL, and only a full path as
+    /// a file or folder. (These return before anything is started.)
+    #[test]
+    fn the_opener_refuses_what_it_must_not_be_given() {
+        for url in [
+            "file:///System/Applications/Calculator.app",
+            "file://evil.example/Applications/Calculator.app",
+            "FILE:///x",
+            "javascript:alert(1)",
+            "-a Calculator",
+            "",
+        ] {
+            assert!(open_link(&Open::Url(url.into())).is_err(), "{url:?}");
+        }
+        assert!(open_link(&Open::File("relative.txt".into())).is_err());
+        assert!(open_link(&Open::Folder("-R".into())).is_err());
+    }
 }

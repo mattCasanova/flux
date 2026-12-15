@@ -248,6 +248,13 @@ impl App {
             {
                 self.focus_pane(id);
             }
+            // Cmd+click opens the link under the pointer. It is
+            // Flux's own, like Shift+drag: a program that asked for
+            // the mouse does not see it.
+            if self.modifiers.super_key() && self.open_link_under_pointer() {
+                self.mouse.swallow_release = true;
+                return;
+            }
         }
 
         // A release on the panel with no drag behind it belongs to

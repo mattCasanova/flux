@@ -116,6 +116,16 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   no motion).
 - **Shortcut sheet and command palette.** `Cmd+/` lists every action
   with its current key; `Cmd+Shift+P` runs any of them by name.
+- **Links.** URLs in output are underlined; Cmd+click opens one in
+  your browser. Cmd+click on a path that exists opens the file in
+  your text editor (`src/main.rs:42` works: the line is left off) or
+  shows the folder in Finder. Links a program marks itself (OSC 8)
+  work the same way, and Flux says where a link leads before it
+  goes there, host first. Only web, mail and file links are opened;
+  a link that reads as one site and leads to another is refused; a
+  file is only ever given to the text editor and a folder only ever
+  shown, so nothing output names can be run by a click. Underlined
+  text (SGR 4) is drawn underlined.
 - **Keys reach programs as pressed.** Shift+Tab, Ctrl+arrows and
   function keys are sent with their modifiers, and Flux speaks the
   Kitty keyboard protocol for programs that ask for it: Shift+Enter
