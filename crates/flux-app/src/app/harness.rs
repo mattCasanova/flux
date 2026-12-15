@@ -4882,3 +4882,159 @@ fn sidebar_entries_say_their_kind_and_their_key() {
     assert_eq!(entries[0].hint, first);
     assert!(!first.is_empty());
 }
+
+/// A number saved in the config that Flux cannot draw with is not
+/// taken: the window carries on as it was and says why. These are the
+/// values an editor passes through as you type, and the ones that
+/// once stopped the window dead.
+#[test]
+fn a_saved_value_flux_cannot_draw_with_is_refused() {
+    let scratch = Scratch::new("live-bad");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    for (find, bad, what) in [
+        ("size = 14.0", "size = 0", "[font] size"),
+        ("size = 14.0", "size = 5000.0", "[font] size"),
+        ("size = 14.0", "size = nan", "[font] size"),
+        ("line_height = 1.2", "line_height = 0", "[font] line_height"),
+        (
+            "line_height = 1.2",
+            "line_height = -1.0",
+            "[font] line_height",
+        ),
+        (
+            "line_height = 1.2",
+            "line_height = inf",
+            "[font] line_height",
+        ),
+        (
+            "padding_horizontal = 10",
+            "padding_horizontal = -4",
+            "[window] padding_horizontal",
+        ),
+        ("width = 230", "width = nan", "[sidebar] width"),
+        ("width = 230", "width = 100000", "[sidebar] width"),
+    ] {
+        t.app.notices.drop_passing();
+        let text = SHIPPED_CONFIG.replacen(find, bad, 1);
+        assert_ne!(text, SHIPPED_CONFIG, "{find}");
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+        assert!(
+            t.notice_text().starts_with(&format!("config: {what} = ")),
+            "{bad}: {:?}",
+            t.notice_text()
+        );
+        assert_eq!(t.app.config.font.size, 14.0, "{bad}");
+        assert_eq!(t.app.config.font.line_height, 1.2, "{bad}");
+        assert_eq!(t.app.config.sidebar.width, 230.0, "{bad}");
+        assert_eq!(
+            t.app.mux.focused_pane().unwrap().terminal.cols(),
+            cols,
+            "{bad}: the window is as it was"
+        );
+        assert!(
+            t.app.notices.waiting().is_empty(),
+            "{bad}: nothing claims it was applied"
+        );
+    }
+}
+
+/// A font that is not installed is refused when saved in the config
+/// too, as it is on the settings page.
+#[test]
+fn a_saved_font_that_is_not_installed_is_refused() {
+    let scratch = Scratch::new("live-nofont");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = t.app.config.font.family.clone();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        SHIPPED_CONFIG.replacen(
+            &format!("family = \"{before}\""),
+            "family = \"No Such Font\"",
+            1,
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.app.config.font.family, before);
+    assert!(
+        t.notice_text().contains("no font named \"No Such Font\""),
+        "{:?}",
+        t.notice_text()
+    );
+}
+
+/// Each kind of live setting reaches the screen: line height changes
+/// the rows, padding the columns, and the sidebar switch the sidebar.
+#[test]
+fn every_live_setting_reaches_the_screen_when_saved() {
+    let scratch = Scratch::new("live-each");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let size = |t: &TestApp| {
+        let terminal = &t.app.mux.focused_pane().unwrap().terminal;
+        (terminal.cols(), terminal.rows())
+    };
+    let save = |t: &mut TestApp, find: &str, to: &str| {
+        let text = TestApp::config_text(&scratch).replacen(find, to, 1);
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+    };
+    let (cols, rows) = size(&t);
+    save(&mut t, "line_height = 1.2", "line_height = 2.25");
+    assert!(size(&t).1 < rows, "taller rows, fewer of them");
+    assert_eq!(size(&t).0, cols);
+
+    save(
+        &mut t,
+        "padding_horizontal = 10",
+        "padding_horizontal = 120",
+    );
+    assert!(size(&t).0 < cols, "more padding, fewer columns");
+
+    let narrow = size(&t).0;
+    save(&mut t, "visible = true", "visible = false");
+    assert!(!t.app.sidebar_visible);
+    assert!(size(&t).0 > narrow, "the sidebar's room goes to the pane");
+
+    save(&mut t, "visible = false", "visible = true\n");
+    save(&mut t, "rail = false", "rail = true");
+    assert!(t.app.sidebar_rail, "the rail is a live setting too");
+}
+
+/// "Some changes wait for the next launch" is said for the save that
+/// made such a change, not for every save after it.
+#[test]
+fn the_next_launch_notice_is_for_the_save_that_earned_it() {
+    let scratch = Scratch::new("live-sticky");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let titled = SHIPPED_CONFIG.replacen("title = \"Flux", "title = \"Mine", 1);
+    std::fs::write(scratch.dir().join("config.toml"), &titled).unwrap();
+    t.look();
+    assert!(
+        t.notice_text().contains("next launch"),
+        "{:?}",
+        t.notice_text()
+    );
+
+    t.app.notices.drop_passing();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        titled.replacen("width = 230", "width = 300", 1),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(
+        t.notice_text(),
+        "config applied",
+        "this save changed a live setting only"
+    );
+}

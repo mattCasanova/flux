@@ -24,7 +24,24 @@ use flux_renderer::NoticeTone;
 use flux_types::ResolvedTheme;
 
 use super::App;
+use crate::config::FluxConfig;
 use crate::watch::{ConfigRead, ConfigWatch};
+
+/// Copy from `from` into `into` the settings a running window can
+/// change: the ones `App::take_in_settings` then puts on screen.
+fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
+    into.font.size = from.font.size;
+    into.font.family = from.font.family.clone();
+    into.font.line_height = from.font.line_height;
+    into.window.padding_horizontal = from.window.padding_horizontal;
+    into.window.padding_vertical = from.window.padding_vertical;
+    into.sidebar.visible = from.sidebar.visible;
+    into.sidebar.width = from.sidebar.width;
+    into.sidebar.rail = from.sidebar.rail;
+    into.sidebar.animate = from.sidebar.animate;
+    into.session.restore = from.session.restore;
+    into.scrollback.lines = from.scrollback.lines;
+}
 
 impl App {
     /// Follow `config` (and the theme file it leads to) from now on.
@@ -86,6 +103,7 @@ impl App {
             Some(ConfigRead::Refused(words)) => self.flash_notice(words, NoticeTone::Warning),
             Some(ConfigRead::Taken {
                 config,
+                before,
                 theme_changed,
                 rest_changed,
             }) => {
@@ -97,7 +115,7 @@ impl App {
                 }
                 theme_table_changed = theme_changed;
                 if rest_changed {
-                    rest = self.take_in_settings(&config);
+                    rest = self.take_in_settings(&config, &before);
                 }
             }
         }
@@ -115,42 +133,67 @@ impl App {
         }
     }
 
-    /// Take in what a saved config says outside `[theme]`. The
-    /// settings the window can change as it runs — the ones on the
-    /// settings page — take effect now. The rest (window size and
-    /// title, key bindings, font weight and style, blocks) keep the
-    /// values Flux started with until the next launch.
+    /// Take in what a saved config says outside `[theme]`: `new` is
+    /// the file now, `before` the file as last read. The settings the
+    /// window can change as it runs — the ones on the settings page —
+    /// take effect now. The rest (window size and title, key
+    /// bindings, font weight and style, blocks) keep the values Flux
+    /// started with until the next launch.
     ///
-    /// Returns (something took effect now, something waits).
-    fn take_in_settings(&mut self, new: &crate::config::FluxConfig) -> (bool, bool) {
+    /// A value Flux cannot draw with (a text size of zero, a font
+    /// that is not installed) is not taken: what is in force stays,
+    /// and the first such is said on screen.
+    ///
+    /// Returns (something took effect now, something in this save
+    /// waits for the next launch).
+    fn take_in_settings(&mut self, new: &FluxConfig, before: &FluxConfig) -> (bool, bool) {
         let old = self.config.clone();
-        let config = &mut self.config;
-        config.font.size = new.font.size;
-        config.font.family = new.font.family.clone();
-        config.font.line_height = new.font.line_height;
-        config.window.padding_horizontal = new.window.padding_horizontal;
-        config.window.padding_vertical = new.window.padding_vertical;
-        config.sidebar.visible = new.sidebar.visible;
-        config.sidebar.width = new.sidebar.width;
-        config.sidebar.rail = new.sidebar.rail;
-        config.sidebar.animate = new.sidebar.animate;
-        config.session.restore = new.session.restore;
-        config.scrollback.lines = new.scrollback.lines;
-        // What is still different from the file was not taken in.
+        let (mut usable, mut refused) = new.usable_or(&old);
+        if usable.font.family != old.font.family
+            && self
+                .renderer
+                .as_ref()
+                .is_some_and(|renderer| !renderer.has_font_family(&usable.font.family))
+        {
+            refused.push(format!(
+                "no font named \"{}\" is installed; keeping {}",
+                usable.font.family, old.font.family
+            ));
+            usable.font.family = old.font.family.clone();
+        }
+        if let Some(first) = refused.first() {
+            for line in &refused {
+                log::warn!("config: {line}");
+            }
+            let more = match refused.len() - 1 {
+                0 => String::new(),
+                n => format!(" (+{n} more in the log)"),
+            };
+            let line: String = first.chars().take(90).collect();
+            self.flash_notice(format!("config: {line}{more}"), NoticeTone::Warning);
+        }
+
+        live_settings(&mut self.config, &usable);
+        // Of what this save changed, what is not a live setting waits.
+        // Compared between the file before and after, both as Flux
+        // can use them: a change taken in now is not said to wait,
+        // and a wait said at an earlier save is not said again.
         let waits = {
-            let mut held = self.config.clone();
-            held.theme = new.theme.clone();
-            held != *new
+            let (mut was, _) = before.usable_or(&old);
+            live_settings(&mut was, &usable);
+            was.theme = usable.theme.clone();
+            was != usable
         };
         let applied = self.config != old;
 
-        if self.config.font.size != old.font.size {
+        // One font rebuild for whatever of size, family and line
+        // height changed. `set_font_size` does nothing when the window
+        // is already at that size (zoomed there by hand).
+        let font_changed = self.config.font != old.font;
+        if self.config.font.size != old.font.size && self.config.font.size != self.font_size {
             let size = self.config.font.size;
             self.set_font_size(size);
-        }
-        if self.config.font.family != old.font.family
-            || self.config.font.line_height != old.font.line_height
-        {
+        } else if font_changed {
             self.refit_font();
         }
         let padding = (

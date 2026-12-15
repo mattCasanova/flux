@@ -33,6 +33,15 @@ fn default_version() -> u32 {
     CURRENT_CONFIG_VERSION
 }
 
+/// The numbers Flux can draw with: outside these a setting is not
+/// taken, at launch or when the file is saved. Wider than what the
+/// settings page steps through, which keeps to sensible values.
+const FONT_SIZE: (f32, f32) = (4.0, 200.0);
+const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
+const PADDING: (f32, f32) = (0.0, 400.0);
+const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
+const SCROLLBACK_MOST: usize = 10_000_000;
+
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
@@ -435,6 +444,16 @@ impl FluxConfig {
         match toml::from_str::<FluxConfig>(&content) {
             Ok(config) => {
                 log::info!("Loaded config from {}", path.display());
+                // Numbers Flux cannot draw with give way to the
+                // defaults, and each is said: in the log, and on the
+                // terminal Flux was started from.
+                let defaults: FluxConfig = toml::from_str(DEFAULT_CONFIG_TOML)
+                    .expect("built-in default config must be valid TOML");
+                let (config, refused) = config.usable_or(&defaults);
+                for line in &refused {
+                    log::warn!("config: {line}");
+                    eprintln!("flux: config: {line}");
+                }
                 Ok(config)
             }
             Err(e) => {
@@ -442,6 +461,64 @@ impl FluxConfig {
                 Self::write_default(&path)
             }
         }
+    }
+
+    /// `self` with every number Flux cannot draw with replaced by the
+    /// one in `fallback`, and a line for each one replaced.
+    ///
+    /// A config is hand-edited, and an editor that saves as you type
+    /// passes through `0` on the way to `0.9`. A text size of zero, a
+    /// negative line height or a width of `nan` would stop the window
+    /// drawing, or stop it altogether; none of them is ever taken.
+    pub fn usable_or(&self, fallback: &FluxConfig) -> (FluxConfig, Vec<String>) {
+        let mut config = self.clone();
+        let mut refused = Vec::new();
+        let mut check = |what: &str, value: &mut f32, kept: f32, (least, most): (f32, f32)| {
+            if !(value.is_finite() && *value >= least && *value <= most) {
+                refused.push(format!(
+                    "{what} = {value} is not between {least} and {most}; keeping {kept}"
+                ));
+                *value = kept;
+            }
+        };
+        check(
+            "[font] size",
+            &mut config.font.size,
+            fallback.font.size,
+            FONT_SIZE,
+        );
+        check(
+            "[font] line_height",
+            &mut config.font.line_height,
+            fallback.font.line_height,
+            LINE_HEIGHT,
+        );
+        check(
+            "[window] padding_horizontal",
+            &mut config.window.padding_horizontal,
+            fallback.window.padding_horizontal,
+            PADDING,
+        );
+        check(
+            "[window] padding_vertical",
+            &mut config.window.padding_vertical,
+            fallback.window.padding_vertical,
+            PADDING,
+        );
+        check(
+            "[sidebar] width",
+            &mut config.sidebar.width,
+            fallback.sidebar.width,
+            SIDEBAR_WIDTH,
+        );
+        if config.scrollback.lines > SCROLLBACK_MOST {
+            refused.push(format!(
+                "[scrollback] lines = {} is more than {SCROLLBACK_MOST}; keeping {}",
+                config.scrollback.lines, fallback.scrollback.lines
+            ));
+            config.scrollback.lines = fallback.scrollback.lines;
+        }
+        (config, refused)
     }
 
     /// Write the default config file and return the parsed defaults.

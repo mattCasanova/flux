@@ -54,10 +54,11 @@ pub struct Seen {
 /// A changed config file, read.
 #[derive(Debug, PartialEq)]
 pub enum ConfigRead {
-    /// It parses. `config` is what it holds; the flags say what
-    /// differs from the config as last read.
+    /// It parses. `config` is what it holds and `before` what the
+    /// file held when last read; the flags say what differs.
     Taken {
         config: Box<FluxConfig>,
+        before: Box<FluxConfig>,
         theme_changed: bool,
         rest_changed: bool,
     },
@@ -154,9 +155,10 @@ impl ConfigWatch {
             before.theme = new.theme.clone();
             before != new
         };
-        self.config_read = new.clone();
+        let before = Box::new(std::mem::replace(&mut self.config_read, new.clone()));
         Some(ConfigRead::Taken {
             config: Box::new(new),
+            before,
             theme_changed,
             rest_changed,
         })
@@ -251,6 +253,7 @@ mod tests {
             config:
                 Some(ConfigRead::Taken {
                     config,
+                    before,
                     theme_changed,
                     rest_changed,
                 }),
@@ -265,6 +268,8 @@ mod tests {
         );
         assert_eq!(config.theme.name.as_deref(), Some("catppuccin-latte"));
         assert_eq!(config.font.size, 15.25);
+        assert_eq!(before.theme.name.as_deref(), Some("tokyo-night-storm"));
+        assert_eq!(before.font.size, 15.25, "the file as it was last read");
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 
