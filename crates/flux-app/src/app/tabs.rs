@@ -804,6 +804,11 @@ impl App {
 /// Running splits in two: filled while any pane is working, hollow
 /// when every running pane has gone quiet waiting for keys.
 fn tab_status(activities: &[Activity], attention: Option<Attention>) -> TabStatus {
+    // A program that has stopped to ask comes before everything: it
+    // will not move until you answer.
+    if activities.contains(&Activity::Blocked) {
+        return TabStatus::NeedsYou;
+    }
     let working = activities.contains(&Activity::Working);
     let waiting = activities.contains(&Activity::Waiting);
     match (attention, working, waiting) {
@@ -839,6 +844,15 @@ fn tab_card(
     now: std::time::Instant,
 ) -> flux_renderer::SidebarCard {
     use flux_renderer::{CardLine, CardTone, Icon};
+    use flux_terminal::status::{Kind, State};
+    // What the tab's programs say of themselves: the most pressing.
+    let said = tab
+        .root
+        .panes()
+        .iter()
+        .filter(|pane| pane.terminal.is_executing())
+        .filter_map(|pane| pane.terminal.program_status())
+        .max_by_key(|said| said.state);
     let state = match status {
         TabStatus::Idle => None,
         TabStatus::Running => Some("Working"),
@@ -846,6 +860,12 @@ fn tab_card(
         TabStatus::Finished => Some("Finished"),
         TabStatus::Failed => Some("Failed"),
         TabStatus::Bell => Some("Rang the bell"),
+        TabStatus::NeedsYou => Some(match said.as_ref().and_then(|said| said.kind) {
+            Some(Kind::Permission) => "Needs you: permission",
+            Some(Kind::Question) => "Needs you: a question",
+            Some(Kind::Auth) => "Needs you: sign-in",
+            None => "Needs you",
+        }),
     }
     .map(|words| (status, words.to_string()));
     let line = |icon, text: String, tone| CardLine {
@@ -861,6 +881,24 @@ fn tab_card(
             title.to_string(),
             CardTone::Strong,
         ));
+    }
+    if let Some(said) = &said {
+        // The program's own line on what it is doing or asking.
+        if let Some(msg) = said
+            .msg
+            .as_ref()
+            .filter(|_| matches!(said.state, State::Working | State::Blocked))
+        {
+            // In quotes: these are the program's words, not Flux's.
+            lines.push(line(Icon::Info, format!("“{msg}”"), CardTone::Plain));
+        }
+        if said.under > 0 {
+            lines.push(line(
+                Icon::Rows2,
+                format!("{} of {} helpers at work", said.busy_under, said.under),
+                CardTone::Plain,
+            ));
+        }
     }
     if let Some(cwd) = cwd {
         lines.push(line(Icon::Folder, folder_in_full(cwd), CardTone::Plain));
@@ -890,11 +928,13 @@ fn tab_card(
             ));
         }
     }
-    lines.push(line(
-        Icon::Terminal,
-        program.unwrap_or("Shell").to_string(),
-        CardTone::Dim,
-    ));
+    // What is in front: by the process's name, or the name the
+    // program gave for itself.
+    let in_front = program
+        .map(str::to_string)
+        .or_else(|| said.as_ref().and_then(|said| said.app.clone()))
+        .unwrap_or_else(|| "Shell".to_string());
+    lines.push(line(Icon::Terminal, in_front, CardTone::Dim));
     flux_renderer::SidebarCard { state, lines }
 }
 
@@ -968,16 +1008,26 @@ fn tab_name(tab: &crate::mux::Tab) -> String {
 /// title from before this command began — that one is the shell's own
 /// (`user@host:~`, which says nothing the folder does not) or one an
 /// earlier program left behind.
-fn session_title(tab: &crate::mux::Tab) -> Option<&str> {
+fn session_title(tab: &crate::mux::Tab) -> Option<String> {
     let pane = tab.focused_pane()?;
     if !pane.terminal.is_executing() {
         return None;
     }
-    let (title, since) = pane.command_title.as_ref()?;
-    let running = pane.terminal.last_command()?;
-    (*since == running.started)
-        .then(|| title.trim())
-        .filter(|title| !title.is_empty())
+    // The label the program reports for itself comes first; then the
+    // window title it set.
+    let reported = pane
+        .terminal
+        .program_status()
+        .and_then(|said| said.title)
+        .map(|title| title.trim().to_string())
+        .filter(|title| !title.is_empty());
+    reported.or_else(|| {
+        let (title, since) = pane.command_title.as_ref()?;
+        let running = pane.terminal.last_command()?;
+        (*since == running.started)
+            .then(|| title.trim().to_string())
+            .filter(|title| !title.is_empty())
+    })
 }
 
 /// The name of the folder the tab is in; `~` for home.

@@ -70,6 +70,10 @@ pub(crate) enum StreamEvent {
     HistoryCleared,
     /// RIS (`ESC c`) — full terminal reset, screen and history gone.
     Reset,
+    /// OSC 7501 `?` — the program asks whether Flux listens for its
+    /// status. An event, so that the answer goes out where the
+    /// question stood among the other things it asked.
+    StatusAsked,
 }
 
 /// Side-channel OSC interceptor. See module docs for the design rationale.
@@ -84,6 +88,11 @@ pub(crate) struct BlockCapture {
     /// Events fired since the last `take_events` — drained by the
     /// terminal after every feed run.
     events: Vec<StreamEvent>,
+    /// What the program says it is doing (OSC 7501), and whether it
+    /// has asked if Flux listens and not yet been answered.
+    status: crate::status::Records,
+    /// The records changed since the last `take_status_changed`.
+    status_changed: bool,
 }
 
 impl BlockCapture {
@@ -108,6 +117,35 @@ impl BlockCapture {
 
     pub(crate) fn last_exit_code(&self) -> Option<i32> {
         self.last_exit_code
+    }
+
+    pub(crate) fn status(&self) -> &crate::status::Records {
+        &self.status
+    }
+
+    /// True once if the program's records have changed.
+    pub(crate) fn take_status_changed(&mut self) -> bool {
+        std::mem::take(&mut self.status_changed)
+    }
+
+    /// OSC 7501: a question or a report from the program. A body
+    /// with a `;` in it is not one the protocol allows.
+    fn handle_osc_7501(&mut self, params: &[&[u8]]) {
+        let [_, body] = params else { return };
+        match self.status.hear(body) {
+            crate::status::Heard::Question => self.events.push(StreamEvent::StatusAsked),
+            crate::status::Heard::Report => self.status_changed = true,
+            crate::status::Heard::Nothing => {}
+        }
+    }
+
+    /// The program's word no longer stands: its command has ended, a
+    /// new one has begun, the shell is at a new prompt, the terminal
+    /// was reset, or the program that spoke is seen to be gone.
+    pub(crate) fn forget_status(&mut self) {
+        if self.status.forget() {
+            self.status_changed = true;
+        }
     }
 
     /// Drain the events fired since the last call.
@@ -148,6 +186,7 @@ impl BlockCapture {
         };
         match sub {
             "A" => {
+                self.forget_status();
                 self.phase = Some(ShellPhase::Prompt);
                 self.events.push(StreamEvent::PromptStart);
                 log::debug!("OSC 133;A — prompt start");
@@ -158,11 +197,15 @@ impl BlockCapture {
                 log::debug!("OSC 133;B — command start");
             }
             "C" => {
+                // Whatever was said at the prompt (a background job,
+                // a straggler) is not this command's word.
+                self.forget_status();
                 self.phase = Some(ShellPhase::Executing);
                 self.events.push(StreamEvent::OutputStart);
                 log::debug!("OSC 133;C — execution start");
             }
             _ if sub.starts_with("D") => {
+                self.forget_status();
                 self.phase = Some(ShellPhase::Idle);
                 // Exit code may follow as params[2] or after ";".
                 let exit_code = params
@@ -190,6 +233,7 @@ impl Perform for BlockCapture {
         match first {
             b"7" => self.handle_osc_7(params),
             b"133" => self.handle_osc_133(params),
+            b"7501" => self.handle_osc_7501(params),
             _ => {}
         }
     }
@@ -219,6 +263,7 @@ impl Perform for BlockCapture {
     /// RIS (`ESC c`) resets the whole terminal, history included.
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
         if byte == b'c' && intermediates.is_empty() {
+            self.forget_status();
             self.events.push(StreamEvent::Reset);
         }
     }

@@ -3557,6 +3557,14 @@ fn snapshot_app_screens_when_asked() {
         let (x, y) = t.sidebar_entry(0);
         t.move_to(x, y);
         t.shoot(&dir, "app-card-failed");
+        // The program says it has stopped for a permission.
+        t.feed(
+            1,
+            b"\x1b]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIGNhcmdvIHRlc3Q/\x07",
+        );
+        let (x, y) = t.sidebar_entry(1);
+        t.move_to(x, y);
+        t.shoot(&dir, "app-card-needs-you");
     }
 
     std::fs::remove_dir_all(&cwd).unwrap();
@@ -5307,6 +5315,108 @@ fn a_hovered_entry_shows_its_card() {
     assert_eq!(t.app.sidebar_hover, Some(1));
     assert!(t.app.last_card.is_none());
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A program that asks whether Flux listens for its status (OSC 7501)
+/// is told yes, once, and from then on its own word is the tab's
+/// status: working, then stopped for the person — which outranks
+/// everything — with the reason and its own line on the card.
+#[test]
+fn a_program_that_reports_its_status_is_taken_at_its_word() {
+    let Some(mut t) = TestApp::new() else { return };
+    let entry = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].clone();
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    assert_eq!(t.written(0), "", "nothing is said unasked");
+    t.feed(0, b"\x1b]7501;?\x07");
+    assert_eq!(t.written(0), flux_terminal::status::ANSWER);
+
+    // Idle at its own prompt: no dot, though it is running and quiet.
+    t.feed(0, b"\x1b]7501;state=idle:app=claude-code\x07");
+    assert_eq!(entry(&t).status, flux_renderer::TabStatus::Idle);
+    t.feed(0, b"\x1b]7501;state=working:title=UGxhbiBhdWRpdA==\x07");
+    assert_eq!(entry(&t).status, flux_renderer::TabStatus::Running);
+    assert_eq!(entry(&t).title, "Plan audit", "the label it reports");
+
+    // "Run cargo test?" in base64.
+    t.feed(
+        0,
+        b"\x1b]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIGNhcmdvIHRlc3Q/\x1b\\",
+    );
+    assert_eq!(entry(&t).status, flux_renderer::TabStatus::NeedsYou);
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    let (card, ..) = t.app.last_card.clone().expect("a card");
+    assert_eq!(
+        card.state.map(|(_, words)| words).as_deref(),
+        Some("Needs you: permission")
+    );
+    let lines: Vec<String> = card.lines.into_iter().map(|line| line.text).collect();
+    assert!(
+        lines.contains(&"“Run cargo test?”".to_string()),
+        "the program's line, in quotes: {lines:?}"
+    );
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some("claude-code"),
+        "named by its own word when the process gives no name"
+    );
+    assert_eq!(
+        t.written(0),
+        flux_terminal::status::ANSWER,
+        "one answer only"
+    );
+
+    // Back at the shell's prompt, nothing it said stands.
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert_eq!(entry(&t).status, flux_renderer::TabStatus::Idle);
+}
+
+/// An agent that finishes its turn in a background tab is noted like
+/// a command that finished there; in the tab on screen it is not.
+#[test]
+fn a_turn_finished_in_a_background_tab_is_noted() {
+    let Some(mut t) = TestApp::new() else { return };
+    let status = |t: &TestApp, tab: usize| t.app.last_sidebar.clone().unwrap().0[tab].status;
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b]7501;state=working\x07");
+    t.feed(0, b"\x1b]7501;state=done\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Idle, "watched");
+
+    t.feed(0, b"\x1b]7501;state=working\x07");
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Running);
+    t.feed(0, b"\x1b]7501;state=done\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Finished);
+    t.feed(0, b"\x1b]7501;state=working\x07");
+    t.feed(0, b"\x1b]7501;state=error\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Failed);
+    // A program that needs you outranks even that.
+    t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::NeedsYou);
+    // Going idle from idle, or finishing with nothing begun, is not
+    // news.
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, b"claude\r\n");
+    t.feed(0, RUNNING);
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.feed(0, b"\x1b]7501;state=idle\x07");
+    t.feed(0, b"\x1b]7501;state=done\x07");
+    assert_eq!(status(&t, 0), flux_renderer::TabStatus::Idle);
+}
+
+/// Without shell marks Flux cannot tell a running program from the
+/// prompt, and a report is not taken for a running program's.
+#[test]
+fn a_status_report_with_no_command_running_moves_no_dot() {
+    let Some(mut t) = TestApp::new() else { return };
+    let status = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].status;
+    t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
+    assert_eq!(status(&t), flux_renderer::TabStatus::Idle);
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

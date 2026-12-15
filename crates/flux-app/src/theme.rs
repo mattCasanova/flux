@@ -680,6 +680,11 @@ mod tests {
                 "sidebar_failed",
             ),
             (file.ui.sidebar_bell, code.ui.sidebar_bell, "sidebar_bell"),
+            (
+                file.ui.sidebar_blocked,
+                code.ui.sidebar_blocked,
+                "sidebar_blocked",
+            ),
             (file.ui.titlebar_bg, code.ui.titlebar_bg, "titlebar_bg"),
             (file.ui.input_text, code.ui.input_text, "input_text"),
             (file.ui.input_dim, code.ui.input_dim, "input_dim"),

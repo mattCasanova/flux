@@ -218,6 +218,12 @@ pub struct TerminalState {
     /// Resolved color palette for named/indexed ANSI colors.
     theme: ResolvedTheme,
     event_rx: mpsc::Receiver<TermEvent>,
+    /// For the one thing Flux itself says to a program: yes, it
+    /// listens for status reports.
+    reply_tx: mpsc::Sender<TermEvent>,
+    /// How many more times the status question is answered in this
+    /// batch of bytes: a flood of questions gets one answer.
+    status_answers_left: u8,
     cols: usize,
     rows: usize,
 }
@@ -246,6 +252,7 @@ impl TerminalState {
     /// scrollback capacity in lines, and resolved color theme.
     pub fn new(cols: usize, rows: usize, scrollback_lines: usize, theme: ResolvedTheme) -> Self {
         let (tx, rx) = mpsc::channel();
+        let reply_tx = tx.clone();
         let event_proxy = EventProxy { tx };
 
         let config = TermConfig {
@@ -274,6 +281,8 @@ impl TerminalState {
             finished_commands: Vec::new(),
             last_command: None,
             event_rx: rx,
+            reply_tx,
+            status_answers_left: 1,
             cols,
             rows,
         }
@@ -317,10 +326,27 @@ impl TerminalState {
     /// Bytes are also stepped in `FEED_STEP` slices with a history settle
     /// between them — see `HISTORY_SLACK`.
     pub fn process_bytes(&mut self, bytes: &[u8]) {
+        self.status_answers_left = 1;
         for step in bytes.chunks(FEED_STEP) {
             self.feed_step(step);
             self.settle_history();
         }
+    }
+
+    /// The program here is seen to be gone: nothing it said stands.
+    pub fn forget_program_status(&mut self) {
+        self.block_capture.forget_status();
+    }
+
+    /// What the program here says it is doing (OSC 7501), if it has
+    /// said anything since the shell's last prompt.
+    pub fn program_status(&self) -> Option<crate::status::Summary> {
+        self.block_capture.status().summary()
+    }
+
+    /// True once after the program's word on what it is doing changes.
+    pub fn take_program_status_changed(&mut self) -> bool {
+        self.block_capture.take_status_changed()
     }
 
     fn feed_step(&mut self, bytes: &[u8]) {
@@ -368,6 +394,25 @@ impl TerminalState {
     fn apply_stream_events(&mut self, events: &[StreamEvent], history_before: usize) {
         for &event in events {
             match event {
+                StreamEvent::StatusAsked => {
+                    // Answered here, in its place among the program's
+                    // other questions (a program may ask this and then
+                    // what kind of terminal this is, and take the
+                    // second answer coming first for a no).
+                    //
+                    // Only a running command is answered where the
+                    // shell marks its commands: an answer written at
+                    // an idle prompt would land on the command line.
+                    let at_prompt = self.block_capture.integration_active()
+                        && self.block_capture.shell_phase() != ShellPhase::Executing;
+                    if !at_prompt && self.status_answers_left > 0 {
+                        self.status_answers_left -= 1;
+                        // The receiver is this struct's own field.
+                        let _ = self
+                            .reply_tx
+                            .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string()));
+                    }
+                }
                 StreamEvent::ScreenCleared => {
                     if self.is_alt_screen() {
                         continue;
@@ -472,7 +517,8 @@ impl TerminalState {
                         StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code),
                         StreamEvent::ScreenCleared
                         | StreamEvent::HistoryCleared
-                        | StreamEvent::Reset => unreachable!(),
+                        | StreamEvent::Reset
+                        | StreamEvent::StatusAsked => unreachable!(),
                     }
                 }
             }

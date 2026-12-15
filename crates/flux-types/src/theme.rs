@@ -52,6 +52,8 @@ pub struct UiColors {
     pub sidebar_failed: Color,
     /// Sidebar dot: a program in a background tab rang the bell.
     pub sidebar_bell: Color,
+    /// The program has stopped to ask the person something.
+    pub sidebar_blocked: Color,
     /// Custom titlebar strip (macOS unified chrome). Defaults to the
     /// main terminal background so the window reads as one surface.
     pub titlebar_bg: Color,
@@ -100,6 +102,7 @@ impl UiColors {
             sidebar_finished: accent,
             sidebar_failed: ansi[1],
             sidebar_bell: ansi[3],
+            sidebar_blocked: ansi[5],
             titlebar_bg: background,
             input_text: foreground,
             input_dim: ansi[8],
@@ -187,6 +190,7 @@ impl UiColors {
             sidebar_finished: accent,
             sidebar_failed: red,
             sidebar_bell: ansi[3],
+            sidebar_blocked: ansi[5],
             titlebar_bg: background,
             input_text: foreground,
             input_dim: readable(toward_text(0.45), background, DIM),
@@ -206,7 +210,7 @@ impl UiColors {
     }
 
     /// The name of every slot, as a theme file spells it.
-    pub const NAMES: [&'static str; 33] = [
+    pub const NAMES: [&'static str; 34] = [
         "accent",
         "divider",
         "cursor",
@@ -225,6 +229,7 @@ impl UiColors {
         "sidebar_finished",
         "sidebar_failed",
         "sidebar_bell",
+        "sidebar_blocked",
         "titlebar_bg",
         "input_text",
         "input_dim",
@@ -280,6 +285,7 @@ impl UiColors {
             "sidebar_finished" => &mut self.sidebar_finished,
             "sidebar_failed" => &mut self.sidebar_failed,
             "sidebar_bell" => &mut self.sidebar_bell,
+            "sidebar_blocked" => &mut self.sidebar_blocked,
             "titlebar_bg" => &mut self.titlebar_bg,
             "input_text" => &mut self.input_text,
             "input_dim" => &mut self.input_dim,
@@ -515,6 +521,7 @@ mod tests {
             sidebar_finished: marker,
             sidebar_failed: marker,
             sidebar_bell: marker,
+            sidebar_blocked: marker,
             titlebar_bg: marker,
             input_text: marker,
             input_dim: marker,

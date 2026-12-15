@@ -61,6 +61,9 @@ pub enum TabStatus {
     Failed,
     /// A program here rang the bell while the tab was in the background.
     Bell,
+    /// A program here says it has stopped for the person: a
+    /// permission, a question, a sign-in.
+    NeedsYou,
 }
 
 /// Where entry `index`'s close button sits: a square in the middle
@@ -117,6 +120,7 @@ pub(crate) fn status_mark(ui: &flux_types::UiColors, status: TabStatus) -> Optio
         TabStatus::Finished => Some((ui.sidebar_finished, false)),
         TabStatus::Failed => Some((ui.sidebar_failed, false)),
         TabStatus::Bell => Some((ui.sidebar_bell, false)),
+        TabStatus::NeedsYou => Some((ui.sidebar_blocked, false)),
     }
 }
 

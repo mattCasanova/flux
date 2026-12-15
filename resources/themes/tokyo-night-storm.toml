@@ -73,11 +73,13 @@ tab_text         = "#8c99bf"
 tab_focused_bg   = "#292e47"
 tab_focused_text = "#7aa2f7"
 # Its status dots: a command is running; one finished while you were
-# elsewhere; it failed; a program rang the bell.
+# elsewhere; it failed; a program rang the bell; a program has
+# stopped to ask you something.
 sidebar_running  = "#73daca"
 sidebar_finished = "#7aa2f7"
 sidebar_failed   = "#f7768e"
 sidebar_bell     = "#e0af68"
+sidebar_blocked  = "#bb9af7"
 
 titlebar_bg = "#24283b"
 
