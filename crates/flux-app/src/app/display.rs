@@ -331,7 +331,13 @@ fn history_panel(
     // or, in a search, the ones that match.
     let (places, title, hint): (Vec<usize>, String, &str) = match editor.search_query() {
         Some(query) => (
-            editor.search_matches().to_vec(),
+            // Less any dropped for age since the search was made.
+            editor
+                .search_matches()
+                .iter()
+                .copied()
+                .filter(|place| *place >= history.first())
+                .collect(),
             match (query.is_empty(), editor.search_matches().is_empty()) {
                 (true, _) => "HISTORY · type to search".into(),
                 (false, false) => format!("HISTORY · {query}"),
@@ -340,7 +346,7 @@ fn history_panel(
             "type to narrow · ↑ ↓ to move · enter runs · esc dismisses",
         ),
         None => (
-            (0..history.len()).collect(),
+            (history.first()..history.end()).collect(),
             "HISTORY".into(),
             "↑ ↓ to move · enter runs · esc dismisses · ctrl+r searches",
         ),

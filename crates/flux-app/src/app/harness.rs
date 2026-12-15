@@ -6092,6 +6092,19 @@ fn ctrl_r_searches_the_history() {
     assert_eq!(t.input(), "dra");
     assert_eq!(rows(&t), None);
 
+    // Enter on a search that matches nothing runs nothing: the box
+    // showed the draft and the search words run together, which is
+    // no command anyone asked for. The search ends, the draft is
+    // back, and a second Enter is an ordinary one.
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.type_text("x");
+    assert_eq!(t.input(), "drax");
+    assert_eq!(rows(&t), Some(0));
+    t.key(NamedKey::Enter);
+    assert_eq!(t.written(0).len(), sent, "something was run");
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
     // Enter runs the command stood on.
     t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
     for _ in 0..3 {
@@ -6151,6 +6164,17 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     }
     assert_eq!(rows(&t).map(|(.., c)| c), Some(count));
     t.key(NamedKey::Escape);
+
+    // From the pane below, it stands over the pane above: a pane's
+    // own height is not the limit.
+    assert!(t.app.focus_pane_direction(0, 1), "to the bottom pane");
+    let below = t.app.mux.focused_pane().unwrap().viewport;
+    t.key(NamedKey::ArrowUp);
+    let (top, tall, count) = rows(&t).expect("a panel");
+    assert_eq!(count, 9, "room for all, over the pane above");
+    assert!(top < below.y && top - tall >= panes_top);
+    t.key(NamedKey::Escape);
+    assert!(t.app.focus_pane_direction(0, -1));
 
     // No room above the bar at all: no panel, and the walk works.
     t.app.handle_resize(1600, 380);

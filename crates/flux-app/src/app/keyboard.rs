@@ -123,7 +123,9 @@ impl App {
         // stood on left in the box: a paste then goes into that
         // command, and an undo undoes the search.
         if action.is_some() && !pty_owns && self.searching_history() {
-            self.edit_input(false, |editor| editor.search_keep());
+            self.edit_input(false, |editor| {
+                editor.search_keep();
+            });
         }
         if let Some(action) = action
             && (!pty_owns || action.allowed_in_raw())
@@ -497,9 +499,14 @@ impl App {
                 let text = typed.unwrap_or_default().to_string();
                 self.edit_input(false, |editor| editor.search_type(&text));
             }
-            _ => {
-                self.edit_input(false, |editor| editor.search_keep());
-                return false;
+            (key, _) => {
+                let mut kept = false;
+                self.edit_input(false, |editor| kept = editor.search_keep());
+                // Nothing matched, so there is no command stood on:
+                // Enter ends the search and runs nothing. (What was
+                // being typed is back in the box, not what the box
+                // showed a moment ago.)
+                return !kept && *key == Key::Named(NamedKey::Enter);
             }
         }
         true

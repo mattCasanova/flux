@@ -16,8 +16,9 @@ pub type Ran = (String, Option<u64>);
 pub struct HistoryFile {
     path: PathBuf,
     parse: fn(&[u8]) -> Vec<Ran>,
-    /// The file's modified time and length when last read.
-    seen: Option<(SystemTime, u64)>,
+    /// The file's modified time (where the system keeps one) and
+    /// length when last read.
+    seen: Option<(Option<SystemTime>, u64)>,
 }
 
 impl HistoryFile {
@@ -46,17 +47,21 @@ impl HistoryFile {
                 return None;
             }
         };
-        let now = (
-            meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-            meta.len(),
-        );
+        let now = (meta.modified().ok(), meta.len());
         if self.seen == Some(now) {
             return None;
         }
         match std::fs::read(&self.path) {
             Ok(bytes) => {
                 self.seen = Some(now);
-                Some((self.parse)(&bytes))
+                // A shell may be part way through writing its last
+                // line: only whole lines are commands. The rest is
+                // read when the file next changes.
+                let whole = bytes
+                    .iter()
+                    .rposition(|byte| *byte == b'\n')
+                    .map_or(0, |end| end + 1);
+                Some((self.parse)(&bytes[..whole]))
             }
             Err(e) => {
                 log::warn!("shell history {}: {e}", self.path.display());
@@ -250,8 +255,14 @@ mod tests {
         std::fs::write(&path, ": 1:0;ls\n").unwrap();
         assert_eq!(file.read_if_changed(), Some(vec![ran("ls", Some(1))]));
         assert_eq!(file.read_if_changed(), None, "nothing new");
-        std::fs::write(&path, ": 1:0;ls\n: 2:0;pwd\n").unwrap();
-        assert_eq!(file.read_if_changed().map(|ran| ran.len()), Some(2));
+        // A last line still being written is not yet a command.
+        std::fs::write(&path, ": 1:0;ls\n: 2:0;pwd\n: 3:0;rm -rf bui").unwrap();
+        assert_eq!(
+            file.read_if_changed(),
+            Some(vec![ran("ls", Some(1)), ran("pwd", Some(2))])
+        );
+        std::fs::write(&path, ": 1:0;ls\n: 2:0;pwd\n: 3:0;rm -rf build/tmp\n").unwrap();
+        assert_eq!(file.read_if_changed().map(|ran| ran.len()), Some(3));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

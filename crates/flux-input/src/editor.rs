@@ -126,7 +126,6 @@ impl InputEditor {
             cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
         });
         self.last_edit = EditKind::None;
-        self.search = None;
         self.leave_recall();
         true
     }
@@ -142,7 +141,6 @@ impl InputEditor {
             cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
         });
         self.last_edit = EditKind::None;
-        self.search = None;
         self.leave_recall();
         true
     }
@@ -223,7 +221,6 @@ impl InputEditor {
     pub fn clear(&mut self) {
         // A search with nothing typed has an empty box and is still
         // something to abandon.
-        self.search = None;
         self.leave_recall();
         if self.buffer.is_empty() {
             return;
@@ -255,6 +252,7 @@ impl InputEditor {
     fn leave_recall(&mut self) {
         self.history_cursor = None;
         self.saved_buffer = None;
+        self.search = None;
     }
 
     fn prev_char_boundary(&self) -> usize {
@@ -288,10 +286,10 @@ impl InputEditor {
         let new_idx = match self.history_cursor {
             None => {
                 self.saved_buffer = Some(self.buffer.clone());
-                self.history.len() - 1
+                self.history.end() - 1
             }
             Some(i) => {
-                if i == 0 {
+                if i <= self.history.first() {
                     return; // already at oldest
                 }
                 i - 1
@@ -312,7 +310,7 @@ impl InputEditor {
         }
         match self.history_cursor {
             None => {}
-            Some(i) if i + 1 >= self.history.len() => {
+            Some(i) if i + 1 >= self.history.end() => {
                 self.history_cursor = None;
                 self.buffer = self.saved_buffer.take().unwrap_or_default();
                 self.cursor = self.buffer.len();
@@ -327,8 +325,8 @@ impl InputEditor {
         }
     }
 
-    /// Where in the history a recall stands (0 is the oldest command),
-    /// or `None` when a new command is being typed.
+    /// The place in the history a recall stands on, or `None` when a
+    /// new command is being typed.
     pub fn history_cursor(&self) -> Option<usize> {
         self.history_cursor
     }
@@ -412,12 +410,19 @@ impl InputEditor {
     /// Leave the search with the command stood on in the buffer, to
     /// edit or run. (Esc, which puts the draft back, is
     /// [`Self::cancel_history_recall`].)
-    pub fn search_keep(&mut self) {
-        if self.search.take().is_some() && self.history_cursor.is_none() {
-            // Nothing matched: back to what was being typed.
-            self.buffer = self.saved_buffer.take().unwrap_or_default();
-            self.cursor = self.buffer.len();
+    ///
+    /// False if nothing matched: then what was being typed is put
+    /// back, and there is no command to edit or run.
+    pub fn search_keep(&mut self) -> bool {
+        if self.search.take().is_none() {
+            return false;
         }
+        if self.history_cursor.is_some() {
+            return true;
+        }
+        self.buffer = self.saved_buffer.take().unwrap_or_default();
+        self.cursor = self.buffer.len();
+        false
     }
 
     /// Search for `query`: every word of it, in any order and any
@@ -658,7 +663,8 @@ mod tests {
             editor.search_backspace();
         }
         editor.search_type("build");
-        editor.search_keep();
+        assert!(editor.search_keep());
+        assert!(!editor.search_keep(), "no search to keep from");
         assert_eq!(editor.buffer(), "cargo build");
         assert_eq!(editor.search_query(), None);
         assert_eq!(editor.take_line(), "cargo build");
@@ -690,10 +696,62 @@ mod tests {
         editor.search_start();
         editor.search_type("zzz");
         assert_eq!(editor.buffer(), "drazzz");
-        editor.search_keep();
+        assert!(!editor.search_keep(), "no command was kept");
         assert_eq!(editor.buffer(), "dra");
         assert_eq!(editor.search_query(), None);
         assert!(!editor.is_in_history_recall());
+    }
+
+    /// Text put into the box during a search (a paste from the
+    /// palette or the menu bar, which do not go through the keys)
+    /// ends the search with the command and the text both there.
+    #[test]
+    fn an_edit_during_a_search_ends_it_and_keeps_the_line() {
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.insert_str("draft");
+        editor.search_start();
+        for _ in 0..5 {
+            editor.search_backspace();
+        }
+        editor.search_type("git");
+        assert_eq!(editor.buffer(), "git pull");
+        editor.insert_str(" --rebase");
+        assert_eq!(editor.search_query(), None);
+        assert_eq!(editor.buffer(), "git pull --rebase");
+        assert!(!editor.search_keep());
+        assert_eq!(editor.buffer(), "git pull --rebase", "not wiped");
+        assert_eq!(editor.take_line(), "git pull --rebase");
+    }
+
+    /// A pane walking back is not moved when the oldest commands are
+    /// dropped under it: a place is a command's for good.
+    #[test]
+    fn a_walk_is_not_moved_when_old_commands_are_dropped() {
+        let history = CommandHistory::in_memory(3);
+        for command in ["a", "b", "c"] {
+            history.append(command.into());
+        }
+        let mut editor = InputEditor::with_history(history.clone());
+        editor.history_prev();
+        editor.history_prev();
+        assert_eq!(editor.buffer(), "b");
+        // Another pane runs two commands: `a` and `b` are dropped.
+        history.append("d".into());
+        history.append("e".into());
+        editor.history_next();
+        assert_eq!(editor.buffer(), "c", "the one after b, still");
+        editor.history_prev();
+        assert_eq!(editor.buffer(), "c", "b is gone: c is the oldest");
+        editor.history_next();
+        editor.history_next();
+        assert_eq!(editor.buffer(), "e");
+
+        let mut editor = InputEditor::with_history(history.clone());
+        editor.search_start();
+        assert_eq!(editor.search_matches(), [2, 3, 4]);
+        history.append("f".into());
+        editor.search_step(-1);
+        assert_eq!(editor.buffer(), "d", "the match before e");
     }
 
     /// Ctrl+C ends a recall or a search for good: nothing of it is

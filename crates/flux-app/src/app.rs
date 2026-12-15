@@ -221,8 +221,8 @@ pub struct App {
     pub(crate) session_save_due: Option<std::time::Instant>,
     /// True from a restore until the first frame drawn with it.
     pub(crate) restore_unconfirmed: bool,
-    /// Shell history loaded at startup — cloned into each new pane's
-    /// editor. (Live cross-pane history sync is future work.)
+    /// The command history. Each pane's editor has a handle on this
+    /// one store, so a command run in any pane is in all of them.
     pub(crate) base_history: CommandHistory,
     /// The shell's own history file, read again when a walk back
     /// through history starts, for what other terminals have run

@@ -45,6 +45,23 @@ pub const HISTORY_FRAME_LINES: usize = 3;
 /// a pane too narrow for that the time is left out.
 const LEAST_COMMAND_COLS: usize = 16;
 
+/// Where a row's two parts go in a panel `cols` columns wide: how
+/// many columns the command has, and the column its time (`when`
+/// columns long) starts at. The time ends at the right edge with two
+/// blank columns before it. `None` for the time when it would leave
+/// the command fewer than [`LEAST_COMMAND_COLS`]: the command then
+/// has the whole row.
+fn row_columns(cols: usize, when: usize) -> (usize, Option<usize>) {
+    let edge = cols.saturating_sub(PAD_COLS);
+    let when_col = edge
+        .checked_sub(when)
+        .filter(|col| *col >= PAD_COLS + LEAST_COMMAND_COLS + 2);
+    let room = when_col
+        .map_or(edge, |col| col - 2)
+        .saturating_sub(PAD_COLS);
+    (room, when_col)
+}
+
 impl Renderer {
     /// Show the history panel, or take it down.
     pub fn set_history_panel(&mut self, panel: Option<&HistoryPanel>) {
@@ -126,13 +143,7 @@ impl Renderer {
                 }
                 // The time ends at the right edge; the command has
                 // what is left, and is cut with a mark if it is longer.
-                let edge = cols.saturating_sub(PAD_COLS);
-                let when_col = edge
-                    .checked_sub(row.when.chars().count())
-                    .filter(|col| *col >= PAD_COLS + LEAST_COMMAND_COLS + 2);
-                let room = when_col
-                    .map_or(edge, |col| col - 2)
-                    .saturating_sub(PAD_COLS);
+                let (room, when_col) = row_columns(cols, row.when.chars().count());
                 let command: Vec<char> = row
                     .command
                     .chars()
@@ -170,5 +181,26 @@ impl Renderer {
     /// the height of each, and how many. `None` when it is not shown.
     pub fn history_rows(&self) -> Option<(f32, f32, usize)> {
         self.history_rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_gives_the_time_up_before_the_command() {
+        // 80 columns, "3 months ago": the time ends two in from the
+        // edge, the command has what is left less a gap of two.
+        assert_eq!(row_columns(80, 12), (62, Some(66)));
+        // Just room for sixteen columns of command and the time.
+        assert_eq!(row_columns(34, 12), (16, Some(20)));
+        // One column less: no time, and the command has the row.
+        assert_eq!(row_columns(33, 12), (29, None));
+        // A row with no time to show.
+        assert_eq!(row_columns(33, 0), (27, Some(31)));
+        // Too narrow for anything: nothing, and no underflow.
+        assert_eq!(row_columns(3, 12), (0, None));
+        assert_eq!(row_columns(0, 12), (0, None));
     }
 }
