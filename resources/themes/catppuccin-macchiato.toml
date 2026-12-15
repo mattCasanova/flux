@@ -1,0 +1,73 @@
+# Catppuccin Macchiato (dark).
+# Colors from Catppuccin (MIT License, Copyright (c) 2021 Catppuccin):
+# the official palette, github.com/catppuccin/palette (palette.json),
+# its terminal colors for the sixteen below and its named colors for
+# the rest, used as the Catppuccin style guide gives them roles
+# (mantle for side panels, surfaces for what is raised, mauve for the
+# accent). The license text is beside this file.
+name = "Catppuccin Macchiato"
+
+background = "#24273a"
+foreground = "#cad3f5"
+cursor     = "#f4dbd6"
+
+black   = "#494d64"
+red     = "#ed8796"
+green   = "#a6da95"
+yellow  = "#eed49f"
+blue    = "#8aadf4"
+magenta = "#f5bde6"
+cyan    = "#8bd5ca"
+white   = "#a5adcb"
+
+bright_black   = "#5b6078"
+bright_red     = "#ec7486"
+bright_green   = "#8ccf7f"
+bright_yellow  = "#e1c682"
+bright_blue    = "#78a1f6"
+bright_magenta = "#f2a9dd"
+bright_cyan    = "#63cbc0"
+bright_white   = "#b8c0e0"
+
+[ui]
+accent  = "#c6a0f6"
+divider = "#494d64"
+cursor      = "#f4dbd6"
+cursor_text = "#24273a"
+
+selection      = "#939ab74d"
+block_selected = "#c6a0f633"
+search_match   = "#eed49f59"
+search_focus   = "#f5a97fa6"
+
+scrollbar_thumb = "#8087a28c"
+scrollbar_track = "#6e738d1a"
+
+tab_bg           = "#1e2030"
+tab_text         = "#a5adcb"
+tab_focused_bg   = "#363a4f"
+tab_focused_text = "#c6a0f6"
+sidebar_running  = "#a6da95"
+sidebar_finished = "#8aadf4"
+sidebar_failed   = "#ed8796"
+sidebar_bell     = "#eed49f"
+sidebar_blocked  = "#f5bde6"
+
+titlebar_bg = "#24273a"
+
+input_text = "#cad3f5"
+input_dim  = "#8087a2"
+
+popup_bg          = "#1e2030"
+popup_selected_bg = "#494d64"
+popup_directory   = "#8aadf4"
+popup_file        = "#cad3f5"
+popup_symlink     = "#f5bde6"
+
+sticky_bg   = "#363a4ff5"
+sticky_text = "#cad3f5"
+
+pane_accent = "#c6a0f6e6"
+
+input_rule   = "#494d64"
+input_prompt = "#c6a0f6"

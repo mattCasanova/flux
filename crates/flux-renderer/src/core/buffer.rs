@@ -39,6 +39,19 @@ impl Renderer {
     /// Grows the GPU buffer if the combined size exceeds current
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
+        self.upload_lists(false);
+    }
+
+    /// As [`Self::rebuild_combined_buffer`], for when only the sidebar
+    /// has changed: the lists painted before it (every pane's cells,
+    /// the bulk of the buffer) are on the GPU as they are, and are not
+    /// sent again. A working tab's bar is redrawn many times a second;
+    /// this is what a frame of it costs.
+    pub(crate) fn rebuild_from_sidebar(&mut self) {
+        self.upload_lists(true);
+    }
+
+    fn upload_lists(&mut self, from_sidebar: bool) {
         // Paint order: panes → scrollbars → frames → input → page
         // → popup → sidebar → titlebar → card → notice → overlay. (The
         // popup — find bar, completions — belongs to a pane, and a
@@ -64,11 +77,37 @@ impl Renderer {
         slices.push(&self.notice_instances);
         slices.push(&self.overlay_instances);
 
+        let before_sidebar: usize = slices
+            .iter()
+            .take_while(|list| !std::ptr::eq(**list, &self.sidebar_instances))
+            .map(|list| list.len())
+            .sum();
         let total: usize = slices.iter().map(|s| s.len()).sum();
         if total == 0 {
             self.instance_count = 0;
+            self.sent_before_sidebar = 0;
             return;
         }
+        // Lists before the sidebar's keep their place only if the
+        // buffer is the one they were written to.
+        let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
+            let before = slices
+                .iter()
+                .position(|list| std::ptr::eq(*list, &self.sidebar_instances))
+                .expect("the sidebar's list is always among the lists");
+            // What is painted before the sidebar must be what was
+            // last sent. Whoever changes one of those lists sends
+            // everything (or sets `lists_unsent`); a change in their
+            // total size here means someone did not.
+            let cells: usize = slices[..before].iter().map(|list| list.len()).sum();
+            debug_assert_eq!(
+                cells, self.sent_before_sidebar,
+                "a list painted before the sidebar changed without being sent"
+            );
+            before
+        } else {
+            0
+        };
 
         if total > self.instance_capacity {
             self.instance_capacity = total * 2;
@@ -80,15 +119,20 @@ impl Renderer {
         let mut offset: u64 = 0;
         for slice in slices {
             if !slice.is_empty() {
-                self.gpu.queue.write_buffer(
-                    &self.instance_buffer,
-                    offset,
-                    bytemuck::cast_slice(slice),
-                );
+                if skip == 0 {
+                    self.gpu.queue.write_buffer(
+                        &self.instance_buffer,
+                        offset,
+                        bytemuck::cast_slice(slice),
+                    );
+                }
                 offset += (slice.len() * std::mem::size_of::<CellInstance>()) as u64;
             }
+            skip = skip.saturating_sub(1);
         }
 
         self.instance_count = total as u32;
+        self.lists_unsent = false;
+        self.sent_before_sidebar = before_sidebar;
     }
 }

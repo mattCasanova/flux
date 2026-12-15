@@ -1,7 +1,10 @@
 # Catppuccin Latte (light).
-# Colors from Catppuccin (MIT License, Copyright (c) 2021 Catppuccin),
-# github.com/catppuccin/alacritty. Rewritten into Flux's theme format;
-# the license text is beside this file.
+# Colors from Catppuccin (MIT License, Copyright (c) 2021 Catppuccin):
+# the official palette, github.com/catppuccin/palette (palette.json),
+# its terminal colors for the sixteen below and its named colors for
+# the rest, used as the Catppuccin style guide gives them roles
+# (mantle for side panels, surfaces for what is raised, mauve for the
+# accent). The license text is beside this file.
 name = "Catppuccin Latte"
 
 background = "#eff1f5"
@@ -27,4 +30,44 @@ bright_cyan    = "#2d9fa8"
 bright_white   = "#bcc0cc"
 
 [ui]
+accent  = "#8839ef"
+divider = "#bcc0cc"
+cursor      = "#dc8a78"
 cursor_text = "#eff1f5"
+
+selection      = "#7c7f934d"
+block_selected = "#8839ef33"
+search_match   = "#df8e1d59"
+search_focus   = "#fe640ba6"
+
+scrollbar_thumb = "#8c8fa18c"
+scrollbar_track = "#9ca0b01a"
+
+tab_bg           = "#e6e9ef"
+tab_text         = "#6c6f85"
+tab_focused_bg   = "#ccd0da"
+tab_focused_text = "#8839ef"
+sidebar_running  = "#40a02b"
+sidebar_finished = "#1e66f5"
+sidebar_failed   = "#d20f39"
+sidebar_bell     = "#df8e1d"
+sidebar_blocked  = "#ea76cb"
+
+titlebar_bg = "#eff1f5"
+
+input_text = "#4c4f69"
+input_dim  = "#7c7f93"
+
+popup_bg          = "#e6e9ef"
+popup_selected_bg = "#bcc0cc"
+popup_directory   = "#1e66f5"
+popup_file        = "#4c4f69"
+popup_symlink     = "#ea76cb"
+
+sticky_bg   = "#ccd0daf5"
+sticky_text = "#4c4f69"
+
+pane_accent = "#8839efe6"
+
+input_rule   = "#bcc0cc"
+input_prompt = "#8839ef"

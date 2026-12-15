@@ -432,7 +432,7 @@ impl Renderer {
         }
 
         self.sidebar_instances = instances;
-        self.rebuild_combined_buffer();
+        self.rebuild_from_sidebar();
     }
 }
 

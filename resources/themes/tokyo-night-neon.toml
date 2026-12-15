@@ -1,0 +1,81 @@
+# Tokyo Night Neon — Tokyo Night Storm with the lights on: purple
+# text, and hot pink wherever Flux points at something (the cursor,
+# the pane in focus, a working tab's bar, the scrollbar).
+#
+# Flux's own variation; the base palette is Tokyo Night by Enkia
+# (MIT License), github.com/enkia/tokyo-night-vscode-theme.
+
+name = "Tokyo Night Neon"
+
+background = "#24283b"
+foreground = "#bb9af7"
+
+cursor = "#ff4785"
+
+black   = "#414868"
+red     = "#ff4785"
+green   = "#73daca"
+yellow  = "#e0af68"
+blue    = "#7aa2f7"
+magenta = "#c77dff"
+cyan    = "#7dcfff"
+white   = "#c0caf5"
+
+bright_black   = "#6a7799"
+bright_red     = "#ff79a8"
+bright_green   = "#b8e986"
+bright_yellow  = "#f4cc70"
+bright_blue    = "#9cc1ff"
+bright_magenta = "#e0aaff"
+bright_cyan    = "#a3e6ff"
+bright_white   = "#e0e6ff"
+
+[ui]
+accent  = "#ff4785"
+divider = "#4d5473"
+cursor      = "#ff4785"
+cursor_text = "#24283b"
+
+selection      = "#ff47854d"
+block_selected = "#c77dff33"
+search_match   = "#e0af6859"
+search_focus   = "#ff9e64a6"
+
+scrollbar_thumb = "#ff4785b3"
+scrollbar_track = "#ff47851f"
+
+tab_bg           = "#1a1c2b"
+tab_text         = "#9d8fc7"
+tab_focused_bg   = "#2d2a4a"
+tab_focused_text = "#ff4785"
+# Working is the pink of everything live; a failure is a plain red,
+# so the two are not taken for each other.
+sidebar_running  = "#ff4785"
+sidebar_finished = "#7dcfff"
+sidebar_failed   = "#ff3d3d"
+sidebar_bell     = "#e0af68"
+sidebar_blocked  = "#c77dff"
+
+titlebar_bg = "#24283b"
+
+input_text = "#bb9af7"
+input_dim  = "#6a7799"
+
+popup_bg          = "#1f2335"
+popup_selected_bg = "#3d3563"
+popup_directory   = "#c77dff"
+popup_file        = "#bb9af7"
+popup_symlink     = "#ff79a8"
+
+notice_bg   = "#3b2f3a"
+notice_text = "#ff79a8"
+
+sticky_bg          = "#242942f5"
+sticky_failed_bg   = "#4d2933f5"
+sticky_text        = "#bb9af7"
+sticky_failed_text = "#ff79a8"
+
+pane_accent = "#ff4785e6"
+
+input_rule   = "#4d5473"
+input_prompt = "#ff4785"

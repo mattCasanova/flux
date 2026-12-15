@@ -236,10 +236,14 @@ mod tests {
         let rows = &panel.sections[0].rows;
         assert_eq!(rows[0].label, "Tokyo Night Storm");
         assert_eq!(rows[0].hint, "built in");
-        assert_eq!(rows[3].label, "Catppuccin Mocha");
-        assert_eq!(rows[3].hint, "in use · built in");
-        assert_eq!(panel.selected, Some(3));
-        assert_eq!(panel.footer, "4 of 5 · Enter keeps · Esc puts back");
+        assert_eq!(rows[4].label, "Catppuccin Mocha");
+        assert_eq!(rows[4].hint, "in use · built in");
+        assert_eq!(panel.selected, Some(4));
+        let built_in = crate::theme::BUILT_IN.len();
+        assert_eq!(
+            panel.footer,
+            format!("5 of {built_in} · Enter keeps · Esc puts back")
+        );
         // No theme named in the config (its colors are the config's
         // own): nothing is highlighted until the first move, which
         // lands on the first theme.
@@ -248,7 +252,7 @@ mod tests {
         assert_eq!(unnamed.panel(10).selected, None);
         assert_eq!(
             unnamed.panel(10).footer,
-            "5 themes · arrows preview · Esc closes"
+            format!("{built_in} themes · arrows preview · Esc closes")
         );
         unnamed.step(1);
         assert_eq!(unnamed.picked().unwrap().name, "tokyo-night-storm");
@@ -282,7 +286,7 @@ mod tests {
         picker.step(-3);
         assert_eq!(picker.selected, 0);
         picker.step(99);
-        assert_eq!(picker.selected, 4);
+        assert_eq!(picker.selected, crate::theme::BUILT_IN.len() - 1);
         let panel = picker.panel(2);
         assert_eq!(panel.sections[0].rows.len(), 2);
         assert_eq!(panel.sections[0].rows[1].label, "Catppuccin Latte");
@@ -305,7 +309,10 @@ mod tests {
         assert_eq!(picker.entries.len(), crate::theme::BUILT_IN.len() + 1);
         assert_eq!(picker.unusable.len(), 1, "broken.toml is not offered");
         let panel = picker.panel(10);
-        assert_eq!(panel.sections[0].rows[5].hint, "in use · yours");
+        assert_eq!(
+            panel.sections[0].rows[crate::theme::BUILT_IN.len()].hint,
+            "in use · yours"
+        );
         assert!(
             panel.footer.starts_with("`red`: \"tomato\" is not a color"),
             "{}",
