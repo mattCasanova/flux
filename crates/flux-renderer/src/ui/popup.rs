@@ -270,6 +270,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [c.r, c.g, c.b, c.a],
             bg_color: [c.r, c.g, c.b, c.a],
+            shape: [0.0; 4],
         };
 
         for (row_idx, (name, kind)) in candidates.iter().enumerate() {
@@ -355,6 +356,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [bg.r, bg.g, bg.b, bg.a],
             bg_color: [bg.r, bg.g, bg.b, bg.a],
+            shape: [0.0; 4],
         });
         // Accent stripe on the left edge.
         instances.push(CellInstance {
@@ -363,6 +365,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [accent.r, accent.g, accent.b, accent.a],
             bg_color: [accent.r, accent.g, accent.b, accent.a],
+            shape: [0.0; 4],
         });
 
         let query_len = query.chars().count();
@@ -423,6 +426,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [bg.r, bg.g, bg.b, bg.a],
             bg_color: [bg.r, bg.g, bg.b, bg.a],
+            shape: [0.0; 4],
         });
         for (i, ch) in text.chars().enumerate() {
             if ch == ' ' {

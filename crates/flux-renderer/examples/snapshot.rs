@@ -47,6 +47,7 @@ fn main() -> anyhow::Result<()> {
     let gutter = 8.0 * SCALE;
 
     renderer.set_padding(pad, pad);
+    renderer.set_ui_scale(SCALE);
     renderer.set_content_top(titlebar_h);
     renderer.set_titlebar(titlebar_h, 78.0 * SCALE);
     renderer.set_sidebar(

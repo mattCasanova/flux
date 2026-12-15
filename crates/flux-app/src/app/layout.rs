@@ -157,6 +157,9 @@ impl App {
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {}", scale_factor);
         self.screen.scale = scale_factor;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_ui_scale(scale_factor);
+        }
         self.rebuild_font(self.font_size, scale_factor);
     }
 

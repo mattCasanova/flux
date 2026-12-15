@@ -613,3 +613,138 @@ fn a_notice_is_centered_in_its_area_in_its_tone() {
     let (lo, _) = span_of(&frame, ui.notice_bg).unwrap();
     assert!((lo as f32 - left).abs() < 1.5, "starts at {lo}");
 }
+
+/// The box around every pixel of `color` in the frame.
+fn bounds_of(frame: &Frame, color: Color) -> Option<(u32, u32, u32, u32)> {
+    let mut found: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..frame.height {
+        for x in 0..frame.width {
+            if close(frame.pixel(x, y), rgba(color)) {
+                let (x0, y0, x1, y1) = found.unwrap_or((x, y, x, y));
+                found = Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)));
+            }
+        }
+    }
+    found
+}
+
+fn plain_panel() -> OverlayPanel {
+    OverlayPanel {
+        title: "Change theme".into(),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: vec![OverlayRow {
+                label: "Tokyo Night".into(),
+                hint: "built in".into(),
+            }],
+        }],
+        columns: 1,
+        // No dimming, so the window around the panel keeps its color.
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    }
+}
+
+/// An overlay panel has round corners: the very corner of its box
+/// shows what is behind it, while the edges and the inside are drawn.
+#[test]
+fn an_overlay_panel_has_round_corners() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&plain_panel()));
+    let frame = renderer.capture().unwrap();
+
+    let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
+    assert!(x1 - x0 > 100 && y1 - y0 > 60, "the border is panel-sized");
+    // 10pt corners at 2x are 20px: well inside that, on the edge.
+    let mid_x = (x0 + x1) / 2;
+    assert_pixel(
+        &frame,
+        mid_x as f32,
+        y0 as f32,
+        theme.ui.divider,
+        "top edge",
+    );
+    for (x, y, which) in [
+        (x0, y0, "top left"),
+        (x1, y0, "top right"),
+        (x0, y1, "bottom left"),
+        (x1, y1, "bottom right"),
+    ] {
+        let got = frame.pixel(x, y);
+        assert!(
+            !close(got, rgba(theme.ui.divider)) && !close(got, rgba(theme.ui.popup_bg)),
+            "the {which} corner pixel is part of the panel ({got:?}): the corner is square"
+        );
+    }
+    // Just inside where the curve ends, the panel is filled.
+    assert_pixel(
+        &frame,
+        (x0 + 22) as f32,
+        (y0 + 22) as f32,
+        theme.ui.popup_bg,
+        "inside the corner",
+    );
+}
+
+/// The panel casts a soft shadow: darker than the window just below
+/// it, fading to nothing further away.
+#[test]
+fn an_overlay_panel_casts_a_shadow_that_fades() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&plain_panel()));
+    let frame = renderer.capture().unwrap();
+    let (x0, _, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
+    let mid_x = (x0 + x1) / 2;
+
+    let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    let window = light(rgba(theme.background));
+    let near = light(frame.pixel(mid_x, y1 + 6));
+    let further = light(frame.pixel(mid_x, y1 + 40));
+    assert!(
+        near + 12 < window,
+        "no shadow under the panel: {near} against a window of {window}"
+    );
+    assert!(
+        near < further,
+        "the shadow does not fade: {near} near, {further} further out"
+    );
+    assert_pixel(&frame, 5.0, 5.0, theme.background, "far from the panel");
+}
+
+/// The sidebar button in the titlebar is sized in points: on a 2x
+/// screen it is drawn twice as large, not left at 1x size.
+#[test]
+fn the_titlebar_button_grows_with_the_screen_scale() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let ink_width = |renderer: &mut Renderer, scale: f32| {
+        renderer.set_ui_scale(scale);
+        renderer.set_titlebar(34.0 * scale, 78.0 * scale);
+        let frame = renderer.capture().unwrap();
+        let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.tab_text)
+            .expect("the button is drawn in the tab text color");
+        let (_, _, hit_w, _) = renderer.titlebar_toggle_rect();
+        (x1 - x0 + 1, y1 - y0 + 1, hit_w)
+    };
+    let (w1, h1, hit1) = ink_width(&mut renderer, 1.0);
+    let (w2, h2, hit2) = ink_width(&mut renderer, 2.0);
+    assert!(
+        (15..=17).contains(&w1) && (11..=13).contains(&h1),
+        "at 1x the icon is {w1}x{h1}, expected about 16x12"
+    );
+    assert!(
+        (31..=33).contains(&w2) && (23..=25).contains(&h2),
+        "at 2x the icon is {w2}x{h2}, expected about 32x24"
+    );
+    assert_eq!(hit2, hit1 * 2.0, "the clickable area scales too");
+}

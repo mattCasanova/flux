@@ -207,6 +207,7 @@ impl App {
     /// `self.screen` must be set first — padding scales with it. Shared by
     /// the windowed renderer and the headless one tests build.
     pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
+        renderer.set_ui_scale(self.screen.scale);
         renderer.set_padding(
             self.config.window.padding_horizontal * self.screen.scale,
             self.config.window.padding_vertical * self.screen.scale,

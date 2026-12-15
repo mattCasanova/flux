@@ -19,6 +19,9 @@ struct CellInstance {
     @location(4) glyph_uv: vec4<f32>,      // atlas region: [u, v, w, h]
     @location(5) fg_color: vec4<f32>,
     @location(6) bg_color: vec4<f32>,
+    // A drawn shape: x = corner radius, y = border width,
+    // z = shadow blur (all pixels). All zero = a plain cell.
+    @location(7) shape: vec4<f32>,
 };
 
 // ── Uniforms ───────────────────────────────────────────────────
@@ -38,6 +41,9 @@ struct VertexOutput {
     @location(0) uv: vec2<f32>,
     @location(1) fg_color: vec4<f32>,
     @location(2) bg_color: vec4<f32>,
+    @location(3) local: vec2<f32>,   // pixel position inside the quad
+    @location(4) size: vec2<f32>,    // quad size in pixels
+    @location(5) shape: vec4<f32>,
 };
 
 @vertex
@@ -53,17 +59,57 @@ fn vs_main(vertex: QuadVertex, instance: CellInstance) -> VertexOutput {
 
     out.fg_color = instance.fg_color;
     out.bg_color = instance.bg_color;
+    out.local = vertex.quad_pos * instance.cell_size;
+    out.size = instance.cell_size;
+    out.shape = instance.shape;
 
     return out;
 }
 
 // ── Fragment stage ─────────────────────────────────────────────
 
+// Signed distance from `p` (measured from the box's center) to the
+// edge of a box with half-size `half` and corner radius `r`.
+// Negative inside.
+fn round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+    let q = abs(p) - half + vec2(r, r);
+    return length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // Sample glyph alpha from atlas (single-channel grayscale atlas)
     let glyph_alpha = textureSample(glyph_atlas, atlas_sampler, in.uv).r;
 
-    // Where glyph exists -> foreground color. Where empty -> background color.
-    return mix(in.bg_color, in.fg_color, glyph_alpha);
+    let radius = in.shape.x;
+    let border = in.shape.y;
+    let blur = in.shape.z;
+    if (radius <= 0.0 && border <= 0.0 && blur <= 0.0) {
+        // Where glyph exists -> foreground color. Where empty -> background color.
+        return mix(in.bg_color, in.fg_color, glyph_alpha);
+    }
+
+    let half = in.size * 0.5;
+    let p = in.local - half;
+
+    if (blur > 0.0) {
+        // A soft shadow: the quad is the casting box grown by `blur`
+        // on every side, and the color fades out across that margin.
+        let box = max(half - vec2(blur, blur), vec2(0.0, 0.0));
+        let r = min(radius, min(box.x, box.y));
+        let d = round_box(p, box, r);
+        let fade = 1.0 - smoothstep(-blur, blur, d);
+        return vec4(in.bg_color.rgb, in.bg_color.a * fade * fade);
+    }
+
+    // A filled box with round corners: bg is the fill, fg the border.
+    let r = min(radius, min(half.x, half.y));
+    let d = round_box(p, half, r);
+    let cover = clamp(0.5 - d, 0.0, 1.0);
+    var color = in.bg_color;
+    if (border > 0.0) {
+        let inside = clamp(0.5 - (d + border), 0.0, 1.0);
+        color = mix(in.fg_color, in.bg_color, inside);
+    }
+    return vec4(color.rgb, color.a * cover);
 }

@@ -55,6 +55,10 @@ pub(crate) struct CellInstance {
     pub fg_color: [f32; 4],
     /// Background color RGBA (0.0-1.0)
     pub bg_color: [f32; 4],
+    /// A drawn shape instead of a glyph: corner radius, border width
+    /// and shadow blur, in pixels. All zero is a plain cell. See
+    /// `ui::kit`.
+    pub shape: [f32; 4],
 }
 
 impl QuadVertex {
@@ -108,6 +112,11 @@ impl CellInstance {
                     format: wgpu::VertexFormat::Float32x4,
                     offset: std::mem::offset_of!(CellInstance, bg_color) as u64,
                     shader_location: 6,
+                },
+                wgpu::VertexAttribute {
+                    format: wgpu::VertexFormat::Float32x4,
+                    offset: std::mem::offset_of!(CellInstance, shape) as u64,
+                    shader_location: 7,
                 },
             ],
         }

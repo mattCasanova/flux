@@ -77,6 +77,7 @@ impl Renderer {
                         divider_color.b,
                         divider_color.a,
                     ],
+                    shape: [0.0; 4],
                 });
             };
             rule(bar_y + cell_h * 0.5, &mut instances);
@@ -135,6 +136,7 @@ impl Renderer {
                             cursor_color.b,
                             cursor_color.a,
                         ],
+                        shape: [0.0; 4],
                     });
                 }
 

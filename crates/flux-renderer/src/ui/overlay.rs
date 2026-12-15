@@ -8,7 +8,8 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::Color;
+use crate::ui::kit;
+use flux_types::{Color, Rect};
 
 /// What to show. Rows are counted across sections for `selected`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -80,6 +81,13 @@ struct Layout {
 }
 
 /// Cells between the panel edge and its text.
+/// The panel's look, in points.
+const PANEL_RADIUS: f32 = 10.0;
+const ROW_RADIUS: f32 = 6.0;
+const PANEL_SHADOW_BLUR: f32 = 28.0;
+const PANEL_SHADOW_DROP: f32 = 10.0;
+const PANEL_SHADOW_ALPHA: f32 = 0.5;
+
 const PAD_COLS: usize = 2;
 const PAD_ROWS: usize = 1;
 /// Cells between two columns of rows.
@@ -422,6 +430,7 @@ impl Renderer {
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [c.r, c.g, c.b, c.a],
             bg_color: [c.r, c.g, c.b, c.a],
+            shape: [0.0; 4],
         };
 
         let ui = self.ui.clone();
@@ -437,21 +446,34 @@ impl Renderer {
                 Color::new(0.0, 0.0, 0.0, 0.45),
             ));
         }
-        instances.push(rect(
-            x - 1.0,
-            y - 1.0,
-            panel_w + 2.0,
-            panel_h + 2.0,
+        // A soft shadow lifts the panel off what is behind it; the
+        // panel itself has round corners and a thin border.
+        let panel_rect = Rect::new(x, y, panel_w, panel_h);
+        let radius = self.pt(PANEL_RADIUS);
+        instances.extend(kit::shadow(
+            panel_rect,
+            radius,
+            self.pt(PANEL_SHADOW_BLUR),
+            (0.0, self.pt(PANEL_SHADOW_DROP)),
+            Color::new(0.0, 0.0, 0.0, PANEL_SHADOW_ALPHA),
+        ));
+        instances.push(kit::outlined(
+            panel_rect,
+            radius,
+            self.pt(1.0),
+            panel_bg,
             ui.divider,
         ));
-        instances.push(rect(x, y, panel_w, panel_h, panel_bg));
 
         if let Some((col, row, cells)) = placed.selection {
-            instances.push(rect(
-                x + col as f32 * cell_w,
-                y + row as f32 * cell_h,
-                cells as f32 * cell_w,
-                cell_h,
+            instances.push(kit::rounded(
+                Rect::new(
+                    x + col as f32 * cell_w,
+                    y + row as f32 * cell_h,
+                    cells as f32 * cell_w,
+                    cell_h,
+                ),
+                self.pt(ROW_RADIUS),
                 ui.popup_selected_bg,
             ));
         }

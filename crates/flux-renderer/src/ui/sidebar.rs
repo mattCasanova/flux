@@ -115,6 +115,7 @@ impl Renderer {
                 glyph_uv: [0.0, 0.0, 0.0, 0.0],
                 fg_color: [c.r, c.g, c.b, c.a],
                 bg_color: [c.r, c.g, c.b, c.a],
+                shape: [0.0; 4],
             };
 
             // Panel background, titlebar to window bottom.

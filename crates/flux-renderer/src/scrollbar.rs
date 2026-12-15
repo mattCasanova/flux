@@ -46,6 +46,7 @@ impl Renderer {
                 glyph_uv: [0.0, 0.0, 0.0, 0.0],
                 fg_color: [c.r, c.g, c.b, c.a],
                 bg_color: [c.r, c.g, c.b, c.a],
+                shape: [0.0; 4],
             };
             instances.push(rect(x, area_y, width, area_h, self.ui.scrollbar_track));
             instances.push(rect(x, thumb_y, width, thumb_h, self.ui.scrollbar_thumb));

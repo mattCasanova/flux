@@ -560,6 +560,7 @@ mod tests {
         .expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
         renderer.set_clear_color(theme.background);
         renderer.set_ui_theme(theme.ui);
+        renderer.set_ui_scale(2.0);
         renderer.set_content_top(68.0);
         renderer.set_titlebar(68.0, 156.0);
 

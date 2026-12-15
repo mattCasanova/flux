@@ -261,6 +261,7 @@ impl Renderer {
                     cursor_color.b,
                     cursor_color.a,
                 ],
+                shape: [0.0; 4],
             });
         }
 
@@ -304,6 +305,7 @@ impl Renderer {
                         glyph_uv: [0.0, 0.0, 0.0, 0.0],
                         fg_color: [cell_bg.r, cell_bg.g, cell_bg.b, cell_bg.a],
                         bg_color: [cell_bg.r, cell_bg.g, cell_bg.b, cell_bg.a],
+                        shape: [0.0; 4],
                     });
                 }
 
@@ -368,6 +370,7 @@ impl Renderer {
                 glyph_uv: [0.0, 0.0, 0.0, 0.0],
                 fg_color: [bar_bg.r, bar_bg.g, bar_bg.b, bar_bg.a],
                 bg_color: [bar_bg.r, bar_bg.g, bar_bg.b, bar_bg.a],
+                shape: [0.0; 4],
             });
             let marker = if sticky.running { "… " } else { "❯ " };
             let text: String = marker.chars().chain(sticky.command.chars()).collect();
