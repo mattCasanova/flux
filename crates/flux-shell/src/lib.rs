@@ -46,20 +46,37 @@ pub trait Shell {
     /// Shell name for display
     fn name(&self) -> &str;
 
-    /// The shell's own history file, and how to read it.
+    /// The shell's own history file, and how to read it. On a
+    /// machine with no home folder, and no variable naming the file,
+    /// it is a history that is never read: there is no file.
     fn history(&self) -> history::HistoryFile;
 
     /// Shell integration script content (OSC 133 hooks).
     fn integration_script(&self) -> &str;
 
-    /// How to inject the integration script.
-    fn injection_method(&self) -> InjectionMethod;
+    /// How to inject the integration script. `None` on a machine
+    /// with no home folder: there is no rc file to add the line to.
+    fn injection_method(&self) -> Option<InjectionMethod>;
 
-    /// RC file paths sourced on startup.
+    /// RC file paths sourced on startup. None on a machine with no
+    /// home folder.
     fn rc_files(&self) -> Vec<PathBuf>;
 
     /// Command-line arguments for spawning.
     fn spawn_args(&self) -> Vec<String>;
+}
+
+/// The user's home folder. `None` on a machine that has none, which
+/// is written to the log as an error: the caller then does without
+/// the file it wanted there, and never looks for it somewhere else.
+fn home_dir() -> Option<PathBuf> {
+    let home = dirs::home_dir();
+    if home.is_none() {
+        log::error!(
+            "this machine reports no home folder; the shell's files under it are left alone"
+        );
+    }
+    home
 }
 
 /// Detect the user's shell and return the appropriate implementation.

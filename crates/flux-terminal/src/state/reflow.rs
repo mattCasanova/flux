@@ -1,7 +1,7 @@
 //! Carrying blocks through a width change: fingerprint each block by
 //! its logical lines before the reflow, find it again after.
 
-use super::{Column, Dimensions, Line, Span, TerminalState, num};
+use super::{Dimensions, Span, TerminalState, num};
 
 /// What a block looks like independent of row numbers — captured
 /// before a column reflow, re-located after. Reflow preserves LOGICAL
@@ -27,9 +27,17 @@ pub(super) struct SpanFingerprint {
 impl TerminalState {
     /// True when grid `line` continues onto the next row (soft wrap).
     pub(super) fn row_wraps(&self, line: i64) -> bool {
-        let row = &self.term.grid()[Line(num::i32_from_i64(line))];
-        row[Column(self.cols.saturating_sub(1))]
-            .flags
+        let last_col = self.cols.saturating_sub(1);
+        let Some(cell) = self
+            .grid_row(line)
+            .and_then(|row| row.into_iter().nth(last_col))
+        else {
+            log::error!(
+                "the grid has no cell at line {line}, column {last_col}; the row is taken not to wrap"
+            );
+            return false;
+        };
+        cell.flags
             .contains(alacritty_terminal::term::cell::Flags::WRAPLINE)
     }
 
@@ -40,13 +48,16 @@ impl TerminalState {
         let mut text = String::new();
         let mut l = line;
         loop {
-            let row = &self.term.grid()[Line(num::i32_from_i64(l))];
-            for col in 0..self.cols {
-                let ch = row[Column(col)].c;
-                if ch != '\0' {
-                    text.push(ch);
-                }
-            }
+            let Some(row) = self.grid_row(l) else {
+                log::error!("the grid has no line {l}; its text is left out of the line");
+                break;
+            };
+            text.extend(
+                row.into_iter()
+                    .take(self.cols)
+                    .map(|cell| cell.c)
+                    .filter(|ch| *ch != '\0'),
+            );
             if l + 1 >= bottom || !self.row_wraps(l) {
                 break;
             }
@@ -92,7 +103,9 @@ impl TerminalState {
     pub(super) fn capture_span_fingerprints(&self) -> Vec<SpanFingerprint> {
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
+        let bottom = num::i64_from_usize(self.rows);
         let mut out = Vec::new();
+        let mut below_screen = 0usize;
         for span in self.tracker.spans() {
             if span.at_prompt() {
                 continue; // zle re-marks the live prompt on SIGWINCH
@@ -100,6 +113,13 @@ impl TerminalState {
             let start = self.tracker.line(history, span.prompt_start);
             if start < top {
                 continue; // header already pruned from scrollback
+            }
+            // No block starts under the screen. One that claims to
+            // has no row to read, and is not carried over. (Counted
+            // and said once: this runs for every block.)
+            if start >= bottom {
+                below_screen += 1;
+                continue;
             }
             let header_text = self.logical_line_text(start);
             if header_text.is_empty() {
@@ -126,6 +146,11 @@ impl TerminalState {
                 duration: span.duration,
                 selected: self.selected_block == Some(span.prompt_start),
             });
+        }
+        if below_screen > 0 {
+            log::error!(
+                "{below_screen} blocks start below the screen's {bottom} rows (scrollback {history}); they are not carried through the change of width"
+            );
         }
         out
     }

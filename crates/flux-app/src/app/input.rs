@@ -45,10 +45,9 @@ impl KeyInput {
                     c
                 };
                 // Ctrl turns a letter into its control byte.
-                let text = if chord.ctrl && c.is_ascii_alphabetic() {
-                    char::from(c.to_ascii_lowercase() as u8 & 0x1f)
-                } else {
-                    typed
+                let text = match u8::try_from(c.to_ascii_lowercase()) {
+                    Ok(byte) if chord.ctrl && c.is_ascii_alphabetic() => char::from(byte & 0x1f),
+                    _ => typed,
                 };
                 Self::new(
                     Key::Character(typed.to_string().as_str().into()),

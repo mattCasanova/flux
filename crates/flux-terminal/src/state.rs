@@ -6,10 +6,11 @@
 use std::sync::mpsc;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::grid::{Dimensions, Row, Scroll};
 use alacritty_terminal::index::{Boundary, Column, Direction, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::Config as TermConfig;
+use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte;
@@ -156,17 +157,16 @@ fn run_end(bytes: &[u8], start: usize) -> usize {
     let is_terminator = |b: u8| matches!(b, 0x07 | b'\\' | 0x9c);
     let is_introducer = |b: u8| matches!(b, 0x1b | 0x90 | 0x9b | 0x9d);
     // An introducer at the head belongs to this run.
-    let scan = if is_introducer(bytes[start]) {
-        start + 1
-    } else {
-        start
+    let scan = match bytes.get(start) {
+        Some(&head) if is_introducer(head) => start + 1,
+        _ => start,
     };
-    for (offset, &b) in bytes[scan..].iter().enumerate() {
+    for (at, &b) in bytes.iter().enumerate().skip(scan) {
         if is_terminator(b) {
-            return scan + offset + 1;
+            return at + 1;
         }
         if is_introducer(b) {
-            return scan + offset;
+            return at;
         }
     }
     bytes.len()
@@ -202,6 +202,13 @@ pub struct TerminalState {
     /// cleared (except for the block that cleared it — see
     /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, and resets.
     view_floor: AbsRow,
+    /// What each block looked like when a full-screen program took
+    /// the screen, kept while it has it. A width change then reflows
+    /// the main screen out of sight; when the program leaves, the
+    /// blocks are found again by these. `None` on the main screen.
+    blocks_before_alt: Option<Vec<reflow::SpanFingerprint>>,
+    /// The width changed while a full-screen program had the screen.
+    width_changed_under_alt: bool,
     /// Master switch for the semantic stream (prompt hiding + span
     /// decoration). Off = classic stream.
     blocks_enabled: bool,
@@ -308,6 +315,8 @@ impl TerminalState {
             last_history: 0,
             view_bump: 0,
             view_floor: 0,
+            blocks_before_alt: None,
+            width_changed_under_alt: false,
             blocks_enabled: true,
             search: None,
             selected_block: None,
@@ -365,8 +374,42 @@ impl TerminalState {
     pub fn process_bytes(&mut self, bytes: &[u8]) {
         self.status_answers_left = 1;
         for step in bytes.chunks(FEED_STEP) {
+            let was_alt = self.is_alt_screen();
+            // The blocks are read from the main screen while it is
+            // still the one in front: after the switch it is out of
+            // reach.
+            let before =
+                (!was_alt && asks_for_alt_screen(step)).then(|| self.capture_span_fingerprints());
             self.feed_step(step);
             self.settle_history();
+            match (was_alt, self.is_alt_screen()) {
+                (false, true) => self.blocks_before_alt = before,
+                (true, false) => self.find_blocks_after_alt(),
+                _ => {}
+            }
+        }
+    }
+
+    /// A full-screen program has given the screen back. If the width
+    /// changed while it had it, the main screen was reflowed and the
+    /// blocks' rows are no longer theirs: find each again by what it
+    /// looked like before.
+    fn find_blocks_after_alt(&mut self) {
+        let before = self.blocks_before_alt.take();
+        if !std::mem::take(&mut self.width_changed_under_alt) {
+            return;
+        }
+        if let Some(blocks) = before {
+            self.reanchor_spans(blocks);
+        } else {
+            // The program's request for the screen was not seen
+            // whole (it was cut between two reads), so nothing says
+            // what the blocks looked like. Their rows are wrong now;
+            // marks on wrong rows are worse than none.
+            log::warn!(
+                "the width changed under a full-screen program whose start was not seen whole: earlier blocks are no longer marked"
+            );
+            self.reanchor_spans(Vec::new());
         }
     }
 
@@ -406,23 +449,59 @@ impl TerminalState {
         let mut i = 0;
         while i < bytes.len() {
             let end = run_end(bytes, i);
-            self.block_parser
-                .advance(&mut self.block_capture, &bytes[i..end]);
+            // `run_end` gives an end after `i` and within `bytes`,
+            // and `main_start` is an earlier end; were either not
+            // so, the rest goes to the screen with its marks unread.
+            let (Some(unfed), Some(run)) = (bytes.get(main_start..i), bytes.get(i..end)) else {
+                log::error!(
+                    "a run of output at {i}..{end} (shown up to {main_start}) is not within its {} bytes; the marks in the rest of them are not read",
+                    bytes.len()
+                );
+                break;
+            };
+            self.block_parser.advance(&mut self.block_capture, run);
             if self.block_capture.has_events() {
                 // "Before" state = the main parser caught up to the run
                 // start; the run itself holds at most one control
                 // sequence and it sits at the run's head, so nothing in
                 // the run precedes it.
-                self.parser.advance(&mut self.term, &bytes[main_start..i]);
+                self.parser.advance(&mut self.term, unfed);
                 let history_before = self.tracked_history();
-                self.parser.advance(&mut self.term, &bytes[i..end]);
+                self.parser.advance(&mut self.term, run);
                 main_start = end;
                 let events = self.block_capture.take_events();
                 self.apply_stream_events(&events, history_before);
             }
             i = end;
         }
-        self.parser.advance(&mut self.term, &bytes[main_start..]);
+        match bytes.get(main_start..) {
+            Some(rest) => self.parser.advance(&mut self.term, rest),
+            None => log::error!(
+                "output was shown up to byte {main_start} of {}; nothing is left to show",
+                bytes.len()
+            ),
+        }
+    }
+
+    /// How deep the keyboard-mode stack is on the screen now up.
+    fn keyboard_depth_mut(&mut self) -> &mut u16 {
+        let alt_screen = self.is_alt_screen();
+        let [main, alt] = &mut self.keyboard_depth;
+        if alt_screen { alt } else { main }
+    }
+
+    /// The grid's row at `line` (0 is the top of the screen, lines
+    /// below 0 are scrollback), or `None` where the grid now up has
+    /// no such row. Every row read by number goes through here:
+    /// asking the grid itself for a row it does not have ends the
+    /// program.
+    fn grid_row(&self, line: i64) -> Option<&Row<Cell>> {
+        let grid = self.term.grid();
+        let top = -num::i64_from_usize(grid.history_size());
+        let bottom = num::i64_from_usize(grid.screen_lines());
+        (top..bottom)
+            .contains(&line)
+            .then(|| &grid[Line(num::i32_from_i64(line))])
     }
 
     /// Primary-grid history size — live when the primary grid is
@@ -467,19 +546,19 @@ impl TerminalState {
                     }
                 }
                 StreamEvent::KeyboardPushed => {
-                    let screen = usize::from(self.is_alt_screen());
-                    self.keyboard_depth[screen] += 1;
+                    let depth = self.keyboard_depth_mut();
+                    *depth += 1;
                     // No program needs more than a few; one that
                     // pushes without end has its newest taken back.
-                    if self.keyboard_depth[screen] > KEYBOARD_DEPTH_MOST {
+                    if *depth > KEYBOARD_DEPTH_MOST {
                         use alacritty_terminal::vte::ansi::Handler;
+                        *depth -= 1;
                         self.term.pop_keyboard_modes(1);
-                        self.keyboard_depth[screen] -= 1;
                     }
                 }
                 StreamEvent::KeyboardPopped(count) => {
-                    let screen = usize::from(self.is_alt_screen());
-                    self.keyboard_depth[screen] = self.keyboard_depth[screen].saturating_sub(count);
+                    let depth = self.keyboard_depth_mut();
+                    *depth = depth.saturating_sub(count);
                 }
                 StreamEvent::ScreenCleared => {
                     if self.is_alt_screen() {
@@ -605,7 +684,9 @@ impl TerminalState {
                         | StreamEvent::Reset
                         | StreamEvent::StatusAsked
                         | StreamEvent::KeyboardPushed
-                        | StreamEvent::KeyboardPopped(_) => unreachable!(),
+                        | StreamEvent::KeyboardPopped(_) => log::error!(
+                            "{marker:?} was dealt with above and marks no row; no row is recorded for it"
+                        ),
                     }
                 }
             }
@@ -910,12 +991,28 @@ impl TerminalState {
     /// zle's redraw. A row-only change moves lines between screen and
     /// history without creating or destroying content rows, so absolute
     /// rows stay valid (regression-tested below).
-    pub fn resize(&mut self, cols: usize, rows: usize) {
+    ///
+    /// False, and nothing changed, for a size with no columns or no
+    /// rows: a terminal has at least one cell.
+    pub fn resize(&mut self, cols: usize, rows: usize) -> bool {
+        // The layout never asks for less; were it to, the sums below
+        // divide by the width.
+        if cols == 0 || rows == 0 {
+            log::error!("a terminal cannot be {cols} by {rows}; its size is left as it was");
+            return false;
+        }
         let cols_changed = cols != self.cols;
+        // Under a full-screen program the grid in front is its own,
+        // not the one the blocks are on: they are found again when
+        // it leaves (`find_blocks_after_alt`).
+        let under_alt = self.is_alt_screen();
+        if cols_changed && under_alt {
+            self.width_changed_under_alt = true;
+        }
         // A width change reflows the scrollback and scrambles row
         // identity — capture each block's content fingerprint first,
         // re-anchor afterwards (pain #27: blocks survive splits).
-        let fingerprints = cols_changed.then(|| self.capture_span_fingerprints());
+        let fingerprints = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
         self.cols = cols;
         self.rows = rows;
         let dims = TermDimensions { cols, rows };
@@ -928,7 +1025,36 @@ impl TerminalState {
                 self.reanchor_spans(fingerprints);
             }
         }
+        true
     }
+}
+
+/// Do these bytes ask for the alternate screen (`CSI ? 1049 h`, and
+/// the older 1047 and 47, alone or among other modes)? A quick look
+/// before the bytes are fed, so that the blocks can be read while
+/// the main screen is still in front. A request cut in two by the
+/// end of `bytes` is not seen.
+fn asks_for_alt_screen(bytes: &[u8]) -> bool {
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(3).position(|w| w == b"\x1b[?") {
+        let Some(params) = rest.get(at + 3..) else {
+            return false;
+        };
+        let end = params
+            .iter()
+            .position(|b| !(b.is_ascii_digit() || *b == b';'))
+            .unwrap_or(params.len());
+        let (modes, after) = params.split_at(end);
+        if after.first() == Some(&b'h')
+            && modes
+                .split(|b| *b == b';')
+                .any(|mode| matches!(mode, b"1049" | b"1047" | b"47"))
+        {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 impl std::fmt::Debug for TerminalState {

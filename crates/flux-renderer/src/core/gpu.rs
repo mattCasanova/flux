@@ -3,7 +3,7 @@
 //! This module handles GPU initialization. Everything here is
 //! pub(crate) — no wgpu types leak outside flux-renderer.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::sync::Arc;
 
 /// Holds all wgpu state — device, queue, surface, and config.
@@ -32,7 +32,7 @@ impl GpuContext {
             surface.get_capabilities(&adapter).formats
         );
         let (device, queue) = Self::request_device(&adapter)?;
-        let surface_config = Self::configure_surface(&surface, &adapter, &device, size);
+        let surface_config = Self::configure_surface(&surface, &adapter, &device, size)?;
 
         Ok(Self {
             device,
@@ -118,14 +118,22 @@ impl GpuContext {
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
         size: winit::dpi::PhysicalSize<u32>,
-    ) -> wgpu::SurfaceConfiguration {
+    ) -> Result<wgpu::SurfaceConfiguration> {
+        // Both lists are empty when the adapter cannot draw to the
+        // surface at all.
         let surface_caps = surface.get_capabilities(adapter);
         let surface_format = surface_caps
             .formats
             .iter()
             .find(|f| !f.is_srgb())
+            .or_else(|| surface_caps.formats.first())
             .copied()
-            .unwrap_or(surface_caps.formats[0]);
+            .context("the GPU adapter offers no pixel format for the window's surface")?;
+        let alpha_mode = surface_caps
+            .alpha_modes
+            .first()
+            .copied()
+            .context("the GPU adapter offers no alpha mode for the window's surface")?;
 
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -133,7 +141,7 @@ impl GpuContext {
             width: size.width,
             height: size.height,
             present_mode: wgpu::PresentMode::Fifo,
-            alpha_mode: surface_caps.alpha_modes[0],
+            alpha_mode,
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
         };
@@ -141,6 +149,6 @@ impl GpuContext {
 
         log::info!("Selected surface format: {surface_format:?}");
 
-        config
+        Ok(config)
     }
 }

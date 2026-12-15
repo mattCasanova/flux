@@ -35,7 +35,7 @@ pub(crate) fn create_uniform_buffer(
 }
 
 pub(crate) fn create_instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-    let size = (capacity * size_of::<CellInstance>()) as u64;
+    let size = num::u64_from_usize(capacity * size_of::<CellInstance>());
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Cell Instance Buffer"),
         size,

@@ -6,7 +6,8 @@
 //! happens in the `set_*` methods via `rebuild_combined_buffer` in
 //! `buffer.rs`.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use flux_types::num;
 
 use crate::capture::Frame;
 use crate::renderer::Renderer;
@@ -136,11 +137,18 @@ impl Renderer {
             .map_err(|_| anyhow::anyhow!("capture readback never completed"))?
             .map_err(|e| anyhow::anyhow!("capture readback failed: {e:?}"))?;
 
-        let mut rgba = Vec::with_capacity((row_bytes * height) as usize);
+        let row_len = num::usize_from_u32(row_bytes);
+        let mut rgba = Vec::with_capacity(row_len * num::usize_from_u32(height));
         {
             let mapped = buffer.slice(..).get_mapped_range();
-            for row in mapped.chunks(padded_row_bytes as usize) {
-                rgba.extend_from_slice(&row[..row_bytes as usize]);
+            for row in mapped.chunks(num::usize_from_u32(padded_row_bytes)) {
+                let pixels = row.get(..row_len).with_context(|| {
+                    format!(
+                        "capture readback is short: a row of {} bytes where {row_len} were expected",
+                        row.len()
+                    )
+                })?;
+                rgba.extend_from_slice(pixels);
             }
         }
         buffer.unmap();

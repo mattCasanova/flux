@@ -288,7 +288,12 @@ impl App {
         self.update_input_display();
         self.refresh_overlay();
 
-        let renderer = self.renderer.as_mut().expect("renderer not initialized");
+        let Some(renderer) = self.renderer.as_mut() else {
+            log::error!(
+                "the window was resized to {width}x{height} before it had a renderer; nothing is drawn"
+            );
+            return;
+        };
         match renderer.render() {
             Ok(()) => self.confirm_restore(),
             Err(e) => log::error!("Resize render error: {e}"),

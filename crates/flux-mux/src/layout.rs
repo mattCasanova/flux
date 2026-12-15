@@ -84,26 +84,26 @@ pub enum NodeLayout {
 }
 
 impl NodeLayout {
-    fn of(node: &PaneNode) -> Self {
+    /// The picture of `node`. `None` if a page is anywhere in it: a
+    /// page is not part of a saved layout, and there is no pane to
+    /// write in its place.
+    fn of(node: &PaneNode) -> Option<Self> {
         match node {
-            PaneNode::Leaf(pane) => Self::Pane {
+            PaneNode::Leaf(pane) => Some(Self::Pane {
                 cwd: pane.folder().map(Path::to_path_buf),
-            },
+            }),
             PaneNode::Split {
                 axis,
                 ratio,
                 first,
                 second,
-            } => Self::Split {
+            } => Some(Self::Split {
                 axis: *axis,
                 ratio: *ratio,
-                first: Box::new(Self::of(first)),
-                second: Box::new(Self::of(second)),
-            },
-            // `MuxState::layout` leaves page tabs out before asking.
-            PaneNode::Page(page) => {
-                unreachable!("the {page:?} page is not part of a saved layout")
-            }
+                first: Box::new(Self::of(first)?),
+                second: Box::new(Self::of(second)?),
+            }),
+            PaneNode::Page(_) => None,
         }
     }
 
@@ -244,21 +244,27 @@ impl MuxState {
     pub fn layout(&self) -> Option<Layout> {
         // A page is not part of what comes back at the next launch:
         // only tabs with shells are in the picture.
-        let shells: Vec<(usize, &Tab)> = self
+        //
+        // A page is a whole tab and never one side of a split. Were
+        // one found inside a tab's panes, that tab has no true
+        // picture: it is left out, and said so, sooner than written
+        // down wrong.
+        let (shells, tabs): (Vec<usize>, Vec<TabLayout>) = self
             .tabs
             .iter()
             .enumerate()
             .filter(|(_, tab)| tab.page().is_none())
-            .collect();
-        if shells.is_empty() {
-            return None;
-        }
-        let tabs = shells
-            .iter()
-            .map(|(_, tab)| {
+            .filter_map(|(index, tab)| {
+                let Some(root) = NodeLayout::of(&tab.root) else {
+                    log::error!(
+                        "tab {} has a page among its panes; it is left out of the saved layout",
+                        tab.id
+                    );
+                    return None;
+                };
                 let ids = tab.root.ids();
                 let number = |id: PaneId| ids.iter().position(|other| *other == id);
-                TabLayout {
+                let tab = TabLayout {
                     // A tab's focus is always one of its panes; were it
                     // not, say so and fall back to the first, which is
                     // at least a pane that exists.
@@ -268,16 +274,20 @@ impl MuxState {
                         0
                     }),
                     zoomed: tab.is_zoomed(),
-                    root: NodeLayout::of(&tab.root),
-                }
+                    root,
+                };
+                Some((index, tab))
             })
-            .collect();
+            .unzip();
+        if tabs.is_empty() {
+            return None;
+        }
         // The tab in front, counted among the tabs with shells; with a
         // page in front, the shell the page was opened from.
         let front = self.front_shell_tab();
         let current_tab = shells
             .iter()
-            .position(|(index, _)| Some(*index) == front)
+            .position(|index| Some(*index) == front)
             .unwrap_or_else(|| {
                 log::error!("the tab in front is not among the tabs with shells");
                 0
@@ -740,7 +750,7 @@ cwd = \"/d\"
         fn split(layout: &mut Layout) -> &mut f32 {
             match &mut layout.tabs[1].root {
                 NodeLayout::Split { ratio, .. } => ratio,
-                NodeLayout::Pane { .. } => unreachable!("tab 1 is a split"),
+                NodeLayout::Pane { .. } => panic!("tab 1 is a split"),
             }
         }
         let bad = |change: fn(&mut Layout), reason: &str| {

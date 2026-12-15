@@ -6,7 +6,7 @@
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::ResolvedTheme;
 
-use crate::palette::score;
+use crate::palette::{moved, score};
 use crate::theme::Themes;
 
 /// One theme on the list.
@@ -145,7 +145,7 @@ impl ThemePicker {
             return;
         }
         let last = self.results().len().saturating_sub(1);
-        self.selected = self.selected.saturating_add_signed(by as isize).min(last);
+        self.selected = moved(self.selected, by, last);
     }
 
     /// The panel to draw, showing at most `capacity` themes.

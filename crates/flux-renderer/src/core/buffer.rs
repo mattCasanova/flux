@@ -58,12 +58,12 @@ impl Renderer {
         // popup — find bar, completions — belongs to a pane, and a
         // rail that is open lies over the panes.)
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
-        let mut pane_ids: Vec<&u64> = self.pane_instances.keys().collect();
-        pane_ids.sort();
-        for id in &pane_ids {
-            slices.push(&self.pane_instances[id]);
+        let mut panes: Vec<(&u64, &Vec<CellInstance>)> = self.pane_instances.iter().collect();
+        panes.sort_by_key(|(id, _)| **id);
+        for (_, cells) in &panes {
+            slices.push(cells);
         }
-        for id in &pane_ids {
+        for (id, _) in &panes {
             if let Some(bar) = self.pane_scrollbars.get(id) {
                 slices.push(bar);
             }
@@ -73,6 +73,8 @@ impl Renderer {
         slices.push(&self.page_instances);
         slices.push(&self.popup_instances);
         slices.push(&self.history_instances);
+        // How many lists are painted before the sidebar's.
+        let lists_before_sidebar = slices.len();
         slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
         slices.push(&self.card_instances);
@@ -81,7 +83,7 @@ impl Renderer {
 
         let before_sidebar: usize = slices
             .iter()
-            .take_while(|list| !std::ptr::eq(**list, &raw const self.sidebar_instances))
+            .take(lists_before_sidebar)
             .map(|list| list.len())
             .sum();
         let total: usize = slices.iter().map(|s| s.len()).sum();
@@ -93,20 +95,15 @@ impl Renderer {
         // Lists before the sidebar's keep their place only if the
         // buffer is the one they were written to.
         let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
-            let before = slices
-                .iter()
-                .position(|list| std::ptr::eq(*list, &raw const self.sidebar_instances))
-                .expect("the sidebar's list is always among the lists");
             // What is painted before the sidebar must be what was
             // last sent. Whoever changes one of those lists sends
             // everything (or sets `lists_unsent`); a change in their
             // total size here means someone did not.
-            let cells: usize = slices[..before].iter().map(|list| list.len()).sum();
             debug_assert_eq!(
-                cells, self.sent_before_sidebar,
+                before_sidebar, self.sent_before_sidebar,
                 "a list painted before the sidebar changed without being sent"
             );
-            before
+            lists_before_sidebar
         } else {
             0
         };
@@ -128,7 +125,7 @@ impl Renderer {
                         bytemuck::cast_slice(slice),
                     );
                 }
-                offset += (slice.len() * size_of::<CellInstance>()) as u64;
+                offset += num::u64_from_usize(slice.len() * size_of::<CellInstance>());
             }
             skip = skip.saturating_sub(1);
         }

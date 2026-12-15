@@ -15,6 +15,7 @@ use flux_types::{Color, Rect, ResolvedTheme, num};
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 600;
 
+#[cfg(test)]
 fn renderer() -> Option<Renderer> {
     match Renderer::new_headless(WIDTH, HEIGHT, "Menlo", 20.0, 1.2, GlyphStyle::Regular) {
         Ok(mut renderer) => {
@@ -94,7 +95,7 @@ fn an_empty_frame_is_the_clear_color() {
     let theme = ResolvedTheme::default();
     let frame = renderer.capture().unwrap();
     assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
-    assert_eq!(frame.rgba.len(), (WIDTH * HEIGHT * 4) as usize);
+    assert_eq!(frame.rgba.len(), num::usize_from_u32(WIDTH * HEIGHT * 4));
     for (x, y) in [(0.0, 0.0), (400.0, 300.0), (799.0, 599.0)] {
         assert_pixel(&frame, x, y, theme.background, "empty frame");
     }
@@ -1079,6 +1080,7 @@ fn one_row(label: &str, hint: &str, query: Option<&str>) -> OverlayPanel {
     }
 }
 
+#[cfg(test)]
 fn draw(renderer: &mut Renderer, panel: &OverlayPanel) -> Frame {
     renderer.set_ui_scale(2.0);
     renderer.set_overlay(Some(panel));

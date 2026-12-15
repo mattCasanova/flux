@@ -162,7 +162,9 @@ fn main() -> anyhow::Result<()> {
     renderer.set_input_bars(&bars);
 
     // Autocomplete popup above the focused (right) pane's cursor.
-    let focused_bar = &bars[1];
+    let focused_bar = bars
+        .last()
+        .ok_or_else(|| anyhow::anyhow!("no input bar was built for the popup to sit above"))?;
     renderer.set_autocomplete_popup(
         &[
             ("flux-app/".into(), PopupKind::Directory),
@@ -179,7 +181,13 @@ fn main() -> anyhow::Result<()> {
 
     let frame = renderer.capture()?;
     frame.write_png(&out)?;
-    println!("{}x{} → {}", frame.width, frame.height, out.display());
+    #[expect(
+        clippy::print_stdout,
+        reason = "the example's own output: the size of the picture and where it went"
+    )]
+    {
+        println!("{}x{} → {}", frame.width, frame.height, out.display());
+    }
     Ok(())
 }
 

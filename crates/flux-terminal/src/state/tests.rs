@@ -1658,3 +1658,94 @@ fn a_row_below_the_screen_is_not_read() {
     let text = state.rows_as_text(first..=first + 40, history, 0);
     assert_eq!(text, "one\ntwo", "the screen's rows and no more");
 }
+
+/// Blocks are numbered against the main screen's scrollback. While a
+/// full-screen program is up the grid in front is its own, with
+/// none: a change of width there, or a read of a block's text, must
+/// not ask that grid for the blocks' rows. And the blocks are still
+/// there, on the right rows, when the program leaves.
+#[test]
+fn blocks_outlive_a_width_change_under_a_full_screen_program() {
+    let block = |state: &mut TerminalState, command: &str, lines: usize| {
+        state.process_bytes(
+            format!("\x1b]133;A\x07$ \x1b]133;B\x07{command}\r\n\x1b]133;C\x07").as_bytes(),
+        );
+        for i in 0..lines {
+            state.process_bytes(format!("{command} line {i}\r\n").as_bytes());
+        }
+        state.process_bytes(b"\x1b]133;D;0\x07");
+    };
+    let headers = |state: &TerminalState| {
+        let history = state.term.grid().history_size();
+        state
+            .tracker
+            .spans()
+            .map(|span| {
+                let line = state.tracker.line(history, span.prompt_start);
+                state.logical_line_text(line)
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    for (i, lines) in [3, 40, 2, 60, 5, 1].into_iter().enumerate() {
+        block(&mut state, &format!("cmd{i}"), lines);
+    }
+    state.process_bytes(b"\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07");
+    let before = headers(&state);
+    assert_eq!(before.len(), 7);
+    assert!(before.first().is_some_and(|text| text.contains("cmd0")));
+    assert!(state.select_block_step(-1));
+
+    // Among other modes, as programs send it.
+    state.process_bytes(b"\x1b[?1049;2004h");
+    assert!(state.is_alt_screen());
+    drop(state.selected_block_text());
+    drop(state.last_block_output());
+    state.resize(60, 24);
+    drop(state.grid_snapshot());
+    drop(state.selected_block_text());
+    state.resize(47, 20);
+    drop(state.grid_snapshot());
+
+    state.process_bytes(b"\x1b[?1049l");
+    assert_eq!(headers(&state), before, "each block, on its own header");
+    drop(state.grid_snapshot());
+    state.resize(100, 30);
+    assert_eq!(headers(&state), before);
+
+    // A program that takes the screen and gives it back with no
+    // change of width leaves the blocks as they were.
+    state.process_bytes(b"\x1b[?1049h");
+    state.resize(100, 28);
+    state.process_bytes(b"\x1b[?1049l");
+    assert_eq!(headers(&state), before);
+}
+
+#[test]
+fn a_request_for_the_alternate_screen_is_seen_in_the_bytes() {
+    assert!(asks_for_alt_screen(b"\x1b[?1049h"));
+    assert!(asks_for_alt_screen(b"text\x1b[?25l\x1b[?2004;1049h more"));
+    assert!(asks_for_alt_screen(b"\x1b[?47h"));
+    assert!(asks_for_alt_screen(b"\x1b[?1047h"));
+    assert!(!asks_for_alt_screen(b"\x1b[?1049l"), "that gives it back");
+    assert!(!asks_for_alt_screen(b"\x1b[?2004h\x1b[?25h"));
+    assert!(!asks_for_alt_screen(b"\x1b[1049h"), "not a private mode");
+    assert!(!asks_for_alt_screen(b"\x1b[?10490h"));
+    assert!(!asks_for_alt_screen(b"\x1b[?1049"), "cut short");
+    assert!(!asks_for_alt_screen(b""));
+    assert!(!asks_for_alt_screen(b"\x1b[?"));
+}
+
+/// A terminal with no columns or no rows is not a size: it is
+/// refused, and the terminal stays as it was.
+#[test]
+fn a_size_of_nothing_is_refused() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"one\r\n");
+    state.resize(0, 4);
+    state.resize(20, 0);
+    state.resize(0, 0);
+    assert_eq!((state.cols(), state.rows()), (20, 4));
+    state.resize(10, 3);
+    assert_eq!((state.cols(), state.rows()), (10, 3));
+}

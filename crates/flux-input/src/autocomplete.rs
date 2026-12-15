@@ -102,16 +102,27 @@ impl Autocomplete {
     /// position. Returns `Some((token_start, command))` if yes.
     #[must_use]
     pub fn should_trigger(buffer: &str, cursor: usize) -> Option<(usize, String)> {
-        let line_start = buffer[..cursor].rfind('\n').map_or(0, |i| i + 1);
-        let line = &buffer[line_start..cursor];
+        let Some(before) = buffer.get(..cursor) else {
+            log::error!(
+                "completion was asked for at byte {cursor} of a {}-byte line, which is not the start of a character",
+                buffer.len()
+            );
+            return None;
+        };
+        let line = before.rsplit_once('\n').map_or(before, |(_, line)| line);
+        let line_start = before.len() - line.len();
         let first_token = line.split_whitespace().next()?;
         if !PATH_COMMANDS.contains(&first_token) {
             return None;
         }
 
-        let partial_start = buffer[..cursor]
-            .rfind(|c: char| c.is_whitespace())
-            .map_or(line_start, |i| i + 1);
+        // The token starts after the last whitespace character, which
+        // may be longer than one byte.
+        let partial_start = before
+            .char_indices()
+            .rev()
+            .find(|(_, c)| c.is_whitespace())
+            .map_or(line_start, |(i, c)| i + c.len_utf8());
 
         // Still typing the command name — don't trigger.
         let first_token_end = line_start + first_token.len();
@@ -133,9 +144,10 @@ impl Autocomplete {
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read. A partial path whose
-    /// folder part does not exist is not an error: the popup stays
-    /// closed.
+    /// If the folder to list cannot be read, or if `token_start` and
+    /// `cursor` do not mark out a piece of `buffer`. A partial path
+    /// whose folder part does not exist is not an error: the popup
+    /// stays closed.
     pub fn trigger(
         &mut self,
         cwd: &Path,
@@ -145,7 +157,15 @@ impl Autocomplete {
         command: &str,
     ) -> io::Result<()> {
         let dirs_only = DIR_ONLY_COMMANDS.contains(&command);
-        let raw_partial = &buffer[token_start..cursor];
+        let raw_partial = buffer.get(token_start..cursor).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "bytes {token_start}..{cursor} are not a piece of the {}-byte line",
+                    buffer.len()
+                ),
+            )
+        })?;
 
         // Expand ~ and $ENV_VARS before resolving the path.
         let mut expanded = expand_shell_vars(raw_partial);
@@ -158,9 +178,10 @@ impl Autocomplete {
         let partial = &expanded;
 
         // Resolve subdirectory paths: "src/lib" → list "cwd/src", prefix "lib"
-        let (list_dir, prefix) = if let Some(last_slash) = partial.rfind('/') {
-            let dir_part = &partial[..=last_slash];
-            let file_part = &partial[last_slash + 1..];
+        let (list_dir, prefix) = if let Some((dir_part, file_part)) = partial
+            .rfind('/')
+            .and_then(|last_slash| partial.split_at_checked(last_slash + 1))
+        {
             let resolved = if Path::new(dir_part).is_absolute() {
                 std::path::PathBuf::from(dir_part)
             } else {
@@ -183,8 +204,11 @@ impl Autocomplete {
         self.prefix = prefix;
         // Build the raw directory token for commit — the unexpanded
         // text that maps to the directory we listed.
-        self.raw_dir_token = if let Some(last_slash) = raw_partial.rfind('/') {
-            raw_partial[..=last_slash].to_string()
+        self.raw_dir_token = if let Some(dir) = raw_partial
+            .rfind('/')
+            .and_then(|last_slash| raw_partial.get(..=last_slash))
+        {
+            dir.to_string()
         } else if expansion_added_slash {
             // Expansion resolved to a dir (e.g., $HOME → /Users/matt/).
             // The raw token IS the directory — append / for commit.
@@ -208,12 +232,20 @@ impl Autocomplete {
             self.dismiss();
             return false;
         }
-        let partial = &buffer[self.token_start..cursor];
+        let Some(partial) = buffer.get(self.token_start..cursor) else {
+            log::error!(
+                "the token being completed is bytes {}..{cursor}, which are not a piece of the {}-byte line; the popup is closed",
+                self.token_start,
+                buffer.len()
+            );
+            self.dismiss();
+            return false;
+        };
         // Use only the part after the last `/` as the prefix filter,
         // since candidates are filenames within the resolved directory.
         self.prefix = partial
-            .rfind('/')
-            .map_or(partial, |i| &partial[i + 1..])
+            .rsplit_once('/')
+            .map_or(partial, |(_, file)| file)
             .to_string();
         self.recompute_visible();
         if self.visible.is_empty() {
@@ -585,5 +617,37 @@ mod tests {
         let visible = ac.visible_candidates();
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].name, "alpha");
+    }
+
+    /// The token starts after the whole of the space before it, even
+    /// a space of several bytes (the start used to land inside it,
+    /// and the next step to panic).
+    #[test]
+    fn a_token_after_a_wide_space_starts_on_a_character() {
+        let buffer = "cd\u{3000}sr";
+        let (start, command) = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
+        assert_eq!((start, command.as_str()), (5, "cd"));
+        assert_eq!(buffer.get(start..), Some("sr"));
+        assert_eq!(
+            Autocomplete::should_trigger("cd sr", 5),
+            Some((3, "cd".to_string()))
+        );
+    }
+
+    /// Offsets that are not places in the line open nothing.
+    #[test]
+    fn offsets_that_are_not_in_the_line_open_nothing() {
+        let buffer = "cd \u{e9}";
+        assert_eq!(Autocomplete::should_trigger(buffer, 4), None);
+        assert_eq!(Autocomplete::should_trigger(buffer, 99), None);
+        let mut ac = Autocomplete::default();
+        let here = Path::new(".");
+        assert!(ac.trigger(here, buffer, 4, 3, "cd").is_err());
+        assert!(ac.trigger(here, buffer, 2, 3, "cd").is_err());
+        assert!(!ac.active());
+        ac.active = true;
+        ac.token_start = 3;
+        assert!(!ac.update_filter(buffer, 4));
+        assert!(!ac.active());
     }
 }

@@ -88,15 +88,18 @@ fn size(bytes: u64) -> String {
         return format!("{bytes} bytes");
     }
     let mut value = flux_types::num::f64_from_u64(bytes) / 1000.0;
-    let mut unit = 0;
-    while value >= 999.5 && unit + 1 < UNITS.len() {
+    let [mut unit, larger @ ..] = UNITS;
+    for next in larger {
+        if value < 999.5 {
+            break;
+        }
         value /= 1000.0;
-        unit += 1;
+        unit = next;
     }
     if value < 9.95 {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{value:.1} {unit}")
     } else {
-        format!("{value:.0} {}", UNITS[unit])
+        format!("{value:.0} {unit}")
     }
 }
 
@@ -127,14 +130,22 @@ fn permissions(meta: &std::fs::Metadata) -> Option<String> {
         .then(|| "Read only".to_string())
 }
 
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(
+    not(unix),
+    expect(
+        dead_code,
+        reason = "only the unix `permissions` writes a mode in words"
+    )
+)]
 fn mode_words(mode: u32) -> String {
-    (0..9)
-        .map(|bit| {
+    "rwxrwxrwx"
+        .chars()
+        .enumerate()
+        .map(|(bit, letter)| {
             if mode & (0o400 >> bit) == 0 {
                 '-'
             } else {
-                ['r', 'w', 'x'][bit % 3]
+                letter
             }
         })
         .collect()

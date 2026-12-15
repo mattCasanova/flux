@@ -104,7 +104,10 @@ impl App {
         match &self.popup {
             PopupState::Hidden => {}
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
-                unreachable!("modal overlays return before the popup intercept");
+                // Modal overlays return before the popup intercept.
+                // Nothing may happen behind one, so the key is dropped.
+                log::error!("a key reached the popup intercept with a modal overlay open");
+                return;
             }
             PopupState::Autocomplete => {
                 if self.handle_autocomplete_key(event) {
@@ -212,10 +215,11 @@ impl App {
             | Action::Tab7
             | Action::Tab8
             | Action::Tab9 => {
-                let Some(index) = action.tab_index() else {
-                    unreachable!("{action:?} is a go-to-tab action");
-                };
-                self.select_tab(index);
+                if let Some(index) = action.tab_index() {
+                    self.select_tab(index);
+                } else {
+                    log::error!("{action:?} is a go-to-tab action and names no tab");
+                }
             }
             Action::Find => {
                 if matches!(self.popup, PopupState::Search) {
@@ -642,11 +646,13 @@ impl App {
             return;
         }
 
-        let is_control =
-            text.len() == 1 && (text.as_bytes()[0] < 0x20 || text.as_bytes()[0] == 0x7f);
-        if is_control {
+        let control = match text.as_bytes() {
+            [byte] if *byte < 0x20 || *byte == 0x7f => Some(*byte),
+            _ => None,
+        };
+        if let Some(byte) = control {
             // Ctrl+C abandons what was typed, as it does in a shell.
-            if text.as_bytes()[0] == 0x03 {
+            if byte == 0x03 {
                 if let Some(editor) = self.input_mut() {
                     editor.clear();
                 }

@@ -15,7 +15,9 @@ pub type Ran = (String, Option<u64>);
 /// the shell has written to it.
 #[derive(Debug)]
 pub struct HistoryFile {
-    path: PathBuf,
+    /// Where the file is. `None` when there is nowhere it could be
+    /// (the machine has no home folder): then nothing is ever read.
+    path: Option<PathBuf>,
     parse: fn(&[u8]) -> Vec<Ran>,
     /// The file's modified time (where the system keeps one) and
     /// length when last read.
@@ -26,6 +28,12 @@ impl HistoryFile {
     /// A history file at `path`, not read yet. `parse` turns the
     /// file's bytes into commands, oldest first.
     pub fn new(path: PathBuf, parse: fn(&[u8]) -> Vec<Ran>) -> Self {
+        Self::at(Some(path), parse)
+    }
+
+    /// [`Self::new`], or with no `path` a history that is never
+    /// read: [`Self::read_if_changed`] is always `None`.
+    pub(crate) fn at(path: Option<PathBuf>, parse: fn(&[u8]) -> Vec<Ran>) -> Self {
         Self {
             path,
             parse,
@@ -33,10 +41,11 @@ impl HistoryFile {
         }
     }
 
-    /// Where the file is.
+    /// Where the file is. The empty path when there is nowhere it
+    /// could be.
     #[must_use]
     pub fn path(&self) -> &Path {
-        &self.path
+        self.path.as_deref().unwrap_or_else(|| Path::new(""))
     }
 
     /// The commands in the file, if it has changed since it was last
@@ -44,11 +53,12 @@ impl HistoryFile {
     /// new, and when there is no such file: a shell that has never
     /// saved a command has none.
     pub fn read_if_changed(&mut self) -> Option<Vec<Ran>> {
-        let meta = match std::fs::metadata(&self.path) {
+        let path = self.path.as_deref()?;
+        let meta = match std::fs::metadata(path) {
             Ok(meta) => meta,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
             Err(e) => {
-                log::warn!("shell history {}: {e}", self.path.display());
+                log::warn!("shell history {}: {e}", path.display());
                 return None;
             }
         };
@@ -56,7 +66,7 @@ impl HistoryFile {
         if self.seen == Some(now) {
             return None;
         }
-        match std::fs::read(&self.path) {
+        match std::fs::read(path) {
             Ok(bytes) => {
                 self.seen = Some(now);
                 // A shell may be part way through writing its last
@@ -65,11 +75,12 @@ impl HistoryFile {
                 let whole = bytes
                     .iter()
                     .rposition(|byte| *byte == b'\n')
-                    .map_or(0, |end| end + 1);
-                Some((self.parse)(&bytes[..whole]))
+                    .and_then(|end| bytes.get(..=end))
+                    .unwrap_or_default();
+                Some((self.parse)(whole))
             }
             Err(e) => {
-                log::warn!("shell history {}: {e}", self.path.display());
+                log::warn!("shell history {}: {e}", path.display());
                 None
             }
         }

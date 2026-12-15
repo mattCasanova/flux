@@ -84,7 +84,16 @@ pub(crate) fn paint(
     let mut looked = 0;
     let mut out = Vec::new();
     for part in parts(line) {
-        let text: String = chars[part.start..part.end].iter().collect();
+        let Some(span) = chars.get(part.start..part.end) else {
+            log::error!(
+                "a part of the input line runs from character {} to {}, and the line has {}; it is not colored",
+                part.start,
+                part.end,
+                chars.len()
+            );
+            continue;
+        };
+        let text: String = span.iter().collect();
         let mut on_disk = |text: &str| {
             looked += 1;
             if !around.look_on_disk || looked > PATHS_MOST {

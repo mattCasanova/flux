@@ -109,6 +109,26 @@ suboptimal_flops = "allow"
 #   passed to `map_or_else`. Flux writes the guard and the early
 #   return.
 option_if_let_else = "allow"
+# Shipped code does not panic on purpose (tests may: clippy.toml).
+# What cannot fail is written so that no check is needed; what can
+# is handled, and a wrong value is never passed on or saved.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# No bare `as`: a conversion that loses nothing is `From`, one that
+# can is a named function in `flux_types::num`.
+as_conversions = "warn"
+# Not on: arithmetic_side_effects, which flags every `a + 1` (401
+# places). An overflow there is a bug to find by test, not to guard
+# at each sum.
 # No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`,
 # which names its reason and is itself an error once the lint no
 # longer fires there.

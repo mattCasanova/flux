@@ -5,3 +5,11 @@
 # this to 100, then 60, as the long screen-drawing functions are
 # split into parts.
 too-many-lines-threshold = 225
+
+# Shipped code does not panic on purpose; tests may.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true

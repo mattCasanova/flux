@@ -149,8 +149,9 @@ fn wrapped(path: &str, cells: usize, lines: usize) -> Vec<String> {
             out.push(fit_name(&rest.iter().collect::<String>(), cells));
             break;
         }
-        let end = rest[..cells]
+        let end = rest
             .iter()
+            .take(cells)
             .rposition(|c| *c == '/')
             .map_or(cells, |slash| slash + 1);
         out.push(rest.drain(..end).collect());

@@ -89,11 +89,10 @@ fn argv0_from_procargs(block: &[u8]) -> Option<String> {
     }
     let rest = block.get(header..)?;
     let path_end = rest.iter().position(|b| *b == 0)?;
-    let rest = &rest[path_end..];
+    let rest = rest.get(path_end..)?;
     let arg_start = rest.iter().position(|b| *b != 0)?;
-    let rest = &rest[arg_start..];
-    let arg_end = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
-    Some(String::from_utf8_lossy(&rest[..arg_end]).into_owned())
+    let arg = rest.get(arg_start..)?.split(|b| *b == 0).next()?;
+    Some(String::from_utf8_lossy(arg).into_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -156,7 +155,9 @@ fn kernel_process_name(pid: libc::pid_t) -> Option<String> {
         )
     };
     let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
-    let name = String::from_utf8_lossy(&buffer[..written.min(buffer.len())]);
+    // `proc_name` writes no more than the buffer holds: all of it,
+    // should it ever claim more.
+    let name = String::from_utf8_lossy(buffer.get(..written).unwrap_or(&buffer));
     let name = name.trim_end_matches('\0').trim();
     (!name.is_empty()).then(|| name.to_string())
 }
@@ -403,7 +404,18 @@ impl PtyManager {
                         break;
                     }
                     Ok(n) => {
-                        drop(tx.send(PtyEvent::Output(buf[..n].to_vec())));
+                        // A reader that claims more bytes than the
+                        // buffer holds cannot be believed again.
+                        let Some(read) = buf.get(..n) else {
+                            log::error!(
+                                "the PTY reader says it read {n} bytes into a buffer of {}; reading stops",
+                                buf.len()
+                            );
+                            drop(tx.send(PtyEvent::Exited));
+                            wake();
+                            break;
+                        };
+                        drop(tx.send(PtyEvent::Output(read.to_vec())));
                         wake(); // Tell the event loop to redraw
                     }
                     Err(e) => {

@@ -160,14 +160,23 @@ impl App {
             let text = pane.input.buffer().to_string();
             // Colored only where it is being typed.
             let paint = if focused && self.config.input.color && !text.is_empty() {
-                let cursor = text[..pane.input.cursor().min(text.len())].chars().count();
+                let end = pane.input.cursor().min(text.len());
+                let cursor = text.get(..end).map_or_else(
+                    || {
+                        log::error!(
+                            "the cursor is at byte {end} of the input line, inside a character"
+                        );
+                        text.char_indices().take_while(|(at, _)| *at < end).count()
+                    },
+                    |before| before.chars().count(),
+                );
                 let folder = pane.folder();
                 let names = pane.terminal.shell_names();
                 let painted_for: super::PaintedFor = (
                     text.clone(),
                     cursor,
                     folder.map(std::path::Path::to_path_buf),
-                    names.map_or(0, |names| std::sync::Arc::as_ptr(names) as usize),
+                    names.map_or(0, |names| std::sync::Arc::as_ptr(names).addr()),
                 );
                 match &self.painted_line {
                     Some((was_for, paint)) if *was_for == painted_for => paint.clone(),
@@ -442,13 +451,12 @@ fn history_panel(
     let first = stood_on
         .unwrap_or(places.len())
         .min(places.len().saturating_sub(shown));
-    let last = (first + shown).min(places.len());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let rows = places[first..last]
-        .iter()
-        .map(|&index| flux_renderer::HistoryRow {
+    let on_screen = || places.iter().skip(first).take(shown).copied();
+    let rows = on_screen()
+        .map(|index| flux_renderer::HistoryRow {
             command: history.get(index).unwrap_or_default(),
             when: history
                 .at(index)
@@ -466,6 +474,6 @@ fn history_panel(
             selected: stood_on.map(|at| at - first),
             hints,
         },
-        places[first..last].to_vec(),
+        on_screen().collect(),
     ))
 }

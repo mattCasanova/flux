@@ -152,20 +152,19 @@ fn flow(sections: &[OverlaySection], columns: usize) -> Vec<Vec<Line<'_>>> {
         sections.iter().map(section_height).sum::<usize>() + sections.len().saturating_sub(1);
     let target = total.div_ceil(columns.max(1)).max(1);
 
-    let mut out: Vec<Vec<Line<'_>>> = vec![Vec::new()];
+    // The columns already full, and the one being filled.
+    let mut out: Vec<Vec<Line<'_>>> = Vec::new();
+    let mut column: Vec<Line<'_>> = Vec::new();
     let mut index = 0;
     for section in sections {
         let height = section_height(section);
-        let current = out.last().map_or(0, Vec::len);
+        let current = column.len();
         let needed = if current == 0 { height } else { height + 1 };
         // A section goes where its middle falls: it may run past the
         // target rather than leave the column half empty.
-        if current > 0 && current + needed.div_ceil(2) > target && out.len() < columns {
-            out.push(Vec::new());
+        if current > 0 && current + needed.div_ceil(2) > target && out.len() + 1 < columns {
+            out.push(std::mem::take(&mut column));
         }
-        let Some(column) = out.last_mut() else {
-            unreachable!("out starts with one column and only grows");
-        };
         if !column.is_empty() {
             column.push(Line::Blank);
         }
@@ -177,6 +176,7 @@ fn flow(sections: &[OverlaySection], columns: usize) -> Vec<Vec<Line<'_>>> {
             index += 1;
         }
     }
+    out.push(column);
     out
 }
 

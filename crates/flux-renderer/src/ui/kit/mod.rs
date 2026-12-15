@@ -55,12 +55,10 @@ mod tests {
                 "{name} builds a raw instance: draw it with the canvas"
             );
             for (number, line) in code.lines().enumerate() {
-                let bare_size = line.match_indices(".pt(").any(|(at, _)| {
-                    line[at + 4..]
-                        .chars()
-                        .next()
-                        .is_some_and(|c| c.is_ascii_digit())
-                });
+                let bare_size = line
+                    .split(".pt(")
+                    .skip(1)
+                    .any(|rest| rest.chars().next().is_some_and(|c| c.is_ascii_digit()));
                 assert!(
                     !bare_size,
                     "{name}:{}: a bare number of points; name it in kit/measure.rs: {line}",
@@ -87,12 +85,10 @@ mod tests {
             ("controls.rs", include_str!("controls.rs")),
         ] {
             for (number, line) in code(source).lines().enumerate() {
-                let bare = line.match_indices(".pt(").any(|(at, _)| {
-                    line[at + 4..]
-                        .chars()
-                        .next()
-                        .is_some_and(|c| c.is_ascii_digit())
-                });
+                let bare = line
+                    .split(".pt(")
+                    .skip(1)
+                    .any(|rest| rest.chars().next().is_some_and(|c| c.is_ascii_digit()));
                 assert!(!bare, "{name}:{}: {line}", number + 1);
             }
         }

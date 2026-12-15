@@ -13,6 +13,7 @@ use flux_types::{Color, ResolvedTheme};
 
 use crate::config::FluxConfig;
 use crate::keys::Action;
+use crate::palette::moved;
 use crate::theme::Slot;
 
 /// What a color is for, where its name does not say.
@@ -267,7 +268,9 @@ impl Setting {
         match self {
             Self::Theme => Control::Choice(theme.to_string()),
             Self::Color(slot) => {
-                let color = slot.color_in(colors);
+                // A slot that cannot be read is said in the log by
+                // `color_in`; its swatch is the text color.
+                let color = slot.color_in(colors).unwrap_or(colors.foreground);
                 Control::Swatch {
                     // What is typed so far shows as a color as soon
                     // as it is one.
@@ -335,7 +338,11 @@ impl Setting {
         };
         match self {
             Self::Theme => Outcome::Run(Action::PickTheme),
-            Self::Color(slot) => Outcome::Edit(slot.color_in(colors).to_hex()),
+            // A slot that cannot be read (said in the log by
+            // `color_in`) is not opened for editing.
+            Self::Color(slot) => slot
+                .color_in(colors)
+                .map_or(Outcome::Nothing, |color| Outcome::Edit(color.to_hex())),
             Self::ConfigFile => Outcome::Run(Action::OpenConfig),
             Self::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Self::BoldBright => set(Value::Bool(!config.theme.bold_is_bright.unwrap_or(true))),
@@ -418,8 +425,10 @@ fn round2(value: f32) -> f64 {
 
 impl Change {
     /// Put the change into `config`. A value of the wrong kind for
-    /// its setting is a bug in this file, and says so.
-    pub(crate) fn apply(&self, config: &mut FluxConfig) {
+    /// its setting is a bug in this file: it says so in the log,
+    /// changes nothing, and the answer is false.
+    #[must_use = "a change that was not made must not be written or shown as made"]
+    pub(crate) fn apply(&self, config: &mut FluxConfig) -> bool {
         match (self.setting, &self.value) {
             (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
             (Setting::FontSize, Value::Float(v)) => config.font.size = num::f32_from_f64(*v),
@@ -452,9 +461,11 @@ impl Change {
             // Kept in the theme's file; the config does not hold it.
             (Setting::Color(_), Value::Text(_)) => {}
             (setting, value) => {
-                unreachable!("{setting:?} cannot be set to {value:?}")
+                log::error!("{setting:?} cannot be set to {value:?}; nothing is changed");
+                return false;
             }
         }
+        true
     }
 
     /// Every (table, key) in the config file the change is written
@@ -504,7 +515,7 @@ impl SettingsState {
         let next = match self.focus {
             None if by >= 0 => 0,
             None => last,
-            Some(row) => row.saturating_add_signed(by as isize).min(last),
+            Some(row) => moved(row, by, last),
         };
         self.focus = Some(next);
         self.keep_in_view(next, fits);
@@ -513,7 +524,7 @@ impl SettingsState {
     /// Scroll by `by` rows, stopping at both ends.
     pub(crate) fn scroll(&mut self, by: i32, fits: usize) {
         let most = self.rows().len().saturating_sub(fits.max(1));
-        self.first_row = self.first_row.saturating_add_signed(by as isize).min(most);
+        self.first_row = moved(self.first_row, by, most);
     }
 
     fn keep_in_view(&mut self, row: usize, fits: usize) {
@@ -534,8 +545,11 @@ impl SettingsState {
         file: &str,
     ) -> PageView {
         let all = sections();
-        let section = self.section.min(all.len() - 1);
-        let (heading, rows) = &all[section];
+        let section = self.section.min(all.len().saturating_sub(1));
+        // With no sections there is nothing to show: an empty page.
+        let (heading, rows): (&str, &[Setting]) = all
+            .get(section)
+            .map_or(("", &[]), |(heading, rows)| (*heading, rows.as_slice()));
         PageView {
             sections: all.iter().map(|(name, _)| (*name).to_string()).collect(),
             section,
@@ -620,7 +634,7 @@ mod tests {
             panic!("a toggle press sets a value");
         };
         assert_eq!(change.value, Value::Bool(!was));
-        change.apply(&mut config);
+        assert!(change.apply(&mut config));
         assert_eq!(config.session.restore, !was);
         assert_eq!(
             Setting::RestoreTabs.control(&config, "", &ResolvedTheme::default(), None),
@@ -674,7 +688,7 @@ mod tests {
             if let Outcome::Set(change) =
                 Setting::LineHeight.pressed(part, &config, &ResolvedTheme::default())
             {
-                change.apply(&mut config);
+                assert!(change.apply(&mut config));
             }
             let Control::Stepper(shown) =
                 Setting::LineHeight.control(&config, "", &ResolvedTheme::default(), None)
@@ -706,7 +720,7 @@ mod tests {
             panic!()
         };
         assert_eq!(change.keys().len(), 2);
-        change.apply(&mut config);
+        assert!(change.apply(&mut config));
         assert_eq!(
             (
                 config.window.padding_horizontal,

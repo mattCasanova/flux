@@ -270,10 +270,9 @@ fn fresh_from(was: &[String], now: &[String]) -> usize {
     (1..=TAIL.min(was.len()))
         .rev()
         .find_map(|length| {
-            let tail = &was[was.len() - length..];
-            (0..=now.len().checked_sub(length)?)
-                .rev()
-                .find(|start| now[*start..].starts_with(tail))
+            let tail = was.get(was.len() - length..)?;
+            now.windows(length)
+                .rposition(|window| window == tail)
                 .map(|start| start + length)
         })
         .unwrap_or(now.len())
@@ -683,8 +682,8 @@ mod tests {
         ];
         {
             let h = CommandHistory::load(path.clone(), 100, vec![]);
-            for (i, command) in typed.iter().enumerate() {
-                h.append_at(command.to_string(), Some(i as u64));
+            for (i, command) in (0u64..).zip(typed.iter()) {
+                h.append_at(command.to_string(), Some(i));
             }
         }
         let file = std::fs::read_to_string(&path).unwrap();

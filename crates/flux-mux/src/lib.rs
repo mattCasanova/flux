@@ -307,7 +307,11 @@ impl Pane {
     pub fn resize_grid(&mut self, cols: usize, rows: usize) {
         // The repaint a resize provokes is an answer, not work.
         self.last_input = Some(std::time::Instant::now());
-        self.terminal.resize(cols, rows);
+        // A size the terminal refuses (it has logged why) is not
+        // told to the shell either: the two must agree.
+        if !self.terminal.resize(cols, rows) {
+            return;
+        }
         if let Err(e) = self
             .pty
             .resize(num::u16_from_usize(cols), num::u16_from_usize(rows))
@@ -482,28 +486,28 @@ impl PaneNode {
         match self {
             Self::Leaf(_) | Self::Page(_) => None,
             Self::Split { first, second, .. } => {
-                let take_first = matches!(&**first, Self::Leaf(p) if p.id == id);
-                let take_second = matches!(&**second, Self::Leaf(p) if p.id == id);
-                if take_first || take_second {
-                    let (removed, keep) = if take_first {
-                        (
-                            std::mem::replace(first, Box::new(Self::Leaf(Box::new(dummy_pane())))),
-                            std::mem::replace(second, Box::new(Self::Leaf(Box::new(dummy_pane())))),
-                        )
-                    } else {
-                        (
-                            std::mem::replace(second, Box::new(Self::Leaf(Box::new(dummy_pane())))),
-                            std::mem::replace(first, Box::new(Self::Leaf(Box::new(dummy_pane())))),
-                        )
-                    };
-                    *self = *keep;
-                    return match *removed {
-                        Self::Leaf(pane) => Some(*pane),
-                        Self::Split { .. } | Self::Page(_) => unreachable!(),
-                    };
-                }
-                first.remove_leaf(id).or_else(|| second.remove_leaf(id))
+                let (removed, keep) = if let Some(pane) = first.take_if_leaf(id) {
+                    (pane, second)
+                } else if let Some(pane) = second.take_if_leaf(id) {
+                    (pane, first)
+                } else {
+                    return first.remove_leaf(id).or_else(|| second.remove_leaf(id));
+                };
+                let keep = std::mem::replace(keep, Box::new(Self::Leaf(Box::new(dummy_pane()))));
+                *self = *keep;
+                Some(*removed)
             }
+        }
+    }
+
+    /// If this node is the leaf holding pane `id`, take the pane out,
+    /// leaving a placeholder for the caller to drop.
+    fn take_if_leaf(&mut self, id: PaneId) -> Option<Box<Pane>> {
+        match self {
+            Self::Leaf(pane) if pane.id == id => {
+                Some(std::mem::replace(pane, Box::new(dummy_pane())))
+            }
+            Self::Leaf(_) | Self::Split { .. } | Self::Page(_) => None,
         }
     }
 
@@ -861,10 +865,6 @@ impl MuxState {
     ///
     /// If `new` names a domain this mux does not have, or that domain
     /// cannot start the pane. No tab is added then.
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "the only `expect` reads back the tab pushed on the line before"
-    )]
     pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
@@ -878,7 +878,9 @@ impl MuxState {
         self.next_tab_id += 1;
         self.tabs.push(tab);
         self.current_tab = self.tabs.len() - 1;
-        Ok(self.tabs.last_mut().expect("just pushed"))
+        self.tabs
+            .last_mut()
+            .context("the tab just added is not there")
     }
 
     /// Show `page`: go to the tab that already shows it, or open one
@@ -917,9 +919,7 @@ impl MuxState {
         let remembered = self
             .behind_page
             .and_then(|id| self.tabs.iter().position(|tab| tab.id == id && shell(tab)));
-        let before = self.tabs[..self.current_tab.min(self.tabs.len())]
-            .iter()
-            .rposition(shell);
+        let before = self.tabs.iter().take(self.current_tab).rposition(shell);
         remembered
             .or(before)
             .or_else(|| self.tabs.iter().position(shell))
@@ -965,7 +965,7 @@ impl MuxState {
         let tab = self.tabs.get_mut(self.current_tab).context("no tab")?;
         // The new pane must be seen, so a split ends zoom.
         tab.unzoom();
-        split_at(&mut tab.root, target, axis, pane);
+        split_at(&mut tab.root, target, axis, pane)?;
         tab.focus = new_id;
         Ok(new_id)
     }
@@ -1002,8 +1002,11 @@ impl MuxState {
     /// shell exited). Returns `Some(tab_index)` when that removal
     /// emptied the tab (caller closes it), `None` otherwise.
     pub fn remove_pane_anywhere(&mut self, pane_id: PaneId) -> Option<usize> {
-        let tab_idx = self.tabs.iter().position(|t| t.root.contains(pane_id))?;
-        let tab = &mut self.tabs[tab_idx];
+        let (tab_idx, tab) = self
+            .tabs
+            .iter_mut()
+            .enumerate()
+            .find(|(_, t)| t.root.contains(pane_id))?;
         if matches!(&tab.root, PaneNode::Leaf(p) if p.id == pane_id) {
             return Some(tab_idx);
         }
@@ -1139,8 +1142,9 @@ impl MuxState {
     /// is.
     fn shell_before_current(&self) -> Option<usize> {
         let shell = |tab: &Tab| tab.page().is_none();
-        self.tabs[..self.current_tab.min(self.tabs.len())]
+        self.tabs
             .iter()
+            .take(self.current_tab)
             .rposition(shell)
             .or_else(|| self.tabs.iter().position(shell))
     }
@@ -1210,23 +1214,28 @@ impl MuxState {
 /// Split the leaf `target` inside `node`, directing the new pane down
 /// the child that actually holds the target (so the move-only pane is
 /// never lost).
-fn split_at(node: &mut PaneNode, target: PaneId, axis: SplitAxis, new_pane: Pane) {
+///
+/// An error if the way to the target ends at a page: a page has no
+/// panes to split. The new pane is dropped then, and its shell with
+/// it.
+fn split_at(node: &mut PaneNode, target: PaneId, axis: SplitAxis, new_pane: Pane) -> Result<()> {
     match node {
         PaneNode::Leaf(pane) => {
             debug_assert_eq!(pane.id, target);
             node.split_this_leaf(axis, new_pane);
+            Ok(())
         }
         PaneNode::Split { first, second, .. } => {
             if first.contains(target) {
-                split_at(first, target, axis, new_pane);
+                split_at(first, target, axis, new_pane)
             } else {
-                split_at(second, target, axis, new_pane);
+                split_at(second, target, axis, new_pane)
             }
         }
         // `split_focused` refuses a page tab before a shell is made
-        // for it; reaching here would lose that shell.
+        // for it, so this is a bug if it is ever reached.
         PaneNode::Page(page) => {
-            unreachable!("asked to split the {page:?} page, which has no panes")
+            anyhow::bail!("asked to split the {page:?} page, which has no panes")
         }
     }
 }

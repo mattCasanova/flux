@@ -32,6 +32,10 @@ impl Frame {
     ///
     /// If (`x`, `y`) is outside the frame — in a test that is the bug
     /// being hunted.
+    ///
+    /// A frame that holds fewer bytes than its size says (a hand-built
+    /// one; `Renderer::capture` never makes one) does not panic: the
+    /// missing pixel is an error in the log and reads as all zeros.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         assert!(
@@ -40,13 +44,17 @@ impl Frame {
             self.width,
             self.height
         );
-        let i = ((y * self.width + x) * 4) as usize;
-        [
-            self.rgba[i],
-            self.rgba[i + 1],
-            self.rgba[i + 2],
-            self.rgba[i + 3],
-        ]
+        let (pixels, _) = self.rgba.as_chunks::<4>();
+        let at = num::usize_from_u32(y) * num::usize_from_u32(self.width) + num::usize_from_u32(x);
+        pixels.get(at).copied().unwrap_or_else(|| {
+            log::error!(
+                "pixel ({x}, {y}) of a {}x{} frame is pixel {at}, but the frame holds only {}",
+                self.width,
+                self.height,
+                pixels.len()
+            );
+            [0; 4]
+        })
     }
 
     /// Encode as a PNG file.
@@ -67,15 +75,15 @@ impl Frame {
         );
         assert_eq!(
             self.rgba.len(),
-            self.width as usize * self.height as usize * 4,
+            num::usize_from_u32(self.width) * num::usize_from_u32(self.height) * 4,
             "frame is {}x{} but holds {} bytes",
             self.width,
             self.height,
             self.rgba.len()
         );
         // Scanlines: one filter byte (0 = none) then the row.
-        let row_bytes = self.width as usize * 4;
-        let mut raw = Vec::with_capacity((row_bytes + 1) * self.height as usize);
+        let row_bytes = num::usize_from_u32(self.width) * 4;
+        let mut raw = Vec::with_capacity((row_bytes + 1) * num::usize_from_u32(self.height));
         for row in self.rgba.chunks_exact(row_bytes) {
             raw.push(0);
             raw.extend_from_slice(row);
@@ -113,11 +121,11 @@ impl Frame {
 
 fn write_chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     out.extend_from_slice(&num::u32_from_usize(data.len()).to_be_bytes());
-    let start = out.len();
     out.extend_from_slice(&kind);
     out.extend_from_slice(data);
-    let crc = crc32(&out[start..]);
-    out.extend_from_slice(&crc.to_be_bytes());
+    // The checksum covers the kind and the data, not the length.
+    let crc = crc32_more(crc32_more(CRC_START, &kind), data);
+    out.extend_from_slice(&(!crc).to_be_bytes());
 }
 
 /// A zlib stream that stores `data` uncompressed.
@@ -142,8 +150,12 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffffu32;
+/// What a CRC-32 is before its first byte.
+const CRC_START: u32 = 0xffff_ffff;
+
+/// A CRC-32 carried on over `data`: start from [`CRC_START`], and
+/// flip every bit of the last result to get the checksum.
+fn crc32_more(mut crc: u32, data: &[u8]) -> u32 {
     for &byte in data {
         crc ^= u32::from(byte);
         for _ in 0..8 {
@@ -151,7 +163,7 @@ fn crc32(data: &[u8]) -> u32 {
             crc = (crc >> 1) ^ (0xedb8_8320 & mask);
         }
     }
-    !crc
+    crc
 }
 
 fn adler32(data: &[u8]) -> u32 {
@@ -172,6 +184,11 @@ fn adler32(data: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The CRC-32 of `data`, whole.
+    fn crc32(data: &[u8]) -> u32 {
+        !crc32_more(CRC_START, data)
+    }
 
     #[test]
     fn checksums_match_published_vectors() {
@@ -209,7 +226,7 @@ mod tests {
         let mut at = 8;
         let mut chunks: Vec<(String, Vec<u8>)> = Vec::new();
         while at < png.len() {
-            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+            let len = num::usize_from_u32(u32::from_be_bytes(png[at..at + 4].try_into().unwrap()));
             let body = &png[at + 4..at + 8 + len];
             let crc = u32::from_be_bytes(png[at + 8 + len..at + 12 + len].try_into().unwrap());
             assert_eq!(crc, crc32(body), "chunk CRC");
@@ -233,9 +250,9 @@ mod tests {
         assert_eq!(z[2], 1, "single final stored block");
         let len = u16::from_le_bytes([z[3], z[4]]);
         assert_eq!(!len, u16::from_le_bytes([z[5], z[6]]));
-        let raw = &z[7..7 + len as usize];
+        let raw = &z[7..7 + usize::from(len)];
         assert_eq!(
-            u32::from_be_bytes(z[7 + len as usize..].try_into().unwrap()),
+            u32::from_be_bytes(z[7 + usize::from(len)..].try_into().unwrap()),
             adler32(raw)
         );
         let mut expected = vec![0u8];
