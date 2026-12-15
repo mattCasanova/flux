@@ -107,6 +107,7 @@ pub fn menus() -> Vec<MenuSpec> {
                 Do(A::CommandPalette),
                 Sep,
                 Do(A::ToggleSidebar),
+                Do(A::SidebarRail),
                 Do(A::ZoomPane),
                 Sep,
                 Do(A::FontBigger),

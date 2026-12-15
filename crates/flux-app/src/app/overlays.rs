@@ -47,6 +47,7 @@ impl App {
         self.end_mouse_drag();
         self.set_sidebar_hover(None);
         self.popup = PopupState::Shortcuts;
+        self.aim_rail();
         self.refresh_overlay();
     }
 
@@ -64,6 +65,7 @@ impl App {
             ..Default::default()
         };
         self.popup = PopupState::Palette;
+        self.aim_rail();
         self.refresh_overlay();
     }
 
@@ -82,6 +84,7 @@ impl App {
             crate::theme_picker::ThemePicker::open(&self.themes, self.config.theme.name.as_deref());
         self.theme_before_pick = Some((self.theme.clone(), self.theme_problems.clone()));
         self.popup = PopupState::Themes;
+        self.aim_rail();
         self.preview_picked_theme();
     }
 
@@ -320,6 +323,7 @@ impl App {
         self.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
         self.set_sidebar_hover(self.tab_under_pointer());
+        self.aim_rail();
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }

@@ -2599,22 +2599,27 @@ fn a_config_saved_with_a_mistake_changes_nothing() {
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
 }
 
-/// A change outside the theme is not applied to the running window,
-/// and Flux says so; a theme change saved with it still is.
+/// A setting the window can change as it runs is applied when the
+/// config is saved, and Flux says so; a theme change saved with it
+/// is applied too, and has its say first.
 #[test]
-fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
+fn a_saved_setting_is_applied_to_the_running_window() {
     let scratch = Scratch::new("live-rest");
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let width = t.app.config.sidebar.width;
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
     let both = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"")
-        .replacen("width = 230", "width = 300", 1);
+        .replacen("width = 230", "width = 300", 1)
+        .replacen("size = 14.0", "size = 18.0", 1);
     std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
     t.look();
-    assert_eq!(
-        t.app.config.sidebar.width, width,
-        "not applied to the open window"
+    assert_eq!(t.app.config.sidebar.width, 300.0);
+    assert_eq!(t.app.sidebar_width_px(), 300.0 * t.app.screen.scale);
+    assert_eq!(t.app.font_size, 18.0, "the text is drawn at the new size");
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        "and the pane is fitted to it"
     );
     assert_eq!(
         t.app.theme,
@@ -2627,7 +2632,34 @@ fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
     assert_eq!(
         t.app.notices.waiting().first().copied(),
-        Some("config saved — changes outside [theme] take effect at the next launch")
+        Some("config applied")
+    );
+}
+
+/// A setting the window cannot change as it runs waits for the next
+/// launch, and Flux says so — also when it is saved together with
+/// one that is applied.
+#[test]
+fn settings_that_cannot_change_live_wait_and_flux_says_so() {
+    let scratch = Scratch::new("live-waits");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let title = t.app.config.window.title.clone();
+    let both = SHIPPED_CONFIG
+        .replacen("title = \"Flux", "title = \"Mine", 1)
+        .replacen("width = 230", "width = 300", 1);
+    assert_ne!(both, SHIPPED_CONFIG);
+    std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
+    t.look();
+    assert_eq!(
+        t.app.config.window.title, title,
+        "not until the next launch"
+    );
+    assert_eq!(t.app.config.sidebar.width, 300.0, "applied all the same");
+    assert_eq!(
+        t.notice_text(),
+        "config saved — some changes take effect at the next launch"
     );
 }
 
@@ -2639,8 +2671,8 @@ fn the_files_are_looked_at_once_a_second() {
         return;
     };
     let due = t.app.watch.as_ref().unwrap().due;
-    assert_eq!(t.app.run_timers(due - super::reload::POLL / 2), Some(due));
-    assert_eq!(t.app.run_timers(due), Some(due + super::reload::POLL));
+    assert_eq!(t.app.run_timers(due - crate::watch::POLL / 2), Some(due));
+    assert_eq!(t.app.run_timers(due), Some(due + crate::watch::POLL));
     // An app that follows no file sets no such alarm.
     let mut plain = TestApp::new().unwrap();
     assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);
@@ -2774,14 +2806,14 @@ fn a_theme_fault_is_not_lost_behind_the_next_launch_notice() {
     );
     assert_eq!(
         t.app.notices.waiting().first().copied(),
-        Some("config saved — changes outside [theme] take effect at the next launch")
+        Some("config applied")
     );
 }
 
 /// A setting outside [theme] changed once is said once: later theme
 /// saves are confirmed as theme saves.
 #[test]
-fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
+fn a_setting_is_reported_once_not_at_every_later_save() {
     let scratch = Scratch::new("live-once");
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
@@ -2789,10 +2821,7 @@ fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
     let wider = SHIPPED_CONFIG.replacen("width = 230", "width = 300", 1);
     std::fs::write(scratch.dir().join("config.toml"), &wider).unwrap();
     t.look();
-    assert!(
-        t.notice_text()
-            .starts_with("config saved — changes outside [theme]")
-    );
+    assert_eq!(t.notice_text(), "config applied");
 
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -3473,6 +3502,22 @@ fn snapshot_app_screens_when_asked() {
     t.feed(2, PROMPT);
     t.shoot(&dir, "app-two-tabs");
 
+    // The sidebar as a rail of icons; then opened by the pointer,
+    // half way and all the way.
+    t.act(Action::SidebarRail);
+    t.shoot(&dir, "app-rail");
+    let (_, y) = t.sidebar_entry(1);
+    let rail = f64::from(t.app.sidebar_width_px());
+    t.move_to(rail * 0.5, y);
+    let set_off = std::time::Instant::now();
+    t.app.update_sidebar_at(set_off + crate::rail::TRAVEL / 5);
+    t.shoot(&dir, "app-rail-opening");
+    t.settle_rail();
+    t.shoot(&dir, "app-rail-open");
+    t.move_to(1200.0, 600.0);
+    t.settle_rail();
+    t.act(Action::SidebarRail);
+
     // The settings page, with the keyboard on a row.
     t.act(Action::OpenSettings);
     t.key(NamedKey::ArrowDown);
@@ -4072,8 +4117,9 @@ fn settings_work_from_the_keyboard() {
     assert!(t.app.sidebar_visible);
     assert!(TestApp::config_text(&scratch).contains("visible = true"));
 
-    // Width, by the arrow keys.
+    // Width (past "Icons only"), by the arrow keys.
     let width = t.app.config.sidebar.width;
+    t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowLeft);
     assert_eq!(t.app.config.sidebar.width, width - 10.0);
@@ -4693,4 +4739,606 @@ fn arriving_on_settings_by_any_road_puts_the_menu_away() {
     t.act(Action::NextTab);
     assert!(t.app.settings_shown());
     assert!(matches!(t.app.popup, PopupState::Hidden));
+}
+
+// ---- the sidebar as a rail ----
+
+impl TestApp {
+    /// Let the rail finish opening or closing: the clock has run
+    /// past its travel time, and the timers have had their look.
+    fn settle_rail(&mut self) {
+        self.app.clock_ahead += crate::rail::TRAVEL * 2;
+        let later = self.app.now();
+        self.app.run_timers(later);
+        self.app.run_timers(later);
+    }
+}
+
+/// The rail key makes the sidebar a rail of icons: the panes take
+/// the room it gives up, and the same key brings the full panel back.
+#[test]
+fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
+    let Some(mut t) = TestApp::new() else { return };
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let full = t.app.sidebar_width_px();
+    t.act(Action::SidebarRail);
+    assert!(t.app.sidebar_rail && t.app.sidebar_visible);
+    let rail = t.app.sidebar_width_px();
+    assert!(
+        rail > 0.0 && rail < full / 2.0,
+        "a rail {rail}px wide, full is {full}"
+    );
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() > cols,
+        "the pane is wider"
+    );
+    t.act(Action::SidebarRail);
+    assert!(!t.app.sidebar_rail);
+    assert_eq!(t.app.sidebar_width_px(), full);
+    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
+
+    // From hidden, the rail key shows it, as a rail.
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.sidebar_visible);
+    t.act(Action::SidebarRail);
+    assert!(t.app.sidebar_visible && t.app.sidebar_rail);
+}
+
+/// With the pointer on the rail it opens over the panes — which do
+/// not move or resize — and its entries can be clicked at their full
+/// width. When the pointer leaves, it closes.
+#[test]
+fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::SidebarRail);
+    let rail = t.app.sidebar_width_px();
+    let full = t.app.config.sidebar.width * t.app.screen.scale;
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let now = std::time::Instant::now;
+    assert_eq!(t.app.sidebar_drawn_px(now()), rail);
+
+    // Onto the rail.
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(f64::from(rail) * 0.5, y);
+    assert!(t.app.rail.opening());
+    assert!(
+        t.app
+            .run_timers(now())
+            .is_some_and(|next| next <= now() + crate::rail::FRAME * 2),
+        "the loop is asked back for the next frame"
+    );
+    t.settle_rail();
+    assert_eq!(
+        t.app.sidebar_drawn_px(now() + crate::rail::TRAVEL * 2),
+        full
+    );
+    assert_eq!(
+        t.app.sidebar_width_px(),
+        rail,
+        "the panes keep the rail's room"
+    );
+    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
+    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(
+        (labels, floating),
+        (1000, true),
+        "fully open, over the panes"
+    );
+
+    // A click far out on the open panel, over where the pane is,
+    // goes to the tab and not to the pane.
+    assert_eq!(t.current_tab(), 1);
+    t.click(f64::from(full) - 60.0, y);
+    assert_eq!(t.current_tab(), 0, "the click chose the tab");
+
+    // Off the panel: it closes.
+    t.move_to(f64::from(full) + 200.0, y);
+    assert!(!t.app.rail.opening());
+    t.settle_rail();
+    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!((labels, floating), (0, false), "closed again");
+}
+
+/// With motion off the rail is open or closed at once, and no frames
+/// are asked for.
+#[test]
+fn the_rail_jumps_when_motion_is_off() {
+    let Some(mut t) = TestApp::bare_with(|config| {
+        config.sidebar.rail = true;
+        config.sidebar.animate = false;
+    }) else {
+        return;
+    };
+    assert!(
+        t.app.sidebar_rail,
+        "the config's rail is the starting state"
+    );
+    let rail = t.app.sidebar_width_px();
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(f64::from(rail) * 0.5, y);
+    let now = std::time::Instant::now();
+    assert_eq!(
+        t.app.sidebar_drawn_px(now),
+        t.app.config.sidebar.width * t.app.screen.scale
+    );
+    assert!(!t.app.rail.moving(now));
+}
+
+impl TestApp {
+    /// Make the sidebar a rail and open it with the pointer on entry
+    /// 0. Returns the rail's width, the full width, and the entry's y.
+    fn open_rail(&mut self) -> (f64, f64, f64) {
+        self.act(Action::SidebarRail);
+        let rail = f64::from(self.app.sidebar_width_px());
+        let full = f64::from(self.app.config.sidebar.width * self.app.screen.scale);
+        let (_, y) = self.sidebar_entry(0);
+        self.move_to(rail * 0.5, y);
+        self.settle_rail();
+        assert_eq!(f64::from(self.app.sidebar_drawn_px(self.app.now())), full);
+        (rail, full, y)
+    }
+}
+
+/// An open rail lies over the pane. A full-screen program there that
+/// asked for the mouse hears nothing of what the pointer does on the
+/// panel: not its moves, not the wheel, not a click on the blank
+/// below the entries.
+#[test]
+fn an_open_rail_keeps_the_mouse_from_the_program_under_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1003h\x1b[?1006h");
+    let (_, full, y) = t.open_rail();
+    let blank = f64::from(t.app.screen.height) - 40.0;
+    let sent = t.written(0);
+
+    // Out where the pane is, on an entry and on the blank below.
+    t.move_to(full - 60.0, y);
+    t.move_to(full - 80.0, blank);
+    assert_eq!(t.written(0), sent, "the program was told of a move");
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
+    assert_eq!(t.written(0), sent, "the program was sent the wheel");
+    t.click(full - 80.0, blank);
+    assert_eq!(t.written(0), sent, "the program was sent a click");
+    assert!(t.app.rail.opening(), "the panel stays open");
+
+    // Off the panel the program hears the pointer again.
+    t.move_to(full + 120.0, blank - 200.0);
+    assert_ne!(t.written(0), sent);
+}
+
+/// At the prompt, a press on the blank of an open rail is not a
+/// press on the pane under it: no selection starts there.
+#[test]
+fn a_press_on_the_blank_of_an_open_rail_is_not_a_press_on_the_pane() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    let (_, full, _) = t.open_rail();
+    let blank = f64::from(t.app.screen.height) - 40.0;
+    t.move_to(full - 80.0, blank);
+    t.mouse_down();
+    assert!(!t.app.mouse.dragging(), "a selection began under the panel");
+    t.move_to(full - 40.0, blank - 60.0);
+    t.mouse_up();
+    assert!(
+        t.app
+            .mux
+            .focused_pane()
+            .unwrap()
+            .terminal
+            .selection_text()
+            .is_none_or(|text| text.is_empty())
+    );
+}
+
+/// The settings page is under an open rail too: a click on an entry,
+/// out past the rail's own width, chooses the tab.
+#[test]
+fn an_open_rail_takes_clicks_over_the_settings_page() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    assert_eq!(t.current_tab(), 1);
+    let (_, full, y) = t.open_rail();
+    t.move_to(full - 60.0, y);
+    assert_eq!(t.app.sidebar_hover, Some(0), "the entry is hovered");
+    t.click(full - 60.0, y);
+    assert_eq!(t.current_tab(), 0, "the click chose the tab");
+}
+
+/// A drag begun in a pane that passes over the rail does not open
+/// it.
+#[test]
+fn a_drag_from_a_pane_does_not_open_the_rail() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(rail * 0.5, y);
+    assert!(!t.app.rail.opening(), "the drag opened the rail");
+    t.mouse_up();
+}
+
+/// A drag a program was sent, let go over the rail: the program gets
+/// the release it is owed, the drag is over, and the rail opens.
+#[test]
+fn a_forwarded_drag_let_go_on_the_rail_ends_and_opens_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1002h\x1b[?1006h");
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(rail * 0.5, y);
+    assert!(!t.app.rail.opening());
+    t.mouse_up();
+    let sent = t.written(0);
+    assert!(sent.ends_with('m'), "no release: {sent:?}");
+    assert!(!t.app.mouse.dragging());
+    assert!(t.app.rail.opening(), "the pointer is resting on the rail");
+
+    // A release on the panel with no press behind it goes nowhere.
+    t.settle_rail();
+    t.mouse_up();
+    assert_eq!(t.written(0), sent);
+}
+
+/// A pointer that outruns the opening — already out where the close
+/// button will be — is on the panel, and does not close it.
+#[test]
+fn a_pointer_ahead_of_the_opening_rail_keeps_it_open() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let full = f64::from(t.app.config.sidebar.width * t.app.screen.scale);
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(rail * 0.5, y);
+    assert!(f64::from(t.app.sidebar_drawn_px(t.app.now())) < full - 40.0);
+    t.move_to(full - 30.0, y);
+    assert!(t.app.rail.opening());
+    assert_eq!(t.app.sidebar_hover, Some(0));
+
+    // On the way closed it has only what is drawn.
+    t.settle_rail();
+    t.move_to(full + 200.0, y);
+    t.app.clock_ahead += crate::rail::TRAVEL / 2;
+    t.move_to(full - 30.0, y);
+    assert!(
+        !t.app.rail.opening(),
+        "a closing rail was caught by its far edge"
+    );
+}
+
+/// The full panel covers nothing: the wheel over it scrolls the pane
+/// as it always did. Over a rail it does not.
+#[test]
+fn the_wheel_over_the_full_sidebar_still_scrolls_the_pane() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    let (x, y) = t.sidebar_entry(0);
+    let offset = |t: &TestApp| t.app.mux.focused_pane().unwrap().terminal.display_offset();
+    t.move_to(x, y);
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    assert!(offset(&t) > 0, "the pane did not scroll");
+    let scrolled = offset(&t);
+    t.act(Action::SidebarRail);
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    t.app
+        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    assert_eq!(offset(&t), scrolled);
+}
+
+/// Hidden while open and shown again with the pointer elsewhere, the
+/// rail comes back closed.
+#[test]
+fn a_rail_hidden_while_open_comes_back_closed() {
+    let Some(mut t) = TestApp::new() else { return };
+    let (rail, ..) = t.open_rail();
+    t.act(Action::ToggleSidebar);
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.rail.opening());
+    assert_eq!(f64::from(t.app.sidebar_drawn_px(t.app.now())), rail);
+}
+
+/// An overlay takes the pointer: opening one closes the rail, and
+/// closing it opens the rail again if the pointer is still there.
+/// The pointer leaving the window closes it as well.
+#[test]
+fn an_overlay_or_the_pointer_leaving_closes_the_rail() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.open_rail();
+    t.act(Action::ShowShortcuts);
+    assert!(!t.app.rail.opening(), "open under an overlay");
+    t.act(Action::ShowShortcuts);
+    assert!(!t.overlay());
+    assert!(t.app.rail.opening(), "the pointer is still on it");
+    t.settle_rail();
+    t.app.on_cursor_left();
+    assert!(!t.app.rail.opening(), "the pointer has left the window");
+}
+
+/// The close button is drawn only on a fully open panel, and only
+/// then does a click land on it: on the way open, the same spot is
+/// the entry.
+#[test]
+fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::SidebarRail);
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(rail * 0.5, y);
+    let button_at = |t: &TestApp| {
+        let rect = t.app.renderer.as_ref().unwrap().sidebar_close_rect(
+            0,
+            t.app.sidebar_drawn_px(t.app.now()),
+            t.app.titlebar_height_px(),
+        );
+        (
+            f64::from(rect.x + rect.width * 0.5),
+            f64::from(rect.y + rect.height * 0.5),
+        )
+    };
+
+    // A fifth of the way through its travel.
+    t.app.clock_ahead += crate::rail::TRAVEL / 5;
+    let (x, y) = button_at(&t);
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar_hover, Some(0));
+    assert_eq!(t.app.tab_close_at_pixel(x, y), None, "a button not drawn");
+
+    t.settle_rail();
+    let (x, y) = button_at(&t);
+    t.move_to(x, y);
+    assert_eq!(t.app.tab_close_at_pixel(x, y), Some(0));
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(t.tabs(), 1, "the click closed the tab");
+}
+
+/// Each sidebar entry carries its kind's icon and the key that goes
+/// to it.
+#[test]
+fn sidebar_entries_say_their_kind_and_their_key() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    let (entries, ..) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(entries[0].icon, flux_renderer::Icon::SquareTerminal);
+    assert_eq!(entries[1].icon, flux_renderer::Icon::Settings);
+    let first = t.app.keymap.chord_for(Action::Tab1).unwrap().to_symbols();
+    assert_eq!(entries[0].hint, first);
+    assert!(!first.is_empty());
+}
+
+/// A number saved in the config that Flux cannot draw with is not
+/// taken: the window carries on as it was and says why. These are the
+/// values an editor passes through as you type, and the ones that
+/// once stopped the window dead.
+#[test]
+fn a_saved_value_flux_cannot_draw_with_is_refused() {
+    let scratch = Scratch::new("live-bad");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    for (find, bad, what) in [
+        ("size = 14.0", "size = 0", "[font] size"),
+        ("size = 14.0", "size = 5000.0", "[font] size"),
+        ("size = 14.0", "size = nan", "[font] size"),
+        ("line_height = 1.2", "line_height = 0", "[font] line_height"),
+        (
+            "line_height = 1.2",
+            "line_height = -1.0",
+            "[font] line_height",
+        ),
+        (
+            "line_height = 1.2",
+            "line_height = inf",
+            "[font] line_height",
+        ),
+        (
+            "padding_horizontal = 10",
+            "padding_horizontal = -4",
+            "[window] padding_horizontal",
+        ),
+        ("width = 230", "width = nan", "[sidebar] width"),
+        ("width = 230", "width = 100000", "[sidebar] width"),
+    ] {
+        t.app.notices.drop_passing();
+        let text = SHIPPED_CONFIG.replacen(find, bad, 1);
+        assert_ne!(text, SHIPPED_CONFIG, "{find}");
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+        assert!(
+            t.notice_text().starts_with(&format!("config: {what} = ")),
+            "{bad}: {:?}",
+            t.notice_text()
+        );
+        assert_eq!(t.app.config.font.size, 14.0, "{bad}");
+        assert_eq!(t.app.config.font.line_height, 1.2, "{bad}");
+        assert_eq!(t.app.config.sidebar.width, 230.0, "{bad}");
+        assert_eq!(
+            t.app.mux.focused_pane().unwrap().terminal.cols(),
+            cols,
+            "{bad}: the window is as it was"
+        );
+        assert!(
+            t.app.notices.waiting().is_empty(),
+            "{bad}: nothing claims it was applied"
+        );
+    }
+}
+
+/// A font that is not installed is refused when saved in the config
+/// too, as it is on the settings page.
+#[test]
+fn a_saved_font_that_is_not_installed_is_refused() {
+    let scratch = Scratch::new("live-nofont");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = t.app.config.font.family.clone();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        SHIPPED_CONFIG.replacen(
+            &format!("family = \"{before}\""),
+            "family = \"No Such Font\"",
+            1,
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.app.config.font.family, before);
+    assert!(
+        t.notice_text().contains("no font named \"No Such Font\""),
+        "{:?}",
+        t.notice_text()
+    );
+}
+
+/// Each kind of live setting reaches the screen: line height changes
+/// the rows, padding the columns, and the sidebar switch the sidebar.
+#[test]
+fn every_live_setting_reaches_the_screen_when_saved() {
+    let scratch = Scratch::new("live-each");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let size = |t: &TestApp| {
+        let terminal = &t.app.mux.focused_pane().unwrap().terminal;
+        (terminal.cols(), terminal.rows())
+    };
+    let save = |t: &mut TestApp, find: &str, to: &str| {
+        let text = TestApp::config_text(&scratch).replacen(find, to, 1);
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+    };
+    let (cols, rows) = size(&t);
+    save(&mut t, "line_height = 1.2", "line_height = 2.25");
+    assert!(size(&t).1 < rows, "taller rows, fewer of them");
+    assert_eq!(size(&t).0, cols);
+
+    save(
+        &mut t,
+        "padding_horizontal = 10",
+        "padding_horizontal = 120",
+    );
+    assert!(size(&t).0 < cols, "more padding, fewer columns");
+
+    let narrow = size(&t).0;
+    save(&mut t, "visible = true", "visible = false");
+    assert!(!t.app.sidebar_visible);
+    assert!(size(&t).0 > narrow, "the sidebar's room goes to the pane");
+
+    save(&mut t, "visible = false", "visible = true\n");
+    save(&mut t, "rail = false", "rail = true");
+    assert!(t.app.sidebar_rail, "the rail is a live setting too");
+}
+
+/// "Some changes wait for the next launch" is said for the save that
+/// made such a change, not for every save after it.
+#[test]
+fn the_next_launch_notice_is_for_the_save_that_earned_it() {
+    let scratch = Scratch::new("live-sticky");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let titled = SHIPPED_CONFIG.replacen("title = \"Flux", "title = \"Mine", 1);
+    std::fs::write(scratch.dir().join("config.toml"), &titled).unwrap();
+    t.look();
+    assert!(
+        t.notice_text().contains("next launch"),
+        "{:?}",
+        t.notice_text()
+    );
+
+    t.app.notices.drop_passing();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        titled.replacen("width = 230", "width = 300", 1),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(
+        t.notice_text(),
+        "config applied",
+        "this save changed a live setting only"
+    );
+
+    // The title put back to what Flux started with: nothing waits.
+    t.app.notices.drop_passing();
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        SHIPPED_CONFIG.replacen("width = 230", "width = 300", 1),
+    )
+    .unwrap();
+    t.look();
+    assert!(
+        !t.notice() || !t.notice_text().contains("next launch"),
+        "nothing waits, and Flux said something did"
+    );
+}
+
+/// What a refused value gives way to is what the window is running
+/// with, not what Flux ships with.
+#[test]
+fn a_refused_value_keeps_what_is_in_force() {
+    let scratch = Scratch::new("live-keep");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    std::fs::write(
+        &file,
+        SHIPPED_CONFIG.replacen("size = 14.0", "size = 18.0", 1),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.app.font_size, 18.0);
+    std::fs::write(&file, SHIPPED_CONFIG.replacen("size = 14.0", "size = 0", 1)).unwrap();
+    t.look();
+    assert_eq!(t.app.font_size, 18.0);
+    assert_eq!(t.app.config.font.size, 18.0);
+}
+
+/// A sidebar hidden by a saved config while its rail was open comes
+/// back as a closed rail.
+#[test]
+fn a_rail_hidden_by_a_save_comes_back_closed() {
+    let scratch = Scratch::new("live-rail");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let railed = SHIPPED_CONFIG.replacen("rail = false", "rail = true", 1);
+    std::fs::write(&file, &railed).unwrap();
+    t.look();
+    let rail = f64::from(t.app.sidebar_width_px());
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(rail * 0.5, y);
+    t.settle_rail();
+    assert!(t.app.rail.opening());
+    std::fs::write(
+        &file,
+        railed.replacen("visible = true", "visible = false", 1),
+    )
+    .unwrap();
+    t.look();
+    assert!(!t.app.sidebar_visible);
+    t.app.on_cursor_left();
+    std::fs::write(&file, &railed).unwrap();
+    t.look();
+    t.settle_rail();
+    assert!(t.app.sidebar_visible && t.app.sidebar_rail);
+    assert_eq!(f64::from(t.app.sidebar_drawn_px(t.app.now())), rail);
 }

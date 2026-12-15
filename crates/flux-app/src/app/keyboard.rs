@@ -228,6 +228,7 @@ impl App {
             Action::FocusPaneUp => return self.focus_pane_direction(0, -1),
             Action::FocusPaneDown => return self.focus_pane_direction(0, 1),
             Action::ToggleSidebar => self.toggle_sidebar(),
+            Action::SidebarRail => self.toggle_sidebar_rail(),
             Action::CommandPalette => self.toggle_palette(),
             Action::ShowShortcuts => self.toggle_shortcuts(),
             Action::FontBigger => self.step_font_size(1),

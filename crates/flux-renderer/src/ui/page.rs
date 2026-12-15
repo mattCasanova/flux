@@ -270,6 +270,7 @@ impl Renderer {
                     detail: &row.detail,
                     weight: UiWeight::Regular,
                     color: ink,
+                    detail_color: dim,
                 },
                 content_x,
                 rect,

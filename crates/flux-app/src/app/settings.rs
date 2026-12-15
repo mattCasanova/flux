@@ -102,12 +102,17 @@ impl App {
         let mut config = self.config.clone();
         config.font.size = self.font_size;
         config.sidebar.visible = self.sidebar_visible;
+        config.sidebar.rail = self.sidebar_rail;
         config
     }
 
     /// What of the page the pointer is over.
     fn settings_under_pointer(&self) -> PageHit {
         let at = self.mouse.last_cursor_pos;
+        // An open rail lies over the page, and takes the mouse there.
+        if self.pointer_on_sidebar() {
+            return PageHit::Outside;
+        }
         match &self.renderer {
             Some(renderer) if self.mouse.in_window => renderer.page_hit(at.x as f32, at.y as f32),
             _ => PageHit::Outside,
@@ -421,6 +426,13 @@ impl App {
                 self.relayout_everything();
             }
             Setting::SidebarWidth => self.relayout_everything(),
+            Setting::SidebarRail => {
+                self.sidebar_rail = self.config.sidebar.rail;
+                self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+                self.relayout_everything();
+            }
+            // Read each time the rail sets off.
+            Setting::SidebarAnimate => {}
             // Part of the theme in force: work it out again.
             Setting::BoldBright => self.retheme(false),
             // Read when a session is opened and when a pane is made.

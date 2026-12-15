@@ -1,13 +1,18 @@
-//! Sidebar — the left tab panel (replaces the top tab bar,
-//! sidebar-direction.md). Two-line entries: title, then a dim
-//! subtitle (branch · folder). A running-command dot sits before the
-//! title; the focused entry gets a rounded highlight and accent
-//! text. Built from the kit: UI font, shapes, sizes in points.
+//! Sidebar — the left tab panel. Each entry is an icon with a status
+//! dot on its corner, then a title over a dim second line (branch ·
+//! folder), then the key that goes to it. The focused entry gets a
+//! rounded highlight and accent text.
+//!
+//! The panel has two widths. Full shows all of that. As a rail it is
+//! only as wide as the icons, and the same entries are drawn with
+//! their words faded out: [`SidebarLook::labels`] says how far the
+//! words are shown, so the rail can open over the panes smoothly.
+//! Built from the kit: UI font, shapes, sizes in points.
 
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, Label, between, measure};
-use flux_types::Rect;
+use flux_types::{Color, Rect};
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -15,8 +20,28 @@ pub struct SidebarEntry {
     pub title: String,
     /// Dim second line: "branch · folder" or the cwd.
     pub subtitle: String,
-    /// What the dot before the title says.
+    /// What the dot on the icon says.
     pub status: TabStatus,
+    /// What kind of tab it is.
+    pub icon: Icon,
+    /// The key that goes to it ("⌘1"), shown at the entry's far end.
+    /// Empty for none.
+    pub hint: String,
+}
+
+/// How the panel is drawn this frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SidebarLook {
+    /// The panel's width now, in pixels.
+    pub width: f32,
+    /// Where it starts: the bottom of the titlebar, in pixels.
+    pub top: f32,
+    /// How far the entries' words are shown: 1 in the full panel, 0
+    /// in the rail, between the two while the rail opens or closes.
+    pub labels: f32,
+    /// The panel lies over the panes (the rail, opened): it casts a
+    /// shadow on them.
+    pub floating: bool,
 }
 
 /// The one thing worth knowing about a tab at a glance.
@@ -52,9 +77,7 @@ fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
         - pt(measure::SIDEBAR_ENTRY_INSET)
         - pt(measure::SIDEBAR_ENTRY_PAD) * 0.5
         - pt(measure::CLOSE_BUTTON);
-    let text_left = pt(measure::SIDEBAR_ENTRY_INSET)
-        + pt(measure::SIDEBAR_ENTRY_PAD)
-        + pt(measure::STATUS_DOT_SLOT);
+    let text_left = text_left(scale);
     let size = if x < text_left {
         0.0
     } else {
@@ -68,7 +91,37 @@ fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
     )
 }
 
+/// Where an entry's words start, in pixels from the panel's left
+/// edge: past the icon.
+fn text_left(scale: f32) -> f32 {
+    let pt = |points: f32| (points * scale).round();
+    pt(measure::SIDEBAR_ENTRY_INSET)
+        + pt(measure::SIDEBAR_ENTRY_PAD)
+        + pt(measure::SIDEBAR_ICON)
+        + pt(measure::SIDEBAR_ICON_GAP)
+}
+
+/// `color`, shown as far as `shown` (0 to 1) says.
+fn faded(color: Color, shown: f32) -> Color {
+    Color::new(color.r, color.g, color.b, color.a * shown.clamp(0.0, 1.0))
+}
+
+/// A panel `labels` open (0 is the rail, 1 the full panel) shows the
+/// close button on its hovered entry: only when fully open. The app
+/// asks the same question before it takes a click for the button.
+pub fn sidebar_shows_close(labels: f32) -> bool {
+    labels > 0.99
+}
+
 impl Renderer {
+    /// The panel's width as a rail, in pixels: an icon and the space
+    /// around it.
+    pub fn sidebar_rail_width(&self) -> f32 {
+        let pt = |points: f32| self.pt(points).round();
+        (pt(measure::SIDEBAR_ENTRY_INSET) + pt(measure::SIDEBAR_ENTRY_PAD)) * 2.0
+            + pt(measure::SIDEBAR_ICON)
+    }
+
     /// The clickable rect of entry `index`'s close button, for a panel
     /// `width` wide starting at `top`. Shown only on the hovered entry.
     pub fn sidebar_close_rect(&self, index: usize, width: f32, top: f32) -> Rect {
@@ -93,20 +146,25 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// Rebuild the sidebar. `width` is the panel's pixel width; the
-    /// panel spans from `top` (below the titlebar) to the window
-    /// bottom.
+    /// Rebuild the sidebar as `look` says. The panel spans from
+    /// `look.top` to the window's bottom.
     ///
     /// `hovered` is the entry under the pointer, if any: it gets a
-    /// faint highlight and a close button (see `sidebar_close_rect`).
+    /// faint highlight and, in the full panel, a close button in
+    /// place of its key (see `sidebar_close_rect`).
     pub fn set_sidebar(
         &mut self,
         entries: &[SidebarEntry],
         focused: usize,
         hovered: Option<usize>,
-        width: f32,
-        top: f32,
+        look: SidebarLook,
     ) {
+        let SidebarLook {
+            width,
+            top,
+            labels,
+            floating,
+        } = look;
         let window_h = self.gpu.surface_config.height as f32;
         let entry_h = self.sidebar_entry_height();
         let first_top = top + self.sidebar_top_pad();
@@ -120,16 +178,28 @@ impl Renderer {
         let pad = canvas.pt(measure::SIDEBAR_ENTRY_PAD).round();
 
         if width > 0.0 && !entries.is_empty() {
-            // Panel background, titlebar to window bottom.
+            // Panel background, titlebar to window bottom; over the
+            // panes it casts a shadow on them first.
             let panel = Rect::new(0.0, top, width, (window_h - top).max(0.0));
+            if floating {
+                canvas.shadow(
+                    panel,
+                    0.0,
+                    canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
+                    (canvas.pt(measure::SIDEBAR_SHADOW_REACH), 0.0),
+                    Color::new(0.0, 0.0, 0.0, measure::SIDEBAR_SHADOW_ALPHA),
+                );
+            }
             canvas.fill(panel, ui.tab_bg);
 
             // Hover: the focused color at half strength.
             let hover_bg = between(ui.tab_bg, ui.tab_focused_bg);
-            let title_size = canvas.pt(measure::LABEL_PT);
-            let subtitle_size = canvas.pt(measure::DETAIL_PT);
-            let text_left = inset + pad + canvas.pt(measure::STATUS_DOT_SLOT).round();
+            let icon = canvas.pt(measure::SIDEBAR_ICON).round();
+            let text_left = text_left(scale);
             let text_right = width - inset - pad;
+            // The words are worth drawing once they can be read.
+            let words = labels > 0.05;
+            let whole = sidebar_shows_close(labels);
 
             for (idx, entry) in entries.iter().enumerate() {
                 let entry_top = first_top + idx as f32 * entry_h;
@@ -158,38 +228,19 @@ impl Renderer {
                         bg,
                     );
                 }
-
-                // The two lines sit together in the middle of the entry.
-                let title_line = ui_line_height(title_size);
-                let subtitle_line = ui_line_height(subtitle_size);
-                // An entry with nothing to say below has its title alone
-                // in the middle.
-                let lines = if entry.subtitle.is_empty() {
-                    title_line
+                let title_fg = if is_focused {
+                    ui.tab_focused_text
                 } else {
-                    title_line + subtitle_line
+                    ui.tab_text
                 };
-                let title_top = entry_top + ((entry_h - lines) * 0.5).round();
 
-                // The hovered entry gives its right end to the close
-                // button; its text stops short of it.
-                let mut room = text_right - text_left;
-                let button = close_rect(idx, width, top, scale);
-                if is_hovered && button.width > 0.0 {
-                    let icon = canvas.pt(measure::CLOSE_ICON).round();
-                    canvas.icon(
-                        Icon::X,
-                        button.x + ((button.width - icon) * 0.5).round(),
-                        button.y + ((button.height - icon) * 0.5).round(),
-                        icon,
-                        ui.tab_text,
-                    );
-                    room = button.x - canvas.pt(measure::CLOSE_GAP) - text_left;
-                }
-
-                // Filled = something is happening or happened; hollow
-                // = running, but waiting on you. Idle has no dot; its
-                // slot stays, so titles line up.
+                // The icon, in the middle of the entry's height, with
+                // the status dot on its lower right corner. Filled =
+                // something is happening or happened; hollow =
+                // running, but waiting on you; none = idle.
+                let icon_x = inset + pad;
+                let icon_y = entry_top + ((entry_h - icon) * 0.5).round();
+                canvas.icon(entry.icon, icon_x, icon_y, icon, title_fg);
                 let dot = match entry.status {
                     TabStatus::Idle => None,
                     TabStatus::Running => Some((ui.sidebar_running, false)),
@@ -200,20 +251,62 @@ impl Renderer {
                 };
                 if let Some((color, hollow)) = dot {
                     let size = canvas.pt(measure::STATUS_DOT).round();
+                    let reach = canvas.pt(measure::STATUS_DOT_REACH).round();
                     let rect = Rect::new(
-                        inset + pad,
-                        title_top + ((title_line - size) * 0.5).round(),
+                        icon_x + icon - size + reach,
+                        icon_y + icon - size + reach,
                         size,
                         size,
                     );
+                    // A ring of the entry's own background, so the dot
+                    // reads as sitting on the icon, not as part of it.
+                    let ring = canvas.pt(measure::STATUS_DOT_RING).round();
+                    canvas.dot(
+                        Rect::new(
+                            rect.x - ring,
+                            rect.y - ring,
+                            size + ring * 2.0,
+                            size + ring * 2.0,
+                        ),
+                        bg.unwrap_or(ui.tab_bg),
+                        false,
+                    );
                     canvas.dot(rect, color, hollow);
                 }
+                if !words {
+                    continue;
+                }
 
-                let title_fg = if is_focused {
-                    ui.tab_focused_text
-                } else {
-                    ui.tab_text
-                };
+                // The far end: the close button on the hovered entry,
+                // else the key that goes to the tab. The words stop
+                // short of whichever is there.
+                let mut room = text_right - text_left;
+                let button = close_rect(idx, width, top, scale);
+                if whole && is_hovered && button.width > 0.0 {
+                    let x = canvas.pt(measure::CLOSE_ICON).round();
+                    canvas.icon(
+                        Icon::X,
+                        button.x + ((button.width - x) * 0.5).round(),
+                        button.y + ((button.height - x) * 0.5).round(),
+                        x,
+                        ui.tab_text,
+                    );
+                    room = button.x - canvas.pt(measure::CLOSE_GAP) - text_left;
+                } else if !entry.hint.is_empty() {
+                    let size = canvas.pt(measure::DETAIL_PT);
+                    let hint = canvas.text(&entry.hint, size, UiWeight::Regular, room.max(0.0));
+                    let hint_left = text_right - hint.width;
+                    if hint_left - canvas.pt(measure::CLOSE_GAP) > text_left + icon * 2.0 {
+                        canvas.draw(
+                            &hint,
+                            hint_left,
+                            entry_top + ((entry_h - ui_line_height(size)) * 0.5).round(),
+                            faded(ui.input_dim, labels),
+                        );
+                        room = hint_left - canvas.pt(measure::CLOSE_GAP) - text_left;
+                    }
+                }
+
                 let weight = if is_focused {
                     UiWeight::Semibold
                 } else {
@@ -225,7 +318,8 @@ impl Renderer {
                         text: &entry.title,
                         detail: &entry.subtitle,
                         weight,
-                        color: title_fg,
+                        color: faded(title_fg, labels),
+                        detail_color: faded(ui.input_dim, labels),
                     },
                     text_left,
                     Rect::new(text_left, entry_top, room, entry_h),
@@ -279,6 +373,6 @@ mod tests {
         assert_eq!((button.width, button.height), (0.0, 0.0));
         assert!(button.x >= 0.0);
         // Just wide enough for the dot's slot and the button.
-        assert!(close_rect(0, 140.0, 0.0, 2.0).width > 0.0);
+        assert!(close_rect(0, 160.0, 0.0, 2.0).width > 0.0);
     }
 }
