@@ -15,6 +15,7 @@ use flux_types::Rect;
 /// One command in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryRow {
+    /// The command line, as it was run.
     pub command: String,
     /// When it ran, in words ("2 hours ago"); empty if not known.
     pub when: String,
@@ -24,7 +25,9 @@ pub struct HistoryRow {
 /// drawn as a key cap, and the words after them ("to navigate").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyHint {
+    /// The keys, each drawn as its own key cap.
     pub keys: Vec<String>,
+    /// The words after the keys: what they do ("to navigate").
     pub does: String,
 }
 
@@ -32,8 +35,12 @@ pub struct KeyHint {
 /// the pane's input bar), from `x`, `width` pixels wide.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryPanel {
+    /// Left edge of the panel, in pixels.
     pub x: f32,
+    /// The y the panel stands on, in pixels: the top of the pane's
+    /// input bar.
     pub bottom: f32,
+    /// Width of the panel, in pixels.
     pub width: f32,
     /// The line over the rows: what this is, and what is being
     /// searched for if anything is.

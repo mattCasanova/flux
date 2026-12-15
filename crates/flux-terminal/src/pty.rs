@@ -323,10 +323,12 @@ impl PtyManager {
         Ok(())
     }
 
+    /// Width of the PTY in cells, as last set.
     pub fn cols(&self) -> u16 {
         self.cols
     }
 
+    /// Height of the PTY in cells, as last set.
     pub fn rows(&self) -> u16 {
         self.rows
     }

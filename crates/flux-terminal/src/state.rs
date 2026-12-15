@@ -314,9 +314,6 @@ impl TerminalState {
         }
     }
 
-    /// Enable or disable the semantic stream (live-prompt hiding and
-    /// span decoration). Row tracking keeps running either way so
-    /// flipping it on later has history to work with.
     /// Use `theme` from now on. Colors are looked up when the screen
     /// is read, so text already on it, scrollback included, takes
     /// the new colors too.
@@ -324,10 +321,14 @@ impl TerminalState {
         self.theme = theme;
     }
 
+    /// Enable or disable the semantic stream (live-prompt hiding and
+    /// span decoration). Row tracking keeps running either way so
+    /// flipping it on later has history to work with.
     pub fn set_blocks_enabled(&mut self, enabled: bool) {
         self.blocks_enabled = enabled;
     }
 
+    /// Whether the semantic stream is on.
     pub fn blocks_enabled(&self) -> bool {
         self.blocks_enabled
     }
@@ -623,10 +624,12 @@ impl TerminalState {
         self.last_history = self.term.grid().history_size();
     }
 
+    /// Width of the screen in cells.
     pub fn cols(&self) -> usize {
         self.cols
     }
 
+    /// Height of the screen in cells, scrollback not counted.
     pub fn rows(&self) -> usize {
         self.rows
     }
@@ -638,14 +641,17 @@ impl TerminalState {
         self.term.scroll_display(Scroll::Delta(lines));
     }
 
+    /// Scroll one screen up into history.
     pub fn scroll_page_up(&mut self) {
         self.term.scroll_display(Scroll::PageUp);
     }
 
+    /// Scroll one screen down, toward the live tail.
     pub fn scroll_page_down(&mut self) {
         self.term.scroll_display(Scroll::PageDown);
     }
 
+    /// Scroll back down to the live tail.
     pub fn scroll_to_bottom(&mut self) {
         self.term.scroll_display(Scroll::Bottom);
     }
@@ -687,10 +693,13 @@ impl TerminalState {
         }
     }
 
+    /// Drop the text selection, if there is one.
     pub fn clear_terminal_selection(&mut self) {
         self.term.selection = None;
     }
 
+    /// Whether there is a text selection, even an empty one (a
+    /// click that never dragged).
     pub fn has_selection(&self) -> bool {
         self.term.selection.is_some()
     }

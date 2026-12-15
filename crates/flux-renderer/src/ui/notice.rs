@@ -94,6 +94,7 @@ impl Renderer {
         self.notice_text.as_deref()
     }
 
+    /// Take the notice down, if one is up.
     pub fn hide_notice(&mut self) {
         self.notice_text = None;
         self.notice_left = None;

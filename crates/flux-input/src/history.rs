@@ -46,6 +46,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+/// How many commands a history keeps unless told otherwise.
 pub const DEFAULT_MAX_SIZE: usize = 10_000;
 
 /// How far apart, in seconds, Flux's note of a command and the
@@ -553,6 +554,7 @@ impl CommandHistory {
         self.store().entries.len()
     }
 
+    /// Whether no commands are kept.
     pub fn is_empty(&self) -> bool {
         self.store().entries.is_empty()
     }

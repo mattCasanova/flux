@@ -342,7 +342,7 @@ impl App {
     }
 
     /// Cooked-mode key handling — keystrokes go through the Flux input editor,
-    /// Enter submits the composed line, Ctrl+<letter> bypasses the editor.
+    /// Enter submits the composed line, `Ctrl+<letter>` bypasses the editor.
     fn handle_keyboard_cooked(&mut self, event: &KeyInput) {
         use winit::keyboard::{Key, NamedKey};
 

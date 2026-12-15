@@ -24,13 +24,22 @@ pub enum Control {
     /// One of a list; a press moves to the next.
     Choice(String),
     /// Free text. `editing` shows a text cursor after it.
-    Text { value: String, editing: bool },
+    Text {
+        /// The text in the field.
+        value: String,
+        /// Whether it is being typed into.
+        editing: bool,
+    },
     /// Something to do, not a value.
     Button(String),
     /// A color: a swatch and its hex code, which can be typed over.
     Swatch {
+        /// The color the swatch is filled with.
         color: Color,
+        /// The text in the field beside it: the color's hex code, or
+        /// what has been typed over it.
         hex: String,
+        /// Whether `hex` is being typed over: shows a text cursor after it.
         editing: bool,
     },
 }

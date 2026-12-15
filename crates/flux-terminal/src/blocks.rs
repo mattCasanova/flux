@@ -62,7 +62,7 @@ pub(crate) enum StreamEvent {
     PromptEnd,
     /// OSC 133;C — command execution start.
     OutputStart,
-    /// OSC 133;D[;code] — command finished.
+    /// `OSC 133;D[;code]` — command finished.
     CommandEnd(Option<i32>),
     /// `CSI 2 J` — whole screen cleared (`clear`, zle's clear-screen).
     ScreenCleared,

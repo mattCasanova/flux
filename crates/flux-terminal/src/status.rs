@@ -39,24 +39,33 @@ pub const ANSWER: &str =
 /// the person: nothing, finished, failed, at work, stopped for them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum State {
+    /// Nothing going on.
     Idle,
+    /// It finished what it was doing.
     Done,
+    /// It stopped on a failure.
     Error,
+    /// It is at work.
     Working,
+    /// It has stopped for the person; [`Kind`] says why.
     Blocked,
 }
 
 /// Why a blocked program is blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// It wants leave to do something.
     Permission,
+    /// It has asked the person a question.
     Question,
+    /// It needs the person to sign in.
     Auth,
 }
 
 /// One report, as last made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
+    /// What the program said it is doing.
     pub state: State,
     /// Only with [`State::Blocked`].
     pub kind: Option<Kind>,
@@ -66,6 +75,7 @@ pub struct Record {
     pub app: Option<String>,
     /// A label, and a line of what is going on. Plain text.
     pub title: Option<String>,
+    /// A line of what is going on. Plain text.
     pub msg: Option<String>,
 }
 
@@ -96,14 +106,19 @@ pub struct Summary {
     pub state: State,
     /// From the record that state came from (the program's own first).
     pub kind: Option<Kind>,
+    /// The line of what is going on, from that same record.
     pub msg: Option<String>,
+    /// How far along, 0 to 100, from that same record.
     pub progress: Option<u8>,
     /// The program's own label and name, if it gave them.
     pub title: Option<String>,
+    /// The program's short name (`claude-code`): from its own record,
+    /// or else from the record the state came from.
     pub app: Option<String>,
     /// Records under the program's own (an agent's helpers): how many
     /// are working or blocked, and how many there are.
     pub busy_under: usize,
+    /// How many records there are under the program's own.
     pub under: usize,
 }
 

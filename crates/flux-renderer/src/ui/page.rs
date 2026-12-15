@@ -22,6 +22,8 @@ pub struct PageView {
     pub section: usize,
     /// Heading over the rows.
     pub heading: String,
+    /// The chosen section's rows, all of them: `first_row` says
+    /// where the ones on screen start.
     pub rows: Vec<PageRow>,
     /// The row the keyboard is on, if any.
     pub focus: Option<usize>,
@@ -31,11 +33,14 @@ pub struct PageView {
     pub first_row: usize,
 }
 
+/// One row of a page: a setting's name, what it does, and its control.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageRow {
+    /// The setting's name.
     pub label: String,
     /// One line saying what the setting does.
     pub detail: String,
+    /// What the row offers to change its value.
     pub control: Control,
 }
 
@@ -46,8 +51,9 @@ pub enum RowPart {
     Body,
     /// The control itself (a toggle, a choice, a field, a button).
     Control,
-    /// A stepper's lower and raise buttons.
+    /// A stepper's lower button.
     Less,
+    /// A stepper's raise button.
     More,
 }
 
@@ -58,7 +64,10 @@ pub enum PageHit {
     Outside,
     /// The page, but nothing on it that can be pressed.
     Page,
+    /// A section's name in the list on the left: its index in
+    /// `PageView::sections`.
     Section(usize),
+    /// A row, and which part of it: its index in `PageView::rows`.
     Row(usize, RowPart),
 }
 

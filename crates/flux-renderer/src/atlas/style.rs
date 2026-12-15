@@ -7,9 +7,13 @@
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[repr(usize)]
 pub enum GlyphStyle {
+    /// Neither bold nor italic.
     Regular = 0,
+    /// Bold, upright.
     Bold = 1,
+    /// Italic, regular weight.
     Italic = 2,
+    /// Bold and italic.
     BoldItalic = 3,
 }
 
@@ -24,6 +28,7 @@ impl GlyphStyle {
         GlyphStyle::BoldItalic,
     ];
 
+    /// The style for a cell that is or is not bold, and is or is not italic.
     pub fn from_flags(bold: bool, italic: bool) -> Self {
         match (bold, italic) {
             (false, false) => GlyphStyle::Regular,
@@ -33,10 +38,12 @@ impl GlyphStyle {
         }
     }
 
+    /// Whether the style is bold (`Bold` or `BoldItalic`).
     pub fn is_bold(self) -> bool {
         matches!(self, GlyphStyle::Bold | GlyphStyle::BoldItalic)
     }
 
+    /// Whether the style is italic (`Italic` or `BoldItalic`).
     pub fn is_italic(self) -> bool {
         matches!(self, GlyphStyle::Italic | GlyphStyle::BoldItalic)
     }

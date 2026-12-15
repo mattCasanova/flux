@@ -76,10 +76,12 @@ impl TerminalState {
         }
     }
 
+    /// End the search: its matches are no longer marked.
     pub fn search_clear(&mut self) {
         self.search = None;
     }
 
+    /// Whether a search is on.
     pub fn search_active(&self) -> bool {
         self.search.is_some()
     }

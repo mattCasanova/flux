@@ -23,10 +23,14 @@ use flux_types::Rect;
 
 /// A single shell instance: its PTY connection and terminal state.
 pub struct Pane {
+    /// The pane's id, unlike any other pane's in the session.
     pub id: PaneId,
     /// Which domain runs this pane; read once there is more than one.
     pub domain_id: DomainId,
+    /// The connection to the pane's shell: writes go to it, its output
+    /// is read from it.
     pub pty: Box<dyn Pty + Send>,
+    /// The pane's screen and scrollback, built from what the shell prints.
     pub terminal: TerminalState,
     /// This pane's own input editor — every pane is a full mini
     /// terminal with its own bar (per-split input, dogfood 08-15).
@@ -89,13 +93,20 @@ pub const TITLE_SETTLE: std::time::Duration = std::time::Duration::from_millis(6
 /// size to tell the shell, and the state the pane starts with (the
 /// terminal carries config: theme, scrollback, blocks).
 pub struct NewPane {
+    /// The domain to start the shell in.
     pub domain_id: DomainId,
+    /// What to run and where.
     pub spec: SpawnSpec,
+    /// Width to tell the shell, in cells.
     pub cols: u16,
+    /// Height to tell the shell, in cells.
     pub rows: u16,
     /// Wakes the event loop when the shell prints.
     pub wake: WakeCallback,
+    /// The terminal state the pane starts with. Carries the config:
+    /// theme, scrollback, blocks.
     pub terminal: TerminalState,
+    /// The input editor the pane starts with.
     pub input: InputEditor,
 }
 
@@ -313,13 +324,19 @@ pub enum SplitAxis {
 /// between two children at `ratio` (first child's share, 0..1).
 #[derive(Debug)]
 pub enum PaneNode {
+    /// One pane.
     Leaf(Box<Pane>),
     /// No panes at all: the tab shows one of Flux's own pages.
     Page(Page),
+    /// Two sub-trees sharing this node's space.
     Split {
+        /// Side by side or stacked.
         axis: SplitAxis,
+        /// The first child's share of the space, between 0 and 1.
         ratio: f32,
+        /// The left or top child.
         first: Box<PaneNode>,
+        /// The right or bottom child.
         second: Box<PaneNode>,
     },
 }
@@ -327,6 +344,7 @@ pub enum PaneNode {
 /// A page a tab can show in place of panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
+    /// The settings page.
     Settings,
 }
 
@@ -379,12 +397,14 @@ impl PaneNode {
         }
     }
 
+    /// Every pane in the tree, first child before second.
     pub fn panes(&self) -> Vec<&Pane> {
         let mut out = Vec::new();
         self.collect(&mut out);
         out
     }
 
+    /// Every pane in the tree, mutable, first child before second.
     pub fn panes_mut(&mut self) -> Vec<&mut Pane> {
         let mut out = Vec::new();
         self.collect_mut(&mut out);
@@ -413,10 +433,12 @@ impl PaneNode {
         }
     }
 
+    /// The pane with this id, if it is in the tree.
     pub fn find(&self, id: PaneId) -> Option<&Pane> {
         self.panes().into_iter().find(|p| p.id == id)
     }
 
+    /// The pane with this id, mutable, if it is in the tree.
     pub fn find_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
         self.panes_mut().into_iter().find(|p| p.id == id)
     }
@@ -435,6 +457,7 @@ impl PaneNode {
         };
     }
 
+    /// Whether a pane with this id is in the tree.
     pub fn contains(&self, id: PaneId) -> bool {
         self.find(id).is_some()
     }
@@ -549,7 +572,9 @@ fn dummy_pane() -> Pane {
 pub struct Tab {
     /// Stable identity: a tab keeps it when others close or move.
     pub id: u64,
+    /// The tab's pane tree, or the page it shows.
     pub root: PaneNode,
+    /// Id of the pane with focus.
     pub focus: PaneId,
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
@@ -595,10 +620,12 @@ impl Tab {
         self.attention = self.attention.max(Some(event));
     }
 
+    /// The pane with focus. None on a page tab, which has no panes.
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.root.find(self.focus)
     }
 
+    /// The pane with focus, mutable. None on a page tab.
     pub fn focused_pane_mut(&mut self) -> Option<&mut Pane> {
         self.root.find_mut(self.focus)
     }
@@ -659,12 +686,12 @@ impl Tab {
         }
     }
 
-    /// Divider lines between the visible panes: none while zoomed.
     /// The room the tab's panes share, as last laid out.
     pub fn content(&self) -> Rect {
         self.content
     }
 
+    /// Divider lines between the visible panes: none while zoomed.
     pub fn dividers(&self) -> Vec<Rect> {
         let mut out = Vec::new();
         if !self.is_zoomed() {
@@ -681,6 +708,7 @@ impl Tab {
         }
     }
 
+    /// The panes on screen, mutable: all of them, or the zoomed one alone.
     pub fn visible_panes_mut(&mut self) -> Vec<&mut Pane> {
         match self.zoom_target() {
             Some(id) => self.root.find_mut(id).into_iter().collect(),
@@ -742,7 +770,9 @@ fn center(r: Rect) -> (f32, f32) {
 
 /// All tabs, the focus, and the domains panes can spawn in.
 pub struct MuxState {
+    /// Every tab, in sidebar order.
     pub tabs: Vec<Tab>,
+    /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
     /// The shell tab that was in front when a page was opened: where
     /// leaving the page goes back to. A tab's id, so it holds while
@@ -760,6 +790,7 @@ impl Default for MuxState {
 }
 
 impl MuxState {
+    /// A mux with no tabs and no domains.
     pub fn new() -> Self {
         Self {
             tabs: Vec::new(),
@@ -971,22 +1002,26 @@ impl MuxState {
         None
     }
 
+    /// The focused pane of the tab on screen, if there is one.
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.tabs
             .get(self.current_tab)
             .and_then(|tab| tab.focused_pane())
     }
 
+    /// The focused pane of the tab on screen, mutable.
     pub fn focused_pane_mut(&mut self) -> Option<&mut Pane> {
         self.tabs
             .get_mut(self.current_tab)
             .and_then(|tab| tab.focused_pane_mut())
     }
 
+    /// The tab on screen. None only when there are no tabs.
     pub fn focused_tab(&self) -> Option<&Tab> {
         self.tabs.get(self.current_tab)
     }
 
+    /// The tab on screen, mutable.
     pub fn focused_tab_mut(&mut self) -> Option<&mut Tab> {
         self.tabs.get_mut(self.current_tab)
     }
@@ -1824,7 +1859,7 @@ mod tests {
     fn create_tab_with_unknown_domain_errors() {
         let mut mux = MuxState::new();
         let result = mux.create_tab(seed(99, 80, 24));
-        let err = result.err().expect("unknown domain must error");
+        let err = result.expect_err("unknown domain must error");
         assert!(err.to_string().contains("no domain"), "{err}");
     }
 

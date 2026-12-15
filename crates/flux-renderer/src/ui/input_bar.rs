@@ -38,10 +38,13 @@ pub struct InputBar {
 /// How to draw characters `start..end` of an input bar's text.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InputPaint {
+    /// Index of the first character painted.
     pub start: usize,
+    /// Index one past the last character painted.
     pub end: usize,
     /// `None` keeps the bar's own text color.
     pub color: Option<flux_types::Color>,
+    /// Draw a line under these characters.
     pub underline: bool,
 }
 

@@ -9,6 +9,8 @@ use anyhow::{Context, Result};
 use crate::domain::{Domain, DomainId, Pty, SpawnSpec};
 use crate::pty::{PtyManager, WakeCallback};
 
+/// The local machine: each pane is a PTY here, running the user's
+/// shell unless its spec names a command.
 #[derive(Debug)]
 pub struct LocalDomain {
     id: DomainId,
@@ -19,6 +21,9 @@ pub struct LocalDomain {
 }
 
 impl LocalDomain {
+    /// A local domain. `shell` is the path of the shell to run in a
+    /// pane whose spec names no command; `extra_env` is added to
+    /// every pane's environment.
     pub fn new(id: DomainId, shell: PathBuf, extra_env: Vec<(String, String)>) -> Self {
         Self {
             id,

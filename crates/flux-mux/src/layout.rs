@@ -36,9 +36,12 @@ pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
+    /// The format's number: [`LAYOUT_VERSION`] when written, and the
+    /// only one read.
     pub version: u32,
     /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
+    /// The tabs, in order.
     pub tabs: Vec<TabLayout>,
 }
 
@@ -53,6 +56,7 @@ pub struct TabLayout {
     /// pane can be zoomed, so there is no second number to get wrong.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub zoomed: bool,
+    /// The tab's tree of splits and panes.
     pub root: NodeLayout,
 }
 
@@ -60,16 +64,21 @@ pub struct TabLayout {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NodeLayout {
+    /// One shell.
     Pane {
         /// The folder its shell was in, when the shell reported one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cwd: Option<PathBuf>,
     },
+    /// Two sub-trees sharing the space.
     Split {
+        /// Side by side or stacked.
         axis: SplitAxis,
         /// The first child's share of the space, between 0 and 1.
         ratio: f32,
+        /// The left or top child.
         first: Box<NodeLayout>,
+        /// The right or bottom child.
         second: Box<NodeLayout>,
     },
 }

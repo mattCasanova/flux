@@ -66,7 +66,7 @@ impl Platform for CurrentPlatform {
 
 /// Linux platform.
 #[cfg(target_os = "linux")]
-pub struct CurrentPlatform;
+pub(crate) struct CurrentPlatform;
 
 #[cfg(target_os = "linux")]
 impl Platform for CurrentPlatform {

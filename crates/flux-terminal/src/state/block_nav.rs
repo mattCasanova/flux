@@ -110,10 +110,12 @@ impl TerminalState {
         }
     }
 
+    /// Select no block.
     pub fn clear_block_selection(&mut self) {
         self.selected_block = None;
     }
 
+    /// Whether a block is selected.
     pub fn has_block_selection(&self) -> bool {
         self.selected_block.is_some()
     }

@@ -21,20 +21,33 @@ const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
 
 const MAX_VISIBLE: usize = 12;
 
+/// An entry of the listed folder that the popup can offer.
 #[derive(Debug, Clone)]
 pub struct Candidate {
+    /// The entry's file name alone, with no folder before it and no
+    /// trailing slash.
     pub name: String,
+    /// What the entry is on disk.
     pub kind: CandidateKind,
 }
 
+/// What a candidate is on disk. Decides its icon and color, and
+/// whether a slash follows its name when it is taken.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum CandidateKind {
+    /// A folder.
     Directory,
+    /// A regular file.
     File,
+    /// A symbolic link, wherever it leads.
     Symlink,
+    /// Anything else (a socket, a device), or an entry whose kind
+    /// could not be read.
     Other,
 }
 
+/// The path-completion popup for one input bar: the folder's
+/// entries, the ones that match what is typed, and the chosen row.
 #[derive(Debug, Default)]
 pub struct Autocomplete {
     all_candidates: Vec<Candidate>,
@@ -55,18 +68,24 @@ pub struct Autocomplete {
 }
 
 impl Autocomplete {
+    /// Whether the popup is open.
     pub fn active(&self) -> bool {
         self.active
     }
 
+    /// Index of the chosen row among `visible_candidates`, from 0.
     pub fn selected_index(&self) -> usize {
         self.selected
     }
 
+    /// Byte offset in the editor buffer where the token being
+    /// completed starts.
     pub fn token_start(&self) -> usize {
         self.token_start
     }
 
+    /// The candidates that match the typed prefix, in the order shown.
+    /// At most `MAX_VISIBLE` (12) of them.
     pub fn visible_candidates(&self) -> Vec<&Candidate> {
         self.visible
             .iter()
@@ -207,6 +226,7 @@ impl Autocomplete {
         }
     }
 
+    /// Move the choice down a row. Stops at the last row shown.
     pub fn select_next(&mut self) {
         if !self.active {
             return;
@@ -217,6 +237,7 @@ impl Autocomplete {
         }
     }
 
+    /// Move the choice up a row. Stops at the first.
     pub fn select_prev(&mut self) {
         if !self.active {
             return;
@@ -309,6 +330,7 @@ impl Autocomplete {
         Some((self.token_start, replacement))
     }
 
+    /// Close the popup and forget the listing.
     pub fn dismiss(&mut self) {
         self.active = false;
         self.all_candidates.clear();

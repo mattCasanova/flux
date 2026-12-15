@@ -34,8 +34,11 @@ pub enum Kind {
 /// characters, not bytes), and what it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Part {
+    /// Index of the part's first character.
     pub start: usize,
+    /// Index one past the part's last character.
     pub end: usize,
+    /// What the part is; the caller colors it by this.
     pub kind: Kind,
 }
 
