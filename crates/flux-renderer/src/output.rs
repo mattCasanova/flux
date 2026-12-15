@@ -145,10 +145,13 @@ fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
         }
     }
 
-    counts.into_values().max_by_key(|(count, _)| *count).map_or(
-        (Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)),
-        |(votes, color)| (color, votes, total),
-    )
+    counts
+        .into_values()
+        .max_by_key(|(count, _)| *count)
+        .map_or_else(
+            || (Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)),
+            |(votes, color)| (color, votes, total),
+        )
 }
 
 impl Renderer {

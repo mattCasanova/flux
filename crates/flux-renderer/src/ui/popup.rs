@@ -554,6 +554,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_menu_is_as_wide_as_its_longest_name_and_label() {
         let fits = columns(12, 1000.0).unwrap();
         assert_eq!((fits.name_cells, fits.label), (12, true));
@@ -569,6 +573,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn a_long_name_gives_way_and_the_label_stays() {
         let cut = columns(40, FIXED + LABEL + 200.0).unwrap();
         assert_eq!((cut.name_cells, cut.label), (20, true));
@@ -600,6 +608,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_menu_starts_at_the_cursor_and_stays_in_its_pane() {
         // Pane from 100 to 700, a margin of 4.
         assert_eq!(menu_left(300.0, 200.0, 100.0, 600.0, 4.0), 300.0);
@@ -649,6 +661,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_detail_card_goes_where_there_is_room() {
         let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
         // Right of the menu, as wide as wanted.

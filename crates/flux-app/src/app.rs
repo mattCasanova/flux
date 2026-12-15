@@ -165,6 +165,10 @@ impl App {
 }
 
 /// Application state — owns the window, renderer, PTY, and terminal state.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "split into smaller parts in the App refactor (code-quality-gates plan)"
+)]
 pub(crate) struct App {
     pub(crate) config: FluxConfig,
     /// Where themes are loaded from.
@@ -379,6 +383,13 @@ impl App {
 
     /// The time, for whatever moves on screen. (The one place it is
     /// read, so that tests can run it forward.)
+    #[cfg_attr(
+        not(test),
+        expect(
+            clippy::unused_self,
+            reason = "under test this reads a clock kept on `self`, so callers ask `self` in both builds"
+        )
+    )]
     pub(crate) fn now(&self) -> std::time::Instant {
         #[cfg(test)]
         return std::time::Instant::now() + self.clock_ahead;

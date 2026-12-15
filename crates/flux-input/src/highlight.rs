@@ -375,6 +375,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`${x:-1}` is shell syntax under test, not a format string"
+    )]
     fn strings_variables_and_comments() {
         expect(
             r#"echo "a $HOME b" ${x:-1}/bin $? # done | not"#,

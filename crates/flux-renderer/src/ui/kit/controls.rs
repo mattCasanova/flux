@@ -221,12 +221,12 @@ impl Canvas<'_> {
                 let w = self.pt(measure::HEX_FIELD_WIDTH).round();
                 let rect = Rect::new(right - w, top, w, h);
                 self.field(rect, hex, *editing, over(ControlPart::Whole), None);
-                let side = self.pt(measure::SWATCH).round();
+                let swatch_side = self.pt(measure::SWATCH).round();
                 let swatch = Rect::new(
-                    rect.x - self.pt(measure::SWATCH_GAP).round() - side,
-                    row.y + ((row.height - side) * 0.5).round(),
-                    side,
-                    side,
+                    rect.x - self.pt(measure::SWATCH_GAP).round() - swatch_side,
+                    row.y + ((row.height - swatch_side) * 0.5).round(),
+                    swatch_side,
+                    swatch_side,
                 );
                 // The color itself, ringed so a swatch the color of
                 // the page can still be seen.

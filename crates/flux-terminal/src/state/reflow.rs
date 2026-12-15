@@ -1,7 +1,7 @@
 //! Carrying blocks through a width change: fingerprint each block by
 //! its logical lines before the reflow, find it again after.
 
-use super::*;
+use super::{Column, Dimensions, Line, Span, TerminalState, num};
 
 /// What a block looks like independent of row numbers — captured
 /// before a column reflow, re-located after. Reflow preserves LOGICAL
@@ -140,10 +140,10 @@ impl TerminalState {
         let bottom = num::i64_from_usize(self.rows);
         let mut new_spans: Vec<Span> = Vec::new();
         let mut selected = None;
-        let mut scan = top;
+        let mut search_from = top;
         for fp in fingerprints {
             let mut found = None;
-            let mut l = scan;
+            let mut l = search_from;
             while l < bottom {
                 if self.logical_line_text(l) == fp.header_text {
                     found = Some(l);
@@ -174,7 +174,7 @@ impl TerminalState {
             if fp.selected {
                 selected = Some(prompt_start);
             }
-            scan = end_line.unwrap_or(after_header);
+            search_from = end_line.unwrap_or(after_header);
             new_spans.push(span);
         }
         self.tracker.replace_spans(new_spans);

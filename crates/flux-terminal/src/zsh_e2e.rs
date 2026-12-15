@@ -160,6 +160,10 @@ fn real_zsh_session_yields_spans_rows_and_exit_codes() {
 /// that changes: an alias and a function made at the prompt are
 /// known by the next one; private (`_name`) functions are left out.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`{ : }` is a zsh function body typed at the prompt, not a format string"
+)]
 fn real_zsh_reports_the_names_it_can_run() {
     let Some(state) = drive_zsh(&[
         "alias fluxalias='echo hi'",

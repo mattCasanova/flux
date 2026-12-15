@@ -522,7 +522,7 @@ impl Themes {
             let file = dir.join(format!("{name}.toml"));
             match write_new(&file, &document.to_string()) {
                 Ok(()) => return Ok(name),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e).with_context(|| format!("writing {}", file.display())),
             }
         }

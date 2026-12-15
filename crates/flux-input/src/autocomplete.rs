@@ -130,6 +130,12 @@ impl Autocomplete {
     /// directory portion is resolved relative to `cwd` and we list
     /// that subdirectory instead. The prefix becomes just the filename
     /// part after the last `/`.
+    ///
+    /// # Errors
+    ///
+    /// If the folder to list cannot be read. A partial path whose
+    /// folder part does not exist is not an error: the popup stays
+    /// closed.
     pub fn trigger(
         &mut self,
         cwd: &Path,

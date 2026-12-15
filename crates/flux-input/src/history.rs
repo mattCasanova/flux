@@ -539,6 +539,7 @@ impl CommandHistory {
             })
             .map(|(index, _)| store.first + index)
             .collect();
+        drop(store);
         places.reverse();
         places
     }

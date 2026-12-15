@@ -40,10 +40,21 @@ pub struct SpawnSpec {
 /// abstracted so remote panes can satisfy it too.
 pub trait Pty: Send {
     /// Write bytes to the shell (user input).
+    ///
+    /// # Errors
+    ///
+    /// When the shell cannot take the bytes; for a local PTY, when
+    /// the write or the flush fails, as it does once the child has
+    /// gone.
     fn write(&mut self, data: &[u8]) -> Result<()>;
     /// Drain pending output events. Non-blocking.
     fn read_events(&self) -> Vec<PtyEvent>;
     /// Resize the shell's view.
+    ///
+    /// # Errors
+    ///
+    /// When the new size cannot be set; for a local PTY, when the
+    /// system refuses the resize.
     fn resize(&mut self, cols: u16, rows: u16) -> Result<()>;
     /// True when the child has the PTY in termios-raw mode. Remote
     /// domains that can't know report `false`.
@@ -85,6 +96,12 @@ pub trait Domain: Send {
     /// Start what `spec` asks for in this domain. `wake` is invoked
     /// from the reader side whenever output arrives so the event loop
     /// can schedule a redraw.
+    ///
+    /// # Errors
+    ///
+    /// When the domain cannot start it. The local domain fails if
+    /// `spec.cwd` is not a folder, if no PTY can be opened, or if the
+    /// program will not start.
     fn spawn_pane(
         &self,
         spec: &SpawnSpec,

@@ -48,7 +48,7 @@ impl App {
 
     /// What a new pane beside the focused one starts with: that
     /// pane's grid size, until the layout gives it its own.
-    fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
+    fn new_pane(&self, spec: SpawnSpec) -> NewPane {
         self.pane_maker(self.grid_dims_for_new_pane())(spec)
     }
 
@@ -90,7 +90,13 @@ impl App {
         if let (Err(e), Some(folder)) = (&result, &usable) {
             // Debug form: the path came from terminal output and may
             // hold escape bytes that have no place in a log.
-            log::warn!("new {what} would not start in {folder:?}: {e:#}");
+            #[expect(
+                clippy::unnecessary_debug_formatting,
+                reason = "the path came from terminal output; the debug form escapes bytes that have no place in a log"
+            )]
+            {
+                log::warn!("new {what} would not start in {folder:?}: {e:#}");
+            }
             started_there = false;
             let new = self.new_pane(SpawnSpec::default());
             result = open(&mut self.mux, new);
@@ -856,7 +862,7 @@ impl App {
     }
 
     /// Window title follows the focused tab.
-    pub(super) fn apply_focused_title(&mut self) {
+    pub(super) fn apply_focused_title(&self) {
         let title = self
             .mux
             .focused_tab()

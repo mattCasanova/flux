@@ -111,6 +111,10 @@ fn ago(then: SystemTime, now: SystemTime) -> String {
 /// Who may read, write and run it, as `ls -l` writes it
 /// (`rwxr-xr-x`): the owner, the group, everyone else.
 #[cfg(unix)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "its twin for other systems has nothing to say of a file that can be written, so both return an `Option`"
+)]
 fn permissions(meta: &std::fs::Metadata) -> Option<String> {
     use std::os::unix::fs::PermissionsExt;
     Some(mode_words(meta.permissions().mode()))

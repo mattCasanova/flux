@@ -72,7 +72,9 @@ pub struct Pane {
 }
 
 /// A running program counts as waiting once it has been silent this
-/// long (and is reading keys). Longer than the repaint interval of
+/// long (and is reading keys).
+///
+/// Longer than the repaint interval of
 /// the usual periodic programs (`top` 1s, `htop` 1.5s, `watch` 2s),
 /// so those read as working instead of flickering between the two.
 pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
@@ -854,6 +856,15 @@ impl MuxState {
     }
 
     /// Start `new` and wrap it in a new tab, which takes focus.
+    ///
+    /// # Errors
+    ///
+    /// If `new` names a domain this mux does not have, or that domain
+    /// cannot start the pane. No tab is added then.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the only `expect` reads back the tab pushed on the line before"
+    )]
     pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
@@ -934,6 +945,12 @@ impl MuxState {
 
     /// Split the focused pane of the current tab along `axis`; the new
     /// shell goes right/below and takes focus. Returns the new pane id.
+    ///
+    /// # Errors
+    ///
+    /// If there is no tab in front or it shows a page, so there is no
+    /// pane to split; or if the new pane does not start (see
+    /// [`Self::create_tab`]). The tab is left as it was.
     pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
         anyhow::ensure!(
             self.focused_tab().is_some_and(|tab| tab.page().is_none()),
@@ -1885,6 +1902,10 @@ mod tests {
     // ---- splits ----
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sizes are chosen so the split comes out exact; a pane off by any amount is the bug"
+    )]
     fn split_lays_out_side_by_side_and_focuses_the_new_pane() {
         let mut mux = mux_with_tabs(1);
         let first = mux.focused_pane().unwrap().id;
@@ -1915,6 +1936,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sizes are chosen so the split comes out exact; a pane off by any amount is the bug"
+    )]
     fn nested_split_and_directional_focus() {
         let mut mux = mux_with_tabs(1);
         let a = mux.focused_pane().unwrap().id;

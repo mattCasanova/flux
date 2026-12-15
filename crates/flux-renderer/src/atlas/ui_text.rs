@@ -179,13 +179,12 @@ impl GlyphAtlas {
 
         let mut glyphs = Vec::with_capacity(keys.len());
         for (key, pen_x, baseline) in keys {
-            let region = match self.ui_regions.get(&key) {
-                Some(region) => *region,
-                None => {
-                    let region = raster::rasterize_key(self, queue, key);
-                    self.ui_regions.insert(key, region);
-                    region
-                }
+            let region = if let Some(region) = self.ui_regions.get(&key) {
+                *region
+            } else {
+                let region = raster::rasterize_key(self, queue, key);
+                self.ui_regions.insert(key, region);
+                region
             };
             // None: a space, or a glyph the atlas cannot hold.
             if let Some(region) = region {

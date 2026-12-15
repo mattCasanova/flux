@@ -1644,3 +1644,17 @@ fn links_are_found_across_wraps_marks_and_wide_characters() {
     state.scroll_lines(-1);
     assert_eq!(state.grid_snapshot().links.len(), 1, "all of it on show");
 }
+
+/// A block's text is read from the grid a row at a time. A row
+/// number past the bottom of the screen names no row of the grid:
+/// it is left out, not asked for (asking ends the program).
+#[test]
+fn a_row_below_the_screen_is_not_read() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"one\r\ntwo\r\n");
+    let history = state.term.grid().history_size();
+    let first = state.tracker.abs(history, 0);
+    // The screen is four rows; ask for forty.
+    let text = state.rows_as_text(first..=first + 40, history, 0);
+    assert_eq!(text, "one\ntwo", "the screen's rows and no more");
+}

@@ -161,27 +161,24 @@ impl App {
         }
         self.last_menu_action = Some((action, now));
 
-        match self.keymap.chord_for(action).cloned() {
+        if let Some(chord) = self.keymap.chord_for(action).cloned() {
             // The item has a key: do exactly what pressing it would,
             // here and now — swallowed by an open overlay, handed on
             // to the prompt or the program when the action declines.
             // (When the system takes a chord for the menu, this is
             // the only way that press reaches Flux at all.)
-            Some(chord) => {
-                let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
-                self.route_key(&KeyInput::from_chord(&chord), Some(action));
-                self.modifiers = held;
-            }
+            let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
+            self.route_key(&KeyInput::from_chord(&chord), Some(action));
+            self.modifiers = held;
+        } else {
             // No key to stand in for: the same rules, applied here.
-            None => {
-                if self.overlay_open() {
-                    self.close_overlay();
-                }
-                // Editing and scrolling belong to the prompt; while a
-                // program has the keyboard they are its business.
-                if !self.pty_owns_keyboard() || action.allowed_in_raw() {
-                    self.run_action(action);
-                }
+            if self.overlay_open() {
+                self.close_overlay();
+            }
+            // Editing and scrolling belong to the prompt; while a
+            // program has the keyboard they are its business.
+            if !self.pty_owns_keyboard() || action.allowed_in_raw() {
+                self.run_action(action);
             }
         }
         self.request_redraw();

@@ -425,7 +425,7 @@ impl Change {
             (Setting::FontSize, Value::Float(v)) => config.font.size = num::f32_from_f64(*v),
             (Setting::FontFamily, Value::Text(family)) => config.font.family.clone_from(family),
             (Setting::LineHeight, Value::Float(v)) => {
-                config.font.line_height = num::f32_from_f64(*v)
+                config.font.line_height = num::f32_from_f64(*v);
             }
             (Setting::UiSize, Value::Float(v)) => config.ui.font_size = num::f32_from_f64(*v),
             (Setting::Padding, Value::Float(v)) => {
@@ -438,7 +438,7 @@ impl Change {
             (Setting::CursorBlink, Value::Bool(v)) => config.cursor.blink = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
             (Setting::SidebarWidth, Value::Float(v)) => {
-                config.sidebar.width = num::f32_from_f64(*v)
+                config.sidebar.width = num::f32_from_f64(*v);
             }
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
             (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,

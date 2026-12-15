@@ -201,6 +201,12 @@ impl PtyManager {
     /// so the main event loop knows to request a redraw. `extra_env`
     /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
     /// loads shell integration invisibly); a later entry wins.
+    ///
+    /// # Errors
+    ///
+    /// If `cwd` is given and is not a folder, if the system will not
+    /// open a PTY, if `program` cannot be started, or if the PTY will
+    /// not give up its reader or writer.
     pub fn spawn(
         program: &OsStr,
         args: &[String],
@@ -311,6 +317,11 @@ impl PtyManager {
     }
 
     /// Write bytes to the PTY (user input).
+    ///
+    /// # Errors
+    ///
+    /// If the write or the flush fails, as it does once the child has
+    /// gone.
     pub fn write(&mut self, data: &[u8]) -> Result<()> {
         self.writer.write_all(data)?;
         self.writer.flush()?;
@@ -318,6 +329,11 @@ impl PtyManager {
     }
 
     /// Resize the PTY (called when window size changes).
+    ///
+    /// # Errors
+    ///
+    /// If the system refuses the new size. `cols()` and `rows()`
+    /// report the size asked for even then.
     pub fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
         self.cols = cols;
         self.rows = rows;

@@ -206,6 +206,10 @@ pub(crate) enum KeySpec {
 /// A modifier set + key. Modifiers must match exactly (Cmd+Shift+Z is
 /// not Cmd+Z), so a binding never fires on a superset chord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the four modifier keys are held or not, each on its own"
+)]
 pub(crate) struct Chord {
     pub cmd: bool,
     pub ctrl: bool,
@@ -663,6 +667,10 @@ impl Chord {
 mod tests {
     use super::*;
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "one flag for each modifier key, in the order `Chord` holds them"
+    )]
     fn mods(cmd: bool, ctrl: bool, alt: bool, shift: bool) -> ModifiersState {
         let mut m = ModifiersState::empty();
         if cmd {

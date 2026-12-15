@@ -111,7 +111,7 @@ impl GlyphAtlas {
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut font_system, font_family, &metrics);
+            measure::measure_cell(&mut font_system, font_family, metrics);
 
         let texture = texture::create_atlas_texture(device);
         texture::clear_atlas_texture(queue, &texture);
@@ -159,7 +159,7 @@ impl GlyphAtlas {
     ) {
         let metrics = Metrics::new(font_size, font_size * line_height);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut self.font_system, font_family, &metrics);
+            measure::measure_cell(&mut self.font_system, font_family, metrics);
 
         texture::clear_atlas_texture(queue, &self.texture);
         self.allocator = BucketedAtlasAllocator::new(size2(

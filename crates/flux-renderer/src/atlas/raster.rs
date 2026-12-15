@@ -46,6 +46,10 @@ pub(crate) fn rasterize_key(
 
     let glyph_data = match image.content {
         SwashContent::Mask => &image.data,
+        #[expect(
+            clippy::match_same_arms,
+            reason = "color glyphs wait on their own atlas (the TODO); subpixel masks are never asked for: two cases, one answer for now"
+        )]
         SwashContent::Color => return None, // TODO: color emoji atlas
         SwashContent::SubpixelMask => return None,
     };

@@ -35,6 +35,10 @@ impl Reveal {
     /// Head for open or closed from wherever it is now. With
     /// `animate` off it is there at once. Does nothing if it is
     /// already headed there.
+    #[expect(
+        clippy::float_cmp,
+        reason = "`to` is only ever set to exactly 0.0 or 1.0"
+    )]
     pub(crate) fn aim(&mut self, open: bool, animate: bool, now: Instant) {
         let to = if open { 1.0 } else { 0.0 };
         if to == self.to {
@@ -57,6 +61,10 @@ impl Reveal {
     }
 
     /// Still on its way at `now`.
+    #[expect(
+        clippy::float_cmp,
+        reason = "`from` is given the very value of `to` when there is no way to go"
+    )]
     pub(crate) fn moving(&self, now: Instant) -> bool {
         self.from != self.to && now.saturating_duration_since(self.since) < TRAVEL
     }
@@ -72,6 +80,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "at rest and at the end of its travel the reveal is exactly 0.0 or 1.0, and two readings at one instant are the same number"
+    )]
     fn it_opens_over_its_travel_time_and_stops() {
         let t0 = Instant::now();
         let mut reveal = Reveal::closed(t0);
@@ -91,6 +103,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "at rest and at the end of its travel the reveal is exactly 0.0 or 1.0, and two readings at one instant are the same number"
+    )]
     fn turned_round_midway_it_goes_back_from_where_it_is() {
         let t0 = Instant::now();
         let mut reveal = Reveal::closed(t0);
@@ -109,6 +125,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "at rest and at the end of its travel the reveal is exactly 0.0 or 1.0, and two readings at one instant are the same number"
+    )]
     fn without_motion_it_is_there_at_once() {
         let t0 = Instant::now();
         let mut reveal = Reveal::closed(t0);

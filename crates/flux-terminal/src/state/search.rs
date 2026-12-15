@@ -1,7 +1,10 @@
 //! Find in scrollback: the query, stepping between matches, and
 //! flagging matched cells in a snapshot.
 
-use super::*;
+use super::{
+    Boundary, CellFlags, Column, Dimensions, Direction, Line, Match, Point, RegexSearch, Scroll,
+    Side, TerminalGrid, TerminalState, num,
+};
 
 /// Search state — the compiled query and the focused match (grid
 /// coordinates; alacritty keeps them meaningful across scrolling only

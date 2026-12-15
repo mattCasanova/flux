@@ -26,8 +26,12 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The `[r, g, b, a]` at pixel (`x`, `y`). Panics outside the
-    /// frame — in a test that is the bug being hunted.
+    /// The `[r, g, b, a]` at pixel (`x`, `y`).
+    ///
+    /// # Panics
+    ///
+    /// If (`x`, `y`) is outside the frame — in a test that is the bug
+    /// being hunted.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         assert!(
@@ -47,7 +51,9 @@ impl Frame {
 
     /// Encode as a PNG file.
     ///
-    /// Panics on a frame that cannot be a picture: a zero dimension
+    /// # Panics
+    ///
+    /// On a frame that cannot be a picture: a zero dimension
     /// (PNG has no such image) or pixel data of the wrong length.
     /// `Renderer::capture` never builds one; a hand-built `Frame` that
     /// does is a bug at the call site.
@@ -84,23 +90,31 @@ impl Frame {
 
         let mut png = Vec::with_capacity(raw.len() + raw.len() / 65_535 * 5 + 64);
         png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
-        write_chunk(&mut png, b"IHDR", &ihdr);
-        write_chunk(&mut png, b"IDAT", &zlib_stored(&raw));
-        write_chunk(&mut png, b"IEND", &[]);
+        write_chunk(&mut png, *b"IHDR", &ihdr);
+        write_chunk(&mut png, *b"IDAT", &zlib_stored(&raw));
+        write_chunk(&mut png, *b"IEND", &[]);
         png
     }
 
     /// Write the frame to `path` as a PNG.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be created or written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::to_png`] does.
     pub fn write_png(&self, path: &Path) -> std::io::Result<()> {
         let mut file = std::fs::File::create(path)?;
         file.write_all(&self.to_png())
     }
 }
 
-fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+fn write_chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     out.extend_from_slice(&num::u32_from_usize(data.len()).to_be_bytes());
     let start = out.len();
-    out.extend_from_slice(kind);
+    out.extend_from_slice(&kind);
     out.extend_from_slice(data);
     let crc = crc32(&out[start..]);
     out.extend_from_slice(&crc.to_be_bytes());

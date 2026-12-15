@@ -273,12 +273,12 @@ impl Renderer {
                 };
                 if let Some(sweep) = entry.sweep {
                     let thick = canvas.pt(measure::SWEEP_THICK).round().max(1.0);
-                    let lift = canvas.pt(measure::SWEEP_LIFT).round();
+                    let sweep_lift = canvas.pt(measure::SWEEP_LIFT).round();
                     let left = inset + pad;
                     let track = (width - left * 2.0).max(0.0);
                     // The bar's middle line: head and tail are
                     // centered on it, whatever their thickness.
-                    let mid = entry_top + entry_h - lift - thick * 0.5;
+                    let mid = entry_top + entry_h - sweep_lift - thick * 0.5;
                     let color = ui.sidebar_running;
                     let faded = |alpha: f32| Color::new(color.r, color.g, color.b, alpha);
                     match sweep {
@@ -450,6 +450,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums and whole multiples of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn close_button_sits_inside_the_right_end_of_its_entry() {
         // A 480px panel below a 68px titlebar, on a 2x screen.
         let first = close_rect(0, 480.0, 68.0, 2.0);

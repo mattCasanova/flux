@@ -211,7 +211,13 @@ impl App {
         // height changed. `set_font_size` does nothing when the window
         // is already at that size (zoomed there by hand).
         let font_changed = self.config.font != old.font;
-        if self.config.font.size != old.font.size && self.config.font.size != self.font_size {
+        #[expect(
+            clippy::float_cmp,
+            reason = "asks whether the size in the file is a different number from the one before and the one shown; nothing is computed"
+        )]
+        let size_changed =
+            self.config.font.size != old.font.size && self.config.font.size != self.font_size;
+        if size_changed {
             let size = self.config.font.size;
             self.set_font_size(size);
         } else if font_changed {

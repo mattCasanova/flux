@@ -8,6 +8,7 @@ use super::{measure, shape};
 
 /// A row's words: its label, the dimmer line under it (empty for
 /// none), and how the label is set.
+#[derive(Clone, Copy)]
 pub(crate) struct Label<'t> {
     pub text: &'t str,
     pub detail: &'t str,

@@ -2,7 +2,10 @@
 //! which rows are in view, the hidden live prompt, block header
 //! decoration, the sticky header, and color resolution.
 
-use super::*;
+use super::{
+    AbsRow, CellData, CellFlags, Color, Column, Dimensions, Line, Scroll, Span, TerminalGrid,
+    TerminalState, num, vte,
+};
 
 /// What the snapshot should do to the viewport: which live-prompt rows
 /// (grid coordinates, inclusive) to hide, and how far to bump the
@@ -155,6 +158,7 @@ impl TerminalState {
         let mut marked: Vec<((usize, usize), String)> = Vec::new();
 
         for cell in content.display_iter {
+            use alacritty_terminal::term::cell::Flags;
             let col = cell.point.column.0;
             let row_i = cell.point.line.0 + display_offset;
             if row_i < 0 {
@@ -190,7 +194,6 @@ impl TerminalState {
             if selected {
                 flags |= CellFlags::SELECTION;
             }
-            use alacritty_terminal::term::cell::Flags;
             if cell.flags.contains(Flags::BOLD) {
                 flags |= CellFlags::BOLD;
             }
@@ -459,6 +462,12 @@ impl TerminalState {
             if line < -(num::i64_from_usize(history)) {
                 return None; // header rows already pruned from scrollback
             }
+            // The grid has no row under the screen; asking it for
+            // one would end the program.
+            if line >= num::i64_from_usize(self.rows) {
+                log::error!("a block header's row {r} is below the screen; no sticky header");
+                return None;
+            }
             let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
             let from = if r == echo_row { echo_col } else { 0 };
             for col in from..self.cols {
@@ -487,28 +496,32 @@ impl TerminalState {
 
     /// Map named ANSI colors through the resolved theme.
     pub(super) const fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
-        use alacritty_terminal::vte::ansi::NamedColor::*;
+        use alacritty_terminal::vte::ansi::NamedColor;
         let t = &self.theme;
         match color {
-            Black => t.ansi(0),
-            Red => t.ansi(1),
-            Green => t.ansi(2),
-            Yellow => t.ansi(3),
-            Blue => t.ansi(4),
-            Magenta => t.ansi(5),
-            Cyan => t.ansi(6),
-            White => t.ansi(7),
-            BrightBlack => t.ansi(8),
-            BrightRed => t.ansi(9),
-            BrightGreen => t.ansi(10),
-            BrightYellow => t.ansi(11),
-            BrightBlue => t.ansi(12),
-            BrightMagenta => t.ansi(13),
-            BrightCyan => t.ansi(14),
-            BrightWhite => t.ansi(15),
-            Foreground => t.foreground,
-            Background => t.background,
-            Cursor => t.cursor,
+            NamedColor::Black => t.ansi(0),
+            NamedColor::Red => t.ansi(1),
+            NamedColor::Green => t.ansi(2),
+            NamedColor::Yellow => t.ansi(3),
+            NamedColor::Blue => t.ansi(4),
+            NamedColor::Magenta => t.ansi(5),
+            NamedColor::Cyan => t.ansi(6),
+            NamedColor::White => t.ansi(7),
+            NamedColor::BrightBlack => t.ansi(8),
+            NamedColor::BrightRed => t.ansi(9),
+            NamedColor::BrightGreen => t.ansi(10),
+            NamedColor::BrightYellow => t.ansi(11),
+            NamedColor::BrightBlue => t.ansi(12),
+            NamedColor::BrightMagenta => t.ansi(13),
+            NamedColor::BrightCyan => t.ansi(14),
+            NamedColor::BrightWhite => t.ansi(15),
+            #[expect(
+                clippy::match_same_arms,
+                reason = "`Foreground` is the foreground by meaning; the wildcard is the fallback for names the theme has no slot for"
+            )]
+            NamedColor::Foreground => t.foreground,
+            NamedColor::Background => t.background,
+            NamedColor::Cursor => t.cursor,
             _ => t.foreground,
         }
     }

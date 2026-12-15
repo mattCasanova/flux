@@ -28,8 +28,9 @@ mod view;
 
 use search::SearchState;
 
-/// Extra history rows allocated above the configured scrollback. Lines
-/// pushed into history are only observable while history is below its
+/// Extra history rows allocated above the configured scrollback.
+///
+/// Lines pushed into history are only observable while history is below its
 /// ceiling (alacritty drops silently at the cap), so we keep the cap
 /// this far above the configured size and truncate back down after
 /// every feed step — the truncated count is exact. Must exceed the lines
@@ -42,10 +43,11 @@ pub const HISTORY_SLACK: usize = 1024;
 /// (one per LF in real output) so it stays under `HISTORY_SLACK`.
 const FEED_STEP: usize = 512;
 
-/// How a mouse gesture groups cells — mapped onto alacritty's
-/// selection machinery (which anchors to CONTENT in absolute
-/// scrollback coordinates, so selections survive scrolling and can
-/// span far more than one screen).
+/// How a mouse gesture groups cells.
+///
+/// Mapped onto alacritty's selection machinery (which anchors to
+/// CONTENT in absolute scrollback coordinates, so selections survive
+/// scrolling and can span far more than one screen).
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum SelectMode {
     /// Cell-by-cell (click + drag).
@@ -239,6 +241,10 @@ const KEYBOARD_DEPTH_MOST: u16 = 32;
 
 /// How the program has asked for keys to be sent to it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is a separate keyboard-protocol flag the program sets on its own"
+)]
 pub struct KeyboardAsked {
     /// Arrow keys in their application form (DECCKM).
     pub app_cursor: bool,
@@ -374,7 +380,7 @@ impl TerminalState {
     /// a shell that tells Flux nothing (then nothing is known to be
     /// missing either).
     #[must_use]
-    pub fn shell_names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
+    pub const fn shell_names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
         self.block_capture.names()
     }
 
@@ -755,7 +761,7 @@ impl TerminalState {
 
     /// Exit code of the last finished command, if known via OSC 133;D.
     #[must_use]
-    pub fn last_exit_code(&self) -> Option<i32> {
+    pub const fn last_exit_code(&self) -> Option<i32> {
         self.block_capture.last_exit_code()
     }
 
@@ -840,7 +846,7 @@ impl TerminalState {
     /// True once shell integration has produced any OSC 133 marker on
     /// this terminal.
     #[must_use]
-    pub fn integration_active(&self) -> bool {
+    pub const fn integration_active(&self) -> bool {
         self.block_capture.integration_active()
     }
 

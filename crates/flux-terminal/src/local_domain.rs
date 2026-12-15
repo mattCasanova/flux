@@ -80,6 +80,10 @@ mod tests {
         LocalDomain::new(0, PathBuf::from("/bin/sh"), env)
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the result goes straight into `SpawnSpec::command`, which is an `Option`"
+    )]
     fn sh(script: &str) -> Option<Vec<String>> {
         Some(vec!["/bin/sh".into(), "-c".into(), script.into()])
     }

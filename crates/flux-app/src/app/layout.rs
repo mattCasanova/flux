@@ -302,6 +302,10 @@ impl App {
     }
 
     /// Change the text size for this session and re-fit every pane.
+    #[expect(
+        clippy::float_cmp,
+        reason = "asks whether this is the very size already shown; any other size, however close, is a change to make"
+    )]
     pub(super) fn set_font_size(&mut self, points: f32) {
         if points == self.font_size {
             return;
@@ -410,6 +414,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn font_size_steps_by_whole_points() {
         assert_eq!(stepped_font_size(14.0, 1), 15.0);
         assert_eq!(stepped_font_size(14.0, -1), 13.0);
@@ -417,6 +425,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn font_size_stops_at_the_limits() {
         assert_eq!(stepped_font_size(72.0, 1), 72.0);
         assert_eq!(stepped_font_size(71.5, 1), 72.0);
@@ -427,6 +439,10 @@ mod tests {
     /// A config size outside the range is not yanked into it by a
     /// step in the wrong direction.
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn a_size_outside_the_range_only_moves_toward_it() {
         assert_eq!(stepped_font_size(100.0, 1), 100.0);
         assert_eq!(stepped_font_size(100.0, -1), 99.0);

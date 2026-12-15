@@ -13,7 +13,7 @@ const fn rgba(c: Color) -> [f32; 4] {
 }
 
 /// A plain filled box.
-pub(crate) fn fill(rect: Rect, color: Color) -> CellInstance {
+pub(crate) const fn fill(rect: Rect, color: Color) -> CellInstance {
     CellInstance {
         position: [rect.x, rect.y],
         size: [rect.width, rect.height],
@@ -25,7 +25,7 @@ pub(crate) fn fill(rect: Rect, color: Color) -> CellInstance {
 }
 
 /// A filled box with round corners.
-pub(crate) fn rounded(rect: Rect, radius: f32, color: Color) -> CellInstance {
+pub(crate) const fn rounded(rect: Rect, radius: f32, color: Color) -> CellInstance {
     CellInstance {
         shape: [radius.max(0.0), 0.0, 0.0, 0.0],
         ..fill(rect, color)

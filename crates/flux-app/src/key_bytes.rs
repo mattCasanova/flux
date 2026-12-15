@@ -18,6 +18,10 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 /// What the program has asked of the keyboard.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is a separate thing the program may ask of the keyboard, set on its own"
+)]
 pub(crate) struct Asked {
     /// Arrow keys as `ESC O A`, not `ESC [ A` (DECCKM).
     pub app_cursor: bool,

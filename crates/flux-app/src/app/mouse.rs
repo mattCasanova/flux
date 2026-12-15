@@ -32,6 +32,10 @@ const MULTI_CLICK_DIST_PX: f64 = 5.0;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "split into smaller parts in the App refactor (code-quality-gates plan)"
+)]
 pub(crate) struct MouseState {
     last_click_at: Option<Instant>,
     last_click_pos: Option<PhysicalPosition<f64>>,
@@ -403,6 +407,10 @@ impl App {
     /// can no longer go on (the sidebar was hidden or made a rail,
     /// something opened over the window, the window lost the
     /// keyboard and with it, perhaps, the button's release).
+    #[expect(
+        clippy::float_cmp,
+        reason = "asks whether the drag left the stored width as it found it; both are the same stored number or they are not"
+    )]
     pub(crate) fn end_sidebar_drag(&mut self) {
         let Some(began_at) = self.mouse.sidebar_drag.take() else {
             return;
@@ -411,7 +419,7 @@ impl App {
         if width != began_at {
             // Through the settings' own path: the window already has
             // the width; this writes it to the file.
-            self.apply_setting(crate::settings::Change {
+            self.apply_setting(&crate::settings::Change {
                 setting: crate::settings::Setting::SidebarWidth,
                 value: crate::settings::Value::Float(f64::from(width)),
             });
@@ -423,6 +431,10 @@ impl App {
     /// sidebar is as wide as where the pointer is, in whole points
     /// and within the widths the settings page allows. False, and
     /// the drag is over, if there is no longer an edge to hold.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the width is in whole points; this asks whether it is the one already stored"
+    )]
     pub(super) fn drag_sidebar_edge(&mut self, x: f64) -> bool {
         if !self.sidebar_visible || self.sidebar_rail || self.overlay_open() {
             self.end_sidebar_drag();

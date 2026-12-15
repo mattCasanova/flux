@@ -1028,6 +1028,10 @@ fn an_overlay_panel_casts_a_shadow_that_fades() {
 /// The sidebar button in the titlebar is sized in points: on a 2x
 /// screen it is drawn twice as large, not left at 1x size.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "doubling the scale doubles each size exactly; that is the claim under test"
+)]
 fn the_titlebar_button_grows_with_the_screen_scale() {
     let Some(mut renderer) = renderer() else {
         return;
@@ -1379,6 +1383,10 @@ fn sidebar_status_dots_are_discs_and_rings() {
 
 /// The sidebar is sized in points: everything doubles on a 2x screen.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "doubling the scale doubles each size exactly; that is the claim under test"
+)]
 fn sidebar_entries_grow_with_the_screen_scale() {
     let Some(mut renderer) = renderer() else {
         return;

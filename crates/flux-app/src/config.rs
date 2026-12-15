@@ -453,8 +453,6 @@ impl ThemeConfig {
     /// warn and keep the built-in default for that slot.
     pub(crate) fn resolve(&self) -> flux_types::ResolvedTheme {
         use flux_types::Color;
-        let mut theme = flux_types::ResolvedTheme::default();
-
         fn apply(slot: &mut Color, value: Option<&str>, key: &str) {
             let Some(hex) = value else { return };
             match Color::from_hex(hex) {
@@ -462,6 +460,8 @@ impl ThemeConfig {
                 None => log::warn!("invalid [theme] {key} = {hex:?}; keeping default"),
             }
         }
+
+        let mut theme = flux_types::ResolvedTheme::default();
 
         apply(
             &mut theme.background,
@@ -841,7 +841,12 @@ mod tests {
     /// either end is not, and the fallback's value is kept — the
     /// fallback handed in, not the shipped default.
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a number in range is kept as given and a refused one gives the fallback's own number, bit for bit"
+    )]
     fn each_number_is_kept_within_its_range_and_refused_outside_it() {
+        type Field = fn(&mut FluxConfig) -> &mut f32;
         let mut fallback = shipped();
         fallback.font.size = 17.0;
         fallback.font.line_height = 1.5;
@@ -852,7 +857,6 @@ mod tests {
         fallback.window.width = 900;
         fallback.window.height = 700;
 
-        type Field = fn(&mut FluxConfig) -> &mut f32;
         let floats: [(&str, Field, (f32, f32)); 5] = [
             ("[font] size", |c| &mut c.font.size, FONT_SIZE),
             (

@@ -231,6 +231,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the size read from the file is stored as parsed, with no arithmetic between"
+    )]
     fn a_change_is_reported_once_and_says_what_kind() {
         let (file, mut watch, due) = watching("kinds");
         save(&file, &SHIPPED.replace("size = 14.0", "size = 15.25"));

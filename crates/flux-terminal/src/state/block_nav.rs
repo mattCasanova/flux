@@ -1,7 +1,7 @@
 //! Blocks as things to act on: which block a row belongs to, the
 //! selected block, stepping between blocks, and their text.
 
-use super::*;
+use super::{AbsRow, Column, Dimensions, Line, Scroll, Span, TerminalState, num};
 
 /// The most of a command's echo that is read back: output written
 /// over an idle prompt can put thousands of rows between the prompt
@@ -211,6 +211,14 @@ impl TerminalState {
             let line = self.tracker.line(history, abs);
             if line < top {
                 continue;
+            }
+            // A block's rows end at the cursor, so none is under the
+            // screen. One that claims to be is not read: the grid
+            // has nothing there, and asking it would end the
+            // program.
+            if line >= num::i64_from_usize(self.rows) {
+                log::error!("a block's row {abs} is below the screen; its text is left out");
+                break;
             }
             let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
             let mut row_text = String::new();

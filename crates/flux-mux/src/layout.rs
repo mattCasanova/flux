@@ -139,6 +139,14 @@ impl Layout {
     /// Check that the picture describes something that can be built.
     /// Everything [`MuxState::restore`] relies on is checked here, so
     /// that it never has to guess.
+    ///
+    /// # Errors
+    ///
+    /// If the version is not the one this Flux reads; if there are no
+    /// tabs, or more tabs or panes than the limits; if the current
+    /// tab or a tab's focus names something that is not there; if a
+    /// tab with one pane is zoomed; or if a split's ratio is out of
+    /// range. The error says which.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.version == LAYOUT_VERSION,
@@ -188,6 +196,12 @@ impl Layout {
     /// what is written is always something [`Self::from_toml`] reads
     /// back: more tabs or panes than the limits is an error here, at
     /// save time, not a lost session at the next launch.
+    ///
+    /// # Errors
+    ///
+    /// If [`Self::validate`] refuses the layout, if it cannot be
+    /// written as TOML, or if the text is longer than
+    /// [`Self::from_toml`] will read.
     pub fn to_toml(&self) -> Result<String> {
         self.validate().context("this layout cannot be saved")?;
         let text = toml::to_string(self).context("could not write the layout as TOML")?;
@@ -201,6 +215,11 @@ impl Layout {
     }
 
     /// Read a layout from the text of a TOML file and check it.
+    ///
+    /// # Errors
+    ///
+    /// If the text is longer than the most read, does not parse as a
+    /// layout, or parses to one [`Self::validate`] refuses.
     pub fn from_toml(text: &str) -> Result<Self> {
         ensure!(
             text.len() <= MAX_FILE_BYTES,
@@ -286,6 +305,11 @@ impl MuxState {
     /// pane failed.
     ///
     /// Panes have no size until the caller lays the tabs out.
+    ///
+    /// # Errors
+    ///
+    /// If the mux already has tabs, if [`Layout::validate`] refuses
+    /// `layout`, or if a pane will not start even with no folder.
     pub fn restore(
         &mut self,
         layout: &Layout,
@@ -353,6 +377,10 @@ impl MuxState {
             NodeLayout::Pane { cwd } => {
                 let pane: Pane = match (self.spawn_pane(make(cwd.as_deref())), cwd) {
                     (Ok(pane), _) => Ok(pane),
+                    #[expect(
+                        clippy::unnecessary_debug_formatting,
+                        reason = "the folder came from terminal output; the debug form escapes bytes unfit for a log"
+                    )]
                     (Err(e), Some(folder)) => {
                         // Debug form: the folder came from terminal
                         // output and may hold bytes unfit for a log.
@@ -438,6 +466,7 @@ mod tests {
                 anyhow::bail!("that folder is closed");
             }
             folders.push(spec.cwd.clone());
+            drop(folders);
             Ok(Box::new(NoShell(self.dropped.clone())))
         }
         fn id(&self) -> DomainId {
@@ -708,6 +737,12 @@ cwd = \"/d\"
     /// Each way a layout can be wrong is named, and starts no shell.
     #[test]
     fn a_bad_layout_is_refused_with_the_reason() {
+        fn split(layout: &mut Layout) -> &mut f32 {
+            match &mut layout.tabs[1].root {
+                NodeLayout::Split { ratio, .. } => ratio,
+                NodeLayout::Pane { .. } => unreachable!("tab 1 is a split"),
+            }
+        }
         let bad = |change: fn(&mut Layout), reason: &str| {
             let mut layout = busy_layout();
             change(&mut layout);
@@ -720,12 +755,6 @@ cwd = \"/d\"
             assert!(error.contains(reason), "wanted {reason:?} in {error:?}");
             assert!(folders.lock().unwrap().is_empty(), "a shell was started");
         };
-        fn split(layout: &mut Layout) -> &mut f32 {
-            match &mut layout.tabs[1].root {
-                NodeLayout::Split { ratio, .. } => ratio,
-                NodeLayout::Pane { .. } => unreachable!("tab 1 is a split"),
-            }
-        }
         bad(|l| l.version = 2, "version 2");
         bad(|l| l.tabs.clear(), "no tabs");
         bad(|l| l.current_tab = 2, "shows tab 2");

@@ -640,6 +640,10 @@ impl Renderer {
                 Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
                 Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
                 Style::Label => (ui.input_text, text_size, UiWeight::Regular),
+                #[expect(
+                    clippy::match_same_arms,
+                    reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
+                )]
                 Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
                 Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
                 Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
@@ -846,6 +850,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::similar_names,
+        reason = "`panes` is the run of the \"Panes\" heading and `panel` the sheet laid out; each name is the plain one"
+    )]
     fn a_short_window_gets_more_columns_before_anything_is_cut() {
         let mut panel = sheet();
         panel.columns = 1;

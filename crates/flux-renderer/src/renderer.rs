@@ -183,6 +183,12 @@ pub struct Renderer {
 impl Renderer {
     /// Create a new renderer attached to a winit window.
     /// Called once at startup. All GPU resources are allocated here.
+    ///
+    /// # Errors
+    ///
+    /// If no surface can be made for the window, if no GPU adapter
+    /// or device will serve it, or if the icon font built into Flux
+    /// cannot be read.
     pub fn new(
         window: Arc<winit::window::Window>,
         font_family: &str,
@@ -198,6 +204,11 @@ impl Renderer {
     /// It draws exactly what the windowed one does; read frames back
     /// with [`Renderer::capture`]. Used by tests and the snapshot
     /// example so UI work can be looked at without a display.
+    ///
+    /// # Errors
+    ///
+    /// If no GPU adapter or device is to be had, or if the icon font
+    /// built into Flux cannot be read.
     pub fn new_headless(
         width: u32,
         height: u32,
@@ -455,6 +466,11 @@ impl Renderer {
     /// Re-rasterize the glyph atlas for a new font or size: a monitor
     /// with a different scale, or the text-size keys. Every glyph
     /// placed before this is stale — the caller rebuilds all text.
+    ///
+    /// # Errors
+    ///
+    /// If `font_size` is not a positive, finite number. Nothing is
+    /// changed then.
     pub fn rebuild_font(
         &mut self,
         font_family: &str,
@@ -567,6 +583,10 @@ impl Renderer {
 
     /// Tell the renderer how many pixels a point is on this screen.
     /// The caller redraws whatever is on screen afterwards.
+    ///
+    /// # Panics
+    ///
+    /// If `scale` is not a positive, finite number.
     pub fn set_ui_scale(&mut self, scale: f32) {
         assert!(
             scale.is_finite() && scale > 0.0,

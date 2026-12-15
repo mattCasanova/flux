@@ -8,9 +8,10 @@
 
 use crate::Color;
 
-/// Every chrome color the renderer paints — resolved, with one field
-/// per knob so a config key (or, later, a theme-editing UI) can
-/// override each individually. Defaults derive from the base palette
+/// Every chrome color the renderer paints, resolved.
+///
+/// One field per knob, so a config key (or, later, a theme-editing
+/// UI) can override each individually. Defaults derive from the base palette
 /// where a relationship is natural (accent = blue, dim = bright
 /// black) and are fixed values matching the shipped look otherwise.
 /// Alpha matters on the blend tints (selection, search) and the
@@ -109,6 +110,10 @@ impl UiColors {
     /// into the chrome automatically; individual `[theme.ui]` keys
     /// then override single slots.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the only `expect` parses hex colors written in this body; none comes from the caller"
+    )]
     pub fn derive(ansi: &[Color; 16], foreground: Color, background: Color, cursor: Color) -> Self {
         let hex = |s: &str| Color::from_hex(s).expect("built-in ui hex is valid");
         let accent = ansi[4];
@@ -169,6 +174,11 @@ impl UiColors {
         background: Color,
         cursor: Color,
     ) -> Self {
+        // Text is held to a least contrast against the surface it
+        // sits on: a palette whose own text or accent is soft would
+        // otherwise give chrome too faint to read.
+        const DIM: f32 = 3.0;
+        const PLAIN: f32 = 4.5;
         let black = Color::new(0.0, 0.0, 0.0, 1.0);
         let white = Color::new(1.0, 1.0, 1.0, 1.0);
         let toward_text = |amount: f32| blend(background, foreground, amount);
@@ -199,11 +209,6 @@ impl UiColors {
         let notice_bg = blend(background, red, 0.18);
         let sticky_bg = with_alpha(toward_text(0.10), 0.96);
         let sticky_failed_bg = with_alpha(blend(sticky_bg, red, 0.22), 0.96);
-        // Text is held to a least contrast against the surface it
-        // sits on: a palette whose own text or accent is soft would
-        // otherwise give chrome too faint to read.
-        const DIM: f32 = 3.0;
-        const PLAIN: f32 = 4.5;
         Self {
             accent,
             divider: toward_text(0.22),
@@ -702,6 +707,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "contrast must be the very same number whichever color comes first"
+    )]
     fn contrast_is_the_wcag_measure() {
         let black = Color::new(0.0, 0.0, 0.0, 1.0);
         let white = Color::new(1.0, 1.0, 1.0, 1.0);

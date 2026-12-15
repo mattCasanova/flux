@@ -348,7 +348,7 @@ impl App {
         };
         match outcome {
             Outcome::Nothing => {}
-            Outcome::Set(change) => self.apply_setting(change),
+            Outcome::Set(change) => self.apply_setting(&change),
             Outcome::Edit(text) => {
                 // Only a press on the field itself starts typing.
                 if part == RowPart::Control
@@ -396,7 +396,7 @@ impl App {
                 let mut after = self.config.clone();
                 change.apply(&mut after);
                 if after != self.config || matches!(change.setting, Setting::Color(_)) {
-                    self.apply_setting(change);
+                    self.apply_setting(&change);
                 }
             }
             Err(why) => self.flash_notice(format!("not changed — {why}"), NoticeTone::Warning),
@@ -404,7 +404,7 @@ impl App {
     }
 
     /// Carry out a change: in this window now, and in the config file.
-    pub(crate) fn apply_setting(&mut self, change: Change) {
+    pub(crate) fn apply_setting(&mut self, change: &Change) {
         if let (Setting::Color(slot), Value::Text(hex)) = (change.setting, &change.value) {
             return self.set_theme_color(slot, hex);
         }
@@ -438,6 +438,10 @@ impl App {
                 self.relayout_everything();
             }
             // Read each time the rail sets off.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "each arm that does nothing has its own reason, given in the comment above it"
+            )]
             Setting::SidebarAnimate => {}
             // Part of the theme in force: work it out again.
             Setting::BoldBright => self.retheme(false),
@@ -449,7 +453,7 @@ impl App {
                 log::error!("{:?} is not a value the settings page sets", change.setting);
             }
         }
-        self.write_setting(&change);
+        self.write_setting(change);
         self.refresh_settings();
         self.request_redraw();
     }

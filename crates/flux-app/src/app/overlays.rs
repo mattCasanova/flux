@@ -363,6 +363,13 @@ impl App {
     pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
         use winit::keyboard::{Key, NamedKey};
 
+        // What the key does to the list, if anything.
+        enum Move {
+            Step(i32),
+            Backspace,
+            Type(String),
+        }
+
         // The two toggles work from inside either overlay: the same
         // chord closes, the other one switches.
         match action {
@@ -381,12 +388,6 @@ impl App {
             _ => return,
         };
 
-        // What the key does to the list, if anything.
-        enum Move {
-            Step(i32),
-            Backspace,
-            Type(String),
-        }
         let step = match &event.logical {
             Key::Named(NamedKey::Enter) => {
                 if themes {
