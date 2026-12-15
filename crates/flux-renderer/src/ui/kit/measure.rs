@@ -85,6 +85,12 @@ pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
 pub(crate) const SWEEP_THICK: f32 = 2.0;
 pub(crate) const SWEEP_LIFT: f32 = 3.0;
 pub(crate) const SWEEP_PIECE: f32 = 0.35;
+/// The sliding piece is a comet: a head this thick at its front, and
+/// a tail drawn in this many steps, each fainter and a little
+/// thinner than the one ahead of it, down to this thickness.
+pub(crate) const SWEEP_HEAD: f32 = 4.0;
+pub(crate) const SWEEP_TAIL_STEPS: usize = 14;
+pub(crate) const SWEEP_TAIL_THIN: f32 = 1.0;
 /// How strong the bar's track is next to the bar itself.
 pub(crate) const SWEEP_TRACK_ALPHA: f32 = 0.18;
 /// A close button: the square that can be pressed, and the icon in it.

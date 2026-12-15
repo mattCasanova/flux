@@ -268,30 +268,72 @@ impl Renderer {
                     let lift = canvas.pt(measure::SWEEP_LIFT).round();
                     let left = inset + pad;
                     let track = (width - left * 2.0).max(0.0);
-                    let y = entry_top + entry_h - lift - thick;
+                    // The bar's middle line: head and tail are
+                    // centered on it, whatever their thickness.
+                    let mid = entry_top + entry_h - lift - thick * 0.5;
                     let color = ui.sidebar_running;
-                    // The piece, cut where it runs off either end.
-                    let (from, to) = match sweep {
-                        Sweep::Sliding(at) => {
-                            let piece = track * measure::SWEEP_PIECE;
-                            let start = -piece + (track + piece) * at.clamp(0.0, 1.0);
-                            (start.max(0.0), (start + piece).min(track))
+                    let faded = |alpha: f32| Color::new(color.r, color.g, color.b, alpha);
+                    match sweep {
+                        // A bar filled so far, on a faint line that
+                        // shows how far there is to go.
+                        Sweep::Filled(done) if track > 0.0 => {
+                            let y = (mid - thick * 0.5).round();
+                            canvas.rounded(
+                                Rect::new(left, y, track, thick),
+                                thick * 0.5,
+                                faded(measure::SWEEP_TRACK_ALPHA),
+                            );
+                            let filled = (track * done.clamp(0.0, 1.0)).round();
+                            if filled > 0.0 {
+                                canvas.rounded(
+                                    Rect::new(left, y, filled, thick),
+                                    thick * 0.5,
+                                    color,
+                                );
+                            }
                         }
-                        Sweep::Filled(done) => (0.0, track * done.clamp(0.0, 1.0)),
-                    };
-                    if track > 0.0 {
-                        canvas.rounded(
-                            Rect::new(left, y, track, thick),
-                            thick * 0.5,
-                            Color::new(color.r, color.g, color.b, measure::SWEEP_TRACK_ALPHA),
-                        );
-                    }
-                    if to > from {
-                        canvas.rounded(
-                            Rect::new((left + from).round(), y, (to - from).round(), thick),
-                            thick * 0.5,
-                            color,
-                        );
+                        // A comet: it sets off gently, crosses, and
+                        // settles; its tail thins and fades behind a
+                        // round head.
+                        Sweep::Sliding(at) if track > 0.0 => {
+                            let at = at.clamp(0.0, 1.0);
+                            let eased = at * at * (3.0 - 2.0 * at);
+                            let piece = track * measure::SWEEP_PIECE;
+                            let head = canvas.pt(measure::SWEEP_HEAD).round();
+                            let thin = canvas.pt(measure::SWEEP_TAIL_THIN).max(1.0);
+                            // The head's middle runs from just off
+                            // the left end to just off the right.
+                            let front = -head + (track + piece + head * 2.0) * eased;
+                            let steps = measure::SWEEP_TAIL_STEPS;
+                            let step = piece / steps as f32;
+                            for n in 0..steps {
+                                // 0 at the tail's end, 1 at the head.
+                                let near = (n + 1) as f32 / steps as f32;
+                                let from = (front - piece + step * n as f32).max(0.0);
+                                let to = (front - piece + step * (n + 1) as f32).min(track);
+                                if to <= from {
+                                    continue;
+                                }
+                                let tall = thin + (thick - thin) * near;
+                                canvas.fill(
+                                    Rect::new(left + from, mid - tall * 0.5, to - from, tall),
+                                    faded(near * near),
+                                );
+                            }
+                            if front > -head * 0.5 && front < track + head * 0.5 {
+                                canvas.rounded(
+                                    Rect::new(
+                                        left + front - head * 0.5,
+                                        mid - head * 0.5,
+                                        head,
+                                        head,
+                                    ),
+                                    head * 0.5,
+                                    color,
+                                );
+                            }
+                        }
+                        Sweep::Filled(_) | Sweep::Sliding(_) => {}
                     }
                 }
 

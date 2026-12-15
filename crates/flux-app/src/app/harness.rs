@@ -3584,9 +3584,11 @@ fn snapshot_app_screens_when_asked() {
             b"\x1b]7501;state=working:progress=65:app=claude-code\x07",
         );
         let from = t.app.sweep_from;
-        t.app
-            .update_sidebar_at(from + crate::app::SWEEP_CROSSING * 3 / 5);
-        t.shoot(&dir, "app-sweep");
+        for (n, tenths) in [3u32, 5, 7].into_iter().enumerate() {
+            t.app
+                .update_sidebar_at(from + crate::app::SWEEP_CROSSING * tenths / 10);
+            t.shoot(&dir, &format!("app-sweep-{}", n + 1));
+        }
     }
 
     std::fs::remove_dir_all(&cwd).unwrap();
