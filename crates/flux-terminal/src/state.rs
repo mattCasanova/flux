@@ -124,16 +124,16 @@ impl Dimensions for TermDimensions {
         self.cols
     }
 
-    fn last_column(&self) -> alacritty_terminal::index::Column {
-        alacritty_terminal::index::Column(self.cols.saturating_sub(1))
+    fn last_column(&self) -> Column {
+        Column(self.cols.saturating_sub(1))
     }
 
-    fn topmost_line(&self) -> alacritty_terminal::index::Line {
-        alacritty_terminal::index::Line(0)
+    fn topmost_line(&self) -> Line {
+        Line(0)
     }
 
-    fn bottommost_line(&self) -> alacritty_terminal::index::Line {
-        alacritty_terminal::index::Line(self.rows as i32 - 1)
+    fn bottommost_line(&self) -> Line {
+        Line(self.rows as i32 - 1)
     }
 }
 

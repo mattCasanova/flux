@@ -14,23 +14,23 @@ use std::time::{Duration, Instant};
 use flux_renderer::NoticeTone;
 
 /// How long a question waits for its second press.
-pub const CONFIRM_WINDOW: Duration = Duration::from_secs(3);
+pub(crate) const CONFIRM_WINDOW: Duration = Duration::from_secs(3);
 /// How long a passing message stays current.
-pub const FLASH_WINDOW: Duration = Duration::from_secs(4);
+pub(crate) const FLASH_WINDOW: Duration = Duration::from_secs(4);
 
 /// What a question is about: a kind ("tab", "pane") and an id that
 /// does not change when other tabs or panes come and go.
-pub type Target = (&'static str, u64);
+pub(crate) type Target = (&'static str, u64);
 
 /// Whether something shown at `at` for `window` is still current at
 /// `now`. One rule for the text, the wake-up and the second press:
 /// gone at the deadline itself.
-pub fn live(at: Instant, window: Duration, now: Instant) -> bool {
+pub(crate) fn live(at: Instant, window: Duration, now: Instant) -> bool {
     now.saturating_duration_since(at) < window
 }
 
 #[derive(Debug, Default)]
-pub struct Notices {
+pub(crate) struct Notices {
     /// The passing message, and when it was shown.
     passing: Option<(String, NoticeTone, Instant)>,
     /// Messages waiting their turn behind it. The flag marks one
@@ -44,7 +44,7 @@ pub struct Notices {
 
 impl Notices {
     /// Show `text` now, in place of any passing message.
-    pub fn say(&mut self, text: String, tone: NoticeTone, now: Instant) {
+    pub(crate) fn say(&mut self, text: String, tone: NoticeTone, now: Instant) {
         self.passing = Some((text, tone, now));
     }
 
@@ -52,7 +52,7 @@ impl Notices {
     /// when its turn comes (see [`Self::next_in_turn`]). True if it
     /// is showing now. `theme_fault` marks a message about a fault
     /// in the theme.
-    pub fn say_in_turn(
+    pub(crate) fn say_in_turn(
         &mut self,
         text: String,
         tone: NoticeTone,
@@ -72,7 +72,7 @@ impl Notices {
     /// waiting, if any. True if one was shown. A live question
     /// outranks any message: one started now would spend its time
     /// hidden behind it.
-    pub fn next_in_turn(&mut self, now: Instant) -> bool {
+    pub(crate) fn next_in_turn(&mut self, now: Instant) -> bool {
         if self.busy(now) {
             return false;
         }
@@ -98,7 +98,7 @@ impl Notices {
     /// Ask a question about `target` in the words `text`. It
     /// outranks a passing message, which is dropped so that it does
     /// not pop back up once the question lapses.
-    pub fn ask(&mut self, target: Target, text: String, now: Instant) {
+    pub(crate) fn ask(&mut self, target: Target, text: String, now: Instant) {
         self.question = Some((target, now));
         self.question_text = text;
         self.passing = None;
@@ -106,7 +106,7 @@ impl Notices {
 
     /// The second press: true if a question about `target` was asked
     /// and is still live. Whatever was armed is spent either way.
-    pub fn answer(&mut self, target: Target, now: Instant) -> bool {
+    pub(crate) fn answer(&mut self, target: Target, now: Instant) -> bool {
         let armed = matches!(
             self.question,
             Some((asked, at)) if asked == target && live(at, CONFIRM_WINDOW, now)
@@ -116,29 +116,29 @@ impl Notices {
     }
 
     /// Stop asking, whatever was asked.
-    pub fn drop_question(&mut self) {
+    pub(crate) fn drop_question(&mut self) {
         self.question = None;
     }
 
     /// What the armed question is about, live or lapsed.
-    pub fn asked_about(&self) -> Option<Target> {
+    pub(crate) fn asked_about(&self) -> Option<Target> {
         self.question.map(|(target, _)| target)
     }
 
     /// Take down the passing message.
-    pub fn drop_passing(&mut self) {
+    pub(crate) fn drop_passing(&mut self) {
         self.passing = None;
     }
 
     /// Forget waiting messages about faults in the theme: a newer
     /// look at the theme has made them out of date.
-    pub fn drop_waiting_theme_faults(&mut self) {
+    pub(crate) fn drop_waiting_theme_faults(&mut self) {
         self.waiting.retain(|(_, _, theme_fault)| !theme_fault);
     }
 
     /// The notice these put on screen at `now`: a live question, else
     /// a live passing message, else none of theirs.
-    pub fn current(&self, now: Instant) -> Option<(String, NoticeTone)> {
+    pub(crate) fn current(&self, now: Instant) -> Option<(String, NoticeTone)> {
         if let Some((_, at)) = self.question
             && live(at, CONFIRM_WINDOW, now)
         {
@@ -156,7 +156,7 @@ impl Notices {
     /// changes by the clock alone. `None` when nothing is on a clock.
     /// A notice is gone AT its deadline, so waking then is soon
     /// enough.
-    pub fn deadline(&self, now: Instant) -> Option<Instant> {
+    pub(crate) fn deadline(&self, now: Instant) -> Option<Instant> {
         let question = self.question.map(|(_, at)| at + CONFIRM_WINDOW);
         let passing = self.passing.as_ref().map(|(_, _, at)| *at + FLASH_WINDOW);
         [question, passing]
@@ -170,20 +170,20 @@ impl Notices {
 
     /// When the passing message was shown.
     #[cfg(test)]
-    pub fn passing_since(&self) -> Option<Instant> {
+    pub(crate) fn passing_since(&self) -> Option<Instant> {
         self.passing.as_ref().map(|(_, _, at)| *at)
     }
 
     /// When the question was asked.
     #[cfg(test)]
-    pub fn asked_at(&self) -> Option<Instant> {
+    pub(crate) fn asked_at(&self) -> Option<Instant> {
         self.question.map(|(_, at)| at)
     }
 
     /// Move the question back in time, as if it had been asked `by`
     /// earlier.
     #[cfg(test)]
-    pub fn age_question(&mut self, by: Duration) {
+    pub(crate) fn age_question(&mut self, by: Duration) {
         if let Some((_, at)) = &mut self.question {
             *at -= by;
         }
@@ -191,7 +191,7 @@ impl Notices {
 
     /// The messages waiting, in turn.
     #[cfg(test)]
-    pub fn waiting(&self) -> Vec<&str> {
+    pub(crate) fn waiting(&self) -> Vec<&str> {
         self.waiting
             .iter()
             .map(|(text, ..)| text.as_str())

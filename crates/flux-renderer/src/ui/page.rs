@@ -63,7 +63,7 @@ pub enum PageHit {
 }
 
 /// What the pointer is over, for the page to mark it.
-pub type PageHover = Option<PageHit>;
+pub(crate) type PageHover = Option<PageHit>;
 
 impl Renderer {
     /// How many rows a page shows at once in `area`: what the app

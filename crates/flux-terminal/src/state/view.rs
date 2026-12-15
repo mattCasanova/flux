@@ -42,7 +42,7 @@ pub(super) fn format_duration(d: std::time::Duration) -> String {
 /// was asked for (by name, or as a number from 0 to 7). Any other
 /// color — already bright, the default foreground, a number above
 /// 15, an RGB value — has no bright variant and is returned as is.
-fn brightened(color: alacritty_terminal::vte::ansi::Color) -> alacritty_terminal::vte::ansi::Color {
+fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
     use alacritty_terminal::vte::ansi::{Color, NamedColor};
     match color {
         Color::Named(named) => Color::Named(match named {
@@ -140,10 +140,7 @@ impl TerminalState {
         if cursor_col < self.cols && (0..self.rows as i32).contains(&cursor_row) {
             grid.cursor = Some((cursor_col, cursor_row as usize));
         }
-        grid.cursor_hidden = matches!(
-            content.cursor.shape,
-            alacritty_terminal::vte::ansi::CursorShape::Hidden
-        );
+        grid.cursor_hidden = matches!(content.cursor.shape, vte::ansi::CursorShape::Hidden);
 
         // Selection range in grid coordinates — alacritty resolves the
         // content-anchored selection against the current viewport.
@@ -174,9 +171,7 @@ impl TerminalState {
 
             // Bold text in the bright variant of its color, where
             // the theme asks for it and the color has one.
-            let bold = cell
-                .flags
-                .contains(alacritty_terminal::term::cell::Flags::BOLD);
+            let bold = cell.flags.contains(Flags::BOLD);
             let fg = if bold && self.theme.bold_is_bright {
                 self.convert_color(brightened(cell.fg))
             } else {
@@ -186,10 +181,7 @@ impl TerminalState {
             // Reversed text (SGR 7): the text takes the background's
             // color and the background the text's. Status lines in
             // `less` and `man`, the chosen row of a menu.
-            let (fg, bg) = if cell
-                .flags
-                .contains(alacritty_terminal::term::cell::Flags::INVERSE)
-            {
+            let (fg, bg) = if cell.flags.contains(Flags::INVERSE) {
                 (bg, fg)
             } else {
                 (fg, bg)
@@ -486,16 +478,16 @@ impl TerminalState {
     }
 
     /// Convert an alacritty color to our Color type.
-    pub(super) fn convert_color(&self, color: alacritty_terminal::vte::ansi::Color) -> Color {
+    pub(super) fn convert_color(&self, color: vte::ansi::Color) -> Color {
         match color {
-            alacritty_terminal::vte::ansi::Color::Named(named) => self.named_color(named),
-            alacritty_terminal::vte::ansi::Color::Spec(rgb) => Color::from_rgb(rgb.r, rgb.g, rgb.b),
-            alacritty_terminal::vte::ansi::Color::Indexed(idx) => self.indexed_color(idx),
+            vte::ansi::Color::Named(named) => self.named_color(named),
+            vte::ansi::Color::Spec(rgb) => Color::from_rgb(rgb.r, rgb.g, rgb.b),
+            vte::ansi::Color::Indexed(idx) => self.indexed_color(idx),
         }
     }
 
     /// Map named ANSI colors through the resolved theme.
-    pub(super) fn named_color(&self, color: alacritty_terminal::vte::ansi::NamedColor) -> Color {
+    pub(super) fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
         use alacritty_terminal::vte::ansi::NamedColor::*;
         let t = &self.theme;
         match color {

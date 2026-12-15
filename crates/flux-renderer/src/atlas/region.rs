@@ -29,7 +29,7 @@ pub(crate) const NULL_REGION: GlyphRegion = GlyphRegion {
 
 impl GlyphRegion {
     /// True if this region renders nothing (null object).
-    pub fn is_null(&self) -> bool {
+    pub(crate) fn is_null(&self) -> bool {
         self.pixel_width == 0.0
     }
 }

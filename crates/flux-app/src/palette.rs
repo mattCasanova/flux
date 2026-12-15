@@ -54,7 +54,7 @@ fn tabs_row(keymap: &Keymap) -> OverlayRow {
 }
 
 /// Every action with its current chord, grouped, in two columns.
-pub fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
+pub(crate) fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
     let mut sections: Vec<OverlaySection> = CATEGORIES
         .iter()
         .map(|category| {
@@ -113,7 +113,7 @@ pub fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
 /// matches at the start of a word score higher, and a match at the
 /// very start of the label highest — so `sr` finds "Split right" and
 /// `scroll` puts the scroll actions ahead of "Find in scrollback".
-pub fn score(query: &str, label: &str) -> Option<i32> {
+pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
     const MATCH: i32 = 1;
     const WORD_START: i32 = 8;
     const LABEL_START: i32 = 3;
@@ -185,7 +185,7 @@ pub fn score(query: &str, label: &str) -> Option<i32> {
 
 /// The palette's own state: what was typed and which result is picked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Palette {
+pub(crate) struct Palette {
     pub query: String,
     pub selected: usize,
     /// A program (vim, a running command) owns the keyboard, so the
@@ -198,7 +198,7 @@ impl Palette {
     /// Actions matching the query, best first. With nothing typed:
     /// everything in registry order, minus go-to-tab 2–9 (nine rows of
     /// the same thing) and the palette itself.
-    pub fn results(&self) -> Vec<Action> {
+    pub(crate) fn results(&self) -> Vec<Action> {
         let candidates = Action::ALL.iter().copied().filter(|action| {
             *action != Action::CommandPalette
                 && (!self.pty_owns_keyboard || action.allowed_in_raw())
@@ -220,35 +220,35 @@ impl Palette {
     }
 
     /// The action Enter would run.
-    pub fn picked(&self) -> Option<Action> {
+    pub(crate) fn picked(&self) -> Option<Action> {
         self.results().get(self.selected).copied()
     }
 
-    pub fn type_text(&mut self, text: &str) {
+    pub(crate) fn type_text(&mut self, text: &str) {
         self.query.push_str(text);
         self.selected = 0;
     }
 
-    pub fn backspace(&mut self) {
+    pub(crate) fn backspace(&mut self) {
         self.query.pop();
         self.selected = 0;
     }
 
     /// Put the highlight on result `index`, or the last if there
     /// are fewer.
-    pub fn select(&mut self, index: usize) {
+    pub(crate) fn select(&mut self, index: usize) {
         self.selected = index.min(self.results().len().saturating_sub(1));
     }
 
     /// Move the highlight, stopping at both ends.
-    pub fn step(&mut self, by: i32) {
+    pub(crate) fn step(&mut self, by: i32) {
         let last = self.results().len().saturating_sub(1);
         self.selected = self.selected.saturating_add_signed(by as isize).min(last);
     }
 
     /// The panel to draw, showing at most `capacity` results. The
     /// window of results scrolls so the selection stays in view.
-    pub fn panel(&self, keymap: &Keymap, capacity: usize) -> OverlayPanel {
+    pub(crate) fn panel(&self, keymap: &Keymap, capacity: usize) -> OverlayPanel {
         let results = self.results();
         let capacity = capacity.max(1);
         let selected = self.selected.min(results.len().saturating_sub(1));

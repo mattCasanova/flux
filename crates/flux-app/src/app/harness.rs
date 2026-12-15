@@ -4521,7 +4521,7 @@ fn a_setting_keeps_the_files_way_of_writing_numbers() {
     let text = TestApp::config_text(&scratch);
     assert!(text.contains("padding_horizontal = 12\n"), "{text}");
     assert!(text.contains("padding_vertical = 12\n"));
-    let reread: crate::config::FluxConfig = toml::from_str(&text).expect("still a config");
+    let reread: FluxConfig = toml::from_str(&text).expect("still a config");
     assert_eq!(reread.window.padding_horizontal, 12.0);
 }
 

@@ -11,7 +11,7 @@ use crate::theme::Themes;
 
 /// One theme on the list.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Entry {
+pub(crate) struct Entry {
     /// The name the config holds for it.
     pub name: String,
     /// The name to show.
@@ -25,7 +25,7 @@ pub struct Entry {
 
 /// The picker while it is open.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ThemePicker {
+pub(crate) struct ThemePicker {
     pub query: String,
     pub selected: usize,
     /// Every theme that loaded, in list order.
@@ -44,7 +44,7 @@ pub struct ThemePicker {
 impl ThemePicker {
     /// A picker over every theme `themes` can load, with the one
     /// called `current` highlighted to begin with.
-    pub fn open(themes: &Themes, current: Option<&str>) -> Self {
+    pub(crate) fn open(themes: &Themes, current: Option<&str>) -> Self {
         let built_in = crate::theme::BUILT_IN.len();
         let mut entries = Vec::new();
         let mut unusable = Vec::new();
@@ -78,7 +78,7 @@ impl ThemePicker {
     /// Read the themes again (a file changed while the picker was
     /// open), keeping what was typed and, where it still exists, the
     /// highlighted theme.
-    pub fn reload(&mut self, themes: &Themes, current: Option<&str>) {
+    pub(crate) fn reload(&mut self, themes: &Themes, current: Option<&str>) {
         let picked = self.picked().map(|entry| entry.name.clone());
         let fresh = Self::open(themes, current);
         self.entries = fresh.entries;
@@ -92,7 +92,7 @@ impl ThemePicker {
 
     /// The themes matching what was typed, best first; all of them,
     /// in list order, with nothing typed.
-    pub fn results(&self) -> Vec<&Entry> {
+    pub(crate) fn results(&self) -> Vec<&Entry> {
         if self.query.trim().is_empty() {
             return self.entries.iter().collect();
         }
@@ -111,20 +111,20 @@ impl ThemePicker {
     }
 
     /// The highlighted theme: the one on show, and the one Enter keeps.
-    pub fn picked(&self) -> Option<&Entry> {
+    pub(crate) fn picked(&self) -> Option<&Entry> {
         if self.untouched {
             return None;
         }
         self.results().get(self.selected).copied()
     }
 
-    pub fn type_text(&mut self, text: &str) {
+    pub(crate) fn type_text(&mut self, text: &str) {
         self.query.push_str(text);
         self.selected = 0;
         self.untouched = false;
     }
 
-    pub fn backspace(&mut self) {
+    pub(crate) fn backspace(&mut self) {
         self.query.pop();
         self.selected = 0;
         self.untouched = false;
@@ -132,14 +132,14 @@ impl ThemePicker {
 
     /// Put the highlight on result `index`, or the last if there
     /// are fewer.
-    pub fn select(&mut self, index: usize) {
+    pub(crate) fn select(&mut self, index: usize) {
         self.untouched = false;
         self.selected = index.min(self.results().len().saturating_sub(1));
     }
 
     /// Move the highlight, stopping at both ends. The first move in
     /// a picker with nothing highlighted lands on the first theme.
-    pub fn step(&mut self, by: i32) {
+    pub(crate) fn step(&mut self, by: i32) {
         if std::mem::take(&mut self.untouched) {
             self.selected = 0;
             return;
@@ -149,7 +149,7 @@ impl ThemePicker {
     }
 
     /// The panel to draw, showing at most `capacity` themes.
-    pub fn panel(&self, capacity: usize) -> OverlayPanel {
+    pub(crate) fn panel(&self, capacity: usize) -> OverlayPanel {
         let results = self.results();
         let capacity = capacity.max(1);
         let selected = self.selected.min(results.len().saturating_sub(1));

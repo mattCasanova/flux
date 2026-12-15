@@ -27,7 +27,7 @@ static NO_ICON_SAID: AtomicBool = AtomicBool::new(false);
 
 /// How heavy UI text is drawn.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum UiWeight {
+pub(crate) enum UiWeight {
     Regular,
     Semibold,
 }

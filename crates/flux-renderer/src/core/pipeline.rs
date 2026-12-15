@@ -13,7 +13,7 @@ pub(crate) struct Uniforms {
 impl Uniforms {
     /// Create an orthographic projection matrix for 2D rendering.
     /// Maps pixel coordinates (0,0 = top-left) to clip space (-1..1).
-    pub fn ortho(width: f32, height: f32) -> Self {
+    pub(crate) fn ortho(width: f32, height: f32) -> Self {
         Self {
             projection: [
                 [2.0 / width, 0.0, 0.0, 0.0],

@@ -3,12 +3,12 @@
 use crate::{InjectionMethod, Shell};
 use std::path::{Path, PathBuf};
 
-pub struct Zsh {
+pub(crate) struct Zsh {
     binary: PathBuf,
 }
 
 impl Zsh {
-    pub fn new(binary: PathBuf) -> Self {
+    pub(crate) fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }

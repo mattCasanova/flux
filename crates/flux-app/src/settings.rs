@@ -47,7 +47,7 @@ fn color_detail(slot: Slot) -> &'static str {
 
 /// One row of the settings screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Setting {
+pub(crate) enum Setting {
     Theme,
     FontSize,
     FontFamily,
@@ -72,7 +72,7 @@ pub enum Setting {
 
 /// A value a setting is given.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
+pub(crate) enum Value {
     Bool(bool),
     Int(i64),
     Float(f64),
@@ -82,14 +82,14 @@ pub enum Value {
 /// One setting set to one value: what is applied to the running
 /// window and written to the config file.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Change {
+pub(crate) struct Change {
     pub setting: Setting,
     pub value: Value,
 }
 
 /// What a press on a row asks for.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Outcome {
+pub(crate) enum Outcome {
     Nothing,
     Set(Change),
     /// Start typing over the row's text, which is this now.
@@ -99,7 +99,7 @@ pub enum Outcome {
 }
 
 /// The sections, in order, each with its rows.
-pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
+pub(crate) fn sections() -> Vec<(&'static str, Vec<Setting>)> {
     let colors = std::iter::once(Setting::Theme)
         .chain(Slot::all().into_iter().map(Setting::Color))
         .collect();
@@ -150,7 +150,7 @@ const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
 const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
 /// The narrowest and widest the sidebar is set to here or by
 /// dragging its edge, in points.
-pub const SIDEBAR_WIDTH_RANGE: (f64, f64) = (SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1);
+pub(crate) const SIDEBAR_WIDTH_RANGE: (f64, f64) = (SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1);
 const SCROLLBACK: (i64, i64, i64) = (1_000, 1_000_000, 1_000);
 
 /// `value` moved one step up or down within `(least, most, step)`,
@@ -174,7 +174,7 @@ fn plain(value: f64) -> String {
 }
 
 impl Setting {
-    pub fn label(self) -> String {
+    pub(crate) fn label(self) -> String {
         let fixed = match self {
             Setting::Color(slot) => return slot.label(),
             Setting::Theme => "Theme",
@@ -199,7 +199,7 @@ impl Setting {
         fixed.to_string()
     }
 
-    pub fn detail(self) -> &'static str {
+    pub(crate) fn detail(self) -> &'static str {
         match self {
             Setting::Theme => "A built-in theme is copied when you change it",
             Setting::Color(slot) => color_detail(slot),
@@ -231,7 +231,7 @@ impl Setting {
 
     /// Where the setting lives in the config file: table and key.
     /// None for a row that is not a value.
-    pub fn place(self) -> Option<(&'static str, &'static str)> {
+    pub(crate) fn place(self) -> Option<(&'static str, &'static str)> {
         match self {
             Setting::Theme => Some(("theme", "name")),
             Setting::FontSize => Some(("font", "size")),
@@ -258,7 +258,7 @@ impl Setting {
     /// The control showing the setting's value. `theme` is the title
     /// of the theme in use and `colors` the theme itself; `typing` is
     /// the text being typed into this row, if it is being edited.
-    pub fn control(
+    pub(crate) fn control(
         self,
         config: &FluxConfig,
         theme: &str,
@@ -304,7 +304,12 @@ impl Setting {
 
     /// What a press on `part` of the row asks for, given `config`
     /// and the theme in use.
-    pub fn pressed(self, part: RowPart, config: &FluxConfig, colors: &ResolvedTheme) -> Outcome {
+    pub(crate) fn pressed(
+        self,
+        part: RowPart,
+        config: &FluxConfig,
+        colors: &ResolvedTheme,
+    ) -> Outcome {
         let set = |value| {
             Outcome::Set(Change {
                 setting: self,
@@ -375,12 +380,12 @@ impl Setting {
 
     /// Whether the config file writes this setting's whole numbers
     /// without a decimal point (`width = 230`, not `230.0`).
-    pub fn whole_numbers_are_integers(self) -> bool {
+    pub(crate) fn whole_numbers_are_integers(self) -> bool {
         matches!(self, Setting::Padding | Setting::SidebarWidth)
     }
 
     /// The change that typed text asks for, or why it cannot be one.
-    pub fn typed(self, text: &str) -> Result<Change, String> {
+    pub(crate) fn typed(self, text: &str) -> Result<Change, String> {
         match self {
             Setting::FontFamily => {
                 let family = text.trim();
@@ -417,7 +422,7 @@ fn round2(value: f32) -> f64 {
 impl Change {
     /// Put the change into `config`. A value of the wrong kind for
     /// its setting is a bug in this file, and says so.
-    pub fn apply(&self, config: &mut FluxConfig) {
+    pub(crate) fn apply(&self, config: &mut FluxConfig) {
         match (self.setting, &self.value) {
             (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
             (Setting::FontSize, Value::Float(v)) => config.font.size = *v as f32,
@@ -453,7 +458,7 @@ impl Change {
 
     /// Every (table, key) in the config file the change is written
     /// to. Padding is one number on the page and two keys in the file.
-    pub fn keys(&self) -> Vec<(&'static str, &'static str)> {
+    pub(crate) fn keys(&self) -> Vec<(&'static str, &'static str)> {
         match self.setting {
             Setting::Padding => vec![
                 ("window", "padding_horizontal"),
@@ -467,7 +472,7 @@ impl Change {
 /// Where the settings screen is: the section shown, the row the keys
 /// are on, how far it is scrolled, and any text being typed.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct SettingsState {
+pub(crate) struct SettingsState {
     pub section: usize,
     pub focus: Option<usize>,
     pub first_row: usize,
@@ -477,14 +482,14 @@ pub struct SettingsState {
 
 impl SettingsState {
     /// The rows of the section shown.
-    pub fn rows(&self) -> Vec<Setting> {
+    pub(crate) fn rows(&self) -> Vec<Setting> {
         let mut sections = sections();
         let index = self.section.min(sections.len() - 1);
         sections.swap_remove(index).1
     }
 
     /// Show section `index`, from its top, with nothing being typed.
-    pub fn show_section(&mut self, index: usize) {
+    pub(crate) fn show_section(&mut self, index: usize) {
         self.section = index.min(sections().len() - 1);
         self.focus = None;
         self.first_row = 0;
@@ -493,7 +498,7 @@ impl SettingsState {
 
     /// Move the keyboard's row by `by`, stopping at both ends, and
     /// scroll so that it is one of the `fits` rows on screen.
-    pub fn step(&mut self, by: i32, fits: usize) {
+    pub(crate) fn step(&mut self, by: i32, fits: usize) {
         let last = self.rows().len().saturating_sub(1);
         let next = match self.focus {
             None if by >= 0 => 0,
@@ -505,7 +510,7 @@ impl SettingsState {
     }
 
     /// Scroll by `by` rows, stopping at both ends.
-    pub fn scroll(&mut self, by: i32, fits: usize) {
+    pub(crate) fn scroll(&mut self, by: i32, fits: usize) {
         let most = self.rows().len().saturating_sub(fits.max(1));
         self.first_row = self.first_row.saturating_add_signed(by as isize).min(most);
     }
@@ -520,7 +525,7 @@ impl SettingsState {
     }
 
     /// The page to draw for `config` and the theme in use.
-    pub fn view(
+    pub(crate) fn view(
         &self,
         config: &FluxConfig,
         theme: &str,

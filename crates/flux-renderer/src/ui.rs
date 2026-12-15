@@ -9,15 +9,15 @@
 //! input bar and the find bar sit on the terminal's own grid and font. Each screen adds an
 //! `impl Renderer` block with the methods the app calls.
 
-pub mod card;
-pub mod history;
-pub mod input_bar;
-pub mod kit;
+pub(crate) mod card;
+pub(crate) mod history;
+pub(crate) mod input_bar;
+pub(crate) mod kit;
 mod notice;
-pub mod overlay;
-pub mod page;
+pub(crate) mod overlay;
+pub(crate) mod page;
 mod popup;
-pub mod sidebar;
+pub(crate) mod sidebar;
 mod titlebar;
 
 pub use notice::NoticeTone;

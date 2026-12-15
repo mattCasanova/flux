@@ -22,7 +22,7 @@ use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming};
 use crate::platform;
 
 /// Initialize logging and install the panic hook. Call first in `main`.
-pub fn init() -> anyhow::Result<()> {
+pub(crate) fn init() -> anyhow::Result<()> {
     init_file_logger()?;
     install_panic_hook();
     log::info!(

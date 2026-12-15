@@ -71,7 +71,7 @@ fn base_name(argv0: &str) -> Option<String> {
 /// NUL-terminated.
 #[cfg(any(target_os = "macos", test))]
 fn argv0_from_procargs(block: &[u8]) -> Option<String> {
-    let header = std::mem::size_of::<libc::c_int>();
+    let header = size_of::<libc::c_int>();
     let argc = libc::c_int::from_ne_bytes(block.get(..header)?.try_into().ok()?);
     if argc < 1 {
         // No arguments: what follows the path is the environment.
@@ -401,7 +401,7 @@ mod tests {
             if !alive(pid) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(20));
+            thread::sleep(Duration::from_millis(20));
         }
         false
     }
@@ -436,7 +436,7 @@ mod tests {
                     seen.push_str(&String::from_utf8_lossy(&bytes));
                 }
             }
-            std::thread::sleep(Duration::from_millis(20));
+            thread::sleep(Duration::from_millis(20));
         }
 
         drop(pty);
@@ -512,7 +512,7 @@ mod tests {
                     start.elapsed() < Duration::from_secs(5),
                     "foreground stayed {name:?}, wanted {wanted:?}"
                 );
-                std::thread::sleep(Duration::from_millis(20));
+                thread::sleep(Duration::from_millis(20));
             }
         };
         wait_for(&pty, None);

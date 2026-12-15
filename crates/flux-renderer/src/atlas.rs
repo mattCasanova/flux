@@ -86,7 +86,7 @@ pub(crate) struct GlyphAtlas {
 impl GlyphAtlas {
     /// Create a new glyph atlas and pre-rasterize common ASCII characters
     /// in all four styles.
-    pub fn new(
+    pub(crate) fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         font_family: &str,
@@ -149,7 +149,7 @@ impl GlyphAtlas {
     /// font, far too slow to repeat on each press of a text-size key —
     /// and the GPU texture, which is wiped and refilled. Every region
     /// handed out before this call is stale afterwards.
-    pub fn reset(
+    pub(crate) fn reset(
         &mut self,
         queue: &wgpu::Queue,
         font_family: &str,
@@ -183,7 +183,12 @@ impl GlyphAtlas {
     /// for anything that doesn't render (control chars, spaces, missing
     /// glyphs). Fast path (ASCII): one branch + one array access, no
     /// hashing. Slow path (Unicode): HashMap lookup with lazy rasterization.
-    pub fn lookup_char(&mut self, queue: &wgpu::Queue, ch: char, style: GlyphStyle) -> GlyphRegion {
+    pub(crate) fn lookup_char(
+        &mut self,
+        queue: &wgpu::Queue,
+        ch: char,
+        style: GlyphStyle,
+    ) -> GlyphRegion {
         let style_idx = style as usize;
         let code = ch as u32;
 

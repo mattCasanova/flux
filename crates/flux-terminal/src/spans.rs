@@ -59,16 +59,16 @@ impl Span {
     }
 
     /// Still waiting at the prompt — no command has started.
-    pub fn at_prompt(&self) -> bool {
+    pub(crate) fn at_prompt(&self) -> bool {
         self.output_start.is_none() && self.end.is_none()
     }
 
-    pub fn is_closed(&self) -> bool {
+    pub(crate) fn is_closed(&self) -> bool {
         self.end.is_some()
     }
 
     /// One past the last header (prompt + echo) row.
-    pub fn header_end(&self) -> AbsRow {
+    pub(crate) fn header_end(&self) -> AbsRow {
         let end = match (self.output_start, self.end) {
             (Some(c), _) => c,
             (None, Some(d)) => d,
@@ -99,34 +99,34 @@ pub(crate) struct SpanTracker {
 }
 
 impl SpanTracker {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
     /// Absolute row for a grid line given the current history size.
-    pub fn abs(&self, history_size: usize, line: i32) -> AbsRow {
+    pub(crate) fn abs(&self, history_size: usize, line: i32) -> AbsRow {
         self.dropped + history_size as AbsRow + line as AbsRow
     }
 
     /// Grid line for an absolute row given the current history size.
     /// Negative = in history, `>= rows` = below the screen (never for
     /// real rows, but the math is total).
-    pub fn line(&self, history_size: usize, abs: AbsRow) -> i64 {
+    pub(crate) fn line(&self, history_size: usize, abs: AbsRow) -> i64 {
         abs - self.dropped - history_size as AbsRow
     }
 
     #[cfg(test)]
-    pub fn dropped(&self) -> AbsRow {
+    pub(crate) fn dropped(&self) -> AbsRow {
         self.dropped
     }
 
-    pub fn spans(&self) -> impl DoubleEndedIterator<Item = &Span> {
+    pub(crate) fn spans(&self) -> impl DoubleEndedIterator<Item = &Span> {
         self.spans.iter()
     }
 
     /// The live prompt's rows `(start, end)` inclusive, if the shell is
     /// waiting at a prompt (last span opened by `A`, no `C` yet).
-    pub fn live_prompt(&self) -> Option<(AbsRow, AbsRow)> {
+    pub(crate) fn live_prompt(&self) -> Option<(AbsRow, AbsRow)> {
         let last = self.spans.back()?;
         if !last.at_prompt() {
             return None;
@@ -142,7 +142,7 @@ impl SpanTracker {
     /// OSC 133;A at `row`. If the current span never left the prompt
     /// (zle redraws the prompt on SIGWINCH, `clear-screen`, …) the
     /// redraw replaces it instead of stacking a ghost span.
-    pub fn prompt_start(&mut self, row: AbsRow) {
+    pub(crate) fn prompt_start(&mut self, row: AbsRow) {
         match self.spans.back_mut() {
             Some(last) if last.at_prompt() => *last = Span::new(row),
             _ => self.spans.push_back(Span::new(row)),
@@ -150,7 +150,7 @@ impl SpanTracker {
     }
 
     /// OSC 133;B at `(row, col)`.
-    pub fn prompt_end(&mut self, row: AbsRow, col: usize) {
+    pub(crate) fn prompt_end(&mut self, row: AbsRow, col: usize) {
         if let Some(last) = self.spans.back_mut()
             && last.at_prompt()
         {
@@ -166,7 +166,7 @@ impl SpanTracker {
     /// emitting its own OSC 133 set (iTerm2's does — dogfood 08-23,
     /// pain #26) and is ignored; minting a span from it planted
     /// phantom blocks on output rows.
-    pub fn output_start(&mut self, row: AbsRow) {
+    pub(crate) fn output_start(&mut self, row: AbsRow) {
         let now = Instant::now();
         match self.spans.back_mut() {
             Some(last) if last.at_prompt() => {
@@ -187,7 +187,7 @@ impl SpanTracker {
     /// the next span's first row (a stale open span must not swallow
     /// everything below it), else None (a live open span runs to the
     /// cursor — the caller bounds it).
-    pub fn effective_end(&self, span: &Span) -> Option<AbsRow> {
+    pub(crate) fn effective_end(&self, span: &Span) -> Option<AbsRow> {
         span.end.or_else(|| {
             self.spans
                 .iter()
@@ -198,7 +198,7 @@ impl SpanTracker {
 
     /// OSC 133;D at `row`. A `D` with no open span (the first precmd of
     /// a session fires one before any prompt) is ignored.
-    pub fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>) {
+    pub(crate) fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>) {
         if let Some(last) = self.spans.back_mut()
             && !last.is_closed()
         {
@@ -211,20 +211,20 @@ impl SpanTracker {
     /// `n` lines were removed from the top of history (our own
     /// slack truncation). Absolute rows stay valid; spans that fell
     /// off entirely are pruned.
-    pub fn history_dropped(&mut self, n: usize) {
+    pub(crate) fn history_dropped(&mut self, n: usize) {
         self.dropped += n as AbsRow;
         self.prune();
     }
 
     /// `CSI 3 J` — history of `history_before` lines wiped. Screen rows
     /// keep their identity; everything that lived in history is gone.
-    pub fn history_cleared(&mut self, history_before: usize) {
+    pub(crate) fn history_cleared(&mut self, history_before: usize) {
         self.dropped += history_before as AbsRow;
         self.prune();
     }
 
     /// RIS — screen and history wiped. Nothing to decorate any more.
-    pub fn reset(&mut self, history_before: usize) {
+    pub(crate) fn reset(&mut self, history_before: usize) {
         self.dropped += history_before as AbsRow;
         self.spans.clear();
     }
@@ -233,14 +233,14 @@ impl SpanTracker {
     /// selection on column changes for the same reason). The next `A`
     /// re-syncs the live prompt.
     #[cfg(test)]
-    pub fn columns_changed(&mut self) {
+    pub(crate) fn columns_changed(&mut self) {
         self.spans.clear();
     }
 
     /// Install a rebuilt span list (content re-anchoring after a
     /// column reflow). `dropped` is untouched — the new spans' rows
     /// were computed against the current `dropped + history`.
-    pub fn replace_spans(&mut self, spans: Vec<Span>) {
+    pub(crate) fn replace_spans(&mut self, spans: Vec<Span>) {
         self.spans = spans.into();
     }
 
@@ -248,7 +248,7 @@ impl SpanTracker {
     /// uncounted. Everything recorded so far may be misaligned; start
     /// over from the next marker. `dropped` keeps its value — only
     /// relative consistency between rows recorded from here on matters.
-    pub fn tracking_lost(&mut self) {
+    pub(crate) fn tracking_lost(&mut self) {
         self.spans.clear();
     }
 

@@ -1170,7 +1170,7 @@ fn a_sidebar_change_leaves_the_rest_of_the_window_as_it_was() {
         paint: Vec::new(),
     }]);
     renderer.set_notice_area(320.0, 400.0);
-    renderer.set_notice("still here", flux_renderer::NoticeTone::Info);
+    renderer.set_notice("still here", NoticeTone::Info);
     let notice_left = renderer.notice_left().unwrap();
     let mut entries = |count: usize, sweep| {
         let list: Vec<_> = (0..count)

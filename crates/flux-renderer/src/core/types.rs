@@ -62,9 +62,9 @@ pub(crate) struct CellInstance {
 }
 
 impl QuadVertex {
-    pub fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
+    pub(super) fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<QuadVertex>() as u64,
+            array_stride: size_of::<QuadVertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &[
                 wgpu::VertexAttribute {
@@ -83,9 +83,9 @@ impl QuadVertex {
 }
 
 impl CellInstance {
-    pub fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
+    pub(crate) fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<CellInstance>() as u64,
+            array_stride: size_of::<CellInstance>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &[
                 wgpu::VertexAttribute {

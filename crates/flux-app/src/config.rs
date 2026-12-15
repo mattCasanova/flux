@@ -24,7 +24,7 @@ const DEFAULT_CONFIG_TOML: &str = include_str!("../../../resources/default-confi
 /// migration logic keyed off this number; R2 only lays the
 /// scaffolding so the field is parsed and a default exists for
 /// pre-versioned configs.
-pub const CURRENT_CONFIG_VERSION: u32 = 1;
+pub(crate) const CURRENT_CONFIG_VERSION: u32 = 1;
 
 fn default_version() -> u32 {
     // Pre-R2 configs have no `version` field. Treat them as v1 —
@@ -48,7 +48,7 @@ const SCROLLBACK_MOST: usize = 10_000_000;
 const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct FluxConfig {
+pub(crate) struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
     #[allow(dead_code)] // consumed by F2 config migration (#55)
@@ -89,7 +89,7 @@ pub struct FluxConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct BlocksConfig {
+pub(crate) struct BlocksConfig {
     /// Master switch for the semantic stream: hide the shell's live
     /// prompt (Flux's input bar is the prompt), tint completed
     /// commands' header rows, mark failures. Needs shell integration;
@@ -105,10 +105,10 @@ fn default_true() -> bool {
 /// The size, in points, the UI is drawn at when nothing says
 /// otherwise: the size of a row's main text. Every other size in the
 /// UI (titles, small print, rows, icons, corners) is in proportion.
-pub const UI_FONT_SIZE: f32 = 13.0;
+pub(crate) const UI_FONT_SIZE: f32 = 13.0;
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct UiConfig {
+pub(crate) struct UiConfig {
     /// The size of the UI's main text, in points.
     #[serde(default = "default_ui_font_size")]
     pub font_size: f32,
@@ -132,13 +132,13 @@ impl Default for UiConfig {
 
 impl UiConfig {
     /// How much larger than its designed size the UI is drawn.
-    pub fn zoom(&self) -> f32 {
+    pub(crate) fn zoom(&self) -> f32 {
         self.font_size / UI_FONT_SIZE
     }
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct CursorConfig {
+pub(crate) struct CursorConfig {
     /// `"block"` or `"underline"`.
     #[serde(default = "default_cursor_style")]
     pub style: String,
@@ -165,7 +165,7 @@ impl Default for CursorConfig {
 impl CursorConfig {
     /// The style as the renderer knows it. A style that is neither
     /// is refused before it gets here (see `FluxConfig::usable_or`).
-    pub fn look(&self) -> flux_renderer::CursorStyle {
+    pub(crate) fn look(&self) -> flux_renderer::CursorStyle {
         match self.style.as_str() {
             "underline" => flux_renderer::CursorStyle::Underline,
             _ => flux_renderer::CursorStyle::Block,
@@ -174,7 +174,7 @@ impl CursorConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct InputConfig {
+pub(crate) struct InputConfig {
     /// Color the command line as it is typed: commands, options,
     /// strings, paths that exist.
     #[serde(default = "default_true")]
@@ -188,7 +188,7 @@ impl Default for InputConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct SessionConfig {
+pub(crate) struct SessionConfig {
     /// Reopen the last session's tabs and splits, in their folders,
     /// at launch.
     #[serde(default = "default_true")]
@@ -202,7 +202,7 @@ impl Default for SessionConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct SidebarConfig {
+pub(crate) struct SidebarConfig {
     /// Start with the sidebar shown. Cmd+B toggles it live.
     #[serde(default = "default_true")]
     pub visible: bool,
@@ -240,7 +240,7 @@ impl Default for BlocksConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct ScrollbackConfig {
+pub(crate) struct ScrollbackConfig {
     /// Scrollback capacity in lines. 0 disables history entirely.
     #[serde(default = "default_scrollback_lines")]
     pub lines: usize,
@@ -265,7 +265,7 @@ impl Default for ScrollbackConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct FontConfig {
+pub(crate) struct FontConfig {
     pub family: String,
     pub size: f32,
     pub weight: String,
@@ -274,7 +274,7 @@ pub struct FontConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct WindowConfig {
+pub(crate) struct WindowConfig {
     pub title: String,
     pub width: u32,
     pub height: u32,
@@ -283,7 +283,7 @@ pub struct WindowConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub struct ThemeConfig {
+pub(crate) struct ThemeConfig {
     /// The theme in use: a built-in one, or a file in the themes
     /// folder (see `theme.rs`). When set, colors come from that theme
     /// alone and the color keys below are ignored.
@@ -364,7 +364,7 @@ impl ThemeConfig {
     /// color keys. A named theme that cannot be loaded is reported
     /// and the default theme is used. With `name` unset, the colors
     /// in this table over the default, as before themes had files.
-    pub fn resolve_with(
+    pub(crate) fn resolve_with(
         &self,
         themes: &crate::theme::Themes,
     ) -> (flux_types::ResolvedTheme, Vec<String>) {
@@ -420,7 +420,7 @@ impl ThemeConfig {
     }
 
     /// True when this table sets any color itself.
-    pub fn sets_colors(&self) -> bool {
+    pub(crate) fn sets_colors(&self) -> bool {
         self.background.is_some()
             || self.foreground.is_some()
             || self.cursor.is_some()
@@ -451,7 +451,7 @@ impl ThemeConfig {
     /// The colors set in this table, over Tokyo Night Storm: the way
     /// colors were chosen before themes had files. Invalid hex values
     /// warn and keep the built-in default for that slot.
-    pub fn resolve(&self) -> flux_types::ResolvedTheme {
+    pub(crate) fn resolve(&self) -> flux_types::ResolvedTheme {
         use flux_types::Color;
         let mut theme = flux_types::ResolvedTheme::default();
 
@@ -534,7 +534,7 @@ impl FluxConfig {
     /// Load config from the platform config directory.
     /// If no config exists, generate the default.
     /// If the config is broken, back it up and reset.
-    pub fn load() -> Result<Self> {
+    pub(crate) fn load() -> Result<Self> {
         let path = platform::config_dir().join("config.toml");
 
         if !path.exists() {
@@ -571,7 +571,7 @@ impl FluxConfig {
     /// passes through `0` on the way to `0.9`. A text size of zero, a
     /// negative line height or a width of `nan` would stop the window
     /// drawing, or stop it altogether; none of them is ever taken.
-    pub fn usable_or(&self, fallback: &FluxConfig) -> (FluxConfig, Vec<String>) {
+    pub(crate) fn usable_or(&self, fallback: &FluxConfig) -> (FluxConfig, Vec<String>) {
         let mut config = self.clone();
         let mut refused = Vec::new();
         let mut check = |what: &str, value: &mut f32, kept: f32, (least, most): (f32, f32)| {
@@ -670,7 +670,7 @@ impl FluxConfig {
     }
 
     #[cfg(test)]
-    pub fn from_str_for_test(toml_str: &str) -> Result<Self> {
+    pub(crate) fn from_str_for_test(toml_str: &str) -> Result<Self> {
         Ok(toml::from_str(toml_str)?)
     }
 
@@ -692,7 +692,7 @@ impl FluxConfig {
 }
 
 /// Set `[theme] name` in the config file at `path`. See [`set_values`].
-pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+pub(crate) fn set_theme_name(path: &Path, name: &str) -> Result<()> {
     set_values(path, &[("theme", "name", toml_edit::Value::from(name))])
 }
 
@@ -705,7 +705,7 @@ pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
 /// Written beside the real file and moved into place, so a failure
 /// part-way leaves the old file whole. A file the user has made
 /// read-only is not written: that is an error.
-pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
+pub(crate) fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
     use anyhow::Context;
     edit_toml_file(path, |document| {
         for (table_name, key, new) in values {
@@ -739,7 +739,7 @@ pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Res
 /// in place, so a comment after it stays on its line. A key that
 /// holds a table of its own is not a value to replace: that is an
 /// error, and the table is left alone.
-pub fn set_in_place(
+pub(crate) fn set_in_place(
     table: &mut dyn toml_edit::TableLike,
     key: &str,
     value: toml_edit::Value,
@@ -767,7 +767,7 @@ pub fn set_in_place(
 /// Written beside the real file and moved into place, so a failure
 /// part-way leaves the old file whole. A file the user has made
 /// read-only is not written: that is an error.
-pub fn edit_toml_file(
+pub(crate) fn edit_toml_file(
     path: &Path,
     edit: impl FnOnce(&mut toml_edit::DocumentMut) -> Result<()>,
 ) -> Result<()> {
