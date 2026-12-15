@@ -537,6 +537,7 @@ impl App {
         let height = self.screen.height;
         if !self.sidebar_visible {
             // Collapsed: the titlebar hosts the persistent toggle.
+            self.show_sidebar_card(None);
             let state = (Vec::new(), 0, None, 0, height, 0, false);
             if self.last_sidebar.as_ref() != Some(&state) {
                 self.last_sidebar = Some(state);
@@ -550,6 +551,7 @@ impl App {
         let labels = self.rail_open(now);
         let floating = self.sidebar_rail && labels > 0.0;
         let mut entries: Vec<flux_renderer::SidebarEntry> = Vec::new();
+        let mut card = None;
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
                 .focused_pane()
@@ -562,10 +564,25 @@ impl App {
                 .focused_pane()
                 .filter(|p| p.terminal.is_executing())
                 .and_then(|p| p.pty.foreground_process_name());
+            let status = tab_status(&activities, tab.attention);
+            if self.sidebar_hover == Some(index) && tab.page().is_none() {
+                card = Some(tab_card(
+                    tab,
+                    status,
+                    cwd.as_deref(),
+                    branch.as_deref(),
+                    program.as_deref(),
+                    now,
+                ));
+            }
             entries.push(flux_renderer::SidebarEntry {
                 title: tab_label(tab),
-                subtitle: tab_subtitle(program.as_deref(), branch.as_deref()),
-                status: tab_status(&activities, tab.attention),
+                subtitle: match session_title(tab) {
+                    // The title has the top line: the folder moves down.
+                    Some(_) => tab_subtitle(Some(&folder_name(tab)), branch.as_deref()),
+                    None => tab_subtitle(program.as_deref(), branch.as_deref()),
+                },
+                status,
                 icon: match tab.page() {
                     Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
                     None => flux_renderer::Icon::SquareTerminal,
@@ -581,6 +598,16 @@ impl App {
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
+        // The card stands beside the panel as drawn, level with its
+        // entry. Its own check: it says things the entries do not.
+        let placed = card.zip(hovered).and_then(|(card, index)| {
+            let renderer = self.renderer.as_ref()?;
+            let top = self.titlebar_height_px()
+                + renderer.sidebar_top_pad()
+                + index as f32 * renderer.sidebar_entry_height();
+            Some((card, width as u32, top as u32))
+        });
+        self.show_sidebar_card(placed);
         let state = (
             entries.clone(),
             focused,
@@ -608,6 +635,23 @@ impl App {
                 },
             );
         }
+    }
+
+    /// Put the card on screen, or take it down: nothing is redrawn
+    /// when it is as it was.
+    fn show_sidebar_card(&mut self, card: Option<(flux_renderer::SidebarCard, u32, u32)>) {
+        if self.last_card == card {
+            return;
+        }
+        if let Some(renderer) = &mut self.renderer {
+            match &card {
+                Some((card, left, top)) => {
+                    renderer.set_sidebar_card(Some(card), *left as f32, *top as f32);
+                }
+                None => renderer.set_sidebar_card(None, 0.0, 0.0),
+            }
+        }
+        self.last_card = card;
     }
 
     /// True when a click lands on the titlebar's panel-toggle button.
@@ -762,6 +806,88 @@ fn tab_status(activities: &[Activity], attention: Option<Attention>) -> TabStatu
     }
 }
 
+/// `folder` as a person writes it: `~` for the home folder.
+fn folder_in_full(folder: &std::path::Path) -> String {
+    match dirs::home_dir() {
+        Some(home) if folder == home => "~".to_string(),
+        Some(home) => match folder.strip_prefix(&home) {
+            Ok(rest) => format!("~/{}", rest.display()),
+            Err(_) => folder.display().to_string(),
+        },
+        None => folder.display().to_string(),
+    }
+}
+
+/// The card for a tab: its state, then what Flux knows of its
+/// focused pane, a line for each thing it does know.
+fn tab_card(
+    tab: &crate::mux::Tab,
+    status: TabStatus,
+    cwd: Option<&std::path::Path>,
+    branch: Option<&str>,
+    program: Option<&str>,
+    now: std::time::Instant,
+) -> flux_renderer::SidebarCard {
+    use flux_renderer::{CardLine, CardTone, Icon};
+    let state = match status {
+        TabStatus::Idle => None,
+        TabStatus::Running => Some("Working"),
+        TabStatus::Waiting => Some("Waiting for you"),
+        TabStatus::Finished => Some("Finished"),
+        TabStatus::Failed => Some("Failed"),
+        TabStatus::Bell => Some("Rang the bell"),
+    }
+    .map(|words| (status, words.to_string()));
+    let line = |icon, text: String, tone| CardLine {
+        icon: Some(icon),
+        text,
+        tone,
+        keep_end: icon == Icon::Folder,
+    };
+    let mut lines = Vec::new();
+    if let Some(title) = session_title(tab) {
+        lines.push(line(
+            Icon::SquareTerminal,
+            title.to_string(),
+            CardTone::Strong,
+        ));
+    }
+    if let Some(cwd) = cwd {
+        lines.push(line(Icon::Folder, folder_in_full(cwd), CardTone::Plain));
+    }
+    if let Some(branch) = branch {
+        lines.push(line(Icon::GitBranch, branch.to_string(), CardTone::Plain));
+    }
+    if let Some(last) = tab.focused_pane().and_then(|p| p.terminal.last_command()) {
+        // Whole seconds while it runs: the card is not a stopwatch,
+        // and is redrawn only when something else changes.
+        let how_it_went = match last.finished {
+            None => format!(
+                "running {}s",
+                now.saturating_duration_since(last.started).as_secs()
+            ),
+            Some((Some(0) | None, took)) => flux_terminal::state::human_duration(took),
+            Some((Some(code), took)) => format!(
+                "failed ({code}) · {}",
+                flux_terminal::state::human_duration(took)
+            ),
+        };
+        if !last.text.is_empty() {
+            lines.push(line(
+                Icon::ChevronRight,
+                format!("{} · {how_it_went}", last.text),
+                CardTone::Plain,
+            ));
+        }
+    }
+    lines.push(line(
+        Icon::Terminal,
+        program.unwrap_or("Shell").to_string(),
+        CardTone::Dim,
+    ));
+    flux_renderer::SidebarCard { state, lines }
+}
+
 /// The dim second line: the foreground program, then the branch.
 fn tab_subtitle(program: Option<&str>, branch: Option<&str>) -> String {
     match (program, branch) {
@@ -821,6 +947,31 @@ fn tab_name(tab: &crate::mux::Tab) -> String {
         Some(crate::mux::Page::Settings) => return "Settings".to_string(),
         None => {}
     }
+    match session_title(tab) {
+        Some(title) => title.to_string(),
+        None => folder_name(tab),
+    }
+}
+
+/// The title the running program gave its pane: Claude Code's
+/// session name, an editor's file. `None` at the prompt, and for a
+/// title from before this command began — that one is the shell's own
+/// (`user@host:~`, which says nothing the folder does not) or one an
+/// earlier program left behind.
+fn session_title(tab: &crate::mux::Tab) -> Option<&str> {
+    let pane = tab.focused_pane()?;
+    if !pane.terminal.is_executing() {
+        return None;
+    }
+    let (title, since) = pane.command_title.as_ref()?;
+    let running = pane.terminal.last_command()?;
+    (*since == running.started)
+        .then(|| title.trim())
+        .filter(|title| !title.is_empty())
+}
+
+/// The name of the folder the tab is in; `~` for home.
+fn folder_name(tab: &crate::mux::Tab) -> String {
     if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();

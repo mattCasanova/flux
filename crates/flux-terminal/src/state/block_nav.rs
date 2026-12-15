@@ -15,10 +15,23 @@ impl TerminalState {
         let history = self.term.grid().history_size();
         let offset = self.display_offset() + self.view_bump;
         let abs = self.tracker.abs(history, row as i32 - offset as i32);
-        let span = self
+        let span = *self
             .tracker
             .spans()
             .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.header_end())?;
+        self.command_of(&span)
+    }
+
+    /// The command line of the span that has just begun to run: the
+    /// newest one.
+    pub(super) fn running_command_text(&self) -> Option<String> {
+        let span = *self.tracker.spans().last()?;
+        self.command_of(&span)
+    }
+
+    /// The command text echoed in `span`'s header rows.
+    fn command_of(&self, span: &crate::spans::Span) -> Option<String> {
+        let history = self.term.grid().history_size();
         let (echo_row, echo_col) = span.prompt_end?;
         let mut text = String::new();
         for r in echo_row..span.header_end() {

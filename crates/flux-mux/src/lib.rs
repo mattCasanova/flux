@@ -50,6 +50,9 @@ pub struct Pane {
     /// so a title set while the pane was unfocused is there when it
     /// is focused.
     pub title: Option<String>,
+    /// The title a running command gave the pane, and when that
+    /// command started: it stands only while that command runs.
+    pub command_title: Option<(String, std::time::Instant)>,
     /// The folder this pane's shell was asked to start in, if one
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
@@ -479,6 +482,7 @@ fn dummy_pane() -> Pane {
         last_input: None,
         last_byte: None,
         title: None,
+        command_title: None,
         start_dir: None,
     }
 }
@@ -737,6 +741,7 @@ impl MuxState {
             last_input: None,
             last_byte: None,
             title: None,
+            command_title: None,
             start_dir: spec.cwd,
         };
         self.next_pane_id += 1;
@@ -1323,6 +1328,7 @@ mod tests {
             last_input: None,
             last_byte: None,
             title: None,
+            command_title: None,
             start_dir: None,
         };
         (pane, written)

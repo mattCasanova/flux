@@ -70,6 +70,9 @@ pub struct Renderer {
     pub(crate) pane_scrollbars: std::collections::HashMap<u64, Vec<CellInstance>>,
     /// Split dividers + focused-pane accent, rebuilt by `set_pane_frames`.
     pub(crate) frame_instances: Vec<CellInstance>,
+    /// The card beside a sidebar entry, and where it is.
+    pub(crate) card_instances: Vec<CellInstance>,
+    pub(crate) card_rect: Option<flux_types::Rect>,
     /// Transient one-line notice (top-center), e.g. close confirmation.
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The text of the notice on screen, if any.
@@ -217,6 +220,8 @@ impl Renderer {
             pane_y_shift: std::collections::HashMap::new(),
             pane_scrollbars: std::collections::HashMap::new(),
             frame_instances: Vec::new(),
+            card_instances: Vec::new(),
+            card_rect: None,
             notice_instances: Vec::new(),
             notice_text: None,
             notice_left: None,

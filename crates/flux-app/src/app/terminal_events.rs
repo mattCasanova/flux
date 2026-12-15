@@ -57,6 +57,11 @@ impl App {
                     TermEvent::Title(title) => {
                         // Every pane keeps its own title; the tab and
                         // window show the focused pane's.
+                        if pane.terminal.is_executing()
+                            && let Some(running) = pane.terminal.last_command()
+                        {
+                            pane.command_title = Some((title.clone(), running.started));
+                        }
                         pane.title = Some(title);
                         if Some(pane.id) == focused_id {
                             any_title = true;

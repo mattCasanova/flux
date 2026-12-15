@@ -20,6 +20,23 @@ pub(crate) const PANEL_SHADOW_BLUR: f32 = 28.0;
 pub(crate) const PANEL_SHADOW_DROP: f32 = 10.0;
 pub(crate) const PANEL_SHADOW_ALPHA: f32 = 0.5;
 
+// ---- card ----
+
+/// The card beside a sidebar entry: the space inside its edge, the
+/// gap between it and the panel (and between its chip and lines),
+/// the height of a line, and its narrowest and widest.
+pub(crate) const CARD_PAD: f32 = 12.0;
+pub(crate) const CARD_GAP: f32 = 8.0;
+pub(crate) const CARD_ROW: f32 = 22.0;
+pub(crate) const CARD_LEAST: f32 = 180.0;
+pub(crate) const CARD_MOST: f32 = 440.0;
+/// A line's icon and the gap after it.
+pub(crate) const CARD_ICON: f32 = 13.0;
+pub(crate) const CARD_ICON_GAP: f32 = 7.0;
+/// The state chip: its height and the space inside each end.
+pub(crate) const CHIP_HEIGHT: f32 = 20.0;
+pub(crate) const CHIP_PAD: f32 = 8.0;
+
 // ---- titlebar ----
 
 /// The sidebar button's icon, and the space either side of it.

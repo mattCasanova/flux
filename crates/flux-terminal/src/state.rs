@@ -206,6 +206,8 @@ pub struct TerminalState {
     /// Exit codes of commands that finished since the last
     /// `take_finished_commands`, oldest first.
     finished_commands: Vec<Option<i32>>,
+    /// The command now running, or the last one that ran.
+    last_command: Option<LastCommand>,
     /// Selected block (click / block-step keys), identified by its span's
     /// `prompt_start` so it survives scrolling. Highlighted whole.
     selected_block: Option<AbsRow>,
@@ -214,6 +216,25 @@ pub struct TerminalState {
     event_rx: mpsc::Receiver<TermEvent>,
     cols: usize,
     rows: usize,
+}
+
+/// A length of time as the block header says it: `340ms`, `2.4s`,
+/// `3m07s`.
+pub fn human_duration(d: std::time::Duration) -> String {
+    view::format_duration(d)
+}
+
+/// A command the shell ran, as its marks (OSC 133) told of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastCommand {
+    /// The command line as it was echoed; empty if none could be
+    /// read.
+    pub text: String,
+    /// When it started.
+    pub started: std::time::Instant,
+    /// Its exit code (if the shell gave one) and how long it took;
+    /// `None` while it runs.
+    pub finished: Option<(Option<i32>, std::time::Duration)>,
 }
 
 impl TerminalState {
@@ -247,6 +268,7 @@ impl TerminalState {
             selected_block: None,
             command_open: false,
             finished_commands: Vec::new(),
+            last_command: None,
             event_rx: rx,
             cols,
             rows,
@@ -384,6 +406,11 @@ impl TerminalState {
                             if std::mem::take(&mut self.command_open) {
                                 self.finished_commands.push(code);
                             }
+                            if let Some(last) = &mut self.last_command
+                                && last.finished.is_none()
+                            {
+                                last.finished = Some((code, last.started.elapsed()));
+                            }
                         }
                         _ => {}
                     }
@@ -398,7 +425,16 @@ impl TerminalState {
                     match marker {
                         StreamEvent::PromptStart => self.tracker.prompt_start(row),
                         StreamEvent::PromptEnd => self.tracker.prompt_end(row, cursor.column.0),
-                        StreamEvent::OutputStart => self.tracker.output_start(row),
+                        StreamEvent::OutputStart => {
+                            self.tracker.output_start(row);
+                            // Read now: once a full-screen program has
+                            // the screen the echo cannot be read back.
+                            self.last_command = Some(LastCommand {
+                                text: self.running_command_text().unwrap_or_default(),
+                                started: std::time::Instant::now(),
+                                finished: None,
+                            });
+                        }
                         StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code),
                         StreamEvent::ScreenCleared
                         | StreamEvent::HistoryCleared
@@ -532,6 +568,12 @@ impl TerminalState {
     /// each command is handed out once.
     pub fn take_finished_commands(&mut self) -> Vec<Option<i32>> {
         std::mem::take(&mut self.finished_commands)
+    }
+
+    /// The command now running, or the last one that ran, if the
+    /// shell marks its commands (OSC 133).
+    pub fn last_command(&self) -> Option<&LastCommand> {
+        self.last_command.as_ref()
     }
 
     /// Exit code of the last finished command, if known via OSC 133;D.
