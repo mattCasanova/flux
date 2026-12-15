@@ -101,7 +101,8 @@ pub enum OverlayHit {
 const PANEL_SHADOW_BLUR: f32 = 28.0;
 const PANEL_SHADOW_DROP: f32 = 10.0;
 const PANEL_SHADOW_ALPHA: f32 = 0.5;
-/// Text size and the height of one row of the panel, in points.
+/// The title's text size and the height of one row of the panel,
+/// in points.
 const TITLE_PT: f32 = 15.0;
 const ROW_PT: f32 = 22.0;
 /// The panel is laid out on a grid of rows and narrow columns. A
@@ -448,7 +449,7 @@ impl Renderer {
 
     /// What of the overlay the point (`x`, `y`), in pixels, is over.
     pub fn overlay_hit(&self, x: f32, y: f32) -> OverlayHit {
-        let inside = |r: &Rect| x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+        let inside = |r: &Rect| kit::contains(r, x, y);
         if !self.overlay_rect.as_ref().is_some_and(inside) {
             return OverlayHit::Outside;
         }
