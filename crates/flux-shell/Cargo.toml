@@ -9,3 +9,6 @@ license.workspace = true
 dirs = { workspace = true }
 log = { workspace = true }
 anyhow = { workspace = true }
+
+[lints]
+workspace = true

@@ -19,3 +19,6 @@ libc = { workspace = true }
 [dev-dependencies]
 flux-shell = { path = "../flux-shell" }
 tempfile = { workspace = true }
+
+[lints]
+workspace = true
