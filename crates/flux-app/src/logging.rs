@@ -115,6 +115,10 @@ fn write_crash_report(info: &PanicHookInfo<'_>) -> Option<PathBuf> {
     Some(path)
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "what the program says when it has crashed, to the terminal it was started from"
+)]
 fn print_user_message(report: Option<&std::path::Path>) {
     eprintln!();
     eprintln!("⚡ Flux crashed.");

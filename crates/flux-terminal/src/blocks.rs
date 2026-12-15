@@ -213,10 +213,9 @@ impl BlockCapture {
         let Some(rest) = url.strip_prefix("file://") else {
             return;
         };
-        let Some(path_start) = rest.find('/') else {
+        let Some(encoded) = rest.find('/').and_then(|path_start| rest.get(path_start..)) else {
             return;
         };
-        let encoded = &rest[path_start..];
         let decoded = percent_decode_str(encoded).decode_utf8_lossy();
         self.cwd = Some(PathBuf::from(decoded.into_owned()));
     }

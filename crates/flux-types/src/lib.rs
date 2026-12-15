@@ -46,15 +46,14 @@ impl Color {
 
     /// Parse a hex color string like "#7aa2f7" or "#7aa2f7ff".
     /// Anything else is `None`: other lengths, signs, and any
-    /// character that is not a hex digit (which also keeps the
-    /// two-by-two slicing below on character boundaries).
+    /// character that is not a hex digit.
     #[must_use]
     pub fn from_hex(hex: &str) -> Option<Self> {
         let hex = hex.strip_prefix('#').unwrap_or(hex);
         if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return None;
         }
-        let pair = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+        let pair = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
         match hex.len() {
             6 => Some(Self::from_rgb(pair(0)?, pair(2)?, pair(4)?)),
             8 => Some(Self::new(
@@ -223,15 +222,47 @@ impl TerminalGrid {
         }
     }
 
-    /// Get a cell at (row, col).
+    /// Get a cell at (row, col). A place outside the grid is a bug
+    /// in the caller: it is written to the log as an error and a
+    /// blank cell is given.
     #[must_use]
     pub fn get(&self, row: usize, col: usize) -> &CellData {
-        &self.cells[row * self.cols + col]
+        /// What a place outside the grid reads as: the same as
+        /// `CellData::default()`.
+        static BLANK: CellData = CellData {
+            character: ' ',
+            fg: Color::new(1.0, 1.0, 1.0, 1.0),
+            bg: Color::new(0.0, 0.0, 0.0, 1.0),
+            flags: CellFlags::empty(),
+        };
+        self.cells.get(row * self.cols + col).unwrap_or_else(|| {
+            self.outside("read", row, col);
+            &BLANK
+        })
     }
 
-    /// Set a cell at (row, col).
+    /// Set a cell at (row, col). A place outside the grid is a bug
+    /// in the caller: it is written to the log as an error and
+    /// nothing is set.
     pub fn set(&mut self, row: usize, col: usize, cell: CellData) {
-        self.cells[row * self.cols + col] = cell;
+        if let Some(place) = self.cells.get_mut(row * self.cols + col) {
+            *place = cell;
+        } else {
+            self.outside("set", row, col);
+        }
+    }
+
+    /// Log that a cell outside the grid was asked for. Kept out of
+    /// line: `get` and `set` run for every cell of every frame.
+    #[cold]
+    #[inline(never)]
+    fn outside(&self, what: &str, row: usize, col: usize) {
+        log::error!(
+            "a cell was {what} at row {row}, column {col} of a grid of {} rows by {} columns that holds {} cells",
+            self.rows,
+            self.cols,
+            self.cells.len()
+        );
     }
 }
 
@@ -284,5 +315,20 @@ mod tests {
         ] {
             assert_eq!(Color::from_hex(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_cell_outside_the_grid_reads_blank_and_is_not_set() {
+        let mut grid = TerminalGrid::new(2, 2);
+        let mark = CellData {
+            character: 'x',
+            ..CellData::default()
+        };
+        grid.set(1, 1, mark);
+        assert_eq!(grid.get(1, 1).character, 'x');
+        assert_eq!(*grid.get(2, 0), CellData::default());
+        grid.set(5, 5, mark);
+        assert_eq!(grid.cells.len(), 4);
+        assert_eq!(grid.cells.iter().filter(|c| c.character == 'x').count(), 1);
     }
 }

@@ -3,8 +3,8 @@
 //! decoration, the sticky header, and color resolution.
 
 use super::{
-    AbsRow, CellData, CellFlags, Color, Column, Dimensions, Line, Scroll, Span, TerminalGrid,
-    TerminalState, num, vte,
+    AbsRow, CellData, CellFlags, Color, Dimensions, Scroll, Span, TerminalGrid, TerminalState, num,
+    vte,
 };
 
 /// What the snapshot should do to the viewport: which live-prompt rows
@@ -115,9 +115,11 @@ impl TerminalState {
         let cols = self.cols;
         let cells = &grid.cells;
         grid.links.retain(|link| {
-            link.cells
-                .iter()
-                .all(|&(row, col)| cells[row * cols + col].flags.contains(CellFlags::UNDERLINE))
+            link.cells.iter().all(|&(row, col)| {
+                cells
+                    .get(row * cols + col)
+                    .is_some_and(|cell| cell.flags.contains(CellFlags::UNDERLINE))
+            })
         });
         grid
     }
@@ -215,10 +217,16 @@ impl TerminalState {
 
             // The second cell of a wide character holds nothing: left
             // out, so a URL with one in it is not cut there.
-            if !cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
-                text[row].push((cell.c, col));
+            // Both lists have a place for every row on screen, and
+            // `row` is one (checked above).
+            if !cell.flags.contains(Flags::WIDE_CHAR_SPACER)
+                && let Some(chars) = text.get_mut(row)
+            {
+                chars.push((cell.c, col));
             }
-            runs_on[row] |= cell.flags.contains(Flags::WRAPLINE);
+            if let Some(runs_on) = runs_on.get_mut(row) {
+                *runs_on |= cell.flags.contains(Flags::WRAPLINE);
+            }
             if let Some(link) = cell.hyperlink() {
                 marked.push(((row, col), link.uri().to_string()));
             }
@@ -238,7 +246,11 @@ impl TerminalState {
         grid.links = links_in(&text, &runs_on, marked);
         for link in &grid.links {
             for &(row, col) in &link.cells {
-                grid.cells[row * self.cols + col].flags |= CellFlags::UNDERLINE;
+                // A link's cells are cells of this grid: they were
+                // read off it just above.
+                if let Some(cell) = grid.cells.get_mut(row * self.cols + col) {
+                    cell.flags |= CellFlags::UNDERLINE;
+                }
             }
         }
         grid
@@ -464,18 +476,19 @@ impl TerminalState {
             }
             // The grid has no row under the screen; asking it for
             // one would end the program.
-            if line >= num::i64_from_usize(self.rows) {
+            let Some(grid_row) = self.grid_row(line) else {
                 log::error!("a block header's row {r} is below the screen; no sticky header");
                 return None;
-            }
-            let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
+            };
             let from = if r == echo_row { echo_col } else { 0 };
-            for col in from..self.cols {
-                let ch = grid_row[Column(col)].c;
-                if ch != '\0' {
-                    command.push(ch);
-                }
-            }
+            command.extend(
+                grid_row
+                    .into_iter()
+                    .take(self.cols)
+                    .skip(from)
+                    .map(|cell| cell.c)
+                    .filter(|ch| *ch != '\0'),
+            );
         }
         let command = command.trim().to_string();
         (!command.is_empty()).then(|| flux_types::StickyHeader {
@@ -529,30 +542,9 @@ impl TerminalState {
     /// Map 256-color index to RGB.
     pub(super) fn indexed_color(&self, idx: u8) -> Color {
         match idx {
-            0..=15 => {
-                // Standard colors — same as named
-                use alacritty_terminal::vte::ansi::NamedColor;
-                let named = match idx {
-                    0 => NamedColor::Black,
-                    1 => NamedColor::Red,
-                    2 => NamedColor::Green,
-                    3 => NamedColor::Yellow,
-                    4 => NamedColor::Blue,
-                    5 => NamedColor::Magenta,
-                    6 => NamedColor::Cyan,
-                    7 => NamedColor::White,
-                    8 => NamedColor::BrightBlack,
-                    9 => NamedColor::BrightRed,
-                    10 => NamedColor::BrightGreen,
-                    11 => NamedColor::BrightYellow,
-                    12 => NamedColor::BrightBlue,
-                    13 => NamedColor::BrightMagenta,
-                    14 => NamedColor::BrightCyan,
-                    15 => NamedColor::BrightWhite,
-                    _ => unreachable!(),
-                };
-                self.named_color(named)
-            }
+            // Standard colors: the theme's sixteen, in this order
+            // (the same slots `named_color` gives their names).
+            0..=15 => self.theme.ansi(usize::from(idx)),
             16..=231 => {
                 // 216-color cube
                 let idx = idx - 16;
@@ -610,31 +602,44 @@ pub(super) fn links_in(
         .collect();
 
     let rows = runs_on.len();
+    // A row past the last does not run on.
+    let wraps = |row: usize| runs_on.get(row).is_some_and(|runs_on| *runs_on);
     let mut first = 0;
     while first < rows {
         let mut last = first;
-        while last + 1 < rows && runs_on[last] {
+        while last + 1 < rows && wraps(last) {
             last += 1;
         }
         // The line goes on below the screen.
-        let cut_off = runs_on[last];
-        let cells: Vec<(usize, usize)> = (first..=last)
-            .flat_map(|row| text[row].iter().map(move |(_, col)| (row, *col)))
+        let cut_off = wraps(last);
+        let rows_of_line = || text.iter().enumerate().skip(first).take(last + 1 - first);
+        let cells: Vec<(usize, usize)> = rows_of_line()
+            .flat_map(|(row, chars)| chars.iter().map(move |(_, col)| (row, *col)))
             .collect();
-        let line: Vec<char> = (first..=last)
-            .flat_map(|row| text[row].iter().map(|(c, _)| *c))
+        let line: Vec<char> = rows_of_line()
+            .flat_map(|(_, chars)| chars.iter().map(|(c, _)| *c))
             .collect();
         // Cheap for the usual line, which has no colon in it.
         if line.contains(&':') {
             for (start, end) in crate::links::urls(&line) {
-                let cells = cells[start..end].to_vec();
+                // `cells` and `line` are one list read two ways, and
+                // a URL found in `line` lies within it.
+                let (Some(url_cells), Some(url)) = (cells.get(start..end), line.get(start..end))
+                else {
+                    log::error!(
+                        "a URL was found at characters {start}..{end} of a line of {} ({} cells); it is not made a link",
+                        line.len(),
+                        cells.len()
+                    );
+                    continue;
+                };
                 let runs_off = cut_off && end == line.len();
-                if runs_off || cells.iter().any(|cell| taken.contains(cell)) {
+                if runs_off || url_cells.iter().any(|cell| taken.contains(cell)) {
                     continue;
                 }
                 links.push(flux_types::GridLink {
-                    cells,
-                    target: line[start..end].iter().collect(),
+                    cells: url_cells.to_vec(),
+                    target: url.iter().collect(),
                 });
             }
         }

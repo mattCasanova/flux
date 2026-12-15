@@ -34,6 +34,29 @@ impl GlyphStyle {
         }
     }
 
+    /// This style's slot among four, one per style in the order of
+    /// [`Self::ALL`].
+    pub(crate) const fn slot<T>(self, slots: &[T; STYLE_COUNT]) -> &T {
+        let [regular, bold, italic, bold_italic] = slots;
+        match self {
+            Self::Regular => regular,
+            Self::Bold => bold,
+            Self::Italic => italic,
+            Self::BoldItalic => bold_italic,
+        }
+    }
+
+    /// As [`Self::slot`], to write to.
+    pub(crate) const fn slot_mut<T>(self, slots: &mut [T; STYLE_COUNT]) -> &mut T {
+        let [regular, bold, italic, bold_italic] = slots;
+        match self {
+            Self::Regular => regular,
+            Self::Bold => bold,
+            Self::Italic => italic,
+            Self::BoldItalic => bold_italic,
+        }
+    }
+
     /// Whether the style is bold (`Bold` or `BoldItalic`).
     #[must_use]
     pub const fn is_bold(self) -> bool {

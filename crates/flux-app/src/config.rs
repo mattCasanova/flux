@@ -476,26 +476,26 @@ impl ThemeConfig {
         theme.cursor = theme.foreground;
         apply(&mut theme.cursor, self.cursor.as_deref(), "cursor");
 
-        let ansi_keys: [(usize, &Option<String>, &str); 16] = [
-            (0, &self.black, "black"),
-            (1, &self.red, "red"),
-            (2, &self.green, "green"),
-            (3, &self.yellow, "yellow"),
-            (4, &self.blue, "blue"),
-            (5, &self.magenta, "magenta"),
-            (6, &self.cyan, "cyan"),
-            (7, &self.white, "white"),
-            (8, &self.bright_black, "bright_black"),
-            (9, &self.bright_red, "bright_red"),
-            (10, &self.bright_green, "bright_green"),
-            (11, &self.bright_yellow, "bright_yellow"),
-            (12, &self.bright_blue, "bright_blue"),
-            (13, &self.bright_magenta, "bright_magenta"),
-            (14, &self.bright_cyan, "bright_cyan"),
-            (15, &self.bright_white, "bright_white"),
+        let ansi_keys: [(&Option<String>, &str); 16] = [
+            (&self.black, "black"),
+            (&self.red, "red"),
+            (&self.green, "green"),
+            (&self.yellow, "yellow"),
+            (&self.blue, "blue"),
+            (&self.magenta, "magenta"),
+            (&self.cyan, "cyan"),
+            (&self.white, "white"),
+            (&self.bright_black, "bright_black"),
+            (&self.bright_red, "bright_red"),
+            (&self.bright_green, "bright_green"),
+            (&self.bright_yellow, "bright_yellow"),
+            (&self.bright_blue, "bright_blue"),
+            (&self.bright_magenta, "bright_magenta"),
+            (&self.bright_cyan, "bright_cyan"),
+            (&self.bright_white, "bright_white"),
         ];
-        for (idx, value, key) in ansi_keys {
-            apply(&mut theme.ansi[idx], value.as_deref(), key);
+        for (slot, (value, key)) in theme.ansi.iter_mut().zip(ansi_keys) {
+            apply(slot, value.as_deref(), key);
         }
 
         // Block colors follow the (possibly overridden) base colors,
@@ -534,6 +534,7 @@ impl FluxConfig {
     /// If no config exists, generate the default.
     /// If the config is broken, back it up and reset.
     pub(crate) fn load() -> Result<Self> {
+        use anyhow::Context;
         let path = platform::config_dir().join("config.toml");
 
         if !path.exists() {
@@ -548,8 +549,12 @@ impl FluxConfig {
                 // defaults, and each is said: in the log, and on the
                 // terminal Flux was started from.
                 let defaults: Self = toml::from_str(DEFAULT_CONFIG_TOML)
-                    .expect("built-in default config must be valid TOML");
+                    .context("the built-in default config does not parse")?;
                 let (config, refused) = config.usable_or(&defaults);
+                #[expect(
+                    clippy::print_stderr,
+                    reason = "what the program says of the config to the terminal it was started from"
+                )]
                 for line in &refused {
                     log::warn!("config: {line}");
                     eprintln!("flux: config: {line}");
@@ -657,14 +662,17 @@ impl FluxConfig {
 
     /// Write the default config file and return the parsed defaults.
     fn write_default(path: &Path) -> Result<Self> {
+        use anyhow::Context;
+        // Read before it is written: a default that does not parse
+        // never becomes the user's config file.
+        let config: Self = toml::from_str(DEFAULT_CONFIG_TOML)
+            .context("the built-in default config does not parse; no config file was written")?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(path, DEFAULT_CONFIG_TOML)?;
         log::info!("Generated default config at {}", path.display());
 
-        let config: Self = toml::from_str(DEFAULT_CONFIG_TOML)
-            .expect("built-in default config must be valid TOML");
         Ok(config)
     }
 
@@ -674,6 +682,10 @@ impl FluxConfig {
     }
 
     /// Back up a broken config file and warn the user.
+    #[expect(
+        clippy::print_stderr,
+        reason = "what the program says of a broken config to the terminal it was started from"
+    )]
     fn backup_and_reset(path: &Path, error: &toml::de::Error) {
         let backup_path = path.with_extension("toml.bak");
         if let Err(e) = std::fs::copy(path, &backup_path) {

@@ -134,46 +134,52 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
         .collect();
     // Among equal matches the shorter label is the closer one.
     let finish = |points: i32| points * 100 - num::i32_from_usize(label.len());
-    if query.is_empty() {
+    let Some((first, rest)) = query.split_first() else {
         return Some(finish(0));
-    }
+    };
     if label.is_empty() {
         return None;
     }
 
-    let at = |j: usize| {
-        MATCH
-            + if j == 0 {
-                WORD_START + LABEL_START
-            } else if label[j - 1] == ' ' {
-                WORD_START
-            } else {
-                0
-            }
-    };
+    // What a match at each position of the label is worth.
+    let mut previous: Option<char> = None;
+    let worth: Vec<i32> = label
+        .iter()
+        .map(|c| {
+            let start = match previous.replace(*c) {
+                None => WORD_START + LABEL_START,
+                Some(' ') => WORD_START,
+                Some(_) => 0,
+            };
+            MATCH + start
+        })
+        .collect();
     // best[j]: the best score with the current query character matched
     // at label position j.
     let mut best: Vec<Option<i32>> = label
         .iter()
-        .enumerate()
-        .map(|(j, c)| (*c == query[0]).then(|| at(j)))
+        .zip(&worth)
+        .map(|(c, worth)| (c == first).then_some(*worth))
         .collect();
-    for wanted in &query[1..] {
-        let mut next: Vec<Option<i32>> = vec![None; label.len()];
+    for wanted in rest {
         // Best score among positions before j, kept as we sweep.
         let mut before: Option<i32> = None;
-        for j in 0..label.len() {
-            if j > 0 {
-                before = before.max(best[j - 1]);
-            }
-            if label[j] != *wanted {
-                continue;
-            }
-            let adjacent = (j > 0).then(|| best[j - 1]).flatten().map(|s| s + IN_A_ROW);
-            if let Some(previous) = before.max(adjacent) {
-                next[j] = Some(previous + at(j));
-            }
-        }
+        // The score at the position just before j.
+        let mut left: Option<i32> = None;
+        let next: Vec<Option<i32>> = label
+            .iter()
+            .zip(&worth)
+            .zip(&best)
+            .map(|((c, worth), here)| {
+                before = before.max(left);
+                let adjacent = left.map(|s| s + IN_A_ROW);
+                left = *here;
+                if c != wanted {
+                    return None;
+                }
+                before.max(adjacent).map(|previous| previous + worth)
+            })
+            .collect();
         best = next;
     }
     let last = label.len() - 1;
@@ -182,6 +188,16 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
         .filter_map(|(j, s)| s.map(|s| if j == last { s + LABEL_END } else { s }))
         .max()
         .map(finish)
+}
+
+/// Row `at` moved by `by` rows: never before the first, never past
+/// `last`.
+pub(crate) fn moved(at: usize, by: i32, last: usize) -> usize {
+    let Ok(by) = isize::try_from(by) else {
+        log::error!("a move of {by} rows does not fit an isize; the row stays where it is");
+        return at.min(last);
+    };
+    at.saturating_add_signed(by).min(last)
 }
 
 /// The palette's own state: what was typed and which result is picked.
@@ -244,7 +260,7 @@ impl Palette {
     /// Move the highlight, stopping at both ends.
     pub(crate) fn step(&mut self, by: i32) {
         let last = self.results().len().saturating_sub(1);
-        self.selected = self.selected.saturating_add_signed(by as isize).min(last);
+        self.selected = moved(self.selected, by, last);
     }
 
     /// The panel to draw, showing at most `capacity` results. The

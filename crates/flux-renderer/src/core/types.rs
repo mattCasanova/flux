@@ -7,6 +7,22 @@
 
 use bytemuck::{Pod, Zeroable};
 
+// `bytes` below is sound where a `usize` is no wider than a `u64`.
+// This line fails the build anywhere else.
+const _: () = assert!(usize::BITS <= u64::BITS);
+
+/// A size or an offset within a struct, as wgpu takes it. Nothing is
+/// lost. (`num::u64_from_usize` cannot be called here: the layouts
+/// below are built at compile time.)
+const fn bytes(n: usize) -> wgpu::BufferAddress {
+    #[expect(
+        clippy::as_conversions,
+        reason = "a u64 holds every usize: the assert above this function fails the build where it does not"
+    )]
+    let bytes = n as wgpu::BufferAddress;
+    bytes
+}
+
 /// A vertex of the unit quad — created once at init, never changes.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -62,63 +78,71 @@ pub(crate) struct CellInstance {
 }
 
 impl QuadVertex {
+    /// Where each field is, for the shader. A named constant: a list
+    /// built inside the function would not outlive it.
+    const ATTRIBUTES: &[wgpu::VertexAttribute] = &[
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x2,
+            offset: bytes(std::mem::offset_of!(Self, position)),
+            shader_location: 0,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x2,
+            offset: bytes(std::mem::offset_of!(Self, uv)),
+            shader_location: 1,
+        },
+    ];
+
     pub(super) const fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
-            array_stride: size_of::<Self>() as u64,
+            array_stride: bytes(size_of::<Self>()),
             step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x2,
-                    offset: std::mem::offset_of!(Self, position) as u64,
-                    shader_location: 0,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x2,
-                    offset: std::mem::offset_of!(Self, uv) as u64,
-                    shader_location: 1,
-                },
-            ],
+            attributes: Self::ATTRIBUTES,
         }
     }
 }
 
 impl CellInstance {
+    /// Where each field is, for the shader. A named constant: a list
+    /// built inside the function would not outlive it.
+    const ATTRIBUTES: &[wgpu::VertexAttribute] = &[
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x2,
+            offset: bytes(std::mem::offset_of!(Self, position)),
+            shader_location: 2,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x2,
+            offset: bytes(std::mem::offset_of!(Self, size)),
+            shader_location: 3,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: bytes(std::mem::offset_of!(Self, glyph_uv)),
+            shader_location: 4,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: bytes(std::mem::offset_of!(Self, fg_color)),
+            shader_location: 5,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: bytes(std::mem::offset_of!(Self, bg_color)),
+            shader_location: 6,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: bytes(std::mem::offset_of!(Self, shape)),
+            shader_location: 7,
+        },
+    ];
+
     pub(crate) const fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
-            array_stride: size_of::<Self>() as u64,
+            array_stride: bytes(size_of::<Self>()),
             step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &[
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x2,
-                    offset: std::mem::offset_of!(Self, position) as u64,
-                    shader_location: 2,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x2,
-                    offset: std::mem::offset_of!(Self, size) as u64,
-                    shader_location: 3,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x4,
-                    offset: std::mem::offset_of!(Self, glyph_uv) as u64,
-                    shader_location: 4,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x4,
-                    offset: std::mem::offset_of!(Self, fg_color) as u64,
-                    shader_location: 5,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x4,
-                    offset: std::mem::offset_of!(Self, bg_color) as u64,
-                    shader_location: 6,
-                },
-                wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x4,
-                    offset: std::mem::offset_of!(Self, shape) as u64,
-                    shader_location: 7,
-                },
-            ],
+            attributes: Self::ATTRIBUTES,
         }
     }
 }

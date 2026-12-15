@@ -6,10 +6,11 @@
 use std::sync::mpsc;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::grid::{Dimensions, Row, Scroll};
 use alacritty_terminal::index::{Boundary, Column, Direction, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::Config as TermConfig;
+use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte;
@@ -156,17 +157,16 @@ fn run_end(bytes: &[u8], start: usize) -> usize {
     let is_terminator = |b: u8| matches!(b, 0x07 | b'\\' | 0x9c);
     let is_introducer = |b: u8| matches!(b, 0x1b | 0x90 | 0x9b | 0x9d);
     // An introducer at the head belongs to this run.
-    let scan = if is_introducer(bytes[start]) {
-        start + 1
-    } else {
-        start
+    let scan = match bytes.get(start) {
+        Some(&head) if is_introducer(head) => start + 1,
+        _ => start,
     };
-    for (offset, &b) in bytes[scan..].iter().enumerate() {
+    for (at, &b) in bytes.iter().enumerate().skip(scan) {
         if is_terminator(b) {
-            return scan + offset + 1;
+            return at + 1;
         }
         if is_introducer(b) {
-            return scan + offset;
+            return at;
         }
     }
     bytes.len()
@@ -406,23 +406,59 @@ impl TerminalState {
         let mut i = 0;
         while i < bytes.len() {
             let end = run_end(bytes, i);
-            self.block_parser
-                .advance(&mut self.block_capture, &bytes[i..end]);
+            // `run_end` gives an end after `i` and within `bytes`,
+            // and `main_start` is an earlier end; were either not
+            // so, the rest goes to the screen with its marks unread.
+            let (Some(unfed), Some(run)) = (bytes.get(main_start..i), bytes.get(i..end)) else {
+                log::error!(
+                    "a run of output at {i}..{end} (shown up to {main_start}) is not within its {} bytes; the marks in the rest of them are not read",
+                    bytes.len()
+                );
+                break;
+            };
+            self.block_parser.advance(&mut self.block_capture, run);
             if self.block_capture.has_events() {
                 // "Before" state = the main parser caught up to the run
                 // start; the run itself holds at most one control
                 // sequence and it sits at the run's head, so nothing in
                 // the run precedes it.
-                self.parser.advance(&mut self.term, &bytes[main_start..i]);
+                self.parser.advance(&mut self.term, unfed);
                 let history_before = self.tracked_history();
-                self.parser.advance(&mut self.term, &bytes[i..end]);
+                self.parser.advance(&mut self.term, run);
                 main_start = end;
                 let events = self.block_capture.take_events();
                 self.apply_stream_events(&events, history_before);
             }
             i = end;
         }
-        self.parser.advance(&mut self.term, &bytes[main_start..]);
+        match bytes.get(main_start..) {
+            Some(rest) => self.parser.advance(&mut self.term, rest),
+            None => log::error!(
+                "output was shown up to byte {main_start} of {}; nothing is left to show",
+                bytes.len()
+            ),
+        }
+    }
+
+    /// How deep the keyboard-mode stack is on the screen now up.
+    fn keyboard_depth_mut(&mut self) -> &mut u16 {
+        let alt_screen = self.is_alt_screen();
+        let [main, alt] = &mut self.keyboard_depth;
+        if alt_screen { alt } else { main }
+    }
+
+    /// The grid's row at `line` (0 is the top of the screen, lines
+    /// below 0 are scrollback), or `None` where the grid now up has
+    /// no such row. Every row read by number goes through here:
+    /// asking the grid itself for a row it does not have ends the
+    /// program.
+    fn grid_row(&self, line: i64) -> Option<&Row<Cell>> {
+        let grid = self.term.grid();
+        let top = -num::i64_from_usize(grid.history_size());
+        let bottom = num::i64_from_usize(grid.screen_lines());
+        (top..bottom)
+            .contains(&line)
+            .then(|| &grid[Line(num::i32_from_i64(line))])
     }
 
     /// Primary-grid history size — live when the primary grid is
@@ -467,19 +503,19 @@ impl TerminalState {
                     }
                 }
                 StreamEvent::KeyboardPushed => {
-                    let screen = usize::from(self.is_alt_screen());
-                    self.keyboard_depth[screen] += 1;
+                    let depth = self.keyboard_depth_mut();
+                    *depth += 1;
                     // No program needs more than a few; one that
                     // pushes without end has its newest taken back.
-                    if self.keyboard_depth[screen] > KEYBOARD_DEPTH_MOST {
+                    if *depth > KEYBOARD_DEPTH_MOST {
                         use alacritty_terminal::vte::ansi::Handler;
+                        *depth -= 1;
                         self.term.pop_keyboard_modes(1);
-                        self.keyboard_depth[screen] -= 1;
                     }
                 }
                 StreamEvent::KeyboardPopped(count) => {
-                    let screen = usize::from(self.is_alt_screen());
-                    self.keyboard_depth[screen] = self.keyboard_depth[screen].saturating_sub(count);
+                    let depth = self.keyboard_depth_mut();
+                    *depth = depth.saturating_sub(count);
                 }
                 StreamEvent::ScreenCleared => {
                     if self.is_alt_screen() {
@@ -605,7 +641,9 @@ impl TerminalState {
                         | StreamEvent::Reset
                         | StreamEvent::StatusAsked
                         | StreamEvent::KeyboardPushed
-                        | StreamEvent::KeyboardPopped(_) => unreachable!(),
+                        | StreamEvent::KeyboardPopped(_) => log::error!(
+                            "{marker:?} was dealt with above and marks no row; no row is recorded for it"
+                        ),
                     }
                 }
             }
@@ -911,6 +949,12 @@ impl TerminalState {
     /// history without creating or destroying content rows, so absolute
     /// rows stay valid (regression-tested below).
     pub fn resize(&mut self, cols: usize, rows: usize) {
+        // A terminal has at least one cell. The layout never asks for
+        // less; were it to, the sums below divide by the width.
+        if cols == 0 || rows == 0 {
+            log::error!("a terminal cannot be {cols} by {rows}; its size is left as it was");
+            return;
+        }
         let cols_changed = cols != self.cols;
         // A width change reflows the scrollback and scrambles row
         // identity — capture each block's content fingerprint first,

@@ -26,35 +26,40 @@ impl Shell for Fish {
         // fish keeps it under ~/.local/share on every system.
         let path = std::env::var("XDG_DATA_HOME")
             .map_or_else(
-                |_| dirs::home_dir().unwrap().join(".local/share"),
-                PathBuf::from,
+                |_| Some(crate::home_dir()?.join(".local/share")),
+                |data| Some(PathBuf::from(data)),
             )
-            .join("fish/fish_history");
-        crate::history::HistoryFile::new(path, crate::history::fish)
+            .map(|data| data.join("fish/fish_history"));
+        crate::history::HistoryFile::at(path, crate::history::fish)
     }
 
     fn integration_script(&self) -> &str {
         crate::integration::FISH_INTEGRATION
     }
 
-    fn injection_method(&self) -> InjectionMethod {
-        InjectionMethod::RcFile {
-            rc_path: dirs::config_dir()
-                .unwrap_or_else(|| dirs::home_dir().unwrap().join(".config"))
-                .join("fish/config.fish"),
+    fn injection_method(&self) -> Option<InjectionMethod> {
+        Some(InjectionMethod::RcFile {
+            rc_path: config_file()?,
             source_line: "test -f ~/.config/flux/shell/flux-integration.fish; and source ~/.config/flux/shell/flux-integration.fish".into(),
-        }
+        })
     }
 
     fn rc_files(&self) -> Vec<PathBuf> {
-        vec![
-            dirs::config_dir()
-                .unwrap_or_else(|| dirs::home_dir().unwrap().join(".config"))
-                .join("fish/config.fish"),
-        ]
+        config_file().into_iter().collect()
     }
 
     fn spawn_args(&self) -> Vec<String> {
         vec!["--login".into(), "--interactive".into()]
     }
+}
+
+/// fish's own config file: under the system's config folder, or
+/// `~/.config` where the system names none. `None` (and an error in
+/// the log) on a machine with neither.
+fn config_file() -> Option<PathBuf> {
+    let config = match dirs::config_dir() {
+        Some(config) => config,
+        None => crate::home_dir()?.join(".config"),
+    };
+    Some(config.join("fish/config.fish"))
 }

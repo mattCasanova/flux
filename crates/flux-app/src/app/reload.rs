@@ -80,7 +80,11 @@ impl App {
     /// change too — the next save by the user must not report it.
     pub(crate) fn setting_was_written(&mut self, change: &crate::settings::Change) {
         if let Some(watch) = &mut self.watch {
-            watch.wrote_config(|config| change.apply(config));
+            watch.wrote_config(|config| {
+                // Applied to the window before it was written; a
+                // value of the wrong kind never gets this far.
+                change.apply(config);
+            });
         }
     }
 

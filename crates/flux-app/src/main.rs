@@ -36,14 +36,27 @@ use winit::event_loop::EventLoop;
 // come to depend on the window or the renderer.
 use flux_mux as mux;
 
+/// Say which Flux this is on the terminal it was started from.
+#[expect(
+    clippy::print_stdout,
+    reason = "the version line is the program's own output: `--version` is read by installers and scripts"
+)]
+fn print_version_line() {
+    println!("{}", version_line());
+}
+
 fn main() -> Result<()> {
     // `--version` / `-V` prints and exits before ANY init — installers
     // and scripts probe it; without this the probe launched a window
     // (dogfood 08-23, found by the install.sh end-to-end test).
     if std::env::args().any(|a| a == "--version" || a == "-V") {
-        println!("{}", version_line());
+        print_version_line();
         return Ok(());
     }
+
+    // Before anything is read or written: there must be somewhere of
+    // the user's own to keep it.
+    platform::require_dirs()?;
 
     // Logging + panic hook first, so every subsequent failure leaves a
     // trail in ~/.local/state/flux/.
@@ -71,7 +84,7 @@ fn main() -> Result<()> {
     );
     let history = CommandHistory::load(history_path, 10_000, ran);
 
-    println!("{}", version_line());
+    print_version_line();
 
     let mut event_loop = EventLoop::builder();
     // Flux installs its own menu bar; winit's stand-in would only be

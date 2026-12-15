@@ -81,8 +81,7 @@ pub fn parts(line: &str) -> Vec<Part> {
     // A here-document has been opened on this line: what follows the
     // line is its text, not commands.
     let mut heredoc = false;
-    while i < chars.len() {
-        let c = chars[i];
+    while let Some(&c) = chars.get(i) {
         if c == '\n' {
             if heredoc {
                 break;
@@ -92,8 +91,9 @@ pub fn parts(line: &str) -> Vec<Part> {
         } else if c.is_whitespace() {
             i += 1;
         } else if c == '#' {
-            let end = chars[i..]
+            let end = chars
                 .iter()
+                .skip(i)
                 .position(|c| *c == '\n')
                 .map_or(chars.len(), |at| i + at);
             out.push(Part {
@@ -104,7 +104,7 @@ pub fn parts(line: &str) -> Vec<Part> {
             i = end;
         } else if is_operator(c) {
             let start = i;
-            while i < chars.len() && is_operator(chars[i]) {
+            while chars.get(i).copied().is_some_and(is_operator) {
                 i += 1;
             }
             out.push(Part {
@@ -112,13 +112,13 @@ pub fn parts(line: &str) -> Vec<Part> {
                 end: i,
                 kind: Kind::Operator,
             });
-            let sign: String = chars[start..i].iter().collect();
+            let sign = text(&chars, start, i);
             heredoc |= sign.starts_with("<<") && !sign.starts_with("<<<");
             // What opens a group of commands: `(` on its own, or
             // after `$`, `<` or `>`. Stuck to a word it is something
             // else — an array (`a=(1 2)`), a function (`f()`) — and
             // doubled it is arithmetic (`((x++))`, `$((1+2))`).
-            let before = start.checked_sub(1).map(|at| chars[at]);
+            let before = start.checked_sub(1).and_then(|at| chars.get(at).copied());
             let opens_group = match sign.as_str() {
                 "(" => before.is_none_or(|c| c.is_whitespace() || is_operator(c) || c == '$'),
                 // `<(sort a)`, `| (cd x; ls)` written tight, and so on.
@@ -139,16 +139,31 @@ pub fn parts(line: &str) -> Vec<Part> {
         }
     }
     // `name()`: a function being made, not a command being run.
-    for at in 1..out.len() {
-        let sign: String = chars[out[at].start..out[at].end].iter().collect();
-        if out[at - 1].kind == Kind::Command
-            && out[at - 1].end == out[at].start
-            && sign.starts_with("()")
+    let mut each = out.iter_mut().peekable();
+    while let Some(part) = each.next() {
+        if let Some(next) = each.peek()
+            && part.kind == Kind::Command
+            && part.end == next.start
+            && text(&chars, next.start, next.end).starts_with("()")
         {
-            out[at - 1].kind = Kind::Plain;
+            part.kind = Kind::Plain;
         }
     }
     out
+}
+
+/// Characters `start..end` of the line, as text.
+fn text(chars: &[char], start: usize, end: usize) -> String {
+    chars.iter().take(end).skip(start).collect()
+}
+
+/// The word's one piece, if it is a single bare piece and nothing
+/// else.
+fn whole_bare(pieces: &mut [Part]) -> Option<&mut Part> {
+    match pieces {
+        [only] if only.kind == Kind::Plain => Some(only),
+        _ => None,
+    }
 }
 
 /// Take the word starting at `start`; returns where it ends.
@@ -166,8 +181,7 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
             });
         }
     };
-    while i < chars.len() {
-        let c = chars[i];
+    while let Some(&c) = chars.get(i) {
         if c.is_whitespace() || is_operator(c) {
             break;
         }
@@ -177,9 +191,11 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
                 bare(bare_from, i, &mut pieces);
                 let open = i;
                 i += 1;
-                while i < chars.len() && chars[i] != c {
+                while let Some(&inside) = chars.get(i)
+                    && inside != c
+                {
                     // In double quotes a backslash guards the next one.
-                    if c == '"' && chars[i] == '\\' {
+                    if c == '"' && inside == '\\' {
                         i += 1;
                     }
                     i += 1;
@@ -197,7 +213,7 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
                 let open = i;
                 i += 1;
                 if chars.get(i) == Some(&'{') {
-                    while i < chars.len() && chars[i] != '}' {
+                    while chars.get(i).is_some_and(|c| *c != '}') {
                         i += 1;
                     }
                     i = (i + 1).min(chars.len());
@@ -212,7 +228,10 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
                     out.append(&mut pieces);
                     return i;
                 } else {
-                    while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                    while chars
+                        .get(i)
+                        .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+                    {
                         i += 1;
                     }
                     // `$?`, `$$`, `$1`, `$@` and the like.
@@ -232,8 +251,7 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
     }
     bare(bare_from, i, &mut pieces);
 
-    let whole_bare = pieces.len() == 1 && pieces[0].kind == Kind::Plain;
-    let text: String = chars[start..i].iter().collect();
+    let text = text(chars, start, i);
     if *command_next {
         // `NAME=value` before the command is not the command.
         // (`x+=1` and `arr[2]=x` are assignments too.)
@@ -255,18 +273,20 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
         // Whether it takes a word of its own cannot be known, so
         // which later word is the command cannot either: none is
         // marked as one, and so none can be called missing.
-        if text.starts_with('-') && whole_bare {
-            pieces[0].kind = Kind::Option;
+        if text.starts_with('-')
+            && let Some(only) = whole_bare(&mut pieces)
+        {
+            only.kind = Kind::Option;
             *command_next = false;
             out.append(&mut pieces);
             return i;
         }
-        if whole_bare {
-            pieces[0].kind = Kind::Command;
+        if let Some(only) = whole_bare(&mut pieces) {
+            only.kind = Kind::Command;
         }
         *command_next = BEFORE_A_COMMAND.contains(&text.as_str());
-    } else if whole_bare {
-        pieces[0].kind = if text.starts_with('-') {
+    } else if let Some(only) = whole_bare(&mut pieces) {
+        only.kind = if text.starts_with('-') {
             Kind::Option
         } else {
             Kind::Argument

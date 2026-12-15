@@ -152,7 +152,19 @@ impl InputEditor {
 
     /// Replace the byte range `[start, end)` with `replacement`.
     /// Cursor is placed at `start + replacement.len()`.
+    ///
+    /// A range that is not a piece of the buffer (past its end,
+    /// backwards, or cutting a character in two) is a bug in the
+    /// caller: it is written to the log as an error and nothing is
+    /// changed.
     pub fn replace_range(&mut self, start: usize, end: usize, replacement: &str) {
+        if self.buffer.get(start..end).is_none() {
+            log::error!(
+                "asked to replace bytes {start}..{end} of a {}-byte line, which are not a piece of it; the line is left as it was",
+                self.buffer.len()
+            );
+            return;
+        }
         self.record(EditKind::Other);
         self.leave_recall();
         self.buffer.replace_range(start..end, replacement);
@@ -163,7 +175,36 @@ impl InputEditor {
     /// Wide-character support (CJK) will land with text shaping (#20).
     #[must_use]
     pub fn cursor_col(&self) -> usize {
-        self.buffer[..self.cursor].chars().count()
+        self.before_cursor().chars().count()
+    }
+
+    /// The buffer in two: what is before the cursor, and what is
+    /// after it.
+    ///
+    /// The cursor is always on a character boundary. Were it not (a
+    /// bug in this file), that is written to the log as an error and
+    /// the cursor is taken to be at the end of the buffer.
+    fn at_cursor(&self) -> (&str, &str) {
+        self.buffer.split_at_checked(self.cursor).unwrap_or_else(|| {
+            log::error!(
+                "the cursor is at byte {} of a {}-byte line, which is not the start of a character; the end of the line is used",
+                self.cursor,
+                self.buffer.len()
+            );
+            (self.buffer.as_str(), "")
+        })
+    }
+
+    /// The text before the cursor. See [`Self::at_cursor`].
+    fn before_cursor(&self) -> &str {
+        self.at_cursor().0
+    }
+
+    /// Call before an edit at the cursor: a cursor that is not on a
+    /// character boundary (see [`Self::at_cursor`]) goes to the end
+    /// of the buffer, so the edit cannot cut a character in two.
+    fn settle_cursor(&mut self) {
+        self.cursor = self.before_cursor().len();
     }
 
     /// Insert text at the cursor position.
@@ -173,6 +214,7 @@ impl InputEditor {
             Some(_) if text.chars().count() == 1 => EditKind::TypeWord,
             _ => EditKind::Other, // paste, newline, multi-char
         };
+        self.settle_cursor();
         self.record(kind);
         self.leave_recall();
         self.buffer.insert_str(self.cursor, text);
@@ -184,6 +226,7 @@ impl InputEditor {
         if self.cursor == 0 {
             return;
         }
+        self.settle_cursor();
         self.record(EditKind::Backspace);
         self.leave_recall();
         let prev = self.prev_char_boundary();
@@ -196,6 +239,7 @@ impl InputEditor {
         if self.cursor >= self.buffer.len() {
             return;
         }
+        self.settle_cursor();
         self.record(EditKind::DeleteForward);
         self.leave_recall();
         let next = self.next_char_boundary();
@@ -266,17 +310,18 @@ impl InputEditor {
     }
 
     fn prev_char_boundary(&self) -> usize {
-        self.buffer[..self.cursor]
+        self.before_cursor()
             .char_indices()
             .last()
             .map_or(0, |(i, _)| i)
     }
 
     fn next_char_boundary(&self) -> usize {
-        self.buffer[self.cursor..]
+        let (before, after) = self.at_cursor();
+        after
             .char_indices()
             .nth(1)
-            .map_or(self.buffer.len(), |(i, _)| self.cursor + i)
+            .map_or(self.buffer.len(), |(i, _)| before.len() + i)
     }
 }
 
@@ -436,7 +481,9 @@ impl InputEditor {
             at.saturating_add(steps)
         }
         .clamp(oldest, newest);
-        self.stand_on(search.matches[to]);
+        if let Some(place) = search.matches.get(to).copied() {
+            self.stand_on(place);
+        }
     }
 
     /// Leave the search with the command stood on in the buffer, to
@@ -532,7 +579,7 @@ impl InputEditor {
     /// Zero-based line index containing the cursor.
     #[must_use]
     pub fn cursor_line(&self) -> usize {
-        self.buffer[..self.cursor].matches('\n').count()
+        self.before_cursor().matches('\n').count()
     }
 
     /// Character-count column within the cursor's line, measured
@@ -540,8 +587,7 @@ impl InputEditor {
     /// buffer start on line 0).
     #[must_use]
     pub fn cursor_col_in_line(&self) -> usize {
-        let line_start = self.current_line_start();
-        self.buffer[line_start..self.cursor].chars().count()
+        self.current_line().chars().count()
     }
 
     /// Move the cursor to the first character of the current line.
@@ -556,10 +602,9 @@ impl InputEditor {
     /// final line.
     pub fn end_line(&mut self) {
         self.break_group();
-        let rel = self.buffer[self.cursor..]
-            .find('\n')
-            .unwrap_or(self.buffer.len() - self.cursor);
-        self.cursor += rel;
+        let (before, after) = self.at_cursor();
+        let rel = after.find('\n').unwrap_or(after.len());
+        self.cursor = before.len() + rel;
     }
 
     /// Insert a newline at the cursor position. Kept as its own
@@ -574,19 +619,15 @@ impl InputEditor {
     /// Returns `false` if already on line 0.
     pub fn move_up(&mut self) -> bool {
         self.break_group();
-        let current_start = self.current_line_start();
-        if current_start == 0 {
+        // The previous line is what lies between the newline that
+        // ends it (the one before the cursor's line) and the newline
+        // before that (or the buffer start).
+        let Some((above, current_line)) = self.before_cursor().rsplit_once('\n') else {
             return false; // already on the first line
-        }
-        let col = self.buffer[current_start..self.cursor].chars().count();
-
-        // Previous line starts right after the newline before
-        // `current_start - 1` (or the buffer start).
-        let prev_line_end = current_start - 1; // the '\n' byte
-        let prev_line_start = self.buffer[..prev_line_end]
-            .rfind('\n')
-            .map_or(0, |i| i + 1);
-        let prev_line = &self.buffer[prev_line_start..prev_line_end];
+        };
+        let col = current_line.chars().count();
+        let prev_line = above.rsplit_once('\n').map_or(above, |(_, line)| line);
+        let prev_line_start = above.len() - prev_line.len();
 
         // Walk `col` chars into the previous line, or stop at its end.
         let target_offset = prev_line
@@ -602,23 +643,17 @@ impl InputEditor {
     /// Returns `false` if already on the last line.
     pub fn move_down(&mut self) -> bool {
         self.break_group();
-        let current_start = self.current_line_start();
-        let col = self.buffer[current_start..self.cursor].chars().count();
+        let col = self.current_line().chars().count();
 
         // Next line starts right after the next '\n' from the cursor.
-        let next_nl = self.buffer[self.cursor..]
-            .find('\n')
-            .map(|rel| self.cursor + rel);
-        let Some(next_nl) = next_nl else {
+        let (before, after) = self.at_cursor();
+        let Some((rest_of_line, below)) = after.split_once('\n') else {
             return false; // already on the last line
         };
-        let next_line_start = next_nl + 1;
+        let next_line_start = before.len() + rest_of_line.len() + 1;
 
         // Next line ends at the following '\n' or the buffer end.
-        let next_line_end = self.buffer[next_line_start..]
-            .find('\n')
-            .map_or(self.buffer.len(), |rel| next_line_start + rel);
-        let next_line = &self.buffer[next_line_start..next_line_end];
+        let next_line = below.split_once('\n').map_or(below, |(line, _)| line);
 
         let target_offset = next_line
             .char_indices()
@@ -628,10 +663,16 @@ impl InputEditor {
         true
     }
 
+    /// The cursor's line, from its first character up to the cursor.
+    fn current_line(&self) -> &str {
+        let before = self.before_cursor();
+        before.rsplit_once('\n').map_or(before, |(_, line)| line)
+    }
+
     /// Byte offset of the first character on the cursor's current
     /// line.
     fn current_line_start(&self) -> usize {
-        self.buffer[..self.cursor].rfind('\n').map_or(0, |i| i + 1)
+        self.before_cursor().len() - self.current_line().len()
     }
 }
 
@@ -1048,5 +1089,47 @@ mod tests {
         drop(e.take_line());
         assert!(!e.undo());
         assert_eq!(e.buffer(), "");
+    }
+
+    /// A range that cuts a character in two, runs past the end or
+    /// runs backwards changes nothing (it used to panic).
+    #[test]
+    fn replacing_what_is_not_a_piece_of_the_line_changes_nothing() {
+        let mut e = InputEditor::new();
+        e.insert_str("caf\u{e9} x");
+        for (start, end) in [(4, 5), (0, 4), (2, 99), (5, 2)] {
+            e.replace_range(start, end, "!");
+            assert_eq!(e.buffer(), "caf\u{e9} x", "{start}..{end}");
+            assert_eq!(e.cursor(), 7);
+        }
+        e.replace_range(3, 5, "e");
+        assert_eq!(e.buffer(), "cafe x");
+        assert_eq!(e.cursor(), 4);
+    }
+
+    /// A cursor inside a character cannot come about; were it to,
+    /// every reading and edit treats it as the end of the line.
+    #[test]
+    fn a_cursor_inside_a_character_is_taken_as_the_end() {
+        let mut e = InputEditor::new();
+        e.insert_str("a\nh\u{e9}");
+        e.cursor = 4; // inside the two-byte `é`
+        assert_eq!(e.cursor_col(), 4);
+        assert_eq!(e.cursor_line(), 1);
+        assert_eq!(e.cursor_col_in_line(), 2);
+        e.insert_str("!");
+        assert_eq!(e.buffer(), "a\nh\u{e9}!");
+        e.cursor = 4;
+        e.backspace();
+        assert_eq!(e.buffer(), "a\nh\u{e9}");
+        e.cursor = 4;
+        e.move_left();
+        assert_eq!(e.cursor(), 3);
+        e.cursor = 4;
+        assert!(e.move_up());
+        assert_eq!(e.cursor(), 1);
+        e.cursor = 4;
+        e.end_line();
+        assert_eq!(e.cursor(), 5);
     }
 }

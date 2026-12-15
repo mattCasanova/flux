@@ -1658,3 +1658,43 @@ fn a_row_below_the_screen_is_not_read() {
     let text = state.rows_as_text(first..=first + 40, history, 0);
     assert_eq!(text, "one\ntwo", "the screen's rows and no more");
 }
+
+/// Blocks are numbered against the main screen's scrollback. While a
+/// full-screen program is up the grid has none, so their rows are
+/// rows it does not have: a change of width there, or a read of a
+/// block's text, must pass them over and not ask the grid for them.
+#[test]
+fn a_width_change_under_a_full_screen_program_reads_no_row_the_grid_lacks() {
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    state.process_bytes(b"\x1b]133;A\x07$ \x1b]133;B\x07seq 200\r\n\x1b]133;C\x07");
+    for i in 0..200 {
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
+    }
+    state.process_bytes(b"\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07");
+    assert!(state.select_block_step(-1));
+    state.process_bytes(b"\x1b[?1049h");
+    drop(state.selected_block_text());
+    drop(state.last_block_output());
+    state.resize(60, 24);
+    drop(state.grid_snapshot());
+    drop(state.selected_block_text());
+    drop(state.last_block_output());
+    state.process_bytes(b"\x1b[?1049l");
+    drop(state.grid_snapshot());
+    state.resize(100, 30);
+    drop(state.grid_snapshot());
+}
+
+/// A terminal with no columns or no rows is not a size: it is
+/// refused, and the terminal stays as it was.
+#[test]
+fn a_size_of_nothing_is_refused() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"one\r\n");
+    state.resize(0, 4);
+    state.resize(20, 0);
+    state.resize(0, 0);
+    assert_eq!((state.cols(), state.rows()), (20, 4));
+    state.resize(10, 3);
+    assert_eq!((state.cols(), state.rows()), (10, 3));
+}

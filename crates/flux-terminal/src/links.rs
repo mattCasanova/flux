@@ -27,12 +27,16 @@ fn scheme_ending_at(line: &[char], colon: usize) -> Option<usize> {
             return None;
         }
         let start = colon.checked_sub(name.len())?;
-        let matches = line[start..colon]
+        let matches = line
+            .get(start..colon)?
             .iter()
             .zip(name.chars())
             .all(|(a, b)| a.to_ascii_lowercase() == b);
         // A scheme in the middle of a word (`xhttp://`) is not one.
-        let after_a_word = start > 0 && line[start - 1].is_alphanumeric();
+        let after_a_word = start
+            .checked_sub(1)
+            .and_then(|before| line.get(before))
+            .is_some_and(|c| c.is_alphanumeric());
         (matches && !after_a_word).then_some(start)
     })
 }
@@ -47,8 +51,8 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut from = 0;
     let mut colon = 0;
-    while colon < line.len() {
-        if line[colon] != ':' {
+    while let Some(&c) = line.get(colon) {
+        if c != ':' {
             colon += 1;
             continue;
         }
@@ -62,13 +66,13 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
         // when two stand with nothing between them.
         let mut end = body;
         let (mut round, mut square) = (0i32, 0i32);
-        while end < line.len() && part_of_a_url(line[end]) {
-            if line[end] == ':' && end > body && scheme_ending_at(line, end).is_some() {
+        while let Some(&c) = line.get(end).filter(|c| part_of_a_url(**c)) {
+            if c == ':' && end > body && scheme_ending_at(line, end).is_some() {
                 // Back to before that scheme's name (and a comma).
                 end = scheme_ending_at(line, end).unwrap_or(end);
                 break;
             }
-            match line[end] {
+            match c {
                 '(' => round += 1,
                 ')' => round -= 1,
                 '[' => square += 1,
@@ -81,10 +85,10 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
         // stop, a comma, emphasis marks, a closing bracket that was
         // opened before the URL began.
         while end > body {
-            match line[end - 1] {
-                ')' if round < 0 => round += 1,
-                ']' if square < 0 => square += 1,
-                c if ".,;:!?'\"*_~…。、".contains(c) => {}
+            match line.get(end - 1) {
+                Some(')') if round < 0 => round += 1,
+                Some(']') if square < 0 => square += 1,
+                Some(c) if ".,;:!?'\"*_~…。、".contains(*c) => {}
                 _ => break,
             }
             end -= 1;
@@ -102,16 +106,15 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
 /// another host, or one that is not a path at all.
 #[must_use]
 pub fn file_url_path(url: &str) -> Option<std::path::PathBuf> {
-    let rest = url
-        .get(..7)
-        .filter(|scheme| scheme.eq_ignore_ascii_case("file://"))
-        .map(|_| &url[7..])?;
-    let slash = rest.find('/')?;
-    let host = &rest[..slash];
+    let (scheme, rest) = url.split_at_checked(7)?;
+    if !scheme.eq_ignore_ascii_case("file://") {
+        return None;
+    }
+    let (host, path) = rest.split_at_checked(rest.find('/')?)?;
     if !(host.is_empty() || host.eq_ignore_ascii_case("localhost")) {
         return None;
     }
-    let path = percent_encoding::percent_decode_str(&rest[slash..])
+    let path = percent_encoding::percent_decode_str(path)
         .decode_utf8()
         .ok()?;
     Some(std::path::PathBuf::from(path.into_owned()))
@@ -140,12 +143,12 @@ pub const fn unseen(c: char) -> bool {
 /// a URL with no host (`mailto:`).
 #[must_use]
 pub fn host(url: &str) -> Option<&str> {
-    let rest = &url[url.find("://")? + 3..];
-    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
     let host = authority.rsplit('@').next()?;
     // An IPv6 address keeps its brackets and loses only a port after.
     let host = match host.rfind(']') {
-        Some(close) => &host[..=close],
+        Some(close) => host.get(..=close)?,
         None => host.split(':').next()?,
     };
     (!host.is_empty()).then_some(host)

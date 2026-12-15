@@ -219,7 +219,7 @@ impl GlyphAtlas {
         let mut best = UiLine::default();
         while high - low > 1 {
             let mid = usize::midpoint(low, high);
-            let tail: String = chars[mid..].iter().collect();
+            let tail: String = chars.iter().skip(mid).collect();
             let line = self.shape_ui(queue, &tail, size, weight);
             if line.width <= max_width {
                 best = line;
@@ -251,7 +251,7 @@ impl GlyphAtlas {
         let mut best = UiLine::default();
         while low < high {
             let mid = (low + high).div_ceil(2);
-            let mut cut: String = chars[..mid].iter().collect();
+            let mut cut: String = chars.iter().take(mid).collect();
             cut.truncate(cut.trim_end().len());
             cut.push('…');
             let line = self.shape_ui(queue, &cut, size, weight);

@@ -342,7 +342,8 @@ fn read_layout(file: &Path) -> Result<Layout> {
         .with_context(|| format!("reading {}", file.display()))?
         .len();
     anyhow::ensure!(
-        size <= crate::mux::layout::MAX_FILE_BYTES as u64,
+        // A size too large for a `usize` is larger than the limit.
+        usize::try_from(size).is_ok_and(|size| size <= crate::mux::layout::MAX_FILE_BYTES),
         "the saved layout is {size} bytes, far more than any real one"
     );
     let text =

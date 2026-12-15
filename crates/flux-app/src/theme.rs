@@ -96,6 +96,13 @@ pub(crate) struct Loaded {
     pub problems: Vec<String>,
 }
 
+/// The line of `text` that byte `at` is on, counted from 1. Counted
+/// in bytes, so `at` may be anywhere, inside a character or past the
+/// end.
+pub(crate) fn line_of(text: &[u8], at: usize) -> usize {
+    text.iter().take(at).filter(|byte| **byte == b'\n').count() + 1
+}
+
 /// Read a theme from the text of its file. `fallback_title` names it
 /// when the file gives no `name`.
 ///
@@ -105,9 +112,7 @@ pub(crate) struct Loaded {
 pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
         // Which line, so a long file can be fixed without a hunt.
-        let line = e
-            .span()
-            .map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
+        let line = e.span().map(|span| line_of(text.as_bytes(), span.start));
         // The parser's message can run over two lines; make it one.
         let why = e.message().lines().collect::<Vec<_>>().join(", ");
         match line {
@@ -246,20 +251,33 @@ fn stock_colors(background: Color) -> [Color; 16] {
     if !light {
         return ResolvedTheme::default().ansi;
     }
+    light_stock_colors().unwrap_or_else(|e| {
+        log::error!("{e:#}; the dark stock colors are used in its place");
+        ResolvedTheme::default().ansi
+    })
+}
+
+/// The sixteen colors of the light stock theme. An error is a fault
+/// in the theme as built in, not in anything of the user's.
+fn light_stock_colors() -> Result<[Color; 16]> {
     let (_, text) = BUILT_IN
         .iter()
         .find(|(name, _)| *name == LIGHT_STOCK)
-        .expect("the light stock theme is built in");
+        .with_context(|| format!("the light stock theme {LIGHT_STOCK} is not built in"))?;
     // Read straight from its sixteen keys, not through `parse`: a
     // stock theme that lost a color would otherwise ask for itself
     // without end.
-    let table: toml::Table = text.parse().expect("the light stock theme is valid TOML");
-    ANSI_KEYS.map(|key| {
-        table
+    let table: toml::Table = text
+        .parse()
+        .with_context(|| format!("the light stock theme {LIGHT_STOCK} does not parse"))?;
+    let mut colors = [Color::default(); 16];
+    for (slot, key) in colors.iter_mut().zip(ANSI_KEYS) {
+        *slot = table
             .get(key)
             .and_then(|value| color_of(value).ok())
-            .unwrap_or_else(|| panic!("the light stock theme does not set `{key}`"))
-    })
+            .with_context(|| format!("the light stock theme {LIGHT_STOCK} does not set `{key}`"))?;
+    }
+    Ok(colors)
 }
 
 /// True for a name that may be a theme's file name: letters, digits,
@@ -315,21 +333,25 @@ impl Slot {
         }
     }
 
-    /// The slot's color in `theme`.
-    pub(crate) fn color_in(self, theme: &ResolvedTheme) -> Color {
-        match self {
-            Self::Base("background") => theme.background,
-            Self::Base("foreground") => theme.foreground,
-            Self::Base("cursor") => theme.cursor,
-            Self::Base(key) => match ANSI_KEYS.iter().position(|ansi| *ansi == key) {
-                Some(index) => theme.ansi[index],
-                None => unreachable!("{key} is not a base color of a theme"),
-            },
-            Self::Ui(key) => match theme.ui.get_by_name(key) {
-                Some(color) => color,
-                None => unreachable!("{key} is not a chrome color of a theme"),
-            },
+    /// The slot's color in `theme`. `None`, and an error in the log,
+    /// for a slot whose key is no color of a theme: a bug in whatever
+    /// made the slot.
+    pub(crate) fn color_in(self, theme: &ResolvedTheme) -> Option<Color> {
+        let color = match self {
+            Self::Base("background") => Some(theme.background),
+            Self::Base("foreground") => Some(theme.foreground),
+            Self::Base("cursor") => Some(theme.cursor),
+            Self::Base(key) => ANSI_KEYS
+                .iter()
+                .zip(&theme.ansi)
+                .find(|(ansi, _)| **ansi == key)
+                .map(|(_, color)| *color),
+            Self::Ui(key) => theme.ui.get_by_name(key),
+        };
+        if color.is_none() {
+            log::error!("{self:?} is not a color of a theme");
         }
+        color
     }
 }
 
@@ -338,22 +360,29 @@ impl Slot {
 /// edited as a theme. Every chrome color is written, worked out or
 /// not, so that the window looks the same the moment after as the
 /// moment before.
-fn written_out(title: &str, theme: &ResolvedTheme) -> String {
+///
+/// An error, and no text, if a slot's color cannot be read: a theme
+/// file is never written with a color guessed.
+fn written_out(title: &str, theme: &ResolvedTheme) -> Result<String> {
     let mut text = format!("name = {}\n\n", toml_edit::Value::from(title));
     let line = |key: &str, color: Color| format!("{key} = \"{}\"\n", color.to_hex());
+    let read = |slot: Slot| {
+        slot.color_in(theme)
+            .with_context(|| format!("the theme has no color for `{}`", slot.key()))
+    };
     for slot in Slot::all() {
         if let Slot::Base(key) = slot {
-            text.push_str(&line(key, slot.color_in(theme)));
+            text.push_str(&line(key, read(slot)?));
         }
     }
     text.push_str(&line("block_header", theme.block_header));
     text.push_str("\n[ui]\n");
     for slot in Slot::all() {
         if let Slot::Ui(key) = slot {
-            text.push_str(&line(key, slot.color_in(theme)));
+            text.push_str(&line(key, read(slot)?));
         }
     }
-    text
+    Ok(text)
 }
 
 /// Write `text` to `file`, which must not exist yet: a copy never
@@ -504,10 +533,11 @@ impl Themes {
                 let mut document: toml_edit::DocumentMut = text
                     .parse()
                     .with_context(|| format!("built-in theme {base} does not parse"))?;
-                document["name"] = toml_edit::value(format!("{title} (custom)"));
+                *document.entry("name").or_insert(toml_edit::Item::None) =
+                    toml_edit::value(format!("{title} (custom)"));
                 (format!("{base}-custom"), document.to_string())
             }
-            None => ("custom".to_string(), written_out("Custom", in_force)),
+            None => ("custom".to_string(), written_out("Custom", in_force)?),
         };
         let mut document: toml_edit::DocumentMut =
             text.parse().context("the new theme does not parse")?;
@@ -1023,10 +1053,16 @@ mod tests {
         let theme = Themes::built_in().load("catppuccin-mocha").unwrap().theme;
         // Every slot can be read, and reads the theme's own color.
         for slot in slots {
-            let _ = slot.color_in(&theme);
+            assert!(slot.color_in(&theme).is_some(), "{}", slot.key());
         }
-        assert_eq!(Slot::Base("red").color_in(&theme).to_hex(), "#f38ba8");
-        assert_eq!(Slot::Ui("cursor_text").color_in(&theme).to_hex(), "#1e1e2e");
+        assert_eq!(
+            Slot::Base("red").color_in(&theme).unwrap().to_hex(),
+            "#f38ba8"
+        );
+        assert_eq!(
+            Slot::Ui("cursor_text").color_in(&theme).unwrap().to_hex(),
+            "#1e1e2e"
+        );
     }
 
     /// A built-in theme is not changed: the color goes into a copy
@@ -1132,8 +1168,8 @@ mod tests {
         for slot in Slot::all() {
             if slot != Slot::Base("cursor") {
                 assert_eq!(
-                    slot.color_in(&written.theme).to_hex(),
-                    slot.color_in(&in_force).to_hex(),
+                    slot.color_in(&written.theme).unwrap().to_hex(),
+                    slot.color_in(&in_force).unwrap().to_hex(),
                     "{}",
                     slot.key()
                 );

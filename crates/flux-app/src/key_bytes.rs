@@ -96,7 +96,7 @@ fn new_form(code: u32, held: u8, text: Option<&str>) -> Vec<u8> {
     let text: Vec<String> = text
         .into_iter()
         .flat_map(str::chars)
-        .map(|c| (c as u32).to_string())
+        .map(|c| u32::from(c).to_string())
         .collect();
     if held != 0 || !text.is_empty() {
         out.push(';');
@@ -220,14 +220,14 @@ pub(crate) fn bytes(
                 return Some(typed.as_bytes().to_vec());
             }
             return Some(new_form(
-                code as u32,
+                u32::from(code),
                 chord,
                 typed.filter(|_| asked.with_text),
             ));
         }
         // Ctrl with a key: `Ctrl+I` is not Tab, `Ctrl+M` is not Enter.
         if asked.tell_apart && mods.control_key() {
-            return Some(new_form(code as u32, chord, None));
+            return Some(new_form(u32::from(code), chord, None));
         }
     }
     text.filter(|text| !text.is_empty())

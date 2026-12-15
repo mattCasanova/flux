@@ -412,7 +412,11 @@ impl App {
         // below goes on top of the file as it now is, and must not
         // hide a change made to it.
         self.poll_config_now();
-        change.apply(&mut self.config);
+        if !change.apply(&mut self.config) {
+            // Said in the log by `apply`. A value of the wrong kind
+            // is not written to the config file either.
+            return;
+        }
         match change.setting {
             Setting::FontSize => {
                 let size = self.config.font.size;
@@ -473,7 +477,12 @@ impl App {
         // As a hex code, which is all a theme file can hold: many
         // worked-out colors fall between two codes, and typing such
         // a color's own code back must not count as a change.
-        if slot.color_in(&self.theme).to_hex() == color.to_hex() {
+        let Some(now) = slot.color_in(&self.theme) else {
+            // Said in the log by `color_in`. A slot that cannot be
+            // read is not written to a theme file.
+            return;
+        };
+        if now.to_hex() == color.to_hex() {
             return;
         }
         let before = self.config.theme.name.clone();

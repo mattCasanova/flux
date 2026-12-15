@@ -354,6 +354,11 @@ impl Keymap {
             bindings: HashMap::new(),
             primary: HashMap::new(),
         };
+        #[expect(
+            clippy::expect_used,
+            clippy::panic,
+            reason = "every chord below is written out here, and the test `defaults_have_no_collisions_on_either_platform` builds both layouts: one that does not parse, or is bound twice, fails that test and is never shipped"
+        )]
         let mut bind = |action: Action, chord: String| {
             let chord = Chord::parse(&chord).expect("default chord parses");
             map.primary.entry(action).or_insert_with(|| chord.clone());

@@ -115,6 +115,10 @@ impl UiColors {
         reason = "the only `expect` parses hex colors written in this body; none comes from the caller"
     )]
     pub fn derive(ansi: &[Color; 16], foreground: Color, background: Color, cursor: Color) -> Self {
+        #[expect(
+            clippy::expect_used,
+            reason = "every color given to `hex` is a literal in this body, and the tests build this palette"
+        )]
         let hex = |s: &str| Color::from_hex(s).expect("built-in ui hex is valid");
         let accent = ansi[4];
         Self {
@@ -462,6 +466,10 @@ pub struct ResolvedTheme {
 impl ResolvedTheme {
     /// ANSI palette lookup for indices 0–15.
     #[must_use]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "`idx & 0xf` is 15 at most, and the palette holds 16 colors"
+    )]
     pub const fn ansi(&self, idx: usize) -> Color {
         self.ansi[idx & 0xf]
     }
@@ -531,6 +539,10 @@ fn blend(base: Color, tint: Color, amount: f32) -> Color {
 
 impl Default for ResolvedTheme {
     fn default() -> Self {
+        #[expect(
+            clippy::expect_used,
+            reason = "every color given to `hex` is a literal in this body, and the tests build this theme"
+        )]
         let hex = |s: &str| Color::from_hex(s).expect("built-in palette hex is valid");
         let mut theme = Self {
             // Tokyo Night Storm

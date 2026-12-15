@@ -19,23 +19,24 @@
 
 use std::path::{Path, PathBuf};
 
-/// Platform-specific behavior.
+/// Platform-specific behavior. Each folder is `None` when the system
+/// names none: the user has no home folder to put it in.
 pub(crate) trait Platform {
     /// Directory for user config files (`config.toml`, themes, etc.)
-    fn config_dir() -> PathBuf;
+    fn config_dir() -> Option<PathBuf>;
 
     /// Directory for durable user data (command history, saved
     /// sessions, persistent state that survives a crash).
-    fn data_dir() -> PathBuf;
+    fn data_dir() -> Option<PathBuf>;
 
     /// Directory for transient app state (logs, crash dumps, PID
     /// files). Distinct from `data_dir` — state is recoverable
     /// metadata, data is user content.
-    fn state_dir() -> PathBuf;
+    fn state_dir() -> Option<PathBuf>;
 
     /// Directory for regenerable caches (compiled themes, glyph
     /// snapshots, anything that can be rebuilt from scratch).
-    fn cache_dir() -> PathBuf;
+    fn cache_dir() -> Option<PathBuf>;
 }
 
 /// macOS platform.
@@ -44,23 +45,23 @@ pub(crate) struct CurrentPlatform;
 
 #[cfg(target_os = "macos")]
 impl Platform for CurrentPlatform {
-    fn config_dir() -> PathBuf {
+    fn config_dir() -> Option<PathBuf> {
         // CLI tools on macOS conventionally use ~/.config
-        dirs::home_dir().unwrap().join(".config/flux")
+        dirs::home_dir().map(|home| home.join(".config/flux"))
     }
 
-    fn data_dir() -> PathBuf {
-        dirs::home_dir().unwrap().join(".local/share/flux")
+    fn data_dir() -> Option<PathBuf> {
+        dirs::home_dir().map(|home| home.join(".local/share/flux"))
     }
 
-    fn state_dir() -> PathBuf {
+    fn state_dir() -> Option<PathBuf> {
         // No XDG_STATE_HOME equivalent on macOS; mirror the Linux
         // convention so logs live alongside the config tree.
-        dirs::home_dir().unwrap().join(".local/state/flux")
+        dirs::home_dir().map(|home| home.join(".local/state/flux"))
     }
 
-    fn cache_dir() -> PathBuf {
-        dirs::home_dir().unwrap().join(".cache/flux")
+    fn cache_dir() -> Option<PathBuf> {
+        dirs::home_dir().map(|home| home.join(".cache/flux"))
     }
 }
 
@@ -70,30 +71,30 @@ pub(crate) struct CurrentPlatform;
 
 #[cfg(target_os = "linux")]
 impl Platform for CurrentPlatform {
-    fn config_dir() -> PathBuf {
+    fn config_dir() -> Option<PathBuf> {
         // XDG standard: $XDG_CONFIG_HOME or ~/.config
         dirs::config_dir()
-            .unwrap_or_else(|| dirs::home_dir().unwrap().join(".config"))
-            .join("flux")
+            .or_else(|| dirs::home_dir().map(|home| home.join(".config")))
+            .map(|dir| dir.join("flux"))
     }
 
-    fn data_dir() -> PathBuf {
+    fn data_dir() -> Option<PathBuf> {
         dirs::data_dir()
-            .unwrap_or_else(|| dirs::home_dir().unwrap().join(".local/share"))
-            .join("flux")
+            .or_else(|| dirs::home_dir().map(|home| home.join(".local/share")))
+            .map(|dir| dir.join("flux"))
     }
 
-    fn state_dir() -> PathBuf {
+    fn state_dir() -> Option<PathBuf> {
         // XDG_STATE_HOME or ~/.local/state
         dirs::state_dir()
-            .unwrap_or_else(|| dirs::home_dir().unwrap().join(".local/state"))
-            .join("flux")
+            .or_else(|| dirs::home_dir().map(|home| home.join(".local/state")))
+            .map(|dir| dir.join("flux"))
     }
 
-    fn cache_dir() -> PathBuf {
+    fn cache_dir() -> Option<PathBuf> {
         dirs::cache_dir()
-            .unwrap_or_else(|| dirs::home_dir().unwrap().join(".cache"))
-            .join("flux")
+            .or_else(|| dirs::home_dir().map(|home| home.join(".cache")))
+            .map(|dir| dir.join("flux"))
     }
 }
 
@@ -103,24 +104,24 @@ pub struct CurrentPlatform;
 
 #[cfg(target_os = "windows")]
 impl Platform for CurrentPlatform {
-    fn config_dir() -> PathBuf {
+    fn config_dir() -> Option<PathBuf> {
         // %APPDATA%\flux
-        dirs::config_dir().unwrap().join("flux")
+        dirs::config_dir().map(|dir| dir.join("flux"))
     }
 
-    fn data_dir() -> PathBuf {
-        dirs::data_local_dir().unwrap().join("flux")
+    fn data_dir() -> Option<PathBuf> {
+        dirs::data_local_dir().map(|dir| dir.join("flux"))
     }
 
-    fn state_dir() -> PathBuf {
+    fn state_dir() -> Option<PathBuf> {
         // Windows has no XDG state equivalent; use %LOCALAPPDATA%\flux\state
         // so logs stay local to the machine rather than roaming profiles.
-        dirs::data_local_dir().unwrap().join("flux").join("state")
+        dirs::data_local_dir().map(|dir| dir.join("flux").join("state"))
     }
 
-    fn cache_dir() -> PathBuf {
+    fn cache_dir() -> Option<PathBuf> {
         // %LOCALAPPDATA%\flux\cache
-        dirs::cache_dir().unwrap().join("flux")
+        dirs::cache_dir().map(|dir| dir.join("flux"))
     }
 }
 
@@ -139,11 +140,47 @@ fn ensure_dir(dir: &Path, label: &'static str) {
     }
 }
 
+/// Where a folder is said to be when the system names none. It is
+/// under a file, so nothing can be made or found there: every read
+/// and write fails with its own error, and nothing of the user's is
+/// kept anywhere that is not theirs.
+const NOWHERE: &str = "/dev/null/flux-no-home";
+
+/// Check that the system names all four folders, before anything is
+/// read or written. An error here stops Flux at startup.
+pub(crate) fn require_dirs() -> anyhow::Result<()> {
+    let found = [
+        (CurrentPlatform::config_dir(), "config"),
+        (CurrentPlatform::data_dir(), "data"),
+        (CurrentPlatform::state_dir(), "state"),
+        (CurrentPlatform::cache_dir(), "cache"),
+    ];
+    for (dir, label) in found {
+        anyhow::ensure!(
+            dir.is_some(),
+            "no {label} folder: this user has no home folder (is HOME set?)"
+        );
+    }
+    Ok(())
+}
+
+/// The folder the system named, or [`NOWHERE`] and an error in the
+/// log. `main` has already refused to start without one (see
+/// [`require_dirs`]), so the second is a bug.
+fn found_or_nowhere(dir: Option<PathBuf>, label: &'static str) -> PathBuf {
+    dir.unwrap_or_else(|| {
+        log::error!(
+            "no {label} folder: this user has no home folder; {NOWHERE} stands in, where nothing can be read or written"
+        );
+        PathBuf::from(NOWHERE).join(label)
+    })
+}
+
 /// The user's config file. It exists after the first run, which
 /// writes the commented default.
 pub(crate) fn config_file() -> PathBuf {
     // Not `config_dir()`: naming the file must not create its folder.
-    CurrentPlatform::config_dir().join("config.toml")
+    found_or_nowhere(CurrentPlatform::config_dir(), "config").join("config.toml")
 }
 
 #[cfg(target_os = "macos")]
@@ -258,21 +295,21 @@ pub(crate) fn open_in_editor(path: &Path) -> std::io::Result<()> {
 /// Get the config directory for the current platform, creating it if
 /// necessary.
 pub(crate) fn config_dir() -> PathBuf {
-    let dir = CurrentPlatform::config_dir();
+    let dir = found_or_nowhere(CurrentPlatform::config_dir(), "config");
     ensure_dir(&dir, "config");
     dir
 }
 
 /// Get the durable data directory (history, saved sessions).
 pub(crate) fn data_dir() -> PathBuf {
-    let dir = CurrentPlatform::data_dir();
+    let dir = found_or_nowhere(CurrentPlatform::data_dir(), "data");
     ensure_dir(&dir, "data");
     dir
 }
 
 /// Get the app state directory (logs, crash dumps).
 pub(crate) fn state_dir() -> PathBuf {
-    let dir = CurrentPlatform::state_dir();
+    let dir = found_or_nowhere(CurrentPlatform::state_dir(), "state");
     ensure_dir(&dir, "state");
     dir
 }
@@ -280,7 +317,7 @@ pub(crate) fn state_dir() -> PathBuf {
 /// Get the regenerable cache directory. F16 theme system is the
 /// expected first consumer (compiled theme snapshots).
 pub(crate) fn cache_dir() -> PathBuf {
-    let dir = CurrentPlatform::cache_dir();
+    let dir = found_or_nowhere(CurrentPlatform::cache_dir(), "cache");
     ensure_dir(&dir, "cache");
     dir
 }

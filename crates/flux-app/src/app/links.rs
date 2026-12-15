@@ -74,16 +74,20 @@ pub(crate) fn path_named(
 /// The word of `row` that covers column `col`: what stands between
 /// blanks.
 fn word_at(row: &[char], col: usize) -> Option<String> {
-    if row.get(col).is_none_or(|c| c.is_whitespace() || *c == '\0') {
+    let blank = |c: &char| c.is_whitespace() || *c == '\0';
+    let (before, from) = row.split_at_checked(col)?;
+    if from.first().is_none_or(blank) {
         return None;
     }
-    let blank = |c: &char| c.is_whitespace() || *c == '\0';
-    let start = row[..col].iter().rposition(blank).map_or(0, |at| at + 1);
-    let end = row[col..]
-        .iter()
-        .position(blank)
-        .map_or(row.len(), |at| col + at);
-    Some(row[start..end].iter().collect())
+    let start = before.iter().rposition(blank).map_or(0, |at| at + 1);
+    let rest = from.iter().position(blank).unwrap_or(from.len());
+    Some(
+        before
+            .iter()
+            .skip(start)
+            .chain(from.iter().take(rest))
+            .collect(),
+    )
 }
 
 impl App {

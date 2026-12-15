@@ -12,7 +12,7 @@ use flux_types::num;
 use super::region::GlyphRegion;
 use super::style::GlyphStyle;
 use super::texture::ATLAS_SIZE;
-use super::{ASCII_RANGE, GlyphAtlas};
+use super::{ASCII_COUNT, ASCII_RANGE, GlyphAtlas};
 
 /// Rasterize a single character in the given style and pack it into the atlas.
 /// Returns None for whitespace or unsupported glyph types (color emoji).
@@ -141,12 +141,21 @@ fn cache_key_for_char(atlas: &mut GlyphAtlas, ch: char, style: GlyphStyle) -> Op
 /// first-frame hitches. Missing glyphs stay as `NULL_REGION`.
 pub(crate) fn preload_ascii(atlas: &mut GlyphAtlas, queue: &wgpu::Queue) {
     for style in GlyphStyle::ALL {
-        let style_idx = style as usize;
         for code in ASCII_RANGE {
             if let Some(ch) = char::from_u32(code)
                 && let Some(region) = rasterize(atlas, queue, ch, style)
             {
-                atlas.ascii_regions[style_idx][code as usize] = region;
+                let slot = usize::try_from(code)
+                    .ok()
+                    .and_then(|at| style.slot_mut(&mut atlas.ascii_regions).get_mut(at));
+                if let Some(slot) = slot {
+                    *slot = region;
+                } else {
+                    log::error!(
+                        "character {code} is outside the list of {ASCII_COUNT} ASCII glyphs: \
+                         it is not kept, and will be drawn blank"
+                    );
+                }
             }
         }
     }

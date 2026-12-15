@@ -1,7 +1,7 @@
 //! Blocks as things to act on: which block a row belongs to, the
 //! selected block, stepping between blocks, and their text.
 
-use super::{AbsRow, Column, Dimensions, Line, Scroll, Span, TerminalState, num};
+use super::{AbsRow, Dimensions, Scroll, Span, TerminalState, num};
 
 /// The most of a command's echo that is read back: output written
 /// over an idle prompt can put thousands of rows between the prompt
@@ -56,15 +56,13 @@ impl TerminalState {
         let mut ran_on = true;
         for r in echo_row..last_row {
             let line = self.tracker.line(history, r);
-            if line < -(num::i64_from_usize(history)) || line >= num::i64_from_usize(self.rows) {
+            let Some(grid_row) = self.grid_row(line) else {
                 continue;
-            }
-            let grid_row = &grid[Line(num::i32_from_i64(line))];
+            };
             let from = if r == echo_row { echo_col } else { 0 };
             let mut row_text = String::new();
             let mut wraps = false;
-            for col in from..self.cols.min(grid.columns()) {
-                let cell = &grid_row[Column(col)];
+            for cell in grid_row.into_iter().take(self.cols).skip(from) {
                 wraps = cell.flags.contains(Flags::WRAPLINE);
                 if cell.flags.contains(Flags::WIDE_CHAR_SPACER) || cell.c == '\0' {
                     continue;
@@ -157,8 +155,11 @@ impl TerminalState {
                 num::usize_from_i64(next)
             }
         };
-        self.selected_block = Some(starts[target]);
-        self.ensure_block_visible(starts[target]);
+        let Some(&start) = starts.get(target) else {
+            return false; // no such block
+        };
+        self.selected_block = Some(start);
+        self.ensure_block_visible(start);
         true
     }
 
@@ -216,18 +217,16 @@ impl TerminalState {
             // screen. One that claims to be is not read: the grid
             // has nothing there, and asking it would end the
             // program.
-            if line >= num::i64_from_usize(self.rows) {
+            let Some(grid_row) = self.grid_row(line) else {
                 log::error!("a block's row {abs} is below the screen; its text is left out");
                 break;
-            }
-            let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
-            let mut row_text = String::new();
-            for col in 0..self.cols {
-                let ch = grid_row[Column(col)].c;
-                if ch != '\0' {
-                    row_text.push(ch);
-                }
-            }
+            };
+            let row_text: String = grid_row
+                .into_iter()
+                .take(self.cols)
+                .map(|cell| cell.c)
+                .filter(|ch| *ch != '\0')
+                .collect();
             if self.row_wraps(line) {
                 out.push_str(&row_text);
             } else {

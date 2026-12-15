@@ -329,7 +329,7 @@ impl TestApp {
                 };
                 let text = match typed.chars().next() {
                     Some(c) if mods.control_key() && c.is_ascii_alphabetic() => {
-                        char::from(c.to_ascii_lowercase() as u8 & 0x1f).to_string()
+                        char::from(u8::try_from(c.to_ascii_lowercase()).unwrap() & 0x1f).to_string()
                     }
                     _ => typed.clone(),
                 };
@@ -5898,7 +5898,7 @@ fn a_running_program_is_sent_keys_as_it_asked_for_them() {
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b[?1049h");
     assert!(t.app.raw_mode());
-    let sent = |t: &TestApp, from: usize| t.written(0)[from..].to_string();
+    let sent = |t: &TestApp, from: usize| t.written(0).get(from..).unwrap().to_string();
 
     // Asked whether it speaks the protocol, Flux says yes: nothing on.
     t.feed(0, b"\x1b[?u");
@@ -6243,9 +6243,9 @@ fn ctrl_r_searches_the_history() {
     t.type_text("cargo");
     t.key(NamedKey::Enter);
     assert!(
-        t.written(0)[sent..].starts_with("cargo build"),
+        t.written(0).get(sent..).unwrap().starts_with("cargo build"),
         "{:?}",
-        &t.written(0)[sent..]
+        t.written(0).get(sent..).unwrap()
     );
     assert_eq!(rows(&t), None);
 }
@@ -6511,7 +6511,12 @@ fn a_click_on_a_history_row_takes_that_command() {
     let sent = t.written(0);
     t.type_text(" --release");
     t.key(NamedKey::Enter);
-    assert!(t.written(0)[sent.len()..].starts_with("cargo build --release"));
+    assert!(
+        t.written(0)
+            .get(sent.len()..)
+            .unwrap()
+            .starts_with("cargo build --release")
+    );
 }
 
 /// The completion menu is a card of rows, each a name and its kind,

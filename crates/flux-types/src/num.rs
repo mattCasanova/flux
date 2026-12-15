@@ -2,12 +2,12 @@
 //!
 //! A bare `as` between number types can lose something without
 //! saying so: a fraction, a sign, the top bits, or the last digits
-//! of a large count. Clippy's cast lints refuse every such `as` in
-//! Flux outside this file. A conversion that can lose something is
-//! one of the functions here, and its name and its doc say what
-//! happens when the value does not fit. (An `as` those lints pass,
-//! such as a `u32` to a `usize` or an enum to its number, is still
-//! written as `as`.)
+//! of a large count. Clippy refuses every such `as` in Flux outside
+//! this file. A conversion that can lose something is one of the
+//! functions here, and its name and its doc say what happens when
+//! the value does not fit. So is one that loses nothing on the
+//! machines Flux builds for but has no `From` (a `u32` to a
+//! `usize`): its doc says so.
 //!
 //! Two rules cover all of them:
 //!
@@ -30,6 +30,7 @@
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
+    clippy::as_conversions,
     reason = "this module is where lossy number casts are given names"
 )]
 
@@ -193,6 +194,22 @@ pub fn usize_from_u64(n: u64) -> usize {
     fit(n, usize::MAX)
 }
 
+/// A `u32` as a count. Nothing is lost on any target Flux builds
+/// for (a `usize` there is 32 bits or more); were one smaller, the
+/// most a `usize` holds.
+#[must_use]
+pub fn usize_from_u32(n: u32) -> usize {
+    fit(n, usize::MAX)
+}
+
+/// A count as a `u64`. Nothing is lost on any target Flux builds
+/// for (a `usize` there is 64 bits or fewer); were one larger,
+/// `u64::MAX`.
+#[must_use]
+pub fn u64_from_usize(n: usize) -> u64 {
+    fit(n, u64::MAX)
+}
+
 /// A `u64` as an `i64`: `i64::MAX` if it is larger.
 #[must_use]
 pub fn i64_from_u64(n: u64) -> i64 {
@@ -295,6 +312,10 @@ mod tests {
         assert_eq!(u32_from_i32(-1), 0);
         assert_eq!(u32_from_i32(9), 9);
         assert_eq!(usize_from_u64(12), 12);
+        assert_eq!(usize_from_u32(u32::MAX), 4_294_967_295);
+        assert_eq!(usize_from_u32(7), 7);
+        assert_eq!(u64_from_usize(usize::MAX), 18_446_744_073_709_551_615);
+        assert_eq!(u64_from_usize(7), 7);
         assert_eq!(i64_from_u64(u64::MAX), i64::MAX);
         assert_eq!(u64_from_i64(-4), 0);
         assert_eq!(u64_from_i64(4), 4);

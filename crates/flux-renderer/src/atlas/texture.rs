@@ -2,6 +2,8 @@
 //! setup that isolates the atlas size constant and the texture format
 //! from the rasterization logic.
 
+use flux_types::num;
+
 pub(crate) const ATLAS_SIZE: u32 = 2048;
 
 pub(crate) fn create_atlas_texture(device: &wgpu::Device) -> wgpu::Texture {
@@ -22,7 +24,7 @@ pub(crate) fn create_atlas_texture(device: &wgpu::Device) -> wgpu::Texture {
 }
 
 pub(crate) fn clear_atlas_texture(queue: &wgpu::Queue, texture: &wgpu::Texture) {
-    let zeros = vec![0u8; (ATLAS_SIZE * ATLAS_SIZE) as usize];
+    let zeros = vec![0u8; num::usize_from_u32(ATLAS_SIZE * ATLAS_SIZE)];
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture,

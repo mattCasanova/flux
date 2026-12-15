@@ -76,7 +76,17 @@ impl App {
         let reported = self
             .mux
             .front_shell_tab()
-            .and_then(|index| self.mux.tabs[index].focused_pane())
+            .and_then(|index| {
+                let tab = self.mux.tabs.get(index);
+                if tab.is_none() {
+                    log::error!(
+                        "the shell in front is tab {index}, and there are {} tabs",
+                        self.mux.tabs.len()
+                    );
+                }
+                tab
+            })
+            .and_then(|tab| tab.focused_pane())
             .and_then(|pane| pane.folder())
             .map(std::path::Path::to_path_buf);
         let usable = reported.clone().filter(|folder| folder.is_dir());
@@ -322,7 +332,11 @@ impl App {
             .map(|c| if c.is_control() { ' ' } else { c })
             .collect();
         let fault: String = if clean.len() > room {
-            clean[..room - 1].iter().chain(&['…']).collect()
+            clean
+                .iter()
+                .take(room.saturating_sub(1))
+                .chain(&['…'])
+                .collect()
         } else {
             clean.into_iter().collect()
         };
@@ -1144,8 +1158,8 @@ pub(super) fn short_path(path: &std::path::Path) -> String {
     if clean.len() <= KEEP * 2 + 1 {
         return clean.into_iter().collect();
     }
-    let head: String = clean[..KEEP].iter().collect();
-    let tail: String = clean[clean.len() - KEEP..].iter().collect();
+    let head: String = clean.iter().take(KEEP).collect();
+    let tail: String = clean.iter().skip(clean.len() - KEEP).collect();
     format!("{head}…{tail}")
 }
 

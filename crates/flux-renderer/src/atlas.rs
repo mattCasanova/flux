@@ -190,18 +190,19 @@ impl GlyphAtlas {
         ch: char,
         style: GlyphStyle,
     ) -> GlyphRegion {
-        let style_idx = style as usize;
-        let code = ch as u32;
-
-        if (code as usize) < ASCII_COUNT {
-            return self.ascii_regions[style_idx][code as usize];
+        // The list holds the first `ASCII_COUNT` characters: one past
+        // them is not in it, and goes the slow way.
+        if let Ok(byte) = u8::try_from(ch)
+            && let Some(&region) = style.slot(&self.ascii_regions).get(usize::from(byte))
+        {
+            return region;
         }
 
-        if let Some(&region) = self.unicode_regions[style_idx].get(&ch) {
+        if let Some(&region) = style.slot(&self.unicode_regions).get(&ch) {
             return region;
         }
         let region = raster::rasterize(self, queue, ch, style).unwrap_or(NULL_REGION);
-        self.unicode_regions[style_idx].insert(ch, region);
+        style.slot_mut(&mut self.unicode_regions).insert(ch, region);
         region
     }
 }
