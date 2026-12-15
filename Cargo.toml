@@ -90,3 +90,25 @@ variant_size_differences = "warn"
 #   binary; `cargo machete` does this job in the gate.
 # - the `rust_20xx_compatibility` groups: advice for moving to an
 #   edition Flux is already on.
+
+[workspace.lints.clippy]
+# Both of clippy's strict groups, whole.
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+# Off, by name:
+# - redundant_pub_crate contradicts the compiler's `unreachable_pub`
+#   (one wants `pub`, the other `pub(crate)`, for the same item).
+#   The compiler's wins: an item says how far it can be reached.
+redundant_pub_crate = "allow"
+# - suboptimal_flops rewrites `a * b + c` as `a.mul_add(b, c)`:
+#   harder to read, a different rounding, and a slow library call on
+#   a processor without the instruction (plain x86-64 Linux builds).
+suboptimal_flops = "allow"
+# - option_if_let_else turns a plain `if let … else` into closures
+#   passed to `map_or_else`. Flux writes the guard and the early
+#   return (coding-quality.md, rule 2).
+option_if_let_else = "allow"
+# - too_many_lines: 14 functions are over the limit today. Level 4 of
+#   the gates plan sets the limit in clippy.toml and brings them
+#   under it; this line goes then.
+too_many_lines = "allow"

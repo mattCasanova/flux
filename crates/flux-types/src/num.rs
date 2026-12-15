@@ -22,7 +22,7 @@
 
 // The one place these casts are written. Each function's doc is the
 // reason its cast is sound.
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -295,6 +295,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the test is that these conversions are exact, not close"
+    )]
     fn a_count_as_a_length_is_exact_for_any_screen() {
         assert_eq!(f32_from_usize(0), 0.0);
         assert_eq!(f32_from_usize(16_777_216), 16_777_216.0);
