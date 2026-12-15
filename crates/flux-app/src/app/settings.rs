@@ -129,7 +129,7 @@ impl App {
                     Some(file) => super::tabs::short_path(file),
                     None => "not saved: no settings file".to_string(),
                 };
-                Some(state.view(&self.settings_config(), &theme, &file))
+                Some(state.view(&self.settings_config(), &theme, &self.theme, &file))
             }
             _ => None,
         };
@@ -257,7 +257,7 @@ impl App {
 
         let fits = self.settings_rows_fit();
         let focus = self.settings.as_ref().and_then(|state| state.focus);
-        let sections = crate::settings::SECTIONS.len();
+        let sections = crate::settings::sections().len();
         match &event.logical {
             Key::Named(NamedKey::Escape) => return self.hide_settings(),
             Key::Named(NamedKey::ArrowDown) => self.step_settings(1, fits),
@@ -319,7 +319,7 @@ impl App {
         };
         // The arrow keys ask a toggle for "less" and "more": off, on.
         let shown = self.settings_config();
-        let outcome = match (setting.pressed(RowPart::Control, &shown), part) {
+        let outcome = match (setting.pressed(RowPart::Control, &shown, &self.theme), part) {
             (Outcome::Set(change), RowPart::Less | RowPart::More)
                 if matches!(change.value, Value::Bool(_)) =>
             {
@@ -330,7 +330,7 @@ impl App {
                     Outcome::Nothing
                 }
             }
-            _ => setting.pressed(part, &shown),
+            _ => setting.pressed(part, &shown, &self.theme),
         };
         match outcome {
             Outcome::Nothing => {}
@@ -376,9 +376,12 @@ impl App {
         });
         match typed {
             Ok(change) => {
+                // Typed back as it was: nothing to do or to write. (A
+                // color is not in the config; setting it checks for
+                // itself.)
                 let mut after = self.config.clone();
                 change.apply(&mut after);
-                if after != self.config {
+                if after != self.config || matches!(change.setting, Setting::Color(_)) {
                     self.apply_setting(change);
                 }
             }
@@ -388,6 +391,9 @@ impl App {
 
     /// Carry out a change: in this window now, and in the config file.
     pub(crate) fn apply_setting(&mut self, change: Change) {
+        if let (Setting::Color(slot), Value::Text(hex)) = (change.setting, &change.value) {
+            return self.set_theme_color(slot, hex);
+        }
         // Take in any save of the file not yet seen: what is written
         // below goes on top of the file as it now is, and must not
         // hide a change made to it.
@@ -413,11 +419,72 @@ impl App {
             Setting::SidebarWidth => self.relayout_everything(),
             // Read when a session is opened and when a pane is made.
             Setting::RestoreTabs | Setting::ScrollbackLines => {}
-            Setting::Theme | Setting::ConfigFile | Setting::Shortcuts => {
+            Setting::Theme | Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => {
                 log::error!("{:?} is not a value the settings page sets", change.setting);
             }
         }
         self.write_setting(&change);
+        self.refresh_settings();
+        self.request_redraw();
+    }
+
+    /// Set one color of the theme in use. The user's own theme is
+    /// changed in its file. A built-in theme is left as shipped: a
+    /// copy is made in the themes folder, the color set in the copy,
+    /// and the copy becomes the theme in use (and is named in the
+    /// config).
+    fn set_theme_color(&mut self, slot: crate::theme::Slot, hex: &str) {
+        let Some(color) = flux_types::Color::from_hex(hex) else {
+            log::error!("{hex:?} reached the theme as a color and is not one");
+            return;
+        };
+        // On top of the files as they now are.
+        self.poll_config_now();
+        if slot.color_in(&self.theme) == color {
+            return;
+        }
+        let before = self.config.theme.name.clone();
+        // The chrome colors a config sets the old way, for a theme
+        // written out from it. In key order, so the file is the same
+        // each time.
+        let mut ui: Vec<(String, String)> = self
+            .config
+            .theme
+            .ui
+            .iter()
+            .map(|(key, hex)| (key.clone(), hex.clone()))
+            .collect();
+        ui.sort();
+        let name = match self
+            .themes
+            .set_color(before.as_deref(), &self.theme, &ui, slot, color)
+        {
+            Ok(name) => name,
+            Err(e) => {
+                log::error!("could not set {}: {e:#}", slot.key());
+                let why: String = format!("{e:#}").chars().take(70).collect();
+                self.flash_notice(format!("color not changed — {why}"), NoticeTone::Warning);
+                return;
+            }
+        };
+        if before.as_deref() != Some(name.as_str()) {
+            // A copy was made: it is the theme from now on.
+            let change = Change {
+                setting: Setting::Theme,
+                value: Value::Text(name.clone()),
+            };
+            change.apply(&mut self.config);
+            self.write_setting(&change);
+            let title = match self.themes.load(&name) {
+                Ok(loaded) => loaded.title,
+                Err(_) => name.clone(),
+            };
+            self.flash_after(format!("now editing a copy: {title}"), NoticeTone::Info);
+        }
+        // From the file just written; and it is Flux's own write,
+        // not an edit to take in at the next look.
+        self.retheme(false);
+        self.config_was_written();
         self.refresh_settings();
         self.request_redraw();
     }

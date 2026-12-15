@@ -60,6 +60,20 @@ impl Color {
     }
 }
 
+impl Color {
+    /// The color as a theme file spells it: `#rrggbb`, or `#rrggbbaa`
+    /// when it is not fully opaque. `from_hex` reads it back.
+    pub fn to_hex(self) -> String {
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let (r, g, b, a) = (byte(self.r), byte(self.g), byte(self.b), byte(self.a));
+        if a == 255 {
+            format!("#{r:02x}{g:02x}{b:02x}")
+        } else {
+            format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+        }
+    }
+}
+
 impl Default for Color {
     fn default() -> Self {
         Self::new(1.0, 1.0, 1.0, 1.0)
