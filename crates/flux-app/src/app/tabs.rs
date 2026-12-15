@@ -664,7 +664,8 @@ impl App {
         }
         let renderer = self.renderer.as_ref()?;
         let entry_h = renderer.sidebar_entry_height() as f64;
-        let y = y - self.titlebar_height_px() as f64 - flux_renderer::SIDEBAR_TOP_PAD as f64;
+        let top_pad = f64::from(renderer.sidebar_top_pad());
+        let y = y - self.titlebar_height_px() as f64 - top_pad;
         if y < 0.0 {
             return None;
         }
@@ -672,9 +673,7 @@ impl App {
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
         let window_h = f64::from(self.screen.height);
-        let entry_bottom = self.titlebar_height_px() as f64
-            + flux_renderer::SIDEBAR_TOP_PAD as f64
-            + (idx + 1) as f64 * entry_h;
+        let entry_bottom = self.titlebar_height_px() as f64 + top_pad + (idx + 1) as f64 * entry_h;
         (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 

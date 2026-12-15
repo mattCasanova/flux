@@ -877,3 +877,89 @@ fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
         "the label changed size with the terminal font"
     );
 }
+
+fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarEntry {
+    flux_renderer::SidebarEntry {
+        title: title.into(),
+        subtitle: "main".into(),
+        status,
+    }
+}
+
+/// The focused sidebar entry is a rounded highlight set in from the
+/// panel's edges, not a bar across it.
+#[test]
+fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    let entries = [tab("flux", flux_renderer::TabStatus::Idle)];
+    renderer.set_sidebar(&entries, 0, None, 400.0, 0.0);
+    let frame = renderer.capture().unwrap();
+
+    let (x0, y0, x1, y1) = bounds_of(&frame, ui.tab_focused_bg).expect("a highlight is drawn");
+    assert!(
+        x0 >= 10 && x1 <= 390,
+        "the highlight spans {x0}..{x1} of a 400px panel"
+    );
+    assert!(y1 - y0 > 70, "the highlight is {}px tall", y1 - y0);
+    // Its corner pixel is the panel showing through.
+    assert_pixel(&frame, x0 as f32, y0 as f32, ui.tab_bg, "highlight corner");
+    assert_pixel(&frame, 2.0, ((y0 + y1) / 2) as f32, ui.tab_bg, "panel edge");
+}
+
+/// Status dots are drawn shapes: a filled disc for running, a ring
+/// for waiting, nothing for idle.
+#[test]
+fn sidebar_status_dots_are_discs_and_rings() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    // Focus an entry that is not shown, so nothing else is in play.
+    let dot = |renderer: &mut Renderer, status| {
+        renderer.set_sidebar(&[tab("x", status)], 9, None, 400.0, 0.0);
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, ui.sidebar_running).map(|(x0, y0, x1, y1)| {
+            let center = frame.pixel((x0 + x1) / 2, (y0 + y1) / 2);
+            (
+                x1 - x0 + 1,
+                y1 - y0 + 1,
+                close(center, rgba(ui.sidebar_running)),
+            )
+        })
+    };
+    assert_eq!(dot(&mut renderer, flux_renderer::TabStatus::Idle), None);
+    let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Running).unwrap();
+    assert!(
+        (10..=14).contains(&w) && (10..=14).contains(&h),
+        "a {w}x{h} dot"
+    );
+    assert!(filled, "a running dot is filled");
+    let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Waiting).unwrap();
+    assert!(
+        (10..=14).contains(&w) && (10..=14).contains(&h),
+        "a {w}x{h} ring"
+    );
+    assert!(!filled, "a waiting dot is a ring");
+}
+
+/// The sidebar is sized in points: everything doubles on a 2x screen.
+#[test]
+fn sidebar_entries_grow_with_the_screen_scale() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    renderer.set_ui_scale(1.0);
+    let (h1, pad1) = (renderer.sidebar_entry_height(), renderer.sidebar_top_pad());
+    let close1 = renderer.sidebar_close_rect(0, 200.0, 34.0);
+    renderer.set_ui_scale(2.0);
+    assert_eq!(renderer.sidebar_entry_height(), h1 * 2.0);
+    assert_eq!(renderer.sidebar_top_pad(), pad1 * 2.0);
+    let close2 = renderer.sidebar_close_rect(0, 400.0, 68.0);
+    assert_eq!(close2.width, close1.width * 2.0);
+    assert_eq!(close2.x, close1.x * 2.0);
+}
