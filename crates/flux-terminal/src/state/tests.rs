@@ -1516,3 +1516,24 @@ fn the_shells_names_are_kept_as_last_reported() {
     assert_eq!(state.shell_names().unwrap().len(), 1);
     assert!(state.shell_names().unwrap().contains("ok"));
 }
+
+/// Reversed text (SGR 7) swaps the text's color and the background's:
+/// with the default colors, with colors of its own, and on a blank —
+/// the status line of `less` is mostly blanks. SGR 27 puts it back.
+#[test]
+fn reversed_text_swaps_its_colors() {
+    let theme = ResolvedTheme::default();
+    let mut state = TerminalState::new(80, 24, 1000, theme.clone());
+    state.process_bytes(b"\x1b[7ma \x1b[27mb\x1b[31;44;7mc\x1b[0md");
+    let grid = state.grid_snapshot();
+    let colors = |col| (grid.get(0, col).fg, grid.get(0, col).bg);
+    assert_eq!(colors(0), (theme.background, theme.foreground), "reversed");
+    assert_eq!(colors(1), (theme.background, theme.foreground), "a blank");
+    assert_eq!(colors(2), (theme.foreground, theme.background), "put back");
+    assert_eq!(
+        colors(3),
+        (theme.ansi(4), theme.ansi(1)),
+        "red on blue, reversed"
+    );
+    assert_eq!(colors(4), (theme.foreground, theme.background));
+}

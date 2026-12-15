@@ -167,6 +167,17 @@ impl TerminalState {
                 self.convert_color(cell.fg)
             };
             let bg = self.convert_color(cell.bg);
+            // Reversed text (SGR 7): the text takes the background's
+            // color and the background the text's. Status lines in
+            // `less` and `man`, the chosen row of a menu.
+            let (fg, bg) = if cell
+                .flags
+                .contains(alacritty_terminal::term::cell::Flags::INVERSE)
+            {
+                (bg, fg)
+            } else {
+                (fg, bg)
+            };
 
             let mut flags = CellFlags::empty();
             if selected {
