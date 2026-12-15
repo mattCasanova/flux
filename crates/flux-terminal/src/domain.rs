@@ -2,9 +2,9 @@
 //!
 //! v0.4's single most important decision (see plans/milestones/
 //! v0.4-multipane.md): only [`LocalDomain`](crate::LocalDomain)
-//! exists today, but the mux daemon (UnixDomain), spawned
-//! ssh (SshDomainSimple), auto-tmux (SshDomainTmux) and native russh
-//! (SshDomainNative) each become a drop-in trait impl instead of a
+//! exists today, but the mux daemon (`UnixDomain`), spawned
+//! ssh (`SshDomainSimple`), auto-tmux (`SshDomainTmux`) and native russh
+//! (`SshDomainNative`) each become a drop-in trait impl instead of a
 //! refactor through the event loop.
 
 use std::path::PathBuf;
@@ -59,23 +59,23 @@ pub trait Pty: Send {
 
 impl Pty for PtyManager {
     fn write(&mut self, data: &[u8]) -> Result<()> {
-        PtyManager::write(self, data)
+        Self::write(self, data)
     }
 
     fn read_events(&self) -> Vec<PtyEvent> {
-        PtyManager::read_events(self)
+        Self::read_events(self)
     }
 
     fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
-        PtyManager::resize(self, cols, rows)
+        Self::resize(self, cols, rows)
     }
 
     fn is_raw_mode(&self) -> bool {
-        PtyManager::is_raw_mode(self)
+        Self::is_raw_mode(self)
     }
 
     fn foreground_process_name(&self) -> Option<String> {
-        PtyManager::foreground_process_name(self)
+        Self::foreground_process_name(self)
     }
 }
 

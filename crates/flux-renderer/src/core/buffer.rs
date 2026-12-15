@@ -81,7 +81,7 @@ impl Renderer {
 
         let before_sidebar: usize = slices
             .iter()
-            .take_while(|list| !std::ptr::eq(**list, &self.sidebar_instances))
+            .take_while(|list| !std::ptr::eq(**list, &raw const self.sidebar_instances))
             .map(|list| list.len())
             .sum();
         let total: usize = slices.iter().map(|s| s.len()).sum();
@@ -95,7 +95,7 @@ impl Renderer {
         let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
             let before = slices
                 .iter()
-                .position(|list| std::ptr::eq(*list, &self.sidebar_instances))
+                .position(|list| std::ptr::eq(*list, &raw const self.sidebar_instances))
                 .expect("the sidebar's list is always among the lists");
             // What is painted before the sidebar must be what was
             // last sent. Whoever changes one of those lists sends

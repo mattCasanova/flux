@@ -147,7 +147,7 @@ pub struct Renderer {
     /// Height of the titlebar strip in pixels: where the search bar,
     /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
-    /// Padding behavior under alt-screen programs. See [AltBgPolicy].
+    /// Padding behavior under alt-screen programs. See [`AltBgPolicy`].
     pub(crate) alt_bg_policy: AltBgPolicy,
     /// Optional padding tint while the viewport is scrolled into
     /// history (cooked mode) — a "not at the live tail" cue.
@@ -299,18 +299,18 @@ impl Renderer {
     }
 
     /// Push the content area down by `pixels` (the tab bar height).
-    pub fn set_content_top(&mut self, pixels: f32) {
+    pub const fn set_content_top(&mut self, pixels: f32) {
         self.content_top = pixels;
     }
 
     /// Set the horizontal and vertical padding between the window edge and the grid.
-    pub fn set_padding(&mut self, horizontal: f32, vertical: f32) {
+    pub const fn set_padding(&mut self, horizontal: f32, vertical: f32) {
         self.padding_x = horizontal;
         self.padding_y = vertical;
     }
 
     /// The size of a cell in the current font, in pixels.
-    pub fn cell_metrics(&self) -> CellMetrics {
+    pub const fn cell_metrics(&self) -> CellMetrics {
         CellMetrics {
             baseline_offset: self.atlas.baseline_offset,
             width: self.atlas.cell_width,
@@ -510,7 +510,7 @@ impl Renderer {
     /// Install the resolved chrome palette.
     /// How to draw the text cursor from now on, and whether it shows.
     /// Takes effect when the panes and input bars are next drawn.
-    pub fn set_cursor(&mut self, style: CursorStyle, on: bool) {
+    pub const fn set_cursor(&mut self, style: CursorStyle, on: bool) {
         self.cursor_style = style;
         self.cursor_on = on;
     }
@@ -529,14 +529,14 @@ impl Renderer {
     }
 
     /// Use these chrome colors from now on.
-    pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
+    pub const fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;
     }
 
     /// Set the window's background: the color the frame is cleared to,
     /// which shows in the padding. Forgets any padding color taken from
     /// a full-screen program.
-    pub fn set_clear_color(&mut self, color: Color) {
+    pub const fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
         self.effective_clear_color = color;
         // A padding color settled on under a full-screen program was
@@ -561,7 +561,7 @@ impl Renderer {
     }
 
     /// The rule in force for the padding under a full-screen program.
-    pub fn alt_bg_policy(&self) -> AltBgPolicy {
+    pub const fn alt_bg_policy(&self) -> AltBgPolicy {
         self.alt_bg_policy
     }
 
@@ -607,7 +607,7 @@ impl Renderer {
 
     /// Set the padding tint shown while the view is scrolled up into
     /// history. `None` keeps the plain background.
-    pub fn set_scrolled_background(&mut self, color: Option<Color>) {
+    pub const fn set_scrolled_background(&mut self, color: Option<Color>) {
         self.scrolled_bg = color;
     }
 }

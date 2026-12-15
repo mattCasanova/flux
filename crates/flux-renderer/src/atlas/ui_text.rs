@@ -33,10 +33,10 @@ pub(crate) enum UiWeight {
 }
 
 impl UiWeight {
-    fn weight(self) -> Weight {
+    const fn weight(self) -> Weight {
         match self {
-            UiWeight::Regular => Weight::NORMAL,
-            UiWeight::Semibold => Weight::SEMIBOLD,
+            Self::Regular => Weight::NORMAL,
+            Self::Semibold => Weight::SEMIBOLD,
         }
     }
 }
@@ -214,7 +214,7 @@ impl GlyphAtlas {
         let (mut low, mut high) = (0usize, chars.len());
         let mut best = UiLine::default();
         while high - low > 1 {
-            let mid = (low + high) / 2;
+            let mid = usize::midpoint(low, high);
             let tail: String = chars[mid..].iter().collect();
             let line = self.shape_ui(queue, &tail, size, weight);
             if line.width <= max_width {

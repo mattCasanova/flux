@@ -7,7 +7,7 @@
 ///
 /// `pixel_width == 0.0` is the null-object sentinel — means "nothing to
 /// render here" (used for control chars, spaces, and missing glyphs).
-/// The renderer treats any region with zero pixel_width as a skip.
+/// The renderer treats any region with zero `pixel_width` as a skip.
 #[derive(Debug, Copy, Clone)]
 pub(crate) struct GlyphRegion {
     pub uv: [f32; 4], // [u, v, width, height] in normalized coords

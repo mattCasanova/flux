@@ -3967,7 +3967,7 @@ fn the_pointer_marks_the_palette_row_it_is_over() {
     t.type_text("zzzz");
     assert_eq!(t.hovered_row(), None, "no rows are left under the pointer");
     t.key(NamedKey::Backspace);
-    t.app.palette = Default::default();
+    t.app.palette = crate::palette::Palette::default();
     t.app.refresh_overlay();
     assert_eq!(t.hovered_row(), Some(3));
     t.app.on_cursor_left();

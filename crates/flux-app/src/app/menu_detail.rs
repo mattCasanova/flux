@@ -159,7 +159,7 @@ mod tests {
     fn permissions_are_written_as_ls_writes_them() {
         assert_eq!(mode_words(0o644), "rw-r--r--");
         assert_eq!(mode_words(0o755), "rwxr-xr-x");
-        assert_eq!(mode_words(0o100600), "rw-------", "file type bits ignored");
+        assert_eq!(mode_words(0o100_600), "rw-------", "file type bits ignored");
         assert_eq!(mode_words(0o000), "---------");
         assert_eq!(mode_words(0o777), "rwxrwxrwx");
     }

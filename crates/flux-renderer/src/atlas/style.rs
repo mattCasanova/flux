@@ -1,5 +1,5 @@
 //! `GlyphStyle` — one of four independently-cached glyph styles
-//! (Regular, Bold, Italic, BoldItalic). Used as an index into the
+//! (Regular, Bold, Italic, `BoldItalic`). Used as an index into the
 //! per-style arrays on `GlyphAtlas`.
 
 /// One of the four glyph styles we cache independently. Keyed as a
@@ -21,30 +21,28 @@ pub(crate) const STYLE_COUNT: usize = 4;
 
 impl GlyphStyle {
     /// All four styles in the canonical order matching `GlyphStyle as usize`.
-    pub const ALL: [GlyphStyle; 4] = [
-        GlyphStyle::Regular,
-        GlyphStyle::Bold,
-        GlyphStyle::Italic,
-        GlyphStyle::BoldItalic,
-    ];
+    pub const ALL: [Self; 4] = [Self::Regular, Self::Bold, Self::Italic, Self::BoldItalic];
 
     /// The style for a cell that is or is not bold, and is or is not italic.
-    pub fn from_flags(bold: bool, italic: bool) -> Self {
+    #[must_use]
+    pub const fn from_flags(bold: bool, italic: bool) -> Self {
         match (bold, italic) {
-            (false, false) => GlyphStyle::Regular,
-            (true, false) => GlyphStyle::Bold,
-            (false, true) => GlyphStyle::Italic,
-            (true, true) => GlyphStyle::BoldItalic,
+            (false, false) => Self::Regular,
+            (true, false) => Self::Bold,
+            (false, true) => Self::Italic,
+            (true, true) => Self::BoldItalic,
         }
     }
 
     /// Whether the style is bold (`Bold` or `BoldItalic`).
-    pub fn is_bold(self) -> bool {
-        matches!(self, GlyphStyle::Bold | GlyphStyle::BoldItalic)
+    #[must_use]
+    pub const fn is_bold(self) -> bool {
+        matches!(self, Self::Bold | Self::BoldItalic)
     }
 
     /// Whether the style is italic (`Italic` or `BoldItalic`).
-    pub fn is_italic(self) -> bool {
-        matches!(self, GlyphStyle::Italic | GlyphStyle::BoldItalic)
+    #[must_use]
+    pub const fn is_italic(self) -> bool {
+        matches!(self, Self::Italic | Self::BoldItalic)
     }
 }

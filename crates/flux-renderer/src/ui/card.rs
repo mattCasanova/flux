@@ -191,7 +191,7 @@ impl Renderer {
     }
 
     /// Where the card is on screen, if one is shown.
-    pub fn sidebar_card_rect(&self) -> Option<Rect> {
+    pub const fn sidebar_card_rect(&self) -> Option<Rect> {
         self.card_rect
     }
 }

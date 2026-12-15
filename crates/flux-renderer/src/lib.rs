@@ -1,7 +1,7 @@
 //! GPU rendering for the Flux terminal emulator.
 //!
 //! ALL wgpu code lives in this crate. Nothing outside flux-renderer
-//! imports wgpu. Other crates interact through [flux_types] data
+//! imports wgpu. Other crates interact through [`flux_types`] data
 //! structures only.
 
 mod atlas;

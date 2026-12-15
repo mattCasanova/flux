@@ -82,7 +82,8 @@ impl TerminalState {
     }
 
     /// Whether a search is on.
-    pub fn search_active(&self) -> bool {
+    #[must_use]
+    pub const fn search_active(&self) -> bool {
         self.search.is_some()
     }
 
@@ -122,7 +123,7 @@ impl TerminalState {
         let found = self
             .term
             .search_next(&mut search.regex, origin, direction, side, None);
-        search.focused = found.clone();
+        search.focused.clone_from(&found);
         if let Some(m) = found {
             self.scroll_line_into_view(m.start().line.0);
         }
@@ -146,6 +147,7 @@ impl TerminalState {
     /// buffer, for the search bar's `n/N`. Walks the buffer once per
     /// call — fine for a UI refresh, and the walk stops the moment the
     /// wrap-around comes back to an earlier match.
+    #[must_use]
     pub fn search_status(&self) -> Option<(Option<usize>, usize)> {
         let search = self.search.as_ref()?;
         let mut regex = search.regex.clone();
@@ -172,7 +174,7 @@ impl TerminalState {
         Some((position, count))
     }
 
-    /// Set SEARCH_MATCH on every visible match cell and SEARCH_FOCUS on
+    /// Set `SEARCH_MATCH` on every visible match cell and `SEARCH_FOCUS` on
     /// the focused one. Walks only the viewport's rows.
     pub(super) fn flag_search_matches(&self, grid: &mut TerminalGrid, offset: usize) {
         let Some(search) = self.search.as_ref() else {

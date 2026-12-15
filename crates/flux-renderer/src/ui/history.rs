@@ -257,12 +257,12 @@ impl Renderer {
 
     /// Where the panel's rows are on screen: the top of the first,
     /// the height of each, and how many. `None` when it is not shown.
-    pub fn history_rows(&self) -> Option<(f32, f32, usize)> {
+    pub const fn history_rows(&self) -> Option<(f32, f32, usize)> {
         self.history_rows
     }
 
     /// The whole panel's place on screen, if it is shown.
-    pub fn history_panel_rect(&self) -> Option<Rect> {
+    pub const fn history_panel_rect(&self) -> Option<Rect> {
         self.history_rect
     }
 }

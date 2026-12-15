@@ -121,7 +121,8 @@ impl Renderer {
 /// `(winner, votes_for_winner, total_votes)` so callers can require a
 /// strict majority.
 fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
-    let mut counts: std::collections::HashMap<[u8; 4], (usize, Color)> = Default::default();
+    let mut counts: std::collections::HashMap<[u8; 4], (usize, Color)> =
+        std::collections::HashMap::new();
     let mut total = 0usize;
     let mut tally = |bg: Color| {
         counts.entry(quantize(bg)).or_insert((0, bg)).0 += 1;
@@ -144,11 +145,10 @@ fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
         }
     }
 
-    counts
-        .into_values()
-        .max_by_key(|(count, _)| *count)
-        .map(|(votes, color)| (color, votes, total))
-        .unwrap_or((Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)))
+    counts.into_values().max_by_key(|(count, _)| *count).map_or(
+        (Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)),
+        |(votes, color)| (color, votes, total),
+    )
 }
 
 impl Renderer {
@@ -158,7 +158,7 @@ impl Renderer {
     /// the shell is currently writing to is placed at the bottom of the
     /// output area, and earlier rows stack above it. Before the shell has
     /// produced enough output to fill the grid, the top of the output area
-    /// is just blank. Once the shell overflows the grid and alacritty_terminal
+    /// is just blank. Once the shell overflows the grid and `alacritty_terminal`
     /// starts scrolling, the anchor is at row `rows-1` and behavior matches a
     /// normal top-anchored terminal.
     ///
@@ -553,7 +553,7 @@ mod anchor_tests {
         cursor: Option<(usize, usize)>,
     ) -> TerminalGrid {
         let mut grid = TerminalGrid::new(40, rows);
-        for cell in grid.cells.iter_mut() {
+        for cell in &mut grid.cells {
             cell.bg = CLEAR;
         }
         for &(row, text) in content {

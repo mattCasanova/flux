@@ -925,7 +925,7 @@ fn an_overlay_panel_has_round_corners() {
     let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
     assert!(x1 - x0 > 100 && y1 - y0 > 60, "the border is panel-sized");
     // 10pt corners at 2x are 20px: well inside that, on the edge.
-    let mid_x = (x0 + x1) / 2;
+    let mid_x = u32::midpoint(x0, x1);
     assert_pixel(
         &frame,
         mid_x as f32,
@@ -967,7 +967,7 @@ fn an_overlay_panel_casts_a_shadow_that_fades() {
     renderer.set_overlay(Some(&plain_panel()));
     let frame = renderer.capture().unwrap();
     let (x0, _, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
-    let mid_x = (x0 + x1) / 2;
+    let mid_x = u32::midpoint(x0, x1);
 
     let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
     let window = light(rgba(theme.background));
@@ -1254,7 +1254,7 @@ fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarE
 }
 
 /// The full panel, `width` pixels wide, from the window's top.
-fn full(width: f32) -> flux_renderer::SidebarLook {
+const fn full(width: f32) -> flux_renderer::SidebarLook {
     flux_renderer::SidebarLook {
         width,
         top: 0.0,
@@ -1284,7 +1284,13 @@ fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
     assert!(y1 - y0 > 70, "the highlight is {}px tall", y1 - y0);
     // Its corner pixel is the panel showing through.
     assert_pixel(&frame, x0 as f32, y0 as f32, ui.tab_bg, "highlight corner");
-    assert_pixel(&frame, 2.0, ((y0 + y1) / 2) as f32, ui.tab_bg, "panel edge");
+    assert_pixel(
+        &frame,
+        2.0,
+        u32::midpoint(y0, y1) as f32,
+        ui.tab_bg,
+        "panel edge",
+    );
 }
 
 /// Status dots are drawn shapes: a filled disc for running, a ring
@@ -1301,7 +1307,7 @@ fn sidebar_status_dots_are_discs_and_rings() {
         renderer.set_sidebar(&[tab("x", status)], 9, None, full(400.0));
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, ui.sidebar_running).map(|(x0, y0, x1, y1)| {
-            let center = frame.pixel((x0 + x1) / 2, (y0 + y1) / 2);
+            let center = frame.pixel(u32::midpoint(x0, x1), u32::midpoint(y0, y1));
             (
                 x1 - x0 + 1,
                 y1 - y0 + 1,
@@ -1361,7 +1367,7 @@ fn a_long_wide_query_keeps_its_end_and_the_cursor_in_the_field() {
         "the cursor is at {caret_x}, past the panel's edge at {panel_right}"
     );
     assert!(
-        caret_x > (panel_left + panel_right) / 2,
+        caret_x > u32::midpoint(panel_left, panel_right),
         "the cursor is at {caret_x}: the end of the query is not in view"
     );
 }
@@ -1408,10 +1414,9 @@ fn a_long_query_is_cut_at_its_start_not_its_end() {
     let frame = draw(&mut renderer, &panel);
     let (caret_x, caret_top, _, caret_bottom) =
         bounds_of(&frame, cursor).expect("the search line has a cursor");
-    let upper_half = caret_top..(caret_top + caret_bottom) / 2;
-    let tall_ink = upper_half
-        .clone()
-        .any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
+    let mut upper_half = caret_top..u32::midpoint(caret_top, caret_bottom);
+    let tall_ink =
+        upper_half.any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
     assert!(
         tall_ink,
         "no letter stands just before the cursor: the query's end was cut"
@@ -1452,7 +1457,7 @@ fn a_wide_heading_keeps_to_its_column() {
     let frame = draw(&mut renderer, &panel);
     let (_, _, heading_right, _) = bounds_of(&frame, theme.ui.accent).expect("a heading");
     let (panel_left, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
-    let middle = (panel_left + panel_right) / 2;
+    let middle = u32::midpoint(panel_left, panel_right);
     assert!(
         heading_right < middle,
         "the heading runs to {heading_right}, past the middle of the panel at {middle}: \
@@ -1847,7 +1852,7 @@ fn a_toggle_shows_on_and_off() {
         let (knob_x0, _, knob_x1, _) = bounds_of(&frame, white).expect("the knob");
         // The middle of the track is clear of the knob either way.
         let accent = close(frame.pixel(x as u32, y as u32), rgba(theme.ui.accent));
-        (((knob_x0 + knob_x1) / 2) as f32 > x, accent)
+        (u32::midpoint(knob_x0, knob_x1) as f32 > x, accent)
     };
     assert_eq!(
         knob_side(&mut renderer, true),

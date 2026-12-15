@@ -42,6 +42,7 @@ fn scheme_ending_at(line: &[char], colon: usize) -> Option<usize> {
 /// One pass, and nothing is looked at twice: this runs on every line
 /// on screen each time a pane is drawn, and most lines have colons
 /// (times, `ls -l`) and no URL.
+#[must_use]
 pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut from = 0;
@@ -99,6 +100,7 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
 
 /// The path a `file://` URL names on this machine: `None` for one on
 /// another host, or one that is not a path at all.
+#[must_use]
 pub fn file_url_path(url: &str) -> Option<std::path::PathBuf> {
     let rest = url
         .get(..7)
@@ -121,7 +123,8 @@ fn part_of_a_url(c: char) -> bool {
 
 /// A character that draws nothing or reorders its neighbors: no part
 /// of a URL anyone meant, and not to be shown in one.
-pub fn unseen(c: char) -> bool {
+#[must_use]
+pub const fn unseen(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
@@ -135,6 +138,7 @@ pub fn unseen(c: char) -> bool {
 /// The host a web URL leads to: what stands between `//` (and any
 /// `user@`) and the first `/`, `?` or `#`, port left off. `None` for
 /// a URL with no host (`mailto:`).
+#[must_use]
 pub fn host(url: &str) -> Option<&str> {
     let rest = &url[url.find("://")? + 3..];
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];

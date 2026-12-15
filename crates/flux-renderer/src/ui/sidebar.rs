@@ -125,7 +125,10 @@ fn faded(color: Color, shown: f32) -> Color {
 /// The dot for a status: its color, and whether it is drawn hollow.
 /// Filled = something is happening or happened; hollow = running,
 /// but waiting on you; none = idle.
-pub(crate) fn status_mark(ui: &flux_types::UiColors, status: TabStatus) -> Option<(Color, bool)> {
+pub(crate) const fn status_mark(
+    ui: &flux_types::UiColors,
+    status: TabStatus,
+) -> Option<(Color, bool)> {
     match status {
         TabStatus::Idle => None,
         TabStatus::Running => Some((ui.sidebar_running, false)),
@@ -140,6 +143,7 @@ pub(crate) fn status_mark(ui: &flux_types::UiColors, status: TabStatus) -> Optio
 /// A panel `labels` open (0 is the rail, 1 the full panel) shows the
 /// close button on its hovered entry: only when fully open. The app
 /// asks the same question before it takes a click for the button.
+#[must_use]
 pub fn sidebar_shows_close(labels: f32) -> bool {
     labels > 0.99
 }

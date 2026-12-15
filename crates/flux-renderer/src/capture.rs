@@ -27,6 +27,7 @@ pub struct Frame {
 impl Frame {
     /// The `[r, g, b, a]` at pixel (`x`, `y`). Panics outside the
     /// frame — in a test that is the bug being hunted.
+    #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         assert!(
             x < self.width && y < self.height,
@@ -49,6 +50,7 @@ impl Frame {
     /// (PNG has no such image) or pixel data of the wrong length.
     /// `Renderer::capture` never builds one; a hand-built `Frame` that
     /// does is a bug at the call site.
+    #[must_use]
     pub fn to_png(&self) -> Vec<u8> {
         assert!(
             self.width > 0 && self.height > 0,
@@ -231,7 +233,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "cannot encode a 0x4 frame")]
     fn zero_width_frame_is_refused_loudly() {
-        Frame {
+        let _png = Frame {
             width: 0,
             height: 4,
             rgba: Vec::new(),
@@ -242,7 +244,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "holds 3 bytes")]
     fn short_pixel_data_is_refused_loudly() {
-        Frame {
+        let _png = Frame {
             width: 1,
             height: 1,
             rgba: vec![0; 3],

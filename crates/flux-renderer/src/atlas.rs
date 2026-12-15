@@ -3,9 +3,9 @@
 //!
 //! Pattern: same as a 2D game engine's sprite atlas.
 //! - One GPU texture holds all glyphs, packed by etagere
-//! - char → GlyphRegion lookup returns the texture UV rect for that character
+//! - char → `GlyphRegion` lookup returns the texture UV rect for that character
 //! - ASCII uses a direct array lookup (fast path)
-//! - Unicode uses a HashMap fallback (CJK, emoji, box drawing, etc.)
+//! - Unicode uses a `HashMap` fallback (CJK, emoji, box drawing, etc.)
 //! - Common ASCII is pre-rasterized at startup
 //!
 //! The only reason font size lives in the atlas is that fonts are vector data
@@ -42,7 +42,7 @@ pub(crate) const ASCII_RANGE: std::ops::Range<u32> = 32..127;
 /// Manages the glyph texture atlas.
 ///
 /// Caches each glyph independently under four styles (Regular, Bold,
-/// Italic, BoldItalic). Cells coming out of alacritty_terminal carry
+/// Italic, `BoldItalic`). Cells coming out of `alacritty_terminal` carry
 /// `CellFlags::BOLD` / `CellFlags::ITALIC`, which the renderer converts into
 /// a `GlyphStyle` and uses to pick the right per-style slot. Without this,
 /// vim/nano colorschemes look flat because all the weight distinctions are
@@ -79,7 +79,7 @@ pub(crate) struct GlyphAtlas {
     pub cell_width: f32,
     pub cell_height: f32,
     /// Baseline offset from the top of a cell, in pixels.
-    /// Glyph baseline = cell_top + baseline_offset.
+    /// Glyph baseline = `cell_top` + `baseline_offset`.
     pub baseline_offset: f32,
 }
 
@@ -179,10 +179,10 @@ impl GlyphAtlas {
         raster::preload_ascii(self, queue);
     }
 
-    /// Direct `(char, style)` → GlyphRegion lookup. Returns `NULL_REGION`
+    /// Direct `(char, style)` → `GlyphRegion` lookup. Returns `NULL_REGION`
     /// for anything that doesn't render (control chars, spaces, missing
     /// glyphs). Fast path (ASCII): one branch + one array access, no
-    /// hashing. Slow path (Unicode): HashMap lookup with lazy rasterization.
+    /// hashing. Slow path (Unicode): `HashMap` lookup with lazy rasterization.
     pub(crate) fn lookup_char(
         &mut self,
         queue: &wgpu::Queue,

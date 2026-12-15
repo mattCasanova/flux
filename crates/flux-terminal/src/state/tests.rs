@@ -5,9 +5,9 @@ use super::view::format_duration;
 use super::*;
 
 /// R3 smoke test — prove that `process_bytes` feeds BOTH parsers
-/// (main alacritty + side BlockCapture) without panicking, and
-/// that constructing a TerminalState works with the side parser
-/// wired in. No assertion on BlockCapture state — the side
+/// (main alacritty + side `BlockCapture`) without panicking, and
+/// that constructing a `TerminalState` works with the side parser
+/// wired in. No assertion on `BlockCapture` state — the side
 /// parser is a no-op in R3; F4 adds a test that verifies OSC 7
 /// actually updates `cwd`.
 #[test]
@@ -25,7 +25,7 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     // Push well past one screen of output.
     for i in 0..100 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
     assert_eq!(state.display_offset(), 0, "tailing by default");
 
@@ -51,13 +51,13 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
 }
 
 /// Regression test for the "scrolled view renders black" bug:
-/// display_iter points are grid coords where history rows are
+/// `display_iter` points are grid coords where history rows are
 /// NEGATIVE lines; the snapshot must convert to viewport rows.
 #[test]
 fn scrolled_snapshot_shows_history_content() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..30 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
 
     // Tailing: 31 logical rows, viewport shows rows 7.. => top = "line 7".
@@ -173,7 +173,7 @@ fn executing_phase_gates_on_osc_133() {
 fn selection_survives_scrolling_and_spans_scrollback() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..60 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
 
     // The dogfood gesture: scroll up into history to the top of
@@ -230,7 +230,7 @@ fn word_selection_snaps_to_boundaries() {
 fn zero_scrollback_keeps_offset_pinned() {
     let mut state = TerminalState::new(80, 24, 0, ResolvedTheme::default());
     for i in 0..50 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
     state.scroll_lines(10);
     assert_eq!(state.display_offset(), 0, "no history to scroll into");
@@ -846,7 +846,7 @@ fn click_selects_a_block_by_any_of_its_rows_and_copy_gets_it_all() {
 fn block_selection_steps_with_clamping_and_scrolls_into_view() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let filler: Vec<String> = (0..30).map(|i| format!("x {i}")).collect();
-    let refs: Vec<&str> = filler.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = filler.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "old", &refs, 0);
     cycle(&mut state, "~ >", "new", &["y"], 0);
     state.process_bytes(A);
@@ -892,7 +892,7 @@ fn last_block_output_returns_exactly_the_output() {
 fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let output: Vec<String> = (0..40).map(|i| format!("out {i}")).collect();
-    let refs: Vec<&str> = output.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "make world", &refs, 0);
     state.process_bytes(A);
     state.process_bytes(b"~ >");
@@ -917,7 +917,7 @@ fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
 fn sticky_header_marks_failed_and_running_blocks() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let output: Vec<String> = (0..30).map(|i| format!("err {i}")).collect();
-    let refs: Vec<&str> = output.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "bad cmd", &refs, 2);
     state.process_bytes(A);
     state.process_bytes(b"~ >");
@@ -1229,7 +1229,7 @@ fn bold_text_takes_the_bright_color_when_the_theme_asks() {
 
     let off = colors(ResolvedTheme {
         bold_is_bright: false,
-        ..theme.clone()
+        ..theme
     });
     assert_eq!(off[1], cyan, "off: bold text keeps the color it was given");
     assert_eq!(off[2], cyan);

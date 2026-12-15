@@ -66,7 +66,10 @@ mod tests {
                     "{name}:{}: a bare number of points; name it in kit/measure.rs: {line}",
                     number + 1
                 );
-                let own_size = line.contains("const ") && line.contains(": f32");
+                // (A `const fn` that takes an `f32` is not a size.)
+                let own_size = line.contains("const ")
+                    && !line.contains("const fn ")
+                    && line.contains(": f32");
                 assert!(
                     !own_size,
                     "{name}:{}: a size of its own; it belongs in kit/measure.rs: {line}",

@@ -30,7 +30,7 @@ pub(crate) struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    pub(crate) fn new(
+    pub(crate) const fn new(
         atlas: &'a mut GlyphAtlas,
         queue: &'a wgpu::Queue,
         scale: f32,
@@ -137,7 +137,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// The terminal's own cell: its width and height in pixels.
-    pub(crate) fn cell(&self) -> (f32, f32) {
+    pub(crate) const fn cell(&self) -> (f32, f32) {
         (self.atlas.cell_width, self.atlas.cell_height)
     }
 

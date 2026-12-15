@@ -29,19 +29,20 @@ pub enum PopupKind {
 impl PopupKind {
     /// The word shown after the name, so the kind does not rest on
     /// color alone.
-    pub fn label(self) -> &'static str {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
         match self {
-            PopupKind::Directory => "Directory",
-            PopupKind::File => "File",
-            PopupKind::Symlink => "Link",
-            PopupKind::Other => "Special",
+            Self::Directory => "Directory",
+            Self::File => "File",
+            Self::Symlink => "Link",
+            Self::Other => "Special",
         }
     }
 
-    fn icon(self) -> Icon {
+    const fn icon(self) -> Icon {
         match self {
-            PopupKind::Directory => Icon::Folder,
-            PopupKind::File | PopupKind::Symlink | PopupKind::Other => Icon::File,
+            Self::Directory => Icon::Folder,
+            Self::File | Self::Symlink | Self::Other => Icon::File,
         }
     }
 }
@@ -416,7 +417,7 @@ impl Renderer {
     }
 
     /// The whole card of the completion menu, if it is up.
-    pub fn autocomplete_rect(&self) -> Option<Rect> {
+    pub const fn autocomplete_rect(&self) -> Option<Rect> {
         self.menu_rect
     }
 
@@ -433,12 +434,12 @@ impl Renderer {
 
     /// The rows of the completion menu on screen: the box they fill,
     /// the height of each, and how many. `None` when it is not up.
-    pub fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
+    pub const fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
         self.menu_rows
     }
 
     /// Where the card beside the completion menu is, if it is shown.
-    pub fn autocomplete_detail_rect(&self) -> Option<Rect> {
+    pub const fn autocomplete_detail_rect(&self) -> Option<Rect> {
         self.menu_detail_rect
     }
 

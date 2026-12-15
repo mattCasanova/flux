@@ -200,12 +200,12 @@ mod tests {
     #[test]
     fn formats_known_date() {
         // 2024-01-15 12:33:16 UTC
-        assert_eq!(format_timestamp(1705321996), "2024-01-15T12-33-16");
+        assert_eq!(format_timestamp(1_705_321_996), "2024-01-15T12-33-16");
     }
 
     #[test]
     fn leap_year_boundary() {
         // 2024-02-29 00:00:00 UTC = 1709164800
-        assert_eq!(format_timestamp(1709164800), "2024-02-29T00-00-00");
+        assert_eq!(format_timestamp(1_709_164_800), "2024-02-29T00-00-00");
     }
 }

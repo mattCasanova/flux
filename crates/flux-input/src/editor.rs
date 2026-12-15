@@ -456,10 +456,10 @@ impl InputEditor {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let matches = self.history.holding(&words);
         if let Some(newest) = matches.last().copied() {
-            self.stand_on(newest)
+            self.stand_on(newest);
         } else {
             self.history_cursor = None;
-            self.buffer = query.clone();
+            self.buffer.clone_from(&query);
             self.cursor = self.buffer.len();
         }
         self.search = Some(Search { query, matches });

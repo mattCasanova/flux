@@ -11,7 +11,7 @@ use flux_types::Rect;
 impl Renderer {
     /// The panel-toggle button's current clickable rect (physical px),
     /// set by `set_titlebar`.
-    pub fn titlebar_toggle_rect(&self) -> (f32, f32, f32, f32) {
+    pub const fn titlebar_toggle_rect(&self) -> (f32, f32, f32, f32) {
         self.titlebar_toggle
     }
 

@@ -102,7 +102,7 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
             mib.as_mut_ptr(),
             mib.len() as libc::c_uint,
             std::ptr::null_mut(),
-            &mut size,
+            &raw mut size,
             std::ptr::null_mut(),
             0,
         )
@@ -118,7 +118,7 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
             mib.as_mut_ptr(),
             mib.len() as libc::c_uint,
             block.as_mut_ptr().cast::<libc::c_void>(),
-            &mut size,
+            &raw mut size,
             std::ptr::null_mut(),
             0,
         )
@@ -276,6 +276,7 @@ impl PtyManager {
     /// (`git log | less` once git is done — the group's leader is
     /// gone); a shell that `exec`ed another program (same pid).
     #[cfg(unix)]
+    #[must_use]
     pub fn foreground_process_name(&self) -> Option<String> {
         let foreground = self.master.process_group_leader()?;
         if u32::try_from(foreground).ok() == self.child_pid() {
@@ -290,11 +291,13 @@ impl PtyManager {
     }
 
     /// Process id of the shell, while it is ours.
+    #[must_use]
     pub fn child_pid(&self) -> Option<u32> {
         self.child.as_ref().and_then(|child| child.process_id())
     }
 
     /// Read any pending PTY output. Non-blocking — returns empty vec if nothing new.
+    #[must_use]
     pub fn read_events(&self) -> Vec<PtyEvent> {
         let mut events = Vec::new();
         while let Ok(event) = self.event_rx.try_recv() {
@@ -324,12 +327,14 @@ impl PtyManager {
     }
 
     /// Width of the PTY in cells, as last set.
-    pub fn cols(&self) -> u16 {
+    #[must_use]
+    pub const fn cols(&self) -> u16 {
         self.cols
     }
 
     /// Height of the PTY in cells, as last set.
-    pub fn rows(&self) -> u16 {
+    #[must_use]
+    pub const fn rows(&self) -> u16 {
         self.rows
     }
 
@@ -342,13 +347,14 @@ impl PtyManager {
     /// termios, so the caller should OR this with a check on
     /// `TerminalState::is_alt_screen`.
     #[cfg(unix)]
+    #[must_use]
     pub fn is_raw_mode(&self) -> bool {
         use std::os::unix::io::RawFd;
         let Some(fd): Option<RawFd> = self.master.as_raw_fd() else {
             return false;
         };
         let mut termios: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(fd, &mut termios) } != 0 {
+        if unsafe { libc::tcgetattr(fd, &raw mut termios) } != 0 {
             return false;
         }
         let canonical = (termios.c_lflag & libc::ICANON) != 0;
@@ -381,7 +387,7 @@ impl PtyManager {
                         wake(); // Tell the event loop to redraw
                     }
                     Err(e) => {
-                        log::error!("PTY read error: {}", e);
+                        log::error!("PTY read error: {e}");
                         drop(tx.send(PtyEvent::Exited));
                         wake();
                         break;

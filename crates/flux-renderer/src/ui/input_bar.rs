@@ -4,7 +4,7 @@
 //! with breathing room before the window edge. `❯ ` prompt prefix
 //! (`  ` continuation indent for multi-line); the focused pane's bar
 //! carries the block cursor, unfocused bars draw dim. Alt-screen panes
-//! have no bar (their pane's chrome_rows is 0).
+//! have no bar (their pane's `chrome_rows` is 0).
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;

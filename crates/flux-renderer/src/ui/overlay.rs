@@ -456,7 +456,7 @@ impl Renderer {
 
     /// The row marked as under the pointer, if any.
     #[doc(hidden)]
-    pub fn overlay_hover(&self) -> Option<usize> {
+    pub const fn overlay_hover(&self) -> Option<usize> {
         self.overlay_hover
     }
 

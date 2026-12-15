@@ -19,7 +19,7 @@ impl Renderer {
     /// Where notices go: a strip `width` pixels wide starting `x`
     /// pixels from the window's left edge (the window less the
     /// sidebar). Takes effect at the next [`Self::set_notice`].
-    pub fn set_notice_area(&mut self, x: f32, width: f32) {
+    pub const fn set_notice_area(&mut self, x: f32, width: f32) {
         self.notice_area = (x, width);
     }
 
@@ -80,12 +80,12 @@ impl Renderer {
     }
 
     /// The left edge of the notice on screen, in pixels, if any.
-    pub fn notice_left(&self) -> Option<f32> {
+    pub const fn notice_left(&self) -> Option<f32> {
         self.notice_left
     }
 
     /// The strip notices are centered in: left edge and width.
-    pub fn notice_area(&self) -> (f32, f32) {
+    pub const fn notice_area(&self) -> (f32, f32) {
         self.notice_area
     }
 

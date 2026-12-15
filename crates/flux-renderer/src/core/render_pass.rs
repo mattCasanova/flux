@@ -157,7 +157,7 @@ impl Renderer {
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
                 Ok(None)
             }
-            other => Err(anyhow::anyhow!("Surface texture error: {:?}", other)),
+            other => Err(anyhow::anyhow!("Surface texture error: {other:?}")),
         }
     }
 
@@ -196,15 +196,15 @@ impl Renderer {
         pass.draw(0..4, 0..self.instance_count);
     }
 
-    /// Convert our Color to wgpu::Color. Uses the effective clear so
+    /// Convert our Color to `wgpu::Color`. Uses the effective clear so
     /// raw-mode alt-screen programs fill the whole window with their bg,
     /// not just the cells they happen to cover.
     fn wgpu_clear_color(&self) -> wgpu::Color {
         wgpu::Color {
-            r: self.effective_clear_color.r as f64,
-            g: self.effective_clear_color.g as f64,
-            b: self.effective_clear_color.b as f64,
-            a: self.effective_clear_color.a as f64,
+            r: f64::from(self.effective_clear_color.r),
+            g: f64::from(self.effective_clear_color.g),
+            b: f64::from(self.effective_clear_color.b),
+            a: f64::from(self.effective_clear_color.a),
         }
     }
 }

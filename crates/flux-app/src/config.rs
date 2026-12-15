@@ -631,7 +631,7 @@ impl FluxConfig {
                 "[cursor] style = \"{}\" is neither \"block\" nor \"underline\"; keeping \"{}\"",
                 config.cursor.style, fallback.cursor.style
             ));
-            config.cursor.style = fallback.cursor.style.clone();
+            config.cursor.style.clone_from(&fallback.cursor.style);
         }
         let (least, most) = WINDOW_SIDE;
         for (what, value, kept) in [

@@ -1535,7 +1535,7 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 7,
             spawned: spawned.clone(),
-            specs: Default::default(),
+            specs: Arc::default(),
         }));
         assert!(mux.focused_pane().is_none(), "no tabs yet");
 
@@ -1586,7 +1586,7 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 0,
             spawned: Arc::new(AtomicU16::new(0)),
-            specs: Default::default(),
+            specs: Arc::default(),
         }));
         for _ in 0..n {
             mux.create_tab(seed(0, 80, 24)).unwrap();

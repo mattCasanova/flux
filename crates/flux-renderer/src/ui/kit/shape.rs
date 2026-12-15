@@ -8,7 +8,7 @@
 use crate::core::CellInstance;
 use flux_types::{Color, Rect};
 
-fn rgba(c: Color) -> [f32; 4] {
+const fn rgba(c: Color) -> [f32; 4] {
     [c.r, c.g, c.b, c.a]
 }
 

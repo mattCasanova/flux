@@ -422,7 +422,7 @@ impl Change {
         match (self.setting, &self.value) {
             (Setting::Theme, Value::Text(name)) => config.theme.name = Some(name.clone()),
             (Setting::FontSize, Value::Float(v)) => config.font.size = *v as f32,
-            (Setting::FontFamily, Value::Text(family)) => config.font.family = family.clone(),
+            (Setting::FontFamily, Value::Text(family)) => config.font.family.clone_from(family),
             (Setting::LineHeight, Value::Float(v)) => config.font.line_height = *v as f32,
             (Setting::UiSize, Value::Float(v)) => config.ui.font_size = *v as f32,
             (Setting::Padding, Value::Float(v)) => {
@@ -431,7 +431,7 @@ impl Change {
             }
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
             (Setting::InputColor, Value::Bool(v)) => config.input.color = *v,
-            (Setting::CursorUnderline, Value::Text(style)) => config.cursor.style = style.clone(),
+            (Setting::CursorUnderline, Value::Text(style)) => config.cursor.style.clone_from(style),
             (Setting::CursorBlink, Value::Bool(v)) => config.cursor.blink = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
             (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,

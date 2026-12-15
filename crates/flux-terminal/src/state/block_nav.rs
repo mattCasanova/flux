@@ -14,6 +14,7 @@ impl TerminalState {
     /// `row` (the row as painted by the last snapshot). Reads the echo
     /// cells — from the prompt's end column through the header's last
     /// row — so it works for any prompt without knowing its shape.
+    #[must_use]
     pub fn block_command_at_row(&self, row: usize) -> Option<String> {
         if !self.blocks_enabled || self.is_alt_screen() {
             return None;
@@ -111,12 +112,13 @@ impl TerminalState {
     }
 
     /// Select no block.
-    pub fn clear_block_selection(&mut self) {
+    pub const fn clear_block_selection(&mut self) {
         self.selected_block = None;
     }
 
     /// Whether a block is selected.
-    pub fn has_block_selection(&self) -> bool {
+    #[must_use]
+    pub const fn has_block_selection(&self) -> bool {
         self.selected_block.is_some()
     }
 
@@ -142,7 +144,7 @@ impl TerminalState {
         {
             None => starts.len() - 1,
             Some(idx) => {
-                let next = idx as i64 + step as i64;
+                let next = idx as i64 + i64::from(step);
                 if next < 0 || next >= starts.len() as i64 {
                     return false; // clamp — no wrap, edges are edges
                 }
@@ -172,6 +174,7 @@ impl TerminalState {
 
     /// Full text (command + output) of the selected block, for Cmd+C
     /// when no text selection exists.
+    #[must_use]
     pub fn selected_block_text(&self) -> Option<String> {
         let id = self.selected_block?;
         let span = *self.tracker.spans().find(|s| s.prompt_start == id)?;
@@ -225,6 +228,7 @@ impl TerminalState {
     /// whitespace trimmed per line — Cmd+Shift+C's "copy what just
     /// happened" without a selection. None when there is no finished
     /// block or its rows have left scrollback.
+    #[must_use]
     pub fn last_block_output(&self) -> Option<String> {
         let history = self.term.grid().history_size();
         let span = *self.tracker.spans().rev().find(|s| s.is_closed())?;

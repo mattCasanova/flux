@@ -42,7 +42,7 @@ pub(super) fn format_duration(d: std::time::Duration) -> String {
 /// was asked for (by name, or as a number from 0 to 7). Any other
 /// color — already bright, the default foreground, a number above
 /// 15, an RGB value — has no bright variant and is returned as is.
-fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
+const fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
     use alacritty_terminal::vte::ansi::{Color, NamedColor};
     match color {
         Color::Named(named) => Color::Named(match named {
@@ -165,9 +165,7 @@ impl TerminalState {
                 continue;
             }
 
-            let selected = selection_range
-                .map(|range| range.contains(cell.point))
-                .unwrap_or(false);
+            let selected = selection_range.is_some_and(|range| range.contains(cell.point));
 
             // Bold text in the bright variant of its color, where
             // the theme asks for it and the color has one.
@@ -268,7 +266,7 @@ impl TerminalState {
         // the renderer will anchor at the bottom.
         let last_content_line = match hidden {
             Some((start_line, _)) if (0..rows).contains(&start_line) => start_line - 1,
-            _ => self.term.grid().cursor.point.line.0 as i64,
+            _ => i64::from(self.term.grid().cursor.point.line.0),
         };
         let blank_top = (rows - 1 - last_content_line).clamp(0, rows);
         let screen_top = self.tracker.abs(history, 0);
@@ -451,7 +449,7 @@ impl TerminalState {
             !s.at_prompt()
                 && s.prompt_start < top
                 && s.header_end() <= top
-                && s.end.map(|end| top < end).unwrap_or(true)
+                && s.end.is_none_or(|end| top < end)
         })?;
         let (echo_row, echo_col) = span.prompt_end?;
         let mut command = String::new();
@@ -487,7 +485,7 @@ impl TerminalState {
     }
 
     /// Map named ANSI colors through the resolved theme.
-    pub(super) fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
+    pub(super) const fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
         use alacritty_terminal::vte::ansi::NamedColor::*;
         let t = &self.theme;
         match color {
@@ -584,7 +582,7 @@ pub(super) fn links_in(
                         (row, col + 1) == cell || (row + 1 == cell.0 && cell.1 == 0)
                     }) =>
             {
-                last.cells.push(cell)
+                last.cells.push(cell);
             }
             _ => links.push(flux_types::GridLink {
                 cells: vec![cell],
