@@ -1012,3 +1012,122 @@ fn a_long_label_stops_short_of_its_hint() {
         "the hint ends at {hint_right}, off the window"
     );
 }
+
+/// What is cut from a too-long query is its start. The letter before
+/// the cursor is the last one typed (a tall `W`), not an ellipsis,
+/// which has ink only at the foot of the line.
+#[test]
+fn a_long_query_is_cut_at_its_start_not_its_end() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let ink = ui.input_text;
+    renderer.set_ui_theme(ui);
+    let mut panel = one_row("", "", Some(&"W".repeat(80)));
+    panel.sections.clear();
+    let frame = draw(&mut renderer, &panel);
+    let (caret_x, caret_top, _, caret_bottom) =
+        bounds_of(&frame, cursor).expect("the search line has a cursor");
+    let upper_half = caret_top..(caret_top + caret_bottom) / 2;
+    let tall_ink = upper_half
+        .clone()
+        .any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
+    assert!(
+        tall_ink,
+        "no letter stands just before the cursor: the query's end was cut"
+    );
+}
+
+/// In a sheet with several columns, a heading wider than its column
+/// is cut there, not run into the next column.
+#[test]
+fn a_wide_heading_keeps_to_its_column() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let rows = |label: &str| -> Vec<OverlayRow> {
+        (0..4)
+            .map(|_| OverlayRow {
+                label: label.into(),
+                hint: String::new(),
+            })
+            .collect()
+    };
+    let panel = OverlayPanel {
+        sections: vec![
+            OverlaySection {
+                heading: Some("W".repeat(60)),
+                rows: rows("a"),
+            },
+            OverlaySection {
+                heading: None,
+                rows: rows("b"),
+            },
+        ],
+        columns: 2,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    };
+    let frame = draw(&mut renderer, &panel);
+    let (_, _, heading_right, _) = bounds_of(&frame, theme.ui.accent).expect("a heading");
+    let (panel_left, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
+    let middle = (panel_left + panel_right) / 2;
+    assert!(
+        heading_right < middle,
+        "the heading runs to {heading_right}, past the middle of the panel at {middle}: \
+         it is in the second column"
+    );
+}
+
+/// A line break in a label is drawn as a space: the text after it is
+/// still there.
+#[test]
+fn text_after_a_line_break_is_still_drawn() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ink = ResolvedTheme::default().ui.input_text;
+    let span = |renderer: &mut Renderer, label: &str| {
+        let frame = draw(renderer, &one_row(label, "", None));
+        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
+        x1 - x0
+    };
+    let first = span(&mut renderer, "MM");
+    let both = span(&mut renderer, "MM\nMM");
+    assert!(
+        both > first * 2,
+        "{both}px with the second line, {first}px without"
+    );
+}
+
+/// A notice is a pill with round corners, and one too long for its
+/// strip is cut to fit inside it.
+#[test]
+fn a_notice_is_a_pill_that_stays_in_its_strip() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    let (left, width) = (200.0, 300.0);
+    renderer.set_notice_area(left, width);
+    renderer.set_notice(&"a very long notice ".repeat(12), NoticeTone::Warning);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, ui.notice_bg).expect("a warning-colored box");
+    assert!(
+        x0 as f32 >= left && x1 as f32 <= left + width,
+        "the notice spans {x0}..{x1}, outside its strip {left}..{}",
+        left + width
+    );
+    assert!(x1 - x0 > 200, "the notice is only {}px wide", x1 - x0);
+    for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        assert!(
+            !close(frame.pixel(x, y), rgba(ui.notice_bg)),
+            "the corner at ({x}, {y}) is filled: the box is square"
+        );
+    }
+}

@@ -60,6 +60,9 @@ pub(crate) struct GlyphAtlas {
     pub(crate) ascii_regions: [[GlyphRegion; ASCII_COUNT]; STYLE_COUNT],
     pub(crate) unicode_regions: [HashMap<char, GlyphRegion>; STYLE_COUNT],
 
+    /// The "atlas is full" error has been logged since the atlas was
+    /// last emptied.
+    pub(crate) full_said: bool,
     /// The family UI text is drawn in; None is the system sans-serif.
     pub(crate) ui_family: Option<String>,
     /// UI glyphs by cosmic-text's key. None: nothing to draw.
@@ -110,6 +113,7 @@ impl GlyphAtlas {
             font_size,
             ascii_regions: [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT],
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
+            full_said: false,
             ui_family,
             ui_regions: HashMap::new(),
             cell_width,
@@ -149,6 +153,7 @@ impl GlyphAtlas {
         self.ascii_regions = [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT];
         self.unicode_regions = std::array::from_fn(|_| HashMap::new());
         self.ui_regions.clear();
+        self.full_said = false;
         self.cell_width = cell_width;
         self.cell_height = cell_height;
         self.baseline_offset = baseline_offset;

@@ -13,9 +13,6 @@ use super::style::GlyphStyle;
 use super::texture::ATLAS_SIZE;
 use super::{ASCII_RANGE, GlyphAtlas};
 
-/// Set once the "atlas is full" error has been logged.
-static ATLAS_FULL_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// Rasterize a single character in the given style and pack it into the atlas.
 /// Returns None for whitespace or unsupported glyph types (color emoji).
 pub(crate) fn rasterize(
@@ -56,8 +53,8 @@ pub(crate) fn rasterize_key(
     let gh = image.placement.height as i32;
 
     let Some(alloc) = atlas.allocator.allocate(size2(gw + 2, gh + 2)) else {
-        // Said once: the same full atlas fails for every new glyph.
-        if !ATLAS_FULL_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        // Said once per fill: a full atlas fails for every new glyph.
+        if !std::mem::replace(&mut atlas.full_said, true) {
             log::error!(
                 "the glyph atlas ({ATLAS_SIZE}px) is full: glyphs not yet drawn will be missing \
                  until the text size next changes"

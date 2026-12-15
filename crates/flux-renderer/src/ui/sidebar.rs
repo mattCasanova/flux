@@ -59,12 +59,17 @@ const CLOSE_PT: f32 = 18.0;
 /// of the entry's height, just inside the right end of its highlight. One
 /// function decides it for drawing and for click hit-testing, so
 /// they cannot disagree. `scale` is pixels per point.
+///
+/// A panel too narrow to hold the button beside the status dot has
+/// none: the rect is empty, so nothing is drawn and nothing is hit.
 fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
     let pt = |points: f32| (points * scale).round();
     let entry_top = top + pt(TOP_PAD_PT) + index as f32 * pt(ENTRY_PT);
-    let size = pt(CLOSE_PT);
+    let x = width - pt(ENTRY_INSET_PT) - pt(ENTRY_PAD_PT) * 0.5 - pt(CLOSE_PT);
+    let text_left = pt(ENTRY_INSET_PT) + pt(ENTRY_PAD_PT) + pt(DOT_SLOT_PT);
+    let size = if x < text_left { 0.0 } else { pt(CLOSE_PT) };
     Rect::new(
-        (width - pt(ENTRY_INSET_PT) - pt(ENTRY_PAD_PT) * 0.5 - size).max(0.0),
+        x.max(0.0),
         entry_top + ((pt(ENTRY_PT) - size) * 0.5).round(),
         size,
         size,
@@ -181,8 +186,8 @@ impl Renderer {
                 // The hovered entry gives its right end to the close
                 // button; its text stops short of it.
                 let mut room = text_right - text_left;
-                if is_hovered {
-                    let button = close_rect(idx, width, top, self.ui_scale);
+                let button = close_rect(idx, width, top, self.ui_scale);
+                if is_hovered && button.width > 0.0 {
                     let mark = self.fit_ui("×", self.pt(15.0), UiWeight::Regular, button.width);
                     self.push_ui_line(
                         &mark,
@@ -290,8 +295,11 @@ mod tests {
     }
 
     #[test]
-    fn close_button_stays_on_screen_in_a_very_narrow_panel() {
+    fn a_very_narrow_panel_has_no_close_button() {
         let button = close_rect(0, 20.0, 0.0, 2.0);
-        assert_eq!(button.x, 0.0);
+        assert_eq!((button.width, button.height), (0.0, 0.0));
+        assert!(button.x >= 0.0);
+        // Just wide enough for the dot's slot and the button.
+        assert!(close_rect(0, 140.0, 0.0, 2.0).width > 0.0);
     }
 }

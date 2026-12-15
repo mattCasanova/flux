@@ -160,7 +160,14 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.set_ui_scale(scale_factor);
         }
-        self.rebuild_font(self.font_size, scale_factor);
+        if !self.rebuild_font(self.font_size, scale_factor) {
+            // The text keeps its old size (the failure is logged), but
+            // the chrome is already measured at the new scale for
+            // clicks: draw it there too, so the two agree.
+            self.last_sidebar = None;
+            self.apply_window_layout();
+            self.request_redraw();
+        }
     }
 
     /// Re-rasterize the glyph atlas at `points` and this scale, then

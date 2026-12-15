@@ -62,7 +62,6 @@ impl PopupKind {
     }
 }
 
-/// Columns before the name: one of padding, the icon, one gap.
 /// A notice's measures, in points: a pill near the top of the
 /// content, set in the UI font.
 const NOTICE_TEXT_PT: f32 = 13.0;
@@ -72,6 +71,7 @@ const NOTICE_RADIUS_PT: f32 = 8.0;
 /// Space above the pill, and kept clear at each end of its strip.
 const NOTICE_MARGIN_PT: f32 = 8.0;
 
+/// Columns before the name: one of padding, the icon, one gap.
 const ICON_COLS: usize = 3;
 /// Columns between the name and its kind label.
 const LABEL_GAP: usize = 2;
