@@ -8,8 +8,38 @@
 
 use flux_renderer::{Control, PageRow, PageView, RowPart};
 
+use flux_types::{Color, ResolvedTheme};
+
 use crate::config::FluxConfig;
 use crate::keys::Action;
+use crate::theme::Slot;
+
+/// What a color is for, where its name does not say.
+fn color_detail(slot: Slot) -> &'static str {
+    match slot.key() {
+        "background" => "Behind the terminal's text",
+        "foreground" => "The terminal's text",
+        "cursor" => "The terminal's cursor",
+        "accent" => "Prompt mark, headings, the focused tab's name",
+        "divider" => "Lines between panes and around panels",
+        "selection" => "Behind selected text",
+        "block_selected" => "Behind the selected command block",
+        "search_match" | "search_focus" => "Find: every match, and the one in focus",
+        "tab_bg" => "The sidebar",
+        "tab_focused_bg" => "Behind the tab in front",
+        "input_text" => "Text you type, and panel text",
+        "input_dim" => "Hints and second lines",
+        "popup_bg" => "Panels, fields and menus",
+        "popup_selected_bg" => "The selected row of a panel",
+        "notice_bg" | "notice_text" => "Warnings at the top of the window",
+        "sticky_bg" | "sticky_text" => "The running command's header",
+        "pane_accent" => "The line over the pane in focus",
+        "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
+            "A tab's status dot"
+        }
+        _ => "",
+    }
+}
 
 /// One row of the settings screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,6 +55,8 @@ pub enum Setting {
     ScrollbackLines,
     ConfigFile,
     Shortcuts,
+    /// One color of the theme in use.
+    Color(Slot),
 }
 
 /// A value a setting is given.
@@ -56,21 +88,35 @@ pub enum Outcome {
 }
 
 /// The sections, in order, each with its rows.
-pub const SECTIONS: &[(&str, &[Setting])] = &[
-    (
-        "Appearance",
-        &[
-            Setting::Theme,
-            Setting::FontSize,
-            Setting::FontFamily,
-            Setting::LineHeight,
-            Setting::Padding,
-        ],
-    ),
-    ("Sidebar", &[Setting::SidebarVisible, Setting::SidebarWidth]),
-    ("Session", &[Setting::RestoreTabs, Setting::ScrollbackLines]),
-    ("Files and keys", &[Setting::ConfigFile, Setting::Shortcuts]),
-];
+pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
+    let colors = std::iter::once(Setting::Theme)
+        .chain(Slot::all().into_iter().map(Setting::Color))
+        .collect();
+    vec![
+        (
+            "Appearance",
+            vec![
+                Setting::FontSize,
+                Setting::FontFamily,
+                Setting::LineHeight,
+                Setting::Padding,
+            ],
+        ),
+        ("Theme and colors", colors),
+        (
+            "Sidebar",
+            vec![Setting::SidebarVisible, Setting::SidebarWidth],
+        ),
+        (
+            "Session",
+            vec![Setting::RestoreTabs, Setting::ScrollbackLines],
+        ),
+        (
+            "Files and keys",
+            vec![Setting::ConfigFile, Setting::Shortcuts],
+        ),
+    ]
+}
 
 /// Limits a stepper stops at, and how far one press moves.
 const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
@@ -100,8 +146,9 @@ fn plain(value: f64) -> String {
 }
 
 impl Setting {
-    pub fn label(self) -> &'static str {
-        match self {
+    pub fn label(self) -> String {
+        let fixed = match self {
+            Setting::Color(slot) => return slot.label(),
             Setting::Theme => "Theme",
             Setting::FontSize => "Text size",
             Setting::FontFamily => "Font",
@@ -113,12 +160,14 @@ impl Setting {
             Setting::ScrollbackLines => "Scrollback",
             Setting::ConfigFile => "Settings file",
             Setting::Shortcuts => "Keyboard shortcuts",
-        }
+        };
+        fixed.to_string()
     }
 
     pub fn detail(self) -> &'static str {
         match self {
-            Setting::Theme => "Colors for the whole window",
+            Setting::Theme => "A built-in theme is copied when you change it",
+            Setting::Color(slot) => color_detail(slot),
             Setting::FontSize => "Terminal text, in points",
             Setting::FontFamily => "A monospace font installed on this computer",
             Setting::LineHeight => "Row height as a multiple of the text size",
@@ -146,16 +195,33 @@ impl Setting {
             Setting::SidebarWidth => Some(("sidebar", "width")),
             Setting::RestoreTabs => Some(("session", "restore")),
             Setting::ScrollbackLines => Some(("scrollback", "lines")),
-            Setting::ConfigFile | Setting::Shortcuts => None,
+            // A color lives in the theme's file, not the config.
+            Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => None,
         }
     }
 
-    /// The control showing the setting's value in `config`. `theme`
-    /// is the title of the theme in use; `typing` is the text being
-    /// typed into this row, if it is being edited.
-    pub fn control(self, config: &FluxConfig, theme: &str, typing: Option<&str>) -> Control {
+    /// The control showing the setting's value. `theme` is the title
+    /// of the theme in use and `colors` the theme itself; `typing` is
+    /// the text being typed into this row, if it is being edited.
+    pub fn control(
+        self,
+        config: &FluxConfig,
+        theme: &str,
+        colors: &ResolvedTheme,
+        typing: Option<&str>,
+    ) -> Control {
         match self {
             Setting::Theme => Control::Choice(theme.to_string()),
+            Setting::Color(slot) => {
+                let color = slot.color_in(colors);
+                Control::Swatch {
+                    // What is typed so far shows as a color as soon
+                    // as it is one.
+                    color: typing.and_then(Color::from_hex).unwrap_or(color),
+                    hex: typing.map_or_else(|| color.to_hex(), str::to_string),
+                    editing: typing.is_some(),
+                }
+            }
             Setting::FontSize => Control::Stepper(plain(f64::from(config.font.size))),
             Setting::FontFamily => Control::Text {
                 value: typing.unwrap_or(&config.font.family).to_string(),
@@ -174,8 +240,9 @@ impl Setting {
         }
     }
 
-    /// What a press on `part` of the row asks for, given `config`.
-    pub fn pressed(self, part: RowPart, config: &FluxConfig) -> Outcome {
+    /// What a press on `part` of the row asks for, given `config`
+    /// and the theme in use.
+    pub fn pressed(self, part: RowPart, config: &FluxConfig, colors: &ResolvedTheme) -> Outcome {
         let set = |value| {
             Outcome::Set(Change {
                 setting: self,
@@ -204,6 +271,7 @@ impl Setting {
         };
         match self {
             Setting::Theme => Outcome::Run(Action::PickTheme),
+            Setting::Color(slot) => Outcome::Edit(slot.color_in(colors).to_hex()),
             Setting::ConfigFile => Outcome::Run(Action::OpenConfig),
             Setting::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Setting::SidebarVisible => set(Value::Bool(!config.sidebar.visible)),
@@ -248,6 +316,17 @@ impl Setting {
                     value: Value::Text(family.to_string()),
                 })
             }
+            Setting::Color(_) => {
+                let hex = text.trim();
+                // `from_hex` takes the code with or without its `#`.
+                if Color::from_hex(hex).is_none() {
+                    return Err("a color is # and six or eight hex digits, like #7aa2f7".into());
+                }
+                Ok(Change {
+                    setting: self,
+                    value: Value::Text(hex.to_string()),
+                })
+            }
             other => Err(format!("{} is not typed", other.label())),
         }
     }
@@ -281,6 +360,8 @@ impl Change {
                 // exact whatever built the change.
                 config.scrollback.lines = (*v).clamp(least, most) as usize;
             }
+            // Kept in the theme's file; the config does not hold it.
+            (Setting::Color(_), Value::Text(_)) => {}
             (setting, value) => {
                 unreachable!("{setting:?} cannot be set to {value:?}")
             }
@@ -313,13 +394,15 @@ pub struct SettingsState {
 
 impl SettingsState {
     /// The rows of the section shown.
-    pub fn rows(&self) -> &'static [Setting] {
-        SECTIONS[self.section.min(SECTIONS.len() - 1)].1
+    pub fn rows(&self) -> Vec<Setting> {
+        let mut sections = sections();
+        let index = self.section.min(sections.len() - 1);
+        sections.swap_remove(index).1
     }
 
     /// Show section `index`, from its top, with nothing being typed.
     pub fn show_section(&mut self, index: usize) {
-        self.section = index.min(SECTIONS.len() - 1);
+        self.section = index.min(sections().len() - 1);
         self.focus = None;
         self.first_row = 0;
         self.typing = None;
@@ -353,15 +436,20 @@ impl SettingsState {
         }
     }
 
-    /// The page to draw for `config`.
-    pub fn view(&self, config: &FluxConfig, theme: &str, file: &str) -> PageView {
-        let (heading, rows) = SECTIONS[self.section.min(SECTIONS.len() - 1)];
+    /// The page to draw for `config` and the theme in use.
+    pub fn view(
+        &self,
+        config: &FluxConfig,
+        theme: &str,
+        colors: &ResolvedTheme,
+        file: &str,
+    ) -> PageView {
+        let all = sections();
+        let section = self.section.min(all.len() - 1);
+        let (heading, rows) = &all[section];
         PageView {
-            sections: SECTIONS
-                .iter()
-                .map(|(name, _)| (*name).to_string())
-                .collect(),
-            section: self.section,
+            sections: all.iter().map(|(name, _)| (*name).to_string()).collect(),
+            section,
             heading: heading.to_string(),
             rows: rows
                 .iter()
@@ -372,9 +460,9 @@ impl SettingsState {
                         .filter(|(row, _)| row == setting)
                         .map(|(_, text)| text.as_str());
                     PageRow {
-                        label: setting.label().into(),
+                        label: setting.label(),
                         detail: setting.detail().into(),
-                        control: setting.control(config, theme, typing),
+                        control: setting.control(config, theme, colors, typing),
                     }
                 })
                 .collect(),
@@ -401,8 +489,8 @@ mod tests {
     fn every_value_setting_names_a_real_config_key() {
         let shipped: toml::Table =
             toml::from_str(include_str!("../../../resources/default-config.toml")).unwrap();
-        for (_, rows) in SECTIONS {
-            for setting in *rows {
+        for (_, rows) in sections() {
+            for setting in rows {
                 let change_keys = match setting.place() {
                     Some(place) => vec![place],
                     None => continue,
@@ -423,10 +511,7 @@ mod tests {
 
     #[test]
     fn each_setting_is_listed_once() {
-        let all: Vec<Setting> = SECTIONS
-            .iter()
-            .flat_map(|(_, rows)| rows.iter().copied())
-            .collect();
+        let all: Vec<Setting> = sections().into_iter().flat_map(|(_, rows)| rows).collect();
         for setting in &all {
             assert_eq!(
                 all.iter().filter(|s| *s == setting).count(),
@@ -440,14 +525,16 @@ mod tests {
     fn a_toggle_flips_and_a_change_lands_in_the_config() {
         let mut config = config();
         let was = config.session.restore;
-        let Outcome::Set(change) = Setting::RestoreTabs.pressed(RowPart::Control, &config) else {
+        let Outcome::Set(change) =
+            Setting::RestoreTabs.pressed(RowPart::Control, &config, &ResolvedTheme::default())
+        else {
             panic!("a toggle press sets a value");
         };
         assert_eq!(change.value, Value::Bool(!was));
         change.apply(&mut config);
         assert_eq!(config.session.restore, !was);
         assert_eq!(
-            Setting::RestoreTabs.control(&config, "", None),
+            Setting::RestoreTabs.control(&config, "", &ResolvedTheme::default(), None),
             Control::Toggle(!was)
         );
     }
@@ -456,7 +543,9 @@ mod tests {
     fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
         let mut config = config();
         config.font.size = 14.0;
-        let press = |part, config: &FluxConfig| Setting::FontSize.pressed(part, config);
+        let press = |part, config: &FluxConfig| {
+            Setting::FontSize.pressed(part, config, &ResolvedTheme::default())
+        };
         assert_eq!(
             press(RowPart::More, &config),
             Outcome::Set(Change {
@@ -493,10 +582,14 @@ mod tests {
         let mut config = config();
         config.font.line_height = 1.2;
         let mut press = |part| {
-            if let Outcome::Set(change) = Setting::LineHeight.pressed(part, &config) {
+            if let Outcome::Set(change) =
+                Setting::LineHeight.pressed(part, &config, &ResolvedTheme::default())
+            {
                 change.apply(&mut config);
             }
-            let Control::Stepper(shown) = Setting::LineHeight.control(&config, "", None) else {
+            let Control::Stepper(shown) =
+                Setting::LineHeight.control(&config, "", &ResolvedTheme::default(), None)
+            else {
                 panic!()
             };
             assert!(shown.len() <= 4, "shown as {shown}");
@@ -518,7 +611,9 @@ mod tests {
         let mut config = config();
         config.window.padding_horizontal = 10.0;
         config.window.padding_vertical = 4.0;
-        let Outcome::Set(change) = Setting::Padding.pressed(RowPart::More, &config) else {
+        let Outcome::Set(change) =
+            Setting::Padding.pressed(RowPart::More, &config, &ResolvedTheme::default())
+        else {
             panic!()
         };
         assert_eq!(change.keys().len(), 2);
@@ -548,7 +643,7 @@ mod tests {
     #[test]
     fn the_keyboard_row_stays_in_view() {
         let mut state = SettingsState::default();
-        assert_eq!(state.rows().len(), 5);
+        assert_eq!(state.rows().len(), 4);
         state.step(1, 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
         for _ in 0..10 {
@@ -556,13 +651,13 @@ mod tests {
         }
         assert_eq!(
             (state.focus, state.first_row),
-            (Some(4), 2),
+            (Some(3), 1),
             "last row, scrolled"
         );
         state.step(-4, 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
         state.scroll(10, 3);
-        assert_eq!(state.first_row, 2, "scrolling stops at the end");
+        assert_eq!(state.first_row, 1, "scrolling stops at the end");
         state.show_section(1);
         assert_eq!((state.focus, state.first_row), (None, 0));
     }
@@ -574,19 +669,74 @@ mod tests {
             typing: Some((Setting::FontFamily, "Menl".into())),
             ..SettingsState::default()
         };
-        let page = state.view(&config, "Tokyo Night Storm", "~/config.toml");
+        let page = state.view(
+            &config,
+            "Tokyo Night Storm",
+            &ResolvedTheme::default(),
+            "~/config.toml",
+        );
         assert_eq!(page.heading, "Appearance");
         assert_eq!(
-            page.rows[0].control,
-            Control::Choice("Tokyo Night Storm".into())
-        );
-        assert_eq!(
-            page.rows[2].control,
+            page.rows[1].control,
             Control::Text {
                 value: "Menl".into(),
                 editing: true
             }
         );
         assert_eq!(page.footer, "~/config.toml");
+    }
+
+    /// The colors section leads with the theme, then one swatch per
+    /// color a theme can set, each showing the theme's own color.
+    #[test]
+    fn the_colors_section_has_a_swatch_for_every_slot() {
+        let config = config();
+        let theme = ResolvedTheme::default();
+        let state = SettingsState {
+            section: 1,
+            typing: Some((Setting::Color(Slot::Base("red")), "#00ff".into())),
+            ..SettingsState::default()
+        };
+        let page = state.view(&config, "Tokyo Night Storm", &theme, "");
+        assert_eq!(page.heading, "Theme and colors");
+        assert_eq!(
+            page.rows[0].control,
+            Control::Choice("Tokyo Night Storm".into())
+        );
+        assert_eq!(page.rows.len(), 1 + Slot::all().len());
+        assert_eq!(page.rows[1].label, "Background");
+        assert_eq!(
+            page.rows[1].control,
+            Control::Swatch {
+                color: theme.background,
+                hex: theme.background.to_hex(),
+                editing: false
+            }
+        );
+        // Being typed, and not yet a color: the swatch keeps the old one.
+        let red = page.rows.iter().find(|row| row.label == "Red").unwrap();
+        assert_eq!(
+            red.control,
+            Control::Swatch {
+                color: theme.ansi[1],
+                hex: "#00ff".into(),
+                editing: true
+            }
+        );
+    }
+
+    #[test]
+    fn a_typed_color_must_be_a_hex_code() {
+        let red = Setting::Color(Slot::Base("red"));
+        assert!(red.typed("#12345").is_err());
+        assert!(red.typed("tomato").is_err());
+        assert_eq!(
+            red.typed(" #FF8800 "),
+            Ok(Change {
+                setting: red,
+                value: Value::Text("#FF8800".into())
+            })
+        );
+        assert!(red.typed("ff880080").is_ok(), "eight digits, no #");
     }
 }

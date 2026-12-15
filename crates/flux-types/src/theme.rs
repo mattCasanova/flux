@@ -245,6 +245,22 @@ impl UiColors {
     /// Override one slot by its config key name. Unknown names return
     /// false so the caller can warn.
     pub fn set_by_name(&mut self, name: &str, color: Color) -> bool {
+        match self.slot_mut(name) {
+            Some(slot) => {
+                *slot = color;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The color in the slot with this config key name, if there is
+    /// such a slot.
+    pub fn get_by_name(&self, name: &str) -> Option<Color> {
+        self.clone().slot_mut(name).map(|slot| *slot)
+    }
+
+    fn slot_mut(&mut self, name: &str) -> Option<&mut Color> {
         let slot = match name {
             "accent" => &mut self.accent,
             "divider" => &mut self.divider,
@@ -279,10 +295,9 @@ impl UiColors {
             "sticky_text" => &mut self.sticky_text,
             "sticky_failed_text" => &mut self.sticky_failed_text,
             "pane_accent" => &mut self.pane_accent,
-            _ => return false,
+            _ => return None,
         };
-        *slot = color;
-        true
+        Some(slot)
     }
 }
 

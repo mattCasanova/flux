@@ -3474,6 +3474,16 @@ fn snapshot_app_screens_when_asked() {
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.shoot(&dir, "app-settings");
+    // Its colors section, with a hex code being typed.
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(3, flux_renderer::RowPart::Control);
+    t.click(x, y);
+    for _ in 0..4 {
+        t.key(NamedKey::Backspace);
+    }
+    t.shoot(&dir, "app-settings-colors");
+    t.key(NamedKey::Escape);
     t.act(Action::ClosePane);
 
     std::fs::remove_dir_all(&cwd).unwrap();
@@ -3968,8 +3978,8 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
     let size = t.app.font_size;
     let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
     t.act(Action::OpenSettings);
-    // Appearance: theme, text size, font, line height, padding.
-    let (x, y) = t.settings_part(1, RowPart::More);
+    // Appearance: text size, font, line height, padding.
+    let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
     t.click(x, y);
     assert_eq!(t.app.font_size, size + 2.0);
@@ -4002,7 +4012,8 @@ fn settings_work_from_the_keyboard() {
     assert!(t.app.sidebar_visible);
     t.act(Action::OpenSettings);
     t.key(NamedKey::Tab);
-    assert_eq!(t.app.settings.as_ref().unwrap().section, 1, "Sidebar");
+    t.key(NamedKey::Tab);
+    assert_eq!(t.app.settings.as_ref().unwrap().section, 2, "Sidebar");
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
     assert!(!t.app.sidebar_visible, "Enter flipped the toggle");
@@ -4032,7 +4043,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     };
     let before = t.app.config.font.family.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(2, RowPart::Control);
+    let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
     for _ in 0..before.chars().count() {
         t.key(NamedKey::Backspace);
@@ -4075,7 +4086,8 @@ fn the_theme_row_opens_the_picker_and_sections_switch() {
     let (x, y) = t.settings_section(2);
     t.click(x, y);
     assert_eq!(t.app.settings.as_ref().unwrap().section, 2);
-    let (x, y) = t.settings_section(0);
+    // Theme and colors: the theme is its first row.
+    let (x, y) = t.settings_section(1);
     t.click(x, y);
     let (x, y) = t.settings_part(0, RowPart::Control);
     t.click(x, y);
@@ -4100,7 +4112,7 @@ fn a_setting_that_cannot_be_saved_says_so() {
     std::fs::set_permissions(&file, permissions).unwrap();
     let size = t.app.font_size;
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(1, RowPart::Less);
+    let (x, y) = t.settings_part(0, RowPart::Less);
     t.click(x, y);
     assert_eq!(t.app.font_size, size - 1.0, "changed in the window");
     assert!(
@@ -4161,18 +4173,18 @@ fn settings_show_and_step_from_what_the_window_has() {
     t.act(Action::FontBigger);
     t.act(Action::FontBigger);
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(1, RowPart::More);
+    let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
     assert_eq!(t.app.font_size, size + 4.0, "one more than the zoomed size");
     assert_eq!(t.app.config.font.size, size + 4.0);
 
     t.act(Action::ToggleSidebar);
     assert!(!t.app.sidebar_visible);
-    let (x, y) = t.settings_section(1);
+    let (x, y) = t.settings_section(2);
     t.click(x, y);
     let shown = t.app.settings_config();
     assert_eq!(
-        crate::settings::Setting::SidebarVisible.control(&shown, "", None),
+        crate::settings::Setting::SidebarVisible.control(&shown, "", &t.app.theme, None),
         Control::Toggle(false),
         "the toggle shows the sidebar as it is"
     );
@@ -4191,7 +4203,7 @@ fn a_setting_keeps_the_files_way_of_writing_numbers() {
         return;
     };
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(4, RowPart::More);
+    let (x, y) = t.settings_part(3, RowPart::More);
     t.click(x, y);
     let text = TestApp::config_text(&scratch);
     assert!(text.contains("padding_horizontal = 12\n"), "{text}");
@@ -4211,7 +4223,7 @@ fn a_font_that_is_not_installed_is_refused() {
     };
     let before = t.app.config.font.family.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(2, RowPart::Control);
+    let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
     t.type_text("NoSuchFontXyz");
     t.key(NamedKey::Enter);
@@ -4232,7 +4244,7 @@ fn typed_text_is_kept_when_the_page_is_left() {
     let Some(mut t) = TestApp::new() else { return };
     let before = t.app.config.font.family.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(2, RowPart::Control);
+    let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
     for _ in 0..before.chars().count() {
         t.key(NamedKey::Backspace);
@@ -4263,7 +4275,7 @@ fn a_setting_does_not_hide_an_edit_made_to_the_file_meanwhile() {
         ),
     )
     .unwrap();
-    let (x, y) = t.settings_part(1, RowPart::More);
+    let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
     assert_eq!(
         t.app.config.theme.name.as_deref(),
@@ -4318,4 +4330,184 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     t.mouse_up();
     assert!(t.app.settings.is_none(), "the page is closed");
     assert_eq!(t.tabs(), 1, "and no tab was");
+}
+
+/// Changing a color of a built-in theme makes a copy, switches to
+/// it, and says so; the next color goes into the same copy. The
+/// window shows the color at once.
+#[test]
+fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    assert_eq!(
+        t.app.config.theme.name.as_deref(),
+        Some("tokyo-night-storm")
+    );
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    // Theme, background, foreground, …
+    let type_over = |t: &mut TestApp, row: usize, hex: &str| {
+        let (x, y) = t.settings_part(row, RowPart::Control);
+        t.click(x, y);
+        for _ in 0..9 {
+            t.key(NamedKey::Backspace);
+        }
+        t.type_text(hex);
+        t.key(NamedKey::Enter);
+    };
+    type_over(&mut t, 2, "#ffffff");
+    let white = flux_types::Color::from_hex("#ffffff").unwrap();
+    assert_eq!(t.app.theme.foreground, white, "on screen at once");
+    assert_eq!(
+        t.app.config.theme.name.as_deref(),
+        Some("tokyo-night-storm-custom")
+    );
+    assert!(scratch.dir().join("tokyo-night-storm-custom.toml").exists());
+    assert!(
+        TestApp::config_text(&scratch).contains("name = \"tokyo-night-storm-custom\""),
+        "the config names the copy"
+    );
+    assert!(
+        t.notice_text().contains("now editing a copy"),
+        "{:?}",
+        t.notice_text()
+    );
+
+    // A second color: the same file, no second copy.
+    type_over(&mut t, 1, "#000000");
+    assert_eq!(t.app.theme.background.to_hex(), "#000000");
+    assert_eq!(t.app.theme.foreground, white, "the first change is kept");
+    assert!(
+        !scratch
+            .dir()
+            .join("tokyo-night-storm-custom-2.toml")
+            .exists()
+    );
+
+    // Flux wrote both files itself: the next look takes neither for
+    // an edit.
+    t.app.flash = None;
+    t.app.refresh_notice();
+    t.look();
+    assert!(!t.notice(), "said: {:?}", t.notice_text());
+
+    // Not a color: refused, with the reason on screen.
+    type_over(&mut t, 1, "tomato");
+    assert_eq!(t.app.theme.background.to_hex(), "#000000");
+    assert!(
+        t.notice_text().contains("hex digits"),
+        "{:?}",
+        t.notice_text()
+    );
+}
+
+/// Pressing Enter on a color without changing it changes nothing —
+/// also for a worked-out color that falls between two hex codes, and
+/// so reads back a hair different from what is on screen.
+#[test]
+fn a_color_typed_back_as_it_was_makes_no_copy() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-noop");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    // Mocha works most of its chrome out, off the hex grid.
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            "name = \"catppuccin-mocha\"",
+        ),
+    )
+    .unwrap();
+    t.look();
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    let files = |scratch: &Scratch| std::fs::read_dir(scratch.dir()).unwrap().count();
+    let before = files(&scratch);
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    // Every row on screen: focus its field, then Enter.
+    for row in 1..6 {
+        let (x, y) = t.settings_part(row, RowPart::Control);
+        t.click(x, y);
+        t.key(NamedKey::Enter);
+    }
+    // And far down the list, among the worked-out chrome colors.
+    for _ in 0..30 {
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::Enter);
+        t.key(NamedKey::Enter);
+    }
+    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    assert_eq!(files(&scratch), before, "no theme file was made");
+}
+
+/// The copy made for a built-in theme is followed like any theme
+/// file: a save of it by hand shows in the window.
+#[test]
+fn the_copy_of_a_built_in_theme_is_followed_for_edits() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-watch");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..9 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("#ffffff");
+    t.key(NamedKey::Enter);
+    let copy = scratch.dir().join("tokyo-night-storm-custom.toml");
+    let text = std::fs::read_to_string(&copy).unwrap();
+    assert!(text.contains("#ffffff"));
+    std::fs::write(&copy, text.replace("#ffffff", "#00ff00")).unwrap();
+    t.look();
+    assert_eq!(t.app.theme.foreground.to_hex(), "#00ff00");
+}
+
+/// If the config cannot be written, a copy of a built-in theme would
+/// be forgotten and made again at every edit: it is undone instead,
+/// and the failure said.
+#[test]
+fn a_copy_is_undone_when_the_config_cannot_name_it() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-color-readonly");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    let before = t.app.theme.clone();
+    t.act(Action::OpenSettings);
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(2, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..9 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("#ffffff");
+    t.key(NamedKey::Enter);
+    assert_eq!(
+        t.app.config.theme.name.as_deref(),
+        Some("tokyo-night-storm")
+    );
+    assert_eq!(t.app.theme, before);
+    assert!(!scratch.dir().join("tokyo-night-storm-custom.toml").exists());
+    assert!(
+        t.notice_text().starts_with("color not changed"),
+        "{:?}",
+        t.notice_text()
+    );
 }
