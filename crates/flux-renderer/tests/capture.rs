@@ -1076,6 +1076,75 @@ fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
     );
 }
 
+/// A change to the sidebar alone sends only the sidebar's part of the
+/// draw list (a working tab's bar changes it many times a second).
+/// What is painted before it stays as it was, what is painted after
+/// it moves to its new place, and a longer or shorter sidebar is no
+/// different.
+#[test]
+fn a_sidebar_change_leaves_the_rest_of_the_window_as_it_was() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let running = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.sidebar_running = running;
+    renderer.set_ui_theme(ui);
+    let cell = renderer.cell_metrics();
+    // Painted before the sidebar: an input bar's text. After it: a
+    // notice.
+    renderer.set_input_bars(&[InputBar {
+        origin: [320.0, 400.0],
+        width: 400.0,
+        text: "MMMM".into(),
+        cursor: None,
+        paint: Vec::new(),
+    }]);
+    renderer.set_notice_area(320.0, 400.0);
+    renderer.set_notice("still here", flux_renderer::NoticeTone::Info);
+    let notice_left = renderer.notice_left().unwrap();
+    let mut entries = |count: usize, sweep| {
+        let list: Vec<_> = (0..count)
+            .map(|_| {
+                let mut entry = tab("build", flux_renderer::TabStatus::Idle);
+                entry.sweep = sweep;
+                entry
+            })
+            .collect();
+        renderer.set_sidebar(&list, 0, None, full(300.0));
+        renderer.capture().unwrap()
+    };
+    let background = ResolvedTheme::default().background;
+    let check = |frame: &Frame, what: &str| {
+        assert!(
+            has_ink(
+                frame,
+                320.0 + 2.0 * cell.width,
+                400.0 + cell.height,
+                4.0 * cell.width,
+                cell.height,
+                background
+            ),
+            "{what}: the input bar's text is gone"
+        );
+        assert!(
+            has_ink(frame, notice_left, 0.0, 200.0, 120.0, background),
+            "{what}: the notice is gone"
+        );
+    };
+    let frame = entries(1, None);
+    check(&frame, "one entry");
+    assert_eq!(bounds_of(&frame, running), None);
+    let frame = entries(4, Some(flux_renderer::Sweep::Filled(0.5)));
+    check(&frame, "four entries with bars");
+    let (_, top, _, bottom) = bounds_of(&frame, running).expect("bars");
+    assert!(bottom - top > 100, "four bars, one under another");
+    let frame = entries(1, Some(flux_renderer::Sweep::Sliding(0.5)));
+    check(&frame, "back to one");
+    let (_, top, _, bottom) = bounds_of(&frame, running).expect("a bar");
+    assert!(bottom - top < 20, "one bar: nothing left over from four");
+}
+
 /// A working entry's bar: filled as far as the program says, or a
 /// comet whose head is further along the later it is in its crossing.
 #[test]

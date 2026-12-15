@@ -5,6 +5,7 @@ own code is MIT licensed; these palettes keep their authors' terms.
 
 | Theme files | Source | License |
 |---|---|---|
+| `tokyo-night-neon.toml` | Flux's own variation on Tokyo Night Storm (purple text, pink accents), after Tokyo Night by Enkia, <https://github.com/enkia/tokyo-night-vscode-theme> | MIT, Copyright (c) 2018-present Enkia |
 | `tokyo-night-storm.toml` | Flux's long-standing variant of Tokyo Night Storm, after Tokyo Night by Enkia, <https://github.com/enkia/tokyo-night-vscode-theme> | MIT, Copyright (c) 2018-present Enkia |
 | `tokyo-night.toml`, `tokyo-night-day.toml` | `extras/alacritty` in tokyonight.nvim by Folke Lemaitre, <https://github.com/folke/tokyonight.nvim> | Apache License 2.0 |
 | `catppuccin-mocha.toml`, `catppuccin-latte.toml` | <https://github.com/catppuccin/alacritty> | MIT, Copyright (c) 2021 Catppuccin |

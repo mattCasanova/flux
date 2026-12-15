@@ -39,6 +39,19 @@ impl Renderer {
     /// Grows the GPU buffer if the combined size exceeds current
     /// capacity.
     pub(crate) fn rebuild_combined_buffer(&mut self) {
+        self.upload_lists(false);
+    }
+
+    /// As [`Self::rebuild_combined_buffer`], for when only the sidebar
+    /// has changed: the lists painted before it (every pane's cells,
+    /// the bulk of the buffer) are on the GPU as they are, and are not
+    /// sent again. A working tab's bar is redrawn many times a second;
+    /// this is what a frame of it costs.
+    pub(crate) fn rebuild_from_sidebar(&mut self) {
+        self.upload_lists(true);
+    }
+
+    fn upload_lists(&mut self, from_sidebar: bool) {
         // Paint order: panes → scrollbars → frames → input → page
         // → popup → sidebar → titlebar → card → notice → overlay. (The
         // popup — find bar, completions — belongs to a pane, and a
@@ -69,6 +82,16 @@ impl Renderer {
             self.instance_count = 0;
             return;
         }
+        // Lists before the sidebar's keep their place only if the
+        // buffer is the one they were written to.
+        let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
+            slices
+                .iter()
+                .position(|list| std::ptr::eq(*list, &self.sidebar_instances))
+                .unwrap_or(0)
+        } else {
+            0
+        };
 
         if total > self.instance_capacity {
             self.instance_capacity = total * 2;
@@ -80,15 +103,19 @@ impl Renderer {
         let mut offset: u64 = 0;
         for slice in slices {
             if !slice.is_empty() {
-                self.gpu.queue.write_buffer(
-                    &self.instance_buffer,
-                    offset,
-                    bytemuck::cast_slice(slice),
-                );
+                if skip == 0 {
+                    self.gpu.queue.write_buffer(
+                        &self.instance_buffer,
+                        offset,
+                        bytemuck::cast_slice(slice),
+                    );
+                }
                 offset += (slice.len() * std::mem::size_of::<CellInstance>()) as u64;
             }
+            skip = skip.saturating_sub(1);
         }
 
         self.instance_count = total as u32;
+        self.lists_unsent = false;
     }
 }

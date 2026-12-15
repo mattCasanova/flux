@@ -2914,8 +2914,11 @@ fn the_picker_previews_as_you_move_and_esc_puts_the_old_theme_back() {
     let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
     assert_eq!(frame.pixel(20, 980), rgb(of("catppuccin-latte").ui.tab_bg));
     // Past the end stays on the last.
-    t.key(NamedKey::ArrowDown);
-    assert_eq!(t.app.theme, of("catppuccin-latte"));
+    let last = crate::theme::BUILT_IN.last().unwrap().0;
+    for _ in 0..crate::theme::BUILT_IN.len() {
+        t.key(NamedKey::ArrowDown);
+    }
+    assert_eq!(t.app.theme, of(last));
     assert_eq!(
         TestApp::config_text(&scratch),
         SHIPPED_CONFIG,

@@ -53,5 +53,8 @@ impl Renderer {
         }
 
         self.pane_scrollbars.insert(pane_id, instances);
+        // Not sent to the GPU here (the pane's own update follows and
+        // sends everything): until it is, the buffer is behind.
+        self.lists_unsent = true;
     }
 }
