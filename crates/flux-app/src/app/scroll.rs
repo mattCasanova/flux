@@ -7,6 +7,7 @@
 //! snap-back gate on the output path — only an explicit snap when the
 //! user submits a command.
 
+use flux_types::num;
 use winit::event::MouseScrollDelta;
 
 use super::App;
@@ -16,8 +17,7 @@ impl App {
         let cell_h = self
             .renderer
             .as_ref()
-            .map(|r| r.cell_metrics().height)
-            .unwrap_or(16.0);
+            .map_or(16.0, |r| r.cell_metrics().height);
 
         // Both delta kinds accumulate fractionally: trackpads emit many
         // sub-line pixel deltas, and some mice report half-line ticks.
@@ -25,7 +25,7 @@ impl App {
         // event so slow scrolling still moves.
         let lines = match delta {
             MouseScrollDelta::LineDelta(_, y) => y,
-            MouseScrollDelta::PixelDelta(pos) => pos.y as f32 / cell_h,
+            MouseScrollDelta::PixelDelta(pos) => num::f32_from_f64(pos.y) / cell_h,
         };
         self.scroll_accum += lines;
         let whole = self.scroll_accum.trunc();
@@ -33,7 +33,7 @@ impl App {
             return;
         }
         self.scroll_accum -= whole;
-        let n = whole as i32;
+        let n = num::i32_from_f32(whole);
 
         if self.raw_mode() {
             // Alt screen has no scrollback. The standard behaviors:
@@ -133,8 +133,7 @@ impl App {
     pub(super) fn step_block_selection(&mut self, step: i32) {
         let moved = self
             .pane_mut()
-            .map(|pane| pane.terminal.select_block_step(step))
-            .unwrap_or(false);
+            .is_some_and(|pane| pane.terminal.select_block_step(step));
         if moved {
             self.update_display();
             self.request_redraw();

@@ -20,6 +20,10 @@ use std::thread;
 use anyhow::Result;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+// Used where a process is asked for by name (macOS) and in the tests.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+use flux_types::num;
+
 /// Callback to wake the event loop when PTY output arrives.
 pub type WakeCallback = Box<dyn Fn() + Send>;
 
@@ -100,9 +104,9 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
     let sized = unsafe {
         libc::sysctl(
             mib.as_mut_ptr(),
-            mib.len() as libc::c_uint,
+            num::u32_from_usize(mib.len()),
             std::ptr::null_mut(),
-            &mut size,
+            &raw mut size,
             std::ptr::null_mut(),
             0,
         )
@@ -116,9 +120,9 @@ fn process_argv0(pid: libc::pid_t) -> Option<String> {
     let read = unsafe {
         libc::sysctl(
             mib.as_mut_ptr(),
-            mib.len() as libc::c_uint,
+            num::u32_from_usize(mib.len()),
             block.as_mut_ptr().cast::<libc::c_void>(),
-            &mut size,
+            &raw mut size,
             std::ptr::null_mut(),
             0,
         )
@@ -148,7 +152,7 @@ fn kernel_process_name(pid: libc::pid_t) -> Option<String> {
         libc::proc_name(
             pid,
             buffer.as_mut_ptr().cast::<libc::c_void>(),
-            buffer.len() as u32,
+            num::u32_from_usize(buffer.len()),
         )
     };
     let written = usize::try_from(written).ok().filter(|n| *n > 0)?;
@@ -197,6 +201,12 @@ impl PtyManager {
     /// so the main event loop knows to request a redraw. `extra_env`
     /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
     /// loads shell integration invisibly); a later entry wins.
+    ///
+    /// # Errors
+    ///
+    /// If `cwd` is given and is not a folder, if the system will not
+    /// open a PTY, if `program` cannot be started, or if the PTY will
+    /// not give up its reader or writer.
     pub fn spawn(
         program: &OsStr,
         args: &[String],
@@ -276,6 +286,7 @@ impl PtyManager {
     /// (`git log | less` once git is done — the group's leader is
     /// gone); a shell that `exec`ed another program (same pid).
     #[cfg(unix)]
+    #[must_use]
     pub fn foreground_process_name(&self) -> Option<String> {
         let foreground = self.master.process_group_leader()?;
         if u32::try_from(foreground).ok() == self.child_pid() {
@@ -290,11 +301,13 @@ impl PtyManager {
     }
 
     /// Process id of the shell, while it is ours.
+    #[must_use]
     pub fn child_pid(&self) -> Option<u32> {
         self.child.as_ref().and_then(|child| child.process_id())
     }
 
     /// Read any pending PTY output. Non-blocking — returns empty vec if nothing new.
+    #[must_use]
     pub fn read_events(&self) -> Vec<PtyEvent> {
         let mut events = Vec::new();
         while let Ok(event) = self.event_rx.try_recv() {
@@ -304,6 +317,11 @@ impl PtyManager {
     }
 
     /// Write bytes to the PTY (user input).
+    ///
+    /// # Errors
+    ///
+    /// If the write or the flush fails, as it does once the child has
+    /// gone.
     pub fn write(&mut self, data: &[u8]) -> Result<()> {
         self.writer.write_all(data)?;
         self.writer.flush()?;
@@ -311,6 +329,11 @@ impl PtyManager {
     }
 
     /// Resize the PTY (called when window size changes).
+    ///
+    /// # Errors
+    ///
+    /// If the system refuses the new size. `cols()` and `rows()`
+    /// report the size asked for even then.
     pub fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
         self.cols = cols;
         self.rows = rows;
@@ -324,12 +347,14 @@ impl PtyManager {
     }
 
     /// Width of the PTY in cells, as last set.
-    pub fn cols(&self) -> u16 {
+    #[must_use]
+    pub const fn cols(&self) -> u16 {
         self.cols
     }
 
     /// Height of the PTY in cells, as last set.
-    pub fn rows(&self) -> u16 {
+    #[must_use]
+    pub const fn rows(&self) -> u16 {
         self.rows
     }
 
@@ -342,13 +367,14 @@ impl PtyManager {
     /// termios, so the caller should OR this with a check on
     /// `TerminalState::is_alt_screen`.
     #[cfg(unix)]
+    #[must_use]
     pub fn is_raw_mode(&self) -> bool {
         use std::os::unix::io::RawFd;
         let Some(fd): Option<RawFd> = self.master.as_raw_fd() else {
             return false;
         };
         let mut termios: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(fd, &mut termios) } != 0 {
+        if unsafe { libc::tcgetattr(fd, &raw mut termios) } != 0 {
             return false;
         }
         let canonical = (termios.c_lflag & libc::ICANON) != 0;
@@ -381,7 +407,7 @@ impl PtyManager {
                         wake(); // Tell the event loop to redraw
                     }
                     Err(e) => {
-                        log::error!("PTY read error: {}", e);
+                        log::error!("PTY read error: {e}");
                         drop(tx.send(PtyEvent::Exited));
                         wake();
                         break;
@@ -400,7 +426,7 @@ mod tests {
     /// True while `pid` exists (a zombie still counts).
     fn alive(pid: u32) -> bool {
         // SAFETY: signal 0 sends nothing; it only checks the pid.
-        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+        unsafe { libc::kill(num::i32_from_u32(pid), 0) == 0 }
     }
 
     fn gone_within(pid: u32, limit: Duration) -> bool {
@@ -456,7 +482,7 @@ mod tests {
 
     #[test]
     fn process_name_finds_this_test_binary_and_rejects_nonsense() {
-        let pid = std::process::id() as libc::pid_t;
+        let pid = num::i32_from_u32(std::process::id());
         let me = process_name(pid).expect("own name");
         assert!(me.starts_with("flux_terminal"), "{me}");
         // Both routes work for our own process.

@@ -8,7 +8,7 @@ use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, measure};
 use crate::ui::sidebar::{TabStatus, status_mark};
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 /// How much a line of the card stands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,8 +57,8 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.card_instances);
         instances.clear();
         self.card_rect = None;
-        let window_w = self.gpu.surface_config.width as f32;
-        let window_h = self.gpu.surface_config.height as f32;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         if let Some(card) = card.filter(|card| card.state.is_some() || !card.lines.is_empty()) {
             let ui = self.ui.clone();
             let mut canvas = Canvas::new(
@@ -138,7 +138,7 @@ impl Renderer {
                     .fold(chip_w, f32::max);
                 let width = (widest + pad * 2.0).round().clamp(least, most);
                 let chip_rows = if chip.is_some() { chip_h + gap } else { 0.0 };
-                let height = pad * 2.0 + chip_rows + row * lines.len() as f32;
+                let height = pad * 2.0 + chip_rows + row * num::f32_from_usize(lines.len());
                 let top = top.min(window_h - height - gap).max(gap).round();
                 let rect = Rect::new(left, top, width, height);
                 canvas.panel(rect);
@@ -191,7 +191,7 @@ impl Renderer {
     }
 
     /// Where the card is on screen, if one is shown.
-    pub fn sidebar_card_rect(&self) -> Option<Rect> {
+    pub const fn sidebar_card_rect(&self) -> Option<Rect> {
         self.card_rect
     }
 }

@@ -11,7 +11,7 @@ use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::{Control, ControlPart};
 use crate::ui::kit::{self, Canvas, Label, between, measure};
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 /// What to show.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -81,7 +81,8 @@ impl Renderer {
         let top = self.pt(measure::PAGE_HEADING_TOP)
             + ui_line_height(self.pt(measure::HEADING_PT))
             + self.pt(measure::PAGE_HEADING_GAP);
-        (((area.height - top) / self.pt(measure::PAGE_ROW).round()).floor() as usize).max(1)
+        num::usize_from_f32(((area.height - top) / self.pt(measure::PAGE_ROW).round()).floor())
+            .max(1)
     }
 
     /// What of the page the point (`x`, `y`), in pixels, is over.
@@ -159,7 +160,9 @@ impl Renderer {
         for (index, name) in page.sections.iter().enumerate() {
             let row = Rect::new(
                 nav.x + nav_pad,
-                nav.y + canvas.pt(measure::PAGE_NAV_TOP).round() + index as f32 * nav_row,
+                nav.y
+                    + canvas.pt(measure::PAGE_NAV_TOP).round()
+                    + num::f32_from_usize(index) * nav_row,
                 (nav.width - nav_pad * 2.0).max(0.0),
                 nav_row - canvas.pt(measure::PAGE_NAV_GAP).round(),
             );
@@ -232,7 +235,7 @@ impl Renderer {
         {
             let rect = Rect::new(
                 content_x - row_pad,
-                rows_top + shown as f32 * row_h,
+                rows_top + num::f32_from_usize(shown) * row_h,
                 content_w + row_pad * 2.0,
                 row_h - canvas.pt(measure::PAGE_ROW_GAP).round(),
             );

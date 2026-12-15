@@ -17,8 +17,11 @@ impl App {
     pub(super) fn handle_copy(&mut self) -> bool {
         let text = self
             .terminal()
-            .and_then(|t| t.selection_text())
-            .or_else(|| self.terminal().and_then(|t| t.selected_block_text()));
+            .and_then(flux_terminal::state::TerminalState::selection_text)
+            .or_else(|| {
+                self.terminal()
+                    .and_then(flux_terminal::state::TerminalState::selected_block_text)
+            });
         let Some(text) = text else {
             return false;
         };
@@ -31,7 +34,7 @@ impl App {
             match Clipboard::new() {
                 Ok(cb) => self.clipboard = Some(cb),
                 Err(e) => {
-                    log::error!("Clipboard init failed: {}", e);
+                    log::error!("Clipboard init failed: {e}");
                     return;
                 }
             }
@@ -39,7 +42,7 @@ impl App {
         if let Some(cb) = self.clipboard.as_mut()
             && let Err(e) = cb.set_text(text)
         {
-            log::warn!("Clipboard copy failed: {}", e);
+            log::warn!("Clipboard copy failed: {e}");
         }
     }
 
@@ -54,8 +57,10 @@ impl App {
             _ => return,
         };
 
-        let pty_owns =
-            self.raw_mode() || self.terminal().map(|t| t.is_executing()).unwrap_or(false);
+        let pty_owns = self.raw_mode()
+            || self
+                .terminal()
+                .is_some_and(flux_terminal::state::TerminalState::is_executing);
         if pty_owns {
             if let Some(pane) = self.pane_mut() {
                 pane.paste(&text);
@@ -85,7 +90,7 @@ impl App {
             match Clipboard::new() {
                 Ok(cb) => self.clipboard = Some(cb),
                 Err(e) => {
-                    log::error!("Clipboard init failed: {}", e);
+                    log::error!("Clipboard init failed: {e}");
                     return None;
                 }
             }
@@ -93,7 +98,7 @@ impl App {
         match self.clipboard.as_mut()?.get_text() {
             Ok(text) => Some(text),
             Err(e) => {
-                log::warn!("Clipboard read failed: {}", e);
+                log::warn!("Clipboard read failed: {e}");
                 None
             }
         }
@@ -102,7 +107,10 @@ impl App {
     /// Copy the most recent finished block's output — no selection
     /// needed (Cmd+Shift+C). Returns false when there is none.
     pub(super) fn copy_last_block_output(&mut self) -> bool {
-        let Some(text) = self.terminal().and_then(|t| t.last_block_output()) else {
+        let Some(text) = self
+            .terminal()
+            .and_then(flux_terminal::state::TerminalState::last_block_output)
+        else {
             return false;
         };
         self.set_clipboard_text(text);

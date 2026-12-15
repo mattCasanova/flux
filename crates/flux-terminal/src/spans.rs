@@ -17,6 +17,8 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use flux_types::num;
+
 /// Absolute row index — see module docs. Signed so grid-line math
 /// (`abs - dropped - history`) never underflows mid-expression.
 pub(crate) type AbsRow = i64;
@@ -46,7 +48,7 @@ pub(crate) struct Span {
 }
 
 impl Span {
-    fn new(prompt_start: AbsRow) -> Self {
+    const fn new(prompt_start: AbsRow) -> Self {
         Self {
             prompt_start,
             prompt_end: None,
@@ -59,11 +61,11 @@ impl Span {
     }
 
     /// Still waiting at the prompt — no command has started.
-    pub(crate) fn at_prompt(&self) -> bool {
+    pub(crate) const fn at_prompt(&self) -> bool {
         self.output_start.is_none() && self.end.is_none()
     }
 
-    pub(crate) fn is_closed(&self) -> bool {
+    pub(crate) const fn is_closed(&self) -> bool {
         self.end.is_some()
     }
 
@@ -74,8 +76,7 @@ impl Span {
             (None, Some(d)) => d,
             (None, None) => self
                 .prompt_end
-                .map(|(row, _)| row + 1)
-                .unwrap_or(self.prompt_start + 1),
+                .map_or(self.prompt_start + 1, |(row, _)| row + 1),
         };
         end.max(self.prompt_start)
     }
@@ -105,18 +106,18 @@ impl SpanTracker {
 
     /// Absolute row for a grid line given the current history size.
     pub(crate) fn abs(&self, history_size: usize, line: i32) -> AbsRow {
-        self.dropped + history_size as AbsRow + line as AbsRow
+        self.dropped + num::i64_from_usize(history_size) + AbsRow::from(line)
     }
 
     /// Grid line for an absolute row given the current history size.
     /// Negative = in history, `>= rows` = below the screen (never for
     /// real rows, but the math is total).
     pub(crate) fn line(&self, history_size: usize, abs: AbsRow) -> i64 {
-        abs - self.dropped - history_size as AbsRow
+        abs - self.dropped - num::i64_from_usize(history_size)
     }
 
     #[cfg(test)]
-    pub(crate) fn dropped(&self) -> AbsRow {
+    pub(crate) const fn dropped(&self) -> AbsRow {
         self.dropped
     }
 
@@ -133,8 +134,7 @@ impl SpanTracker {
         }
         let end = last
             .prompt_end
-            .map(|(row, _)| row)
-            .unwrap_or(last.prompt_start)
+            .map_or(last.prompt_start, |(row, _)| row)
             .max(last.prompt_start);
         Some((last.prompt_start, end))
     }
@@ -212,20 +212,20 @@ impl SpanTracker {
     /// slack truncation). Absolute rows stay valid; spans that fell
     /// off entirely are pruned.
     pub(crate) fn history_dropped(&mut self, n: usize) {
-        self.dropped += n as AbsRow;
+        self.dropped += num::i64_from_usize(n);
         self.prune();
     }
 
     /// `CSI 3 J` — history of `history_before` lines wiped. Screen rows
     /// keep their identity; everything that lived in history is gone.
     pub(crate) fn history_cleared(&mut self, history_before: usize) {
-        self.dropped += history_before as AbsRow;
+        self.dropped += num::i64_from_usize(history_before);
         self.prune();
     }
 
     /// RIS — screen and history wiped. Nothing to decorate any more.
     pub(crate) fn reset(&mut self, history_before: usize) {
-        self.dropped += history_before as AbsRow;
+        self.dropped += num::i64_from_usize(history_before);
         self.spans.clear();
     }
 

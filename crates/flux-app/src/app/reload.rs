@@ -31,7 +31,7 @@ use crate::watch::{ConfigRead, ConfigWatch};
 /// change: the ones `App::take_in_settings` then puts on screen.
 fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.font.size = from.font.size;
-    into.font.family = from.font.family.clone();
+    into.font.family.clone_from(&from.font.family);
     into.font.line_height = from.font.line_height;
     into.window.padding_horizontal = from.window.padding_horizontal;
     into.window.padding_vertical = from.window.padding_vertical;
@@ -162,7 +162,7 @@ impl App {
                 "no font named \"{}\" is installed; keeping {}",
                 usable.font.family, old.font.family
             ));
-            usable.font.family = old.font.family.clone();
+            usable.font.family.clone_from(&old.font.family);
         }
         if usable.ui.font_family != old.ui.font_family
             && !usable.ui.font_family.trim().is_empty()
@@ -175,7 +175,7 @@ impl App {
                 "no font named \"{}\" is installed; the UI keeps its font",
                 usable.ui.font_family
             ));
-            usable.ui.font_family = old.ui.font_family.clone();
+            usable.ui.font_family.clone_from(&old.ui.font_family);
         }
         if let Some(first) = refused.first() {
             for line in &refused {
@@ -211,7 +211,13 @@ impl App {
         // height changed. `set_font_size` does nothing when the window
         // is already at that size (zoomed there by hand).
         let font_changed = self.config.font != old.font;
-        if self.config.font.size != old.font.size && self.config.font.size != self.font_size {
+        #[expect(
+            clippy::float_cmp,
+            reason = "asks whether the size in the file is a different number from the one before and the one shown; nothing is computed"
+        )]
+        let size_changed =
+            self.config.font.size != old.font.size && self.config.font.size != self.font_size;
+        if size_changed {
             let size = self.config.font.size;
             self.set_font_size(size);
         } else if font_changed {

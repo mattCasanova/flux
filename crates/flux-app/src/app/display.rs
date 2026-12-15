@@ -4,6 +4,7 @@
 //! entirely in `flux-renderer`.
 
 use super::{App, PopupState};
+use flux_types::num;
 
 impl App {
     /// Render every pane of the current tab. The focused pane decides
@@ -129,7 +130,7 @@ impl App {
             let vp = pane.viewport;
             // The bar hugs the bottom of the pane's viewport:
             // top rule + input lines + bottom rule.
-            let bar_h = (2 + lines) as f32 * metrics.height;
+            let bar_h = num::f32_from_usize(2 + lines) * metrics.height;
             let top_y = vp.y + vp.height - bar_h;
             // Not while the completion menu is up: it stands in the
             // same place.
@@ -139,13 +140,16 @@ impl App {
             {
                 // What fits between the top of the panes and this
                 // pane's input bar.
-                let fit = ((top_y - panes_top - history_frame) / history_row)
-                    .floor()
-                    .max(0.0) as usize;
+                let fit = num::usize_from_f32(
+                    ((top_y - panes_top - history_frame) / history_row)
+                        .floor()
+                        .max(0.0),
+                );
                 history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
             }
             if focused {
-                let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
+                let cursor_row_y =
+                    top_y + metrics.height * num::f32_from_usize(1 + pane.input.cursor_line());
                 anchor = Some((
                     vp.x,
                     vp.width,
@@ -172,7 +176,7 @@ impl App {
                             &text,
                             cursor,
                             &crate::input_color::Around {
-                                names: names.map(|names| names.as_ref()),
+                                names: names.map(AsRef::as_ref),
                                 look_on_disk: folder
                                     .is_none_or(|folder| !self.slow_folders.contains(folder)),
                                 folder,
@@ -242,14 +246,13 @@ impl App {
                 (first, shown)
             });
         self.menu_first = popup_data.as_ref().map_or(0, |(first, _)| *first);
-        let detail = match &popup_data {
-            Some(_) => self.menu_detail(),
-            None => {
-                // The menu is down: what was known of an entry is
-                // looked up afresh next time.
-                self.menu_detail = None;
-                None
-            }
+        let detail = if popup_data.is_some() {
+            self.menu_detail()
+        } else {
+            // The menu is down: what was known of an entry is
+            // looked up afresh next time.
+            self.menu_detail = None;
+            None
         };
         let Some(renderer) = &mut self.renderer else {
             return;
@@ -351,7 +354,7 @@ impl App {
         };
         match renderer.render() {
             Ok(()) => self.confirm_restore(),
-            Err(e) => log::error!("Render error: {}", e),
+            Err(e) => log::error!("Render error: {e}"),
         }
     }
 
@@ -424,7 +427,7 @@ fn history_panel(
         ),
     };
     let hint = |keys: &[&str], does: &str| flux_renderer::KeyHint {
-        keys: keys.iter().map(|key| key.to_string()).collect(),
+        keys: keys.iter().map(ToString::to_string).collect(),
         does: does.into(),
     };
     let mut hints = vec![

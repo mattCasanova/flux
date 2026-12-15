@@ -2,7 +2,10 @@
 //! which rows are in view, the hidden live prompt, block header
 //! decoration, the sticky header, and color resolution.
 
-use super::*;
+use super::{
+    AbsRow, CellData, CellFlags, Color, Column, Dimensions, Line, Scroll, Span, TerminalGrid,
+    TerminalState, num, vte,
+};
 
 /// What the snapshot should do to the viewport: which live-prompt rows
 /// (grid coordinates, inclusive) to hide, and how far to bump the
@@ -42,7 +45,7 @@ pub(super) fn format_duration(d: std::time::Duration) -> String {
 /// was asked for (by name, or as a number from 0 to 7). Any other
 /// color — already bright, the default foreground, a number above
 /// 15, an RGB value — has no bright variant and is returned as is.
-fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
+const fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
     use alacritty_terminal::vte::ansi::{Color, NamedColor};
     match color {
         Color::Named(named) => Color::Named(match named {
@@ -78,7 +81,8 @@ impl TerminalState {
         let plan = self.plan_view();
         self.view_bump = 0;
         if plan.bump > 0 {
-            self.term.scroll_display(Scroll::Delta(plan.bump as i32));
+            self.term
+                .scroll_display(Scroll::Delta(num::i32_from_usize(plan.bump)));
             self.view_bump = self.display_offset() - user_offset;
         }
 
@@ -104,7 +108,7 @@ impl TerminalState {
 
         if self.view_bump > 0 {
             self.term
-                .scroll_display(Scroll::Delta(-(self.view_bump as i32)));
+                .scroll_display(Scroll::Delta(-num::i32_from_usize(self.view_bump)));
         }
         // A link whose cells were since blanked (the hidden prompt's
         // rows) is no longer on show.
@@ -128,7 +132,7 @@ impl TerminalState {
         // (line 0 is the top of the live screen, -1 the line above it).
         // Viewport row = grid line + display_offset. Getting this wrong
         // renders a scrolled view as blank — regression-tested below.
-        let display_offset = content.display_offset as i32;
+        let display_offset = num::i32_from_usize(content.display_offset);
         grid.display_offset = content.display_offset;
         grid.history_size = self.term.grid().history_size();
 
@@ -137,8 +141,8 @@ impl TerminalState {
         let cursor_point = content.cursor.point;
         let cursor_col = cursor_point.column.0;
         let cursor_row = cursor_point.line.0 + display_offset;
-        if cursor_col < self.cols && (0..self.rows as i32).contains(&cursor_row) {
-            grid.cursor = Some((cursor_col, cursor_row as usize));
+        if cursor_col < self.cols && (0..num::i32_from_usize(self.rows)).contains(&cursor_row) {
+            grid.cursor = Some((cursor_col, num::usize_from_i32(cursor_row)));
         }
         grid.cursor_hidden = matches!(content.cursor.shape, vte::ansi::CursorShape::Hidden);
 
@@ -154,20 +158,19 @@ impl TerminalState {
         let mut marked: Vec<((usize, usize), String)> = Vec::new();
 
         for cell in content.display_iter {
+            use alacritty_terminal::term::cell::Flags;
             let col = cell.point.column.0;
             let row_i = cell.point.line.0 + display_offset;
             if row_i < 0 {
                 continue;
             }
-            let row = row_i as usize;
+            let row = num::usize_from_i32(row_i);
 
             if col >= self.cols || row >= self.rows {
                 continue;
             }
 
-            let selected = selection_range
-                .map(|range| range.contains(cell.point))
-                .unwrap_or(false);
+            let selected = selection_range.is_some_and(|range| range.contains(cell.point));
 
             // Bold text in the bright variant of its color, where
             // the theme asks for it and the color has one.
@@ -191,7 +194,6 @@ impl TerminalState {
             if selected {
                 flags |= CellFlags::SELECTION;
             }
-            use alacritty_terminal::term::cell::Flags;
             if cell.flags.contains(Flags::BOLD) {
                 flags |= CellFlags::BOLD;
             }
@@ -257,7 +259,7 @@ impl TerminalState {
             return none;
         }
         let history = self.term.grid().history_size();
-        let rows = self.rows as i64;
+        let rows = num::i64_from_usize(self.rows);
         let hidden = self.tracker.live_prompt().map(|(start, end)| {
             (
                 self.tracker.line(history, start),
@@ -268,14 +270,14 @@ impl TerminalState {
         // the renderer will anchor at the bottom.
         let last_content_line = match hidden {
             Some((start_line, _)) if (0..rows).contains(&start_line) => start_line - 1,
-            _ => self.term.grid().cursor.point.line.0 as i64,
+            _ => i64::from(self.term.grid().cursor.point.line.0),
         };
         let blank_top = (rows - 1 - last_content_line).clamp(0, rows);
         let screen_top = self.tracker.abs(history, 0);
-        let max_pull = (screen_top - self.view_floor).clamp(0, history as i64);
+        let max_pull = (screen_top - self.view_floor).clamp(0, num::i64_from_usize(history));
         ViewPlan {
             hidden,
-            bump: blank_top.min(max_pull) as usize,
+            bump: num::usize_from_i64(blank_top.min(max_pull)),
         }
     }
 
@@ -295,11 +297,11 @@ impl TerminalState {
             flags: CellFlags::empty(),
         };
         let (start_line, end_line) = hidden;
-        let first_row = start_line + offset as i64;
-        let last_row = end_line + offset as i64;
-        for row in first_row.max(0)..=last_row.min(self.rows as i64 - 1) {
+        let first_row = start_line + num::i64_from_usize(offset);
+        let last_row = end_line + num::i64_from_usize(offset);
+        for row in first_row.max(0)..=last_row.min(num::i64_from_usize(self.rows) - 1) {
             for col in 0..self.cols {
-                grid.set(row as usize, col, blank);
+                grid.set(num::usize_from_i64(row), col, blank);
             }
         }
         // Anchor: bottom-hugging content against the input bar is a
@@ -313,10 +315,10 @@ impl TerminalState {
         // (bump pulled it off) the whole viewport is content and the
         // renderer's default anchor (bottom row) is right; at the very
         // top there is no content to anchor.
-        grid.cursor = if !at_tail || first_row >= self.rows as i64 {
+        grid.cursor = if !at_tail || first_row >= num::i64_from_usize(self.rows) {
             None
         } else if first_row > 0 {
-            Some((0, first_row as usize - 1))
+            Some((0, num::usize_from_i64(first_row) - 1))
         } else {
             None
         };
@@ -326,9 +328,9 @@ impl TerminalState {
     /// and mark failures.
     pub(super) fn decorate_spans(&self, grid: &mut TerminalGrid, offset: usize) {
         let history = self.term.grid().history_size();
-        let rows = self.rows as i64;
+        let rows = num::i64_from_usize(self.rows);
         // Visible absolute rows: [lo, hi).
-        let lo = self.tracker.abs(history, -(offset as i32));
+        let lo = self.tracker.abs(history, -num::i32_from_usize(offset));
         let hi = lo + rows;
         for span in self.tracker.spans() {
             if span.at_prompt() {
@@ -350,7 +352,7 @@ impl TerminalState {
             let last = self.tracker.effective_end(&span).unwrap_or(hi).min(hi);
             let tint = self.theme.ui.block_selected;
             for abs in span.prompt_start.max(lo)..last {
-                let row = (abs - lo) as usize;
+                let row = num::usize_from_i64(abs - lo);
                 if row >= self.rows {
                     break;
                 }
@@ -377,10 +379,10 @@ impl TerminalState {
             self.theme.block_header
         };
         let default_bg = self.theme.background;
-        let rows = self.rows as i64;
+        let rows = num::i64_from_usize(self.rows);
 
         for abs in span.prompt_start.max(lo)..header_end.min(lo + rows) {
-            let row = (abs - lo) as usize;
+            let row = num::usize_from_i64(abs - lo);
             for col in 0..self.cols {
                 let cell = grid.get(row, col);
                 if cell.bg == default_bg {
@@ -394,7 +396,7 @@ impl TerminalState {
         // Command echo: from the prompt's end through the last header row.
         if let Some((echo_row, echo_col)) = span.prompt_end {
             for abs in echo_row.max(lo)..header_end.min(lo + rows) {
-                let row = (abs - lo) as usize;
+                let row = num::usize_from_i64(abs - lo);
                 let from = if abs == echo_row { echo_col } else { 0 };
                 for col in from..self.cols {
                     let mut cell = *grid.get(row, col);
@@ -415,7 +417,7 @@ impl TerminalState {
                 (false, Some(d)) => d,
                 (false, None) => return,
             };
-            let row = (span.prompt_start - lo) as usize;
+            let row = num::usize_from_i64(span.prompt_start - lo);
             let width = label.chars().count() + 1;
             if width <= self.cols {
                 let start_col = self.cols - width;
@@ -446,21 +448,27 @@ impl TerminalState {
     /// the pane's top edge.
     pub(super) fn sticky_header(&self, offset: usize) -> Option<flux_types::StickyHeader> {
         let history = self.term.grid().history_size();
-        let top = self.tracker.abs(history, -(offset as i32));
+        let top = self.tracker.abs(history, -num::i32_from_usize(offset));
         let span = *self.tracker.spans().find(|s| {
             !s.at_prompt()
                 && s.prompt_start < top
                 && s.header_end() <= top
-                && s.end.map(|end| top < end).unwrap_or(true)
+                && s.end.is_none_or(|end| top < end)
         })?;
         let (echo_row, echo_col) = span.prompt_end?;
         let mut command = String::new();
         for r in echo_row..span.header_end() {
             let line = self.tracker.line(history, r);
-            if line < -(history as i64) {
+            if line < -(num::i64_from_usize(history)) {
                 return None; // header rows already pruned from scrollback
             }
-            let grid_row = &self.term.grid()[Line(line as i32)];
+            // The grid has no row under the screen; asking it for
+            // one would end the program.
+            if line >= num::i64_from_usize(self.rows) {
+                log::error!("a block header's row {r} is below the screen; no sticky header");
+                return None;
+            }
+            let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
             let from = if r == echo_row { echo_col } else { 0 };
             for col in from..self.cols {
                 let ch = grid_row[Column(col)].c;
@@ -487,29 +495,33 @@ impl TerminalState {
     }
 
     /// Map named ANSI colors through the resolved theme.
-    pub(super) fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
-        use alacritty_terminal::vte::ansi::NamedColor::*;
+    pub(super) const fn named_color(&self, color: vte::ansi::NamedColor) -> Color {
+        use alacritty_terminal::vte::ansi::NamedColor;
         let t = &self.theme;
         match color {
-            Black => t.ansi(0),
-            Red => t.ansi(1),
-            Green => t.ansi(2),
-            Yellow => t.ansi(3),
-            Blue => t.ansi(4),
-            Magenta => t.ansi(5),
-            Cyan => t.ansi(6),
-            White => t.ansi(7),
-            BrightBlack => t.ansi(8),
-            BrightRed => t.ansi(9),
-            BrightGreen => t.ansi(10),
-            BrightYellow => t.ansi(11),
-            BrightBlue => t.ansi(12),
-            BrightMagenta => t.ansi(13),
-            BrightCyan => t.ansi(14),
-            BrightWhite => t.ansi(15),
-            Foreground => t.foreground,
-            Background => t.background,
-            Cursor => t.cursor,
+            NamedColor::Black => t.ansi(0),
+            NamedColor::Red => t.ansi(1),
+            NamedColor::Green => t.ansi(2),
+            NamedColor::Yellow => t.ansi(3),
+            NamedColor::Blue => t.ansi(4),
+            NamedColor::Magenta => t.ansi(5),
+            NamedColor::Cyan => t.ansi(6),
+            NamedColor::White => t.ansi(7),
+            NamedColor::BrightBlack => t.ansi(8),
+            NamedColor::BrightRed => t.ansi(9),
+            NamedColor::BrightGreen => t.ansi(10),
+            NamedColor::BrightYellow => t.ansi(11),
+            NamedColor::BrightBlue => t.ansi(12),
+            NamedColor::BrightMagenta => t.ansi(13),
+            NamedColor::BrightCyan => t.ansi(14),
+            NamedColor::BrightWhite => t.ansi(15),
+            #[expect(
+                clippy::match_same_arms,
+                reason = "`Foreground` is the foreground by meaning; the wildcard is the fallback for names the theme has no slot for"
+            )]
+            NamedColor::Foreground => t.foreground,
+            NamedColor::Background => t.background,
+            NamedColor::Cursor => t.cursor,
             _ => t.foreground,
         }
     }
@@ -584,7 +596,7 @@ pub(super) fn links_in(
                         (row, col + 1) == cell || (row + 1 == cell.0 && cell.1 == 0)
                     }) =>
             {
-                last.cells.push(cell)
+                last.cells.push(cell);
             }
             _ => links.push(flux_types::GridLink {
                 cells: vec![cell],

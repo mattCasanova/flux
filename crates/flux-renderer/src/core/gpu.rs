@@ -82,7 +82,7 @@ impl GpuContext {
     }
 
     /// Get the surface texture format.
-    pub(crate) fn format(&self) -> wgpu::TextureFormat {
+    pub(crate) const fn format(&self) -> wgpu::TextureFormat {
         self.surface_config.format
     }
 
@@ -139,7 +139,7 @@ impl GpuContext {
         };
         surface.configure(device, &config);
 
-        log::info!("Selected surface format: {:?}", surface_format);
+        log::info!("Selected surface format: {surface_format:?}");
 
         config
     }

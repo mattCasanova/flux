@@ -50,7 +50,7 @@ pub(crate) fn create_cell_pipeline(
             module: &shader_module,
             entry_point: Some("vs_main"),
             buffers: &[QuadVertex::buffer_layout(), CellInstance::buffer_layout()],
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader_module,
@@ -60,7 +60,7 @@ pub(crate) fn create_cell_pipeline(
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
         }),
         primitive: wgpu::PrimitiveState {
             topology: wgpu::PrimitiveTopology::TriangleStrip,

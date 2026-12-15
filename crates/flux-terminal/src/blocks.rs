@@ -125,15 +125,15 @@ impl BlockCapture {
     /// True once any OSC 133 marker has been seen — i.e. shell
     /// integration is live on this PTY. Gates the phase-based keyboard
     /// routing so sessions without integration keep classic behavior.
-    pub(crate) fn integration_active(&self) -> bool {
+    pub(crate) const fn integration_active(&self) -> bool {
         self.phase.is_some()
     }
 
-    pub(crate) fn last_exit_code(&self) -> Option<i32> {
+    pub(crate) const fn last_exit_code(&self) -> Option<i32> {
         self.last_exit_code
     }
 
-    pub(crate) fn names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
+    pub(crate) const fn names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
         self.names.as_ref()
     }
 
@@ -166,7 +166,7 @@ impl BlockCapture {
         std::mem::take(&mut self.names_changed)
     }
 
-    pub(crate) fn status(&self) -> &crate::status::Records {
+    pub(crate) const fn status(&self) -> &crate::status::Records {
         &self.status
     }
 
@@ -201,7 +201,7 @@ impl BlockCapture {
     }
 
     /// True if any event fired since the last `take_events`.
-    pub(crate) fn has_events(&self) -> bool {
+    pub(crate) const fn has_events(&self) -> bool {
         !self.events.is_empty()
     }
 
@@ -251,7 +251,7 @@ impl BlockCapture {
                 self.events.push(StreamEvent::OutputStart);
                 log::debug!("OSC 133;C — execution start");
             }
-            _ if sub.starts_with("D") => {
+            _ if sub.starts_with('D') => {
                 self.forget_status();
                 self.phase = Some(ShellPhase::Idle);
                 // Exit code may follow as params[2] or after ";".
@@ -267,7 +267,7 @@ impl BlockCapture {
                     });
                 self.last_exit_code = exit_code;
                 self.events.push(StreamEvent::CommandEnd(exit_code));
-                log::debug!("OSC 133;D — command finished, exit={:?}", exit_code);
+                log::debug!("OSC 133;D — command finished, exit={exit_code:?}");
             }
             _ => {}
         }

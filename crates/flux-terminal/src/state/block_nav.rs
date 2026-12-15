@@ -1,7 +1,7 @@
 //! Blocks as things to act on: which block a row belongs to, the
 //! selected block, stepping between blocks, and their text.
 
-use super::*;
+use super::{AbsRow, Column, Dimensions, Line, Scroll, Span, TerminalState, num};
 
 /// The most of a command's echo that is read back: output written
 /// over an idle prompt can put thousands of rows between the prompt
@@ -14,13 +14,17 @@ impl TerminalState {
     /// `row` (the row as painted by the last snapshot). Reads the echo
     /// cells — from the prompt's end column through the header's last
     /// row — so it works for any prompt without knowing its shape.
+    #[must_use]
     pub fn block_command_at_row(&self, row: usize) -> Option<String> {
         if !self.blocks_enabled || self.is_alt_screen() {
             return None;
         }
         let history = self.term.grid().history_size();
         let offset = self.display_offset() + self.view_bump;
-        let abs = self.tracker.abs(history, row as i32 - offset as i32);
+        let abs = self.tracker.abs(
+            history,
+            num::i32_from_usize(row) - num::i32_from_usize(offset),
+        );
         let span = *self
             .tracker
             .spans()
@@ -52,10 +56,10 @@ impl TerminalState {
         let mut ran_on = true;
         for r in echo_row..last_row {
             let line = self.tracker.line(history, r);
-            if line < -(history as i64) || line >= self.rows as i64 {
+            if line < -(num::i64_from_usize(history)) || line >= num::i64_from_usize(self.rows) {
                 continue;
             }
-            let grid_row = &grid[Line(line as i32)];
+            let grid_row = &grid[Line(num::i32_from_i64(line))];
             let from = if r == echo_row { echo_col } else { 0 };
             let mut row_text = String::new();
             let mut wraps = false;
@@ -95,7 +99,10 @@ impl TerminalState {
         }
         let history = self.term.grid().history_size();
         let offset = self.display_offset() + self.view_bump;
-        let abs = self.tracker.abs(history, row as i32 - offset as i32);
+        let abs = self.tracker.abs(
+            history,
+            num::i32_from_usize(row) - num::i32_from_usize(offset),
+        );
         let span = self
             .tracker
             .spans()
@@ -111,12 +118,13 @@ impl TerminalState {
     }
 
     /// Select no block.
-    pub fn clear_block_selection(&mut self) {
+    pub const fn clear_block_selection(&mut self) {
         self.selected_block = None;
     }
 
     /// Whether a block is selected.
-    pub fn has_block_selection(&self) -> bool {
+    #[must_use]
+    pub const fn has_block_selection(&self) -> bool {
         self.selected_block.is_some()
     }
 
@@ -142,11 +150,11 @@ impl TerminalState {
         {
             None => starts.len() - 1,
             Some(idx) => {
-                let next = idx as i64 + step as i64;
-                if next < 0 || next >= starts.len() as i64 {
+                let next = num::i64_from_usize(idx) + i64::from(step);
+                if next < 0 || next >= num::i64_from_usize(starts.len()) {
                     return false; // clamp — no wrap, edges are edges
                 }
-                next as usize
+                num::usize_from_i64(next)
             }
         };
         self.selected_block = Some(starts[target]);
@@ -158,20 +166,21 @@ impl TerminalState {
     /// when it was off-screen; no scroll when already visible).
     pub(super) fn ensure_block_visible(&mut self, prompt_start: AbsRow) {
         let history = self.term.grid().history_size();
-        let offset = self.display_offset() as i64;
+        let offset = num::i64_from_usize(self.display_offset());
         let line = self.tracker.line(history, prompt_start);
         let top = -offset;
-        let bottom = top + self.rows as i64;
+        let bottom = top + num::i64_from_usize(self.rows);
         if line >= top && line < bottom {
             return;
         }
-        let want = (-line).clamp(0, history as i64);
+        let want = (-line).clamp(0, num::i64_from_usize(history));
         self.term
-            .scroll_display(Scroll::Delta((want - offset) as i32));
+            .scroll_display(Scroll::Delta(num::i32_from_i64(want - offset)));
     }
 
     /// Full text (command + output) of the selected block, for Cmd+C
     /// when no text selection exists.
+    #[must_use]
     pub fn selected_block_text(&self) -> Option<String> {
         let id = self.selected_block?;
         let span = *self.tracker.spans().find(|s| s.prompt_start == id)?;
@@ -183,7 +192,7 @@ impl TerminalState {
                 .abs(history, self.term.grid().cursor.point.line.0)
                 .max(span.prompt_start),
         };
-        let top = -(history as i64);
+        let top = -(num::i64_from_usize(history));
         let out = self.rows_as_text(span.prompt_start..=last_abs, history, top);
         (!out.is_empty()).then_some(out)
     }
@@ -203,7 +212,15 @@ impl TerminalState {
             if line < top {
                 continue;
             }
-            let grid_row = &self.term.grid()[Line(line as i32)];
+            // A block's rows end at the cursor, so none is under the
+            // screen. One that claims to be is not read: the grid
+            // has nothing there, and asking it would end the
+            // program.
+            if line >= num::i64_from_usize(self.rows) {
+                log::error!("a block's row {abs} is below the screen; its text is left out");
+                break;
+            }
+            let grid_row = &self.term.grid()[Line(num::i32_from_i64(line))];
             let mut row_text = String::new();
             for col in 0..self.cols {
                 let ch = grid_row[Column(col)].c;
@@ -225,6 +242,7 @@ impl TerminalState {
     /// whitespace trimmed per line — Cmd+Shift+C's "copy what just
     /// happened" without a selection. None when there is no finished
     /// block or its rows have left scrollback.
+    #[must_use]
     pub fn last_block_output(&self) -> Option<String> {
         let history = self.term.grid().history_size();
         let span = *self.tracker.spans().rev().find(|s| s.is_closed())?;
@@ -233,7 +251,7 @@ impl TerminalState {
         if end < start || span.end? <= start {
             return None;
         }
-        let top = -(history as i64);
+        let top = -(num::i64_from_usize(history));
         let out = self.rows_as_text(start..=end, history, top);
         (!out.is_empty()).then_some(out)
     }
@@ -245,9 +263,9 @@ impl TerminalState {
             return false;
         }
         let history = self.term.grid().history_size();
-        let offset = self.display_offset() as i64;
+        let offset = num::i64_from_usize(self.display_offset());
         // Absolute row currently at the top of the viewport.
-        let top = self.tracker.abs(history, -(offset as i32));
+        let top = self.tracker.abs(history, -num::i32_from_i64(offset));
         let target = if step < 0 {
             // Nearest header above the viewport top. Headers already in
             // view can't be brought to the top (the viewport can't
@@ -267,9 +285,9 @@ impl TerminalState {
         let Some(target) = target else { return false };
         let line = self.tracker.line(history, target);
         // offset that puts `line` at viewport row 0: row = line + offset.
-        let want = (-line).clamp(0, history as i64);
+        let want = (-line).clamp(0, num::i64_from_usize(history));
         self.term
-            .scroll_display(Scroll::Delta((want - offset) as i32));
+            .scroll_display(Scroll::Delta(num::i32_from_i64(want - offset)));
         true
     }
 }

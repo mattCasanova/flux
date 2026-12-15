@@ -21,7 +21,7 @@ use crate::core::{
     create_bind_group_layout, create_cell_pipeline, create_instance_buffer, create_quad_buffer,
     create_sampler, create_uniform_buffer,
 };
-use flux_types::Color;
+use flux_types::{Color, num};
 
 /// Cell dimensions in pixels.
 #[derive(Debug, Clone, Copy)]
@@ -147,7 +147,7 @@ pub struct Renderer {
     /// Height of the titlebar strip in pixels: where the search bar,
     /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
-    /// Padding behavior under alt-screen programs. See [AltBgPolicy].
+    /// Padding behavior under alt-screen programs. See [`AltBgPolicy`].
     pub(crate) alt_bg_policy: AltBgPolicy,
     /// Optional padding tint while the viewport is scrolled into
     /// history (cooked mode) — a "not at the live tail" cue.
@@ -183,6 +183,12 @@ pub struct Renderer {
 impl Renderer {
     /// Create a new renderer attached to a winit window.
     /// Called once at startup. All GPU resources are allocated here.
+    ///
+    /// # Errors
+    ///
+    /// If no surface can be made for the window, if no GPU adapter
+    /// or device will serve it, or if the icon font built into Flux
+    /// cannot be read.
     pub fn new(
         window: Arc<winit::window::Window>,
         font_family: &str,
@@ -198,6 +204,11 @@ impl Renderer {
     /// It draws exactly what the windowed one does; read frames back
     /// with [`Renderer::capture`]. Used by tests and the snapshot
     /// example so UI work can be looked at without a display.
+    ///
+    /// # Errors
+    ///
+    /// If no GPU adapter or device is to be had, or if the icon font
+    /// built into Flux cannot be read.
     pub fn new_headless(
         width: u32,
         height: u32,
@@ -237,7 +248,7 @@ impl Renderer {
 
         // Colors until the app installs the user's theme.
         let default_theme = flux_types::ResolvedTheme::default();
-        let window_w = gpu.surface_config.width as f32;
+        let window_w = num::f32_from_u32(gpu.surface_config.width);
 
         Ok(Self {
             gpu,
@@ -299,18 +310,18 @@ impl Renderer {
     }
 
     /// Push the content area down by `pixels` (the tab bar height).
-    pub fn set_content_top(&mut self, pixels: f32) {
+    pub const fn set_content_top(&mut self, pixels: f32) {
         self.content_top = pixels;
     }
 
     /// Set the horizontal and vertical padding between the window edge and the grid.
-    pub fn set_padding(&mut self, horizontal: f32, vertical: f32) {
+    pub const fn set_padding(&mut self, horizontal: f32, vertical: f32) {
         self.padding_x = horizontal;
         self.padding_y = vertical;
     }
 
     /// The size of a cell in the current font, in pixels.
-    pub fn cell_metrics(&self) -> CellMetrics {
+    pub const fn cell_metrics(&self) -> CellMetrics {
         CellMetrics {
             baseline_offset: self.atlas.baseline_offset,
             width: self.atlas.cell_width,
@@ -455,6 +466,11 @@ impl Renderer {
     /// Re-rasterize the glyph atlas for a new font or size: a monitor
     /// with a different scale, or the text-size keys. Every glyph
     /// placed before this is stale — the caller rebuilds all text.
+    ///
+    /// # Errors
+    ///
+    /// If `font_size` is not a positive, finite number. Nothing is
+    /// changed then.
     pub fn rebuild_font(
         &mut self,
         font_family: &str,
@@ -475,7 +491,7 @@ impl Renderer {
     /// Fit the surface to a window now `width` by `height` pixels.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.gpu.resize(width, height);
-        let uniforms = Uniforms::ortho(width as f32, height as f32);
+        let uniforms = Uniforms::ortho(num::f32_from_u32(width), num::f32_from_u32(height));
         self.gpu
             .queue
             .write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
@@ -510,7 +526,7 @@ impl Renderer {
     /// Install the resolved chrome palette.
     /// How to draw the text cursor from now on, and whether it shows.
     /// Takes effect when the panes and input bars are next drawn.
-    pub fn set_cursor(&mut self, style: CursorStyle, on: bool) {
+    pub const fn set_cursor(&mut self, style: CursorStyle, on: bool) {
         self.cursor_style = style;
         self.cursor_on = on;
     }
@@ -529,14 +545,14 @@ impl Renderer {
     }
 
     /// Use these chrome colors from now on.
-    pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
+    pub const fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;
     }
 
     /// Set the window's background: the color the frame is cleared to,
     /// which shows in the padding. Forgets any padding color taken from
     /// a full-screen program.
-    pub fn set_clear_color(&mut self, color: Color) {
+    pub const fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
         self.effective_clear_color = color;
         // A padding color settled on under a full-screen program was
@@ -561,12 +577,16 @@ impl Renderer {
     }
 
     /// The rule in force for the padding under a full-screen program.
-    pub fn alt_bg_policy(&self) -> AltBgPolicy {
+    pub const fn alt_bg_policy(&self) -> AltBgPolicy {
         self.alt_bg_policy
     }
 
     /// Tell the renderer how many pixels a point is on this screen.
     /// The caller redraws whatever is on screen afterwards.
+    ///
+    /// # Panics
+    ///
+    /// If `scale` is not a positive, finite number.
     pub fn set_ui_scale(&mut self, scale: f32) {
         assert!(
             scale.is_finite() && scale > 0.0,
@@ -607,7 +627,7 @@ impl Renderer {
 
     /// Set the padding tint shown while the view is scrolled up into
     /// history. `None` keeps the plain background.
-    pub fn set_scrolled_background(&mut self, color: Option<Color>) {
+    pub const fn set_scrolled_background(&mut self, color: Option<Color>) {
         self.scrolled_bg = color;
     }
 }

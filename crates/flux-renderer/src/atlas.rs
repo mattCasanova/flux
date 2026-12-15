@@ -3,9 +3,9 @@
 //!
 //! Pattern: same as a 2D game engine's sprite atlas.
 //! - One GPU texture holds all glyphs, packed by etagere
-//! - char → GlyphRegion lookup returns the texture UV rect for that character
+//! - char → `GlyphRegion` lookup returns the texture UV rect for that character
 //! - ASCII uses a direct array lookup (fast path)
-//! - Unicode uses a HashMap fallback (CJK, emoji, box drawing, etc.)
+//! - Unicode uses a `HashMap` fallback (CJK, emoji, box drawing, etc.)
 //! - Common ASCII is pre-rasterized at startup
 //!
 //! The only reason font size lives in the atlas is that fonts are vector data
@@ -30,6 +30,7 @@ pub(crate) use ui_text::{
 pub(crate) use region::{GlyphRegion, NULL_REGION};
 pub(crate) use style::STYLE_COUNT;
 
+use flux_types::num;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -42,7 +43,7 @@ pub(crate) const ASCII_RANGE: std::ops::Range<u32> = 32..127;
 /// Manages the glyph texture atlas.
 ///
 /// Caches each glyph independently under four styles (Regular, Bold,
-/// Italic, BoldItalic). Cells coming out of alacritty_terminal carry
+/// Italic, `BoldItalic`). Cells coming out of `alacritty_terminal` carry
 /// `CellFlags::BOLD` / `CellFlags::ITALIC`, which the renderer converts into
 /// a `GlyphStyle` and uses to pick the right per-style slot. Without this,
 /// vim/nano colorschemes look flat because all the weight distinctions are
@@ -79,7 +80,7 @@ pub(crate) struct GlyphAtlas {
     pub cell_width: f32,
     pub cell_height: f32,
     /// Baseline offset from the top of a cell, in pixels.
-    /// Glyph baseline = cell_top + baseline_offset.
+    /// Glyph baseline = `cell_top` + `baseline_offset`.
     pub baseline_offset: f32,
 }
 
@@ -110,14 +111,14 @@ impl GlyphAtlas {
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut font_system, font_family, &metrics);
+            measure::measure_cell(&mut font_system, font_family, metrics);
 
         let texture = texture::create_atlas_texture(device);
         texture::clear_atlas_texture(queue, &texture);
         let texture_view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let allocator = BucketedAtlasAllocator::new(size2(
-            texture::ATLAS_SIZE as i32,
-            texture::ATLAS_SIZE as i32,
+            num::i32_from_u32(texture::ATLAS_SIZE),
+            num::i32_from_u32(texture::ATLAS_SIZE),
         ));
 
         let mut atlas = Self {
@@ -158,12 +159,12 @@ impl GlyphAtlas {
     ) {
         let metrics = Metrics::new(font_size, font_size * line_height);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut self.font_system, font_family, &metrics);
+            measure::measure_cell(&mut self.font_system, font_family, metrics);
 
         texture::clear_atlas_texture(queue, &self.texture);
         self.allocator = BucketedAtlasAllocator::new(size2(
-            texture::ATLAS_SIZE as i32,
-            texture::ATLAS_SIZE as i32,
+            num::i32_from_u32(texture::ATLAS_SIZE),
+            num::i32_from_u32(texture::ATLAS_SIZE),
         ));
         self.swash_cache = SwashCache::new();
         self.font_family = font_family.to_string();
@@ -179,10 +180,10 @@ impl GlyphAtlas {
         raster::preload_ascii(self, queue);
     }
 
-    /// Direct `(char, style)` → GlyphRegion lookup. Returns `NULL_REGION`
+    /// Direct `(char, style)` → `GlyphRegion` lookup. Returns `NULL_REGION`
     /// for anything that doesn't render (control chars, spaces, missing
     /// glyphs). Fast path (ASCII): one branch + one array access, no
-    /// hashing. Slow path (Unicode): HashMap lookup with lazy rasterization.
+    /// hashing. Slow path (Unicode): `HashMap` lookup with lazy rasterization.
     pub(crate) fn lookup_char(
         &mut self,
         queue: &wgpu::Queue,

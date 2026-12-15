@@ -106,71 +106,68 @@ impl App {
             return false;
         }
         let refused = |why: String| (None, Some(why));
-        let (what, refusal) = match grid.link_at(cell.row, cell.col) {
-            Some(link) => {
-                let target = link.target.as_str();
-                let is_file = target
-                    .get(..5)
-                    .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
-                // What the link's own cells say, for a link whose
-                // words are a URL too.
-                let shown: String = link
-                    .cells
-                    .iter()
-                    .map(|&(row, col)| grid.get(row, col).character)
-                    .collect();
-                let says = flux_terminal::links::urls(&shown.chars().collect::<Vec<_>>())
-                    .first()
-                    .map(|&(start, end)| {
-                        shown
-                            .chars()
-                            .skip(start)
-                            .take(end - start)
-                            .collect::<String>()
-                    });
-                let says_host = says.as_deref().and_then(flux_terminal::links::host);
-                let leads_host = flux_terminal::links::host(target);
-                if is_file {
-                    // A `file:` link is a path on this machine or it
-                    // is nothing: it is never handed over as a URL,
-                    // which would open it as if double-clicked.
-                    match flux_terminal::links::file_url_path(target) {
-                        Some(path) if path.exists() => (Some(on_disk(path)), None),
-                        _ => refused(format!(
-                            "not opened: {} is not a file here",
-                            tidy(target, 60)
-                        )),
-                    }
-                } else if !flux_terminal::links::opens(target) {
-                    refused(format!(
-                        "not opened: {} is not a web, mail or file link",
+        let (what, refusal) = if let Some(link) = grid.link_at(cell.row, cell.col) {
+            let target = link.target.as_str();
+            let is_file = target
+                .get(..5)
+                .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
+            // What the link's own cells say, for a link whose
+            // words are a URL too.
+            let shown: String = link
+                .cells
+                .iter()
+                .map(|&(row, col)| grid.get(row, col).character)
+                .collect();
+            let says = flux_terminal::links::urls(&shown.chars().collect::<Vec<_>>())
+                .first()
+                .map(|&(start, end)| {
+                    shown
+                        .chars()
+                        .skip(start)
+                        .take(end - start)
+                        .collect::<String>()
+                });
+            let says_host = says.as_deref().and_then(flux_terminal::links::host);
+            let leads_host = flux_terminal::links::host(target);
+            if is_file {
+                // A `file:` link is a path on this machine or it
+                // is nothing: it is never handed over as a URL,
+                // which would open it as if double-clicked.
+                match flux_terminal::links::file_url_path(target) {
+                    Some(path) if path.exists() => (Some(on_disk(path)), None),
+                    _ => refused(format!(
+                        "not opened: {} is not a file here",
                         tidy(target, 60)
-                    ))
-                } else if let (Some(says), Some(leads)) = (says_host, leads_host)
-                    && !says.eq_ignore_ascii_case(leads)
-                {
-                    // It reads as one place and leads to another.
-                    refused(format!(
-                        "not opened: it says {} but leads to {}",
-                        tidy(says, 40),
-                        tidy(leads, 40)
-                    ))
-                } else {
-                    (Some(Open::Url(target.to_string())), None)
+                    )),
                 }
+            } else if !flux_terminal::links::opens(target) {
+                refused(format!(
+                    "not opened: {} is not a web, mail or file link",
+                    tidy(target, 60)
+                ))
+            } else if let (Some(says), Some(leads)) = (says_host, leads_host)
+                && !says.eq_ignore_ascii_case(leads)
+            {
+                // It reads as one place and leads to another.
+                refused(format!(
+                    "not opened: it says {} but leads to {}",
+                    tidy(says, 40),
+                    tidy(leads, 40)
+                ))
+            } else {
+                (Some(Open::Url(target.to_string())), None)
             }
-            None => {
-                let row: Vec<char> = (0..grid.cols)
-                    .map(|col| grid.get(cell.row, col).character)
-                    .collect();
-                // Asking the disk about a word, on a click and not
-                // before: one look, here on the UI thread. A folder on
-                // a mount that hangs would hold the window for it.
-                let what = word_at(&row, cell.col)
-                    .and_then(|word| path_named(&word, folder.as_deref(), home.as_deref()))
-                    .map(on_disk);
-                (what, None)
-            }
+        } else {
+            let row: Vec<char> = (0..grid.cols)
+                .map(|col| grid.get(cell.row, col).character)
+                .collect();
+            // Asking the disk about a word, on a click and not
+            // before: one look, here on the UI thread. A folder on
+            // a mount that hangs would hold the window for it.
+            let what = word_at(&row, cell.col)
+                .and_then(|word| path_named(&word, folder.as_deref(), home.as_deref()))
+                .map(on_disk);
+            (what, None)
         };
         if let Some(why) = refusal {
             self.flash_notice(why, NoticeTone::Warning);
@@ -192,7 +189,7 @@ impl App {
             // Only started: say what is happening, not that it worked.
             Ok(()) => self.flash_notice(format!("opening {shown}"), NoticeTone::Info),
             Err(e) => {
-                self.flash_notice(format!("could not open {shown}: {e}"), NoticeTone::Warning)
+                self.flash_notice(format!("could not open {shown}: {e}"), NoticeTone::Warning);
             }
         }
         true

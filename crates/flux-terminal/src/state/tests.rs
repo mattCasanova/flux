@@ -5,9 +5,9 @@ use super::view::format_duration;
 use super::*;
 
 /// R3 smoke test — prove that `process_bytes` feeds BOTH parsers
-/// (main alacritty + side BlockCapture) without panicking, and
-/// that constructing a TerminalState works with the side parser
-/// wired in. No assertion on BlockCapture state — the side
+/// (main alacritty + side `BlockCapture`) without panicking, and
+/// that constructing a `TerminalState` works with the side parser
+/// wired in. No assertion on `BlockCapture` state — the side
 /// parser is a no-op in R3; F4 adds a test that verifies OSC 7
 /// actually updates `cwd`.
 #[test]
@@ -25,7 +25,7 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     // Push well past one screen of output.
     for i in 0..100 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
     assert_eq!(state.display_offset(), 0, "tailing by default");
 
@@ -51,13 +51,13 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
 }
 
 /// Regression test for the "scrolled view renders black" bug:
-/// display_iter points are grid coords where history rows are
+/// `display_iter` points are grid coords where history rows are
 /// NEGATIVE lines; the snapshot must convert to viewport rows.
 #[test]
 fn scrolled_snapshot_shows_history_content() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..30 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
 
     // Tailing: 31 logical rows, viewport shows rows 7.. => top = "line 7".
@@ -173,7 +173,7 @@ fn executing_phase_gates_on_osc_133() {
 fn selection_survives_scrolling_and_spans_scrollback() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..60 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
 
     // The dogfood gesture: scroll up into history to the top of
@@ -230,7 +230,7 @@ fn word_selection_snaps_to_boundaries() {
 fn zero_scrollback_keeps_offset_pinned() {
     let mut state = TerminalState::new(80, 24, 0, ResolvedTheme::default());
     for i in 0..50 {
-        state.process_bytes(format!("line {}\r\n", i).as_bytes());
+        state.process_bytes(format!("line {i}\r\n").as_bytes());
     }
     state.scroll_lines(10);
     assert_eq!(state.display_offset(), 0, "no history to scroll into");
@@ -319,7 +319,7 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
     assert!(line < 0, "prompt row scrolled into history: {line}");
-    assert_eq!(state.row_text(line as i32), "P1> first");
+    assert_eq!(state.row_text(num::i32_from_i64(line)), "P1> first");
 
     // Push far past the cap in one call: history is truncated back
     // to 40 in steps and the drops are counted exactly.
@@ -341,8 +341,8 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     let last = state.tracker().spans().last().copied().unwrap();
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, last.prompt_start);
-    assert_eq!(state.row_text(line as i32), "P2> second");
-    assert_eq!(state.row_text(line as i32 + 1), "out2");
+    assert_eq!(state.row_text(num::i32_from_i64(line)), "P2> second");
+    assert_eq!(state.row_text(num::i32_from_i64(line) + 1), "out2");
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn history_cleared_keeps_screen_row_identity() {
     assert_eq!(state.term.grid().history_size(), 0);
     let line_after = state.tracker().line(0, start);
     assert_eq!(line_after, line_before, "screen row keeps its identity");
-    assert_eq!(state.row_text(line_after as i32), "P>");
+    assert_eq!(state.row_text(num::i32_from_i64(line_after)), "P>");
     assert_eq!(state.tracker().spans().count(), 1, "history span pruned");
 }
 
@@ -392,15 +392,19 @@ fn row_resize_keeps_span_rows_column_resize_drops_them() {
     state.resize(80, 30);
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
-    assert_eq!(state.row_text(line as i32), "P> cmd", "after growing rows");
-    assert_eq!(state.row_text(line as i32 + 1), "out");
+    assert_eq!(
+        state.row_text(num::i32_from_i64(line)),
+        "P> cmd",
+        "after growing rows"
+    );
+    assert_eq!(state.row_text(num::i32_from_i64(line) + 1), "out");
 
     // Shrink rows: lines are pushed into history.
     state.resize(80, 12);
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
     assert_eq!(
-        state.row_text(line as i32),
+        state.row_text(num::i32_from_i64(line)),
         "P> cmd",
         "after shrinking rows"
     );
@@ -846,7 +850,7 @@ fn click_selects_a_block_by_any_of_its_rows_and_copy_gets_it_all() {
 fn block_selection_steps_with_clamping_and_scrolls_into_view() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let filler: Vec<String> = (0..30).map(|i| format!("x {i}")).collect();
-    let refs: Vec<&str> = filler.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = filler.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "old", &refs, 0);
     cycle(&mut state, "~ >", "new", &["y"], 0);
     state.process_bytes(A);
@@ -892,7 +896,7 @@ fn last_block_output_returns_exactly_the_output() {
 fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let output: Vec<String> = (0..40).map(|i| format!("out {i}")).collect();
-    let refs: Vec<&str> = output.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "make world", &refs, 0);
     state.process_bytes(A);
     state.process_bytes(b"~ >");
@@ -917,7 +921,7 @@ fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
 fn sticky_header_marks_failed_and_running_blocks() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let output: Vec<String> = (0..30).map(|i| format!("err {i}")).collect();
-    let refs: Vec<&str> = output.iter().map(|s| s.as_str()).collect();
+    let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "bad cmd", &refs, 2);
     state.process_bytes(A);
     state.process_bytes(b"~ >");
@@ -1229,7 +1233,7 @@ fn bold_text_takes_the_bright_color_when_the_theme_asks() {
 
     let off = colors(ResolvedTheme {
         bold_is_bright: false,
-        ..theme.clone()
+        ..theme
     });
     assert_eq!(off[1], cyan, "off: bold text keeps the color it was given");
     assert_eq!(off[2], cyan);
@@ -1639,4 +1643,18 @@ fn links_are_found_across_wraps_marks_and_wide_characters() {
     );
     state.scroll_lines(-1);
     assert_eq!(state.grid_snapshot().links.len(), 1, "all of it on show");
+}
+
+/// A block's text is read from the grid a row at a time. A row
+/// number past the bottom of the screen names no row of the grid:
+/// it is left out, not asked for (asking ends the program).
+#[test]
+fn a_row_below_the_screen_is_not_read() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"one\r\ntwo\r\n");
+    let history = state.term.grid().history_size();
+    let first = state.tracker.abs(history, 0);
+    // The screen is four rows; ask for forty.
+    let text = state.rows_as_text(first..=first + 40, history, 0);
+    assert_eq!(text, "one\ntwo", "the screen's rows and no more");
 }

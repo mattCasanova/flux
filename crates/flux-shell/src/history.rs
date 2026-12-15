@@ -34,6 +34,7 @@ impl HistoryFile {
     }
 
     /// Where the file is.
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -79,6 +80,7 @@ impl HistoryFile {
 /// `: <when>:<seconds it took>;<command>`; without, the command
 /// alone. A command of several lines ends each line but its last
 /// with a backslash.
+#[must_use]
 pub fn zsh(bytes: &[u8]) -> Vec<Ran> {
     let bytes = unmetafied(bytes);
     let text = String::from_utf8_lossy(&bytes);
@@ -132,6 +134,7 @@ fn unmetafied(bytes: &[u8]) -> Vec<u8> {
 
 /// bash's history file: a command a line. With `HISTTIMEFORMAT` set,
 /// a line of `#<when>` comes before each.
+#[must_use]
 pub fn bash(bytes: &[u8]) -> Vec<Ran> {
     let text = String::from_utf8_lossy(bytes);
     let mut ran = Vec::new();
@@ -157,6 +160,7 @@ pub fn bash(bytes: &[u8]) -> Vec<Ran> {
 /// ```
 ///
 /// with a newline in a command written `\n` and a backslash `\\`.
+#[must_use]
 pub fn fish(bytes: &[u8]) -> Vec<Ran> {
     let text = String::from_utf8_lossy(bytes);
     let mut ran: Vec<Ran> = Vec::new();

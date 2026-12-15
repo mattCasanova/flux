@@ -10,7 +10,13 @@ mod keys;
 mod logging;
 // The plan is the same everywhere and tested everywhere; only macOS
 // has a menu bar to build from it.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(
+        dead_code,
+        reason = "only macOS has a menu bar to build from the plan; elsewhere only the tests use it"
+    )
+)]
 mod menu;
 mod notices;
 mod palette;
@@ -67,7 +73,6 @@ fn main() -> Result<()> {
 
     println!("{}", version_line());
 
-    #[allow(unused_mut)]
     let mut event_loop = EventLoop::builder();
     // Flux installs its own menu bar; winit's stand-in would only be
     // replaced.

@@ -284,7 +284,7 @@ pub(crate) enum Slot {
 
 impl Slot {
     /// Every slot, in the order a theme file lists them.
-    pub(crate) fn all() -> Vec<Slot> {
+    pub(crate) fn all() -> Vec<Self> {
         ["background", "foreground", "cursor"]
             .into_iter()
             .chain(ANSI_KEYS)
@@ -294,9 +294,9 @@ impl Slot {
     }
 
     /// The key as the theme file spells it.
-    pub(crate) fn key(self) -> &'static str {
+    pub(crate) const fn key(self) -> &'static str {
         match self {
-            Slot::Base(key) | Slot::Ui(key) => key,
+            Self::Base(key) | Self::Ui(key) => key,
         }
     }
 
@@ -304,7 +304,7 @@ impl Slot {
     pub(crate) fn label(self) -> String {
         // Two slots are called `cursor`: the terminal's, and the one
         // in Flux's own input box and fields.
-        if self == Slot::Ui("cursor") {
+        if self == Self::Ui("cursor") {
             return "Input cursor".to_string();
         }
         let words = self.key().replace('_', " ");
@@ -318,14 +318,14 @@ impl Slot {
     /// The slot's color in `theme`.
     pub(crate) fn color_in(self, theme: &ResolvedTheme) -> Color {
         match self {
-            Slot::Base("background") => theme.background,
-            Slot::Base("foreground") => theme.foreground,
-            Slot::Base("cursor") => theme.cursor,
-            Slot::Base(key) => match ANSI_KEYS.iter().position(|ansi| *ansi == key) {
+            Self::Base("background") => theme.background,
+            Self::Base("foreground") => theme.foreground,
+            Self::Base("cursor") => theme.cursor,
+            Self::Base(key) => match ANSI_KEYS.iter().position(|ansi| *ansi == key) {
                 Some(index) => theme.ansi[index],
                 None => unreachable!("{key} is not a base color of a theme"),
             },
-            Slot::Ui(key) => match theme.ui.get_by_name(key) {
+            Self::Ui(key) => match theme.ui.get_by_name(key) {
                 Some(color) => color,
                 None => unreachable!("{key} is not a chrome color of a theme"),
             },
@@ -388,7 +388,7 @@ impl Themes {
     }
 
     /// The built-in themes, and the files in `dir`.
-    pub(crate) fn with_dir(dir: PathBuf) -> Self {
+    pub(crate) const fn with_dir(dir: PathBuf) -> Self {
         Self { dir: Some(dir) }
     }
 
@@ -522,7 +522,7 @@ impl Themes {
             let file = dir.join(format!("{name}.toml"));
             match write_new(&file, &document.to_string()) {
                 Ok(()) => return Ok(name),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e).with_context(|| format!("writing {}", file.display())),
             }
         }
@@ -859,7 +859,7 @@ mod tests {
         std::fs::create_dir(dir.join("folder.toml")).unwrap();
         std::fs::write(
             dir.join("huge.toml"),
-            "#".repeat(MAX_FILE_BYTES as usize + 1),
+            "#".repeat(flux_types::num::usize_from_u64(MAX_FILE_BYTES) + 1),
         )
         .unwrap();
         std::fs::write(

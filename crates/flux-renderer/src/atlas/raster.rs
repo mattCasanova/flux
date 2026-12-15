@@ -7,6 +7,7 @@
 
 use cosmic_text::{Attrs, Buffer, CacheKey, Family, Metrics, Style, SwashContent, Weight};
 use etagere::size2;
+use flux_types::num;
 
 use super::region::GlyphRegion;
 use super::style::GlyphStyle;
@@ -45,12 +46,16 @@ pub(crate) fn rasterize_key(
 
     let glyph_data = match image.content {
         SwashContent::Mask => &image.data,
+        #[expect(
+            clippy::match_same_arms,
+            reason = "color glyphs wait on their own atlas (the TODO); subpixel masks are never asked for: two cases, one answer for now"
+        )]
         SwashContent::Color => return None, // TODO: color emoji atlas
         SwashContent::SubpixelMask => return None,
     };
 
-    let gw = image.placement.width as i32;
-    let gh = image.placement.height as i32;
+    let gw = num::i32_from_u32(image.placement.width);
+    let gh = num::i32_from_u32(image.placement.height);
 
     let Some(alloc) = atlas.allocator.allocate(size2(gw + 2, gh + 2)) else {
         // Said once per fill: a full atlas fails for every new glyph.
@@ -62,8 +67,8 @@ pub(crate) fn rasterize_key(
         }
         return None;
     };
-    let atlas_x = alloc.rectangle.min.x as u32 + 1;
-    let atlas_y = alloc.rectangle.min.y as u32 + 1;
+    let atlas_x = num::u32_from_i32(alloc.rectangle.min.x) + 1;
+    let atlas_y = num::u32_from_i32(alloc.rectangle.min.y) + 1;
 
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -79,27 +84,27 @@ pub(crate) fn rasterize_key(
         glyph_data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(gw as u32),
+            bytes_per_row: Some(num::u32_from_i32(gw)),
             rows_per_image: None,
         },
         wgpu::Extent3d {
-            width: gw as u32,
-            height: gh as u32,
+            width: num::u32_from_i32(gw),
+            height: num::u32_from_i32(gh),
             depth_or_array_layers: 1,
         },
     );
 
     Some(GlyphRegion {
         uv: [
-            atlas_x as f32 / ATLAS_SIZE as f32,
-            atlas_y as f32 / ATLAS_SIZE as f32,
-            gw as f32 / ATLAS_SIZE as f32,
-            gh as f32 / ATLAS_SIZE as f32,
+            num::f32_from_u32(atlas_x) / num::f32_from_u32(ATLAS_SIZE),
+            num::f32_from_u32(atlas_y) / num::f32_from_u32(ATLAS_SIZE),
+            num::f32_from_i32(gw) / num::f32_from_u32(ATLAS_SIZE),
+            num::f32_from_i32(gh) / num::f32_from_u32(ATLAS_SIZE),
         ],
-        placement_left: image.placement.left as f32,
-        placement_top: image.placement.top as f32,
-        pixel_width: gw as f32,
-        pixel_height: gh as f32,
+        placement_left: num::f32_from_i32(image.placement.left),
+        placement_top: num::f32_from_i32(image.placement.top),
+        pixel_width: num::f32_from_i32(gw),
+        pixel_height: num::f32_from_i32(gh),
     })
 }
 

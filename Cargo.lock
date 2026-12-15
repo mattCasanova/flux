@@ -757,6 +757,7 @@ name = "flux-types"
 version = "0.4.1"
 dependencies = [
  "bitflags 2.11.0",
+ "log",
 ]
 
 [[package]]

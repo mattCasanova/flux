@@ -33,7 +33,7 @@ fn just_ran(
 }
 
 /// A key that only changes what other keys mean.
-fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
+const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
     use winit::keyboard::NamedKey;
     matches!(
         named,
@@ -161,27 +161,24 @@ impl App {
         }
         self.last_menu_action = Some((action, now));
 
-        match self.keymap.chord_for(action).cloned() {
+        if let Some(chord) = self.keymap.chord_for(action).cloned() {
             // The item has a key: do exactly what pressing it would,
             // here and now — swallowed by an open overlay, handed on
             // to the prompt or the program when the action declines.
             // (When the system takes a chord for the menu, this is
             // the only way that press reaches Flux at all.)
-            Some(chord) => {
-                let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
-                self.route_key(&KeyInput::from_chord(&chord), Some(action));
-                self.modifiers = held;
-            }
+            let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
+            self.route_key(&KeyInput::from_chord(&chord), Some(action));
+            self.modifiers = held;
+        } else {
             // No key to stand in for: the same rules, applied here.
-            None => {
-                if self.overlay_open() {
-                    self.close_overlay();
-                }
-                // Editing and scrolling belong to the prompt; while a
-                // program has the keyboard they are its business.
-                if !self.pty_owns_keyboard() || action.allowed_in_raw() {
-                    self.run_action(action);
-                }
+            if self.overlay_open() {
+                self.close_overlay();
+            }
+            // Editing and scrolling belong to the prompt; while a
+            // program has the keyboard they are its business.
+            if !self.pty_owns_keyboard() || action.allowed_in_raw() {
+                self.run_action(action);
             }
         }
         self.request_redraw();
@@ -235,10 +232,8 @@ impl App {
                     if let Some(editor) = self.input_mut() {
                         editor.undo();
                     }
-                } else {
-                    if let Some(editor) = self.input_mut() {
-                        editor.redo();
-                    }
+                } else if let Some(editor) = self.input_mut() {
+                    editor.redo();
                 }
                 self.maybe_update_autocomplete();
                 self.update_input_display();
@@ -279,7 +274,10 @@ impl App {
     /// shell prompt — integration phase Prompt/Input, or no integration
     /// at all — the Flux editor owns the keyboard.
     pub(super) fn pty_owns_keyboard(&self) -> bool {
-        self.raw_mode() || self.terminal().map(|t| t.is_executing()).unwrap_or(false)
+        self.raw_mode()
+            || self
+                .terminal()
+                .is_some_and(flux_terminal::state::TerminalState::is_executing)
     }
 
     /// Handle a key while the autocomplete popup is active. Returns
@@ -357,7 +355,7 @@ impl App {
                 self.dismiss_popup();
             }
             self.take_in_shell_history();
-            self.edit_input(false, |editor| editor.search_start());
+            self.edit_input(false, flux_input::InputEditor::search_start);
             return;
         }
 
@@ -437,13 +435,15 @@ impl App {
         }
         let line = self
             .input_mut()
-            .map(|editor| editor.take_line())
+            .map(flux_input::InputEditor::take_line)
             .unwrap_or_default();
         // Empty Enter at an integrated prompt is a no-op (Warp
         // behavior) — sending \r would mint a bare header-only block
         // for nothing.
-        let nothing_to_run =
-            line.is_empty() && self.terminal().is_some_and(|t| t.integration_active());
+        let nothing_to_run = line.is_empty()
+            && self
+                .terminal()
+                .is_some_and(flux_terminal::state::TerminalState::integration_active);
         if !nothing_to_run && let Some(pane) = self.pane_mut() {
             pane.submit(&line);
         }
@@ -460,7 +460,10 @@ impl App {
     /// walk back through history starts, never during one: the
     /// commands are added at the end, under where the walk begins.
     fn take_in_shell_history(&mut self) {
-        if self.input_ref().is_some_and(|e| e.is_in_history_recall()) {
+        if self
+            .input_ref()
+            .is_some_and(flux_input::InputEditor::is_in_history_recall)
+        {
             return;
         }
         if let Some(file) = &mut self.shell_history
@@ -492,10 +495,10 @@ impl App {
             (Key::Dead(_), _) => {}
             (Key::Named(named), _) if is_modifier(*named) => {}
             (Key::Named(NamedKey::Escape), _) => {
-                self.edit_input(false, |editor| editor.cancel_history_recall());
+                self.edit_input(false, flux_input::InputEditor::cancel_history_recall);
             }
             (Key::Named(NamedKey::Backspace), _) => {
-                self.edit_input(false, |editor| editor.search_backspace());
+                self.edit_input(false, flux_input::InputEditor::search_backspace);
             }
             (Key::Named(NamedKey::ArrowUp), _) | (_, Some("\x12")) => {
                 self.edit_input(false, |editor| editor.search_step(-1));
@@ -567,7 +570,9 @@ impl App {
     /// arrows are always the box's: they move in it. True if the
     /// arrow was taken.
     fn arrow_moves_block_selection(&mut self, step: i32) -> bool {
-        if !self.terminal().is_some_and(|t| t.has_block_selection())
+        if !self
+            .terminal()
+            .is_some_and(flux_terminal::state::TerminalState::has_block_selection)
             || self.input_ref().is_some_and(|e| !e.buffer().is_empty())
         {
             return false;
@@ -590,17 +595,26 @@ impl App {
     /// text selection, a block highlight. False when there was
     /// nothing to dismiss.
     fn escape_at_prompt(&mut self) -> bool {
-        if self.input_ref().is_some_and(|e| e.is_in_history_recall()) {
+        if self
+            .input_ref()
+            .is_some_and(flux_input::InputEditor::is_in_history_recall)
+        {
             self.edit_input(false, |editor| {
                 editor.cancel_history_recall();
             });
             return true;
         }
-        if self.terminal().is_some_and(|t| t.has_selection()) {
+        if self
+            .terminal()
+            .is_some_and(flux_terminal::state::TerminalState::has_selection)
+        {
             self.clear_selection();
             return true;
         }
-        if self.terminal().is_some_and(|t| t.has_block_selection()) {
+        if self
+            .terminal()
+            .is_some_and(flux_terminal::state::TerminalState::has_block_selection)
+        {
             if let Some(pane) = self.pane_mut() {
                 pane.terminal.clear_block_selection();
             }
@@ -696,7 +710,7 @@ impl App {
         let Some(cwd) = self
             .terminal()
             .and_then(|t| t.cwd())
-            .map(|p| p.to_path_buf())
+            .map(std::path::Path::to_path_buf)
         else {
             return;
         };
@@ -716,7 +730,7 @@ impl App {
             }
             Ok(()) => {}
             Err(e) => {
-                log::warn!("autocomplete trigger failed: {}", e);
+                log::warn!("autocomplete trigger failed: {e}");
             }
         }
     }
@@ -755,7 +769,7 @@ impl App {
         // saying keys that tells Shift+Enter from Enter.
         let asked = self
             .terminal()
-            .map(|t| t.keyboard_asked())
+            .map(flux_terminal::state::TerminalState::keyboard_asked)
             .unwrap_or_default();
         let asked = crate::key_bytes::Asked {
             app_cursor: asked.app_cursor,

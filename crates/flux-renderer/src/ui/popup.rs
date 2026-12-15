@@ -10,7 +10,7 @@ use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, measure};
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 /// Candidate kind for popup rendering: decides the text color, the
 /// icon and the label at the end of the row.
@@ -29,19 +29,20 @@ pub enum PopupKind {
 impl PopupKind {
     /// The word shown after the name, so the kind does not rest on
     /// color alone.
-    pub fn label(self) -> &'static str {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
         match self {
-            PopupKind::Directory => "Directory",
-            PopupKind::File => "File",
-            PopupKind::Symlink => "Link",
-            PopupKind::Other => "Special",
+            Self::Directory => "Directory",
+            Self::File => "File",
+            Self::Symlink => "Link",
+            Self::Other => "Special",
         }
     }
 
-    fn icon(self) -> Icon {
+    const fn icon(self) -> Icon {
         match self {
-            PopupKind::Directory => Icon::Folder,
-            PopupKind::File | PopupKind::Symlink | PopupKind::Other => Icon::File,
+            Self::Directory => Icon::Folder,
+            Self::File | Self::Symlink | Self::Other => Icon::File,
         }
     }
 }
@@ -92,7 +93,7 @@ fn menu_columns(
         return None;
     }
     let longest = longest.clamp(1, measure::MENU_MOST_NAME);
-    let cells = |pixels: f32| (pixels.max(0.0) / cell_w).floor() as usize;
+    let cells = |pixels: f32| num::usize_from_f32((pixels.max(0.0) / cell_w).floor());
     let with_label = cells(most - fixed - label);
     let (name_cells, label_shown) = if with_label >= longest.min(measure::MENU_LEAST_NAME) {
         (with_label.min(longest), true)
@@ -102,7 +103,8 @@ fn menu_columns(
     if name_cells == 0 {
         return None;
     }
-    let width = fixed + name_cells as f32 * cell_w + if label_shown { label } else { 0.0 };
+    let width =
+        fixed + num::f32_from_usize(name_cells) * cell_w + if label_shown { label } else { 0.0 };
     Some(MenuColumns {
         name_cells,
         label: label_shown,
@@ -217,8 +219,8 @@ impl Renderer {
             let style = self.default_style;
             let ui = self.ui.clone();
             let window = (
-                self.gpu.surface_config.width as f32,
-                self.gpu.surface_config.height as f32,
+                num::f32_from_u32(self.gpu.surface_config.width),
+                num::f32_from_u32(self.gpu.surface_config.height),
             );
             let mut canvas = Canvas::new(
                 &mut self.atlas,
@@ -260,9 +262,9 @@ impl Renderer {
                 pane_span[1] - margin * 2.0,
             );
             if let Some(columns) = columns {
-                let height = pad * 2.0 + row_h * candidates.len() as f32;
+                let height = pad * 2.0 + row_h * num::f32_from_usize(candidates.len());
                 let left = menu_left(
-                    pane_span[0] + anchor_col as f32 * cell_w,
+                    pane_span[0] + num::f32_from_usize(anchor_col) * cell_w,
                     columns.width,
                     pane_span[0],
                     pane_span[1],
@@ -276,7 +278,7 @@ impl Renderer {
 
                 let rows_top = top + pad;
                 for (index, ((name, kind), label)) in candidates.iter().zip(&labels).enumerate() {
-                    let y = rows_top + index as f32 * row_h;
+                    let y = rows_top + num::f32_from_usize(index) * row_h;
                     let lit = index == selected;
                     if lit {
                         canvas.row_mark(
@@ -312,7 +314,7 @@ impl Renderer {
                         let shown = name.chars().count().min(columns.name_cells);
                         canvas.draw(
                             label,
-                            name_x + shown as f32 * cell_w + label_gap,
+                            name_x + num::f32_from_usize(shown) * cell_w + label_gap,
                             y + ((row_h - ui_line_height(label_size)) * 0.5).round(),
                             dim,
                         );
@@ -323,7 +325,7 @@ impl Renderer {
                         left,
                         rows_top,
                         columns.width,
-                        row_h * candidates.len() as f32,
+                        row_h * num::f32_from_usize(candidates.len()),
                     ),
                     row_h,
                     candidates.len(),
@@ -345,10 +347,11 @@ impl Renderer {
                 {
                     let card_pad = canvas.pt(measure::CARD_PAD).round();
                     let fact_row = canvas.pt(measure::CARD_ROW).round();
-                    let cells = ((width - card_pad * 2.0).max(0.0) / cell_w).floor() as usize;
+                    let cells =
+                        num::usize_from_f32(((width - card_pad * 2.0).max(0.0) / cell_w).floor());
                     let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
                     let gap = canvas.pt(measure::CARD_GAP).round();
-                    let path_h = cell_h * path.len() as f32;
+                    let path_h = cell_h * num::f32_from_usize(path.len());
                     let between =
                         if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
                             0.0
@@ -356,8 +359,13 @@ impl Renderer {
                             (gap * 0.5).round()
                         };
                     let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
-                    let height = card_pad * 2.0 + path_h + between + fact_row * fact_rows as f32;
-                    let row_y = rows_top + selected.min(candidates.len() - 1) as f32 * row_h - pad;
+                    let height = card_pad * 2.0
+                        + path_h
+                        + between
+                        + fact_row * num::f32_from_usize(fact_rows);
+                    let row_y = rows_top
+                        + num::f32_from_usize(selected.min(candidates.len() - 1)) * row_h
+                        - pad;
                     {
                         let card = Rect::new(
                             card_x,
@@ -412,11 +420,11 @@ impl Renderer {
             .round();
         let frame =
             (self.pt(measure::MENU_PAD).round() + self.pt(measure::MENU_MARGIN).round()) * 2.0;
-        ((room - frame) / row_h).floor().max(0.0) as usize
+        num::usize_from_f32(((room - frame) / row_h).floor().max(0.0))
     }
 
     /// The whole card of the completion menu, if it is up.
-    pub fn autocomplete_rect(&self) -> Option<Rect> {
+    pub const fn autocomplete_rect(&self) -> Option<Rect> {
         self.menu_rect
     }
 
@@ -427,18 +435,18 @@ impl Renderer {
         if x < rows.x || x >= rows.x + rows.width || y < rows.y {
             return None;
         }
-        let index = ((y - rows.y) / row_h) as usize;
+        let index = num::usize_from_f32((y - rows.y) / row_h);
         (index < count).then_some(index)
     }
 
     /// The rows of the completion menu on screen: the box they fill,
     /// the height of each, and how many. `None` when it is not up.
-    pub fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
+    pub const fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
         self.menu_rows
     }
 
     /// Where the card beside the completion menu is, if it is shown.
-    pub fn autocomplete_detail_rect(&self) -> Option<Rect> {
+    pub const fn autocomplete_detail_rect(&self) -> Option<Rect> {
         self.menu_detail_rect
     }
 
@@ -450,7 +458,7 @@ impl Renderer {
         let cell_h = self.atlas.cell_height;
         let baseline = self.atlas.baseline_offset;
         let style = self.default_style;
-        let window_w = self.gpu.surface_config.width as f32;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
         let top_y = self.content_top + self.padding_y * 0.5;
 
         let mut instances = std::mem::take(&mut self.popup_instances);
@@ -474,7 +482,8 @@ impl Renderer {
         // ` ⌕ query▏  status ` — the caret is a thin cell after the query.
         let text = format!(" ⌕ {query}▏  {status} ");
         let width_cols = text.chars().count().max(24);
-        let left_x = (window_w - self.padding_x - width_cols as f32 * cell_w).max(0.0);
+        let left_x =
+            (window_w - self.padding_x - num::f32_from_usize(width_cols) * cell_w).max(0.0);
 
         let bg = self.ui.popup_bg;
         let fg = self.ui.input_text;
@@ -483,7 +492,7 @@ impl Renderer {
 
         instances.push(CellInstance {
             position: [left_x, top_y],
-            size: [width_cols as f32 * cell_w, cell_h],
+            size: [num::f32_from_usize(width_cols) * cell_w, cell_h],
             glyph_uv: [0.0, 0.0, 0.0, 0.0],
             fg_color: [bg.r, bg.g, bg.b, bg.a],
             bg_color: [bg.r, bg.g, bg.b, bg.a],
@@ -512,7 +521,7 @@ impl Renderer {
             } else {
                 fg
             };
-            let x = left_x + i as f32 * cell_w;
+            let x = left_x + num::f32_from_usize(i) * cell_w;
             self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
         }
 
@@ -545,6 +554,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_menu_is_as_wide_as_its_longest_name_and_label() {
         let fits = columns(12, 1000.0).unwrap();
         assert_eq!((fits.name_cells, fits.label), (12, true));
@@ -560,6 +573,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn a_long_name_gives_way_and_the_label_stays() {
         let cut = columns(40, FIXED + LABEL + 200.0).unwrap();
         assert_eq!((cut.name_cells, cut.label), (20, true));
@@ -571,7 +588,7 @@ mod tests {
 
     #[test]
     fn a_narrow_pane_loses_the_label_then_the_name_then_the_menu() {
-        let least = measure::MENU_LEAST_NAME as f32 * CELL;
+        let least = num::f32_from_usize(measure::MENU_LEAST_NAME) * CELL;
         // Room for the least of a name beside the label: both.
         assert!(columns(40, FIXED + LABEL + least).unwrap().label);
         // A pixel less: the label goes and the name has its room.
@@ -591,6 +608,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_menu_starts_at_the_cursor_and_stays_in_its_pane() {
         // Pane from 100 to 700, a margin of 4.
         assert_eq!(menu_left(300.0, 200.0, 100.0, 600.0, 4.0), 300.0);
@@ -640,6 +661,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
+    )]
     fn the_detail_card_goes_where_there_is_room() {
         let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
         // Right of the menu, as wide as wanted.

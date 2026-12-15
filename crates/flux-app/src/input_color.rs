@@ -192,7 +192,7 @@ mod tests {
     use super::*;
 
     fn names(list: &[&str]) -> HashSet<String> {
-        list.iter().map(|name| name.to_string()).collect()
+        list.iter().map(ToString::to_string).collect()
     }
 
     /// (text, color, underline) for each painted part.

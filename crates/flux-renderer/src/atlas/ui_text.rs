@@ -7,6 +7,7 @@
 //! calls for. Glyphs share the terminal's atlas texture and are cached
 //! by cosmic-text's key (font, glyph, size).
 
+use flux_types::num;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
@@ -33,10 +34,10 @@ pub(crate) enum UiWeight {
 }
 
 impl UiWeight {
-    fn weight(self) -> Weight {
+    const fn weight(self) -> Weight {
         match self {
-            UiWeight::Regular => Weight::NORMAL,
-            UiWeight::Semibold => Weight::SEMIBOLD,
+            Self::Regular => Weight::NORMAL,
+            Self::Semibold => Weight::SEMIBOLD,
         }
     }
 }
@@ -160,7 +161,11 @@ impl GlyphAtlas {
                     continue;
                 }
                 let physical = glyph.physical((0.0, run.line_y), 1.0);
-                keys.push((physical.cache_key, physical.x as f32, physical.y as f32));
+                keys.push((
+                    physical.cache_key,
+                    num::f32_from_i32(physical.x),
+                    num::f32_from_i32(physical.y),
+                ));
             }
         }
 
@@ -174,13 +179,12 @@ impl GlyphAtlas {
 
         let mut glyphs = Vec::with_capacity(keys.len());
         for (key, pen_x, baseline) in keys {
-            let region = match self.ui_regions.get(&key) {
-                Some(region) => *region,
-                None => {
-                    let region = raster::rasterize_key(self, queue, key);
-                    self.ui_regions.insert(key, region);
-                    region
-                }
+            let region = if let Some(region) = self.ui_regions.get(&key) {
+                *region
+            } else {
+                let region = raster::rasterize_key(self, queue, key);
+                self.ui_regions.insert(key, region);
+                region
             };
             // None: a space, or a glyph the atlas cannot hold.
             if let Some(region) = region {
@@ -214,7 +218,7 @@ impl GlyphAtlas {
         let (mut low, mut high) = (0usize, chars.len());
         let mut best = UiLine::default();
         while high - low > 1 {
-            let mid = (low + high) / 2;
+            let mid = usize::midpoint(low, high);
             let tail: String = chars[mid..].iter().collect();
             let line = self.shape_ui(queue, &tail, size, weight);
             if line.width <= max_width {

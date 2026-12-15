@@ -63,25 +63,26 @@ enum EditKind {
 
 impl EditKind {
     /// Does an edit of `self` join the open group of kind `prev`?
-    fn coalesces_with(self, prev: EditKind) -> bool {
+    const fn coalesces_with(self, prev: Self) -> bool {
         matches!(
             (prev, self),
-            (EditKind::TypeWord, EditKind::TypeWord)
-                | (EditKind::TypeWord, EditKind::TypeSpace)
-                | (EditKind::TypeSpace, EditKind::TypeSpace)
-                | (EditKind::Backspace, EditKind::Backspace)
-                | (EditKind::DeleteForward, EditKind::DeleteForward)
+            (Self::TypeWord, Self::TypeWord | Self::TypeSpace)
+                | (Self::TypeSpace, Self::TypeSpace)
+                | (Self::Backspace, Self::Backspace)
+                | (Self::DeleteForward, Self::DeleteForward)
         )
     }
 }
 
 impl InputEditor {
     /// An empty editor with an empty in-memory history.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Construct with a pre-loaded history store.
+    #[must_use]
     pub fn with_history(history: CommandHistory) -> Self {
         Self {
             history,
@@ -90,12 +91,14 @@ impl InputEditor {
     }
 
     /// The text typed so far.
+    #[must_use]
     pub fn buffer(&self) -> &str {
         &self.buffer
     }
 
     /// Byte offset of the cursor.
-    pub fn cursor(&self) -> usize {
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
         self.cursor
     }
 
@@ -113,7 +116,7 @@ impl InputEditor {
     }
 
     /// Cursor movement ends the current edit group without recording.
-    fn break_group(&mut self) {
+    const fn break_group(&mut self) {
         self.last_edit = EditKind::None;
     }
 
@@ -158,6 +161,7 @@ impl InputEditor {
 
     /// Cursor position as a displayed column (character count before the cursor).
     /// Wide-character support (CJK) will land with text shaping (#20).
+    #[must_use]
     pub fn cursor_col(&self) -> usize {
         self.buffer[..self.cursor].chars().count()
     }
@@ -211,13 +215,13 @@ impl InputEditor {
     }
 
     /// Move the cursor to the start of the buffer.
-    pub fn home(&mut self) {
+    pub const fn home(&mut self) {
         self.break_group();
         self.cursor = 0;
     }
 
     /// Move the cursor to the end of the buffer.
-    pub fn end(&mut self) {
+    pub const fn end(&mut self) {
         self.break_group();
         self.cursor = self.buffer.len();
     }
@@ -265,16 +269,14 @@ impl InputEditor {
         self.buffer[..self.cursor]
             .char_indices()
             .last()
-            .map(|(i, _)| i)
-            .unwrap_or(0)
+            .map_or(0, |(i, _)| i)
     }
 
     fn next_char_boundary(&self) -> usize {
         self.buffer[self.cursor..]
             .char_indices()
             .nth(1)
-            .map(|(i, _)| self.cursor + i)
-            .unwrap_or(self.buffer.len())
+            .map_or(self.buffer.len(), |(i, _)| self.cursor + i)
     }
 }
 
@@ -337,18 +339,21 @@ impl InputEditor {
 
     /// The place in the history a recall stands on, or `None` when a
     /// new command is being typed.
-    pub fn history_cursor(&self) -> Option<usize> {
+    #[must_use]
+    pub const fn history_cursor(&self) -> Option<usize> {
         self.history_cursor
     }
 
     /// The history this editor recalls from.
-    pub fn history(&self) -> &CommandHistory {
+    #[must_use]
+    pub const fn history(&self) -> &CommandHistory {
         &self.history
     }
 
     /// True when the buffer holds a recalled history entry rather than
     /// a fresh draft.
-    pub fn is_in_history_recall(&self) -> bool {
+    #[must_use]
+    pub const fn is_in_history_recall(&self) -> bool {
         self.history_cursor.is_some()
     }
 
@@ -374,12 +379,14 @@ impl InputEditor {
     }
 
     /// What is being searched for, while a search is on.
+    #[must_use]
     pub fn search_query(&self) -> Option<&str> {
         self.search.as_ref().map(|search| search.query.as_str())
     }
 
     /// The commands that match, as places in the history, oldest
     /// first. Empty when no search is on.
+    #[must_use]
     pub fn search_matches(&self) -> &[usize] {
         self.search
             .as_ref()
@@ -421,8 +428,15 @@ impl InputEditor {
         if oldest == search.matches.len() {
             return;
         }
-        let to = (at as i64 + i64::from(by)).clamp(oldest as i64, search.matches.len() as i64 - 1);
-        self.stand_on(search.matches[to as usize]);
+        let newest = search.matches.len() - 1;
+        let steps = usize::try_from(by.unsigned_abs()).unwrap_or(usize::MAX);
+        let to = if by < 0 {
+            at.saturating_sub(steps)
+        } else {
+            at.saturating_add(steps)
+        }
+        .clamp(oldest, newest);
+        self.stand_on(search.matches[to]);
     }
 
     /// Leave the search with the command stood on in the buffer, to
@@ -448,13 +462,12 @@ impl InputEditor {
     fn search_for(&mut self, query: String) {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let matches = self.history.holding(&words);
-        match matches.last().copied() {
-            Some(newest) => self.stand_on(newest),
-            None => {
-                self.history_cursor = None;
-                self.buffer = query.clone();
-                self.cursor = self.buffer.len();
-            }
+        if let Some(newest) = matches.last().copied() {
+            self.stand_on(newest);
+        } else {
+            self.history_cursor = None;
+            self.buffer.clone_from(&query);
+            self.cursor = self.buffer.len();
         }
         self.search = Some(Search { query, matches });
     }
@@ -511,11 +524,13 @@ impl InputEditor {
 impl InputEditor {
     /// Number of lines in the buffer. A buffer without any `\n` is
     /// one line; each `\n` adds another. Always at least 1.
+    #[must_use]
     pub fn line_count(&self) -> usize {
         self.buffer.matches('\n').count() + 1
     }
 
     /// Zero-based line index containing the cursor.
+    #[must_use]
     pub fn cursor_line(&self) -> usize {
         self.buffer[..self.cursor].matches('\n').count()
     }
@@ -523,6 +538,7 @@ impl InputEditor {
     /// Character-count column within the cursor's line, measured
     /// from the first character after the preceding `\n` (or the
     /// buffer start on line 0).
+    #[must_use]
     pub fn cursor_col_in_line(&self) -> usize {
         let line_start = self.current_line_start();
         self.buffer[line_start..self.cursor].chars().count()
@@ -569,16 +585,14 @@ impl InputEditor {
         let prev_line_end = current_start - 1; // the '\n' byte
         let prev_line_start = self.buffer[..prev_line_end]
             .rfind('\n')
-            .map(|i| i + 1)
-            .unwrap_or(0);
+            .map_or(0, |i| i + 1);
         let prev_line = &self.buffer[prev_line_start..prev_line_end];
 
         // Walk `col` chars into the previous line, or stop at its end.
         let target_offset = prev_line
             .char_indices()
             .nth(col)
-            .map(|(i, _)| i)
-            .unwrap_or(prev_line.len());
+            .map_or(prev_line.len(), |(i, _)| i);
         self.cursor = prev_line_start + target_offset;
         true
     }
@@ -603,15 +617,13 @@ impl InputEditor {
         // Next line ends at the following '\n' or the buffer end.
         let next_line_end = self.buffer[next_line_start..]
             .find('\n')
-            .map(|rel| next_line_start + rel)
-            .unwrap_or(self.buffer.len());
+            .map_or(self.buffer.len(), |rel| next_line_start + rel);
         let next_line = &self.buffer[next_line_start..next_line_end];
 
         let target_offset = next_line
             .char_indices()
             .nth(col)
-            .map(|(i, _)| i)
-            .unwrap_or(next_line.len());
+            .map_or(next_line.len(), |(i, _)| i);
         self.cursor = next_line_start + target_offset;
         true
     }
@@ -619,10 +631,7 @@ impl InputEditor {
     /// Byte offset of the first character on the cursor's current
     /// line.
     fn current_line_start(&self) -> usize {
-        self.buffer[..self.cursor]
-            .rfind('\n')
-            .map(|i| i + 1)
-            .unwrap_or(0)
+        self.buffer[..self.cursor].rfind('\n').map_or(0, |i| i + 1)
     }
 }
 

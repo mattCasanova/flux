@@ -69,23 +69,27 @@ pub struct Autocomplete {
 
 impl Autocomplete {
     /// Whether the popup is open.
-    pub fn active(&self) -> bool {
+    #[must_use]
+    pub const fn active(&self) -> bool {
         self.active
     }
 
     /// Index of the chosen row among `visible_candidates`, from 0.
-    pub fn selected_index(&self) -> usize {
+    #[must_use]
+    pub const fn selected_index(&self) -> usize {
         self.selected
     }
 
     /// Byte offset in the editor buffer where the token being
     /// completed starts.
-    pub fn token_start(&self) -> usize {
+    #[must_use]
+    pub const fn token_start(&self) -> usize {
         self.token_start
     }
 
     /// The candidates that match the typed prefix, in the order shown.
     /// At most `MAX_VISIBLE` (12) of them.
+    #[must_use]
     pub fn visible_candidates(&self) -> Vec<&Candidate> {
         self.visible
             .iter()
@@ -96,8 +100,9 @@ impl Autocomplete {
 
     /// Check if autocomplete should trigger at the current cursor
     /// position. Returns `Some((token_start, command))` if yes.
+    #[must_use]
     pub fn should_trigger(buffer: &str, cursor: usize) -> Option<(usize, String)> {
-        let line_start = buffer[..cursor].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let line_start = buffer[..cursor].rfind('\n').map_or(0, |i| i + 1);
         let line = &buffer[line_start..cursor];
         let first_token = line.split_whitespace().next()?;
         if !PATH_COMMANDS.contains(&first_token) {
@@ -106,8 +111,7 @@ impl Autocomplete {
 
         let partial_start = buffer[..cursor]
             .rfind(|c: char| c.is_whitespace())
-            .map(|i| i + 1)
-            .unwrap_or(line_start);
+            .map_or(line_start, |i| i + 1);
 
         // Still typing the command name — don't trigger.
         let first_token_end = line_start + first_token.len();
@@ -126,6 +130,12 @@ impl Autocomplete {
     /// directory portion is resolved relative to `cwd` and we list
     /// that subdirectory instead. The prefix becomes just the filename
     /// part after the last `/`.
+    ///
+    /// # Errors
+    ///
+    /// If the folder to list cannot be read. A partial path whose
+    /// folder part does not exist is not an error: the popup stays
+    /// closed.
     pub fn trigger(
         &mut self,
         cwd: &Path,
@@ -164,7 +174,7 @@ impl Autocomplete {
                 return Ok(());
             }
         } else {
-            (cwd.to_path_buf(), partial.to_string())
+            (cwd.to_path_buf(), partial.clone())
         };
 
         self.all_candidates = list_directory(&list_dir, dirs_only)?;
@@ -178,7 +188,7 @@ impl Autocomplete {
         } else if expansion_added_slash {
             // Expansion resolved to a dir (e.g., $HOME → /Users/matt/).
             // The raw token IS the directory — append / for commit.
-            format!("{}/", raw_partial)
+            format!("{raw_partial}/")
         } else {
             String::new()
         };
@@ -238,7 +248,7 @@ impl Autocomplete {
     }
 
     /// Move the choice up a row. Stops at the first.
-    pub fn select_prev(&mut self) {
+    pub const fn select_prev(&mut self) {
         if !self.active {
             return;
         }
@@ -279,6 +289,7 @@ impl Autocomplete {
 
     /// The candidate stood on: where it is on disk, and its path as
     /// it will be typed (`src/lib.rs`, `$HOME/Documents/`).
+    #[must_use]
     pub fn selected_path(&self) -> Option<(std::path::PathBuf, String)> {
         if !self.active {
             return None;
@@ -299,12 +310,14 @@ impl Autocomplete {
     }
 
     /// The folder whose entries are on offer.
+    #[must_use]
     pub fn listed(&self) -> &Path {
         &self.listed
     }
 
     /// Number of candidates currently shown.
-    pub fn visible_len(&self) -> usize {
+    #[must_use]
+    pub const fn visible_len(&self) -> usize {
         self.visible.len()
     }
 
@@ -312,6 +325,7 @@ impl Autocomplete {
     /// Replaces the entire token (from `token_start`) with the raw
     /// directory prefix + candidate name. This correctly handles
     /// expanded vars like `$HOME/Documents/`.
+    #[must_use]
     pub fn commit(&self, _buffer: &str, _cursor: usize) -> Option<(usize, String)> {
         if !self.active {
             return None;

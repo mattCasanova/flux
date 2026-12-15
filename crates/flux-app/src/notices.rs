@@ -116,7 +116,7 @@ impl Notices {
     }
 
     /// Stop asking, whatever was asked.
-    pub(crate) fn drop_question(&mut self) {
+    pub(crate) const fn drop_question(&mut self) {
         self.question = None;
     }
 
@@ -217,7 +217,9 @@ mod tests {
         notices.say("saved".into(), NoticeTone::Info, t0);
         assert_eq!(notices.current(t0), Some(info("saved")));
         assert_eq!(notices.deadline(t0), Some(t0 + FLASH_WINDOW));
-        let almost = t0 + FLASH_WINDOW - Duration::from_millis(1);
+        let almost = (t0 + FLASH_WINDOW)
+            .checked_sub(Duration::from_millis(1))
+            .unwrap();
         assert_eq!(notices.current(almost), Some(info("saved")));
         assert_eq!(
             notices.current(t0 + FLASH_WINDOW),

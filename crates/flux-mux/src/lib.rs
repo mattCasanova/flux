@@ -6,7 +6,7 @@
 //!
 //! The App owns a `MuxState`; every keystroke, PTY read, and render
 //! goes through the focused pane of the current tab. A tab holds a
-//! binary tree of panes (WezTerm's shape): leaves are shells, inner
+//! binary tree of panes (`WezTerm`'s shape): leaves are shells, inner
 //! nodes are splits with an axis and a ratio. Viewports are computed
 //! by walking the tree over the content rectangle.
 
@@ -20,6 +20,7 @@ use flux_terminal::pty::WakeCallback;
 use flux_terminal::state::TerminalState;
 use flux_terminal::{Domain, DomainId, PaneId, Pty, SpawnSpec};
 use flux_types::Rect;
+use flux_types::num;
 
 /// A single shell instance: its PTY connection and terminal state.
 pub struct Pane {
@@ -37,7 +38,7 @@ pub struct Pane {
     pub input: InputEditor,
     /// Pixel rectangle this pane paints into (grid + its input bar).
     pub viewport: Rect,
-    /// Chrome state at the last layout: (alt_screen, input_lines).
+    /// Chrome state at the last layout: (`alt_screen`, `input_lines`).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
     /// When this pane's program last wrote anything. Drives the
@@ -71,7 +72,9 @@ pub struct Pane {
 }
 
 /// A running program counts as waiting once it has been silent this
-/// long (and is reading keys). Longer than the repaint interval of
+/// long (and is reading keys).
+///
+/// Longer than the repaint interval of
 /// the usual periodic programs (`top` 1s, `htop` 1.5s, `watch` 2s),
 /// so those read as working instead of flickering between the two.
 pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
@@ -132,6 +135,7 @@ pub enum Activity {
 /// Classify a pane. `reading_keys` is the PTY in raw mode (no line
 /// buffering or echo) — what an editor, a REPL or an agent sets, and a
 /// compiler does not. `quiet_for` is the time since the last output.
+#[must_use]
 pub fn activity(
     executing: bool,
     reading_keys: bool,
@@ -152,11 +156,13 @@ pub fn activity(
 impl Pane {
     /// The folder this pane's shell is in: what the shell last
     /// reported, or, until it reports, where it was asked to start.
+    #[must_use]
     pub fn folder(&self) -> Option<&std::path::Path> {
         self.terminal.cwd().or(self.start_dir.as_deref())
     }
 
     /// What this pane's program is doing at `now`.
+    #[must_use]
     pub fn activity(&self, now: std::time::Instant) -> Activity {
         let executing = self.terminal.is_executing();
         // A program that says what it is doing is taken at its word;
@@ -224,6 +230,7 @@ impl Pane {
     /// program the shell just started has become the foreground and
     /// can be named; and later, when a program that stays silent
     /// turns from working to waiting. `None` when neither lies ahead.
+    #[must_use]
     pub fn next_sidebar_change(&self, now: std::time::Instant) -> Option<std::time::Instant> {
         if !self.terminal.is_executing() {
             return None;
@@ -301,7 +308,10 @@ impl Pane {
         // The repaint a resize provokes is an answer, not work.
         self.last_input = Some(std::time::Instant::now());
         self.terminal.resize(cols, rows);
-        if let Err(e) = self.pty.resize(cols as u16, rows as u16) {
+        if let Err(e) = self
+            .pty
+            .resize(num::u16_from_usize(cols), num::u16_from_usize(rows))
+        {
             log::warn!(
                 "pane {}: PTY resize to {cols}x{rows} failed: {e:#}",
                 self.id
@@ -335,9 +345,9 @@ pub enum PaneNode {
         /// The first child's share of the space, between 0 and 1.
         ratio: f32,
         /// The left or top child.
-        first: Box<PaneNode>,
+        first: Box<Self>,
         /// The right or bottom child.
-        second: Box<PaneNode>,
+        second: Box<Self>,
     },
 }
 
@@ -358,9 +368,9 @@ impl PaneNode {
     /// `available`. Split children are separated by `SPLIT_GUTTER`.
     pub fn layout(&mut self, available: Rect) {
         match self {
-            PaneNode::Leaf(pane) => pane.viewport = available,
-            PaneNode::Page(_) => {}
-            PaneNode::Split {
+            Self::Leaf(pane) => pane.viewport = available,
+            Self::Page(_) => {}
+            Self::Split {
                 axis,
                 ratio,
                 first,
@@ -376,7 +386,7 @@ impl PaneNode {
     /// Divider line rectangles between split children (for drawing),
     /// in the same coordinates as the last `layout`.
     pub fn dividers(&self, available: Rect, out: &mut Vec<Rect>) {
-        if let PaneNode::Split {
+        if let Self::Split {
             axis,
             ratio,
             first,
@@ -398,6 +408,7 @@ impl PaneNode {
     }
 
     /// Every pane in the tree, first child before second.
+    #[must_use]
     pub fn panes(&self) -> Vec<&Pane> {
         let mut out = Vec::new();
         self.collect(&mut out);
@@ -413,9 +424,9 @@ impl PaneNode {
 
     fn collect<'a>(&'a self, out: &mut Vec<&'a Pane>) {
         match self {
-            PaneNode::Leaf(pane) => out.push(&**pane),
-            PaneNode::Page(_) => {}
-            PaneNode::Split { first, second, .. } => {
+            Self::Leaf(pane) => out.push(&**pane),
+            Self::Page(_) => {}
+            Self::Split { first, second, .. } => {
                 first.collect(out);
                 second.collect(out);
             }
@@ -424,9 +435,9 @@ impl PaneNode {
 
     fn collect_mut<'a>(&'a mut self, out: &mut Vec<&'a mut Pane>) {
         match self {
-            PaneNode::Leaf(pane) => out.push(&mut **pane),
-            PaneNode::Page(_) => {}
-            PaneNode::Split { first, second, .. } => {
+            Self::Leaf(pane) => out.push(&mut **pane),
+            Self::Page(_) => {}
+            Self::Split { first, second, .. } => {
                 first.collect_mut(out);
                 second.collect_mut(out);
             }
@@ -434,6 +445,7 @@ impl PaneNode {
     }
 
     /// The pane with this id, if it is in the tree.
+    #[must_use]
     pub fn find(&self, id: PaneId) -> Option<&Pane> {
         self.panes().into_iter().find(|p| p.id == id)
     }
@@ -447,17 +459,18 @@ impl PaneNode {
     /// and `new_pane` (second = right/bottom). Caller guarantees `self`
     /// is a leaf (see `split_at`).
     fn split_this_leaf(&mut self, axis: SplitAxis, new_pane: Pane) {
-        debug_assert!(matches!(self, PaneNode::Leaf(_)));
-        let old = std::mem::replace(self, PaneNode::Leaf(Box::new(dummy_pane())));
-        *self = PaneNode::Split {
+        debug_assert!(matches!(self, Self::Leaf(_)));
+        let old = std::mem::replace(self, Self::Leaf(Box::new(dummy_pane())));
+        *self = Self::Split {
             axis,
             ratio: 0.5,
             first: Box::new(old),
-            second: Box::new(PaneNode::Leaf(Box::new(new_pane))),
+            second: Box::new(Self::Leaf(Box::new(new_pane))),
         };
     }
 
     /// Whether a pane with this id is in the tree.
+    #[must_use]
     pub fn contains(&self, id: PaneId) -> bool {
         self.find(id).is_some()
     }
@@ -467,38 +480,26 @@ impl PaneNode {
     /// be emptied this way) or not present.
     pub fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
         match self {
-            PaneNode::Leaf(_) | PaneNode::Page(_) => None,
-            PaneNode::Split { first, second, .. } => {
-                let take_first = matches!(&**first, PaneNode::Leaf(p) if p.id == id);
-                let take_second = matches!(&**second, PaneNode::Leaf(p) if p.id == id);
+            Self::Leaf(_) | Self::Page(_) => None,
+            Self::Split { first, second, .. } => {
+                let take_first = matches!(&**first, Self::Leaf(p) if p.id == id);
+                let take_second = matches!(&**second, Self::Leaf(p) if p.id == id);
                 if take_first || take_second {
                     let (removed, keep) = if take_first {
                         (
-                            std::mem::replace(
-                                first,
-                                Box::new(PaneNode::Leaf(Box::new(dummy_pane()))),
-                            ),
-                            std::mem::replace(
-                                second,
-                                Box::new(PaneNode::Leaf(Box::new(dummy_pane()))),
-                            ),
+                            std::mem::replace(first, Box::new(Self::Leaf(Box::new(dummy_pane())))),
+                            std::mem::replace(second, Box::new(Self::Leaf(Box::new(dummy_pane())))),
                         )
                     } else {
                         (
-                            std::mem::replace(
-                                second,
-                                Box::new(PaneNode::Leaf(Box::new(dummy_pane()))),
-                            ),
-                            std::mem::replace(
-                                first,
-                                Box::new(PaneNode::Leaf(Box::new(dummy_pane()))),
-                            ),
+                            std::mem::replace(second, Box::new(Self::Leaf(Box::new(dummy_pane())))),
+                            std::mem::replace(first, Box::new(Self::Leaf(Box::new(dummy_pane())))),
                         )
                     };
                     *self = *keep;
                     return match *removed {
-                        PaneNode::Leaf(pane) => Some(*pane),
-                        PaneNode::Split { .. } | PaneNode::Page(_) => unreachable!(),
+                        Self::Leaf(pane) => Some(*pane),
+                        Self::Split { .. } | Self::Page(_) => unreachable!(),
                     };
                 }
                 first.remove_leaf(id).or_else(|| second.remove_leaf(id))
@@ -508,6 +509,7 @@ impl PaneNode {
 
     /// Ids of all panes, in layout order (left→right, top→bottom
     /// within splits).
+    #[must_use]
     pub fn ids(&self) -> Vec<PaneId> {
         self.panes().iter().map(|p| p.id).collect()
     }
@@ -603,7 +605,8 @@ pub enum Attention {
 
 impl Tab {
     /// The page this tab shows, if it shows one and not panes.
-    pub fn page(&self) -> Option<Page> {
+    #[must_use]
+    pub const fn page(&self) -> Option<Page> {
         match self.root {
             PaneNode::Page(page) => Some(page),
             PaneNode::Leaf(_) | PaneNode::Split { .. } => None,
@@ -611,6 +614,7 @@ impl Tab {
     }
 
     /// The title the focused pane's program set, if any.
+    #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.focused_pane()?.title.as_deref()
     }
@@ -621,6 +625,7 @@ impl Tab {
     }
 
     /// The pane with focus. None on a page tab, which has no panes.
+    #[must_use]
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.root.find(self.focus)
     }
@@ -631,6 +636,7 @@ impl Tab {
     }
 
     /// True while the focused pane is shown alone.
+    #[must_use]
     pub fn is_zoomed(&self) -> bool {
         self.zoom_target().is_some()
     }
@@ -687,11 +693,13 @@ impl Tab {
     }
 
     /// The room the tab's panes share, as last laid out.
-    pub fn content(&self) -> Rect {
+    #[must_use]
+    pub const fn content(&self) -> Rect {
         self.content
     }
 
     /// Divider lines between the visible panes: none while zoomed.
+    #[must_use]
     pub fn dividers(&self) -> Vec<Rect> {
         let mut out = Vec::new();
         if !self.is_zoomed() {
@@ -701,6 +709,7 @@ impl Tab {
     }
 
     /// The panes on screen: all of them, or the zoomed one alone.
+    #[must_use]
     pub fn visible_panes(&self) -> Vec<&Pane> {
         match self.zoom_target().and_then(|id| self.root.find(id)) {
             Some(pane) => vec![pane],
@@ -717,6 +726,7 @@ impl Tab {
     }
 
     /// How many panes zoom is hiding.
+    #[must_use]
     pub fn hidden_panes(&self) -> usize {
         if self.is_zoomed() {
             // Zoomed means the tree holds the zoomed pane, so >= 1.
@@ -745,7 +755,7 @@ impl Tab {
             let (px, py) = center(pane.viewport);
             let (ox, oy) = (px - cx, py - cy);
             // Must lie in the requested direction.
-            let along = ox * dx as f32 + oy * dy as f32;
+            let along = ox * num::f32_from_i32(dx) + oy * num::f32_from_i32(dy);
             if along <= 0.0 {
                 continue;
             }
@@ -764,7 +774,7 @@ impl Tab {
     }
 }
 
-fn center(r: Rect) -> (f32, f32) {
+const fn center(r: Rect) -> (f32, f32) {
     (r.x + r.width * 0.5, r.y + r.height * 0.5)
 }
 
@@ -791,6 +801,7 @@ impl Default for MuxState {
 
 impl MuxState {
     /// A mux with no tabs and no domains.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             tabs: Vec::new(),
@@ -845,6 +856,15 @@ impl MuxState {
     }
 
     /// Start `new` and wrap it in a new tab, which takes focus.
+    ///
+    /// # Errors
+    ///
+    /// If `new` names a domain this mux does not have, or that domain
+    /// cannot start the pane. No tab is added then.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the only `expect` reads back the tab pushed on the line before"
+    )]
     pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
@@ -891,6 +911,7 @@ impl MuxState {
     /// the page was opened from if it is still there, else the shell
     /// tab before the one in front, else the first there is. `None`
     /// when no tab holds a shell.
+    #[must_use]
     pub fn shell_behind(&self) -> Option<usize> {
         let shell = |tab: &Tab| tab.page().is_none();
         let remembered = self
@@ -907,6 +928,7 @@ impl MuxState {
     /// The shell tab in front, or the one to fall back on while a
     /// page is: the tab whose folder a new tab opens in, and the one
     /// a saved layout calls current.
+    #[must_use]
     pub fn front_shell_tab(&self) -> Option<usize> {
         match self.focused_tab() {
             Some(tab) if tab.page().is_none() => Some(self.current_tab),
@@ -916,12 +938,19 @@ impl MuxState {
 
     /// True when no tab holds a shell any more: nothing, or pages
     /// only. The window's work is done.
+    #[must_use]
     pub fn no_shells_left(&self) -> bool {
         self.tabs.iter().all(|tab| tab.page().is_some())
     }
 
     /// Split the focused pane of the current tab along `axis`; the new
     /// shell goes right/below and takes focus. Returns the new pane id.
+    ///
+    /// # Errors
+    ///
+    /// If there is no tab in front or it shows a page, so there is no
+    /// pane to split; or if the new pane does not start (see
+    /// [`Self::create_tab`]). The tab is left as it was.
     pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
         anyhow::ensure!(
             self.focused_tab().is_some_and(|tab| tab.page().is_none()),
@@ -1003,6 +1032,7 @@ impl MuxState {
     }
 
     /// The focused pane of the tab on screen, if there is one.
+    #[must_use]
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.tabs
             .get(self.current_tab)
@@ -1017,6 +1047,7 @@ impl MuxState {
     }
 
     /// The tab on screen. None only when there are no tabs.
+    #[must_use]
     pub fn focused_tab(&self) -> Option<&Tab> {
         self.tabs.get(self.current_tab)
     }
@@ -1055,7 +1086,12 @@ impl MuxState {
         if n < 2 {
             return false;
         }
-        self.current_tab = (self.current_tab as i32 + step).rem_euclid(n as i32) as usize;
+        // Round the ring of tabs, either way.
+        let (at, count) = (
+            num::i64_from_usize(self.current_tab),
+            num::i64_from_usize(n),
+        );
+        self.current_tab = num::usize_from_i64((at + i64::from(step)).rem_euclid(count));
         self.mark_current_seen();
         true
     }
@@ -1247,7 +1283,7 @@ mod tests {
         fn id(&self) -> DomainId {
             self.id
         }
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "fake"
         }
     }
@@ -1278,7 +1314,7 @@ mod tests {
     fn activity_needs_all_three_to_call_a_program_waiting() {
         use std::time::Duration;
         let long = Some(QUIET_AFTER + Duration::from_millis(1));
-        let short = Some(QUIET_AFTER - Duration::from_millis(1));
+        let short = Some(QUIET_AFTER.checked_sub(Duration::from_millis(1)).unwrap());
         // At a prompt nothing else matters.
         assert_eq!(activity(false, true, long), Activity::AtPrompt);
         // An agent or editor that has gone quiet: waiting.
@@ -1525,7 +1561,7 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 7,
             spawned: spawned.clone(),
-            specs: Default::default(),
+            specs: Arc::default(),
         }));
         assert!(mux.focused_pane().is_none(), "no tabs yet");
 
@@ -1576,7 +1612,7 @@ mod tests {
         mux.add_domain(Box::new(FakeDomain {
             id: 0,
             spawned: Arc::new(AtomicU16::new(0)),
-            specs: Default::default(),
+            specs: Arc::default(),
         }));
         for _ in 0..n {
             mux.create_tab(seed(0, 80, 24)).unwrap();
@@ -1866,6 +1902,10 @@ mod tests {
     // ---- splits ----
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sizes are chosen so the split comes out exact; a pane off by any amount is the bug"
+    )]
     fn split_lays_out_side_by_side_and_focuses_the_new_pane() {
         let mut mux = mux_with_tabs(1);
         let first = mux.focused_pane().unwrap().id;
@@ -1896,6 +1936,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sizes are chosen so the split comes out exact; a pane off by any amount is the bug"
+    )]
     fn nested_split_and_directional_focus() {
         let mut mux = mux_with_tabs(1);
         let a = mux.focused_pane().unwrap().id;

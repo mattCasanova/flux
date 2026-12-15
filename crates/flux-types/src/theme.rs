@@ -8,9 +8,10 @@
 
 use crate::Color;
 
-/// Every chrome color the renderer paints — resolved, with one field
-/// per knob so a config key (or, later, a theme-editing UI) can
-/// override each individually. Defaults derive from the base palette
+/// Every chrome color the renderer paints, resolved.
+///
+/// One field per knob, so a config key (or, later, a theme-editing
+/// UI) can override each individually. Defaults derive from the base palette
 /// where a relationship is natural (accent = blue, dim = bright
 /// black) and are fixed values matching the shipped look otherwise.
 /// Alpha matters on the blend tints (selection, search) and the
@@ -108,6 +109,11 @@ impl UiColors {
     /// after base-color overrides so a custom background/blue flows
     /// into the chrome automatically; individual `[theme.ui]` keys
     /// then override single slots.
+    #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the only `expect` parses hex colors written in this body; none comes from the caller"
+    )]
     pub fn derive(ansi: &[Color; 16], foreground: Color, background: Color, cursor: Color) -> Self {
         let hex = |s: &str| Color::from_hex(s).expect("built-in ui hex is valid");
         let accent = ansi[4];
@@ -161,12 +167,18 @@ impl UiColors {
     /// ([`Self::derive`] is the older rule: it carries fixed colors
     /// taken from Tokyo Night Storm, and is kept for colors set in
     /// `config.toml` so that those configs look as they always did.)
+    #[must_use]
     pub fn from_palette(
         ansi: &[Color; 16],
         foreground: Color,
         background: Color,
         cursor: Color,
     ) -> Self {
+        // Text is held to a least contrast against the surface it
+        // sits on: a palette whose own text or accent is soft would
+        // otherwise give chrome too faint to read.
+        const DIM: f32 = 3.0;
+        const PLAIN: f32 = 4.5;
         let black = Color::new(0.0, 0.0, 0.0, 1.0);
         let white = Color::new(1.0, 1.0, 1.0, 1.0);
         let toward_text = |amount: f32| blend(background, foreground, amount);
@@ -183,7 +195,7 @@ impl UiColors {
             }
             let mut lighter = darker;
             for step in 1..=20 {
-                lighter = blend(background, white, step as f32 * 0.01);
+                lighter = blend(background, white, crate::num::f32_from_i32(step) * 0.01);
                 if contrast(lighter, background) >= 1.06 {
                     break;
                 }
@@ -197,11 +209,6 @@ impl UiColors {
         let notice_bg = blend(background, red, 0.18);
         let sticky_bg = with_alpha(toward_text(0.10), 0.96);
         let sticky_failed_bg = with_alpha(blend(sticky_bg, red, 0.22), 0.96);
-        // Text is held to a least contrast against the surface it
-        // sits on: a palette whose own text or accent is soft would
-        // otherwise give chrome too faint to read.
-        const DIM: f32 = 3.0;
-        const PLAIN: f32 = 4.5;
         Self {
             accent,
             divider: toward_text(0.22),
@@ -321,6 +328,7 @@ impl UiColors {
 
     /// The color in the slot with this config key name, if there is
     /// such a slot.
+    #[must_use]
     pub fn get_by_name(&self, name: &str) -> Option<Color> {
         self.clone().slot_mut(name).map(|slot| *slot)
     }
@@ -370,7 +378,7 @@ impl UiColors {
     }
 }
 
-fn with_alpha(color: Color, alpha: f32) -> Color {
+const fn with_alpha(color: Color, alpha: f32) -> Color {
     Color::new(color.r, color.g, color.b, alpha)
 }
 
@@ -383,6 +391,7 @@ fn luminance(color: Color) -> f32 {
 /// The contrast between two colors as WCAG measures it: 1 for the
 /// same color, 21 for black on white. About 3 is the least for large
 /// or dim text, 4.5 for body text.
+#[must_use]
 pub fn contrast(a: Color, b: Color) -> f32 {
     fn linear(channel: f32) -> f32 {
         if channel <= 0.04045 {
@@ -412,7 +421,7 @@ fn readable(text: Color, surface: Color, least: f32) -> Color {
     };
     let mut result = text;
     for step in 0..=20 {
-        result = blend(text, end, step as f32 / 20.0);
+        result = blend(text, end, crate::num::f32_from_i32(step) / 20.0);
         if contrast(result, surface) >= least {
             break;
         }
@@ -452,19 +461,22 @@ pub struct ResolvedTheme {
 
 impl ResolvedTheme {
     /// ANSI palette lookup for indices 0–15.
-    pub fn ansi(&self, idx: usize) -> Color {
+    #[must_use]
+    pub const fn ansi(&self, idx: usize) -> Color {
         self.ansi[idx & 0xf]
     }
 
     /// The default header tint for a background: nudged a step toward
     /// the foreground so it reads as "a shade lighter" on dark themes
     /// and "a shade darker" on light ones.
+    #[must_use]
     pub fn derive_block_header(background: Color, foreground: Color) -> Color {
         blend(background, foreground, 0.08)
     }
 
     /// The default failed-header tint: the header tint with a little of
     /// the theme's red in it.
+    #[must_use]
     pub fn derive_block_failed(block_header: Color, red: Color) -> Color {
         blend(block_header, red, 0.22)
     }
@@ -480,6 +492,7 @@ impl ResolvedTheme {
 
     /// A theme from its base colors alone: the block tints and all
     /// the chrome are worked out from them ([`UiColors::from_palette`]).
+    #[must_use]
     pub fn from_base(
         ansi: [Color; 16],
         foreground: Color,
@@ -694,6 +707,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "contrast must be the very same number whichever color comes first"
+    )]
     fn contrast_is_the_wcag_measure() {
         let black = Color::new(0.0, 0.0, 0.0, 1.0);
         let white = Color::new(1.0, 1.0, 1.0, 1.0);

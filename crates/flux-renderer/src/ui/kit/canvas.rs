@@ -2,12 +2,13 @@
 
 use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiLine, UiWeight, ui_line_height};
 use crate::core::CellInstance;
-use flux_types::{Color, Rect, UiColors};
+use flux_types::{Color, Rect, UiColors, num};
 
 use super::{measure, shape};
 
 /// A row's words: its label, the dimmer line under it (empty for
 /// none), and how the label is set.
+#[derive(Clone, Copy)]
 pub(crate) struct Label<'t> {
     pub text: &'t str,
     pub detail: &'t str,
@@ -30,7 +31,7 @@ pub(crate) struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    pub(crate) fn new(
+    pub(crate) const fn new(
         atlas: &'a mut GlyphAtlas,
         queue: &'a wgpu::Queue,
         scale: f32,
@@ -137,7 +138,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// The terminal's own cell: its width and height in pixels.
-    pub(crate) fn cell(&self) -> (f32, f32) {
+    pub(crate) const fn cell(&self) -> (f32, f32) {
         (self.atlas.cell_width, self.atlas.cell_height)
     }
 
@@ -159,7 +160,7 @@ impl<'a> Canvas<'a> {
             }
             self.out.push(CellInstance {
                 position: [
-                    x + i as f32 * cell_w + region.placement_left,
+                    x + num::f32_from_usize(i) * cell_w + region.placement_left,
                     y + baseline - region.placement_top,
                 ],
                 size: [region.pixel_width, region.pixel_height],

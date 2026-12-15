@@ -8,7 +8,7 @@ pub(crate) struct Bash {
 }
 
 impl Bash {
-    pub(crate) fn new(binary: PathBuf) -> Self {
+    pub(crate) const fn new(binary: PathBuf) -> Self {
         Self { binary }
     }
 }
@@ -18,14 +18,15 @@ impl Shell for Bash {
         &self.binary
     }
 
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "bash"
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = std::env::var("HISTFILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".bash_history"));
+        let path = std::env::var("HISTFILE").map_or_else(
+            |_| dirs::home_dir().unwrap().join(".bash_history"),
+            PathBuf::from,
+        );
         crate::history::HistoryFile::new(path, crate::history::bash)
     }
 
@@ -36,7 +37,7 @@ impl Shell for Bash {
     fn injection_method(&self) -> InjectionMethod {
         InjectionMethod::RcFile {
             rc_path: dirs::home_dir().unwrap().join(".bashrc"),
-            source_line: r#"[ -f ~/.config/flux/shell/flux-integration.bash ] && source ~/.config/flux/shell/flux-integration.bash"#.into(),
+            source_line: r"[ -f ~/.config/flux/shell/flux-integration.bash ] && source ~/.config/flux/shell/flux-integration.bash".into(),
         }
     }
 

@@ -9,7 +9,7 @@
 use crate::atlas::{Icon, UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{self, Canvas, between, measure};
-use flux_types::{Color, Rect};
+use flux_types::{Color, Rect, num};
 
 /// What to show. Rows are counted across sections for `selected`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -424,11 +424,11 @@ impl Renderer {
 
     /// The largest panel, in cells, that leaves a margin inside the window.
     fn overlay_max_cells(&self) -> (usize, usize) {
-        let window_w = self.gpu.surface_config.width as f32;
-        let window_h = self.gpu.surface_config.height as f32 - self.content_top;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+        let window_h = num::f32_from_u32(self.gpu.surface_config.height) - self.content_top;
         let (unit, row_h) = self.overlay_grid();
-        let cols = (window_w / unit) as usize;
-        let rows = (window_h / row_h) as usize;
+        let cols = num::usize_from_f32(window_w / unit);
+        let rows = num::usize_from_f32(window_h / row_h);
         (cols.saturating_sub(4).max(1), rows.saturating_sub(2).max(1))
     }
 
@@ -456,7 +456,7 @@ impl Renderer {
 
     /// The row marked as under the pointer, if any.
     #[doc(hidden)]
-    pub fn overlay_hover(&self) -> Option<usize> {
+    pub const fn overlay_hover(&self) -> Option<usize> {
         self.overlay_hover
     }
 
@@ -501,13 +501,13 @@ impl Renderer {
         }
 
         let (cell_w, cell_h) = self.overlay_grid();
-        let window_w = self.gpu.surface_config.width as f32;
-        let window_h = self.gpu.surface_config.height as f32;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let (max_cols, max_rows) = self.overlay_max_cells();
         let placed = layout(panel, max_cols, max_rows);
 
-        let panel_w = placed.cols as f32 * cell_w;
-        let panel_h = placed.rows as f32 * cell_h;
+        let panel_w = num::f32_from_usize(placed.cols) * cell_w;
+        let panel_h = num::f32_from_usize(placed.rows) * cell_h;
         let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
         let free_h = (window_h - self.content_top - panel_h).max(0.0);
         let y = if panel.query.is_some() {
@@ -542,9 +542,9 @@ impl Renderer {
 
         let bar = |col: usize, row: usize, cells: usize| {
             Rect::new(
-                x + col as f32 * cell_w,
-                y + row as f32 * cell_h,
-                cells as f32 * cell_w,
+                x + num::f32_from_usize(col) * cell_w,
+                y + num::f32_from_usize(row) * cell_h,
+                num::f32_from_usize(cells) * cell_w,
                 cell_h,
             )
         };
@@ -568,9 +568,9 @@ impl Renderer {
         if let Some((col, row, cells)) = placed.selection {
             canvas.row_mark(
                 Rect::new(
-                    x + col as f32 * cell_w,
-                    y + row as f32 * cell_h,
-                    cells as f32 * cell_w,
+                    x + num::f32_from_usize(col) * cell_w,
+                    y + num::f32_from_usize(row) * cell_h,
+                    num::f32_from_usize(cells) * cell_w,
                     cell_h,
                 ),
                 ui.popup_selected_bg,
@@ -578,10 +578,10 @@ impl Renderer {
         }
         let text_size = canvas.pt(measure::LABEL_PT);
         let title_size = canvas.pt(measure::PANEL_TITLE_PT);
-        let right_edge = x + (placed.cols.saturating_sub(PAD_COLS)) as f32 * cell_w;
+        let right_edge = x + num::f32_from_usize(placed.cols.saturating_sub(PAD_COLS)) * cell_w;
         let hint_gap = canvas.pt(measure::HINT_GAP);
         let top_of = |row: usize, size: f32| {
-            y + row as f32 * cell_h + ((cell_h - ui_line_height(size)) * 0.5).round()
+            y + num::f32_from_usize(row) * cell_h + ((cell_h - ui_line_height(size)) * 0.5).round()
         };
 
         // The search line sits in its own field, and the text cursor
@@ -591,12 +591,12 @@ impl Renderer {
                 .runs
                 .iter()
                 .find(|run| run.row == row && run.style == Style::Label);
-            let field_left = x + (PAD_COLS as f32 - 1.0) * cell_w;
+            let field_left = x + (num::f32_from_usize(PAD_COLS) - 1.0) * cell_w;
             let bleed = canvas.pt(measure::SEARCH_FIELD_BLEED);
             canvas.outlined(
                 Rect::new(
                     field_left,
-                    y + row as f32 * cell_h - bleed,
+                    y + num::f32_from_usize(row) * cell_h - bleed,
                     right_edge + cell_w - field_left,
                     cell_h + bleed * 2.0,
                 ),
@@ -608,7 +608,7 @@ impl Renderer {
             );
             let (left, typed_w) = match typed {
                 Some(run) => {
-                    let left = x + run.col as f32 * cell_w;
+                    let left = x + num::f32_from_usize(run.col) * cell_w;
                     let line = canvas.text_tail(
                         &run.text,
                         text_size,
@@ -617,13 +617,13 @@ impl Renderer {
                     );
                     (left, line.width)
                 }
-                None => (x + cursor_col as f32 * cell_w, 0.0),
+                None => (x + num::f32_from_usize(cursor_col) * cell_w, 0.0),
             };
             let caret_h = (text_size * 1.25).round();
             canvas.fill(
                 Rect::new(
                     (left + typed_w + canvas.pt(measure::CARET_GAP)).round(),
-                    y + row as f32 * cell_h + ((cell_h - caret_h) * 0.5).round(),
+                    y + num::f32_from_usize(row) * cell_h + ((cell_h - caret_h) * 0.5).round(),
                     canvas.pt(measure::CARET),
                     caret_h,
                 ),
@@ -640,11 +640,15 @@ impl Renderer {
                 Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
                 Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
                 Style::Label => (ui.input_text, text_size, UiWeight::Regular),
+                #[expect(
+                    clippy::match_same_arms,
+                    reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
+                )]
                 Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
                 Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
                 Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
             };
-            let left = x + run.col as f32 * cell_w;
+            let left = x + num::f32_from_usize(run.col) * cell_w;
             let on_cursor_row = placed.cursor.is_some_and(|(_, row)| row == run.row);
             // What stands on the selected row's bar is in the color
             // made to be read there.
@@ -660,14 +664,15 @@ impl Renderer {
                 let stride = placed.column_cells + COLUMN_GAP;
                 let column = run.col.saturating_sub(PAD_COLS) / stride.max(1);
                 let column_right =
-                    x + (PAD_COLS + column * stride + placed.column_cells) as f32 * cell_w;
+                    x + num::f32_from_usize(PAD_COLS + column * stride + placed.column_cells)
+                        * cell_w;
                 room = room.min(column_right - left);
             }
             if run.style == Style::Label
                 && let Some(hint) =
                     runs.next_if(|next| next.style == Style::Hint && next.row == run.row)
             {
-                let hint_right = x + (hint.col + width(&hint.text)) as f32 * cell_w;
+                let hint_right = x + num::f32_from_usize(hint.col + width(&hint.text)) * cell_w;
                 let line = canvas.text(&hint.text, text_size, UiWeight::Regular, hint_right - left);
                 let hint_left = hint_right - line.width;
                 let hint_fg = if on_bar {
@@ -680,7 +685,7 @@ impl Renderer {
             }
             if run.style == Style::Prompt {
                 let icon = canvas.pt(measure::SEARCH_ICON).round();
-                let row_top = y + run.row as f32 * cell_h;
+                let row_top = y + num::f32_from_usize(run.row) * cell_h;
                 canvas.icon(
                     Icon::Search,
                     left,
@@ -699,7 +704,7 @@ impl Renderer {
             };
             // A hint with no label before it still ends on its edge.
             let start = if run.style == Style::Hint {
-                left + width(&run.text) as f32 * cell_w - line.width
+                left + num::f32_from_usize(width(&run.text)) * cell_w - line.width
             } else {
                 left
             };
@@ -845,6 +850,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::similar_names,
+        reason = "`panes` is the run of the \"Panes\" heading and `panel` the sheet laid out; each name is the plain one"
+    )]
     fn a_short_window_gets_more_columns_before_anything_is_cut() {
         let mut panel = sheet();
         panel.columns = 1;

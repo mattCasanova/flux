@@ -10,7 +10,7 @@ use flux_renderer::{
     Frame, GlyphStyle, InputBar, NoticeTone, OverlayPanel, OverlayRow, OverlaySection, PopupKind,
     Renderer,
 };
-use flux_types::{Color, Rect, ResolvedTheme};
+use flux_types::{Color, Rect, ResolvedTheme, num};
 
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 600;
@@ -35,7 +35,7 @@ fn renderer() -> Option<Renderer> {
 }
 
 fn rgba(color: Color) -> [u8; 4] {
-    let channel = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let channel = |v: f32| num::u8_from_f32((v.clamp(0.0, 1.0) * 255.0).round());
     [
         channel(color.r),
         channel(color.g),
@@ -52,10 +52,13 @@ fn close(a: [u8; 4], b: [u8; 4]) -> bool {
 /// Whether any pixel of the rectangle differs from `bg`: something
 /// was drawn there.
 fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
-    let (x0, y0) = (origin[0].ceil() as u32, origin[1].ceil() as u32);
+    let (x0, y0) = (
+        num::u32_from_f32(origin[0].ceil()),
+        num::u32_from_f32(origin[1].ceil()),
+    );
     let (x1, y1) = (
-        (origin[0] + size[0]).floor() as u32,
-        (origin[1] + size[1]).floor() as u32,
+        num::u32_from_f32((origin[0] + size[0]).floor()),
+        num::u32_from_f32((origin[1] + size[1]).floor()),
     );
     (y0..y1).any(|y| (x0..x1).any(|x| !close(frame.pixel(x, y), rgba(bg))))
 }
@@ -63,16 +66,19 @@ fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
 #[track_caller]
 /// True if any pixel of the box is `color`.
 fn has_color(frame: &Frame, origin: [f32; 2], size: [f32; 2], color: Color) -> bool {
-    let (x0, y0) = (origin[0].ceil() as u32, origin[1].ceil() as u32);
+    let (x0, y0) = (
+        num::u32_from_f32(origin[0].ceil()),
+        num::u32_from_f32(origin[1].ceil()),
+    );
     let (x1, y1) = (
-        (origin[0] + size[0]).floor() as u32,
-        (origin[1] + size[1]).floor() as u32,
+        num::u32_from_f32((origin[0] + size[0]).floor()),
+        num::u32_from_f32((origin[1] + size[1]).floor()),
     );
     (y0..y1).any(|y| (x0..x1).any(|x| close(frame.pixel(x, y), rgba(color))))
 }
 
 fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {
-    let got = frame.pixel(x as u32, y as u32);
+    let got = frame.pixel(num::u32_from_f32(x), num::u32_from_f32(y));
     assert!(
         close(got, rgba(expected)),
         "{what}: pixel ({x}, {y}) is {got:?}, expected {:?}",
@@ -132,12 +138,22 @@ fn rects_land_where_they_are_asked_to() {
     // A vertical split divider: 1px line centered in a 17px gutter,
     // so it covers pixel column 400 exactly (an even gutter would put
     // the line on a pixel boundary and leave the pick to the driver).
-    let gutter = Rect::new(392.0, 0.0, 17.0, HEIGHT as f32);
+    let gutter = Rect::new(392.0, 0.0, 17.0, num::f32_from_u32(HEIGHT));
     renderer.set_pane_frames(
         &[gutter],
         None,
-        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
-        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Rect::new(
+            0.0,
+            0.0,
+            num::f32_from_u32(WIDTH),
+            num::f32_from_u32(HEIGHT),
+        ),
+        Rect::new(
+            0.0,
+            0.0,
+            num::f32_from_u32(WIDTH),
+            num::f32_from_u32(HEIGHT),
+        ),
     );
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
@@ -213,8 +229,9 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
 /// True if any pixel in the rect differs from `background`.
 fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> bool {
     let bg = rgba(background);
-    (y as u32..(y + h) as u32)
-        .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
+    (num::u32_from_f32(y)..num::u32_from_f32(y + h)).any(|py| {
+        (num::u32_from_f32(x)..num::u32_from_f32(x + w)).any(|px| !close(frame.pixel(px, py), bg))
+    })
 }
 
 /// Underlined cells (SGR 4, and links) have a line under them in the
@@ -262,16 +279,17 @@ fn underlined_text_has_a_line_under_it() {
     let frame = renderer.capture().unwrap();
     let (x0, y0, x1, y1) = bounds_of(&frame, ink).expect("a line");
     assert!(
-        (x0 as f32 - 2.0 * metrics.width).abs() <= 1.0,
+        (num::f32_from_u32(x0) - 2.0 * metrics.width).abs() <= 1.0,
         "from cell 2: {x0}"
     );
     assert!(
-        (x1 as f32 - 5.0 * metrics.width).abs() <= 1.5,
+        (num::f32_from_u32(x1) - 5.0 * metrics.width).abs() <= 1.5,
         "to cell 4: {x1}"
     );
     assert!(y1 - y0 < 4, "a thin line: {y0}..{y1}");
     assert!(
-        y0 as f32 > 1.6 * metrics.height && (y1 as f32) < 2.0 * metrics.height,
+        num::f32_from_u32(y0) > 1.6 * metrics.height
+            && num::f32_from_u32(y1) < 2.0 * metrics.height,
         "under row 1: {y0}..{y1}"
     );
 }
@@ -327,10 +345,10 @@ fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
     };
     let (wide, tall) = shown(CursorStyle::Underline, true).expect("a bar");
     assert!(
-        (wide as f32 - metrics.width).abs() <= 1.0,
+        (num::f32_from_u32(wide) - metrics.width).abs() <= 1.0,
         "a whole cell wide, not cut by the letter: {wide}"
     );
-    assert!(tall >= 2 && (tall as f32) < metrics.height * 0.25);
+    assert!(tall >= 2 && num::f32_from_u32(tall) < metrics.height * 0.25);
     assert_eq!(shown(CursorStyle::Underline, false), None);
     assert_eq!(shown(CursorStyle::Block, false), None);
     assert!(shown(CursorStyle::Block, true).is_some());
@@ -352,7 +370,7 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
         renderer.set_cursor(style, on);
         renderer.set_input_bars(&[InputBar {
             origin: [0.0, 100.0],
-            width: WIDTH as f32,
+            width: num::f32_from_u32(WIDTH),
             text: String::new(),
             cursor: Some((0, 0)),
             paint: Vec::new(),
@@ -360,18 +378,21 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, cursor).map(|(_, top, _, bottom)| (top, bottom - top + 1))
     };
-    let line_y = (100.0 + cell.height) as u32;
+    let line_y = num::u32_from_f32(100.0 + cell.height);
     let (top, tall) = draw(flux_renderer::CursorStyle::Block, true).expect("a block");
     assert_eq!(top, line_y);
     assert!(
-        (tall as f32 - cell.height).abs() <= 1.0,
+        (num::f32_from_u32(tall) - cell.height).abs() <= 1.0,
         "a cell tall: {tall}"
     );
 
     let (top, tall) = draw(flux_renderer::CursorStyle::Underline, true).expect("a bar");
-    assert!(tall <= (cell.height * 0.25) as u32, "a thin bar: {tall}");
     assert!(
-        (top + tall) as f32 >= 100.0 + 2.0 * cell.height - 1.0,
+        tall <= num::u32_from_f32(cell.height * 0.25),
+        "a thin bar: {tall}"
+    );
+    assert!(
+        num::f32_from_u32(top + tall) >= 100.0 + 2.0 * cell.height - 1.0,
         "at the cell's foot: {top}+{tall}"
     );
 
@@ -391,8 +412,18 @@ fn the_focused_pane_has_a_border_all_round() {
     renderer.set_ui_theme(ui);
     // The room the panes share sits 10 pixels inside the space under
     // the titlebar (the window's padding).
-    let outer = Rect::new(0.0, 50.0, WIDTH as f32, HEIGHT as f32 - 50.0);
-    let bounds = Rect::new(10.0, 60.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 70.0);
+    let outer = Rect::new(
+        0.0,
+        50.0,
+        num::f32_from_u32(WIDTH),
+        num::f32_from_u32(HEIGHT) - 50.0,
+    );
+    let bounds = Rect::new(
+        10.0,
+        60.0,
+        num::f32_from_u32(WIDTH) - 20.0,
+        num::f32_from_u32(HEIGHT) - 70.0,
+    );
     let gutter = Rect::new(396.0, 60.0, 8.0, bounds.height);
     let right = Rect::new(404.0, 60.0, 386.0, bounds.height);
     renderer.set_pane_frames(&[gutter], Some(right), bounds, outer);
@@ -433,7 +464,7 @@ fn the_input_bar_paints_its_text_as_told() {
     let cell = renderer.cell_metrics();
     let bar = |cursor| InputBar {
         origin: [0.0, 100.0],
-        width: WIDTH as f32,
+        width: num::f32_from_u32(WIDTH),
         text: "MM\nMMMM".into(),
         cursor,
         // The second and third M of the second line.
@@ -449,11 +480,13 @@ fn the_input_bar_paints_its_text_as_told() {
     let (left, top, right, bottom) = bounds_of(&frame, red).expect("red text");
     let second_line = 100.0 + 2.0 * cell.height;
     assert!(
-        top as f32 >= second_line && (bottom as f32) < second_line + cell.height,
+        num::f32_from_u32(top) >= second_line
+            && num::f32_from_u32(bottom) < second_line + cell.height,
         "on the second line: {top}..{bottom}"
     );
     assert!(
-        left as f32 >= 3.0 * cell.width && (right as f32) < 5.0 * cell.width + 1.0,
+        num::f32_from_u32(left) >= 3.0 * cell.width
+            && num::f32_from_u32(right) < 5.0 * cell.width + 1.0,
         "its second and third characters: {left}..{right}"
     );
 
@@ -475,7 +508,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
     let draw = |renderer: &mut Renderer| {
         renderer.set_input_bars(&[InputBar {
             origin: [0.0, 100.0],
-            width: WIDTH as f32,
+            width: num::f32_from_u32(WIDTH),
             text: "MMMM".into(),
             cursor: None,
             paint: Vec::new(),
@@ -520,7 +553,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
         &after,
         7.0 * big.width,
         text_y + 2.0,
-        WIDTH as f32 - 8.0 * big.width,
+        num::f32_from_u32(WIDTH) - 8.0 * big.width,
         big.height - 4.0,
         theme.background
     ));
@@ -602,8 +635,8 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     let (cell_w, cell_h) = (metrics.width, metrics.height);
 
     // A pane occupying the right half of the window.
-    let pane = Rect::new(400.0, 0.0, 400.0, HEIGHT as f32);
-    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    let pane = Rect::new(400.0, 0.0, 400.0, num::f32_from_u32(HEIGHT));
+    let bar_y = num::f32_from_u32(HEIGHT) - 3.0 * cell_h;
     renderer.set_input_bars(&[InputBar {
         origin: [pane.x, bar_y],
         width: pane.width,
@@ -630,7 +663,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     // Two rows, standing above the cursor's row, their left edge at
     // the cursor's column inside the pane.
     assert_eq!(count, 2);
-    assert!((rows.x - (pane.x + anchor_col as f32 * cell_w)).abs() <= 1.0);
+    assert!((rows.x - (pane.x + num::f32_from_usize(anchor_col) * cell_w)).abs() <= 1.0);
     assert!(rows.y + rows.height <= cursor_row_y);
     assert!(rows.y + rows.height > cursor_row_y - cell_h);
     // The end of each row, past its words: the lit one and the plain.
@@ -653,7 +686,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     // the window's left edge. Nothing may be there now.
     assert_pixel(
         &frame,
-        anchor_col as f32 * cell_w + cell_w * 0.5,
+        num::f32_from_usize(anchor_col) * cell_w + cell_w * 0.5,
         rows.y + row_h * 0.5,
         theme.background,
         "left pane stays clear",
@@ -681,10 +714,10 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
     let metrics = renderer.cell_metrics();
     let cell_h = metrics.height;
 
-    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    let bar_y = num::f32_from_u32(HEIGHT) - 3.0 * cell_h;
     renderer.set_input_bars(&[InputBar {
         origin: [0.0, bar_y],
-        width: WIDTH as f32,
+        width: num::f32_from_u32(WIDTH),
         text: "cd ".into(),
         cursor: Some((0, 3)),
         paint: Vec::new(),
@@ -704,7 +737,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
             ("current".into(), PopupKind::Symlink),
         ],
         1,
-        [0.0, WIDTH as f32],
+        [0.0, num::f32_from_u32(WIDTH)],
         anchor_col,
         cursor_row_y,
         Some(&detail),
@@ -720,7 +753,12 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
 
     let ui = theme.ui;
     // The first part of each row holds its icon, then its name.
-    let lead = |row: usize| [rows.x + 6.0, rows.y + row as f32 * row_h + 2.0];
+    let lead = |row: usize| {
+        [
+            rows.x + 6.0,
+            rows.y + num::f32_from_usize(row) * row_h + 2.0,
+        ]
+    };
     let lead_size = [rows.width * 0.5, row_h - 4.0];
     for (row, bg, ink) in [
         (0, ui.popup_bg, ui.popup_directory),
@@ -752,7 +790,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
     renderer.set_autocomplete_popup(
         &[("audits/".into(), PopupKind::Directory)],
         0,
-        [0.0, WIDTH as f32],
+        [0.0, num::f32_from_u32(WIDTH)],
         anchor_col,
         cursor_row_y,
         None,
@@ -776,7 +814,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
 
     // A left-hand pane 30 cells wide; the rest belongs to a neighbor.
     let pane_w = 30.0 * cell_w + 1.0;
-    let bar_y = HEIGHT as f32 - 3.0 * cell_h;
+    let bar_y = num::f32_from_u32(HEIGHT) - 3.0 * cell_h;
     renderer.set_input_bars(&[InputBar {
         origin: [0.0, bar_y],
         width: pane_w,
@@ -852,14 +890,17 @@ fn a_notice_is_centered_in_its_area_in_its_tone() {
         return;
     };
     let ui = ResolvedTheme::default().ui;
-    let (left, width) = (300.0, WIDTH as f32 - 300.0);
+    let (left, width) = (300.0, num::f32_from_u32(WIDTH) - 300.0);
     renderer.set_notice_area(left, width);
 
     renderer.set_notice("hi", NoticeTone::Warning);
     let frame = renderer.capture().unwrap();
     let (lo, hi) = span_of(&frame, ui.notice_bg).expect("a warning-colored box");
-    assert!(lo as f32 >= left, "starts at {lo}, left of its area");
-    let middle = (lo + hi) as f32 / 2.0;
+    assert!(
+        num::f32_from_u32(lo) >= left,
+        "starts at {lo}, left of its area"
+    );
+    let middle = num::f32_from_u32(lo + hi) / 2.0;
     assert!(
         (middle - (left + width / 2.0)).abs() < 2.0,
         "centered at {middle}, not in the middle of its area"
@@ -876,7 +917,7 @@ fn a_notice_is_centered_in_its_area_in_its_tone() {
     renderer.set_notice("hi", NoticeTone::Warning);
     let frame = renderer.capture().unwrap();
     let (lo, _) = span_of(&frame, ui.notice_bg).unwrap();
-    assert!((lo as f32 - left).abs() < 1.5, "starts at {lo}");
+    assert!((num::f32_from_u32(lo) - left).abs() < 1.5, "starts at {lo}");
 }
 
 /// The box around every pixel of `color` in the frame.
@@ -925,11 +966,11 @@ fn an_overlay_panel_has_round_corners() {
     let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
     assert!(x1 - x0 > 100 && y1 - y0 > 60, "the border is panel-sized");
     // 10pt corners at 2x are 20px: well inside that, on the edge.
-    let mid_x = (x0 + x1) / 2;
+    let mid_x = u32::midpoint(x0, x1);
     assert_pixel(
         &frame,
-        mid_x as f32,
-        y0 as f32,
+        num::f32_from_u32(mid_x),
+        num::f32_from_u32(y0),
         theme.ui.divider,
         "top edge",
     );
@@ -948,8 +989,8 @@ fn an_overlay_panel_has_round_corners() {
     // Just inside where the curve ends, the panel is filled.
     assert_pixel(
         &frame,
-        (x0 + 22) as f32,
-        (y0 + 22) as f32,
+        num::f32_from_u32(x0 + 22),
+        num::f32_from_u32(y0 + 22),
         theme.ui.popup_bg,
         "inside the corner",
     );
@@ -967,7 +1008,7 @@ fn an_overlay_panel_casts_a_shadow_that_fades() {
     renderer.set_overlay(Some(&plain_panel()));
     let frame = renderer.capture().unwrap();
     let (x0, _, x1, y1) = bounds_of(&frame, theme.ui.divider).expect("the panel has a border");
-    let mid_x = (x0 + x1) / 2;
+    let mid_x = u32::midpoint(x0, x1);
 
     let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
     let window = light(rgba(theme.background));
@@ -987,6 +1028,10 @@ fn an_overlay_panel_casts_a_shadow_that_fades() {
 /// The sidebar button in the titlebar is sized in points: on a 2x
 /// screen it is drawn twice as large, not left at 1x size.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "doubling the scale doubles each size exactly; that is the claim under test"
+)]
 fn the_titlebar_button_grows_with_the_screen_scale() {
     let Some(mut renderer) = renderer() else {
         return;
@@ -1254,7 +1299,7 @@ fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarE
 }
 
 /// The full panel, `width` pixels wide, from the window's top.
-fn full(width: f32) -> flux_renderer::SidebarLook {
+const fn full(width: f32) -> flux_renderer::SidebarLook {
     flux_renderer::SidebarLook {
         width,
         top: 0.0,
@@ -1283,8 +1328,20 @@ fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
     );
     assert!(y1 - y0 > 70, "the highlight is {}px tall", y1 - y0);
     // Its corner pixel is the panel showing through.
-    assert_pixel(&frame, x0 as f32, y0 as f32, ui.tab_bg, "highlight corner");
-    assert_pixel(&frame, 2.0, ((y0 + y1) / 2) as f32, ui.tab_bg, "panel edge");
+    assert_pixel(
+        &frame,
+        num::f32_from_u32(x0),
+        num::f32_from_u32(y0),
+        ui.tab_bg,
+        "highlight corner",
+    );
+    assert_pixel(
+        &frame,
+        2.0,
+        num::f32_from_u32(u32::midpoint(y0, y1)),
+        ui.tab_bg,
+        "panel edge",
+    );
 }
 
 /// Status dots are drawn shapes: a filled disc for running, a ring
@@ -1301,7 +1358,7 @@ fn sidebar_status_dots_are_discs_and_rings() {
         renderer.set_sidebar(&[tab("x", status)], 9, None, full(400.0));
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, ui.sidebar_running).map(|(x0, y0, x1, y1)| {
-            let center = frame.pixel((x0 + x1) / 2, (y0 + y1) / 2);
+            let center = frame.pixel(u32::midpoint(x0, x1), u32::midpoint(y0, y1));
             (
                 x1 - x0 + 1,
                 y1 - y0 + 1,
@@ -1326,6 +1383,10 @@ fn sidebar_status_dots_are_discs_and_rings() {
 
 /// The sidebar is sized in points: everything doubles on a 2x screen.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "doubling the scale doubles each size exactly; that is the claim under test"
+)]
 fn sidebar_entries_grow_with_the_screen_scale() {
     let Some(mut renderer) = renderer() else {
         return;
@@ -1361,7 +1422,7 @@ fn a_long_wide_query_keeps_its_end_and_the_cursor_in_the_field() {
         "the cursor is at {caret_x}, past the panel's edge at {panel_right}"
     );
     assert!(
-        caret_x > (panel_left + panel_right) / 2,
+        caret_x > u32::midpoint(panel_left, panel_right),
         "the cursor is at {caret_x}: the end of the query is not in view"
     );
 }
@@ -1408,10 +1469,9 @@ fn a_long_query_is_cut_at_its_start_not_its_end() {
     let frame = draw(&mut renderer, &panel);
     let (caret_x, caret_top, _, caret_bottom) =
         bounds_of(&frame, cursor).expect("the search line has a cursor");
-    let upper_half = caret_top..(caret_top + caret_bottom) / 2;
-    let tall_ink = upper_half
-        .clone()
-        .any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
+    let mut upper_half = caret_top..u32::midpoint(caret_top, caret_bottom);
+    let tall_ink =
+        upper_half.any(|y| (caret_x - 10..caret_x).any(|x| close(frame.pixel(x, y), rgba(ink))));
     assert!(
         tall_ink,
         "no letter stands just before the cursor: the query's end was cut"
@@ -1452,7 +1512,7 @@ fn a_wide_heading_keeps_to_its_column() {
     let frame = draw(&mut renderer, &panel);
     let (_, _, heading_right, _) = bounds_of(&frame, theme.ui.accent).expect("a heading");
     let (panel_left, _, panel_right, _) = bounds_of(&frame, theme.ui.divider).unwrap();
-    let middle = (panel_left + panel_right) / 2;
+    let middle = u32::midpoint(panel_left, panel_right);
     assert!(
         heading_right < middle,
         "the heading runs to {heading_right}, past the middle of the panel at {middle}: \
@@ -1496,7 +1556,7 @@ fn a_notice_is_a_pill_that_stays_in_its_strip() {
     let frame = renderer.capture().unwrap();
     let (x0, y0, x1, y1) = bounds_of(&frame, ui.notice_bg).expect("a warning-colored box");
     assert!(
-        x0 as f32 >= left && x1 as f32 <= left + width,
+        num::f32_from_u32(x0) >= left && num::f32_from_u32(x1) <= left + width,
         "the notice spans {x0}..{x1}, outside its strip {left}..{}",
         left + width
     );
@@ -1644,7 +1704,10 @@ fn an_icon_is_centered_in_its_square() {
     let frame = renderer.capture().unwrap();
     let (x0, y0, x1, y1) = bounds_of(&frame, theme.ui.tab_text).expect("the button is drawn");
     let (hit_x, hit_y, hit_w, hit_h) = renderer.titlebar_toggle_rect();
-    let ink = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+    let ink = (
+        num::f32_from_u32(x0 + x1) / 2.0,
+        num::f32_from_u32(y0 + y1) / 2.0,
+    );
     let middle = (hit_x + hit_w / 2.0, hit_y + hit_h / 2.0);
     assert!(
         (ink.0 - middle.0).abs() <= 1.5 && (ink.1 - middle.1).abs() <= 1.5,
@@ -1846,8 +1909,14 @@ fn a_toggle_shows_on_and_off() {
             .unwrap();
         let (knob_x0, _, knob_x1, _) = bounds_of(&frame, white).expect("the knob");
         // The middle of the track is clear of the knob either way.
-        let accent = close(frame.pixel(x as u32, y as u32), rgba(theme.ui.accent));
-        (((knob_x0 + knob_x1) / 2) as f32 > x, accent)
+        let accent = close(
+            frame.pixel(num::u32_from_f32(x), num::u32_from_f32(y)),
+            rgba(theme.ui.accent),
+        );
+        (
+            num::f32_from_u32(u32::midpoint(knob_x0, knob_x1)) > x,
+            accent,
+        )
     };
     assert_eq!(
         knob_side(&mut renderer, true),
@@ -1926,7 +1995,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
     );
     let (ix0, _, ix1, _) = bounds_of(&frame, ui.tab_text).expect("the tabs' icons");
     assert!(
-        ix1 < rail as u32,
+        ix1 < num::u32_from_f32(rail),
         "ink at {ix0}..{ix1}: only icons, inside the rail"
     );
     assert!(
@@ -1939,7 +2008,10 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
     renderer.set_sidebar(&entries, 9, None, look(460.0, 1.0, true));
     let frame = renderer.capture().unwrap();
     let (_, _, wx1, _) = bounds_of(&frame, ui.tab_text).expect("icons and titles");
-    assert!(wx1 > rail as u32 + 40, "titles are drawn out to {wx1}");
+    assert!(
+        wx1 > num::u32_from_f32(rail) + 40,
+        "titles are drawn out to {wx1}"
+    );
     let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
     assert!(
         light(frame.pixel(466, 300)) + 6 < light(rgba(theme.background)),
@@ -1950,7 +2022,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
     // Half open: the words are there but faint, not at full strength.
     renderer.set_sidebar(&entries, 9, None, look(300.0, 0.5, true));
     let frame = renderer.capture().unwrap();
-    let full_ink = (rail as u32 + 10..290)
+    let full_ink = (num::u32_from_f32(rail) + 10..290)
         .any(|x| (0..200).any(|y| close(frame.pixel(x, y), rgba(ui.tab_text))));
     assert!(!full_ink, "half-shown words are drawn at full strength");
 }

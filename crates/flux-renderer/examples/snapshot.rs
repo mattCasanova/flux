@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use flux_renderer::{
     GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer, SidebarEntry, TabStatus,
 };
-use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid};
+use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid, num};
 
 const WIDTH: u32 = 1600;
 const HEIGHT: u32 = 1000;
@@ -115,8 +115,8 @@ fn main() -> anyhow::Result<()> {
     let content = Rect::new(
         sidebar_w + pad,
         titlebar_h + pad,
-        WIDTH as f32 - sidebar_w - pad * 2.0,
-        HEIGHT as f32 - titlebar_h - pad * 2.0,
+        num::f32_from_u32(WIDTH) - sidebar_w - pad * 2.0,
+        num::f32_from_u32(HEIGHT) - titlebar_h - pad * 2.0,
     );
     let pane_w = (content.width - gutter) / 2.0;
     let left = Rect::new(content.x, content.y, pane_w, content.height);
@@ -135,8 +135,8 @@ fn main() -> anyhow::Result<()> {
         (1u64, left, false, LEFT_LINES, "cargo test"),
         (2u64, right, true, RIGHT_LINES, "cd crates/flux-"),
     ] {
-        let cols = (pane.width / cell_w) as usize;
-        let rows = (pane.height / cell_h) as usize - bar_rows;
+        let cols = num::usize_from_f32(pane.width / cell_w);
+        let rows = num::usize_from_f32(pane.height / cell_h) - bar_rows;
         let grid = text_grid(cols, rows, lines, &theme);
         renderer.set_pane_grid(
             id,
@@ -149,7 +149,10 @@ fn main() -> anyhow::Result<()> {
             },
         );
         bars.push(InputBar {
-            origin: [pane.x, pane.y + pane.height - bar_rows as f32 * cell_h],
+            origin: [
+                pane.x,
+                pane.y + pane.height - num::f32_from_usize(bar_rows) * cell_h,
+            ],
             width: pane.width,
             text: typed.into(),
             cursor: focused.then_some((0, typed.chars().count())),

@@ -63,6 +63,7 @@ pub trait Shell {
 }
 
 /// Detect the user's shell and return the appropriate implementation.
+#[must_use]
 pub fn detect_shell() -> Box<dyn Shell> {
     if let Ok(shell_path) = std::env::var("SHELL") {
         let name = Path::new(&shell_path)
@@ -74,7 +75,7 @@ pub fn detect_shell() -> Box<dyn Shell> {
             "zsh" => return Box::new(zsh::Zsh::new(PathBuf::from(&shell_path))),
             "bash" => return Box::new(bash::Bash::new(PathBuf::from(&shell_path))),
             "fish" => return Box::new(fish::Fish::new(PathBuf::from(&shell_path))),
-            _ => log::warn!("Unknown shell '{}', falling back to zsh", name),
+            _ => log::warn!("Unknown shell '{name}', falling back to zsh"),
         }
     }
 

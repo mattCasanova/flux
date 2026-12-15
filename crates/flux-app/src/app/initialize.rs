@@ -4,6 +4,7 @@
 //! `Renderer::new`, spawns the shell in a PTY with matching grid
 //! dimensions, and installs the initial frame.
 
+use flux_types::num;
 use std::sync::Arc;
 
 use winit::event_loop::ActiveEventLoop;
@@ -28,7 +29,10 @@ impl App {
             Err(e) => log::error!("no menu bar: {e:#}"),
         }
 
-        #[allow(unused_mut)]
+        #[cfg_attr(
+            not(target_os = "macos"),
+            expect(unused_mut, reason = "changed only on macOS, for the title bar")
+        )]
         let mut window_attrs = Window::default_attributes()
             .with_title(&self.config.window.title)
             .with_inner_size(winit::dpi::LogicalSize::new(
@@ -52,7 +56,7 @@ impl App {
         self.screen = super::Screen {
             width: inner_size.width,
             height: inner_size.height,
-            scale: window.scale_factor() as f32,
+            scale: num::f32_from_f64(window.scale_factor()),
         };
         let renderer = self.create_renderer(&window)?;
 
@@ -69,18 +73,13 @@ impl App {
             0.0
         };
         let titlebar_h = crate::app::TITLEBAR_LOGICAL_H * scale_factor;
-        let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
-        let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
-        let cols = (usable_w / metrics.width) as usize;
-        let total_rows = (usable_h / metrics.height) as usize;
+        let usable_w = (num::f32_from_u32(inner_size.width) - pad_x * 2.0 - sidebar_w).max(0.0);
+        let usable_h = (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
+        let cols = num::usize_from_f32(usable_w / metrics.width);
+        let total_rows = num::usize_from_f32(usable_h / metrics.height);
         let rows = total_rows.saturating_sub(MIN_INPUT_BAR_ROWS);
         log::info!(
-            "Grid: {}x{} (padding {}x{}, chrome {} rows)",
-            cols,
-            rows,
-            pad_x,
-            pad_y,
-            MIN_INPUT_BAR_ROWS
+            "Grid: {cols}x{rows} (padding {pad_x}x{pad_y}, chrome {MIN_INPUT_BAR_ROWS} rows)"
         );
 
         // Spawn the PTY with matching dimensions. Shell integration is
@@ -97,7 +96,7 @@ impl App {
             match std::fs::write(&path, integration) {
                 Ok(()) => Some(path),
                 Err(e) => {
-                    log::warn!("Failed to write integration script: {}", e);
+                    log::warn!("Failed to write integration script: {e}");
                     None
                 }
             }
@@ -121,7 +120,7 @@ impl App {
                     );
                 }
                 Err(e) => {
-                    log::warn!("ZDOTDIR bootstrap failed, falling back to injection: {}", e);
+                    log::warn!("ZDOTDIR bootstrap failed, falling back to injection: {e}");
                 }
             }
         }
@@ -202,16 +201,14 @@ impl App {
         match self.config.theme.alt_screen_background.as_deref() {
             None | Some("sync") => flux_renderer::AltBgPolicy::Sync,
             Some("theme") => flux_renderer::AltBgPolicy::Theme,
-            Some(hex) => match Color::from_hex(hex) {
-                Some(color) => flux_renderer::AltBgPolicy::Fixed(color),
-                None => {
-                    log::warn!(
-                        "invalid [theme] alt_screen_background {:?}; using \"sync\"",
-                        hex
-                    );
+            Some(hex) => {
+                if let Some(color) = Color::from_hex(hex) {
+                    flux_renderer::AltBgPolicy::Fixed(color)
+                } else {
+                    log::warn!("invalid [theme] alt_screen_background {hex:?}; using \"sync\"");
                     flux_renderer::AltBgPolicy::Sync
                 }
-            },
+            }
         }
     }
 
@@ -237,7 +234,7 @@ impl App {
         if let Some(hex) = &self.config.scrollback.scrolled_background {
             match Color::from_hex(hex) {
                 Some(color) => renderer.set_scrolled_background(Some(color)),
-                None => log::warn!("invalid [scrollback] scrolled_background {:?}", hex),
+                None => log::warn!("invalid [scrollback] scrolled_background {hex:?}"),
             }
         }
     }

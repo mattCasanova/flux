@@ -5,6 +5,7 @@
 //! the live list).
 
 use flux_terminal::state::TerminalState;
+use flux_types::num;
 
 use crate::keys::Action;
 use crate::mux::{Activity, Attention, NewPane};
@@ -36,8 +37,8 @@ impl App {
             NewPane {
                 domain_id: 0,
                 spec,
-                cols: cols as u16,
-                rows: rows as u16,
+                cols: num::u16_from_usize(cols),
+                rows: num::u16_from_usize(rows),
                 wake: Box::new(move || wake()),
                 terminal,
                 input: flux_input::InputEditor::with_history(history.clone()),
@@ -47,7 +48,7 @@ impl App {
 
     /// What a new pane beside the focused one starts with: that
     /// pane's grid size, until the layout gives it its own.
-    fn new_pane(&mut self, spec: SpawnSpec) -> NewPane {
+    fn new_pane(&self, spec: SpawnSpec) -> NewPane {
         self.pane_maker(self.grid_dims_for_new_pane())(spec)
     }
 
@@ -89,7 +90,13 @@ impl App {
         if let (Err(e), Some(folder)) = (&result, &usable) {
             // Debug form: the path came from terminal output and may
             // hold escape bytes that have no place in a log.
-            log::warn!("new {what} would not start in {folder:?}: {e:#}");
+            #[expect(
+                clippy::unnecessary_debug_formatting,
+                reason = "the path came from terminal output; the debug form escapes bytes that have no place in a log"
+            )]
+            {
+                log::warn!("new {what} would not start in {folder:?}: {e:#}");
+            }
             started_there = false;
             let new = self.new_pane(SpawnSpec::default());
             result = open(&mut self.mux, new);
@@ -235,8 +242,7 @@ impl App {
         let busy = self
             .mux
             .focused_pane()
-            .map(|p| p.terminal.is_executing())
-            .unwrap_or(false);
+            .is_some_and(|p| p.terminal.is_executing());
         if let Some(id) = focused
             && busy
             && !self.take_close_confirmation(("pane", id))
@@ -261,7 +267,7 @@ impl App {
         let toggled = self
             .mux
             .focused_tab_mut()
-            .is_some_and(|tab| tab.toggle_zoom());
+            .is_some_and(flux_mux::Tab::toggle_zoom);
         if toggled {
             self.after_tab_switch();
         }
@@ -281,7 +287,10 @@ impl App {
         if let Some(theirs) = self.notices.current(now) {
             return Some(theirs);
         }
-        let hidden = self.mux.focused_tab().map_or(0, |tab| tab.hidden_panes());
+        let hidden = self
+            .mux
+            .focused_tab()
+            .map_or(0, flux_mux::Tab::hidden_panes);
         (hidden > 0).then(|| {
             let panes = if hidden == 1 { "pane" } else { "panes" };
             (
@@ -561,7 +570,7 @@ impl App {
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
                 .focused_pane()
-                .and_then(|p| p.terminal.cwd().map(|c| c.to_path_buf()));
+                .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
             let branch = cwd.as_deref().and_then(git_branch);
             let activities: Vec<Activity> =
                 tab.root.panes().iter().map(|p| p.activity(now)).collect();
@@ -596,7 +605,7 @@ impl App {
                 hint: Action::TABS
                     .get(index)
                     .and_then(|go| self.keymap.chord_for(*go))
-                    .map(|chord| chord.to_symbols())
+                    .map(super::super::keys::Chord::to_symbols)
                     .unwrap_or_default(),
                 sweep: (status == TabStatus::Running)
                     .then(|| {
@@ -634,17 +643,17 @@ impl App {
             let renderer = self.renderer.as_ref()?;
             let top = self.titlebar_height_px()
                 + renderer.sidebar_top_pad()
-                + index as f32 * renderer.sidebar_entry_height();
-            Some((card, width as u32, top as u32))
+                + num::f32_from_usize(index) * renderer.sidebar_entry_height();
+            Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
         });
         self.show_sidebar_card(placed);
         let state = (
             entries.clone(),
             focused,
             hovered,
-            width as u32,
+            num::u32_from_f32(width),
             height,
-            (labels * 1000.0).round() as u32,
+            num::u32_from_f32((labels * 1000.0).round()),
             floating,
         );
         if self.last_sidebar.as_ref() == Some(&state) {
@@ -681,7 +690,7 @@ impl App {
     fn sweep_phase(&self, now: std::time::Instant) -> f32 {
         let crossing = super::SWEEP_CROSSING.as_nanos();
         let into = now.saturating_duration_since(self.sweep_from).as_nanos() % crossing;
-        into as f32 / crossing as f32
+        num::f32_from_u128(into) / num::f32_from_u128(crossing)
     }
 
     /// Draw the next frame of the sliding bars and nothing else: the
@@ -698,9 +707,9 @@ impl App {
             }
         }
         let look = flux_renderer::SidebarLook {
-            width: *width as f32,
+            width: num::f32_from_u32(*width),
             top: 0.0,
-            labels: *labels as f32 / 1000.0,
+            labels: num::f32_from_u32(*labels) / 1000.0,
             floating: *floating,
         };
         let (entries, focused, hovered) = (entries.clone(), *focused, *hovered);
@@ -727,7 +736,11 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             match &card {
                 Some((card, left, top)) => {
-                    renderer.set_sidebar_card(Some(card), *left as f32, *top as f32);
+                    renderer.set_sidebar_card(
+                        Some(card),
+                        num::f32_from_u32(*left),
+                        num::f32_from_u32(*top),
+                    );
                 }
                 None => renderer.set_sidebar_card(None, 0.0, 0.0),
             }
@@ -741,7 +754,11 @@ impl App {
             return false;
         };
         let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
-        iw > 0.0 && x >= ix as f64 && x < (ix + iw) as f64 && y >= iy as f64 && y < (iy + ih) as f64
+        iw > 0.0
+            && x >= f64::from(ix)
+            && x < f64::from(ix + iw)
+            && y >= f64::from(iy)
+            && y < f64::from(iy + ih)
     }
 
     /// The sidebar entry under the pointer right now, if the pointer
@@ -783,7 +800,7 @@ impl App {
             self.sidebar_drawn_px(now),
             self.titlebar_height_px(),
         );
-        let (x, y) = (x as f32, y as f32);
+        let (x, y) = (num::f32_from_f64(x), num::f32_from_f64(y));
         let inside = x >= button.x
             && x < button.x + button.width
             && y >= button.y
@@ -813,17 +830,18 @@ impl App {
             return None;
         }
         let renderer = self.renderer.as_ref()?;
-        let entry_h = renderer.sidebar_entry_height() as f64;
+        let entry_h = f64::from(renderer.sidebar_entry_height());
         let top_pad = f64::from(renderer.sidebar_top_pad());
-        let y = y - self.titlebar_height_px() as f64 - top_pad;
+        let y = y - f64::from(self.titlebar_height_px()) - top_pad;
         if y < 0.0 {
             return None;
         }
-        let idx = (y / entry_h) as usize;
+        let idx = num::usize_from_f64(y / entry_h);
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
         let window_h = f64::from(self.screen.height);
-        let entry_bottom = self.titlebar_height_px() as f64 + top_pad + (idx + 1) as f64 * entry_h;
+        let entry_bottom =
+            f64::from(self.titlebar_height_px()) + top_pad + num::f64_from_usize(idx + 1) * entry_h;
         (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 
@@ -844,12 +862,11 @@ impl App {
     }
 
     /// Window title follows the focused tab.
-    pub(super) fn apply_focused_title(&mut self) {
+    pub(super) fn apply_focused_title(&self) {
         let title = self
             .mux
             .focused_tab()
-            .map(tab_label)
-            .unwrap_or_else(|| self.config.window.title.clone());
+            .map_or_else(|| self.config.window.title.clone(), tab_label);
         if let Some(window) = &self.window {
             window.set_title(&title);
         }
@@ -858,10 +875,9 @@ impl App {
     /// Grid dimensions a new pane should get — same math as
     /// `apply_window_layout`, evaluated for the current window.
     fn grid_dims_for_new_pane(&self) -> (usize, usize) {
-        self.mux
-            .focused_pane()
-            .map(|pane| (pane.terminal.cols(), pane.terminal.rows()))
-            .unwrap_or((80, 24))
+        self.mux.focused_pane().map_or((80, 24), |pane| {
+            (pane.terminal.cols(), pane.terminal.rows())
+        })
     }
 }
 
@@ -948,11 +964,7 @@ fn tab_card(
     };
     let mut lines = Vec::new();
     if let Some(title) = session_title(tab) {
-        lines.push(line(
-            Icon::SquareTerminal,
-            title.to_string(),
-            CardTone::Strong,
-        ));
+        lines.push(line(Icon::SquareTerminal, title, CardTone::Strong));
     }
     if let Some(said) = &said {
         // The program's own line on what it is doing or asking.
@@ -1070,7 +1082,7 @@ fn tab_name(tab: &crate::mux::Tab) -> String {
         None => {}
     }
     match session_title(tab) {
-        Some(title) => title.to_string(),
+        Some(title) => title,
         None => folder_name(tab),
     }
 }

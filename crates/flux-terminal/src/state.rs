@@ -1,7 +1,7 @@
-//! Wraps alacritty_terminal::Term with a clean interface.
+//! Wraps `alacritty_terminal::Term` with a clean interface.
 //!
 //! Feeds PTY bytes through the vte parser into Term, then converts
-//! the grid to a TerminalGrid for the renderer.
+//! the grid to a `TerminalGrid` for the renderer.
 
 use std::sync::mpsc;
 
@@ -13,6 +13,7 @@ use alacritty_terminal::term::Config as TermConfig;
 use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte;
+use flux_types::num;
 use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid};
 
 use crate::blocks::{BlockCapture, ShellPhase, StreamEvent};
@@ -27,12 +28,13 @@ mod view;
 
 use search::SearchState;
 
-/// Extra history rows allocated above the configured scrollback. Lines
-/// pushed into history are only observable while history is below its
+/// Extra history rows allocated above the configured scrollback.
+///
+/// Lines pushed into history are only observable while history is below its
 /// ceiling (alacritty drops silently at the cap), so we keep the cap
 /// this far above the configured size and truncate back down after
 /// every feed step — the truncated count is exact. Must exceed the lines
-/// one `FEED_STEP` can push (one per LF, so ≥ FEED_STEP), with headroom
+/// one `FEED_STEP` can push (one per LF, so ≥ `FEED_STEP`), with headroom
 /// for a row-shrinking resize (≤ screen rows). Memory: transient, up to
 /// this many extra rows above the configured scrollback.
 pub const HISTORY_SLACK: usize = 1024;
@@ -41,10 +43,11 @@ pub const HISTORY_SLACK: usize = 1024;
 /// (one per LF in real output) so it stays under `HISTORY_SLACK`.
 const FEED_STEP: usize = 512;
 
-/// How a mouse gesture groups cells — mapped onto alacritty's
-/// selection machinery (which anchors to CONTENT in absolute
-/// scrollback coordinates, so selections survive scrolling and can
-/// span far more than one screen).
+/// How a mouse gesture groups cells.
+///
+/// Mapped onto alacritty's selection machinery (which anchors to
+/// CONTENT in absolute scrollback coordinates, so selections survive
+/// scrolling and can span far more than one screen).
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum SelectMode {
     /// Cell-by-cell (click + drag).
@@ -58,17 +61,17 @@ pub enum SelectMode {
 }
 
 impl SelectMode {
-    fn to_alacritty(self) -> SelectionType {
+    const fn to_alacritty(self) -> SelectionType {
         match self {
-            SelectMode::Char => SelectionType::Simple,
-            SelectMode::Word => SelectionType::Semantic,
-            SelectMode::Line => SelectionType::Lines,
-            SelectMode::Block => SelectionType::Block,
+            Self::Char => SelectionType::Simple,
+            Self::Word => SelectionType::Semantic,
+            Self::Line => SelectionType::Lines,
+            Self::Block => SelectionType::Block,
         }
     }
 }
 
-/// Events that alacritty_terminal sends back (bell, title change, etc.)
+/// Events that `alacritty_terminal` sends back (bell, title change, etc.)
 #[derive(Debug)]
 pub enum TermEvent {
     /// Write these bytes back to the PTY (terminal query responses).
@@ -79,7 +82,7 @@ pub enum TermEvent {
     Title(String),
 }
 
-/// Event listener that captures alacritty_terminal events via channel.
+/// Event listener that captures `alacritty_terminal` events via channel.
 struct EventProxy {
     tx: mpsc::Sender<TermEvent>,
 }
@@ -105,7 +108,7 @@ impl EventListener for EventProxy {
     }
 }
 
-/// Terminal dimensions for alacritty_terminal.
+/// Terminal dimensions for `alacritty_terminal`.
 struct TermDimensions {
     cols: usize,
     rows: usize,
@@ -133,7 +136,7 @@ impl Dimensions for TermDimensions {
     }
 
     fn bottommost_line(&self) -> Line {
-        Line(self.rows as i32 - 1)
+        Line(num::i32_from_usize(self.rows) - 1)
     }
 }
 
@@ -169,7 +172,7 @@ fn run_end(bytes: &[u8], start: usize) -> usize {
     bytes.len()
 }
 
-/// Wraps alacritty_terminal with a clean API.
+/// Wraps `alacritty_terminal` with a clean API.
 pub struct TerminalState {
     term: Term<EventProxy>,
     parser: vte::ansi::Processor,
@@ -238,6 +241,10 @@ const KEYBOARD_DEPTH_MOST: u16 = 32;
 
 /// How the program has asked for keys to be sent to it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is a separate keyboard-protocol flag the program sets on its own"
+)]
 pub struct KeyboardAsked {
     /// Arrow keys in their application form (DECCKM).
     pub app_cursor: bool,
@@ -252,6 +259,7 @@ pub struct KeyboardAsked {
 
 /// A length of time as the block header says it: `340ms`, `2.4s`,
 /// `3m07s`.
+#[must_use]
 pub fn human_duration(d: std::time::Duration) -> String {
     view::format_duration(d)
 }
@@ -272,6 +280,7 @@ pub struct LastCommand {
 impl TerminalState {
     /// Create a new terminal state with the given dimensions,
     /// scrollback capacity in lines, and resolved color theme.
+    #[must_use]
     pub fn new(cols: usize, rows: usize, scrollback_lines: usize, theme: ResolvedTheme) -> Self {
         let (tx, rx) = mpsc::channel();
         let reply_tx = tx.clone();
@@ -317,19 +326,20 @@ impl TerminalState {
     /// Use `theme` from now on. Colors are looked up when the screen
     /// is read, so text already on it, scrollback included, takes
     /// the new colors too.
-    pub fn set_theme(&mut self, theme: ResolvedTheme) {
+    pub const fn set_theme(&mut self, theme: ResolvedTheme) {
         self.theme = theme;
     }
 
     /// Enable or disable the semantic stream (live-prompt hiding and
     /// span decoration). Row tracking keeps running either way so
     /// flipping it on later has history to work with.
-    pub fn set_blocks_enabled(&mut self, enabled: bool) {
+    pub const fn set_blocks_enabled(&mut self, enabled: bool) {
         self.blocks_enabled = enabled;
     }
 
     /// Whether the semantic stream is on.
-    pub fn blocks_enabled(&self) -> bool {
+    #[must_use]
+    pub const fn blocks_enabled(&self) -> bool {
         self.blocks_enabled
     }
 
@@ -369,7 +379,8 @@ impl TerminalState {
     /// aliases, functions — if its integration has said. `None` for
     /// a shell that tells Flux nothing (then nothing is known to be
     /// missing either).
-    pub fn shell_names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
+    #[must_use]
+    pub const fn shell_names(&self) -> Option<&std::sync::Arc<std::collections::HashSet<String>>> {
         self.block_capture.names()
     }
 
@@ -380,6 +391,7 @@ impl TerminalState {
 
     /// What the program here says it is doing (OSC 7501), if it has
     /// said anything since the shell's last prompt.
+    #[must_use]
     pub fn program_status(&self) -> Option<crate::status::Summary> {
         self.block_capture.status().summary()
     }
@@ -625,12 +637,14 @@ impl TerminalState {
     }
 
     /// Width of the screen in cells.
-    pub fn cols(&self) -> usize {
+    #[must_use]
+    pub const fn cols(&self) -> usize {
         self.cols
     }
 
     /// Height of the screen in cells, scrollback not counted.
-    pub fn rows(&self) -> usize {
+    #[must_use]
+    pub const fn rows(&self) -> usize {
         self.rows
     }
 
@@ -661,6 +675,7 @@ impl TerminalState {
     /// When new output arrives while scrolled up, alacritty grows the
     /// offset internally so the viewport doesn't jump — no gate needed
     /// on our side.
+    #[must_use]
     pub fn display_offset(&self) -> usize {
         self.term.grid().display_offset()
     }
@@ -671,7 +686,7 @@ impl TerminalState {
     /// applied, so clicks land on what was actually painted).
     fn viewport_to_point(&self, col: usize, row: usize) -> Point {
         let offset = self.display_offset() + self.view_bump;
-        let line = Line(row as i32 - offset as i32);
+        let line = Line(num::i32_from_usize(row) - num::i32_from_usize(offset));
         Point::new(line, Column(col.min(self.cols.saturating_sub(1))))
     }
 
@@ -694,24 +709,27 @@ impl TerminalState {
     }
 
     /// Drop the text selection, if there is one.
-    pub fn clear_terminal_selection(&mut self) {
+    pub const fn clear_terminal_selection(&mut self) {
         self.term.selection = None;
     }
 
     /// Whether there is a text selection, even an empty one (a
     /// click that never dragged).
-    pub fn has_selection(&self) -> bool {
+    #[must_use]
+    pub const fn has_selection(&self) -> bool {
         self.term.selection.is_some()
     }
 
     /// The selected text, across scrollback if the selection spans it.
     /// None when there's no selection or it's empty (a click that
     /// never dragged).
+    #[must_use]
     pub fn selection_text(&self) -> Option<String> {
         self.term.selection_to_string().filter(|s| !s.is_empty())
     }
 
-    /// Drain any events from alacritty_terminal (PtyWrite, Bell, Title).
+    /// Drain any events from `alacritty_terminal` (`PtyWrite`, Bell, Title).
+    #[must_use]
     pub fn drain_events(&self) -> Vec<TermEvent> {
         let mut events = Vec::new();
         while let Ok(event) = self.event_rx.try_recv() {
@@ -722,6 +740,7 @@ impl TerminalState {
 
     /// The shell's current working directory, if known via OSC 7.
     /// Returns `None` until the shell emits its first OSC 7 sequence.
+    #[must_use]
     pub fn cwd(&self) -> Option<&std::path::Path> {
         self.block_capture.cwd()
     }
@@ -735,12 +754,14 @@ impl TerminalState {
 
     /// The command now running, or the last one that ran, if the
     /// shell marks its commands (OSC 133).
-    pub fn last_command(&self) -> Option<&LastCommand> {
+    #[must_use]
+    pub const fn last_command(&self) -> Option<&LastCommand> {
         self.last_command.as_ref()
     }
 
     /// Exit code of the last finished command, if known via OSC 133;D.
-    pub fn last_exit_code(&self) -> Option<i32> {
+    #[must_use]
+    pub const fn last_exit_code(&self) -> Option<i32> {
         self.block_capture.last_exit_code()
     }
 
@@ -748,6 +769,7 @@ impl TerminalState {
     /// alternate screen buffer — vim, less, man, htop, tmux all set this
     /// bit. It's the single most reliable signal that the user is in a
     /// full-screen program that owns the keyboard.
+    #[must_use]
     pub fn is_alt_screen(&self) -> bool {
         self.term.mode().contains(TermMode::ALT_SCREEN)
     }
@@ -756,6 +778,7 @@ impl TerminalState {
     /// terminal should wrap pasted text in `\x1b[200~` / `\x1b[201~` so the
     /// program can distinguish it from typed input. Most shells and vim
     /// enable this by default.
+    #[must_use]
     pub fn is_bracketed_paste(&self) -> bool {
         self.term.mode().contains(TermMode::BRACKETED_PASTE)
     }
@@ -763,6 +786,7 @@ impl TerminalState {
     /// True when the child program has requested xterm mouse reporting
     /// (vim with `mouse=a`, htop, …). Local mouse selection defers to
     /// the program in that case.
+    #[must_use]
     pub fn wants_mouse_reporting(&self) -> bool {
         self.term.mode().intersects(TermMode::MOUSE_MODE)
     }
@@ -770,6 +794,7 @@ impl TerminalState {
     /// True when wheel events over the alt screen should be translated
     /// to arrow keys (DECSET 1007 — on by default in alacritty's mode,
     /// cleared by programs that want raw wheel control).
+    #[must_use]
     pub fn alternate_scroll(&self) -> bool {
         self.term.mode().contains(TermMode::ALTERNATE_SCROLL)
     }
@@ -777,12 +802,14 @@ impl TerminalState {
     /// True when the program requested the SGR mouse encoding
     /// (DECSET 1006) — modern programs all do; the legacy `\x1b[M`
     /// byte encoding is the fallback.
+    #[must_use]
     pub fn sgr_mouse(&self) -> bool {
         self.term.mode().contains(TermMode::SGR_MOUSE)
     }
 
     /// True when the program wants drag events while a button is held
     /// (DECSET 1002 button-event or 1003 any-event tracking).
+    #[must_use]
     pub fn reports_mouse_drag(&self) -> bool {
         self.term
             .mode()
@@ -791,12 +818,14 @@ impl TerminalState {
 
     /// True when the program requested hover motion with no button held
     /// (DECSET 1003 any-event tracking only — Claude Code enables this).
+    #[must_use]
     pub fn reports_mouse_motion(&self) -> bool {
         self.term.mode().contains(TermMode::MOUSE_MOTION)
     }
 
     /// What the program has asked of the keyboard: see
     /// [`KeyboardAsked`].
+    #[must_use]
     pub fn keyboard_asked(&self) -> KeyboardAsked {
         let mode = self.term.mode();
         KeyboardAsked {
@@ -809,13 +838,15 @@ impl TerminalState {
 
     /// True when the application cursor-keys mode is active (DECCKM) —
     /// arrow keys must then be encoded as `\x1bOA`-style sequences.
+    #[must_use]
     pub fn app_cursor_keys(&self) -> bool {
         self.term.mode().contains(TermMode::APP_CURSOR)
     }
 
     /// True once shell integration has produced any OSC 133 marker on
     /// this terminal.
-    pub fn integration_active(&self) -> bool {
+    #[must_use]
+    pub const fn integration_active(&self) -> bool {
         self.block_capture.integration_active()
     }
 
@@ -823,13 +854,14 @@ impl TerminalState {
     /// Keyboard routing sends keys straight to the PTY during this
     /// window so interactive programs that never touch the alt screen
     /// (sudo prompts, REPLs) receive keystrokes directly.
+    #[must_use]
     pub fn is_executing(&self) -> bool {
         self.block_capture.integration_active()
             && self.block_capture.shell_phase() == ShellPhase::Executing
     }
 
     #[cfg(test)]
-    pub(crate) fn tracker(&self) -> &SpanTracker {
+    pub(crate) const fn tracker(&self) -> &SpanTracker {
         &self.tracker
     }
 
@@ -859,7 +891,7 @@ impl TerminalState {
     #[cfg(test)]
     pub(crate) fn debug_row_text_abs(&self, abs: AbsRow) -> String {
         let history = self.term.grid().history_size();
-        self.row_text(self.tracker.line(history, abs) as i32)
+        self.row_text(num::i32_from_i64(self.tracker.line(history, abs)))
     }
 
     /// Text of a viewport row of a snapshot, trailing blanks trimmed.

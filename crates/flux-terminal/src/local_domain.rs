@@ -24,7 +24,8 @@ impl LocalDomain {
     /// A local domain. `shell` is the path of the shell to run in a
     /// pane whose spec names no command; `extra_env` is added to
     /// every pane's environment.
-    pub fn new(id: DomainId, shell: PathBuf, extra_env: Vec<(String, String)>) -> Self {
+    #[must_use]
+    pub const fn new(id: DomainId, shell: PathBuf, extra_env: Vec<(String, String)>) -> Self {
         Self {
             id,
             shell,
@@ -60,7 +61,7 @@ impl Domain for LocalDomain {
         self.id
     }
 
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "local"
     }
 }
@@ -79,6 +80,10 @@ mod tests {
         LocalDomain::new(0, PathBuf::from("/bin/sh"), env)
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the result goes straight into `SpawnSpec::command`, which is an `Option`"
+    )]
     fn sh(script: &str) -> Option<Vec<String>> {
         Some(vec!["/bin/sh".into(), "-c".into(), script.into()])
     }
@@ -181,7 +186,7 @@ mod tests {
     fn a_folder_that_is_not_there_is_an_error() {
         let missing = PathBuf::from("/no/such/flux/folder");
         let spec = SpawnSpec {
-            cwd: Some(missing.clone()),
+            cwd: Some(missing),
             ..SpawnSpec::default()
         };
         let Err(e) = domain(&[]).spawn_pane(&spec, 80, 24, Box::new(|| {})) else {

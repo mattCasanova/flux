@@ -264,6 +264,7 @@ impl Records {
     }
 
     /// The records in one glance; `None` when there are none.
+    #[must_use]
     pub fn summary(&self) -> Option<Summary> {
         // The most pressing state; among equals, the program's own
         // record (the empty id sorts first).
@@ -348,7 +349,7 @@ fn text(encoded: &str, (most_encoded, most_decoded): (usize, usize)) -> Option<S
 /// A character that draws nothing, or changes how its neighbors are
 /// drawn or ordered: direction marks and overrides, zero-width and
 /// filler characters, variation selectors, tags.
-fn unseen(c: char) -> bool {
+const fn unseen(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
@@ -392,7 +393,11 @@ fn base64(encoded: &str) -> Option<Vec<u8>> {
         bits += 6;
         if bits >= 8 {
             bits -= 8;
-            out.push((held >> bits) as u8);
+            // `held` keeps fewer than `bits` bits between digits, so
+            // what is left above the low `bits` is one byte. Were it
+            // ever more, the text is refused rather than a wrong
+            // byte written.
+            out.push(u8::try_from(held >> bits).ok()?);
             held &= (1 << bits) - 1;
         }
     }

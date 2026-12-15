@@ -22,9 +22,9 @@ const FALLBACK_BASELINE_RATIO: f32 = 0.8;
 pub(crate) fn measure_cell(
     font_system: &mut FontSystem,
     font_family: &str,
-    metrics: &Metrics,
+    metrics: Metrics,
 ) -> (f32, f32, f32) {
-    let mut buffer = Buffer::new(font_system, *metrics);
+    let mut buffer = Buffer::new(font_system, metrics);
     let attrs = Attrs::new().family(Family::Name(font_family));
     buffer.set_text(
         font_system,
@@ -35,17 +35,20 @@ pub(crate) fn measure_cell(
     );
     buffer.shape_until_scroll(font_system, false);
 
-    let mut cell_width = metrics.font_size * FALLBACK_CELL_WIDTH_RATIO;
-    let mut baseline_offset = metrics.line_height * FALLBACK_BASELINE_RATIO;
-
-    if let Some(run) = buffer.layout_runs().next() {
-        if let Some(glyph) = run.glyphs.first() {
-            cell_width = glyph.w;
-        }
-        // run.line_y is the baseline from line_top (already centered within line_height
-        // by cosmic-text's layout algorithm, which accounts for font ascent/descent)
-        baseline_offset = run.line_y - run.line_top;
-    }
+    let fallback_width = metrics.font_size * FALLBACK_CELL_WIDTH_RATIO;
+    let (cell_width, baseline_offset) = if let Some(run) = buffer.layout_runs().next() {
+        (
+            run.glyphs.first().map_or(fallback_width, |glyph| glyph.w),
+            // run.line_y is the baseline from line_top (already centered within line_height
+            // by cosmic-text's layout algorithm, which accounts for font ascent/descent)
+            run.line_y - run.line_top,
+        )
+    } else {
+        (
+            fallback_width,
+            metrics.line_height * FALLBACK_BASELINE_RATIO,
+        )
+    };
 
     let cell_height = metrics.line_height;
 

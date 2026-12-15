@@ -12,7 +12,7 @@ use flux_terminal::state::TermEvent;
 use super::App;
 
 impl App {
-    /// Process pending PTY output through alacritty_terminal — for
+    /// Process pending PTY output through `alacritty_terminal` — for
     /// EVERY pane, not just the focused one, so a build running in a
     /// background tab keeps flowing (and its channel doesn't grow
     /// without bound). Only the focused pane triggers a repaint.
@@ -159,7 +159,7 @@ impl App {
             return;
         }
         self.was_raw_mode = raw;
-        log::info!("Raw mode (focused pane alt screen): {}", raw);
+        log::info!("Raw mode (focused pane alt screen): {raw}");
 
         // The grid contents are about to be swapped wholesale (entering
         // or leaving the alt screen) — any selection now points at the

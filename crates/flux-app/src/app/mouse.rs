@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+use flux_types::num;
 use std::time::{Duration, Instant};
 
 use winit::dpi::PhysicalPosition;
@@ -31,6 +32,10 @@ const MULTI_CLICK_DIST_PX: f64 = 5.0;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "split into smaller parts in the App refactor (code-quality-gates plan)"
+)]
 pub(crate) struct MouseState {
     last_click_at: Option<Instant>,
     last_click_pos: Option<PhysicalPosition<f64>>,
@@ -123,13 +128,20 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
     if cx > 255 || cy > 255 {
         return None;
     }
-    Some(vec![0x1b, b'[', b'M', 32 + b, cx as u8, cy as u8])
+    Some(vec![
+        0x1b,
+        b'[',
+        b'M',
+        32 + b,
+        num::u8_from_usize(cx),
+        num::u8_from_usize(cy),
+    ])
 }
 
 impl MouseState {
     /// The left button is held on a drag begun in a pane: a
     /// selection, or one forwarded to the program there.
-    pub(crate) fn dragging(&self) -> bool {
+    pub(crate) const fn dragging(&self) -> bool {
         self.is_dragging || self.forwarding_drag
     }
 }
@@ -158,8 +170,7 @@ impl App {
         if self.mouse.forwarding_drag {
             let reports_drag = self
                 .terminal()
-                .map(|t| t.reports_mouse_drag())
-                .unwrap_or(false);
+                .is_some_and(flux_terminal::state::TerminalState::reports_mouse_drag);
             if reports_drag
                 && let Some(cell) = self.pixel_to_cell(pos)
                 && self.mouse.last_forwarded_cell != Some(cell)
@@ -179,8 +190,7 @@ impl App {
             && !self.modifiers.shift_key()
             && self
                 .terminal()
-                .map(|t| t.reports_mouse_motion())
-                .unwrap_or(false)
+                .is_some_and(flux_terminal::state::TerminalState::reports_mouse_motion)
         {
             if let Some(cell) = self.pixel_to_cell(pos)
                 && self.mouse.last_forwarded_cell != Some(cell)
@@ -271,7 +281,7 @@ impl App {
                 return;
             }
             // Under the sidebar's check: an open rail lies over these.
-            if self.click_on_menu_or_history(pos.x as f32, pos.y as f32) {
+            if self.click_on_menu_or_history(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)) {
                 self.mouse.swallow_release = true;
                 self.mouse.took_row = Some((now, pos));
                 return;
@@ -309,8 +319,7 @@ impl App {
             && !self.modifiers.shift_key()
             && self
                 .terminal()
-                .map(|t| t.wants_mouse_reporting())
-                .unwrap_or(false);
+                .is_some_and(flux_terminal::state::TerminalState::wants_mouse_reporting);
         if program_owns_mouse {
             let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
             match state {
@@ -398,6 +407,10 @@ impl App {
     /// can no longer go on (the sidebar was hidden or made a rail,
     /// something opened over the window, the window lost the
     /// keyboard and with it, perhaps, the button's release).
+    #[expect(
+        clippy::float_cmp,
+        reason = "asks whether the drag left the stored width as it found it; both are the same stored number or they are not"
+    )]
     pub(crate) fn end_sidebar_drag(&mut self) {
         let Some(began_at) = self.mouse.sidebar_drag.take() else {
             return;
@@ -406,7 +419,7 @@ impl App {
         if width != began_at {
             // Through the settings' own path: the window already has
             // the width; this writes it to the file.
-            self.apply_setting(crate::settings::Change {
+            self.apply_setting(&crate::settings::Change {
                 setting: crate::settings::Setting::SidebarWidth,
                 value: crate::settings::Value::Float(f64::from(width)),
             });
@@ -418,15 +431,21 @@ impl App {
     /// sidebar is as wide as where the pointer is, in whole points
     /// and within the widths the settings page allows. False, and
     /// the drag is over, if there is no longer an edge to hold.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the width is in whole points; this asks whether it is the one already stored"
+    )]
     pub(super) fn drag_sidebar_edge(&mut self, x: f64) -> bool {
         if !self.sidebar_visible || self.sidebar_rail || self.overlay_open() {
             self.end_sidebar_drag();
             return false;
         }
         let (least, most) = crate::settings::SIDEBAR_WIDTH_RANGE;
-        let width = (x / f64::from(self.screen.scale))
-            .round()
-            .clamp(least, most) as f32;
+        let width = num::f32_from_f64(
+            (x / f64::from(self.screen.scale))
+                .round()
+                .clamp(least, most),
+        );
         if width != self.config.sidebar.width {
             self.config.sidebar.width = width;
             self.relayout_everything();
@@ -491,7 +510,7 @@ impl App {
         }
         let row = renderer.history_rows().and_then(|(top, row_h, count)| {
             let row = ((y - top) / row_h).floor();
-            (y >= top && (row as usize) < count).then_some(row as usize)
+            (y >= top && num::usize_from_f32(row) < count).then_some(num::usize_from_f32(row))
         });
         if let Some(row) = row {
             let taken = self.history_shown.get(row).copied().is_some_and(|place| {
@@ -515,16 +534,11 @@ impl App {
         let is_repeat = self
             .mouse
             .last_click_at
-            .map(|t| now.duration_since(t) < MULTI_CLICK_WINDOW)
-            .unwrap_or(false)
-            && self
-                .mouse
-                .last_click_pos
-                .map(|p| {
-                    (p.x - pos.x).abs() < MULTI_CLICK_DIST_PX
-                        && (p.y - pos.y).abs() < MULTI_CLICK_DIST_PX
-                })
-                .unwrap_or(false);
+            .is_some_and(|t| now.duration_since(t) < MULTI_CLICK_WINDOW)
+            && self.mouse.last_click_pos.is_some_and(|p| {
+                (p.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                    && (p.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+            });
         self.mouse.click_count = if is_repeat {
             // 4th click wraps back to a fresh single click.
             if self.mouse.click_count >= 3 {
@@ -599,8 +613,7 @@ impl App {
         }
         let selected_text = self
             .terminal()
-            .map(|t| t.selection_text().is_some())
-            .unwrap_or(false);
+            .is_some_and(|t| t.selection_text().is_some());
         if selected_text {
             return;
         }
@@ -638,16 +651,16 @@ impl App {
         let Some(term) = self.terminal() else {
             return 0;
         };
-        let cell_h = renderer.cell_metrics().height as f64;
+        let cell_h = f64::from(renderer.cell_metrics().height);
         let scale = f64::from(self.screen.scale);
-        let pad_y = self.config.window.padding_vertical as f64 * scale;
+        let pad_y = f64::from(self.config.window.padding_vertical) * scale;
         let top = pad_y;
-        let bottom = pad_y + term.rows() as f64 * cell_h;
+        let bottom = pad_y + num::f64_from_usize(term.rows()) * cell_h;
 
         if pos.y < top {
-            (((top - pos.y) / cell_h).ceil() as i32).min(5)
+            num::i32_from_f64(((top - pos.y) / cell_h).ceil()).min(5)
         } else if pos.y > bottom {
-            -((((pos.y - bottom) / cell_h).ceil() as i32).min(5))
+            -(num::i32_from_f64(((pos.y - bottom) / cell_h).ceil()).min(5))
         } else {
             0
         }
@@ -655,7 +668,7 @@ impl App {
 
     /// One throttled autoscroll step while a drag rests past the edge.
     /// Called from mouse-move and from redraw (which re-arms itself via
-    /// request_redraw, so scrolling continues while the pointer is
+    /// `request_redraw`, so scrolling continues while the pointer is
     /// still).
     pub(super) fn step_drag_autoscroll(&mut self) {
         if !self.mouse.is_dragging || self.mouse.autoscroll == 0 {
@@ -665,8 +678,7 @@ impl App {
         let due = self
             .mouse
             .last_autoscroll
-            .map(|t| now.duration_since(t) >= AUTOSCROLL_TICK)
-            .unwrap_or(true);
+            .is_none_or(|t| now.duration_since(t) >= AUTOSCROLL_TICK);
         if !due {
             // Keep frames coming so the next due tick fires.
             self.request_redraw();
@@ -695,8 +707,8 @@ impl App {
         let m = renderer.cell_metrics();
         Some((
             pane.viewport,
-            m.width as f64,
-            m.height as f64,
+            f64::from(m.width),
+            f64::from(m.height),
             renderer.pane_y_shift_rows(pane.id),
             pane.terminal.cols(),
             pane.terminal.rows(),
@@ -708,10 +720,10 @@ impl App {
         let tab = self.mux.focused_tab()?;
         tab.visible_panes().into_iter().find_map(|p| {
             let r = p.viewport;
-            let inside = pos.x >= r.x as f64
-                && pos.x < (r.x + r.width) as f64
-                && pos.y >= r.y as f64
-                && pos.y < (r.y + r.height) as f64;
+            let inside = pos.x >= f64::from(r.x)
+                && pos.x < f64::from(r.x + r.width)
+                && pos.y >= f64::from(r.y)
+                && pos.y < f64::from(r.y + r.height);
             inside.then_some(p.id)
         })
     }
@@ -722,14 +734,14 @@ impl App {
     pub(super) fn pixel_to_cell(&self, pos: PhysicalPosition<f64>) -> Option<CellPos> {
         let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = self.focused_pane_geometry()?;
 
-        let x = pos.x - vp.x as f64;
-        let y = pos.y - vp.y as f64;
-        if x < 0.0 || y < 0.0 || x >= vp.width as f64 || y >= vp.height as f64 {
+        let x = pos.x - f64::from(vp.x);
+        let y = pos.y - f64::from(vp.y);
+        if x < 0.0 || y < 0.0 || x >= f64::from(vp.width) || y >= f64::from(vp.height) {
             return None;
         }
 
-        let col = (x / cell_w) as usize;
-        let visual_row = (y / cell_h) as usize;
+        let col = num::usize_from_f64(x / cell_w);
+        let visual_row = num::usize_from_f64(y / cell_h);
 
         // Undo the bottom-anchor shift: visual row N shows grid row
         // N - y_shift_rows. Clicks in the blank space above the output
@@ -756,10 +768,10 @@ impl App {
                 1,
             ));
 
-        let x = (pos.x - vp.x as f64).max(0.0);
-        let y = (pos.y - vp.y as f64).max(0.0);
-        let col = ((x / cell_w) as usize).min(cols.saturating_sub(1));
-        let visual_row = (y / cell_h) as usize;
+        let x = (pos.x - f64::from(vp.x)).max(0.0);
+        let y = (pos.y - f64::from(vp.y)).max(0.0);
+        let col = num::usize_from_f64(x / cell_w).min(cols.saturating_sub(1));
+        let visual_row = num::usize_from_f64(y / cell_h);
         let row = visual_row
             .saturating_sub(y_shift_rows)
             .min(rows.saturating_sub(1));
@@ -774,7 +786,9 @@ impl App {
     /// Encode one mouse event in the program's requested protocol and
     /// write it to the PTY.
     pub(super) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
-        let sgr = self.terminal().map(|t| t.sgr_mouse()).unwrap_or(false);
+        let sgr = self
+            .terminal()
+            .is_some_and(flux_terminal::state::TerminalState::sgr_mouse);
         let bytes = if sgr {
             Some(encode_sgr(button, cell, pressed))
         } else {
@@ -788,7 +802,9 @@ impl App {
     }
 
     pub(super) fn clear_selection(&mut self) {
-        let had = self.terminal().map(|t| t.has_selection()).unwrap_or(false);
+        let had = self
+            .terminal()
+            .is_some_and(flux_terminal::state::TerminalState::has_selection);
         if had {
             if let Some(pane) = self.pane_mut() {
                 let term = &mut pane.terminal;

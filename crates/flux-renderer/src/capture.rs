@@ -9,6 +9,7 @@
 //! RGBA, no filtering, and "stored" (uncompressed) deflate blocks.
 //! Files are large but valid everywhere, and Flux needs no image crate.
 
+use flux_types::num;
 use std::io::Write;
 use std::path::Path;
 
@@ -25,8 +26,13 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The `[r, g, b, a]` at pixel (`x`, `y`). Panics outside the
-    /// frame — in a test that is the bug being hunted.
+    /// The `[r, g, b, a]` at pixel (`x`, `y`).
+    ///
+    /// # Panics
+    ///
+    /// If (`x`, `y`) is outside the frame — in a test that is the bug
+    /// being hunted.
+    #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         assert!(
             x < self.width && y < self.height,
@@ -45,10 +51,13 @@ impl Frame {
 
     /// Encode as a PNG file.
     ///
-    /// Panics on a frame that cannot be a picture: a zero dimension
+    /// # Panics
+    ///
+    /// On a frame that cannot be a picture: a zero dimension
     /// (PNG has no such image) or pixel data of the wrong length.
     /// `Renderer::capture` never builds one; a hand-built `Frame` that
     /// does is a bug at the call site.
+    #[must_use]
     pub fn to_png(&self) -> Vec<u8> {
         assert!(
             self.width > 0 && self.height > 0,
@@ -81,23 +90,31 @@ impl Frame {
 
         let mut png = Vec::with_capacity(raw.len() + raw.len() / 65_535 * 5 + 64);
         png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
-        write_chunk(&mut png, b"IHDR", &ihdr);
-        write_chunk(&mut png, b"IDAT", &zlib_stored(&raw));
-        write_chunk(&mut png, b"IEND", &[]);
+        write_chunk(&mut png, *b"IHDR", &ihdr);
+        write_chunk(&mut png, *b"IDAT", &zlib_stored(&raw));
+        write_chunk(&mut png, *b"IEND", &[]);
         png
     }
 
     /// Write the frame to `path` as a PNG.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be created or written.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::to_png`] does.
     pub fn write_png(&self, path: &Path) -> std::io::Result<()> {
         let mut file = std::fs::File::create(path)?;
         file.write_all(&self.to_png())
     }
 }
 
-fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+fn write_chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    out.extend_from_slice(&num::u32_from_usize(data.len()).to_be_bytes());
     let start = out.len();
-    out.extend_from_slice(kind);
+    out.extend_from_slice(&kind);
     out.extend_from_slice(data);
     let crc = crc32(&out[start..]);
     out.extend_from_slice(&crc.to_be_bytes());
@@ -115,7 +132,7 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
     }
     while let Some(block) = blocks.next() {
         let last = blocks.peek().is_none();
-        let len = block.len() as u16;
+        let len = num::u16_from_usize(block.len());
         out.push(u8::from(last));
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&(!len).to_le_bytes());
@@ -231,7 +248,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "cannot encode a 0x4 frame")]
     fn zero_width_frame_is_refused_loudly() {
-        Frame {
+        let _png = Frame {
             width: 0,
             height: 4,
             rgba: Vec::new(),
@@ -242,7 +259,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "holds 3 bytes")]
     fn short_pixel_data_is_refused_loudly() {
-        Frame {
+        let _png = Frame {
             width: 1,
             height: 1,
             rgba: vec![0; 3],

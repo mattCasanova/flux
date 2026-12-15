@@ -6,6 +6,7 @@
 //! reconfiguring the renderer's surface so the grid follows the window.
 
 use super::App;
+use flux_types::num;
 
 impl App {
     /// Recompute the grid dimensions from the current window size, accounting
@@ -26,9 +27,12 @@ impl App {
         let pad_y = padding_y(&self.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
-        renderer.set_notice_area(sidebar_w, (inner_size.width as f32 - sidebar_w).max(0.0));
-        let usable_w = (inner_size.width as f32 - pad_x * 2.0 - sidebar_w).max(0.0);
-        let usable_h = (inner_size.height as f32 - pad_y * 2.0 - titlebar_h).max(0.0);
+        renderer.set_notice_area(
+            sidebar_w,
+            (num::f32_from_u32(inner_size.width) - sidebar_w).max(0.0),
+        );
+        let usable_w = (num::f32_from_u32(inner_size.width) - pad_x * 2.0 - sidebar_w).max(0.0);
+        let usable_h = (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
         let content =
             flux_types::Rect::new(sidebar_w + pad_x, titlebar_h + pad_y, usable_w, usable_h);
         let cell_w = metrics.width;
@@ -46,8 +50,8 @@ impl App {
                 // Top rule + input lines + bottom rule (Claude-style box).
                 let chrome_rows = if alt { 0 } else { 2 + pane.input.line_count() };
                 pane.chrome = (alt, pane.input.line_count());
-                let cols = ((pane.viewport.width / cell_w) as usize).max(1);
-                let total_rows = ((pane.viewport.height / cell_h) as usize).max(1);
+                let cols = num::usize_from_f32(pane.viewport.width / cell_w).max(1);
+                let total_rows = num::usize_from_f32(pane.viewport.height / cell_h).max(1);
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
                     pane.resize_grid(cols, rows);
@@ -261,8 +265,8 @@ impl App {
         let outer = flux_types::Rect::new(
             left,
             top,
-            (self.screen.width as f32 - left).max(0.0),
-            (self.screen.height as f32 - top).max(0.0),
+            (num::f32_from_u32(self.screen.width) - left).max(0.0),
+            (num::f32_from_u32(self.screen.height) - top).max(0.0),
         );
         if let Some(renderer) = &mut self.renderer {
             renderer.set_pane_frames(&gutters, focused, bounds, outer);
@@ -287,7 +291,7 @@ impl App {
         let renderer = self.renderer.as_mut().expect("renderer not initialized");
         match renderer.render() {
             Ok(()) => self.confirm_restore(),
-            Err(e) => log::error!("Resize render error: {}", e),
+            Err(e) => log::error!("Resize render error: {e}"),
         }
     }
 
@@ -298,6 +302,10 @@ impl App {
     }
 
     /// Change the text size for this session and re-fit every pane.
+    #[expect(
+        clippy::float_cmp,
+        reason = "asks whether this is the very size already shown; any other size, however close, is a change to make"
+    )]
     pub(super) fn set_font_size(&mut self, points: f32) {
         if points == self.font_size {
             return;
@@ -319,7 +327,7 @@ impl App {
     }
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
-        log::info!("Scale factor changed to {}", scale_factor);
+        log::info!("Scale factor changed to {scale_factor}");
         self.screen.scale = scale_factor;
         let ui_scale = self.ui_scale();
         if let Some(renderer) = &mut self.renderer {
@@ -348,7 +356,7 @@ impl App {
             return false;
         };
         if let Err(e) = renderer.rebuild_font(&font_family, font_size_px, line_height) {
-            log::error!("Failed to rebuild font: {}", e);
+            log::error!("Failed to rebuild font: {e}");
             return false;
         }
 
@@ -381,7 +389,7 @@ const FONT_SIZE_RANGE: (f32, f32) = (6.0, 72.0);
 /// left alone until a step moves it back toward the range.
 fn stepped_font_size(points: f32, steps: i32) -> f32 {
     let (min, max) = FONT_SIZE_RANGE;
-    let moved = points + steps as f32;
+    let moved = points + num::f32_from_i32(steps);
     if steps > 0 {
         moved.min(max.max(points))
     } else {
@@ -406,6 +414,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn font_size_steps_by_whole_points() {
         assert_eq!(stepped_font_size(14.0, 1), 15.0);
         assert_eq!(stepped_font_size(14.0, -1), 13.0);
@@ -413,6 +425,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn font_size_stops_at_the_limits() {
         assert_eq!(stepped_font_size(72.0, 1), 72.0);
         assert_eq!(stepped_font_size(71.5, 1), 72.0);
@@ -423,6 +439,10 @@ mod tests {
     /// A config size outside the range is not yanked into it by a
     /// step in the wrong direction.
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "text sizes step by whole points and stop at the ends of the range, so the results are exact"
+    )]
     fn a_size_outside_the_range_only_moves_toward_it() {
         assert_eq!(stepped_font_size(100.0, 1), 100.0);
         assert_eq!(stepped_font_size(100.0, -1), 99.0);

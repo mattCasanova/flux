@@ -87,7 +87,7 @@ impl ThemePicker {
         let results = self.results();
         let kept = picked.and_then(|name| results.iter().position(|entry| entry.name == name));
         let last = results.len().saturating_sub(1);
-        self.selected = kept.unwrap_or(self.selected.min(last));
+        self.selected = kept.unwrap_or_else(|| self.selected.min(last));
     }
 
     /// The themes matching what was typed, best first; all of them,
@@ -180,7 +180,7 @@ impl ThemePicker {
         let fault = results
             .get(selected)
             .and_then(|entry| entry.problems.first())
-            .or(self.unusable.first().filter(|_| results.is_empty()));
+            .or_else(|| self.unusable.first().filter(|_| results.is_empty()));
         let fault = fault.filter(|_| !self.untouched);
         let footer = match (fault, results.is_empty()) {
             (Some(fault), _) => fault.chars().take(70).collect(),

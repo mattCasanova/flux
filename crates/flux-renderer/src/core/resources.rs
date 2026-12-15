@@ -5,6 +5,7 @@
 //! `wgpu::Device` and return a resource. Isolating them here keeps
 //! `renderer.rs` focused on lifecycle rather than GPU initialization.
 
+use flux_types::num;
 use wgpu::util::DeviceExt;
 
 use super::pipeline::Uniforms;
@@ -22,7 +23,10 @@ pub(crate) fn create_uniform_buffer(
     device: &wgpu::Device,
     config: &wgpu::SurfaceConfiguration,
 ) -> wgpu::Buffer {
-    let uniforms = Uniforms::ortho(config.width as f32, config.height as f32);
+    let uniforms = Uniforms::ortho(
+        num::f32_from_u32(config.width),
+        num::f32_from_u32(config.height),
+    );
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Uniform Buffer"),
         contents: bytemuck::cast_slice(&[uniforms]),

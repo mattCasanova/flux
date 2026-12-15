@@ -8,7 +8,7 @@
 use winit::keyboard::Key;
 
 /// One key press, as the handlers need it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeyInput {
     /// The key as typed, modifiers applied (`!`, `A`, `Enter`).
     pub logical: Key,

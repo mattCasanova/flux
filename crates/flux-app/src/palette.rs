@@ -5,6 +5,7 @@
 //! the keys. Nothing here touches the window, so all of it is tested.
 
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
+use flux_types::num;
 
 use crate::keys::{Action, Category, Keymap};
 
@@ -132,7 +133,7 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
         .filter(|c| !c.is_whitespace())
         .collect();
     // Among equal matches the shorter label is the closer one.
-    let finish = |points: i32| points * 100 - label.len() as i32;
+    let finish = |points: i32| points * 100 - num::i32_from_usize(label.len());
     if query.is_empty() {
         return Some(finish(0));
     }

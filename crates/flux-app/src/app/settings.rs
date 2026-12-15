@@ -8,6 +8,7 @@
 
 use flux_renderer::{NoticeTone, PageHit, RowPart};
 use flux_types::Rect;
+use flux_types::num;
 use winit::keyboard::{Key, NamedKey};
 
 use super::{App, KeyInput, PopupState};
@@ -81,8 +82,8 @@ impl App {
         Rect::new(
             left,
             top,
-            (self.screen.width as f32 - left).max(0.0),
-            (self.screen.height as f32 - top).max(0.0),
+            (num::f32_from_u32(self.screen.width) - left).max(0.0),
+            (num::f32_from_u32(self.screen.height) - top).max(0.0),
         )
     }
 
@@ -114,7 +115,9 @@ impl App {
             return PageHit::Outside;
         }
         match &self.renderer {
-            Some(renderer) if self.mouse.in_window => renderer.page_hit(at.x as f32, at.y as f32),
+            Some(renderer) if self.mouse.in_window => {
+                renderer.page_hit(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
+            }
             _ => PageHit::Outside,
         }
     }
@@ -206,7 +209,9 @@ impl App {
         let row_px = 56.0 * self.ui_scale();
         self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / row_px,
+            winit::event::MouseScrollDelta::PixelDelta(position) => {
+                num::f32_from_f64(position.y) / row_px
+            }
         };
         let whole = self.scroll_accum.trunc();
         if whole != 0.0 {
@@ -214,7 +219,7 @@ impl App {
             let fits = self.settings_rows_fit();
             if let Some(state) = &mut self.settings {
                 // Wheel up (positive) shows earlier rows.
-                state.scroll(-(whole as i32), fits);
+                state.scroll(-num::i32_from_f32(whole), fits);
             }
             self.refresh_settings();
             self.request_redraw();
@@ -271,8 +276,8 @@ impl App {
             Key::Named(NamedKey::Escape) => return self.leave_settings(),
             Key::Named(NamedKey::ArrowDown) => self.step_settings(1, fits),
             Key::Named(NamedKey::ArrowUp) => self.step_settings(-1, fits),
-            Key::Named(NamedKey::PageDown) => self.step_settings(fits as i32, fits),
-            Key::Named(NamedKey::PageUp) => self.step_settings(-(fits as i32), fits),
+            Key::Named(NamedKey::PageDown) => self.step_settings(num::i32_from_usize(fits), fits),
+            Key::Named(NamedKey::PageUp) => self.step_settings(-num::i32_from_usize(fits), fits),
             Key::Named(NamedKey::Tab) => {
                 if let Some(state) = &mut self.settings {
                     let next = if self.modifiers.shift_key() {
@@ -293,7 +298,7 @@ impl App {
                     self.press_setting(row, RowPart::Less);
                 }
             }
-            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => {
+            Key::Named(NamedKey::Enter | NamedKey::Space) => {
                 if let Some(row) = focus {
                     self.press_setting(row, RowPart::Control);
                 }
@@ -343,7 +348,7 @@ impl App {
         };
         match outcome {
             Outcome::Nothing => {}
-            Outcome::Set(change) => self.apply_setting(change),
+            Outcome::Set(change) => self.apply_setting(&change),
             Outcome::Edit(text) => {
                 // Only a press on the field itself starts typing.
                 if part == RowPart::Control
@@ -391,7 +396,7 @@ impl App {
                 let mut after = self.config.clone();
                 change.apply(&mut after);
                 if after != self.config || matches!(change.setting, Setting::Color(_)) {
-                    self.apply_setting(change);
+                    self.apply_setting(&change);
                 }
             }
             Err(why) => self.flash_notice(format!("not changed — {why}"), NoticeTone::Warning),
@@ -399,7 +404,7 @@ impl App {
     }
 
     /// Carry out a change: in this window now, and in the config file.
-    pub(crate) fn apply_setting(&mut self, change: Change) {
+    pub(crate) fn apply_setting(&mut self, change: &Change) {
         if let (Setting::Color(slot), Value::Text(hex)) = (change.setting, &change.value) {
             return self.set_theme_color(slot, hex);
         }
@@ -433,6 +438,10 @@ impl App {
                 self.relayout_everything();
             }
             // Read each time the rail sets off.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "each arm that does nothing has its own reason, given in the comment above it"
+            )]
             Setting::SidebarAnimate => {}
             // Part of the theme in force: work it out again.
             Setting::BoldBright => self.retheme(false),
@@ -444,7 +453,7 @@ impl App {
                 log::error!("{:?} is not a value the settings page sets", change.setting);
             }
         }
-        self.write_setting(&change);
+        self.write_setting(change);
         self.refresh_settings();
         self.request_redraw();
     }
@@ -539,7 +548,7 @@ impl App {
             Value::Bool(v) => toml_edit::Value::from(*v),
             Value::Int(v) => toml_edit::Value::from(*v),
             Value::Float(v) if v.fract() == 0.0 && change.setting.whole_numbers_are_integers() => {
-                toml_edit::Value::from(*v as i64)
+                toml_edit::Value::from(num::i64_from_f64(*v))
             }
             Value::Float(v) => toml_edit::Value::from(*v),
             Value::Text(v) => toml_edit::Value::from(v.as_str()),
@@ -573,7 +582,7 @@ impl App {
 }
 
 /// What an action does when the settings page is the tab in front.
-pub(crate) enum OnSettings {
+pub(super) enum OnSettings {
     /// It is about tabs, or about Flux as a whole: it runs as ever.
     /// (Closing a pane closes the page's tab; a new tab opens beside
     /// it; the palette opens over it.)
@@ -582,7 +591,7 @@ pub(crate) enum OnSettings {
     HasNothingToActOn,
 }
 
-pub(crate) fn on_settings(action: Action) -> OnSettings {
+pub(super) fn on_settings(action: Action) -> OnSettings {
     match action {
         Action::SplitRight
         | Action::SplitDown

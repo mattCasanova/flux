@@ -13,6 +13,12 @@ use crate::renderer::Renderer;
 
 impl Renderer {
     /// Render a frame.
+    ///
+    /// # Errors
+    ///
+    /// If the surface will not give a texture to draw into. A
+    /// timeout, a hidden window and no window at all are not errors:
+    /// the frame is skipped.
     pub fn render(&mut self) -> Result<()> {
         let output = self.acquire_surface_texture()?;
         let Some(output) = output else { return Ok(()) };
@@ -37,6 +43,12 @@ impl Renderer {
     /// Draw the current frame into an offscreen texture and read the
     /// pixels back. Works with or without a window; nothing is
     /// presented. This is how tests and tools look at what Flux draws.
+    ///
+    /// # Errors
+    ///
+    /// If the frame is larger than the GPU's texture limit, if the
+    /// surface format is neither RGBA8 nor BGRA8, or if reading the
+    /// pixels back from the GPU fails.
     pub fn capture(&mut self) -> Result<Frame> {
         let width = self.gpu.surface_config.width;
         let height = self.gpu.surface_config.height;
@@ -147,7 +159,7 @@ impl Renderer {
 
     /// Acquire the next surface texture. Returns None if the frame
     /// should be skipped — always the case without a window.
-    fn acquire_surface_texture(&mut self) -> Result<Option<wgpu::SurfaceTexture>> {
+    fn acquire_surface_texture(&self) -> Result<Option<wgpu::SurfaceTexture>> {
         let Some(surface) = &self.gpu.surface else {
             return Ok(None);
         };
@@ -157,7 +169,7 @@ impl Renderer {
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
                 Ok(None)
             }
-            other => Err(anyhow::anyhow!("Surface texture error: {:?}", other)),
+            other => Err(anyhow::anyhow!("Surface texture error: {other:?}")),
         }
     }
 
@@ -196,15 +208,15 @@ impl Renderer {
         pass.draw(0..4, 0..self.instance_count);
     }
 
-    /// Convert our Color to wgpu::Color. Uses the effective clear so
+    /// Convert our Color to `wgpu::Color`. Uses the effective clear so
     /// raw-mode alt-screen programs fill the whole window with their bg,
     /// not just the cells they happen to cover.
     fn wgpu_clear_color(&self) -> wgpu::Color {
         wgpu::Color {
-            r: self.effective_clear_color.r as f64,
-            g: self.effective_clear_color.g as f64,
-            b: self.effective_clear_color.b as f64,
-            a: self.effective_clear_color.a as f64,
+            r: f64::from(self.effective_clear_color.r),
+            g: f64::from(self.effective_clear_color.g),
+            b: f64::from(self.effective_clear_color.b),
+            a: f64::from(self.effective_clear_color.a),
         }
     }
 }

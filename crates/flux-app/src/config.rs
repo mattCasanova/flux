@@ -2,8 +2,8 @@
 //!
 //! On first run, generates a default config from resources/default-config.toml,
 //! which names the default theme (colors live in theme files; see `theme.rs`).
-//! Optional keys additionally have code-side defaults (ResolvedTheme,
-//! ScrollbackConfig) so configs written before those keys existed keep
+//! Optional keys additionally have code-side defaults (`ResolvedTheme`,
+//! `ScrollbackConfig`) so configs written before those keys existed keep
 //! parsing — keep the two in sync when either changes.
 //! If the config is corrupted or missing required fields, back it up and reset.
 
@@ -26,7 +26,7 @@ const DEFAULT_CONFIG_TOML: &str = include_str!("../../../resources/default-confi
 /// pre-versioned configs.
 pub(crate) const CURRENT_CONFIG_VERSION: u32 = 1;
 
-fn default_version() -> u32 {
+const fn default_version() -> u32 {
     // Pre-R2 configs have no `version` field. Treat them as v1 —
     // they parsed fine against the v0.1 schema, so nothing has
     // diverged yet.
@@ -51,7 +51,6 @@ const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 pub(crate) struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
-    #[allow(dead_code)] // consumed by F2 config migration (#55)
     pub version: u32,
     pub font: FontConfig,
     pub window: WindowConfig,
@@ -88,7 +87,7 @@ pub(crate) struct FluxConfig {
     pub keys: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct BlocksConfig {
     /// Master switch for the semantic stream: hide the shell's live
     /// prompt (Flux's input bar is the prompt), tint completed
@@ -98,7 +97,7 @@ pub(crate) struct BlocksConfig {
     pub enabled: bool,
 }
 
-fn default_true() -> bool {
+const fn default_true() -> bool {
     true
 }
 
@@ -117,7 +116,7 @@ pub(crate) struct UiConfig {
     pub font_family: String,
 }
 
-fn default_ui_font_size() -> f32 {
+const fn default_ui_font_size() -> f32 {
     UI_FONT_SIZE
 }
 
@@ -137,7 +136,7 @@ impl UiConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct CursorConfig {
     /// `"block"` or `"underline"`.
     #[serde(default = "default_cursor_style")]
@@ -173,7 +172,7 @@ impl CursorConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct InputConfig {
     /// Color the command line as it is typed: commands, options,
     /// strings, paths that exist.
@@ -187,7 +186,7 @@ impl Default for InputConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct SessionConfig {
     /// Reopen the last session's tabs and splits, in their folders,
     /// at launch.
@@ -218,7 +217,7 @@ pub(crate) struct SidebarConfig {
     pub animate: bool,
 }
 
-fn default_sidebar_width() -> f32 {
+const fn default_sidebar_width() -> f32 {
     230.0
 }
 
@@ -239,7 +238,7 @@ impl Default for BlocksConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct ScrollbackConfig {
     /// Scrollback capacity in lines. 0 disables history entirely.
     #[serde(default = "default_scrollback_lines")]
@@ -251,7 +250,7 @@ pub(crate) struct ScrollbackConfig {
     pub scrolled_background: Option<String>,
 }
 
-fn default_scrollback_lines() -> usize {
+const fn default_scrollback_lines() -> usize {
     10_000
 }
 
@@ -282,7 +281,7 @@ pub(crate) struct WindowConfig {
     pub padding_vertical: f32,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct ThemeConfig {
     /// The theme in use: a built-in one, or a file in the themes
     /// folder (see `theme.rs`). When set, colors come from that theme
@@ -349,7 +348,7 @@ pub(crate) struct ThemeConfig {
     #[serde(default)]
     pub block_header: Option<String>,
     /// `[theme.ui]` — chrome color overrides by slot name (accent,
-    /// divider, selection, tab_bg, …; see default-config.toml for the
+    /// divider, selection, `tab_bg`, …; see default-config.toml for the
     /// full list). Every slot has a derived default; unknown names and
     /// bad hex values warn and are ignored.
     #[serde(default)]
@@ -453,15 +452,15 @@ impl ThemeConfig {
     /// warn and keep the built-in default for that slot.
     pub(crate) fn resolve(&self) -> flux_types::ResolvedTheme {
         use flux_types::Color;
-        let mut theme = flux_types::ResolvedTheme::default();
-
         fn apply(slot: &mut Color, value: Option<&str>, key: &str) {
             let Some(hex) = value else { return };
             match Color::from_hex(hex) {
                 Some(color) => *slot = color,
-                None => log::warn!("invalid [theme] {} = {:?}; keeping default", key, hex),
+                None => log::warn!("invalid [theme] {key} = {hex:?}; keeping default"),
             }
         }
+
+        let mut theme = flux_types::ResolvedTheme::default();
 
         apply(
             &mut theme.background,
@@ -542,13 +541,13 @@ impl FluxConfig {
         }
 
         let content = std::fs::read_to_string(&path)?;
-        match toml::from_str::<FluxConfig>(&content) {
+        match toml::from_str::<Self>(&content) {
             Ok(config) => {
                 log::info!("Loaded config from {}", path.display());
                 // Numbers Flux cannot draw with give way to the
                 // defaults, and each is said: in the log, and on the
                 // terminal Flux was started from.
-                let defaults: FluxConfig = toml::from_str(DEFAULT_CONFIG_TOML)
+                let defaults: Self = toml::from_str(DEFAULT_CONFIG_TOML)
                     .expect("built-in default config must be valid TOML");
                 let (config, refused) = config.usable_or(&defaults);
                 for line in &refused {
@@ -571,7 +570,7 @@ impl FluxConfig {
     /// passes through `0` on the way to `0.9`. A text size of zero, a
     /// negative line height or a width of `nan` would stop the window
     /// drawing, or stop it altogether; none of them is ever taken.
-    pub(crate) fn usable_or(&self, fallback: &FluxConfig) -> (FluxConfig, Vec<String>) {
+    pub(crate) fn usable_or(&self, fallback: &Self) -> (Self, Vec<String>) {
         let mut config = self.clone();
         let mut refused = Vec::new();
         let mut check = |what: &str, value: &mut f32, kept: f32, (least, most): (f32, f32)| {
@@ -631,7 +630,7 @@ impl FluxConfig {
                 "[cursor] style = \"{}\" is neither \"block\" nor \"underline\"; keeping \"{}\"",
                 config.cursor.style, fallback.cursor.style
             ));
-            config.cursor.style = fallback.cursor.style.clone();
+            config.cursor.style.clone_from(&fallback.cursor.style);
         }
         let (least, most) = WINDOW_SIDE;
         for (what, value, kept) in [
@@ -664,7 +663,7 @@ impl FluxConfig {
         std::fs::write(path, DEFAULT_CONFIG_TOML)?;
         log::info!("Generated default config at {}", path.display());
 
-        let config: FluxConfig = toml::from_str(DEFAULT_CONFIG_TOML)
+        let config: Self = toml::from_str(DEFAULT_CONFIG_TOML)
             .expect("built-in default config must be valid TOML");
         Ok(config)
     }
@@ -678,13 +677,13 @@ impl FluxConfig {
     fn backup_and_reset(path: &Path, error: &toml::de::Error) {
         let backup_path = path.with_extension("toml.bak");
         if let Err(e) = std::fs::copy(path, &backup_path) {
-            log::error!("Failed to backup config: {}", e);
+            log::error!("Failed to backup config: {e}");
         }
 
         eprintln!();
         eprintln!("  ⚡ Warning: Config file has errors.");
         eprintln!("     {}", path.display());
-        eprintln!("     Error: {}", error);
+        eprintln!("     Error: {error}");
         eprintln!("     Backed up to: {}", backup_path.display());
         eprintln!("     Reset to defaults. Your old config is in the backup.");
         eprintln!();
@@ -841,7 +840,12 @@ mod tests {
     /// either end is not, and the fallback's value is kept — the
     /// fallback handed in, not the shipped default.
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "a number in range is kept as given and a refused one gives the fallback's own number, bit for bit"
+    )]
     fn each_number_is_kept_within_its_range_and_refused_outside_it() {
+        type Field = fn(&mut FluxConfig) -> &mut f32;
         let mut fallback = shipped();
         fallback.font.size = 17.0;
         fallback.font.line_height = 1.5;
@@ -852,7 +856,6 @@ mod tests {
         fallback.window.width = 900;
         fallback.window.height = 700;
 
-        type Field = fn(&mut FluxConfig) -> &mut f32;
         let floats: [(&str, Field, (f32, f32)); 5] = [
             ("[font] size", |c| &mut c.font.size, FONT_SIZE),
             (

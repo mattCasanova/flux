@@ -87,7 +87,7 @@ fn size(bytes: u64) -> String {
     if bytes < 1000 {
         return format!("{bytes} bytes");
     }
-    let mut value = bytes as f64 / 1000.0;
+    let mut value = flux_types::num::f64_from_u64(bytes) / 1000.0;
     let mut unit = 0;
     while value >= 999.5 && unit + 1 < UNITS.len() {
         value /= 1000.0;
@@ -111,6 +111,10 @@ fn ago(then: SystemTime, now: SystemTime) -> String {
 /// Who may read, write and run it, as `ls -l` writes it
 /// (`rwxr-xr-x`): the owner, the group, everyone else.
 #[cfg(unix)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "its twin for other systems has nothing to say of a file that can be written, so both return an `Option`"
+)]
 fn permissions(meta: &std::fs::Metadata) -> Option<String> {
     use std::os::unix::fs::PermissionsExt;
     Some(mode_words(meta.permissions().mode()))
@@ -159,7 +163,7 @@ mod tests {
     fn permissions_are_written_as_ls_writes_them() {
         assert_eq!(mode_words(0o644), "rw-r--r--");
         assert_eq!(mode_words(0o755), "rwxr-xr-x");
-        assert_eq!(mode_words(0o100600), "rw-------", "file type bits ignored");
+        assert_eq!(mode_words(0o100_600), "rw-------", "file type bits ignored");
         assert_eq!(mode_words(0o000), "---------");
         assert_eq!(mode_words(0o777), "rwxrwxrwx");
     }

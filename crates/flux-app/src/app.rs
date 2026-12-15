@@ -27,6 +27,7 @@ mod settings;
 mod tabs;
 mod terminal_events;
 
+use flux_types::num;
 use std::sync::Arc;
 
 use arboard::Clipboard;
@@ -164,6 +165,10 @@ impl App {
 }
 
 /// Application state — owns the window, renderer, PTY, and terminal state.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "split into smaller parts in the App refactor (code-quality-gates plan)"
+)]
 pub(crate) struct App {
     pub(crate) config: FluxConfig,
     /// Where themes are loaded from.
@@ -342,7 +347,7 @@ impl App {
     /// input bar is gone. Asked of the pane each time, so it cannot
     /// lag behind a focus change.
     pub(crate) fn raw_mode(&self) -> bool {
-        self.terminal().is_some_and(|t| t.is_alt_screen())
+        self.terminal().is_some_and(TerminalState::is_alt_screen)
     }
 
     /// The focused pane (PTY + terminal + editor together — one
@@ -378,6 +383,13 @@ impl App {
 
     /// The time, for whatever moves on screen. (The one place it is
     /// read, so that tests can run it forward.)
+    #[cfg_attr(
+        not(test),
+        expect(
+            clippy::unused_self,
+            reason = "under test this reads a clock kept on `self`, so callers ask `self` in both builds"
+        )
+    )]
     pub(crate) fn now(&self) -> std::time::Instant {
         #[cfg(test)]
         return std::time::Instant::now() + self.clock_ahead;
@@ -532,7 +544,7 @@ impl App {
             wake,
             open_file: Arc::new(crate::platform::open_in_editor),
             opener: Arc::new(crate::platform::open_link),
-            notices: Default::default(),
+            notices: crate::notices::Notices::default(),
             window: None,
             screen: Screen::default(),
             renderer: None,
@@ -546,7 +558,7 @@ impl App {
             popup: PopupState::Hidden,
             autocomplete: Autocomplete::default(),
             palette: crate::palette::Palette::default(),
-            theme_picker: Default::default(),
+            theme_picker: crate::theme_picker::ThemePicker::default(),
             theme_before_pick: None,
             theme_faults_unsaid: false,
             search: search::SearchBar::default(),
@@ -573,7 +585,7 @@ impl ApplicationHandler for App {
         }
 
         if let Err(e) = self.initialize(event_loop) {
-            log::error!("Failed to initialize: {}", e);
+            log::error!("Failed to initialize: {e}");
             event_loop.exit();
         }
     }
@@ -603,7 +615,7 @@ impl ApplicationHandler for App {
                     return;
                 };
                 let size = window.inner_size();
-                self.on_scale_changed(scale_factor as f32, (size.width, size.height));
+                self.on_scale_changed(num::f32_from_f64(scale_factor), (size.width, size.height));
             }
 
             WindowEvent::Occluded(hidden) => {

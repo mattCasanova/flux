@@ -11,6 +11,7 @@
 //! `FLUX_REQUIRE_GPU=1` turns that into a failure, as for the
 //! renderer's pixel tests.
 
+use flux_types::num;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -106,7 +107,7 @@ impl Domain for Shells {
     fn id(&self) -> DomainId {
         0
     }
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "test"
     }
 }
@@ -389,7 +390,7 @@ impl TestApp {
         let top = f64::from(self.app.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
         (
             f64::from(self.app.sidebar_width_px()) * 0.5,
-            top + (index as f64 + 0.5) * entry_h,
+            top + (num::f64_from_usize(index) + 0.5) * entry_h,
         )
     }
 
@@ -1427,6 +1428,10 @@ impl TestApp {
 }
 
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn zoom_shows_the_focused_pane_alone_and_restores_it() {
     let Some(mut t) = split_app() else { return };
     let half = t.focus_width();
@@ -1589,6 +1594,10 @@ fn a_close_confirmation_gives_way_to_the_zoom_notice_again() {
 /// the model but drew nothing, leaving the notice up and the pane's
 /// full-width grid painted over its neighbor.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn an_arrow_toward_the_edge_leaves_zoom_and_redraws() {
     let Some(mut t) = split_app() else { return };
     let half = t.focus_width();
@@ -1666,6 +1675,7 @@ fn open_config_hands_the_config_file_to_the_desktop() {
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0], crate::platform::config_file());
     assert!(opened[0].ends_with("config.toml"));
+    drop(opened);
     assert!(t.notice_text().contains("applies when you save"));
     assert!(
         t.notice_text().starts_with("opening"),
@@ -1721,7 +1731,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
 
     // Regression (review): another event just before the deadline
     // must not lose the wake-up...
-    let just_before = deadline - Duration::from_micros(500);
+    let just_before = deadline.checked_sub(Duration::from_micros(500)).unwrap();
     assert_eq!(t.app.run_timers(just_before), Some(deadline));
     let drawn = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice().is_some();
     assert!(drawn(&t));
@@ -1751,7 +1761,7 @@ fn a_lapsed_close_confirmation_comes_down_by_itself() {
     assert_eq!(t.app.notice_deadline(armed), Some(deadline));
     assert!(
         t.app
-            .notice_text(deadline - Duration::from_millis(1))
+            .notice_text(deadline.checked_sub(Duration::from_millis(1)).unwrap())
             .is_some()
     );
 
@@ -2046,8 +2056,8 @@ fn a_crash_does_not_cost_the_session_or_its_folders() {
         return;
     };
     // A `cd` and nothing else: no tab is touched afterwards.
-    let d = scratch.folder("d");
-    t.cd(2, &d);
+    let moved_to = scratch.folder("d");
+    t.cd(2, &moved_to);
     t.settle();
     t.crash();
 
@@ -2057,7 +2067,7 @@ fn a_crash_does_not_cost_the_session_or_its_folders() {
         "the dead owner's claim is free"
     );
     assert_eq!((again.tabs(), again.current_tab()), (3, 1));
-    let folders = [Some(a), Some(b), Some(d), Some(c)];
+    let folders = [Some(a), Some(b), Some(moved_to), Some(c)];
     assert_eq!(again.started(), folders);
     // It dies again at once, before a single shell has reported.
     again.crash();
@@ -2393,7 +2403,7 @@ fn the_named_theme_colors_the_window_and_its_panes() {
     let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
     let pixel = frame.pixel(1500, 500);
     let want = latte.background;
-    let near = |got: u8, want: f32| (got as f32 - want * 255.0).abs() <= 1.5;
+    let near = |got: u8, want: f32| (f32::from(got) - want * 255.0).abs() <= 1.5;
     assert!(
         near(pixel[0], want.r) && near(pixel[1], want.g) && near(pixel[2], want.b),
         "{pixel:?} is not {want:?}"
@@ -2534,7 +2544,7 @@ fn shipped_config_with(change: &str, to: &str) -> String {
 }
 
 fn rgb(color: flux_types::Color) -> [u8; 4] {
-    let byte = |v: f32| (v * 255.0).round() as u8;
+    let byte = |v: f32| num::u8_from_f32((v * 255.0).round());
     [byte(color.r), byte(color.g), byte(color.b), 255]
 }
 
@@ -2561,7 +2571,10 @@ fn saving_the_config_with_another_theme_recolors_the_open_window() {
     .unwrap();
     // Not before it is time to look.
     let due = t.app.watch.as_ref().unwrap().due;
-    t.app.run_timers(due - std::time::Duration::from_millis(1));
+    t.app.run_timers(
+        due.checked_sub(std::time::Duration::from_millis(1))
+            .unwrap(),
+    );
     assert_eq!(t.app.theme, storm);
 
     t.look();
@@ -2683,6 +2696,10 @@ fn a_config_saved_with_a_mistake_changes_nothing() {
 /// config is saved, and Flux says so; a theme change saved with it
 /// is applied too, and has its say first.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_saved_setting_is_applied_to_the_running_window() {
     let scratch = Scratch::new("live-rest");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -2720,6 +2737,10 @@ fn a_saved_setting_is_applied_to_the_running_window() {
 /// launch, and Flux says so — also when it is saved together with
 /// one that is applied.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn settings_that_cannot_change_live_wait_and_flux_says_so() {
     let scratch = Scratch::new("live-waits");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -2751,7 +2772,11 @@ fn the_files_are_looked_at_once_a_second() {
         return;
     };
     let due = t.app.watch.as_ref().unwrap().due;
-    assert_eq!(t.app.run_timers(due - crate::watch::POLL / 2), Some(due));
+    assert_eq!(
+        t.app
+            .run_timers(due.checked_sub(crate::watch::POLL / 2).unwrap()),
+        Some(due)
+    );
     assert_eq!(t.app.run_timers(due), Some(due + crate::watch::POLL));
     // An app that follows no file sets no such alarm.
     let mut plain = TestApp::new().unwrap();
@@ -3545,6 +3570,8 @@ impl TestApp {
 /// PNG there, so they can be looked at. Does nothing otherwise.
 #[test]
 fn snapshot_app_screens_when_asked() {
+    use std::fmt::Write as _;
+
     let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
@@ -3636,7 +3663,7 @@ fn snapshot_app_screens_when_asked() {
         t.cd(1, &cwd);
         t.feed(1, b"claude\r\n");
         t.feed(1, RUNNING);
-        t.command_under_way();
+        TestApp::command_under_way();
         t.feed(1, b"\x1b]2;Flux plan audit and execution\x07");
         let (x, y) = t.sidebar_entry(1);
         t.move_to(x, y);
@@ -3773,11 +3800,11 @@ fn snapshot_app_screens_when_asked() {
         t.feed(0, RUNNING);
         let mut colors = String::from("normal ");
         for color in 0..8 {
-            colors.push_str(&format!("\x1b[3{color}m\u{2588}\u{2588}abc "));
+            write!(colors, "\x1b[3{color}m\u{2588}\u{2588}abc ").expect("a String takes any text");
         }
         colors.push_str("\x1b[0m\r\nbright ");
         for color in 0..8 {
-            colors.push_str(&format!("\x1b[9{color}m\u{2588}\u{2588}abc "));
+            write!(colors, "\x1b[9{color}m\u{2588}\u{2588}abc ").expect("a String takes any text");
         }
         colors.push_str("\x1b[0m\r\nplain text, \x1b[1mbold\x1b[0m, \x1b[7mreversed\x1b[0m\r\n");
         t.feed(0, colors.as_bytes());
@@ -3960,7 +3987,7 @@ fn the_pointer_marks_the_palette_row_it_is_over() {
     t.type_text("zzzz");
     assert_eq!(t.hovered_row(), None, "no rows are left under the pointer");
     t.key(NamedKey::Backspace);
-    t.app.palette = Default::default();
+    t.app.palette = crate::palette::Palette::default();
     t.app.refresh_overlay();
     assert_eq!(t.hovered_row(), Some(3));
     t.app.on_cursor_left();
@@ -4043,6 +4070,7 @@ fn a_menu_pick_runs_its_action() {
 /// leaves the app exactly where the key press leaves it.
 #[test]
 fn a_menu_pick_does_what_its_key_does() {
+    type SetUp = fn(&mut TestApp);
     // (what was set up, what is compared)
     let picks = [
         Action::NewTab,
@@ -4056,7 +4084,6 @@ fn a_menu_pick_does_what_its_key_does() {
         Action::CommandPalette,
         Action::ShowShortcuts,
     ];
-    type SetUp = fn(&mut TestApp);
     let scenes: [(&str, SetUp); 3] = [
         ("at the prompt", |t| t.type_text("hello")),
         ("under a full-screen program", |t| {
@@ -4278,6 +4305,10 @@ fn the_settings_page_steps_aside_for_tabs_and_panes() {
 /// A stepper press changes the window at once and one line of the
 /// config file, and Flux does not take its own write for an edit.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_setting_changes_the_window_and_one_line_of_the_file() {
     use flux_renderer::RowPart;
     let scratch = Scratch::new("settings-size");
@@ -4316,6 +4347,10 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
 /// A toggle on the Sidebar section hides the sidebar now and says so
 /// in the file; the keyboard can do everything the mouse can.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn settings_work_from_the_keyboard() {
     let scratch = Scratch::new("settings-keys");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -4413,6 +4448,10 @@ fn the_theme_row_opens_the_picker_and_sections_switch() {
 /// A config that cannot be written: the change holds for the window
 /// and the failure is said.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_setting_that_cannot_be_saved_says_so() {
     use flux_renderer::RowPart;
     let scratch = Scratch::new("settings-readonly");
@@ -4475,6 +4514,10 @@ fn opening_settings_closes_the_find_bar() {
 /// after Cmd+B the toggle reads off, and after zooming the stepper
 /// steps from the size in the window.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn settings_show_and_step_from_what_the_window_has() {
     use flux_renderer::{Control, RowPart};
     let scratch = Scratch::new("settings-live");
@@ -4509,6 +4552,10 @@ fn settings_show_and_step_from_what_the_window_has() {
 
 /// Whole numbers the file keeps without a decimal point stay so.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_setting_keeps_the_files_way_of_writing_numbers() {
     use flux_renderer::RowPart;
     let scratch = Scratch::new("settings-ints");
@@ -4977,6 +5024,10 @@ impl TestApp {
 /// The rail key makes the sidebar a rail of icons: the panes take
 /// the room it gives up, and the same key brings the full panel back.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
     let Some(mut t) = TestApp::new() else { return };
     let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
@@ -5008,6 +5059,10 @@ fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
 /// not move or resize — and its entries can be clicked at their full
 /// width. When the pointer leaves, it closes.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
@@ -5063,6 +5118,10 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
 /// With motion off the rail is open or closed at once, and no frames
 /// are asked for.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn the_rail_jumps_when_motion_is_off() {
     let Some(mut t) = TestApp::bare_with(|config| {
         config.sidebar.rail = true;
@@ -5088,12 +5147,16 @@ fn the_rail_jumps_when_motion_is_off() {
 impl TestApp {
     /// Wait until a title counts as the running program's own, not
     /// the shell's word that a command has started.
-    fn command_under_way(&self) {
+    fn command_under_way() {
         std::thread::sleep(flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(15));
     }
 
     /// Make the sidebar a rail and open it with the pointer on entry
     /// 0. Returns the rail's width, the full width, and the entry's y.
+    #[expect(
+        clippy::float_cmp,
+        reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+    )]
     fn open_rail(&mut self) -> (f64, f64, f64) {
         self.act(Action::SidebarRail);
         let rail = f64::from(self.app.sidebar_width_px());
@@ -5265,6 +5328,10 @@ fn the_wheel_over_the_full_sidebar_still_scrolls_the_pane() {
 /// Hidden while open and shown again with the pointer elsewhere, the
 /// rail comes back closed.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_rail_hidden_while_open_comes_back_closed() {
     let Some(mut t) = TestApp::new() else { return };
     let (rail, ..) = t.open_rail();
@@ -5356,7 +5423,7 @@ fn a_running_programs_title_leads_its_entry() {
         name,
         "the shell's title is not the program's"
     );
-    t.command_under_way();
+    TestApp::command_under_way();
     t.feed(0, b"\x1b]2;  Plan audit  \x07");
     assert_eq!(entry(&t).title, "Plan audit");
     assert_eq!(entry(&t).subtitle, name, "the folder moves down");
@@ -5369,7 +5436,7 @@ fn a_running_programs_title_leads_its_entry() {
     assert_eq!(entry(&t).title, name, "nor for the next command");
 
     // A second start mark is not a new command: the title stands.
-    t.command_under_way();
+    TestApp::command_under_way();
     t.feed(0, b"\x1b]2;Napping\x07");
     assert_eq!(entry(&t).title, "Napping");
     t.feed(0, RUNNING);
@@ -5400,7 +5467,11 @@ fn a_hovered_entry_shows_its_card() {
     t.move_to(x, y);
     let (card, left, top) = t.app.last_card.clone().expect("a card");
     assert_eq!(card.state, None, "nothing going on");
-    assert_eq!(left, t.app.sidebar_width_px() as u32, "beside the panel");
+    assert_eq!(
+        left,
+        num::u32_from_f32(t.app.sidebar_width_px()),
+        "beside the panel"
+    );
     assert!(f64::from(top) < y && y < f64::from(top) + 200.0);
     assert_eq!(
         texts(&t),
@@ -5414,12 +5485,12 @@ fn a_hovered_entry_shows_its_card() {
         .unwrap()
         .sidebar_card_rect()
         .unwrap();
-    assert!(drawn.x >= left as f32 && drawn.width > 0.0);
+    assert!(drawn.x >= num::f32_from_u32(left) && drawn.width > 0.0);
 
     // A command runs, and its program names the session.
     t.feed(0, b"cargo build --release\r\n");
     t.feed(0, RUNNING);
-    t.command_under_way();
+    TestApp::command_under_way();
     t.feed(0, b"\x1b]2;Building\x07");
     let (card, ..) = t.app.last_card.clone().unwrap();
     assert_eq!(
@@ -5473,7 +5544,7 @@ fn a_hovered_entry_shows_its_card() {
     let (x, y1) = t.sidebar_entry(1);
     t.move_to(x, y1);
     let (_, _, top1) = t.app.last_card.clone().unwrap();
-    assert_eq!(top1 - top0, entry_h as u32);
+    assert_eq!(top1 - top0, num::u32_from_f32(entry_h));
     t.act(Action::ToggleSidebar);
     assert!(t.app.last_card.is_none(), "a card for a hidden sidebar");
     assert!(
@@ -5873,13 +5944,17 @@ impl TestApp {
 
     /// The middle of the cell at (`row`, `col`) of the focused pane's
     /// output, as it is drawn.
-    fn cell_center(&mut self, row: usize, col: usize) -> (f64, f64) {
+    fn cell_center(&self, row: usize, col: usize) -> (f64, f64) {
         let metrics = self.app.renderer.as_ref().unwrap().cell_metrics();
         // Find it by asking where a known cell is: walk the pane's
         // area until `pixel_to_cell` says this one.
         let viewport = self.app.mux.focused_pane().unwrap().viewport;
-        let x = f64::from(viewport.x + (col as f32 + 0.5) * metrics.width);
+        let x = f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width);
         let mut y = f64::from(viewport.y) + f64::from(metrics.height) * 0.5;
+        #[expect(
+            clippy::while_float,
+            reason = "walks down the pane a cell's height at a time; the bound is the pane's bottom edge in pixels, not a count"
+        )]
         while y < f64::from(viewport.y + viewport.height) {
             let at = self.app.pixel_to_cell(PhysicalPosition::new(x, y));
             if at.is_some_and(|cell| cell.row == row && cell.col == col) {
@@ -5905,6 +5980,7 @@ impl TestApp {
 /// nothing opens nothing.
 #[test]
 fn cmd_click_opens_the_link_under_the_pointer() {
+    use crate::app::links::Open;
     let Some(mut t) = TestApp::new() else { return };
     let folder = std::env::temp_dir().join(format!("flux-click-{}", std::process::id()));
     std::fs::create_dir_all(folder.join("src")).unwrap();
@@ -5940,7 +6016,6 @@ fn cmd_click_opens_the_link_under_the_pointer() {
     t.click(x, y);
     assert!(opened.lock().unwrap().is_empty());
 
-    use crate::app::links::Open;
     t.cmd_click(x, y);
     assert_eq!(
         opened.lock().unwrap().as_slice(),
@@ -5977,6 +6052,7 @@ fn cmd_click_opens_the_link_under_the_pointer() {
 /// sent nothing of a Cmd+click on a link.
 #[test]
 fn a_marked_link_opens_where_it_leads_or_not_at_all() {
+    use crate::app::links::Open;
     let Some(mut t) = TestApp::new() else { return };
     let opened = t.catch_opens();
     t.feed(0, RUNNING);
@@ -5989,7 +6065,6 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
     let sent = t.written(0);
     let (x, y) = t.cell_center(0, 2);
     t.cmd_click(x, y);
-    use crate::app::links::Open;
     assert_eq!(
         opened.lock().unwrap().as_slice(),
         [Open::Url("https://real.example/x".into())]
@@ -6070,7 +6145,7 @@ fn walking_back_through_history_shows_it_as_a_list() {
     assert_eq!(t.input(), "ls -la");
     // It stands on the input bar, above it.
     let pane = t.app.mux.focused_pane().unwrap().viewport;
-    let bottom = top + tall * (count as f32 + 2.0);
+    let bottom = top + tall * (num::f32_from_usize(count) + 2.0);
     assert!(bottom <= pane.y + pane.height && bottom > pane.y + pane.height * 0.5);
 
     t.key(NamedKey::ArrowUp);
@@ -6179,6 +6254,10 @@ fn ctrl_r_searches_the_history() {
 /// above its own it may stand, as a menu does; over the title bar
 /// or its own input bar, never. With no room there is no panel.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn the_history_panel_is_cut_to_the_room_there_is() {
     let Some(mut t) = TestApp::new() else { return };
     let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
@@ -6271,8 +6350,13 @@ fn the_history_panel_lights_the_command_stood_on() {
     t.app.update_display();
     let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
     // Just inside the right edge of each row, past any text.
-    let x = (pane.x + pane.width * 0.6) as u32;
-    let row = |index: usize| frame.pixel(x, (top + tall * (index as f32 + 0.5)) as u32);
+    let x = num::u32_from_f32(pane.x + pane.width * 0.6);
+    let row = |index: usize| {
+        frame.pixel(
+            x,
+            num::u32_from_f32(top + tall * (num::f32_from_usize(index) + 0.5)),
+        )
+    };
     assert_eq!(row(0), plain);
     assert_eq!(row(1), lit, "the row stood on");
     assert_eq!(row(2), plain);
@@ -6716,6 +6800,10 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
 /// panes make room as it moves, and the width is in the config when
 /// it is let go. The rail has no such edge.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn dragging_the_sidebar_edge_resizes_it_and_saves_the_width() {
     let scratch = Scratch::new("sidebar-drag");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -6831,7 +6919,10 @@ fn commands_from_other_terminals_are_in_the_history() {
     let file = scratch.dir().join("zsh_history");
     std::fs::write(&file, ": 100:0;ls\n").unwrap();
     let mut shell = flux_shell::history::HistoryFile::new(file.clone(), flux_shell::history::zsh);
-    t.app.base_history.take_in(shell.read_if_changed().unwrap());
+    assert_eq!(
+        t.app.base_history.take_in(shell.read_if_changed().unwrap()),
+        1
+    );
     t.app.shell_history = Some(shell);
 
     t.key(NamedKey::ArrowUp);
@@ -6877,6 +6968,10 @@ fn sidebar_entries_say_their_kind_and_their_key() {
 /// values an editor passes through as you type, and the ones that
 /// once stopped the window dead.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_saved_value_flux_cannot_draw_with_is_refused() {
     let scratch = Scratch::new("live-bad");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -6939,6 +7034,10 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
 /// and the terminal's text does not change. Its font can be named,
 /// and one that is not installed is refused.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
     let scratch = Scratch::new("live-ui-font");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -7105,6 +7204,10 @@ fn the_next_launch_notice_is_for_the_save_that_earned_it() {
 /// What a refused value gives way to is what the window is running
 /// with, not what Flux ships with.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_refused_value_keeps_what_is_in_force() {
     let scratch = Scratch::new("live-keep");
     let Some(mut t) = TestApp::watching(&scratch) else {
@@ -7127,6 +7230,10 @@ fn a_refused_value_keeps_what_is_in_force() {
 /// A sidebar hidden by a saved config while its rail was open comes
 /// back as a closed rail.
 #[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
 fn a_rail_hidden_by_a_save_comes_back_closed() {
     let scratch = Scratch::new("live-rail");
     let Some(mut t) = TestApp::watching(&scratch) else {

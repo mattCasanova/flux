@@ -6,12 +6,12 @@
 use crate::atlas::Icon;
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, measure};
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 impl Renderer {
     /// The panel-toggle button's current clickable rect (physical px),
     /// set by `set_titlebar`.
-    pub fn titlebar_toggle_rect(&self) -> (f32, f32, f32, f32) {
+    pub const fn titlebar_toggle_rect(&self) -> (f32, f32, f32, f32) {
         self.titlebar_toggle
     }
 
@@ -19,7 +19,7 @@ impl Renderer {
     /// `toggle_x` the button's left edge (both physical px — the app
     /// clears the traffic lights with it).
     pub fn set_titlebar(&mut self, height: f32, toggle_x: f32) {
-        let window_w = self.gpu.surface_config.width as f32;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
         let mut instances = std::mem::take(&mut self.titlebar_instances);
         instances.clear();
 

@@ -11,6 +11,7 @@
 //! leaving any other way puts back the theme that was there.
 
 use flux_renderer::{NoticeTone, OverlayHit};
+use flux_types::num;
 
 use super::{App, PopupState};
 
@@ -33,7 +34,7 @@ impl App {
                 }
             }
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
-                self.close_overlay()
+                self.close_overlay();
             }
         }
     }
@@ -165,7 +166,7 @@ impl App {
 
     /// True while the cheat sheet, the palette or the theme picker
     /// is up.
-    pub(super) fn overlay_open(&self) -> bool {
+    pub(super) const fn overlay_open(&self) -> bool {
         matches!(
             self.popup,
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes
@@ -177,7 +178,7 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         match &self.renderer {
             Some(renderer) if self.mouse.in_window => {
-                renderer.overlay_hit(at.x as f32, at.y as f32)
+                renderer.overlay_hit(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
             }
             _ => OverlayHit::Outside,
         }
@@ -240,7 +241,7 @@ impl App {
         let shown_selected = self
             .renderer
             .as_ref()
-            .and_then(|renderer| renderer.overlay_selected());
+            .and_then(flux_renderer::Renderer::overlay_selected);
         match self.popup {
             PopupState::Palette => {
                 let Some(shown) = shown_selected else {
@@ -288,11 +289,12 @@ impl App {
         let cell_h = self
             .renderer
             .as_ref()
-            .map(|r| r.cell_metrics().height)
-            .unwrap_or(16.0);
+            .map_or(16.0, |r| r.cell_metrics().height);
         self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / cell_h,
+            winit::event::MouseScrollDelta::PixelDelta(position) => {
+                num::f32_from_f64(position.y) / cell_h
+            }
         };
         let whole = self.scroll_accum.trunc();
         if whole == 0.0 {
@@ -301,10 +303,10 @@ impl App {
         self.scroll_accum -= whole;
         // Wheel up (positive) moves the pick up.
         if matches!(self.popup, PopupState::Themes) {
-            self.theme_picker.step(-(whole as i32));
+            self.theme_picker.step(-num::i32_from_f32(whole));
             return self.preview_picked_theme();
         }
-        self.palette.step(-(whole as i32));
+        self.palette.step(-num::i32_from_f32(whole));
         self.refresh_overlay();
     }
 
@@ -361,6 +363,13 @@ impl App {
     pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
         use winit::keyboard::{Key, NamedKey};
 
+        // What the key does to the list, if anything.
+        enum Move {
+            Step(i32),
+            Backspace,
+            Type(String),
+        }
+
         // The two toggles work from inside either overlay: the same
         // chord closes, the other one switches.
         match action {
@@ -379,12 +388,6 @@ impl App {
             _ => return,
         };
 
-        // What the key does to the list, if anything.
-        enum Move {
-            Step(i32),
-            Backspace,
-            Type(String),
-        }
         let step = match &event.logical {
             Key::Named(NamedKey::Enter) => {
                 if themes {

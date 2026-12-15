@@ -101,10 +101,10 @@ impl ConfigWatch {
         let theme_now = self.theme.as_deref().and_then(stamp);
         let theme_file_changed = theme_now != self.theme_seen;
         self.theme_seen = theme_now;
-        let config = if config_now != self.config_seen {
-            self.read(config_now)
-        } else {
+        let config = if config_now == self.config_seen {
             None
+        } else {
+            self.read(config_now)
         };
         Some(Seen {
             config,
@@ -215,7 +215,10 @@ mod tests {
     #[test]
     fn nothing_is_looked_at_before_its_time_and_nothing_found_unchanged() {
         let (file, mut watch, due) = watching("quiet");
-        assert_eq!(watch.look(due - Duration::from_millis(1)), None);
+        assert_eq!(
+            watch.look(due.checked_sub(Duration::from_millis(1)).unwrap()),
+            None
+        );
         assert_eq!(
             watch.look(due),
             Some(Seen {
@@ -228,6 +231,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the size read from the file is stored as parsed, with no arithmetic between"
+    )]
     fn a_change_is_reported_once_and_says_what_kind() {
         let (file, mut watch, due) = watching("kinds");
         save(&file, &SHIPPED.replace("size = 14.0", "size = 15.25"));
