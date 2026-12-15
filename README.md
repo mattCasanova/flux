@@ -98,6 +98,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   when it has gone quiet and is waiting for you, blue when a command
   finished while you were elsewhere, red if it failed, yellow for a
   bell, purple when a program has stopped to ask you something. A
+  working tab also has a thin bar along its entry: a piece that
+  slides across, or, when the program says how far along it is, a
+  bar filled that far. A
   program can say what it is doing itself: Flux speaks the Program
   Status Protocol (OSC 7501), which Claude Code uses, so its tab
   shows working, finished and "needs you" (a permission, a question)

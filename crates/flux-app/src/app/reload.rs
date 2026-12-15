@@ -325,6 +325,8 @@ impl App {
             return;
         }
         self.theme = theme;
+        // The command line is painted in the theme's colors.
+        self.painted_line = None;
         for (_, pane) in self.mux.all_panes_mut() {
             pane.terminal.set_theme(self.theme.clone());
         }

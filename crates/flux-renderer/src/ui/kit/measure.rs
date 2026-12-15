@@ -79,6 +79,14 @@ pub(crate) const SIDEBAR_SHADOW_REACH: f32 = 4.0;
 pub(crate) const SIDEBAR_SHADOW_ALPHA: f32 = 0.4;
 /// The gap between two entries' highlights.
 pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
+/// The bar along the foot of a working entry: how thick it is, how
+/// far it stands off the entry's foot, and how much of the entry's
+/// width the sliding piece takes.
+pub(crate) const SWEEP_THICK: f32 = 2.0;
+pub(crate) const SWEEP_LIFT: f32 = 3.0;
+pub(crate) const SWEEP_PIECE: f32 = 0.35;
+/// How strong the bar's track is next to the bar itself.
+pub(crate) const SWEEP_TRACK_ALPHA: f32 = 0.18;
 /// A close button: the square that can be pressed, and the icon in it.
 pub(crate) const CLOSE_BUTTON: f32 = 18.0;
 pub(crate) const CLOSE_ICON: f32 = 13.0;

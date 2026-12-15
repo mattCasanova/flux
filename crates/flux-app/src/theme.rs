@@ -150,6 +150,7 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
                     theme.ui.set_by_name(key, color);
                 }
             }
+            theme.ui.follow(|name| ui.contains_key(name));
         }
         Some(_) => problems.push("`ui` must be a table: write it as [ui]".into()),
     }

@@ -482,6 +482,7 @@ impl ThemeConfig {
                 None => log::warn!("invalid [theme.ui] {name} = {hex:?}; keeping default"),
             }
         }
+        theme.ui.follow(|name| self.ui.contains_key(name));
 
         theme
     }
@@ -660,6 +661,19 @@ pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Res
     use anyhow::Context;
     edit_toml_file(path, |document| {
         for (table_name, key, new) in values {
+            if !document.contains_key(table_name) {
+                // A new table goes at the very end. Comments that end
+                // the file belong to the table above them (the list of
+                // keys under `[keys]`): they stay above the new one,
+                // or a line uncommented there later would land in it.
+                let mut table = toml_edit::Table::new();
+                let above = document.trailing().as_str().unwrap_or("").to_string();
+                if !above.trim().is_empty() {
+                    table.decor_mut().set_prefix(format!("{above}\n"));
+                    document.set_trailing("");
+                }
+                document.insert(table_name, toml_edit::Item::Table(table));
+            }
             let item = document
                 .entry(table_name)
                 .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
@@ -1064,6 +1078,45 @@ mod tests {
 
     /// Writing the theme's name changes that one value: comments,
     /// spacing and every other key come through untouched.
+    /// A table the file does not have yet is added at its end, below
+    /// the comments that close the file: those belong to the table
+    /// above them (the list of keys under `[keys]`), and a line
+    /// uncommented there later must still be a key.
+    #[test]
+    fn a_new_table_goes_below_the_files_last_comments() {
+        let dir = std::env::temp_dir().join(format!("flux-newtable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(
+            &path,
+            "[font]\nsize = 14.0\n\n[keys]\n# Every action:\n# new_tab = \"cmd+t\"\n",
+        )
+        .unwrap();
+        set_values(
+            &path,
+            &[
+                ("cursor", "style", toml_edit::Value::from("underline")),
+                ("cursor", "blink", toml_edit::Value::from(true)),
+            ],
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (keys, list, cursor) = (
+            text.find("[keys]").unwrap(),
+            text.find("# new_tab").unwrap(),
+            text.find("[cursor]").unwrap(),
+        );
+        assert!(keys < list && list < cursor, "{text}");
+        assert!(text.contains("style = \"underline\"") && text.contains("blink = true"));
+        // Uncommented, the key is still under [keys].
+        let edited = text.replace("# new_tab", "new_tab");
+        let parsed: toml::Table = toml::from_str(&edited).unwrap();
+        assert!(parsed["keys"].as_table().unwrap().contains_key("new_tab"));
+        assert_eq!(parsed["cursor"].as_table().unwrap().len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn setting_the_theme_name_leaves_the_rest_of_the_file_alone() {
         let dir = std::env::temp_dir().join(format!("flux-setname-{}", std::process::id()));

@@ -27,6 +27,18 @@ pub struct SidebarEntry {
     /// The key that goes to it ("⌘1"), shown at the entry's far end.
     /// Empty for none.
     pub hint: String,
+    /// The bar along its foot while it works, if it has one.
+    pub sweep: Option<Sweep>,
+}
+
+/// The bar along the foot of a working entry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sweep {
+    /// Work of unknown length: a piece that slides across and starts
+    /// again. How far through one crossing it is, from 0 to 1.
+    Sliding(f32),
+    /// The program says how far along it is, from 0 to 1.
+    Filled(f32),
 }
 
 /// How the panel is drawn this frame.
@@ -251,6 +263,37 @@ impl Renderer {
                 } else {
                     ui.tab_text
                 };
+                if let Some(sweep) = entry.sweep {
+                    let thick = canvas.pt(measure::SWEEP_THICK).round().max(1.0);
+                    let lift = canvas.pt(measure::SWEEP_LIFT).round();
+                    let left = inset + pad;
+                    let track = (width - left * 2.0).max(0.0);
+                    let y = entry_top + entry_h - lift - thick;
+                    let color = ui.sidebar_running;
+                    // The piece, cut where it runs off either end.
+                    let (from, to) = match sweep {
+                        Sweep::Sliding(at) => {
+                            let piece = track * measure::SWEEP_PIECE;
+                            let start = -piece + (track + piece) * at.clamp(0.0, 1.0);
+                            (start.max(0.0), (start + piece).min(track))
+                        }
+                        Sweep::Filled(done) => (0.0, track * done.clamp(0.0, 1.0)),
+                    };
+                    if track > 0.0 {
+                        canvas.rounded(
+                            Rect::new(left, y, track, thick),
+                            thick * 0.5,
+                            Color::new(color.r, color.g, color.b, measure::SWEEP_TRACK_ALPHA),
+                        );
+                    }
+                    if to > from {
+                        canvas.rounded(
+                            Rect::new((left + from).round(), y, (to - from).round(), thick),
+                            thick * 0.5,
+                            color,
+                        );
+                    }
+                }
 
                 // The icon, in the middle of the entry's height, with
                 // the status dot on its lower right corner. Filled =

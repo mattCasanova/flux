@@ -552,6 +552,12 @@ impl App {
         let floating = self.sidebar_rail && labels > 0.0;
         let mut entries: Vec<flux_renderer::SidebarEntry> = Vec::new();
         let mut card = None;
+        // Where a sliding bar has got to in its crossing, and whether
+        // any entry has one (frames are then owed).
+        let crossing = super::SWEEP_CROSSING.as_secs_f32();
+        let slide =
+            (now.saturating_duration_since(self.sweep_from).as_secs_f32() % crossing) / crossing;
+        let mut sliding = false;
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
                 .focused_pane()
@@ -592,8 +598,32 @@ impl App {
                     .and_then(|go| self.keymap.chord_for(*go))
                     .map(|chord| chord.to_symbols())
                     .unwrap_or_default(),
+                sweep: (status == TabStatus::Running)
+                    .then(|| {
+                        // How far along, if a program here says; else
+                        // a piece that slides, unless motion is off.
+                        let told = tab
+                            .root
+                            .panes()
+                            .iter()
+                            .filter(|pane| pane.terminal.is_executing())
+                            .filter_map(|pane| pane.terminal.program_status())
+                            .find_map(|said| said.progress);
+                        match told {
+                            Some(done) => {
+                                Some(flux_renderer::Sweep::Filled(f32::from(done) / 100.0))
+                            }
+                            None if self.config.sidebar.animate => {
+                                sliding = true;
+                                Some(flux_renderer::Sweep::Sliding(slide))
+                            }
+                            None => None,
+                        }
+                    })
+                    .flatten(),
             });
         }
+        self.sweeping = sliding;
         let focused = self.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.

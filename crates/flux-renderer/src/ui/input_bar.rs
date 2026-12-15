@@ -148,10 +148,11 @@ impl Renderer {
                     .cursor
                     .filter(|&(row, _)| row == line_idx && self.cursor_on);
                 let block = self.cursor_style == crate::CursorStyle::Block;
+                let mut late_cursor: Option<CellInstance> = None;
                 if let Some((_, cursor_col)) = cursor_here {
                     let cx = bar_x + (PREFIX_CHARS + cursor_col) as f32 * cell_w;
                     let (position, size) = self.cursor_rect(cx, line_y);
-                    instances.push(CellInstance {
+                    let cursor = CellInstance {
                         position,
                         size,
                         glyph_uv: [0.0, 0.0, 0.0, 0.0],
@@ -168,7 +169,14 @@ impl Renderer {
                             cursor_color.a,
                         ],
                         shape: [0.0; 4],
-                    });
+                    };
+                    // A block goes under its character; an underline
+                    // over it, or a letter's tail would cut it.
+                    if block {
+                        instances.push(cursor);
+                    } else {
+                        late_cursor = Some(cursor);
+                    }
                 }
 
                 for (i, ch) in line_text.chars().enumerate() {
@@ -204,6 +212,7 @@ impl Renderer {
                     };
                     self.render_glyph(ch, style, x, line_y, baseline, fg, bg, &mut instances);
                 }
+                instances.extend(late_cursor);
                 // The newline is a character of the text too.
                 line_start += line_text.chars().count() + 1;
             }

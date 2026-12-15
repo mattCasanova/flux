@@ -217,6 +217,26 @@ impl UiColors {
     }
 
     /// The name of every slot, as a theme file spells it.
+    /// Slots that take their color from another unless set
+    /// themselves: (the slot, the one it follows).
+    pub const FOLLOWS: [(&'static str, &'static str); 2] =
+        [("input_rule", "divider"), ("input_prompt", "accent")];
+
+    /// After a theme's own `[ui]` keys are applied: a slot that
+    /// follows another takes that one's color, unless the theme set
+    /// it too. So a theme that sets `accent` and has never heard of
+    /// `input_prompt` still gets its accent on the prompt mark.
+    pub fn follow(&mut self, set: impl Fn(&str) -> bool) {
+        for (slot, leader) in Self::FOLLOWS {
+            if set(leader)
+                && !set(slot)
+                && let Some(color) = self.get_by_name(leader)
+            {
+                self.set_by_name(slot, color);
+            }
+        }
+    }
+
     pub const NAMES: [&'static str; 36] = [
         "accent",
         "divider",
@@ -503,6 +523,25 @@ impl Default for ResolvedTheme {
 
 #[cfg(test)]
 mod tests {
+    /// A theme that sets `accent` and `divider` and knows nothing of
+    /// the input box's own slots still colors the box with them; one
+    /// that sets the box's slots keeps those.
+    #[test]
+    fn slots_that_follow_take_their_leaders_override() {
+        let red = Color::new(1.0, 0.0, 0.0, 1.0);
+        let green = Color::new(0.0, 1.0, 0.0, 1.0);
+        let mut ui = ResolvedTheme::default().ui;
+        let was = ui.input_rule;
+        ui.set_by_name("accent", red);
+        ui.follow(|name| name == "accent");
+        assert_eq!(ui.input_prompt, red);
+        assert_eq!(ui.input_rule, was, "divider was not set");
+
+        ui.set_by_name("input_prompt", green);
+        ui.follow(|name| name == "accent" || name == "input_prompt");
+        assert_eq!(ui.input_prompt, green, "its own word wins");
+    }
+
     use super::*;
 
     #[test]

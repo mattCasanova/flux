@@ -338,6 +338,10 @@ impl Renderer {
             shape: [0.0; 4],
         };
         self.frame_instances.clear();
+        // Where a line `thick` pixels wide starts in a gutter `gap`
+        // wide to lie down its middle, on whole pixels: the divider
+        // and the border's side there must be the same pixels.
+        let middle = |gap: f32, thick: f32| ((gap - thick) * 0.5).floor();
         // Where an end of a divider is at the room's edge it goes on
         // to the outer edge, through the padding, as the border does.
         let reach = |from: f32, to: f32, room: (f32, f32), outer: (f32, f32)| {
@@ -362,7 +366,7 @@ impl Renderer {
                     (room.y, room.y + room.height),
                     (outer.y, outer.y + outer.height),
                 );
-                flux_types::Rect::new(g.x + (g.width - 1.0) * 0.5, top, 1.0, bottom - top)
+                flux_types::Rect::new(g.x + middle(g.width, 1.0), top, 1.0, bottom - top)
             } else {
                 let (left, right) = reach(
                     g.x,
@@ -370,38 +374,40 @@ impl Renderer {
                     (room.x, room.x + room.width),
                     (outer.x, outer.x + outer.width),
                 );
-                flux_types::Rect::new(left, g.y + (g.height - 1.0) * 0.5, right - left, 1.0)
+                flux_types::Rect::new(left, g.y + middle(g.height, 1.0), right - left, 1.0)
             };
             self.frame_instances.push(rect(line, divider));
         }
         if let Some(f) = focused
             && let Some(gutter) = gutters.first()
         {
-            // Half a gutter out from the pane puts a side on the
-            // divider there; a side at the room's edge goes to the
+            // A side next to another pane lies on the divider
+            // between them; a side at the room's edge goes to the
             // outer edge.
             let line = self.ui_scale.round().max(1.0);
-            let reach = (gutter.width.min(gutter.height) * 0.5).floor();
+            let gap = gutter.width.min(gutter.height);
+            let before = gap - middle(gap, 1.0);
+            let after = middle(gap, 1.0) + line;
             let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
             let left = if at_edge(f.x, room.x) {
                 outer.x
             } else {
-                f.x - reach
+                f.x - before
             };
             let top = if at_edge(f.y, room.y) {
                 outer.y
             } else {
-                f.y - reach
+                f.y - before
             };
             let right = if at_edge(f.x + f.width, room.x + room.width) {
                 outer.x + outer.width
             } else {
-                f.x + f.width + reach
+                f.x + f.width + after
             };
             let bottom = if at_edge(f.y + f.height, room.y + room.height) {
                 outer.y + outer.height
             } else {
-                f.y + f.height + reach
+                f.y + f.height + after
             };
             let (wide, tall) = (right - left, bottom - top);
             for side in [

@@ -3574,6 +3574,19 @@ fn snapshot_app_screens_when_asked() {
         std::fs::create_dir_all(cwd.join("src")).unwrap();
         t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
         t.shoot(&dir, "app-input-color");
+
+        // A working tab's bar, part way across; and one that knows
+        // how far along it is.
+        t.feed(0, b"make\r\n");
+        t.feed(0, RUNNING);
+        t.feed(
+            1,
+            b"\x1b]7501;state=working:progress=65:app=claude-code\x07",
+        );
+        let from = t.app.sweep_from;
+        t.app
+            .update_sidebar_at(from + crate::app::SWEEP_CROSSING * 3 / 5);
+        t.shoot(&dir, "app-sweep");
     }
 
     std::fs::remove_dir_all(&cwd).unwrap();
@@ -5552,6 +5565,56 @@ fn a_cursor_style_flux_does_not_have_is_refused() {
         "{:?}",
         t.notice_text()
     );
+}
+
+/// A working tab's entry has a bar along its foot: a piece that
+/// slides across and starts again, redrawn frame by frame; or, when
+/// the program says how far along it is, a bar filled that far. With
+/// motion off nothing slides, and an idle tab has no bar.
+#[test]
+fn a_working_tab_has_a_bar_that_slides_or_fills() {
+    let Some(mut t) = TestApp::new() else { return };
+    let sweep = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].sweep;
+    assert_eq!(sweep(&t), None, "idle");
+    assert!(!t.app.sweeping);
+
+    t.feed(0, b"make\r\n");
+    t.feed(0, RUNNING);
+    let Some(flux_renderer::Sweep::Sliding(at)) = sweep(&t) else {
+        panic!("a working tab slides: {:?}", sweep(&t));
+    };
+    assert!(t.app.sweeping);
+    // The loop is asked back for the next frame, and the piece moves.
+    let now = t.app.now();
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_some_and(|next| next <= now + crate::rail::FRAME)
+    );
+    t.app.run_timers(now + crate::app::SWEEP_CROSSING / 4);
+    let Some(flux_renderer::Sweep::Sliding(later)) = sweep(&t) else {
+        panic!("still sliding");
+    };
+    assert!((later - at).abs() > 0.1, "it moved: {at} then {later}");
+
+    // The program says it is 40% done: the bar says so, and holds still.
+    t.feed(0, b"\x1b]7501;state=working:progress=40\x07");
+    assert_eq!(sweep(&t), Some(flux_renderer::Sweep::Filled(0.4)));
+    assert!(!t.app.sweeping, "nothing slides: no frames are owed");
+    t.feed(0, b"\x1b]7501;state=working\x07");
+
+    // Motion off: no sliding piece.
+    t.app.config.sidebar.animate = false;
+    t.app.update_sidebar();
+    assert_eq!(sweep(&t), None);
+    assert!(!t.app.sweeping);
+    t.app.config.sidebar.animate = true;
+
+    // Done: no bar, and no more frames.
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert_eq!(sweep(&t), None);
+    assert!(!t.app.sweeping);
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

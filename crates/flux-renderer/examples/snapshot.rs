@@ -58,6 +58,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Idle,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘1".into(),
+                sweep: None,
             },
             SidebarEntry {
                 title: "pr-pilates".into(),
@@ -65,6 +66,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Running,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘2".into(),
+                sweep: None,
             },
             SidebarEntry {
                 title: "~".into(),
@@ -72,6 +74,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Failed,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘3".into(),
+                sweep: None,
             },
             SidebarEntry {
                 title: "blog".into(),
@@ -79,6 +82,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Finished,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘4".into(),
+                sweep: None,
             },
             SidebarEntry {
                 title: "notes".into(),
@@ -86,6 +90,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Bell,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘5".into(),
+                sweep: None,
             },
             SidebarEntry {
                 title: "api".into(),
@@ -93,6 +98,7 @@ fn main() -> anyhow::Result<()> {
                 status: TabStatus::Waiting,
                 icon: flux_renderer::Icon::SquareTerminal,
                 hint: "⌘6".into(),
+                sweep: None,
             },
         ],
         0,

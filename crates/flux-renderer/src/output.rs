@@ -239,6 +239,7 @@ impl Renderer {
 
         // A blinking cursor in its off half is simply not there.
         let show_cursor = view.show_cursor && self.cursor_on;
+        let mut late_cursor: Option<CellInstance> = None;
         if show_cursor
             && !grid.cursor_hidden
             && let Some((col, row)) = grid.cursor
@@ -248,7 +249,7 @@ impl Renderer {
             let cursor_y = pad_y + row as f32 * cell_h + y_shift;
             let cursor_color = self.ui.cursor;
             let (position, size) = self.cursor_rect(cursor_x, cursor_y);
-            instances.push(CellInstance {
+            let cursor = CellInstance {
                 position,
                 size,
                 glyph_uv: [0.0, 0.0, 0.0, 0.0],
@@ -265,7 +266,16 @@ impl Renderer {
                     cursor_color.a,
                 ],
                 shape: [0.0; 4],
-            });
+            };
+            // A block goes under its character, which is then drawn
+            // inverted on it. An underline goes over everything in
+            // its cell — the cell's own background, the tail of a
+            // `g` — or it would be painted out.
+            if self.cursor_style == crate::CursorStyle::Block {
+                instances.push(cursor);
+            } else {
+                late_cursor = Some(cursor);
+            }
         }
 
         for row in 0..grid.rows {
@@ -356,6 +366,8 @@ impl Renderer {
                 );
             }
         }
+
+        instances.extend(late_cursor);
 
         // Floating block header (#28): pinned along the pane's top
         // edge while the block's own header rows are scrolled off.
