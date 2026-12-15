@@ -236,13 +236,13 @@ mod tests {
         let rows = &panel.sections[0].rows;
         assert_eq!(rows[0].label, "Tokyo Night Storm");
         assert_eq!(rows[0].hint, "built in");
-        assert_eq!(rows[3].label, "Catppuccin Mocha");
-        assert_eq!(rows[3].hint, "in use · built in");
-        assert_eq!(panel.selected, Some(3));
+        assert_eq!(rows[4].label, "Catppuccin Mocha");
+        assert_eq!(rows[4].hint, "in use · built in");
+        assert_eq!(panel.selected, Some(4));
         let built_in = crate::theme::BUILT_IN.len();
         assert_eq!(
             panel.footer,
-            format!("4 of {built_in} · Enter keeps · Esc puts back")
+            format!("5 of {built_in} · Enter keeps · Esc puts back")
         );
         // No theme named in the config (its colors are the config's
         // own): nothing is highlighted until the first move, which
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(picker.selected, crate::theme::BUILT_IN.len() - 1);
         let panel = picker.panel(2);
         assert_eq!(panel.sections[0].rows.len(), 2);
-        assert_eq!(panel.sections[0].rows[1].label, "Tokyo Night Neon");
+        assert_eq!(panel.sections[0].rows[1].label, "Catppuccin Latte");
         assert_eq!(panel.selected, Some(1));
     }
 

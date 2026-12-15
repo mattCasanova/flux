@@ -2332,7 +2332,7 @@ fn a_theme_that_is_not_there_is_said_on_screen() {
     t.app.report_theme_problems();
     assert_eq!(
         t.notice_text(),
-        "no theme called \"tokio-night\" (there are: tokyo-night-storm, tokyo-night, tokyo-night-day, catp…"
+        "no theme called \"tokio-night\" (there are: tokyo-night-storm, tokyo-night, tokyo-night-day, toky…"
     );
     assert!(t.notice_text().chars().count() <= 96);
 }
@@ -2905,9 +2905,13 @@ fn the_picker_previews_as_you_move_and_esc_puts_the_old_theme_back() {
     t.key(NamedKey::ArrowDown);
     assert_eq!(t.app.theme, of("tokyo-night"));
     assert_eq!(t.pane_color(), rgb(of("tokyo-night").background));
-    t.key(NamedKey::ArrowDown);
-    t.key(NamedKey::ArrowDown);
-    t.key(NamedKey::ArrowDown);
+    let latte = crate::theme::BUILT_IN
+        .iter()
+        .position(|(name, _)| *name == "catppuccin-latte")
+        .unwrap();
+    for _ in 1..latte {
+        t.key(NamedKey::ArrowDown);
+    }
     assert_eq!(t.app.theme, of("catppuccin-latte"));
     // The window behind the list is not dimmed: its far corner is
     // the theme's own sidebar color.

@@ -30,7 +30,7 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 /// The themes built into Flux: file name (without `.toml`) and text.
 /// `resources/themes/tokyo-night-storm.toml` doubles as the commented
 /// reference for writing one.
-pub const BUILT_IN: [(&str, &str); 6] = [
+pub const BUILT_IN: [(&str, &str); 8] = [
     (
         "tokyo-night-storm",
         include_str!("../../../resources/themes/tokyo-night-storm.toml"),
@@ -44,16 +44,24 @@ pub const BUILT_IN: [(&str, &str); 6] = [
         include_str!("../../../resources/themes/tokyo-night-day.toml"),
     ),
     (
+        "tokyo-night-neon",
+        include_str!("../../../resources/themes/tokyo-night-neon.toml"),
+    ),
+    (
         "catppuccin-mocha",
         include_str!("../../../resources/themes/catppuccin-mocha.toml"),
     ),
     (
-        "catppuccin-latte",
-        include_str!("../../../resources/themes/catppuccin-latte.toml"),
+        "catppuccin-macchiato",
+        include_str!("../../../resources/themes/catppuccin-macchiato.toml"),
     ),
     (
-        "tokyo-night-neon",
-        include_str!("../../../resources/themes/tokyo-night-neon.toml"),
+        "catppuccin-frappe",
+        include_str!("../../../resources/themes/catppuccin-frappe.toml"),
+    ),
+    (
+        "catppuccin-latte",
+        include_str!("../../../resources/themes/catppuccin-latte.toml"),
     ),
 ];
 
@@ -879,8 +887,8 @@ mod tests {
             (
                 "missing",
                 "no theme called \"missing\" (there are: tokyo-night-storm, tokyo-night, \
-                 tokyo-night-day, catppuccin-mocha, catppuccin-latte, tokyo-night-neon, broken, huge, \
-                 paper)",
+                 tokyo-night-day, tokyo-night-neon, catppuccin-mocha, catppuccin-macchiato, \
+                 catppuccin-frappe, catppuccin-latte, broken, huge, paper)",
             ),
             (
                 "../paper",
