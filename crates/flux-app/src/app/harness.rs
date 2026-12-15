@@ -2599,22 +2599,27 @@ fn a_config_saved_with_a_mistake_changes_nothing() {
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
 }
 
-/// A change outside the theme is not applied to the running window,
-/// and Flux says so; a theme change saved with it still is.
+/// A setting the window can change as it runs is applied when the
+/// config is saved, and Flux says so; a theme change saved with it
+/// is applied too, and has its say first.
 #[test]
-fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
+fn a_saved_setting_is_applied_to_the_running_window() {
     let scratch = Scratch::new("live-rest");
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let width = t.app.config.sidebar.width;
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
     let both = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"")
-        .replacen("width = 230", "width = 300", 1);
+        .replacen("width = 230", "width = 300", 1)
+        .replacen("size = 14.0", "size = 18.0", 1);
     std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
     t.look();
-    assert_eq!(
-        t.app.config.sidebar.width, width,
-        "not applied to the open window"
+    assert_eq!(t.app.config.sidebar.width, 300.0);
+    assert_eq!(t.app.sidebar_width_px(), 300.0 * t.app.screen.scale);
+    assert_eq!(t.app.font_size, 18.0, "the text is drawn at the new size");
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        "and the pane is fitted to it"
     );
     assert_eq!(
         t.app.theme,
@@ -2627,7 +2632,34 @@ fn other_settings_wait_for_the_next_launch_and_flux_says_so() {
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
     assert_eq!(
         t.app.notices.waiting().first().copied(),
-        Some("config saved — changes outside [theme] take effect at the next launch")
+        Some("config applied")
+    );
+}
+
+/// A setting the window cannot change as it runs waits for the next
+/// launch, and Flux says so — also when it is saved together with
+/// one that is applied.
+#[test]
+fn settings_that_cannot_change_live_wait_and_flux_says_so() {
+    let scratch = Scratch::new("live-waits");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let title = t.app.config.window.title.clone();
+    let both = SHIPPED_CONFIG
+        .replacen("title = \"Flux", "title = \"Mine", 1)
+        .replacen("width = 230", "width = 300", 1);
+    assert_ne!(both, SHIPPED_CONFIG);
+    std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
+    t.look();
+    assert_eq!(
+        t.app.config.window.title, title,
+        "not until the next launch"
+    );
+    assert_eq!(t.app.config.sidebar.width, 300.0, "applied all the same");
+    assert_eq!(
+        t.notice_text(),
+        "config saved — some changes take effect at the next launch"
     );
 }
 
@@ -2774,14 +2806,14 @@ fn a_theme_fault_is_not_lost_behind_the_next_launch_notice() {
     );
     assert_eq!(
         t.app.notices.waiting().first().copied(),
-        Some("config saved — changes outside [theme] take effect at the next launch")
+        Some("config applied")
     );
 }
 
 /// A setting outside [theme] changed once is said once: later theme
 /// saves are confirmed as theme saves.
 #[test]
-fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
+fn a_setting_is_reported_once_not_at_every_later_save() {
     let scratch = Scratch::new("live-once");
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
@@ -2789,10 +2821,7 @@ fn the_next_launch_notice_is_not_repeated_at_every_later_save() {
     let wider = SHIPPED_CONFIG.replacen("width = 230", "width = 300", 1);
     std::fs::write(scratch.dir().join("config.toml"), &wider).unwrap();
     t.look();
-    assert!(
-        t.notice_text()
-            .starts_with("config saved — changes outside [theme]")
-    );
+    assert_eq!(t.notice_text(), "config applied");
 
     std::fs::write(
         scratch.dir().join("config.toml"),

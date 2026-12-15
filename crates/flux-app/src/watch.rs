@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::config::{FluxConfig, ThemeConfig};
+use crate::config::FluxConfig;
 
 /// How often the files are looked at.
 pub const POLL: Duration = Duration::from_secs(1);
@@ -54,10 +54,10 @@ pub struct Seen {
 /// A changed config file, read.
 #[derive(Debug, PartialEq)]
 pub enum ConfigRead {
-    /// It parses. `theme` is its `[theme]` table; the flags say what
+    /// It parses. `config` is what it holds; the flags say what
     /// differs from the config as last read.
     Taken {
-        theme: Box<ThemeConfig>,
+        config: Box<FluxConfig>,
         theme_changed: bool,
         rest_changed: bool,
     },
@@ -154,10 +154,9 @@ impl ConfigWatch {
             before.theme = new.theme.clone();
             before != new
         };
-        let theme = Box::new(new.theme.clone());
-        self.config_read = new;
+        self.config_read = new.clone();
         Some(ConfigRead::Taken {
-            theme,
+            config: Box::new(new),
             theme_changed,
             rest_changed,
         })
@@ -224,7 +223,7 @@ mod tests {
     #[test]
     fn a_change_is_reported_once_and_says_what_kind() {
         let (file, mut watch, due) = watching("kinds");
-        save(&file, &SHIPPED.replace("size = 14.0", "size = 15.5"));
+        save(&file, &SHIPPED.replace("size = 14.0", "size = 15.25"));
         let Some(Seen {
             config:
                 Some(ConfigRead::Taken {
@@ -243,7 +242,7 @@ mod tests {
 
         save(
             &file,
-            &SHIPPED.replace("size = 14.0", "size = 15.5").replace(
+            &SHIPPED.replace("size = 14.0", "size = 15.25").replace(
                 "name = \"tokyo-night-storm\"",
                 "name = \"catppuccin-latte\"",
             ),
@@ -251,7 +250,7 @@ mod tests {
         let Some(Seen {
             config:
                 Some(ConfigRead::Taken {
-                    theme,
+                    config,
                     theme_changed,
                     rest_changed,
                 }),
@@ -264,7 +263,8 @@ mod tests {
             theme_changed && !rest_changed,
             "the size was said last time"
         );
-        assert_eq!(theme.name.as_deref(), Some("catppuccin-latte"));
+        assert_eq!(config.theme.name.as_deref(), Some("catppuccin-latte"));
+        assert_eq!(config.font.size, 15.25);
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 

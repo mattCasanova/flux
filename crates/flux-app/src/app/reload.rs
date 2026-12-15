@@ -6,9 +6,11 @@
 //! package: two `stat` calls are cheap and work everywhere). When
 //! either has changed it is read again.
 //!
-//! For now only the theme is applied to the running window. A change
-//! to any other setting is noticed and said, and takes effect at the
-//! next launch.
+//! The theme is applied to the running window, and so are the
+//! settings the window can change as it runs (the ones on the
+//! settings page: text size, font, line height, padding, sidebar).
+//! A change to anything else is noticed and said, and takes effect
+//! at the next launch.
 //!
 //! A file that does not parse changes nothing: what was in force
 //! stays, the fault is said on screen, and the file is left exactly
@@ -73,40 +75,107 @@ impl App {
         let Some(seen) = self.watch.as_mut().and_then(|watch| watch.look(now)) else {
             return;
         };
-        let mut rest_changed = false;
         let mut theme_table_changed = false;
+        // What a changed config says outside [theme]: (some of it
+        // took effect now, some of it waits for the next launch).
+        let mut rest = (false, false);
         match seen.config {
             None => {}
             // Read and refused: what is in force stays, and why is
             // said on screen.
             Some(ConfigRead::Refused(words)) => self.flash_notice(words, NoticeTone::Warning),
             Some(ConfigRead::Taken {
-                theme,
+                config,
                 theme_changed,
-                rest_changed: rest,
+                rest_changed,
             }) => {
-                // Only the theme is taken in; everything else waits
-                // for the next launch.
-                self.config.theme = *theme;
+                self.config.theme = config.theme.clone();
                 // The theme named may live in another file now.
                 let theme_file = self.theme_file();
                 if let Some(watch) = &mut self.watch {
                     watch.follow_theme(theme_file);
                 }
                 theme_table_changed = theme_changed;
-                rest_changed = rest;
+                if rest_changed {
+                    rest = self.take_in_settings(&config);
+                }
             }
         }
         if theme_table_changed || seen.theme_file_changed {
             self.retheme(true);
         }
-        if rest_changed {
-            // After whatever the theme had to say, not over it.
-            self.flash_after(
-                "config saved — changes outside [theme] take effect at the next launch".into(),
+        // After whatever the theme had to say, not over it.
+        match rest {
+            (_, true) => self.flash_after(
+                "config saved — some changes take effect at the next launch".into(),
                 NoticeTone::Info,
-            );
+            ),
+            (true, false) => self.flash_after("config applied".into(), NoticeTone::Info),
+            (false, false) => {}
         }
+    }
+
+    /// Take in what a saved config says outside `[theme]`. The
+    /// settings the window can change as it runs — the ones on the
+    /// settings page — take effect now. The rest (window size and
+    /// title, key bindings, font weight and style, blocks) keep the
+    /// values Flux started with until the next launch.
+    ///
+    /// Returns (something took effect now, something waits).
+    fn take_in_settings(&mut self, new: &crate::config::FluxConfig) -> (bool, bool) {
+        let old = self.config.clone();
+        let config = &mut self.config;
+        config.font.size = new.font.size;
+        config.font.family = new.font.family.clone();
+        config.font.line_height = new.font.line_height;
+        config.window.padding_horizontal = new.window.padding_horizontal;
+        config.window.padding_vertical = new.window.padding_vertical;
+        config.sidebar.visible = new.sidebar.visible;
+        config.sidebar.width = new.sidebar.width;
+        config.session.restore = new.session.restore;
+        config.scrollback.lines = new.scrollback.lines;
+        // What is still different from the file was not taken in.
+        let waits = {
+            let mut held = self.config.clone();
+            held.theme = new.theme.clone();
+            held != *new
+        };
+        let applied = self.config != old;
+
+        if self.config.font.size != old.font.size {
+            let size = self.config.font.size;
+            self.set_font_size(size);
+        }
+        if self.config.font.family != old.font.family
+            || self.config.font.line_height != old.font.line_height
+        {
+            self.refit_font();
+        }
+        let padding = (
+            self.config.window.padding_horizontal,
+            self.config.window.padding_vertical,
+        );
+        if padding != (old.window.padding_horizontal, old.window.padding_vertical)
+            && let Some(mut renderer) = self.renderer.take()
+        {
+            self.configure_renderer(&mut renderer);
+            self.renderer = Some(renderer);
+        }
+        if self.config.sidebar.visible != old.sidebar.visible {
+            self.sidebar_visible = self.config.sidebar.visible;
+        }
+        if self.config.window != old.window || self.config.sidebar != old.sidebar {
+            self.last_sidebar = None;
+            self.apply_window_layout();
+            self.update_display();
+            self.update_input_display();
+        }
+        if applied {
+            // The settings page shows values; they may be new.
+            self.refresh_settings();
+            self.request_redraw();
+        }
+        (applied, waits)
     }
 
     /// Work the colors out again from the config and the theme files
