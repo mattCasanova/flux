@@ -19,6 +19,19 @@ impl Renderer {
             .fit_ui(&self.gpu.queue, text, size, weight, max_width)
     }
 
+    /// Shape `text` at `size` pixels, dropping letters from its
+    /// start until what is left fits `max_width`.
+    pub(crate) fn fit_ui_tail(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
+        self.atlas
+            .fit_ui_tail(&self.gpu.queue, text, size, weight, max_width)
+    }
+
     /// Draw a shaped line with its left edge at `x` and the top of
     /// its line box at `y`, over whatever is already there.
     pub(crate) fn push_ui_line(

@@ -78,6 +78,8 @@ struct Layout {
     selection: Option<(usize, usize, usize)>,
     /// Cursor block after the query text: (col, row).
     cursor: Option<(usize, usize)>,
+    /// Width of one column of rows, in cells.
+    column_cells: usize,
 }
 
 /// The panel's look, in points.
@@ -384,6 +386,7 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
             runs,
             selection,
             cursor,
+            column_cells: column_w,
         },
         cut,
         squeezed,
@@ -521,8 +524,12 @@ impl Renderer {
             let (left, typed_w) = match typed {
                 Some(run) => {
                     let left = x + run.col as f32 * cell_w;
-                    let line =
-                        self.fit_ui(&run.text, text_size, UiWeight::Regular, right_edge - left);
+                    let line = self.fit_ui_tail(
+                        &run.text,
+                        text_size,
+                        UiWeight::Regular,
+                        right_edge - left,
+                    );
                     (left, line.width)
                 }
                 None => (x + cursor_col as f32 * cell_w, 0.0),
@@ -553,7 +560,17 @@ impl Renderer {
                 Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
             };
             let left = x + run.col as f32 * cell_w;
+            let on_cursor_row = placed.cursor.is_some_and(|(_, row)| row == run.row);
             let mut room = right_edge - left;
+            // A heading or a row keeps to its own column, so one that
+            // is wider than its cells cannot run into the next.
+            if matches!(run.style, Style::Heading | Style::Label) && !on_cursor_row {
+                let stride = placed.column_cells + COLUMN_GAP;
+                let column = run.col.saturating_sub(PAD_COLS) / stride.max(1);
+                let column_right =
+                    x + (PAD_COLS + column * stride + placed.column_cells) as f32 * cell_w;
+                room = room.min(column_right - left);
+            }
             if run.style == Style::Label
                 && let Some(hint) =
                     runs.next_if(|next| next.style == Style::Hint && next.row == run.row)
@@ -570,7 +587,13 @@ impl Renderer {
                 );
                 room = hint_left - hint_gap - left;
             }
-            let line = self.fit_ui(&run.text, size, weight, room.max(0.0));
+            // What is typed keeps its end in view: that is where the
+            // typing happens.
+            let line = if on_cursor_row && run.style == Style::Label {
+                self.fit_ui_tail(&run.text, size, weight, room.max(0.0))
+            } else {
+                self.fit_ui(&run.text, size, weight, room.max(0.0))
+            };
             // A hint with no label before it still ends on its edge.
             let start = if run.style == Style::Hint {
                 left + width(&run.text) as f32 * cell_w - line.width

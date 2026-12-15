@@ -7,6 +7,8 @@
 //! calls for. Glyphs share the terminal's atlas texture and are cached
 //! by cosmic-text's key (font, glyph, size).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
 
 use super::GlyphAtlas;
@@ -15,6 +17,9 @@ use super::region::GlyphRegion;
 
 /// macOS's own UI font, as cosmic-text's font list names it.
 const MAC_UI_FAMILY: &str = ".SF NS";
+
+/// Set once the "no font" error has been logged.
+static NO_FONT_SAID: AtomicBool = AtomicBool::new(false);
 
 /// How heavy UI text is drawn.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -60,7 +65,7 @@ pub(crate) fn pick_ui_family(font_system: &FontSystem) -> Option<String> {
         log::info!("UI font: {MAC_UI_FAMILY}");
         Some(MAC_UI_FAMILY.to_string())
     } else {
-        log::info!("UI font: the system's sans-serif");
+        log::info!("UI font: {MAC_UI_FAMILY} is not installed; using a generic sans-serif");
         None
     }
 }
@@ -83,6 +88,15 @@ impl GlyphAtlas {
         if text.is_empty() || !(size.is_finite() && size > 0.0) {
             return UiLine::default();
         }
+        // One line only: a line break or tab in a name is drawn as a
+        // space, not as the end of the text.
+        let flat;
+        let text = if text.contains(|c: char| c.is_control()) {
+            flat = text.replace(|c: char| c.is_control(), " ");
+            flat.as_str()
+        } else {
+            text
+        };
         let metrics = Metrics::new(size, line_height(size));
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         let family = match &self.ui_family {
@@ -106,6 +120,11 @@ impl GlyphAtlas {
             }
         }
 
+        if keys.is_empty() && !text.trim().is_empty() && !NO_FONT_SAID.swap(true, Ordering::Relaxed)
+        {
+            log::error!("no font could draw UI text ({text:?}): Flux's panels will be blank");
+        }
+
         let mut glyphs = Vec::with_capacity(keys.len());
         for (key, pen_x, baseline) in keys {
             let region = match self.ui_regions.get(&key) {
@@ -126,6 +145,39 @@ impl GlyphAtlas {
             }
         }
         UiLine { glyphs, width }
+    }
+
+    /// Shape `text`, dropping letters from its start until what is
+    /// left is no wider than `max_width` pixels: for text being typed,
+    /// whose end must stay in view.
+    pub(crate) fn fit_ui_tail(
+        &mut self,
+        queue: &wgpu::Queue,
+        text: &str,
+        size: f32,
+        weight: UiWeight,
+        max_width: f32,
+    ) -> UiLine {
+        let whole = self.shape_ui(queue, text, size, weight);
+        if whole.width <= max_width {
+            return whole;
+        }
+        let chars: Vec<char> = text.chars().collect();
+        // The fewest letters to drop: `low` never fits, `high` does.
+        let (mut low, mut high) = (0usize, chars.len());
+        let mut best = UiLine::default();
+        while high - low > 1 {
+            let mid = (low + high) / 2;
+            let tail: String = chars[mid..].iter().collect();
+            let line = self.shape_ui(queue, &tail, size, weight);
+            if line.width <= max_width {
+                best = line;
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        best
     }
 
     /// Shape `text`, cutting it with an ellipsis if it is wider than

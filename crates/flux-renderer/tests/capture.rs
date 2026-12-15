@@ -963,3 +963,52 @@ fn sidebar_entries_grow_with_the_screen_scale() {
     assert_eq!(close2.width, close1.width * 2.0);
     assert_eq!(close2.x, close1.x * 2.0);
 }
+
+/// A query too wide for the search field keeps its end in view: the
+/// cursor stays inside the panel, at the field's far end.
+#[test]
+fn a_long_wide_query_keeps_its_end_and_the_cursor_in_the_field() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    let divider = ui.divider;
+    renderer.set_ui_theme(ui);
+    let frame = draw(&mut renderer, &one_row("Go", "", Some(&"W".repeat(80))));
+    let (caret_x, ..) = bounds_of(&frame, cursor).expect("the search line has a cursor");
+    let (panel_left, _, panel_right, _) = bounds_of(&frame, divider).unwrap();
+    assert!(
+        caret_x < panel_right,
+        "the cursor is at {caret_x}, past the panel's edge at {panel_right}"
+    );
+    assert!(
+        caret_x > (panel_left + panel_right) / 2,
+        "the cursor is at {caret_x}: the end of the query is not in view"
+    );
+}
+
+/// A label too long for its row stops short of the hint.
+#[test]
+fn a_long_label_stops_short_of_its_hint() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    renderer.resize(420, HEIGHT);
+    let frame = draw(
+        &mut renderer,
+        &one_row(&"MW".repeat(40), "Cmd+Shift+Enter", None),
+    );
+    let (_, _, label_right, _) = bounds_of(&frame, theme.ui.input_text).expect("a label");
+    let (hint_left, _, hint_right, _) = bounds_of(&frame, theme.ui.input_dim).expect("a hint");
+    assert!(
+        label_right + 10 < hint_left,
+        "the label ends at {label_right}, the hint starts at {hint_left}"
+    );
+    assert!(
+        hint_right < 420,
+        "the hint ends at {hint_right}, off the window"
+    );
+}
