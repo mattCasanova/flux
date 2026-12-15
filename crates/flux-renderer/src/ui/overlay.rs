@@ -469,6 +469,12 @@ impl Renderer {
             .map(|(rect, _)| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5))
     }
 
+    /// The row marked as under the pointer, if any.
+    #[doc(hidden)]
+    pub fn overlay_hover(&self) -> Option<usize> {
+        self.overlay_hover
+    }
+
     /// The row the overlay on screen shows as selected, if any.
     pub fn overlay_selected(&self) -> Option<usize> {
         self.overlay_panel.as_ref().and_then(|panel| panel.selected)
@@ -482,6 +488,8 @@ impl Renderer {
         }
         self.overlay_hover = row;
         match self.overlay_panel.clone() {
+            // Rows for reading are not marked: nothing to draw again.
+            Some(panel) if panel.query.is_none() => false,
             Some(panel) => {
                 self.set_overlay(Some(&panel));
                 true

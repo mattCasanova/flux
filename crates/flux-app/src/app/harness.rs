@@ -3617,3 +3617,117 @@ fn a_click_on_a_theme_keeps_it() {
         "the choice was written to the config"
     );
 }
+
+impl TestApp {
+    fn hovered_row(&self) -> Option<usize> {
+        self.app.renderer.as_ref().unwrap().overlay_hover()
+    }
+
+    fn right_click(&mut self, x: f64, y: f64) {
+        self.move_to(x, y);
+        self.app
+            .on_mouse_button(ElementState::Pressed, MouseButton::Right);
+        self.app
+            .on_mouse_button(ElementState::Released, MouseButton::Right);
+    }
+}
+
+/// In a list scrolled to its end, a click still picks the row under
+/// the pointer: rows on screen are counted from the first one shown.
+#[test]
+fn a_click_in_a_scrolled_palette_picks_the_row_under_the_pointer() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    let results = t.app.palette.results();
+    for _ in 0..10 {
+        t.key(NamedKey::PageDown);
+    }
+    let last = results.len() - 1;
+    assert_eq!(t.app.palette.selected, last, "at the end of the list");
+    let shown_selected = t.app.renderer.as_ref().unwrap().overlay_selected().unwrap();
+    assert!(
+        shown_selected < last,
+        "the list is scrolled: not all of it fits"
+    );
+    // The row two above the selected one.
+    let wanted = results[last - 2];
+    let (x, y) = t.overlay_row(shown_selected - 2);
+    t.move_to(x, y);
+    t.mouse_down();
+    assert_eq!(t.app.palette.picked(), Some(wanted));
+}
+
+/// The pointer marks the row it is over, and stops marking it when
+/// it moves off the rows or out of the window.
+#[test]
+fn the_pointer_marks_the_palette_row_it_is_over() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    assert_eq!(t.hovered_row(), None);
+    let (x, y) = t.overlay_row(3);
+    t.move_to(x, y);
+    assert_eq!(t.hovered_row(), Some(3));
+    // Typing changes the rows; the pointer has not moved and is
+    // still over the fourth, if there is one.
+    t.type_text("tab");
+    assert_eq!(t.hovered_row(), Some(3));
+    t.type_text("zzzz");
+    assert_eq!(t.hovered_row(), None, "no rows are left under the pointer");
+    t.key(NamedKey::Backspace);
+    t.app.palette = Default::default();
+    t.app.refresh_overlay();
+    assert_eq!(t.hovered_row(), Some(3));
+    t.app.on_cursor_left();
+    assert_eq!(t.hovered_row(), None);
+}
+
+/// Double-clicking "Change theme" in the palette opens the picker and
+/// stops there: the second click does not keep whichever theme the
+/// picker put under the pointer. Once the pointer moves, clicks count.
+#[test]
+fn a_double_click_on_change_theme_does_not_also_pick_a_theme() {
+    let scratch = Scratch::new("picker-double-click");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = TestApp::config_text(&scratch);
+    t.act(Action::CommandPalette);
+    t.type_text("e");
+    let row = t
+        .app
+        .palette
+        .results()
+        .iter()
+        .position(|action| *action == Action::PickTheme)
+        .expect("\"e\" matches Change theme");
+    let (x, y) = t.overlay_row(row);
+    t.click(x, y);
+    assert!(t.picker_open(), "the first click opened the picker");
+    t.click(x, y);
+    assert!(t.picker_open(), "the second click did nothing");
+    assert_eq!(TestApp::config_text(&scratch), before);
+
+    // A deliberate click after moving does pick.
+    let (x, y) = t.overlay_row(1);
+    t.move_to(x + 40.0, y);
+    t.click(x + 40.0, y);
+    assert!(!t.picker_open());
+    assert_ne!(TestApp::config_text(&scratch), before);
+}
+
+/// Only the left button picks a row. The others do nothing on the
+/// panel, and still close the overlay outside it.
+#[test]
+fn a_right_click_on_a_palette_row_runs_nothing() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    t.type_text("new tab");
+    let tabs = t.tabs();
+    let (x, y) = t.overlay_row(0);
+    t.right_click(x, y);
+    assert!(t.overlay(), "the palette is still open");
+    assert_eq!(t.tabs(), tabs);
+    assert!(!t.app.mouse.swallow_release, "the release was consumed");
+    t.right_click(2.0, f64::from(t.app.screen.height) - 2.0);
+    assert!(!t.overlay());
+}
