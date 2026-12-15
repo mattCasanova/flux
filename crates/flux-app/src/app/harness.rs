@@ -3574,6 +3574,21 @@ fn snapshot_app_screens_when_asked() {
         std::fs::create_dir_all(cwd.join("src")).unwrap();
         t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
         t.shoot(&dir, "app-input-color");
+
+        // A working tab's bar, part way across; and one that knows
+        // how far along it is.
+        t.feed(0, b"make\r\n");
+        t.feed(0, RUNNING);
+        t.feed(
+            1,
+            b"\x1b]7501;state=working:progress=65:app=claude-code\x07",
+        );
+        let from = t.app.sweep_from;
+        for (n, tenths) in [3u32, 5, 7].into_iter().enumerate() {
+            t.app
+                .update_sidebar_at(from + crate::app::SWEEP_CROSSING * tenths / 10);
+            t.shoot(&dir, &format!("app-sweep-{}", n + 1));
+        }
     }
 
     std::fs::remove_dir_all(&cwd).unwrap();
@@ -4445,12 +4460,12 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     t.mouse_up();
     assert_eq!(t.app.mux.tabs[0].focus, focused, "no pane was clicked");
 
-    // The wheel over the page scrolls it. In a window this tall
-    // every row fits, so nothing moves — and nothing reaches the pane.
+    // The wheel over the page scrolls it (when its rows do not all
+    // fit), and nothing reaches the pane.
     let first = t.app.settings.as_ref().unwrap().first_row;
     t.app
         .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
-    assert_eq!(t.app.settings.as_ref().unwrap().first_row, first);
+    assert!(t.app.settings.as_ref().unwrap().first_row >= first);
     assert_eq!(t.written(0), "");
 
     // Its close button.
@@ -5494,6 +5509,148 @@ fn saving_the_color_switch_repaints_what_is_typed() {
     t.look();
     assert!(!t.app.config.input.color);
     assert!(t.app.input_paint.is_empty(), "still painted");
+}
+
+/// A blinking cursor turns over about twice a second, asks the loop
+/// back for each turn, and shows at once when a key is pressed. One
+/// that does not blink asks for nothing.
+#[test]
+fn a_blinking_cursor_turns_over_and_wakes_on_a_key() {
+    let Some(mut t) = TestApp::new() else { return };
+    let now = t.app.now();
+    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+    t.app.run_timers(now + crate::app::CURSOR_BLINK * 3);
+    assert!(t.app.cursor_on, "a steady cursor stays");
+
+    t.app.config.cursor.blink = true;
+    t.app.config.cursor.style = "underline".into();
+    t.app.apply_cursor_look();
+    let turns = t.app.cursor_turns_at.expect("a turn is due");
+    assert!(
+        t.app.run_timers(now).is_some_and(|next| next <= turns),
+        "the loop is asked back for it"
+    );
+    t.app.run_timers(turns);
+    assert!(!t.app.cursor_on, "off for its half");
+    t.type_text("l");
+    assert!(t.app.cursor_on, "a key shows it at once");
+    let turns = t.app.cursor_turns_at.unwrap();
+    t.app.run_timers(turns);
+    t.app.run_timers(t.app.cursor_turns_at.unwrap());
+    assert!(t.app.cursor_on, "and on again a turn later");
+
+    t.app.config.cursor.blink = false;
+    t.app.apply_cursor_look();
+    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+}
+
+/// A cursor style Flux does not have is refused when saved, and said.
+#[test]
+fn a_cursor_style_flux_does_not_have_is_refused() {
+    let scratch = Scratch::new("live-cursor");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let file = scratch.dir().join("config.toml");
+    let with = |style: &str| {
+        SHIPPED_CONFIG.replacen("style = \"block\"", &format!("style = \"{style}\""), 1)
+    };
+    std::fs::write(&file, with("underline")).unwrap();
+    t.look();
+    assert_eq!(t.app.config.cursor.style, "underline");
+    t.app.notices.drop_passing();
+    std::fs::write(&file, with("wobbly")).unwrap();
+    t.look();
+    assert_eq!(t.app.config.cursor.style, "underline", "what was in force");
+    assert!(
+        t.notice_text().contains("[cursor] style"),
+        "{:?}",
+        t.notice_text()
+    );
+}
+
+/// A working tab's entry has a bar along its foot: a piece that
+/// slides across and starts again, redrawn frame by frame; or, when
+/// the program says how far along it is, a bar filled that far. With
+/// motion off nothing slides, and an idle tab has no bar.
+#[test]
+fn a_working_tab_has_a_bar_that_slides_or_fills() {
+    let Some(mut t) = TestApp::new() else { return };
+    let sweep = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].sweep;
+    assert_eq!(sweep(&t), None, "idle");
+    assert!(!t.app.sweeping);
+
+    t.feed(0, b"make\r\n");
+    t.feed(0, RUNNING);
+    let Some(flux_renderer::Sweep::Sliding(at)) = sweep(&t) else {
+        panic!("a working tab slides: {:?}", sweep(&t));
+    };
+    assert!(t.app.sweeping);
+    // The loop is asked back for the next frame, and the piece moves.
+    let now = t.app.now();
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_some_and(|next| next <= now + crate::app::SWEEP_FRAME)
+    );
+    t.app.run_timers(now + crate::app::SWEEP_CROSSING / 4);
+    let Some(flux_renderer::Sweep::Sliding(later)) = sweep(&t) else {
+        panic!("still sliding");
+    };
+    assert!((later - at).abs() > 0.1, "it moved: {at} then {later}");
+
+    // The program says it is 40% done: the bar says so, and holds still.
+    t.feed(0, b"\x1b]7501;state=working:progress=40\x07");
+    assert_eq!(sweep(&t), Some(flux_renderer::Sweep::Filled(0.4)));
+    assert!(!t.app.sweeping, "nothing slides: no frames are owed");
+    t.feed(0, b"\x1b]7501;state=working\x07");
+
+    // Motion off: no sliding piece.
+    t.app.config.sidebar.animate = false;
+    t.app.update_sidebar();
+    assert_eq!(sweep(&t), None);
+    assert!(!t.app.sweeping);
+    t.app.config.sidebar.animate = true;
+
+    // A frame of the bar moves the bar and asks nothing else of the
+    // entries: they are as they were.
+    t.app.update_sidebar();
+    assert!(t.app.sweeping);
+    let before = t.app.last_sidebar.clone().unwrap().0;
+    t.app
+        .advance_sweep(t.app.now() + crate::app::SWEEP_CROSSING / 3);
+    let after = t.app.last_sidebar.clone().unwrap().0;
+    assert_ne!(before[0].sweep, after[0].sweep, "the bar moved");
+    assert_eq!(before[0].title, after[0].title);
+
+    // A window nobody can see owes no frames; back in view, it does.
+    let now = t.app.now();
+    t.app.window_hidden = true;
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_none_or(|next| next > now + crate::app::SWEEP_FRAME * 2),
+        "frames asked for a hidden window"
+    );
+    t.app.window_hidden = false;
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_some_and(|next| next <= now + crate::app::SWEEP_FRAME)
+    );
+
+    // The sidebar hidden while the tab works, and the work done
+    // meanwhile: no frames are owed for a bar that is not there.
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.sweeping, "sliding in a hidden sidebar");
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    assert!(!t.app.sweeping);
+    t.act(Action::ToggleSidebar);
+
+    // Done: no bar, and no more frames.
+    assert_eq!(sweep(&t), None);
+    assert!(!t.app.sweeping);
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

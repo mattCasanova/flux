@@ -66,6 +66,20 @@ pub(crate) type SidebarState = (
     bool,
 );
 
+/// What a line's paint was worked out from: the text, the cursor,
+/// the folder, and which list of the shell's names (by address: a
+/// new report is a new list).
+pub(crate) type PaintedFor = (String, usize, Option<std::path::PathBuf>, usize);
+
+/// How long a working tab's bar takes to cross its entry, and how
+/// often it is redrawn on the way: thirty times a second is smooth
+/// for something this small, at half the frames of sixty.
+pub(crate) const SWEEP_CROSSING: std::time::Duration = std::time::Duration::from_millis(1400);
+pub(crate) const SWEEP_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
+
+/// How long a blinking cursor shows, and how long it hides.
+pub(crate) const CURSOR_BLINK: std::time::Duration = std::time::Duration::from_millis(530);
+
 /// Opens a file for the user outside Flux.
 pub(crate) type OpenFile = Arc<dyn Fn(&std::path::Path) -> std::io::Result<()> + Send + Sync>;
 
@@ -88,12 +102,18 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
-        // The rail on its way open or closed: draw where it has got to.
+        // The rail on its way open or closed: draw where it has got
+        // to. So too a working tab's sliding bar.
         let rail_moving = self.rail.moving(now);
         if rail_moving || self.rail_was_moving {
             self.rail_was_moving = rail_moving;
             self.update_sidebar_at(now);
             self.request_redraw();
+        } else if self.sweeping && !self.window_hidden {
+            // Only the bar has moved: the entries are as they were,
+            // and nothing is asked of the disk or the system to draw
+            // the next frame of it.
+            self.advance_sweep(now);
         }
         self.poll_config(now);
         self.next_waiting_flash(now);
@@ -106,6 +126,18 @@ impl App {
         if self.session_save_due.is_some_and(|at| now >= at) {
             self.save_session();
         }
+        if self.cursor_turns_at.is_some_and(|at| now >= at) {
+            self.cursor_turns_at = Some(now + CURSOR_BLINK);
+            // Nothing is redrawn for a cursor that is not on screen:
+            // behind an overlay, or with the settings page in front.
+            // It waits shown, to be there when it is uncovered.
+            let covered = self.overlay_open() || self.settings_shown();
+            let on = covered || !self.cursor_on;
+            if on != self.cursor_on {
+                self.cursor_on = on;
+                self.show_cursor_phase();
+            }
+        }
         self.sidebar_wakeup = self
             .mux
             .tabs
@@ -115,9 +147,12 @@ impl App {
             .min();
         [
             rail_moving.then(|| now + crate::rail::FRAME),
+            // A window nobody can see owes no frames.
+            (self.sweeping && !self.window_hidden).then(|| now + SWEEP_FRAME),
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
+            self.cursor_turns_at,
             self.watch.as_ref().map(|watch| watch.due),
         ]
         .into_iter()
@@ -234,6 +269,21 @@ pub struct App {
     /// seen open without waiting for it.
     #[cfg(test)]
     pub(crate) clock_ahead: std::time::Duration,
+    /// A sidebar entry is drawn with a sliding bar: frames are owed
+    /// while it is. And when the sliding is counted from.
+    pub(crate) sweeping: bool,
+    pub(crate) sweep_from: std::time::Instant,
+    /// The window is wholly covered or off screen (the system says
+    /// so): nothing in it is animated.
+    pub(crate) window_hidden: bool,
+    /// A blinking cursor: whether it shows just now, and when it
+    /// next turns over. `None` when the cursor does not blink.
+    pub(crate) cursor_on: bool,
+    pub(crate) cursor_turns_at: Option<std::time::Instant>,
+    /// The last line painted in the input box and its paint: a line
+    /// is painted when it changes, not each time the box is redrawn
+    /// (a blinking cursor redraws it twice a second).
+    pub(crate) painted_line: Option<(PaintedFor, Vec<flux_renderer::InputPaint>)>,
     /// Folders where looking for files as the command line is typed
     /// has been slow (a mount that hangs): not looked in again.
     pub(crate) slow_folders: std::collections::HashSet<std::path::PathBuf>,
@@ -414,6 +464,15 @@ impl App {
             rail_was_moving: false,
             #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
+            sweeping: false,
+            window_hidden: false,
+            sweep_from: std::time::Instant::now(),
+            cursor_on: true,
+            cursor_turns_at: config
+                .cursor
+                .blink
+                .then(|| std::time::Instant::now() + CURSOR_BLINK),
+            painted_line: None,
             slow_folders: std::collections::HashSet::new(),
             #[cfg(test)]
             input_paint: Vec::new(),
@@ -498,6 +557,14 @@ impl ApplicationHandler for App {
                 self.on_scale_changed(scale_factor as f32, (size.width, size.height));
             }
 
+            WindowEvent::Occluded(hidden) => {
+                self.window_hidden = hidden;
+                if !hidden {
+                    // Back in view: draw where things have got to.
+                    self.update_sidebar();
+                    self.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 self.handle_redraw();
             }

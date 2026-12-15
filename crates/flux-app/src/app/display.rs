@@ -45,6 +45,52 @@ impl App {
     /// with no cursor). Re-runs layout first when any pane's chrome
     /// (alt state, editor line count) changed — that resizes only the
     /// panes whose dimensions actually changed.
+    /// Take the cursor's shape and blinking from the config: for
+    /// launch, and whenever either is changed.
+    pub(crate) fn apply_cursor_look(&mut self) {
+        self.cursor_on = true;
+        self.cursor_turns_at = self
+            .config
+            .cursor
+            .blink
+            .then(|| self.now() + super::CURSOR_BLINK);
+        self.show_cursor_phase();
+    }
+
+    /// Draw the cursor as it now is: shown or, in a blink's off half,
+    /// not.
+    pub(crate) fn show_cursor_phase(&mut self) {
+        let style = self.config.cursor.look();
+        let on = self.cursor_on;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_cursor(style, on);
+        }
+        self.update_display();
+        self.update_input_display();
+        self.request_redraw();
+    }
+
+    /// A key was pressed: a blinking cursor shows at once and starts
+    /// its count again, so it is never hidden while you type.
+    pub(crate) fn wake_cursor(&mut self) {
+        if self.cursor_turns_at.is_none() {
+            return;
+        }
+        self.cursor_turns_at = Some(self.now() + super::CURSOR_BLINK);
+        if !self.cursor_on {
+            self.cursor_on = true;
+            let style = self.config.cursor.look();
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_cursor(style, true);
+            }
+            // The key's own handling redraws what it changes; this
+            // covers a key that changes nothing on screen.
+            self.update_display();
+            self.update_input_display();
+            self.request_redraw();
+        }
+    }
+
     pub(super) fn update_input_display(&mut self) {
         if self.chrome_dirty() {
             self.apply_window_layout();
@@ -61,6 +107,7 @@ impl App {
         };
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
         let mut slow: Option<std::path::PathBuf> = None;
+        let mut newly_painted = None;
         // Popup anchor: (pane x, pane width, cursor row y, cursor col).
         let mut anchor: Option<(f32, f32, f32, usize)> = None;
         for pane in tab.visible_panes() {
@@ -88,31 +135,45 @@ impl App {
             let paint = if focused && self.config.input.color && !text.is_empty() {
                 let cursor = text[..pane.input.cursor().min(text.len())].chars().count();
                 let folder = pane.folder();
-                let painted = crate::input_color::paint(
-                    &text,
+                let names = pane.terminal.shell_names();
+                let painted_for: super::PaintedFor = (
+                    text.clone(),
                     cursor,
-                    &crate::input_color::Around {
-                        names: pane.terminal.shell_names().map(|names| names.as_ref()),
-                        look_on_disk: folder
-                            .is_none_or(|folder| !self.slow_folders.contains(folder)),
-                        folder,
-                        home: dirs::home_dir(),
-                    },
-                    &self.theme,
+                    folder.map(std::path::Path::to_path_buf),
+                    names.map_or(0, |names| std::sync::Arc::as_ptr(names) as usize),
                 );
-                // This runs as keys are typed. A disk that is slow to
-                // answer once is not asked again from this folder.
-                if painted.on_disk > crate::input_color::SLOW
-                    && let Some(folder) = folder
-                {
-                    log::warn!(
-                        "looking for files in {} took {:?}; paths typed there are no longer checked",
-                        folder.display(),
-                        painted.on_disk
-                    );
-                    slow = Some(folder.to_path_buf());
+                match &self.painted_line {
+                    Some((was_for, paint)) if *was_for == painted_for => paint.clone(),
+                    _ => {
+                        let painted = crate::input_color::paint(
+                            &text,
+                            cursor,
+                            &crate::input_color::Around {
+                                names: names.map(|names| names.as_ref()),
+                                look_on_disk: folder
+                                    .is_none_or(|folder| !self.slow_folders.contains(folder)),
+                                folder,
+                                home: dirs::home_dir(),
+                            },
+                            &self.theme,
+                        );
+                        // This runs as keys are typed. A disk that is
+                        // slow to answer once is not asked again from
+                        // this folder.
+                        if painted.on_disk > crate::input_color::SLOW
+                            && let Some(folder) = folder
+                        {
+                            log::warn!(
+                                "looking for files in {} took {:?}; paths typed there are no longer checked",
+                                folder.display(),
+                                painted.on_disk
+                            );
+                            slow = Some(folder.to_path_buf());
+                        }
+                        newly_painted = Some((painted_for, painted.paint.clone()));
+                        painted.paint
+                    }
                 }
-                painted.paint
             } else {
                 Vec::new()
             };
@@ -125,6 +186,9 @@ impl App {
             });
         }
         self.slow_folders.extend(slow);
+        if newly_painted.is_some() {
+            self.painted_line = newly_painted;
+        }
         self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {

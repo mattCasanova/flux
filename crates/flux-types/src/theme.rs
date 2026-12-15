@@ -73,6 +73,9 @@ pub struct UiColors {
     pub sticky_text: Color,
     pub sticky_failed_text: Color,
     pub pane_accent: Color,
+    /// The rules above and below the input box, and its `❯`.
+    pub input_rule: Color,
+    pub input_prompt: Color,
 }
 
 impl UiColors {
@@ -118,6 +121,8 @@ impl UiColors {
             sticky_text: Color::new(0.75, 0.79, 0.96, 1.0),
             sticky_failed_text: Color::new(0.97, 0.46, 0.56, 1.0),
             pane_accent: with_alpha(accent, 0.9),
+            input_rule: hex("#4d5473"),
+            input_prompt: accent,
         }
     }
 
@@ -206,11 +211,33 @@ impl UiColors {
             sticky_text: foreground,
             sticky_failed_text: readable(red, sticky_failed_bg, PLAIN),
             pane_accent: with_alpha(accent, 0.9),
+            input_rule: toward_text(0.22),
+            input_prompt: accent,
         }
     }
 
     /// The name of every slot, as a theme file spells it.
-    pub const NAMES: [&'static str; 34] = [
+    /// Slots that take their color from another unless set
+    /// themselves: (the slot, the one it follows).
+    pub const FOLLOWS: [(&'static str, &'static str); 2] =
+        [("input_rule", "divider"), ("input_prompt", "accent")];
+
+    /// After a theme's own `[ui]` keys are applied: a slot that
+    /// follows another takes that one's color, unless the theme set
+    /// it too. So a theme that sets `accent` and has never heard of
+    /// `input_prompt` still gets its accent on the prompt mark.
+    pub fn follow(&mut self, set: impl Fn(&str) -> bool) {
+        for (slot, leader) in Self::FOLLOWS {
+            if set(leader)
+                && !set(slot)
+                && let Some(color) = self.get_by_name(leader)
+            {
+                self.set_by_name(slot, color);
+            }
+        }
+    }
+
+    pub const NAMES: [&'static str; 36] = [
         "accent",
         "divider",
         "cursor",
@@ -245,6 +272,8 @@ impl UiColors {
         "sticky_text",
         "sticky_failed_text",
         "pane_accent",
+        "input_rule",
+        "input_prompt",
     ];
 
     /// Override one slot by its config key name. Unknown names return
@@ -301,6 +330,8 @@ impl UiColors {
             "sticky_text" => &mut self.sticky_text,
             "sticky_failed_text" => &mut self.sticky_failed_text,
             "pane_accent" => &mut self.pane_accent,
+            "input_rule" => &mut self.input_rule,
+            "input_prompt" => &mut self.input_prompt,
             _ => return None,
         };
         Some(slot)
@@ -492,6 +523,25 @@ impl Default for ResolvedTheme {
 
 #[cfg(test)]
 mod tests {
+    /// A theme that sets `accent` and `divider` and knows nothing of
+    /// the input box's own slots still colors the box with them; one
+    /// that sets the box's slots keeps those.
+    #[test]
+    fn slots_that_follow_take_their_leaders_override() {
+        let red = Color::new(1.0, 0.0, 0.0, 1.0);
+        let green = Color::new(0.0, 1.0, 0.0, 1.0);
+        let mut ui = ResolvedTheme::default().ui;
+        let was = ui.input_rule;
+        ui.set_by_name("accent", red);
+        ui.follow(|name| name == "accent");
+        assert_eq!(ui.input_prompt, red);
+        assert_eq!(ui.input_rule, was, "divider was not set");
+
+        ui.set_by_name("input_prompt", green);
+        ui.follow(|name| name == "accent" || name == "input_prompt");
+        assert_eq!(ui.input_prompt, green, "its own word wins");
+    }
+
     use super::*;
 
     #[test]
@@ -537,6 +587,8 @@ mod tests {
             sticky_text: marker,
             sticky_failed_text: marker,
             pane_accent: marker,
+            input_rule: marker,
+            input_prompt: marker,
         };
         assert_eq!(ui, all_marker);
         assert!(!ui.set_by_name("no_such_slot", marker));

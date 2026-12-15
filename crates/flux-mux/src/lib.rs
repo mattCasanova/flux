@@ -329,8 +329,10 @@ pub enum Page {
     Settings,
 }
 
-/// Gap between split panes, in pixels (a divider line is drawn in it).
-pub const SPLIT_GUTTER: f32 = 6.0;
+/// Gap between split panes, in pixels. A divider line is drawn down
+/// its middle, and so is the border of the pane in focus: half the
+/// gap is the room between that line and each pane's text.
+pub const SPLIT_GUTTER: f32 = 14.0;
 
 impl PaneNode {
     /// Assign a viewport to every leaf by walking the tree over
@@ -656,6 +658,11 @@ impl Tab {
     }
 
     /// Divider lines between the visible panes: none while zoomed.
+    /// The room the tab's panes share, as last laid out.
+    pub fn content(&self) -> Rect {
+        self.content
+    }
+
     pub fn dividers(&self) -> Vec<Rect> {
         let mut out = Vec::new();
         if !self.is_zoomed() {
@@ -1832,17 +1839,20 @@ mod tests {
         assert_eq!(mux.focused_pane().unwrap().id, new, "new pane takes focus");
 
         let tab = mux.focused_tab_mut().unwrap();
-        tab.root.layout(Rect::new(0.0, 0.0, 206.0, 100.0));
+        tab.root
+            .layout(Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0));
         let a = tab.root.find(first).unwrap().viewport;
         let b = tab.root.find(new).unwrap().viewport;
         assert_eq!(a.x, 0.0);
         assert_eq!(a.width, 100.0);
-        assert_eq!(b.x, 106.0, "gutter of {SPLIT_GUTTER} between");
+        assert_eq!(b.x, 100.0 + SPLIT_GUTTER, "the gutter between");
         assert_eq!(b.width, 100.0);
         assert_eq!(a.height, 100.0);
         let mut dividers = Vec::new();
-        tab.root
-            .dividers(Rect::new(0.0, 0.0, 206.0, 100.0), &mut dividers);
+        tab.root.dividers(
+            Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0),
+            &mut dividers,
+        );
         assert_eq!(dividers.len(), 1);
         assert_eq!(dividers[0].x, 100.0);
         assert_eq!(dividers[0].width, SPLIT_GUTTER);
@@ -1860,12 +1870,17 @@ mod tests {
             .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
             .unwrap();
         let tab = mux.focused_tab_mut().unwrap();
-        tab.root.layout(Rect::new(0.0, 0.0, 206.0, 106.0));
+        tab.root.layout(Rect::new(
+            0.0,
+            0.0,
+            200.0 + SPLIT_GUTTER,
+            100.0 + SPLIT_GUTTER,
+        ));
         assert_eq!(tab.root.ids(), vec![a, b, c]);
         let vb = tab.root.find(b).unwrap().viewport;
         let vc = tab.root.find(c).unwrap().viewport;
         assert_eq!(vb.y, 0.0);
-        assert_eq!(vc.y, 56.0);
+        assert_eq!(vc.y, 50.0 + SPLIT_GUTTER);
         assert_eq!(vb.height, 50.0);
 
         // From c (bottom-right): up → b, left → a.

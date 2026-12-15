@@ -41,6 +41,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.sidebar.animate = from.sidebar.animate;
     into.session.restore = from.session.restore;
     into.input.color = from.input.color;
+    into.cursor = from.cursor.clone();
     into.scrollback.lines = from.scrollback.lines;
 }
 
@@ -232,6 +233,9 @@ impl App {
         if self.config.input != old.input {
             self.update_input_display();
         }
+        if self.config.cursor != old.cursor {
+            self.apply_cursor_look();
+        }
         if applied {
             // The settings page shows values; they may be new.
             self.refresh_settings();
@@ -321,6 +325,8 @@ impl App {
             return;
         }
         self.theme = theme;
+        // The command line is painted in the theme's colors.
+        self.painted_line = None;
         for (_, pane) in self.mux.all_panes_mut() {
             pane.terminal.set_theme(self.theme.clone());
         }

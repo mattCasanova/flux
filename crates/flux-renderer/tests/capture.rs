@@ -123,7 +123,12 @@ fn rects_land_where_they_are_asked_to() {
     // so it covers pixel column 400 exactly (an even gutter would put
     // the line on a pixel boundary and leave the pick to the driver).
     let gutter = Rect::new(392.0, 0.0, 17.0, HEIGHT as f32);
-    renderer.set_pane_frames(&[gutter], None);
+    renderer.set_pane_frames(
+        &[gutter],
+        None,
+        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+    );
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
     assert_pixel(&frame, 402.0, 300.0, theme.background, "just right of it");
@@ -200,6 +205,151 @@ fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> 
     let bg = rgba(background);
     (y as u32..(y + h) as u32)
         .any(|py| (x as u32..(x + w) as u32).any(|px| !close(frame.pixel(px, py), bg)))
+}
+
+/// An underline cursor in a pane shows on a cell with a background
+/// of its own, and under a letter with a tail; in a blink's off half
+/// no cursor of either kind is drawn there.
+#[test]
+fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
+    use flux_renderer::{CursorStyle, PaneView};
+    use flux_types::{CellData, TerminalGrid};
+
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let theme = ResolvedTheme::default();
+    let cursor = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = theme.ui.clone();
+    ui.cursor = cursor;
+    renderer.set_ui_theme(ui);
+    let metrics = renderer.cell_metrics();
+    let highlight = Color::new(0.8, 0.2, 0.2, 1.0);
+    let mut grid = TerminalGrid::new(10, 4);
+    grid.cells.fill(CellData {
+        fg: theme.foreground,
+        bg: theme.background,
+        ..CellData::default()
+    });
+    // A highlighted `g` under the cursor: a background to paint over
+    // the bar, and a tail to cut it.
+    grid.set(
+        1,
+        3,
+        CellData {
+            character: 'g',
+            fg: theme.foreground,
+            bg: highlight,
+            ..CellData::default()
+        },
+    );
+    grid.cursor = Some((3, 1));
+    let view = PaneView {
+        origin: [0.0, 0.0],
+        bottom_anchor: false,
+        show_cursor: true,
+        drives_clear_color: false,
+    };
+    let mut shown = |style, on| {
+        renderer.set_cursor(style, on);
+        renderer.set_pane_grid(1, &grid, view);
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, cursor).map(|(x0, y0, x1, y1)| (x1 - x0 + 1, y1 - y0 + 1))
+    };
+    let (wide, tall) = shown(CursorStyle::Underline, true).expect("a bar");
+    assert!(
+        (wide as f32 - metrics.width).abs() <= 1.0,
+        "a whole cell wide, not cut by the letter: {wide}"
+    );
+    assert!(tall >= 2 && (tall as f32) < metrics.height * 0.25);
+    assert_eq!(shown(CursorStyle::Underline, false), None);
+    assert_eq!(shown(CursorStyle::Block, false), None);
+    assert!(shown(CursorStyle::Block, true).is_some());
+}
+
+/// The cursor is a block over its cell or a bar along the cell's
+/// foot, and in a blink's off half it is not drawn at all.
+#[test]
+fn the_cursor_is_a_block_or_an_underline_or_not_there() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cursor = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.cursor = cursor;
+    renderer.set_ui_theme(ui);
+    let cell = renderer.cell_metrics();
+    let mut draw = |style, on| {
+        renderer.set_cursor(style, on);
+        renderer.set_input_bars(&[InputBar {
+            origin: [0.0, 100.0],
+            width: WIDTH as f32,
+            text: String::new(),
+            cursor: Some((0, 0)),
+            paint: Vec::new(),
+        }]);
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, cursor).map(|(_, top, _, bottom)| (top, bottom - top + 1))
+    };
+    let line_y = (100.0 + cell.height) as u32;
+    let (top, tall) = draw(flux_renderer::CursorStyle::Block, true).expect("a block");
+    assert_eq!(top, line_y);
+    assert!(
+        (tall as f32 - cell.height).abs() <= 1.0,
+        "a cell tall: {tall}"
+    );
+
+    let (top, tall) = draw(flux_renderer::CursorStyle::Underline, true).expect("a bar");
+    assert!(tall <= (cell.height * 0.25) as u32, "a thin bar: {tall}");
+    assert!(
+        (top + tall) as f32 >= 100.0 + 2.0 * cell.height - 1.0,
+        "at the cell's foot: {top}+{tall}"
+    );
+
+    assert_eq!(draw(flux_renderer::CursorStyle::Block, false), None);
+}
+
+/// With two panes, the one in focus has a border all the way round,
+/// in the pane-accent color; with one pane there is none.
+#[test]
+fn the_focused_pane_has_a_border_all_round() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let accent = Color::new(1.0, 0.0, 1.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.pane_accent = accent;
+    renderer.set_ui_theme(ui);
+    // The room the panes share sits 10 pixels inside the space under
+    // the titlebar (the window's padding).
+    let outer = Rect::new(0.0, 50.0, WIDTH as f32, HEIGHT as f32 - 50.0);
+    let bounds = Rect::new(10.0, 60.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 70.0);
+    let gutter = Rect::new(396.0, 60.0, 8.0, bounds.height);
+    let right = Rect::new(404.0, 60.0, 386.0, bounds.height);
+    renderer.set_pane_frames(&[gutter], Some(right), bounds, outer);
+    let frame = renderer.capture().unwrap();
+    let (x0, y0, x1, y1) = bounds_of(&frame, accent).expect("a border");
+    // Its left side runs down the middle of the gutter; the others
+    // go out to the titlebar and the window's edges, padding inside.
+    // (The divider of this 8-pixel gutter is its pixel 399.)
+    assert_eq!((x0, y0, x1, y1), (399, 50, WIDTH - 1, HEIGHT - 1));
+    // A border, not a filled box.
+    assert!(!close(frame.pixel(600, 300), rgba(accent)));
+    for (x, y) in [(600, 50), (600, HEIGHT - 1), (399, 300), (WIDTH - 1, 300)] {
+        assert!(close(frame.pixel(x, y), rgba(accent)), "no side at {x},{y}");
+    }
+
+    // The pane on the other side: its right side is on the same
+    // pixels, the divider's.
+    let left = Rect::new(10.0, 60.0, 386.0, bounds.height);
+    renderer.set_pane_frames(&[gutter], Some(left), bounds, outer);
+    let frame = renderer.capture().unwrap();
+    let (x0, _, x1, _) = bounds_of(&frame, accent).expect("a border");
+    assert_eq!((x0, x1), (0, 399));
+
+    renderer.set_pane_frames(&[], Some(bounds), bounds, outer);
+    let frame = renderer.capture().unwrap();
+    assert_eq!(bounds_of(&frame, accent), None, "one pane: no border");
 }
 
 /// The input bar draws each character in the color it is handed, on
@@ -926,6 +1076,34 @@ fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
     );
 }
 
+/// A working entry's bar: filled as far as the program says, or a
+/// comet whose head is further along the later it is in its crossing.
+#[test]
+fn a_working_entry_draws_its_bar() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let running = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.sidebar_running = running;
+    renderer.set_ui_theme(ui);
+    let mut right_end = |sweep| {
+        let mut entry = tab("build", flux_renderer::TabStatus::Idle);
+        entry.sweep = sweep;
+        renderer.set_sidebar(&[entry], 0, None, full(300.0));
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, running).map(|(_, _, right, _)| right)
+    };
+    assert_eq!(right_end(None), None, "no bar on an idle entry");
+    let third = right_end(Some(flux_renderer::Sweep::Filled(0.33))).expect("a bar");
+    let most = right_end(Some(flux_renderer::Sweep::Filled(0.9))).expect("a bar");
+    assert!(most > third + 100, "filled further: {third} then {most}");
+
+    let early = right_end(Some(flux_renderer::Sweep::Sliding(0.35))).expect("a comet");
+    let late = right_end(Some(flux_renderer::Sweep::Sliding(0.65))).expect("a comet");
+    assert!(late > early + 40, "its head moves on: {early} then {late}");
+}
+
 fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarEntry {
     flux_renderer::SidebarEntry {
         title: title.into(),
@@ -933,6 +1111,7 @@ fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarE
         status,
         icon: flux_renderer::Icon::SquareTerminal,
         hint: "⌘1".into(),
+        sweep: None,
     }
 }
 

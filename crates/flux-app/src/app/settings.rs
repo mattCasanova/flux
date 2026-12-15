@@ -436,6 +436,7 @@ impl App {
             // Part of the theme in force: work it out again.
             Setting::BoldBright => self.retheme(false),
             Setting::InputColor => self.update_input_display(),
+            Setting::CursorUnderline | Setting::CursorBlink => self.apply_cursor_look(),
             // Read when a session is opened and when a pane is made.
             Setting::RestoreTabs | Setting::ScrollbackLines => {}
             Setting::Theme | Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => {

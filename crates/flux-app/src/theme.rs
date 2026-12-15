@@ -150,6 +150,7 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
                     theme.ui.set_by_name(key, color);
                 }
             }
+            theme.ui.follow(|name| ui.contains_key(name));
         }
         Some(_) => problems.push("`ui` must be a table: write it as [ui]".into()),
     }
@@ -720,6 +721,8 @@ mod tests {
                 "sticky_failed_text",
             ),
             (file.ui.pane_accent, code.ui.pane_accent, "pane_accent"),
+            (file.ui.input_rule, code.ui.input_rule, "input_rule"),
+            (file.ui.input_prompt, code.ui.input_prompt, "input_prompt"),
         ];
         assert_eq!(pairs.len(), UiColors::NAMES.len());
         for (file, code, name) in pairs {

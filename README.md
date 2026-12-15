@@ -51,6 +51,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
   tab or split opens in the folder of the pane you were in.
+- **The pane in focus** has a border all the way round, in the
+  theme's `pane_accent`. The cursor is a block or an underline and
+  can blink (`[cursor] style`, `blink`, or Settings); the lines and
+  `❯` of the input box have theme colors of their own (`input_rule`,
+  `input_prompt`).
 - **Themes.** A theme is a file of colors and nothing else, so
   changing it never changes how Flux behaves. Five are built in:
   Tokyo Night (Storm, Night, Day) and Catppuccin (Mocha, Latte). Pick
@@ -93,6 +98,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   when it has gone quiet and is waiting for you, blue when a command
   finished while you were elsewhere, red if it failed, yellow for a
   bell, purple when a program has stopped to ask you something. A
+  working tab also has a thin bar along its entry: a piece that
+  slides across, or, when the program says how far along it is, a
+  bar filled that far. A
   program can say what it is doing itself: Flux speaks the Program
   Status Protocol (OSC 7501), which Claude Code uses, so its tab
   shows working, finished and "needs you" (a permission, a question)

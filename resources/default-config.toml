@@ -102,6 +102,13 @@ animate = true
 # run at once, the first keeps the session and the second keeps none.
 restore = true
 
+[cursor]
+# The text cursor: "block" or "underline". Its color is the theme's
+# `cursor`.
+style = "block"
+# Blink about once a second.
+blink = false
+
 [input]
 # Color the command line as you type: a command your shell can run is
 # green and one it cannot is red (zsh only: other shells do not tell

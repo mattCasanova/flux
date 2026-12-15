@@ -33,7 +33,9 @@ fn color_detail(slot: Slot) -> &'static str {
         "popup_selected_bg" => "The selected row of a panel",
         "notice_bg" | "notice_text" => "Warnings at the top of the window",
         "sticky_bg" | "sticky_text" => "The running command's header",
-        "pane_accent" => "The line over the pane in focus",
+        "pane_accent" => "The border of the pane in focus",
+        "input_rule" => "The lines above and below the input box",
+        "input_prompt" => "The input box's ❯",
         "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
             "A tab's status dot"
         }
@@ -52,6 +54,8 @@ pub enum Setting {
     Padding,
     BoldBright,
     InputColor,
+    CursorUnderline,
+    CursorBlink,
     SidebarVisible,
     SidebarWidth,
     SidebarRail,
@@ -107,6 +111,8 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
                 Setting::Padding,
                 Setting::BoldBright,
                 Setting::InputColor,
+                Setting::CursorUnderline,
+                Setting::CursorBlink,
             ],
         ),
         ("Theme and colors", colors),
@@ -168,6 +174,8 @@ impl Setting {
             Setting::Padding => "Padding",
             Setting::BoldBright => "Bright bold text",
             Setting::InputColor => "Color the command line",
+            Setting::CursorUnderline => "Underline cursor",
+            Setting::CursorBlink => "Blinking cursor",
             Setting::SidebarVisible => "Show sidebar",
             Setting::SidebarWidth => "Sidebar width",
             Setting::SidebarRail => "Icons only",
@@ -191,6 +199,8 @@ impl Setting {
             Setting::InputColor => {
                 "As you type: green for a command that exists, red for one that does not"
             }
+            Setting::CursorUnderline => "A bar under the character; off is a block over it",
+            Setting::CursorBlink => "On and off about once a second",
             Setting::BoldBright => {
                 "Draw bold text in the bright variant of its color, as iTerm does"
             }
@@ -217,6 +227,8 @@ impl Setting {
             Setting::Padding => Some(("window", "padding_horizontal")),
             Setting::BoldBright => Some(("theme", "bold_is_bright")),
             Setting::InputColor => Some(("input", "color")),
+            Setting::CursorUnderline => Some(("cursor", "style")),
+            Setting::CursorBlink => Some(("cursor", "blink")),
             Setting::SidebarVisible => Some(("sidebar", "visible")),
             Setting::SidebarWidth => Some(("sidebar", "width")),
             Setting::SidebarRail => Some(("sidebar", "rail")),
@@ -261,6 +273,8 @@ impl Setting {
             }
             Setting::BoldBright => Control::Toggle(config.theme.bold_is_bright.unwrap_or(true)),
             Setting::InputColor => Control::Toggle(config.input.color),
+            Setting::CursorUnderline => Control::Toggle(config.cursor.style == "underline"),
+            Setting::CursorBlink => Control::Toggle(config.cursor.blink),
             Setting::SidebarVisible => Control::Toggle(config.sidebar.visible),
             Setting::SidebarWidth => Control::Stepper(plain(f64::from(config.sidebar.width))),
             Setting::SidebarRail => Control::Toggle(config.sidebar.rail),
@@ -308,6 +322,15 @@ impl Setting {
             Setting::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Setting::BoldBright => set(Value::Bool(!config.theme.bold_is_bright.unwrap_or(true))),
             Setting::InputColor => set(Value::Bool(!config.input.color)),
+            Setting::CursorUnderline => set(Value::Text(
+                if config.cursor.style == "underline" {
+                    "block"
+                } else {
+                    "underline"
+                }
+                .into(),
+            )),
+            Setting::CursorBlink => set(Value::Bool(!config.cursor.blink)),
             Setting::SidebarVisible => set(Value::Bool(!config.sidebar.visible)),
             Setting::SidebarRail => set(Value::Bool(!config.sidebar.rail)),
             Setting::SidebarAnimate => set(Value::Bool(!config.sidebar.animate)),
@@ -389,6 +412,8 @@ impl Change {
             }
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
             (Setting::InputColor, Value::Bool(v)) => config.input.color = *v,
+            (Setting::CursorUnderline, Value::Text(style)) => config.cursor.style = style.clone(),
+            (Setting::CursorBlink, Value::Bool(v)) => config.cursor.blink = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
             (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
@@ -683,21 +708,22 @@ mod tests {
     #[test]
     fn the_keyboard_row_stays_in_view() {
         let mut state = SettingsState::default();
-        assert_eq!(state.rows().len(), 6);
+        let rows = state.rows().len();
+        assert!(rows > 3, "more rows than fit, or this tests nothing");
         state.step(1, 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
-        for _ in 0..10 {
+        for _ in 0..rows + 4 {
             state.step(1, 3);
         }
         assert_eq!(
             (state.focus, state.first_row),
-            (Some(5), 3),
+            (Some(rows - 1), rows - 3),
             "last row, scrolled"
         );
-        state.step(-5, 3);
+        state.step(-(rows as i32 - 1), 3);
         assert_eq!((state.focus, state.first_row), (Some(0), 0));
-        state.scroll(10, 3);
-        assert_eq!(state.first_row, 3, "scrolling stops at the end");
+        state.scroll(rows as i32 + 4, 3);
+        assert_eq!(state.first_row, rows - 3, "scrolling stops at the end");
         state.show_section(1);
         assert_eq!((state.focus, state.first_row), (None, 0));
     }

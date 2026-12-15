@@ -44,6 +44,16 @@ pub enum AltBgPolicy {
 }
 
 /// The renderer — owns all GPU state and renders frames.
+/// The shape of the text cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CursorStyle {
+    /// A block over the whole cell, the character in it inverted.
+    #[default]
+    Block,
+    /// A bar under the character.
+    Underline,
+}
+
 pub struct Renderer {
     pub(crate) gpu: GpuContext,
     pub(crate) atlas: atlas::GlyphAtlas,
@@ -133,6 +143,10 @@ pub struct Renderer {
     /// Chrome palette — every UI color the renderer paints, resolved
     /// from `[theme]` + `[theme.ui]`. See `flux_types::UiColors`.
     pub(crate) ui: flux_types::UiColors,
+    /// How the text cursor is drawn, and whether it shows just now
+    /// (a blinking cursor is off half the time).
+    pub(crate) cursor_style: CursorStyle,
+    pub(crate) cursor_on: bool,
     /// Default glyph style applied to cells with no bold/italic flags.
     /// Driven by `[font] weight = "bold"` / `style = "italic"` in the config
     /// file, so users can set a baseline weight the whole terminal inherits.
@@ -249,6 +263,8 @@ impl Renderer {
             padding_x: 0.0,
             padding_y: 0.0,
             ui: default_theme.ui,
+            cursor_style: CursorStyle::default(),
+            cursor_on: true,
             default_style,
         })
     }
@@ -297,12 +313,19 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// Draw split dividers (`gutters`) and an accent along the focused
-    /// pane's top edge when there is more than one pane.
+    /// Draw split dividers (`gutters`) and, when there is more than
+    /// one pane, a border around the focused one. Where the pane
+    /// meets another, the border runs down the middle of the gutter
+    /// between them, over its divider line. Where it is at the edge
+    /// of `room` (the space all the panes share) the border goes out
+    /// to the same edge of `outer`: the titlebar, the sidebar, the
+    /// window's edge — the padding there is inside the border.
     pub fn set_pane_frames(
         &mut self,
         gutters: &[flux_types::Rect],
         focused: Option<flux_types::Rect>,
+        room: flux_types::Rect,
+        outer: flux_types::Rect,
     ) {
         let divider = self.ui.divider;
         let accent = self.ui.pane_accent;
@@ -315,22 +338,86 @@ impl Renderer {
             shape: [0.0; 4],
         };
         self.frame_instances.clear();
+        // Where a line `thick` pixels wide starts in a gutter `gap`
+        // wide to lie down its middle, on whole pixels: the divider
+        // and the border's side there must be the same pixels.
+        let middle = |gap: f32, thick: f32| ((gap - thick) * 0.5).floor();
+        // Where an end of a divider is at the room's edge it goes on
+        // to the outer edge, through the padding, as the border does.
+        let reach = |from: f32, to: f32, room: (f32, f32), outer: (f32, f32)| {
+            let from = if (from - room.0).abs() < 1.0 {
+                outer.0
+            } else {
+                from
+            };
+            let to = if (to - room.1).abs() < 1.0 {
+                outer.1
+            } else {
+                to
+            };
+            (from, to)
+        };
         for g in gutters {
             // A 1px line centered in the gutter.
             let line = if g.width < g.height {
-                flux_types::Rect::new(g.x + (g.width - 1.0) * 0.5, g.y, 1.0, g.height)
+                let (top, bottom) = reach(
+                    g.y,
+                    g.y + g.height,
+                    (room.y, room.y + room.height),
+                    (outer.y, outer.y + outer.height),
+                );
+                flux_types::Rect::new(g.x + middle(g.width, 1.0), top, 1.0, bottom - top)
             } else {
-                flux_types::Rect::new(g.x, g.y + (g.height - 1.0) * 0.5, g.width, 1.0)
+                let (left, right) = reach(
+                    g.x,
+                    g.x + g.width,
+                    (room.x, room.x + room.width),
+                    (outer.x, outer.x + outer.width),
+                );
+                flux_types::Rect::new(left, g.y + middle(g.height, 1.0), right - left, 1.0)
             };
             self.frame_instances.push(rect(line, divider));
         }
         if let Some(f) = focused
-            && !gutters.is_empty()
+            && let Some(gutter) = gutters.first()
         {
-            self.frame_instances.push(rect(
-                flux_types::Rect::new(f.x, f.y - 2.0, f.width, 1.5),
-                accent,
-            ));
+            // A side next to another pane lies on the divider
+            // between them; a side at the room's edge goes to the
+            // outer edge.
+            let line = self.ui_scale.round().max(1.0);
+            let gap = gutter.width.min(gutter.height);
+            let before = gap - middle(gap, 1.0);
+            let after = middle(gap, 1.0) + line;
+            let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
+            let left = if at_edge(f.x, room.x) {
+                outer.x
+            } else {
+                f.x - before
+            };
+            let top = if at_edge(f.y, room.y) {
+                outer.y
+            } else {
+                f.y - before
+            };
+            let right = if at_edge(f.x + f.width, room.x + room.width) {
+                outer.x + outer.width
+            } else {
+                f.x + f.width + after
+            };
+            let bottom = if at_edge(f.y + f.height, room.y + room.height) {
+                outer.y + outer.height
+            } else {
+                f.y + f.height + after
+            };
+            let (wide, tall) = (right - left, bottom - top);
+            for side in [
+                flux_types::Rect::new(left, top, wide, line),
+                flux_types::Rect::new(left, bottom - line, wide, line),
+                flux_types::Rect::new(left, top, line, tall),
+                flux_types::Rect::new(right - line, top, line, tall),
+            ] {
+                self.frame_instances.push(rect(side, accent));
+            }
         }
         self.rebuild_combined_buffer();
     }
@@ -389,6 +476,26 @@ impl Renderer {
     }
 
     /// Install the resolved chrome palette.
+    /// How to draw the text cursor from now on, and whether it shows.
+    /// Takes effect when the panes and input bars are next drawn.
+    pub fn set_cursor(&mut self, style: CursorStyle, on: bool) {
+        self.cursor_style = style;
+        self.cursor_on = on;
+    }
+
+    /// The cursor's box in a cell at (`x`, `y`): the whole cell for a
+    /// block, a bar along its foot for an underline.
+    pub(crate) fn cursor_rect(&self, x: f32, y: f32) -> ([f32; 2], [f32; 2]) {
+        let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
+        match self.cursor_style {
+            CursorStyle::Block => ([x, y], [cell_w, cell_h]),
+            CursorStyle::Underline => {
+                let thick = (cell_h * 0.12).round().max(2.0);
+                ([x, y + cell_h - thick], [cell_w, thick])
+            }
+        }
+    }
+
     pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
         self.ui = ui;
     }

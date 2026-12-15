@@ -56,8 +56,8 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.input_instances);
         instances.clear();
 
-        let divider_color = self.ui.divider;
-        let prompt_color = self.ui.accent;
+        let divider_color = self.ui.input_rule;
+        let prompt_color = self.ui.input_prompt;
         let fg_color = self.ui.input_text;
         let dim_color = self.ui.input_dim;
         let bg_color = self.clear_color;
@@ -144,12 +144,17 @@ impl Renderer {
 
                 // Cursor block — pushed before the glyph so the glyph
                 // paints on top with inverted colors.
-                let cursor_here = bar.cursor.filter(|&(row, _)| row == line_idx);
+                let cursor_here = bar
+                    .cursor
+                    .filter(|&(row, _)| row == line_idx && self.cursor_on);
+                let block = self.cursor_style == crate::CursorStyle::Block;
+                let mut late_cursor: Option<CellInstance> = None;
                 if let Some((_, cursor_col)) = cursor_here {
                     let cx = bar_x + (PREFIX_CHARS + cursor_col) as f32 * cell_w;
-                    instances.push(CellInstance {
-                        position: [cx, line_y],
-                        size: [cell_w, cell_h],
+                    let (position, size) = self.cursor_rect(cx, line_y);
+                    let cursor = CellInstance {
+                        position,
+                        size,
                         glyph_uv: [0.0, 0.0, 0.0, 0.0],
                         fg_color: [
                             cursor_color.r,
@@ -164,7 +169,14 @@ impl Renderer {
                             cursor_color.a,
                         ],
                         shape: [0.0; 4],
-                    });
+                    };
+                    // A block goes under its character; an underline
+                    // over it, or a letter's tail would cut it.
+                    if block {
+                        instances.push(cursor);
+                    } else {
+                        late_cursor = Some(cursor);
+                    }
                 }
 
                 for (i, ch) in line_text.chars().enumerate() {
@@ -192,7 +204,7 @@ impl Renderer {
                     if ch == ' ' {
                         continue;
                     }
-                    let is_under_cursor = cursor_here.is_some_and(|(_, col)| col == i);
+                    let is_under_cursor = block && cursor_here.is_some_and(|(_, col)| col == i);
                     let (fg, bg) = if is_under_cursor {
                         (self.ui.cursor_text, cursor_color)
                     } else {
@@ -200,6 +212,7 @@ impl Renderer {
                     };
                     self.render_glyph(ch, style, x, line_y, baseline, fg, bg, &mut instances);
                 }
+                instances.extend(late_cursor);
                 // The newline is a character of the text too.
                 line_start += line_text.chars().count() + 1;
             }

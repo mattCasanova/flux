@@ -104,5 +104,9 @@ sticky_failed_bg   = "#4d2933f5"
 sticky_text        = "#bfc9f5"
 sticky_failed_text = "#f7758f"
 
-# The line marking the focused pane.
+# The border of the pane in focus, when there is more than one.
 pane_accent = "#7aa2f7e6"
+
+# The input box: the lines above and below it, and its ❯.
+input_rule   = "#4d5473"
+input_prompt = "#7aa2f7"
