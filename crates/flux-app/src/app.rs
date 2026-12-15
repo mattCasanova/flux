@@ -224,6 +224,10 @@ pub struct App {
     /// Shell history loaded at startup — cloned into each new pane's
     /// editor. (Live cross-pane history sync is future work.)
     pub(crate) base_history: CommandHistory,
+    /// The shell's own history file, read again when a walk back
+    /// through history starts, for what other terminals have run
+    /// since. `None` in tests.
+    pub(crate) shell_history: Option<flux_shell::history::HistoryFile>,
     /// Whether the focused pane was on the alt screen the last time
     /// `sync_raw_mode` looked — only there to notice the change. To
     /// ask "is a full-screen program in front?", call `raw_mode()`.
@@ -494,6 +498,7 @@ impl App {
             renderer: None,
             mux: MuxState::new(),
             base_history: history,
+            shell_history: None,
             was_raw_mode: false,
             bar_cursor_drawn: false,
             modifiers: ModifiersState::empty(),

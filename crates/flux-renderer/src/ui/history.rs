@@ -37,6 +37,14 @@ pub struct HistoryPanel {
 /// Blank columns inside each edge.
 const PAD_COLS: usize = 2;
 
+/// The panel's lines that are not commands: the title, a gap, the
+/// hint.
+pub const HISTORY_FRAME_LINES: usize = 3;
+
+/// The fewest columns of a command worth showing beside its time. In
+/// a pane too narrow for that the time is left out.
+const LEAST_COMMAND_COLS: usize = 16;
+
 impl Renderer {
     /// Show the history panel, or take it down.
     pub fn set_history_panel(&mut self, panel: Option<&HistoryPanel>) {
@@ -53,10 +61,11 @@ impl Renderer {
             let style = self.default_style;
             let ui = self.ui.clone();
             let cols = (panel.width / cell_w) as usize;
-            // Title, the rows, a gap, the hint.
-            let lines = panel.rows.len() + 3;
+            // Title, the rows, a gap, the hint. The app gives no
+            // more rows than fit above the bar.
+            let lines = panel.rows.len() + HISTORY_FRAME_LINES;
             let height = lines as f32 * cell_h;
-            let top = (panel.bottom - height).max(0.0).round();
+            let top = (panel.bottom - height).round();
             let solid = |x: f32, y: f32, w: f32, h: f32, c: flux_types::Color| CellInstance {
                 position: [x, y],
                 size: [w, h],
@@ -117,9 +126,13 @@ impl Renderer {
                 }
                 // The time ends at the right edge; the command has
                 // what is left, and is cut with a mark if it is longer.
-                let when: Vec<char> = row.when.chars().collect();
-                let when_col = cols.saturating_sub(PAD_COLS + when.len());
-                let room = when_col.saturating_sub(PAD_COLS + 2);
+                let edge = cols.saturating_sub(PAD_COLS);
+                let when_col = edge
+                    .checked_sub(row.when.chars().count())
+                    .filter(|col| *col >= PAD_COLS + LEAST_COMMAND_COLS + 2);
+                let room = when_col
+                    .map_or(edge, |col| col - 2)
+                    .saturating_sub(PAD_COLS);
                 let command: Vec<char> = row
                     .command
                     .chars()
@@ -135,7 +148,9 @@ impl Renderer {
                     command.into_iter().collect()
                 };
                 write(&shown, PAD_COLS, line, fg, bg, &mut instances);
-                write(&row.when, when_col, line, dim, bg, &mut instances);
+                if let Some(when_col) = when_col {
+                    write(&row.when, when_col, line, dim, bg, &mut instances);
+                }
             }
             write(
                 &panel.hint,

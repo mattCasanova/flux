@@ -109,6 +109,14 @@ impl App {
         let mut slow: Option<std::path::PathBuf> = None;
         // The list of past commands, while the arrows walk it.
         let mut history: Option<flux_renderer::HistoryPanel> = None;
+        // Where the panes begin, under the title bar. The panel may
+        // stand over a pane above its own, as a menu does; it does
+        // not go above this.
+        let panes_top = tab
+            .visible_panes()
+            .iter()
+            .map(|pane| pane.viewport.y)
+            .fold(f32::INFINITY, f32::min);
         let mut newly_painted = None;
         // Popup anchor: (pane x, pane width, cursor row y, cursor col).
         let mut anchor: Option<(f32, f32, f32, usize)> = None;
@@ -123,8 +131,16 @@ impl App {
             // top rule + input lines + bottom rule.
             let bar_h = (2 + lines) as f32 * metrics.height;
             let top_y = vp.y + vp.height - bar_h;
-            if focused && bar_cursor(pane, true).is_some() {
-                history = history_panel(&pane.input, vp.x, top_y, vp.width);
+            // Not while the completion menu is up: it stands in the
+            // same place.
+            if focused
+                && bar_cursor(pane, true).is_some()
+                && !matches!(self.popup, PopupState::Autocomplete)
+            {
+                // What fits between the top of the panes and this
+                // pane's input bar.
+                let lines = ((top_y - panes_top) / metrics.height).floor().max(0.0) as usize;
+                history = history_panel(&pane.input, vp.x, top_y, vp.width, lines);
             }
             if focused {
                 let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
@@ -280,12 +296,18 @@ pub(super) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usiz
         .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
 }
 
-/// How many commands the history panel shows at once.
+/// How many commands the history panel shows at once, at most.
 const HISTORY_ROWS: usize = 9;
+
+/// The panel's lines that are not commands: its title, a gap, and
+/// the line that says which keys do what.
+const HISTORY_FRAME: usize = flux_renderer::HISTORY_FRAME_LINES;
 
 /// The history panel for an editor that is walking back through its
 /// history: the commands around the one it stands on, oldest first,
-/// each with when it ran. `None` when a new command is being typed.
+/// each with when it ran. `None` when a new command is being typed,
+/// and when `lines` (how many lines of text fit above the input
+/// bar) has no room for even one command.
 ///
 /// The newest commands are shown until the walk goes above them;
 /// then the list moves with it, the command stood on at the top.
@@ -294,10 +316,15 @@ fn history_panel(
     x: f32,
     bottom: f32,
     width: f32,
+    lines: usize,
 ) -> Option<flux_renderer::HistoryPanel> {
     let history = editor.history();
     let at = editor.history_cursor();
     if editor.search_query().is_none() && at.is_none() {
+        return None;
+    }
+    let shown = HISTORY_ROWS.min(lines.checked_sub(HISTORY_FRAME)?);
+    if shown == 0 {
         return None;
     }
     // The commands on offer, as places in the history: every one,
@@ -321,15 +348,15 @@ fn history_panel(
     let stood_on = at.and_then(|at| places.iter().position(|place| *place == at));
     let first = stood_on
         .unwrap_or(places.len())
-        .min(places.len().saturating_sub(HISTORY_ROWS));
-    let last = (first + HISTORY_ROWS).min(places.len());
+        .min(places.len().saturating_sub(shown));
+    let last = (first + shown).min(places.len());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     let rows = places[first..last]
         .iter()
         .map(|&index| flux_renderer::HistoryRow {
-            command: history.get(index).unwrap_or_default().to_string(),
+            command: history.get(index).unwrap_or_default(),
             when: history
                 .at(index)
                 .map(|then| flux_input::history::ago(then, now))

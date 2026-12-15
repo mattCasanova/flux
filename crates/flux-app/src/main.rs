@@ -56,9 +56,14 @@ fn main() -> Result<()> {
     log::info!("Shell: {} ({})", shell.name(), shell.binary().display());
 
     let history_path = platform::history_file();
-    let shell_history = shell.load_history();
-    log::info!("Loaded {} entries from shell history", shell_history.len());
-    let history = CommandHistory::load(history_path, 10_000, shell_history);
+    let mut shell_history = shell.history();
+    let ran = shell_history.read_if_changed().unwrap_or_default();
+    log::info!(
+        "Loaded {} entries from shell history {}",
+        ran.len(),
+        shell_history.path().display()
+    );
+    let history = CommandHistory::load(history_path, 10_000, ran);
 
     println!("{}", version_line());
 
@@ -80,6 +85,7 @@ fn main() -> Result<()> {
         let _ = proxy.send_event(());
     });
     let mut app = App::new(config, wake, history);
+    app.shell_history = Some(shell_history);
     app.use_themes(theme::Themes::with_dir(platform::themes_dir()));
     app.watch_config(platform::config_file());
     event_loop.run_app(&mut app)?;

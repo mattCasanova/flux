@@ -22,19 +22,11 @@ impl Shell for Zsh {
         "zsh"
     }
 
-    fn history_file(&self) -> PathBuf {
-        std::env::var("HISTFILE")
+    fn history(&self) -> crate::history::HistoryFile {
+        let path = std::env::var("HISTFILE")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".zsh_history"))
-    }
-
-    fn parse_history_entry(&self, raw_line: &str) -> Option<String> {
-        // Zsh extended history format: ": 1712700000:0;ls -la"
-        if raw_line.starts_with(": ") {
-            raw_line.split_once(';').map(|x| x.1).map(|s| s.to_string())
-        } else {
-            Some(raw_line.to_string())
-        }
+            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".zsh_history"));
+        crate::history::HistoryFile::new(path, crate::history::zsh)
     }
 
     fn integration_script(&self) -> &str {

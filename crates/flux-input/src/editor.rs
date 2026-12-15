@@ -126,6 +126,8 @@ impl InputEditor {
             cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
         });
         self.last_edit = EditKind::None;
+        self.search = None;
+        self.leave_recall();
         true
     }
 
@@ -140,6 +142,8 @@ impl InputEditor {
             cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
         });
         self.last_edit = EditKind::None;
+        self.search = None;
+        self.leave_recall();
         true
     }
 
@@ -147,6 +151,7 @@ impl InputEditor {
     /// Cursor is placed at `start + replacement.len()`.
     pub fn replace_range(&mut self, start: usize, end: usize, replacement: &str) {
         self.record(EditKind::Other);
+        self.leave_recall();
         self.buffer.replace_range(start..end, replacement);
         self.cursor = start + replacement.len();
     }
@@ -165,6 +170,7 @@ impl InputEditor {
             _ => EditKind::Other, // paste, newline, multi-char
         };
         self.record(kind);
+        self.leave_recall();
         self.buffer.insert_str(self.cursor, text);
         self.cursor += text.len();
     }
@@ -175,6 +181,7 @@ impl InputEditor {
             return;
         }
         self.record(EditKind::Backspace);
+        self.leave_recall();
         let prev = self.prev_char_boundary();
         self.buffer.replace_range(prev..self.cursor, "");
         self.cursor = prev;
@@ -186,6 +193,7 @@ impl InputEditor {
             return;
         }
         self.record(EditKind::DeleteForward);
+        self.leave_recall();
         let next = self.next_char_boundary();
         self.buffer.replace_range(self.cursor..next, "");
     }
@@ -213,6 +221,10 @@ impl InputEditor {
     /// Clear the buffer without returning its contents. Used by Ctrl+C.
     /// Undoable — a stray Ctrl+C shouldn't cost you a long command.
     pub fn clear(&mut self) {
+        // A search with nothing typed has an empty box and is still
+        // something to abandon.
+        self.search = None;
+        self.leave_recall();
         if self.buffer.is_empty() {
             return;
         }
@@ -235,6 +247,14 @@ impl InputEditor {
         self.last_edit = EditKind::None;
         self.history.append(line.clone());
         line
+    }
+
+    /// The line is no longer the recalled command: it has been
+    /// changed, and is now what is being typed. (A search sets the
+    /// buffer itself and does not come through here.)
+    fn leave_recall(&mut self) {
+        self.history_cursor = None;
+        self.saved_buffer = None;
     }
 
     fn prev_char_boundary(&self) -> usize {
@@ -279,7 +299,7 @@ impl InputEditor {
         };
         self.history_cursor = Some(new_idx);
         if let Some(command) = self.history.get(new_idx) {
-            self.buffer = command.to_string();
+            self.buffer = command;
             self.cursor = self.buffer.len();
         }
     }
@@ -300,7 +320,7 @@ impl InputEditor {
             Some(i) => {
                 self.history_cursor = Some(i + 1);
                 if let Some(command) = self.history.get(i + 1) {
-                    self.buffer = command.to_string();
+                    self.buffer = command;
                     self.cursor = self.buffer.len();
                 }
             }
@@ -311,11 +331,6 @@ impl InputEditor {
     /// or `None` when a new command is being typed.
     pub fn history_cursor(&self) -> Option<usize> {
         self.history_cursor
-    }
-
-    /// The history, to add to it from outside the editor.
-    pub fn history_mut(&mut self) -> &mut CommandHistory {
-        &mut self.history
     }
 
     /// The history this editor recalls from.
@@ -409,18 +424,7 @@ impl InputEditor {
     /// case, somewhere in the command. Stands on the newest match.
     fn search_for(&mut self, query: String) {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let mut seen = std::collections::HashSet::new();
-        let mut matches: Vec<usize> = (0..self.history.len())
-            .rev()
-            .filter(|index| {
-                let Some(command) = self.history.get(*index) else {
-                    return false;
-                };
-                let lower = command.to_lowercase();
-                words.iter().all(|word| lower.contains(word)) && seen.insert(command.to_string())
-            })
-            .collect();
-        matches.reverse();
+        let matches = self.history.holding(&words);
         match matches.last().copied() {
             Some(newest) => self.stand_on(newest),
             None => {
@@ -436,7 +440,7 @@ impl InputEditor {
     fn stand_on(&mut self, index: usize) {
         self.history_cursor = Some(index);
         if let Some(command) = self.history.get(index) {
-            self.buffer = command.to_string();
+            self.buffer = command;
             self.cursor = self.buffer.len();
         }
     }
@@ -587,7 +591,7 @@ impl InputEditor {
 #[cfg(test)]
 mod tests {
     fn with_commands(commands: &[&str]) -> InputEditor {
-        let mut history = CommandHistory::in_memory(100);
+        let history = CommandHistory::in_memory(100);
         for command in commands {
             history.append(command.to_string());
         }
@@ -658,6 +662,101 @@ mod tests {
         assert_eq!(editor.buffer(), "cargo build");
         assert_eq!(editor.search_query(), None);
         assert_eq!(editor.take_line(), "cargo build");
+    }
+
+    /// A search begun while walking back keeps the draft that walk
+    /// saved, and starts with nothing typed.
+    #[test]
+    fn a_search_from_a_recall_keeps_the_draft() {
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.insert_str("draft");
+        editor.history_prev();
+        assert_eq!(editor.buffer(), "ls");
+        editor.search_start();
+        assert_eq!(editor.search_query(), Some(""), "not the recalled line");
+        editor.search_type("git");
+        assert_eq!(editor.buffer(), "git pull");
+        editor.cancel_history_recall();
+        assert_eq!(editor.buffer(), "draft");
+        assert!(!editor.is_in_history_recall());
+    }
+
+    /// Leaving a search that matched nothing puts back what was
+    /// being typed, not the words searched for.
+    #[test]
+    fn a_search_that_found_nothing_leaves_the_draft() {
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.insert_str("dra");
+        editor.search_start();
+        editor.search_type("zzz");
+        assert_eq!(editor.buffer(), "drazzz");
+        editor.search_keep();
+        assert_eq!(editor.buffer(), "dra");
+        assert_eq!(editor.search_query(), None);
+        assert!(!editor.is_in_history_recall());
+    }
+
+    /// Ctrl+C ends a recall or a search for good: nothing of it is
+    /// left for Esc or the arrows to bring back.
+    #[test]
+    fn clearing_the_line_ends_a_recall_and_a_search() {
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.insert_str("draft");
+        editor.history_prev();
+        editor.clear();
+        assert_eq!(editor.buffer(), "");
+        assert!(!editor.is_in_history_recall());
+        editor.cancel_history_recall();
+        assert_eq!(editor.buffer(), "", "the old draft is gone");
+
+        // A search with nothing typed and nothing in the box.
+        let mut editor = InputEditor::new();
+        editor.search_start();
+        assert_eq!(editor.search_query(), Some(""));
+        editor.clear();
+        assert_eq!(editor.search_query(), None);
+
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.search_start();
+        assert_eq!(editor.buffer(), "ls");
+        editor.clear();
+        assert_eq!(editor.buffer(), "");
+        assert_eq!(editor.search_query(), None);
+        assert!(!editor.is_in_history_recall());
+    }
+
+    /// A recalled command that is then changed is a new command
+    /// being typed: the walk is over, and Up starts from the newest.
+    #[test]
+    fn changing_a_recalled_command_ends_the_recall() {
+        let edits: [fn(&mut InputEditor); 5] = [
+            |e| e.insert_str("x"),
+            |e| e.backspace(),
+            |e| {
+                e.home();
+                e.delete_forward();
+            },
+            |e| e.replace_range(0, 1, "z"),
+            |e| {
+                e.undo();
+            },
+        ];
+        for edit in edits {
+            let mut editor = with_commands(&["git pull", "cargo build", "ls"]);
+            editor.history_prev();
+            editor.history_prev();
+            assert_eq!(editor.history_cursor(), Some(1));
+            edit(&mut editor);
+            assert_eq!(editor.history_cursor(), None);
+            editor.history_prev();
+            assert_eq!(editor.buffer(), "ls");
+        }
+        // Moving the cursor changes nothing.
+        let mut editor = with_commands(&["git pull", "ls"]);
+        editor.history_prev();
+        editor.move_left();
+        editor.home();
+        assert!(editor.is_in_history_recall());
     }
 
     use super::*;

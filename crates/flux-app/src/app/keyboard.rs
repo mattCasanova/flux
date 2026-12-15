@@ -32,6 +32,28 @@ fn just_ran(
     last.is_some_and(|(ran, at)| ran == action && now.saturating_duration_since(at) < SAME_PRESS)
 }
 
+/// A key that only changes what other keys mean.
+fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
+    use winit::keyboard::NamedKey;
+    matches!(
+        named,
+        NamedKey::Shift
+            | NamedKey::Control
+            | NamedKey::Alt
+            | NamedKey::AltGraph
+            | NamedKey::Super
+            | NamedKey::Meta
+            | NamedKey::Hyper
+            | NamedKey::CapsLock
+            | NamedKey::Fn
+            | NamedKey::FnLock
+            | NamedKey::NumLock
+            | NamedKey::ScrollLock
+            | NamedKey::Symbol
+            | NamedKey::SymbolLock
+    )
+}
+
 impl App {
     pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
         self.wake_cursor();
@@ -97,6 +119,12 @@ impl App {
         }
 
         let pty_owns = self.pty_owns_keyboard();
+        // An action ends a search of the history first, the command
+        // stood on left in the box: a paste then goes into that
+        // command, and an undo undoes the search.
+        if action.is_some() && !pty_owns && self.searching_history() {
+            self.edit_input(false, |editor| editor.search_keep());
+        }
         if let Some(action) = action
             && (!pty_owns || action.allowed_in_raw())
             && self.run_action(action)
@@ -317,13 +345,16 @@ impl App {
         use winit::keyboard::{Key, NamedKey};
 
         // A search of the history has the keys first.
-        if self.input_ref().is_some_and(|e| e.search_query().is_some())
-            && self.key_in_history_search(event)
-        {
+        if self.searching_history() && self.key_in_history_search(event) {
             return;
         }
-        // Ctrl+R starts one.
+        // Ctrl+R starts one. It takes the keys, so a completion menu
+        // that is up goes.
         if event.text.as_deref() == Some("\x12") && !self.modifiers.super_key() {
+            if matches!(self.popup, PopupState::Autocomplete) {
+                self.dismiss_popup();
+            }
+            self.take_in_shell_history();
             self.edit_input(false, |editor| editor.search_start());
             return;
         }
@@ -410,6 +441,26 @@ impl App {
         self.request_redraw();
     }
 
+    fn searching_history(&self) -> bool {
+        self.input_ref().is_some_and(|e| e.search_query().is_some())
+    }
+
+    /// Read the shell's history file if it has changed, for what
+    /// other terminals have run since it was last read. Done as a
+    /// walk back through history starts, never during one: the
+    /// commands are added at the end, under where the walk begins.
+    fn take_in_shell_history(&mut self) {
+        if self.input_ref().is_some_and(|e| e.is_in_history_recall()) {
+            return;
+        }
+        if let Some(file) = &mut self.shell_history
+            && let Some(ran) = file.read_if_changed()
+        {
+            let added = self.base_history.take_in(ran);
+            log::debug!("{added} new commands from the shell's history");
+        }
+    }
+
     /// A key pressed while the history is being searched. Typing
     /// narrows the search, the arrows (and Ctrl+R again) move through
     /// what matches, Esc gives it up. True if the search took the
@@ -425,6 +476,11 @@ impl App {
                 && !self.modifiers.control_key()
         });
         match (&event.logical, event.text.as_deref()) {
+            // A modifier going down is a key press of its own, before
+            // the key it modifies; so is the first half of an accent.
+            // Neither is a key the search was waiting for.
+            (Key::Dead(_), _) => {}
+            (Key::Named(named), _) if is_modifier(*named) => {}
             (Key::Named(NamedKey::Escape), _) => {
                 self.edit_input(false, |editor| editor.cancel_history_recall());
             }
@@ -454,6 +510,9 @@ impl App {
     /// (Up with a leader is a keymap action and never gets here.)
     fn arrow_up_at_prompt(&mut self) {
         let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
+        if on_first_line {
+            self.take_in_shell_history();
+        }
         self.edit_input(false, |editor| {
             if on_first_line {
                 editor.history_prev();

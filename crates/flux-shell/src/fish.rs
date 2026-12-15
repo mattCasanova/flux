@@ -22,17 +22,13 @@ impl Shell for Fish {
         "fish"
     }
 
-    fn history_file(&self) -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| dirs::home_dir().unwrap().join(".local/share"))
-            .join("fish/fish_history")
-    }
-
-    fn parse_history_entry(&self, raw_line: &str) -> Option<String> {
-        // Fish history format:
-        // - cmd: ls -la
-        //   when: 1712700000
-        raw_line.strip_prefix("- cmd: ").map(|cmd| cmd.to_string())
+    fn history(&self) -> crate::history::HistoryFile {
+        // fish keeps it under ~/.local/share on every system.
+        let path = std::env::var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".local/share"))
+            .join("fish/fish_history");
+        crate::history::HistoryFile::new(path, crate::history::fish)
     }
 
     fn integration_script(&self) -> &str {
