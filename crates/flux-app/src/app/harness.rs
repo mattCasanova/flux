@@ -2639,8 +2639,8 @@ fn the_files_are_looked_at_once_a_second() {
         return;
     };
     let due = t.app.watch.as_ref().unwrap().due;
-    assert_eq!(t.app.run_timers(due - super::reload::POLL / 2), Some(due));
-    assert_eq!(t.app.run_timers(due), Some(due + super::reload::POLL));
+    assert_eq!(t.app.run_timers(due - crate::watch::POLL / 2), Some(due));
+    assert_eq!(t.app.run_timers(due), Some(due + crate::watch::POLL));
     // An app that follows no file sets no such alarm.
     let mut plain = TestApp::new().unwrap();
     assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);

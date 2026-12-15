@@ -16,6 +16,7 @@ mod platform;
 mod settings;
 mod theme;
 mod theme_picker;
+mod watch;
 
 use anyhow::Result;
 use app::App;

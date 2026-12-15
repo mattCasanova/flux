@@ -126,7 +126,7 @@ pub struct App {
     pub(crate) theme_problems: Vec<String>,
     /// The config and theme files being followed for changes, once
     /// `watch_config` has been called.
-    pub(crate) watch: Option<reload::Watch>,
+    pub(crate) watch: Option<crate::watch::ConfigWatch>,
     /// Chord → action bindings: platform defaults + `[keys]`.
     pub(crate) keymap: Keymap,
     /// Wakes the event loop from another thread — each pane's PTY

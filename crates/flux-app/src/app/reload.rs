@@ -16,58 +16,28 @@
 //! it is never backed up and reset here: it is being edited).
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Instant;
 
 use flux_renderer::NoticeTone;
 use flux_types::ResolvedTheme;
 
 use super::App;
-use crate::config::FluxConfig;
-
-/// How often the files are looked at.
-pub(crate) const POLL: Duration = Duration::from_secs(1);
-
-/// What is known of a file without reading it: enough to tell that
-/// it has changed. `None` for a file that is not there.
-type Stamp = Option<(SystemTime, u64)>;
-
-fn stamp(file: &Path) -> Stamp {
-    let about = std::fs::metadata(file).ok()?;
-    Some((about.modified().ok()?, about.len()))
-}
-
-/// The files being followed, as last seen.
-pub(crate) struct Watch {
-    config: PathBuf,
-    config_seen: Stamp,
-    /// The config as last read from the file: what the next reading
-    /// is compared with, so that a setting changed once is reported
-    /// once, not at every later save.
-    config_read: FluxConfig,
-    /// The theme's own file, when the theme in use is the user's.
-    theme: Option<PathBuf>,
-    theme_seen: Stamp,
-    /// When to look next.
-    pub(crate) due: Instant,
-}
+use crate::watch::{ConfigRead, ConfigWatch};
 
 impl App {
     /// Follow `config` (and the theme file it leads to) from now on.
     pub(crate) fn watch_config(&mut self, config: PathBuf) {
-        let theme = self.theme_file();
-        self.watch = Some(Watch {
-            config_seen: stamp(&config),
-            config_read: self.config.clone(),
-            theme_seen: theme.as_deref().and_then(stamp),
+        self.watch = Some(ConfigWatch::new(
             config,
-            theme,
-            due: Instant::now() + POLL,
-        });
+            self.config.clone(),
+            self.theme_file(),
+            Instant::now(),
+        ));
     }
 
     /// The config file being followed, if one is.
     pub(crate) fn watched_config(&self) -> Option<&Path> {
-        self.watch.as_ref().map(|watch| watch.config.as_path())
+        self.watch.as_ref().map(ConfigWatch::file)
     }
 
     /// Flux itself has just written the config and already holds
@@ -75,13 +45,11 @@ impl App {
     /// not take it for the user's edit, and follow the theme file
     /// the config now leads to.
     pub(crate) fn config_was_written(&mut self) {
-        let theme = self.theme_file();
-        let config = self.config.clone();
+        let theme_file = self.theme_file();
+        let theme = self.config.theme.clone();
         if let Some(watch) = &mut self.watch {
-            watch.config_seen = stamp(&watch.config);
-            watch.config_read.theme = config.theme;
-            watch.theme_seen = theme.as_deref().and_then(stamp);
-            watch.theme = theme;
+            watch.wrote_config(|config| config.theme = theme);
+            watch.follow_theme(theme_file);
         }
     }
 
@@ -90,8 +58,7 @@ impl App {
     /// change too — the next save by the user must not report it.
     pub(crate) fn setting_was_written(&mut self, change: &crate::settings::Change) {
         if let Some(watch) = &mut self.watch {
-            watch.config_seen = stamp(&watch.config);
-            change.apply(&mut watch.config_read);
+            watch.wrote_config(|config| change.apply(config));
         }
     }
 
@@ -103,42 +70,34 @@ impl App {
     /// Look at the followed files if it is time to, and take in what
     /// has changed: the config, the theme's own file, or both.
     pub(crate) fn poll_config(&mut self, now: Instant) {
-        let Some(watch) = &mut self.watch else {
+        let Some(seen) = self.watch.as_mut().and_then(|watch| watch.look(now)) else {
             return;
         };
-        if now < watch.due {
-            return;
-        }
-        watch.due = now + POLL;
-        let config_now = stamp(&watch.config);
-        let theme_now = watch.theme.as_deref().and_then(stamp);
-        let config_changed = config_now != watch.config_seen;
-        let theme_file_changed = theme_now != watch.theme_seen;
-        watch.theme_seen = theme_now;
-
-        // What a changed config says about settings outside [theme].
         let mut rest_changed = false;
         let mut theme_table_changed = false;
-        if config_changed {
-            let file = watch.config.clone();
-            match self.read_config(&file, config_now) {
-                Read::Taken { rest, theme } => {
-                    rest_changed = rest;
-                    theme_table_changed = theme;
+        match seen.config {
+            None => {}
+            // Read and refused: what is in force stays, and why is
+            // said on screen.
+            Some(ConfigRead::Refused(words)) => self.flash_notice(words, NoticeTone::Warning),
+            Some(ConfigRead::Taken {
+                theme,
+                theme_changed,
+                rest_changed: rest,
+            }) => {
+                // Only the theme is taken in; everything else waits
+                // for the next launch.
+                self.config.theme = *theme;
+                // The theme named may live in another file now.
+                let theme_file = self.theme_file();
+                if let Some(watch) = &mut self.watch {
+                    watch.follow_theme(theme_file);
                 }
-                // Not read this time (gone, or caught mid-save): the
-                // stamp is left as it was, so the next look tries again.
-                Read::Later => {}
-                // Read and refused: said on screen. Seen, so that it
-                // is not said again every second.
-                Read::Refused => {
-                    if let Some(watch) = &mut self.watch {
-                        watch.config_seen = config_now;
-                    }
-                }
+                theme_table_changed = theme_changed;
+                rest_changed = rest;
             }
         }
-        if theme_table_changed || theme_file_changed {
+        if theme_table_changed || seen.theme_file_changed {
             self.retheme(true);
         }
         if rest_changed {
@@ -148,70 +107,6 @@ impl App {
                 NoticeTone::Info,
             );
         }
-    }
-
-    /// The config file changed: read it and take in its `[theme]`.
-    /// `seen` is the stamp it had when the change was noticed.
-    fn read_config(&mut self, file: &Path, seen: Stamp) -> Read {
-        let text = match std::fs::read_to_string(file) {
-            Ok(text) => text,
-            // Gone or unreadable: what is in force stays. Said once
-            // in the log, not every second; when the file comes back
-            // its stamp differs again and it is read.
-            Err(e) => {
-                log::warn!("config not re-read ({}): {e}", file.display());
-                if let Some(watch) = &mut self.watch {
-                    watch.config_seen = seen;
-                }
-                return Read::Later;
-            }
-        };
-        // An editor that empties the file and then fills it can be
-        // caught between the two. If the file moved while it was
-        // being read, what was read may be half of it: wait.
-        if stamp(file) != seen {
-            return Read::Later;
-        }
-        let new: FluxConfig = match toml::from_str(&text) {
-            Ok(new) => new,
-            Err(e) => {
-                log::warn!("config not applied: {e}");
-                let line = e
-                    .span()
-                    .map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
-                let why = e.message().lines().collect::<Vec<_>>().join(", ");
-                let why: String = why.chars().take(70).collect();
-                let text = match line {
-                    Some(line) => format!("config not applied — line {line}: {why}"),
-                    None => format!("config not applied — {why}"),
-                };
-                self.flash_notice(text, NoticeTone::Warning);
-                return Read::Refused;
-            }
-        };
-
-        let Some(watch) = &mut self.watch else {
-            return Read::Later;
-        };
-        // Compared with the file as last read, by value: everything
-        // but the theme waits for the next launch, and a setting
-        // changed once is said once.
-        let theme = watch.config_read.theme != new.theme;
-        let rest = {
-            let mut before = watch.config_read.clone();
-            before.theme = new.theme.clone();
-            before != new
-        };
-        watch.config_seen = seen;
-        watch.config_read = new.clone();
-        self.config.theme = new.theme;
-        // The theme named may live in another file now.
-        let theme_file = self.theme_file();
-        if let Some(watch) = &mut self.watch {
-            watch.theme_seen = theme_file.as_deref().and_then(stamp);
-            watch.theme = theme_file;
-        }
-        Read::Taken { rest, theme }
     }
 
     /// Work the colors out again from the config and the theme files
@@ -315,15 +210,4 @@ impl App {
         self.refresh_notice();
         self.request_redraw();
     }
-}
-
-/// What came of reading a changed config.
-enum Read {
-    /// Read and taken in: whether settings outside `[theme]` differ
-    /// from the last reading, and whether `[theme]` does.
-    Taken { rest: bool, theme: bool },
-    /// Could not be read whole just now; try at the next look.
-    Later,
-    /// Read, and it does not parse. Said on screen.
-    Refused,
 }
