@@ -22,19 +22,11 @@ impl Shell for Bash {
         "bash"
     }
 
-    fn history_file(&self) -> PathBuf {
-        std::env::var("HISTFILE")
+    fn history(&self) -> crate::history::HistoryFile {
+        let path = std::env::var("HISTFILE")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".bash_history"))
-    }
-
-    fn parse_history_entry(&self, raw_line: &str) -> Option<String> {
-        // Bash timestamps are on separate lines prefixed with #
-        if raw_line.starts_with('#') {
-            None
-        } else {
-            Some(raw_line.to_string())
-        }
+            .unwrap_or_else(|_| dirs::home_dir().unwrap().join(".bash_history"));
+        crate::history::HistoryFile::new(path, crate::history::bash)
     }
 
     fn integration_script(&self) -> &str {

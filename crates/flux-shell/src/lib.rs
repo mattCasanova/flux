@@ -12,6 +12,7 @@
 
 mod bash;
 mod fish;
+pub mod history;
 pub mod integration;
 mod zsh;
 
@@ -36,24 +37,8 @@ pub trait Shell {
     /// Shell name for display
     fn name(&self) -> &str;
 
-    /// Path to the shell's history file
-    fn history_file(&self) -> PathBuf;
-
-    /// Parse a raw history file line into a command string.
-    fn parse_history_entry(&self, raw_line: &str) -> Option<String>;
-
-    /// Load all history entries (parsed, most recent last).
-    fn load_history(&self) -> Vec<String> {
-        let path = self.history_file();
-        if !path.exists() {
-            return vec![];
-        }
-        std::fs::read_to_string(&path)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|line| self.parse_history_entry(line))
-            .collect()
-    }
+    /// The shell's own history file, and how to read it.
+    fn history(&self) -> history::HistoryFile;
 
     /// Shell integration script content (OSC 133 hooks).
     fn integration_script(&self) -> &str;

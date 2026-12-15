@@ -303,6 +303,21 @@ impl TestApp {
     /// Shift is applied to it as a US keyboard would, and Ctrl turns
     /// a letter's text into its control byte, as winit reports it.
     fn chord(&mut self, mods: ModifiersState, key: Key) {
+        // Each modifier going down is a key press of its own, with
+        // no text, as a real keyboard sends it.
+        let mut held = ModifiersState::empty();
+        for (modifier, named) in [
+            (ModifiersState::CONTROL, NamedKey::Control),
+            (ModifiersState::ALT, NamedKey::Alt),
+            (ModifiersState::SHIFT, NamedKey::Shift),
+            (ModifiersState::SUPER, NamedKey::Super),
+        ] {
+            if mods.contains(modifier) {
+                held |= modifier;
+                self.app.modifiers = held;
+                self.press(Key::Named(named), None);
+            }
+        }
         self.app.modifiers = mods;
         let (logical, text) = match key {
             Key::Character(s) => {
@@ -1223,6 +1238,71 @@ fn block_keys_select_blocks_and_escape_clears_the_selection() {
     assert!(t.app.terminal().unwrap().has_block_selection());
     t.key(NamedKey::Escape);
     assert!(!t.app.terminal().unwrap().has_block_selection());
+}
+
+/// With a block selected, plain Up and Down move from block to
+/// block and leave the command history alone. Down from the newest
+/// block, or typing, gives the arrows back to the input box.
+#[test]
+fn arrows_move_the_block_selection_while_a_block_is_selected() {
+    let Some(mut t) = TestApp::new() else { return };
+    for name in ["one", "two", "three"] {
+        t.type_text(&format!("echo {name}"));
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, format!("{name}\r\n").as_bytes());
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    let selected = |t: &TestApp| t.app.terminal().unwrap().selected_block_text();
+    let has = |t: &TestApp, word: &str| selected(t).is_some_and(|text| text.contains(word));
+
+    t.act(Action::PrevBlock);
+    assert!(has(&t, "three"), "{:?}", selected(&t));
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "two"), "{:?}", selected(&t));
+    assert_eq!(t.input(), "", "the history was not walked");
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "one"), "stops at the oldest");
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    assert!(has(&t, "three"));
+    // Down from the newest: back to the input box.
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(selected(&t), None);
+    assert_eq!(t.input(), "");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three", "the arrows are history's again");
+    t.key(NamedKey::Escape);
+
+    // Typing lets go of the block too.
+    t.act(Action::PrevBlock);
+    t.type_text("l");
+    assert_eq!(selected(&t), None);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three");
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // With text in the box the arrows are the box's, block picked
+    // out or not: here they move between the lines of a draft.
+    t.type_text("a");
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.type_text("b");
+    t.act(Action::PrevBlock);
+    assert!(has(&t, "three"));
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "three"), "the block did not move");
+    assert_eq!(t.app.input_ref().unwrap().cursor_line(), 0);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // Running a command lets go of the block: Up is then history.
+    t.act(Action::PrevBlock);
+    assert!(selected(&t).is_some());
+    t.key(NamedKey::Enter);
+    assert_eq!(selected(&t), None);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three");
 }
 
 // ---- full-screen programs ----
@@ -3582,6 +3662,37 @@ fn snapshot_app_screens_when_asked() {
         t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
         t.shoot(&dir, "app-input-color");
 
+        // The history panel, a few commands back.
+        for _ in 0..80 {
+            t.key(NamedKey::Backspace);
+        }
+        for (ago, command) in [
+            (95 * 86_400, "claude --resume b3a50c65"),
+            (15 * 86_400, "cd ~/Downloads/"),
+            (86_400, "cd ~/src/flux/"),
+            (4 * 3_600, "git pull"),
+            (3_600, "cargo run --release"),
+        ] {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            t.app
+                .pane_mut()
+                .unwrap()
+                .input
+                .history()
+                .append_at(command.into(), Some(now - ago));
+        }
+        t.key(NamedKey::ArrowUp);
+        t.key(NamedKey::ArrowUp);
+        t.shoot(&dir, "app-history");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+        t.type_text("cd");
+        t.shoot(&dir, "app-history-search");
+        t.key(NamedKey::Escape);
+
         // A working tab's bar, part way across; and one that knows
         // how far along it is.
         t.feed(0, b"make\r\n");
@@ -5899,6 +6010,383 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
     let (x, y) = t.cell_center(0, 25);
     t.cmd_click(x, y);
     assert_ne!(t.written(0), sent, "the program did not get its click");
+}
+
+/// Up at the prompt opens the history panel above the input bar:
+/// the commands run before, the one stood on lit. It follows the
+/// arrows, and goes when a command is taken or the walk is left.
+#[test]
+fn walking_back_through_history_shows_it_as_a_list() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    for command in ["git pull", "cargo build", "ls -la"] {
+        t.type_text(command);
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    assert_eq!(rows(&t), None, "not while a new command is typed");
+    t.type_text("dra");
+    assert_eq!(rows(&t), None);
+
+    t.key(NamedKey::ArrowUp);
+    let (top, tall, count) = rows(&t).expect("the panel");
+    assert_eq!(count, 3);
+    assert_eq!(t.input(), "ls -la");
+    // It stands on the input bar, above it.
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let bottom = top + tall * (count as f32 + 2.0);
+    assert!(bottom <= pane.y + pane.height && bottom > pane.y + pane.height * 0.5);
+
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "git pull");
+    assert!(rows(&t).is_some());
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.input(), "cargo build");
+
+    // Esc leaves the walk: the draft is back and the panel gone.
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
+    // Enter on a recalled command runs it, and the panel goes.
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::Enter);
+    assert!(t.written(0).ends_with("ls -la\r") || t.written(0).ends_with("ls -la\n"));
+    assert_eq!(rows(&t), None);
+}
+
+/// Ctrl+R searches the history: the panel shows the commands that
+/// hold what is typed, the arrows move through them, Enter runs the
+/// one stood on, and Esc puts back what was being typed.
+#[test]
+fn ctrl_r_searches_the_history() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| {
+        t.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .history_rows()
+            .map(|(.., count)| count)
+    };
+    for command in ["git pull", "cargo build", "git push", "ls -la"] {
+        t.type_text(command);
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    let sent = t.written(0).len();
+    t.type_text("dra");
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert_eq!(rows(&t), Some(0), "nothing holds `dra`");
+    assert_eq!(t.written(0).len(), sent, "Ctrl+R was sent to the shell");
+    for _ in 0..3 {
+        t.key(NamedKey::Backspace);
+    }
+    assert_eq!(rows(&t), Some(4), "everything");
+    t.type_text("git p");
+    assert_eq!(rows(&t), Some(2));
+    assert_eq!(t.input(), "git push", "the newest match");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "git pull");
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.input(), "git push");
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert_eq!(t.input(), "git pull", "Ctrl+R again is the one before");
+    assert_eq!(rows(&t), Some(2), "and the search goes on");
+    // A capital letter: Shift goes down first, and is not a key that
+    // ends the search.
+    t.chord(ModifiersState::SHIFT, Key::Character("u".into()));
+    assert_eq!(t.app.input_ref().unwrap().search_query(), Some("git pU"));
+    assert_eq!(rows(&t), Some(2), "any case matches");
+    t.key(NamedKey::Backspace);
+    // The first half of an accent is not one either.
+    t.press(Key::Dead(Some('´')), None);
+    assert_eq!(rows(&t), Some(2));
+
+    // Esc: the draft is back, the panel gone.
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
+    // Enter on a search that matches nothing runs nothing: the box
+    // showed the draft and the search words run together, which is
+    // no command anyone asked for. The search ends, the draft is
+    // back, and a second Enter is an ordinary one.
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.type_text("x");
+    assert_eq!(t.input(), "drax");
+    assert_eq!(rows(&t), Some(0));
+    t.key(NamedKey::Enter);
+    assert_eq!(t.written(0).len(), sent, "something was run");
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
+    // Enter runs the command stood on.
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    for _ in 0..3 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("cargo");
+    t.key(NamedKey::Enter);
+    assert!(
+        t.written(0)[sent..].starts_with("cargo build"),
+        "{:?}",
+        &t.written(0)[sent..]
+    );
+    assert_eq!(rows(&t), None);
+}
+
+/// The panel is cut to the room above the input bar. Over a pane
+/// above its own it may stand, as a menu does; over the title bar
+/// or its own input bar, never. With no room there is no panel.
+#[test]
+fn the_history_panel_is_cut_to_the_room_there_is() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    for i in 0..12 {
+        t.type_text(&format!("echo {i}"));
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    let panes_top = t.app.mux.focused_pane().unwrap().viewport.y;
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(rows(&t).map(|(.., count)| count), Some(9), "room for all");
+    t.key(NamedKey::Escape);
+
+    // The top pane of two: half the window above its bar.
+    t.act(Action::SplitDown);
+    t.feed(1, PROMPT);
+    assert!(t.app.focus_pane_direction(0, -1), "to the top pane");
+    t.app.handle_resize(1600, 620);
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    assert_eq!(pane.y, panes_top);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo 11");
+    let (top, tall, count) = rows(&t).expect("a panel, cut down");
+    assert!((1..9).contains(&count), "{count} rows");
+    assert!(
+        top - tall >= panes_top,
+        "its title ({}) is above the panes ({panes_top})",
+        top - tall
+    );
+    // It ends where the input bar begins.
+    let bar_top = pane.y + pane.height - tall * 3.0;
+    assert!((top + tall * (count as f32 + 2.0) - bar_top).abs() < 1.0);
+    // Walking above what is shown moves the list, still that tall.
+    for _ in 0..count + 2 {
+        t.key(NamedKey::ArrowUp);
+    }
+    assert_eq!(rows(&t).map(|(.., c)| c), Some(count));
+    t.key(NamedKey::Escape);
+
+    // From the pane below, it stands over the pane above: a pane's
+    // own height is not the limit.
+    assert!(t.app.focus_pane_direction(0, 1), "to the bottom pane");
+    let below = t.app.mux.focused_pane().unwrap().viewport;
+    t.key(NamedKey::ArrowUp);
+    let (top, tall, count) = rows(&t).expect("a panel");
+    assert_eq!(count, 9, "room for all, over the pane above");
+    assert!(top < below.y && top - tall >= panes_top);
+    t.key(NamedKey::Escape);
+    assert!(t.app.focus_pane_direction(0, -1));
+
+    // No room above the bar at all: no panel, and the walk works.
+    t.app.handle_resize(1600, 380);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo 11");
+    assert_eq!(rows(&t), None);
+}
+
+/// The row stood on is lit, and in a pane too narrow for a command
+/// and its time the time is left out, not drawn over the command.
+#[test]
+fn the_history_panel_lights_the_command_stood_on() {
+    let Some(mut t) = TestApp::new() else { return };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let history = t.app.base_history.clone();
+    for (ago, command) in [(7_200, "git pull"), (3_600, "cargo build"), (60, "ls")] {
+        history.append_at(command.into(), Some(now - ago));
+    }
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "cargo build");
+    let (top, tall, count) = t.app.renderer.as_ref().unwrap().history_rows().unwrap();
+    assert_eq!(count, 3);
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let lit = rgb(t.app.theme.ui.popup_selected_bg);
+    let plain = rgb(t.app.theme.ui.popup_bg);
+    assert_ne!(lit, plain);
+    t.app.update_display();
+    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    // Just inside the right edge of each row, past any text.
+    let x = (pane.x + pane.width * 0.6) as u32;
+    let row = |index: usize| frame.pixel(x, (top + tall * (index as f32 + 0.5)) as u32);
+    assert_eq!(row(0), plain);
+    assert_eq!(row(1), lit, "the row stood on");
+    assert_eq!(row(2), plain);
+}
+
+/// The history search and the completion menu are never both up, and
+/// the panel is not drawn over the menu.
+#[test]
+fn the_history_panel_and_the_completion_menu_take_turns() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    let dir = std::env::temp_dir().join(format!("flux-harness-hist-{}", std::process::id()));
+    for name in ["alpha", "albatross"] {
+        std::fs::create_dir_all(dir.join(name)).unwrap();
+    }
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    t.app.base_history.append("cd al".into());
+    t.app.base_history.append("ls".into());
+
+    // Ctrl+R with the menu up: the menu goes, the search has the keys.
+    t.type_text("cd al");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert_eq!(t.app.input_ref().unwrap().search_query(), Some("cd al"));
+    assert!(rows(&t).is_some());
+    t.key(NamedKey::ArrowUp);
+    assert!(rows(&t).is_some(), "Up moved in the search, not a menu");
+
+    // Tab leaves the search with the command in the box and opens
+    // the menu on it: the panel gives way.
+    t.key(NamedKey::Tab);
+    assert_eq!(t.input(), "cd al");
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert_eq!(rows(&t), None, "the panel is under the menu");
+    t.key(NamedKey::Escape);
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Ctrl+C, an edit, and an action each end a walk or a search, and
+/// the panel goes with it.
+#[test]
+fn leaving_a_recall_takes_the_history_panel_down() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    for command in ["git pull", "cargo build"] {
+        t.app.base_history.append(command.into());
+    }
+    // Ctrl+C: the line is abandoned, and Esc brings nothing back.
+    t.type_text("draft");
+    t.key(NamedKey::ArrowUp);
+    assert!(rows(&t).is_some());
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    assert_eq!(t.input(), "");
+    assert_eq!(rows(&t), None);
+    let sent = t.written(0);
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "", "no old draft");
+    assert_eq!(t.written(0), format!("{sent}\x1b"), "nothing to dismiss");
+
+    // Ctrl+C in a search.
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert!(rows(&t).is_some());
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    assert_eq!(t.input(), "");
+    assert_eq!(rows(&t), None);
+
+    // Typing onto a recalled command makes it a new one.
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "cargo build");
+    t.type_text(" --release");
+    assert_eq!(t.input(), "cargo build --release");
+    assert_eq!(rows(&t), None);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // An action (here Undo) ends a search first; it does not act
+    // behind it.
+    t.type_text("dra");
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.key(NamedKey::Backspace);
+    t.key(NamedKey::Backspace);
+    t.key(NamedKey::Backspace);
+    assert_eq!(t.input(), "cargo build");
+    t.act(Action::Undo);
+    assert_eq!(t.app.input_ref().unwrap().search_query(), None);
+    assert_eq!(t.input(), "dra", "the search was undone");
+    assert_eq!(rows(&t), None);
+}
+
+/// Every pane has the one history: a command run in one pane is
+/// there in the others at once, and in panes opened later.
+#[test]
+fn panes_share_one_history() {
+    let Some(mut t) = split_app() else { return };
+    t.feed(1, PROMPT);
+    t.type_text("cargo test");
+    t.key(NamedKey::Enter);
+    t.feed(1, RUNNING);
+    t.feed(1, &finished(0));
+    t.feed(1, PROMPT);
+
+    assert!(t.app.focus_pane_direction(-1, 0), "to the left pane");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "cargo test");
+    t.key(NamedKey::Escape);
+    t.type_text("git push");
+    t.key(NamedKey::Enter);
+
+    t.app.new_tab();
+    t.feed(2, PROMPT);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "git push");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "cargo test");
+}
+
+/// What another terminal has run since Flux started is there when
+/// a walk back begins: the shell's history file is read again once
+/// it has changed.
+#[test]
+fn commands_from_other_terminals_are_in_the_history() {
+    let Some(mut t) = TestApp::new() else { return };
+    let scratch = Scratch::new("shell-history");
+    let file = scratch.dir().join("zsh_history");
+    std::fs::write(&file, ": 100:0;ls\n").unwrap();
+    let mut shell = flux_shell::history::HistoryFile::new(file.clone(), flux_shell::history::zsh);
+    t.app.base_history.take_in(shell.read_if_changed().unwrap());
+    t.app.shell_history = Some(shell);
+
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "ls");
+    // Mid-walk the file is left alone: the list does not move under
+    // the arrows.
+    std::fs::write(&file, ": 100:0;ls\n: 200:0;vim notes.md\n").unwrap();
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "ls");
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(t.input(), "", "nothing newer appeared mid-walk");
+
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "vim notes.md", "run in another terminal");
+    t.key(NamedKey::Escape);
+
+    std::fs::write(
+        &file,
+        ": 100:0;ls\n: 200:0;vim notes.md\n: 300:0;make docs\n",
+    )
+    .unwrap();
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.type_text("make");
+    assert_eq!(t.input(), "make docs", "a search reads it too");
 }
 
 /// Each sidebar entry carries its kind's icon and the key that goes

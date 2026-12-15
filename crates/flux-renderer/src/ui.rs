@@ -9,6 +9,7 @@
 //! `impl Renderer` block with the methods the app calls.
 
 pub mod card;
+pub mod history;
 pub mod input_bar;
 pub mod kit;
 mod notice;

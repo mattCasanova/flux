@@ -53,7 +53,8 @@ impl Renderer {
 
     fn upload_lists(&mut self, from_sidebar: bool) {
         // Paint order: panes → scrollbars → frames → input → page
-        // → popup → sidebar → titlebar → card → notice → overlay. (The
+        // → popup → history → sidebar → titlebar → card → notice →
+        // overlay. (The
         // popup — find bar, completions — belongs to a pane, and a
         // rail that is open lies over the panes.)
         let mut slices: Vec<&Vec<CellInstance>> = Vec::new();
@@ -71,6 +72,7 @@ impl Renderer {
         slices.push(&self.input_instances);
         slices.push(&self.page_instances);
         slices.push(&self.popup_instances);
+        slices.push(&self.history_instances);
         slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
         slices.push(&self.card_instances);
