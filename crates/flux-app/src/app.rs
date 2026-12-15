@@ -35,7 +35,6 @@ use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 use flux_input::{Autocomplete, CommandHistory, InputEditor};
-use flux_renderer::NoticeTone;
 use flux_terminal::state::TerminalState;
 
 use crate::config::FluxConfig;
@@ -143,21 +142,17 @@ pub struct App {
     /// and when. A chord that is also a menu item's key must run its
     /// action once, whichever of the two the system delivers — or
     /// both.
-    /// The settings page, while it has a place in the sidebar, and
-    /// whether it is what the window shows (not a tab's panes).
+    /// Where the settings page is (section, row, typing), for as
+    /// long as its tab is open. The tab itself is one of the mux's.
     pub(crate) settings: Option<crate::settings::SettingsState>,
-    pub(crate) settings_shown: bool,
     pub(crate) last_key_action: Option<(crate::keys::Action, std::time::Instant)>,
     pub(crate) last_menu_action: Option<(crate::keys::Action, std::time::Instant)>,
     /// Opens a file in the desktop's text editor. A field so tests
     /// can stand in for the desktop.
     pub(crate) open_file: OpenFile,
-    /// A short-lived message: what, and when it was shown.
-    pub(crate) flash: Option<(String, NoticeTone, std::time::Instant)>,
-    /// Messages waiting their turn behind the one in `flash`.
-    /// The flag marks a message about a fault in the theme: those go
-    /// out of date when the theme is read again, and are dropped.
-    pub(crate) flash_waiting: std::collections::VecDeque<(String, NoticeTone, bool)>,
+    /// What the notice near the top of the window says: a question
+    /// being asked, a passing message, and those waiting their turn.
+    pub(crate) notices: crate::notices::Notices,
     /// The window, once created. Only for what truly needs one:
     /// asking for a redraw and setting the title. Size and scale live
     /// in `screen`.
@@ -214,10 +209,6 @@ pub struct App {
     pub(crate) theme_faults_unsaid: bool,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: search::SearchBar,
-    /// Armed close confirmation: (what, id) and when (#58).
-    pub(crate) close_confirm: Option<((&'static str, u64), std::time::Instant)>,
-    /// What the armed confirmation says on screen.
-    pub(crate) close_notice: String,
     /// Sidebar shown? (Cmd+B toggles; `[sidebar] visible` seeds.)
     pub(crate) sidebar_visible: bool,
     /// Last sidebar state pushed to the renderer — skip identical
@@ -377,8 +368,7 @@ impl App {
             config,
             wake,
             open_file: Arc::new(crate::platform::open_in_editor),
-            flash: None,
-            flash_waiting: Default::default(),
+            notices: Default::default(),
             window: None,
             screen: Screen::default(),
             renderer: None,
@@ -398,8 +388,6 @@ impl App {
             session: None,
             session_save_due: None,
             restore_unconfirmed: false,
-            close_confirm: None,
-            close_notice: String::new(),
             scroll_accum: 0.0,
             shell_exited: false,
             mouse: mouse::MouseState::default(),
@@ -407,7 +395,6 @@ impl App {
             #[cfg(target_os = "macos")]
             menu_bar: None,
             settings: None,
-            settings_shown: false,
             last_key_action: None,
             last_menu_action: None,
         }

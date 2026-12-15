@@ -10,6 +10,7 @@ mod logging;
 // has a menu bar to build from it.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod menu;
+mod notices;
 mod palette;
 mod platform;
 mod settings;

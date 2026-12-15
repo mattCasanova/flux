@@ -91,6 +91,10 @@ impl NodeLayout {
                 first: Box::new(Self::of(first)),
                 second: Box::new(Self::of(second)),
             },
+            // `MuxState::layout` leaves page tabs out before asking.
+            PaneNode::Page(page) => {
+                unreachable!("the {page:?} page is not part of a saved layout")
+            }
         }
     }
 
@@ -209,13 +213,20 @@ impl MuxState {
     /// A picture of the tabs as they stand. `None` when there are no
     /// tabs: there is nothing to come back to.
     pub fn layout(&self) -> Option<Layout> {
-        if self.tabs.is_empty() {
-            return None;
-        }
-        let tabs = self
+        // A page is not part of what comes back at the next launch:
+        // only tabs with shells are in the picture.
+        let shells: Vec<(usize, &Tab)> = self
             .tabs
             .iter()
-            .map(|tab| {
+            .enumerate()
+            .filter(|(_, tab)| tab.page().is_none())
+            .collect();
+        if shells.is_empty() {
+            return None;
+        }
+        let tabs = shells
+            .iter()
+            .map(|(_, tab)| {
                 let ids = tab.root.ids();
                 let number = |id: PaneId| ids.iter().position(|other| *other == id);
                 TabLayout {
@@ -232,9 +243,19 @@ impl MuxState {
                 }
             })
             .collect();
+        // The tab in front, counted among the tabs with shells; with a
+        // page in front, the shell the page was opened from.
+        let front = self.front_shell_tab();
+        let current_tab = shells
+            .iter()
+            .position(|(index, _)| Some(*index) == front)
+            .unwrap_or_else(|| {
+                log::error!("the tab in front is not among the tabs with shells");
+                0
+            });
         Some(Layout {
             version: LAYOUT_VERSION,
-            current_tab: self.current_tab,
+            current_tab,
             tabs,
         })
     }
@@ -820,5 +841,17 @@ cwd = \"/d\"
             let error = format!("{:#}", Layout::from_toml(text).unwrap_err());
             assert!(error.contains(reason), "wanted {reason:?} in {error:?}");
         }
+    }
+
+    /// A page alone is nothing to save. (That a page among shells is
+    /// left out, and which shell is then called current, is tested
+    /// where shells can be made: `a_page_remembers_the_shell_behind_it`
+    /// in lib.rs and the app's harness.)
+    #[test]
+    fn pages_are_left_out_of_the_saved_layout() {
+        let mut mux = MuxState::new();
+        assert!(mux.layout().is_none());
+        mux.open_page(crate::Page::Settings);
+        assert!(mux.layout().is_none(), "a page alone is nothing to save");
     }
 }
