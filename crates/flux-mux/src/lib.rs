@@ -677,6 +677,10 @@ fn center(r: Rect) -> (f32, f32) {
 pub struct MuxState {
     pub tabs: Vec<Tab>,
     pub current_tab: usize,
+    /// The shell tab that was in front when a page was opened: where
+    /// leaving the page goes back to. A tab's id, so it holds while
+    /// other tabs come and go.
+    behind_page: Option<u64>,
     domains: Vec<Box<dyn Domain>>,
     next_pane_id: PaneId,
     next_tab_id: u64,
@@ -693,6 +697,7 @@ impl MuxState {
         Self {
             tabs: Vec::new(),
             current_tab: 0,
+            behind_page: None,
             domains: Vec::new(),
             next_pane_id: 0,
             next_tab_id: 0,
@@ -758,6 +763,11 @@ impl MuxState {
     /// Show `page`: go to the tab that already shows it, or open one
     /// at the end. Either way that tab is the one in front.
     pub fn open_page(&mut self, page: Page) {
+        // Remember the shell this was opened from. Opening the page
+        // again while on a page keeps the first answer.
+        if let Some(tab) = self.focused_tab().filter(|tab| tab.page().is_none()) {
+            self.behind_page = Some(tab.id);
+        }
         if let Some(index) = self.tabs.iter().position(|tab| tab.page() == Some(page)) {
             self.current_tab = index;
             self.mark_current_seen();
@@ -774,6 +784,33 @@ impl MuxState {
         });
         self.next_tab_id += 1;
         self.current_tab = self.tabs.len() - 1;
+    }
+
+    /// The shell tab to fall back on when a page is in front: the one
+    /// the page was opened from if it is still there, else the shell
+    /// tab before the one in front, else the first there is. `None`
+    /// when no tab holds a shell.
+    pub fn shell_behind(&self) -> Option<usize> {
+        let shell = |tab: &Tab| tab.page().is_none();
+        let remembered = self
+            .behind_page
+            .and_then(|id| self.tabs.iter().position(|tab| tab.id == id && shell(tab)));
+        let before = self.tabs[..self.current_tab.min(self.tabs.len())]
+            .iter()
+            .rposition(shell);
+        remembered
+            .or(before)
+            .or_else(|| self.tabs.iter().position(shell))
+    }
+
+    /// The shell tab in front, or the one to fall back on while a
+    /// page is: the tab whose folder a new tab opens in, and the one
+    /// a saved layout calls current.
+    pub fn front_shell_tab(&self) -> Option<usize> {
+        match self.focused_tab() {
+            Some(tab) if tab.page().is_none() => Some(self.current_tab),
+            _ => self.shell_behind(),
+        }
     }
 
     /// True when no tab holds a shell any more: nothing, or pages
@@ -923,17 +960,48 @@ impl MuxState {
     /// any tab (see [`Self::no_shells_left`]).
     pub fn close_tab(&mut self, index: usize) -> bool {
         if index < self.tabs.len() {
-            self.tabs.remove(index);
+            let closed = self.tabs.remove(index);
+            let was_in_front = index == self.current_tab;
             match index.cmp(&self.current_tab) {
                 std::cmp::Ordering::Less => self.current_tab -= 1,
                 _ => {
                     self.current_tab = self.current_tab.min(self.tabs.len().saturating_sub(1));
                 }
             }
+            // A page closing goes back to the shell it was opened
+            // from. A shell tab closing must not bring a page to the
+            // front uninvited: the next tab in front is a shell, if
+            // one is left.
+            if was_in_front {
+                let landed_on_page = self
+                    .tabs
+                    .get(self.current_tab)
+                    .is_some_and(|tab| tab.page().is_some());
+                let shell = if closed.page().is_some() {
+                    self.shell_behind()
+                } else if landed_on_page {
+                    self.shell_before_current()
+                } else {
+                    None
+                };
+                if let Some(shell) = shell {
+                    self.current_tab = shell;
+                }
+            }
             // Closing a tab can put a different one on screen.
             self.mark_current_seen();
         }
         self.no_shells_left()
+    }
+
+    /// The shell tab before the one in front, else the first there
+    /// is.
+    fn shell_before_current(&self) -> Option<usize> {
+        let shell = |tab: &Tab| tab.page().is_none();
+        self.tabs[..self.current_tab.min(self.tabs.len())]
+            .iter()
+            .rposition(shell)
+            .or_else(|| self.tabs.iter().position(shell))
     }
 
     /// The tab on screen has been seen: whatever it was flagging is
@@ -1576,6 +1644,49 @@ mod tests {
         assert_eq!(mux.current_tab, 0);
         assert!(mux.cycle_tab(-1));
         assert_eq!(mux.current_tab, 2);
+    }
+
+    /// Leaving a page goes back to the shell it was opened from, not
+    /// to whichever shell stands before it in the list; and a shell
+    /// tab closing never brings a page to the front uninvited.
+    #[test]
+    fn a_page_remembers_the_shell_behind_it() {
+        let mut mux = mux_with_tabs(3);
+        mux.select_tab(0);
+        mux.open_page(Page::Settings);
+        assert_eq!(mux.shell_behind(), Some(0), "opened from the first tab");
+        assert_eq!(mux.front_shell_tab(), Some(0));
+        // Looked at again from the page itself: the answer holds.
+        mux.open_page(Page::Settings);
+        assert_eq!(mux.shell_behind(), Some(0));
+        // The shell it was opened from closes: the nearest before.
+        mux.close_tab(0);
+        assert_eq!(mux.tabs.len(), 3);
+        assert_eq!(mux.tabs[mux.current_tab].page(), Some(Page::Settings));
+        assert_eq!(mux.shell_behind(), Some(1));
+
+        // [A, B, Settings], B in front, B closes: A, not Settings.
+        let mut mux = mux_with_tabs(2);
+        mux.open_page(Page::Settings);
+        mux.select_tab(1);
+        assert!(!mux.close_tab(1));
+        assert_eq!(mux.current_tab, 0);
+        assert_eq!(mux.tabs[0].page(), None);
+
+        // [A, Settings, C], C in front, C closes: A.
+        let mut mux = mux_with_tabs(1);
+        mux.open_page(Page::Settings);
+        mux.create_tab(seed(0, 80, 24)).unwrap();
+        assert_eq!(mux.current_tab, 2);
+        assert!(!mux.close_tab(2));
+        assert_eq!(mux.current_tab, 0);
+
+        // The page itself closing goes back where it was opened from.
+        let mut mux = mux_with_tabs(3);
+        mux.select_tab(1);
+        mux.open_page(Page::Settings);
+        assert!(!mux.close_tab(3));
+        assert_eq!(mux.current_tab, 1);
     }
 
     /// A page has no panes: nothing to focus, lay out, split or zoom,

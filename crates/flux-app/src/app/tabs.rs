@@ -66,9 +66,15 @@ impl App {
         what: &str,
         mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
     ) {
+        // Text being typed into the settings page is kept before
+        // another tab takes its place.
+        self.leaving_settings();
+        // With a page in front, the folder is that of the shell the
+        // page was opened from.
         let reported = self
             .mux
-            .focused_pane()
+            .front_shell_tab()
+            .and_then(|index| self.mux.tabs[index].focused_pane())
             .and_then(|pane| pane.folder())
             .map(std::path::Path::to_path_buf);
         let usable = reported.clone().filter(|folder| folder.is_dir());
@@ -496,6 +502,11 @@ impl App {
             && focused != Some(armed)
         {
             self.notices.drop_question();
+        }
+        // Arriving on the settings page by any road — its key, a
+        // click on its tab, the tab keys, a neighbor closing.
+        if self.settings_shown() {
+            self.arrive_on_settings();
         }
         // Panes of the previous tab (or a closed pane) must not linger.
         if let Some(renderer) = &mut self.renderer {

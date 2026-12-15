@@ -4616,3 +4616,81 @@ fn a_previewed_theme_keeps_the_bright_bold_setting() {
     t.key(NamedKey::Enter);
     assert!(!t.app.theme.bold_is_bright, "and after keeping one");
 }
+
+/// Escape on the settings page goes back to the tab it was opened
+/// from, and that is the tab a saved session calls current.
+#[test]
+fn escape_on_settings_goes_back_where_it_was_opened_from() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::NewTab);
+    t.act(Action::Tab1);
+    assert_eq!(t.current_tab(), 0);
+    t.act(Action::OpenSettings);
+    assert_eq!(
+        t.app.mux.layout().unwrap().current_tab,
+        0,
+        "saved now, the first tab comes back in front"
+    );
+    t.key(NamedKey::Escape);
+    assert_eq!(
+        t.current_tab(),
+        0,
+        "not the tab that stands before the page"
+    );
+}
+
+/// A new tab opened from the settings page starts in the folder of
+/// the shell the page was opened from, and text being typed into the
+/// page is kept first.
+#[test]
+fn a_new_tab_from_settings_takes_the_shells_folder() {
+    use flux_renderer::RowPart;
+    let Some(mut t) = TestApp::new() else { return };
+    let folder = std::env::temp_dir();
+    t.cd(0, &folder);
+    t.act(Action::OpenSettings);
+    let before = t.app.config.font.family.clone();
+    let (x, y) = t.settings_part(1, RowPart::Control);
+    t.click(x, y);
+    for _ in 0..before.chars().count() {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("Monaco");
+    t.act(Action::NewTab);
+    assert_eq!(t.app.config.font.family, "Monaco", "the typing was kept");
+    assert!(t.app.settings.as_ref().unwrap().typing.is_none());
+    assert_eq!(t.started_in(1).as_deref(), Some(folder.as_path()));
+}
+
+/// Closing the shell tab in front never lands on the settings page.
+#[test]
+fn closing_a_shell_tab_does_not_bring_settings_forward() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::OpenSettings);
+    t.act(Action::Tab2);
+    assert_eq!(t.current_tab(), 1);
+    t.act(Action::CloseTab);
+    assert_eq!(t.current_tab(), 0);
+    assert!(!t.app.settings_shown());
+    assert!(t.app.settings.is_some(), "its tab is still there");
+}
+
+/// Coming onto the settings page by the tab keys puts a completion
+/// menu away, as opening it by its own key does.
+#[test]
+fn arriving_on_settings_by_any_road_puts_the_menu_away() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::Escape);
+    t.type_text("cd ");
+    t.key(NamedKey::Tab);
+    if !matches!(t.app.popup, PopupState::Autocomplete) {
+        // Nothing to complete in this folder: nothing to check.
+        return;
+    }
+    t.act(Action::NextTab);
+    assert!(t.app.settings_shown());
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+}

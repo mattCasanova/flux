@@ -33,28 +33,27 @@ impl App {
         if self.settings_shown() {
             return;
         }
-        // What belongs to the pane stays with the pane: the find bar
-        // or a completion menu would otherwise sit over the page, and
-        // a drag begun on the pane would carry on under it.
+        self.mux.open_page(Page::Settings);
+        self.after_tab_switch();
+    }
+
+    /// The settings page has just come to the front. What belongs to
+    /// a pane stays with the pane: a completion menu would otherwise
+    /// sit over the page (the find bar is closed on every tab
+    /// switch), and a drag begun on a pane would carry on under it.
+    /// The page's own state exists from here on.
+    pub(crate) fn arrive_on_settings(&mut self) {
         if matches!(self.popup, PopupState::Search | PopupState::Autocomplete) {
             self.dismiss_popup();
         }
         self.end_mouse_drag();
-        self.mux.open_page(Page::Settings);
         self.settings.get_or_insert_with(SettingsState::default);
-        self.after_tab_switch();
     }
 
-    /// Escape on the page: back to the shell tab before it (or the
-    /// first there is). The page keeps its tab.
+    /// Escape on the page: back to the shell tab it was opened from
+    /// (or the nearest there is). The page keeps its tab.
     fn leave_settings(&mut self) {
-        let here = self.mux.current_tab;
-        let shell = |tab: &crate::mux::Tab| tab.page().is_none();
-        let back = self.mux.tabs[..here]
-            .iter()
-            .rposition(shell)
-            .or_else(|| self.mux.tabs.iter().position(shell));
-        match back {
+        match self.mux.shell_behind() {
             Some(index) => self.select_tab(index),
             None => log::error!("the settings page is open with no shell tab to go back to"),
         }

@@ -244,11 +244,15 @@ impl MuxState {
             })
             .collect();
         // The tab in front, counted among the tabs with shells; with a
-        // page in front, the shell tab just before it.
+        // page in front, the shell the page was opened from.
+        let front = self.front_shell_tab();
         let current_tab = shells
             .iter()
-            .rposition(|(index, _)| *index <= self.current_tab)
-            .unwrap_or(0);
+            .position(|(index, _)| Some(*index) == front)
+            .unwrap_or_else(|| {
+                log::error!("the tab in front is not among the tabs with shells");
+                0
+            });
         Some(Layout {
             version: LAYOUT_VERSION,
             current_tab,
@@ -839,8 +843,10 @@ cwd = \"/d\"
         }
     }
 
-    /// A page is not part of the saved picture, wherever it sits in
-    /// the list, and the tab in front is counted among the shells.
+    /// A page alone is nothing to save. (That a page among shells is
+    /// left out, and which shell is then called current, is tested
+    /// where shells can be made: `a_page_remembers_the_shell_behind_it`
+    /// in lib.rs and the app's harness.)
     #[test]
     fn pages_are_left_out_of_the_saved_layout() {
         let mut mux = MuxState::new();
