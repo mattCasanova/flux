@@ -328,7 +328,7 @@ impl Renderer {
 
                 // Underlined text (SGR 4), and links: a line under
                 // the cell, in the text's own color.
-                if cell.flags.contains(CellFlags::UNDERLINE) {
+                if cell.flags.contains(CellFlags::UNDERLINE) && !is_under_cursor {
                     let thick = (cell_h * 0.06).round().max(1.0);
                     let color = [cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a];
                     instances.push(CellInstance {

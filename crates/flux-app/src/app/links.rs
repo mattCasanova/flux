@@ -100,41 +100,94 @@ impl App {
         };
         let folder = pane.folder().map(Path::to_path_buf);
         let grid = pane.terminal.grid_snapshot();
-        let what = match grid.link_at(cell.row, cell.col) {
-            Some(link) => match flux_terminal::links::file_url_path(&link.target) {
-                // A `file://` link is a path like any other.
-                Some(path) if path.exists() => Some(on_disk(path)),
-                Some(_) => None,
-                None if flux_terminal::links::opens(&link.target) => {
-                    Some(Open::Url(link.target.clone()))
+        // The pinned command line covers the top row: what is under
+        // it is not on show, and is not clicked.
+        if grid.sticky_header.is_some() && cell.row == 0 {
+            return false;
+        }
+        let refused = |why: String| (None, Some(why));
+        let (what, refusal) = match grid.link_at(cell.row, cell.col) {
+            Some(link) => {
+                let target = link.target.as_str();
+                let is_file = target
+                    .get(..5)
+                    .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
+                // What the link's own cells say, for a link whose
+                // words are a URL too.
+                let shown: String = link
+                    .cells
+                    .iter()
+                    .map(|&(row, col)| grid.get(row, col).character)
+                    .collect();
+                let says = flux_terminal::links::urls(&shown.chars().collect::<Vec<_>>())
+                    .first()
+                    .map(|&(start, end)| {
+                        shown
+                            .chars()
+                            .skip(start)
+                            .take(end - start)
+                            .collect::<String>()
+                    });
+                let says_host = says.as_deref().and_then(flux_terminal::links::host);
+                let leads_host = flux_terminal::links::host(target);
+                if is_file {
+                    // A `file:` link is a path on this machine or it
+                    // is nothing: it is never handed over as a URL,
+                    // which would open it as if double-clicked.
+                    match flux_terminal::links::file_url_path(target) {
+                        Some(path) if path.exists() => (Some(on_disk(path)), None),
+                        _ => refused(format!(
+                            "not opened: {} is not a file here",
+                            tidy(target, 60)
+                        )),
+                    }
+                } else if !flux_terminal::links::opens(target) {
+                    refused(format!(
+                        "not opened: {} is not a web, mail or file link",
+                        tidy(target, 60)
+                    ))
+                } else if let (Some(says), Some(leads)) = (says_host, leads_host)
+                    && !says.eq_ignore_ascii_case(leads)
+                {
+                    // It reads as one place and leads to another.
+                    refused(format!(
+                        "not opened: it says {} but leads to {}",
+                        tidy(says, 40),
+                        tidy(leads, 40)
+                    ))
+                } else {
+                    (Some(Open::Url(target.to_string())), None)
                 }
-                None => {
-                    // A link, but not one of a kind Flux opens.
-                    let shown: String = link.target.chars().take(60).collect();
-                    self.flash_notice(
-                        format!("not opened: {shown} is not a web, mail or file link"),
-                        NoticeTone::Warning,
-                    );
-                    return true;
-                }
-            },
+            }
             None => {
                 let row: Vec<char> = (0..grid.cols)
                     .map(|col| grid.get(cell.row, col).character)
                     .collect();
-                word_at(&row, cell.col)
+                // Asking the disk about a word, on a click and not
+                // before: one look, here on the UI thread. A folder on
+                // a mount that hangs would hold the window for it.
+                let what = word_at(&row, cell.col)
                     .and_then(|word| path_named(&word, folder.as_deref(), home.as_deref()))
-                    .map(on_disk)
+                    .map(on_disk);
+                (what, None)
             }
         };
+        if let Some(why) = refusal {
+            self.flash_notice(why, NoticeTone::Warning);
+            return true;
+        }
         let Some(what) = what else {
             return false;
         };
+        // Where it leads, host first: a long address must not push
+        // the part that matters out of the notice.
         let shown = match &what {
-            Open::Url(url) => url.clone(),
-            Open::File(path) | Open::Folder(path) => path.display().to_string(),
+            Open::Url(url) => match flux_terminal::links::host(url) {
+                Some(host) => format!("{} — {}", tidy(host, 60), tidy(url, 60)),
+                None => tidy(url, 80),
+            },
+            Open::File(path) | Open::Folder(path) => tidy(&path.display().to_string(), 80),
         };
-        let shown: String = shown.chars().take(80).collect();
         match (self.opener)(&what) {
             // Only started: say what is happening, not that it worked.
             Ok(()) => self.flash_notice(format!("opening {shown}"), NoticeTone::Info),
@@ -144,6 +197,20 @@ impl App {
         }
         true
     }
+}
+
+/// `text` fit to show in a notice: nothing that draws nothing or
+/// reorders its neighbors, and no longer than `most` characters.
+fn tidy(text: &str, most: usize) -> String {
+    let mut shown: String = text
+        .chars()
+        .filter(|c| !c.is_control() && !flux_terminal::links::unseen(*c))
+        .take(most)
+        .collect();
+    if text.chars().count() > most {
+        shown.push('…');
+    }
+    shown
 }
 
 fn on_disk(path: PathBuf) -> Open {

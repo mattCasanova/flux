@@ -5789,7 +5789,11 @@ fn cmd_click_opens_the_link_under_the_pointer() {
         opened.lock().unwrap().as_slice(),
         [Open::Url("https://example.com/docs".into())]
     );
-    assert_eq!(t.notice_text(), "opening https://example.com/docs");
+    assert_eq!(
+        t.notice_text(),
+        "opening example.com — https://example.com/docs",
+        "the host first"
+    );
 
     // `src/main.rs:42:7` starts 4 after the URL's full stop and "and".
     let path_col = first_col + 24 + 1 + 4 + 2;
@@ -5833,7 +5837,10 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
         opened.lock().unwrap().as_slice(),
         [Open::Url("https://real.example/x".into())]
     );
-    assert_eq!(t.notice_text(), "opening https://real.example/x");
+    assert_eq!(
+        t.notice_text(),
+        "opening real.example — https://real.example/x"
+    );
 
     let (x, y) = t.cell_center(0, 13);
     t.cmd_click(x, y);
@@ -5845,6 +5852,36 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
         t.notice_text()
     );
     assert_eq!(t.written(0), sent, "the program was sent the clicks");
+
+    // A `file:` link is a path here or nothing. With a host in it
+    // the desktop would drop the host and open the path as if it had
+    // been double-clicked: it is never handed over. And a link that
+    // reads as one site and leads to another is refused.
+    let app = if cfg!(target_os = "macos") {
+        "/System/Applications/Calculator.app"
+    } else {
+        "/usr/bin"
+    };
+    t.feed(
+        0,
+        format!("\r\nfile://evil.example{app} file://localhost:1{app}").as_bytes(),
+    );
+    t.feed(
+        0,
+        b"\x1b[7;1H\x1b]8;;https://evil.example/x\x1b\\https://bank.example/login\x1b]8;;\x1b\\",
+    );
+    let before = t.written(0);
+    for (row, col, says) in [
+        (1, 3, "is not a file here"),
+        (1, 60, "is not a file here"),
+        (6, 3, "it says bank.example but leads to evil.example"),
+    ] {
+        let (x, y) = t.cell_center(row, col);
+        t.cmd_click(x, y);
+        assert_eq!(opened.lock().unwrap().len(), 1, "something was opened");
+        assert!(t.notice_text().contains(says), "{:?}", t.notice_text());
+    }
+    assert_eq!(t.written(0), before);
 
     // Where there is no link, Cmd+click is a click like any other.
     let (x, y) = t.cell_center(0, 25);

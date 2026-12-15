@@ -1586,3 +1586,57 @@ fn the_keyboard_mode_is_bounded_and_ends_with_its_command() {
     state.process_bytes(b"\x1b[>1u\x1bc");
     assert!(!state.keyboard_asked().tell_apart, "a reset clears it");
 }
+
+/// Links on the screen: a URL that wraps is one link over both rows;
+/// one a program marked (OSC 8) keeps its own target, over a wrap
+/// too, and a URL written on those cells does not make a second; one
+/// with a wide character in it is whole; and one whose line runs off
+/// the bottom of the screen is not offered at all.
+#[test]
+fn links_are_found_across_wraps_marks_and_wide_characters() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"go https://example.com/abcdef now\r\n");
+    let grid = state.grid_snapshot();
+    assert_eq!(grid.links.len(), 1);
+    let link = &grid.links[0];
+    assert_eq!(link.target, "https://example.com/abcdef");
+    assert_eq!(link.cells.first(), Some(&(0, 3)));
+    assert_eq!(
+        link.cells.last(),
+        Some(&(1, 8)),
+        "it runs on to the next row"
+    );
+    assert_eq!(
+        grid.link_at(1, 2).map(|l| l.target.as_str()),
+        Some(link.target.as_str())
+    );
+    assert!(grid.link_at(1, 9).is_none());
+
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(
+        "\x1b]8;;https://real.example/\x1b\\see https://shown.example/long\x1b]8;;\x1b\\\r\n"
+            .as_bytes(),
+    );
+    let grid = state.grid_snapshot();
+    assert_eq!(grid.links.len(), 1, "{:?}", grid.links);
+    assert_eq!(grid.links[0].target, "https://real.example/");
+    assert_eq!(grid.links[0].cells.len(), 30, "all of it, over the wrap");
+
+    let mut state = TerminalState::new(40, 4, 100, ResolvedTheme::default());
+    state.process_bytes("https://例.com/x y\r\n".as_bytes());
+    let grid = state.grid_snapshot();
+    assert_eq!(grid.links[0].target, "https://例.com/x");
+
+    // Four rows; the URL starts on the last and wraps on below it.
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.process_bytes(b"a\r\nb\r\nc\r\nhttps://example.com/secret-token-and-more");
+    state.scroll_lines(1);
+    let grid = state.grid_snapshot();
+    assert!(
+        grid.links.is_empty(),
+        "half a URL is not a link: {:?}",
+        grid.links
+    );
+    state.scroll_lines(-1);
+    assert_eq!(state.grid_snapshot().links.len(), 1, "all of it on show");
+}

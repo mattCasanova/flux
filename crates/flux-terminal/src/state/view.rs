@@ -106,6 +106,15 @@ impl TerminalState {
             self.term
                 .scroll_display(Scroll::Delta(-(self.view_bump as i32)));
         }
+        // A link whose cells were since blanked (the hidden prompt's
+        // rows) is no longer on show.
+        let cols = self.cols;
+        let cells = &grid.cells;
+        grid.links.retain(|link| {
+            link.cells
+                .iter()
+                .all(|&(row, col)| cells[row * cols + col].flags.contains(CellFlags::UNDERLINE))
+        });
         grid
     }
 
@@ -143,7 +152,7 @@ impl TerminalState {
         // For finding links once the cells are in: each row's
         // characters, whether it runs on into the next, and the cells
         // a program marked as a link itself (OSC 8), with its target.
-        let mut text = vec![' '; self.cols * self.rows];
+        let mut text: Vec<Vec<(char, usize)>> = vec![Vec::new(); self.rows];
         let mut runs_on = vec![false; self.rows];
         let mut marked: Vec<((usize, usize), String)> = Vec::new();
 
@@ -210,7 +219,11 @@ impl TerminalState {
                 flags |= CellFlags::WIDE_CHAR;
             }
 
-            text[row * self.cols + col] = cell.c;
+            // The second cell of a wide character holds nothing: left
+            // out, so a URL with one in it is not cut there.
+            if !cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                text[row].push((cell.c, col));
+            }
             runs_on[row] |= cell.flags.contains(Flags::WRAPLINE);
             if let Some(link) = cell.hyperlink() {
                 marked.push(((row, col), link.uri().to_string()));
@@ -228,7 +241,7 @@ impl TerminalState {
             );
         }
 
-        grid.links = links_in(&text, &runs_on, marked, self.cols);
+        grid.links = links_in(&text, &runs_on, marked);
         for link in &grid.links {
             for &(row, col) in &link.cells {
                 grid.cells[row * self.cols + col].flags |= CellFlags::UNDERLINE;
@@ -553,18 +566,20 @@ impl TerminalState {
     }
 }
 
-/// The links in a screen of text: `text` is every row's characters
-/// end to end (`cols` to a row), `runs_on` says which rows wrap into
-/// the next, and `marked` are the cells a program made a link itself.
+/// The links in a screen of text: `text` is each row's characters
+/// with the column each stands in, `runs_on` says which rows wrap
+/// into the next, and `marked` are the cells a program made a link
+/// itself.
 ///
 /// A program's own links come first and as they are. Then URLs found
 /// in the text, a wrapped line read as one; a URL on cells already
-/// marked is left to the mark.
-fn links_in(
-    text: &[char],
+/// marked is left to the mark. A URL that runs off the bottom of the
+/// screen (its line wraps on below the last row) is not a link: what
+/// shows is not all of it, and it must not open as if it were.
+pub(super) fn links_in(
+    text: &[Vec<(char, usize)>],
     runs_on: &[bool],
     marked: Vec<((usize, usize), String)>,
-    cols: usize,
 ) -> Vec<flux_types::GridLink> {
     let mut links: Vec<flux_types::GridLink> = Vec::new();
     // Cells come in reading order: neighbors with one target are one
@@ -592,19 +607,25 @@ fn links_in(
 
     let rows = runs_on.len();
     let mut first = 0;
-    while first < rows && cols > 0 {
+    while first < rows {
         let mut last = first;
         while last + 1 < rows && runs_on[last] {
             last += 1;
         }
-        let line = &text[first * cols..(last + 1) * cols];
-        // Cheap for the usual line, which has no link in it.
+        // The line goes on below the screen.
+        let cut_off = runs_on[last];
+        let cells: Vec<(usize, usize)> = (first..=last)
+            .flat_map(|row| text[row].iter().map(move |(_, col)| (row, *col)))
+            .collect();
+        let line: Vec<char> = (first..=last)
+            .flat_map(|row| text[row].iter().map(|(c, _)| *c))
+            .collect();
+        // Cheap for the usual line, which has no colon in it.
         if line.contains(&':') {
-            for (start, end) in crate::links::urls(line) {
-                let cells: Vec<(usize, usize)> = (start..end)
-                    .map(|at| (first + at / cols, at % cols))
-                    .collect();
-                if cells.iter().any(|cell| taken.contains(cell)) {
+            for (start, end) in crate::links::urls(&line) {
+                let cells = cells[start..end].to_vec();
+                let runs_off = cut_off && end == line.len();
+                if runs_off || cells.iter().any(|cell| taken.contains(cell)) {
                     continue;
                 }
                 links.push(flux_types::GridLink {

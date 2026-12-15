@@ -17,55 +17,82 @@ pub fn opens(target: &str) -> bool {
     SCHEMES.iter().any(|scheme| lower.starts_with(scheme)) && !target.chars().any(char::is_control)
 }
 
+/// Where the scheme that ends at the colon `line[colon]` starts, if
+/// one of [`SCHEMES`] does end there.
+fn scheme_ending_at(line: &[char], colon: usize) -> Option<usize> {
+    let slashes = line.get(colon + 1) == Some(&'/') && line.get(colon + 2) == Some(&'/');
+    SCHEMES.iter().find_map(|scheme| {
+        let name = scheme.trim_end_matches('/').trim_end_matches(':');
+        if scheme.ends_with("//") != slashes && scheme.ends_with("//") {
+            return None;
+        }
+        let start = colon.checked_sub(name.len())?;
+        let matches = line[start..colon]
+            .iter()
+            .zip(name.chars())
+            .all(|(a, b)| a.to_ascii_lowercase() == b);
+        // A scheme in the middle of a word (`xhttp://`) is not one.
+        let after_a_word = start > 0 && line[start - 1].is_alphanumeric();
+        (matches && !after_a_word).then_some(start)
+    })
+}
+
 /// The URLs in `line`: each as characters `start..end`.
+///
+/// One pass, and nothing is looked at twice: this runs on every line
+/// on screen each time a pane is drawn, and most lines have colons
+/// (times, `ls -l`) and no URL.
 pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
-    let mut at = 0;
-    while at < line.len() {
-        let scheme = SCHEMES.iter().find(|scheme| {
-            let scheme: Vec<char> = scheme.chars().collect();
-            line.len() - at >= scheme.len()
-                && line[at..at + scheme.len()]
-                    .iter()
-                    .zip(&scheme)
-                    .all(|(a, b)| a.to_ascii_lowercase() == *b)
-        });
-        // A scheme in the middle of a word (`xhttp://`) is not one.
-        let after_a_word = at > 0 && line[at - 1].is_alphanumeric();
-        let Some(scheme) = scheme.filter(|_| !after_a_word) else {
-            at += 1;
+    let mut from = 0;
+    let mut colon = 0;
+    while colon < line.len() {
+        if line[colon] != ':' {
+            colon += 1;
+            continue;
+        }
+        let Some(start) = scheme_ending_at(line, colon).filter(|start| *start >= from) else {
+            colon += 1;
             continue;
         };
-        let body = at + scheme.chars().count();
+        let slashes = line.get(colon + 1) == Some(&'/');
+        let body = colon + if slashes { 3 } else { 1 };
+        // To the next blank or bracket-like sign — or the next URL,
+        // when two stand with nothing between them.
         let mut end = body;
+        let (mut round, mut square) = (0i32, 0i32);
         while end < line.len() && part_of_a_url(line[end]) {
+            if line[end] == ':' && end > body && scheme_ending_at(line, end).is_some() {
+                // Back to before that scheme's name (and a comma).
+                end = scheme_ending_at(line, end).unwrap_or(end);
+                break;
+            }
+            match line[end] {
+                '(' => round += 1,
+                ')' => round -= 1,
+                '[' => square += 1,
+                ']' => square -= 1,
+                _ => {}
+            }
             end += 1;
         }
         // What a sentence leaves on the end is not the URL's: a full
-        // stop, a comma, a closing bracket that was opened before it.
+        // stop, a comma, emphasis marks, a closing bracket that was
+        // opened before the URL began.
         while end > body {
-            let last = line[end - 1];
-            let open = match last {
-                ')' => Some('('),
-                ']' => Some('['),
-                _ => None,
-            };
-            let unbalanced = open.is_some_and(|open| {
-                let count = |c: char| line[at..end].iter().filter(|x| **x == c).count();
-                count(open) < count(last)
-            });
-            if ".,;:!?'\"".contains(last) || unbalanced {
-                end -= 1;
-            } else {
-                break;
+            match line[end - 1] {
+                ')' if round < 0 => round += 1,
+                ']' if square < 0 => square += 1,
+                c if ".,;:!?'\"*_~…。、".contains(c) => {}
+                _ => break,
             }
+            end -= 1;
         }
         if end > body {
-            found.push((at, end));
-            at = end;
-        } else {
-            at = body;
+            found.push((start, end));
+            from = end;
         }
+        colon = end.max(colon + 1);
     }
     found
 }
@@ -89,7 +116,35 @@ pub fn file_url_path(url: &str) -> Option<std::path::PathBuf> {
 }
 
 fn part_of_a_url(c: char) -> bool {
-    !(c.is_whitespace() || c.is_control() || "<>\"`{}|^\\".contains(c) || c == '\0')
+    !(c.is_whitespace() || c.is_control() || "<>\"`{}|^\\".contains(c) || c == '\0' || unseen(c))
+}
+
+/// A character that draws nothing or reorders its neighbors: no part
+/// of a URL anyone meant, and not to be shown in one.
+pub fn unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+    )
+}
+
+/// The host a web URL leads to: what stands between `//` (and any
+/// `user@`) and the first `/`, `?` or `#`, port left off. `None` for
+/// a URL with no host (`mailto:`).
+pub fn host(url: &str) -> Option<&str> {
+    let rest = &url[url.find("://")? + 3..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let host = authority.rsplit('@').next()?;
+    // An IPv6 address keeps its brackets and loses only a port after.
+    let host = match host.rfind(']') {
+        Some(close) => &host[..=close],
+        None => host.split(':').next()?,
+    };
+    (!host.is_empty()).then_some(host)
 }
 
 #[cfg(test)]
@@ -133,6 +188,53 @@ mod tests {
             ["https://en.wikipedia.org/wiki/Rust_(language)"]
         );
         assert_eq!(found("[docs](https://a.b/c)!"), ["https://a.b/c"]);
+    }
+
+    #[test]
+    fn urls_that_stand_together_or_in_emphasis() {
+        assert_eq!(
+            found("https://a.b/x,https://c.d/y"),
+            ["https://a.b/x", "https://c.d/y"]
+        );
+        assert_eq!(found("**https://a.b/c**"), ["https://a.b/c"]);
+        assert_eq!(
+            found("_https://a.b/c_ and https://a.b/d…"),
+            ["https://a.b/c", "https://a.b/d"]
+        );
+        assert_eq!(found("http://[::1]:8080/x"), ["http://[::1]:8080/x"]);
+        assert_eq!(found("https://a.b/c\u{200b}d"), ["https://a.b/c"]);
+        // Times and paths with colons are not links.
+        assert_eq!(found("12:34:56 drwxr-xr-x a:b file: x"), [] as [&str; 0]);
+    }
+
+    /// A screenful of closing brackets after a URL, or of colons with
+    /// no URL, is read in one pass.
+    #[test]
+    fn hostile_lines_are_read_quickly() {
+        let mut line: Vec<char> = "https://a".chars().collect();
+        line.extend(std::iter::repeat_n(')', 30_000));
+        let began = std::time::Instant::now();
+        assert_eq!(urls(&line), [(0, 9)]);
+        let colons: Vec<char> = "12:34:56 ".chars().cycle().take(30_000).collect();
+        assert!(urls(&colons).is_empty());
+        assert!(
+            began.elapsed() < std::time::Duration::from_millis(250),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[test]
+    fn the_host_is_where_a_url_leads() {
+        assert_eq!(host("https://example.com/a"), Some("example.com"));
+        assert_eq!(host("https://example.com:8443?x"), Some("example.com"));
+        assert_eq!(
+            host("https://accounts.example.com.a.a@evil.example/x"),
+            Some("evil.example")
+        );
+        assert_eq!(host("http://[::1]:8080/"), Some("[::1]"));
+        assert_eq!(host("mailto:a@b.c"), None);
+        assert_eq!(host("https:///x"), None);
     }
 
     #[test]

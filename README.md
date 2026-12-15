@@ -121,7 +121,10 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   your text editor (`src/main.rs:42` works: the line is left off) or
   shows the folder in Finder. Links a program marks itself (OSC 8)
   work the same way, and Flux says where a link leads before it
-  goes there. Only web, mail and file links are opened. Underlined
+  goes there, host first. Only web, mail and file links are opened;
+  a link that reads as one site and leads to another is refused; a
+  file is only ever given to the text editor and a folder only ever
+  shown, so nothing output names can be run by a click. Underlined
   text (SGR 4) is drawn underlined.
 - **Keys reach programs as pressed.** Shift+Tab, Ctrl+arrows and
   function keys are sent with their modifiers, and Flux speaks the
