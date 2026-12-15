@@ -229,6 +229,9 @@ impl App {
         if sidebar_switched {
             self.aim_rail();
         }
+        if self.config.input != old.input {
+            self.update_input_display();
+        }
         if applied {
             // The settings page shows values; they may be new.
             self.refresh_settings();

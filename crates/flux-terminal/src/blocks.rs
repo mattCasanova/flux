@@ -96,6 +96,8 @@ pub(crate) struct BlockCapture {
     /// Every name the shell says it can run (commands, builtins,
     /// aliases, functions), as its integration last reported them.
     names: Option<std::sync::Arc<std::collections::HashSet<String>>>,
+    /// The names changed since the last `take_names_changed`.
+    names_changed: bool,
     /// What the program says it is doing (OSC 7501), and whether it
     /// has asked if Flux listens and not yet been answered.
     status: crate::status::Records,
@@ -139,13 +141,25 @@ impl BlockCapture {
         let Ok(list) = std::str::from_utf8(list) else {
             return;
         };
-        let names = list
+        let names: std::collections::HashSet<String> = list
             .split(' ')
             .filter(|name| !name.is_empty() && name.len() <= NAME_MOST)
             .take(NAMES_MOST)
             .map(str::to_string)
             .collect();
+        // A shell can always run something. An empty list is not the
+        // shell's word, and taken as such it would make every command
+        // look missing.
+        if names.is_empty() {
+            return;
+        }
         self.names = Some(std::sync::Arc::new(names));
+        self.names_changed = true;
+    }
+
+    /// True once after the shell's names change.
+    pub(crate) fn take_names_changed(&mut self) -> bool {
+        std::mem::take(&mut self.names_changed)
     }
 
     pub(crate) fn status(&self) -> &crate::status::Records {

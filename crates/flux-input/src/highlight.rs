@@ -40,7 +40,7 @@ pub struct Part {
 }
 
 /// Words after which the next word is a command too.
-const BEFORE_A_COMMAND: [&str; 11] = [
+const BEFORE_A_COMMAND: [&str; 20] = [
     "sudo",
     "env",
     "time",
@@ -52,6 +52,15 @@ const BEFORE_A_COMMAND: [&str; 11] = [
     "noglob",
     "nocorrect",
     "doas",
+    "{",
+    "if",
+    "then",
+    "else",
+    "elif",
+    "while",
+    "until",
+    "do",
+    "!",
 ];
 
 fn is_operator(c: char) -> bool {
@@ -65,9 +74,15 @@ pub fn parts(line: &str) -> Vec<Part> {
     let mut i = 0;
     // The next bare word is a command.
     let mut command_next = true;
+    // A here-document has been opened on this line: what follows the
+    // line is its text, not commands.
+    let mut heredoc = false;
     while i < chars.len() {
         let c = chars[i];
         if c == '\n' {
+            if heredoc {
+                break;
+            }
             command_next = true;
             i += 1;
         } else if c.is_whitespace() {
@@ -93,11 +108,40 @@ pub fn parts(line: &str) -> Vec<Part> {
                 end: i,
                 kind: Kind::Operator,
             });
-            // After a redirect comes a file; after the rest, a command.
             let sign: String = chars[start..i].iter().collect();
-            command_next = !(sign.contains('<') || sign.contains('>') || sign == ")");
+            heredoc |= sign.starts_with("<<") && !sign.starts_with("<<<");
+            // What opens a group of commands: `(` on its own, or
+            // after `$`, `<` or `>`. Stuck to a word it is something
+            // else — an array (`a=(1 2)`), a function (`f()`) — and
+            // doubled it is arithmetic (`((x++))`, `$((1+2))`).
+            let before = start.checked_sub(1).map(|at| chars[at]);
+            let opens_group = match sign.as_str() {
+                "(" => before.is_none_or(|c| c.is_whitespace() || is_operator(c) || c == '$'),
+                // `<(sort a)`, `| (cd x; ls)` written tight, and so on.
+                _ => sign.ends_with('(') && !sign.ends_with("(("),
+            };
+            command_next = if sign == "()" {
+                // A function's body comes next.
+                true
+            } else if sign.contains('(') {
+                opens_group
+            } else {
+                // After a redirect comes a file; after the rest, a
+                // command.
+                !(sign.contains('<') || sign.contains('>') || sign.contains(')'))
+            };
         } else {
             i = word(&chars, i, &mut command_next, &mut out);
+        }
+    }
+    // `name()`: a function being made, not a command being run.
+    for at in 1..out.len() {
+        let sign: String = chars[out[at].start..out[at].end].iter().collect();
+        if out[at - 1].kind == Kind::Command
+            && out[at - 1].end == out[at].start
+            && sign.starts_with("()")
+        {
+            out[at - 1].kind = Kind::Plain;
         }
     }
     out
@@ -188,7 +232,13 @@ fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Par
     let text: String = chars[start..i].iter().collect();
     if *command_next {
         // `NAME=value` before the command is not the command.
+        // (`x+=1` and `arr[2]=x` are assignments too.)
         let assignment = text.split_once('=').is_some_and(|(name, _)| {
+            let name = name.strip_suffix('+').unwrap_or(name);
+            let name = match name.split_once('[') {
+                Some((name, index)) if index.ends_with(']') => name,
+                _ => name,
+            };
             !name.is_empty()
                 && name.chars().all(|c| c.is_alphanumeric() || c == '_')
                 && !name.starts_with(|c: char| c.is_ascii_digit())
@@ -352,6 +402,35 @@ mod tests {
                 (")", Operator),
             ],
         );
+    }
+
+    /// The words a line claims are commands.
+    fn commands(line: &str) -> Vec<std::string::String> {
+        split(line)
+            .into_iter()
+            .filter(|(_, kind)| *kind == Command)
+            .map(|(text, _)| text)
+            .collect()
+    }
+
+    #[test]
+    fn what_is_not_a_command_is_not_claimed_as_one() {
+        // Arrays, arithmetic, other assignments, a function made.
+        assert_eq!(commands("a=(1 2 3)"), [] as [&str; 0]);
+        assert_eq!(commands("echo $((1+2))"), ["echo"]);
+        assert_eq!(commands("((x++))"), [] as [&str; 0]);
+        assert_eq!(commands("x+=1 arr[2]=y ls"), ["ls"]);
+        assert_eq!(commands("foo() { ls }"), ["{", "ls"]);
+        assert_eq!(
+            commands("if true; then ls; else pwd; fi"),
+            ["if", "true", "then", "ls", "else", "pwd", "fi"]
+        );
+        // Groups of commands still are.
+        assert_eq!(commands("(cd x && make)"), ["cd", "make"]);
+        assert_eq!(commands("echo $(date) <(sort a)"), ["echo", "date", "sort"]);
+        // The text of a here-document is not commands.
+        assert_eq!(commands("cat <<EOF\nhello world\nEOF"), ["cat"]);
+        assert_eq!(commands("cat <<<x\nls"), ["cat", "ls"]);
     }
 
     #[test]

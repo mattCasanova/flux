@@ -1503,4 +1503,16 @@ fn the_shells_names_are_kept_as_last_reported() {
     // Not Flux's message: nothing changes.
     state.process_bytes(b"\x1b]7770;other;x y\x07\x1b]7770;names\x07");
     assert_eq!(state.shell_names().unwrap().len(), 1);
+    assert!(state.take_shell_names_changed());
+    assert!(!state.take_shell_names_changed());
+    // An empty list is not a shell's word: every command would look
+    // missing.
+    state.process_bytes(b"\x1b]7770;names;\x07\x1b]7770;names;   \x07");
+    assert_eq!(state.shell_names().unwrap().len(), 1);
+    assert!(!state.take_shell_names_changed());
+    // An over-long name is passed over.
+    let long = format!("\x1b]7770;names;ok {}\x07", "x".repeat(200));
+    state.process_bytes(long.as_bytes());
+    assert_eq!(state.shell_names().unwrap().len(), 1);
+    assert!(state.shell_names().unwrap().contains("ok"));
 }

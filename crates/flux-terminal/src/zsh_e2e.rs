@@ -176,3 +176,25 @@ fn real_zsh_reports_the_names_it_can_run() {
     assert!(!names.iter().any(|name| name.starts_with("__flux")));
     assert!(names.len() > 100, "only {} names", names.len());
 }
+
+/// A program installed after the shell started is known by the next
+/// prompt (zsh itself would not see it before `rehash`), and one
+/// alias swapped for another — the count unchanged — is too.
+#[test]
+fn real_zsh_notices_a_new_program_and_a_swapped_alias() {
+    let bin = tempfile::tempdir().expect("tempdir");
+    let dir = bin.path().display().to_string();
+    let Some(state) = drive_zsh(&[
+        &format!("path+=({dir}); alias fluxone=ls"),
+        // (A folder's change time is kept in whole seconds: the new
+        // file must land in a later one than the last look.)
+        &format!("sleep 1.1; print '#!/bin/sh' > {dir}/fluxnewtool; chmod +x {dir}/fluxnewtool"),
+        "unalias fluxone; alias fluxtwo=ls",
+        "true",
+    ]) else {
+        return;
+    };
+    let names = state.shell_names().expect("zsh said what it can run");
+    assert!(names.contains("fluxnewtool"), "the new program is missing");
+    assert!(names.contains("fluxtwo") && !names.contains("fluxone"));
+}

@@ -43,7 +43,18 @@ __flux_ensure_hook_order() {
 # their rc files defined.
 __flux_report_names() {
     emulate -L zsh
-    local sig="$PATH:${#commands}:${#aliases}:${#functions}"
+    # zsh keeps its list of commands from when it last looked. A
+    # program installed since (brew, cargo) is not on it until
+    # `rehash`; so when a folder on PATH has changed, look again.
+    local -a stamps
+    if zmodload -F zsh/stat b:zstat 2>/dev/null; then
+        zstat -A stamps +mtime -- ${^path}(N-/) 2>/dev/null
+    fi
+    if [[ "$PATH:$stamps" != ${__flux_path_sig:-} ]]; then
+        typeset -g __flux_path_sig="$PATH:$stamps"
+        rehash
+    fi
+    local sig="$__flux_path_sig:${#commands}:${(k)aliases}:${(k)saliases}:${(k)functions}"
     [[ $sig == ${__flux_names_sig:-} ]] && return 0
     typeset -g __flux_names_sig=$sig
     local -a names

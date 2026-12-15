@@ -60,6 +60,7 @@ impl App {
             None => return,
         };
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
+        let mut slow: Option<std::path::PathBuf> = None;
         // Popup anchor: (pane x, pane width, cursor row y, cursor col).
         let mut anchor: Option<(f32, f32, f32, usize)> = None;
         for pane in tab.visible_panes() {
@@ -86,16 +87,32 @@ impl App {
             // Colored only where it is being typed.
             let paint = if focused && self.config.input.color && !text.is_empty() {
                 let cursor = text[..pane.input.cursor().min(text.len())].chars().count();
-                crate::input_color::paint(
+                let folder = pane.folder();
+                let painted = crate::input_color::paint(
                     &text,
                     cursor,
                     &crate::input_color::Around {
                         names: pane.terminal.shell_names().map(|names| names.as_ref()),
-                        folder: pane.folder(),
+                        look_on_disk: folder
+                            .is_none_or(|folder| !self.slow_folders.contains(folder)),
+                        folder,
                         home: dirs::home_dir(),
                     },
                     &self.theme,
-                )
+                );
+                // This runs as keys are typed. A disk that is slow to
+                // answer once is not asked again from this folder.
+                if painted.on_disk > crate::input_color::SLOW
+                    && let Some(folder) = folder
+                {
+                    log::warn!(
+                        "looking for files in {} took {:?}; paths typed there are no longer checked",
+                        folder.display(),
+                        painted.on_disk
+                    );
+                    slow = Some(folder.to_path_buf());
+                }
+                painted.paint
             } else {
                 Vec::new()
             };
@@ -107,6 +124,7 @@ impl App {
                 paint,
             });
         }
+        self.slow_folders.extend(slow);
         self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {

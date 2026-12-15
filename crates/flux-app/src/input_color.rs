@@ -21,6 +21,10 @@ use flux_types::ResolvedTheme;
 /// A line longer than this is not colored: nobody reads it as a
 /// command, and the work is per keystroke.
 const LINE_MOST: usize = 20_000;
+/// Looking on disk for one line's words should take microseconds.
+/// Longer than this and the folder is on a disk that cannot be asked
+/// as keys are typed.
+pub(crate) const SLOW: std::time::Duration = std::time::Duration::from_millis(25);
 /// The most words looked for on disk in one line.
 const PATHS_MOST: usize = 48;
 
@@ -28,20 +32,41 @@ const PATHS_MOST: usize = 48;
 pub(crate) struct Around<'a> {
     /// Every name the shell can run, if it has said.
     pub names: Option<&'a HashSet<String>>,
+    /// Whether to look on disk at all (not in a folder where looking
+    /// has been slow).
+    pub look_on_disk: bool,
     /// The folder relative paths start from.
     pub folder: Option<&'a Path>,
     pub home: Option<PathBuf>,
 }
 
+/// A line's paint, and how long was spent looking on disk for it.
+pub(crate) struct Painted {
+    pub paint: Vec<InputPaint>,
+    pub on_disk: std::time::Duration,
+}
+
+/// True for a word that can only be a plain command name: the one
+/// kind of word Flux will call missing. Anything with other signs in
+/// it (`!!`, `=ls`, `%1`, a name in another alphabet), a number, or a
+/// private `_name` is something the shell may well understand.
+fn plain_name(word: &str) -> bool {
+    !word.is_empty()
+        && !word.starts_with(['_', '-', '.', '+'])
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
+        && !word.chars().all(|c| c.is_ascii_digit())
+}
+
 /// How to paint `line`, whose cursor is before character `cursor`.
-pub(crate) fn paint(
-    line: &str,
-    cursor: usize,
-    around: &Around,
-    theme: &ResolvedTheme,
-) -> Vec<InputPaint> {
+pub(crate) fn paint(line: &str, cursor: usize, around: &Around, theme: &ResolvedTheme) -> Painted {
+    let mut on_disk_for = std::time::Duration::ZERO;
     if line.len() > LINE_MOST {
-        return Vec::new();
+        return Painted {
+            paint: Vec::new(),
+            on_disk: on_disk_for,
+        };
     }
     let chars: Vec<char> = line.chars().collect();
     let (red, green, yellow, magenta, cyan) = (
@@ -57,7 +82,13 @@ pub(crate) fn paint(
         let text: String = chars[part.start..part.end].iter().collect();
         let mut on_disk = |text: &str| {
             looked += 1;
-            looked <= PATHS_MOST && exists(text, around)
+            if !around.look_on_disk || looked > PATHS_MOST {
+                return false;
+            }
+            let began = std::time::Instant::now();
+            let found = exists(text, around);
+            on_disk_for += began.elapsed();
+            found
         };
         let (color, underline) = match part.kind {
             Kind::Command => {
@@ -66,18 +97,32 @@ pub(crate) fn paint(
                     // A program named by its path.
                     (on_disk(&text).then_some(green), false)
                 } else {
+                    // `\ls` is `ls` with its alias passed over.
+                    let name = text.strip_prefix('\\').unwrap_or(&text);
                     match around.names {
                         None => (None, false),
-                        Some(names) if names.contains(&text) => (Some(green), false),
-                        // Not yet a command, but the start of one.
-                        Some(names) if typing && names.iter().any(|n| n.starts_with(&text)) => {
+                        Some(names) if names.contains(name) => (Some(green), false),
+                        // Red is a claim that this will not run, made
+                        // only when that is as good as certain: a
+                        // plain name the shell does not know, …
+                        Some(_) if !plain_name(name) => (None, false),
+                        // … that is not the start of one it does, …
+                        Some(names) if typing && names.iter().any(|n| n.starts_with(name)) => {
                             (None, false)
                         }
+                        // … and that is nothing on disk: zsh will
+                        // `cd` to a folder named alone, and open a
+                        // file whose ending has an alias.
+                        Some(_) if on_disk(name) => (None, false),
                         Some(_) => (Some(red), false),
                     }
                 }
             }
-            Kind::Argument => (None, on_disk(&text)),
+            // (A number before a redirect, `2>&1`, is not a file.)
+            Kind::Argument => {
+                let number = text.chars().all(|c| c.is_ascii_digit());
+                (None, !number && on_disk(&text))
+            }
             Kind::Option => (Some(cyan), false),
             Kind::String => (Some(yellow), false),
             Kind::Variable => (Some(magenta), false),
@@ -94,7 +139,10 @@ pub(crate) fn paint(
             });
         }
     }
-    out
+    Painted {
+        paint: out,
+        on_disk: on_disk_for,
+    }
 }
 
 /// True if the word names something on disk: as typed, from the
@@ -107,6 +155,9 @@ fn exists(word: &str, around: &Around) -> bool {
             '\\' => plain.extend(chars.next()),
             c => plain.push(c),
         }
+    }
+    if plain.is_empty() {
+        return false;
     }
     let path = if plain == "~" {
         match &around.home {
@@ -144,6 +195,7 @@ mod tests {
         let theme = ResolvedTheme::default();
         let chars: Vec<char> = line.chars().collect();
         paint(line, cursor, around, &theme)
+            .paint
             .into_iter()
             .map(|paint| {
                 (
@@ -162,6 +214,7 @@ mod tests {
         let known = names(&["git", "grep", "gs"]);
         let around = Around {
             names: Some(&known),
+            look_on_disk: true,
             folder: None,
             home: None,
         };
@@ -188,6 +241,7 @@ mod tests {
     fn a_shell_that_says_nothing_has_no_missing_commands() {
         let around = Around {
             names: None,
+            look_on_disk: true,
             folder: None,
             home: None,
         };
@@ -211,6 +265,7 @@ mod tests {
         let known = names(&["cat"]);
         let around = Around {
             names: Some(&known),
+            look_on_disk: true,
             folder: Some(&folder),
             home: Some(folder.clone()),
         };
@@ -228,14 +283,87 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
+    /// Red says "this will not run". Everyday zsh that does run —
+    /// though it is no name the shell listed — must never be red.
+    #[test]
+    fn what_the_shell_may_well_run_is_never_red() {
+        let folder = std::env::temp_dir().join(format!("flux-red-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::fs::write(folder.join("notes.txt"), "x").unwrap();
+        let known = names(&["ls", "cat", "echo", "cd", "make", "if", "then", "fi", "[["]);
+        let around = Around {
+            names: Some(&known),
+            look_on_disk: true,
+            folder: Some(&folder),
+            home: None,
+        };
+        for line in [
+            // A folder named alone (AUTO_CD), and a file whose ending
+            // has an alias.
+            "src",
+            "..",
+            "notes.txt",
+            // An alias passed over; history; `=cmd`; a job; a number.
+            "\\ls",
+            "ls | \\cat",
+            "!!",
+            "=ls",
+            "%1",
+            "1",
+            // Arrays, arithmetic, assignments, a function made.
+            "a=(1 2 3)",
+            "echo $((1+2))",
+            "((x++))",
+            "x+=1",
+            "arr[1]=x",
+            "foo() { ls }",
+            // A here-document's text.
+            "cat <<EOF\nhello world\nEOF",
+            // Names in other alphabets, and private ones.
+            "café",
+            "_helper",
+            "if [[ -f x ]]; then ls; fi",
+            "(cd src && make)",
+        ] {
+            let red: Vec<_> = painted(line, 0, &around)
+                .into_iter()
+                .filter(|(_, color, _)| *color == Some(1))
+                .collect();
+            assert!(red.is_empty(), "{line:?} has red: {red:?}");
+        }
+        // And a plain name that is none of these still is.
+        assert_eq!(painted("gerp x", 0, &around)[0].1, Some(1));
+        // Told not to look on disk, it does not: nothing underlined.
+        let blind = Around {
+            names: Some(&known),
+            look_on_disk: false,
+            folder: Some(&folder),
+            home: None,
+        };
+        assert!(painted("cat src", 0, &blind).iter().all(|(.., line)| !line));
+        // A lone backslash, and the 2 of `2>&1`, name no file.
+        std::fs::write(folder.join("2"), "x").unwrap();
+        assert!(
+            painted("ls \\ 2>&1", 0, &around)
+                .iter()
+                .all(|(.., line)| !line)
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
     #[test]
     fn a_huge_line_is_left_alone() {
         let around = Around {
             names: None,
+            look_on_disk: true,
             folder: None,
             home: None,
         };
         let line = format!("echo {}", "'x' ".repeat(10_000));
-        assert!(paint(&line, 0, &around, &ResolvedTheme::default()).is_empty());
+        assert!(
+            paint(&line, 0, &around, &ResolvedTheme::default())
+                .paint
+                .is_empty()
+        );
     }
 }
