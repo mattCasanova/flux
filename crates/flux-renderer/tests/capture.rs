@@ -1076,6 +1076,34 @@ fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
     );
 }
 
+/// A working entry's bar: filled as far as the program says, or a
+/// comet whose head is further along the later it is in its crossing.
+#[test]
+fn a_working_entry_draws_its_bar() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let running = Color::new(0.0, 1.0, 0.0, 1.0);
+    let mut ui = ResolvedTheme::default().ui;
+    ui.sidebar_running = running;
+    renderer.set_ui_theme(ui);
+    let mut right_end = |sweep| {
+        let mut entry = tab("build", flux_renderer::TabStatus::Idle);
+        entry.sweep = sweep;
+        renderer.set_sidebar(&[entry], 0, None, full(300.0));
+        let frame = renderer.capture().unwrap();
+        bounds_of(&frame, running).map(|(_, _, right, _)| right)
+    };
+    assert_eq!(right_end(None), None, "no bar on an idle entry");
+    let third = right_end(Some(flux_renderer::Sweep::Filled(0.33))).expect("a bar");
+    let most = right_end(Some(flux_renderer::Sweep::Filled(0.9))).expect("a bar");
+    assert!(most > third + 100, "filled further: {third} then {most}");
+
+    let early = right_end(Some(flux_renderer::Sweep::Sliding(0.35))).expect("a comet");
+    let late = right_end(Some(flux_renderer::Sweep::Sliding(0.65))).expect("a comet");
+    assert!(late > early + 40, "its head moves on: {early} then {late}");
+}
+
 fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarEntry {
     flux_renderer::SidebarEntry {
         title: title.into(),

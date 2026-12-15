@@ -71,8 +71,11 @@ pub(crate) type SidebarState = (
 /// new report is a new list).
 pub(crate) type PaintedFor = (String, usize, Option<std::path::PathBuf>, usize);
 
-/// How long a working tab's bar takes to cross its entry.
+/// How long a working tab's bar takes to cross its entry, and how
+/// often it is redrawn on the way: thirty times a second is smooth
+/// for something this small, at half the frames of sixty.
 pub(crate) const SWEEP_CROSSING: std::time::Duration = std::time::Duration::from_millis(1400);
+pub(crate) const SWEEP_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
 
 /// How long a blinking cursor shows, and how long it hides.
 pub(crate) const CURSOR_BLINK: std::time::Duration = std::time::Duration::from_millis(530);
@@ -102,10 +105,15 @@ impl App {
         // The rail on its way open or closed: draw where it has got
         // to. So too a working tab's sliding bar.
         let rail_moving = self.rail.moving(now);
-        if rail_moving || self.rail_was_moving || self.sweeping {
+        if rail_moving || self.rail_was_moving {
             self.rail_was_moving = rail_moving;
             self.update_sidebar_at(now);
             self.request_redraw();
+        } else if self.sweeping && !self.window_hidden {
+            // Only the bar has moved: the entries are as they were,
+            // and nothing is asked of the disk or the system to draw
+            // the next frame of it.
+            self.advance_sweep(now);
         }
         self.poll_config(now);
         self.next_waiting_flash(now);
@@ -138,7 +146,9 @@ impl App {
             .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
         [
-            (rail_moving || self.sweeping).then(|| now + crate::rail::FRAME),
+            rail_moving.then(|| now + crate::rail::FRAME),
+            // A window nobody can see owes no frames.
+            (self.sweeping && !self.window_hidden).then(|| now + SWEEP_FRAME),
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
@@ -263,6 +273,9 @@ pub struct App {
     /// while it is. And when the sliding is counted from.
     pub(crate) sweeping: bool,
     pub(crate) sweep_from: std::time::Instant,
+    /// The window is wholly covered or off screen (the system says
+    /// so): nothing in it is animated.
+    pub(crate) window_hidden: bool,
     /// A blinking cursor: whether it shows just now, and when it
     /// next turns over. `None` when the cursor does not blink.
     pub(crate) cursor_on: bool,
@@ -452,6 +465,7 @@ impl App {
             #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
             sweeping: false,
+            window_hidden: false,
             sweep_from: std::time::Instant::now(),
             cursor_on: true,
             cursor_turns_at: config
@@ -543,6 +557,14 @@ impl ApplicationHandler for App {
                 self.on_scale_changed(scale_factor as f32, (size.width, size.height));
             }
 
+            WindowEvent::Occluded(hidden) => {
+                self.window_hidden = hidden;
+                if !hidden {
+                    // Back in view: draw where things have got to.
+                    self.update_sidebar();
+                    self.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 self.handle_redraw();
             }

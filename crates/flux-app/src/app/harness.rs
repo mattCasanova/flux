@@ -5591,7 +5591,7 @@ fn a_working_tab_has_a_bar_that_slides_or_fills() {
     assert!(
         t.app
             .run_timers(now)
-            .is_some_and(|next| next <= now + crate::rail::FRAME)
+            .is_some_and(|next| next <= now + crate::app::SWEEP_FRAME)
     );
     t.app.run_timers(now + crate::app::SWEEP_CROSSING / 4);
     let Some(flux_renderer::Sweep::Sliding(later)) = sweep(&t) else {
@@ -5612,9 +5612,43 @@ fn a_working_tab_has_a_bar_that_slides_or_fills() {
     assert!(!t.app.sweeping);
     t.app.config.sidebar.animate = true;
 
-    // Done: no bar, and no more frames.
+    // A frame of the bar moves the bar and asks nothing else of the
+    // entries: they are as they were.
+    t.app.update_sidebar();
+    assert!(t.app.sweeping);
+    let before = t.app.last_sidebar.clone().unwrap().0;
+    t.app
+        .advance_sweep(t.app.now() + crate::app::SWEEP_CROSSING / 3);
+    let after = t.app.last_sidebar.clone().unwrap().0;
+    assert_ne!(before[0].sweep, after[0].sweep, "the bar moved");
+    assert_eq!(before[0].title, after[0].title);
+
+    // A window nobody can see owes no frames; back in view, it does.
+    let now = t.app.now();
+    t.app.window_hidden = true;
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_none_or(|next| next > now + crate::app::SWEEP_FRAME * 2),
+        "frames asked for a hidden window"
+    );
+    t.app.window_hidden = false;
+    assert!(
+        t.app
+            .run_timers(now)
+            .is_some_and(|next| next <= now + crate::app::SWEEP_FRAME)
+    );
+
+    // The sidebar hidden while the tab works, and the work done
+    // meanwhile: no frames are owed for a bar that is not there.
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.sweeping, "sliding in a hidden sidebar");
     t.feed(0, &finished(0));
     t.feed(0, PROMPT);
+    assert!(!t.app.sweeping);
+    t.act(Action::ToggleSidebar);
+
+    // Done: no bar, and no more frames.
     assert_eq!(sweep(&t), None);
     assert!(!t.app.sweeping);
 }

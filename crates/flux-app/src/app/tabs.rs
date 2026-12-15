@@ -538,6 +538,8 @@ impl App {
         if !self.sidebar_visible {
             // Collapsed: the titlebar hosts the persistent toggle.
             self.show_sidebar_card(None);
+            // Nothing slides in a sidebar that is not shown.
+            self.sweeping = false;
             let state = (Vec::new(), 0, None, 0, height, 0, false);
             if self.last_sidebar.as_ref() != Some(&state) {
                 self.last_sidebar = Some(state);
@@ -554,9 +556,7 @@ impl App {
         let mut card = None;
         // Where a sliding bar has got to in its crossing, and whether
         // any entry has one (frames are then owed).
-        let crossing = super::SWEEP_CROSSING.as_secs_f32();
-        let slide =
-            (now.saturating_duration_since(self.sweep_from).as_secs_f32() % crossing) / crossing;
+        let slide = self.sweep_phase(now);
         let mut sliding = false;
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
@@ -673,6 +673,47 @@ impl App {
     pub(super) fn forget_sidebar(&mut self) {
         self.last_sidebar = None;
         self.last_card = None;
+    }
+
+    /// How far a sliding bar is through its crossing at `now`, from 0
+    /// to 1. The remainder is taken on whole nanoseconds: as a float
+    /// of seconds it would grow coarse after days of running.
+    fn sweep_phase(&self, now: std::time::Instant) -> f32 {
+        let crossing = super::SWEEP_CROSSING.as_nanos();
+        let into = now.saturating_duration_since(self.sweep_from).as_nanos() % crossing;
+        into as f32 / crossing as f32
+    }
+
+    /// Draw the next frame of the sliding bars and nothing else: the
+    /// entries as last drawn, with their bars moved on.
+    pub(crate) fn advance_sweep(&mut self, now: std::time::Instant) {
+        let slide = self.sweep_phase(now);
+        let Some((entries, focused, hovered, width, _, labels, floating)) = &mut self.last_sidebar
+        else {
+            return;
+        };
+        for entry in entries.iter_mut() {
+            if let Some(flux_renderer::Sweep::Sliding(at)) = &mut entry.sweep {
+                *at = slide;
+            }
+        }
+        let look = flux_renderer::SidebarLook {
+            width: *width as f32,
+            top: 0.0,
+            labels: *labels as f32 / 1000.0,
+            floating: *floating,
+        };
+        let (entries, focused, hovered) = (entries.clone(), *focused, *hovered);
+        let top = self.titlebar_height_px();
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_sidebar(
+                &entries,
+                focused,
+                hovered,
+                flux_renderer::SidebarLook { top, ..look },
+            );
+        }
+        self.request_redraw();
     }
 
     /// Put the card on screen, or take it down: nothing is redrawn
