@@ -146,6 +146,39 @@ pub fn config_file() -> PathBuf {
     CurrentPlatform::config_dir().join("config.toml")
 }
 
+/// Hand a Cmd+clicked link to the desktop and return at once: a URL
+/// to whatever handles its scheme, a file to the text editor, a
+/// folder to the file manager — shown there, never opened (an app
+/// bundle is a folder, and opening it would run it).
+pub fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
+    use crate::app::links::Open;
+    let (opener, args): (&str, Vec<&std::ffi::OsStr>) = match what {
+        Open::File(path) => return open_in_editor(path),
+        #[cfg(target_os = "macos")]
+        Open::Url(url) => ("open", vec![url.as_ref()]),
+        #[cfg(target_os = "macos")]
+        Open::Folder(path) => ("open", vec!["-R".as_ref(), path.as_os_str()]),
+        #[cfg(not(target_os = "macos"))]
+        Open::Url(url) => ("xdg-open", vec![url.as_ref()]),
+        #[cfg(not(target_os = "macos"))]
+        Open::Folder(path) => ("xdg-open", vec![path.as_os_str()]),
+    };
+    let mut child = std::process::Command::new(opener)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| std::io::Error::new(e.kind(), format!("could not run `{opener}`: {e}")))?;
+    let shown = format!("{what:?}");
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::error!("opening {shown}: `{opener}` exited with {status}"),
+        Err(e) => log::error!("opening {shown}: {e}"),
+    });
+    Ok(())
+}
+
 /// Hand `path` to the desktop's default text editor and return at
 /// once. An error means the opener could not be started or the file
 /// is not there; what the opener itself reports later is logged.

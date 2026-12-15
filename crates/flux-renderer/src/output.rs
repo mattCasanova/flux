@@ -326,6 +326,20 @@ impl Renderer {
                     });
                 }
 
+                // Underlined text (SGR 4), and links: a line under
+                // the cell, in the text's own color.
+                if cell.flags.contains(CellFlags::UNDERLINE) {
+                    let thick = (cell_h * 0.06).round().max(1.0);
+                    let color = [cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a];
+                    instances.push(CellInstance {
+                        position: [cell_x, (cell_y + cell_h - thick * 2.0).round()],
+                        size: [cell_w, thick],
+                        glyph_uv: [0.0, 0.0, 0.0, 0.0],
+                        fg_color: color,
+                        bg_color: color,
+                        shape: [0.0; 4],
+                    });
+                }
                 if cell.character == ' ' || cell.character == '\0' {
                     continue;
                 }

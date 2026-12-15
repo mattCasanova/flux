@@ -14,6 +14,7 @@ mod initialize;
 mod input;
 mod keyboard;
 mod layout;
+pub(crate) mod links;
 mod mouse;
 mod overlays;
 mod popup;
@@ -197,6 +198,8 @@ pub struct App {
     /// Opens a file in the desktop's text editor. A field so tests
     /// can stand in for the desktop.
     pub(crate) open_file: OpenFile,
+    /// Hands a Cmd+clicked link to the desktop.
+    pub(crate) opener: links::Opener,
     /// What the notice near the top of the window says: a question
     /// being asked, a passing message, and those waiting their turn.
     pub(crate) notices: crate::notices::Notices,
@@ -484,6 +487,7 @@ impl App {
             config,
             wake,
             open_file: Arc::new(crate::platform::open_in_editor),
+            opener: Arc::new(crate::platform::open_link),
             notices: Default::default(),
             window: None,
             screen: Screen::default(),
