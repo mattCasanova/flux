@@ -723,7 +723,7 @@ impl App {
 
     /// Insert the selected candidate into the buffer, close the menu,
     /// and stop (no auto-reopen — Tab again descends).
-    fn commit_autocomplete_selection(&mut self) {
+    pub(super) fn commit_autocomplete_selection(&mut self) {
         let Some((buffer, cursor)) = self
             .input_ref()
             .map(|e| (e.buffer().to_string(), e.cursor()))

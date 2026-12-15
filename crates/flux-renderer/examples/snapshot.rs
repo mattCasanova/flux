@@ -171,6 +171,7 @@ fn main() -> anyhow::Result<()> {
         [right.x, right.width],
         focused_bar.text.chars().count() + INPUT_PREFIX_COLS,
         focused_bar.origin[1] + cell_h,
+        None,
     );
 
     let frame = renderer.capture()?;

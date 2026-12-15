@@ -101,14 +101,14 @@ impl App {
             return;
         };
         let focus = tab.focus;
-        let metrics = match &self.renderer {
-            Some(renderer) => renderer.cell_metrics(),
+        let (metrics, (history_frame, history_row)) = match &self.renderer {
+            Some(renderer) => (renderer.cell_metrics(), renderer.history_measures()),
             None => return,
         };
         let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
         let mut slow: Option<std::path::PathBuf> = None;
         // The list of past commands, while the arrows walk it.
-        let mut history: Option<flux_renderer::HistoryPanel> = None;
+        let mut history: Option<(flux_renderer::HistoryPanel, Vec<usize>)> = None;
         // Where the panes begin, under the title bar. The panel may
         // stand over a pane above its own, as a menu does; it does
         // not go above this.
@@ -139,8 +139,10 @@ impl App {
             {
                 // What fits between the top of the panes and this
                 // pane's input bar.
-                let lines = ((top_y - panes_top) / metrics.height).floor().max(0.0) as usize;
-                history = history_panel(&pane.input, vp.x, top_y, vp.width, lines);
+                let fit = ((top_y - panes_top - history_frame) / history_row)
+                    .floor()
+                    .max(0.0) as usize;
+                history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
             }
             if focused {
                 let cursor_row_y = top_y + metrics.height * (1 + pane.input.cursor_line()) as f32;
@@ -207,6 +209,8 @@ impl App {
             });
         }
         self.slow_folders.extend(slow);
+        let (history, history_shown) = history.unzip();
+        self.history_shown = history_shown.unwrap_or_default();
         if newly_painted.is_some() {
             self.painted_line = newly_painted;
         }
@@ -220,6 +224,7 @@ impl App {
                 .unwrap_or_default();
         }
         let popup_data = self.autocomplete_popup_data();
+        let detail = popup_data.as_ref().and_then(|_| self.menu_detail());
         let Some(renderer) = &mut self.renderer else {
             return;
         };
@@ -236,10 +241,29 @@ impl App {
                 [bar_x, bar_w],
                 anchor_col,
                 row_y,
+                detail.as_ref(),
             );
         } else if !matches!(self.popup, PopupState::Search) {
             renderer.hide_autocomplete_popup();
         }
+    }
+
+    /// The card beside the completion menu, for the entry stood on.
+    /// The disk is asked once per entry, when the menu moves to it.
+    fn menu_detail(&mut self) -> Option<flux_renderer::MenuDetail> {
+        let (path, shown) = self.autocomplete.selected_path()?;
+        if let Some((known, detail)) = &self.menu_detail
+            && *known == path
+        {
+            return Some(detail.clone());
+        }
+        // A folder on a disk slow to answer is not listed to count
+        // what is in it.
+        let count_items = !self.slow_folders.contains(self.autocomplete.listed());
+        let detail =
+            super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), count_items);
+        self.menu_detail = Some((path, detail.clone()));
+        Some(detail)
     }
 
     /// Candidate list for the popup, if it should be visible.
@@ -258,7 +282,12 @@ impl App {
                         flux_input::CandidateKind::Symlink => flux_renderer::PopupKind::Symlink,
                         flux_input::CandidateKind::Other => flux_renderer::PopupKind::Other,
                     };
-                    (c.name.clone(), kind)
+                    // A folder is shown as it will be typed.
+                    let name = match kind {
+                        flux_renderer::PopupKind::Directory => format!("{}/", c.name),
+                        _ => c.name.clone(),
+                    };
+                    (name, kind)
                 })
                 .collect(),
         )
@@ -299,15 +328,11 @@ pub(super) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usiz
 /// How many commands the history panel shows at once, at most.
 const HISTORY_ROWS: usize = 9;
 
-/// The panel's lines that are not commands: its title, a gap, and
-/// the line that says which keys do what.
-const HISTORY_FRAME: usize = flux_renderer::HISTORY_FRAME_LINES;
-
 /// The history panel for an editor that is walking back through its
 /// history: the commands around the one it stands on, oldest first,
 /// each with when it ran. `None` when a new command is being typed,
-/// and when `lines` (how many lines of text fit above the input
-/// bar) has no room for even one command.
+/// and when `fit` (how many commands' rows fit above the input bar)
+/// is none.
 ///
 /// The newest commands are shown until the walk goes above them;
 /// then the list moves with it, the command stood on at the top.
@@ -316,20 +341,20 @@ fn history_panel(
     x: f32,
     bottom: f32,
     width: f32,
-    lines: usize,
-) -> Option<flux_renderer::HistoryPanel> {
+    fit: usize,
+) -> Option<(flux_renderer::HistoryPanel, Vec<usize>)> {
     let history = editor.history();
     let at = editor.history_cursor();
     if editor.search_query().is_none() && at.is_none() {
         return None;
     }
-    let shown = HISTORY_ROWS.min(lines.checked_sub(HISTORY_FRAME)?);
+    let shown = HISTORY_ROWS.min(fit);
     if shown == 0 {
         return None;
     }
     // The commands on offer, as places in the history: every one,
     // or, in a search, the ones that match.
-    let (places, title, hint): (Vec<usize>, String, &str) = match editor.search_query() {
+    let (places, title, searching): (Vec<usize>, String, bool) = match editor.search_query() {
         Some(query) => (
             // Less any dropped for age since the search was made.
             editor
@@ -343,14 +368,26 @@ fn history_panel(
                 (false, false) => format!("HISTORY · {query}"),
                 (false, true) => format!("HISTORY · {query} · nothing matches"),
             },
-            "type to narrow · ↑ ↓ to move · enter runs · esc dismisses",
+            true,
         ),
         None => (
             (history.first()..history.end()).collect(),
             "HISTORY".into(),
-            "↑ ↓ to move · enter runs · esc dismisses · ctrl+r searches",
+            false,
         ),
     };
+    let hint = |keys: &[&str], does: &str| flux_renderer::KeyHint {
+        keys: keys.iter().map(|key| key.to_string()).collect(),
+        does: does.into(),
+    };
+    let mut hints = vec![
+        hint(&["↑", "↓"], "to navigate"),
+        hint(&["enter"], "to run"),
+        hint(&["esc"], "to dismiss"),
+    ];
+    if !searching {
+        hints.push(hint(&["ctrl", "R"], "to search"));
+    }
     let stood_on = at.and_then(|at| places.iter().position(|place| *place == at));
     let first = stood_on
         .unwrap_or(places.len())
@@ -369,13 +406,16 @@ fn history_panel(
                 .unwrap_or_default(),
         })
         .collect();
-    Some(flux_renderer::HistoryPanel {
-        x,
-        bottom,
-        width,
-        title,
-        rows,
-        selected: stood_on.map(|at| at - first),
-        hint: hint.into(),
-    })
+    Some((
+        flux_renderer::HistoryPanel {
+            x,
+            bottom,
+            width,
+            title,
+            rows,
+            selected: stood_on.map(|at| at - first),
+            hints,
+        },
+        places[first..last].to_vec(),
+    ))
 }

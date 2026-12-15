@@ -20,7 +20,7 @@ use winit::event::{ElementState, MouseButton};
 use flux_terminal::state::SelectMode;
 use flux_types::CellPos;
 
-use super::App;
+use super::{App, PopupState};
 
 const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
 const MULTI_CLICK_DIST_PX: f64 = 5.0;
@@ -235,6 +235,10 @@ impl App {
                 self.select_tab(index);
                 return;
             }
+            if self.click_on_menu_or_history(pos.x as f32, pos.y as f32) {
+                self.mouse.swallow_release = true;
+                return;
+            }
             // The blank of the panel is still the panel: the press
             // is not a click on the pane an open rail covers.
             if self.on_sidebar(pos.x, pos.y) {
@@ -320,6 +324,52 @@ impl App {
                 self.aim_rail();
             }
         }
+    }
+
+    /// A press on the completion menu or the history panel: on a
+    /// row, it takes that row (the name is filled in; the command is
+    /// put in the input box to edit or run). Anywhere else on either
+    /// it does nothing, and is not a click on the pane underneath.
+    /// False if the press was on neither.
+    fn click_on_menu_or_history(&mut self, x: f32, y: f32) -> bool {
+        let Some(renderer) = &self.renderer else {
+            return false;
+        };
+        let inside = |rect: flux_types::Rect| {
+            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+        };
+        if matches!(self.popup, PopupState::Autocomplete) {
+            if let Some(row) = renderer.autocomplete_row_at(x, y) {
+                if self.autocomplete.select(row) {
+                    self.commit_autocomplete_selection();
+                }
+                return true;
+            }
+            let on_menu = renderer
+                .autocomplete_rows()
+                .is_some_and(|(rows, ..)| inside(rows))
+                || renderer.autocomplete_detail_rect().is_some_and(inside);
+            if on_menu {
+                return true;
+            }
+        }
+        if !renderer.history_panel_rect().is_some_and(inside) {
+            return false;
+        }
+        let place = renderer.history_rows().and_then(|(top, row_h, count)| {
+            let row = ((y - top) / row_h).floor();
+            (y >= top && (row as usize) < count)
+                .then(|| self.history_shown.get(row as usize).copied())
+                .flatten()
+        });
+        if let Some(place) = place {
+            if let Some(editor) = self.input_mut() {
+                editor.take_from_history(place);
+            }
+            self.update_input_display();
+            self.request_redraw();
+        }
+        true
     }
 
     fn handle_mouse_pressed(&mut self) {

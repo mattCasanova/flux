@@ -37,6 +37,53 @@ pub(crate) const CARD_ICON_GAP: f32 = 7.0;
 pub(crate) const CHIP_HEIGHT: f32 = 20.0;
 pub(crate) const CHIP_PAD: f32 = 8.0;
 
+// ---- history panel ----
+
+/// The space inside the panel's left and right edges; the heights of
+/// its title row and of the row of keys under the commands.
+pub(crate) const HISTORY_PAD: f32 = 12.0;
+pub(crate) const HISTORY_TITLE_ROW: f32 = 28.0;
+pub(crate) const HISTORY_HINT_ROW: f32 = 34.0;
+/// A command's row: the terminal's line and this much more, and no
+/// less than a row of the UI.
+pub(crate) const HISTORY_ROW_PAD: f32 = 8.0;
+pub(crate) const HISTORY_ROW_LEAST: f32 = 24.0;
+/// The gap after a row's icon (twice this is kept clear before its
+/// time), and the gap between one hint and the next.
+pub(crate) const HISTORY_ICON_GAP: f32 = 8.0;
+pub(crate) const HISTORY_HINT_GAP: f32 = 14.0;
+/// The fewest cells of a command worth showing beside its time. In
+/// a pane too narrow for that the time is left out.
+pub(crate) const HISTORY_LEAST_COMMAND: usize = 16;
+
+/// A key drawn as a key cap: its height, the space inside each end,
+/// the gap after it, and its corner.
+pub(crate) const KEYCAP_HEIGHT: f32 = 18.0;
+pub(crate) const KEYCAP_PAD: f32 = 5.0;
+pub(crate) const KEYCAP_GAP: f32 = 5.0;
+pub(crate) const KEYCAP_RADIUS: f32 = 4.0;
+
+// ---- completion menu ----
+
+/// The space inside the card's edge, and inside each end of a row.
+pub(crate) const MENU_PAD: f32 = 5.0;
+pub(crate) const MENU_ROW_PAD: f32 = 8.0;
+/// A row's icon, and the gap between a name and its kind.
+pub(crate) const MENU_ICON: f32 = 14.0;
+pub(crate) const MENU_LABEL_GAP: f32 = 12.0;
+/// How near the card comes to its pane's edges and the cursor's row.
+pub(crate) const MENU_MARGIN: f32 = 4.0;
+/// The card's least width; the most cells a name is given, and the
+/// fewest it keeps before the kind is dropped to make room.
+pub(crate) const MENU_LEAST: f32 = 160.0;
+pub(crate) const MENU_MOST_NAME: usize = 48;
+pub(crate) const MENU_LEAST_NAME: usize = 8;
+/// The card beside the menu: its width, the least it may be cut to
+/// where room is short, and the most lines its path is wrapped onto.
+pub(crate) const MENU_DETAIL_WIDTH: f32 = 300.0;
+pub(crate) const MENU_DETAIL_LEAST: f32 = 150.0;
+pub(crate) const MENU_DETAIL_PATH_LINES: usize = 3;
+
 // ---- titlebar ----
 
 /// The sidebar button's icon, and the space either side of it.

@@ -462,6 +462,21 @@ impl InputEditor {
         }
     }
 
+    /// Take the command at `place` of the history into the box as
+    /// the line being typed, ending any walk or search: what a click
+    /// on a row of the history panel does. False if there is no
+    /// command there.
+    pub fn take_from_history(&mut self, place: usize) -> bool {
+        let Some(command) = self.history.get(place) else {
+            return false;
+        };
+        self.record(EditKind::Other);
+        self.leave_recall();
+        self.buffer = command;
+        self.cursor = self.buffer.len();
+        true
+    }
+
     /// Dismiss a history recall, restoring the saved draft.
     pub fn cancel_history_recall(&mut self) {
         if self.search.take().is_some() || self.history_cursor.is_some() {
@@ -767,6 +782,24 @@ mod tests {
         // `c` has been dropped: `d` is the oldest to stand on.
         editor.search_step(-1);
         assert_eq!(editor.buffer(), "d");
+    }
+
+    #[test]
+    fn a_command_taken_from_the_history_is_the_line_being_typed() {
+        let mut editor = with_commands(&["git pull", "cargo build", "ls"]);
+        editor.insert_str("draft");
+        editor.search_start();
+        assert!(editor.take_from_history(1));
+        assert_eq!(editor.buffer(), "cargo build");
+        assert_eq!(editor.cursor(), 11);
+        assert_eq!(editor.search_query(), None);
+        assert!(!editor.is_in_history_recall());
+        assert!(!editor.take_from_history(99));
+        assert_eq!(editor.buffer(), "cargo build");
+        // It can be undone, back to what was being typed.
+        editor.undo();
+        editor.undo();
+        assert_eq!(editor.buffer(), "draft");
     }
 
     /// Ctrl+C ends a recall or a search for good: nothing of it is

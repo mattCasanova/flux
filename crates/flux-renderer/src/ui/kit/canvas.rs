@@ -1,6 +1,6 @@
 //! The canvas: the one thing a screen draws on.
 
-use crate::atlas::{GlyphAtlas, Icon, UiLine, UiWeight, ui_line_height};
+use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiLine, UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use flux_types::{Color, Rect, UiColors};
 
@@ -104,6 +104,41 @@ impl<'a> Canvas<'a> {
                 fg_color: [color.r, color.g, color.b, color.a],
                 // The same color with no alpha: the glyph's edge fades
                 // out instead of toward some other color.
+                bg_color: [color.r, color.g, color.b, 0.0],
+                shape: [0.0; 4],
+            });
+        }
+    }
+
+    /// The terminal's own cell: its width and height in pixels.
+    pub fn cell(&self) -> (f32, f32) {
+        (self.atlas.cell_width, self.atlas.cell_height)
+    }
+
+    /// Draw `text` in the terminal's font, a character a cell, its
+    /// first cell's top-left corner at (`x`, `y`): for commands and
+    /// file names, which are read as they are typed. The caller cuts
+    /// it to the cells there is room for.
+    pub fn mono(&mut self, text: &str, style: GlyphStyle, x: f32, y: f32, color: Color) {
+        let (x, y) = (x.round(), y.round());
+        let (cell_w, _) = self.cell();
+        let baseline = self.atlas.baseline_offset;
+        for (i, ch) in text.chars().enumerate() {
+            if ch == ' ' {
+                continue;
+            }
+            let region = self.atlas.lookup_char(self.queue, ch, style);
+            if region.is_null() {
+                continue;
+            }
+            self.out.push(CellInstance {
+                position: [
+                    x + i as f32 * cell_w + region.placement_left,
+                    y + baseline - region.placement_top,
+                ],
+                size: [region.pixel_width, region.pixel_height],
+                glyph_uv: region.uv,
+                fg_color: [color.r, color.g, color.b, color.a],
                 bg_color: [color.r, color.g, color.b, 0.0],
                 shape: [0.0; 4],
             });

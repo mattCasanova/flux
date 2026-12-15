@@ -3693,6 +3693,27 @@ fn snapshot_app_screens_when_asked() {
         t.shoot(&dir, "app-history-search");
         t.key(NamedKey::Escape);
 
+        // The completion menu, with its card.
+        let here = std::env::current_dir().unwrap();
+        let repo = here.parent().and_then(|p| p.parent()).unwrap_or(&here);
+        t.feed(
+            0,
+            format!("\x1b]7;file://localhost{}\x1b\\", repo.display()).as_bytes(),
+        );
+        t.type_text("cat ");
+        t.key(NamedKey::Tab);
+        t.key(NamedKey::ArrowDown);
+        t.shoot(&dir, "app-menu");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+        t.type_text("cat crates/flux-terminal/src/state/");
+        t.key(NamedKey::Tab);
+        t.key(NamedKey::ArrowDown);
+        t.key(NamedKey::ArrowDown);
+        t.shoot(&dir, "app-menu-file");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
         // The UI's text at 17 points: sidebar, settings, a menu.
         t.app.config.ui.font_size = 17.0;
         t.app.apply_ui_font();
@@ -6177,21 +6198,27 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     t.act(Action::SplitDown);
     t.feed(1, PROMPT);
     assert!(t.app.focus_pane_direction(0, -1), "to the top pane");
-    t.app.handle_resize(1600, 620);
+    t.app.handle_resize(1600, 900);
+    let whole = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_panel_rect();
+    let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
     let pane = t.app.mux.focused_pane().unwrap().viewport;
     assert_eq!(pane.y, panes_top);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo 11");
-    let (top, tall, count) = rows(&t).expect("a panel, cut down");
+    let (_, _, count) = rows(&t).expect("a panel, cut down");
     assert!((1..9).contains(&count), "{count} rows");
+    let panel = whole(&t).unwrap();
     assert!(
-        top - tall >= panes_top,
-        "its title ({}) is above the panes ({panes_top})",
-        top - tall
+        panel.y >= panes_top,
+        "its top ({}) is above the panes ({panes_top})",
+        panel.y
     );
-    // It ends where the input bar begins.
-    let bar_top = pane.y + pane.height - tall * 3.0;
-    assert!((top + tall * (count as f32 + 2.0) - bar_top).abs() < 1.0);
+    // It ends where the input bar begins, and one more row would
+    // not have fitted.
+    let bar_top = pane.y + pane.height - cell * 3.0;
+    assert!((panel.y + panel.height - bar_top).abs() < 1.0);
+    let (_, row_h) = t.app.renderer.as_ref().unwrap().history_measures();
+    assert!(panel.y - row_h < panes_top, "room was left unused");
     // Walking above what is shown moves the list, still that tall.
     for _ in 0..count + 2 {
         t.key(NamedKey::ArrowUp);
@@ -6204,9 +6231,10 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     assert!(t.app.focus_pane_direction(0, 1), "to the bottom pane");
     let below = t.app.mux.focused_pane().unwrap().viewport;
     t.key(NamedKey::ArrowUp);
-    let (top, tall, count) = rows(&t).expect("a panel");
+    let (_, _, count) = rows(&t).expect("a panel");
     assert_eq!(count, 9, "room for all, over the pane above");
-    assert!(top < below.y && top - tall >= panes_top);
+    let panel = whole(&t).unwrap();
+    assert!(panel.y < below.y && panel.y >= panes_top);
     t.key(NamedKey::Escape);
     assert!(t.app.focus_pane_direction(0, -1));
 
@@ -6215,6 +6243,7 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo 11");
     assert_eq!(rows(&t), None);
+    assert_eq!(whole(&t), None);
 }
 
 /// The row stood on is lit, and in a pane too narrow for a command
@@ -6363,6 +6392,93 @@ fn panes_share_one_history() {
     assert_eq!(t.input(), "git push");
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "cargo test");
+}
+
+/// A click on a row of the history panel puts that command in the
+/// input box, to edit or run, and takes the panel down. A click
+/// anywhere else on the panel is not a click on the pane under it.
+#[test]
+fn a_click_on_a_history_row_takes_that_command() {
+    let Some(mut t) = TestApp::new() else { return };
+    for command in ["git pull", "cargo build", "ls -la"] {
+        t.app.base_history.append(command.into());
+    }
+    t.feed(0, b"some output to select\r\n");
+    t.type_text("draft");
+    t.key(NamedKey::ArrowUp);
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let (top, row_h, count) = renderer.history_rows().unwrap();
+    let panel = renderer.history_panel_rect().unwrap();
+    assert_eq!(count, 3);
+    let x = f64::from(panel.x + panel.width * 0.5);
+
+    // The title row: nothing happens, and the block under the panel
+    // is not picked out.
+    t.click(x, f64::from(panel.y + 4.0));
+    assert_eq!(t.input(), "ls -la");
+    assert!(t.app.renderer.as_ref().unwrap().history_rows().is_some());
+    assert!(!t.app.terminal().unwrap().has_block_selection());
+
+    // The middle row.
+    t.click(x, f64::from(top + row_h * 1.5));
+    assert_eq!(t.input(), "cargo build");
+    assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
+    assert!(!t.app.input_ref().unwrap().is_in_history_recall());
+    let sent = t.written(0);
+    t.type_text(" --release");
+    t.key(NamedKey::Enter);
+    assert!(t.written(0)[sent.len()..].starts_with("cargo build --release"));
+}
+
+/// The completion menu is a card of rows, each a name and its kind,
+/// with a second card beside it that says more about the row stood
+/// on. A click on a row fills that name in.
+#[test]
+fn the_completion_menu_says_more_about_the_entry_stood_on() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-menu-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("alpha/inner")).unwrap();
+    std::fs::write(dir.join("alpha/one.rs"), "x").unwrap();
+    std::fs::write(dir.join("alps.txt"), vec![b'x'; 2_500]).unwrap();
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    t.type_text("cat al");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+
+    let detail = |t: &TestApp| t.app.menu_detail.clone().unwrap().1;
+    assert_eq!(detail(&t).path, "alpha/");
+    assert_eq!(detail(&t).facts[0], "Directory · 2 items");
+    let renderer = t.app.renderer.as_ref().unwrap();
+    let (rows, row_h, count) = renderer.autocomplete_rows().unwrap();
+    assert_eq!(count, 2);
+    let card = renderer.autocomplete_detail_rect().expect("the card");
+    assert!(card.x >= rows.x + rows.width, "beside the menu");
+    // The menu stands above the input bar, inside its pane.
+    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    assert!(rows.x >= pane.x && rows.x + rows.width <= pane.x + pane.width);
+    assert!(rows.y + rows.height <= pane.y + pane.height);
+
+    t.key(NamedKey::ArrowDown);
+    assert_eq!(detail(&t).path, "alps.txt");
+    assert_eq!(detail(&t).facts[0], "File · 2.5 KB");
+
+    // A click on the first row fills it in and closes the menu; the
+    // command is not run.
+    t.click(
+        f64::from(rows.x + rows.width * 0.5),
+        f64::from(rows.y + row_h * 0.5),
+    );
+    assert_eq!(t.input(), "cat alpha/");
+    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(!t.written(0).contains('\r'));
+    let renderer = t.app.renderer.as_ref().unwrap();
+    assert_eq!(renderer.autocomplete_rows(), None);
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// What another terminal has run since Flux started is there when

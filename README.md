@@ -44,8 +44,20 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **History you can see.** Up at the prompt opens a list above the
   input box: the commands you ran, each with when, the one you are
   on lit. Up and Down move, Enter runs it, Esc puts back what you
-  were typing. `Ctrl+R` searches: type a few words, in any order,
-  and the list narrows to commands that hold them.
+  were typing; a click on a row takes it. `Ctrl+R` searches: type a
+  few words, in any order, and the list narrows to commands that
+  hold them. The history is your shell's own (its history file is
+  read, never written), with what you ran in Flux, shared by every
+  pane. A command typed with a space before it is not kept.
+- **A completion menu that says what things are.** `Tab` lists the
+  folders and files that fit, each with an icon and its kind; a card
+  beside the list gives the path, the size or how many items, when
+  it last changed, and its permissions. Enter or a click fills the
+  name in.
+- **An interface font of its own.** Flux's own screens (sidebar,
+  settings, menus, panels) are set apart from the terminal's text:
+  `[ui] font_size` (or Settings) grows and shrinks all of them
+  together, and `[ui] font_family` names the font.
 - **A colored command line.** As you type, a command your shell can
   run turns green and one it cannot turns red; options, strings and
   variables get their own colors, and a word that names a file or
