@@ -427,6 +427,14 @@ impl App {
         // standard "typing brings you back".
         self.snap_to_bottom();
         self.clear_selection();
+        // The command's own block is what matters next: one picked
+        // out before is let go, and with it the arrows.
+        if let Some(pane) = self.pane_mut()
+            && pane.terminal.has_block_selection()
+        {
+            pane.terminal.clear_block_selection();
+            self.update_display();
+        }
         let line = self
             .input_mut()
             .map(|editor| editor.take_line())
@@ -550,13 +558,18 @@ impl App {
         });
     }
 
-    /// With a block of output selected (it was clicked), the arrows
-    /// belong to the blocks: Up and Down move the selection from one
-    /// to the next. Down from the newest block lets go, and the
-    /// arrows are the input box's again. So do Esc, a click on the
-    /// input box, and typing. True if the arrow was taken.
+    /// With a block of output selected (it was clicked) and nothing
+    /// in the input box, the arrows belong to the blocks: Up and
+    /// Down move the selection from one to the next. Down from the
+    /// newest block lets go, and the arrows are the input box's
+    /// again. So do Esc, a click on the input box, typing or pasting
+    /// into it, and running a command. With text in the box the
+    /// arrows are always the box's: they move in it. True if the
+    /// arrow was taken.
     fn arrow_moves_block_selection(&mut self, step: i32) -> bool {
-        if !self.terminal().is_some_and(|t| t.has_block_selection()) {
+        if !self.terminal().is_some_and(|t| t.has_block_selection())
+            || self.input_ref().is_some_and(|e| !e.buffer().is_empty())
+        {
             return false;
         }
         let moved = self

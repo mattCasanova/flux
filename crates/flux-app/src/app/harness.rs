@@ -1282,6 +1282,27 @@ fn arrows_move_the_block_selection_while_a_block_is_selected() {
     assert_eq!(selected(&t), None);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo three");
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // With text in the box the arrows are the box's, block picked
+    // out or not: here they move between the lines of a draft.
+    t.type_text("a");
+    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.type_text("b");
+    t.act(Action::PrevBlock);
+    assert!(has(&t, "three"));
+    t.key(NamedKey::ArrowUp);
+    assert!(has(&t, "three"), "the block did not move");
+    assert_eq!(t.app.input_ref().unwrap().cursor_line(), 0);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    // Running a command lets go of the block: Up is then history.
+    t.act(Action::PrevBlock);
+    assert!(selected(&t).is_some());
+    t.key(NamedKey::Enter);
+    assert_eq!(selected(&t), None);
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "echo three");
 }
 
 // ---- full-screen programs ----

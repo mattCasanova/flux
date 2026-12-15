@@ -82,11 +82,20 @@ pub fn zsh(bytes: &[u8]) -> Vec<Ran> {
     let mut lines = text.lines();
     while let Some(first) = lines.next() {
         let mut entry = first.to_string();
+        let mut whole = true;
         while entry.ends_with('\\') {
-            let Some(next) = lines.next() else { break };
+            let Some(next) = lines.next() else {
+                // The file ends part way through a command of
+                // several lines: zsh is still writing it.
+                whole = false;
+                break;
+            };
             entry.pop();
             entry.push('\n');
             entry.push_str(next);
+        }
+        if !whole {
+            break;
         }
         let timed = entry.strip_prefix(": ").and_then(|rest| {
             let (at, rest) = rest.split_once(':')?;
@@ -203,6 +212,12 @@ mod tests {
                 ran("echo a;b", Some(1_712_700_100)),
             ]
         );
+    }
+
+    #[test]
+    fn a_zsh_command_still_being_written_is_left_for_later() {
+        let file = b": 1:0;ls\n: 2:0;for f in *; do\\\n";
+        assert_eq!(zsh(file), vec![ran("ls", Some(1))]);
     }
 
     /// `é` is 0xC3 0xA9; zsh writes the second byte as 0x83 0x89.

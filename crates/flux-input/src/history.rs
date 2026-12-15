@@ -8,17 +8,26 @@
 //! `~/.local/share/flux/history`, holds what was run in Flux, for
 //! the shells and settings that save late or not at all.
 //!
-//! A command run in Flux is in both. Each of Flux's own is matched
-//! to the shell's line for the same run (the same command, noted
-//! within a couple of seconds, or with no time at all) and kept
-//! once. Nothing else is taken for a duplicate, except a command
-//! run again straight after itself, which is one line.
+//! A command run in Flux is in both. Where the shell keeps times
+//! (zsh with `EXTENDED_HISTORY`, fish), each of Flux's own is
+//! matched to the shell's line for the same run (the same command,
+//! noted within a couple of seconds) and kept once. Nothing else is
+//! taken for a duplicate, except a command run again straight after
+//! itself, which is one line.
 //!
-//! At startup the two are laid together by time; a shell line
-//! without a time stays behind the line before it in its file. What
-//! the shell's file gains while Flux runs is added at the end as it
-//! is found, so a command another terminal saved late is "newest"
-//! until the next start puts it in its place.
+//! At startup the two are laid together by time. A shell line
+//! without a time stays behind the line before it in its file, and
+//! is left out if Flux has run that command itself and so knows
+//! when. A shell that keeps no times at all (zsh and bash as they
+//! come) therefore has its commands before Flux's own, in its
+//! order: there is nothing to place them by.
+//!
+//! What the shell's file gains while Flux runs is added at the end
+//! as it is found, so a command another terminal saved late is
+//! "newest" until the next start puts it in its place.
+//!
+//! A command typed with a blank before it is run and not kept, the
+//! shells' own way of keeping a line out of history.
 //!
 //! Every pane has the same history: a [`CommandHistory`] is a handle,
 //! and its clones are the same store. A command is known by its
@@ -114,10 +123,11 @@ fn unescaped(written: &str) -> String {
     out
 }
 
-/// What two notes of one run have in common: the command, less the
-/// blanks at its ends, which a shell may tidy away.
-fn same(command: &str) -> &str {
-    command.trim()
+/// What two notes of one run have in common: the command with each
+/// run of blanks made one and none at its ends, as a shell may tidy
+/// it (`HIST_REDUCE_BLANKS`).
+fn same(command: &str) -> String {
+    command.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The history every pane shares. Cloning it gives another handle on
@@ -135,8 +145,15 @@ struct Store {
     path: Option<PathBuf>,
     max_size: usize,
     /// Commands run in Flux that the shell's file has not yet been
-    /// seen to hold: when each ran, by command.
+    /// seen to hold: when each ran, by command. For a shell that
+    /// keeps times.
     unmatched: HashMap<String, Vec<u64>>,
+    /// The same for a shell that keeps none, where a line can only
+    /// be told by its words: how many runs of each command, made
+    /// since Flux started, wait to be seen. (Older runs are not
+    /// counted: a run the shell never writes would wait for ever,
+    /// and be taken for another terminal's.)
+    waiting: HashMap<String, usize>,
     /// The shell's lines that have times, as taken so far.
     taken: HashSet<(String, u64)>,
     /// The shell's lines that have none, in its order, as last seen.
@@ -159,6 +176,7 @@ impl Store {
             path,
             max_size,
             unmatched: HashMap::new(),
+            waiting: HashMap::new(),
             taken: HashSet::new(),
             untimed: Vec::new(),
         }
@@ -175,12 +193,16 @@ impl Store {
             return Pushed::Again;
         }
         self.entries.push(entry);
+        self.trim();
+        Pushed::Added
+    }
+
+    fn trim(&mut self) {
         if self.entries.len() > self.max_size {
             let excess = self.entries.len() - self.max_size;
             self.entries.drain(..excess);
             self.first += excess;
         }
-        Pushed::Added
     }
 
     fn get(&self, place: usize) -> Option<&Entry> {
@@ -190,24 +212,30 @@ impl Store {
     /// The shell has written `command` (at `at`, if it says). If that
     /// is a run Flux noted itself, strike it off and say so.
     fn was_run_here(&mut self, command: &str, at: Option<u64>) -> bool {
-        let Some(times) = self.unmatched.get_mut(same(command)) else {
+        let command = same(command);
+        let Some(at) = at else {
+            // No time to go by: any run of it made here that the
+            // shell has not yet shown.
+            let Some(runs) = self.waiting.get_mut(&command) else {
+                return false;
+            };
+            *runs -= 1;
+            if *runs == 0 {
+                self.waiting.remove(&command);
+            }
+            return true;
+        };
+        let Some(times) = self.unmatched.get_mut(&command) else {
             return false;
         };
-        let found = match at {
-            Some(at) => times.iter().position(|own| own.abs_diff(at) <= SAME_RUN),
-            // No time to go by: the oldest run of it still waiting.
-            None => (!times.is_empty()).then_some(0),
+        let Some(index) = times.iter().position(|own| own.abs_diff(at) <= SAME_RUN) else {
+            return false;
         };
-        match found {
-            Some(index) => {
-                times.remove(index);
-                if times.is_empty() {
-                    self.unmatched.remove(same(command));
-                }
-                true
-            }
-            None => false,
+        times.remove(index);
+        if times.is_empty() {
+            self.unmatched.remove(&command);
         }
+        true
     }
 
     /// Note what the shell's file holds, without adding any of it.
@@ -224,16 +252,18 @@ impl Store {
     }
 }
 
-/// Where in `now` the commands begin that were not in `was`: after
-/// the last place the end of `was` is found. A shell that keeps no
-/// times also cuts its file from the front, so length says nothing.
-/// The longest end of `was` (up to [`TAIL`] commands) that is still
-/// in `now` is the one gone by. When not even its last command is
-/// there the file was rewritten beyond telling, and nothing in it is
-/// called new.
+/// Where in `now` the commands begin that were not in `was`. A
+/// shell that keeps no times can only be read this way.
+///
+/// A file that has only grown still begins as it did, and what is
+/// new is what follows. A shell also cuts its file from the front,
+/// so otherwise the end of `was` is looked for: the longest end (up
+/// to [`TAIL`] commands) still in `now`, at the last place it is
+/// found. When not even its last command is there the file was
+/// rewritten beyond telling, and nothing in it is called new.
 fn fresh_from(was: &[String], now: &[String]) -> usize {
-    if was.is_empty() {
-        return 0;
+    if now.starts_with(was) {
+        return was.len();
     }
     (1..=TAIL.min(was.len()))
         .rev()
@@ -248,75 +278,56 @@ fn fresh_from(was: &[String], now: &[String]) -> usize {
 }
 
 /// Flux's own commands and the shell's as one list, oldest first,
-/// and the times of Flux's own that the shell's file does not hold.
-fn merged(own: Vec<Entry>, mut shell: Vec<Entry>) -> (Vec<Entry>, Vec<Entry>) {
-    // The shell's lines by command, to match Flux's own against:
-    // each of the shell's is matched once.
-    let mut timed: HashMap<&str, Vec<(u64, usize)>> = HashMap::new();
-    let mut untimed: HashMap<&str, Vec<usize>> = HashMap::new();
-    let known: HashSet<&str> = shell.iter().map(|e| same(&e.command)).collect();
-    for (index, entry) in shell.iter().enumerate() {
-        match entry.at {
-            Some(at) => timed
-                .entry(same(&entry.command))
-                .or_default()
-                .push((at, index)),
-            None => untimed.entry(same(&entry.command)).or_default().push(index),
+/// and those of Flux's own (with times) that the shell's file does
+/// not hold.
+fn merged(own: Vec<Entry>, shell: Vec<Entry>) -> (Vec<Entry>, Vec<Entry>) {
+    // The shell's timed lines by command, to match Flux's own
+    // against: each is matched once.
+    let mut timed: HashMap<String, Vec<u64>> = HashMap::new();
+    let mut known: HashSet<String> = HashSet::new();
+    for entry in &shell {
+        let command = same(&entry.command);
+        if let Some(at) = entry.at {
+            timed.entry(command.clone()).or_default().push(at);
         }
+        known.insert(command);
     }
-    // Newest first, so that among the shell's lines without times
-    // the matches run backwards through its file as Flux's own run
-    // backwards through time.
-    let mut given: Vec<(usize, u64)> = Vec::new();
-    let mut before = usize::MAX;
-    let mut left: Vec<Entry> = Vec::new();
     let mut old: Vec<Entry> = Vec::new();
-    for entry in own.iter().rev() {
+    let mut left: Vec<Entry> = Vec::new();
+    let mut timed_here: HashSet<String> = HashSet::new();
+    for entry in own {
+        let command = same(&entry.command);
         let Some(at) = entry.at else {
             // An old line of Flux's: kept only if the shell has no
             // such command.
-            if !known.contains(same(&entry.command)) {
-                old.push(entry.clone());
+            if !known.contains(&command) {
+                old.push(entry);
             }
             continue;
         };
-        let by_time = timed.get_mut(same(&entry.command)).and_then(|lines| {
-            let found = lines
+        let in_shell = timed.get_mut(&command).and_then(|times| {
+            let found = times
                 .iter()
-                .rposition(|(shell_at, _)| shell_at.abs_diff(at) <= SAME_RUN)?;
-            Some(lines.remove(found))
+                .position(|shell_at| shell_at.abs_diff(at) <= SAME_RUN)?;
+            Some(times.remove(found))
         });
-        if by_time.is_some() {
-            continue;
-        }
-        let by_place = untimed.get_mut(same(&entry.command)).and_then(|lines| {
-            while lines.last().is_some_and(|index| *index >= before) {
-                lines.pop();
-            }
-            lines.pop()
-        });
-        match by_place {
-            Some(index) => {
-                // The shell's line is this run: it has a time now.
-                before = index;
-                given.push((index, at));
-            }
-            None => left.push(entry.clone()),
+        timed_here.insert(command);
+        if in_shell.is_none() {
+            left.push(entry);
         }
     }
-    drop((timed, untimed, known));
-    for (index, at) in given {
-        shell[index].at = Some(at);
-    }
-    old.reverse();
-    left.reverse();
 
-    // By time; a line without one goes with the line before it.
+    // By time; a shell line without one goes with the line before
+    // it, unless Flux knows when that command ran.
     let mut keyed: Vec<(u64, u8, Entry)> = Vec::with_capacity(old.len() + shell.len() + left.len());
     keyed.extend(old.into_iter().map(|entry| (0, 0, entry)));
     let mut last = 0;
     for entry in shell {
-        last = entry.at.unwrap_or(last);
+        match entry.at {
+            Some(at) => last = at,
+            None if timed_here.contains(&same(&entry.command)) => continue,
+            None => {}
+        }
         keyed.push((last, 1, entry));
     }
     keyed.extend(
@@ -388,14 +399,19 @@ impl CommandHistory {
             .map(|(command, at)| Entry { command, at })
             .collect();
         let (entries, unmatched) = merged(own, shell);
+        // Cut to size once, at the end: one at a time is slow for a
+        // long history.
+        store.max_size = usize::MAX;
         for entry in entries {
             store.push(entry);
         }
+        store.max_size = max_size;
+        store.trim();
         for entry in unmatched {
             if let Some(at) = entry.at {
                 store
                     .unmatched
-                    .entry(same(&entry.command).to_string())
+                    .entry(same(&entry.command))
                     .or_default()
                     .push(at);
             }
@@ -451,6 +467,10 @@ impl CommandHistory {
 
     /// [`Self::append`], as of `at`.
     pub fn append_at(&self, command: String, at: Option<u64>) {
+        // A blank first: run, and kept out of history.
+        if command.starts_with([' ', '\t']) {
+            return;
+        }
         let entry = Entry { command, at };
         let mut store = self.store();
         if matches!(store.push(entry.clone()), Pushed::Empty) {
@@ -458,13 +478,11 @@ impl CommandHistory {
         }
         // The shell will write this run too; it is then known for
         // the same one.
+        let command = same(&entry.command);
         if let Some(at) = at {
-            store
-                .unmatched
-                .entry(same(&entry.command).to_string())
-                .or_default()
-                .push(at);
+            store.unmatched.entry(command.clone()).or_default().push(at);
         }
+        *store.waiting.entry(command).or_default() += 1;
         // Written even when it is the last command again: the file
         // then says when it was last run.
         if let Some(path) = &store.path
@@ -723,11 +741,10 @@ mod tests {
     }
 
     /// A shell that keeps no times (zsh without EXTENDED_HISTORY,
-    /// bash as it comes): its commands in its order. One that Flux
-    /// ran is given Flux's time, and what Flux alone has is placed
-    /// by that.
+    /// bash as it comes): its commands first, in its order, less
+    /// those Flux ran and so has a time for; then Flux's own.
     #[test]
-    fn a_shell_history_without_times_keeps_its_order() {
+    fn a_shell_history_without_times_goes_first() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("history");
         std::fs::write(
@@ -741,9 +758,9 @@ mod tests {
             commands(&h),
             vec![
                 ran("ls", None),
+                ran("pwd", None),
                 ran("only in flux", Some(100)),
                 ran("git push", Some(300)),
-                ran("pwd", None),
                 ran("flux again", Some(350)),
             ]
         );
@@ -895,10 +912,25 @@ mod tests {
             "gone"
         );
         assert_eq!(fresh_from(&list(&["a", "b"]), &[]), 0);
-        // The last place the old end is found.
+        // A file that only grew: what follows where it ended.
         assert_eq!(
             fresh_from(&list(&["ls", "ls"]), &list(&["ls", "ls", "ls", "pwd"])),
+            2
+        );
+        assert_eq!(fresh_from(&list(&["ls"]), &list(&["ls", "pwd", "ls"])), 1);
+        // Cut from the front: the last place the old end is found.
+        assert_eq!(
+            fresh_from(&list(&["x", "ls", "ls"]), &list(&["ls", "ls", "ls", "pwd"])),
             3
+        );
+        // The old end is two commands here, not its last alone: `ls`
+        // was run again since.
+        assert_eq!(
+            fresh_from(
+                &list(&["x", "pwd", "ls"]),
+                &list(&["pwd", "ls", "cd", "ls"])
+            ),
+            2
         );
         let long: Vec<String> = (0..20).map(|i| format!("c{i}")).collect();
         let mut longer = long[5..].to_vec();
@@ -941,10 +973,125 @@ mod tests {
         let h = CommandHistory::load(path, 100, vec![ran("git status", Some(100))]);
         assert_eq!(commands(&h), vec![ran("git status", Some(100))]);
         h.append_at("make  ".into(), Some(200));
+        h.append_at("git  log   -3".into(), Some(210));
         assert_eq!(
-            h.take_in(vec![ran("git status", Some(100)), ran("make", Some(201))]),
+            h.take_in(vec![
+                ran("git status", Some(100)),
+                ran("make", Some(201)),
+                ran("git log -3", Some(210)),
+            ]),
             0
         );
+    }
+
+    /// Only a run of Flux's own within a moment of the shell's line
+    /// is that line. The same command run in another terminal an
+    /// hour on is another run, and is taken.
+    #[test]
+    fn a_later_run_elsewhere_is_not_taken_for_flux_s_own() {
+        let h = CommandHistory::in_memory(100);
+        h.append_at("make".into(), Some(100));
+        h.append_at("vim".into(), Some(110));
+        assert_eq!(h.take_in(vec![ran("make", Some(3_700))]), 1);
+        assert_eq!(
+            h.take_in(vec![ran("make", Some(3_700)), ran("make", Some(101))]),
+            0
+        );
+        assert_eq!(
+            commands(&h),
+            vec![
+                ran("make", Some(100)),
+                ran("vim", Some(110)),
+                ran("make", Some(3_700)),
+            ]
+        );
+    }
+
+    /// At the same second the shell's line goes before Flux's own.
+    #[test]
+    fn at_the_same_time_the_shell_s_line_goes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history");
+        std::fs::write(&path, ": 100:0;from flux\n").unwrap();
+        let h = CommandHistory::load(path, 100, vec![ran("from the shell", Some(100))]);
+        assert_eq!(
+            commands(&h),
+            vec![
+                ran("from the shell", Some(100)),
+                ran("from flux", Some(100))
+            ]
+        );
+    }
+
+    /// A shell without times, a command run twice running in Flux,
+    /// and the shell keeping it once: nothing is doubled.
+    #[test]
+    fn a_repeat_the_shell_kept_once_doubles_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history");
+        std::fs::write(
+            &path,
+            ": 100:0;aaa\n: 110:0;bbb\n: 120:0;ccc\n: 130:0;ls\n: 140:0;ls\n",
+        )
+        .unwrap();
+        let shell = ["ls", "old1", "old2", "aaa", "bbb", "ccc", "ls"]
+            .map(|command| ran(command, None))
+            .to_vec();
+        let h = CommandHistory::load(path, 100, shell.clone());
+        assert_eq!(
+            commands(&h),
+            vec![
+                ran("old1", None),
+                ran("old2", None),
+                ran("aaa", Some(100)),
+                ran("bbb", Some(110)),
+                ran("ccc", Some(120)),
+                ran("ls", Some(140)),
+            ]
+        );
+        // Another terminal then runs one of them: it is new, and is
+        // not taken for a run Flux made before it started.
+        let mut longer = shell;
+        longer.push(ran("bbb", None));
+        assert_eq!(h.take_in(longer), 1);
+        assert_eq!(h.get(h.end() - 1).as_deref(), Some("bbb"));
+    }
+
+    /// A shell without times writes what Flux ran: those lines are
+    /// Flux's runs, whatever was run between them, and the rest are
+    /// another terminal's.
+    #[test]
+    fn a_shell_without_times_writing_flux_s_runs_adds_only_the_rest() {
+        let h = CommandHistory::in_memory(100);
+        assert_eq!(h.take_in(vec![ran("ls", None)]), 1);
+        h.append_at("make".into(), Some(100));
+        h.append_at("vim notes".into(), Some(110));
+        let now = ["ls", "make", "top", "vim  notes ", "make"].map(|c| ran(c, None));
+        assert_eq!(h.take_in(now.to_vec()), 2);
+        assert_eq!(
+            commands(&h),
+            vec![
+                ran("ls", None),
+                ran("make", Some(100)),
+                ran("vim notes", Some(110)),
+                ran("top", None),
+                ran("make", None),
+            ]
+        );
+    }
+
+    /// A command typed with a blank before it is kept out of the
+    /// history, as the shells do it.
+    #[test]
+    fn a_command_with_a_blank_before_it_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history");
+        let h = CommandHistory::load(path.clone(), 100, vec![]);
+        h.append(" export TOKEN=hunter2".into());
+        h.append("\tsecret".into());
+        h.append("ls".into());
+        assert_eq!(h.len(), 1);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 1);
     }
 
     /// A command run again straight away is one line, and the file

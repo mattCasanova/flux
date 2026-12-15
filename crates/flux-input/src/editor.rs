@@ -316,8 +316,12 @@ impl InputEditor {
                 self.cursor = self.buffer.len();
             }
             Some(i) => {
-                self.history_cursor = Some(i + 1);
-                if let Some(command) = self.history.get(i + 1) {
+                // The command stood on may have been dropped for age
+                // (another pane ran many): then the next is the
+                // oldest still kept.
+                let next = (i + 1).max(self.history.first());
+                self.history_cursor = Some(next);
+                if let Some(command) = self.history.get(next) {
                     self.buffer = command;
                     self.cursor = self.buffer.len();
                 }
@@ -403,8 +407,16 @@ impl InputEditor {
         else {
             return;
         };
-        let to = (at as i64 + i64::from(by)).clamp(0, search.matches.len() as i64 - 1) as usize;
-        self.stand_on(search.matches[to]);
+        // Matches dropped for age since the search was made are no
+        // longer there to stand on.
+        let oldest = search
+            .matches
+            .partition_point(|place| *place < self.history.first());
+        if oldest == search.matches.len() {
+            return;
+        }
+        let to = (at as i64 + i64::from(by)).clamp(oldest as i64, search.matches.len() as i64 - 1);
+        self.stand_on(search.matches[to as usize]);
     }
 
     /// Leave the search with the command stood on in the buffer, to
@@ -739,7 +751,7 @@ mod tests {
         history.append("d".into());
         history.append("e".into());
         editor.history_next();
-        assert_eq!(editor.buffer(), "c", "the one after b, still");
+        assert_eq!(editor.buffer(), "c", "the oldest kept: one press");
         editor.history_prev();
         assert_eq!(editor.buffer(), "c", "b is gone: c is the oldest");
         editor.history_next();
@@ -752,6 +764,9 @@ mod tests {
         history.append("f".into());
         editor.search_step(-1);
         assert_eq!(editor.buffer(), "d", "the match before e");
+        // `c` has been dropped: `d` is the oldest to stand on.
+        editor.search_step(-1);
+        assert_eq!(editor.buffer(), "d");
     }
 
     /// Ctrl+C ends a recall or a search for good: nothing of it is

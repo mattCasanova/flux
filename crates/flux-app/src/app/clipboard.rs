@@ -66,6 +66,14 @@ impl App {
             if let Some(editor) = self.input_mut() {
                 editor.insert_str(&normalized);
             }
+            // As typing does: the block that was picked out (and
+            // copied from, often) is let go.
+            if let Some(pane) = self.pane_mut()
+                && pane.terminal.has_block_selection()
+            {
+                pane.terminal.clear_block_selection();
+                self.update_display();
+            }
             self.update_input_display();
         }
 
