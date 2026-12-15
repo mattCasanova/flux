@@ -6,6 +6,10 @@ mod app;
 mod config;
 mod keys;
 mod logging;
+// The plan is the same everywhere and tested everywhere; only macOS
+// has a menu bar to build from it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod menu;
 mod palette;
 mod platform;
 mod theme;
@@ -52,7 +56,16 @@ fn main() -> Result<()> {
 
     println!("{}", version_line());
 
-    let event_loop = EventLoop::new()?;
+    #[allow(unused_mut)]
+    let mut event_loop = EventLoop::builder();
+    // Flux installs its own menu bar; winit's stand-in would only be
+    // replaced.
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        event_loop.with_default_menu(false);
+    }
+    let event_loop = event_loop.build()?;
     // PTY reader threads wake the loop through this. A failed send
     // means the loop is gone — the app is exiting — so there is
     // nothing left to wake.

@@ -177,11 +177,12 @@ impl Action {
         self.info().scope != Scope::Prompt
     }
 
-    fn name(self) -> &'static str {
+    /// The action's name in `[keys]`, also its id in the menu bar.
+    pub(crate) fn name(self) -> &'static str {
         self.info().name
     }
 
-    fn from_name(name: &str) -> Option<Action> {
+    pub(crate) fn from_name(name: &str) -> Option<Action> {
         if let Some(action) = Self::ALL.iter().copied().find(|a| a.name() == name) {
             return Some(action);
         }
@@ -212,6 +213,16 @@ pub struct Chord {
 }
 
 impl Chord {
+    /// The chord's modifiers, as winit reports them held.
+    pub fn modifiers(&self) -> ModifiersState {
+        let mut mods = ModifiersState::empty();
+        mods.set(ModifiersState::SUPER, self.cmd);
+        mods.set(ModifiersState::CONTROL, self.ctrl);
+        mods.set(ModifiersState::ALT, self.alt);
+        mods.set(ModifiersState::SHIFT, self.shift);
+        mods
+    }
+
     /// Parse `"cmd+shift+z"`. Order-insensitive; case-insensitive.
     pub fn parse(text: &str) -> Result<Chord, String> {
         let mut chord = Chord {

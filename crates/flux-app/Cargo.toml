@@ -31,3 +31,7 @@ arboard = { workspace = true }
 # Already in the build under flux-terminal; here to ask whether the
 # process that claimed the saved session is still running.
 libc = { workspace = true }
+
+# The native menu bar. macOS only: on Linux muda would pull in GTK.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", default-features = false }
