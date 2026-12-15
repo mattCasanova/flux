@@ -708,6 +708,11 @@ mod tests {
                 "popup_selected_bg",
             ),
             (
+                file.ui.popup_selected_text,
+                code.ui.popup_selected_text,
+                "popup_selected_text",
+            ),
+            (
                 file.ui.popup_directory,
                 code.ui.popup_directory,
                 "popup_directory",

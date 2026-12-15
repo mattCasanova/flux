@@ -63,6 +63,9 @@ pub struct UiColors {
     pub input_dim: Color,
     pub popup_bg: Color,
     pub popup_selected_bg: Color,
+    /// Text on `popup_selected_bg`: the chosen row of a menu, a
+    /// passing notice, a state chip.
+    pub popup_selected_text: Color,
     pub popup_directory: Color,
     pub popup_file: Color,
     pub popup_symlink: Color,
@@ -111,6 +114,7 @@ impl UiColors {
             input_dim: ansi[8],
             popup_bg: hex("#1f2335"),
             popup_selected_bg: hex("#3b4261"),
+            popup_selected_text: foreground,
             popup_directory: accent,
             popup_file: foreground,
             popup_symlink: ansi[5],
@@ -201,6 +205,7 @@ impl UiColors {
             input_dim: readable(toward_text(0.45), background, DIM),
             popup_bg,
             popup_selected_bg: toward_text(0.20),
+            popup_selected_text: foreground,
             popup_directory: readable(accent, popup_bg, DIM),
             popup_file: foreground,
             popup_symlink: readable(ansi[5], popup_bg, DIM),
@@ -219,8 +224,11 @@ impl UiColors {
     /// The name of every slot, as a theme file spells it.
     /// Slots that take their color from another unless set
     /// themselves: (the slot, the one it follows).
-    pub const FOLLOWS: [(&'static str, &'static str); 2] =
-        [("input_rule", "divider"), ("input_prompt", "accent")];
+    pub const FOLLOWS: [(&'static str, &'static str); 3] = [
+        ("input_rule", "divider"),
+        ("input_prompt", "accent"),
+        ("popup_selected_text", "input_text"),
+    ];
 
     /// After a theme's own `[ui]` keys are applied: a slot that
     /// follows another takes that one's color, unless the theme set
@@ -237,7 +245,7 @@ impl UiColors {
         }
     }
 
-    pub const NAMES: [&'static str; 36] = [
+    pub const NAMES: [&'static str; 37] = [
         "accent",
         "divider",
         "cursor",
@@ -262,6 +270,7 @@ impl UiColors {
         "input_dim",
         "popup_bg",
         "popup_selected_bg",
+        "popup_selected_text",
         "popup_directory",
         "popup_file",
         "popup_symlink",
@@ -320,6 +329,7 @@ impl UiColors {
             "input_dim" => &mut self.input_dim,
             "popup_bg" => &mut self.popup_bg,
             "popup_selected_bg" => &mut self.popup_selected_bg,
+            "popup_selected_text" => &mut self.popup_selected_text,
             "popup_directory" => &mut self.popup_directory,
             "popup_file" => &mut self.popup_file,
             "popup_symlink" => &mut self.popup_symlink,
@@ -577,6 +587,7 @@ mod tests {
             input_dim: marker,
             popup_bg: marker,
             popup_selected_bg: marker,
+            popup_selected_text: marker,
             popup_directory: marker,
             popup_file: marker,
             popup_symlink: marker,

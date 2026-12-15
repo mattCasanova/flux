@@ -31,6 +31,7 @@ fn color_detail(slot: Slot) -> &'static str {
         "input_dim" => "Hints and second lines",
         "popup_bg" => "Panels, fields and menus",
         "popup_selected_bg" => "The selected row of a panel",
+        "popup_selected_text" => "Text on the selected row",
         "notice_bg" | "notice_text" => "Warnings at the top of the window",
         "sticky_bg" | "sticky_text" => "The running command's header",
         "pane_accent" => "The border of the pane in focus",

@@ -157,7 +157,7 @@ impl Renderer {
                         &line,
                         x + chip_pad + chip_dot + icon_gap,
                         y + ((chip_h - ui_line_height(detail)) * 0.5).round(),
-                        ui.input_text,
+                        ui.popup_selected_text,
                     );
                     y += chip_h + gap;
                 }

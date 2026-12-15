@@ -63,6 +63,7 @@ input_dim  = "#838ba7"
 
 popup_bg          = "#292c3c"
 popup_selected_bg = "#51576d"
+popup_selected_text = "#c6d0f5"
 popup_directory   = "#8caaee"
 popup_file        = "#c6d0f5"
 popup_symlink     = "#f4b8e4"

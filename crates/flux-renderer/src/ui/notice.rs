@@ -56,7 +56,7 @@ impl Renderer {
         let left_x = (area_x + ((area_w - width) * 0.5).max(0.0)).round();
         let (bg, fg) = match tone {
             NoticeTone::Warning => (ui.notice_bg, ui.notice_text),
-            NoticeTone::Info => (ui.popup_selected_bg, ui.input_text),
+            NoticeTone::Info => (ui.popup_selected_bg, ui.popup_selected_text),
         };
         let pill = Rect::new(left_x, top_y, width, height);
         let radius = canvas.pt(measure::RADIUS);

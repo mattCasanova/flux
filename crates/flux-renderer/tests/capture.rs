@@ -705,8 +705,8 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         &frame,
         icon_x,
         row_mid(1.0),
-        ui.popup_directory,
-        "folder on the selected row",
+        ui.popup_selected_text,
+        "on the selected row, in the color made to be read there",
     );
     assert_pixel(&frame, icon_x, row_mid(2.0), ui.popup_bg, "page is hollow");
     let cell = |col: f32, row: f32| [popup_x + col * cell_w, popup_top + row * cell_h];
