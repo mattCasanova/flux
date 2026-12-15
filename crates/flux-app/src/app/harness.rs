@@ -3524,3 +3524,96 @@ fn snapshot_app_screens_when_asked() {
         t.shoot(&dir, &format!("theme-{name}"));
     }
 }
+
+// ---- the mouse on an overlay ----
+
+impl TestApp {
+    /// The middle of row `index` of the overlay on screen.
+    fn overlay_row(&self, index: usize) -> (f64, f64) {
+        let (x, y) = self
+            .app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .overlay_row_center(index)
+            .unwrap_or_else(|| panic!("the overlay shows no row {index}"));
+        (f64::from(x), f64::from(y))
+    }
+}
+
+/// A click on a palette row runs that row's action, as Enter on it
+/// would, and its release does not land on what was behind.
+#[test]
+fn a_click_on_a_palette_row_runs_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    let wanted = t.app.palette.results()[3];
+    assert_ne!(Some(wanted), t.app.palette.picked(), "not the selected row");
+    // Something whose effect shows: pick the row that opens a tab.
+    t.type_text("new tab");
+    assert_eq!(t.app.palette.picked(), Some(Action::NewTab));
+    let tabs = t.tabs();
+    let (x, y) = t.overlay_row(0);
+    t.click(x, y);
+    assert!(!t.overlay(), "the click closed the palette");
+    assert_eq!(t.tabs(), tabs + 1, "and ran the row's action");
+    assert!(!t.app.mouse.swallow_release, "the release was consumed");
+}
+
+/// A click picks the row under the pointer, not the selected one.
+#[test]
+fn a_click_picks_the_row_under_the_pointer_not_the_selected_one() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    t.type_text("tab");
+    let results = t.app.palette.results();
+    assert!(results.len() >= 3, "several rows match");
+    let third = results[2];
+    assert_eq!(t.app.palette.selected, 0);
+    let (x, y) = t.overlay_row(2);
+    t.move_to(x, y);
+    assert_eq!(
+        t.app.palette.selected, 0,
+        "hovering does not move the selection"
+    );
+    assert!(t.overlay());
+    t.mouse_down();
+    assert_eq!(t.app.palette.picked(), Some(third));
+    assert!(!t.overlay());
+}
+
+/// A click on the panel but on no row leaves the overlay open; a
+/// click outside the panel closes it.
+#[test]
+fn a_click_on_the_panel_itself_keeps_it_open() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::CommandPalette);
+    let (x, row_y) = t.overlay_row(0);
+    // Two rows up from the first result: the search line.
+    let (_, next_y) = t.overlay_row(1);
+    t.click(x, row_y - 2.0 * (next_y - row_y));
+    assert!(t.overlay(), "a click on the search line closed the palette");
+    let tabs = t.tabs();
+    t.click(2.0, f64::from(t.app.screen.height) - 2.0);
+    assert!(!t.overlay(), "a click outside did not close it");
+    assert_eq!(t.tabs(), tabs);
+}
+
+/// A click on a theme in the picker keeps it, as Enter would.
+#[test]
+fn a_click_on_a_theme_keeps_it() {
+    let scratch = Scratch::new("picker-click");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::PickTheme);
+    let wanted = t.app.theme_picker.results()[4].name.clone();
+    let (x, y) = t.overlay_row(4);
+    t.click(x, y);
+    assert!(!t.picker_open());
+    assert_eq!(t.app.config.theme.name.as_deref(), Some(wanted.as_str()));
+    assert!(
+        TestApp::config_text(&scratch).contains(&format!("name = \"{wanted}\"")),
+        "the choice was written to the config"
+    );
+}

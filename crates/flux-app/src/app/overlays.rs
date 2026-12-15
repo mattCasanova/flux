@@ -10,7 +10,7 @@
 //! That is a preview only: the config is not touched until Enter, and
 //! leaving any other way puts back the theme that was there.
 
-use flux_renderer::NoticeTone;
+use flux_renderer::{NoticeTone, OverlayHit};
 
 use super::{App, PopupState};
 use crate::keys::Action;
@@ -162,13 +162,81 @@ impl App {
         )
     }
 
-    /// The mouse while an overlay is open: a press anywhere closes it
-    /// (and does nothing else — its release is swallowed too); the
-    /// wheel moves the palette's pick. Nothing reaches the panes, the
-    /// sidebar or a running program.
+    /// What of the open overlay the pointer is over.
+    fn overlay_under_pointer(&self) -> OverlayHit {
+        let at = self.mouse.last_cursor_pos;
+        match &self.renderer {
+            Some(renderer) if self.mouse.in_window => {
+                renderer.overlay_hit(at.x as f32, at.y as f32)
+            }
+            _ => OverlayHit::Outside,
+        }
+    }
+
+    /// The pointer moved over an open overlay: mark the row under it.
+    /// The selection stays where the keys left it.
+    pub(super) fn handle_overlay_pointer(&mut self) {
+        let row = match self.overlay_under_pointer() {
+            OverlayHit::Row(row) => Some(row),
+            OverlayHit::Panel | OverlayHit::Outside => None,
+        };
+        let changed = self
+            .renderer
+            .as_mut()
+            .is_some_and(|renderer| renderer.set_overlay_hover(row));
+        if changed {
+            self.request_redraw();
+        }
+    }
+
+    /// The mouse while an overlay is open. A press on a row of the
+    /// palette or the theme picker picks it, as Enter would. A press
+    /// elsewhere on their panel does nothing; one outside it closes
+    /// the overlay. Either way the press and its release go no further:
+    /// nothing reaches the panes, the sidebar or a running program.
     pub(super) fn handle_overlay_mouse_press(&mut self) {
         self.mouse.swallow_release = true;
-        self.close_overlay();
+        // The shortcut sheet has nothing to pick: any press puts it
+        // away, as it always has.
+        if matches!(self.popup, PopupState::Shortcuts) {
+            return self.close_overlay();
+        }
+        let row = match self.overlay_under_pointer() {
+            OverlayHit::Outside => return self.close_overlay(),
+            OverlayHit::Panel => return,
+            OverlayHit::Row(row) => row,
+        };
+        // Rows are counted from the first one shown; the lists count
+        // from their own start. The selected row is known both ways.
+        let shown_selected = self
+            .renderer
+            .as_ref()
+            .and_then(|renderer| renderer.overlay_selected());
+        match self.popup {
+            PopupState::Palette => {
+                let first = self
+                    .palette
+                    .selected
+                    .saturating_sub(shown_selected.unwrap_or(0));
+                self.palette.select(first + row);
+                let picked = self.palette.picked();
+                self.close_overlay();
+                if let Some(action) = picked {
+                    self.run_action(action);
+                }
+            }
+            PopupState::Themes => {
+                let first = match shown_selected {
+                    Some(shown) => self.theme_picker.selected.saturating_sub(shown),
+                    // Nothing highlighted yet: the list is at its top.
+                    None => 0,
+                };
+                self.theme_picker.select(first + row);
+                self.keep_picked_theme();
+            }
+            // No other overlay has rows to pick.
+            _ => {}
+        }
     }
 
     pub(super) fn handle_overlay_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
@@ -241,6 +309,8 @@ impl App {
             }
             PopupState::Hidden | PopupState::Autocomplete | PopupState::Search => return,
         }
+        // The rows may have moved under a pointer that did not.
+        self.handle_overlay_pointer();
         self.request_redraw();
     }
 

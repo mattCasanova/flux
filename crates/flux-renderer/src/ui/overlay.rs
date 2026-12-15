@@ -80,6 +80,21 @@ struct Layout {
     cursor: Option<(usize, usize)>,
     /// Width of one column of rows, in cells.
     column_cells: usize,
+    /// The bar of every row shown, selected or not, with the row's
+    /// index: (index, col, row, width). What a pointer can land on.
+    bars: Vec<(usize, usize, usize, usize)>,
+}
+
+/// What of the overlay a point is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayHit {
+    /// No overlay there: the dimmed window, or no overlay at all.
+    Outside,
+    /// The panel, but no row of it.
+    Panel,
+    /// The row with this index, counted across sections as
+    /// [`OverlayPanel::selected`] is.
+    Row(usize),
 }
 
 /// The panel's look, in points.
@@ -255,6 +270,7 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
 
     let mut runs = Vec::new();
     let mut selection = None;
+    let mut bars = Vec::new();
     let mut cursor = None;
     let mut row = PAD_ROWS;
 
@@ -339,8 +355,9 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
                     } else {
                         column_w.saturating_sub(hint_cells + HINT_GAP)
                     };
+                    // One cell of bleed on each side of the text.
+                    bars.push((*index, col - 1, row, column_w + 2));
                     if panel.selected == Some(*index) {
-                        // One cell of bleed on each side of the text.
                         selection = Some((col - 1, row, column_w + 2));
                     }
                     runs.push(Run {
@@ -382,6 +399,11 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
         .filter(|(col, row, _)| *row < rows && *col < cols)
         .map(|(col, row, cells)| (col, row, cells.min(cols - col)));
     let cursor = cursor.filter(|(col, row)| *row < rows && *col < cols);
+    let bars = bars
+        .into_iter()
+        .filter(|(_, col, row, _)| *row < rows && *col < cols)
+        .map(|(index, col, row, cells)| (index, col, row, cells.min(cols - col)))
+        .collect();
     Attempt {
         layout: Layout {
             cols,
@@ -390,6 +412,7 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
             selection,
             cursor,
             column_cells: column_w,
+            bars,
         },
         cut,
         squeezed,
@@ -424,15 +447,65 @@ impl Renderer {
         (cols.saturating_sub(4).max(1), rows.saturating_sub(2).max(1))
     }
 
+    /// What of the overlay the point (`x`, `y`), in pixels, is over.
+    pub fn overlay_hit(&self, x: f32, y: f32) -> OverlayHit {
+        let inside = |r: &Rect| x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+        if !self.overlay_rect.as_ref().is_some_and(inside) {
+            return OverlayHit::Outside;
+        }
+        self.overlay_rows
+            .iter()
+            .find(|(rect, _)| inside(rect))
+            .map_or(OverlayHit::Panel, |(_, index)| OverlayHit::Row(*index))
+    }
+
+    /// The middle of row `index` of the overlay on screen, in pixels:
+    /// where a test clicks.
+    #[doc(hidden)]
+    pub fn overlay_row_center(&self, index: usize) -> Option<(f32, f32)> {
+        self.overlay_rows
+            .iter()
+            .find(|(_, row)| *row == index)
+            .map(|(rect, _)| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5))
+    }
+
+    /// The row the overlay on screen shows as selected, if any.
+    pub fn overlay_selected(&self) -> Option<usize> {
+        self.overlay_panel.as_ref().and_then(|panel| panel.selected)
+    }
+
+    /// Mark the row under the pointer (or none). True if that changed
+    /// what is on screen.
+    pub fn set_overlay_hover(&mut self, row: Option<usize>) -> bool {
+        if self.overlay_hover == row {
+            return false;
+        }
+        self.overlay_hover = row;
+        match self.overlay_panel.clone() {
+            Some(panel) => {
+                self.set_overlay(Some(&panel));
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Show `panel` over everything else, or hide it with `None`.
     pub fn set_overlay(&mut self, panel: Option<&OverlayPanel>) {
         let mut instances = std::mem::take(&mut self.overlay_instances);
         instances.clear();
+        self.overlay_rows.clear();
+        self.overlay_rect = None;
         let Some(panel) = panel else {
+            self.overlay_panel = None;
+            self.overlay_hover = None;
             self.overlay_instances = instances;
             self.rebuild_combined_buffer();
             return;
         };
+        if self.overlay_panel.as_ref() != Some(panel) {
+            self.overlay_panel = Some(panel.clone());
+        }
 
         let (cell_w, cell_h) = self.overlay_grid();
         let window_w = self.gpu.surface_config.width as f32;
@@ -483,6 +556,40 @@ impl Renderer {
             ui.divider,
         ));
 
+        let bar = |col: usize, row: usize, cells: usize| {
+            Rect::new(
+                x + col as f32 * cell_w,
+                y + row as f32 * cell_h,
+                cells as f32 * cell_w,
+                cell_h,
+            )
+        };
+        self.overlay_rect = Some(panel_rect);
+        self.overlay_rows = placed
+            .bars
+            .iter()
+            .map(|&(index, col, row, cells)| (bar(col, row, cells), index))
+            .collect();
+        // The row under the pointer, in a panel whose rows can be
+        // picked: a fainter bar than the selected row's.
+        if panel.query.is_some()
+            && let Some(hover) = self.overlay_hover
+            && panel.selected != Some(hover)
+            && let Some(&(_, col, row, cells)) =
+                placed.bars.iter().find(|(index, ..)| *index == hover)
+        {
+            let faint = Color::new(
+                (panel_bg.r + ui.popup_selected_bg.r) * 0.5,
+                (panel_bg.g + ui.popup_selected_bg.g) * 0.5,
+                (panel_bg.b + ui.popup_selected_bg.b) * 0.5,
+                1.0,
+            );
+            instances.push(kit::rounded(
+                bar(col, row, cells),
+                self.pt(ROW_RADIUS),
+                faint,
+            ));
+        }
         if let Some((col, row, cells)) = placed.selection {
             instances.push(kit::rounded(
                 Rect::new(

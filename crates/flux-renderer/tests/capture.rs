@@ -1170,3 +1170,88 @@ fn the_search_line_starts_with_an_icon() {
         "the icon ends at {x1}, the cursor is at {caret_x}"
     );
 }
+
+/// The row under the pointer in a palette gets a faint bar of its
+/// own; the selected row keeps the strong one; a sheet with no search
+/// line (rows for reading) gets none.
+#[test]
+fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    let faint = Color::new(
+        (ui.popup_bg.r + ui.popup_selected_bg.r) * 0.5,
+        (ui.popup_bg.g + ui.popup_selected_bg.g) * 0.5,
+        (ui.popup_bg.b + ui.popup_selected_bg.b) * 0.5,
+        1.0,
+    );
+    let rows = |query: Option<&str>| OverlayPanel {
+        query: query.map(str::to_string),
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: ["one", "two", "three"]
+                .iter()
+                .map(|label| OverlayRow {
+                    label: (*label).into(),
+                    hint: String::new(),
+                })
+                .collect(),
+        }],
+        selected: query.map(|_| 0),
+        columns: 1,
+        clear_backdrop: true,
+        ..OverlayPanel::default()
+    };
+    renderer.set_ui_scale(2.0);
+    renderer.set_overlay(Some(&rows(Some(""))));
+    let (x, y) = renderer.overlay_row_center(2).unwrap();
+    assert_eq!(
+        renderer.overlay_hit(x, y),
+        flux_renderer::OverlayHit::Row(2)
+    );
+    assert_eq!(
+        renderer.overlay_hit(1.0, 1.0),
+        flux_renderer::OverlayHit::Outside
+    );
+
+    assert!(renderer.set_overlay_hover(Some(2)));
+    assert!(!renderer.set_overlay_hover(Some(2)), "nothing changed");
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x + 100.0, y, faint, "the hovered row");
+    let (_, selected_y) = renderer.overlay_row_center(0).unwrap();
+    assert_pixel(
+        &frame,
+        x + 100.0,
+        selected_y,
+        ui.popup_selected_bg,
+        "the selected row",
+    );
+
+    // Hovering the selected row adds nothing to it.
+    renderer.set_overlay_hover(Some(0));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(
+        &frame,
+        x + 100.0,
+        selected_y,
+        ui.popup_selected_bg,
+        "still selected",
+    );
+    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "no longer hovered");
+
+    // A sheet for reading has no bar under the pointer.
+    renderer.set_overlay(Some(&rows(None)));
+    let (x, y) = renderer.overlay_row_center(2).unwrap();
+    renderer.set_overlay_hover(Some(1));
+    renderer.set_overlay_hover(Some(2));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "a reading row");
+
+    // Hiding the overlay forgets where it was.
+    renderer.set_overlay(None);
+    assert_eq!(
+        renderer.overlay_hit(x, y),
+        flux_renderer::OverlayHit::Outside
+    );
+}

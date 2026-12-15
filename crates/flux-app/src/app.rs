@@ -283,6 +283,7 @@ impl App {
             // overlay closes must land where the pointer is.
             self.mouse.last_cursor_pos = position;
             self.mouse.in_window = true;
+            self.handle_overlay_pointer();
         } else {
             self.handle_mouse_moved(position);
         }
@@ -291,6 +292,9 @@ impl App {
     pub(crate) fn on_cursor_left(&mut self) {
         self.mouse.in_window = false;
         self.set_sidebar_hover(None);
+        if self.overlay_open() {
+            self.handle_overlay_pointer();
+        }
     }
 
     pub(crate) fn on_mouse_button(
