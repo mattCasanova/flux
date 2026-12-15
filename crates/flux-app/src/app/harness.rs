@@ -3929,25 +3929,65 @@ fn settings_open_as_a_tab_of_their_own() {
     t.type_text("rm -rf");
     t.key(NamedKey::Enter);
     assert_eq!((t.written(0), t.written(1)), (String::new(), String::new()));
-    assert_eq!(t.input(), "");
 
     // A click on a tab goes back to it; the entry stays.
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
     assert!(!t.app.settings_shown());
     assert_eq!(t.current_tab(), 0);
+    assert_eq!(t.input(), "", "nothing was typed into its prompt");
     assert!(t.app.settings.is_some(), "still in the sidebar");
     // A click on its entry brings it back.
     let (x, y) = t.sidebar_entry(2);
     t.click(x, y);
     assert!(t.app.settings_shown());
 
-    // The close key closes the page, not a pane or a tab.
+    // It is a tab like the others: the tab keys reach it.
+    t.act(Action::NextTab);
+    assert_eq!(t.current_tab(), 0, "past the last tab, round to the first");
+    t.act(Action::PrevTab);
+    assert!(t.app.settings_shown(), "and back onto Settings");
+
+    // The close key closes the page's tab, and no shell's.
     t.act(Action::ClosePane);
     assert!(t.app.settings.is_none());
+    assert!(!t.app.settings_shown());
     assert_eq!(t.tabs(), 2);
     let (entries, ..) = t.app.last_sidebar.clone().unwrap();
     assert_eq!(entries.len(), 2);
+}
+
+/// The settings page is not a shell: it is left out of what is saved
+/// for the next launch, and when the last shell goes the window's
+/// work is done even with the page still open.
+#[test]
+fn the_settings_tab_is_not_a_shell() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::OpenSettings);
+    let layout = t.app.mux.layout().expect("two shells to save");
+    assert_eq!(layout.tabs.len(), 2, "the page is not saved");
+    assert_eq!(
+        layout.current_tab, 1,
+        "the shell before the page is in front"
+    );
+
+    // Pane actions have nothing to act on.
+    t.act(Action::SplitRight);
+    t.act(Action::ZoomPane);
+    assert_eq!(t.tabs(), 3);
+    assert!(t.app.settings_shown());
+    assert!(!t.notice(), "and say nothing: {:?}", t.notice_text());
+
+    // Close both shells: the app is done, page or no page.
+    let (x, y) = t.sidebar_close(0);
+    t.move_to(x, y);
+    t.click(x, y);
+    assert!(!t.app.shell_exited);
+    let (x, y) = t.sidebar_close(0);
+    t.move_to(x, y);
+    t.click(x, y);
+    assert!(t.app.shell_exited, "no shell is left");
 }
 
 /// Escape and the tab keys step back to the panes; a new tab takes
@@ -3961,7 +4001,7 @@ fn the_settings_page_steps_aside_for_tabs_and_panes() {
     t.act(Action::OpenSettings);
     t.act(Action::NewTab);
     assert!(!t.app.settings_shown());
-    assert_eq!(t.tabs(), 2);
+    assert_eq!(t.tabs(), 3, "the shell, Settings, and the new tab");
     t.type_text("ls");
     assert_eq!(t.input(), "ls", "the prompt has the keyboard again");
 }
@@ -3984,10 +4024,6 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
     t.click(x, y);
     assert_eq!(t.app.font_size, size + 2.0);
     assert_eq!(t.app.config.font.size, size + 2.0);
-    assert!(
-        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
-        "bigger text, fewer columns"
-    );
     assert_eq!(
         TestApp::config_text(&scratch),
         shipped_config_with(
@@ -3999,6 +4035,13 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
     t.look();
     assert!(!t.notice(), "said: {:?}", t.notice_text());
     assert!(t.app.settings_shown());
+    // Back on the shell's tab, its pane is fitted to the new size.
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        "bigger text, fewer columns"
+    );
 }
 
 /// A toggle on the Sidebar section hides the sidebar now and says so
@@ -4298,7 +4341,7 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::SplitRight);
     t.act(Action::OpenSettings);
-    let focused = t.app.mux.focused_pane().unwrap().id;
+    let focused = t.app.mux.tabs[0].focus;
 
     // A press on the page: taken, and its release swallowed.
     let (x, y) = t.settings_section(0);
@@ -4309,11 +4352,7 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
         "the release will not reach a pane"
     );
     t.mouse_up();
-    assert_eq!(
-        t.app.mux.focused_pane().unwrap().id,
-        focused,
-        "no pane was clicked"
-    );
+    assert_eq!(t.app.mux.tabs[0].focus, focused, "no pane was clicked");
 
     // The wheel over the page scrolls it. In a window this tall
     // every row fits, so nothing moves — and nothing reaches the pane.
@@ -4528,8 +4567,7 @@ fn bright_bold_can_be_switched_off_in_settings() {
     let bright = t.app.theme.ansi(14);
     let plain = t.app.theme.ansi(6);
     let shown = |t: &mut TestApp| {
-        t.app
-            .mux
+        t.app.mux.tabs[0]
             .focused_pane_mut()
             .unwrap()
             .terminal

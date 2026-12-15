@@ -143,10 +143,9 @@ pub struct App {
     /// and when. A chord that is also a menu item's key must run its
     /// action once, whichever of the two the system delivers — or
     /// both.
-    /// The settings page, while it has a place in the sidebar, and
-    /// whether it is what the window shows (not a tab's panes).
+    /// Where the settings page is (section, row, typing), for as
+    /// long as its tab is open. The tab itself is one of the mux's.
     pub(crate) settings: Option<crate::settings::SettingsState>,
-    pub(crate) settings_shown: bool,
     pub(crate) last_key_action: Option<(crate::keys::Action, std::time::Instant)>,
     pub(crate) last_menu_action: Option<(crate::keys::Action, std::time::Instant)>,
     /// Opens a file in the desktop's text editor. A field so tests
@@ -407,7 +406,6 @@ impl App {
             #[cfg(target_os = "macos")]
             menu_bar: None,
             settings: None,
-            settings_shown: false,
             last_key_action: None,
             last_menu_action: None,
         }

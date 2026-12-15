@@ -143,9 +143,13 @@ impl App {
     /// sidebar's close button). Same two-step confirmation when a
     /// command is running in it.
     pub(super) fn close_tab_at(&mut self, index: usize) {
-        // The entry after the last tab is the settings page's.
-        if self.settings.is_some() && index == self.mux.tabs.len() {
-            return self.close_settings();
+        let Some(tab) = self.mux.tabs.get(index) else {
+            return;
+        };
+        if tab.page() == Some(crate::mux::Page::Settings) {
+            // The page's state goes with its tab; text being typed
+            // into it is kept first, as on any way out of the page.
+            self.forget_settings();
         }
         let Some(tab) = self.mux.tabs.get(index) else {
             return;
@@ -491,18 +495,14 @@ impl App {
     }
 
     pub(super) fn select_tab(&mut self, index: usize) {
-        // The entry after the last tab is the settings page's.
-        if self.settings.is_some() && index == self.mux.tabs.len() {
-            return self.open_settings();
-        }
-        self.hide_settings();
+        self.leaving_settings();
         if self.mux.select_tab(index) {
             self.after_tab_switch();
         }
     }
 
     pub(super) fn cycle_tab(&mut self, step: i32) {
-        self.hide_settings();
+        self.leaving_settings();
         if self.mux.cycle_tab(step) {
             self.after_tab_switch();
         }
@@ -602,20 +602,7 @@ impl App {
                 status: tab_status(&activities, tab.attention),
             });
         }
-        // The settings page, while open, is listed after the tabs and
-        // is the focused entry while it is on show.
-        if self.settings.is_some() {
-            entries.push(flux_renderer::SidebarEntry {
-                title: "Settings".into(),
-                subtitle: String::new(),
-                status: flux_renderer::TabStatus::Idle,
-            });
-        }
-        let focused = if self.settings_shown() {
-            self.mux.tabs.len()
-        } else {
-            self.mux.current_tab
-        };
+        let focused = self.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
@@ -697,8 +684,7 @@ impl App {
         // not be clickable either (same test as the draw loop's).
         let window_h = f64::from(self.screen.height);
         let entry_bottom = self.titlebar_height_px() as f64 + top_pad + (idx + 1) as f64 * entry_h;
-        let entries = self.mux.tabs.len() + usize::from(self.settings.is_some());
-        (idx < entries && entry_bottom <= window_h).then_some(idx)
+        (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 
     /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks
@@ -812,6 +798,10 @@ fn tab_label(tab: &crate::mux::Tab) -> String {
 }
 
 fn tab_name(tab: &crate::mux::Tab) -> String {
+    match tab.page() {
+        Some(crate::mux::Page::Settings) => return "Settings".to_string(),
+        None => {}
+    }
     if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();

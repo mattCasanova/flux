@@ -258,12 +258,20 @@ pub enum SplitAxis {
 /// between two children at `ratio` (first child's share, 0..1).
 pub enum PaneNode {
     Leaf(Box<Pane>),
+    /// No panes at all: the tab shows one of Flux's own pages.
+    Page(Page),
     Split {
         axis: SplitAxis,
         ratio: f32,
         first: Box<PaneNode>,
         second: Box<PaneNode>,
     },
+}
+
+/// A page a tab can show in place of panes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Page {
+    Settings,
 }
 
 /// Gap between split panes, in pixels (a divider line is drawn in it).
@@ -275,6 +283,7 @@ impl PaneNode {
     pub fn layout(&mut self, available: Rect) {
         match self {
             PaneNode::Leaf(pane) => pane.viewport = available,
+            PaneNode::Page(_) => {}
             PaneNode::Split {
                 axis,
                 ratio,
@@ -327,6 +336,7 @@ impl PaneNode {
     fn collect<'a>(&'a self, out: &mut Vec<&'a Pane>) {
         match self {
             PaneNode::Leaf(pane) => out.push(&**pane),
+            PaneNode::Page(_) => {}
             PaneNode::Split { first, second, .. } => {
                 first.collect(out);
                 second.collect(out);
@@ -337,6 +347,7 @@ impl PaneNode {
     fn collect_mut<'a>(&'a mut self, out: &mut Vec<&'a mut Pane>) {
         match self {
             PaneNode::Leaf(pane) => out.push(&mut **pane),
+            PaneNode::Page(_) => {}
             PaneNode::Split { first, second, .. } => {
                 first.collect_mut(out);
                 second.collect_mut(out);
@@ -375,7 +386,7 @@ impl PaneNode {
     /// be emptied this way) or not present.
     pub fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
         match self {
-            PaneNode::Leaf(_) => None,
+            PaneNode::Leaf(_) | PaneNode::Page(_) => None,
             PaneNode::Split { first, second, .. } => {
                 let take_first = matches!(&**first, PaneNode::Leaf(p) if p.id == id);
                 let take_second = matches!(&**second, PaneNode::Leaf(p) if p.id == id);
@@ -406,7 +417,7 @@ impl PaneNode {
                     *self = *keep;
                     return match *removed {
                         PaneNode::Leaf(pane) => Some(*pane),
-                        PaneNode::Split { .. } => unreachable!(),
+                        PaneNode::Split { .. } | PaneNode::Page(_) => unreachable!(),
                     };
                 }
                 first.remove_leaf(id).or_else(|| second.remove_leaf(id))
@@ -504,6 +515,14 @@ pub enum Attention {
 }
 
 impl Tab {
+    /// The page this tab shows, if it shows one and not panes.
+    pub fn page(&self) -> Option<Page> {
+        match self.root {
+            PaneNode::Page(page) => Some(page),
+            PaneNode::Leaf(_) | PaneNode::Split { .. } => None,
+        }
+    }
+
     /// The title the focused pane's program set, if any.
     pub fn title(&self) -> Option<&str> {
         self.focused_pane()?.title.as_deref()
@@ -550,7 +569,7 @@ impl Tab {
             self.unzoom();
             return true;
         }
-        if matches!(self.root, PaneNode::Leaf(_)) {
+        if matches!(self.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
             return false;
         }
         self.zoomed = Some(self.focus);
@@ -736,9 +755,40 @@ impl MuxState {
         Ok(self.tabs.last_mut().expect("just pushed"))
     }
 
+    /// Show `page`: go to the tab that already shows it, or open one
+    /// at the end. Either way that tab is the one in front.
+    pub fn open_page(&mut self, page: Page) {
+        if let Some(index) = self.tabs.iter().position(|tab| tab.page() == Some(page)) {
+            self.current_tab = index;
+            self.mark_current_seen();
+            return;
+        }
+        self.tabs.push(Tab {
+            id: self.next_tab_id,
+            // A page has no pane to focus; this id is never a pane's.
+            focus: PaneId::MAX,
+            root: PaneNode::Page(page),
+            attention: None,
+            zoomed: None,
+            content: Rect::new(0.0, 0.0, 0.0, 0.0),
+        });
+        self.next_tab_id += 1;
+        self.current_tab = self.tabs.len() - 1;
+    }
+
+    /// True when no tab holds a shell any more: nothing, or pages
+    /// only. The window's work is done.
+    pub fn no_shells_left(&self) -> bool {
+        self.tabs.iter().all(|tab| tab.page().is_some())
+    }
+
     /// Split the focused pane of the current tab along `axis`; the new
     /// shell goes right/below and takes focus. Returns the new pane id.
     pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
+        anyhow::ensure!(
+            self.focused_tab().is_some_and(|tab| tab.page().is_none()),
+            "the tab in front has no pane to split"
+        );
         let target = self
             .focused_tab()
             .map(|t| t.focus)
@@ -760,7 +810,7 @@ impl MuxState {
             return false;
         };
         let focus = tab.focus;
-        if matches!(tab.root, PaneNode::Leaf(_)) {
+        if matches!(tab.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
             return true;
         }
         // The zoomed pane is the focused one, and it is going away.
@@ -869,7 +919,8 @@ impl MuxState {
     }
 
     /// Remove tab `index`. Focus moves to the tab that took its slot
-    /// (or the new last tab). Returns true when no tabs remain.
+    /// (or the new last tab). Returns true when no shell remains in
+    /// any tab (see [`Self::no_shells_left`]).
     pub fn close_tab(&mut self, index: usize) -> bool {
         if index < self.tabs.len() {
             self.tabs.remove(index);
@@ -882,7 +933,7 @@ impl MuxState {
             // Closing a tab can put a different one on screen.
             self.mark_current_seen();
         }
-        self.tabs.is_empty()
+        self.no_shells_left()
     }
 
     /// The tab on screen has been seen: whatever it was flagging is
@@ -948,6 +999,11 @@ fn split_at(node: &mut PaneNode, target: PaneId, axis: SplitAxis, new_pane: Pane
             } else {
                 split_at(second, target, axis, new_pane);
             }
+        }
+        // `split_focused` refuses a page tab before a shell is made
+        // for it; reaching here would lose that shell.
+        PaneNode::Page(page) => {
+            unreachable!("asked to split the {page:?} page, which has no panes")
         }
     }
 }
@@ -1496,6 +1552,74 @@ mod tests {
         assert_eq!(mux.current_tab, 0);
         assert!(mux.close_tab(0));
         assert!(mux.focused_pane().is_none());
+    }
+
+    /// A page is a tab like any other in the list: it is opened at
+    /// the end and comes to the front, opening it again goes back to
+    /// the one there is, and the tab keys walk onto and past it.
+    #[test]
+    fn a_page_is_a_tab_in_the_list() {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        mux.open_page(Page::Settings);
+        assert_eq!((mux.tabs.len(), mux.current_tab), (3, 2));
+        assert_eq!(mux.tabs[2].page(), Some(Page::Settings));
+        assert_eq!(mux.tabs[0].page(), None);
+        mux.select_tab(0);
+        mux.open_page(Page::Settings);
+        assert_eq!(
+            (mux.tabs.len(), mux.current_tab),
+            (3, 2),
+            "not a second one"
+        );
+        assert!(mux.cycle_tab(1));
+        assert_eq!(mux.current_tab, 0);
+        assert!(mux.cycle_tab(-1));
+        assert_eq!(mux.current_tab, 2);
+    }
+
+    /// A page has no panes: nothing to focus, lay out, split or zoom,
+    /// and "close the focused pane" means close its tab.
+    #[test]
+    fn a_page_has_no_panes() {
+        let mut mux = mux_with_tabs(1);
+        mux.open_page(Page::Settings);
+        assert!(mux.focused_pane().is_none());
+        let tab = mux.focused_tab_mut().unwrap();
+        tab.layout(Rect::new(0.0, 0.0, 800.0, 600.0));
+        assert!(tab.visible_panes().is_empty() && tab.dividers().is_empty());
+        assert!(!tab.toggle_zoom(), "nothing to zoom");
+        assert!(!tab.focus_direction(1, 0));
+        let error = mux
+            .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
+            .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("no pane to split"),
+            "{error:#}"
+        );
+        assert_eq!(
+            mux.tabs[0].root.panes().len(),
+            1,
+            "no shell was started for it"
+        );
+        assert!(mux.close_focused_pane(), "the caller closes the tab");
+    }
+
+    /// The window's work is done when no shell is left, whether or
+    /// not a page is still open.
+    #[test]
+    fn closing_the_last_shell_leaves_nothing_to_do() {
+        let mut mux = mux_with_tabs(2);
+        mux.open_page(Page::Settings);
+        assert!(!mux.no_shells_left());
+        assert!(!mux.close_tab(0), "one shell left");
+        assert!(mux.close_tab(0), "only the page is left");
+        assert!(mux.no_shells_left());
+        // Closing a page is never the end while a shell remains.
+        let mut mux = mux_with_tabs(1);
+        mux.open_page(Page::Settings);
+        assert!(!mux.close_tab(1));
+        assert_eq!(mux.current_tab, 0);
     }
 
     #[test]

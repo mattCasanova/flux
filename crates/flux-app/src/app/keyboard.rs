@@ -159,20 +159,16 @@ impl App {
     /// Perform a keymap action. Returns false when the action declined
     /// the key (Copy with nothing selected) so it falls through.
     pub(super) fn run_action(&mut self, action: Action) -> bool {
-        if self.settings_shown() {
-            match super::settings::on_settings(action) {
-                super::settings::OnSettings::Closes => {
-                    self.close_settings();
-                    return true;
-                }
-                super::settings::OnSettings::StepsAside => self.hide_settings(),
-                // The prompt's and the pane's own actions (paste,
-                // undo, scrolling, block hops) have nothing to act
-                // on while the page is in front, however they were
-                // asked for: key, palette or menu.
-                super::settings::OnSettings::Stays if !action.is_global() => return true,
-                super::settings::OnSettings::Stays => {}
-            }
+        // With the settings page in front there is no pane and no
+        // prompt: what acts on those does nothing, however it was
+        // asked for (key, palette or menu).
+        if self.settings_shown()
+            && matches!(
+                super::settings::on_settings(action),
+                super::settings::OnSettings::HasNothingToActOn
+            )
+        {
+            return true;
         }
         match action {
             Action::NewTab => self.new_tab(),

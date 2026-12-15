@@ -12,63 +12,68 @@ use winit::keyboard::{Key, NamedKey};
 
 use super::{App, KeyInput, PopupState};
 use crate::keys::Action;
+use crate::mux::Page;
 use crate::settings::{Change, Outcome, Setting, SettingsState, Value};
 
 /// The most characters a typed setting may hold.
 const TYPED_MOST: usize = 100;
 
 impl App {
-    /// The settings page is what the window is showing.
+    /// The settings page is what the window is showing: its tab is
+    /// the one in front.
     pub(crate) fn settings_shown(&self) -> bool {
-        self.settings_shown && self.settings.is_some()
+        self.mux
+            .focused_tab()
+            .is_some_and(|tab| tab.page() == Some(Page::Settings))
     }
 
-    /// Show the settings page (`open_settings`), opening it if it is
-    /// not yet in the sidebar.
+    /// Show the settings page (`open_settings`): go to its tab, or
+    /// open one after the others.
     pub(crate) fn open_settings(&mut self) {
-        // What belongs to the pane goes with it: the find bar or a
-        // completion menu would otherwise sit over the page, and a
-        // drag begun on the pane would carry on under it.
+        if self.settings_shown() {
+            return;
+        }
+        // What belongs to the pane stays with the pane: the find bar
+        // or a completion menu would otherwise sit over the page, and
+        // a drag begun on the pane would carry on under it.
         if matches!(self.popup, PopupState::Search | PopupState::Autocomplete) {
             self.dismiss_popup();
         }
         self.end_mouse_drag();
+        self.mux.open_page(Page::Settings);
         self.settings.get_or_insert_with(SettingsState::default);
-        self.settings_shown = true;
-        self.settings_changed_look();
+        self.after_tab_switch();
     }
 
-    /// Go back to the panes; the page keeps its place in the sidebar.
-    pub(crate) fn hide_settings(&mut self) {
-        if !self.settings_shown {
-            return;
+    /// Escape on the page: back to the shell tab before it (or the
+    /// first there is). The page keeps its tab.
+    fn leave_settings(&mut self) {
+        let here = self.mux.current_tab;
+        let shell = |tab: &crate::mux::Tab| tab.page().is_none();
+        let back = self.mux.tabs[..here]
+            .iter()
+            .rposition(shell)
+            .or_else(|| self.mux.tabs.iter().position(shell));
+        match back {
+            Some(index) => self.select_tab(index),
+            None => log::error!("the settings page is open with no shell tab to go back to"),
         }
-        // Text being typed is kept, as a click elsewhere on the page
-        // keeps it: leaving is not cancelling.
-        self.stop_typing_a_setting(true);
-        self.settings_shown = false;
-        self.settings_changed_look();
     }
 
-    /// Take the settings page out of the sidebar altogether.
-    pub(crate) fn close_settings(&mut self) {
-        self.stop_typing_a_setting(true);
-        if self.settings.take().is_none() {
-            return;
+    /// Another tab is about to come to the front: text being typed
+    /// into the page is kept, as a click elsewhere on the page keeps
+    /// it. Leaving is not cancelling.
+    pub(crate) fn leaving_settings(&mut self) {
+        if self.settings_shown() {
+            self.stop_typing_a_setting(true);
         }
-        self.settings_shown = false;
-        self.settings_changed_look();
     }
 
-    /// The page came, went or changed place: redraw it, the sidebar
-    /// entry that stands for it, and the panes it may have uncovered.
-    fn settings_changed_look(&mut self) {
-        self.last_sidebar = None;
-        self.update_sidebar();
-        self.refresh_settings();
-        self.update_display();
-        self.update_input_display();
-        self.request_redraw();
+    /// The page's tab is closing: keep what was being typed, then
+    /// let go of the page's state.
+    pub(crate) fn forget_settings(&mut self) {
+        self.stop_typing_a_setting(true);
+        self.settings = None;
     }
 
     /// Where the page goes: the window less the titlebar and sidebar.
@@ -115,7 +120,7 @@ impl App {
     /// config or the page's own state changes.
     pub(crate) fn refresh_settings(&mut self) {
         let area = self.settings_area();
-        let view = match (&self.settings, self.settings_shown) {
+        let view = match (&self.settings, self.settings_shown()) {
             (Some(state), true) => {
                 let theme = match self.config.theme.name.as_deref() {
                     Some(name) => match self.themes.load(name) {
@@ -259,7 +264,7 @@ impl App {
         let focus = self.settings.as_ref().and_then(|state| state.focus);
         let sections = crate::settings::sections().len();
         match &event.logical {
-            Key::Named(NamedKey::Escape) => return self.hide_settings(),
+            Key::Named(NamedKey::Escape) => return self.leave_settings(),
             Key::Named(NamedKey::ArrowDown) => self.step_settings(1, fits),
             Key::Named(NamedKey::ArrowUp) => self.step_settings(-1, fits),
             Key::Named(NamedKey::PageDown) => self.step_settings(fits as i32, fits),
@@ -553,31 +558,28 @@ impl App {
     }
 }
 
-/// What an action does to the settings page when the page is on
-/// show: some take its place, some close it, most leave it be.
+/// What an action does when the settings page is the tab in front.
 pub(crate) enum OnSettings {
-    /// The action shows a tab or a pane: the page steps aside first.
-    StepsAside,
-    /// "Close" means this page.
-    Closes,
-    Stays,
+    /// It is about tabs, or about Flux as a whole: it runs as ever.
+    /// (Closing a pane closes the page's tab; a new tab opens beside
+    /// it; the palette opens over it.)
+    Runs,
+    /// It acts on a pane or the prompt, and a page has neither.
+    HasNothingToActOn,
 }
 
 pub(crate) fn on_settings(action: Action) -> OnSettings {
     match action {
-        Action::ClosePane | Action::CloseTab => OnSettings::Closes,
-        Action::NewTab
-        | Action::NextTab
-        | Action::PrevTab
-        | Action::SplitRight
+        Action::SplitRight
         | Action::SplitDown
         | Action::ZoomPane
         | Action::FocusPaneLeft
         | Action::FocusPaneRight
         | Action::FocusPaneUp
         | Action::FocusPaneDown
-        | Action::Find => OnSettings::StepsAside,
-        other if other.tab_index().is_some() => OnSettings::StepsAside,
-        _ => OnSettings::Stays,
+        | Action::Find => OnSettings::HasNothingToActOn,
+        // Paste, undo, scrolling, block hops: the prompt's own.
+        other if !other.is_global() => OnSettings::HasNothingToActOn,
+        _ => OnSettings::Runs,
     }
 }
