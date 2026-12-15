@@ -74,6 +74,10 @@ pub struct Renderer {
     /// A list painted before the sidebar has changed and not yet been
     /// sent to the GPU: the next upload must send everything.
     pub(crate) lists_unsent: bool,
+    /// How many cells the lists painted before the sidebar held when
+    /// they were last sent: checked, in debug builds, before a
+    /// sidebar-only upload trusts them.
+    pub(crate) sent_before_sidebar: usize,
     pub(crate) instance_count: u32,
     /// Per-pane output instances — rebuilt on `set_pane_grid`.
     pub(crate) pane_instances: std::collections::HashMap<u64, Vec<CellInstance>>,
@@ -233,6 +237,7 @@ impl Renderer {
             instance_buffer,
             instance_capacity: INITIAL_MAX_CELLS,
             lists_unsent: true,
+            sent_before_sidebar: 0,
             instance_count: 0,
             pane_instances: std::collections::HashMap::new(),
             pane_y_shift: std::collections::HashMap::new(),

@@ -77,18 +77,34 @@ impl Renderer {
         slices.push(&self.notice_instances);
         slices.push(&self.overlay_instances);
 
+        let before_sidebar: usize = slices
+            .iter()
+            .take_while(|list| !std::ptr::eq(**list, &self.sidebar_instances))
+            .map(|list| list.len())
+            .sum();
         let total: usize = slices.iter().map(|s| s.len()).sum();
         if total == 0 {
             self.instance_count = 0;
+            self.sent_before_sidebar = 0;
             return;
         }
         // Lists before the sidebar's keep their place only if the
         // buffer is the one they were written to.
         let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
-            slices
+            let before = slices
                 .iter()
                 .position(|list| std::ptr::eq(*list, &self.sidebar_instances))
-                .unwrap_or(0)
+                .expect("the sidebar's list is always among the lists");
+            // What is painted before the sidebar must be what was
+            // last sent. Whoever changes one of those lists sends
+            // everything (or sets `lists_unsent`); a change in their
+            // total size here means someone did not.
+            let cells: usize = slices[..before].iter().map(|list| list.len()).sum();
+            debug_assert_eq!(
+                cells, self.sent_before_sidebar,
+                "a list painted before the sidebar changed without being sent"
+            );
+            before
         } else {
             0
         };
@@ -117,5 +133,6 @@ impl Renderer {
 
         self.instance_count = total as u32;
         self.lists_unsent = false;
+        self.sent_before_sidebar = before_sidebar;
     }
 }
