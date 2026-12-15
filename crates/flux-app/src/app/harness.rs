@@ -4550,3 +4550,27 @@ fn bright_bold_can_be_switched_off_in_settings() {
     assert_eq!(shown(&mut t), plain, "old output too, at once");
     assert!(TestApp::config_text(&scratch).contains("bold_is_bright = false"));
 }
+
+/// A theme previewed in the picker is colors only: bright bold, when
+/// the config has it off, stays off while themes are tried.
+#[test]
+fn a_previewed_theme_keeps_the_bright_bold_setting() {
+    let scratch = Scratch::new("picker-bold");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    std::fs::write(
+        scratch.dir().join("config.toml"),
+        shipped_config_with("bold_is_bright = true", "bold_is_bright = false"),
+    )
+    .unwrap();
+    t.look();
+    assert!(!t.app.theme.bold_is_bright);
+    t.act(Action::PickTheme);
+    for _ in 0..3 {
+        t.key(NamedKey::ArrowDown);
+        assert!(!t.app.theme.bold_is_bright, "while previewing");
+    }
+    t.key(NamedKey::Enter);
+    assert!(!t.app.theme.bold_is_bright, "and after keeping one");
+}
