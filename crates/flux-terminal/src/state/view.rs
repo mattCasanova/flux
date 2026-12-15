@@ -38,6 +38,29 @@ pub(super) fn format_duration(d: std::time::Duration) -> String {
     }
 }
 
+/// The bright variant of one of the eight plain colors, however it
+/// was asked for (by name, or as a number from 0 to 7). Any other
+/// color — already bright, the default foreground, a number above
+/// 15, an RGB value — has no bright variant and is returned as is.
+fn brightened(color: alacritty_terminal::vte::ansi::Color) -> alacritty_terminal::vte::ansi::Color {
+    use alacritty_terminal::vte::ansi::{Color, NamedColor};
+    match color {
+        Color::Named(named) => Color::Named(match named {
+            NamedColor::Black => NamedColor::BrightBlack,
+            NamedColor::Red => NamedColor::BrightRed,
+            NamedColor::Green => NamedColor::BrightGreen,
+            NamedColor::Yellow => NamedColor::BrightYellow,
+            NamedColor::Blue => NamedColor::BrightBlue,
+            NamedColor::Magenta => NamedColor::BrightMagenta,
+            NamedColor::Cyan => NamedColor::BrightCyan,
+            NamedColor::White => NamedColor::BrightWhite,
+            other => other,
+        }),
+        Color::Indexed(index @ 0..=7) => Color::Indexed(index + 8),
+        other => other,
+    }
+}
+
 impl TerminalState {
     /// Snapshot the current terminal grid for rendering.
     ///
@@ -133,7 +156,16 @@ impl TerminalState {
                 .map(|range| range.contains(cell.point))
                 .unwrap_or(false);
 
-            let fg = self.convert_color(cell.fg);
+            // Bold text in the bright variant of its color, where
+            // the theme asks for it and the color has one.
+            let bold = cell
+                .flags
+                .contains(alacritty_terminal::term::cell::Flags::BOLD);
+            let fg = if bold && self.theme.bold_is_bright {
+                self.convert_color(brightened(cell.fg))
+            } else {
+                self.convert_color(cell.fg)
+            };
             let bg = self.convert_color(cell.bg);
 
             let mut flags = CellFlags::empty();

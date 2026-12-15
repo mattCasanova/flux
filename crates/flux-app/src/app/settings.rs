@@ -417,6 +417,8 @@ impl App {
                 self.relayout_everything();
             }
             Setting::SidebarWidth => self.relayout_everything(),
+            // Part of the theme in force: work it out again.
+            Setting::BoldBright => self.retheme(false),
             // Read when a session is opened and when a pane is made.
             Setting::RestoreTabs | Setting::ScrollbackLines => {}
             Setting::Theme | Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => {

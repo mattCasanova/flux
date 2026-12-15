@@ -4511,3 +4511,42 @@ fn a_copy_is_undone_when_the_config_cannot_name_it() {
         t.notice_text()
     );
 }
+
+/// The bright-bold switch in settings changes what is on screen at
+/// once, and says so in the config.
+#[test]
+fn bright_bold_can_be_switched_off_in_settings() {
+    use flux_renderer::RowPart;
+    let scratch = Scratch::new("settings-bold");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    assert!(t.app.theme.bold_is_bright);
+    // Bold cyan, as `ls` prints a folder.
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[1;36mfolder\x1b[0m\r\n");
+    let bright = t.app.theme.ansi(14);
+    let plain = t.app.theme.ansi(6);
+    let shown = |t: &mut TestApp| {
+        t.app
+            .mux
+            .focused_pane_mut()
+            .unwrap()
+            .terminal
+            .grid_snapshot()
+            .cells
+            .iter()
+            .find(|cell| cell.character == 'f')
+            .map(|cell| cell.fg)
+            .expect("the folder's name is on screen")
+    };
+    assert_eq!(shown(&mut t), bright);
+
+    t.act(Action::OpenSettings);
+    // Appearance: text size, font, line height, padding, bright bold.
+    let (x, y) = t.settings_part(4, RowPart::Control);
+    t.click(x, y);
+    assert!(!t.app.theme.bold_is_bright);
+    assert_eq!(shown(&mut t), plain, "old output too, at once");
+    assert!(TestApp::config_text(&scratch).contains("bold_is_bright = false"));
+}
