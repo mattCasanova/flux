@@ -320,6 +320,7 @@ impl App {
         self.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
         self.set_sidebar_hover(self.tab_under_pointer());
+        self.aim_rail();
         if let Some(renderer) = &mut self.renderer {
             renderer.set_overlay(None);
         }

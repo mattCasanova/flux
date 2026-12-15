@@ -60,6 +60,10 @@ pub(crate) type SidebarState = (
     Option<usize>,
     u32,
     u32,
+    // How far the words are shown, in thousandths, and whether the
+    // panel lies over the panes.
+    u32,
+    bool,
 );
 
 /// Opens a file for the user outside Flux.
@@ -84,6 +88,13 @@ impl App {
             self.update_sidebar();
             self.request_redraw();
         }
+        // The rail on its way open or closed: draw where it has got to.
+        let rail_moving = self.rail.moving(now);
+        if rail_moving || self.rail_was_moving {
+            self.rail_was_moving = rail_moving;
+            self.update_sidebar_at(now);
+            self.request_redraw();
+        }
         self.poll_config(now);
         self.next_waiting_flash(now);
         // Compared, not scheduled: a wake-up that arrives a moment
@@ -103,6 +114,7 @@ impl App {
             .filter_map(|pane| pane.next_sidebar_change(now))
             .min();
         [
+            rail_moving.then(|| now + crate::rail::FRAME),
             self.sidebar_wakeup,
             self.notice_deadline(now),
             self.session_save_due,
@@ -211,6 +223,13 @@ pub struct App {
     pub(crate) search: search::SearchBar,
     /// Sidebar shown? (Cmd+B toggles; `[sidebar] visible` seeds.)
     pub(crate) sidebar_visible: bool,
+    /// The sidebar is a rail of icons (when shown at all), and how
+    /// far the rail is open over the panes just now.
+    pub(crate) sidebar_rail: bool,
+    pub(crate) rail: crate::rail::Reveal,
+    /// The rail was moving at the last look: one more draw is owed
+    /// when it stops, to land exactly open or closed.
+    pub(crate) rail_was_moving: bool,
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_sidebar: Option<SidebarState>,
@@ -302,6 +321,7 @@ impl App {
             let over_page = self.handle_settings_pointer();
             let tab = (!over_page).then(|| self.tab_under_pointer()).flatten();
             self.set_sidebar_hover(tab);
+            self.aim_rail();
         } else {
             self.handle_mouse_moved(position);
         }
@@ -310,6 +330,7 @@ impl App {
     pub(crate) fn on_cursor_left(&mut self) {
         self.mouse.in_window = false;
         self.set_sidebar_hover(None);
+        self.aim_rail();
         if self.overlay_open() {
             self.handle_overlay_pointer();
         }
@@ -352,6 +373,7 @@ impl App {
     ) -> Self {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
         let sidebar_visible = config.sidebar.visible;
+        let config_rail = config.sidebar.rail;
         let themes = crate::theme::Themes::built_in();
         let (theme, theme_problems) = config.theme.resolve_with(&themes);
         Self {
@@ -361,6 +383,9 @@ impl App {
             watch: None,
             font_size: config.font.size,
             sidebar_visible,
+            sidebar_rail: config_rail,
+            rail: crate::rail::Reveal::closed(std::time::Instant::now()),
+            rail_was_moving: false,
             last_sidebar: None,
             sidebar_hover: None,
             sidebar_wakeup: None,

@@ -85,12 +85,85 @@ impl App {
     }
 
     /// Sidebar width in physical pixels (0 when hidden).
+    /// The width the panes make room for: the full panel, the rail,
+    /// or nothing.
     pub(super) fn sidebar_width_px(&self) -> f32 {
         if !self.sidebar_visible {
             return 0.0;
         }
-        let scale = self.screen.scale;
-        self.config.sidebar.width * scale
+        if self.sidebar_rail {
+            return self.sidebar_rail_px();
+        }
+        self.sidebar_full_px()
+    }
+
+    fn sidebar_full_px(&self) -> f32 {
+        self.config.sidebar.width * self.screen.scale
+    }
+
+    fn sidebar_rail_px(&self) -> f32 {
+        match &self.renderer {
+            Some(renderer) => renderer.sidebar_rail_width(),
+            None => 0.0,
+        }
+    }
+
+    /// How far the rail is open at `now`, from 0 to 1. A full panel
+    /// is always 1.
+    pub(super) fn rail_open(&self, now: std::time::Instant) -> f32 {
+        if self.sidebar_rail {
+            self.rail.at(now)
+        } else {
+            1.0
+        }
+    }
+
+    /// The width the panel is drawn at, and takes the mouse over, at
+    /// `now`: as [`Self::sidebar_width_px`], but a rail that is open
+    /// reaches over the panes.
+    pub(super) fn sidebar_drawn_px(&self, now: std::time::Instant) -> f32 {
+        if !self.sidebar_visible {
+            return 0.0;
+        }
+        if !self.sidebar_rail {
+            return self.sidebar_full_px();
+        }
+        let (rail, full) = (self.sidebar_rail_px(), self.sidebar_full_px());
+        (rail + (full.max(rail) - rail) * self.rail.at(now)).round()
+    }
+
+    /// Open the rail while the pointer is on the panel, close it
+    /// when it is not. Nothing to do for a full or hidden sidebar.
+    pub(crate) fn aim_rail(&mut self) {
+        if !(self.sidebar_visible && self.sidebar_rail) {
+            return;
+        }
+        let now = std::time::Instant::now();
+        let at = self.mouse.last_cursor_pos;
+        let on_panel = self.mouse.in_window
+            && !self.overlay_open()
+            && at.x >= 0.0
+            && at.x < f64::from(self.sidebar_drawn_px(now))
+            && at.y >= f64::from(self.titlebar_height_px());
+        if on_panel != self.rail.opening() {
+            self.rail.aim(on_panel, self.config.sidebar.animate, now);
+            self.rail_was_moving = true;
+            self.update_sidebar();
+            self.request_redraw();
+        }
+    }
+
+    /// Switch the sidebar between the full panel and the rail
+    /// (`sidebar_rail`), showing it if it was hidden.
+    pub(super) fn toggle_sidebar_rail(&mut self) {
+        self.sidebar_rail = !self.sidebar_rail || !self.sidebar_visible;
+        self.sidebar_visible = true;
+        self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+        self.last_sidebar = None;
+        self.apply_window_layout();
+        self.update_display();
+        self.update_input_display();
+        self.request_redraw();
     }
 
     /// True when any pane's chrome inputs (alt-screen state, editor

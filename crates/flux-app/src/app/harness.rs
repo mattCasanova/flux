@@ -3502,6 +3502,22 @@ fn snapshot_app_screens_when_asked() {
     t.feed(2, PROMPT);
     t.shoot(&dir, "app-two-tabs");
 
+    // The sidebar as a rail of icons; then opened by the pointer,
+    // half way and all the way.
+    t.act(Action::SidebarRail);
+    t.shoot(&dir, "app-rail");
+    let (_, y) = t.sidebar_entry(1);
+    let rail = f64::from(t.app.sidebar_width_px());
+    t.move_to(rail * 0.5, y);
+    let set_off = std::time::Instant::now();
+    t.app.update_sidebar_at(set_off + crate::rail::TRAVEL / 5);
+    t.shoot(&dir, "app-rail-opening");
+    t.settle_rail();
+    t.shoot(&dir, "app-rail-open");
+    t.move_to(1200.0, 600.0);
+    t.settle_rail();
+    t.act(Action::SidebarRail);
+
     // The settings page, with the keyboard on a row.
     t.act(Action::OpenSettings);
     t.key(NamedKey::ArrowDown);
@@ -4101,8 +4117,9 @@ fn settings_work_from_the_keyboard() {
     assert!(t.app.sidebar_visible);
     assert!(TestApp::config_text(&scratch).contains("visible = true"));
 
-    // Width, by the arrow keys.
+    // Width (past "Icons only"), by the arrow keys.
     let width = t.app.config.sidebar.width;
+    t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowLeft);
     assert_eq!(t.app.config.sidebar.width, width - 10.0);
@@ -4722,4 +4739,146 @@ fn arriving_on_settings_by_any_road_puts_the_menu_away() {
     t.act(Action::NextTab);
     assert!(t.app.settings_shown());
     assert!(matches!(t.app.popup, PopupState::Hidden));
+}
+
+// ---- the sidebar as a rail ----
+
+impl TestApp {
+    /// Let the rail finish opening or closing: the clock has run
+    /// past its travel time, and the timers have had their look.
+    fn settle_rail(&mut self) {
+        let later = std::time::Instant::now() + crate::rail::TRAVEL * 2;
+        self.app.run_timers(later);
+        self.app.run_timers(later);
+    }
+}
+
+/// The rail key makes the sidebar a rail of icons: the panes take
+/// the room it gives up, and the same key brings the full panel back.
+#[test]
+fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
+    let Some(mut t) = TestApp::new() else { return };
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let full = t.app.sidebar_width_px();
+    t.act(Action::SidebarRail);
+    assert!(t.app.sidebar_rail && t.app.sidebar_visible);
+    let rail = t.app.sidebar_width_px();
+    assert!(
+        rail > 0.0 && rail < full / 2.0,
+        "a rail {rail}px wide, full is {full}"
+    );
+    assert!(
+        t.app.mux.focused_pane().unwrap().terminal.cols() > cols,
+        "the pane is wider"
+    );
+    t.act(Action::SidebarRail);
+    assert!(!t.app.sidebar_rail);
+    assert_eq!(t.app.sidebar_width_px(), full);
+    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
+
+    // From hidden, the rail key shows it, as a rail.
+    t.act(Action::ToggleSidebar);
+    assert!(!t.app.sidebar_visible);
+    t.act(Action::SidebarRail);
+    assert!(t.app.sidebar_visible && t.app.sidebar_rail);
+}
+
+/// With the pointer on the rail it opens over the panes — which do
+/// not move or resize — and its entries can be clicked at their full
+/// width. When the pointer leaves, it closes.
+#[test]
+fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::SidebarRail);
+    let rail = t.app.sidebar_width_px();
+    let full = t.app.config.sidebar.width * t.app.screen.scale;
+    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let now = std::time::Instant::now;
+    assert_eq!(t.app.sidebar_drawn_px(now()), rail);
+
+    // Onto the rail.
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(f64::from(rail) * 0.5, y);
+    assert!(t.app.rail.opening());
+    assert!(
+        t.app
+            .run_timers(now())
+            .is_some_and(|next| next <= now() + crate::rail::FRAME * 2),
+        "the loop is asked back for the next frame"
+    );
+    t.settle_rail();
+    assert_eq!(
+        t.app.sidebar_drawn_px(now() + crate::rail::TRAVEL * 2),
+        full
+    );
+    assert_eq!(
+        t.app.sidebar_width_px(),
+        rail,
+        "the panes keep the rail's room"
+    );
+    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
+    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(
+        (labels, floating),
+        (1000, true),
+        "fully open, over the panes"
+    );
+
+    // A click far out on the open panel, over where the pane is,
+    // goes to the tab and not to the pane.
+    t.app.rail = {
+        let mut open = crate::rail::Reveal::closed(now() - crate::rail::TRAVEL * 4);
+        open.aim(true, false, now() - crate::rail::TRAVEL * 4);
+        open
+    };
+    assert_eq!(t.current_tab(), 1);
+    t.click(f64::from(full) - 60.0, y);
+    assert_eq!(t.current_tab(), 0, "the click chose the tab");
+
+    // Off the panel: it closes.
+    t.move_to(f64::from(full) + 200.0, y);
+    assert!(!t.app.rail.opening());
+    t.settle_rail();
+    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!((labels, floating), (0, false), "closed again");
+}
+
+/// With motion off the rail is open or closed at once, and no frames
+/// are asked for.
+#[test]
+fn the_rail_jumps_when_motion_is_off() {
+    let Some(mut t) = TestApp::bare_with(|config| {
+        config.sidebar.rail = true;
+        config.sidebar.animate = false;
+    }) else {
+        return;
+    };
+    assert!(
+        t.app.sidebar_rail,
+        "the config's rail is the starting state"
+    );
+    let rail = t.app.sidebar_width_px();
+    let (_, y) = t.sidebar_entry(0);
+    t.move_to(f64::from(rail) * 0.5, y);
+    let now = std::time::Instant::now();
+    assert_eq!(
+        t.app.sidebar_drawn_px(now),
+        t.app.config.sidebar.width * t.app.screen.scale
+    );
+    assert!(!t.app.rail.moving(now));
+}
+
+/// Each sidebar entry carries its kind's icon and the key that goes
+/// to it.
+#[test]
+fn sidebar_entries_say_their_kind_and_their_key() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    let (entries, ..) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(entries[0].icon, flux_renderer::Icon::SquareTerminal);
+    assert_eq!(entries[1].icon, flux_renderer::Icon::Settings);
+    let first = t.app.keymap.chord_for(Action::Tab1).unwrap().to_symbols();
+    assert_eq!(entries[0].hint, first);
+    assert!(!first.is_empty());
 }

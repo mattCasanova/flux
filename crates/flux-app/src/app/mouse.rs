@@ -121,6 +121,7 @@ impl App {
             self.tab_at_pixel(pos.x, pos.y)
         };
         self.set_sidebar_hover(over_tab);
+        self.aim_rail();
 
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.

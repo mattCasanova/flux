@@ -100,6 +100,13 @@ pub struct SidebarConfig {
     /// Sidebar width in logical pixels.
     #[serde(default = "default_sidebar_width")]
     pub width: f32,
+    /// Show the sidebar as a rail of icons. It opens to its full
+    /// width over the panes while the pointer is on it.
+    #[serde(default)]
+    pub rail: bool,
+    /// Slide the rail open and closed. `false` makes it jump.
+    #[serde(default = "default_true")]
+    pub animate: bool,
 }
 
 fn default_sidebar_width() -> f32 {
@@ -111,6 +118,8 @@ impl Default for SidebarConfig {
         Self {
             visible: true,
             width: default_sidebar_width(),
+            rail: false,
+            animate: true,
         }
     }
 }

@@ -6,6 +6,7 @@
 
 use flux_terminal::state::TerminalState;
 
+use crate::keys::Action;
 use crate::mux::{Activity, Attention, NewPane};
 use flux_renderer::{NoticeTone, TabStatus};
 use flux_terminal::SpawnSpec;
@@ -527,10 +528,16 @@ impl App {
     /// dot) and push them to the renderer — skipped when nothing
     /// changed, so output floods don't churn the GPU buffers.
     pub(super) fn update_sidebar(&mut self) {
+        self.update_sidebar_at(std::time::Instant::now());
+    }
+
+    /// [`Self::update_sidebar`] as of `now`: where a rail on its way
+    /// open or closed has got to by then.
+    pub(crate) fn update_sidebar_at(&mut self, now: std::time::Instant) {
         let height = self.screen.height;
         if !self.sidebar_visible {
             // Collapsed: the titlebar hosts the persistent toggle.
-            let state = (Vec::new(), 0, None, 0, height);
+            let state = (Vec::new(), 0, None, 0, height, 0, false);
             if self.last_sidebar.as_ref() != Some(&state) {
                 self.last_sidebar = Some(state);
                 if let Some(renderer) = &mut self.renderer {
@@ -539,10 +546,11 @@ impl App {
             }
             return;
         }
-        let width = self.sidebar_width_px();
-        let now = std::time::Instant::now();
+        let width = self.sidebar_drawn_px(now);
+        let labels = self.rail_open(now);
+        let floating = self.sidebar_rail && labels > 0.0;
         let mut entries: Vec<flux_renderer::SidebarEntry> = Vec::new();
-        for tab in &self.mux.tabs {
+        for (index, tab) in self.mux.tabs.iter().enumerate() {
             let cwd = tab
                 .focused_pane()
                 .and_then(|p| p.terminal.cwd().map(|c| c.to_path_buf()));
@@ -558,20 +566,47 @@ impl App {
                 title: tab_label(tab),
                 subtitle: tab_subtitle(program.as_deref(), branch.as_deref()),
                 status: tab_status(&activities, tab.attention),
+                icon: match tab.page() {
+                    Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
+                    None => flux_renderer::Icon::SquareTerminal,
+                },
+                hint: Action::TABS
+                    .get(index)
+                    .and_then(|go| self.keymap.chord_for(*go))
+                    .map(|chord| chord.to_symbols())
+                    .unwrap_or_default(),
             });
         }
         let focused = self.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
-        let state = (entries.clone(), focused, hovered, width as u32, height);
+        let state = (
+            entries.clone(),
+            focused,
+            hovered,
+            width as u32,
+            height,
+            (labels * 1000.0).round() as u32,
+            floating,
+        );
         if self.last_sidebar.as_ref() == Some(&state) {
             return;
         }
         self.last_sidebar = Some(state);
         let top = self.titlebar_height_px();
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_sidebar(&entries, focused, hovered, width, top);
+            renderer.set_sidebar(
+                &entries,
+                focused,
+                hovered,
+                flux_renderer::SidebarLook {
+                    width,
+                    top,
+                    labels,
+                    floating,
+                },
+            );
         }
     }
 
@@ -613,7 +648,7 @@ impl App {
         }
         let button = self.renderer.as_ref()?.sidebar_close_rect(
             index,
-            self.sidebar_width_px(),
+            self.sidebar_drawn_px(std::time::Instant::now()),
             self.titlebar_height_px(),
         );
         let (x, y) = (x as f32, y as f32);
@@ -626,7 +661,9 @@ impl App {
 
     /// Which sidebar entry a click lands on, if inside the panel.
     pub(super) fn tab_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
-        let width = self.sidebar_width_px() as f64;
+        // The panel as drawn: a rail that is open takes the mouse
+        // over the panes it covers.
+        let width = self.sidebar_drawn_px(std::time::Instant::now()) as f64;
         if width <= 0.0 || x < 0.0 || x >= width {
             return None;
         }

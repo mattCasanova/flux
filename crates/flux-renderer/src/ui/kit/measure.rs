@@ -47,9 +47,19 @@ pub(crate) const SIDEBAR_ENTRY: f32 = 46.0;
 /// inside the highlight left and right of its content.
 pub(crate) const SIDEBAR_ENTRY_INSET: f32 = 6.0;
 pub(crate) const SIDEBAR_ENTRY_PAD: f32 = 10.0;
-/// A tab's status dot, and the slot kept for it before the text.
-pub(crate) const STATUS_DOT: f32 = 7.0;
-pub(crate) const STATUS_DOT_SLOT: f32 = 16.0;
+/// An entry's icon, and the gap between it and the entry's words.
+pub(crate) const SIDEBAR_ICON: f32 = 16.0;
+pub(crate) const SIDEBAR_ICON_GAP: f32 = 10.0;
+/// A tab's status dot on the corner of its icon: its size, how far
+/// it reaches past the icon's corner, and the ring of background
+/// around it.
+pub(crate) const STATUS_DOT: f32 = 8.0;
+pub(crate) const STATUS_DOT_REACH: f32 = 3.0;
+pub(crate) const STATUS_DOT_RING: f32 = 2.0;
+/// The shadow the panel casts on the panes when it lies over them.
+pub(crate) const SIDEBAR_SHADOW_BLUR: f32 = 18.0;
+pub(crate) const SIDEBAR_SHADOW_REACH: f32 = 4.0;
+pub(crate) const SIDEBAR_SHADOW_ALPHA: f32 = 0.4;
 /// The gap between two entries' highlights.
 pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
 /// A close button: the square that can be pressed, and the icon in it.

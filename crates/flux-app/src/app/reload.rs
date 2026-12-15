@@ -132,6 +132,8 @@ impl App {
         config.window.padding_vertical = new.window.padding_vertical;
         config.sidebar.visible = new.sidebar.visible;
         config.sidebar.width = new.sidebar.width;
+        config.sidebar.rail = new.sidebar.rail;
+        config.sidebar.animate = new.sidebar.animate;
         config.session.restore = new.session.restore;
         config.scrollback.lines = new.scrollback.lines;
         // What is still different from the file was not taken in.
@@ -163,6 +165,10 @@ impl App {
         }
         if self.config.sidebar.visible != old.sidebar.visible {
             self.sidebar_visible = self.config.sidebar.visible;
+        }
+        if self.config.sidebar.rail != old.sidebar.rail {
+            self.sidebar_rail = self.config.sidebar.rail;
+            self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
         }
         if self.config.window != old.window || self.config.sidebar != old.sidebar {
             self.last_sidebar = None;

@@ -13,6 +13,8 @@ pub(crate) struct Label<'t> {
     pub detail: &'t str,
     pub weight: UiWeight,
     pub color: Color,
+    /// The second line's color.
+    pub detail_color: Color,
 }
 
 /// Where a screen's drawing goes, with what it needs to draw: the
@@ -166,6 +168,7 @@ impl<'a> Canvas<'a> {
             detail,
             weight,
             color,
+            detail_color,
         } = what;
         let label_size = self.pt(measure::LABEL_PT);
         let detail_size = self.pt(measure::DETAIL_PT);
@@ -179,6 +182,6 @@ impl<'a> Canvas<'a> {
         let shaped = self.text(label, label_size, weight, room);
         self.draw(&shaped, x, top, color);
         let shaped = self.text(detail, detail_size, UiWeight::Regular, room);
-        self.draw(&shaped, x, top + label_line, self.ui.input_dim);
+        self.draw(&shaped, x, top + label_line, detail_color);
     }
 }

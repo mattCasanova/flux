@@ -885,6 +885,18 @@ fn tab(title: &str, status: flux_renderer::TabStatus) -> flux_renderer::SidebarE
         title: title.into(),
         subtitle: "main".into(),
         status,
+        icon: flux_renderer::Icon::SquareTerminal,
+        hint: "⌘1".into(),
+    }
+}
+
+/// The full panel, `width` pixels wide, from the window's top.
+fn full(width: f32) -> flux_renderer::SidebarLook {
+    flux_renderer::SidebarLook {
+        width,
+        top: 0.0,
+        labels: 1.0,
+        floating: false,
     }
 }
 
@@ -898,7 +910,7 @@ fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
     let ui = ResolvedTheme::default().ui;
     renderer.set_ui_scale(2.0);
     let entries = [tab("flux", flux_renderer::TabStatus::Idle)];
-    renderer.set_sidebar(&entries, 0, None, 400.0, 0.0);
+    renderer.set_sidebar(&entries, 0, None, full(400.0));
     let frame = renderer.capture().unwrap();
 
     let (x0, y0, x1, y1) = bounds_of(&frame, ui.tab_focused_bg).expect("a highlight is drawn");
@@ -923,7 +935,7 @@ fn sidebar_status_dots_are_discs_and_rings() {
     renderer.set_ui_scale(2.0);
     // Focus an entry that is not shown, so nothing else is in play.
     let dot = |renderer: &mut Renderer, status| {
-        renderer.set_sidebar(&[tab("x", status)], 9, None, 400.0, 0.0);
+        renderer.set_sidebar(&[tab("x", status)], 9, None, full(400.0));
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, ui.sidebar_running).map(|(x0, y0, x1, y1)| {
             let center = frame.pixel((x0 + x1) / 2, (y0 + y1) / 2);
@@ -937,13 +949,13 @@ fn sidebar_status_dots_are_discs_and_rings() {
     assert_eq!(dot(&mut renderer, flux_renderer::TabStatus::Idle), None);
     let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Running).unwrap();
     assert!(
-        (10..=14).contains(&w) && (10..=14).contains(&h),
+        (13..=17).contains(&w) && (13..=17).contains(&h),
         "a {w}x{h} dot"
     );
     assert!(filled, "a running dot is filled");
     let (w, h, filled) = dot(&mut renderer, flux_renderer::TabStatus::Waiting).unwrap();
     assert!(
-        (10..=14).contains(&w) && (10..=14).contains(&h),
+        (13..=17).contains(&w) && (13..=17).contains(&h),
         "a {w}x{h} ring"
     );
     assert!(!filled, "a waiting dot is a ring");
@@ -1513,4 +1525,69 @@ fn a_long_page_scrolls_by_rows() {
     let (_, first_y) = renderer.page_center_of(body(2)).unwrap();
     let (_, next_y) = renderer.page_center_of(body(3)).unwrap();
     assert!(first_y < next_y && next_y < 300.0);
+}
+
+/// As a rail the panel shows each tab's icon and status dot and none
+/// of its words; opened, the same entries show their words too, and
+/// the panel casts a shadow on what it now lies over.
+#[test]
+fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_ui_scale(2.0);
+    let rail = renderer.sidebar_rail_width();
+    assert!((80.0..=110.0).contains(&rail), "a rail {rail}px wide at 2x");
+    let entries = [
+        tab("flux", flux_renderer::TabStatus::Running),
+        tab("notes", flux_renderer::TabStatus::Idle),
+    ];
+    let look = |width: f32, labels: f32, floating: bool| flux_renderer::SidebarLook {
+        width,
+        top: 0.0,
+        labels,
+        floating,
+    };
+
+    // Closed: nothing is drawn right of the rail, and the dot is on.
+    renderer.set_sidebar(&entries, 9, None, look(rail, 0.0, false));
+    let frame = renderer.capture().unwrap();
+    let theme = ResolvedTheme::default();
+    assert_pixel(
+        &frame,
+        rail + 30.0,
+        60.0,
+        theme.background,
+        "beside the rail",
+    );
+    let (ix0, _, ix1, _) = bounds_of(&frame, ui.tab_text).expect("the tabs' icons");
+    assert!(
+        ix1 < rail as u32,
+        "ink at {ix0}..{ix1}: only icons, inside the rail"
+    );
+    assert!(
+        bounds_of(&frame, ui.sidebar_running).is_some(),
+        "the status dot"
+    );
+
+    // Open over the panes: words reach well past the rail, and a
+    // shadow falls just outside the panel's edge.
+    renderer.set_sidebar(&entries, 9, None, look(460.0, 1.0, true));
+    let frame = renderer.capture().unwrap();
+    let (_, _, wx1, _) = bounds_of(&frame, ui.tab_text).expect("icons and titles");
+    assert!(wx1 > rail as u32 + 40, "titles are drawn out to {wx1}");
+    let light = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    assert!(
+        light(frame.pixel(466, 300)) + 6 < light(rgba(theme.background)),
+        "no shadow beside the open rail"
+    );
+    assert_pixel(&frame, 700.0, 300.0, theme.background, "far from the panel");
+
+    // Half open: the words are there but faint, not at full strength.
+    renderer.set_sidebar(&entries, 9, None, look(300.0, 0.5, true));
+    let frame = renderer.capture().unwrap();
+    let full_ink = (rail as u32 + 10..290)
+        .any(|x| (0..200).any(|y| close(frame.pixel(x, y), rgba(ui.tab_text))));
+    assert!(!full_ink, "half-shown words are drawn at full strength");
 }

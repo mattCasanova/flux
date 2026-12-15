@@ -52,6 +52,8 @@ pub enum Setting {
     BoldBright,
     SidebarVisible,
     SidebarWidth,
+    SidebarRail,
+    SidebarAnimate,
     RestoreTabs,
     ScrollbackLines,
     ConfigFile,
@@ -107,7 +109,12 @@ pub fn sections() -> Vec<(&'static str, Vec<Setting>)> {
         ("Theme and colors", colors),
         (
             "Sidebar",
-            vec![Setting::SidebarVisible, Setting::SidebarWidth],
+            vec![
+                Setting::SidebarVisible,
+                Setting::SidebarRail,
+                Setting::SidebarWidth,
+                Setting::SidebarAnimate,
+            ],
         ),
         (
             "Session",
@@ -159,6 +166,8 @@ impl Setting {
             Setting::BoldBright => "Bright bold text",
             Setting::SidebarVisible => "Show sidebar",
             Setting::SidebarWidth => "Sidebar width",
+            Setting::SidebarRail => "Icons only",
+            Setting::SidebarAnimate => "Slide open",
             Setting::RestoreTabs => "Restore tabs",
             Setting::ScrollbackLines => "Scrollback",
             Setting::ConfigFile => "Settings file",
@@ -179,7 +188,9 @@ impl Setting {
                 "Draw bold text in the bright variant of its color, as iTerm does"
             }
             Setting::SidebarVisible => "The list of tabs down the left",
-            Setting::SidebarWidth => "In points",
+            Setting::SidebarWidth => "Of the full panel, in points",
+            Setting::SidebarRail => "A rail of icons that opens over the panes under the pointer",
+            Setting::SidebarAnimate => "Off makes the rail jump open and closed",
             Setting::RestoreTabs => "Reopen tabs and splits at launch. Starts with the next launch",
             Setting::ScrollbackLines => "Lines kept per pane. Applies to new tabs and splits",
             Setting::ConfigFile => "Everything here is saved to it, and it has more",
@@ -200,6 +211,8 @@ impl Setting {
             Setting::BoldBright => Some(("theme", "bold_is_bright")),
             Setting::SidebarVisible => Some(("sidebar", "visible")),
             Setting::SidebarWidth => Some(("sidebar", "width")),
+            Setting::SidebarRail => Some(("sidebar", "rail")),
+            Setting::SidebarAnimate => Some(("sidebar", "animate")),
             Setting::RestoreTabs => Some(("session", "restore")),
             Setting::ScrollbackLines => Some(("scrollback", "lines")),
             // A color lives in the theme's file, not the config.
@@ -241,6 +254,8 @@ impl Setting {
             Setting::BoldBright => Control::Toggle(config.theme.bold_is_bright.unwrap_or(true)),
             Setting::SidebarVisible => Control::Toggle(config.sidebar.visible),
             Setting::SidebarWidth => Control::Stepper(plain(f64::from(config.sidebar.width))),
+            Setting::SidebarRail => Control::Toggle(config.sidebar.rail),
+            Setting::SidebarAnimate => Control::Toggle(config.sidebar.animate),
             Setting::RestoreTabs => Control::Toggle(config.session.restore),
             Setting::ScrollbackLines => Control::Stepper(config.scrollback.lines.to_string()),
             Setting::ConfigFile => Control::Button("Open".into()),
@@ -284,6 +299,8 @@ impl Setting {
             Setting::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Setting::BoldBright => set(Value::Bool(!config.theme.bold_is_bright.unwrap_or(true))),
             Setting::SidebarVisible => set(Value::Bool(!config.sidebar.visible)),
+            Setting::SidebarRail => set(Value::Bool(!config.sidebar.rail)),
+            Setting::SidebarAnimate => set(Value::Bool(!config.sidebar.animate)),
             Setting::RestoreTabs => set(Value::Bool(!config.session.restore)),
             Setting::FontFamily => Outcome::Edit(config.font.family.clone()),
             Setting::FontSize => step(f64::from(config.font.size), FONT_SIZE),
@@ -363,6 +380,8 @@ impl Change {
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
             (Setting::SidebarWidth, Value::Float(v)) => config.sidebar.width = *v as f32,
+            (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
+            (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
             (Setting::ScrollbackLines, Value::Int(v)) => {
                 let (least, most, _) = SCROLLBACK;

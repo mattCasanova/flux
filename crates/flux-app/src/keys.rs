@@ -138,6 +138,7 @@ actions! {
     ScrollPageUp    => "scroll_page_up",    "Scroll up one page",      Scroll, Prompt;
     ScrollPageDown  => "scroll_page_down",  "Scroll down one page",    Scroll, Prompt;
     ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          View,   Global;
+    SidebarRail     => "sidebar_rail",      "Shrink sidebar to icons", View,   Global;
     CommandPalette  => "command_palette",   "Command palette",         View,   Global;
     ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      View,   Global;
     FontBigger      => "font_bigger",       "Bigger text",             View,   Global;
@@ -407,6 +408,7 @@ impl Keymap {
 
         // View.
         bind(Action::ToggleSidebar, format!("{leader}+b"));
+        bind(Action::SidebarRail, format!("{sibling}+b"));
         bind(Action::CommandPalette, format!("{sibling}+p"));
         bind(Action::ShowShortcuts, format!("{leader}+/"));
         // Text size: the chords every terminal and browser uses. `=`
@@ -604,6 +606,30 @@ impl Chord {
         parts.join("+")
     }
 
+    /// The chord as short as it can be said, for where room is
+    /// tight: `⇧⌘1` on macOS, the same as [`Self::to_label`]
+    /// elsewhere (those keyboards do not print these signs).
+    pub fn to_symbols(&self) -> String {
+        if !cfg!(target_os = "macos") {
+            return self.to_label();
+        }
+        // Apple's own order: control, option, shift, command.
+        let mut out = String::new();
+        for (held, sign) in [
+            (self.ctrl, '⌃'),
+            (self.alt, '⌥'),
+            (self.shift, '⇧'),
+            (self.cmd, '⌘'),
+        ] {
+            if held {
+                out.push(sign);
+            }
+        }
+        let label = self.to_label();
+        out.push_str(label.rsplit('+').next().unwrap_or(&label));
+        out
+    }
+
     /// The chord as people read it: `Cmd+Shift+Up`. The super key is
     /// `Cmd` on macOS and `Super` elsewhere.
     pub fn to_label(&self) -> String {
@@ -785,6 +811,7 @@ mod tests {
                 ("scroll_page_up", "pageup"),
                 ("scroll_page_down", "pagedown"),
                 ("toggle_sidebar", "cmd+b"),
+                ("sidebar_rail", "cmd+shift+b"),
                 ("command_palette", "cmd+shift+p"),
                 ("show_shortcuts", "cmd+/"),
                 ("font_bigger", "cmd+="),
@@ -832,6 +859,7 @@ mod tests {
                 ("scroll_page_up", "pageup"),
                 ("scroll_page_down", "pagedown"),
                 ("toggle_sidebar", "ctrl+shift+b"),
+                ("sidebar_rail", "ctrl+alt+b"),
                 ("command_palette", "ctrl+alt+p"),
                 ("show_shortcuts", "ctrl+shift+/"),
                 ("font_bigger", "ctrl+="),
@@ -1115,6 +1143,7 @@ mod tests {
             "focus_pane_up",
             "focus_pane_down",
             "toggle_sidebar",
+            "sidebar_rail",
             "command_palette",
             "show_shortcuts",
             "font_bigger",

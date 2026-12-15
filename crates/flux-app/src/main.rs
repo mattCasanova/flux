@@ -13,6 +13,7 @@ mod menu;
 mod notices;
 mod palette;
 mod platform;
+mod rail;
 mod settings;
 mod theme;
 mod theme_picker;
