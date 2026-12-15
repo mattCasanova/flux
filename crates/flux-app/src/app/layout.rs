@@ -196,19 +196,19 @@ impl App {
             ),
             None => (Vec::new(), None, flux_types::Rect::new(0.0, 0.0, 0.0, 0.0)),
         };
-        // The border may stand in the window's padding, so that it
-        // is as far from the text on every side as it is on the side
-        // of a divider; never past it.
-        let pad_x = self.config.window.padding_horizontal * self.screen.scale;
-        let pad_y = self.config.window.padding_vertical * self.screen.scale;
-        let bounds = flux_types::Rect::new(
-            bounds.x - pad_x,
-            bounds.y - pad_y,
-            bounds.width + pad_x * 2.0,
-            bounds.height + pad_y * 2.0,
+        // The window's padding is inside the border: at the edge of
+        // the panes' room it runs along the titlebar, the sidebar and
+        // the window's own edge.
+        let left = self.sidebar_width_px();
+        let top = self.titlebar_height_px();
+        let outer = flux_types::Rect::new(
+            left,
+            top,
+            (self.screen.width as f32 - left).max(0.0),
+            (self.screen.height as f32 - top).max(0.0),
         );
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_pane_frames(&gutters, focused, bounds);
+            renderer.set_pane_frames(&gutters, focused, bounds, outer);
         }
     }
 

@@ -314,15 +314,18 @@ impl Renderer {
     }
 
     /// Draw split dividers (`gutters`) and, when there is more than
-    /// one pane, a border around the focused one. The border runs
-    /// down the middle of the gutters beside the pane — over their
-    /// divider lines — and along the edge of `bounds` (the room all
-    /// the panes share) where the pane touches it.
+    /// one pane, a border around the focused one. Where the pane
+    /// meets another, the border runs down the middle of the gutter
+    /// between them, over its divider line. Where it is at the edge
+    /// of `room` (the space all the panes share) the border goes out
+    /// to the same edge of `outer`: the titlebar, the sidebar, the
+    /// window's edge — the padding there is inside the border.
     pub fn set_pane_frames(
         &mut self,
         gutters: &[flux_types::Rect],
         focused: Option<flux_types::Rect>,
-        bounds: flux_types::Rect,
+        room: flux_types::Rect,
+        outer: flux_types::Rect,
     ) {
         let divider = self.ui.divider;
         let accent = self.ui.pane_accent;
@@ -335,26 +338,71 @@ impl Renderer {
             shape: [0.0; 4],
         };
         self.frame_instances.clear();
+        // Where an end of a divider is at the room's edge it goes on
+        // to the outer edge, through the padding, as the border does.
+        let reach = |from: f32, to: f32, room: (f32, f32), outer: (f32, f32)| {
+            let from = if (from - room.0).abs() < 1.0 {
+                outer.0
+            } else {
+                from
+            };
+            let to = if (to - room.1).abs() < 1.0 {
+                outer.1
+            } else {
+                to
+            };
+            (from, to)
+        };
         for g in gutters {
             // A 1px line centered in the gutter.
             let line = if g.width < g.height {
-                flux_types::Rect::new(g.x + (g.width - 1.0) * 0.5, g.y, 1.0, g.height)
+                let (top, bottom) = reach(
+                    g.y,
+                    g.y + g.height,
+                    (room.y, room.y + room.height),
+                    (outer.y, outer.y + outer.height),
+                );
+                flux_types::Rect::new(g.x + (g.width - 1.0) * 0.5, top, 1.0, bottom - top)
             } else {
-                flux_types::Rect::new(g.x, g.y + (g.height - 1.0) * 0.5, g.width, 1.0)
+                let (left, right) = reach(
+                    g.x,
+                    g.x + g.width,
+                    (room.x, room.x + room.width),
+                    (outer.x, outer.x + outer.width),
+                );
+                flux_types::Rect::new(left, g.y + (g.height - 1.0) * 0.5, right - left, 1.0)
             };
             self.frame_instances.push(rect(line, divider));
         }
         if let Some(f) = focused
             && let Some(gutter) = gutters.first()
         {
-            // Half a gutter out from the pane puts each side on the
-            // divider there; at the edge of the room it stops short.
+            // Half a gutter out from the pane puts a side on the
+            // divider there; a side at the room's edge goes to the
+            // outer edge.
             let line = self.ui_scale.round().max(1.0);
             let reach = (gutter.width.min(gutter.height) * 0.5).floor();
-            let left = (f.x - reach).max(bounds.x);
-            let top = (f.y - reach).max(bounds.y);
-            let right = (f.x + f.width + reach).min(bounds.x + bounds.width);
-            let bottom = (f.y + f.height + reach).min(bounds.y + bounds.height);
+            let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
+            let left = if at_edge(f.x, room.x) {
+                outer.x
+            } else {
+                f.x - reach
+            };
+            let top = if at_edge(f.y, room.y) {
+                outer.y
+            } else {
+                f.y - reach
+            };
+            let right = if at_edge(f.x + f.width, room.x + room.width) {
+                outer.x + outer.width
+            } else {
+                f.x + f.width + reach
+            };
+            let bottom = if at_edge(f.y + f.height, room.y + room.height) {
+                outer.y + outer.height
+            } else {
+                f.y + f.height + reach
+            };
             let (wide, tall) = (right - left, bottom - top);
             for side in [
                 flux_types::Rect::new(left, top, wide, line),

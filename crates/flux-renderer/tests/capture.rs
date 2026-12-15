@@ -127,6 +127,7 @@ fn rects_land_where_they_are_asked_to() {
         &[gutter],
         None,
         Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
     );
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 400.0, 300.0, theme.ui.divider, "divider line");
@@ -259,14 +260,17 @@ fn the_focused_pane_has_a_border_all_round() {
     let mut ui = ResolvedTheme::default().ui;
     ui.pane_accent = accent;
     renderer.set_ui_theme(ui);
-    let bounds = Rect::new(0.0, 50.0, WIDTH as f32, HEIGHT as f32 - 50.0);
-    let gutter = Rect::new(396.0, 50.0, 8.0, bounds.height);
-    let right = Rect::new(404.0, 50.0, 396.0, bounds.height);
-    renderer.set_pane_frames(&[gutter], Some(right), bounds);
+    // The room the panes share sits 10 pixels inside the space under
+    // the titlebar (the window's padding).
+    let outer = Rect::new(0.0, 50.0, WIDTH as f32, HEIGHT as f32 - 50.0);
+    let bounds = Rect::new(10.0, 60.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 70.0);
+    let gutter = Rect::new(396.0, 60.0, 8.0, bounds.height);
+    let right = Rect::new(404.0, 60.0, 386.0, bounds.height);
+    renderer.set_pane_frames(&[gutter], Some(right), bounds, outer);
     let frame = renderer.capture().unwrap();
     let (x0, y0, x1, y1) = bounds_of(&frame, accent).expect("a border");
     // Its left side runs down the middle of the gutter; the others
-    // lie along the edge of the room.
+    // go out to the titlebar and the window's edges, padding inside.
     assert_eq!((x0, y0, x1, y1), (400, 50, WIDTH - 1, HEIGHT - 1));
     // A border, not a filled box.
     assert!(!close(frame.pixel(600, 300), rgba(accent)));
@@ -274,7 +278,14 @@ fn the_focused_pane_has_a_border_all_round() {
         assert!(close(frame.pixel(x, y), rgba(accent)), "no side at {x},{y}");
     }
 
-    renderer.set_pane_frames(&[], Some(bounds), bounds);
+    // The pane on the other side: its right side is on the gutter.
+    let left = Rect::new(10.0, 60.0, 386.0, bounds.height);
+    renderer.set_pane_frames(&[gutter], Some(left), bounds, outer);
+    let frame = renderer.capture().unwrap();
+    let (x0, _, x1, _) = bounds_of(&frame, accent).expect("a border");
+    assert_eq!((x0, x1), (0, 399));
+
+    renderer.set_pane_frames(&[], Some(bounds), bounds, outer);
     let frame = renderer.capture().unwrap();
     assert_eq!(bounds_of(&frame, accent), None, "one pane: no border");
 }
