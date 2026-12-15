@@ -38,6 +38,9 @@ fn default_version() -> u32 {
 /// settings page steps through, which keeps to sensible values.
 const FONT_SIZE: (f32, f32) = (4.0, 200.0);
 const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
+/// The UI is laid out to be read at about 13 points; far from that
+/// its rows no longer fit the title bar or the sidebar.
+const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);
 const PADDING: (f32, f32) = (0.0, 400.0);
 const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
 const SCROLLBACK_MOST: usize = 10_000_000;
@@ -75,6 +78,10 @@ pub struct FluxConfig {
     /// `[cursor]` — the text cursor's shape, and whether it blinks.
     #[serde(default)]
     pub cursor: CursorConfig,
+    /// `[ui]` — the font of Flux's own screens (sidebar, settings,
+    /// panels), apart from the terminal's.
+    #[serde(default)]
+    pub ui: UiConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -93,6 +100,41 @@ pub struct BlocksConfig {
 
 fn default_true() -> bool {
     true
+}
+
+/// The size, in points, the UI is drawn at when nothing says
+/// otherwise: the size of a row's main text. Every other size in the
+/// UI (titles, small print, rows, icons, corners) is in proportion.
+pub const UI_FONT_SIZE: f32 = 13.0;
+
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct UiConfig {
+    /// The size of the UI's main text, in points.
+    #[serde(default = "default_ui_font_size")]
+    pub font_size: f32,
+    /// The UI's font. Empty for the system's own.
+    #[serde(default)]
+    pub font_family: String,
+}
+
+fn default_ui_font_size() -> f32 {
+    UI_FONT_SIZE
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            font_size: UI_FONT_SIZE,
+            font_family: String::new(),
+        }
+    }
+}
+
+impl UiConfig {
+    /// How much larger than its designed size the UI is drawn.
+    pub fn zoom(&self) -> f32 {
+        self.font_size / UI_FONT_SIZE
+    }
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -546,6 +588,12 @@ impl FluxConfig {
             &mut config.font.size,
             fallback.font.size,
             FONT_SIZE,
+        );
+        check(
+            "[ui] font_size",
+            &mut config.ui.font_size,
+            fallback.ui.font_size,
+            UI_FONT_SIZE_RANGE,
         );
         check(
             "[font] line_height",

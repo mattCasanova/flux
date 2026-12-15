@@ -220,7 +220,13 @@ impl App {
     /// the windowed renderer and the headless one tests build.
     pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
         renderer.set_cursor(self.config.cursor.look(), self.cursor_on);
-        renderer.set_ui_scale(self.screen.scale);
+        renderer.set_ui_scale(self.ui_scale());
+        if !renderer.set_ui_family(&self.config.ui.font_family) {
+            log::warn!(
+                "config: no font named \"{}\" is installed; the UI uses the system's",
+                self.config.ui.font_family
+            );
+        }
         renderer.set_padding(
             self.config.window.padding_horizontal * self.screen.scale,
             self.config.window.padding_vertical * self.screen.scale,

@@ -553,6 +553,31 @@ impl Renderer {
         self.ui_scale = scale;
     }
 
+    /// Set the font of the UI: `family` by name, or the system's own
+    /// for an empty name. False, and nothing changed, if no font of
+    /// that name is installed.
+    pub fn set_ui_family(&mut self, family: &str) -> bool {
+        let family = family.trim();
+        if family.is_empty() {
+            self.atlas.ui_family = atlas::system_ui_family(&self.atlas.font_system);
+            return true;
+        }
+        // The name as the font itself spells it.
+        let found = self.atlas.font_system.db().faces().find_map(|face| {
+            face.families
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(family))
+                .map(|(name, _)| name.clone())
+        });
+        match found {
+            Some(name) => {
+                self.atlas.ui_family = Some(name);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// `points` in pixels on this screen.
     pub(crate) fn pt(&self, points: f32) -> f32 {
         points * self.ui_scale

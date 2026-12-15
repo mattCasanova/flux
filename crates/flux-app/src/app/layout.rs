@@ -68,6 +68,31 @@ impl App {
         self.refresh_settings();
     }
 
+    /// How many pixels a point of the UI is: the screen's scale, and
+    /// the size the UI's text is set to against the size it was
+    /// designed at. (The terminal's text and the window's own
+    /// measures, the title bar among them, go by the screen alone.)
+    pub(crate) fn ui_scale(&self) -> f32 {
+        self.screen.scale * self.config.ui.zoom()
+    }
+
+    /// Take the UI's font and size from the config: everything set
+    /// in it is measured and drawn again.
+    pub(crate) fn apply_ui_font(&mut self) {
+        let ui_scale = self.ui_scale();
+        let family = self.config.ui.font_family.clone();
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_ui_scale(ui_scale);
+            if !renderer.set_ui_family(&family) {
+                log::warn!("no font named \"{family}\" is installed; the UI keeps its font");
+            }
+        }
+        self.forget_sidebar();
+        self.apply_window_layout();
+        self.update_display();
+        self.request_redraw();
+    }
+
     /// Titlebar strip height in physical pixels.
     pub(super) fn titlebar_height_px(&self) -> f32 {
         let scale = self.screen.scale;
@@ -264,8 +289,9 @@ impl App {
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {}", scale_factor);
         self.screen.scale = scale_factor;
+        let ui_scale = self.ui_scale();
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_ui_scale(scale_factor);
+            renderer.set_ui_scale(ui_scale);
         }
         if !self.rebuild_font(self.font_size, scale_factor) {
             // The text keeps its old size (the failure is logged), but

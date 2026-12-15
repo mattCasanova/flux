@@ -109,6 +109,16 @@ style = "block"
 # Blink about once a second.
 blink = false
 
+[ui]
+# Flux's own screens (the sidebar, settings, menus and panels) are set
+# in their own font, apart from the terminal's above.
+# The size of their main text, in points, from 9 to 24. Titles, small
+# print, rows and icons all grow and shrink with it.
+font_size = 13.0
+# The font. Empty means the system's own. A font that is not installed
+# is refused, with a notice.
+font_family = ""
+
 [input]
 # Color the command line as you type: a command your shell can run is
 # green and one it cannot is red (zsh only: other shells do not tell

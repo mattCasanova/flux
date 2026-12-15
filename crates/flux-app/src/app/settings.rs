@@ -203,7 +203,7 @@ impl App {
         if self.settings_under_pointer() == PageHit::Outside {
             return false;
         }
-        let row_px = 56.0 * self.screen.scale;
+        let row_px = 56.0 * self.ui_scale();
         self.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
             winit::event::MouseScrollDelta::PixelDelta(position) => position.y as f32 / row_px,
@@ -414,6 +414,7 @@ impl App {
                 self.set_font_size(size);
             }
             Setting::FontFamily | Setting::LineHeight => self.refit_font(),
+            Setting::UiSize => self.apply_ui_font(),
             Setting::Padding => {
                 if let Some(mut renderer) = self.renderer.take() {
                     self.configure_renderer(&mut renderer);

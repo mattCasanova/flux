@@ -3693,6 +3693,19 @@ fn snapshot_app_screens_when_asked() {
         t.shoot(&dir, "app-history-search");
         t.key(NamedKey::Escape);
 
+        // The UI's text at 17 points: sidebar, settings, a menu.
+        t.app.config.ui.font_size = 17.0;
+        t.app.apply_ui_font();
+        t.shoot(&dir, "app-ui-large");
+        t.act(Action::OpenSettings);
+        t.shoot(&dir, "app-ui-large-settings");
+        t.act(Action::CommandPalette);
+        t.shoot(&dir, "app-ui-large-palette");
+        t.key(NamedKey::Escape);
+        t.app.close_current_tab();
+        t.app.config.ui.font_size = 13.0;
+        t.app.apply_ui_font();
+
         // A working tab's bar, part way across; and one that knows
         // how far along it is.
         t.feed(0, b"make\r\n");
@@ -6436,6 +6449,8 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
         ),
         ("width = 230", "width = nan", "[sidebar] width"),
         ("width = 230", "width = 100000", "[sidebar] width"),
+        ("font_size = 13.0", "font_size = 0", "[ui] font_size"),
+        ("font_size = 13.0", "font_size = 300", "[ui] font_size"),
     ] {
         t.app.notices.drop_passing();
         let text = SHIPPED_CONFIG.replacen(find, bad, 1);
@@ -6450,6 +6465,7 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
         assert_eq!(t.app.config.font.size, 14.0, "{bad}");
         assert_eq!(t.app.config.font.line_height, 1.2, "{bad}");
         assert_eq!(t.app.config.sidebar.width, 230.0, "{bad}");
+        assert_eq!(t.app.config.ui.font_size, 13.0, "{bad}");
         assert_eq!(
             t.app.mux.focused_pane().unwrap().terminal.cols(),
             cols,
@@ -6460,6 +6476,64 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
             "{bad}: nothing claims it was applied"
         );
     }
+}
+
+/// The UI has its own text size, apart from the terminal's: saved in
+/// the config, the sidebar's rows and the page grow with it at once,
+/// and the terminal's text does not change. Its font can be named,
+/// and one that is not installed is refused.
+#[test]
+fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
+    let scratch = Scratch::new("live-ui-font");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let entry = |t: &TestApp| t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let cell = |t: &TestApp| t.app.renderer.as_ref().unwrap().cell_metrics().height;
+    let (was, cell_was) = (entry(&t), cell(&t));
+    let save = |t: &mut TestApp, text: String| {
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        t.look();
+    };
+
+    save(
+        &mut t,
+        shipped_config_with("font_size = 13.0", "font_size = 19.5"),
+    );
+    assert_eq!(t.app.config.ui.font_size, 19.5);
+    assert!(
+        (entry(&t) / was - 1.5).abs() < 0.02,
+        "{} from {was}",
+        entry(&t)
+    );
+    assert_eq!(cell(&t), cell_was, "the terminal's text is its own size");
+    // Clicks go by the new measure: the second entry is where the
+    // renderer now says it is.
+    t.app.new_tab();
+    t.feed(1, PROMPT);
+    assert_eq!(t.current_tab(), 1);
+    let (x, y) = t.sidebar_entry(0);
+    t.click(x, y);
+    assert_eq!(t.current_tab(), 0);
+
+    // A font by name; then one that is not there.
+    save(
+        &mut t,
+        shipped_config_with("font_family = \"\"", "font_family = \"menlo\""),
+    );
+    assert_eq!(t.app.config.ui.font_family, "menlo");
+    assert!((entry(&t) - was).abs() < 0.5, "the size went back");
+    t.app.notices.drop_passing();
+    save(
+        &mut t,
+        shipped_config_with("font_family = \"\"", "font_family = \"No Such Font\""),
+    );
+    assert!(
+        t.notice_text().contains("no font named \"No Such Font\""),
+        "{:?}",
+        t.notice_text()
+    );
+    assert_eq!(t.app.config.ui.font_family, "menlo", "kept");
 }
 
 /// A font that is not installed is refused when saved in the config
