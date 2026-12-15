@@ -274,7 +274,10 @@ impl Renderer {
             let row = [popup_left_x, y, columns.width as f32 * cell_w, cell_h];
             instances.push(solid(row, bg));
 
+            // On the chosen row everything is in the one color made
+            // to be read on it.
             let fg = match kind {
+                _ if is_selected => self.ui.popup_selected_text,
                 PopupKind::Directory => fg_dir,
                 PopupKind::File => fg_file,
                 PopupKind::Symlink => fg_symlink,
@@ -292,7 +295,7 @@ impl Renderer {
                 }
             }
 
-            let label_fg = dimmed(fg_file, bg);
+            let label_fg = dimmed(if is_selected { fg } else { fg_file }, bg);
             if let Some(label_start) = columns.label_start {
                 for (i, ch) in kind.label().chars().enumerate() {
                     let x = col_x(label_start + i);

@@ -90,6 +90,7 @@ input_dim  = "#6a7799"
 # Menus: completion, the command palette, the shortcut sheet.
 popup_bg          = "#1f2335"
 popup_selected_bg = "#3b4261"
+popup_selected_text = "#c0caf5"
 popup_directory   = "#7aa2f7"
 popup_file        = "#c0caf5"
 popup_symlink     = "#bb9af7"

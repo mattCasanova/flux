@@ -3651,6 +3651,18 @@ fn snapshot_app_screens_when_asked() {
         t.act(Action::PrevTab);
         t.act(Action::ClosePane);
         t.shoot(&dir, &format!("theme-{name}"));
+        // The command palette in each theme: its selected row is the
+        // one place a theme's "selected" pair is seen whole.
+        if name == "tokyo-night-neon" {
+            t.act(Action::CommandPalette);
+            t.key(NamedKey::ArrowDown);
+            t.shoot(&dir, "theme-neon-palette");
+            t.key(NamedKey::Escape);
+            t.act(Action::OpenSettings);
+            t.key(NamedKey::ArrowDown);
+            t.shoot(&dir, "theme-neon-settings");
+            t.act(Action::ClosePane);
+        }
     }
 }
 

@@ -595,7 +595,8 @@ impl Renderer {
                 ),
                 canvas.pt(measure::RADIUS),
                 canvas.pt(measure::HAIRLINE),
-                ui.popup_selected_bg,
+                // A well to type in: sunk, not lit like a chosen row.
+                ui.tab_bg,
                 ui.divider,
             );
             let (left, typed_w) = match typed {
@@ -638,6 +639,13 @@ impl Renderer {
             };
             let left = x + run.col as f32 * cell_w;
             let on_cursor_row = placed.cursor.is_some_and(|(_, row)| row == run.row);
+            // What stands on the selected row's bar is in the color
+            // made to be read there.
+            let on_bar = placed.selection.is_some_and(|(_, row, _)| row == run.row);
+            let fg = match run.style {
+                Style::Label | Style::Hint | Style::Dim if on_bar => ui.popup_selected_text,
+                _ => fg,
+            };
             let mut room = right_edge - left;
             // A heading or a row keeps to its own column, so one that
             // is wider than its cells cannot run into the next.
@@ -655,7 +663,12 @@ impl Renderer {
                 let hint_right = x + (hint.col + width(&hint.text)) as f32 * cell_w;
                 let line = canvas.text(&hint.text, text_size, UiWeight::Regular, hint_right - left);
                 let hint_left = hint_right - line.width;
-                canvas.draw(&line, hint_left, top_of(hint.row, text_size), ui.input_dim);
+                let hint_fg = if on_bar {
+                    ui.popup_selected_text
+                } else {
+                    ui.input_dim
+                };
+                canvas.draw(&line, hint_left, top_of(hint.row, text_size), hint_fg);
                 room = hint_left - hint_gap - left;
             }
             if run.style == Style::Prompt {
