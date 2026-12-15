@@ -23,16 +23,17 @@ pub struct HistoryPanel {
     pub x: f32,
     pub bottom: f32,
     pub width: f32,
+    /// The line over the rows: what this is, and what is being
+    /// searched for if anything is.
+    pub title: String,
     /// Oldest first.
     pub rows: Vec<HistoryRow>,
-    /// The lit row.
-    pub selected: usize,
+    /// The lit row, if any row is.
+    pub selected: Option<usize>,
     /// The line under the rows: how to move and how to leave.
     pub hint: String,
 }
 
-/// The panel's title row.
-const TITLE: &str = "HISTORY";
 /// Blank columns inside each edge.
 const PAD_COLS: usize = 2;
 
@@ -85,7 +86,7 @@ impl Renderer {
                 }
             };
             write(
-                TITLE,
+                &panel.title,
                 PAD_COLS,
                 0,
                 ui.input_dim,
@@ -95,7 +96,7 @@ impl Renderer {
 
             for (index, row) in panel.rows.iter().enumerate() {
                 let line = index + 1;
-                let lit = index == panel.selected;
+                let lit = panel.selected == Some(index);
                 let (fg, dim, bg) = if lit {
                     (
                         ui.popup_selected_text,

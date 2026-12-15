@@ -3583,7 +3583,7 @@ fn snapshot_app_screens_when_asked() {
         t.shoot(&dir, "app-input-color");
 
         // The history panel, a few commands back.
-        for _ in 0..40 {
+        for _ in 0..80 {
             t.key(NamedKey::Backspace);
         }
         for (ago, command) in [
@@ -3607,6 +3607,10 @@ fn snapshot_app_screens_when_asked() {
         t.key(NamedKey::ArrowUp);
         t.key(NamedKey::ArrowUp);
         t.shoot(&dir, "app-history");
+        t.key(NamedKey::Escape);
+        t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+        t.type_text("cd");
+        t.shoot(&dir, "app-history-search");
         t.key(NamedKey::Escape);
 
         // A working tab's bar, part way across; and one that knows
@@ -5971,6 +5975,68 @@ fn walking_back_through_history_shows_it_as_a_list() {
     t.key(NamedKey::ArrowUp);
     t.key(NamedKey::Enter);
     assert!(t.written(0).ends_with("ls -la\r") || t.written(0).ends_with("ls -la\n"));
+    assert_eq!(rows(&t), None);
+}
+
+/// Ctrl+R searches the history: the panel shows the commands that
+/// hold what is typed, the arrows move through them, Enter runs the
+/// one stood on, and Esc puts back what was being typed.
+#[test]
+fn ctrl_r_searches_the_history() {
+    let Some(mut t) = TestApp::new() else { return };
+    let rows = |t: &TestApp| {
+        t.app
+            .renderer
+            .as_ref()
+            .unwrap()
+            .history_rows()
+            .map(|(.., count)| count)
+    };
+    for command in ["git pull", "cargo build", "git push", "ls -la"] {
+        t.type_text(command);
+        t.key(NamedKey::Enter);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+    }
+    let sent = t.written(0).len();
+    t.type_text("dra");
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert_eq!(rows(&t), Some(0), "nothing holds `dra`");
+    assert_eq!(t.written(0).len(), sent, "Ctrl+R was sent to the shell");
+    for _ in 0..3 {
+        t.key(NamedKey::Backspace);
+    }
+    assert_eq!(rows(&t), Some(4), "everything");
+    t.type_text("git p");
+    assert_eq!(rows(&t), Some(2));
+    assert_eq!(t.input(), "git push", "the newest match");
+    t.key(NamedKey::ArrowUp);
+    assert_eq!(t.input(), "git pull");
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    assert_eq!(
+        t.input(),
+        "git pull",
+        "Ctrl+R again is older; this is the oldest"
+    );
+
+    // Esc: the draft is back, the panel gone.
+    t.key(NamedKey::Escape);
+    assert_eq!(t.input(), "dra");
+    assert_eq!(rows(&t), None);
+
+    // Enter runs the command stood on.
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    for _ in 0..3 {
+        t.key(NamedKey::Backspace);
+    }
+    t.type_text("cargo");
+    t.key(NamedKey::Enter);
+    assert!(
+        t.written(0)[sent..].starts_with("cargo build"),
+        "{:?}",
+        &t.written(0)[sent..]
+    );
     assert_eq!(rows(&t), None);
 }
 

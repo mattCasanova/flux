@@ -41,6 +41,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   path autocomplete (`Tab`), undo/redo. The shell's own prompt is hidden
   while you type — the input box *is* the prompt — and reappears as the
   block header once the command runs.
+- **History you can see.** Up at the prompt opens a list above the
+  input box: the commands you ran, each with when, the one you are
+  on lit. Up and Down move, Enter runs it, Esc puts back what you
+  were typing. `Ctrl+R` searches: type a few words, in any order,
+  and the list narrows to commands that hold them.
 - **A colored command line.** As you type, a command your shell can
   run turns green and one it cannot turns red; options, strings and
   variables get their own colors, and a word that names a file or

@@ -316,6 +316,18 @@ impl App {
     fn handle_keyboard_cooked(&mut self, event: &KeyInput) {
         use winit::keyboard::{Key, NamedKey};
 
+        // A search of the history has the keys first.
+        if self.input_ref().is_some_and(|e| e.search_query().is_some())
+            && self.key_in_history_search(event)
+        {
+            return;
+        }
+        // Ctrl+R starts one.
+        if event.text.as_deref() == Some("\x12") && !self.modifiers.super_key() {
+            self.edit_input(false, |editor| editor.search_start());
+            return;
+        }
+
         let Key::Named(named) = &event.logical else {
             return self.type_at_prompt(event.text.as_deref());
         };
@@ -396,6 +408,45 @@ impl App {
         }
         self.update_input_display();
         self.request_redraw();
+    }
+
+    /// A key pressed while the history is being searched. Typing
+    /// narrows the search, the arrows (and Ctrl+R again) move through
+    /// what matches, Esc gives it up. True if the search took the
+    /// key; any other key ends the search with the command stood on
+    /// left in the box, and is then handled as usual — so Enter runs
+    /// it, and Left starts editing it.
+    fn key_in_history_search(&mut self, event: &KeyInput) -> bool {
+        use winit::keyboard::{Key, NamedKey};
+        let typed = event.text.as_deref().filter(|text| {
+            !text.is_empty()
+                && !text.chars().any(char::is_control)
+                && !self.modifiers.super_key()
+                && !self.modifiers.control_key()
+        });
+        match (&event.logical, event.text.as_deref()) {
+            (Key::Named(NamedKey::Escape), _) => {
+                self.edit_input(false, |editor| editor.cancel_history_recall());
+            }
+            (Key::Named(NamedKey::Backspace), _) => {
+                self.edit_input(false, |editor| editor.search_backspace());
+            }
+            (Key::Named(NamedKey::ArrowUp), _) | (_, Some("\x12")) => {
+                self.edit_input(false, |editor| editor.search_step(-1));
+            }
+            (Key::Named(NamedKey::ArrowDown), _) => {
+                self.edit_input(false, |editor| editor.search_step(1));
+            }
+            (Key::Character(_) | Key::Named(NamedKey::Space), _) if typed.is_some() => {
+                let text = typed.unwrap_or_default().to_string();
+                self.edit_input(false, |editor| editor.search_type(&text));
+            }
+            _ => {
+                self.edit_input(false, |editor| editor.search_keep());
+                return false;
+            }
+        }
+        true
     }
 
     /// Up: recall the previous command, unless the cursor is on a

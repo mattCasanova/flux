@@ -295,16 +295,40 @@ fn history_panel(
     bottom: f32,
     width: f32,
 ) -> Option<flux_renderer::HistoryPanel> {
-    let at = editor.history_cursor()?;
     let history = editor.history();
-    let len = history.len();
-    let first = at.min(len.saturating_sub(HISTORY_ROWS));
-    let last = (first + HISTORY_ROWS).min(len);
+    let at = editor.history_cursor();
+    if editor.search_query().is_none() && at.is_none() {
+        return None;
+    }
+    // The commands on offer, as places in the history: every one,
+    // or, in a search, the ones that match.
+    let (places, title, hint): (Vec<usize>, String, &str) = match editor.search_query() {
+        Some(query) => (
+            editor.search_matches().to_vec(),
+            match (query.is_empty(), editor.search_matches().is_empty()) {
+                (true, _) => "HISTORY · type to search".into(),
+                (false, false) => format!("HISTORY · {query}"),
+                (false, true) => format!("HISTORY · {query} · nothing matches"),
+            },
+            "type to narrow · ↑ ↓ to move · enter runs · esc dismisses",
+        ),
+        None => (
+            (0..history.len()).collect(),
+            "HISTORY".into(),
+            "↑ ↓ to move · enter runs · esc dismisses · ctrl+r searches",
+        ),
+    };
+    let stood_on = at.and_then(|at| places.iter().position(|place| *place == at));
+    let first = stood_on
+        .unwrap_or(places.len())
+        .min(places.len().saturating_sub(HISTORY_ROWS));
+    let last = (first + HISTORY_ROWS).min(places.len());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let rows = (first..last)
-        .map(|index| flux_renderer::HistoryRow {
+    let rows = places[first..last]
+        .iter()
+        .map(|&index| flux_renderer::HistoryRow {
             command: history.get(index).unwrap_or_default().to_string(),
             when: history
                 .at(index)
@@ -316,8 +340,9 @@ fn history_panel(
         x,
         bottom,
         width,
+        title,
         rows,
-        selected: at - first,
-        hint: "↑ ↓ to move · enter runs · esc dismisses".into(),
+        selected: stood_on.map(|at| at - first),
+        hint: hint.into(),
     })
 }
