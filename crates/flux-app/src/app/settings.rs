@@ -237,36 +237,7 @@ impl App {
             .as_ref()
             .is_some_and(|state| state.typing.is_some());
         if typing {
-            match &event.logical {
-                Key::Named(NamedKey::Enter) => self.stop_typing_a_setting(true),
-                Key::Named(NamedKey::Escape) => self.stop_typing_a_setting(false),
-                Key::Named(NamedKey::Backspace) => {
-                    if let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut())
-                    {
-                        text.pop();
-                    }
-                }
-                _ => {
-                    // Chords are not text.
-                    let chord = self.modifiers.super_key() || self.modifiers.control_key();
-                    let printable: String = event
-                        .text
-                        .as_deref()
-                        .unwrap_or("")
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .collect();
-                    if !chord
-                        && let Some((_, text)) =
-                            self.settings.as_mut().and_then(|s| s.typing.as_mut())
-                    {
-                        let room = TYPED_MOST.saturating_sub(text.chars().count());
-                        text.extend(printable.chars().take(room));
-                    }
-                }
-            }
-            self.refresh_settings();
-            return self.request_redraw();
+            return self.type_into_setting(event);
         }
 
         let fits = self.settings_rows_fit();
@@ -309,6 +280,39 @@ impl App {
                 }
             }
             _ => {}
+        }
+        self.refresh_settings();
+        self.request_redraw();
+    }
+
+    /// A key while a setting's value is being typed: Enter takes
+    /// it, Esc drops it, anything else edits it.
+    fn type_into_setting(&mut self, event: &KeyInput) {
+        match &event.logical {
+            Key::Named(NamedKey::Enter) => self.stop_typing_a_setting(true),
+            Key::Named(NamedKey::Escape) => self.stop_typing_a_setting(false),
+            Key::Named(NamedKey::Backspace) => {
+                if let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut()) {
+                    text.pop();
+                }
+            }
+            _ => {
+                // Chords are not text.
+                let chord = self.modifiers.super_key() || self.modifiers.control_key();
+                let printable: String = event
+                    .text
+                    .as_deref()
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect();
+                if !chord
+                    && let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut())
+                {
+                    let room = TYPED_MOST.saturating_sub(text.chars().count());
+                    text.extend(printable.chars().take(room));
+                }
+            }
         }
         self.refresh_settings();
         self.request_redraw();

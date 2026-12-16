@@ -157,6 +157,41 @@ impl App {
     fn take_in_settings(&mut self, new: &FluxConfig, before: &FluxConfig) -> (bool, bool) {
         let old = self.config.clone();
         let (mut usable, mut refused) = new.usable_or(&old);
+        self.keep_installed_fonts(&mut usable, &old, &mut refused);
+        self.say_refused(&refused);
+
+        live_settings(&mut self.config, &usable);
+        let waits = self.waits_for_launch(before, &usable);
+        let applied = self.config != old;
+
+        self.show_font_change(&old);
+        self.show_padding_change(&old);
+        self.show_sidebar_change(&old);
+        if self.config.input != old.input {
+            self.update_input_display();
+        }
+        if self.config.cursor != old.cursor {
+            self.apply_cursor_look();
+        }
+        if self.config.ui != old.ui {
+            self.apply_ui_font();
+        }
+        if applied {
+            // The settings page shows values; they may be new.
+            self.refresh_settings();
+            self.request_redraw();
+        }
+        (applied, waits)
+    }
+
+    /// A font `usable` newly names that is not installed is not
+    /// taken: the one in `old` stays, and `refused` says so.
+    fn keep_installed_fonts(
+        &self,
+        usable: &mut FluxConfig,
+        old: &FluxConfig,
+        refused: &mut Vec<String>,
+    ) {
         if usable.font.family != old.font.family
             && self
                 .renderer
@@ -182,39 +217,47 @@ impl App {
             ));
             usable.ui.font_family.clone_from(&old.ui.font_family);
         }
-        if let Some(first) = refused.first() {
-            for line in &refused {
-                log::warn!("config: {line}");
-            }
-            let more = match refused.len() - 1 {
-                0 => String::new(),
-                n => format!(" (+{n} more in the log)"),
-            };
-            let line: String = first.chars().take(90).collect();
-            self.flash_notice(format!("config: {line}{more}"), NoticeTone::Warning);
-        }
+    }
 
-        live_settings(&mut self.config, &usable);
-        // Of what this save changed, what is not a live setting waits.
-        // Compared between the file before and after: a change taken
-        // in now is not said to wait,
-        // and a wait said at an earlier save is not said again.
-        let waits = {
-            let mut was = before.clone();
-            live_settings(&mut was, &usable);
-            was.theme = usable.theme.clone();
-            // What the window runs with: the live settings as just
-            // taken, the rest as Flux started. A save that puts the
-            // file back to that has nothing waiting.
-            let mut running = self.config.clone();
-            running.theme = usable.theme.clone();
-            was != usable && running != usable
+    /// Log every value that was not taken, and say the first on
+    /// screen.
+    fn say_refused(&mut self, refused: &[String]) {
+        let Some(first) = refused.first() else {
+            return;
         };
-        let applied = self.config != old;
+        for line in refused {
+            log::warn!("config: {line}");
+        }
+        let more = match refused.len() - 1 {
+            0 => String::new(),
+            n => format!(" (+{n} more in the log)"),
+        };
+        let line: String = first.chars().take(90).collect();
+        self.flash_notice(format!("config: {line}{more}"), NoticeTone::Warning);
+    }
 
-        // One font rebuild for whatever of size, family and line
-        // height changed. `set_font_size` does nothing when the window
-        // is already at that size (zoomed there by hand).
+    /// Whether something this save changed waits for the next
+    /// launch: of what it changed, what is not a live setting.
+    /// Compared between the file before and after (`usable`): a
+    /// change taken in now is not said to wait, and a wait said at
+    /// an earlier save is not said again. Asked once the live
+    /// settings are in `self.config`.
+    fn waits_for_launch(&self, before: &FluxConfig, usable: &FluxConfig) -> bool {
+        let mut was = before.clone();
+        live_settings(&mut was, usable);
+        was.theme = usable.theme.clone();
+        // What the window runs with: the live settings as just
+        // taken, the rest as Flux started. A save that puts the
+        // file back to that has nothing waiting.
+        let mut running = self.config.clone();
+        running.theme = usable.theme.clone();
+        was != *usable && running != *usable
+    }
+
+    /// One font rebuild for whatever of size, family and line
+    /// height changed from `old`. `set_font_size` does nothing when
+    /// the window is already at that size (zoomed there by hand).
+    fn show_font_change(&mut self, old: &FluxConfig) {
         let font_changed = self.config.font != old.font;
         #[expect(
             clippy::float_cmp,
@@ -228,6 +271,11 @@ impl App {
         } else if font_changed {
             self.refit_font();
         }
+    }
+
+    /// Hand the renderer the window's padding, if it changed from
+    /// `old`.
+    fn show_padding_change(&mut self, old: &FluxConfig) {
         let padding = (
             self.config.window.padding_horizontal,
             self.config.window.padding_vertical,
@@ -238,6 +286,12 @@ impl App {
             self.configure_renderer(&mut renderer);
             self.renderer = Some(renderer);
         }
+    }
+
+    /// Lay the window out again if `[window]` or `[sidebar]` changed
+    /// from `old`, the sidebar shown, hidden or made a rail as the
+    /// file now says.
+    fn show_sidebar_change(&mut self, old: &FluxConfig) {
         let sidebar_switched = self.config.sidebar.visible != old.sidebar.visible
             || self.config.sidebar.rail != old.sidebar.rail;
         if sidebar_switched {
@@ -255,21 +309,6 @@ impl App {
         if sidebar_switched {
             self.aim_rail();
         }
-        if self.config.input != old.input {
-            self.update_input_display();
-        }
-        if self.config.cursor != old.cursor {
-            self.apply_cursor_look();
-        }
-        if self.config.ui != old.ui {
-            self.apply_ui_font();
-        }
-        if applied {
-            // The settings page shows values; they may be new.
-            self.refresh_settings();
-            self.request_redraw();
-        }
-        (applied, waits)
     }
 
     /// Work the colors out again from the config and the theme files

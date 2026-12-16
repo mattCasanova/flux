@@ -348,8 +348,7 @@ impl Keymap {
     /// leader splits; W with the leader closes the thing in front of
     /// you (the pane, or the tab when it is the last pane).
     pub(crate) fn defaults_for(mac: bool) -> Self {
-        let leader = if mac { "cmd" } else { "ctrl+shift" };
-        let sibling = if mac { "cmd+shift" } else { "ctrl+alt" };
+        let keys = Leaders::of(mac);
         let mut map = Self {
             bindings: HashMap::new(),
             primary: HashMap::new(),
@@ -357,7 +356,7 @@ impl Keymap {
         #[expect(
             clippy::expect_used,
             clippy::panic,
-            reason = "every chord below is written out here, and the test `defaults_have_no_collisions_on_either_platform` builds both layouts: one that does not parse, or is bound twice, fails that test and is never shipped"
+            reason = "every default chord is written out in `Leaders`' tables, and the test `defaults_have_no_collisions_on_either_platform` builds both layouts: one that does not parse, or is bound twice, fails that test and is never shipped"
         )]
         let mut bind = |action: Action, chord: String| {
             let chord = Chord::parse(&chord).expect("default chord parses");
@@ -366,79 +365,15 @@ impl Keymap {
                 panic!("default chord collision: {prev:?} and {action:?}");
             }
         };
-
-        // Tabs.
-        bind(Action::NewTab, format!("{leader}+t"));
-        bind(Action::CloseTab, format!("{sibling}+w"));
-        if mac {
-            bind(Action::NextTab, "cmd+]".into());
-            bind(Action::PrevTab, "cmd+[".into());
-        } else {
-            // What every Linux terminal and browser uses.
-            bind(Action::NextTab, "ctrl+pagedown".into());
-            bind(Action::PrevTab, "ctrl+pageup".into());
+        let groups = [
+            keys.tabs(),
+            keys.panes_and_blocks(),
+            keys.edit_and_scroll(),
+            keys.view(),
+        ];
+        for (action, chord) in groups.into_iter().flatten() {
+            bind(action, chord);
         }
-        let tab_modifier = if mac { "cmd" } else { "alt" };
-        for (i, tab) in Action::TABS.into_iter().enumerate() {
-            bind(tab, format!("{tab_modifier}+{}", i + 1));
-        }
-
-        // Panes.
-        bind(Action::SplitRight, format!("{leader}+enter"));
-        bind(Action::SplitDown, format!("{sibling}+enter"));
-        bind(Action::ClosePane, format!("{leader}+w"));
-        bind(Action::ZoomPane, format!("{sibling}+m"));
-        bind(Action::FocusPaneLeft, format!("{leader}+left"));
-        bind(Action::FocusPaneRight, format!("{leader}+right"));
-        bind(Action::FocusPaneUp, format!("{leader}+up"));
-        bind(Action::FocusPaneDown, format!("{leader}+down"));
-
-        // Blocks: the sibling tier of the pane arrows.
-        bind(Action::PrevBlock, format!("{sibling}+up"));
-        bind(Action::NextBlock, format!("{sibling}+down"));
-        bind(Action::CopyBlockOutput, format!("{sibling}+c"));
-
-        // Edit.
-        bind(Action::Copy, format!("{leader}+c"));
-        bind(Action::Paste, format!("{leader}+v"));
-        // At the prompt the editor owns the keyboard, so plain Ctrl+Z
-        // is undo on Linux; under a running program it is never
-        // consulted (prompt-only) and reaches the shell as SIGTSTP.
-        let undo = if mac { "cmd" } else { "ctrl" };
-        bind(Action::Undo, format!("{undo}+z"));
-        bind(Action::Redo, format!("{undo}+shift+z"));
-        bind(Action::Find, format!("{leader}+f"));
-
-        // Scroll.
-        bind(Action::ScrollLineUp, "alt+up".into());
-        bind(Action::ScrollLineDown, "alt+down".into());
-        bind(Action::ScrollPageUp, "pageup".into());
-        bind(Action::ScrollPageDown, "pagedown".into());
-
-        // View.
-        bind(Action::ToggleSidebar, format!("{leader}+b"));
-        bind(Action::SidebarRail, format!("{sibling}+b"));
-        bind(Action::CommandPalette, format!("{sibling}+p"));
-        bind(Action::ShowShortcuts, format!("{leader}+/"));
-        // Text size: the chords every terminal and browser uses. `=`
-        // is the unshifted `+` key; the shifted spelling is bound too,
-        // so both "Cmd+=" and "Cmd++" grow the text.
-        let zoom = if mac { "cmd" } else { "ctrl" };
-        bind(Action::FontBigger, format!("{zoom}+="));
-        // `+` typed with Shift (US), and `+` as its own key (German,
-        // Nordic and Spanish layouts, the numpad).
-        bind(Action::FontBigger, format!("{zoom}+shift++"));
-        bind(Action::FontBigger, format!("{zoom}++"));
-        bind(Action::FontSmaller, format!("{zoom}+-"));
-        bind(Action::FontReset, format!("{zoom}+0"));
-        // The settings chord of every macOS app, and of the Linux
-        // editors that have one.
-        bind(Action::OpenSettings, format!("{zoom}+,"));
-        // The file behind the settings screen, for what the screen
-        // does not show.
-        bind(Action::OpenConfig, format!("{sibling}+,"));
-        // K for colors; `{leader}+k` is kept for clearing the pane.
-        bind(Action::PickTheme, format!("{sibling}+k"));
         map
     }
 
@@ -668,6 +603,124 @@ impl Chord {
     }
 }
 
+/// The modifiers the default chords are built from, for one
+/// platform. Each table below lists an area's chords; where an
+/// action has more than one, the first is the one shown for it.
+struct Leaders {
+    mac: bool,
+    /// Cmd on macOS; Ctrl+Shift on Linux.
+    leader: &'static str,
+    /// The leader's second tier: Cmd+Shift / Ctrl+Alt.
+    sibling: &'static str,
+}
+
+impl Leaders {
+    const fn of(mac: bool) -> Self {
+        Self {
+            mac,
+            leader: if mac { "cmd" } else { "ctrl+shift" },
+            sibling: if mac { "cmd+shift" } else { "ctrl+alt" },
+        }
+    }
+
+    fn tabs(&self) -> Vec<(Action, String)> {
+        let Self {
+            mac,
+            leader,
+            sibling,
+        } = *self;
+        let mut chords = vec![
+            (Action::NewTab, format!("{leader}+t")),
+            (Action::CloseTab, format!("{sibling}+w")),
+        ];
+        if mac {
+            chords.push((Action::NextTab, "cmd+]".into()));
+            chords.push((Action::PrevTab, "cmd+[".into()));
+        } else {
+            // What every Linux terminal and browser uses.
+            chords.push((Action::NextTab, "ctrl+pagedown".into()));
+            chords.push((Action::PrevTab, "ctrl+pageup".into()));
+        }
+        let tab_modifier = if mac { "cmd" } else { "alt" };
+        for (i, tab) in Action::TABS.into_iter().enumerate() {
+            chords.push((tab, format!("{tab_modifier}+{}", i + 1)));
+        }
+        chords
+    }
+
+    fn panes_and_blocks(&self) -> Vec<(Action, String)> {
+        let Self {
+            leader, sibling, ..
+        } = *self;
+        vec![
+            (Action::SplitRight, format!("{leader}+enter")),
+            (Action::SplitDown, format!("{sibling}+enter")),
+            (Action::ClosePane, format!("{leader}+w")),
+            (Action::ZoomPane, format!("{sibling}+m")),
+            (Action::FocusPaneLeft, format!("{leader}+left")),
+            (Action::FocusPaneRight, format!("{leader}+right")),
+            (Action::FocusPaneUp, format!("{leader}+up")),
+            (Action::FocusPaneDown, format!("{leader}+down")),
+            // Blocks: the sibling tier of the pane arrows.
+            (Action::PrevBlock, format!("{sibling}+up")),
+            (Action::NextBlock, format!("{sibling}+down")),
+            (Action::CopyBlockOutput, format!("{sibling}+c")),
+        ]
+    }
+
+    fn edit_and_scroll(&self) -> Vec<(Action, String)> {
+        let Self { mac, leader, .. } = *self;
+        // At the prompt the editor owns the keyboard, so plain Ctrl+Z
+        // is undo on Linux; under a running program it is never
+        // consulted (prompt-only) and reaches the shell as SIGTSTP.
+        let undo = if mac { "cmd" } else { "ctrl" };
+        vec![
+            (Action::Copy, format!("{leader}+c")),
+            (Action::Paste, format!("{leader}+v")),
+            (Action::Undo, format!("{undo}+z")),
+            (Action::Redo, format!("{undo}+shift+z")),
+            (Action::Find, format!("{leader}+f")),
+            (Action::ScrollLineUp, "alt+up".into()),
+            (Action::ScrollLineDown, "alt+down".into()),
+            (Action::ScrollPageUp, "pageup".into()),
+            (Action::ScrollPageDown, "pagedown".into()),
+        ]
+    }
+
+    fn view(&self) -> Vec<(Action, String)> {
+        let Self {
+            mac,
+            leader,
+            sibling,
+        } = *self;
+        // Text size: the chords every terminal and browser uses.
+        let zoom = if mac { "cmd" } else { "ctrl" };
+        vec![
+            (Action::ToggleSidebar, format!("{leader}+b")),
+            (Action::SidebarRail, format!("{sibling}+b")),
+            (Action::CommandPalette, format!("{sibling}+p")),
+            (Action::ShowShortcuts, format!("{leader}+/")),
+            // `=` is the unshifted `+` key; the shifted spelling is
+            // bound too, so both "Cmd+=" and "Cmd++" grow the text.
+            (Action::FontBigger, format!("{zoom}+=")),
+            // `+` typed with Shift (US), and `+` as its own key (German,
+            // Nordic and Spanish layouts, the numpad).
+            (Action::FontBigger, format!("{zoom}+shift++")),
+            (Action::FontBigger, format!("{zoom}++")),
+            (Action::FontSmaller, format!("{zoom}+-")),
+            (Action::FontReset, format!("{zoom}+0")),
+            // The settings chord of every macOS app, and of the Linux
+            // editors that have one.
+            (Action::OpenSettings, format!("{zoom}+,")),
+            // The file behind the settings screen, for what the screen
+            // does not show.
+            (Action::OpenConfig, format!("{sibling}+,")),
+            // K for colors; `{leader}+k` is kept for clearing the pane.
+            (Action::PickTheme, format!("{sibling}+k")),
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -774,25 +827,10 @@ mod tests {
     /// here is a change to muscle memory — make it on purpose, and
     /// update `resources/default-config.toml` and the README with it.
     #[test]
-    fn default_layouts_are_the_agreed_ones() {
-        let layout = |mac: bool| -> Vec<(&'static str, String)> {
-            let map = Keymap::defaults_for(mac);
-            Action::ALL
-                .iter()
-                .map(|a| (a.info().name, map.chord_of(*a).expect("bound")))
-                .collect()
-        };
-        let expect = |rows: &[(&str, &str)]| -> Vec<(String, String)> {
-            rows.iter()
-                .map(|(n, c)| (n.to_string(), c.to_string()))
-                .collect()
-        };
-        let own = |rows: Vec<(&'static str, String)>| -> Vec<(String, String)> {
-            rows.into_iter().map(|(n, c)| (n.to_string(), c)).collect()
-        };
+    fn default_layout_on_a_mac_is_the_agreed_one() {
         assert_eq!(
-            own(layout(true)),
-            expect(&[
+            layout(true),
+            agreed(&[
                 ("new_tab", "cmd+t"),
                 ("close_tab", "cmd+shift+w"),
                 ("next_tab", "cmd+]"),
@@ -838,9 +876,14 @@ mod tests {
                 ("pick_theme", "cmd+shift+k"),
             ])
         );
+    }
+
+    /// As above, for Linux.
+    #[test]
+    fn default_layout_on_linux_is_the_agreed_one() {
         assert_eq!(
-            own(layout(false)),
-            expect(&[
+            layout(false),
+            agreed(&[
                 ("new_tab", "ctrl+shift+t"),
                 ("close_tab", "ctrl+alt+w"),
                 ("next_tab", "ctrl+pagedown"),
@@ -886,6 +929,21 @@ mod tests {
                 ("pick_theme", "ctrl+alt+k"),
             ])
         );
+    }
+
+    /// Every action's name and the chord shown for it, in one layout.
+    fn layout(mac: bool) -> Vec<(String, String)> {
+        let map = Keymap::defaults_for(mac);
+        Action::ALL
+            .iter()
+            .map(|a| (a.info().name.to_string(), map.chord_of(*a).expect("bound")))
+            .collect()
+    }
+
+    fn agreed(rows: &[(&str, &str)]) -> Vec<(String, String)> {
+        rows.iter()
+            .map(|(n, c)| (n.to_string(), c.to_string()))
+            .collect()
     }
 
     /// The generated config promises ten lines that restore the
@@ -1013,12 +1071,14 @@ mod tests {
         );
     }
 
-    /// Named-key and Alt+digit defaults, pressed as winit reports them.
+    fn press_named(map: &Keymap, key: NamedKey, mods: ModifiersState) -> Option<Action> {
+        map.action_for(&Key::Named(key), &Key::Named(key), mods)
+    }
+
+    /// Named-key defaults on a Mac, pressed as winit reports them.
     #[test]
-    fn named_key_and_digit_defaults_resolve_when_pressed() {
-        let named = |map: &Keymap, key: NamedKey, mods: ModifiersState| {
-            map.action_for(&Key::Named(key), &Key::Named(key), mods)
-        };
+    fn named_key_defaults_resolve_when_pressed_on_a_mac() {
+        let named = press_named;
         let mac = Keymap::defaults_for(true);
         let cmd = mods(true, false, false, false);
         let cmd_shift = mods(true, false, false, true);
@@ -1043,7 +1103,13 @@ mod tests {
             press_shifted(&mac, "W", "w", cmd_shift),
             Some(Action::CloseTab)
         );
+    }
 
+    /// Named-key and Alt+digit defaults on Linux, pressed as winit
+    /// reports them.
+    #[test]
+    fn named_key_and_digit_defaults_resolve_when_pressed_on_linux() {
+        let named = press_named;
         let linux = Keymap::defaults_for(false);
         let ctrl = mods(false, true, false, false);
         let ctrl_shift = mods(false, true, false, true);

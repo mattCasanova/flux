@@ -17,36 +17,15 @@ impl App {
     /// background tab keeps flowing (and its channel doesn't grow
     /// without bound). Only the focused pane triggers a repaint.
     pub(super) fn process_pty_output(&mut self) {
+        let mut news = PtyNews::default();
         let mut focused_dirty = false;
         let mut any_title = false;
-        let mut exited_panes: Vec<u64> = Vec::new();
-        // A shell reported a new folder: the saved layout is stale.
-        let mut folder_changed = false;
-        // A shell said anew what it can run: what is typed may be
-        // painted differently now.
-        let mut names_changed = false;
+        let mut bells: Vec<usize> = Vec::new();
         let focused_id = self.mux.focused_pane().map(|pane| pane.id);
         let current_tab = self.mux.current_tab;
-        let mut bells: Vec<usize> = Vec::new();
 
         for (tab_idx, pane) in self.mux.all_panes_mut() {
-            let mut dirty = false;
-            for event in pane.pty.read_events() {
-                match event {
-                    PtyEvent::Output(bytes) => {
-                        let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
-                        pane.terminal.process_bytes(&bytes);
-                        folder_changed |= pane.terminal.cwd() != folder.as_deref();
-                        names_changed |= pane.terminal.take_shell_names_changed();
-                        pane.note_output(std::time::Instant::now());
-                        dirty = true;
-                    }
-                    PtyEvent::Exited => {
-                        exited_panes.push(pane.id);
-                    }
-                }
-            }
-            if !dirty {
+            if !read_output(pane, &mut news) {
                 continue;
             }
             // Any pane of the current tab is on screen.
@@ -59,32 +38,7 @@ impl App {
                         pane.reply(text.as_bytes());
                     }
                     TermEvent::Title(title) => {
-                        // Every pane keeps its own title; the tab and
-                        // window show the focused pane's.
-                        // A title is the running program's own only
-                        // if it comes once the command is under way.
-                        // Shells set one as a command starts (fish and
-                        // oh-my-zsh write the command line there), and
-                        // titles are read after the whole batch, so the
-                        // order within it is not known: a title within
-                        // a moment of the start is taken for the
-                        // shell's.
-                        pane.command_title = pane
-                            .terminal
-                            .last_command()
-                            .filter(|running| {
-                                running.finished.is_none()
-                                    && pane.terminal.is_executing()
-                                    && running.started.elapsed() >= flux_mux::TITLE_SETTLE
-                                    && !title.is_empty()
-                            })
-                            .map(|running| (title.clone(), running.started))
-                            .or_else(|| {
-                                // An earlier title of this command
-                                // stands until the program changes it.
-                                pane.command_title.take().filter(|_| !title.is_empty())
-                            });
-                        pane.title = (!title.is_empty()).then_some(title);
+                        take_title(pane, title);
                         if Some(pane.id) == focused_id {
                             any_title = true;
                         }
@@ -99,14 +53,14 @@ impl App {
         }
         self.mux.track_activity();
 
-        for pane_id in exited_panes {
+        for pane_id in news.exited_panes {
             self.close_tab_with_pane(pane_id);
         }
 
         if any_title {
             self.apply_focused_title();
         }
-        if folder_changed {
+        if news.folder_changed {
             self.session_changed();
         }
         // Running dots / cwd / titles live in the sidebar — refresh
@@ -114,29 +68,34 @@ impl App {
         self.update_sidebar();
 
         if focused_dirty {
-            // Raw-mode state can change on any PTY output (vim enters alt
-            // screen on launch, fzf flips termios, etc.). Re-check before
-            // rendering the next frame.
-            self.sync_raw_mode();
-
-            // A command starting or finishing moves the cursor between
-            // the input bar and the program: redraw the bars.
-            let wanted = self
-                .mux
-                .focused_pane()
-                .is_some_and(|pane| super::display::bar_cursor(pane, true).is_some());
-            // So do a new folder and new names: what is typed there
-            // is painted by them.
-            if wanted != self.bar_cursor_drawn || folder_changed || names_changed {
-                self.update_input_display();
-            }
-
-            // Selections are content-anchored (alacritty's model), so
-            // new output does NOT invalidate them — alacritty rotates
-            // the anchors with the scrollback and drops the selection
-            // itself if the content scrolls out of history.
-            self.update_display();
+            self.redraw_after_output(news.folder_changed || news.names_changed);
         }
+    }
+
+    /// Draw the current tab again after output in one of its panes.
+    /// `typed_stale`: a new folder or new names, which what is typed
+    /// in the input bar is painted by.
+    fn redraw_after_output(&mut self, typed_stale: bool) {
+        // Raw-mode state can change on any PTY output (vim enters alt
+        // screen on launch, fzf flips termios, etc.). Re-check before
+        // rendering the next frame.
+        self.sync_raw_mode();
+
+        // A command starting or finishing moves the cursor between
+        // the input bar and the program: redraw the bars.
+        let wanted = self
+            .mux
+            .focused_pane()
+            .is_some_and(|pane| super::display::bar_cursor(pane, true).is_some());
+        if wanted != self.bar_cursor_drawn || typed_stale {
+            self.update_input_display();
+        }
+
+        // Selections are content-anchored (alacritty's model), so
+        // new output does NOT invalidate them — alacritty rotates
+        // the anchors with the scrollback and drops the selection
+        // itself if the content scrolls out of history.
+        self.update_display();
     }
 
     /// Detect whether a full-screen program is on the other end of the PTY
@@ -172,4 +131,67 @@ impl App {
         // decided per pane per frame in update_display.
         self.update_input_display();
     }
+}
+
+/// What reading the PTYs turned up, for the window to act on once
+/// every pane has been read.
+#[derive(Default)]
+struct PtyNews {
+    exited_panes: Vec<u64>,
+    /// A shell reported a new folder: the saved layout is stale.
+    folder_changed: bool,
+    /// A shell said anew what it can run: what is typed may be
+    /// painted differently now.
+    names_changed: bool,
+}
+
+/// Feed what `pane`'s PTY has sent into its terminal. True when
+/// there was output.
+fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews) -> bool {
+    let mut dirty = false;
+    for event in pane.pty.read_events() {
+        match event {
+            PtyEvent::Output(bytes) => {
+                let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
+                pane.terminal.process_bytes(&bytes);
+                news.folder_changed |= pane.terminal.cwd() != folder.as_deref();
+                news.names_changed |= pane.terminal.take_shell_names_changed();
+                pane.note_output(std::time::Instant::now());
+                dirty = true;
+            }
+            PtyEvent::Exited => {
+                news.exited_panes.push(pane.id);
+            }
+        }
+    }
+    dirty
+}
+
+/// A program set `pane`'s title. Every pane keeps its own; the tab
+/// and window show the focused pane's.
+fn take_title(pane: &mut crate::mux::Pane, title: String) {
+    // A title is the running program's own only
+    // if it comes once the command is under way.
+    // Shells set one as a command starts (fish and
+    // oh-my-zsh write the command line there), and
+    // titles are read after the whole batch, so the
+    // order within it is not known: a title within
+    // a moment of the start is taken for the
+    // shell's.
+    pane.command_title = pane
+        .terminal
+        .last_command()
+        .filter(|running| {
+            running.finished.is_none()
+                && pane.terminal.is_executing()
+                && running.started.elapsed() >= flux_mux::TITLE_SETTLE
+                && !title.is_empty()
+        })
+        .map(|running| (title.clone(), running.started))
+        .or_else(|| {
+            // An earlier title of this command
+            // stands until the program changes it.
+            pane.command_title.take().filter(|_| !title.is_empty())
+        });
+    pane.title = (!title.is_empty()).then_some(title);
 }

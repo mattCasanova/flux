@@ -559,107 +559,23 @@ impl App {
     pub(crate) fn update_sidebar_at(&mut self, now: std::time::Instant) {
         let height = self.screen.height;
         if !self.sidebar_visible {
-            // Collapsed: the titlebar hosts the persistent toggle.
-            self.show_sidebar_card(None);
-            // Nothing slides in a sidebar that is not shown.
-            self.sweeping = false;
-            let state = (Vec::new(), 0, None, 0, height, 0, false);
-            if self.last_sidebar.as_ref() != Some(&state) {
-                self.last_sidebar = Some(state);
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.hide_sidebar();
-                }
-            }
+            self.hide_sidebar(height);
             return;
         }
         let width = self.sidebar_drawn_px(now);
         let labels = self.rail_open(now);
         let floating = self.sidebar_rail && labels > 0.0;
-        let mut entries: Vec<flux_renderer::SidebarEntry> = Vec::new();
-        let mut card = None;
-        // Where a sliding bar has got to in its crossing, and whether
-        // any entry has one (frames are then owed).
-        let slide = self.sweep_phase(now);
-        let mut sliding = false;
-        for (index, tab) in self.mux.tabs.iter().enumerate() {
-            let cwd = tab
-                .focused_pane()
-                .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
-            let branch = cwd.as_deref().and_then(git_branch);
-            let activities: Vec<Activity> =
-                tab.root.panes().iter().map(|p| p.activity(now)).collect();
-            // What is in front in the focused pane, when not the shell.
-            let program = tab
-                .focused_pane()
-                .filter(|p| p.terminal.is_executing())
-                .and_then(|p| p.pty.foreground_process_name());
-            let status = tab_status(&activities, tab.attention);
-            if self.sidebar_hover == Some(index) && tab.page().is_none() {
-                card = Some(tab_card(
-                    tab,
-                    status,
-                    cwd.as_deref(),
-                    branch.as_deref(),
-                    program.as_deref(),
-                    now,
-                ));
-            }
-            entries.push(flux_renderer::SidebarEntry {
-                title: tab_label(tab),
-                subtitle: match session_title(tab) {
-                    // The title has the top line: the folder moves down.
-                    Some(_) => tab_subtitle(Some(&folder_name(tab)), branch.as_deref()),
-                    None => tab_subtitle(program.as_deref(), branch.as_deref()),
-                },
-                status,
-                icon: match tab.page() {
-                    Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
-                    None => flux_renderer::Icon::SquareTerminal,
-                },
-                hint: Action::TABS
-                    .get(index)
-                    .and_then(|go| self.keymap.chord_for(*go))
-                    .map(super::super::keys::Chord::to_symbols)
-                    .unwrap_or_default(),
-                sweep: (status == TabStatus::Running)
-                    .then(|| {
-                        // How far along, if a program here says; else
-                        // a piece that slides, unless motion is off.
-                        let told = tab
-                            .root
-                            .panes()
-                            .iter()
-                            .filter(|pane| pane.terminal.is_executing())
-                            .filter_map(|pane| pane.terminal.program_status())
-                            .find_map(|said| said.progress);
-                        match told {
-                            Some(done) => {
-                                Some(flux_renderer::Sweep::Filled(f32::from(done) / 100.0))
-                            }
-                            None if self.config.sidebar.animate => {
-                                sliding = true;
-                                Some(flux_renderer::Sweep::Sliding(slide))
-                            }
-                            None => None,
-                        }
-                    })
-                    .flatten(),
-            });
-        }
+        let SidebarRows {
+            entries,
+            card,
+            sliding,
+        } = self.sidebar_rows(now);
         self.sweeping = sliding;
         let focused = self.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
-        // The card stands beside the panel as drawn, level with its
-        // entry. Its own check: it says things the entries do not.
-        let placed = card.zip(hovered).and_then(|(card, index)| {
-            let renderer = self.renderer.as_ref()?;
-            let top = self.titlebar_height_px()
-                + renderer.sidebar_top_pad()
-                + num::f32_from_usize(index) * renderer.sidebar_entry_height();
-            Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
-        });
+        let placed = self.place_card(card, hovered, width);
         self.show_sidebar_card(placed);
         let state = (
             entries.clone(),
@@ -688,6 +604,124 @@ impl App {
                 },
             );
         }
+    }
+
+    /// The sidebar is collapsed: take it and its card off the screen.
+    /// (The titlebar hosts the persistent toggle.)
+    fn hide_sidebar(&mut self, height: u32) {
+        self.show_sidebar_card(None);
+        // Nothing slides in a sidebar that is not shown.
+        self.sweeping = false;
+        let state = (Vec::new(), 0, None, 0, height, 0, false);
+        if self.last_sidebar.as_ref() != Some(&state) {
+            self.last_sidebar = Some(state);
+            if let Some(renderer) = &mut self.renderer {
+                renderer.hide_sidebar();
+            }
+        }
+    }
+
+    /// An entry for every tab, and the card for the hovered one.
+    fn sidebar_rows(&self, now: std::time::Instant) -> SidebarRows {
+        let mut rows = SidebarRows {
+            entries: Vec::new(),
+            card: None,
+            sliding: false,
+        };
+        // Where a sliding bar has got to in its crossing.
+        let slide = self.sweep_phase(now);
+        for (index, tab) in self.mux.tabs.iter().enumerate() {
+            let facts = TabFacts::of(tab, now);
+            if self.sidebar_hover == Some(index) && tab.page().is_none() {
+                rows.card = Some(tab_card(
+                    tab,
+                    facts.status,
+                    facts.cwd.as_deref(),
+                    facts.branch.as_deref(),
+                    facts.program.as_deref(),
+                    now,
+                ));
+            }
+            let sweep = self.tab_sweep(tab, facts.status, slide);
+            if matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))) {
+                rows.sliding = true;
+            }
+            rows.entries
+                .push(self.sidebar_entry(index, tab, &facts, sweep));
+        }
+        rows
+    }
+
+    /// The sidebar's entry for the tab at `index`.
+    fn sidebar_entry(
+        &self,
+        index: usize,
+        tab: &crate::mux::Tab,
+        facts: &TabFacts,
+        sweep: Option<flux_renderer::Sweep>,
+    ) -> flux_renderer::SidebarEntry {
+        flux_renderer::SidebarEntry {
+            title: tab_label(tab),
+            subtitle: match session_title(tab) {
+                // The title has the top line: the folder moves down.
+                Some(_) => tab_subtitle(Some(&folder_name(tab)), facts.branch.as_deref()),
+                None => tab_subtitle(facts.program.as_deref(), facts.branch.as_deref()),
+            },
+            status: facts.status,
+            icon: match tab.page() {
+                Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
+                None => flux_renderer::Icon::SquareTerminal,
+            },
+            hint: Action::TABS
+                .get(index)
+                .and_then(|go| self.keymap.chord_for(*go))
+                .map(super::super::keys::Chord::to_symbols)
+                .unwrap_or_default(),
+            sweep,
+        }
+    }
+
+    /// The bar along a working tab's entry: how far along, if a
+    /// program there says; else a piece that slides (at `slide` of
+    /// its crossing), unless motion is off.
+    fn tab_sweep(
+        &self,
+        tab: &crate::mux::Tab,
+        status: TabStatus,
+        slide: f32,
+    ) -> Option<flux_renderer::Sweep> {
+        if status != TabStatus::Running {
+            return None;
+        }
+        let told = tab
+            .root
+            .panes()
+            .iter()
+            .filter(|pane| pane.terminal.is_executing())
+            .filter_map(|pane| pane.terminal.program_status())
+            .find_map(|said| said.progress);
+        match told {
+            Some(done) => Some(flux_renderer::Sweep::Filled(f32::from(done) / 100.0)),
+            None if self.config.sidebar.animate => Some(flux_renderer::Sweep::Sliding(slide)),
+            None => None,
+        }
+    }
+
+    /// Where `card` goes: beside the panel as drawn (`width` wide),
+    /// level with the hovered entry. Its own check: it says things
+    /// the entries do not.
+    fn place_card(
+        &self,
+        card: Option<flux_renderer::SidebarCard>,
+        hovered: Option<usize>,
+        width: f32,
+    ) -> Option<(flux_renderer::SidebarCard, u32, u32)> {
+        let (card, index) = card.zip(hovered)?;
+        let renderer = self.renderer.as_ref()?;
+        let top = self.titlebar_height_px()
+            + renderer.sidebar_top_pad()
+            + num::f32_from_usize(index) * renderer.sidebar_entry_height();
+        Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
     }
 
     /// What was last drawn of the sidebar and its card no longer
@@ -935,6 +969,60 @@ fn folder_in_full(folder: &std::path::Path) -> String {
     }
 }
 
+/// The sidebar as it is to be drawn: an entry for each tab, the
+/// card for the hovered one, and whether any entry has a sliding
+/// bar (frames are then owed).
+struct SidebarRows {
+    entries: Vec<flux_renderer::SidebarEntry>,
+    card: Option<flux_renderer::SidebarCard>,
+    sliding: bool,
+}
+
+/// What the sidebar says of one tab, asked of the disk and the
+/// system once per draw.
+struct TabFacts {
+    /// The focused pane's folder, and the git branch there.
+    cwd: Option<std::path::PathBuf>,
+    branch: Option<String>,
+    /// What is in front in the focused pane, when not the shell.
+    program: Option<String>,
+    status: TabStatus,
+}
+
+impl TabFacts {
+    fn of(tab: &crate::mux::Tab, now: std::time::Instant) -> Self {
+        let cwd = tab
+            .focused_pane()
+            .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
+        let branch = cwd.as_deref().and_then(git_branch);
+        let activities: Vec<Activity> = tab.root.panes().iter().map(|p| p.activity(now)).collect();
+        let program = tab
+            .focused_pane()
+            .filter(|p| p.terminal.is_executing())
+            .and_then(|p| p.pty.foreground_process_name());
+        Self {
+            cwd,
+            branch,
+            program,
+            status: tab_status(&activities, tab.attention),
+        }
+    }
+}
+
+/// One line of a tab's card.
+fn card_line(
+    icon: flux_renderer::Icon,
+    text: String,
+    tone: flux_renderer::CardTone,
+) -> flux_renderer::CardLine {
+    flux_renderer::CardLine {
+        icon: Some(icon),
+        text,
+        tone,
+        keep_end: icon == flux_renderer::Icon::Folder,
+    }
+}
+
 /// The card for a tab: its state, then what Flux knows of its
 /// focused pane, a line for each thing it does know.
 fn tab_card(
@@ -945,8 +1033,7 @@ fn tab_card(
     program: Option<&str>,
     now: std::time::Instant,
 ) -> flux_renderer::SidebarCard {
-    use flux_renderer::{CardLine, CardTone, Icon};
-    use flux_terminal::status::{Kind, State};
+    use flux_renderer::{CardTone, Icon};
     // What the tab's programs say of themselves: the most pressing.
     let said = tab
         .root
@@ -955,85 +1042,114 @@ fn tab_card(
         .filter(|pane| pane.terminal.is_executing())
         .filter_map(|pane| pane.terminal.program_status())
         .max_by_key(|said| said.state);
-    let state = match status {
-        TabStatus::Idle => None,
-        TabStatus::Running => Some("Working"),
-        TabStatus::Waiting => Some("Waiting for you"),
-        TabStatus::Finished => Some("Finished"),
-        TabStatus::Failed => Some("Failed"),
-        TabStatus::Bell => Some("Rang the bell"),
-        TabStatus::NeedsYou => Some(match said.as_ref().and_then(|said| said.kind) {
-            Some(Kind::Permission) => "Needs you: permission",
-            Some(Kind::Question) => "Needs you: a question",
-            Some(Kind::Auth) => "Needs you: sign-in",
-            None => "Needs you",
-        }),
-    }
-    .map(|words| (status, words.to_string()));
-    let line = |icon, text: String, tone| CardLine {
-        icon: Some(icon),
-        text,
-        tone,
-        keep_end: icon == Icon::Folder,
-    };
+    let state = card_state(status, said.as_ref());
     let mut lines = Vec::new();
     if let Some(title) = session_title(tab) {
-        lines.push(line(Icon::SquareTerminal, title, CardTone::Strong));
+        lines.push(card_line(Icon::SquareTerminal, title, CardTone::Strong));
     }
     if let Some(said) = &said {
-        // The program's own line on what it is doing or asking.
-        if let Some(msg) = said
-            .msg
-            .as_ref()
-            .filter(|_| matches!(said.state, State::Working | State::Blocked))
-        {
-            // In quotes: these are the program's words, not Flux's.
-            lines.push(line(Icon::Info, format!("“{msg}”"), CardTone::Plain));
-        }
-        if said.under > 0 {
-            lines.push(line(
-                Icon::Rows2,
-                format!("{} of {} helpers at work", said.busy_under, said.under),
-                CardTone::Plain,
-            ));
-        }
+        lines.extend(program_lines(said));
     }
     if let Some(cwd) = cwd {
-        lines.push(line(Icon::Folder, folder_in_full(cwd), CardTone::Plain));
+        lines.push(card_line(
+            Icon::Folder,
+            folder_in_full(cwd),
+            CardTone::Plain,
+        ));
     }
     if let Some(branch) = branch {
-        lines.push(line(Icon::GitBranch, branch.to_string(), CardTone::Plain));
+        lines.push(card_line(
+            Icon::GitBranch,
+            branch.to_string(),
+            CardTone::Plain,
+        ));
     }
-    if let Some(last) = tab.focused_pane().and_then(|p| p.terminal.last_command()) {
-        // Whole seconds while it runs: the card is not a stopwatch,
-        // and is redrawn only when something else changes.
-        let how_it_went = match last.finished {
-            None => format!(
-                "running {}s",
-                now.saturating_duration_since(last.started).as_secs()
-            ),
-            Some((Some(0) | None, took)) => flux_terminal::state::human_duration(took),
-            Some((Some(code), took)) => format!(
-                "failed ({code}) · {}",
-                flux_terminal::state::human_duration(took)
-            ),
-        };
-        if !last.text.is_empty() {
-            lines.push(line(
-                Icon::ChevronRight,
-                format!("{} · {how_it_went}", last.text),
-                CardTone::Plain,
-            ));
-        }
-    }
+    lines.extend(last_command_line(tab, now));
     // What is in front: by the process's name, or the name the
     // program gave for itself.
     let in_front = program
         .map(str::to_string)
         .or_else(|| said.as_ref().and_then(|said| said.app.clone()))
         .unwrap_or_else(|| "Shell".to_string());
-    lines.push(line(Icon::Terminal, in_front, CardTone::Dim));
+    lines.push(card_line(Icon::Terminal, in_front, CardTone::Dim));
     flux_renderer::SidebarCard { state, lines }
+}
+
+/// The card's first line: the tab's state in words. None for a tab
+/// at rest.
+fn card_state(
+    status: TabStatus,
+    said: Option<&flux_terminal::status::Summary>,
+) -> Option<(TabStatus, String)> {
+    use flux_terminal::status::Kind;
+    let words = match status {
+        TabStatus::Idle => None,
+        TabStatus::Running => Some("Working"),
+        TabStatus::Waiting => Some("Waiting for you"),
+        TabStatus::Finished => Some("Finished"),
+        TabStatus::Failed => Some("Failed"),
+        TabStatus::Bell => Some("Rang the bell"),
+        TabStatus::NeedsYou => Some(match said.and_then(|said| said.kind) {
+            Some(Kind::Permission) => "Needs you: permission",
+            Some(Kind::Question) => "Needs you: a question",
+            Some(Kind::Auth) => "Needs you: sign-in",
+            None => "Needs you",
+        }),
+    };
+    words.map(|words| (status, words.to_string()))
+}
+
+/// The lines a program gives of itself: what it is doing or asking,
+/// and how many helpers it has at work.
+fn program_lines(said: &flux_terminal::status::Summary) -> Vec<flux_renderer::CardLine> {
+    use flux_renderer::{CardTone, Icon};
+    use flux_terminal::status::State;
+    let mut lines = Vec::new();
+    if let Some(msg) = said
+        .msg
+        .as_ref()
+        .filter(|_| matches!(said.state, State::Working | State::Blocked))
+    {
+        // In quotes: these are the program's words, not Flux's.
+        lines.push(card_line(Icon::Info, format!("“{msg}”"), CardTone::Plain));
+    }
+    if said.under > 0 {
+        lines.push(card_line(
+            Icon::Rows2,
+            format!("{} of {} helpers at work", said.busy_under, said.under),
+            CardTone::Plain,
+        ));
+    }
+    lines
+}
+
+/// The line for the focused pane's last command and how it went.
+/// None when no command has run, or its text is not known.
+fn last_command_line(
+    tab: &crate::mux::Tab,
+    now: std::time::Instant,
+) -> Option<flux_renderer::CardLine> {
+    let last = tab.focused_pane().and_then(|p| p.terminal.last_command())?;
+    // Whole seconds while it runs: the card is not a stopwatch,
+    // and is redrawn only when something else changes.
+    let how_it_went = match last.finished {
+        None => format!(
+            "running {}s",
+            now.saturating_duration_since(last.started).as_secs()
+        ),
+        Some((Some(0) | None, took)) => flux_terminal::state::human_duration(took),
+        Some((Some(code), took)) => format!(
+            "failed ({code}) · {}",
+            flux_terminal::state::human_duration(took)
+        ),
+    };
+    (!last.text.is_empty()).then(|| {
+        card_line(
+            flux_renderer::Icon::ChevronRight,
+            format!("{} · {how_it_went}", last.text),
+            flux_renderer::CardTone::Plain,
+        )
+    })
 }
 
 /// The dim second line: the foreground program, then the branch.

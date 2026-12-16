@@ -363,13 +363,6 @@ impl App {
     pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
         use winit::keyboard::{Key, NamedKey};
 
-        // What the key does to the list, if anything.
-        enum Move {
-            Step(i32),
-            Backspace,
-            Type(String),
-        }
-
         // The two toggles work from inside either overlay: the same
         // chord closes, the other one switches.
         match action {
@@ -387,52 +380,69 @@ impl App {
             // The cheat sheet has nothing to type into.
             _ => return,
         };
-
-        let step = match &event.logical {
-            Key::Named(NamedKey::Enter) => {
-                if themes {
-                    return self.keep_picked_theme();
-                }
-                let picked = self.palette.picked();
-                self.close_overlay();
-                if let Some(action) = picked {
-                    self.run_action(action);
-                }
-                return;
-            }
-            Key::Named(NamedKey::ArrowDown) => Move::Step(1),
-            Key::Named(NamedKey::ArrowUp) => Move::Step(-1),
-            Key::Named(NamedKey::PageDown) => Move::Step(10),
-            Key::Named(NamedKey::PageUp) => Move::Step(-10),
-            Key::Named(NamedKey::Backspace) => Move::Backspace,
-            _ => {
-                // Chords are not query text.
-                if self.modifiers.super_key() || self.modifiers.control_key() {
-                    return;
-                }
-                let Some(text) = event.text.as_deref() else {
-                    return;
-                };
-                let printable: String = text.chars().filter(|c| !c.is_control()).collect();
-                if printable.is_empty() {
-                    return;
-                }
-                Move::Type(printable)
-            }
+        if matches!(event.logical, Key::Named(NamedKey::Enter)) {
+            return self.take_picked(themes);
+        }
+        let Some(step) = self.list_move(event) else {
+            return;
         };
         if themes {
             match step {
-                Move::Step(by) => self.theme_picker.step(by),
-                Move::Backspace => self.theme_picker.backspace(),
-                Move::Type(text) => self.theme_picker.type_text(&text),
+                ListMove::Step(by) => self.theme_picker.step(by),
+                ListMove::Backspace => self.theme_picker.backspace(),
+                ListMove::Type(text) => self.theme_picker.type_text(&text),
             }
             return self.preview_picked_theme();
         }
         match step {
-            Move::Step(by) => self.palette.step(by),
-            Move::Backspace => self.palette.backspace(),
-            Move::Type(text) => self.palette.type_text(&text),
+            ListMove::Step(by) => self.palette.step(by),
+            ListMove::Backspace => self.palette.backspace(),
+            ListMove::Type(text) => self.palette.type_text(&text),
         }
         self.refresh_overlay();
     }
+
+    /// Enter in a list: keep the theme stood on, or close the
+    /// palette and run the action stood on.
+    fn take_picked(&mut self, themes: bool) {
+        if themes {
+            return self.keep_picked_theme();
+        }
+        let picked = self.palette.picked();
+        self.close_overlay();
+        if let Some(action) = picked {
+            self.run_action(action);
+        }
+    }
+
+    /// What a key does to an overlay's list, if anything.
+    fn list_move(&self, event: &super::KeyInput) -> Option<ListMove> {
+        use winit::keyboard::{Key, NamedKey};
+        Some(match &event.logical {
+            Key::Named(NamedKey::ArrowDown) => ListMove::Step(1),
+            Key::Named(NamedKey::ArrowUp) => ListMove::Step(-1),
+            Key::Named(NamedKey::PageDown) => ListMove::Step(10),
+            Key::Named(NamedKey::PageUp) => ListMove::Step(-10),
+            Key::Named(NamedKey::Backspace) => ListMove::Backspace,
+            _ => {
+                // Chords are not query text.
+                if self.modifiers.super_key() || self.modifiers.control_key() {
+                    return None;
+                }
+                let text = event.text.as_deref()?;
+                let printable: String = text.chars().filter(|c| !c.is_control()).collect();
+                if printable.is_empty() {
+                    return None;
+                }
+                ListMove::Type(printable)
+            }
+        })
+    }
+}
+
+/// What a key does to the list in the palette or the theme picker.
+enum ListMove {
+    Step(i32),
+    Backspace,
+    Type(String),
 }

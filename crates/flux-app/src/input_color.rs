@@ -59,6 +59,31 @@ fn plain_name(word: &str) -> bool {
         && !word.chars().all(|c| c.is_ascii_digit())
 }
 
+/// Asks the disk whether what a line names is there, and keeps
+/// count: of the asking, which stops at `PATHS_MOST` a line, and of
+/// the time it takes.
+struct DiskLooks<'a, 'names> {
+    around: &'a Around<'names>,
+    looked: usize,
+    took: std::time::Duration,
+}
+
+impl DiskLooks<'_, '_> {
+    /// True if `text` names something on disk. False without
+    /// looking where the folder is not to be looked in, or the line
+    /// has had its share of looks.
+    fn finds(&mut self, text: &str) -> bool {
+        self.looked += 1;
+        if !self.around.look_on_disk || self.looked > PATHS_MOST {
+            return false;
+        }
+        let began = std::time::Instant::now();
+        let found = exists(text, self.around);
+        self.took += began.elapsed();
+        found
+    }
+}
+
 /// How to paint `line`, whose cursor is before character `cursor`.
 pub(crate) fn paint(
     line: &str,
@@ -66,22 +91,18 @@ pub(crate) fn paint(
     around: &Around<'_>,
     theme: &ResolvedTheme,
 ) -> Painted {
-    let mut on_disk_for = std::time::Duration::ZERO;
     if line.len() > LINE_MOST {
         return Painted {
             paint: Vec::new(),
-            on_disk: on_disk_for,
+            on_disk: std::time::Duration::ZERO,
         };
     }
     let chars: Vec<char> = line.chars().collect();
-    let (red, green, yellow, magenta, cyan) = (
-        theme.ansi[1],
-        theme.ansi[2],
-        theme.ansi[3],
-        theme.ansi[5],
-        theme.ansi[6],
-    );
-    let mut looked = 0;
+    let mut disk = DiskLooks {
+        around,
+        looked: 0,
+        took: std::time::Duration::ZERO,
+    };
     let mut out = Vec::new();
     for part in parts(line) {
         let Some(span) = chars.get(part.start..part.end) else {
@@ -94,52 +115,19 @@ pub(crate) fn paint(
             continue;
         };
         let text: String = span.iter().collect();
-        let mut on_disk = |text: &str| {
-            looked += 1;
-            if !around.look_on_disk || looked > PATHS_MOST {
-                return false;
-            }
-            let began = std::time::Instant::now();
-            let found = exists(text, around);
-            on_disk_for += began.elapsed();
-            found
-        };
         let (color, underline) = match part.kind {
             Kind::Command => {
                 let typing = cursor == part.end;
-                if text.contains('/') || text.starts_with('~') {
-                    // A program named by its path.
-                    (on_disk(&text).then_some(green), false)
-                } else {
-                    // `\ls` is `ls` with its alias passed over.
-                    let name = text.strip_prefix('\\').unwrap_or(&text);
-                    match around.names {
-                        None => (None, false),
-                        Some(names) if names.contains(name) => (Some(green), false),
-                        // Red is a claim that this will not run, made
-                        // only when that is as good as certain: a
-                        // plain name the shell does not know, …
-                        Some(_) if !plain_name(name) => (None, false),
-                        // … that is not the start of one it does, …
-                        Some(names) if typing && names.iter().any(|n| n.starts_with(name)) => {
-                            (None, false)
-                        }
-                        // … and that is nothing on disk: zsh will
-                        // `cd` to a folder named alone, and open a
-                        // file whose ending has an alias.
-                        Some(_) if on_disk(name) => (None, false),
-                        Some(_) => (Some(red), false),
-                    }
-                }
+                (command_color(&text, typing, &mut disk, theme), false)
             }
             // (A number before a redirect, `2>&1`, is not a file.)
             Kind::Argument => {
                 let number = text.chars().all(|c| c.is_ascii_digit());
-                (None, !number && on_disk(&text))
+                (None, !number && disk.finds(&text))
             }
-            Kind::Option => (Some(cyan), false),
-            Kind::String => (Some(yellow), false),
-            Kind::Variable => (Some(magenta), false),
+            Kind::Option => (Some(theme.ansi[6]), false),
+            Kind::String => (Some(theme.ansi[3]), false),
+            Kind::Variable => (Some(theme.ansi[5]), false),
             Kind::Operator => (Some(theme.ui.accent), false),
             Kind::Comment => (Some(theme.ui.input_dim), false),
             Kind::Plain => (None, false),
@@ -155,7 +143,41 @@ pub(crate) fn paint(
     }
     Painted {
         paint: out,
-        on_disk: on_disk_for,
+        on_disk: disk.took,
+    }
+}
+
+/// The color of a command's name: green for one that will run, red
+/// for one that will not, none where Flux cannot tell. `typing`:
+/// the cursor is at the end of it.
+fn command_color(
+    text: &str,
+    typing: bool,
+    disk: &mut DiskLooks<'_, '_>,
+    theme: &ResolvedTheme,
+) -> Option<flux_types::Color> {
+    let (red, green) = (theme.ansi[1], theme.ansi[2]);
+    if text.contains('/') || text.starts_with('~') {
+        // A program named by its path.
+        return disk.finds(text).then_some(green);
+    }
+    // `\ls` is `ls` with its alias passed over.
+    let name = text.strip_prefix('\\').unwrap_or(text);
+    let names = disk.around.names;
+    match names {
+        None => None,
+        Some(names) if names.contains(name) => Some(green),
+        // Red is a claim that this will not run, made
+        // only when that is as good as certain: a
+        // plain name the shell does not know, …
+        Some(_) if !plain_name(name) => None,
+        // … that is not the start of one it does, …
+        Some(names) if typing && names.iter().any(|n| n.starts_with(name)) => None,
+        // … and that is nothing on disk: zsh will
+        // `cd` to a folder named alone, and open a
+        // file whose ending has an alias.
+        Some(_) if disk.finds(name) => None,
+        Some(_) => Some(red),
     }
 }
 
