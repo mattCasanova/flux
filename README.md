@@ -153,7 +153,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Programs can copy, never paste.** A program in a pane may put
   text on the clipboard (OSC 52), which is how vim and tmux copy
   from the far side of ssh. Each write is noted in the log by its
-  size, never its text, and one over 1 MiB is refused.
+  size, never its text, and one over 1 MiB is refused. A program
+  that writes over and over is held to one write every tenth of a
+  second for its pane; the last one is always kept.
   `[terminal] osc52_write = false` (or the switch on the settings
   page) refuses them all. A program that asks to read the clipboard
   is always refused.

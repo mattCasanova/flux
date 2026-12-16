@@ -4,7 +4,8 @@ use super::{App, CURSOR_BLINK, SWEEP_FRAME};
 
 impl App {
     /// Do whatever has come due by `now` — a sidebar refresh, a
-    /// notice whose time is up, a save of the session — and return
+    /// notice whose time is up, a save of the session, a program's
+    /// clipboard write that waited — and return
     /// when to wake next, if anything is still pending.
     pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
         if self.sidebar.wakeup.is_some_and(|at| now >= at) {
@@ -48,6 +49,7 @@ impl App {
                 self.show_cursor_phase();
             }
         }
+        let clipboard_due = self.carry_out_clipboard_writes(now);
         self.sidebar.wakeup = self
             .term
             .mux
@@ -64,6 +66,7 @@ impl App {
             self.notices.deadline(now),
             self.term.session_save_due,
             self.view.cursor_turns_at,
+            clipboard_due,
             self.prefs.watch.as_ref().map(|watch| watch.due),
         ]
         .into_iter()

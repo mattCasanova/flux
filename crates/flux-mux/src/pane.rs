@@ -64,6 +64,9 @@ pub struct Pane {
     pub plain: bool,
     /// How often this pane's programs were refused the clipboard.
     pub clipboard_refused: ClipboardRefusals,
+    /// This pane's writes to the clipboard, held to one in a window
+    /// of time.
+    pub clipboard_writes: crate::ClipboardWrites,
 }
 
 /// How often a pane's programs were refused the clipboard (OSC 52),
@@ -210,6 +213,7 @@ impl Pane {
             start_dir: None,
             plain: false,
             clipboard_refused: ClipboardRefusals::default(),
+            clipboard_writes: crate::ClipboardWrites::default(),
         }
     }
 

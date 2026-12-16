@@ -15,6 +15,7 @@ mod blocks;
 mod camera;
 mod cards;
 mod clipboard;
+mod clipboard_flood;
 mod completion;
 mod config_reload;
 mod history;
