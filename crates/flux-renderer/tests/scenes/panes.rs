@@ -36,8 +36,31 @@ pub(super) fn write(grid: &mut TerminalGrid, at: (usize, usize), text: &str, lik
     }
 }
 
+/// Write `text` from (`row`, `col`) as wide characters, each over two
+/// cells: the first holds the character, the second is its spacer,
+/// blank in the same colors.
+pub(super) fn write_wide(grid: &mut TerminalGrid, at: (usize, usize), text: &str, like: CellData) {
+    let (row, col) = at;
+    let wide = CellData {
+        flags: like.flags | CellFlags::WIDE_CHAR,
+        ..like
+    };
+    for (index, character) in text.chars().enumerate() {
+        let first = col + index * 2;
+        if first + 1 >= grid.cols {
+            break;
+        }
+        let spacer = CellData {
+            flags: like.flags | CellFlags::WIDE_SPACER,
+            ..like
+        };
+        write(grid, (row, first), &character.to_string(), wide);
+        write(grid, (row, first + 1), " ", spacer);
+    }
+}
+
 /// A cell in the theme's colors with these flags.
-fn cell(flags: CellFlags) -> CellData {
+pub(super) fn cell(flags: CellFlags) -> CellData {
     let theme = ResolvedTheme::default();
     CellData {
         character: ' ',
@@ -104,10 +127,7 @@ pub(super) fn styled_grid(renderer: &Renderer, stage: Stage) -> TerminalGrid {
     for (row, (text, like)) in lines.into_iter().enumerate() {
         write(&mut grid, (row, 2), text, like);
     }
-    for (index, character) in "日本語漢字".chars().enumerate() {
-        let wide = cell(CellFlags::WIDE_CHAR);
-        write(&mut grid, (15, 2 + index * 2), &character.to_string(), wide);
-    }
+    write_wide(&mut grid, (15, 2), "日本語漢字", cell(CellFlags::empty()));
     write(
         &mut grid,
         (16, 0),
