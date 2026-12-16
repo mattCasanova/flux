@@ -1,0 +1,95 @@
+//! The window and what is drawn in it.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use winit::window::Window;
+
+use super::{CURSOR_BLINK, Screen};
+use crate::config::FluxConfig;
+
+/// The window, the surface it is drawn on, and what the drawing
+/// keeps track of from frame to frame.
+///
+/// The window is dropped before the renderer that draws on it.
+pub(crate) struct View {
+    /// The window, once created. Only for what truly needs one:
+    /// asking for a redraw and setting the title. Size and scale live
+    /// in `screen`.
+    pub(crate) window: Option<Arc<Window>>,
+    /// Size and scale of the drawing surface.
+    pub(crate) screen: Screen,
+    pub(crate) renderer: Option<flux_renderer::Renderer>,
+    /// Text size as changed at runtime (`font_bigger` & co.), in
+    /// points. Starts at `[font] size`; not written back to the config.
+    pub(crate) font_size: f32,
+    /// The window is wholly covered or off screen (the system says
+    /// so): nothing in it is animated.
+    pub(crate) window_hidden: bool,
+    /// A blinking cursor: whether it shows just now, and when it
+    /// next turns over. `None` when the cursor does not blink.
+    pub(crate) cursor_on: bool,
+    pub(crate) cursor_turns_at: Option<Instant>,
+    /// Whether the input bars as last drawn show a cursor. Compared
+    /// with what belongs there when shell output arrives: a command
+    /// starting or finishing changes it with no key pressed.
+    pub(crate) bar_cursor_drawn: bool,
+}
+
+impl View {
+    /// No window yet; text at the config's size, the cursor shown.
+    pub(crate) fn new(config: &FluxConfig) -> Self {
+        Self {
+            window: None,
+            screen: Screen::default(),
+            renderer: None,
+            font_size: config.font.size,
+            window_hidden: false,
+            cursor_on: true,
+            cursor_turns_at: config.cursor.blink.then(|| Instant::now() + CURSOR_BLINK),
+            bar_cursor_drawn: false,
+        }
+    }
+
+    pub(super) fn request_redraw(&self) {
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Titlebar strip height in physical pixels.
+    pub(crate) fn titlebar_height_px(&self) -> f32 {
+        let scale = self.screen.scale;
+        crate::app::TITLEBAR_LOGICAL_H * scale
+    }
+
+    /// Redraw the titlebar strip (bg + persistent buttons). The toggle
+    /// button sits right of the traffic lights (~78 logical px).
+    pub(crate) fn update_titlebar(&mut self) {
+        let height = self.titlebar_height_px();
+        let scale = self.screen.scale;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_titlebar(height, 78.0 * scale);
+        }
+    }
+
+    pub(crate) fn sidebar_rail_px(&self) -> f32 {
+        match &self.renderer {
+            Some(renderer) => renderer.sidebar_rail_width(),
+            None => 0.0,
+        }
+    }
+
+    /// True when a click lands on the titlebar's panel-toggle button.
+    pub(crate) fn sidebar_toggle_at_pixel(&self, x: f64, y: f64) -> bool {
+        let Some(renderer) = self.renderer.as_ref() else {
+            return false;
+        };
+        let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
+        iw > 0.0
+            && x >= f64::from(ix)
+            && x < f64::from(ix + iw)
+            && y >= f64::from(iy)
+            && y < f64::from(iy + ih)
+    }
+}

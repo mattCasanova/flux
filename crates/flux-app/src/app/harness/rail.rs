@@ -16,29 +16,29 @@ use super::test_app::{RUNNING, TestApp};
 )]
 fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
     let Some(mut t) = TestApp::new() else { return };
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     let full = t.app.sidebar_width_px();
     t.act(Action::SidebarRail);
-    assert!(t.app.sidebar_rail && t.app.sidebar_visible);
+    assert!(t.app.sidebar.as_rail && t.app.sidebar.visible);
     let rail = t.app.sidebar_width_px();
     assert!(
         rail > 0.0 && rail < full / 2.0,
         "a rail {rail}px wide, full is {full}"
     );
     assert!(
-        t.app.mux.focused_pane().unwrap().terminal.cols() > cols,
+        t.app.term.mux.focused_pane().unwrap().terminal.cols() > cols,
         "the pane is wider"
     );
     t.act(Action::SidebarRail);
-    assert!(!t.app.sidebar_rail);
+    assert!(!t.app.sidebar.as_rail);
     assert_eq!(t.app.sidebar_width_px(), full);
-    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
+    assert_eq!(t.app.term.mux.focused_pane().unwrap().terminal.cols(), cols);
 
     // From hidden, the rail key shows it, as a rail.
     t.act(Action::ToggleSidebar);
-    assert!(!t.app.sidebar_visible);
+    assert!(!t.app.sidebar.visible);
     t.act(Action::SidebarRail);
-    assert!(t.app.sidebar_visible && t.app.sidebar_rail);
+    assert!(t.app.sidebar.visible && t.app.sidebar.as_rail);
 }
 
 /// With the pointer on the rail it opens over the panes — which do
@@ -54,15 +54,15 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     t.act(Action::NewTab);
     t.act(Action::SidebarRail);
     let rail = t.app.sidebar_width_px();
-    let full = t.app.config.sidebar.width * t.app.screen.scale;
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let full = t.app.prefs.config.sidebar.width * t.app.view.screen.scale;
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     let now = std::time::Instant::now;
     assert_eq!(t.app.sidebar_drawn_px(now()), rail);
 
     // Onto the rail.
     let (_, y) = t.sidebar_entry(0);
     t.move_to(f64::from(rail) * 0.5, y);
-    assert!(t.app.rail.opening());
+    assert!(t.app.sidebar.rail.opening());
     assert!(
         t.app
             .run_timers(now())
@@ -79,8 +79,8 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
         rail,
         "the panes keep the rail's room"
     );
-    assert_eq!(t.app.mux.focused_pane().unwrap().terminal.cols(), cols);
-    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    assert_eq!(t.app.term.mux.focused_pane().unwrap().terminal.cols(), cols);
+    let (.., labels, floating) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!(
         (labels, floating),
         (1000, true),
@@ -95,9 +95,9 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
 
     // Off the panel: it closes.
     t.move_to(f64::from(full) + 200.0, y);
-    assert!(!t.app.rail.opening());
+    assert!(!t.app.sidebar.rail.opening());
     t.settle_rail();
-    let (.., labels, floating) = t.app.last_sidebar.clone().unwrap();
+    let (.., labels, floating) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!((labels, floating), (0, false), "closed again");
 }
 
@@ -116,7 +116,7 @@ fn the_rail_jumps_when_motion_is_off() {
         return;
     };
     assert!(
-        t.app.sidebar_rail,
+        t.app.sidebar.as_rail,
         "the config's rail is the starting state"
     );
     let rail = t.app.sidebar_width_px();
@@ -125,9 +125,9 @@ fn the_rail_jumps_when_motion_is_off() {
     let now = std::time::Instant::now();
     assert_eq!(
         t.app.sidebar_drawn_px(now),
-        t.app.config.sidebar.width * t.app.screen.scale
+        t.app.prefs.config.sidebar.width * t.app.view.screen.scale
     );
-    assert!(!t.app.rail.moving(now));
+    assert!(!t.app.sidebar.rail.moving(now));
 }
 
 /// An open rail lies over the pane. A full-screen program there that
@@ -140,7 +140,7 @@ fn an_open_rail_keeps_the_mouse_from_the_program_under_it() {
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b[?1049h\x1b[?1003h\x1b[?1006h");
     let (_, full, y) = t.open_rail();
-    let blank = f64::from(t.app.screen.height) - 40.0;
+    let blank = f64::from(t.app.view.screen.height) - 40.0;
     let sent = t.written(0);
 
     // Out where the pane is, on an entry and on the blank below.
@@ -152,7 +152,7 @@ fn an_open_rail_keeps_the_mouse_from_the_program_under_it() {
     assert_eq!(t.written(0), sent, "the program was sent the wheel");
     t.click(full - 80.0, blank);
     assert_eq!(t.written(0), sent, "the program was sent a click");
-    assert!(t.app.rail.opening(), "the panel stays open");
+    assert!(t.app.sidebar.rail.opening(), "the panel stays open");
 
     // Off the panel the program hears the pointer again.
     t.move_to(full + 120.0, blank - 200.0);
@@ -166,7 +166,7 @@ fn a_press_on_the_blank_of_an_open_rail_is_not_a_press_on_the_pane() {
     let Some(mut t) = TestApp::new() else { return };
     fill_scrollback(&mut t, 0);
     let (_, full, _) = t.open_rail();
-    let blank = f64::from(t.app.screen.height) - 40.0;
+    let blank = f64::from(t.app.view.screen.height) - 40.0;
     t.move_to(full - 80.0, blank);
     t.mouse_down();
     assert!(!t.app.mouse.dragging(), "a selection began under the panel");
@@ -174,6 +174,7 @@ fn a_press_on_the_blank_of_an_open_rail_is_not_a_press_on_the_pane() {
     t.mouse_up();
     assert!(
         t.app
+            .term
             .mux
             .focused_pane()
             .unwrap()
@@ -192,7 +193,7 @@ fn an_open_rail_takes_clicks_over_the_settings_page() {
     assert_eq!(t.current_tab(), 1);
     let (_, full, y) = t.open_rail();
     t.move_to(full - 60.0, y);
-    assert_eq!(t.app.sidebar_hover, Some(0), "the entry is hovered");
+    assert_eq!(t.app.sidebar.hover, Some(0), "the entry is hovered");
     t.click(full - 60.0, y);
     assert_eq!(t.current_tab(), 0, "the click chose the tab");
 }
@@ -209,7 +210,7 @@ fn a_drag_from_a_pane_does_not_open_the_rail() {
     t.move_to(x, y);
     t.mouse_down();
     t.move_to(rail * 0.5, y);
-    assert!(!t.app.rail.opening(), "the drag opened the rail");
+    assert!(!t.app.sidebar.rail.opening(), "the drag opened the rail");
     t.mouse_up();
 }
 
@@ -226,12 +227,15 @@ fn a_forwarded_drag_let_go_on_the_rail_ends_and_opens_it() {
     t.move_to(x, y);
     t.mouse_down();
     t.move_to(rail * 0.5, y);
-    assert!(!t.app.rail.opening());
+    assert!(!t.app.sidebar.rail.opening());
     t.mouse_up();
     let sent = t.written(0);
     assert!(sent.ends_with('m'), "no release: {sent:?}");
     assert!(!t.app.mouse.dragging());
-    assert!(t.app.rail.opening(), "the pointer is resting on the rail");
+    assert!(
+        t.app.sidebar.rail.opening(),
+        "the pointer is resting on the rail"
+    );
 
     // A release on the panel with no press behind it goes nowhere.
     t.settle_rail();
@@ -246,13 +250,13 @@ fn a_pointer_ahead_of_the_opening_rail_keeps_it_open() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::SidebarRail);
     let rail = f64::from(t.app.sidebar_width_px());
-    let full = f64::from(t.app.config.sidebar.width * t.app.screen.scale);
+    let full = f64::from(t.app.prefs.config.sidebar.width * t.app.view.screen.scale);
     let (_, y) = t.sidebar_entry(0);
     t.move_to(rail * 0.5, y);
     assert!(f64::from(t.app.sidebar_drawn_px(t.app.now())) < full - 40.0);
     t.move_to(full - 30.0, y);
-    assert!(t.app.rail.opening());
-    assert_eq!(t.app.sidebar_hover, Some(0));
+    assert!(t.app.sidebar.rail.opening());
+    assert_eq!(t.app.sidebar.hover, Some(0));
 
     // On the way closed it has only what is drawn.
     t.settle_rail();
@@ -260,7 +264,7 @@ fn a_pointer_ahead_of_the_opening_rail_keeps_it_open() {
     t.app.clock_ahead += crate::rail::TRAVEL / 2;
     t.move_to(full - 30.0, y);
     assert!(
-        !t.app.rail.opening(),
+        !t.app.sidebar.rail.opening(),
         "a closing rail was caught by its far edge"
     );
 }
@@ -272,7 +276,15 @@ fn the_wheel_over_the_full_sidebar_still_scrolls_the_pane() {
     let Some(mut t) = TestApp::new() else { return };
     fill_scrollback(&mut t, 0);
     let (x, y) = t.sidebar_entry(0);
-    let offset = |t: &TestApp| t.app.mux.focused_pane().unwrap().terminal.display_offset();
+    let offset = |t: &TestApp| {
+        t.app
+            .term
+            .mux
+            .focused_pane()
+            .unwrap()
+            .terminal
+            .display_offset()
+    };
     t.move_to(x, y);
     t.app
         .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
@@ -300,7 +312,7 @@ fn a_rail_hidden_while_open_comes_back_closed() {
     let (x, y) = t.in_pane();
     t.move_to(x, y);
     t.act(Action::ToggleSidebar);
-    assert!(!t.app.rail.opening());
+    assert!(!t.app.sidebar.rail.opening());
     assert_eq!(f64::from(t.app.sidebar_drawn_px(t.app.now())), rail);
 }
 
@@ -312,13 +324,16 @@ fn an_overlay_or_the_pointer_leaving_closes_the_rail() {
     let Some(mut t) = TestApp::new() else { return };
     t.open_rail();
     t.act(Action::ShowShortcuts);
-    assert!(!t.app.rail.opening(), "open under an overlay");
+    assert!(!t.app.sidebar.rail.opening(), "open under an overlay");
     t.act(Action::ShowShortcuts);
     assert!(!t.overlay());
-    assert!(t.app.rail.opening(), "the pointer is still on it");
+    assert!(t.app.sidebar.rail.opening(), "the pointer is still on it");
     t.settle_rail();
     t.app.on_cursor_left();
-    assert!(!t.app.rail.opening(), "the pointer has left the window");
+    assert!(
+        !t.app.sidebar.rail.opening(),
+        "the pointer has left the window"
+    );
 }
 
 /// The close button is drawn only on a fully open panel, and only
@@ -333,10 +348,10 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     let (_, y) = t.sidebar_entry(0);
     t.move_to(rail * 0.5, y);
     let button_at = |t: &TestApp| {
-        let rect = t.app.renderer.as_ref().unwrap().sidebar_close_rect(
+        let rect = t.app.view.renderer.as_ref().unwrap().sidebar_close_rect(
             0,
             t.app.sidebar_drawn_px(t.app.now()),
-            t.app.titlebar_height_px(),
+            t.app.view.titlebar_height_px(),
         );
         (
             f64::from(rect.x + rect.width * 0.5),
@@ -348,7 +363,7 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     t.app.clock_ahead += crate::rail::TRAVEL / 5;
     let (x, y) = button_at(&t);
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar_hover, Some(0));
+    assert_eq!(t.app.sidebar.hover, Some(0));
     assert_eq!(t.app.tab_close_at_pixel(x, y), None, "a button not drawn");
 
     t.settle_rail();
@@ -380,18 +395,18 @@ fn a_rail_hidden_by_a_save_comes_back_closed() {
     let (_, y) = t.sidebar_entry(0);
     t.move_to(rail * 0.5, y);
     t.settle_rail();
-    assert!(t.app.rail.opening());
+    assert!(t.app.sidebar.rail.opening());
     std::fs::write(
         &file,
         railed.replacen("visible = true", "visible = false", 1),
     )
     .unwrap();
     t.look();
-    assert!(!t.app.sidebar_visible);
+    assert!(!t.app.sidebar.visible);
     t.app.on_cursor_left();
     std::fs::write(&file, &railed).unwrap();
     t.look();
     t.settle_rail();
-    assert!(t.app.sidebar_visible && t.app.sidebar_rail);
+    assert!(t.app.sidebar.visible && t.app.sidebar.as_rail);
     assert_eq!(f64::from(t.app.sidebar_drawn_px(t.app.now())), rail);
 }

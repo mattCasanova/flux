@@ -12,11 +12,11 @@ use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 fn block_keys_select_blocks_and_escape_clears_the_selection() {
     let Some(mut t) = TestApp::new() else { return };
     fill_scrollback(&mut t, 0);
-    assert!(!t.app.terminal().unwrap().has_block_selection());
+    assert!(!t.app.term.terminal().unwrap().has_block_selection());
     t.act(Action::PrevBlock);
-    assert!(t.app.terminal().unwrap().has_block_selection());
+    assert!(t.app.term.terminal().unwrap().has_block_selection());
     t.key(NamedKey::Escape);
-    assert!(!t.app.terminal().unwrap().has_block_selection());
+    assert!(!t.app.term.terminal().unwrap().has_block_selection());
 }
 
 /// With a block selected, plain Up and Down move from block to
@@ -43,7 +43,7 @@ fn arrows_move_the_block_selection_while_a_block_is_selected() {
 
 /// The text of the block picked out, if one is.
 fn selected_block(t: &TestApp) -> Option<String> {
-    t.app.terminal().unwrap().selected_block_text()
+    t.app.term.terminal().unwrap().selected_block_text()
 }
 
 /// Whether a block is picked out and holds `word`.
@@ -97,7 +97,7 @@ fn with_text_in_the_box_the_arrows_are_the_boxs(t: &mut TestApp) {
     assert!(selected_block_has(t, "three"));
     t.key(NamedKey::ArrowUp);
     assert!(selected_block_has(t, "three"), "the block did not move");
-    assert_eq!(t.app.input_ref().unwrap().cursor_line(), 0);
+    assert_eq!(t.app.term.input_ref().unwrap().cursor_line(), 0);
     t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
 }
 

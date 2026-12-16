@@ -16,7 +16,10 @@ fn a_hovered_entry_shows_its_card() {
     let folder = std::env::temp_dir().join(format!("flux-card2-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     t.cd(0, &folder);
-    assert!(t.app.last_card.is_none(), "no card with nothing hovered");
+    assert!(
+        t.app.sidebar.last_card.is_none(),
+        "no card with nothing hovered"
+    );
 
     the_card_stands_beside_the_hovered_entry(&mut t, &folder);
     the_card_says_how_the_command_is_going(&mut t);
@@ -29,7 +32,7 @@ fn a_hovered_entry_shows_its_card() {
 
 /// The lines of the card on show.
 fn card_lines(t: &TestApp) -> Vec<String> {
-    let (card, ..) = t.app.last_card.clone().expect("a card");
+    let (card, ..) = t.app.sidebar.last_card.clone().expect("a card");
     card.lines.into_iter().map(|line| line.text).collect()
 }
 
@@ -38,7 +41,7 @@ fn card_lines(t: &TestApp) -> Vec<String> {
 fn the_card_stands_beside_the_hovered_entry(t: &mut TestApp, folder: &std::path::Path) {
     let (x, y) = t.sidebar_entry(0);
     t.move_to(x, y);
-    let (card, left, top) = t.app.last_card.clone().expect("a card");
+    let (card, left, top) = t.app.sidebar.last_card.clone().expect("a card");
     assert_eq!(card.state, None, "nothing going on");
     assert_eq!(
         left,
@@ -53,6 +56,7 @@ fn the_card_stands_beside_the_hovered_entry(t: &mut TestApp, folder: &std::path:
     );
     let drawn = t
         .app
+        .view
         .renderer
         .as_ref()
         .unwrap()
@@ -68,7 +72,7 @@ fn the_card_says_how_the_command_is_going(t: &mut TestApp) {
     t.feed(0, RUNNING);
     TestApp::command_under_way();
     t.feed(0, b"\x1b]2;Building\x07");
-    let (card, ..) = t.app.last_card.clone().unwrap();
+    let (card, ..) = t.app.sidebar.last_card.clone().unwrap();
     assert_eq!(
         card.state.map(|(_, words)| words).as_deref(),
         Some("Working")
@@ -98,9 +102,10 @@ fn the_card_says_how_the_command_is_going(t: &mut TestApp) {
 /// An overlay takes the card down; so does the pointer leaving.
 fn an_overlay_takes_the_card_down_and_so_does_the_pointer_leaving(t: &mut TestApp) {
     t.act(Action::ShowShortcuts);
-    assert!(t.app.last_card.is_none());
+    assert!(t.app.sidebar.last_card.is_none());
     assert!(
         t.app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -108,27 +113,34 @@ fn an_overlay_takes_the_card_down_and_so_does_the_pointer_leaving(t: &mut TestAp
             .is_none()
     );
     t.act(Action::ShowShortcuts);
-    assert!(t.app.last_card.is_some(), "the pointer is still there");
+    assert!(
+        t.app.sidebar.last_card.is_some(),
+        "the pointer is still there"
+    );
     let (x, y) = t.in_pane();
     t.move_to(x, y);
-    assert!(t.app.last_card.is_none());
+    assert!(t.app.sidebar.last_card.is_none());
 }
 
 /// The card is level with its entry, and goes with the sidebar.
 fn the_card_is_level_with_its_entry_and_goes_with_the_sidebar(t: &mut TestApp) {
     t.act(Action::NewTab);
-    let entry_h = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let entry_h = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
     let (x, y0) = t.sidebar_entry(0);
     t.move_to(x, y0);
-    let (_, _, top0) = t.app.last_card.clone().unwrap();
+    let (_, _, top0) = t.app.sidebar.last_card.clone().unwrap();
     let (x, y1) = t.sidebar_entry(1);
     t.move_to(x, y1);
-    let (_, _, top1) = t.app.last_card.clone().unwrap();
+    let (_, _, top1) = t.app.sidebar.last_card.clone().unwrap();
     assert_eq!(top1 - top0, num::u32_from_f32(entry_h));
     t.act(Action::ToggleSidebar);
-    assert!(t.app.last_card.is_none(), "a card for a hidden sidebar");
+    assert!(
+        t.app.sidebar.last_card.is_none(),
+        "a card for a hidden sidebar"
+    );
     assert!(
         t.app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -143,11 +155,11 @@ fn the_card_is_level_with_its_entry_and_goes_with_the_sidebar(t: &mut TestApp) {
 fn the_card_is_drawn_again_once_the_sidebar_is_forgotten(t: &mut TestApp) {
     let (x, y) = t.sidebar_entry(0);
     t.move_to(x, y);
-    assert!(t.app.last_card.is_some());
-    t.app.forget_sidebar();
-    assert!(t.app.last_card.is_none());
+    assert!(t.app.sidebar.last_card.is_some());
+    t.app.sidebar.forget();
+    assert!(t.app.sidebar.last_card.is_none());
     t.app.update_sidebar();
-    assert!(t.app.last_card.is_some());
+    assert!(t.app.sidebar.last_card.is_some());
 }
 
 /// The settings tab has no card.
@@ -155,6 +167,6 @@ fn the_settings_tab_has_no_card(t: &mut TestApp) {
     t.act(Action::OpenSettings);
     let (x, y) = t.sidebar_entry(1);
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar_hover, Some(1));
-    assert!(t.app.last_card.is_none());
+    assert_eq!(t.app.sidebar.hover, Some(1));
+    assert!(t.app.sidebar.last_card.is_none());
 }

@@ -14,7 +14,7 @@ impl TestApp {
     fn catch_opens(&mut self) -> Arc<Mutex<Vec<crate::app::links::Open>>> {
         let opened = Arc::new(Mutex::new(Vec::new()));
         let sink = opened.clone();
-        self.app.opener = Arc::new(move |what| {
+        self.app.desktop.opener = Arc::new(move |what| {
             sink.lock().unwrap().push(what.clone());
             Ok(())
         });
@@ -24,10 +24,10 @@ impl TestApp {
     /// The middle of the cell at (`row`, `col`) of the focused pane's
     /// output, as it is drawn.
     fn cell_center(&self, row: usize, col: usize) -> (f64, f64) {
-        let metrics = self.app.renderer.as_ref().unwrap().cell_metrics();
+        let metrics = self.app.view.renderer.as_ref().unwrap().cell_metrics();
         // Find it by asking where a known cell is: walk the pane's
         // area until `pixel_to_cell` says this one.
-        let viewport = self.app.mux.focused_pane().unwrap().viewport;
+        let viewport = self.app.term.mux.focused_pane().unwrap().viewport;
         let x = f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width);
         let mut y = f64::from(viewport.y) + f64::from(metrics.height) * 0.5;
         #[expect(
@@ -75,7 +75,7 @@ fn cmd_click_opens_the_link_under_the_pointer() {
     t.feed(0, PROMPT);
 
     // Underlined, to the last character of the URL and no further.
-    let grid = t.app.pane_mut().unwrap().terminal.grid_snapshot();
+    let grid = t.app.term.pane_mut().unwrap().terminal.grid_snapshot();
     let link = grid.links.first().expect("a link").clone();
     assert_eq!(link.target, "https://example.com/docs");
     let (row, first_col) = link.cells[0];

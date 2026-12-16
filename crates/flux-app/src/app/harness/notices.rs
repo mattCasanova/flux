@@ -16,7 +16,7 @@ fn fake_opener(
 ) -> Arc<Mutex<Vec<std::path::PathBuf>>> {
     let opened = Arc::new(Mutex::new(Vec::new()));
     let log = opened.clone();
-    t.app.open_file = Arc::new(move |path| {
+    t.app.desktop.open_file = Arc::new(move |path| {
         log.lock().unwrap().push(path.to_path_buf());
         result()
     });
@@ -90,7 +90,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
     // must not lose the wake-up...
     let just_before = deadline.checked_sub(Duration::from_micros(500)).unwrap();
     assert_eq!(t.app.run_timers(just_before), Some(deadline));
-    let drawn = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice().is_some();
+    let drawn = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().notice().is_some();
     assert!(drawn(&t));
     // ...and at the deadline the notice is down with nothing pending.
     assert_eq!(t.app.run_timers(deadline), None);
@@ -115,7 +115,7 @@ fn a_lapsed_close_confirmation_comes_down_by_itself() {
     assert!(t.notice_text().contains("again to close"));
     let armed = t.app.notices.asked_at().unwrap();
     let deadline = armed + Duration::from_secs(3);
-    assert_eq!(t.app.notice_deadline(armed), Some(deadline));
+    assert_eq!(t.app.notices.deadline(armed), Some(deadline));
     assert!(
         t.app
             .notice_text(deadline.checked_sub(Duration::from_millis(1)).unwrap())
@@ -123,7 +123,7 @@ fn a_lapsed_close_confirmation_comes_down_by_itself() {
     );
 
     t.app.run_timers(deadline);
-    assert_eq!(t.app.renderer.as_ref().unwrap().notice(), None);
+    assert_eq!(t.app.view.renderer.as_ref().unwrap().notice(), None);
     assert_eq!(t.tabs(), 1, "the timer itself closes nothing");
 }
 
@@ -216,7 +216,7 @@ fn notices_have_the_tone_of_what_they_say() {
 #[test]
 fn notices_keep_clear_of_the_sidebar() {
     let Some(mut t) = TestApp::new() else { return };
-    let area = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_area();
+    let area = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().notice_area();
     let sidebar = t.app.sidebar_width_px();
     assert!(sidebar > 0.0);
     assert_eq!(area(&t), (sidebar, 1600.0 - sidebar));
@@ -224,7 +224,7 @@ fn notices_keep_clear_of_the_sidebar() {
     // A notice already up moves with the sidebar.
     t.app
         .flash_notice("hello".into(), flux_renderer::NoticeTone::Info);
-    let left = |t: &TestApp| t.app.renderer.as_ref().unwrap().notice_left().unwrap();
+    let left = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().notice_left().unwrap();
     let with_sidebar = left(&t);
     assert!(with_sidebar > sidebar);
 

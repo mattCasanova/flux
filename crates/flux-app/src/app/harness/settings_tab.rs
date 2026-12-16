@@ -15,10 +15,10 @@ use super::test_app::TestApp;
 fn settings_open_as_a_tab_of_their_own() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
-    assert!(!t.app.settings_shown());
+    assert!(!t.app.term.settings_shown());
     t.act(Action::OpenSettings);
-    assert!(t.app.settings_shown());
-    let (entries, focused, ..) = t.app.last_sidebar.clone().expect("a sidebar");
+    assert!(t.app.term.settings_shown());
+    let (entries, focused, ..) = t.app.sidebar.last_drawn.clone().expect("a sidebar");
     assert_eq!(entries.len(), 3, "two tabs and the settings entry");
     assert_eq!(entries[2].title, "Settings");
     assert_eq!(focused, 2, "the settings entry is the one in front");
@@ -38,14 +38,14 @@ fn settings_open_as_a_tab_of_their_own() {
 fn clicks_go_to_a_tab_and_back_to_settings(t: &mut TestApp) {
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
-    assert!(!t.app.settings_shown());
+    assert!(!t.app.term.settings_shown());
     assert_eq!(t.current_tab(), 0);
     assert_eq!(t.input(), "", "nothing was typed into its prompt");
     assert!(t.app.settings.is_some(), "still in the sidebar");
     // A click on its entry brings it back.
     let (x, y) = t.sidebar_entry(2);
     t.click(x, y);
-    assert!(t.app.settings_shown());
+    assert!(t.app.term.settings_shown());
 }
 
 /// It is a tab like the others: the tab keys reach it.
@@ -53,16 +53,16 @@ fn the_tab_keys_reach_settings(t: &mut TestApp) {
     t.act(Action::NextTab);
     assert_eq!(t.current_tab(), 0, "past the last tab, round to the first");
     t.act(Action::PrevTab);
-    assert!(t.app.settings_shown(), "and back onto Settings");
+    assert!(t.app.term.settings_shown(), "and back onto Settings");
 }
 
 /// The close key closes the page's tab, and no shell's.
 fn the_close_key_closes_the_settings_tab(t: &mut TestApp) {
     t.act(Action::ClosePane);
     assert!(t.app.settings.is_none());
-    assert!(!t.app.settings_shown());
+    assert!(!t.app.term.settings_shown());
     assert_eq!(t.tabs(), 2);
-    let (entries, ..) = t.app.last_sidebar.clone().unwrap();
+    let (entries, ..) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!(entries.len(), 2);
 }
 
@@ -74,7 +74,7 @@ fn the_settings_tab_is_not_a_shell() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
     t.act(Action::OpenSettings);
-    let layout = t.app.mux.layout().expect("two shells to save");
+    let layout = t.app.term.mux.layout().expect("two shells to save");
     assert_eq!(layout.tabs.len(), 2, "the page is not saved");
     assert_eq!(
         layout.current_tab, 1,
@@ -85,18 +85,18 @@ fn the_settings_tab_is_not_a_shell() {
     t.act(Action::SplitRight);
     t.act(Action::ZoomPane);
     assert_eq!(t.tabs(), 3);
-    assert!(t.app.settings_shown());
+    assert!(t.app.term.settings_shown());
     assert!(!t.notice(), "and say nothing: {:?}", t.notice_text());
 
     // Close both shells: the app is done, page or no page.
     let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
     t.click(x, y);
-    assert!(!t.app.shell_exited);
+    assert!(!t.app.term.shell_exited);
     let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
     t.click(x, y);
-    assert!(t.app.shell_exited, "no shell is left");
+    assert!(t.app.term.shell_exited, "no shell is left");
 }
 
 /// Escape and the tab keys step back to the panes; a new tab takes
@@ -106,10 +106,10 @@ fn the_settings_page_steps_aside_for_tabs_and_panes() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::OpenSettings);
     t.key(NamedKey::Escape);
-    assert!(!t.app.settings_shown() && t.app.settings.is_some());
+    assert!(!t.app.term.settings_shown() && t.app.settings.is_some());
     t.act(Action::OpenSettings);
     t.act(Action::NewTab);
-    assert!(!t.app.settings_shown());
+    assert!(!t.app.term.settings_shown());
     assert_eq!(t.tabs(), 3, "the shell, Settings, and the new tab");
     t.type_text("ls");
     assert_eq!(t.input(), "ls", "the prompt has the keyboard again");
@@ -144,10 +144,10 @@ fn nothing_reaches_the_prompt_under_the_settings_page() {
 fn opening_settings_closes_the_find_bar() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::Find);
-    assert!(matches!(t.app.popup, PopupState::Search));
+    assert!(matches!(t.app.overlays.popup, PopupState::Search));
     t.act(Action::OpenSettings);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
-    assert!(t.app.settings_shown());
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
+    assert!(t.app.term.settings_shown());
 }
 
 /// The settings entry in the sidebar has a close button like a
@@ -158,7 +158,7 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::SplitRight);
     t.act(Action::OpenSettings);
-    let focused = t.app.mux.tabs[0].focus;
+    let focused = t.app.term.mux.tabs[0].focus;
 
     // A press on the page: taken, and its release swallowed.
     let (x, y) = t.settings_section(0);
@@ -169,7 +169,7 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
         "the release will not reach a pane"
     );
     t.mouse_up();
-    assert_eq!(t.app.mux.tabs[0].focus, focused, "no pane was clicked");
+    assert_eq!(t.app.term.mux.tabs[0].focus, focused, "no pane was clicked");
 
     // The wheel over the page scrolls it (when its rows do not all
     // fit), and nothing reaches the pane.
@@ -199,7 +199,7 @@ fn escape_on_settings_goes_back_where_it_was_opened_from() {
     assert_eq!(t.current_tab(), 0);
     t.act(Action::OpenSettings);
     assert_eq!(
-        t.app.mux.layout().unwrap().current_tab,
+        t.app.term.mux.layout().unwrap().current_tab,
         0,
         "saved now, the first tab comes back in front"
     );
@@ -221,7 +221,7 @@ fn a_new_tab_from_settings_takes_the_shells_folder() {
     let folder = std::env::temp_dir();
     t.cd(0, &folder);
     t.act(Action::OpenSettings);
-    let before = t.app.config.font.family.clone();
+    let before = t.app.prefs.config.font.family.clone();
     let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
     for _ in 0..before.chars().count() {
@@ -229,7 +229,10 @@ fn a_new_tab_from_settings_takes_the_shells_folder() {
     }
     t.type_text("Monaco");
     t.act(Action::NewTab);
-    assert_eq!(t.app.config.font.family, "Monaco", "the typing was kept");
+    assert_eq!(
+        t.app.prefs.config.font.family, "Monaco",
+        "the typing was kept"
+    );
     assert!(t.app.settings.as_ref().unwrap().typing.is_none());
     assert_eq!(t.started_in(1).as_deref(), Some(folder.as_path()));
 }
@@ -244,7 +247,7 @@ fn closing_a_shell_tab_does_not_bring_settings_forward() {
     assert_eq!(t.current_tab(), 1);
     t.act(Action::CloseTab);
     assert_eq!(t.current_tab(), 0);
-    assert!(!t.app.settings_shown());
+    assert!(!t.app.term.settings_shown());
     assert!(t.app.settings.is_some(), "its tab is still there");
 }
 
@@ -257,11 +260,11 @@ fn arriving_on_settings_by_any_road_puts_the_menu_away() {
     t.key(NamedKey::Escape);
     t.type_text("cd ");
     t.key(NamedKey::Tab);
-    if !matches!(t.app.popup, PopupState::Autocomplete) {
+    if !matches!(t.app.overlays.popup, PopupState::Autocomplete) {
         // Nothing to complete in this folder: nothing to check.
         return;
     }
     t.act(Action::NextTab);
-    assert!(t.app.settings_shown());
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(t.app.term.settings_shown());
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
 }

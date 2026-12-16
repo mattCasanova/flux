@@ -31,34 +31,44 @@ use super::App;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "split into smaller parts in the App refactor (code-quality-gates plan)"
-)]
+/// What the held left button is in the middle of. One button, so
+/// one of these at a time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Drag {
+    /// Nothing is being dragged.
+    None,
+    /// Text is being selected in a pane.
+    Selecting,
+    /// The press went to the program in the pane, which asked for
+    /// the mouse: the moves and the release are its too.
+    Forwarding,
+    /// The sidebar's edge is held, to make it wider or narrower.
+    SidebarEdge {
+        /// The width it had when taken hold of.
+        began_at: f32,
+    },
+}
+
+/// The pointer: where it is, what the held button is dragging, and
+/// the run of clicks.
 pub(crate) struct MouseState {
     last_click_at: Option<Instant>,
     last_click_pos: Option<PhysicalPosition<f64>>,
     click_count: u32,
-    is_dragging: bool,
+    /// What the left button, if held, is dragging.
+    pub(super) drag: Drag,
     pub(super) last_cursor_pos: PhysicalPosition<f64>,
     /// Lines-per-tick drag-autoscroll: positive = scrolling up into
     /// history (pointer above the output), negative = down, 0 = off.
     autoscroll: i32,
     last_autoscroll: Option<Instant>,
-    /// Left button is held and events are being forwarded to the PTY
-    /// (program requested mouse reporting).
-    forwarding_drag: bool,
-    /// Last cell a forwarded drag event was sent for — dedupes the
-    /// sub-cell motion spam.
+    /// Last cell a forwarded drag or hover event was sent for —
+    /// dedupes the sub-cell motion spam.
     last_forwarded_cell: Option<CellPos>,
     /// The press that closed an overlay was consumed; the release
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
-    /// The sidebar's edge is being dragged, to make it wider or
-    /// narrower.
-    /// (`Some`: the width it had when taken hold of.)
-    pub(super) sidebar_drag: Option<f32>,
     /// The pointer is drawn as the two-way arrow of a divider that
     /// can be dragged.
     pub(super) resize_pointer: bool,
@@ -73,6 +83,9 @@ pub(crate) struct MouseState {
     /// The pointer is over the window. `last_cursor_pos` goes stale
     /// once it leaves; nothing may be hovered from it then.
     pub(super) in_window: bool,
+    /// Fractional scroll remainder from trackpad pixel deltas — whole
+    /// lines are consumed per wheel event, the rest accumulates here.
+    pub(super) scroll_accum: f32,
 }
 
 impl Default for MouseState {
@@ -81,18 +94,17 @@ impl Default for MouseState {
             last_click_at: None,
             last_click_pos: None,
             click_count: 0,
-            is_dragging: false,
+            drag: Drag::None,
             last_cursor_pos: PhysicalPosition::new(0.0, 0.0),
             autoscroll: 0,
             last_autoscroll: None,
-            forwarding_drag: false,
             last_forwarded_cell: None,
             swallow_release: false,
-            sidebar_drag: None,
             resize_pointer: false,
             took_row: None,
             overlay_click_guard: None,
             in_window: false,
+            scroll_accum: 0.0,
         }
     }
 }
@@ -101,7 +113,28 @@ impl MouseState {
     /// The left button is held on a drag begun in a pane: a
     /// selection, or one forwarded to the program there.
     pub(crate) const fn dragging(&self) -> bool {
-        self.is_dragging || self.forwarding_drag
+        matches!(self.drag, Drag::Selecting | Drag::Forwarding)
+    }
+
+    /// The width the sidebar had when its edge was taken hold of,
+    /// while the edge is held.
+    pub(crate) const fn sidebar_drag(&self) -> Option<f32> {
+        match self.drag {
+            Drag::SidebarEdge { began_at } => Some(began_at),
+            Drag::None | Drag::Selecting | Drag::Forwarding => None,
+        }
+    }
+
+    /// A drag in a pane is over, however it ended. True if it was
+    /// one forwarded to the program there. A held sidebar edge is
+    /// not a pane's drag, and stays held.
+    fn end_pane_drag(&mut self) -> bool {
+        let was_forwarding = self.drag == Drag::Forwarding;
+        if self.dragging() {
+            self.drag = Drag::None;
+        }
+        self.autoscroll = 0;
+        was_forwarding
     }
 }
 
@@ -126,8 +159,9 @@ impl App {
 
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.
-        if self.mouse.forwarding_drag {
+        if self.mouse.drag == Drag::Forwarding {
             let reports_drag = self
+                .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::reports_mouse_drag);
             if reports_drag
@@ -135,7 +169,8 @@ impl App {
                 && self.mouse.last_forwarded_cell != Some(cell)
             {
                 self.mouse.last_forwarded_cell = Some(cell);
-                self.forward_mouse(MOUSE_BTN_LEFT | MOUSE_DRAG_FLAG, cell, true);
+                self.term
+                    .forward_mouse(MOUSE_BTN_LEFT | MOUSE_DRAG_FLAG, cell, true);
             }
             return;
         }
@@ -144,10 +179,11 @@ impl App {
         // Claude Code want to see the pointer move even with no button
         // held. Shift suppresses forwarding, consistent with the
         // selection bypass.
-        if !self.mouse.is_dragging
-            && self.raw_mode()
+        if self.mouse.drag != Drag::Selecting
+            && self.term.raw_mode()
             && !self.modifiers.shift_key()
             && self
+                .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::reports_mouse_motion)
         {
@@ -155,12 +191,12 @@ impl App {
                 && self.mouse.last_forwarded_cell != Some(cell)
             {
                 self.mouse.last_forwarded_cell = Some(cell);
-                self.forward_mouse(MOUSE_BTN_HOVER, cell, true);
+                self.term.forward_mouse(MOUSE_BTN_HOVER, cell, true);
             }
             return;
         }
 
-        if !self.mouse.is_dragging {
+        if self.mouse.drag != Drag::Selecting {
             return;
         }
 
@@ -169,7 +205,7 @@ impl App {
         // keeps scrolling while the pointer rests at the edge).
         self.mouse.autoscroll = self.autoscroll_demand(pos);
         let (cell, right_side) = self.pixel_to_cell_clamped(pos);
-        if let Some(pane) = self.pane_mut() {
+        if let Some(pane) = self.term.pane_mut() {
             let term = &mut pane.terminal;
             term.update_selection(cell.col, cell.row, right_side);
         }
@@ -177,7 +213,7 @@ impl App {
         if self.mouse.autoscroll != 0 {
             self.step_drag_autoscroll();
         }
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// End whatever the mouse was in the middle of — a modal overlay
@@ -186,12 +222,10 @@ impl App {
     /// forwarded to a program gets the release it is owed, so the
     /// program is not left believing the button is still down.
     pub(super) fn end_mouse_drag(&mut self) {
-        self.mouse.is_dragging = false;
-        self.mouse.autoscroll = 0;
-        if std::mem::take(&mut self.mouse.forwarding_drag)
+        if self.mouse.end_pane_drag()
             && let Some(cell) = self.mouse.last_forwarded_cell.take()
         {
-            self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+            self.term.forward_mouse(MOUSE_BTN_LEFT, cell, false);
         }
     }
 
@@ -219,9 +253,10 @@ impl App {
         // htop, Claude Code), clicks belong to it — encode and forward.
         // Shift is the xterm-standard bypass: Shift+drag always makes a
         // local Flux selection regardless of what the program wants.
-        let program_owns_mouse = self.raw_mode()
+        let program_owns_mouse = self.term.raw_mode()
             && !self.modifiers.shift_key()
             && self
+                .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::wants_mouse_reporting);
         if program_owns_mouse {
@@ -239,12 +274,10 @@ impl App {
     /// if there was one, is over; a click with no drag selects the
     /// block under it.
     fn end_selection_drag(&mut self) {
-        self.mouse.is_dragging = false;
-        self.mouse.autoscroll = 0;
         // A drag that was being forwarded when its program
-        // left the alt screen ends here too; left set, it
+        // left the alt screen ends here too; left as it was, it
         // would swallow every later mouse move.
-        self.mouse.forwarding_drag = false;
+        self.mouse.end_pane_drag();
         self.mouse.last_forwarded_cell = None;
         self.maybe_select_block();
         // The drag is over: the pointer may be on the rail.
@@ -258,13 +291,13 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         // Not while text is being selected: that drag may cross the
         // edge, and is not about to take hold of it.
-        let resize = self.mouse.sidebar_drag.is_some()
+        let resize = self.mouse.sidebar_drag().is_some()
             || (self.mouse.in_window
-                && !self.mouse.is_dragging
+                && self.mouse.drag != Drag::Selecting
                 && self.on_sidebar_edge(at.x, at.y));
         if resize != self.mouse.resize_pointer {
             self.mouse.resize_pointer = resize;
-            if let Some(window) = &self.window {
+            if let Some(window) = &self.view.window {
                 window.set_cursor(if resize {
                     winit::window::CursorIcon::ColResize
                 } else {
@@ -278,15 +311,15 @@ impl App {
     /// pointer sits past the output area's top (positive, into
     /// history) or bottom (negative). Farther past the edge = faster.
     fn autoscroll_demand(&self, pos: PhysicalPosition<f64>) -> i32 {
-        let Some(renderer) = self.renderer.as_ref() else {
+        let Some(renderer) = self.view.renderer.as_ref() else {
             return 0;
         };
-        let Some(term) = self.terminal() else {
+        let Some(term) = self.term.terminal() else {
             return 0;
         };
         let cell_h = f64::from(renderer.cell_metrics().height);
-        let scale = f64::from(self.screen.scale);
-        let pad_y = f64::from(self.config.window.padding_vertical) * scale;
+        let scale = f64::from(self.view.screen.scale);
+        let pad_y = f64::from(self.prefs.config.window.padding_vertical) * scale;
         let top = pad_y;
         let bottom = pad_y + num::f64_from_usize(term.rows()) * cell_h;
 
@@ -304,7 +337,7 @@ impl App {
     /// `request_redraw`, so scrolling continues while the pointer is
     /// still).
     pub(super) fn step_drag_autoscroll(&mut self) {
-        if !self.mouse.is_dragging || self.mouse.autoscroll == 0 {
+        if self.mouse.drag != Drag::Selecting || self.mouse.autoscroll == 0 {
             return;
         }
         let now = Instant::now();
@@ -314,14 +347,14 @@ impl App {
             .is_none_or(|t| now.duration_since(t) >= AUTOSCROLL_TICK);
         if !due {
             // Keep frames coming so the next due tick fires.
-            self.request_redraw();
+            self.view.request_redraw();
             return;
         }
         self.mouse.last_autoscroll = Some(now);
 
         let lines = self.mouse.autoscroll;
         let (cell, right_side) = self.pixel_to_cell_clamped(self.mouse.last_cursor_pos);
-        if let Some(pane) = self.pane_mut() {
+        if let Some(pane) = self.term.pane_mut() {
             let term = &mut pane.terminal;
             term.scroll_lines(lines);
             // Re-pin the head to the edge cell — the content moved
@@ -329,20 +362,21 @@ impl App {
             term.update_selection(cell.col, cell.row, right_side);
         }
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     pub(super) fn clear_selection(&mut self) {
         let had = self
+            .term
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::has_selection);
         if had {
-            if let Some(pane) = self.pane_mut() {
+            if let Some(pane) = self.term.pane_mut() {
                 let term = &mut pane.terminal;
                 term.clear_terminal_selection();
             }
             self.update_display();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 }

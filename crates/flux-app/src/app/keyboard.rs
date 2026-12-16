@@ -20,19 +20,6 @@ mod prompt;
 use super::{App, KeyInput, PopupState};
 use crate::keys::Action;
 
-/// How close together a key and a menu pick of the same action count
-/// as one press delivered twice. Far shorter than key repeat.
-const SAME_PRESS: std::time::Duration = std::time::Duration::from_millis(30);
-
-/// `last` is `action`, run within [`SAME_PRESS`] before `now`.
-fn just_ran(
-    last: Option<(Action, std::time::Instant)>,
-    action: Action,
-    now: std::time::Instant,
-) -> bool {
-    last.is_some_and(|(ran, at)| ran == action && now.saturating_duration_since(at) < SAME_PRESS)
-}
-
 /// A key that only changes what other keys mean.
 const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
     use winit::keyboard::NamedKey;
@@ -58,16 +45,15 @@ const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
 impl App {
     pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
         self.wake_cursor();
-        let action = self
-            .keymap
-            .action_for(&event.logical, &event.unmodified, self.modifiers);
-        if let Some(action) = action {
-            let now = std::time::Instant::now();
-            if just_ran(self.last_menu_action, action, now) {
-                // The menu bar has just run this chord's action.
-                return;
-            }
-            self.last_key_action = Some((action, now));
+        let action =
+            self.prefs
+                .keymap
+                .action_for(&event.logical, &event.unmodified, self.modifiers);
+        if let Some(action) = action
+            && !self.menu.key_may_run(action, std::time::Instant::now())
+        {
+            // The menu bar has just run this chord's action.
+            return;
         }
         self.route_key(event, action);
     }
@@ -77,14 +63,14 @@ impl App {
     fn route_key(&mut self, event: &KeyInput, action: Option<Action>) {
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
-        if self.overlay_open() {
+        if self.overlays.modal_open() {
             self.handle_overlay_key(event, action);
             return;
         }
 
         // The settings page takes the keyboard from the panes under
         // it: global chords still run, everything else is the page's.
-        if self.settings_shown() {
+        if self.term.settings_shown() {
             match action {
                 Some(action) if action.is_global() => {
                     self.run_action(action);
@@ -102,7 +88,7 @@ impl App {
         }
 
         // Popup intercept — exhaustive match, no wildcard.
-        match &self.popup {
+        match &self.overlays.popup {
             PopupState::Hidden => {}
             PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
                 // Modal overlays return before the popup intercept.
@@ -122,11 +108,11 @@ impl App {
             }
         }
 
-        let pty_owns = self.pty_owns_keyboard();
+        let pty_owns = self.term.pty_owns_keyboard();
         // An action ends a search of the history first, the command
         // stood on left in the box: a paste then goes into that
         // command, and an undo undoes the search.
-        if action.is_some() && !pty_owns && self.searching_history() {
+        if action.is_some() && !pty_owns && self.term.searching_history() {
             self.edit_input(false, |editor| {
                 editor.search_keep();
             });
@@ -148,24 +134,19 @@ impl App {
 
     /// Run what was picked in the menu bar since the last look.
     pub(crate) fn run_menu_picks(&mut self) {
-        let picked: Vec<Action> = match &self.menu_actions {
-            Some(actions) => actions.try_iter().collect(),
-            None => return,
-        };
-        for action in picked {
+        for action in self.menu.picked() {
             self.run_menu_action(action, std::time::Instant::now());
         }
     }
 
     /// A menu item was picked, by the mouse or by its key.
     pub(crate) fn run_menu_action(&mut self, action: Action, now: std::time::Instant) {
-        if just_ran(self.last_key_action, action, now) {
+        if !self.menu.menu_may_run(action, now) {
             // The key has just run it: the system delivered both.
             return;
         }
-        self.last_menu_action = Some((action, now));
 
-        if let Some(chord) = self.keymap.chord_for(action).cloned() {
+        if let Some(chord) = self.prefs.keymap.chord_for(action).cloned() {
             // The item has a key: do exactly what pressing it would,
             // here and now — swallowed by an open overlay, handed on
             // to the prompt or the program when the action declines.
@@ -176,16 +157,16 @@ impl App {
             self.modifiers = held;
         } else {
             // No key to stand in for: the same rules, applied here.
-            if self.overlay_open() {
+            if self.overlays.modal_open() {
                 self.close_overlay();
             }
             // Editing and scrolling belong to the prompt; while a
             // program has the keyboard they are its business.
-            if !self.pty_owns_keyboard() || action.allowed_in_raw() {
+            if !self.term.pty_owns_keyboard() || action.allowed_in_raw() {
                 self.run_action(action);
             }
         }
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Perform a keymap action. Returns false when the action declined
@@ -194,7 +175,7 @@ impl App {
         // With the settings page in front there is no pane and no
         // prompt: what acts on those does nothing, however it was
         // asked for (key, palette or menu).
-        if self.settings_shown()
+        if self.term.settings_shown()
             && matches!(
                 super::settings::on_settings(action),
                 super::settings::OnSettings::HasNothingToActOn
@@ -241,7 +222,7 @@ impl App {
             Action::ShowShortcuts => self.toggle_shortcuts(),
             Action::FontBigger => self.step_font_size(1),
             Action::FontSmaller => self.step_font_size(-1),
-            Action::FontReset => self.set_font_size(self.config.font.size),
+            Action::FontReset => self.set_font_size(self.prefs.config.font.size),
             Action::OpenSettings => self.open_settings(),
             Action::OpenConfig => self.open_config_file(),
             Action::PickTheme => self.toggle_theme_picker(),
@@ -260,7 +241,7 @@ impl App {
 
     /// Open the find bar, or close it if it is open.
     fn toggle_search(&mut self) {
-        if matches!(self.popup, PopupState::Search) {
+        if matches!(self.overlays.popup, PopupState::Search) {
             self.close_search();
         } else {
             self.open_search();
@@ -271,28 +252,15 @@ impl App {
     /// `Action::Redo`) put it back.
     fn undo_or_redo(&mut self, action: Action) {
         if action == Action::Undo {
-            if let Some(editor) = self.input_mut() {
+            if let Some(editor) = self.term.input_mut() {
                 editor.undo();
             }
-        } else if let Some(editor) = self.input_mut() {
+        } else if let Some(editor) = self.term.input_mut() {
             editor.redo();
         }
         self.maybe_update_autocomplete();
         self.update_input_display();
-        self.request_redraw();
-    }
-
-    /// True when keystrokes belong to the PTY rather than the Flux
-    /// editor: alt-screen programs (vim, Claude Code), and any command
-    /// still executing per OSC 133 phase (sudo password prompts, REPLs,
-    /// and interactive programs that never touch the alt screen). At the
-    /// shell prompt — integration phase Prompt/Input, or no integration
-    /// at all — the Flux editor owns the keyboard.
-    pub(super) fn pty_owns_keyboard(&self) -> bool {
-        self.raw_mode()
-            || self
-                .terminal()
-                .is_some_and(flux_terminal::state::TerminalState::is_executing)
+        self.view.request_redraw();
     }
 
     /// Raw-mode key handling — the PTY owns the keyboard.
@@ -308,6 +276,7 @@ impl App {
         // their application form (vim, less), and the newer way of
         // saying keys that tells Shift+Enter from Enter.
         let asked = self
+            .term
             .terminal()
             .map(flux_terminal::state::TerminalState::keyboard_asked)
             .unwrap_or_default();
@@ -323,7 +292,7 @@ impl App {
         if self.modifiers.super_key()
             && event.logical != Key::Named(winit::keyboard::NamedKey::Backspace)
         {
-            self.request_redraw();
+            self.view.request_redraw();
             return;
         }
         let bytes = crate::key_bytes::bytes(
@@ -334,11 +303,11 @@ impl App {
             asked,
         );
         if let Some(bytes) = bytes
-            && let Some(pane) = self.pane_mut()
+            && let Some(pane) = self.term.pane_mut()
         {
             pane.send(&bytes);
         }
 
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }

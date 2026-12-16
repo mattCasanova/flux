@@ -20,9 +20,9 @@ fn tab_and_pane_actions_do_what_they_say() {
 
     t.act(Action::SplitRight);
     assert_eq!(t.panes(), 2);
-    let right = t.app.mux.focused_pane().unwrap().id;
+    let right = t.app.term.mux.focused_pane().unwrap().id;
     t.act(Action::FocusPaneLeft);
-    let left = t.app.mux.focused_pane().unwrap().id;
+    let left = t.app.term.mux.focused_pane().unwrap().id;
     assert_ne!(left, right, "focus moved to the other pane");
 
     // Each pane has its own input box.
@@ -36,14 +36,14 @@ fn tab_and_pane_actions_do_what_they_say() {
     assert_eq!((t.panes(), t.tabs()), (1, 2));
     t.act(Action::CloseTab);
     assert_eq!(t.tabs(), 1);
-    assert!(!t.app.shell_exited);
+    assert!(!t.app.term.shell_exited);
 }
 
 #[test]
 fn closing_the_last_tab_ends_the_app() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::ClosePane);
-    assert!(t.app.shell_exited, "the lone pane was the lone tab");
+    assert!(t.app.term.shell_exited, "the lone pane was the lone tab");
 }
 
 /// With one pane the leader+arrow chords have nowhere to go, so they
@@ -58,9 +58,9 @@ fn pane_focus_arrows_move_the_cursor_when_there_is_one_pane() {
 
     t.act(Action::SplitRight);
     t.type_text("xy");
-    let before = t.app.mux.focused_pane().unwrap().id;
+    let before = t.app.term.mux.focused_pane().unwrap().id;
     t.act(Action::FocusPaneLeft);
-    assert_ne!(t.app.mux.focused_pane().unwrap().id, before);
+    assert_ne!(t.app.term.mux.focused_pane().unwrap().id, before);
     t.act(Action::FocusPaneRight);
     assert_eq!(t.cursor(), 2, "the cursor in the split pane did not move");
 }
@@ -85,7 +85,7 @@ fn a_lone_busy_pane_closes_on_the_second_press() {
 #[test]
 fn text_size_keys_refit_the_pane() {
     let Some(mut t) = TestApp::new() else { return };
-    let cols = |t: &TestApp| t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols = |t: &TestApp| t.app.term.mux.focused_pane().unwrap().terminal.cols();
     let normal = cols(&t);
     t.act(Action::FontBigger);
     t.act(Action::FontBigger);
@@ -104,7 +104,7 @@ fn a_scale_change_resizes_each_shell_once() {
     let Some(mut t) = TestApp::new() else { return };
     let before = t.shell(0).resizes.lock().unwrap().len();
     let grid = |t: &TestApp| {
-        let terminal = &t.app.mux.focused_pane().unwrap().terminal;
+        let terminal = &t.app.term.mux.focused_pane().unwrap().terminal;
         (terminal.cols(), terminal.rows())
     };
     let at_2x = grid(&t);
@@ -122,9 +122,9 @@ fn a_scale_change_resizes_each_shell_once() {
 #[test]
 fn resizing_the_window_refits_the_grid_and_tells_the_shell() {
     let Some(mut t) = TestApp::new() else { return };
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     t.app.handle_resize(1200, 1000);
-    let narrower = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let narrower = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     assert!(narrower < cols);
     let last = *t.shell(0).resizes.lock().unwrap().last().unwrap();
     assert_eq!(usize::from(last.0), narrower);

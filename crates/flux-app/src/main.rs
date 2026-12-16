@@ -103,9 +103,10 @@ fn main() -> Result<()> {
         let _ = proxy.send_event(());
     });
     let mut app = App::new(config, wake, history);
-    app.shell_history = Some(shell_history);
-    app.use_themes(theme::Themes::with_dir(platform::themes_dir()));
-    app.watch_config(platform::config_file());
+    app.typing.shell_history = Some(shell_history);
+    app.prefs
+        .use_themes(theme::Themes::with_dir(platform::themes_dir()));
+    app.prefs.watch_config(platform::config_file());
     event_loop.run_app(&mut app)?;
 
     Ok(())

@@ -99,7 +99,7 @@ impl App {
             return false;
         };
         let home = dirs::home_dir();
-        let Some(pane) = self.pane_mut() else {
+        let Some(pane) = self.term.pane_mut() else {
             return false;
         };
         let folder = pane.folder().map(Path::to_path_buf);
@@ -148,7 +148,7 @@ impl App {
             },
             Open::File(path) | Open::Folder(path) => tidy(&path.display().to_string(), 80),
         };
-        match (self.opener)(what) {
+        match (self.desktop.opener)(what) {
             // Only started: say what is happening, not that it worked.
             Ok(()) => self.flash_notice(format!("opening {shown}"), NoticeTone::Info),
             Err(e) => {

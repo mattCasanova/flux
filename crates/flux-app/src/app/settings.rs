@@ -19,21 +19,13 @@ use crate::mux::Page;
 use crate::settings::SettingsState;
 
 impl App {
-    /// The settings page is what the window is showing: its tab is
-    /// the one in front.
-    pub(crate) fn settings_shown(&self) -> bool {
-        self.mux
-            .focused_tab()
-            .is_some_and(|tab| tab.page() == Some(Page::Settings))
-    }
-
     /// Show the settings page (`open_settings`): go to its tab, or
     /// open one after the others.
     pub(crate) fn open_settings(&mut self) {
-        if self.settings_shown() {
+        if self.term.settings_shown() {
             return;
         }
-        self.mux.open_page(Page::Settings);
+        self.term.mux.open_page(Page::Settings);
         self.after_tab_switch();
     }
 
@@ -43,7 +35,10 @@ impl App {
     /// switch), and a drag begun on a pane would carry on under it.
     /// The page's own state exists from here on.
     pub(crate) fn arrive_on_settings(&mut self) {
-        if matches!(self.popup, PopupState::Search | PopupState::Autocomplete) {
+        if matches!(
+            self.overlays.popup,
+            PopupState::Search | PopupState::Autocomplete
+        ) {
             self.dismiss_popup();
         }
         self.end_mouse_drag();
@@ -53,7 +48,7 @@ impl App {
     /// Escape on the page: back to the shell tab it was opened from
     /// (or the nearest there is). The page keeps its tab.
     fn leave_settings(&mut self) {
-        match self.mux.shell_behind() {
+        match self.term.mux.shell_behind() {
             Some(index) => self.select_tab(index),
             None => log::error!("the settings page is open with no shell tab to go back to"),
         }
@@ -63,7 +58,7 @@ impl App {
     /// into the page is kept, as a click elsewhere on the page keeps
     /// it. Leaving is not cancelling.
     pub(crate) fn leaving_settings(&mut self) {
-        if self.settings_shown() {
+        if self.term.settings_shown() {
             self.stop_typing_a_setting(true);
         }
     }
@@ -77,18 +72,18 @@ impl App {
 
     /// Where the page goes: the window less the titlebar and sidebar.
     fn settings_area(&self) -> Rect {
-        let (left, top) = (self.sidebar_width_px(), self.titlebar_height_px());
+        let (left, top) = (self.sidebar_width_px(), self.view.titlebar_height_px());
         Rect::new(
             left,
             top,
-            (num::f32_from_u32(self.screen.width) - left).max(0.0),
-            (num::f32_from_u32(self.screen.height) - top).max(0.0),
+            (num::f32_from_u32(self.view.screen.width) - left).max(0.0),
+            (num::f32_from_u32(self.view.screen.height) - top).max(0.0),
         )
     }
 
     /// How many rows the page shows at once in this window.
     fn settings_rows_fit(&self) -> usize {
-        match &self.renderer {
+        match &self.view.renderer {
             Some(renderer) => renderer.page_rows_that_fit(self.settings_area()),
             None => 1,
         }
@@ -99,10 +94,10 @@ impl App {
     /// (text size by `Cmd+=`, the sidebar by `Cmd+B`) in their place.
     /// A row then shows what is on screen, and a press moves from it.
     pub(crate) fn settings_config(&self) -> crate::config::FluxConfig {
-        let mut config = self.config.clone();
-        config.font.size = self.font_size;
-        config.sidebar.visible = self.sidebar_visible;
-        config.sidebar.rail = self.sidebar_rail;
+        let mut config = self.prefs.config.clone();
+        config.font.size = self.view.font_size;
+        config.sidebar.visible = self.sidebar.visible;
+        config.sidebar.rail = self.sidebar.as_rail;
         config
     }
 
@@ -113,7 +108,7 @@ impl App {
         if self.pointer_on_sidebar() {
             return PageHit::Outside;
         }
-        match &self.renderer {
+        match &self.view.renderer {
             Some(renderer) if self.mouse.in_window => {
                 renderer.page_hit(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
             }
@@ -126,21 +121,21 @@ impl App {
     /// config or the page's own state changes.
     pub(crate) fn refresh_settings(&mut self) {
         let area = self.settings_area();
-        let view = match (&self.settings, self.settings_shown()) {
+        let view = match (&self.settings, self.term.settings_shown()) {
             (Some(state), true) => {
-                let theme = match self.config.theme.name.as_deref() {
-                    Some(name) => match self.themes.load(name) {
+                let theme = match self.prefs.config.theme.name.as_deref() {
+                    Some(name) => match self.prefs.themes.load(name) {
                         Ok(loaded) => loaded.title,
                         // Said when it was loaded; here, its name.
                         Err(_) => name.to_string(),
                     },
                     None => "Colors from the settings file".to_string(),
                 };
-                let file = match self.watched_config() {
+                let file = match self.prefs.watched_config() {
                     Some(file) => super::tabs::short_path(file),
                     None => "not saved: no settings file".to_string(),
                 };
-                Some(state.view(&self.settings_config(), &theme, &self.theme, &file))
+                Some(state.view(&self.settings_config(), &theme, &self.prefs.theme, &file))
             }
             _ => None,
         };
@@ -148,7 +143,7 @@ impl App {
             PageHit::Outside | PageHit::Page => None,
             hit => Some(hit),
         };
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_page(view.as_ref(), area, hover);
         }
     }

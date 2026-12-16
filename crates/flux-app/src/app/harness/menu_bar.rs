@@ -10,7 +10,7 @@ use super::test_app::{RUNNING, TestApp};
 fn a_menu_pick_runs_its_action() {
     let Some(mut t) = TestApp::new() else { return };
     let (send, receive) = std::sync::mpsc::channel();
-    t.app.menu_actions = Some(receive);
+    t.app.menu.actions = Some(receive);
     send.send(Action::NewTab).unwrap();
     send.send(Action::NewTab).unwrap();
     let tabs = t.tabs();
@@ -54,16 +54,16 @@ fn a_menu_pick_does_what_its_key_does() {
             let state = |by_menu: bool| {
                 let mut t = TestApp::new()?;
                 set_up(&mut t);
-                t.app.last_key_action = None;
+                t.app.menu.last_key_action = None;
                 if by_menu {
                     t.app.run_menu_action(action, std::time::Instant::now());
                 } else {
                     t.act(action);
                 }
-                let pane = t.app.mux.focused_pane().unwrap();
+                let pane = t.app.term.mux.focused_pane().unwrap();
                 Some((
                     t.tabs(),
-                    format!("{:?}", std::mem::discriminant(&t.app.popup)),
+                    format!("{:?}", std::mem::discriminant(&t.app.overlays.popup)),
                     t.written(0),
                     pane.input.cursor(),
                     t.app.modifiers,
@@ -85,15 +85,15 @@ fn a_menu_pick_of_an_unbound_action_still_runs() {
     let Some(mut t) = TestApp::new() else { return };
     let unbind: std::collections::HashMap<String, String> =
         [("new_tab".to_string(), String::new())].into();
-    t.app.keymap = t.app.keymap.clone().with_overrides(&unbind);
-    assert!(t.app.keymap.chord_for(Action::NewTab).is_none());
+    t.app.prefs.keymap = t.app.prefs.keymap.clone().with_overrides(&unbind);
+    assert!(t.app.prefs.keymap.chord_for(Action::NewTab).is_none());
     let now = std::time::Instant::now;
     let tabs = t.tabs();
     t.app.run_menu_action(Action::NewTab, now());
     assert_eq!(t.tabs(), tabs + 1);
 
     t.act(Action::CommandPalette);
-    t.app.last_menu_action = None;
+    t.app.menu.last_menu_action = None;
     t.app.run_menu_action(Action::NewTab, now());
     assert!(!t.overlay(), "the overlay was put away");
     assert_eq!(t.tabs(), tabs + 2);
@@ -110,14 +110,17 @@ fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
 
     // Key first, then the menu pick of the same press.
     t.act(Action::NewTab);
-    let (_, pressed) = t.app.last_key_action.expect("the key was noted");
+    let (_, pressed) = t.app.menu.last_key_action.expect("the key was noted");
     t.app
         .run_menu_action(Action::NewTab, pressed + Duration::from_millis(5));
     assert_eq!(t.tabs(), tabs + 1, "one press, one tab");
     // Another action at the same moment is its own press.
     t.app
         .run_menu_action(Action::SplitRight, pressed + Duration::from_millis(5));
-    assert_eq!(t.app.mux.focused_tab().unwrap().visible_panes().len(), 2);
+    assert_eq!(
+        t.app.term.mux.focused_tab().unwrap().visible_panes().len(),
+        2
+    );
     // The same item picked later is a second press.
     t.app
         .run_menu_action(Action::NewTab, pressed + Duration::from_millis(400));
@@ -125,12 +128,12 @@ fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
 
     // Menu pick first, then the key of the same press: stamped in
     // the future so the key, pressed now, is surely within reach.
-    t.app.last_menu_action = Some((Action::NewTab, Instant::now() + Duration::from_secs(5)));
+    t.app.menu.last_menu_action = Some((Action::NewTab, Instant::now() + Duration::from_secs(5)));
     t.act(Action::NewTab);
     assert_eq!(t.tabs(), tabs + 2, "the key of a press the menu ran");
     // A pick long ago does not eat a key.
     let long_ago = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
-    t.app.last_menu_action = Some((Action::NewTab, long_ago));
+    t.app.menu.last_menu_action = Some((Action::NewTab, long_ago));
     t.act(Action::NewTab);
     assert_eq!(t.tabs(), tabs + 3);
 }

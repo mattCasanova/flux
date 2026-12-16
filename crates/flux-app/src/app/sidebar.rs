@@ -16,6 +16,101 @@ use facts::{TabFacts, folder_name, session_title, tab_subtitle};
 
 use super::App;
 
+/// Everything the sidebar's picture depends on: entries, focused
+/// tab, hovered entry, panel width and window height (both px).
+pub(crate) type SidebarState = (
+    Vec<flux_renderer::SidebarEntry>,
+    usize,
+    Option<usize>,
+    u32,
+    u32,
+    // How far the words are shown, in thousandths, and whether the
+    // panel lies over the panes.
+    u32,
+    bool,
+);
+
+/// The sidebar: whether and how it is shown, and what was last
+/// drawn of it. (Its width is the config's.)
+pub(crate) struct Sidebar {
+    /// Sidebar shown? (Cmd+B toggles; `[sidebar] visible` seeds.)
+    pub(crate) visible: bool,
+    /// The sidebar is a rail of icons (when shown at all).
+    pub(crate) as_rail: bool,
+    /// How far the rail is open over the panes just now.
+    pub(crate) rail: crate::rail::Reveal,
+    /// The rail was moving at the last look: one more draw is owed
+    /// when it stops, to land exactly open or closed.
+    pub(crate) rail_was_moving: bool,
+    /// The bar that slides along a working tab's entry.
+    pub(crate) sweep: Sweep,
+    /// Last sidebar state pushed to the renderer — skip identical
+    /// rebuilds during output floods.
+    pub(crate) last_drawn: Option<SidebarState>,
+    /// When the event loop must wake by itself to refresh the sidebar
+    /// (a program's name settling, or it going quiet).
+    pub(crate) wakeup: Option<std::time::Instant>,
+    /// Sidebar entry under the pointer — it shows a close button.
+    pub(crate) hover: Option<usize>,
+    /// The card on show beside the hovered entry, and where: what
+    /// was last handed to the renderer.
+    pub(crate) last_card: Option<(flux_renderer::SidebarCard, u32, u32)>,
+}
+
+impl Sidebar {
+    /// Shown, and as a rail, as the config says; nothing drawn yet.
+    pub(crate) fn new(config: &crate::config::SidebarConfig) -> Self {
+        Self {
+            visible: config.visible,
+            as_rail: config.rail,
+            rail: crate::rail::Reveal::closed(std::time::Instant::now()),
+            rail_was_moving: false,
+            sweep: Sweep {
+                sliding: false,
+                from: std::time::Instant::now(),
+            },
+            last_drawn: None,
+            wakeup: None,
+            hover: None,
+            last_card: None,
+        }
+    }
+
+    /// What was last drawn of the sidebar and its card no longer
+    /// stands (new colors, a new font, a new size): draw both afresh
+    /// at the next update.
+    pub(in crate::app) fn forget(&mut self) {
+        self.last_drawn = None;
+        self.last_card = None;
+    }
+
+    /// How far the rail is open at `now`, from 0 to 1. A full panel
+    /// is always 1.
+    pub(crate) fn rail_open(&self, now: std::time::Instant) -> f32 {
+        if self.as_rail { self.rail.at(now) } else { 1.0 }
+    }
+}
+
+/// The sliding bar on working tabs' entries.
+pub(crate) struct Sweep {
+    /// An entry is drawn with a sliding bar: frames are owed while
+    /// one is.
+    pub(crate) sliding: bool,
+    /// When the sliding is counted from.
+    pub(crate) from: std::time::Instant,
+}
+
+impl Sweep {
+    /// How far a sliding bar is through its crossing at `now`, from 0
+    /// to 1. The remainder is taken on whole nanoseconds: as a float
+    /// of seconds it would grow coarse after days of running.
+    fn phase(&self, now: std::time::Instant) -> f32 {
+        let crossing = super::SWEEP_CROSSING.as_nanos();
+        let into = now.saturating_duration_since(self.from).as_nanos() % crossing;
+        num::f32_from_u128(into) / num::f32_from_u128(crossing)
+    }
+}
+
 impl App {
     /// Rebuild the sidebar entries (title, branch · folder, running
     /// dot) and push them to the renderer — skipped when nothing
@@ -27,24 +122,24 @@ impl App {
     /// [`Self::update_sidebar`] as of `now`: where a rail on its way
     /// open or closed has got to by then.
     pub(crate) fn update_sidebar_at(&mut self, now: std::time::Instant) {
-        let height = self.screen.height;
-        if !self.sidebar_visible {
+        let height = self.view.screen.height;
+        if !self.sidebar.visible {
             self.draw_sidebar_hidden(height);
             return;
         }
         let width = self.sidebar_drawn_px(now);
-        let labels = self.rail_open(now);
-        let floating = self.sidebar_rail && labels > 0.0;
+        let labels = self.sidebar.rail_open(now);
+        let floating = self.sidebar.as_rail && labels > 0.0;
         let SidebarRows {
             entries,
             card,
             sliding,
         } = self.sidebar_rows(now);
-        self.sweeping = sliding;
-        let focused = self.mux.current_tab;
+        self.sidebar.sweep.sliding = sliding;
+        let focused = self.term.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
-        let hovered = self.sidebar_hover.filter(|index| *index < entries.len());
+        let hovered = self.sidebar.hover.filter(|index| *index < entries.len());
         let placed = self.place_card(card, hovered, width);
         self.show_sidebar_card(placed);
         let state = (
@@ -56,12 +151,12 @@ impl App {
             num::u32_from_f32((labels * 1000.0).round()),
             floating,
         );
-        if self.last_sidebar.as_ref() == Some(&state) {
+        if self.sidebar.last_drawn.as_ref() == Some(&state) {
             return;
         }
-        self.last_sidebar = Some(state);
-        let top = self.titlebar_height_px();
-        if let Some(renderer) = &mut self.renderer {
+        self.sidebar.last_drawn = Some(state);
+        let top = self.view.titlebar_height_px();
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_sidebar(
                 &entries,
                 focused,
@@ -81,11 +176,11 @@ impl App {
     fn draw_sidebar_hidden(&mut self, height: u32) {
         self.show_sidebar_card(None);
         // Nothing slides in a sidebar that is not shown.
-        self.sweeping = false;
+        self.sidebar.sweep.sliding = false;
         let state = (Vec::new(), 0, None, 0, height, 0, false);
-        if self.last_sidebar.as_ref() != Some(&state) {
-            self.last_sidebar = Some(state);
-            if let Some(renderer) = &mut self.renderer {
+        if self.sidebar.last_drawn.as_ref() != Some(&state) {
+            self.sidebar.last_drawn = Some(state);
+            if let Some(renderer) = &mut self.view.renderer {
                 renderer.hide_sidebar();
             }
         }
@@ -99,10 +194,10 @@ impl App {
             sliding: false,
         };
         // Where a sliding bar has got to in its crossing.
-        let slide = self.sweep_phase(now);
-        for (index, tab) in self.mux.tabs.iter().enumerate() {
+        let slide = self.sidebar.sweep.phase(now);
+        for (index, tab) in self.term.mux.tabs.iter().enumerate() {
             let facts = TabFacts::of(tab, now);
-            if self.sidebar_hover == Some(index) && tab.page().is_none() {
+            if self.sidebar.hover == Some(index) && tab.page().is_none() {
                 rows.card = Some(tab_card(tab, &facts, now));
             }
             let sweep = self.tab_sweep(tab, facts.status, slide);
@@ -137,7 +232,7 @@ impl App {
             },
             hint: Action::TABS
                 .get(index)
-                .and_then(|go| self.keymap.chord_for(*go))
+                .and_then(|go| self.prefs.keymap.chord_for(*go))
                 .map(super::super::keys::Chord::to_symbols)
                 .unwrap_or_default(),
             sweep,
@@ -165,7 +260,7 @@ impl App {
             .find_map(|said| said.progress);
         match told {
             Some(done) => Some(flux_renderer::Sweep::Filled(f32::from(done) / 100.0)),
-            None if self.config.sidebar.animate => Some(flux_renderer::Sweep::Sliding(slide)),
+            None if self.prefs.config.sidebar.animate => Some(flux_renderer::Sweep::Sliding(slide)),
             None => None,
         }
     }
@@ -180,35 +275,19 @@ impl App {
         width: f32,
     ) -> Option<(flux_renderer::SidebarCard, u32, u32)> {
         let (card, index) = card.zip(hovered)?;
-        let renderer = self.renderer.as_ref()?;
-        let top = self.titlebar_height_px()
+        let renderer = self.view.renderer.as_ref()?;
+        let top = self.view.titlebar_height_px()
             + renderer.sidebar_top_pad()
             + num::f32_from_usize(index) * renderer.sidebar_entry_height();
         Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
     }
 
-    /// What was last drawn of the sidebar and its card no longer
-    /// stands (new colors, a new font, a new size): draw both afresh
-    /// at the next update.
-    pub(in crate::app) fn forget_sidebar(&mut self) {
-        self.last_sidebar = None;
-        self.last_card = None;
-    }
-
-    /// How far a sliding bar is through its crossing at `now`, from 0
-    /// to 1. The remainder is taken on whole nanoseconds: as a float
-    /// of seconds it would grow coarse after days of running.
-    fn sweep_phase(&self, now: std::time::Instant) -> f32 {
-        let crossing = super::SWEEP_CROSSING.as_nanos();
-        let into = now.saturating_duration_since(self.sweep_from).as_nanos() % crossing;
-        num::f32_from_u128(into) / num::f32_from_u128(crossing)
-    }
-
     /// Draw the next frame of the sliding bars and nothing else: the
     /// entries as last drawn, with their bars moved on.
     pub(crate) fn advance_sweep(&mut self, now: std::time::Instant) {
-        let slide = self.sweep_phase(now);
-        let Some((entries, focused, hovered, width, _, labels, floating)) = &mut self.last_sidebar
+        let slide = self.sidebar.sweep.phase(now);
+        let Some((entries, focused, hovered, width, _, labels, floating)) =
+            &mut self.sidebar.last_drawn
         else {
             return;
         };
@@ -224,8 +303,8 @@ impl App {
             floating: *floating,
         };
         let (entries, focused, hovered) = (entries.clone(), *focused, *hovered);
-        let top = self.titlebar_height_px();
-        if let Some(renderer) = &mut self.renderer {
+        let top = self.view.titlebar_height_px();
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_sidebar(
                 &entries,
                 focused,
@@ -233,18 +312,18 @@ impl App {
                 flux_renderer::SidebarLook { top, ..look },
             );
         }
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Put the card on screen, or take it down: nothing is redrawn
     /// when it is as it was.
     fn show_sidebar_card(&mut self, card: Option<(flux_renderer::SidebarCard, u32, u32)>) {
-        // (Taking down is not skipped: after `forget_sidebar` there is
+        // (Taking down is not skipped: after `Sidebar::forget` there is
         // no telling whether one is up. The renderer makes it cheap.)
-        if card.is_some() && self.last_card == card {
+        if card.is_some() && self.sidebar.last_card == card {
             return;
         }
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             match &card {
                 Some((card, left, top)) => {
                     renderer.set_sidebar_card(
@@ -256,20 +335,7 @@ impl App {
                 None => renderer.set_sidebar_card(None, 0.0, 0.0),
             }
         }
-        self.last_card = card;
-    }
-
-    /// True when a click lands on the titlebar's panel-toggle button.
-    pub(in crate::app) fn sidebar_toggle_at_pixel(&self, x: f64, y: f64) -> bool {
-        let Some(renderer) = self.renderer.as_ref() else {
-            return false;
-        };
-        let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
-        iw > 0.0
-            && x >= f64::from(ix)
-            && x < f64::from(ix + iw)
-            && y >= f64::from(iy)
-            && y < f64::from(iy + ih)
+        self.sidebar.last_card = card;
     }
 
     /// The sidebar entry under the pointer right now, if the pointer
@@ -285,17 +351,17 @@ impl App {
     /// Track which sidebar entry the pointer is over; redraws the panel
     /// when that changes (the hovered entry shows a close button).
     pub(in crate::app) fn set_sidebar_hover(&mut self, hovered: Option<usize>) {
-        if self.sidebar_hover != hovered {
-            self.sidebar_hover = hovered;
+        if self.sidebar.hover != hovered {
+            self.sidebar.hover = hovered;
             self.update_sidebar();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
     /// The tab whose close button is at this pixel, if any. Only the
     /// hovered entry shows one, so only it can be hit.
     pub(in crate::app) fn tab_close_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
-        let index = self.sidebar_hover?;
+        let index = self.sidebar.hover?;
         if self.tab_at_pixel(x, y) != Some(index) {
             return None;
         }
@@ -303,13 +369,13 @@ impl App {
         // A rail shows the button only once it is fully open; until
         // then the entry's key is drawn there, and a click is on the
         // entry.
-        if !flux_renderer::sidebar_shows_close(self.rail_open(now)) {
+        if !flux_renderer::sidebar_shows_close(self.sidebar.rail_open(now)) {
             return None;
         }
-        let button = self.renderer.as_ref()?.sidebar_close_rect(
+        let button = self.view.renderer.as_ref()?.sidebar_close_rect(
             index,
             self.sidebar_drawn_px(now),
-            self.titlebar_height_px(),
+            self.view.titlebar_height_px(),
         );
         let (x, y) = (num::f32_from_f64(x), num::f32_from_f64(y));
         let inside = x >= button.x
@@ -325,7 +391,7 @@ impl App {
     /// the blank below them — nothing under it gets the mouse.
     pub(in crate::app) fn on_sidebar(&self, x: f64, y: f64) -> bool {
         let width = f64::from(self.sidebar_reach_px(self.now()));
-        x >= 0.0 && x < width && y >= f64::from(self.titlebar_height_px())
+        x >= 0.0 && x < width && y >= f64::from(self.view.titlebar_height_px())
     }
 
     /// [`Self::on_sidebar`] for where the pointer is, if it is over
@@ -340,36 +406,37 @@ impl App {
         if !self.on_sidebar(x, y) {
             return None;
         }
-        let renderer = self.renderer.as_ref()?;
+        let renderer = self.view.renderer.as_ref()?;
         let entry_h = f64::from(renderer.sidebar_entry_height());
         let top_pad = f64::from(renderer.sidebar_top_pad());
-        let y = y - f64::from(self.titlebar_height_px()) - top_pad;
+        let y = y - f64::from(self.view.titlebar_height_px()) - top_pad;
         if y < 0.0 {
             return None;
         }
         let idx = num::usize_from_f64(y / entry_h);
         // Entries that do not fit the window are not drawn; they must
         // not be clickable either (same test as the draw loop's).
-        let window_h = f64::from(self.screen.height);
-        let entry_bottom =
-            f64::from(self.titlebar_height_px()) + top_pad + num::f64_from_usize(idx + 1) * entry_h;
-        (idx < self.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
+        let window_h = f64::from(self.view.screen.height);
+        let entry_bottom = f64::from(self.view.titlebar_height_px())
+            + top_pad
+            + num::f64_from_usize(idx + 1) * entry_h;
+        (idx < self.term.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
     }
 
     /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks
     /// survive via reflow re-anchoring.
     pub(in crate::app) fn toggle_sidebar(&mut self) {
         self.end_sidebar_drag();
-        self.sidebar_visible = !self.sidebar_visible;
+        self.sidebar.visible = !self.sidebar.visible;
         // A rail comes back closed, and opens only if the pointer is
         // on it.
-        self.rail = crate::rail::Reveal::closed(self.now());
+        self.sidebar.rail = crate::rail::Reveal::closed(self.now());
         self.aim_rail();
-        self.forget_sidebar();
+        self.sidebar.forget();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }
 

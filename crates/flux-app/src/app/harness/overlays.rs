@@ -40,7 +40,10 @@ fn the_same_chord_closes_an_overlay_and_the_other_switches() {
 
     t.act(Action::ShowShortcuts);
     t.act(Action::CommandPalette);
-    assert!(matches!(t.app.popup, PopupState::Palette), "switched");
+    assert!(
+        matches!(t.app.overlays.popup, PopupState::Palette),
+        "switched"
+    );
     t.act(Action::CommandPalette);
     assert!(!t.overlay());
 }
@@ -50,7 +53,7 @@ fn the_palette_runs_the_picked_action_and_closes() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::CommandPalette);
     t.type_text("new tab");
-    assert_eq!(t.app.palette.query, "new tab");
+    assert_eq!(t.app.overlays.palette.query, "new tab");
     assert_eq!(t.input(), "", "the query is not the input box");
 
     t.key(NamedKey::Enter);
@@ -64,9 +67,9 @@ fn the_palette_steps_backspaces_and_survives_no_match() {
     t.act(Action::CommandPalette);
     t.type_text("split");
     t.key(NamedKey::ArrowDown);
-    assert_eq!(t.app.palette.picked(), Some(Action::SplitRight));
+    assert_eq!(t.app.overlays.palette.picked(), Some(Action::SplitRight));
     t.key(NamedKey::ArrowUp);
-    assert_eq!(t.app.palette.picked(), Some(Action::SplitDown));
+    assert_eq!(t.app.overlays.palette.picked(), Some(Action::SplitDown));
 
     t.type_text("zzz");
     t.key(NamedKey::Enter);
@@ -74,10 +77,10 @@ fn the_palette_steps_backspaces_and_survives_no_match() {
     assert_eq!(t.panes(), 1);
 
     t.act(Action::CommandPalette);
-    assert_eq!(t.app.palette.query, "", "reopens empty");
+    assert_eq!(t.app.overlays.palette.query, "", "reopens empty");
     t.type_text("ab");
     t.key(NamedKey::Backspace);
-    assert_eq!(t.app.palette.query, "a");
+    assert_eq!(t.app.overlays.palette.query, "a");
 }
 
 /// Inside a full-screen program the input box is not in play, so the
@@ -88,29 +91,29 @@ fn the_palette_hides_prompt_only_actions_while_a_program_runs() {
     t.feed(0, RUNNING);
     t.act(Action::CommandPalette);
     t.type_text("undo");
-    assert_eq!(t.app.palette.picked(), None);
+    assert_eq!(t.app.overlays.palette.picked(), None);
     t.key(NamedKey::Escape);
 
     t.feed(0, &finished(0));
     t.feed(0, PROMPT);
     t.act(Action::CommandPalette);
     t.type_text("undo");
-    assert_eq!(t.app.palette.picked(), Some(Action::Undo));
+    assert_eq!(t.app.overlays.palette.picked(), Some(Action::Undo));
 }
 
 #[test]
 fn opening_an_overlay_closes_the_search_bar() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::Find);
-    assert!(matches!(t.app.popup, PopupState::Search));
+    assert!(matches!(t.app.overlays.popup, PopupState::Search));
     t.type_text("needle");
-    assert_eq!(t.app.search.query, "needle");
+    assert_eq!(t.app.overlays.search.query, "needle");
     assert_eq!(t.input(), "", "search text is not the input box");
 
     t.act(Action::ShowShortcuts);
-    assert!(matches!(t.app.popup, PopupState::Shortcuts));
+    assert!(matches!(t.app.overlays.popup, PopupState::Shortcuts));
     t.key(NamedKey::Escape);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
 }
 
 impl TestApp {
@@ -118,6 +121,7 @@ impl TestApp {
     fn overlay_row(&self, index: usize) -> (f64, f64) {
         let (x, y) = self
             .app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -133,11 +137,15 @@ impl TestApp {
 fn a_click_on_a_palette_row_runs_it() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::CommandPalette);
-    let wanted = t.app.palette.results()[3];
-    assert_ne!(Some(wanted), t.app.palette.picked(), "not the selected row");
+    let wanted = t.app.overlays.palette.results()[3];
+    assert_ne!(
+        Some(wanted),
+        t.app.overlays.palette.picked(),
+        "not the selected row"
+    );
     // Something whose effect shows: pick the row that opens a tab.
     t.type_text("new tab");
-    assert_eq!(t.app.palette.picked(), Some(Action::NewTab));
+    assert_eq!(t.app.overlays.palette.picked(), Some(Action::NewTab));
     let tabs = t.tabs();
     let (x, y) = t.overlay_row(0);
     t.click(x, y);
@@ -152,19 +160,19 @@ fn a_click_picks_the_row_under_the_pointer_not_the_selected_one() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::CommandPalette);
     t.type_text("tab");
-    let results = t.app.palette.results();
+    let results = t.app.overlays.palette.results();
     assert!(results.len() >= 3, "several rows match");
     let third = results[2];
-    assert_eq!(t.app.palette.selected, 0);
+    assert_eq!(t.app.overlays.palette.selected, 0);
     let (x, y) = t.overlay_row(2);
     t.move_to(x, y);
     assert_eq!(
-        t.app.palette.selected, 0,
+        t.app.overlays.palette.selected, 0,
         "hovering does not move the selection"
     );
     assert!(t.overlay());
     t.mouse_down();
-    assert_eq!(t.app.palette.picked(), Some(third));
+    assert_eq!(t.app.overlays.palette.picked(), Some(third));
     assert!(!t.overlay());
 }
 
@@ -180,7 +188,7 @@ fn a_click_on_the_panel_itself_keeps_it_open() {
     t.click(x, row_y - 2.0 * (next_y - row_y));
     assert!(t.overlay(), "a click on the search line closed the palette");
     let tabs = t.tabs();
-    t.click(2.0, f64::from(t.app.screen.height) - 2.0);
+    t.click(2.0, f64::from(t.app.view.screen.height) - 2.0);
     assert!(!t.overlay(), "a click outside did not close it");
     assert_eq!(t.tabs(), tabs);
 }
@@ -193,11 +201,14 @@ fn a_click_on_a_theme_keeps_it() {
         return;
     };
     t.act(Action::PickTheme);
-    let wanted = t.app.theme_picker.results()[4].name.clone();
+    let wanted = t.app.overlays.theme_picker.results()[4].name.clone();
     let (x, y) = t.overlay_row(4);
     t.click(x, y);
     assert!(!t.picker_open());
-    assert_eq!(t.app.config.theme.name.as_deref(), Some(wanted.as_str()));
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some(wanted.as_str())
+    );
     assert!(
         TestApp::config_text(&scratch).contains(&format!("name = \"{wanted}\"")),
         "the choice was written to the config"
@@ -206,7 +217,7 @@ fn a_click_on_a_theme_keeps_it() {
 
 impl TestApp {
     fn hovered_row(&self) -> Option<usize> {
-        self.app.renderer.as_ref().unwrap().overlay_hover()
+        self.app.view.renderer.as_ref().unwrap().overlay_hover()
     }
 
     fn right_click(&mut self, x: f64, y: f64) {
@@ -224,13 +235,23 @@ impl TestApp {
 fn a_click_in_a_scrolled_palette_picks_the_row_under_the_pointer() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::CommandPalette);
-    let results = t.app.palette.results();
+    let results = t.app.overlays.palette.results();
     for _ in 0..10 {
         t.key(NamedKey::PageDown);
     }
     let last = results.len() - 1;
-    assert_eq!(t.app.palette.selected, last, "at the end of the list");
-    let shown_selected = t.app.renderer.as_ref().unwrap().overlay_selected().unwrap();
+    assert_eq!(
+        t.app.overlays.palette.selected, last,
+        "at the end of the list"
+    );
+    let shown_selected = t
+        .app
+        .view
+        .renderer
+        .as_ref()
+        .unwrap()
+        .overlay_selected()
+        .unwrap();
     assert!(
         shown_selected < last,
         "the list is scrolled: not all of it fits"
@@ -240,7 +261,7 @@ fn a_click_in_a_scrolled_palette_picks_the_row_under_the_pointer() {
     let (x, y) = t.overlay_row(shown_selected - 2);
     t.move_to(x, y);
     t.mouse_down();
-    assert_eq!(t.app.palette.picked(), Some(wanted));
+    assert_eq!(t.app.overlays.palette.picked(), Some(wanted));
 }
 
 /// The pointer marks the row it is over, and stops marking it when
@@ -260,7 +281,7 @@ fn the_pointer_marks_the_palette_row_it_is_over() {
     t.type_text("zzzz");
     assert_eq!(t.hovered_row(), None, "no rows are left under the pointer");
     t.key(NamedKey::Backspace);
-    t.app.palette = crate::palette::Palette::default();
+    t.app.overlays.palette = crate::palette::Palette::default();
     t.app.refresh_overlay();
     assert_eq!(t.hovered_row(), Some(3));
     t.app.on_cursor_left();
@@ -281,6 +302,7 @@ fn a_double_click_on_change_theme_does_not_also_pick_a_theme() {
     t.type_text("e");
     let row = t
         .app
+        .overlays
         .palette
         .results()
         .iter()
@@ -314,6 +336,6 @@ fn a_right_click_on_a_palette_row_runs_nothing() {
     assert!(t.overlay(), "the palette is still open");
     assert_eq!(t.tabs(), tabs);
     assert!(!t.app.mouse.swallow_release, "the release was consumed");
-    t.right_click(2.0, f64::from(t.app.screen.height) - 2.0);
+    t.right_click(2.0, f64::from(t.app.view.screen.height) - 2.0);
     assert!(!t.overlay());
 }

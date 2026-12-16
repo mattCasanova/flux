@@ -13,13 +13,13 @@ fn the_named_theme_colors_the_window_and_its_panes() {
         .load("catppuccin-latte")
         .unwrap()
         .theme;
-    assert_eq!(t.app.theme, latte);
-    assert!(t.app.theme_problems.is_empty());
+    assert_eq!(t.app.prefs.theme, latte);
+    assert!(t.app.prefs.theme_problems.is_empty());
     assert!(!t.notice());
     // Drawn: an empty stretch of the pane is the theme's background.
     let mut t = t;
     t.app.update_display();
-    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
     let pixel = frame.pixel(1500, 500);
     let want = latte.background;
     let near = |got: u8, want: f32| (f32::from(got) - want * 255.0).abs() <= 1.5;
@@ -37,7 +37,7 @@ fn a_theme_that_is_not_there_is_said_on_screen() {
     let Some(mut t) = TestApp::themed("tokio-night") else {
         return;
     };
-    assert_eq!(t.app.theme, flux_types::ResolvedTheme::default());
+    assert_eq!(t.app.prefs.theme, flux_types::ResolvedTheme::default());
     t.app.report_theme_problems();
     assert_eq!(
         t.notice_text(),
@@ -60,15 +60,16 @@ fn a_users_own_theme_is_used_and_its_mistakes_are_counted() {
         return;
     };
     assert_eq!(
-        t.app.theme_problems.len(),
+        t.app.prefs.theme_problems.len(),
         1,
         "not found among the built-ins"
     );
 
     t.app
+        .prefs
         .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
     assert_eq!(
-        t.app.theme.background,
+        t.app.prefs.theme.background,
         flux_types::Color::from_hex("#fafafa").unwrap()
     );
     t.app.new_tab();
@@ -103,6 +104,7 @@ fn a_theme_notice_waits_behind_a_session_notice() {
     let wake = t.app.run_timers(later);
     let drawn = t
         .app
+        .view
         .renderer
         .as_ref()
         .unwrap()

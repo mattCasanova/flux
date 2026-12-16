@@ -14,17 +14,17 @@ impl App {
     /// on startup, window resize, scale change, and raw-mode transitions.
     pub(super) fn apply_window_layout(&mut self) {
         // Chrome regions: titlebar strip on top, sidebar on the left.
-        let titlebar_h = self.titlebar_height_px();
+        let titlebar_h = self.view.titlebar_height_px();
         let sidebar_w = self.sidebar_width_px();
-        let screen = self.screen;
-        let Some(renderer) = &mut self.renderer else {
+        let screen = self.view.screen;
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
 
         let inner_size = screen;
         let metrics = renderer.cell_metrics();
-        let pad_x = padding_x(&self.config, screen.scale);
-        let pad_y = padding_y(&self.config, screen.scale);
+        let pad_x = padding_x(&self.prefs.config, screen.scale);
+        let pad_y = padding_y(&self.prefs.config, screen.scale);
         // Search bar / notices anchor below the titlebar.
         renderer.set_content_top(titlebar_h);
         renderer.set_notice_area(
@@ -43,7 +43,7 @@ impl App {
         // editor lines) occupies the BOTTOM of its viewport unless an
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
-        if let Some(tab) = self.mux.focused_tab_mut() {
+        if let Some(tab) = self.term.mux.focused_tab_mut() {
             tab.layout(content);
             for pane in tab.visible_panes_mut() {
                 let alt = pane.terminal.is_alt_screen();
@@ -62,7 +62,7 @@ impl App {
 
         // The panel spans the window height — rebuild on layout so a
         // resize doesn't leave it stale. Same for the titlebar strip.
-        self.update_titlebar();
+        self.view.update_titlebar();
         self.update_sidebar();
         // The strip a notice sits in may have moved (sidebar shown or
         // hidden, window resized), its glyphs may be new (font change),
@@ -77,7 +77,7 @@ impl App {
     /// designed at. (The terminal's text and the window's own
     /// measures, the title bar among them, go by the screen alone.)
     pub(crate) fn ui_scale(&self) -> f32 {
-        self.screen.scale * self.config.ui.zoom()
+        self.view.screen.scale * self.prefs.config.ui.zoom()
     }
 
     /// Take the UI's font and size from the config: everything set
@@ -85,8 +85,8 @@ impl App {
     pub(crate) fn apply_ui_font(&mut self) {
         self.refuse_missing_ui_family();
         let ui_scale = self.ui_scale();
-        let family = self.config.ui.font_family.clone();
-        if let Some(renderer) = &mut self.renderer {
+        let family = self.prefs.config.ui.font_family.clone();
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_ui_scale(ui_scale);
             renderer.set_ui_family(&family);
         }
@@ -94,14 +94,14 @@ impl App {
         // again, which empties the glyph store (or each size tried
         // would stay in it until it was full) and lays out and draws
         // everything that shows text: panels, an open menu, a notice.
-        let scale_factor = self.screen.scale;
-        if !self.rebuild_font(self.font_size, scale_factor) {
-            self.forget_sidebar();
+        let scale_factor = self.view.screen.scale;
+        if !self.rebuild_font(self.view.font_size, scale_factor) {
+            self.sidebar.forget();
             self.apply_window_layout();
             self.update_display();
             self.update_input_display();
             self.refresh_overlay();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
@@ -110,15 +110,16 @@ impl App {
     /// stays) and a notice says so. For launch; a save of the config
     /// is checked as it is read.
     pub(crate) fn refuse_missing_ui_family(&mut self) {
-        let family = self.config.ui.font_family.trim().to_string();
+        let family = self.prefs.config.ui.font_family.trim().to_string();
         let missing = !family.is_empty()
             && self
+                .view
                 .renderer
                 .as_ref()
                 .is_some_and(|renderer| !renderer.has_font_family(&family));
         if missing {
             log::warn!("config: no font named \"{family}\" is installed; the UI uses the system's");
-            self.config.ui.font_family.clear();
+            self.prefs.config.ui.font_family.clear();
             self.flash_notice(
                 format!(
                     "config: no font named \"{family}\" is installed; the UI uses the system's"
@@ -128,68 +129,35 @@ impl App {
         }
     }
 
-    /// Titlebar strip height in physical pixels.
-    pub(super) fn titlebar_height_px(&self) -> f32 {
-        let scale = self.screen.scale;
-        crate::app::TITLEBAR_LOGICAL_H * scale
-    }
-
-    /// Redraw the titlebar strip (bg + persistent buttons). The toggle
-    /// button sits right of the traffic lights (~78 logical px).
-    pub(super) fn update_titlebar(&mut self) {
-        let height = self.titlebar_height_px();
-        let scale = self.screen.scale;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.set_titlebar(height, 78.0 * scale);
-        }
-    }
-
     /// Sidebar width in physical pixels (0 when hidden).
     /// The width the panes make room for: the full panel, the rail,
     /// or nothing.
     pub(super) fn sidebar_width_px(&self) -> f32 {
-        if !self.sidebar_visible {
+        if !self.sidebar.visible {
             return 0.0;
         }
-        if self.sidebar_rail {
-            return self.sidebar_rail_px();
+        if self.sidebar.as_rail {
+            return self.view.sidebar_rail_px();
         }
         self.sidebar_full_px()
     }
 
     fn sidebar_full_px(&self) -> f32 {
-        self.config.sidebar.width * self.screen.scale
-    }
-
-    fn sidebar_rail_px(&self) -> f32 {
-        match &self.renderer {
-            Some(renderer) => renderer.sidebar_rail_width(),
-            None => 0.0,
-        }
-    }
-
-    /// How far the rail is open at `now`, from 0 to 1. A full panel
-    /// is always 1.
-    pub(super) fn rail_open(&self, now: std::time::Instant) -> f32 {
-        if self.sidebar_rail {
-            self.rail.at(now)
-        } else {
-            1.0
-        }
+        self.prefs.config.sidebar.width * self.view.screen.scale
     }
 
     /// The width the panel is drawn at, and takes the mouse over, at
     /// `now`: as [`Self::sidebar_width_px`], but a rail that is open
     /// reaches over the panes.
     pub(super) fn sidebar_drawn_px(&self, now: std::time::Instant) -> f32 {
-        if !self.sidebar_visible {
+        if !self.sidebar.visible {
             return 0.0;
         }
-        if !self.sidebar_rail {
+        if !self.sidebar.as_rail {
             return self.sidebar_full_px();
         }
-        let (rail, full) = (self.sidebar_rail_px(), self.sidebar_full_px());
-        (rail + (full.max(rail) - rail) * self.rail.at(now)).round()
+        let (rail, full) = (self.view.sidebar_rail_px(), self.sidebar_full_px());
+        (rail + (full.max(rail) - rail) * self.sidebar.rail.at(now)).round()
     }
 
     /// How far across the window the panel takes the mouse at `now`.
@@ -197,8 +165,8 @@ impl App {
     /// that outruns the opening is still on it. On its way closed it
     /// has what is drawn.
     pub(super) fn sidebar_reach_px(&self, now: std::time::Instant) -> f32 {
-        if self.sidebar_visible && self.sidebar_rail && self.rail.opening() {
-            return self.sidebar_full_px().max(self.sidebar_rail_px());
+        if self.sidebar.visible && self.sidebar.as_rail && self.sidebar.rail.opening() {
+            return self.sidebar_full_px().max(self.view.sidebar_rail_px());
         }
         self.sidebar_drawn_px(now)
     }
@@ -206,18 +174,21 @@ impl App {
     /// Open the rail while the pointer is on the panel, close it
     /// when it is not. Nothing to do for a full or hidden sidebar.
     pub(crate) fn aim_rail(&mut self) {
-        if !(self.sidebar_visible && self.sidebar_rail) {
+        if !(self.sidebar.visible && self.sidebar.as_rail) {
             return;
         }
         let now = self.now();
         // A drag that began in a pane and passes over the rail is
         // still that drag: it does not open the panel.
-        let on_panel = !self.overlay_open() && !self.mouse.dragging() && self.pointer_on_sidebar();
-        if on_panel != self.rail.opening() {
-            self.rail.aim(on_panel, self.config.sidebar.animate, now);
-            self.rail_was_moving = true;
+        let on_panel =
+            !self.overlays.modal_open() && !self.mouse.dragging() && self.pointer_on_sidebar();
+        if on_panel != self.sidebar.rail.opening() {
+            self.sidebar
+                .rail
+                .aim(on_panel, self.prefs.config.sidebar.animate, now);
+            self.sidebar.rail_was_moving = true;
             self.update_sidebar();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
@@ -225,31 +196,21 @@ impl App {
     /// (`sidebar_rail`), showing it if it was hidden.
     pub(super) fn toggle_sidebar_rail(&mut self) {
         self.end_sidebar_drag();
-        self.sidebar_rail = !self.sidebar_rail || !self.sidebar_visible;
-        self.sidebar_visible = true;
-        self.rail = crate::rail::Reveal::closed(self.now());
-        self.forget_sidebar();
+        self.sidebar.as_rail = !self.sidebar.as_rail || !self.sidebar.visible;
+        self.sidebar.visible = true;
+        self.sidebar.rail = crate::rail::Reveal::closed(self.now());
+        self.sidebar.forget();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
-        self.request_redraw();
+        self.view.request_redraw();
         // The pointer may be resting on it.
         self.aim_rail();
     }
 
-    /// True when any pane's chrome inputs (alt-screen state, editor
-    /// line count) differ from the last layout — relayout needed.
-    pub(super) fn chrome_dirty(&self) -> bool {
-        self.mux.focused_tab().is_some_and(|tab| {
-            tab.visible_panes()
-                .iter()
-                .any(|pane| pane.chrome != (pane.terminal.is_alt_screen(), pane.input.line_count()))
-        })
-    }
-
     /// Push split dividers + focused accent to the renderer.
     pub(super) fn update_pane_frames(&mut self) {
-        let (gutters, focused, bounds) = match self.mux.focused_tab() {
+        let (gutters, focused, bounds) = match self.term.mux.focused_tab() {
             Some(tab) => (
                 tab.dividers(),
                 tab.focused_pane().map(|p| p.viewport),
@@ -261,14 +222,14 @@ impl App {
         // the panes' room it runs along the titlebar, the sidebar and
         // the window's own edge.
         let left = self.sidebar_width_px();
-        let top = self.titlebar_height_px();
+        let top = self.view.titlebar_height_px();
         let outer = flux_types::Rect::new(
             left,
             top,
-            (num::f32_from_u32(self.screen.width) - left).max(0.0),
-            (num::f32_from_u32(self.screen.height) - top).max(0.0),
+            (num::f32_from_u32(self.view.screen.width) - left).max(0.0),
+            (num::f32_from_u32(self.view.screen.height) - top).max(0.0),
         );
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_pane_frames(&gutters, focused, bounds, outer);
         }
     }
@@ -277,9 +238,9 @@ impl App {
         // Reconfigure surface + resize grid + render — all in the same event.
         // Presenting a frame before returning from the resize handler prevents
         // the compositor from stretching a stale frame.
-        self.screen.width = width;
-        self.screen.height = height;
-        if let Some(renderer) = &mut self.renderer {
+        self.view.screen.width = width;
+        self.view.screen.height = height;
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.resize(width, height);
         }
 
@@ -288,14 +249,14 @@ impl App {
         self.update_input_display();
         self.refresh_overlay();
 
-        let Some(renderer) = self.renderer.as_mut() else {
+        let Some(renderer) = self.view.renderer.as_mut() else {
             log::error!(
                 "the window was resized to {width}x{height} before it had a renderer; nothing is drawn"
             );
             return;
         };
         match renderer.render() {
-            Ok(()) => self.confirm_restore(),
+            Ok(()) => self.term.confirm_restore(),
             Err(e) => log::error!("Resize render error: {e}"),
         }
     }
@@ -303,7 +264,7 @@ impl App {
     /// Grow or shrink the text by `steps` points (`font_bigger` /
     /// `font_smaller`).
     pub(super) fn step_font_size(&mut self, steps: i32) {
-        self.set_font_size(stepped_font_size(self.font_size, steps));
+        self.set_font_size(stepped_font_size(self.view.font_size, steps));
     }
 
     /// Change the text size for this session and re-fit every pane.
@@ -312,14 +273,14 @@ impl App {
         reason = "asks whether this is the very size already shown; any other size, however close, is a change to make"
     )]
     pub(super) fn set_font_size(&mut self, points: f32) {
-        if points == self.font_size {
+        if points == self.view.font_size {
             return;
         }
-        let scale_factor = self.screen.scale;
+        let scale_factor = self.view.screen.scale;
         // Only remember the size once the screen really shows it; a
         // failed rebuild must not leave the two disagreeing.
         if self.rebuild_font(points, scale_factor) {
-            self.font_size = points;
+            self.view.font_size = points;
             log::info!("Font size: {points}pt");
         }
     }
@@ -327,24 +288,24 @@ impl App {
     /// The font's family or line height changed in the config: draw
     /// with it. A failure is logged and the old font stays.
     pub(super) fn refit_font(&mut self) {
-        let scale_factor = self.screen.scale;
-        self.rebuild_font(self.font_size, scale_factor);
+        let scale_factor = self.view.screen.scale;
+        self.rebuild_font(self.view.font_size, scale_factor);
     }
 
     pub(super) fn handle_scale_change(&mut self, scale_factor: f32) {
         log::info!("Scale factor changed to {scale_factor}");
-        self.screen.scale = scale_factor;
+        self.view.screen.scale = scale_factor;
         let ui_scale = self.ui_scale();
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_ui_scale(ui_scale);
         }
-        if !self.rebuild_font(self.font_size, scale_factor) {
+        if !self.rebuild_font(self.view.font_size, scale_factor) {
             // The text keeps its old size (the failure is logged), but
             // the chrome is already measured at the new scale for
             // clicks: draw it there too, so the two agree.
-            self.forget_sidebar();
+            self.sidebar.forget();
             self.apply_window_layout();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
@@ -354,11 +315,11 @@ impl App {
     /// nothing on screen changed.
     fn rebuild_font(&mut self, points: f32, scale_factor: f32) -> bool {
         let font = flux_renderer::TerminalFont {
-            family: &self.config.font.family,
+            family: &self.prefs.config.font.family,
             size: points * scale_factor,
-            line_height: self.config.font.line_height,
+            line_height: self.prefs.config.font.line_height,
         };
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return false;
         };
         if let Err(e) = renderer.rebuild_font(font) {
@@ -367,22 +328,22 @@ impl App {
         }
 
         // Recalculate grid after font change
-        renderer.resize(self.screen.width, self.screen.height);
+        renderer.resize(self.view.screen.width, self.view.screen.height);
         // The atlas is new: every glyph already placed points at the
         // old one. Rebuild everything that draws text, including the
         // pieces that normally skip unchanged content.
         self.notices.drop_question();
-        self.forget_sidebar();
+        self.sidebar.forget();
 
         // Also redraws the notice with the new glyphs, or takes it down.
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
-        if matches!(self.popup, super::PopupState::Search) {
+        if matches!(self.overlays.popup, super::PopupState::Search) {
             self.refresh_search_ui();
         }
         self.refresh_overlay();
-        self.request_redraw();
+        self.view.request_redraw();
         true
     }
 }
@@ -406,7 +367,7 @@ fn stepped_font_size(points: f32, steps: i32) -> f32 {
 /// Horizontal padding resolved against the window's current scale
 /// factor. Pulled out as a free helper so `apply_window_layout` can
 /// compute both dimensions without calling `self.padding_*()` (which
-/// borrows `self.window` and `self.config` simultaneously).
+/// borrows `self.view.window` and `self.prefs.config` simultaneously).
 fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_horizontal * scale_factor
 }

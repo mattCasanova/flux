@@ -15,11 +15,11 @@ fn a_background_tab_is_flagged_when_its_command_fails_and_cleared_when_shown() {
     t.feed(1, RUNNING);
     t.feed(1, &finished(2));
     assert_eq!(
-        t.app.mux.tabs[1].attention,
+        t.app.term.mux.tabs[1].attention,
         Some(crate::mux::Attention::Failed)
     );
     t.act(Action::Tab2);
-    assert_eq!(t.app.mux.tabs[1].attention, None);
+    assert_eq!(t.app.term.mux.tabs[1].attention, None);
 }
 
 /// A running program's own title is the entry's top line, with the
@@ -32,7 +32,7 @@ fn a_running_programs_title_leads_its_entry() {
     std::fs::create_dir_all(&folder).unwrap();
     let name = folder.file_name().unwrap().to_string_lossy().into_owned();
     t.cd(0, &folder);
-    let entry = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].clone();
+    let entry = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].clone();
     t.feed(0, b"\x1b]2;me@mac:~\x07");
     assert_eq!(entry(&t).title, name, "a shell's own title is not shown");
 
@@ -77,7 +77,7 @@ fn a_running_programs_title_leads_its_entry() {
 #[test]
 fn a_program_that_reports_its_status_is_taken_at_its_word() {
     let Some(mut t) = TestApp::new() else { return };
-    let entry = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].clone();
+    let entry = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].clone();
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     assert_eq!(t.written(0), "", "nothing is said unasked");
@@ -99,7 +99,7 @@ fn a_program_that_reports_its_status_is_taken_at_its_word() {
     assert_eq!(entry(&t).status, flux_renderer::TabStatus::NeedsYou);
     let (x, y) = t.sidebar_entry(0);
     t.move_to(x, y);
-    let (card, ..) = t.app.last_card.clone().expect("a card");
+    let (card, ..) = t.app.sidebar.last_card.clone().expect("a card");
     assert_eq!(
         card.state.map(|(_, words)| words).as_deref(),
         Some("Needs you: permission")
@@ -131,7 +131,7 @@ fn a_program_that_reports_its_status_is_taken_at_its_word() {
 #[test]
 fn a_turn_finished_in_a_background_tab_is_noted() {
     let Some(mut t) = TestApp::new() else { return };
-    let status = |t: &TestApp, tab: usize| t.app.last_sidebar.clone().unwrap().0[tab].status;
+    let status = |t: &TestApp, tab: usize| t.app.sidebar.last_drawn.clone().unwrap().0[tab].status;
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b]7501;state=working\x07");
@@ -167,7 +167,7 @@ fn a_turn_finished_in_a_background_tab_is_noted() {
 #[test]
 fn a_status_report_with_no_command_running_moves_no_dot() {
     let Some(mut t) = TestApp::new() else { return };
-    let status = |t: &TestApp| t.app.last_sidebar.clone().unwrap().0[0].status;
+    let status = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].status;
     t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
     assert_eq!(status(&t), flux_renderer::TabStatus::Idle);
 }
@@ -180,7 +180,7 @@ fn a_status_report_with_no_command_running_moves_no_dot() {
 fn a_working_tab_has_a_bar_that_slides_or_fills() {
     let Some(mut t) = TestApp::new() else { return };
     assert_eq!(first_sweep(&t), None, "idle");
-    assert!(!t.app.sweeping);
+    assert!(!t.app.sidebar.sweep.sliding);
 
     a_working_tab_slides_and_asks_for_frames(&mut t);
     a_known_progress_fills_the_bar_and_holds_it_still(&mut t);
@@ -191,12 +191,12 @@ fn a_working_tab_has_a_bar_that_slides_or_fills() {
 
     // Done: no bar, and no more frames.
     assert_eq!(first_sweep(&t), None);
-    assert!(!t.app.sweeping);
+    assert!(!t.app.sidebar.sweep.sliding);
 }
 
 /// The bar on the first tab's entry.
 fn first_sweep(t: &TestApp) -> Option<flux_renderer::Sweep> {
-    t.app.last_sidebar.clone().unwrap().0[0].sweep
+    t.app.sidebar.last_drawn.clone().unwrap().0[0].sweep
 }
 
 /// A command starts: the bar slides, the loop is asked back for the
@@ -207,7 +207,7 @@ fn a_working_tab_slides_and_asks_for_frames(t: &mut TestApp) {
     let Some(flux_renderer::Sweep::Sliding(at)) = first_sweep(t) else {
         panic!("a working tab slides: {:?}", first_sweep(t));
     };
-    assert!(t.app.sweeping);
+    assert!(t.app.sidebar.sweep.sliding);
     // The loop is asked back for the next frame, and the piece moves.
     let now = t.app.now();
     assert!(
@@ -226,28 +226,31 @@ fn a_working_tab_slides_and_asks_for_frames(t: &mut TestApp) {
 fn a_known_progress_fills_the_bar_and_holds_it_still(t: &mut TestApp) {
     t.feed(0, b"\x1b]7501;state=working:progress=40\x07");
     assert_eq!(first_sweep(t), Some(flux_renderer::Sweep::Filled(0.4)));
-    assert!(!t.app.sweeping, "nothing slides: no frames are owed");
+    assert!(
+        !t.app.sidebar.sweep.sliding,
+        "nothing slides: no frames are owed"
+    );
     t.feed(0, b"\x1b]7501;state=working\x07");
 }
 
 /// Motion off: no sliding piece.
 fn with_motion_off_nothing_slides(t: &mut TestApp) {
-    t.app.config.sidebar.animate = false;
+    t.app.prefs.config.sidebar.animate = false;
     t.app.update_sidebar();
     assert_eq!(first_sweep(t), None);
-    assert!(!t.app.sweeping);
-    t.app.config.sidebar.animate = true;
+    assert!(!t.app.sidebar.sweep.sliding);
+    t.app.prefs.config.sidebar.animate = true;
 }
 
 /// A frame of the bar moves the bar and asks nothing else of the
 /// entries: they are as they were.
 fn a_frame_of_the_bar_moves_the_bar_and_nothing_else(t: &mut TestApp) {
     t.app.update_sidebar();
-    assert!(t.app.sweeping);
-    let before = t.app.last_sidebar.clone().unwrap().0;
+    assert!(t.app.sidebar.sweep.sliding);
+    let before = t.app.sidebar.last_drawn.clone().unwrap().0;
     t.app
         .advance_sweep(t.app.now() + crate::app::SWEEP_CROSSING / 3);
-    let after = t.app.last_sidebar.clone().unwrap().0;
+    let after = t.app.sidebar.last_drawn.clone().unwrap().0;
     assert_ne!(before[0].sweep, after[0].sweep, "the bar moved");
     assert_eq!(before[0].title, after[0].title);
 }
@@ -255,14 +258,14 @@ fn a_frame_of_the_bar_moves_the_bar_and_nothing_else(t: &mut TestApp) {
 /// A window nobody can see owes no frames; back in view, it does.
 fn a_hidden_window_owes_no_frames(t: &mut TestApp) {
     let now = t.app.now();
-    t.app.window_hidden = true;
+    t.app.view.window_hidden = true;
     assert!(
         t.app
             .run_timers(now)
             .is_none_or(|next| next > now + crate::app::SWEEP_FRAME * 2),
         "frames asked for a hidden window"
     );
-    t.app.window_hidden = false;
+    t.app.view.window_hidden = false;
     assert!(
         t.app
             .run_timers(now)
@@ -274,10 +277,10 @@ fn a_hidden_window_owes_no_frames(t: &mut TestApp) {
 /// meanwhile: no frames are owed for a bar that is not there.
 fn a_hidden_sidebar_owes_no_frames(t: &mut TestApp) {
     t.act(Action::ToggleSidebar);
-    assert!(!t.app.sweeping, "sliding in a hidden sidebar");
+    assert!(!t.app.sidebar.sweep.sliding, "sliding in a hidden sidebar");
     t.feed(0, &finished(0));
     t.feed(0, PROMPT);
-    assert!(!t.app.sweeping);
+    assert!(!t.app.sidebar.sweep.sliding);
     t.act(Action::ToggleSidebar);
 }
 
@@ -287,10 +290,16 @@ fn a_hidden_sidebar_owes_no_frames(t: &mut TestApp) {
 fn sidebar_entries_say_their_kind_and_their_key() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::OpenSettings);
-    let (entries, ..) = t.app.last_sidebar.clone().unwrap();
+    let (entries, ..) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!(entries[0].icon, flux_renderer::Icon::SquareTerminal);
     assert_eq!(entries[1].icon, flux_renderer::Icon::Settings);
-    let first = t.app.keymap.chord_for(Action::Tab1).unwrap().to_symbols();
+    let first = t
+        .app
+        .prefs
+        .keymap
+        .chord_for(Action::Tab1)
+        .unwrap()
+        .to_symbols();
     assert_eq!(entries[0].hint, first);
     assert!(!first.is_empty());
 }

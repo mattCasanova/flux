@@ -23,7 +23,7 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
         t.feed(0, &finished(0));
         t.feed(0, PROMPT);
     }
-    let panes_top = t.app.mux.focused_pane().unwrap().viewport.y;
+    let panes_top = t.app.term.mux.focused_pane().unwrap().viewport.y;
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.history_count(), Some(9), "room for all");
     t.key(NamedKey::Escape);
@@ -52,8 +52,8 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
 )]
 fn the_panel_over_the_top_pane_is_cut_to_fit(t: &mut TestApp, panes_top: f32) {
-    let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
-    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let cell = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
     assert_eq!(pane.y, panes_top);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo 11");
@@ -69,7 +69,7 @@ fn the_panel_over_the_top_pane_is_cut_to_fit(t: &mut TestApp, panes_top: f32) {
     // not have fitted.
     let bar_top = pane.y + pane.height - cell * 3.0;
     assert!((panel.y + panel.height - bar_top).abs() < 1.0);
-    let (_, row_h) = t.app.renderer.as_ref().unwrap().history_measures();
+    let (_, row_h) = t.app.view.renderer.as_ref().unwrap().history_measures();
     assert!(panel.y - row_h < panes_top, "room was left unused");
     // Walking above what is shown moves the list, still that tall.
     for _ in 0..count + 2 {
@@ -83,7 +83,7 @@ fn the_panel_over_the_top_pane_is_cut_to_fit(t: &mut TestApp, panes_top: f32) {
 /// height is not the limit.
 fn the_panel_of_the_pane_below_stands_over_the_one_above(t: &mut TestApp, panes_top: f32) {
     assert!(t.app.focus_pane_direction(0, 1), "to the bottom pane");
-    let below = t.app.mux.focused_pane().unwrap().viewport;
+    let below = t.app.term.mux.focused_pane().unwrap().viewport;
     t.key(NamedKey::ArrowUp);
     let (_, _, count) = t.history_rows().expect("a panel");
     assert_eq!(count, 9, "room for all, over the pane above");
@@ -102,21 +102,28 @@ fn the_history_panel_lights_the_command_stood_on() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let history = t.app.base_history.clone();
+    let history = t.app.typing.history.clone();
     for (ago, command) in [(7_200, "git pull"), (3_600, "cargo build"), (60, "ls")] {
         history.append_at(command.into(), Some(now - ago));
     }
     t.key(NamedKey::ArrowUp);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "cargo build");
-    let (top, tall, count) = t.app.renderer.as_ref().unwrap().history_rows().unwrap();
+    let (top, tall, count) = t
+        .app
+        .view
+        .renderer
+        .as_ref()
+        .unwrap()
+        .history_rows()
+        .unwrap();
     assert_eq!(count, 3);
-    let pane = t.app.mux.focused_pane().unwrap().viewport;
-    let lit = rgb(t.app.theme.ui.popup_selected_bg);
-    let plain = rgb(t.app.theme.ui.popup_bg);
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
+    let lit = rgb(t.app.prefs.theme.ui.popup_selected_bg);
+    let plain = rgb(t.app.prefs.theme.ui.popup_bg);
     assert_ne!(lit, plain);
     t.app.update_display();
-    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
     // Just inside the right edge of each row, past any text.
     let x = num::u32_from_f32(pane.x + pane.width * 0.6);
     let row = |index: usize| {
@@ -135,7 +142,7 @@ fn the_history_panel_lights_the_command_stood_on() {
 #[test]
 fn the_history_panel_and_the_completion_menu_take_turns() {
     let Some(mut t) = TestApp::new() else { return };
-    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    let rows = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().history_rows();
     let dir = std::env::temp_dir().join(format!("flux-harness-hist-{}", std::process::id()));
     for name in ["alpha", "albatross"] {
         std::fs::create_dir_all(dir.join(name)).unwrap();
@@ -144,16 +151,19 @@ fn the_history_panel_and_the_completion_menu_take_turns() {
         0,
         format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
     );
-    t.app.base_history.append("cd al".into());
-    t.app.base_history.append("ls".into());
+    t.app.typing.history.append("cd al".into());
+    t.app.typing.history.append("ls".into());
 
     // Ctrl+R with the menu up: the menu goes, the search has the keys.
     t.type_text("cd al");
     t.key(NamedKey::Tab);
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
-    assert!(matches!(t.app.popup, PopupState::Hidden));
-    assert_eq!(t.app.input_ref().unwrap().search_query(), Some("cd al"));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
+    assert_eq!(
+        t.app.term.input_ref().unwrap().search_query(),
+        Some("cd al")
+    );
     assert!(rows(&t).is_some());
     t.key(NamedKey::ArrowUp);
     assert!(rows(&t).is_some(), "Up moved in the search, not a menu");
@@ -162,10 +172,10 @@ fn the_history_panel_and_the_completion_menu_take_turns() {
     // the menu on it: the panel gives way.
     t.key(NamedKey::Tab);
     assert_eq!(t.input(), "cd al");
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     assert_eq!(rows(&t), None, "the panel is under the menu");
     t.key(NamedKey::Escape);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -176,12 +186,12 @@ fn the_history_panel_and_the_completion_menu_take_turns() {
 fn a_click_on_a_history_row_takes_that_command() {
     let Some(mut t) = TestApp::new() else { return };
     for command in ["git pull", "cargo build", "ls -la"] {
-        t.app.base_history.append(command.into());
+        t.app.typing.history.append(command.into());
     }
     t.feed(0, b"some output to select\r\n");
     t.type_text("draft");
     t.key(NamedKey::ArrowUp);
-    let renderer = t.app.renderer.as_ref().unwrap();
+    let renderer = t.app.view.renderer.as_ref().unwrap();
     let (top, row_h, count) = renderer.history_rows().unwrap();
     let panel = renderer.history_panel_rect().unwrap();
     assert_eq!(count, 3);
@@ -191,14 +201,22 @@ fn a_click_on_a_history_row_takes_that_command() {
     // is not picked out.
     t.click(x, f64::from(panel.y + 4.0));
     assert_eq!(t.input(), "ls -la");
-    assert!(t.app.renderer.as_ref().unwrap().history_rows().is_some());
-    assert!(!t.app.terminal().unwrap().has_block_selection());
+    assert!(
+        t.app
+            .view
+            .renderer
+            .as_ref()
+            .unwrap()
+            .history_rows()
+            .is_some()
+    );
+    assert!(!t.app.term.terminal().unwrap().has_block_selection());
 
     // The middle row.
     t.click(x, f64::from(top + row_h * 1.5));
     assert_eq!(t.input(), "cargo build");
-    assert_eq!(t.app.renderer.as_ref().unwrap().history_rows(), None);
-    assert!(!t.app.input_ref().unwrap().is_in_history_recall());
+    assert_eq!(t.app.view.renderer.as_ref().unwrap().history_rows(), None);
+    assert!(!t.app.term.input_ref().unwrap().is_in_history_recall());
     let sent = t.written(0);
     t.type_text(" --release");
     t.key(NamedKey::Enter);

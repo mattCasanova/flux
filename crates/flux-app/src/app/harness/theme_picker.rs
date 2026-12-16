@@ -19,11 +19,11 @@ fn the_picker_previews_as_you_move_and_esc_puts_the_old_theme_back() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let storm = t.app.theme.clone();
+    let storm = t.app.prefs.theme.clone();
 
     t.act(Action::PickTheme);
     assert!(t.picker_open());
-    assert_eq!(t.app.theme, storm, "it opens on the theme in use");
+    assert_eq!(t.app.prefs.theme, storm, "it opens on the theme in use");
 
     moving_down_the_list_previews_each_theme(&mut t);
     assert_eq!(
@@ -43,7 +43,7 @@ fn built_in_theme(name: &str) -> flux_types::ResolvedTheme {
 /// last row and no further.
 fn moving_down_the_list_previews_each_theme(t: &mut TestApp) {
     t.key(NamedKey::ArrowDown);
-    assert_eq!(t.app.theme, built_in_theme("tokyo-night"));
+    assert_eq!(t.app.prefs.theme, built_in_theme("tokyo-night"));
     assert_eq!(
         t.pane_color(),
         rgb(built_in_theme("tokyo-night").background)
@@ -55,10 +55,10 @@ fn moving_down_the_list_previews_each_theme(t: &mut TestApp) {
     for _ in 1..latte {
         t.key(NamedKey::ArrowDown);
     }
-    assert_eq!(t.app.theme, built_in_theme("catppuccin-latte"));
+    assert_eq!(t.app.prefs.theme, built_in_theme("catppuccin-latte"));
     // The window behind the list is not dimmed: its far corner is
     // the theme's own sidebar color.
-    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
     assert_eq!(
         frame.pixel(20, 980),
         rgb(built_in_theme("catppuccin-latte").ui.tab_bg)
@@ -68,7 +68,7 @@ fn moving_down_the_list_previews_each_theme(t: &mut TestApp) {
     for _ in 0..crate::theme::BUILT_IN.len() {
         t.key(NamedKey::ArrowDown);
     }
-    assert_eq!(t.app.theme, built_in_theme(last));
+    assert_eq!(t.app.prefs.theme, built_in_theme(last));
 }
 
 /// Esc closes the picker with the theme, the pane and the config as
@@ -80,13 +80,13 @@ fn esc_puts_the_old_theme_back(
 ) {
     t.key(NamedKey::Escape);
     assert!(!t.picker_open());
-    assert_eq!(t.app.theme, *storm);
+    assert_eq!(t.app.prefs.theme, *storm);
     assert_eq!(t.pane_color(), rgb(storm.background));
     assert_eq!(TestApp::config_text(scratch), SHIPPED_CONFIG);
     assert!(!t.notice());
     // And nothing is picked up as a change afterwards.
     t.look();
-    assert_eq!(t.app.theme, *storm);
+    assert_eq!(t.app.prefs.theme, *storm);
 }
 
 /// Enter keeps the highlighted theme: in the window, and as one
@@ -105,8 +105,11 @@ fn enter_keeps_the_theme_and_writes_one_line_of_the_config() {
         .load("catppuccin-latte")
         .unwrap()
         .theme;
-    assert_eq!(t.app.theme, latte);
-    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-latte"));
+    assert_eq!(t.app.prefs.theme, latte);
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some("catppuccin-latte")
+    );
     assert_eq!(
         TestApp::config_text(&scratch),
         shipped_config_with(
@@ -122,16 +125,16 @@ fn enter_keeps_the_theme_and_writes_one_line_of_the_config() {
     t.app.refresh_notice();
     t.look();
     assert!(!t.notice());
-    assert_eq!(t.app.theme, latte);
+    assert_eq!(t.app.prefs.theme, latte);
 
     // Opened again, the picker starts on it and marks it.
     t.act(Action::PickTheme);
     assert_eq!(
-        t.app.theme_picker.picked().unwrap().name,
+        t.app.overlays.theme_picker.picked().unwrap().name,
         "catppuccin-latte"
     );
     assert_eq!(
-        t.app.theme_picker.current.as_deref(),
+        t.app.overlays.theme_picker.current.as_deref(),
         Some("catppuccin-latte")
     );
 }
@@ -144,21 +147,24 @@ fn typing_in_the_picker_shows_the_best_match_or_the_old_theme() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let storm = t.app.theme.clone();
+    let storm = t.app.prefs.theme.clone();
     t.act(Action::PickTheme);
     t.type_text("day");
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         crate::theme::Themes::built_in()
             .load("tokyo-night-day")
             .unwrap()
             .theme
     );
     t.type_text("zzz");
-    assert_eq!(t.app.theme, storm, "nothing matches: nothing new on show");
+    assert_eq!(
+        t.app.prefs.theme, storm,
+        "nothing matches: nothing new on show"
+    );
     t.key(NamedKey::Enter);
     assert!(!t.picker_open());
-    assert_eq!(t.app.theme, storm);
+    assert_eq!(t.app.prefs.theme, storm);
     assert_eq!(TestApp::config_text(&scratch), SHIPPED_CONFIG);
 }
 
@@ -167,33 +173,33 @@ fn typing_in_the_picker_shows_the_best_match_or_the_old_theme() {
 #[test]
 fn leaving_the_picker_any_other_way_puts_the_old_theme_back() {
     let Some(mut t) = TestApp::new() else { return };
-    let storm = t.app.theme.clone();
+    let storm = t.app.prefs.theme.clone();
     let preview = |t: &mut TestApp| {
         t.act(Action::PickTheme);
         t.key(NamedKey::ArrowDown);
-        assert_ne!(t.app.theme, storm);
+        assert_ne!(t.app.prefs.theme, storm);
     };
 
     preview(&mut t);
     let (x, y) = t.in_pane();
     t.click(x, y);
     assert!(!t.picker_open());
-    assert_eq!(t.app.theme, storm, "a click");
+    assert_eq!(t.app.prefs.theme, storm, "a click");
 
     preview(&mut t);
     t.act(Action::PickTheme);
     assert!(!t.picker_open());
-    assert_eq!(t.app.theme, storm, "its own key");
+    assert_eq!(t.app.prefs.theme, storm, "its own key");
 
     preview(&mut t);
     t.act(Action::CommandPalette);
-    assert!(matches!(t.app.popup, PopupState::Palette));
-    assert_eq!(t.app.theme, storm, "another overlay");
+    assert!(matches!(t.app.overlays.popup, PopupState::Palette));
+    assert_eq!(t.app.prefs.theme, storm, "another overlay");
     t.key(NamedKey::Escape);
 
     preview(&mut t);
     t.act(Action::ShowShortcuts);
-    assert_eq!(t.app.theme, storm, "the cheat sheet");
+    assert_eq!(t.app.prefs.theme, storm, "the cheat sheet");
 }
 
 /// The picker is reached from the palette by name, and with no
@@ -208,13 +214,16 @@ fn the_picker_opens_from_the_palette() {
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         crate::theme::Themes::built_in()
             .load("tokyo-night")
             .unwrap()
             .theme
     );
-    assert_eq!(t.app.config.theme.name.as_deref(), Some("tokyo-night"));
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some("tokyo-night")
+    );
 }
 
 /// If the config cannot be written, the theme is kept for the window
@@ -234,7 +243,7 @@ fn a_config_that_cannot_be_written_is_said() {
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         crate::theme::Themes::built_in()
             .load("tokyo-night")
             .unwrap()
@@ -260,7 +269,7 @@ fn a_config_saved_while_the_picker_is_open_is_what_esc_goes_back_to() {
     let of = |name: &str| themes.load(name).unwrap().theme;
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);
-    assert_eq!(t.app.theme, of("tokyo-night"), "the preview");
+    assert_eq!(t.app.prefs.theme, of("tokyo-night"), "the preview");
 
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -273,23 +282,26 @@ fn a_config_saved_while_the_picker_is_open_is_what_esc_goes_back_to() {
     t.look();
     assert!(t.picker_open());
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         of("tokyo-night"),
         "the preview is not painted over"
     );
     assert!(!t.notice(), "nothing is announced over the picker");
     assert_eq!(
-        t.app.theme_picker.current.as_deref(),
+        t.app.overlays.theme_picker.current.as_deref(),
         Some("catppuccin-latte")
     );
 
     t.key(NamedKey::Escape);
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         of("catppuccin-latte"),
         "what the config now says"
     );
-    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-latte"));
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some("catppuccin-latte")
+    );
 }
 
 /// The user's own theme saved while the picker is open: the preview
@@ -312,7 +324,7 @@ fn a_theme_file_saved_while_the_picker_is_open_is_what_enter_keeps() {
     assert_eq!(t.pane_color(), [0xfa, 0xfa, 0xfa, 255]);
 
     t.act(Action::PickTheme);
-    assert_eq!(t.app.theme_picker.picked().unwrap().name, "paper");
+    assert_eq!(t.app.overlays.theme_picker.picked().unwrap().name, "paper");
     std::fs::write(&own, "background = \"#102030\"\nforeground = \"#eeeeee\"\n").unwrap();
     t.look();
     assert_eq!(
@@ -351,20 +363,20 @@ fn opening_the_picker_with_no_theme_named_changes_nothing_by_itself() {
         return;
     };
     t.app.new_tab();
-    let own = t.app.theme.clone();
+    let own = t.app.prefs.theme.clone();
     assert_eq!(
         own.background,
         flux_types::Color::from_hex("#101820").unwrap()
     );
 
     t.act(Action::PickTheme);
-    assert_eq!(t.app.theme, own, "opening is not a choice");
+    assert_eq!(t.app.prefs.theme, own, "opening is not a choice");
     t.key(NamedKey::Enter);
     assert_eq!(
-        t.app.theme, own,
+        t.app.prefs.theme, own,
         "Enter with nothing highlighted keeps nothing"
     );
-    assert_eq!(t.app.config.theme.name, None);
+    assert_eq!(t.app.prefs.config.theme.name, None);
 
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);
@@ -372,9 +384,9 @@ fn opening_the_picker_with_no_theme_named_changes_nothing_by_itself() {
         .load("tokyo-night-storm")
         .unwrap()
         .theme;
-    assert_eq!(t.app.theme, first, "the first theme on the list");
+    assert_eq!(t.app.prefs.theme, first, "the first theme on the list");
     t.key(NamedKey::Escape);
-    assert_eq!(t.app.theme, own);
+    assert_eq!(t.app.prefs.theme, own);
 }
 
 /// A change to the padding rule alone shows on screen at once, not
@@ -393,10 +405,10 @@ fn a_change_to_the_padding_rule_alone_is_drawn_at_once() {
         t.app.update_display();
     }
     let edge = |t: &mut TestApp| {
-        let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+        let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
         frame.pixel(1596, 996)
     };
-    let theme = rgb(t.app.theme.background);
+    let theme = rgb(t.app.prefs.theme.background);
     assert_ne!(edge(&mut t), theme, "the program's red");
 
     std::fs::write(
@@ -452,7 +464,7 @@ fn enter_on_a_theme_whose_file_has_gone_writes_nothing() {
     std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
     t.act(Action::PickTheme);
     t.type_text("paper");
-    assert_eq!(t.app.theme_picker.picked().unwrap().name, "paper");
+    assert_eq!(t.app.overlays.theme_picker.picked().unwrap().name, "paper");
     std::fs::remove_file(&own).unwrap();
     t.key(NamedKey::Enter);
     assert!(

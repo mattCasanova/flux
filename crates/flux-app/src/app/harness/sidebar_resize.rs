@@ -44,10 +44,10 @@ impl BeforeTheDrag {
     )]
     fn of(t: &TestApp) -> Self {
         let edge = f64::from(t.app.sidebar_width_px());
-        assert_eq!(edge, 230.0 * f64::from(t.app.screen.scale));
+        assert_eq!(edge, 230.0 * f64::from(t.app.view.screen.scale));
         Self {
             edge,
-            cols: t.app.mux.focused_pane().unwrap().terminal.cols(),
+            cols: t.app.term.mux.focused_pane().unwrap().terminal.cols(),
             sent: t.written(0),
         }
     }
@@ -74,7 +74,7 @@ fn a_press_and_release_with_no_move_writes_nothing(t: &mut TestApp, scratch: &Sc
     t.mouse_down();
     assert!(!t.app.mouse.dragging(), "the pane took the press too");
     t.mouse_up();
-    assert_eq!(t.app.config.sidebar.width, 230.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 230.0);
     assert_eq!(changed(&config_file), written);
 }
 
@@ -90,12 +90,12 @@ fn a_drag_resizes_as_it_moves_and_saves_when_let_go(
     scratch: &Scratch,
     before: &BeforeTheDrag,
 ) {
-    let scale = f64::from(t.app.screen.scale);
+    let scale = f64::from(t.app.view.screen.scale);
     t.mouse_down();
     t.move_to(before.edge + 50.0 * scale, 400.0);
-    assert_eq!(t.app.config.sidebar.width, 280.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 280.0);
     assert!(
-        t.app.mux.focused_pane().unwrap().terminal.cols() < before.cols,
+        t.app.term.mux.focused_pane().unwrap().terminal.cols() < before.cols,
         "the pane made room as it moved"
     );
     assert!(
@@ -111,8 +111,8 @@ fn a_drag_resizes_as_it_moves_and_saves_when_let_go(
     assert_eq!(f64::from(t.app.sidebar_width_px()), 280.0 * scale);
     // The drag was the sidebar's: no text was selected, no block
     // picked out, and the shell heard nothing but its new size.
-    assert!(!t.app.terminal().unwrap().has_selection());
-    assert!(!t.app.terminal().unwrap().has_block_selection());
+    assert!(!t.app.term.terminal().unwrap().has_selection());
+    assert!(!t.app.term.terminal().unwrap().has_block_selection());
     assert_eq!(t.written(0), before.sent);
     // Let go away from the edge, the pointer is the arrow again.
     t.move_to(before.edge + 400.0, 400.0);
@@ -129,9 +129,9 @@ fn a_drag_stops_at_the_narrowest_and_the_widest(t: &mut TestApp, scratch: &Scrat
     t.move_to(edge, 400.0);
     t.mouse_down();
     t.move_to(5.0, 400.0);
-    assert_eq!(t.app.config.sidebar.width, 120.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 120.0);
     t.move_to(5_000.0, 400.0);
-    assert_eq!(t.app.config.sidebar.width, 480.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 480.0);
     t.mouse_up();
     assert!(TestApp::config_text(scratch).contains("width = 480"));
 }
@@ -144,19 +144,19 @@ fn a_drag_stops_at_the_narrowest_and_the_widest(t: &mut TestApp, scratch: &Scrat
     reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
 )]
 fn an_overlay_opening_ends_the_drag(t: &mut TestApp, scratch: &Scratch) {
-    let scale = f64::from(t.app.screen.scale);
+    let scale = f64::from(t.app.view.screen.scale);
     let edge = f64::from(t.app.sidebar_width_px());
     t.move_to(edge, 400.0);
     t.mouse_down();
     t.move_to(edge - 100.0 * scale, 400.0);
-    assert_eq!(t.app.config.sidebar.width, 380.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
     t.act(Action::CommandPalette);
     t.mouse_up();
-    assert_eq!(t.app.mouse.sidebar_drag, None);
+    assert_eq!(t.app.mouse.sidebar_drag(), None);
     assert!(TestApp::config_text(scratch).contains("width = 380"));
     t.key(NamedKey::Escape);
     t.move_to(900.0, 400.0);
-    assert_eq!(t.app.config.sidebar.width, 380.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
     assert!(!t.app.mouse.resize_pointer);
 }
 
@@ -170,10 +170,10 @@ fn hiding_the_sidebar_ends_the_drag(t: &mut TestApp) {
     t.move_to(edge, 400.0);
     t.mouse_down();
     t.act(Action::ToggleSidebar);
-    assert_eq!(t.app.mouse.sidebar_drag, None);
+    assert_eq!(t.app.mouse.sidebar_drag(), None);
     t.move_to(edge + 200.0, 400.0);
     t.mouse_up();
-    assert_eq!(t.app.config.sidebar.width, 380.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
     t.act(Action::ToggleSidebar);
 }
 
@@ -191,5 +191,5 @@ fn a_rail_has_no_edge_to_drag(t: &mut TestApp) {
     t.mouse_down();
     t.move_to(rail + 100.0, 400.0);
     t.mouse_up();
-    assert_eq!(t.app.config.sidebar.width, 380.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
 }

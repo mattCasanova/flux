@@ -22,15 +22,15 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let size = t.app.font_size;
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let size = t.app.view.font_size;
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     t.act(Action::OpenSettings);
     // Appearance: text size, font, line height, padding.
     let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
     t.click(x, y);
-    assert_eq!(t.app.font_size, size + 2.0);
-    assert_eq!(t.app.config.font.size, size + 2.0);
+    assert_eq!(t.app.view.font_size, size + 2.0);
+    assert_eq!(t.app.prefs.config.font.size, size + 2.0);
     assert_eq!(
         TestApp::config_text(&scratch),
         shipped_config_with(
@@ -41,12 +41,12 @@ fn a_setting_changes_the_window_and_one_line_of_the_file() {
     // The next look at the files says nothing: Flux wrote it.
     t.look();
     assert!(!t.notice(), "said: {:?}", t.notice_text());
-    assert!(t.app.settings_shown());
+    assert!(t.app.term.settings_shown());
     // Back on the shell's tab, its pane is fitted to the new size.
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
     assert!(
-        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        t.app.term.mux.focused_pane().unwrap().terminal.cols() < cols,
         "bigger text, fewer columns"
     );
 }
@@ -63,28 +63,28 @@ fn settings_work_from_the_keyboard() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    assert!(t.app.sidebar_visible);
+    assert!(t.app.sidebar.visible);
     t.act(Action::OpenSettings);
     t.key(NamedKey::Tab);
     t.key(NamedKey::Tab);
     assert_eq!(t.app.settings.as_ref().unwrap().section, 2, "Sidebar");
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
-    assert!(!t.app.sidebar_visible, "Enter flipped the toggle");
+    assert!(!t.app.sidebar.visible, "Enter flipped the toggle");
     assert!(TestApp::config_text(&scratch).contains("visible = false"));
     // Right means "on" for a toggle; again changes nothing.
     t.key(NamedKey::ArrowRight);
-    assert!(t.app.sidebar_visible);
+    assert!(t.app.sidebar.visible);
     t.key(NamedKey::ArrowRight);
-    assert!(t.app.sidebar_visible);
+    assert!(t.app.sidebar.visible);
     assert!(TestApp::config_text(&scratch).contains("visible = true"));
 
     // Width (past "Icons only"), by the arrow keys.
-    let width = t.app.config.sidebar.width;
+    let width = t.app.prefs.config.sidebar.width;
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowLeft);
-    assert_eq!(t.app.config.sidebar.width, width - 10.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, width - 10.0);
 }
 
 /// Typing a font name: Enter keeps it, Escape drops it, and an empty
@@ -96,7 +96,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let before = t.app.config.font.family.clone();
+    let before = t.app.prefs.config.font.family.clone();
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
@@ -104,17 +104,20 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
         t.key(NamedKey::Backspace);
     }
     t.type_text("Monaco");
-    assert_eq!(t.app.config.font.family, before, "not until Enter");
+    assert_eq!(t.app.prefs.config.font.family, before, "not until Enter");
     t.key(NamedKey::Escape);
-    assert_eq!(t.app.config.font.family, before, "Escape drops it");
-    assert!(t.app.settings_shown(), "and only ends the typing");
+    assert_eq!(t.app.prefs.config.font.family, before, "Escape drops it");
+    assert!(t.app.term.settings_shown(), "and only ends the typing");
 
     t.click(x, y);
     for _ in 0..before.chars().count() {
         t.key(NamedKey::Backspace);
     }
     t.key(NamedKey::Enter);
-    assert_eq!(t.app.config.font.family, before, "an empty name is refused");
+    assert_eq!(
+        t.app.prefs.config.font.family, before,
+        "an empty name is refused"
+    );
     assert!(
         t.notice_text().contains("a font needs a name"),
         "{:?}",
@@ -127,7 +130,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     }
     t.type_text("Monaco");
     t.key(NamedKey::Enter);
-    assert_eq!(t.app.config.font.family, "Monaco");
+    assert_eq!(t.app.prefs.config.font.family, "Monaco");
     assert!(TestApp::config_text(&scratch).contains("family = \"Monaco\""));
 }
 
@@ -147,9 +150,9 @@ fn the_theme_row_opens_the_picker_and_sections_switch() {
     let (x, y) = t.settings_part(0, RowPart::Control);
     t.click(x, y);
     assert!(t.picker_open());
-    assert!(t.app.settings_shown(), "the page is still under it");
+    assert!(t.app.term.settings_shown(), "the page is still under it");
     t.key(NamedKey::Escape);
-    assert!(!t.picker_open() && t.app.settings_shown());
+    assert!(!t.picker_open() && t.app.term.settings_shown());
 }
 
 /// A config that cannot be written: the change holds for the window
@@ -169,11 +172,11 @@ fn a_setting_that_cannot_be_saved_says_so() {
     let mut permissions = std::fs::metadata(&file).unwrap().permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(&file, permissions).unwrap();
-    let size = t.app.font_size;
+    let size = t.app.view.font_size;
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(0, RowPart::Less);
     t.click(x, y);
-    assert_eq!(t.app.font_size, size - 1.0, "changed in the window");
+    assert_eq!(t.app.view.font_size, size - 1.0, "changed in the window");
     assert!(
         t.notice_text().contains("could not be written"),
         "{:?}",
@@ -196,29 +199,33 @@ fn settings_show_and_step_from_what_the_window_has() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let size = t.app.font_size;
+    let size = t.app.view.font_size;
     t.act(Action::FontBigger);
     t.act(Action::FontBigger);
     t.act(Action::FontBigger);
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
-    assert_eq!(t.app.font_size, size + 4.0, "one more than the zoomed size");
-    assert_eq!(t.app.config.font.size, size + 4.0);
+    assert_eq!(
+        t.app.view.font_size,
+        size + 4.0,
+        "one more than the zoomed size"
+    );
+    assert_eq!(t.app.prefs.config.font.size, size + 4.0);
 
     t.act(Action::ToggleSidebar);
-    assert!(!t.app.sidebar_visible);
+    assert!(!t.app.sidebar.visible);
     let (x, y) = t.settings_section(2);
     t.click(x, y);
     let shown = t.app.settings_config();
     assert_eq!(
-        crate::settings::Setting::SidebarVisible.control(&shown, "", &t.app.theme, None),
+        crate::settings::Setting::SidebarVisible.control(&shown, "", &t.app.prefs.theme, None),
         Control::Toggle(false),
         "the toggle shows the sidebar as it is"
     );
     let (x, y) = t.settings_part(0, RowPart::Control);
     t.click(x, y);
-    assert!(t.app.sidebar_visible, "one click brings it back");
+    assert!(t.app.sidebar.visible, "one click brings it back");
     assert!(TestApp::config_text(&scratch).contains("visible = true"));
 }
 
@@ -253,13 +260,13 @@ fn a_font_that_is_not_installed_is_refused() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let before = t.app.config.font.family.clone();
+    let before = t.app.prefs.config.font.family.clone();
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
     t.type_text("NoSuchFontXyz");
     t.key(NamedKey::Enter);
-    assert_eq!(t.app.config.font.family, before);
+    assert_eq!(t.app.prefs.config.font.family, before);
     assert!(
         t.notice_text().contains("is installed"),
         "{:?}",
@@ -274,7 +281,7 @@ fn a_font_that_is_not_installed_is_refused() {
 fn typed_text_is_kept_when_the_page_is_left() {
     use flux_renderer::RowPart;
     let Some(mut t) = TestApp::new() else { return };
-    let before = t.app.config.font.family.clone();
+    let before = t.app.prefs.config.font.family.clone();
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
@@ -284,8 +291,8 @@ fn typed_text_is_kept_when_the_page_is_left() {
     t.type_text("Monaco");
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
-    assert!(!t.app.settings_shown());
-    assert_eq!(t.app.config.font.family, "Monaco");
+    assert!(!t.app.term.settings_shown());
+    assert_eq!(t.app.prefs.config.font.family, "Monaco");
 }
 
 /// A save of the file that Flux has not yet looked at is taken in
@@ -310,7 +317,7 @@ fn a_setting_does_not_hide_an_edit_made_to_the_file_meanwhile() {
     let (x, y) = t.settings_part(0, RowPart::More);
     t.click(x, y);
     assert_eq!(
-        t.app.config.theme.name.as_deref(),
+        t.app.prefs.config.theme.name.as_deref(),
         Some("catppuccin-latte"),
         "the edit was taken in"
     );
@@ -336,14 +343,14 @@ fn the_interface_size_stepper_changes_nothing_else() {
         .expect("a page with the interface size alone on it");
     let (x, y) = t.settings_section(section);
     t.click(x, y);
-    let before = t.app.config.clone();
-    let entry = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let before = t.app.prefs.config.clone();
+    let entry = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
 
     let (x, y) = t.settings_part(0, flux_renderer::RowPart::More);
     for _ in 0..12 {
         t.click(x, y);
     }
-    let after = t.app.config.clone();
+    let after = t.app.prefs.config.clone();
     assert!(after.ui.font_size > 13.0 && after.ui.font_size <= 20.0);
     let mut same_but_size = after.clone();
     same_but_size.ui = before.ui.clone();
@@ -352,7 +359,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
         format!("{before:?}"),
         "another setting was changed"
     );
-    let grown = t.app.renderer.as_ref().unwrap().sidebar_entry_height();
+    let grown = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
     assert!(
         (grown / entry - after.ui.font_size / 13.0).abs() < 0.03,
         "the sidebar is drawn at the new size"
@@ -365,6 +372,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
     started.app.new_tab();
     let at_start = started
         .app
+        .view
         .renderer
         .as_ref()
         .unwrap()

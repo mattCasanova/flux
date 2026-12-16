@@ -21,7 +21,7 @@ impl App {
         // Cheap enough to redraw on every move: a page is a few dozen
         // rectangles, and the hover mark must follow the pointer.
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
         over
     }
 
@@ -55,7 +55,7 @@ impl App {
             }
         }
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
         true
     }
 
@@ -65,22 +65,22 @@ impl App {
             return false;
         }
         let row_px = 56.0 * self.ui_scale();
-        self.scroll_accum += match delta {
+        self.mouse.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
             winit::event::MouseScrollDelta::PixelDelta(position) => {
                 num::f32_from_f64(position.y) / row_px
             }
         };
-        let whole = self.scroll_accum.trunc();
+        let whole = self.mouse.scroll_accum.trunc();
         if whole != 0.0 {
-            self.scroll_accum -= whole;
+            self.mouse.scroll_accum -= whole;
             let fits = self.settings_rows_fit();
             if let Some(state) = &mut self.settings {
                 // Wheel up (positive) shows earlier rows.
                 state.scroll(-num::i32_from_f32(whole), fits);
             }
             self.refresh_settings();
-            self.request_redraw();
+            self.view.request_redraw();
         }
         true
     }
@@ -140,7 +140,7 @@ impl App {
             _ => {}
         }
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// A key while a setting's value is being typed: Enter takes
@@ -173,7 +173,7 @@ impl App {
             }
         }
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     fn step_settings(&mut self, by: i32, fits: usize) {
@@ -195,7 +195,10 @@ impl App {
         };
         // The arrow keys ask a toggle for "less" and "more": off, on.
         let shown = self.settings_config();
-        let outcome = match (setting.pressed(RowPart::Control, &shown, &self.theme), part) {
+        let outcome = match (
+            setting.pressed(RowPart::Control, &shown, &self.prefs.theme),
+            part,
+        ) {
             (Outcome::Set(change), RowPart::Less | RowPart::More)
                 if matches!(change.value, Value::Bool(_)) =>
             {
@@ -206,7 +209,7 @@ impl App {
                     Outcome::Nothing
                 }
             }
-            _ => setting.pressed(part, &shown, &self.theme),
+            _ => setting.pressed(part, &shown, &self.prefs.theme),
         };
         match outcome {
             Outcome::Nothing => {}
@@ -242,6 +245,7 @@ impl App {
             Value::Text(family)
                 if setting == Setting::FontFamily
                     && self
+                        .view
                         .renderer
                         .as_ref()
                         .is_some_and(|renderer| !renderer.has_font_family(family)) =>
@@ -255,11 +259,11 @@ impl App {
                 // Typed back as it was: nothing to do or to write. (A
                 // color is not in the config; setting it checks for
                 // itself.)
-                let mut after = self.config.clone();
+                let mut after = self.prefs.config.clone();
                 if !change.apply(&mut after) {
                     return;
                 }
-                if after != self.config || matches!(change.setting, Setting::Color(_)) {
+                if after != self.prefs.config || matches!(change.setting, Setting::Color(_)) {
                     self.apply_setting(&change);
                 }
             }

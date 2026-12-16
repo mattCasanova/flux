@@ -47,40 +47,10 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
     ])
 }
 
-impl App {
-    /// Send a press or release of the left button to the program
-    /// that asked for the mouse.
-    pub(super) fn forward_left_button(&mut self, state: ElementState) {
-        let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
-        match state {
-            ElementState::Pressed => {
-                let Some(cell) = cell else { return };
-                self.mouse.forwarding_drag = true;
-                self.mouse.last_forwarded_cell = Some(cell);
-                self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
-            }
-            ElementState::Released => {
-                // A press the program was sent is owed its
-                // release wherever the pointer has got to: off
-                // the grid, at the last cell it was told of.
-                let was_down = std::mem::take(&mut self.mouse.forwarding_drag);
-                let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
-                    (Some(cell), _) => Some(cell),
-                    (None, last) if was_down => last,
-                    (None, _) => None,
-                };
-                if let Some(cell) = cell {
-                    self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
-                }
-                // The drag is over: the pointer may be on the rail.
-                self.aim_rail();
-            }
-        }
-    }
-
+impl super::super::Terminals {
     /// Encode one mouse event in the program's requested protocol and
     /// write it to the PTY.
-    pub(in crate::app) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
+    pub(crate) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
         let sgr = self
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::sgr_mouse);
@@ -93,6 +63,41 @@ impl App {
             && let Some(pane) = self.pane_mut()
         {
             pane.send(&bytes);
+        }
+    }
+}
+
+impl App {
+    /// Send a press or release of the left button to the program
+    /// that asked for the mouse.
+    pub(super) fn forward_left_button(&mut self, state: ElementState) {
+        let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
+        match state {
+            ElementState::Pressed => {
+                let Some(cell) = cell else { return };
+                self.mouse.drag = super::Drag::Forwarding;
+                self.mouse.last_forwarded_cell = Some(cell);
+                self.term.forward_mouse(MOUSE_BTN_LEFT, cell, true);
+            }
+            ElementState::Released => {
+                // A press the program was sent is owed its
+                // release wherever the pointer has got to: off
+                // the grid, at the last cell it was told of.
+                let was_down = self.mouse.drag == super::Drag::Forwarding;
+                if was_down {
+                    self.mouse.drag = super::Drag::None;
+                }
+                let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
+                    (Some(cell), _) => Some(cell),
+                    (None, last) if was_down => last,
+                    (None, _) => None,
+                };
+                if let Some(cell) = cell {
+                    self.term.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+                }
+                // The drag is over: the pointer may be on the rail.
+                self.aim_rail();
+            }
         }
     }
 }

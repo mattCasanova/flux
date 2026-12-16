@@ -108,13 +108,13 @@ impl TestApp {
         };
 
         let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100));
-        app.screen = screen;
+        app.view.screen = screen;
         app.configure_renderer(&mut renderer);
-        app.renderer = Some(renderer);
+        app.view.renderer = Some(renderer);
 
         let shells = Arc::new(Mutex::new(Vec::new()));
         let refuse = Arc::new(Mutex::new(Refuse::Nothing));
-        app.mux.add_domain(Box::new(Shells {
+        app.term.mux.add_domain(Box::new(Shells {
             spawned: shells.clone(),
             refuse: refuse.clone(),
         }));
@@ -250,6 +250,7 @@ impl TestApp {
     pub(super) fn act(&mut self, action: Action) {
         let chord = self
             .app
+            .prefs
             .keymap
             .chord_for(action)
             .unwrap_or_else(|| panic!("{action:?} has no chord"))
@@ -290,9 +291,10 @@ impl TestApp {
 
     /// The middle of sidebar entry `index`.
     pub(super) fn sidebar_entry(&self, index: usize) -> (f64, f64) {
-        let renderer = self.app.renderer.as_ref().unwrap();
+        let renderer = self.app.view.renderer.as_ref().unwrap();
         let entry_h = f64::from(renderer.sidebar_entry_height());
-        let top = f64::from(self.app.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
+        let top =
+            f64::from(self.app.view.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
         (
             f64::from(self.app.sidebar_width_px()) * 0.5,
             top + (num::f64_from_usize(index) + 0.5) * entry_h,
@@ -301,10 +303,10 @@ impl TestApp {
 
     /// The middle of sidebar entry `index`'s close button.
     pub(super) fn sidebar_close(&self, index: usize) -> (f64, f64) {
-        let rect = self.app.renderer.as_ref().unwrap().sidebar_close_rect(
+        let rect = self.app.view.renderer.as_ref().unwrap().sidebar_close_rect(
             index,
             self.app.sidebar_width_px(),
-            self.app.titlebar_height_px(),
+            self.app.view.titlebar_height_px(),
         );
         (
             f64::from(rect.x + rect.width * 0.5),
@@ -314,7 +316,7 @@ impl TestApp {
 
     /// Somewhere in the middle of the focused pane's output.
     pub(super) fn in_pane(&self) -> (f64, f64) {
-        let viewport = self.app.mux.focused_pane().unwrap().viewport;
+        let viewport = self.app.term.mux.focused_pane().unwrap().viewport;
         (
             f64::from(viewport.x + viewport.width * 0.5),
             f64::from(viewport.y + viewport.height * 0.3),
@@ -324,27 +326,27 @@ impl TestApp {
     // ---- what to look at ----
 
     pub(super) fn tabs(&self) -> usize {
-        self.app.mux.tabs.len()
+        self.app.term.mux.tabs.len()
     }
 
     pub(super) fn current_tab(&self) -> usize {
-        self.app.mux.current_tab
+        self.app.term.mux.current_tab
     }
 
     pub(super) fn panes(&self) -> usize {
-        self.app.mux.focused_tab().unwrap().root.panes().len()
+        self.app.term.mux.focused_tab().unwrap().root.panes().len()
     }
 
     /// The focused pane's input box.
     pub(super) fn input(&self) -> String {
-        self.app.input_ref().unwrap().buffer().to_string()
+        self.app.term.input_ref().unwrap().buffer().to_string()
     }
 
     pub(super) fn cursor(&self) -> usize {
-        self.app.input_ref().unwrap().cursor()
+        self.app.term.input_ref().unwrap().cursor()
     }
 
     pub(super) fn overlay(&self) -> bool {
-        self.app.overlay_open()
+        self.app.overlays.modal_open()
     }
 }

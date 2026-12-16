@@ -12,30 +12,30 @@ impl App {
     /// (alt state, editor line count) changed — that resizes only the
     /// panes whose dimensions actually changed.
     pub(in crate::app) fn update_input_display(&mut self) {
-        if self.chrome_dirty() {
+        if self.term.chrome_dirty() {
             self.apply_window_layout();
             self.update_display();
         }
 
-        let Some(BarsLaidOut { bars, focus }) = self.lay_out_input_bars() else {
+        let Some(BarsLaidOut { bars, focused_only }) = self.lay_out_input_bars() else {
             return;
         };
-        let WithFocus {
+        let FocusedOnly {
             history,
             anchor,
             newly_painted,
             slow,
-        } = focus;
-        self.slow_folders.extend(slow);
+        } = focused_only;
+        self.typing.slow_folders.extend(slow);
         let (history, history_shown) = history.unzip();
-        self.history_shown = history_shown.unwrap_or_default();
+        self.typing.history_shown = history_shown.unwrap_or_default();
         if newly_painted.is_some() {
-            self.painted_line = newly_painted;
+            self.typing.painted_line = newly_painted;
         }
         self.note_bar_cursor(&bars);
         let menu_room = anchor.as_ref().map_or(0.0, |at| at.room);
         let menu = self.menu_shown(menu_room);
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
         renderer.set_input_bars(&bars);
@@ -52,7 +52,7 @@ impl App {
                 row_y: at.row_y,
                 detail: menu.detail.as_ref(),
             });
-        } else if !matches!(self.popup, PopupState::Search) {
+        } else if !matches!(self.overlays.popup, PopupState::Search) {
             renderer.hide_autocomplete_popup();
         }
     }
@@ -61,8 +61,8 @@ impl App {
     /// goes with the focused pane's. `None` before there is a tab or
     /// a renderer.
     fn lay_out_input_bars(&self) -> Option<BarsLaidOut> {
-        let tab = self.mux.focused_tab()?;
-        let renderer = self.renderer.as_ref()?;
+        let tab = self.term.mux.focused_tab()?;
+        let renderer = self.view.renderer.as_ref()?;
         let (history_frame, history_row) = renderer.history_measures();
         // Where the panes begin, under the title bar. The panel may
         // stand over a pane above its own, as a menu does; it does
@@ -80,7 +80,7 @@ impl App {
         };
         let mut laid = BarsLaidOut {
             bars: Vec::new(),
-            focus: WithFocus::default(),
+            focused_only: FocusedOnly::default(),
         };
         for pane in tab.visible_panes() {
             if pane.terminal.is_alt_screen() {
@@ -90,7 +90,7 @@ impl App {
             let one = self.lay_out_input_bar(pane, focused, &measures);
             laid.bars.push(one.bar);
             if focused {
-                laid.focus = one.with;
+                laid.focused_only = one.focused_only;
             }
         }
         Some(laid)
@@ -115,7 +115,7 @@ impl App {
         // same place.
         let walking = focused
             && bar_cursor(pane, true).is_some()
-            && !matches!(self.popup, PopupState::Autocomplete);
+            && !matches!(self.overlays.popup, PopupState::Autocomplete);
         let history = walking
             .then(|| {
                 history_panel(
@@ -140,7 +140,7 @@ impl App {
         });
         let text = pane.input.buffer().to_string();
         // Colored only where it is being typed.
-        let painted = if focused && self.config.input.color && !text.is_empty() {
+        let painted = if focused && self.prefs.config.input.color && !text.is_empty() {
             self.line_paint(pane, &text)
         } else {
             LinePaint::default()
@@ -152,13 +152,13 @@ impl App {
             cursor: bar_cursor(pane, focused),
             paint: painted.paint,
         };
-        let with = WithFocus {
+        let focused_only = FocusedOnly {
             history,
             anchor,
             newly_painted: painted.kept,
             slow: painted.slow,
         };
-        BarLaidOut { bar, with }
+        BarLaidOut { bar, focused_only }
     }
 
     /// The colors of the line being typed in `pane`: as last painted
@@ -168,13 +168,13 @@ impl App {
         let cursor = chars_before(text, pane.input.cursor());
         let folder = pane.folder();
         let names = pane.terminal.shell_names();
-        let painted_for: super::super::PaintedFor = (
+        let painted_for: super::super::typing::PaintedFor = (
             text.to_owned(),
             cursor,
             folder.map(std::path::Path::to_path_buf),
             names.map_or(0, |names| std::sync::Arc::as_ptr(names).addr()),
         );
-        if let Some((was_for, paint)) = &self.painted_line
+        if let Some((was_for, paint)) = &self.typing.painted_line
             && *was_for == painted_for
         {
             return LinePaint {
@@ -187,11 +187,12 @@ impl App {
             cursor,
             &crate::input_color::Around {
                 names: names.map(AsRef::as_ref),
-                look_on_disk: folder.is_none_or(|folder| !self.slow_folders.contains(folder)),
+                look_on_disk: folder
+                    .is_none_or(|folder| !self.typing.slow_folders.contains(folder)),
                 folder,
                 home: dirs::home_dir(),
             },
-            &self.theme,
+            &self.prefs.theme,
         );
         // This runs as keys are typed. A disk that is
         // slow to answer once is not asked again from
@@ -213,10 +214,10 @@ impl App {
 
     /// Remember whether the bars as drawn show a cursor.
     fn note_bar_cursor(&mut self, bars: &[flux_renderer::InputBar]) {
-        self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
+        self.view.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {
-            self.input_paint = bars
+            self.typing.input_paint = bars
                 .iter()
                 .find(|bar| bar.cursor.is_some())
                 .map(|bar| bar.paint.clone())
@@ -275,35 +276,43 @@ struct MenuAnchor {
 struct LinePaint {
     paint: Vec<flux_renderer::InputPaint>,
     /// The line and its colors when painted afresh, to be kept.
-    kept: Option<(super::super::PaintedFor, Vec<flux_renderer::InputPaint>)>,
+    kept: Option<(
+        super::super::typing::PaintedFor,
+        Vec<flux_renderer::InputPaint>,
+    )>,
     /// The folder, if the disk was slow to answer for it.
     slow: Option<std::path::PathBuf>,
 }
 
-/// What goes with the focused pane's input bar.
+/// What only the focused pane's input bar has: the history panel,
+/// the place of the completion menu, and what its line's paint
+/// found out.
 #[derive(Default)]
-struct WithFocus {
+struct FocusedOnly {
     /// The list of past commands, while the arrows walk it, and the
     /// places in the history its rows stand for.
     history: Option<(flux_renderer::HistoryPanel, Vec<usize>)>,
     anchor: Option<MenuAnchor>,
     /// A line painted afresh this time, to be kept.
-    newly_painted: Option<(super::super::PaintedFor, Vec<flux_renderer::InputPaint>)>,
+    newly_painted: Option<(
+        super::super::typing::PaintedFor,
+        Vec<flux_renderer::InputPaint>,
+    )>,
     /// A folder the disk was slow to answer for.
     slow: Option<std::path::PathBuf>,
 }
 
-/// One pane's input bar, and what goes with it if the pane is the
-/// focused one.
+/// One pane's input bar, and what only the focused pane's has
+/// (empty for any other pane).
 struct BarLaidOut {
     bar: flux_renderer::InputBar,
-    with: WithFocus,
+    focused_only: FocusedOnly,
 }
 
-/// Every pane's input bar, and what goes with the focused pane's.
+/// Every pane's input bar, and what only the focused pane's has.
 struct BarsLaidOut {
     bars: Vec<flux_renderer::InputBar>,
-    focus: WithFocus,
+    focused_only: FocusedOnly,
 }
 
 /// How many characters of `text` come before byte `at` (the cursor).

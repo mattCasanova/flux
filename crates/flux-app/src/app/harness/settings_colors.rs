@@ -19,7 +19,7 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
         return;
     };
     assert_eq!(
-        t.app.config.theme.name.as_deref(),
+        t.app.prefs.config.theme.name.as_deref(),
         Some("tokyo-night-storm")
     );
     t.act(Action::OpenSettings);
@@ -37,9 +37,9 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
     };
     type_over(&mut t, 2, "#ffffff");
     let white = flux_types::Color::from_hex("#ffffff").unwrap();
-    assert_eq!(t.app.theme.foreground, white, "on screen at once");
+    assert_eq!(t.app.prefs.theme.foreground, white, "on screen at once");
     assert_eq!(
-        t.app.config.theme.name.as_deref(),
+        t.app.prefs.config.theme.name.as_deref(),
         Some("tokyo-night-storm-custom")
     );
     assert!(scratch.dir().join("tokyo-night-storm-custom.toml").exists());
@@ -55,8 +55,9 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
 
     // A second color: the same file, no second copy.
     type_over(&mut t, 1, "#000000");
-    assert_eq!(t.app.theme.background.to_hex(), "#000000");
-    assert_eq!(t.app.theme.foreground, white, "the first change is kept");
+    assert_eq!(t.app.prefs.theme.background.to_hex(), "#000000");
+    let foreground = t.app.prefs.theme.foreground;
+    assert_eq!(foreground, white, "the first change is kept");
     assert!(
         !scratch
             .dir()
@@ -73,7 +74,7 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
 
     // Not a color: refused, with the reason on screen.
     type_over(&mut t, 1, "tomato");
-    assert_eq!(t.app.theme.background.to_hex(), "#000000");
+    assert_eq!(t.app.prefs.theme.background.to_hex(), "#000000");
     assert!(
         t.notice_text().contains("hex digits"),
         "{:?}",
@@ -101,7 +102,10 @@ fn a_color_typed_back_as_it_was_makes_no_copy() {
     )
     .unwrap();
     t.look();
-    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some("catppuccin-mocha")
+    );
     let files = |scratch: &Scratch| std::fs::read_dir(scratch.dir()).unwrap().count();
     let before = files(&scratch);
     t.act(Action::OpenSettings);
@@ -119,7 +123,10 @@ fn a_color_typed_back_as_it_was_makes_no_copy() {
         t.key(NamedKey::Enter);
         t.key(NamedKey::Enter);
     }
-    assert_eq!(t.app.config.theme.name.as_deref(), Some("catppuccin-mocha"));
+    assert_eq!(
+        t.app.prefs.config.theme.name.as_deref(),
+        Some("catppuccin-mocha")
+    );
     assert_eq!(files(&scratch), before, "no theme file was made");
 }
 
@@ -147,7 +154,7 @@ fn the_copy_of_a_built_in_theme_is_followed_for_edits() {
     assert!(text.contains("#ffffff"));
     std::fs::write(&copy, text.replace("#ffffff", "#00ff00")).unwrap();
     t.look();
-    assert_eq!(t.app.theme.foreground.to_hex(), "#00ff00");
+    assert_eq!(t.app.prefs.theme.foreground.to_hex(), "#00ff00");
 }
 
 /// If the config cannot be written, a copy of a built-in theme would
@@ -164,7 +171,7 @@ fn a_copy_is_undone_when_the_config_cannot_name_it() {
     let mut permissions = std::fs::metadata(&file).unwrap().permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(&file, permissions).unwrap();
-    let before = t.app.theme.clone();
+    let before = t.app.prefs.theme.clone();
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_section(1);
     t.click(x, y);
@@ -176,10 +183,10 @@ fn a_copy_is_undone_when_the_config_cannot_name_it() {
     t.type_text("#ffffff");
     t.key(NamedKey::Enter);
     assert_eq!(
-        t.app.config.theme.name.as_deref(),
+        t.app.prefs.config.theme.name.as_deref(),
         Some("tokyo-night-storm")
     );
-    assert_eq!(t.app.theme, before);
+    assert_eq!(t.app.prefs.theme, before);
     assert!(!scratch.dir().join("tokyo-night-storm-custom.toml").exists());
     assert!(
         t.notice_text().starts_with("color not changed"),
@@ -197,14 +204,14 @@ fn bright_bold_can_be_switched_off_in_settings() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    assert!(t.app.theme.bold_is_bright);
+    assert!(t.app.prefs.theme.bold_is_bright);
     // Bold cyan, as `ls` prints a folder.
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b[1;36mfolder\x1b[0m\r\n");
-    let bright = t.app.theme.ansi(14);
-    let plain = t.app.theme.ansi(6);
+    let bright = t.app.prefs.theme.ansi(14);
+    let plain = t.app.prefs.theme.ansi(6);
     let shown = |t: &mut TestApp| {
-        t.app.mux.tabs[0]
+        t.app.term.mux.tabs[0]
             .focused_pane_mut()
             .unwrap()
             .terminal
@@ -221,7 +228,7 @@ fn bright_bold_can_be_switched_off_in_settings() {
     // Appearance: text size, font, line height, padding, bright bold.
     let (x, y) = t.settings_part(4, RowPart::Control);
     t.click(x, y);
-    assert!(!t.app.theme.bold_is_bright);
+    assert!(!t.app.prefs.theme.bold_is_bright);
     assert_eq!(shown(&mut t), plain, "old output too, at once");
     assert!(TestApp::config_text(&scratch).contains("bold_is_bright = false"));
 }
@@ -240,12 +247,12 @@ fn a_previewed_theme_keeps_the_bright_bold_setting() {
     )
     .unwrap();
     t.look();
-    assert!(!t.app.theme.bold_is_bright);
+    assert!(!t.app.prefs.theme.bold_is_bright);
     t.act(Action::PickTheme);
     for _ in 0..3 {
         t.key(NamedKey::ArrowDown);
-        assert!(!t.app.theme.bold_is_bright, "while previewing");
+        assert!(!t.app.prefs.theme.bold_is_bright, "while previewing");
     }
     t.key(NamedKey::Enter);
-    assert!(!t.app.theme.bold_is_bright, "and after keeping one");
+    assert!(!t.app.prefs.theme.bold_is_bright, "and after keeping one");
 }

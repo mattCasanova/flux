@@ -55,20 +55,20 @@ fn search_steps_through_matches_and_escape_closes_it() {
     fill_scrollback(&mut t, 0);
     t.act(Action::Find);
     t.type_text("line 1");
-    let (first, total) = t.app.terminal().unwrap().search_status().unwrap();
+    let (first, total) = t.app.term.terminal().unwrap().search_status().unwrap();
     assert!(total > 10, "line 1, line 10..19, line 100..199");
     let first = first.expect("a match is focused");
 
     t.key(NamedKey::Enter);
-    let (next, _) = t.app.terminal().unwrap().search_status().unwrap();
+    let (next, _) = t.app.term.terminal().unwrap().search_status().unwrap();
     assert_ne!(next, Some(first), "Enter moved to another match");
     t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
-    let (back, _) = t.app.terminal().unwrap().search_status().unwrap();
+    let (back, _) = t.app.term.terminal().unwrap().search_status().unwrap();
     assert_eq!(back, Some(first), "Shift+Enter went back");
 
     assert_eq!(t.input(), "", "none of it reached the input box");
     assert_eq!(t.written(0), "");
     t.key(NamedKey::Escape);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
-    assert!(!t.app.terminal().unwrap().search_active());
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
+    assert!(!t.app.term.terminal().unwrap().search_active());
 }

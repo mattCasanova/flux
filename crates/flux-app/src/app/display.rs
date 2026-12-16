@@ -16,7 +16,7 @@ impl App {
     /// PTY owns the keyboard (alt screen OR a running command — sudo,
     /// ssh, REPLs); at the prompt the input bar owns cursor display.
     pub(super) fn update_display(&mut self) {
-        let Some(tab) = self.mux.focused_tab_mut() else {
+        let Some(tab) = self.term.mux.focused_tab_mut() else {
             return;
         };
         let focus = tab.focus;
@@ -37,7 +37,7 @@ impl App {
                 },
             ));
         }
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
         for (id, grid, view) in &frames {
@@ -48,8 +48,9 @@ impl App {
     /// Take the cursor's shape and blinking from the config: for
     /// launch, and whenever either is changed.
     pub(crate) fn apply_cursor_look(&mut self) {
-        self.cursor_on = true;
-        self.cursor_turns_at = self
+        self.view.cursor_on = true;
+        self.view.cursor_turns_at = self
+            .prefs
             .config
             .cursor
             .blink
@@ -60,34 +61,34 @@ impl App {
     /// Draw the cursor as it now is: shown or, in a blink's off half,
     /// not.
     pub(crate) fn show_cursor_phase(&mut self) {
-        let style = self.config.cursor.look();
-        let on = self.cursor_on;
-        if let Some(renderer) = &mut self.renderer {
+        let style = self.prefs.config.cursor.look();
+        let on = self.view.cursor_on;
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_cursor(style, on);
         }
         self.update_display();
         self.update_input_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// A key was pressed: a blinking cursor shows at once and starts
     /// its count again, so it is never hidden while you type.
     pub(crate) fn wake_cursor(&mut self) {
-        if self.cursor_turns_at.is_none() {
+        if self.view.cursor_turns_at.is_none() {
             return;
         }
-        self.cursor_turns_at = Some(self.now() + super::CURSOR_BLINK);
-        if !self.cursor_on {
-            self.cursor_on = true;
-            let style = self.config.cursor.look();
-            if let Some(renderer) = &mut self.renderer {
+        self.view.cursor_turns_at = Some(self.now() + super::CURSOR_BLINK);
+        if !self.view.cursor_on {
+            self.view.cursor_on = true;
+            let style = self.prefs.config.cursor.look();
+            if let Some(renderer) = &mut self.view.renderer {
                 renderer.set_cursor(style, true);
             }
             // The key's own handling redraws what it changes; this
             // covers a key that changes nothing on screen.
             self.update_display();
             self.update_input_display();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
@@ -97,10 +98,11 @@ impl App {
     /// and its card.
     fn menu_shown(&mut self, room: f32) -> Option<MenuShown> {
         let fit = self
+            .view
             .renderer
             .as_ref()
             .map_or(0, |renderer| renderer.autocomplete_fit(room));
-        let selected = self.autocomplete.selected_index();
+        let selected = self.typing.autocomplete.selected_index();
         let rows = self
             .autocomplete_popup_data()
             .filter(|_| fit > 0)
@@ -111,64 +113,30 @@ impl App {
                 let shown: Vec<_> = all.into_iter().skip(first).take(fit).collect();
                 (first, shown)
             });
-        self.menu_first = rows.as_ref().map_or(0, |(first, _)| *first);
+        self.typing.menu_first = rows.as_ref().map_or(0, |(first, _)| *first);
         let Some((first, candidates)) = rows else {
             // The menu is down: what was known of an entry is
             // looked up afresh next time.
-            self.menu_detail = None;
+            self.typing.menu_detail = None;
             return None;
         };
         Some(MenuShown {
             candidates,
             selected: selected.saturating_sub(first),
-            detail: self.menu_detail(),
+            detail: self.typing.detail_of_picked(),
         })
-    }
-
-    /// The card beside the completion menu, for the entry stood on.
-    /// The disk is asked once per entry, when the menu moves to it.
-    fn menu_detail(&mut self) -> Option<flux_renderer::MenuDetail> {
-        let (path, shown) = self.autocomplete.selected_path()?;
-        if let Some((known, detail)) = &self.menu_detail
-            && *known == path
-        {
-            return Some(detail.clone());
-        }
-        // The disk is asked on the thread that draws. A folder whose
-        // entries were once slow to answer for is not asked again:
-        // its entries get a card with their path and no more.
-        let listed = self.autocomplete.listed().to_path_buf();
-        let detail = if self.slow_folders.contains(&listed) {
-            flux_renderer::MenuDetail {
-                path: shown,
-                ..Default::default()
-            }
-        } else {
-            let began = std::time::Instant::now();
-            let detail =
-                super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), true);
-            let took = began.elapsed();
-            if took > crate::input_color::SLOW {
-                log::warn!(
-                    "looking at {} took {took:?}; entries of {} are no longer looked at",
-                    path.display(),
-                    listed.display()
-                );
-                self.slow_folders.insert(listed);
-            }
-            detail
-        };
-        self.menu_detail = Some((path, detail.clone()));
-        Some(detail)
     }
 
     /// Candidate list for the popup, if it should be visible.
     fn autocomplete_popup_data(&self) -> Option<Vec<(String, flux_renderer::PopupKind)>> {
-        if !(matches!(self.popup, PopupState::Autocomplete) && self.autocomplete.active()) {
+        if !(matches!(self.overlays.popup, PopupState::Autocomplete)
+            && self.typing.autocomplete.active())
+        {
             return None;
         }
         Some(
-            self.autocomplete
+            self.typing
+                .autocomplete
                 .visible_candidates()
                 .iter()
                 .map(|c| {
@@ -195,18 +163,12 @@ impl App {
         // and requests the next frame.
         self.step_drag_autoscroll();
 
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
         match renderer.render() {
-            Ok(()) => self.confirm_restore(),
+            Ok(()) => self.term.confirm_restore(),
             Err(e) => log::error!("Render error: {e}"),
-        }
-    }
-
-    pub(super) fn request_redraw(&self) {
-        if let Some(window) = &self.window {
-            window.request_redraw();
         }
     }
 }

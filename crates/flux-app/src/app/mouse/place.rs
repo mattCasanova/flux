@@ -11,8 +11,8 @@ impl App {
     /// The focused pane's viewport, cell metrics, and bottom-anchor
     /// shift — everything pixel→cell mapping needs.
     fn focused_pane_geometry(&self) -> Option<(flux_types::Rect, f64, f64, usize, usize, usize)> {
-        let renderer = self.renderer.as_ref()?;
-        let pane = self.mux.focused_pane()?;
+        let renderer = self.view.renderer.as_ref()?;
+        let pane = self.term.mux.focused_pane()?;
         let m = renderer.cell_metrics();
         Some((
             pane.viewport,
@@ -22,19 +22,6 @@ impl App {
             pane.terminal.cols(),
             pane.terminal.rows(),
         ))
-    }
-
-    /// Which pane of the current tab a pixel lands in, if any.
-    pub(in crate::app) fn pane_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<u64> {
-        let tab = self.mux.focused_tab()?;
-        tab.visible_panes().into_iter().find_map(|p| {
-            let r = p.viewport;
-            let inside = pos.x >= f64::from(r.x)
-                && pos.x < f64::from(r.x + r.width)
-                && pos.y >= f64::from(r.y)
-                && pos.y < f64::from(r.y + r.height);
-            inside.then_some(p.id)
-        })
     }
 
     /// Map a physical pixel position to a cell of the FOCUSED pane's

@@ -12,33 +12,33 @@ impl App {
     pub(super) fn handle_autocomplete_key(&mut self, event: &KeyInput) -> bool {
         use winit::keyboard::{Key, NamedKey};
 
-        if !self.autocomplete.active() {
+        if !self.typing.autocomplete.active() {
             return false;
         }
 
         match &event.logical {
             Key::Named(NamedKey::ArrowUp) => {
-                self.autocomplete.select_prev();
+                self.typing.autocomplete.select_prev();
                 self.update_input_display();
-                self.request_redraw();
+                self.view.request_redraw();
                 true
             }
             Key::Named(NamedKey::ArrowDown) => {
-                self.autocomplete.select_next();
+                self.typing.autocomplete.select_next();
                 self.update_input_display();
-                self.request_redraw();
+                self.view.request_redraw();
                 true
             }
             Key::Named(NamedKey::Tab) => {
                 // Tab cycles through the open menu (Shift+Tab backwards)
                 // — Warp behavior. Enter is what accepts.
                 if self.modifiers.shift_key() {
-                    self.autocomplete.cycle_prev();
+                    self.typing.autocomplete.cycle_prev();
                 } else {
-                    self.autocomplete.cycle_next();
+                    self.typing.autocomplete.cycle_next();
                 }
                 self.update_input_display();
-                self.request_redraw();
+                self.view.request_redraw();
                 true
             }
             Key::Named(NamedKey::Enter) => {
@@ -50,10 +50,10 @@ impl App {
                 true
             }
             Key::Named(NamedKey::Escape) => {
-                self.autocomplete.dismiss();
-                self.popup = PopupState::Hidden;
+                self.typing.autocomplete.dismiss();
+                self.overlays.popup = PopupState::Hidden;
                 self.update_input_display();
-                self.request_redraw();
+                self.view.request_redraw();
                 true
             }
             _ => {
@@ -69,15 +69,18 @@ impl App {
     /// The popup never opens itself; Tab summons it (Warp model: typing
     /// is quiet, Enter always submits, completion is explicit).
     pub(in crate::app) fn maybe_update_autocomplete(&mut self) {
-        if matches!(self.popup, PopupState::Autocomplete) && self.autocomplete.active() {
+        if matches!(self.overlays.popup, PopupState::Autocomplete)
+            && self.typing.autocomplete.active()
+        {
             let Some((buffer, cursor)) = self
+                .term
                 .input_ref()
                 .map(|e| (e.buffer().to_string(), e.cursor()))
             else {
                 return;
             };
-            if !self.autocomplete.update_filter(&buffer, cursor) {
-                self.popup = PopupState::Hidden;
+            if !self.typing.autocomplete.update_filter(&buffer, cursor) {
+                self.overlays.popup = PopupState::Hidden;
             }
             self.update_input_display();
         }
@@ -87,6 +90,7 @@ impl App {
     /// mode). A single match skips the menu and completes inline.
     pub(super) fn open_autocomplete(&mut self) {
         let Some((buffer, cursor)) = self
+            .term
             .input_ref()
             .map(|e| (e.buffer().to_string(), e.cursor()))
         else {
@@ -97,21 +101,22 @@ impl App {
             return;
         };
         let Some(cwd) = self
+            .term
             .terminal()
             .and_then(|t| t.cwd())
             .map(std::path::Path::to_path_buf)
         else {
             return;
         };
-        match self.autocomplete.trigger(&cwd, &token) {
-            Ok(()) if self.autocomplete.active() => {
-                if self.autocomplete.visible_len() == 1 {
+        match self.typing.autocomplete.trigger(&cwd, &token) {
+            Ok(()) if self.typing.autocomplete.active() => {
+                if self.typing.autocomplete.visible_len() == 1 {
                     // Exactly one option — no reason to show a menu.
                     self.commit_autocomplete_selection();
                 } else {
-                    self.popup = PopupState::Autocomplete;
+                    self.overlays.popup = PopupState::Autocomplete;
                     self.update_input_display();
-                    self.request_redraw();
+                    self.view.request_redraw();
                 }
             }
             Ok(()) => {}
@@ -125,19 +130,20 @@ impl App {
     /// and stop (no auto-reopen — Tab again descends).
     pub(in crate::app) fn commit_autocomplete_selection(&mut self) {
         let Some((buffer, cursor)) = self
+            .term
             .input_ref()
             .map(|e| (e.buffer().to_string(), e.cursor()))
         else {
             return;
         };
-        if let Some((replace_start, replacement)) = self.autocomplete.commit(&buffer, cursor)
-            && let Some(editor) = self.input_mut()
+        if let Some((replace_start, replacement)) = self.typing.autocomplete.commit(&buffer, cursor)
+            && let Some(editor) = self.term.input_mut()
         {
             editor.replace_range(replace_start, cursor, &replacement);
         }
-        self.autocomplete.dismiss();
-        self.popup = PopupState::Hidden;
+        self.typing.autocomplete.dismiss();
+        self.overlays.popup = PopupState::Hidden;
         self.update_input_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }

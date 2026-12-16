@@ -55,21 +55,21 @@ fn zoom_does_nothing_in_a_tab_with_one_pane() {
 #[test]
 fn a_hidden_pane_keeps_running_and_cannot_be_clicked() {
     let Some(mut t) = split_app() else { return };
-    let right = t.app.mux.focused_pane().unwrap().id;
+    let right = t.app.term.mux.focused_pane().unwrap().id;
     let (x, y) = t.in_pane();
     let left_x = x - f64::from(t.focus_width());
     t.act(Action::ZoomPane);
 
     // Where the left pane used to be now belongs to the zoomed one.
     t.click(left_x, y);
-    assert_eq!(t.app.mux.focused_pane().unwrap().id, right);
+    assert_eq!(t.app.term.mux.focused_pane().unwrap().id, right);
     assert!(t.zoomed());
 
     // Its shell still prints, and the text is there on return.
     t.feed(0, b"still here\r\n");
     t.act(Action::ZoomPane);
     t.act(Action::FocusPaneLeft);
-    let left = t.app.mux.focused_pane_mut().unwrap();
+    let left = t.app.term.mux.focused_pane_mut().unwrap();
     let grid = left.terminal.grid_snapshot();
     let text: String = grid.cells.iter().map(|c| c.character).collect();
     assert!(text.contains("still here"), "hidden pane's output was kept");
@@ -78,12 +78,16 @@ fn a_hidden_pane_keeps_running_and_cannot_be_clicked() {
 #[test]
 fn moving_focus_leaves_zoom_and_moves() {
     let Some(mut t) = split_app() else { return };
-    let right = t.app.mux.focused_pane().unwrap().id;
+    let right = t.app.term.mux.focused_pane().unwrap().id;
     t.act(Action::ZoomPane);
     t.act(Action::FocusPaneLeft);
     assert!(!t.zoomed() && !t.notice());
     assert_eq!(t.shown(), 2);
-    assert_ne!(t.app.mux.focused_pane().unwrap().id, right, "focus moved");
+    assert_ne!(
+        t.app.term.mux.focused_pane().unwrap().id,
+        right,
+        "focus moved"
+    );
 }
 
 #[test]
@@ -158,7 +162,8 @@ fn a_close_confirmation_gives_way_to_the_zoom_notice_again() {
     t.app
         .notices
         .age_question(std::time::Duration::from_secs(10));
-    t.app.handle_resize(t.app.screen.width, t.app.screen.height);
+    t.app
+        .handle_resize(t.app.view.screen.width, t.app.view.screen.height);
     assert_eq!(t.notice_text(), "zoomed — 1 pane hidden");
     // Armed again and followed through: the pane closes, zoom ends.
     t.act(Action::ClosePane);
@@ -180,11 +185,11 @@ fn an_arrow_toward_the_edge_leaves_zoom_and_redraws() {
     let Some(mut t) = split_app() else { return };
     let half = t.focus_width();
     let split_size = *t.shell(1).resizes.lock().unwrap().last().unwrap();
-    let right = t.app.mux.focused_pane().unwrap().id;
+    let right = t.app.term.mux.focused_pane().unwrap().id;
     t.act(Action::ZoomPane);
     t.act(Action::FocusPaneRight);
     assert!(!t.zoomed() && !t.notice());
-    assert_eq!(t.app.mux.focused_pane().unwrap().id, right);
+    assert_eq!(t.app.term.mux.focused_pane().unwrap().id, right);
     assert_eq!(t.focus_width(), half);
     assert_eq!(
         *t.shell(1).resizes.lock().unwrap().last().unwrap(),
@@ -199,7 +204,7 @@ fn a_hidden_pane_catches_up_with_the_window_once_on_return() {
     let Some(mut t) = split_app() else { return };
     t.act(Action::ZoomPane);
     let hidden_before = t.resize_count(0);
-    let (w, h) = (t.app.screen.width, t.app.screen.height);
+    let (w, h) = (t.app.view.screen.width, t.app.view.screen.height);
     t.app.handle_resize(w - 200, h - 100);
     t.act(Action::FontBigger);
     t.act(Action::ToggleSidebar);

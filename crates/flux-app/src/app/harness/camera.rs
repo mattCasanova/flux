@@ -13,6 +13,7 @@ impl TestApp {
         self.app.update_display();
         let path = dir.join(format!("{name}.png"));
         self.app
+            .view
             .renderer
             .as_mut()
             .unwrap()
@@ -296,6 +297,7 @@ fn scene_history(t: &mut TestApp, camera: &Camera) {
             .unwrap()
             .as_secs();
         t.app
+            .term
             .pane_mut()
             .unwrap()
             .input
@@ -339,7 +341,7 @@ fn scene_menu(t: &mut TestApp, camera: &Camera) {
 /// `app-ui-large`, `app-ui-large-settings`, `app-ui-large-palette`:
 /// the UI's text at 17 points: sidebar, settings, a menu.
 fn scene_ui_large(t: &mut TestApp, camera: &Camera) {
-    t.app.config.ui.font_size = 17.0;
+    t.app.prefs.config.ui.font_size = 17.0;
     t.app.apply_ui_font();
     t.shoot(&camera.dir, "app-ui-large");
     t.act(Action::OpenSettings);
@@ -348,7 +350,7 @@ fn scene_ui_large(t: &mut TestApp, camera: &Camera) {
     t.shoot(&camera.dir, "app-ui-large-palette");
     t.key(NamedKey::Escape);
     t.app.close_current_tab();
-    t.app.config.ui.font_size = 13.0;
+    t.app.prefs.config.ui.font_size = 13.0;
     t.app.apply_ui_font();
 }
 
@@ -361,7 +363,7 @@ fn scene_sweep(t: &mut TestApp, camera: &Camera) {
         1,
         b"\x1b]7501;state=working:progress=65:app=claude-code\x07",
     );
-    let from = t.app.sweep_from;
+    let from = t.app.sidebar.sweep.from;
     for (n, tenths) in [3u32, 5, 7].into_iter().enumerate() {
         t.app
             .update_sidebar_at(from + crate::app::SWEEP_CROSSING * tenths / 10);

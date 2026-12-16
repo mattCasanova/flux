@@ -145,6 +145,28 @@ impl Session {
     }
 }
 
+impl super::Terminals {
+    /// A frame has been drawn. If the tabs on screen were restored,
+    /// Flux has now survived them: drop the "loading" mark.
+    pub(crate) fn confirm_restore(&mut self) {
+        if !std::mem::take(&mut self.restore_unconfirmed) {
+            return;
+        }
+        if let Some(session) = &self.session {
+            remove(&session.loading());
+        }
+    }
+
+    /// The tabs changed, or a shell changed folder: the saved layout
+    /// is out of date. It is written within [`SAVE_DELAY`], by
+    /// [`super::App::run_timers`]; changes until then ride on that write.
+    pub(crate) fn session_changed(&mut self) {
+        if self.session.is_some() && self.session_save_due.is_none() {
+            self.session_save_due = Some(std::time::Instant::now() + SAVE_DELAY);
+        }
+    }
+}
+
 impl App {
     /// Claim the session kept in `dir` and open the first tabs: the
     /// saved ones, or one new tab. `size` is the grid a pane filling
@@ -154,7 +176,7 @@ impl App {
     /// before then never gets here, and so never touches the session.
     pub(crate) fn open_session(&mut self, dir: &Path, size: (usize, usize)) -> Result<()> {
         match Session::claim(dir) {
-            Ok(Some(session)) => self.session = Some(session),
+            Ok(Some(session)) => self.term.session = Some(session),
             Ok(None) => {
                 log::info!("another Flux owns the saved session; this one keeps none");
                 self.flash_notice(
@@ -172,7 +194,7 @@ impl App {
         }
         if !self.restore_session(size) {
             let new = self.pane_maker(size)(SpawnSpec::default());
-            self.mux.create_tab(new)?;
+            self.term.mux.create_tab(new)?;
         }
         // Panes have no size until now: lay the tab out, tell each
         // shell its size, draw the sidebar and title.
@@ -189,10 +211,10 @@ impl App {
     /// is on and there is a saved layout. True when tabs were opened.
     /// A layout that cannot be used is said on screen and logged.
     fn restore_session(&mut self, size: (usize, usize)) -> bool {
-        let Some(session) = &self.session else {
+        let Some(session) = &self.term.session else {
             return false;
         };
-        if !self.config.session.restore {
+        if !self.prefs.config.session.restore {
             // Off: keep nothing on disk that lists the user's folders.
             remove(&session.loading());
             remove(&session.bad());
@@ -208,7 +230,7 @@ impl App {
             }
         };
         let mut make = self.pane_maker(size);
-        let restored = self.mux.restore(&layout, |folder| {
+        let restored = self.term.mux.restore(&layout, |folder| {
             make(SpawnSpec {
                 cwd: folder.map(Path::to_path_buf),
                 ..SpawnSpec::default()
@@ -217,7 +239,7 @@ impl App {
         match restored {
             Ok(moved) => {
                 // The mark stays until a frame has been drawn.
-                self.restore_unconfirmed = true;
+                self.term.restore_unconfirmed = true;
                 if moved > 0 {
                     log::warn!("session restored; {moved} folder(s) could not be used");
                     let (folders, panes) = if moved == 1 {
@@ -236,23 +258,12 @@ impl App {
                 true
             }
             Err(e) => {
-                if let Some(session) = &self.session {
+                if let Some(session) = &self.term.session {
                     session.set_aside(&loading);
                 }
                 self.report_failed_restore(&e);
                 false
             }
-        }
-    }
-
-    /// A frame has been drawn. If the tabs on screen were restored,
-    /// Flux has now survived them: drop the "loading" mark.
-    pub(crate) fn confirm_restore(&mut self) {
-        if !std::mem::take(&mut self.restore_unconfirmed) {
-            return;
-        }
-        if let Some(session) = &self.session {
-            remove(&session.loading());
         }
     }
 
@@ -277,15 +288,6 @@ impl App {
         );
     }
 
-    /// The tabs changed, or a shell changed folder: the saved layout
-    /// is out of date. It is written within [`SAVE_DELAY`], by
-    /// [`Self::run_timers`]; changes until then ride on that write.
-    pub(crate) fn session_changed(&mut self) {
-        if self.session.is_some() && self.session_save_due.is_none() {
-            self.session_save_due = Some(std::time::Instant::now() + SAVE_DELAY);
-        }
-    }
-
     /// Bring the saved layout in line with the tabs as they stand,
     /// now.
     ///
@@ -295,14 +297,15 @@ impl App {
     /// place and says so on screen, once: a slightly old layout is
     /// better than none, as long as the user knows.
     pub(crate) fn save_session(&mut self) {
-        self.session_save_due = None;
+        self.term.session_save_due = None;
         let layout = self
+            .prefs
             .config
             .session
             .restore
-            .then(|| self.mux.layout())
+            .then(|| self.term.mux.layout())
             .flatten();
-        let Some(session) = &mut self.session else {
+        let Some(session) = &mut self.term.session else {
             return;
         };
         let Some(layout) = layout else {
@@ -327,9 +330,9 @@ impl App {
     /// far with restored tabs means Flux survived them, whether or
     /// not a frame was ever drawn.
     pub(crate) fn close_session(&mut self) {
-        self.confirm_restore();
+        self.term.confirm_restore();
         self.save_session();
-        self.session = None;
+        self.term.session = None;
     }
 }
 

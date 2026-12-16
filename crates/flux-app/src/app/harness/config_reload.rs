@@ -15,7 +15,7 @@ fn saving_the_config_with_another_theme_recolors_the_open_window() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let storm = t.app.theme.clone();
+    let storm = t.app.prefs.theme.clone();
     assert_eq!(t.pane_color(), rgb(storm.background));
     t.act(Action::NewTab);
     t.act(Action::PrevTab);
@@ -29,24 +29,24 @@ fn saving_the_config_with_another_theme_recolors_the_open_window() {
     )
     .unwrap();
     // Not before it is time to look.
-    let due = t.app.watch.as_ref().unwrap().due;
+    let due = t.app.prefs.watch.as_ref().unwrap().due;
     t.app.run_timers(
         due.checked_sub(std::time::Duration::from_millis(1))
             .unwrap(),
     );
-    assert_eq!(t.app.theme, storm);
+    assert_eq!(t.app.prefs.theme, storm);
 
     t.look();
     let latte = crate::theme::Themes::built_in()
         .load("catppuccin-latte")
         .unwrap()
         .theme;
-    assert_eq!(t.app.theme, latte);
+    assert_eq!(t.app.prefs.theme, latte);
     assert_eq!(t.pane_color(), rgb(latte.background));
     assert_eq!(t.notice_text(), "theme applied: catppuccin-latte");
     // The sidebar was redrawn in the new colors (its cache was not
     // trusted), and a pane in a tab not on screen has them too.
-    let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+    let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
     assert_eq!(frame.pixel(200, 900), rgb(latte.ui.tab_bg));
     t.act(Action::NextTab);
     assert_eq!(t.pane_color(), rgb(latte.background));
@@ -114,7 +114,7 @@ fn editing_your_own_theme_file_shows_as_you_save() {
         "{}",
         t.notice_text()
     );
-    assert_eq!(t.app.theme, flux_types::ResolvedTheme::default());
+    assert_eq!(t.app.prefs.theme, flux_types::ResolvedTheme::default());
 }
 
 /// A config saved with a mistake changes nothing and is left as it
@@ -125,11 +125,11 @@ fn a_config_saved_with_a_mistake_changes_nothing() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let before = t.app.theme.clone();
+    let before = t.app.prefs.theme.clone();
     let broken = "[theme]\nname = \"catppuccin-latte\nsize = 3\n";
     std::fs::write(scratch.dir().join("config.toml"), broken).unwrap();
     t.look();
-    assert_eq!(t.app.theme, before);
+    assert_eq!(t.app.prefs.theme, before);
     assert!(
         t.notice_text().starts_with("config not applied — line 2: "),
         "{}",
@@ -158,7 +158,7 @@ fn the_files_are_looked_at_once_a_second() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let due = t.app.watch.as_ref().unwrap().due;
+    let due = t.app.prefs.watch.as_ref().unwrap().due;
     assert_eq!(
         t.app
             .run_timers(due.checked_sub(crate::watch::POLL / 2).unwrap()),
@@ -187,7 +187,7 @@ fn a_config_with_custom_keys_still_reads_a_theme_save_as_just_that() {
         };
         t.app.new_tab();
         std::fs::write(scratch.dir().join("config.toml"), &with_keys).unwrap();
-        t.app.watch_config(scratch.dir().join("config.toml"));
+        t.app.prefs.watch_config(scratch.dir().join("config.toml"));
         std::fs::write(
             scratch.dir().join("config.toml"),
             with_keys.replacen("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"", 1),
@@ -280,10 +280,10 @@ fn the_edge_under_a_full_screen_program_takes_the_new_theme() {
         t.app.update_display();
     }
     let edge = |t: &mut TestApp| {
-        let frame = t.app.renderer.as_mut().unwrap().capture().unwrap();
+        let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
         frame.pixel(1596, 996)
     };
-    let storm = t.app.theme.background;
+    let storm = t.app.prefs.theme.background;
     assert_eq!(edge(&mut t), rgb(storm));
 
     std::fs::write(
@@ -295,7 +295,7 @@ fn the_edge_under_a_full_screen_program_takes_the_new_theme() {
     )
     .unwrap();
     t.look();
-    let latte = t.app.theme.background;
+    let latte = t.app.prefs.theme.background;
     assert_ne!(latte, storm);
     assert_eq!(
         edge(&mut t),

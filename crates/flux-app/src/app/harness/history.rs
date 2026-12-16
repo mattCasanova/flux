@@ -16,7 +16,7 @@ use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 #[test]
 fn walking_back_through_history_shows_it_as_a_list() {
     let Some(mut t) = TestApp::new() else { return };
-    let rows = |t: &TestApp| t.app.renderer.as_ref().unwrap().history_rows();
+    let rows = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().history_rows();
     for command in ["git pull", "cargo build", "ls -la"] {
         t.type_text(command);
         t.key(NamedKey::Enter);
@@ -33,7 +33,7 @@ fn walking_back_through_history_shows_it_as_a_list() {
     assert_eq!(count, 3);
     assert_eq!(t.input(), "ls -la");
     // It stands on the input bar, above it.
-    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
     let bottom = top + tall * (num::f32_from_usize(count) + 2.0);
     assert!(bottom <= pane.y + pane.height && bottom > pane.y + pane.height * 0.5);
 
@@ -111,7 +111,10 @@ fn the_search_narrows_as_typed_and_the_arrows_walk_it(t: &mut TestApp) {
 /// ends the search. The first half of an accent is not one either.
 fn shift_and_half_an_accent_do_not_end_the_search(t: &mut TestApp) {
     t.chord(ModifiersState::SHIFT, Key::Character("u".into()));
-    assert_eq!(t.app.input_ref().unwrap().search_query(), Some("git pU"));
+    assert_eq!(
+        t.app.term.input_ref().unwrap().search_query(),
+        Some("git pU")
+    );
     assert_eq!(t.history_count(), Some(2), "any case matches");
     t.key(NamedKey::Backspace);
     // The first half of an accent is not one either.
@@ -157,7 +160,7 @@ fn enter_runs_the_command_the_search_stands_on(t: &mut TestApp, sent: usize) {
 fn leaving_a_recall_takes_the_history_panel_down() {
     let Some(mut t) = TestApp::new() else { return };
     for command in ["git pull", "cargo build"] {
-        t.app.base_history.append(command.into());
+        t.app.typing.history.append(command.into());
     }
     ctrl_c_abandons_a_walk_and_esc_brings_nothing_back(&mut t);
     ctrl_c_ends_a_search(&mut t);
@@ -208,7 +211,7 @@ fn an_action_ends_a_search_before_it_acts(t: &mut TestApp) {
     t.key(NamedKey::Backspace);
     assert_eq!(t.input(), "cargo build");
     t.act(Action::Undo);
-    assert_eq!(t.app.input_ref().unwrap().search_query(), None);
+    assert_eq!(t.app.term.input_ref().unwrap().search_query(), None);
     assert_eq!(t.input(), "dra", "the search was undone");
     assert_eq!(t.history_rows(), None);
 }
@@ -251,10 +254,13 @@ fn commands_from_other_terminals_are_in_the_history() {
     std::fs::write(&file, ": 100:0;ls\n").unwrap();
     let mut shell = flux_shell::history::HistoryFile::new(file.clone(), flux_shell::history::zsh);
     assert_eq!(
-        t.app.base_history.take_in(shell.read_if_changed().unwrap()),
+        t.app
+            .typing
+            .history
+            .take_in(shell.read_if_changed().unwrap()),
         1
     );
-    t.app.shell_history = Some(shell);
+    t.app.typing.shell_history = Some(shell);
 
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "ls");

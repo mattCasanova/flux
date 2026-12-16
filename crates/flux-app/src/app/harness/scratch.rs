@@ -54,8 +54,9 @@ impl TestApp {
         let mut t = Self::new()?;
         std::fs::write(scratch.dir().join("config.toml"), SHIPPED_CONFIG).unwrap();
         t.app
+            .prefs
             .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
-        t.app.watch_config(scratch.dir().join("config.toml"));
+        t.app.prefs.watch_config(scratch.dir().join("config.toml"));
         Some(t)
     }
 
@@ -64,14 +65,14 @@ impl TestApp {
     /// ahead: notices are timed by the real clock.)
     pub(super) fn look(&mut self) {
         let now = std::time::Instant::now();
-        self.app.watch.as_mut().unwrap().due = now;
+        self.app.prefs.watch.as_mut().unwrap().due = now;
         self.app.run_timers(now);
     }
 
     /// The color drawn in an empty stretch of the pane.
     pub(super) fn pane_color(&mut self) -> [u8; 4] {
         self.app.update_display();
-        let frame = self.app.renderer.as_mut().unwrap().capture().unwrap();
+        let frame = self.app.view.renderer.as_mut().unwrap().capture().unwrap();
         frame.pixel(1500, 500)
     }
 }
@@ -95,6 +96,6 @@ impl TestApp {
     }
 
     pub(super) fn picker_open(&self) -> bool {
-        matches!(self.app.popup, PopupState::Themes)
+        matches!(self.app.overlays.popup, PopupState::Themes)
     }
 }

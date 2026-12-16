@@ -17,21 +17,24 @@ fn a_saved_setting_is_applied_to_the_running_window() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     let both = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"")
         .replacen("width = 230", "width = 300", 1)
         .replacen("size = 14.0", "size = 18.0", 1);
     std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
     t.look();
-    assert_eq!(t.app.config.sidebar.width, 300.0);
-    assert_eq!(t.app.sidebar_width_px(), 300.0 * t.app.screen.scale);
-    assert_eq!(t.app.font_size, 18.0, "the text is drawn at the new size");
+    assert_eq!(t.app.prefs.config.sidebar.width, 300.0);
+    assert_eq!(t.app.sidebar_width_px(), 300.0 * t.app.view.screen.scale);
+    assert_eq!(
+        t.app.view.font_size, 18.0,
+        "the text is drawn at the new size"
+    );
     assert!(
-        t.app.mux.focused_pane().unwrap().terminal.cols() < cols,
+        t.app.term.mux.focused_pane().unwrap().terminal.cols() < cols,
         "and the pane is fitted to it"
     );
     assert_eq!(
-        t.app.theme,
+        t.app.prefs.theme,
         crate::theme::Themes::built_in()
             .load("tokyo-night")
             .unwrap()
@@ -58,7 +61,7 @@ fn settings_that_cannot_change_live_wait_and_flux_says_so() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let title = t.app.config.window.title.clone();
+    let title = t.app.prefs.config.window.title.clone();
     let both = SHIPPED_CONFIG
         .replacen("title = \"Flux", "title = \"Mine", 1)
         .replacen("width = 230", "width = 300", 1);
@@ -66,10 +69,13 @@ fn settings_that_cannot_change_live_wait_and_flux_says_so() {
     std::fs::write(scratch.dir().join("config.toml"), both).unwrap();
     t.look();
     assert_eq!(
-        t.app.config.window.title, title,
+        t.app.prefs.config.window.title, title,
         "not until the next launch"
     );
-    assert_eq!(t.app.config.sidebar.width, 300.0, "applied all the same");
+    assert_eq!(
+        t.app.prefs.config.sidebar.width, 300.0,
+        "applied all the same"
+    );
     assert_eq!(
         t.notice_text(),
         "config saved — some changes take effect at the next launch"
@@ -84,7 +90,7 @@ fn the_padding_rule_applies_live_and_nothing_is_confirmed_for_nothing() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let policy = |t: &TestApp| t.app.renderer.as_ref().unwrap().alt_bg_policy();
+    let policy = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().alt_bg_policy();
     assert_eq!(policy(&t), flux_renderer::AltBgPolicy::Sync);
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -151,7 +157,7 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let cols = t.app.mux.focused_pane().unwrap().terminal.cols();
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
     for (find, bad, what) in [
         ("size = 14.0", "size = 0", "[font] size"),
         ("size = 14.0", "size = 5000.0", "[font] size"),
@@ -187,12 +193,12 @@ fn a_saved_value_flux_cannot_draw_with_is_refused() {
             "{bad}: {:?}",
             t.notice_text()
         );
-        assert_eq!(t.app.config.font.size, 14.0, "{bad}");
-        assert_eq!(t.app.config.font.line_height, 1.2, "{bad}");
-        assert_eq!(t.app.config.sidebar.width, 230.0, "{bad}");
-        assert_eq!(t.app.config.ui.font_size, 13.0, "{bad}");
+        assert_eq!(t.app.prefs.config.font.size, 14.0, "{bad}");
+        assert_eq!(t.app.prefs.config.font.line_height, 1.2, "{bad}");
+        assert_eq!(t.app.prefs.config.sidebar.width, 230.0, "{bad}");
+        assert_eq!(t.app.prefs.config.ui.font_size, 13.0, "{bad}");
         assert_eq!(
-            t.app.mux.focused_pane().unwrap().terminal.cols(),
+            t.app.term.mux.focused_pane().unwrap().terminal.cols(),
             cols,
             "{bad}: the window is as it was"
         );
@@ -217,8 +223,8 @@ fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let entry = |t: &TestApp| t.app.renderer.as_ref().unwrap().sidebar_entry_height();
-    let cell = |t: &TestApp| t.app.renderer.as_ref().unwrap().cell_metrics().height;
+    let entry = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
+    let cell = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
     let (was, cell_was) = (entry(&t), cell(&t));
     let save = |t: &mut TestApp, text: String| {
         std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
@@ -229,7 +235,7 @@ fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
         &mut t,
         shipped_config_with("font_size = 13.0", "font_size = 19.5"),
     );
-    assert_eq!(t.app.config.ui.font_size, 19.5);
+    assert_eq!(t.app.prefs.config.ui.font_size, 19.5);
     assert!(
         (entry(&t) / was - 1.5).abs() < 0.02,
         "{} from {was}",
@@ -250,7 +256,7 @@ fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
         &mut t,
         shipped_config_with("font_family = \"\"", "font_family = \"menlo\""),
     );
-    assert_eq!(t.app.config.ui.font_family, "menlo");
+    assert_eq!(t.app.prefs.config.ui.font_family, "menlo");
     assert!((entry(&t) - was).abs() < 0.5, "the size went back");
     t.app.notices.drop_passing();
     save(
@@ -262,7 +268,7 @@ fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
         "{:?}",
         t.notice_text()
     );
-    assert_eq!(t.app.config.ui.font_family, "menlo", "kept");
+    assert_eq!(t.app.prefs.config.ui.font_family, "menlo", "kept");
 }
 
 /// A font that is not installed is refused when saved in the config
@@ -273,7 +279,7 @@ fn a_saved_font_that_is_not_installed_is_refused() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let before = t.app.config.font.family.clone();
+    let before = t.app.prefs.config.font.family.clone();
     std::fs::write(
         scratch.dir().join("config.toml"),
         SHIPPED_CONFIG.replacen(
@@ -284,7 +290,7 @@ fn a_saved_font_that_is_not_installed_is_refused() {
     )
     .unwrap();
     t.look();
-    assert_eq!(t.app.config.font.family, before);
+    assert_eq!(t.app.prefs.config.font.family, before);
     assert!(
         t.notice_text().contains("no font named \"No Such Font\""),
         "{:?}",
@@ -301,7 +307,7 @@ fn every_live_setting_reaches_the_screen_when_saved() {
         return;
     };
     let size = |t: &TestApp| {
-        let terminal = &t.app.mux.focused_pane().unwrap().terminal;
+        let terminal = &t.app.term.mux.focused_pane().unwrap().terminal;
         (terminal.cols(), terminal.rows())
     };
     let save = |t: &mut TestApp, find: &str, to: &str| {
@@ -323,12 +329,12 @@ fn every_live_setting_reaches_the_screen_when_saved() {
 
     let narrow = size(&t).0;
     save(&mut t, "visible = true", "visible = false");
-    assert!(!t.app.sidebar_visible);
+    assert!(!t.app.sidebar.visible);
     assert!(size(&t).0 > narrow, "the sidebar's room goes to the pane");
 
     save(&mut t, "visible = false", "visible = true\n");
     save(&mut t, "rail = false", "rail = true");
-    assert!(t.app.sidebar_rail, "the rail is a live setting too");
+    assert!(t.app.sidebar.as_rail, "the rail is a live setting too");
 }
 
 /// "Some changes wait for the next launch" is said for the save that
@@ -394,9 +400,9 @@ fn a_refused_value_keeps_what_is_in_force() {
     )
     .unwrap();
     t.look();
-    assert_eq!(t.app.font_size, 18.0);
+    assert_eq!(t.app.view.font_size, 18.0);
     std::fs::write(&file, SHIPPED_CONFIG.replacen("size = 14.0", "size = 0", 1)).unwrap();
     t.look();
-    assert_eq!(t.app.font_size, 18.0);
-    assert_eq!(t.app.config.font.size, 18.0);
+    assert_eq!(t.app.view.font_size, 18.0);
+    assert_eq!(t.app.prefs.config.font.size, 18.0);
 }

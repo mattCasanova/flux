@@ -5,6 +5,7 @@ use flux_types::num;
 use winit::event::{ElementState, MouseButton};
 
 use super::super::App;
+use super::super::mouse::Drag;
 
 /// How far either side of the sidebar's edge, in points, a press
 /// still takes hold of it.
@@ -17,12 +18,12 @@ impl App {
     /// it wider or narrower? Only the full panel has such an edge:
     /// the rail is as wide as its icons.
     pub(in crate::app) fn on_sidebar_edge(&self, x: f64, y: f64) -> bool {
-        if !self.sidebar_visible || self.sidebar_rail || self.overlay_open() {
+        if !self.sidebar.visible || self.sidebar.as_rail || self.overlays.modal_open() {
             return false;
         }
         let edge = f64::from(self.sidebar_width_px());
-        let reach = f64::from(SIDEBAR_EDGE_REACH_PT * self.screen.scale);
-        (x - edge).abs() <= reach && y >= f64::from(self.titlebar_height_px())
+        let reach = f64::from(SIDEBAR_EDGE_REACH_PT * self.view.screen.scale);
+        (x - edge).abs() <= reach && y >= f64::from(self.view.titlebar_height_px())
     }
 
     /// A press or release of the left button, for the sidebar's
@@ -40,10 +41,12 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         match state {
             ElementState::Pressed if self.mouse.in_window && self.on_sidebar_edge(at.x, at.y) => {
-                self.mouse.sidebar_drag = Some(self.config.sidebar.width);
+                self.mouse.drag = Drag::SidebarEdge {
+                    began_at: self.prefs.config.sidebar.width,
+                };
                 true
             }
-            ElementState::Released if self.mouse.sidebar_drag.is_some() => {
+            ElementState::Released if self.mouse.sidebar_drag().is_some() => {
                 self.end_sidebar_drag();
                 true
             }
@@ -61,10 +64,11 @@ impl App {
         reason = "asks whether the drag left the stored width as it found it; both are the same stored number or they are not"
     )]
     pub(crate) fn end_sidebar_drag(&mut self) {
-        let Some(began_at) = self.mouse.sidebar_drag.take() else {
+        let Drag::SidebarEdge { began_at } = self.mouse.drag else {
             return;
         };
-        let width = self.config.sidebar.width;
+        self.mouse.drag = Drag::None;
+        let width = self.prefs.config.sidebar.width;
         if width != began_at {
             // Through the settings' own path: the window already has
             // the width; this writes it to the file.
@@ -85,20 +89,20 @@ impl App {
         reason = "the width is in whole points; this asks whether it is the one already stored"
     )]
     pub(in crate::app) fn drag_sidebar_edge(&mut self, x: f64) -> bool {
-        if !self.sidebar_visible || self.sidebar_rail || self.overlay_open() {
+        if !self.sidebar.visible || self.sidebar.as_rail || self.overlays.modal_open() {
             self.end_sidebar_drag();
             return false;
         }
         let (least, most) = crate::settings::SIDEBAR_WIDTH_RANGE;
         let width = num::f32_from_f64(
-            (x / f64::from(self.screen.scale))
+            (x / f64::from(self.view.screen.scale))
                 .round()
                 .clamp(least, most),
         );
-        if width != self.config.sidebar.width {
-            self.config.sidebar.width = width;
+        if width != self.prefs.config.sidebar.width {
+            self.prefs.config.sidebar.width = width;
             self.relayout_everything();
-            self.request_redraw();
+            self.view.request_redraw();
         }
         true
     }

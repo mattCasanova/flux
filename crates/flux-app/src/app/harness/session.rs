@@ -13,7 +13,7 @@ impl TestApp {
     /// the renderer stands, then what a drawn frame does.
     fn launch(scratch: &Scratch) -> Option<Self> {
         let mut t = Self::launch_undrawn(scratch)?;
-        t.app.confirm_restore();
+        t.app.term.confirm_restore();
         Some(t)
     }
 
@@ -29,7 +29,7 @@ impl TestApp {
     fn settle(&mut self) {
         let later = std::time::Instant::now() + crate::app::session::SAVE_DELAY;
         self.app.run_timers(later);
-        assert!(self.app.session_save_due.is_none());
+        assert!(self.app.term.session_save_due.is_none());
     }
 
     /// Quit: what the event loop's `exiting` does.
@@ -80,7 +80,7 @@ fn the_last_session_comes_back_at_launch() {
     let Some((t, [a, b, c])) = busy_session(&scratch) else {
         return;
     };
-    let saved = t.app.mux.layout().unwrap();
+    let saved = t.app.term.mux.layout().unwrap();
     t.quit();
     assert!(scratch.has("last.toml"));
 
@@ -99,7 +99,7 @@ fn the_last_session_comes_back_at_launch() {
     assert!(again.resize_count(2) > 0);
     // Before any new shell has said where it is, the picture is
     // already the one that was saved, folders and all.
-    assert_eq!(again.app.mux.layout().unwrap(), saved);
+    assert_eq!(again.app.term.mux.layout().unwrap(), saved);
 }
 
 /// The layout is saved as the tabs change and as shells change
@@ -119,7 +119,7 @@ fn a_crash_does_not_cost_the_session_or_its_folders() {
 
     let again = TestApp::launch(&scratch).unwrap();
     assert!(
-        again.app.session.is_some(),
+        again.app.term.session.is_some(),
         "the dead owner's claim is free"
     );
     assert_eq!((again.tabs(), again.current_tab()), (3, 1));
@@ -142,7 +142,7 @@ fn a_lock_file_left_behind_is_no_claim() {
     assert!(scratch.has("owner.lock"), "the file outlives its owner");
 
     let again = TestApp::launch(&scratch).unwrap();
-    assert!(again.app.session.is_some());
+    assert!(again.app.term.session.is_some());
     assert_eq!(again.tabs(), 3);
     assert!(!again.notice());
 }
@@ -158,7 +158,7 @@ fn closing_everything_leaves_no_session_behind() {
     assert!(scratch.has("last.toml"));
     t.act(Action::CloseTab);
     t.act(Action::CloseTab);
-    assert_eq!(t.app.mux.tabs.len(), 0);
+    assert_eq!(t.app.term.mux.tabs.len(), 0);
     t.quit();
     assert!(!scratch.has("last.toml"));
 
@@ -194,7 +194,7 @@ fn a_second_flux_never_touches_the_firsts_session() {
     };
 
     let mut second = TestApp::launch(&scratch).unwrap();
-    assert!(second.app.session.is_none(), "the first one owns it");
+    assert!(second.app.term.session.is_none(), "the first one owns it");
     assert_eq!(second.tabs(), 1, "a plain tab, not a copy of the first");
     assert_eq!(
         second.notice_text(),
@@ -208,12 +208,12 @@ fn a_second_flux_never_touches_the_firsts_session() {
     // The session is free now, and the second still leaves it be.
     second.act(Action::NewTab);
     second.settle();
-    assert!(second.app.session.is_none());
+    assert!(second.app.term.session.is_none());
     assert_eq!(scratch.saved(), saved);
     for _ in 0..3 {
         second.act(Action::CloseTab);
     }
-    assert_eq!(second.app.mux.tabs.len(), 0);
+    assert_eq!(second.app.term.mux.tabs.len(), 0);
     second.quit();
     assert_eq!(scratch.saved(), saved);
 
@@ -241,7 +241,7 @@ fn saves_wait_a_moment_and_ride_together() {
     }
     t.cd(1, &a);
     assert_eq!(scratch.saved(), saved, "nothing written yet");
-    let due = t.app.session_save_due.expect("a save is pending");
+    let due = t.app.term.session_save_due.expect("a save is pending");
     assert!(due <= std::time::Instant::now() + crate::app::session::SAVE_DELAY);
     // The loop is told to wake for it, and not before.
     assert_eq!(t.app.run_timers(now), Some(due));
@@ -263,7 +263,7 @@ fn restore_can_be_switched_off() {
     std::fs::write(scratch.dir().join("last.toml.bad"), "old").unwrap();
 
     let mut off = TestApp::bare().unwrap();
-    off.app.config.session.restore = false;
+    off.app.prefs.config.session.restore = false;
     off.app.open_session(scratch.dir(), (80, 24)).unwrap();
     assert_eq!(off.tabs(), 1, "a plain first tab");
     assert!(!scratch.has("last.toml"), "the old layout is not kept");
@@ -379,7 +379,7 @@ fn a_restore_that_cannot_start_its_shells_is_reported() {
     *again.refuse.lock().unwrap() = Refuse::Everything;
     let opened = again.app.open_session(scratch.dir(), (80, 24));
     assert!(opened.is_err(), "not even a plain tab could open");
-    assert_eq!(again.app.mux.tabs.len(), 0);
+    assert_eq!(again.app.term.mux.tabs.len(), 0);
     again.app.refresh_notice();
     assert_eq!(
         again.notice_text(),

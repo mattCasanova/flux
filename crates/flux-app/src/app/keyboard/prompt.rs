@@ -11,13 +11,13 @@ impl App {
         use winit::keyboard::{Key, NamedKey};
 
         // A search of the history has the keys first.
-        if self.searching_history() && self.key_in_history_search(event) {
+        if self.term.searching_history() && self.key_in_history_search(event) {
             return;
         }
         // Ctrl+R starts one. It takes the keys, so a completion menu
         // that is up goes.
         if event.text.as_deref() == Some("\x12") && !self.modifiers.super_key() {
-            if matches!(self.popup, PopupState::Autocomplete) {
+            if matches!(self.overlays.popup, PopupState::Autocomplete) {
                 self.dismiss_popup();
             }
             self.take_in_shell_history();
@@ -74,14 +74,14 @@ impl App {
         refilter: bool,
         edit: impl FnOnce(&mut flux_input::InputEditor),
     ) {
-        if let Some(editor) = self.input_mut() {
+        if let Some(editor) = self.term.input_mut() {
             edit(editor);
         }
         self.update_input_display();
         if refilter {
             self.maybe_update_autocomplete();
         }
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Enter at the prompt: Shift+Enter adds a line, Enter submits.
@@ -97,13 +97,14 @@ impl App {
         self.clear_selection();
         // The command's own block is what matters next: one picked
         // out before is let go, and with it the arrows.
-        if let Some(pane) = self.pane_mut()
+        if let Some(pane) = self.term.pane_mut()
             && pane.terminal.has_block_selection()
         {
             pane.terminal.clear_block_selection();
             self.update_display();
         }
         let line = self
+            .term
             .input_mut()
             .map(flux_input::InputEditor::take_line)
             .unwrap_or_default();
@@ -112,17 +113,14 @@ impl App {
         // for nothing.
         let nothing_to_run = line.is_empty()
             && self
+                .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::integration_active);
-        if !nothing_to_run && let Some(pane) = self.pane_mut() {
+        if !nothing_to_run && let Some(pane) = self.term.pane_mut() {
             pane.submit(&line);
         }
         self.update_input_display();
-        self.request_redraw();
-    }
-
-    pub(super) fn searching_history(&self) -> bool {
-        self.input_ref().is_some_and(|e| e.search_query().is_some())
+        self.view.request_redraw();
     }
 
     /// Read the shell's history file if it has changed, for what
@@ -131,17 +129,13 @@ impl App {
     /// commands are added at the end, under where the walk begins.
     fn take_in_shell_history(&mut self) {
         if self
+            .term
             .input_ref()
             .is_some_and(flux_input::InputEditor::is_in_history_recall)
         {
             return;
         }
-        if let Some(file) = &mut self.shell_history
-            && let Some(ran) = file.read_if_changed()
-        {
-            let added = self.base_history.take_in(ran);
-            log::debug!("{added} new commands from the shell's history");
-        }
+        self.typing.take_in_shell_history();
     }
 
     /// A key pressed while the history is being searched. Typing
@@ -200,7 +194,7 @@ impl App {
         if self.arrow_moves_block_selection(-1) {
             return;
         }
-        let on_first_line = self.input_ref().is_none_or(|e| e.cursor_line() == 0);
+        let on_first_line = self.term.input_ref().is_none_or(|e| e.cursor_line() == 0);
         if on_first_line {
             self.take_in_shell_history();
         }
@@ -220,6 +214,7 @@ impl App {
             return;
         }
         let on_last_line = self
+            .term
             .input_ref()
             .is_none_or(|e| e.cursor_line() + 1 == e.line_count());
         self.edit_input(false, |editor| {
@@ -241,23 +236,28 @@ impl App {
     /// arrow was taken.
     fn arrow_moves_block_selection(&mut self, step: i32) -> bool {
         if !self
+            .term
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::has_block_selection)
-            || self.input_ref().is_some_and(|e| !e.buffer().is_empty())
+            || self
+                .term
+                .input_ref()
+                .is_some_and(|e| !e.buffer().is_empty())
         {
             return false;
         }
         let moved = self
+            .term
             .pane_mut()
             .is_some_and(|pane| pane.terminal.select_block_step(step));
         if !moved
             && step > 0
-            && let Some(pane) = self.pane_mut()
+            && let Some(pane) = self.term.pane_mut()
         {
             pane.terminal.clear_block_selection();
         }
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
         true
     }
 
@@ -266,6 +266,7 @@ impl App {
     /// nothing to dismiss.
     fn escape_at_prompt(&mut self) -> bool {
         if self
+            .term
             .input_ref()
             .is_some_and(flux_input::InputEditor::is_in_history_recall)
         {
@@ -275,6 +276,7 @@ impl App {
             return true;
         }
         if self
+            .term
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::has_selection)
         {
@@ -282,14 +284,15 @@ impl App {
             return true;
         }
         if self
+            .term
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::has_block_selection)
         {
-            if let Some(pane) = self.pane_mut() {
+            if let Some(pane) = self.term.pane_mut() {
                 pane.terminal.clear_block_selection();
             }
             self.update_display();
-            self.request_redraw();
+            self.view.request_redraw();
             return true;
         }
         false
@@ -319,12 +322,12 @@ impl App {
         if let Some(byte) = control {
             // Ctrl+C abandons what was typed, as it does in a shell.
             if byte == 0x03 {
-                if let Some(editor) = self.input_mut() {
+                if let Some(editor) = self.term.input_mut() {
                     editor.clear();
                 }
                 self.update_input_display();
             }
-            if let Some(pane) = self.pane_mut() {
+            if let Some(pane) = self.term.pane_mut() {
                 pane.send(text.as_bytes());
             }
         } else {
@@ -332,19 +335,19 @@ impl App {
             // and with the block selection the arrows come back to
             // the input box.
             self.clear_selection();
-            if let Some(pane) = self.pane_mut()
+            if let Some(pane) = self.term.pane_mut()
                 && pane.terminal.has_block_selection()
             {
                 pane.terminal.clear_block_selection();
                 self.update_display();
             }
-            if let Some(editor) = self.input_mut() {
+            if let Some(editor) = self.term.input_mut() {
                 editor.insert_str(text);
             }
             self.update_input_display();
             self.maybe_update_autocomplete();
         }
 
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }

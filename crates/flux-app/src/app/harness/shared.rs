@@ -18,7 +18,7 @@ pub(super) fn fill_scrollback(t: &mut TestApp, index: usize) {
 }
 
 pub(super) fn offset(t: &TestApp) -> usize {
-    t.app.terminal().unwrap().display_offset()
+    t.app.term.terminal().unwrap().display_offset()
 }
 
 /// Two panes side by side, focus on the right one (shell 1).
@@ -31,11 +31,17 @@ pub(super) fn split_app() -> Option<TestApp> {
 
 impl TestApp {
     pub(super) fn zoomed(&self) -> bool {
-        self.app.mux.focused_tab().unwrap().is_zoomed()
+        self.app.term.mux.focused_tab().unwrap().is_zoomed()
     }
 
     pub(super) fn shown(&self) -> usize {
-        self.app.mux.focused_tab().unwrap().visible_panes().len()
+        self.app
+            .term
+            .mux
+            .focused_tab()
+            .unwrap()
+            .visible_panes()
+            .len()
     }
 
     pub(super) fn resize_count(&self, shell: usize) -> usize {
@@ -43,14 +49,14 @@ impl TestApp {
     }
 
     pub(super) fn focus_width(&self) -> f32 {
-        self.app.mux.focused_pane().unwrap().viewport.width
+        self.app.term.mux.focused_pane().unwrap().viewport.width
     }
 
     /// True when a notice is drawn. Also checks that what is drawn
     /// is what the app says belongs on screen: a missed refresh
     /// leaves the two apart.
     pub(super) fn notice(&self) -> bool {
-        let drawn = self.app.renderer.as_ref().unwrap().notice();
+        let drawn = self.app.view.renderer.as_ref().unwrap().notice();
         assert_eq!(
             drawn,
             self.app.notice_text(std::time::Instant::now()).as_deref()
@@ -61,6 +67,7 @@ impl TestApp {
     pub(super) fn notice_text(&self) -> String {
         assert!(self.notice());
         self.app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -88,6 +95,7 @@ impl TestApp {
         let hit = flux_renderer::PageHit::Row(row, part);
         let (x, y) = self
             .app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -99,6 +107,7 @@ impl TestApp {
     pub(super) fn settings_section(&self, index: usize) -> (f64, f64) {
         let (x, y) = self
             .app
+            .view
             .renderer
             .as_ref()
             .unwrap()
@@ -135,7 +144,7 @@ impl TestApp {
     pub(super) fn open_rail(&mut self) -> (f64, f64, f64) {
         self.act(Action::SidebarRail);
         let rail = f64::from(self.app.sidebar_width_px());
-        let full = f64::from(self.app.config.sidebar.width * self.app.screen.scale);
+        let full = f64::from(self.app.prefs.config.sidebar.width * self.app.view.screen.scale);
         let (_, y) = self.sidebar_entry(0);
         self.move_to(rail * 0.5, y);
         self.settle_rail();
@@ -148,7 +157,7 @@ impl TestApp {
     /// The history panel's rows as drawn: where the first starts,
     /// how tall one is, and how many. `None` with no panel.
     pub(super) fn history_rows(&self) -> Option<(f32, f32, usize)> {
-        self.app.renderer.as_ref().unwrap().history_rows()
+        self.app.view.renderer.as_ref().unwrap().history_rows()
     }
 
     /// How many rows the history panel shows. `None` with no panel.
@@ -158,6 +167,11 @@ impl TestApp {
 
     /// The whole history panel as drawn. `None` with no panel.
     pub(super) fn history_panel(&self) -> Option<flux_types::Rect> {
-        self.app.renderer.as_ref().unwrap().history_panel_rect()
+        self.app
+            .view
+            .renderer
+            .as_ref()
+            .unwrap()
+            .history_panel_rect()
     }
 }

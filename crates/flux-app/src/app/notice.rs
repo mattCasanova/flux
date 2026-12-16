@@ -21,6 +21,7 @@ impl App {
             return Some(theirs);
         }
         let hidden = self
+            .term
             .mux
             .focused_tab()
             .map_or(0, flux_mux::Tab::hidden_panes);
@@ -38,13 +39,13 @@ impl App {
     /// log. Shown after any notice already up, not over it: at launch
     /// the session may have had something to say first.
     pub(crate) fn report_theme_problems(&mut self) {
-        let Some(first) = self.theme_problems.first() else {
+        let Some(first) = self.prefs.theme_problems.first() else {
             return;
         };
-        for problem in &self.theme_problems {
+        for problem in &self.prefs.theme_problems {
             log::warn!("{problem}");
         }
-        let more = match self.theme_problems.len() - 1 {
+        let more = match self.prefs.theme_problems.len() - 1 {
             0 => String::new(),
             n => format!(" (+{n} more in the log)"),
         };
@@ -79,29 +80,15 @@ impl App {
         let now = std::time::Instant::now();
         if self.notices.say_in_turn(text, tone, theme_fault, now) {
             self.refresh_notice();
-            self.request_redraw();
+            self.view.request_redraw();
         }
-    }
-
-    /// The passing message has had its time: show the next one
-    /// waiting, if any. True if one was shown.
-    pub(crate) fn next_waiting_flash(&mut self, now: std::time::Instant) -> bool {
-        self.notices.next_in_turn(now)
     }
 
     /// Show `text` as a notice for a few seconds.
     pub(super) fn flash_notice(&mut self, text: String, tone: NoticeTone) {
         self.notices.say(text, tone, std::time::Instant::now());
         self.refresh_notice();
-        self.request_redraw();
-    }
-
-    /// The next moment a timed notice (a close confirmation, a
-    /// passing message) lapses and [`Self::notice_text`] changes.
-    /// `None` when nothing is on a clock. A notice is gone AT its
-    /// deadline (see `live`), so waking then is soon enough.
-    pub(crate) fn notice_deadline(&self, now: std::time::Instant) -> Option<std::time::Instant> {
-        self.notices.deadline(now)
+        self.view.request_redraw();
     }
 
     /// Bring the notice on screen in line with [`Self::notice_text`]
@@ -109,7 +96,7 @@ impl App {
     pub(crate) fn sync_notice(&mut self, now: std::time::Instant) -> bool {
         let wanted = self.notice_text(now);
         // Nothing to draw with yet: nothing can be out of step.
-        let Some(renderer) = self.renderer.as_ref() else {
+        let Some(renderer) = self.view.renderer.as_ref() else {
             return false;
         };
         if renderer.notice() == wanted.as_deref() {
@@ -128,7 +115,7 @@ impl App {
 
     fn refresh_notice_at(&mut self, now: std::time::Instant) {
         let notice = self.notice(now);
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
         match notice {

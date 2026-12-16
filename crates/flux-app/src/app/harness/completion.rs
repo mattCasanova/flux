@@ -36,17 +36,17 @@ fn one_match_is_completed_in_place(t: &mut TestApp) {
     t.type_text("cd b");
     t.key(NamedKey::Tab);
     assert_eq!(t.input(), "cd beta/");
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
 }
 
 /// Two matches: a menu. Enter fills in the pick and does not run it.
 fn enter_fills_in_the_pick_from_the_menu_and_runs_nothing(t: &mut TestApp) {
     t.type_text("cd al");
     t.key(NamedKey::Tab);
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     t.key(NamedKey::Tab);
     t.key(NamedKey::Enter);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     let filled = t.input();
     assert!(
         filled == "cd alpha/" || filled == "cd albatross/",
@@ -62,10 +62,10 @@ fn enter_fills_in_the_pick_from_the_menu_and_runs_nothing(t: &mut TestApp) {
 fn escape_closes_the_menu_and_leaves_the_text_alone(t: &mut TestApp) {
     t.type_text("cd al");
     t.key(NamedKey::Tab);
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     let before = t.written(0);
     t.key(NamedKey::Escape);
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     assert_eq!(t.input(), "cd al");
     assert_eq!(t.written(0), before, "that Escape was the menu's");
 }
@@ -87,7 +87,7 @@ fn the_completion_menu_says_more_about_the_entry_stood_on() {
     );
     t.type_text("cat al");
     t.key(NamedKey::Tab);
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
 
     let (rows, row_h) = the_menu_has_a_card_for_the_row_stood_on(&mut t);
     // A click on the first row fills it in and closes the menu; the
@@ -97,9 +97,9 @@ fn the_completion_menu_says_more_about_the_entry_stood_on() {
         f64::from(rows.y + row_h * 0.5),
     );
     assert_eq!(t.input(), "cat alpha/");
-    assert!(matches!(t.app.popup, PopupState::Hidden));
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     assert!(!t.written(0).contains('\r'));
-    let renderer = t.app.renderer.as_ref().unwrap();
+    let renderer = t.app.view.renderer.as_ref().unwrap();
     assert_eq!(renderer.autocomplete_rows(), None);
     assert_eq!(renderer.autocomplete_detail_rect(), None);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -107,7 +107,7 @@ fn the_completion_menu_says_more_about_the_entry_stood_on() {
 
 /// What the card beside the completion menu says.
 fn menu_card(t: &TestApp) -> flux_renderer::MenuDetail {
-    t.app.menu_detail.clone().unwrap().1
+    t.app.typing.menu_detail.clone().unwrap().1
 }
 
 /// The menu of two names stands above the input bar inside its pane,
@@ -116,13 +116,13 @@ fn menu_card(t: &TestApp) -> flux_renderer::MenuDetail {
 fn the_menu_has_a_card_for_the_row_stood_on(t: &mut TestApp) -> (flux_types::Rect, f32) {
     assert_eq!(menu_card(t).path, "alpha/");
     assert_eq!(menu_card(t).facts[0], "Directory · 2 items");
-    let renderer = t.app.renderer.as_ref().unwrap();
+    let renderer = t.app.view.renderer.as_ref().unwrap();
     let (rows, row_h, count) = renderer.autocomplete_rows().unwrap();
     assert_eq!(count, 2);
     let card = renderer.autocomplete_detail_rect().expect("the card");
     assert!(card.x >= rows.x + rows.width, "beside the menu");
     // The menu stands above the input bar, inside its pane.
-    let pane = t.app.mux.focused_pane().unwrap().viewport;
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
     assert!(rows.x >= pane.x && rows.x + rows.width <= pane.x + pane.width);
     assert!(rows.y + rows.height <= pane.y + pane.height);
 
@@ -149,10 +149,10 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     );
     let check = |t: &mut TestApp, what: &str| {
         t.app.update_input_display();
-        let pane = t.app.mux.focused_pane().unwrap().viewport;
-        let cell = t.app.renderer.as_ref().unwrap().cell_metrics().height;
+        let pane = t.app.term.mux.focused_pane().unwrap().viewport;
+        let cell = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
         let cursor_row = pane.y + pane.height - cell * 2.0;
-        let renderer = t.app.renderer.as_ref().unwrap();
+        let renderer = t.app.view.renderer.as_ref().unwrap();
         let (card, _, count) = match (renderer.autocomplete_rect(), renderer.autocomplete_rows()) {
             (Some(card), Some((_, row_h, count))) => (card, row_h, count),
             other => panic!("{what}: no menu: {other:?}"),
@@ -178,28 +178,23 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
         t.key(NamedKey::ArrowDown);
     }
     assert_eq!(check(&mut t, "walked"), few);
-    assert_eq!(t.app.menu_first, 3);
+    assert_eq!(t.app.typing.menu_first, 3);
     assert_eq!(
-        t.app.menu_detail.clone().unwrap().1.path,
+        t.app.typing.menu_detail.clone().unwrap().1.path,
         format!("entry{:02}/", few + 2)
     );
-    let (rows, row_h, _) = t
-        .app
-        .renderer
-        .as_ref()
-        .unwrap()
-        .autocomplete_rows()
-        .unwrap();
+    let renderer = t.app.view.renderer.as_ref().unwrap();
+    let (rows, row_h, _) = renderer.autocomplete_rows().unwrap();
     t.click(f64::from(rows.x + 30.0), f64::from(rows.y + row_h * 0.5));
     assert_eq!(t.input(), "cd entry03/", "the first row shown");
 
     // The interface at its largest, in the same short window.
     t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
-    t.app.config.ui.font_size = 24.0;
+    t.app.prefs.config.ui.font_size = 24.0;
     t.app.apply_ui_font();
     t.type_text("cd e");
     t.key(NamedKey::Tab);
-    assert!(matches!(t.app.popup, PopupState::Autocomplete));
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     let large = check(&mut t, "largest interface");
     assert!(large >= 1 && large <= few);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -219,7 +214,13 @@ fn the_completion_card_is_fresh_and_clear_of_the_sidebar() {
         0,
         format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
     );
-    let facts = |t: &TestApp| t.app.menu_detail.clone().map(|(_, detail)| detail.facts);
+    let facts = |t: &TestApp| {
+        t.app
+            .typing
+            .menu_detail
+            .clone()
+            .map(|(_, detail)| detail.facts)
+    };
     t.type_text("cat a");
     t.key(NamedKey::Tab);
     assert_eq!(facts(&t).unwrap()[0], "File · 5.0 KB");
@@ -236,8 +237,8 @@ fn the_completion_card_is_fresh_and_clear_of_the_sidebar() {
     t.app.handle_resize(1300, 1000);
     t.type_text(&format!("cat {}a", " ".repeat(28)));
     t.key(NamedKey::Tab);
-    let pane = t.app.mux.focused_pane().unwrap().viewport;
-    let renderer = t.app.renderer.as_ref().unwrap();
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
+    let renderer = t.app.view.renderer.as_ref().unwrap();
     let menu = renderer.autocomplete_rect().expect("the menu");
     if let Some(card) = renderer.autocomplete_detail_rect() {
         assert!(card.x + card.width <= menu.x, "left of the menu: {card:?}");

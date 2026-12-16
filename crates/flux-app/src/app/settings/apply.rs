@@ -17,33 +17,33 @@ impl App {
         // below goes on top of the file as it now is, and must not
         // hide a change made to it.
         self.poll_config_now();
-        if !change.apply(&mut self.config) {
+        if !change.apply(&mut self.prefs.config) {
             // Said in the log by `apply`. A value of the wrong kind
             // is not written to the config file either.
             return;
         }
         match change.setting {
             Setting::FontSize => {
-                let size = self.config.font.size;
+                let size = self.prefs.config.font.size;
                 self.set_font_size(size);
             }
             Setting::FontFamily | Setting::LineHeight => self.refit_font(),
             Setting::UiSize => self.apply_ui_font(),
             Setting::Padding => {
-                if let Some(mut renderer) = self.renderer.take() {
+                if let Some(mut renderer) = self.view.renderer.take() {
                     self.configure_renderer(&mut renderer);
-                    self.renderer = Some(renderer);
+                    self.view.renderer = Some(renderer);
                 }
                 self.relayout_everything();
             }
             Setting::SidebarVisible => {
-                self.sidebar_visible = self.config.sidebar.visible;
+                self.sidebar.visible = self.prefs.config.sidebar.visible;
                 self.relayout_everything();
             }
             Setting::SidebarWidth => self.relayout_everything(),
             Setting::SidebarRail => {
-                self.sidebar_rail = self.config.sidebar.rail;
-                self.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+                self.sidebar.as_rail = self.prefs.config.sidebar.rail;
+                self.sidebar.rail = crate::rail::Reveal::closed(std::time::Instant::now());
                 self.relayout_everything();
             }
             // Read each time the rail sets off.
@@ -64,7 +64,7 @@ impl App {
         }
         self.write_setting(change);
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Set one color of the theme in use. The user's own theme is
@@ -82,7 +82,7 @@ impl App {
         // As a hex code, which is all a theme file can hold: many
         // worked-out colors fall between two codes, and typing such
         // a color's own code back must not count as a change.
-        let Some(now) = slot.color_in(&self.theme) else {
+        let Some(now) = slot.color_in(&self.prefs.theme) else {
             // Said in the log by `color_in`. A slot that cannot be
             // read is not written to a theme file.
             return;
@@ -90,34 +90,36 @@ impl App {
         if now.to_hex() == color.to_hex() {
             return;
         }
-        let before = self.config.theme.name.clone();
-        let name = match self
-            .themes
-            .set_color(before.as_deref(), &self.theme, slot, color)
-        {
-            Ok(name) => name,
-            Err(e) => {
-                log::error!("could not set {}: {e:#}", slot.key());
-                let why: String = format!("{e:#}").chars().take(70).collect();
-                self.flash_notice(format!("color not changed — {why}"), NoticeTone::Warning);
-                return;
-            }
-        };
+        let before = self.prefs.config.theme.name.clone();
+        let name =
+            match self
+                .prefs
+                .themes
+                .set_color(before.as_deref(), &self.prefs.theme, slot, color)
+            {
+                Ok(name) => name,
+                Err(e) => {
+                    log::error!("could not set {}: {e:#}", slot.key());
+                    let why: String = format!("{e:#}").chars().take(70).collect();
+                    self.flash_notice(format!("color not changed — {why}"), NoticeTone::Warning);
+                    return;
+                }
+            };
         if before.as_deref() != Some(name.as_str()) {
             // A copy was made: it is the theme from now on.
             let change = Change {
                 setting: Setting::Theme,
                 value: Value::Text(name.clone()),
             };
-            if !change.apply(&mut self.config) {
+            if !change.apply(&mut self.prefs.config) {
                 return;
             }
             if !self.write_setting(&change) {
                 // The config still names the old theme, so the copy
                 // would be forgotten at the next look at the file and
                 // made again at the next edit. Undo it, and say so.
-                self.themes.discard(&name);
-                self.config.theme.name = before;
+                self.prefs.themes.discard(&name);
+                self.prefs.config.theme.name = before;
                 // In place of the general wording: here nothing
                 // changed, in the window or anywhere.
                 self.flash_notice(
@@ -126,7 +128,7 @@ impl App {
                 );
                 return;
             }
-            let title = match self.themes.load(&name) {
+            let title = match self.prefs.themes.load(&name) {
                 Ok(loaded) => loaded.title,
                 Err(e) => {
                     log::error!("the theme just written does not load: {e:#}");
@@ -138,13 +140,13 @@ impl App {
         // From the file just written; and it is Flux's own write,
         // not an edit to take in at the next look.
         self.retheme(false);
-        self.config_was_written();
+        self.prefs.config_was_written();
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     pub(in crate::app) fn relayout_everything(&mut self) {
-        self.forget_sidebar();
+        self.sidebar.forget();
         self.apply_window_layout();
         self.update_display();
         self.update_input_display();
@@ -155,7 +157,11 @@ impl App {
     ///
     /// False only for a file that was there to write and could not be.
     fn write_setting(&mut self, change: &Change) -> bool {
-        let Some(file) = self.watched_config().map(std::path::Path::to_path_buf) else {
+        let Some(file) = self
+            .prefs
+            .watched_config()
+            .map(std::path::Path::to_path_buf)
+        else {
             // No config file is being followed (as in tests of other
             // things): the change holds for this window.
             return true;
@@ -178,7 +184,7 @@ impl App {
             // Flux wrote this itself: nothing to re-read, and the
             // file as last read now holds this change too.
             Ok(()) => {
-                self.setting_was_written(change);
+                self.prefs.setting_was_written(change);
                 true
             }
             Err(e) => {

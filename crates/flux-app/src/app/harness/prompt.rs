@@ -193,7 +193,7 @@ fn navigation_and_function_keys_are_never_typed_as_text() {
     ] {
         t.key(key);
     }
-    assert_eq!(t.app.search.query, "x");
+    assert_eq!(t.app.overlays.search.query, "x");
     t.key(NamedKey::Escape);
 
     t.act(Action::CommandPalette);
@@ -201,7 +201,7 @@ fn navigation_and_function_keys_are_never_typed_as_text() {
     for key in [NamedKey::ArrowLeft, NamedKey::F5, NamedKey::Home] {
         t.key(key);
     }
-    assert_eq!(t.app.palette.query, "y");
+    assert_eq!(t.app.overlays.palette.query, "y");
 }
 
 /// The input bar shows a cursor only where typing lands in it: not
@@ -210,22 +210,25 @@ fn navigation_and_function_keys_are_never_typed_as_text() {
 fn the_input_bar_has_no_cursor_while_a_program_runs() {
     use crate::app::display::bar_cursor;
     let Some(mut t) = TestApp::new() else { return };
-    let cursor = |t: &TestApp, focused| bar_cursor(t.app.mux.focused_pane().unwrap(), focused);
+    let cursor = |t: &TestApp, focused| bar_cursor(t.app.term.mux.focused_pane().unwrap(), focused);
     assert_eq!(cursor(&t, true), Some((0, 0)));
     assert_eq!(cursor(&t, false), None, "never on an unfocused pane");
 
-    assert!(t.app.bar_cursor_drawn);
+    assert!(t.app.view.bar_cursor_drawn);
 
     // Nothing is pressed between here and the checks: the shell's
     // own output must get the bar redrawn.
     t.feed(0, RUNNING);
     assert_eq!(cursor(&t, true), None);
-    assert!(!t.app.bar_cursor_drawn, "the bar was redrawn without it");
+    assert!(
+        !t.app.view.bar_cursor_drawn,
+        "the bar was redrawn without it"
+    );
 
     t.feed(0, &finished(0));
     t.feed(0, PROMPT);
     assert_eq!(cursor(&t, true), Some((0, 0)));
-    assert!(t.app.bar_cursor_drawn, "and again with it");
+    assert!(t.app.view.bar_cursor_drawn, "and again with it");
 }
 
 /// The command line is colored as it is typed, from what the shell
@@ -236,15 +239,27 @@ fn the_command_line_is_colored_as_it_is_typed() {
     let Some(mut t) = TestApp::new() else { return };
     let color_of = |t: &TestApp, at: usize| {
         t.app
+            .typing
             .input_paint
             .iter()
             .find(|paint| paint.start <= at && at < paint.end)
             .and_then(|paint| paint.color)
-            .and_then(|color| t.app.theme.ansi.iter().position(|ansi| *ansi == color))
+            .and_then(|color| {
+                t.app
+                    .prefs
+                    .theme
+                    .ansi
+                    .iter()
+                    .position(|ansi| *ansi == color)
+            })
     };
     // The shell has said nothing yet: no command is called missing.
     t.type_text("gerp");
-    assert!(t.app.input_paint.is_empty(), "{:?}", t.app.input_paint);
+    assert!(
+        t.app.typing.input_paint.is_empty(),
+        "{:?}",
+        t.app.typing.input_paint
+    );
 
     t.feed(0, b"\x1b]7770;names;git grep ls\x1b\\");
     t.type_text(" ");
@@ -265,13 +280,16 @@ fn the_command_line_is_colored_as_it_is_typed() {
 
     // Only the box being typed in is painted.
     t.act(Action::SplitRight);
-    assert!(t.app.input_paint.is_empty(), "the new pane's box is empty");
+    assert!(
+        t.app.typing.input_paint.is_empty(),
+        "the new pane's box is empty"
+    );
     t.act(Action::ClosePane);
 
     // Off in the config: plain again, at once.
-    t.app.config.input.color = false;
+    t.app.prefs.config.input.color = false;
     t.app.update_input_display();
-    assert!(t.app.input_paint.is_empty());
+    assert!(t.app.typing.input_paint.is_empty());
 }
 
 /// `[input] color` saved in the config file takes effect in the open
@@ -284,7 +302,7 @@ fn saving_the_color_switch_repaints_what_is_typed() {
     };
     t.feed(0, b"\x1b]7770;names;ls\x1b\\");
     t.type_text("ls -l");
-    assert!(!t.app.input_paint.is_empty());
+    assert!(!t.app.typing.input_paint.is_empty());
     let file = scratch.dir().join("config.toml");
     std::fs::write(
         &file,
@@ -292,8 +310,8 @@ fn saving_the_color_switch_repaints_what_is_typed() {
     )
     .unwrap();
     t.look();
-    assert!(!t.app.config.input.color);
-    assert!(t.app.input_paint.is_empty(), "still painted");
+    assert!(!t.app.prefs.config.input.color);
+    assert!(t.app.typing.input_paint.is_empty(), "still painted");
 }
 
 /// A blinking cursor turns over about twice a second, asks the loop
@@ -303,30 +321,30 @@ fn saving_the_color_switch_repaints_what_is_typed() {
 fn a_blinking_cursor_turns_over_and_wakes_on_a_key() {
     let Some(mut t) = TestApp::new() else { return };
     let now = t.app.now();
-    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+    assert!(t.app.view.cursor_on && t.app.view.cursor_turns_at.is_none());
     t.app.run_timers(now + crate::app::CURSOR_BLINK * 3);
-    assert!(t.app.cursor_on, "a steady cursor stays");
+    assert!(t.app.view.cursor_on, "a steady cursor stays");
 
-    t.app.config.cursor.blink = true;
-    t.app.config.cursor.style = "underline".into();
+    t.app.prefs.config.cursor.blink = true;
+    t.app.prefs.config.cursor.style = "underline".into();
     t.app.apply_cursor_look();
-    let turns = t.app.cursor_turns_at.expect("a turn is due");
+    let turns = t.app.view.cursor_turns_at.expect("a turn is due");
     assert!(
         t.app.run_timers(now).is_some_and(|next| next <= turns),
         "the loop is asked back for it"
     );
     t.app.run_timers(turns);
-    assert!(!t.app.cursor_on, "off for its half");
+    assert!(!t.app.view.cursor_on, "off for its half");
     t.type_text("l");
-    assert!(t.app.cursor_on, "a key shows it at once");
-    let turns = t.app.cursor_turns_at.unwrap();
+    assert!(t.app.view.cursor_on, "a key shows it at once");
+    let turns = t.app.view.cursor_turns_at.unwrap();
     t.app.run_timers(turns);
-    t.app.run_timers(t.app.cursor_turns_at.unwrap());
-    assert!(t.app.cursor_on, "and on again a turn later");
+    t.app.run_timers(t.app.view.cursor_turns_at.unwrap());
+    assert!(t.app.view.cursor_on, "and on again a turn later");
 
-    t.app.config.cursor.blink = false;
+    t.app.prefs.config.cursor.blink = false;
     t.app.apply_cursor_look();
-    assert!(t.app.cursor_on && t.app.cursor_turns_at.is_none());
+    assert!(t.app.view.cursor_on && t.app.view.cursor_turns_at.is_none());
 }
 
 /// A cursor style Flux does not have is refused when saved, and said.
@@ -342,11 +360,14 @@ fn a_cursor_style_flux_does_not_have_is_refused() {
     };
     std::fs::write(&file, with("underline")).unwrap();
     t.look();
-    assert_eq!(t.app.config.cursor.style, "underline");
+    assert_eq!(t.app.prefs.config.cursor.style, "underline");
     t.app.notices.drop_passing();
     std::fs::write(&file, with("wobbly")).unwrap();
     t.look();
-    assert_eq!(t.app.config.cursor.style, "underline", "what was in force");
+    assert_eq!(
+        t.app.prefs.config.cursor.style, "underline",
+        "what was in force"
+    );
     assert!(
         t.notice_text().contains("[cursor] style"),
         "{:?}",
@@ -363,7 +384,7 @@ fn a_running_program_is_sent_keys_as_it_asked_for_them() {
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b[?1049h");
-    assert!(t.app.raw_mode());
+    assert!(t.app.term.raw_mode());
     let sent = |t: &TestApp, from: usize| t.written(0).get(from..).unwrap().to_string();
 
     // Asked whether it speaks the protocol, Flux says yes: nothing on.

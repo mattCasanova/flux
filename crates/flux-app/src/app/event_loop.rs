@@ -13,19 +13,19 @@ impl App {
     /// The display's scale changed (the window moved to another
     /// monitor); `size` is the window's size in the new pixels.
     pub(crate) fn on_scale_changed(&mut self, scale: f32, size: (u32, u32)) {
-        self.screen.width = size.0;
-        self.screen.height = size.1;
+        self.view.screen.width = size.0;
+        self.view.screen.height = size.1;
         self.handle_scale_change(scale);
     }
 
     pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
-        if self.overlay_open() {
+        if self.overlays.modal_open() {
             self.handle_overlay_wheel(delta);
-        } else if self.sidebar_rail && self.pointer_on_sidebar() {
+        } else if self.sidebar.as_rail && self.pointer_on_sidebar() {
             // A rail lies over the panes: it does not scroll, and
             // what it covers must not. (Over the full panel, which
             // covers nothing, the wheel scrolls the pane as before.)
-        } else if self.settings_shown() && self.handle_settings_wheel(delta) {
+        } else if self.term.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
         } else {
             self.handle_mouse_wheel(delta);
@@ -33,7 +33,7 @@ impl App {
     }
 
     pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.mouse.sidebar_drag.is_some() {
+        if self.mouse.sidebar_drag().is_some() {
             // The edge of the sidebar is held: the move is its, and
             // nothing under the pointer hears of it.
             self.mouse.last_cursor_pos = position;
@@ -47,13 +47,13 @@ impl App {
     }
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.overlay_open() {
+        if self.overlays.modal_open() {
             // Keep tracking the pointer: the first click after the
             // overlay closes must land where the pointer is.
             self.mouse.last_cursor_pos = position;
             self.mouse.in_window = true;
             self.handle_overlay_pointer();
-        } else if self.settings_shown() {
+        } else if self.term.settings_shown() {
             // Over the page, nothing under it is hovered; beside it,
             // the sidebar still is.
             self.mouse.last_cursor_pos = position;
@@ -72,7 +72,7 @@ impl App {
         self.show_pointer_shape();
         self.set_sidebar_hover(None);
         self.aim_rail();
-        if self.overlay_open() {
+        if self.overlays.modal_open() {
             self.handle_overlay_pointer();
         }
     }
@@ -85,12 +85,12 @@ impl App {
         // The release of a held sidebar edge, whatever has opened
         // over the window since it was taken hold of.
         if state == winit::event::ElementState::Released
-            && self.mouse.sidebar_drag.is_some()
+            && self.mouse.sidebar_drag().is_some()
             && self.sidebar_edge_button(state, button)
         {
             return;
         }
-        if self.overlay_open() {
+        if self.overlays.modal_open() {
             match state {
                 winit::event::ElementState::Pressed => self.handle_overlay_mouse_press(button),
                 // The release of a press the overlay took and stayed
@@ -104,7 +104,7 @@ impl App {
         if self.sidebar_edge_button(state, button) {
             return;
         }
-        if self.settings_shown()
+        if self.term.settings_shown()
             && state == winit::event::ElementState::Pressed
             && self.handle_settings_press(button)
         {
@@ -122,7 +122,7 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if self.view.window.is_some() {
             return;
         }
 
@@ -152,7 +152,7 @@ impl ApplicationHandler for App {
                 // (the `Resized` that says so comes right after). Lay
                 // out with both new values, not the new scale against
                 // the old size — that resized every shell twice.
-                let Some(window) = &self.window else {
+                let Some(window) = &self.view.window else {
                     log::error!("scale change with no window; ignoring");
                     return;
                 };
@@ -161,11 +161,11 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::Occluded(hidden) => {
-                self.window_hidden = hidden;
+                self.view.window_hidden = hidden;
                 if !hidden {
                     // Back in view: draw where things have got to.
                     self.update_sidebar();
-                    self.request_redraw();
+                    self.view.request_redraw();
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -230,11 +230,11 @@ impl ApplicationHandler for App {
         self.run_menu_picks();
         // PTY output arrived — process and redraw
         self.process_pty_output();
-        if self.shell_exited {
+        if self.term.shell_exited {
             log::info!("Shell exited — closing window");
             event_loop.exit();
             return;
         }
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }
