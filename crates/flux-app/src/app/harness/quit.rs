@@ -1,9 +1,14 @@
 //! Quitting asks first while something is running: by key, by the
 //! menu bar, by the window's close button; and the dialog is modal.
 
+use std::time::Duration;
+
 use flux_renderer::DialogHit;
+use winit::event::WindowEvent;
 use winit::keyboard::NamedKey;
 
+use crate::app::KeyInput;
+use crate::app::event_loop::Loop;
 use crate::app::quit::QUIT_SETTLE;
 use crate::keys::Action;
 
@@ -15,8 +20,11 @@ impl TestApp {
     /// is what the app is asking.
     fn asking(&self) -> bool {
         let drawn = self.app.view.renderer.as_ref().unwrap().dialog();
-        assert_eq!(drawn, self.app.quit_question());
-        assert_eq!(drawn.is_some(), self.app.asking_to_quit());
+        let asked = self
+            .app
+            .quit_question()
+            .filter(|_| self.app.asking_to_quit());
+        assert_eq!(drawn, asked);
         drawn.is_some()
     }
 
@@ -76,13 +84,14 @@ fn a_command_that_finished_is_not_asked_about() {
     assert!(t.app.quitting);
 }
 
+/// Enter is an answer the moment the dialog is up: it says so.
 #[test]
-fn enter_answers_quit() {
+fn enter_answers_quit_at_once() {
     let Some(mut t) = TestApp::busy() else { return };
     t.act(Action::Quit);
-    t.past_the_settle();
     t.key(NamedKey::Enter);
     assert!(t.app.quitting);
+    assert!(!t.asking(), "the dialog comes down");
     assert_eq!(t.written(0), "", "the Enter was the dialog's");
 }
 
@@ -95,24 +104,67 @@ fn a_second_quit_answers_quit() {
     assert!(t.app.quitting);
 }
 
-/// A held Cmd+Q repeats. The repeats must not answer the question
-/// the first press raised, however long the key is held; nor may an
-/// Enter that was already on its way down.
+/// A held Cmd+Q comes through the menu bar as one Quit after
+/// another, the first after the wait before a key repeats and the
+/// rest close together. None of them answers the question the press
+/// raised, for as long as the key is held: three seconds here.
 #[test]
-fn a_held_quit_key_does_not_answer_its_own_question() {
+fn a_quit_key_held_for_three_seconds_never_quits() {
     let Some(mut t) = TestApp::busy() else { return };
-    t.act(Action::Quit);
-    t.key(NamedKey::Enter);
-    assert!(!t.app.quitting, "Enter in the same moment is not an answer");
-    for _ in 0..40 {
-        t.app.clock_ahead += QUIT_SETTLE / 4;
-        t.act(Action::Quit);
+    t.app.request_quit();
+    t.app.clock_ahead += Duration::from_millis(375);
+    for _ in 0..30 {
+        t.app.request_quit();
+        assert!(!t.app.quitting, "a repeat is not an answer");
+        t.app.clock_ahead += Duration::from_millis(90);
     }
-    assert!(!t.app.quitting, "ten settles of repeats, none an answer");
     assert!(t.asking());
-    t.past_the_settle();
+    // Enter is still an answer: the repeats held nothing back.
+    t.key(NamedKey::Enter);
+    assert!(t.app.quitting);
+}
+
+/// A key event that says it is a repeat is never a press: it does
+/// not answer the question, whenever it comes, and does not raise it.
+#[test]
+fn a_repeated_quit_key_event_is_dropped() {
+    let Some(mut t) = TestApp::busy() else { return };
+    let chord = t.app.prefs.keymap.chord_for(Action::Quit).unwrap().clone();
+    let mut held = KeyInput::from_chord(&chord);
+    held.repeat = true;
+    t.app.modifiers = chord.modifiers();
+    t.app.handle_keyboard(&held);
+    assert!(!t.asking(), "a repeat does not raise the question");
+
     t.act(Action::Quit);
-    assert!(t.app.quitting, "let go, then pressed again");
+    t.app.modifiers = chord.modifiers();
+    for _ in 0..40 {
+        t.app.clock_ahead += Duration::from_millis(500);
+        t.app.handle_keyboard(&held);
+    }
+    assert!(!t.app.quitting, "twenty seconds of repeats, none an answer");
+    assert!(t.asking());
+    // They moved no clock: a press now is an answer.
+    t.act(Action::Quit);
+    assert!(t.app.quitting);
+}
+
+/// The settle time runs from the Quit that raised the question, and
+/// repeats inside it do not start it again: a second press at 700 ms
+/// answers, though repeats came at 100 to 500 ms.
+#[test]
+fn a_second_press_after_the_settle_answers_whatever_repeats_came() {
+    let Some(mut t) = TestApp::busy() else { return };
+    t.app.request_quit();
+    for _ in 0..5 {
+        t.app.clock_ahead += Duration::from_millis(100);
+        t.app.request_quit();
+        assert!(!t.app.quitting);
+    }
+    t.app.clock_ahead += Duration::from_millis(200);
+    assert!(QUIT_SETTLE < Duration::from_millis(700));
+    t.app.request_quit();
+    assert!(t.app.quitting, "700 ms after the first, 200 after the last");
 }
 
 #[test]
@@ -139,27 +191,35 @@ fn escape_cancels_and_keys_reach_the_shell_again() {
     assert_eq!(t.written(0), "ab");
 }
 
+/// The window's close button, as the event loop gets it: the loop
+/// ends in that same event when nothing is running, and carries on
+/// with the dialog up when something is.
 #[test]
-fn the_close_button_takes_the_same_path() {
-    // What `window_event` does with a close request. (The event
-    // itself cannot be made without a running event loop.)
-    let source = include_str!("../event_loop.rs");
-    assert!(source.contains("WindowEvent::CloseRequested => self.request_quit(),"));
-
+fn a_close_request_ends_the_loop_or_asks() {
     let Some(mut t) = TestApp::new() else { return };
-    t.app.request_quit();
-    assert!(t.app.quitting, "idle: the window closes");
+    assert_eq!(t.app.on_window_event(WindowEvent::Focused(true)), Loop::Go);
+    assert_eq!(
+        t.app.on_window_event(WindowEvent::CloseRequested),
+        Loop::Exit,
+        "idle: the window closes"
+    );
 
     let Some(mut t) = TestApp::busy() else { return };
-    t.app.request_quit();
-    assert!(!t.app.quitting);
+    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
     assert!(t.asking());
     // A double-click on the button is not a question and its answer.
-    t.app.request_quit();
-    assert!(!t.app.quitting);
+    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.on_wake(), Loop::Exit, "Enter, and the loop ends");
+
+    let Some(mut t) = TestApp::busy() else { return };
+    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
     t.past_the_settle();
-    t.app.request_quit();
-    assert!(t.app.quitting);
+    assert_eq!(
+        t.app.on_window_event(WindowEvent::CloseRequested),
+        Loop::Exit,
+        "asked again after a pause"
+    );
 }
 
 #[test]
@@ -196,7 +256,6 @@ fn never_quits_at_once_and_always_asks_at_an_idle_prompt() {
 fn the_buttons_answer_and_a_click_elsewhere_does_nothing() {
     let Some(mut t) = TestApp::busy() else { return };
     t.act(Action::Quit);
-    t.past_the_settle();
     // Off the box, on the pane behind: not an answer, and not a
     // click on the pane.
     t.click(20.0, 990.0);
@@ -210,8 +269,8 @@ fn the_buttons_answer_and_a_click_elsewhere_does_nothing() {
     assert!(!t.asking());
     assert!(!t.app.quitting);
 
+    // The button is an answer at once.
     t.act(Action::Quit);
-    t.past_the_settle();
     let (x, y) = t.dialog_button(DialogHit::Confirm);
     t.click(x, y);
     assert!(t.app.quitting);

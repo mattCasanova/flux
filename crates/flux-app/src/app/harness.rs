@@ -26,6 +26,7 @@ mod notices;
 mod overlays;
 mod prompt;
 mod quit;
+mod quit_ends;
 mod rail;
 mod scratch;
 mod scrollback;

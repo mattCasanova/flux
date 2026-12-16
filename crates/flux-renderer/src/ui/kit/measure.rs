@@ -209,6 +209,8 @@ pub(crate) const SCRIM_ALPHA: f32 = 0.45;
 /// the least space kept between it and the window's edge.
 pub(crate) const DIALOG_WIDTH: f32 = 440.0;
 pub(crate) const DIALOG_PAD: f32 = 20.0;
+/// The space inside its edge when the window has no room for more.
+pub(crate) const DIALOG_PAD_TIGHT: f32 = 8.0;
 pub(crate) const DIALOG_GAP: f32 = 8.0;
 pub(crate) const DIALOG_BUTTON_GAP: f32 = 8.0;
 pub(crate) const DIALOG_MARGIN: f32 = 12.0;

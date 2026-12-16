@@ -12,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use flux_renderer::{Dialog, DialogHit};
+use flux_renderer::{Dialog, DialogHit, NoticeTone};
 use flux_types::num;
 use winit::keyboard::{Key, NamedKey};
 
@@ -21,21 +21,46 @@ use super::{App, KeyInput};
 use crate::config::ConfirmQuit;
 use crate::keys::Action;
 use crate::mux::Pane;
+use crate::notices::{CONFIRM_WINDOW, Target, live};
 
 /// The most running commands the question names; the rest are
 /// counted in one more line.
 const NAMED: usize = 4;
 
-/// How long after quitting was last asked for an answer of "quit" is
-/// not taken. A held Cmd+Q repeats, and so asks again and again: the
-/// second of those must not be the answer to the first. Longer than
+/// How long after the Quit that raised the question another Quit is
+/// not taken as its answer. A held Cmd+Q repeats, and the repeats
+/// must not answer the question the first press raised. Longer than
 /// the wait before a held key repeats, and than a double-click.
+/// Enter and the button are answers at any moment.
 pub(crate) const QUIT_SETTLE: Duration = Duration::from_millis(600);
 
-/// The question on screen, and when quitting was last asked for.
+/// A Quit this soon after the last one is the same key still held,
+/// not a second press. The menu bar delivers a held Cmd+Q as one
+/// Quit after another with nothing to tell them from presses but how
+/// close together they come: about 90 ms as macOS ships.
+pub(crate) const QUIT_REPEAT: Duration = Duration::from_millis(150);
+
+/// What the question is filed under among the notices, when it is
+/// asked as a notice.
+const QUIT_QUESTION: Target = ("quit", 0);
+
+/// The question being asked, and when quitting was asked for.
 pub(crate) struct QuitAsk {
     dialog: Dialog,
-    asked: Instant,
+    /// When the Quit that raised the question came.
+    opened: Instant,
+    /// When Quit last came, that one or a later one.
+    last: Instant,
+    /// Asked as a notice ("press again to quit"), in a window too
+    /// small for the dialog. Not modal, and it lapses with the notice.
+    as_notice: bool,
+}
+
+impl QuitAsk {
+    /// Asked as a dialog, which takes every key and click.
+    pub(crate) const fn is_dialog(&self) -> bool {
+        !self.as_notice
+    }
 }
 
 /// Whether something is running in `pane` that closing it would end:
@@ -43,6 +68,13 @@ pub(crate) struct QuitAsk {
 /// full-screen program. A shell that does not say when its commands
 /// start and end is asked of the system: anything but the shell in
 /// front counts. An idle prompt does not.
+///
+/// Considered and left so:
+/// - A job in the background (`sleep 100 &`) is not counted. The
+///   shell is at its prompt, and that is all Flux is told.
+/// - An idle prompt inside `ssh`, `tmux` or `sudo -s` is counted:
+///   to the shell that started it, that program is still running,
+///   and Flux cannot see what goes on inside it.
 pub(super) fn is_busy(pane: &Pane) -> bool {
     let terminal = &pane.terminal;
     terminal.is_executing()
@@ -104,23 +136,28 @@ impl App {
         running
     }
 
-    /// Whether the question is on screen.
-    pub(crate) const fn asking_to_quit(&self) -> bool {
-        self.overlays.quit_ask.is_some()
+    /// Whether the dialog is on screen, taking every key and click.
+    pub(crate) fn asking_to_quit(&self) -> bool {
+        self.overlays
+            .quit_ask
+            .as_ref()
+            .is_some_and(QuitAsk::is_dialog)
     }
 
     /// Flux was asked to quit: by the Quit action or the window's
     /// close button. Quits at once when `[window] confirm_quit` does
     /// not call for a question; otherwise asks. Asked again while
-    /// the question is up, it takes that as "quit" (see
-    /// [`QUIT_SETTLE`]).
+    /// the question stands, it takes that as "quit", unless it is
+    /// the same press still held (see [`QUIT_SETTLE`]).
     pub(crate) fn request_quit(&mut self) {
         let now = self.now();
+        self.forget_a_lapsed_question(now);
         if let Some(ask) = &mut self.overlays.quit_ask {
-            if now.saturating_duration_since(ask.asked) >= QUIT_SETTLE {
-                self.quit_now();
-            } else {
-                ask.asked = now;
+            let since = |at| now.saturating_duration_since(at);
+            let held = since(ask.opened) < QUIT_SETTLE || since(ask.last) < QUIT_REPEAT;
+            ask.last = now;
+            if !held {
+                self.end_app("quit asked for twice");
             }
             return;
         }
@@ -131,76 +168,201 @@ impl App {
             ConfirmQuit::Running => !running.is_empty(),
         };
         if !ask {
-            return self.quit_now();
+            return self.end_app("quit asked for");
         }
-        // Nothing else stays open under the question.
+        // Nothing else stays open, or armed, under the question.
         self.dismiss_popup();
         self.end_mouse_drag();
         self.set_sidebar_hover(None);
+        self.notices.drop_question();
         self.overlays.quit_ask = Some(QuitAsk {
             dialog: question(&running),
-            asked: now,
+            opened: now,
+            last: now,
+            as_notice: false,
         });
         self.aim_rail();
+        self.bring_window_forward();
+        self.refresh_notice();
         self.refresh_quit_dialog();
     }
 
-    /// Quit: the event loop ends after the event in hand, and saves
-    /// the session on its way out as on every other way out.
-    fn quit_now(&mut self) {
+    /// A question asked as a notice is gone when its notice is: after
+    /// its few seconds, or when something else took the notice's place.
+    fn forget_a_lapsed_question(&mut self, now: Instant) {
+        let lapsed = self.overlays.quit_ask.as_ref().is_some_and(|ask| {
+            ask.as_notice
+                && (!live(ask.opened, CONFIRM_WINDOW, now)
+                    || self.notices.asked_about() != Some(QUIT_QUESTION))
+        });
+        if lapsed {
+            self.overlays.quit_ask = None;
+        }
+    }
+
+    /// The question must be seen: a window in the Dock comes out of
+    /// it and to the front.
+    fn bring_window_forward(&self) {
+        if let Some(window) = &self.view.window {
+            window.set_minimized(false);
+            window.focus_window();
+        }
+    }
+
+    /// The one place that ends Flux. The event loop ends after the
+    /// event in hand, and saves the session on its way out. A
+    /// question still up is moot and comes down.
+    fn end_app(&mut self, why: &str) {
+        log::info!("{why}: closing the window");
         self.quitting = true;
+        self.take_question_down();
         self.view.request_redraw();
     }
 
-    /// "Quit anyway", by Enter or the button. Not taken in the
-    /// moment after the question went up: a key already on its way
-    /// down was not an answer to it.
+    /// No shell is left in any tab: the last one ended by itself, or
+    /// its tab was closed. There is nothing left to run or to ask
+    /// about, so Flux ends, whether or not a question was up.
+    pub(super) fn last_shell_gone(&mut self) {
+        self.end_app("the last shell is gone");
+    }
+
+    /// Whether closing tab `index` by hand should ask as Quit does:
+    /// it holds the last shell, nothing is running in it (a running
+    /// command has the tab's own warning), and `confirm_quit` is
+    /// "always". Closing the last shell is quitting.
+    pub(super) fn closing_asks_as_quit(&self, index: usize) -> bool {
+        let tabs = &self.term.mux.tabs;
+        let shells = tabs.iter().filter(|tab| tab.page().is_none()).count();
+        let this_is_the_last = shells == 1
+            && tabs.get(index).is_some_and(|tab| {
+                tab.page().is_none() && !tab.root.panes().into_iter().any(is_busy)
+            });
+        this_is_the_last && self.prefs.config.window.confirm_quit() == ConfirmQuit::Always
+    }
+
+    /// "Quit anyway", by Enter or the button: an answer at any moment.
     fn answer_quit(&mut self) {
-        let now = self.now();
-        let settled = self
-            .overlays
-            .quit_ask
-            .as_ref()
-            .is_some_and(|ask| now.saturating_duration_since(ask.asked) >= QUIT_SETTLE);
-        if settled {
-            self.quit_now();
-        }
+        self.end_app("quit confirmed");
     }
 
     /// "Cancel": take the question down and carry on.
     fn cancel_quit(&mut self) {
-        self.overlays.quit_ask = None;
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_dialog(None);
-        }
+        self.take_question_down();
         // The pointer may be on the sidebar.
         self.set_sidebar_hover(self.tab_under_pointer());
         self.aim_rail();
         self.view.request_redraw();
     }
 
-    /// Draw the question as it stands, or nothing with none. Also
-    /// called after a resize and a change of theme, with the overlays.
-    pub(super) fn refresh_quit_dialog(&mut self) {
-        let (Some(ask), Some(renderer)) = (&self.overlays.quit_ask, &mut self.view.renderer) else {
+    /// Stop asking, however it was asked.
+    fn take_question_down(&mut self) {
+        let Some(ask) = self.overlays.quit_ask.take() else {
             return;
         };
-        renderer.set_dialog(Some(&ask.dialog));
-        self.point_at_quit_dialog();
+        if ask.as_notice {
+            if self.notices.asked_about() == Some(QUIT_QUESTION) {
+                self.notices.drop_question();
+            }
+            self.refresh_notice();
+        } else if let Some(renderer) = &mut self.view.renderer {
+            renderer.set_dialog(None);
+        }
+    }
+
+    /// Draw the dialog as it stands, or nothing with none. Also
+    /// called after a resize and a change of theme, with the
+    /// overlays. In a window too small for the dialog and its
+    /// buttons, the question becomes a notice.
+    pub(super) fn refresh_quit_dialog(&mut self) {
+        let Some(ask) = &self.overlays.quit_ask else {
+            return;
+        };
+        if ask.as_notice {
+            return;
+        }
+        let dialog = ask.dialog.clone();
+        let Some(renderer) = &mut self.view.renderer else {
+            return;
+        };
+        if renderer.set_dialog(Some(&dialog)) {
+            self.point_at_quit_dialog();
+        } else {
+            self.ask_in_a_notice(&dialog.title);
+        }
         self.view.request_redraw();
+    }
+
+    /// Ask in the notice line, the way closing a busy tab asks: the
+    /// window has no room for the dialog. Not modal; a second Quit
+    /// while the notice is up is the answer.
+    fn ask_in_a_notice(&mut self, title: &str) {
+        let now = self.now();
+        let text = format!("{title} — {} again to quit", self.quit_key());
+        if let Some(ask) = &mut self.overlays.quit_ask {
+            ask.as_notice = true;
+            // The notice's few seconds start now.
+            ask.opened = now;
+            ask.last = now;
+        }
+        self.notices.ask(QUIT_QUESTION, text, now);
+        self.refresh_notice();
+        // No longer modal: the pointer may be on the sidebar.
+        self.set_sidebar_hover(self.tab_under_pointer());
+        self.aim_rail();
+    }
+
+    /// How to ask for Quit: its key as people read it, or failing a
+    /// key, its name.
+    fn quit_key(&self) -> String {
+        let quit = Action::ALL.iter().copied().find(|action| action.is_quit());
+        match quit.and_then(|quit| self.prefs.keymap.chord_for(quit)) {
+            Some(chord) => format!("press {}", chord.to_label()),
+            None => "pick Quit".to_string(),
+        }
+    }
+
+    /// A command may have started or ended (shells have had their
+    /// say): bring the question up to date. When it was asked only
+    /// because something was running and nothing is now, it comes
+    /// down and a notice says so. Flux does not quit by itself.
+    pub(super) fn recount_quit_question(&mut self) {
+        if self.quitting {
+            return;
+        }
+        let Some(ask) = &self.overlays.quit_ask else {
+            return;
+        };
+        let running = self.running_commands();
+        let wanted = question(&running);
+        if wanted == ask.dialog {
+            return;
+        }
+        let only_while_running = self.prefs.config.window.confirm_quit() == ConfirmQuit::Running;
+        if running.is_empty() && only_while_running {
+            self.cancel_quit();
+            let text = format!("nothing is running now — {} to quit", self.quit_key());
+            return self.flash_notice(text, NoticeTone::Info);
+        }
+        if let Some(ask) = &mut self.overlays.quit_ask {
+            ask.dialog = wanted;
+        }
+        self.refresh_quit_dialog();
     }
 
     /// Quitting's share of a key press, or of a pick in the menu bar
     /// of an item with no key (`key` is `None`). True when it was
     /// taken.
     ///
-    /// The Quit action runs from anywhere, under an overlay too.
-    /// With the question up everything else is taken as well: Enter
-    /// and Esc answer, and no other key does anything, so nothing
-    /// reaches a shell or runs behind the dialog.
+    /// The Quit action runs from anywhere, under an overlay too; a
+    /// Quit key that is a repeat of one held down is dropped, since
+    /// a repeat is never a press. With the dialog up everything else
+    /// is taken as well: Enter and Esc answer, and no other key does
+    /// anything, so nothing reaches a shell or runs behind it.
     pub(super) fn quit_takes(&mut self, key: Option<&KeyInput>, action: Option<Action>) -> bool {
         if let Some(quit) = action.filter(|action| action.is_quit()) {
-            self.run_action(quit);
+            if !key.is_some_and(|key| key.repeat) {
+                self.run_action(quit);
+            }
             return true;
         }
         if !self.asking_to_quit() {

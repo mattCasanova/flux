@@ -45,22 +45,26 @@ pub(crate) fn dialog_scenes(camera: &mut Camera) {
         ),
     ] {
         camera.shot(name, |renderer, _| {
-            renderer.set_dialog(Some(&dialog));
+            assert!(renderer.set_dialog(Some(&dialog)), "{name} fits");
             if let Some(over) = hover {
                 renderer.set_dialog_hover(over);
             }
         });
     }
-    // Windows too small for it: narrower, then with fewer lines.
-    for (name, window) in [
-        ("dialog-quit-narrow-window", (260.0, 400.0)),
-        ("dialog-quit-short-window", (700.0, 190.0)),
-        ("dialog-quit-tiny-window", (120.0, 90.0)),
+    // Windows too small for it: narrower (no hint), shorter (fewer
+    // lines, then none and less padding), and at last too small for
+    // its buttons, where nothing is drawn and the caller is told.
+    for (name, window, fits) in [
+        ("dialog-quit-narrow-window", (260.0, 400.0), true),
+        ("dialog-quit-short-window", (700.0, 190.0), true),
+        ("dialog-quit-tight-window", (300.0, 126.0), true),
+        ("dialog-quit-tiny-window", (120.0, 90.0), false),
     ] {
         camera.shot(name, |renderer, stage| {
             let (width, height) = stage.pixels(window);
             renderer.resize(width, height);
-            renderer.set_dialog(Some(&quit(&RUNNING)));
+            let fitted = renderer.set_dialog(Some(&quit(&RUNNING)));
+            assert_eq!(fitted, fits, "{name} on {}", stage.name);
         });
     }
 }

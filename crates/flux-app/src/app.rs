@@ -122,8 +122,9 @@ pub(crate) struct App {
     /// always, in a running Flux; tests move it forward, so a rail
     /// can be seen open, or a command under way, without waiting.
     pub(crate) clock_ahead: std::time::Duration,
-    /// Set when Flux has decided to quit: the event loop ends after
-    /// the event in hand. See `quit.rs`.
+    /// Set when Flux is to end: it was quit, or its last shell is
+    /// gone. The event loop ends after the event in hand. Set in one
+    /// place, `App::end_app` in `quit.rs`.
     pub(crate) quitting: bool,
 }
 

@@ -185,11 +185,14 @@ impl App {
         self.notices.drop_question();
         self.refresh_notice();
 
+        // Closing the last shell is quitting: it asks when Quit would.
+        if self.closing_asks_as_quit(index) {
+            return self.request_quit();
+        }
+
         let was_on_screen = index == self.term.mux.current_tab;
         if self.term.mux.close_tab(index) {
-            self.term.shell_exited = true;
-            self.view.request_redraw();
-            return;
+            return self.last_shell_gone();
         }
         if was_on_screen {
             self.after_tab_switch();
@@ -217,8 +220,7 @@ impl App {
             Some(tab_index) => {
                 let was_current = tab_index == self.term.mux.current_tab;
                 if self.term.mux.close_tab(tab_index) {
-                    self.term.shell_exited = true;
-                    self.view.request_redraw();
+                    self.last_shell_gone();
                 } else if was_current {
                     self.after_tab_switch();
                 } else {

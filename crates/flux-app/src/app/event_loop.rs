@@ -120,36 +120,34 @@ impl App {
     }
 }
 
-impl App {
-    /// End the loop if Flux has decided to quit. The loop calls
-    /// `exiting` on its way out, which saves the session.
-    fn exit_if_quitting(&self, event_loop: &ActiveEventLoop) -> bool {
-        if self.quitting {
-            log::info!("Quit — closing window");
-            event_loop.exit();
+/// What the event loop does after an event: carry on, or end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Loop {
+    Go,
+    /// Flux is to end. The loop calls `exiting` on its way out, which
+    /// saves the session.
+    Exit,
+}
+
+impl Loop {
+    /// Tell winit's loop to end, if that is what this says.
+    fn obey(self, event_loop: &ActiveEventLoop) {
+        match self {
+            Self::Go => {}
+            Self::Exit => event_loop.exit(),
         }
-        self.quitting
     }
 }
 
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.view.window.is_some() {
-            return;
-        }
-
-        if let Err(e) = self.initialize(event_loop) {
-            log::error!("Failed to initialize: {e}");
-            event_loop.exit();
-        }
+impl App {
+    /// What the loop does now: end, once Flux has decided to (see
+    /// `quit.rs`), in the same event that decided it.
+    const fn carry_on_or_exit(&self) -> Loop {
+        if self.quitting { Loop::Exit } else { Loop::Go }
     }
 
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
+    /// One event from the window, and what the loop does after it.
+    pub(crate) fn on_window_event(&mut self, event: WindowEvent) -> Loop {
         match event {
             // The close button asks as Quit does: see `quit.rs`.
             WindowEvent::CloseRequested => self.request_quit(),
@@ -159,16 +157,7 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                // The window already has its size for the new scale
-                // (the `Resized` that says so comes right after). Lay
-                // out with both new values, not the new scale against
-                // the old size — that resized every shell twice.
-                let Some(window) = &self.view.window else {
-                    log::error!("scale change with no window; ignoring");
-                    return;
-                };
-                let size = window.inner_size();
-                self.on_scale_changed(num::f32_from_f64(scale_factor), (size.width, size.height));
+                self.on_scale_factor(scale_factor);
             }
 
             WindowEvent::Occluded(hidden) => {
@@ -212,7 +201,55 @@ impl ApplicationHandler for App {
 
             _ => {}
         }
-        self.exit_if_quitting(event_loop);
+        self.carry_on_or_exit()
+    }
+
+    /// The display's scale changed. The window already has its size
+    /// for the new scale (the `Resized` that says so comes right
+    /// after). Lay out with both new values, not the new scale
+    /// against the old size: that resized every shell twice.
+    fn on_scale_factor(&mut self, scale_factor: f64) {
+        let Some(window) = &self.view.window else {
+            log::error!("scale change with no window; ignoring");
+            return;
+        };
+        let size = window.inner_size();
+        self.on_scale_changed(num::f32_from_f64(scale_factor), (size.width, size.height));
+    }
+
+    /// The loop was woken: by shell output, or by a pick in the menu
+    /// bar. What the loop does after it.
+    pub(crate) fn on_wake(&mut self) -> Loop {
+        self.run_menu_picks();
+        if self.quitting {
+            return Loop::Exit;
+        }
+        // PTY output arrived — process and redraw
+        self.process_pty_output();
+        self.view.request_redraw();
+        self.carry_on_or_exit()
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.view.window.is_some() {
+            return;
+        }
+
+        if let Err(e) = self.initialize(event_loop) {
+            log::error!("Failed to initialize: {e}");
+            event_loop.exit();
+        }
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        self.on_window_event(event).obey(event_loop);
     }
 
     /// Runs after every batch of events, just before the loop sleeps.
@@ -238,18 +275,6 @@ impl ApplicationHandler for App {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
-        // A wake-up is either shell output or a pick in the menu bar.
-        self.run_menu_picks();
-        if self.exit_if_quitting(event_loop) {
-            return;
-        }
-        // PTY output arrived — process and redraw
-        self.process_pty_output();
-        if self.term.shell_exited {
-            log::info!("Shell exited — closing window");
-            event_loop.exit();
-            return;
-        }
-        self.view.request_redraw();
+        self.on_wake().obey(event_loop);
     }
 }

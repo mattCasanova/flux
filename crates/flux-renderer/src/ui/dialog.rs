@@ -50,52 +50,95 @@ pub(crate) struct DialogPlace {
     hover: Option<DialogHit>,
 }
 
+/// How roomy a dialog is laid out: the space inside its edge, and
+/// the space kept between it and the window's edge.
+#[derive(Clone, Copy)]
+struct Room {
+    pad: f32,
+    margin: f32,
+}
+
 impl Renderer {
     /// Show `dialog` over everything else, or hide it with `None`.
-    pub fn set_dialog(&mut self, dialog: Option<&Dialog>) {
-        let mut instances = std::mem::take(&mut self.dialog_instances);
-        instances.clear();
-        self.dialog.buttons.clear();
-        self.dialog.rect = None;
-        let Some(dialog) = dialog else {
+    ///
+    /// False when the window is too small for it: with its padding
+    /// shrunk, its hint and the lines under its title left out, a
+    /// button would still lie outside the window, where no click
+    /// reaches. Nothing is drawn then, and the caller must ask some
+    /// other way.
+    pub fn set_dialog(&mut self, dialog: Option<&Dialog>) -> bool {
+        let fits = dialog.is_some_and(|dialog| self.fit_dialog(dialog));
+        if fits {
+            if self.dialog.shown.as_ref() != dialog {
+                self.dialog.shown = dialog.cloned();
+            }
+        } else {
+            self.dialog_instances.clear();
+            self.dialog.buttons.clear();
+            self.dialog.rect = None;
             self.dialog.shown = None;
             self.dialog.hover = None;
-            self.dialog_instances = instances;
-            self.rebuild_combined_buffer();
-            return;
-        };
-        if self.dialog.shown.as_ref() != Some(dialog) {
-            self.dialog.shown = Some(dialog.clone());
         }
+        self.rebuild_combined_buffer();
+        fits || dialog.is_none()
+    }
 
-        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
-        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
-        let (rect, lines) = self.dialog_rect(dialog.lines.len());
+    /// Draw `dialog` roomy, or failing that tight. False if neither
+    /// fits the window.
+    fn fit_dialog(&mut self, dialog: &Dialog) -> bool {
+        let roomy = Room {
+            pad: self.px(measure::DIALOG_PAD),
+            margin: self.px(measure::DIALOG_MARGIN),
+        };
+        let tight = Room {
+            pad: self.px(measure::DIALOG_PAD_TIGHT),
+            margin: 0.0,
+        };
+        self.draw_dialog(dialog, roomy) || self.draw_dialog(dialog, tight)
+    }
+
+    /// Draw `dialog` as roomy as `room` says, in place of what was
+    /// drawn of it before, and note where it and its buttons are.
+    /// False if the box or a button does not lie wholly inside the
+    /// window.
+    fn draw_dialog(&mut self, dialog: &Dialog, room: Room) -> bool {
+        let mut instances = std::mem::take(&mut self.dialog_instances);
+        instances.clear();
+        let window = Rect::new(
+            0.0,
+            0.0,
+            num::f32_from_u32(self.gpu.surface_config.width),
+            num::f32_from_u32(self.gpu.surface_config.height),
+        );
+        let (rect, lines) = self.dialog_rect(dialog.lines.len(), room);
         let ui = self.ui.clone();
         let hover = self.dialog.hover;
         let mut canvas = self.canvas(&ui, &mut instances);
-        canvas.fill(
-            Rect::new(0.0, 0.0, window_w, window_h),
-            Color::new(0.0, 0.0, 0.0, measure::SCRIM_ALPHA),
-        );
+        canvas.fill(window, Color::new(0.0, 0.0, 0.0, measure::SCRIM_ALPHA));
         canvas.panel(rect);
-        words(&mut canvas, dialog, rect, lines);
-        let buttons = buttons(&mut canvas, dialog, rect, hover);
-
+        words(&mut canvas, dialog, rect, (room.pad, lines));
+        let buttons = buttons(&mut canvas, dialog, rect, room.pad, hover);
+        let inside = |inner: &Rect, outer: &Rect| {
+            inner.x >= outer.x
+                && inner.y >= outer.y
+                && inner.x + inner.width <= outer.x + outer.width
+                && inner.y + inner.height <= outer.y + outer.height
+        };
+        let fits =
+            inside(&rect, &window) && buttons.iter().all(|(button, _)| inside(button, &rect));
         self.dialog.rect = Some(rect);
         self.dialog.buttons = buttons;
         self.dialog_instances = instances;
-        self.rebuild_combined_buffer();
+        fits
     }
 
     /// Where a dialog with `lines` lines under its title goes: in the
     /// middle of the window under the titlebar, on whole pixels. Also
     /// says how many of the lines there is room for.
-    fn dialog_rect(&self, lines: usize) -> (Rect, usize) {
+    fn dialog_rect(&self, lines: usize, room: Room) -> (Rect, usize) {
         let window_w = num::f32_from_u32(self.gpu.surface_config.width);
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
-        let margin = self.px(measure::DIALOG_MARGIN);
-        let pad = self.px(measure::DIALOG_PAD);
+        let Room { pad, margin } = room;
         let row = self.px(measure::PANEL_ROW).max(1.0);
         // The title, the buttons, and the space around them.
         let fixed = pad * 3.0 + row + self.px(measure::CONTROL_HEIGHT);
@@ -148,10 +191,7 @@ impl Renderer {
         }
         self.dialog.hover = hover;
         match self.dialog.shown.clone() {
-            Some(dialog) => {
-                self.set_dialog(Some(&dialog));
-                true
-            }
+            Some(dialog) => self.set_dialog(Some(&dialog)),
             None => false,
         }
     }
@@ -168,10 +208,10 @@ impl Renderer {
     }
 }
 
-/// The title, and the first `lines` of the lines under it.
-fn words(canvas: &mut Canvas<'_>, dialog: &Dialog, rect: Rect, lines: usize) {
+/// The title, and the first `lines` of the lines under it, `pad`
+/// pixels inside the box.
+fn words(canvas: &mut Canvas<'_>, dialog: &Dialog, rect: Rect, (pad, lines): (f32, usize)) {
     let ui = canvas.ui;
-    let pad = canvas.px(measure::DIALOG_PAD);
     let row = canvas.px(measure::PANEL_ROW).max(1.0);
     let left = rect.x + pad;
     let room = (rect.width - pad * 2.0).max(0.0);
@@ -190,16 +230,16 @@ fn words(canvas: &mut Canvas<'_>, dialog: &Dialog, rect: Rect, lines: usize) {
     }
 }
 
-/// The two buttons along the foot of the box, the one that goes
-/// ahead at the right, and the hint in what room is left beside
-/// them. Says where each button is.
+/// The two buttons along the foot of the box, `pad` pixels inside
+/// it, the one that goes ahead at the right; and the hint beside
+/// them, when there is room for all of it. Says where each button is.
 fn buttons(
     canvas: &mut Canvas<'_>,
     dialog: &Dialog,
     rect: Rect,
+    pad: f32,
     hover: Option<DialogHit>,
 ) -> Vec<(Rect, DialogHit)> {
-    let pad = canvas.px(measure::DIALOG_PAD);
     let height = canvas.px(measure::CONTROL_HEIGHT);
     let row = Rect::new(
         rect.x,
@@ -219,18 +259,16 @@ fn buttons(
         placed_at.extend(placed.parts.iter().map(|(part, _)| (*part, hit)));
         right = placed.left - canvas.px(measure::DIALOG_BUTTON_GAP);
     }
+    // A hint cut short says nothing: all of it, or none.
     let size = canvas.pt(measure::DETAIL_PT);
-    let hint = canvas.text(
-        &dialog.hint,
-        size,
-        UiWeight::Regular,
-        (right - left).max(0.0),
-    );
-    canvas.draw(
-        &hint,
-        left,
-        Band::of(row).text_top(size),
-        canvas.ui.input_dim,
-    );
+    let hint = canvas.text(&dialog.hint, size, UiWeight::Regular, f32::MAX);
+    if hint.width <= right - left {
+        canvas.draw(
+            &hint,
+            left,
+            Band::of(row).text_top(size),
+            canvas.ui.input_dim,
+        );
+    }
     placed_at
 }
