@@ -24,8 +24,7 @@ Node 22.12 or newer is needed for the copied-code check (it runs
 | When | What runs | About |
 |---|---|---|
 | A commit (the pre-commit hook) | `scripts/gate.sh --quick`: format, every lint, the rules on the source tree | 15 s |
-| A push of any branch but `master` (the pre-push hook) | `scripts/gate.sh --push`: the quick gate, then the tests | 1 min |
-| A push to `master` (the pre-push hook) | `scripts/gate.sh`, all of it; on a Mac with `FLUX_REQUIRE_GPU=1` | 3 min |
+| A push of any branch (the pre-push hook) | `scripts/gate.sh --push`: the quick gate, then the tests | 1 min |
 | GitHub, at each push to `master` and each pull request | `scripts/gate.sh`, all of it, once on macOS (with `FLUX_REQUIRE_GPU=1`) and once on Linux | |
 | GitHub, once a week | every mutation test; how much of the code the tests run (printed, not judged); every scene picture against the tree of eight days ago | |
 
@@ -146,8 +145,9 @@ These are asked of you and no machine looks:
    or fewer, imperative, no full stop. Each commit passes the gate by
    itself; squash a series that does not.
 3. `FLUX_REQUIRE_GPU=1 scripts/gate.sh` passes.
-4. Merge with `--no-ff`. A push to `master` runs the full gate
-   again (the pre-push hook). CI runs the same script.
+4. Merge with `--no-ff`. The push runs the quick gate and the
+   tests (the pre-push hook); CI then runs the full gate on
+   `master`. Watch that run: it is the check that counts.
 
 ## What Flux will not take
 
