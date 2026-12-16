@@ -7,6 +7,8 @@
 //! shipped with from day one.
 
 mod shade;
+#[cfg(test)]
+mod tests;
 mod ui;
 
 pub use shade::contrast;

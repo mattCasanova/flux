@@ -423,4 +423,66 @@ mod tests {
         assert_eq!(capture.shell_phase(), ShellPhase::Idle);
         assert_eq!(capture.last_exit_code(), None);
     }
+
+    fn events(input: &[u8]) -> Vec<StreamEvent> {
+        let mut capture = BlockCapture::new();
+        Parser::new().advance(&mut capture, input);
+        capture.take_events()
+    }
+
+    #[test]
+    fn events_wait_until_they_are_taken() {
+        let mut capture = BlockCapture::new();
+        let mut parser = Parser::new();
+        assert!(!capture.has_events(), "none at the start");
+        parser.advance(&mut capture, b"plain text\r\n");
+        assert!(!capture.has_events(), "text is no event");
+        parser.advance(&mut capture, b"\x1b]133;A\x07");
+        assert!(capture.has_events());
+        assert_eq!(capture.take_events(), [StreamEvent::PromptStart]);
+        assert!(!capture.has_events(), "taken");
+    }
+
+    /// Each sequence the side parser knows, and the near misses it
+    /// must let pass.
+    #[test]
+    fn each_sequence_fires_its_own_event_and_no_other() {
+        use StreamEvent as E;
+        let cases: [(&[u8], &[E]); 12] = [
+            (b"\x1b[>1u", &[E::KeyboardPushed]),
+            (b"\x1b[<u", &[E::KeyboardPopped(1)]),
+            (b"\x1b[<0u", &[E::KeyboardPopped(1)]),
+            (b"\x1b[<3u", &[E::KeyboardPopped(3)]),
+            (b"\x1b[?u", &[]),
+            (b"\x1b[2J", &[E::ScreenCleared]),
+            (b"\x1b[3J", &[E::HistoryCleared]),
+            (b"\x1b[J", &[]),
+            // Another action with the same number; the same action
+            // with a private mark.
+            (b"\x1b[2K", &[]),
+            (b"\x1b[?2J", &[]),
+            (b"\x1b]133;D;7\x07", &[E::CommandEnd(Some(7))]),
+            // A mark Flux does not know is not the end of a command.
+            (b"\x1b]133;Z\x07", &[]),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                events(input),
+                expected,
+                "{:?}",
+                input.escape_ascii().to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_mark_leaves_the_phase_alone() {
+        let mut capture = BlockCapture::new();
+        let mut parser = Parser::new();
+        parser.advance(&mut capture, b"\x1b]133;Z;3\x07");
+        assert!(!capture.integration_active());
+        parser.advance(&mut capture, b"\x1b]133;C\x07\x1b]133;Z;3\x07");
+        assert_eq!(capture.shell_phase(), ShellPhase::Executing);
+        assert_eq!(capture.last_exit_code(), None);
+    }
 }

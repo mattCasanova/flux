@@ -1,0 +1,400 @@
+# Architecture rules
+
+How Flux is put together, as rules the gate checks. The rules are
+tests in `crates/flux-rules` (a rule here is one test or a few, named
+under it); `scripts/gate.sh` runs them, and so does the pre-commit
+hook. A rule that fails prints the file and line.
+
+The source rules read text with comments and strings blanked. They
+do not parse Rust and know no types: each looks for the ways a thing
+is spelled, and a spelling nobody thought of gets past. What each one
+is known not to see is said under it, and what none of them can see
+is at the end. Only two things here are held by the compiler and not
+by spelling: the edges between crates (rule 1) and writes to a PTY
+from outside `flux-mux` (rule 5).
+
+Where a rule lets something be, the exception is named in the rule's
+own file: the file, the function when it matters, a few words of the
+line, and why. An exception for a line says how many lines it is for
+and fails when it matches more or fewer; one for a file or a function
+fails when it matches nothing. Changing a rule or its list is a
+change to a gate file, and `crates/flux-rules/loosened.md` must say
+so.
+
+## The shape
+
+```
+flux-app        the window, the event loop, everything on top
+├── flux-renderer   draws what it is handed       → flux-types
+├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
+├── flux-terminal   the grid, the PTY, the parsers → flux-types
+├── flux-input      the prompt editor, history, completion
+├── flux-shell      which shell, its history file, its script
+└── flux-types      colors, numbers, small shared types
+flux-rules      these rules; depends on nothing
+```
+
+The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
+`flux-mux`) builds and is tested with no window and no GPU. The
+renderer knows nothing of panes or shells. Only the app knows both.
+
+## 1. Crate edges
+
+**Rule.** A Flux crate depends on another Flux crate only along an
+edge in the table in `edges.rs` (the picture above); `flux-rules`
+depends on no package at all.
+
+**Why.** The edges are the design. One new edge (the renderer
+reading a pane, the terminal calling the editor) is how layers
+melt, and cargo accepts it without a word.
+
+**Checked by** `a_crate_depends_only_on_the_crates_it_may`. It asks
+`cargo tree` for each crate's direct dependencies, with every
+feature on (so an optional dependency counts) and for every target
+system, once for shipped code and build scripts and once with tests.
+A crate that is not in the table fails, so a new crate has to be
+placed. One edge is for tests only: `flux-terminal` uses
+`flux-shell` to run a real zsh.
+
+**Cannot see.** What a crate does with a dependency it is allowed.
+A Flux crate reached through a package from outside (none depends
+on Flux today). Features are all on at once; a dependency behind
+two features that cannot be on together would still be seen.
+
+## 2. No GUI under the model
+
+**Rule.** Nothing a model crate is built from, direct or not, is a
+package whose name starts with `winit`, `wgpu`, `naga`,
+`cosmic-text`, `arboard`, `muda`, `softbuffer`, `raw-window-handle`,
+`objc2-app-kit`, `objc2-metal`, `flux-renderer` or `flux-app`.
+
+**Why.** The model has to run in a test, on a server, or under
+another front end. One window package anywhere beneath it ends
+that, and it arrives through someone else's `Cargo.toml`.
+
+**Checked by** `no_gui_is_beneath_the_model`: the whole tree
+`cargo tree` prints for each of the five crates, every feature on,
+every target system, tests and build scripts counted.
+
+**Cannot see.** A GUI package under a name not on the list. The
+list is twelve names, not a definition of "GUI".
+
+## 3. `wgpu` and `winit`
+
+**Rule.** `wgpu` (and `wgpu_types`, `wgpu_core`, `wgpu_hal`, `naga`,
+`raw_window_handle`) is named only under `crates/flux-renderer`;
+`winit` only under `crates/flux-renderer` and `crates/flux-app`.
+Tests included.
+
+**Why.** One crate talks to the GPU. The app is handed a renderer,
+not a device, so the renderer can change how it draws without the
+app changing.
+
+**Checked by** `the_gpu_is_named_only_in_the_renderer` and
+`the_window_is_named_only_in_the_renderer_and_the_app`: the word,
+anywhere in the code of any other crate.
+
+**Cannot see.** A GPU type reached through a name the renderer
+exports (`flux_renderer::Something` that is a `wgpu` type
+underneath). The crate brought in under another name in a manifest
+(`gpu = { package = "wgpu" }`); rule 2 would still see the package
+under a model crate, but not under the app.
+
+## 4. The view holds no model, the model no view
+
+**Rule.** The renderer names no model crate. Inside the app, the
+model files (`config.rs`, `settings.rs`, `theme.rs`, `keys.rs`, the
+folders of the same names, and `key_bytes.rs`) name nothing of
+`wgpu`, `flux_renderer` or `winit`, but for `winit::keyboard` in the
+keymap and the key encoder, which are written in winit's key names.
+
+**Why.** These files are to move to a crate of their own that the
+renderer does not sit under. Until then they are held to what that
+crate will be held to, so the move gets no harder.
+
+**Checked by** `the_renderer_names_no_model_crate` and
+`the_model_files_of_the_app_name_no_view`. Tests included.
+
+**Present exceptions** (in `layers.rs`, each pinned to its lines;
+each goes when the file moves). In `config.rs`,
+`CursorConfig::look` returns the renderer's `CursorStyle`: its
+signature, the `underline` arm, and the two lines that give
+`Block`. `settings/control.rs` imports `Control` and `RowPart`, and
+`settings/state.rs` imports `PageRow` and `PageView`, to build the
+renderer's rows and page directly. The tests of both
+(`config/tests/usable.rs`, `settings/tests.rs`) import the same.
+Seven entries, eight lines.
+
+**Cannot see.** A view type that reaches a model file through
+another module of the app (`crate::something::Alias`), or through
+a `use` in a parent module. A file that is model code but not in
+one of the named places (`theme_picker.rs` is view code and is not
+held to this).
+
+## 5. One door each
+
+For each dangerous thing, the files whose shipped code may do it,
+by name, in `doors.rs` and `doors/world.rs`. Anywhere else the
+words are a fault. A file on a list that no longer holds any of the
+words fails too.
+
+| The thing | Words looked for | Where it may be |
+|---|---|---|
+| `unsafe` | `unsafe` | `flux-terminal/src/pty.rs` (libc on the PTY), `flux-app/src/app/session.rs` (one `flock`) |
+| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time) |
+| Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs` |
+| The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-app/src/stopwatch.rs` |
+| The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
+| Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
+| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `zsh.rs`, `bash.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs` |
+| Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`, `fish.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
+| Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |
+| Waiting on the GPU | `block_on`, `wait_indefinitely`, `PollType::Wait` | `flux-renderer/src/core/gpu.rs`, `core/render_pass.rs` |
+| Writing to a PTY | see below | `flux-mux/src/pane.rs` |
+
+**Writing to a PTY.** `Pane`'s `pty` field is private to
+`flux-mux`, so from the app the compiler refuses a write: bytes
+reach a pane's shell through `Pane::send` and `Pane::reply` and
+nothing else. Inside `flux-mux` (and anywhere else, for what it is
+worth) a text rule looks for `.write(`, `::write(`, `.write_all(`
+or `::write_all(` after the letters `pty` in the same statement,
+and allows it in `pane.rs` only.
+
+**Why.** Each of these is where a program hurts itself or its user:
+memory, other processes, races, time that tests cannot move, the
+user's files, the user's environment, bytes typed into a shell, a
+frozen window. With one door, a review of that door is a review of
+the thing, and a test can stand in front of it.
+
+**Checked by** one test for each row (`unsafe_is_in_two_files`,
+`a_program_is_started_in_three_files`, …,
+`a_pty_is_written_to_only_by_its_pane`). Shipped code only: tests
+may write scratch files and read the clock.
+
+**Cannot see.**
+- A guarded module handed on under another name by another
+  module of the crate: `pub use std::fs as disk;` is found where it
+  is written, but once that line is let be (or sits in a file on
+  the list) `crate::disk::write` anywhere else is not.
+- A type alias of anything but `Command` (`type Clock = Instant;`
+  then `Clock::now()`), and a clock, a file or a thread reached
+  through a trait object or a generic.
+- A file written through someone else's package: `toml_edit`,
+  `flexi_logger` (which writes the log file itself), `arboard`.
+  A file written by a program Flux starts.
+- A thread started by a package (`portable_pty`, `winit`, `wgpu`).
+- Inside `flux-mux`, a PTY held under a name without `pty` in it.
+- Inside a file on a list, how much it does: the list says which
+  files, the review says what. The lists are by file, not by
+  function.
+
+## 6. One place acts on an `Action`
+
+**Rule.** In the app's shipped code, every place that names a
+variant of `Action` (`Action::Copy`) either reads it or builds it.
+
+- *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
+  `matches!`) is for five functions, named with their file:
+  `run_action` and `undo_or_redo` in `app/keyboard.rs` (the second
+  is handed its two actions by the first), `title` in `menu.rs`
+  (which items get `…`), `on_settings` in `app/settings.rs` (whether
+  the action has anything to act on), and `results` in `palette.rs`
+  (leaves the palette out of its own list).
+- *Building* (any other naming: an argument, a table entry) is for
+  the places that hand an action on: all of `menu.rs` and
+  `keys/defaults.rs`, `cheat_sheet` in `palette.rs`, `pressed` in
+  `settings/control.rs`.
+- The enum under another name (`Action as`, `Action::*`,
+  `Action::{`) is refused everywhere. The six `use Entry::Action as
+  Do` lines in `menu.rs` are named as let be: that is the menu's
+  own `Entry::Action`, which shares the word.
+
+**Why.** A key, a menu item and the palette must do the same thing
+for the same action. They do when there is one function that does
+it. A second place that reads an action and calls a handler is a
+second answer to "what does this action do".
+
+**Checked by** `one_place_acts_on_an_action` (`actions.rs`).
+
+**By convention, not checked.** The enum's own methods in `keys.rs`
+(`impl Action`) say `Self::Variant`, which the rule does not read.
+They are to answer questions only: return a value from a `matches!`
+or from a `match` to a literal (`is_global`, `toggles_overlay`,
+`info`), never call into the app. A method there that acted would
+get past this rule.
+
+**Cannot see.**
+- An action read through a method (`action.is_global()` followed by
+  a handler call is a decision made outside `run_action`; the
+  router in `keyboard.rs` does this on purpose).
+- A handler called directly with no action in sight
+  (`self.toggle_palette()` from a mouse click).
+- An action held in a variable and compared with another variable.
+- A variant named inside the braces of a pattern
+  (`let Tool { run: Action::Copy } = x`): read as built, since the
+  statement is cut at the brace.
+
+## 7. Our own enums get no catch-all
+
+**Rule.** A shipped `match` on one of Flux's own enums has no arm
+that takes "everything else" without looking at it: `_`, `_name`,
+`_ if …`, `A | _`, `x @ _`, or a name its body never uses.
+
+**Why.** Add a variant and the compiler lists every match that
+must decide about it, unless a catch-all has already decided. This
+is the cheapest review Rust offers and a catch-all turns it off.
+
+**Checked by** `a_match_on_our_own_enum_has_no_catch_all`. Every
+`enum Name` in the workspace is collected (the one the `actions!`
+macro writes too). A match is held to the rule when at least one
+arm is `Name::Variant` of one of those enums (or `Self::Variant`
+inside an `impl` of one), and every other arm is such a variant, a
+rest, or a plain name. `&`, `&mut`, `ref` and `mut` in front are
+read past. A named rest that the body uses (`other => f(other)`) is
+let be: someone chose to hand the rest on.
+
+**Present exceptions** (in `matching.rs`, each one match in one
+function): `title` in `menu.rs` matches four actions and shows the
+rest by their plain label; `on_settings` in `app/settings.rs` names
+the global actions that need a pane and lets every other global
+action run.
+
+**Cannot see.** No types are known, so:
+- a match whose arms are all names and rests (nothing says which
+  enum it is on);
+- an enum reached by another name (`use Kind as K`, variants
+  brought in with `use Kind::*`, a type alias);
+- a match that mixes in `Some(…)`, a tuple, a number or another
+  crate's enum (`match (a, b)`, `match opt`): left alone whole;
+- `if let` and `matches!`, which are catch-alls by nature;
+- `Self::NAME` in an `impl` of one of our enums that is an
+  associated constant, not a variant: read as a variant;
+- an enum of someone else's with the same name as one of ours:
+  held to the rule wrongly (none today).
+
+## Swallowed errors
+
+**Rule.** Shipped code does not drop an error it has in hand. What
+is refused:
+
+a. **A closure handed the error** by `unwrap_or_else`, `or_else`,
+   `map_err`, `ok_or_else` or `map_or_else`, when it names the
+   error `_` or `_name`, or names it and never uses the name, and
+   logs nothing. And `drop` handed to one of them
+   (`.map_err(drop)`).
+b. **An arm or an `if let` that takes any error**: `Err(_)`,
+   `Err(..)`, `Err(_name)` or `Err(name)` in a `match` arm or an
+   `if let`, when the body neither uses the name nor logs. And, in
+   a `match` with an `Ok(…)` arm and no `Err(…)` arm, a `_` or
+   `_name` arm that logs nothing (the rest is the error).
+c. **A send on a channel whose result is thrown away**, wherever
+   in its statement the `.send(` or `.try_send(` is: handed to
+   `drop(…)`; bound to `_`, `_name` or `_: T`; or followed by
+   `.ok()`, `.unwrap_or(())`, `.unwrap_or_default()`, `.is_err();`
+   or `.is_err() {}`.
+
+"Uses" means the name appears in the body (or the arm's guard), or
+between braces in a string there (`"{e}"`). `drop(e)` and
+`let _ = e;` are not a use. "Logs" means a `log::` macro at any
+level, `trace!` and `debug!` included, or a bare `warn!`, `error!`,
+`info!`, `debug!` or `trace!` in a file whose `use log::…` brings
+that macro in.
+
+**Why.** A dropped error is a wrong value passed on with nothing in
+the log to say where it came from. The fix is one of two: log what
+was expected and what came, or return the error.
+
+**Checked by** `no_closure_drops_the_error_it_is_handed`,
+`no_err_arm_drops_its_error` and `no_send_is_thrown_away`
+(`swallowed.rs`, `swallowed/sends.rs`).
+
+**Present exceptions** (in `swallowed.rs`, each one line): the
+settings page shows a theme's name when the theme cannot be loaded
+(the failure was said when it was loaded, and the page is rebuilt
+often); `strip_prefix` in the sidebar card (a folder not under home
+is the question asked, not a failure); the control byte of a chord
+in `app/input.rs` (a character that is not one byte has none and is
+typed as it is).
+
+**Cannot see.**
+- An error dropped in any other shape; the commonest are counted
+  below (`.ok()`, `if let Ok` with no `else`, `let Ok … else`,
+  `unwrap_or_default`). Also `?` into a function whose caller drops
+  it, `.unwrap_or(x)`, `.is_ok()` as a condition, `while let Ok`.
+- Whether a log line says anything useful, and a quiet level that
+  is switched off in normal use (`trace!` counts).
+- A name "used" only to be thrown away some other way
+  (`let _unused = e;`, `std::mem::forget(e)`, `e;`).
+- A closure with a typed or destructured argument
+  (`|(a, b)|`), and a named function handed in place of a closure
+  (`.map_err(ignore)`): only `drop` is known.
+- A helper that logs for the arm: the rule still wants the name
+  used or a log in sight.
+- An arm that picks out one error (`Err(Kind::NotFound) => …`) is
+  let be: it looked.
+- A send on something whose method is not called `send` or
+  `try_send`, a result carried in a variable and dropped later, and
+  `Pane::send` (which returns a `bool`; binding that to `_` is
+  flagged all the same, since it too says the write failed).
+
+## Counts that only go down
+
+Some shapes are often right and sometimes a swallowed error, and
+only a reader can tell. They are counted in shipped code, and the
+numbers are in `crates/flux-rules/src/limits.rs`:
+
+| Shape | Name in `limits.rs` |
+|---|---|
+| `.ok()`, and `Result::ok` (as in `filter_map(Result::ok)`) | `OK_CALLS` |
+| `if let Ok(…) = …` with no `else` | `IF_LET_OK_NO_ELSE` |
+| `let Ok(…) = … else { … }` whose `else` logs nothing | `LET_OK_ELSE_NO_LOG` |
+| `unwrap_or_default()`, and `unwrap_or_else(Default::default)` | `UNWRAP_OR_DEFAULTS` |
+| `_ => {}`, `_ => ()`, and the same with `_name` | `EMPTY_CATCH_ALLS` |
+
+**Rule.** Each count equals its number. One more fails. One fewer
+fails too, until the number is lowered in the same change, so a
+gain is kept. Raising a number is a loosening, and the tripwire
+makes the change say so in `loosened.md`.
+
+**Checked by** the five tests in `counts.rs`. A failure lists the
+count for each file.
+
+**Cannot see.** Which of the counted places are wrong. One fixed
+and another added in the same change (the count is the same).
+`.ok()` on something that is not a `Result`. An empty catch-all
+written `_ => {\n // why\n}` is counted (the comment is blanked),
+but `_ => { () }` or `_ => return` is not.
+
+## What the rules cannot see, all of them
+
+- **Macros.** Code a macro writes is not read: a `macro_rules!`
+  that expands to `std::fs::write`, a `use … as` written inside a
+  macro's body, anything a proc macro or a derive produces. The
+  body of a `macro_rules!` is read as text and mostly does not look
+  like what the rules look for.
+- **Names.** The rules know the aliases listed under each
+  (`fs as`, `Instant as`, `Action as`, …). Any other renaming, a
+  type alias, or a re-export through another module, is not the
+  word the rule looks for.
+- **Types and values.** Nothing knows what type a value has, or
+  follows a value from one function or file to another. Rules 6
+  and 7 and the swallowed-error rules work from how the code is
+  spelled at one place.
+- **`match` reading.** Arms are cut at `=>` and at commas outside
+  brackets. A closure with two arguments as a whole arm body
+  (`X => |a, b| …`), or a match on a bare block
+  (`match unsafe { … } { … }`), is read wrongly and its arms may
+  be missed. So may a function whose signature holds a brace
+  (`fn a<const N: usize = { 1 }>()`), for the exceptions that name
+  a function.
+- **Test code.** Rules 5, 6, 7, the swallowed-error rules and the
+  counts read shipped code only. What is shipped is told by
+  `#[cfg(test)]`, `#[test]` and cargo's `tests` and `examples`
+  folders.
+
+A real parser (`syn`, as a dev-only dependency of `flux-rules`)
+would close the names within one file, the `match` reading, and
+the spelling gaps of rules 6 and 7 and the swallowed-error rules.
+It would not give types or follow values between files; that is
+the compiler's work (private fields, as for the PTY) or a lint's.
+It waits on the owner's yes.

@@ -185,6 +185,15 @@ impl Action {
         self.info().scope == Scope::Global
     }
 
+    /// Opens or closes a modal overlay, so it runs with one open,
+    /// when every other key is the overlay's.
+    pub(crate) const fn toggles_overlay(self) -> bool {
+        matches!(
+            self,
+            Self::ShowShortcuts | Self::CommandPalette | Self::PickTheme
+        )
+    }
+
     /// May fire while the PTY owns the keyboard (alt screen / running
     /// command).
     pub(crate) fn allowed_in_raw(self) -> bool {

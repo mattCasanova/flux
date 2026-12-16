@@ -116,3 +116,51 @@ fn closing_the_last_shell_leaves_nothing_to_do() {
     assert!(!mux.close_tab(1));
     assert_eq!(mux.current_tab, 0);
 }
+
+/// A page takes a tab id like any tab, and the next tab opened
+/// gets the one after it.
+#[test]
+fn a_page_takes_an_id_no_other_tab_has() {
+    let mut mux = mux_with_tabs(2);
+    mux.open_page(Page::Settings);
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    let ids: Vec<u64> = mux.tabs.iter().map(|tab| tab.id).collect();
+    assert_eq!(ids, [0, 1, 2, 3]);
+}
+
+/// A page in front with no shell remembered and none before it
+/// falls back on the first shell after it.
+#[test]
+fn a_page_with_no_shell_before_it_falls_back_on_the_first_after() {
+    let mut mux = mux_with_tabs(0);
+    mux.open_page(Page::Settings);
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    assert!(mux.select_tab(0), "the page is in front again");
+    assert_eq!(
+        (mux.shell_behind(), mux.front_shell_tab()),
+        (Some(1), Some(1))
+    );
+}
+
+/// The tab in front closes and a page would take its place: the
+/// shell before the page comes to the front, and with none before
+/// it, the first after.
+#[test]
+fn a_shell_closing_onto_a_page_goes_to_the_nearest_shell_before_it() {
+    // [A, B, Settings, C], C in front, C closes: B, not A.
+    let mut mux = mux_with_tabs(2);
+    mux.open_page(Page::Settings);
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    let b = mux.tabs[1].id;
+    assert!(!mux.close_tab(3));
+    assert_eq!((mux.current_tab, mux.tabs[1].id), (1, b));
+
+    // [A, Settings, C], A in front, A closes: C, the only shell.
+    let mut mux = mux_with_tabs(1);
+    mux.open_page(Page::Settings);
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    let c = mux.tabs[2].id;
+    mux.select_tab(0);
+    assert!(!mux.close_tab(0));
+    assert_eq!((mux.current_tab, mux.tabs[1].id), (1, c));
+}

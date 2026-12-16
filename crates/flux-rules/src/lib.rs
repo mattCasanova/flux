@@ -12,21 +12,41 @@
 //! writes code can still get past one.
 
 #[cfg(test)]
+mod actions;
+#[cfg(test)]
+mod arms;
+#[cfg(test)]
 mod attrs;
 #[cfg(test)]
+mod counts;
+#[cfg(test)]
+mod doors;
+#[cfg(test)]
+mod edges;
+#[cfg(test)]
 mod file_length;
+#[cfg(test)]
+mod known;
+#[cfg(test)]
+mod layers;
 #[cfg(test)]
 mod layout;
 #[cfg(test)]
 mod limits;
 #[cfg(test)]
+mod matching;
+#[cfg(test)]
 mod modules;
 #[cfg(test)]
 mod scan;
 #[cfg(test)]
+mod scope;
+#[cfg(test)]
 mod shipped;
 #[cfg(test)]
 mod source;
+#[cfg(test)]
+mod swallowed;
 #[cfg(test)]
 mod toml;
 #[cfg(test)]

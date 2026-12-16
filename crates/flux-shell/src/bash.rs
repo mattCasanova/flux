@@ -23,10 +23,9 @@ impl Shell for Bash {
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = std::env::var("HISTFILE").map_or_else(
-            |_| Some(crate::home_dir()?.join(".bash_history")),
-            |file| Some(PathBuf::from(file)),
-        );
+        let path = crate::named::path_or(std::env::var_os("HISTFILE"), || {
+            Some(crate::home_dir()?.join(".bash_history"))
+        });
         crate::history::HistoryFile::at(path, crate::history::bash)
     }
 

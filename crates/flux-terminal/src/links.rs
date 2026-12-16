@@ -277,4 +277,29 @@ mod tests {
             assert!(!opens(target), "{target:?}");
         }
     }
+
+    /// `https:` wants both of its slashes: one, or one out of place,
+    /// is not a link.
+    #[test]
+    fn a_scheme_short_of_its_slashes_is_not_a_link() {
+        for line in ["https:/a.b/c", "https:x/y", "see http:/x and file:a/b"] {
+            assert_eq!(found(line), [""; 0], "{line:?}");
+        }
+    }
+
+    /// A closing bracket belongs to the URL only if the URL opened
+    /// it; each one opened before the URL takes one off the end.
+    #[test]
+    fn brackets_are_counted_round_and_square() {
+        for (line, url) in [
+            ("[https://a.b/c]", "https://a.b/c"),
+            ("http://[::1]", "http://[::1]"),
+            ("(see https://a.b/(c))", "https://a.b/(c)"),
+            ("[see https://a.b/[c]]", "https://a.b/[c]"),
+            ("[[https://a.b/c]]", "https://a.b/c"),
+            ("https://a.b/[[c]]", "https://a.b/[[c]]"),
+        ] {
+            assert_eq!(found(line), [url], "{line:?}");
+        }
+    }
 }

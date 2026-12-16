@@ -65,3 +65,21 @@ one place; it does not make it impossible.
 - gate deny.toml added: the rules `cargo deny` holds dependencies to. It ignores two advisories, by id and with the reason, in quick-xml under wayland-scanner.
 - gate rust-toolchain.toml added: pins the compiler to 1.94.1, the version CI already used.
 - gate .github/workflows/release.yml changed: stricter. The release build takes `--locked`, so it builds the versions the gate checked.
+- gate scripts/gate.sh changed: the step that grepped `cargo tree -p flux-mux` for a window or GPU package is gone; the rule `no_gui_is_beneath_the_model` (`edges.rs`) asks the same of all five model crates, with tests and build scripts counted and `muda` added to the list.
+- gate crates/flux-rules/src/lib.rs changed: declares the new rule modules below; nothing was taken out.
+- gate crates/flux-rules/src/limits.rs changed: gains five counts of shapes that may hide a dropped error, each pinned at today's number (32, 4, 3, 18, 11); the two limits already there are as they were.
+- gate crates/flux-rules/src/known.rs added: what a rule found, and the list of places it lets be by name, each with its reason; an entry nothing needs fails.
+- gate crates/flux-rules/src/edges.rs added: new rules. Which Flux crate may depend on which, and no window or GPU package beneath the model, both read from `cargo tree`.
+- gate crates/flux-rules/src/doors.rs added: new rules. `wgpu`, `winit`, `unsafe`, a started program, a started thread, both clocks, file writes, the environment, PTY writes and waits on the GPU, each only in the files named.
+- gate crates/flux-rules/src/doors/tests.rs added: tests of the doors on made-up code.
+- gate crates/flux-rules/src/layers.rs added: new rules. The renderer names no model crate; the app's model files name no view, with today's eight such lines named.
+- gate crates/flux-rules/src/arms.rs added: reads a `match` and its arms from squeezed code, for the three rules that look at arms.
+- gate crates/flux-rules/src/matching.rs added: new rules. One place acts on an `Action`; a match on Flux's own enum has no `_ =>` arm, with one such match named.
+- gate crates/flux-rules/src/swallowed.rs added: new rules. No closure or `Err` arm drops the error it is handed without a log, and no failed send is thrown away, with two arms named.
+- gate crates/flux-rules/src/counts.rs added: new rules. The five counts in `limits.rs` are held to today's numbers, from above and from below.
+- gate scripts/mutants.sh added: new. It runs the mutation tests: every crate whole, or with `--changed` only the lines a change touches; it fails on a break no test catches and on a hang it does not know. Not yet called by gate.sh.
+- gate crates/flux-rules/src/scope.rs added: finds the function and the `impl` a place is in, so an exception can be for one function and `Self::` can be read as its type.
+- gate crates/flux-rules/src/actions.rs added: the rule on `Action` rewritten and moved here from `matching.rs`. Every naming of a variant is a read or a build; reads are for named functions, builds for named files; an alias or glob of the enum is refused.
+- gate crates/flux-rules/src/doors/world.rs added: the doors on files and the environment, moved from `doors.rs`, with more spellings refused (grouped and renamed imports, links, `set_len`, sockets, `tempfile`) and two new doors: the user's folders (`dirs::`) and the build's environment (`env!`).
+- gate crates/flux-rules/src/swallowed/sends.rs added: the rule on thrown-away sends, moved from `swallowed.rs` and widened to a send anywhere in its statement.
+- gate crates/flux-rules/src/swallowed/tests.rs added: tests of the swallowed-error rules, moved from `swallowed.rs`, with tests of the spellings now refused.

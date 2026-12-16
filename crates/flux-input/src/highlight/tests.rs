@@ -3,10 +3,21 @@
 use super::*;
 use Kind::*;
 
+/// The parts of `line`. A split that goes round for ever would hang
+/// the whole run (and fill memory with parts), so it is given five
+/// seconds on a thread of its own and then the test fails.
+fn parts_in_time(line: &str) -> Vec<Part> {
+    let (done, wait) = std::sync::mpsc::channel();
+    let owned = line.to_string();
+    drop(std::thread::spawn(move || done.send(parts(&owned))));
+    wait.recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap_or_else(|e| panic!("splitting {line:?} did not end, or panicked: {e}"))
+}
+
 /// The parts of `line` as (text, kind).
 fn split(line: &str) -> Vec<(std::string::String, Kind)> {
     let chars: Vec<char> = line.chars().collect();
-    parts(line)
+    parts_in_time(line)
         .into_iter()
         .map(|part| (chars[part.start..part.end].iter().collect(), part.kind))
         .collect()
@@ -166,7 +177,7 @@ fn what_is_not_a_command_is_not_claimed_as_one() {
 #[test]
 fn positions_are_in_characters_and_nothing_overlaps() {
     let line = "écho 'ünï' | wc -l # ✓";
-    let found = parts(line);
+    let found = parts_in_time(line);
     assert_eq!((found[0].start, found[0].end), (0, 4));
     assert_eq!((found[1].start, found[1].end), (5, 10));
     let count = line.chars().count();
@@ -182,8 +193,64 @@ fn odd_ends_do_not_panic() {
     for line in [
         "\\", "$", "${", "\"", "'", "a\\", "$(", "|", ">>", "a=", "=a", "-",
     ] {
-        let found = parts(line);
+        let found = parts_in_time(line);
         let count = line.chars().count();
         assert!(found.iter().all(|part| part.end <= count), "{line:?}");
     }
+}
+
+/// A comment ends where its line does, wherever on the line it
+/// starts; the next line is a command again.
+#[test]
+fn a_comment_ends_at_the_end_of_its_line() {
+    expect(
+        "ls # c | d\npwd -P # e",
+        &[
+            ("ls", Command),
+            ("# c | d", Comment),
+            ("pwd", Command),
+            ("-P", Option),
+            ("# e", Comment),
+        ],
+    );
+}
+
+/// A variable's name is letters, digits and `_`; a `$` on its own is
+/// a word like another, and the word after it is no command.
+#[test]
+fn a_variable_runs_to_the_end_of_its_name() {
+    expect(
+        "echo $HOME_1/x",
+        &[("echo", Command), ("$HOME_1", Variable), ("/x", Plain)],
+    );
+    expect("$ x", &[("$", Variable), ("x", Argument)]);
+    expect("$/x y", &[("$", Variable), ("/x", Plain), ("y", Argument)]);
+}
+
+/// `NAME=value` needs a name: letters, digits and `_`, not starting
+/// with a digit, with a whole `[index]` or none. Anything else with a
+/// `=` in it is a command like another.
+#[test]
+fn only_a_name_before_the_equals_sign_makes_an_assignment() {
+    let cases: [(&str, &[&str]); 8] = [
+        ("a_b=1 ls", &["ls"]),
+        ("_x9=1 ls", &["ls"]),
+        ("arr[2]=y ls", &["ls"]),
+        ("arr[2=y", &["arr[2=y"]),
+        ("a-b=1", &["a-b=1"]),
+        ("1a=2", &["1a=2"]),
+        ("=a", &["=a"]),
+        ("a.b=1 ls", &["a.b=1"]),
+    ];
+    for (line, wanted) in cases {
+        assert_eq!(commands(line), wanted, "{line:?}");
+    }
+}
+
+/// `(` after a space opens a group of commands, as it does at the
+/// start of the line.
+#[test]
+fn a_bracket_after_a_space_opens_a_group_of_commands() {
+    assert_eq!(commands("true && (cd x; make)"), ["true", "cd", "make"]);
+    assert_eq!(commands("x=1; ( ls )"), ["ls"]);
 }

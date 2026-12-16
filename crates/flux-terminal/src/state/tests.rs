@@ -4,15 +4,27 @@
 
 use super::*;
 
+mod block_nav;
 mod blocks;
 mod cells;
+mod clears;
 mod commands;
+mod feed;
+mod keyboard;
 mod marks;
+mod modes;
 mod program;
 mod prompt;
+mod reflow;
 mod resize;
 mod scroll;
 mod search;
+mod search_more;
+mod view_colors;
+mod view_decorate;
+mod view_plan;
+mod viewport;
+mod whole;
 
 const A: &[u8] = b"\x1b]133;A\x1b\\";
 const B: &[u8] = b"\x1b]133;B\x1b\\";

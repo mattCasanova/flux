@@ -52,7 +52,7 @@ impl TabFacts {
         let program = tab
             .focused_pane()
             .filter(|p| p.terminal.is_executing())
-            .and_then(|p| p.pty.foreground_process_name());
+            .and_then(crate::mux::Pane::foreground_process_name);
         Self {
             cwd,
             branch,

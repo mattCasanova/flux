@@ -388,7 +388,9 @@ impl Autocomplete {
             .and_then(|&i| self.all_candidates.get(i))?;
         let name = match cand.kind {
             CandidateKind::Directory => format!("{}/", cand.name),
-            _ => cand.name.clone(),
+            CandidateKind::File | CandidateKind::Symlink | CandidateKind::Other => {
+                cand.name.clone()
+            }
         };
         // Build full replacement: raw dir token + candidate name.
         // E.g., "$HOME/" + "Documents/" or "src/flux/" + "lib.rs"

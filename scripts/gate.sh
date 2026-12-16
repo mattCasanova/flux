@@ -53,17 +53,11 @@ if [ "$(uname -s)" = "Darwin" ]; then
     fi
 fi
 
-# The tab and pane model must build with no window or GPU package
-# anywhere beneath it, direct or not.
-step "the model crate stays free of the GUI"
-if cargo tree --locked -p flux-mux -e normal | grep -E 'winit|wgpu|cosmic-text|arboard|flux-renderer|flux-app'; then
-    echo "gate: flux-mux must not depend on a window or GPU package" >&2
-    exit 1
-fi
-
 # What clippy cannot check (file length, what shipped code may
-# hold, and that no rule was loosened without saying so) is a crate
-# of tests that read the source.
+# hold, which crate may depend on which, where each dangerous thing
+# may be done, that no error is dropped, and that no rule was
+# loosened without saying so) is a crate of tests that read the
+# source. The architecture rules are in docs/architecture-rules.md.
 step "rules on the source tree"
 cargo test --locked -p flux-rules --quiet
 

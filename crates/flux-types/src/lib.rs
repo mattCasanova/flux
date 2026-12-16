@@ -8,6 +8,8 @@ use bitflags::bitflags;
 
 pub mod num;
 mod selection;
+#[cfg(test)]
+mod test_log;
 mod theme;
 pub use selection::CellPos;
 pub use theme::{ResolvedTheme, UiColors, contrast};
@@ -360,5 +362,102 @@ mod tests {
         grid.set(5, 5, mark);
         assert_eq!(grid.cells.len(), 4);
         assert_eq!(grid.cells.iter().filter(|c| c.character == 'x').count(), 2);
+    }
+
+    #[test]
+    fn a_color_from_bytes_is_each_byte_over_255() {
+        let cases = [
+            (
+                Color::from_rgb(51, 102, 153),
+                Color::new(0.2, 0.4, 0.6, 1.0),
+            ),
+            (Color::from_rgb(255, 0, 255), Color::new(1.0, 0.0, 1.0, 1.0)),
+        ];
+        for (got, want) in cases {
+            assert_eq!(got, want);
+        }
+        // Eight digits: the last pair is how opaque it is.
+        assert_eq!(
+            Color::from_hex("#336699cc"),
+            Some(Color::new(0.2, 0.4, 0.6, 0.8))
+        );
+        assert_eq!(
+            Color::from_hex("ff00ff00"),
+            Some(Color::new(1.0, 0.0, 1.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn a_color_is_spelled_as_a_theme_file_spells_it() {
+        let cases = [
+            (Color::new(0.2, 0.4, 0.6, 1.0), "#336699"),
+            (Color::new(0.2, 0.4, 0.6, 0.8), "#336699cc"),
+            (Color::new(0.0, 0.0, 0.0, 0.0), "#00000000"),
+            // Half way rounds up; what is outside 0 to 1 is held to it.
+            (Color::new(2.0, -1.0, 0.5, 1.0), "#ff0080"),
+            (Color::new(1.0, 1.0, 1.0, 7.0), "#ffffff"),
+        ];
+        for (color, want) in cases {
+            assert_eq!(color.to_hex(), want, "{color:?}");
+        }
+        // And `from_hex` reads back what `to_hex` wrote.
+        let color = Color::new(0.2, 0.4, 0.6, 0.8);
+        assert_eq!(Color::from_hex(&color.to_hex()), Some(color));
+    }
+
+    #[test]
+    fn the_link_at_a_cell_is_the_one_that_covers_it() {
+        let mut grid = TerminalGrid::new(4, 2);
+        let link = |cells: &[(usize, usize)], target: &str| GridLink {
+            cells: cells.to_vec(),
+            target: target.to_string(),
+        };
+        grid.links = vec![
+            link(&[(0, 2), (0, 3), (1, 0)], "https://a.example"),
+            link(&[(1, 2)], "https://b.example"),
+        ];
+        let cases = [
+            ((0, 2), Some("https://a.example")),
+            ((1, 0), Some("https://a.example")),
+            ((1, 2), Some("https://b.example")),
+            ((0, 1), None),
+            // Row and column are not swapped: (2, 0) is no cell of a link.
+            ((2, 0), None),
+            ((1, 3), None),
+        ];
+        for ((row, col), want) in cases {
+            let got = grid.link_at(row, col).map(|link| link.target.as_str());
+            assert_eq!(got, want, "row {row}, column {col}");
+        }
+    }
+
+    #[test]
+    fn a_cell_asked_for_outside_the_grid_is_an_error_in_the_log() {
+        use crate::test_log::{at, logged};
+        let mut grid = TerminalGrid::new(3, 2);
+        let ((), log) = logged(|| {
+            grid.set(1, 2, CellData::default());
+            let _inside = grid.get(1, 2);
+        });
+        assert!(log.is_empty(), "inside the grid: {log:?}");
+        let mark = CellData {
+            character: 'x',
+            ..CellData::default()
+        };
+        let before = grid.cells.clone();
+        let (read, log) = logged(|| {
+            let read = *grid.get(2, 0);
+            grid.set(0, 3, mark);
+            read
+        });
+        assert_eq!(read, CellData::default(), "outside reads blank");
+        assert_eq!(grid.cells, before, "the refused set changed the grid");
+        // One error for each, and each names the place asked for.
+        let errors = at(&log, log::Level::Error);
+        let places = ["row 2, column 0", "row 0, column 3"];
+        assert_eq!(errors.len(), places.len(), "{errors:?}");
+        for (line, place) in errors.iter().zip(places) {
+            assert!(line.contains(place), "{line}");
+        }
     }
 }

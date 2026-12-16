@@ -9,6 +9,8 @@ use flux_terminal::state::TerminalState;
 use flux_terminal::{Domain, DomainId, Pty, SpawnSpec};
 use flux_types::ResolvedTheme;
 
+mod size;
+
 /// A fake shell that counts itself gone when dropped.
 struct NoShell(Arc<Mutex<usize>>);
 impl Drop for NoShell {

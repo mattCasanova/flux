@@ -279,7 +279,20 @@ ship nothing:
   crate excluded from the workspace);
 - no `assert!` in shipped code, under its own name or another;
 - no `cfg` that names clippy or `debug_assertions`, or is always
-  true or always false.
+  true or always false;
+- the architecture: which crate may depend on which, no window or
+  GPU package under the model, one named set of files for each
+  dangerous thing (`unsafe`, starting a program or a thread, the
+  clock, file writes, the environment), a PTY written to only by
+  its pane, one place that acts on an `Action`, no catch-all over
+  Flux's own enums;
+- no error dropped without a log, and counts of the shapes that
+  may hide one (`.ok()`, `unwrap_or_default()` and three more) that
+  only go down.
+
+The last two are written out, each with its reason and what its
+check cannot see, in
+[`docs/architecture-rules.md`](docs/architecture-rules.md).
 
 These rules read text with the comments and strings taken out. They
 do not parse Rust, so a macro that writes code can get past one.

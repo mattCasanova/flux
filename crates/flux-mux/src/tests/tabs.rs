@@ -121,3 +121,43 @@ fn create_tab_with_unknown_domain_errors() {
     let err = result.expect_err("unknown domain must error");
     assert!(err.to_string().contains("no domain"), "{err}");
 }
+
+/// Draining every shell needs every pane, each with the number of
+/// the tab it is in.
+#[test]
+fn every_pane_is_listed_with_the_number_of_its_tab() {
+    let mut mux = mux_with_tabs(2);
+    mux.split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
+        .unwrap();
+    let want: Vec<_> = [0, 1, 1].into_iter().zip(0..3).collect();
+    let listed: Vec<_> = mux
+        .all_panes_mut()
+        .into_iter()
+        .map(|(tab, pane)| (tab, pane.id))
+        .collect();
+    assert_eq!(listed, want);
+}
+
+/// The number one past the last tab names no tab, as any larger
+/// number does: nothing is chosen and nothing is closed.
+#[test]
+fn the_number_just_past_the_last_tab_names_no_tab() {
+    let mut mux = mux_with_tabs(2);
+    let chosen = mux.select_tab(2);
+    let nothing_left = mux.close_tab(2);
+    assert_eq!(
+        (chosen, nothing_left, mux.current_tab, mux.tabs.len()),
+        (false, false, 1, 2)
+    );
+}
+
+#[test]
+fn two_tabs_are_enough_to_cycle_and_none_is_not() {
+    let mut mux = mux_with_tabs(2);
+    let mut seen = Vec::new();
+    for step in [1, 1, -1] {
+        seen.push((mux.cycle_tab(step), mux.current_tab));
+    }
+    assert_eq!(seen, [(true, 0), (true, 1), (true, 0)]);
+    assert!(!MuxState::new().cycle_tab(1), "no tabs: nothing to cycle");
+}

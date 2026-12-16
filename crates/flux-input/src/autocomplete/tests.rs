@@ -5,6 +5,9 @@ use std::fs;
 
 use super::*;
 
+mod choice;
+mod listing;
+
 /// The word of `buffer` from byte `start` to the cursor, typed
 /// after `command`.
 const fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &'a str) -> Token<'a> {

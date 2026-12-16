@@ -23,10 +23,9 @@ impl Shell for Zsh {
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = std::env::var("HISTFILE").map_or_else(
-            |_| Some(crate::home_dir()?.join(".zsh_history")),
-            |file| Some(PathBuf::from(file)),
-        );
+        let path = crate::named::path_or(std::env::var_os("HISTFILE"), || {
+            Some(crate::home_dir()?.join(".zsh_history"))
+        });
         crate::history::HistoryFile::at(path, crate::history::zsh)
     }
 
