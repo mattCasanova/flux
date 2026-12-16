@@ -51,6 +51,23 @@ pub(super) struct TestApp {
     pub(super) refuse: Arc<Mutex<Refuse>>,
 }
 
+/// No test reaches the real desktop. An opener a test did not stand
+/// in for refuses and says so: the real one opened the user's own
+/// config file in their editor each time a test ran `open_config`.
+fn refuse_the_real_desktop(desktop: &mut crate::app::desktop::Desktop) {
+    desktop.open_file = Arc::new(|path| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {}",
+            path.display()
+        )))
+    });
+    desktop.opener = Arc::new(|what| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {what:?}"
+        )))
+    });
+}
+
 impl TestApp {
     /// An app with one tab at an integrated shell prompt, 1600x1000
     /// at 2x. `None` (after printing why) when no GPU is available.
@@ -118,6 +135,7 @@ impl TestApp {
             spawned: shells.clone(),
             refuse: refuse.clone(),
         }));
+        refuse_the_real_desktop(&mut app.desktop);
         Some(Self {
             app,
             shells,
