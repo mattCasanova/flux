@@ -8,7 +8,7 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::{Color, num};
+use flux_types::{Color, cells, num};
 
 /// Prompt prefix for line 0.
 const PROMPT: &str = "❯ ";
@@ -29,7 +29,8 @@ pub struct InputBar {
     /// Editor buffer (may hold `\n`).
     pub text: String,
     /// Cursor `(row, col)` in character coordinates — Some only on the
-    /// focused pane's bar.
+    /// focused pane's bar. The bar works out the cells: a wide
+    /// character before the cursor moves it two.
     pub cursor: Option<(usize, usize)>,
     /// Colors for parts of `text`, by character position (newlines
     /// counted). Empty for one plain color.
@@ -68,6 +69,16 @@ fn painted(bar: &InputBar) -> Vec<Painted> {
         }
     }
     painted
+}
+
+/// How many cells the cursor covers on character `col` of `text`:
+/// that character's, and one at the end of the line or on a
+/// character of no width.
+fn cursor_cells(text: &str, col: usize) -> usize {
+    match text.chars().nth(col) {
+        Some(under) => cells::char_cells(under).max(1),
+        None => 1,
+    }
 }
 
 /// One line of a bar's text, and where it is.
@@ -142,9 +153,11 @@ impl Renderer {
         // a letter's tail would cut it.
         let mut late_cursor: Option<CellInstance> = None;
         if let Some(col) = cursor_col {
-            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + col) * self.atlas.cell_width;
-            let (position, size) = self.cursor_rect(x, line.y);
-            let cursor = CellInstance::solid(position, size, self.ui.cursor);
+            let before = PREFIX_CHARS + cells::cells_before(line.text, col);
+            let x = bar.origin[0] + num::f32_from_usize(before) * self.atlas.cell_width;
+            let (position, [width, height]) = self.cursor_rect(x, line.y);
+            let span = num::f32_from_usize(cursor_cells(line.text, col));
+            let cursor = CellInstance::solid(position, [width * span, height], self.ui.cursor);
             if block {
                 instances.push(cursor);
             } else {
@@ -207,11 +220,14 @@ impl Renderer {
         } else {
             self.ui.input_dim
         };
-        for (i, ch) in line.text.chars().enumerate() {
-            if PREFIX_CHARS + i >= max_cols {
+        // A character stands after the cells of those before it: a
+        // wide one takes two, as it does in the grid above.
+        for at in cells::placed(line.text) {
+            if PREFIX_CHARS + at.col + at.cells > max_cols {
                 break;
             }
-            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + i) * cell_w;
+            let (i, ch) = (at.index, at.character);
+            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + at.col) * cell_w;
             // No paint for this character: the bar's own color.
             let (color, underline) = line
                 .painted
@@ -221,9 +237,10 @@ impl Renderer {
             let own = color.unwrap_or(text_fg);
             let on_cursor = cursor_col == Some(i);
             if underline && !on_cursor {
-                // A line one pixel thick under the cell's text.
+                // A line one pixel thick under the character's cells.
                 let under = [x, (line.y + cell_h - 2.0).round()];
-                instances.push(CellInstance::solid(under, [cell_w, 1.0], own));
+                let wide = cell_w * num::f32_from_usize(at.cells);
+                instances.push(CellInstance::solid(under, [wide, 1.0], own));
             }
             if ch == ' ' {
                 continue;

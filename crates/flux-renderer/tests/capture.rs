@@ -23,4 +23,5 @@ mod capture {
     mod sidebar;
     mod strike;
     mod titlebar;
+    mod wide_text;
 }

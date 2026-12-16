@@ -6,6 +6,7 @@
 
 use bitflags::bitflags;
 
+pub mod cells;
 pub mod num;
 mod selection;
 mod theme;
