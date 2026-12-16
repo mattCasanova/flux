@@ -20,7 +20,7 @@ impl Renderer {
     /// If the surface will not give a texture to draw into. A
     /// timeout, a hidden window and no window at all are not errors:
     /// the frame is skipped.
-    pub fn render(&mut self) -> Result<()> {
+    pub fn render(&self) -> Result<()> {
         let output = self.acquire_surface_texture()?;
         let Some(output) = output else { return Ok(()) };
 
@@ -50,7 +50,7 @@ impl Renderer {
     /// If the frame is larger than the GPU's texture limit, if the
     /// surface format is neither RGBA8 nor BGRA8, or if reading the
     /// pixels back from the GPU fails.
-    pub fn capture(&mut self) -> Result<Frame> {
+    pub fn capture(&self) -> Result<Frame> {
         let width = self.gpu.surface_config.width;
         let height = self.gpu.surface_config.height;
         let format = self.gpu.surface_config.format;

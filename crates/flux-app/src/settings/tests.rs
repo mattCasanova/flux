@@ -164,8 +164,16 @@ fn typed_text_is_trimmed_and_an_empty_font_is_refused() {
             value: Value::Text("Menlo".into())
         })
     );
-    assert!(Setting::FontFamily.typed("   ").is_err());
-    assert!(Setting::FontSize.typed("12").is_err());
+    assert_eq!(
+        Setting::FontFamily.typed("   ").unwrap_err(),
+        "a font needs a name"
+    );
+    assert!(
+        Setting::FontSize
+            .typed("12")
+            .unwrap_err()
+            .ends_with("is not typed")
+    );
 }
 
 #[test]
@@ -257,8 +265,14 @@ fn the_colors_section_has_a_swatch_for_every_slot() {
 #[test]
 fn a_typed_color_must_be_a_hex_code() {
     let red = Setting::Color(Slot::Base("red"));
-    assert!(red.typed("#12345").is_err());
-    assert!(red.typed("tomato").is_err());
+    for not_hex in ["#12345", "tomato"] {
+        assert!(
+            red.typed(not_hex)
+                .unwrap_err()
+                .starts_with("a color is # and six or eight hex digits"),
+            "{not_hex}"
+        );
+    }
     assert_eq!(
         red.typed(" #FF8800 "),
         Ok(Change {

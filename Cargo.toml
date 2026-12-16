@@ -168,3 +168,9 @@ empty_drop = "warn"
 # - "is a file" is asked as "is not a folder": a link or a pipe is
 #   neither a file nor a folder.
 filetype_is_file = "warn"
+# - a loop over a hash map or set runs in an order that changes from
+#   run to run: sort first, or use a `BTreeMap`.
+iter_over_hash_type = "warn"
+# - a test that only asks `is_ok()` or `is_err()` hides the error
+#   when it fails: `unwrap()` or `unwrap_err()` shows it.
+assertions_on_result_states = "warn"

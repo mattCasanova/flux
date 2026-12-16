@@ -103,12 +103,23 @@ fn size(bytes: u64) -> String {
     }
 }
 
+/// How long before `now` the time `then` was, in words. Counted in
+/// whole seconds from 1970, as the history counts its times.
 fn ago(then: SystemTime, now: SystemTime) -> String {
-    let secs = |time: SystemTime| {
-        time.duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs())
+    // A time is so many seconds after 1970 or so many before it
+    // (a file may be dated 1960): one of the two is 0.
+    let from_1970 = |time: SystemTime| match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => (after.as_secs(), 0),
+        Err(before) => (0, before.duration().as_secs()),
     };
-    flux_input::history::ago(secs(then), secs(now))
+    let (then_after, then_before) = from_1970(then);
+    let (now_after, now_before) = from_1970(now);
+    // `now - then`, with each side's seconds before 1970 moved over
+    // to the other so that nothing is negative.
+    flux_input::history::ago(
+        then_after.saturating_add(now_before),
+        now_after.saturating_add(then_before),
+    )
 }
 
 /// Who may read, write and run it, as `ls -l` writes it
@@ -168,6 +179,23 @@ mod tests {
         assert_eq!(size(13_400_000), "13 MB");
         assert_eq!(size(2_500_000_000), "2.5 GB");
         assert_eq!(size(u64::MAX), "18446744 TB");
+    }
+
+    #[test]
+    fn a_time_before_1970_is_as_long_ago_as_it_was() {
+        use std::time::Duration;
+        const YEAR: Duration = Duration::from_secs(31_536_000);
+        let epoch = SystemTime::UNIX_EPOCH;
+        // Dated ten years before 1970 and looked at one year after.
+        assert_eq!(ago(epoch - YEAR * 10, epoch + YEAR), "11 years ago");
+        // A clock that is itself before 1970.
+        assert_eq!(ago(epoch - YEAR * 3, epoch - YEAR), "2 years ago");
+        assert_eq!(ago(epoch + YEAR, epoch - YEAR), "just now");
+        // After 1970 it is whole seconds taken from whole seconds.
+        let at = |millis: u64| epoch + Duration::from_millis(millis);
+        assert_eq!(ago(at(100_900), at(160_100)), "1 minute ago");
+        assert_eq!(ago(at(100_100), at(159_900)), "just now");
+        assert_eq!(ago(at(160_000), at(100_000)), "just now");
     }
 
     #[test]

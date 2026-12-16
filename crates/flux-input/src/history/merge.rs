@@ -51,7 +51,9 @@ pub(super) fn merged(own: Vec<Entry>, shell: Vec<Entry>) -> (Vec<Entry>, Vec<Ent
         known.insert(command);
     }
     let mut old: Vec<Entry> = Vec::new();
-    let mut left: Vec<Entry> = Vec::new();
+    // Flux's own that the shell's file does not hold, each with
+    // its time: only an entry that has one gets this far.
+    let mut left: Vec<(u64, Entry)> = Vec::new();
     let mut timed_here: HashSet<String> = HashSet::new();
     for entry in own {
         let command = same(&entry.command);
@@ -71,7 +73,7 @@ pub(super) fn merged(own: Vec<Entry>, shell: Vec<Entry>) -> (Vec<Entry>, Vec<Ent
         });
         timed_here.insert(command);
         if in_shell.is_none() {
-            left.push(entry);
+            left.push((at, entry));
         }
     }
 
@@ -88,12 +90,9 @@ pub(super) fn merged(own: Vec<Entry>, shell: Vec<Entry>) -> (Vec<Entry>, Vec<Ent
         }
         keyed.push((last, 1, entry));
     }
-    keyed.extend(
-        left.iter()
-            .cloned()
-            .map(|entry| (entry.at.unwrap_or(0), 2, entry)),
-    );
+    keyed.extend(left.iter().cloned().map(|(at, entry)| (at, 2, entry)));
     keyed.sort_by_key(|(key, source, _)| (*key, *source));
+    let left = left.into_iter().map(|(_, entry)| entry).collect();
     (keyed.into_iter().map(|(.., entry)| entry).collect(), left)
 }
 
