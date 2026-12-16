@@ -178,10 +178,11 @@ impl App {
         let started = std::time::Instant::now();
         let view = View::new(&prefs.config, started);
         let sidebar = Sidebar::new(&prefs.config.sidebar, started);
+        let access = access::Access::new(prefs.config.accessibility.enabled);
         Self {
             prefs,
             menu: MenuBarLink::default(),
-            access: access::Access::default(),
+            access,
             notices: crate::notices::Notices::default(),
             view,
             term: Terminals::new(wake),

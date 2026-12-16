@@ -22,6 +22,9 @@
 //!   asks again (`Flags::asked`) runs only where the platform
 //!   deactivates. It is kept for them.
 //!
+//! With `[accessibility] enabled = false` no adapter is made, and the
+//! window is offered to no client. Read at launch only.
+//!
 //! Nothing is read until a client asks for the tree. From then on an
 //! edit, a focus change or a tab switch has the text read at the next
 //! turn of the event loop, and output at most once in [`OUTPUT_GAP`]
@@ -60,8 +63,10 @@ struct Flags {
 
 /// The window's accessibility adapter, and when the text it shows is
 /// next read.
-#[derive(Default)]
 pub(crate) struct Access {
+    /// `[accessibility] enabled` as Flux started: no adapter is made
+    /// when it is off.
+    enabled: bool,
     adapter: Option<accesskit_winit::Adapter>,
     flags: Arc<Flags>,
     /// An edit, a focus change or a tab switch: the text is read at
@@ -79,34 +84,64 @@ pub(crate) struct Access {
 }
 
 impl Access {
+    /// Nothing sent yet, no adapter; one is made at `attach` only if
+    /// `enabled`, which is `[accessibility] enabled` at launch.
+    pub(crate) fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            adapter: None,
+            flags: Arc::default(),
+            changed: false,
+            output_due: None,
+            read_at: None,
+            sent: None,
+            trees: 0,
+        }
+    }
+
+    /// Whether the window is to be offered to accessibility clients:
+    /// if so it is made hidden, for `attach`.
+    pub(crate) const fn enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Make the adapter for `window`, which must not have been shown:
     /// AccessKit panics on a window already on screen. `wake` wakes
     /// the event loop, so that the text goes out as soon as a client
-    /// asks for it.
+    /// asks for it. Whether an adapter now has the window: not when
+    /// accessibility is off, and then nothing is made.
     pub(crate) fn attach(
         &mut self,
         event_loop: &ActiveEventLoop,
         window: &Window,
         wake: Arc<dyn Fn() + Send + Sync>,
-    ) {
+    ) -> bool {
+        let Some(activation) = self.activation(wake) else {
+            log::info!(
+                "accessibility: off in the config ([accessibility] enabled = false); the window is offered to no client"
+            );
+            return false;
+        };
         let deactivation = Deactivation {
             flags: Arc::clone(&self.flags),
         };
         self.adapter = Some(accesskit_winit::Adapter::with_direct_handlers(
             event_loop,
             window,
-            self.activation(wake),
+            activation,
             Requests,
             deactivation,
         ));
+        true
     }
 
-    /// What answers a client's first look at the window.
-    pub(crate) fn activation(&self, wake: Arc<dyn Fn() + Send + Sync>) -> Activation {
-        Activation {
+    /// What answers a client's first look at the window; none when
+    /// accessibility is off, so that no adapter can be made.
+    pub(crate) fn activation(&self, wake: Arc<dyn Fn() + Send + Sync>) -> Option<Activation> {
+        self.enabled.then(|| Activation {
             flags: Arc::clone(&self.flags),
             wake,
-        }
+        })
     }
 
     /// Hand a window event to the adapter, before Flux acts on it: it

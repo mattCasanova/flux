@@ -101,6 +101,9 @@ pub(crate) struct FluxConfig {
     /// `[shell]` — how a pane's shell is started.
     #[serde(default)]
     pub shell: ShellConfig,
+    /// `[accessibility]` — what accessibility clients may read.
+    #[serde(default)]
+    pub accessibility: AccessibilityConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -240,6 +243,20 @@ pub(crate) struct TerminalConfig {
 impl Default for TerminalConfig {
     fn default() -> Self {
         Self { osc52_write: true }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct AccessibilityConfig {
+    /// Offer the window to accessibility clients (macOS): the text
+    /// typed into, which a dictation app reads. Read at launch.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl Default for AccessibilityConfig {
+    fn default() -> Self {
+        Self { enabled: true }
     }
 }
 

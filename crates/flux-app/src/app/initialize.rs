@@ -86,7 +86,7 @@ impl App {
             expect(unused_mut, reason = "changed only on macOS, for the title bar")
         )]
         let mut window_attrs = Window::default_attributes()
-            .with_visible(false)
+            .with_visible(!self.access.enabled())
             .with_title(&self.prefs.config.window.title)
             .with_inner_size(winit::dpi::LogicalSize::new(
                 self.prefs.config.window.width,
@@ -107,11 +107,16 @@ impl App {
         // Made hidden, given to the accessibility adapter, then shown,
         // with nothing between: AccessKit panics on a window already
         // on screen, as it must take the view before macOS first asks
-        // it anything. (A test reads these lines: see below.)
+        // it anything. With `[accessibility] enabled = false` the
+        // window was made shown and nothing is attached. (A test
+        // reads these lines: see below.)
         let window = Arc::new(event_loop.create_window(window_attrs)?);
-        self.access
-            .attach(event_loop, &window, self.term.wake.clone());
-        window.set_visible(true);
+        if self
+            .access
+            .attach(event_loop, &window, self.term.wake.clone())
+        {
+            window.set_visible(true);
+        }
         let inner_size = window.inner_size();
         self.view.screen = super::Screen {
             width: inner_size.width,
@@ -387,7 +392,8 @@ mod tests {
     /// The window is made hidden, given to the accessibility adapter,
     /// then shown, in that order and with nothing between: AccessKit
     /// panics on a window already on screen, and no test makes a real
-    /// window to see it. So this reads the lines that do it.
+    /// window to see it. So this reads the lines that do it. (With
+    /// accessibility off it is made shown, and nothing attached.)
     #[test]
     fn the_window_is_shown_only_once_the_adapter_has_it() {
         let squeeze = |text: &str| -> String { text.split_whitespace().collect() };
@@ -395,9 +401,9 @@ mod tests {
         let text = squeeze(&std::fs::read_to_string(file).unwrap());
         let body = text.get(text.find("fnopen_window(").unwrap()..).unwrap();
         let steps = [
-            ".with_visible(false)",
+            ".with_visible(!self.access.enabled())",
             "let window = Arc::new(event_loop.create_window(window_attrs)?);",
-            "self.access.attach(event_loop, &window, self.term.wake.clone());",
+            "if self.access.attach(event_loop, &window, self.term.wake.clone()) {",
             "window.set_visible(true);",
         ];
         let places: Vec<(usize, usize)> = steps

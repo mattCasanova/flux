@@ -1,7 +1,8 @@
 //! The text area an accessibility client reads: nothing is built
 //! before a client asks; after an edit, a program's output, a tab
 //! switch or a focus change it is the pane in front's; and a flood of
-//! output is read at most once in `OUTPUT_GAP`, its last state too.
+//! output is read at most once in `OUTPUT_GAP`, its last state too;
+//! and with `[accessibility] enabled = false` none of it.
 //! No real adapter or window: the client is the handler the adapter
 //! would call, and the loop's turn is `run_timers`.
 
@@ -10,12 +11,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use accesskit::{ActivationHandler, NodeId, Role};
+use flux_testlog::{at, logged};
 use winit::event::WindowEvent;
 use winit::keyboard::NamedKey;
 
 use crate::app::access::OUTPUT_GAP;
 use crate::keys::Action;
 
+use super::scratch::{SHIPPED_CONFIG, Scratch, shipped_config_with};
 use super::test_app::{PROMPT, RUNNING, TestApp};
 
 impl TestApp {
@@ -42,6 +45,7 @@ impl TestApp {
             .app
             .access
             .activation(wake)
+            .expect("accessibility is on as shipped")
             .request_initial_tree()
             .unwrap();
         let area = first.nodes.iter().find(|(id, _)| *id == first.focus);
@@ -228,4 +232,69 @@ fn a_flood_is_sent_at_most_once_a_gap_and_its_last_state_is_sent() {
     t.app.clock_ahead += due - t.app.now();
     t.turn();
     assert!(t.read().contains("line 99\n"), "{:?}", t.read());
+}
+
+/// With `[accessibility] enabled = false` there is nothing for an
+/// adapter to answer a client with, so none is made, and whatever
+/// happens no tree is built. As shipped it is on.
+#[test]
+fn with_accessibility_off_nothing_is_attached_or_built() {
+    let Some(on) = TestApp::bare() else { return };
+    assert!(on.app.access.enabled());
+    let Some(mut t) = TestApp::bare_with(|config| config.accessibility.enabled = false) else {
+        return;
+    };
+    assert!(!t.app.access.enabled());
+    t.app.new_tab();
+    t.feed(0, PROMPT);
+    t.stop_clock();
+    let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+    assert!(
+        t.app.access.activation(wake).is_none(),
+        "no client can be answered"
+    );
+    t.type_text("echo hi");
+    t.feed(0, RUNNING);
+    t.feed(0, b"output\r\n");
+    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.clock_ahead += Duration::from_secs(1);
+    t.turn();
+    assert_eq!((t.app.access.trees(), t.app.access.value()), (0, None));
+}
+
+/// Turned off in a config saved while Flux runs, it stays on until
+/// the next launch, and the log and the notice say so; turned back,
+/// the log says it is as this run has it.
+#[test]
+fn turning_accessibility_off_waits_for_the_next_launch_and_says_so() {
+    let scratch = Scratch::new("access-off");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let on = "Flux you start.\nenabled = true";
+    let off = shipped_config_with(on, &on.replace("true", "false"));
+    std::fs::write(scratch.dir().join("config.toml"), off).unwrap();
+    let ((), log) = logged(|| t.look());
+    assert!(
+        t.app.prefs.config.accessibility.enabled,
+        "not until the next launch"
+    );
+    assert!(t.app.access.enabled());
+    assert_eq!(
+        at(&log, log::Level::Info),
+        [
+            "config: [accessibility] enabled = false takes effect at the next launch; this run keeps enabled = true"
+        ]
+    );
+    assert_eq!(
+        t.notice_text(),
+        "config saved — some changes take effect at the next launch"
+    );
+
+    std::fs::write(scratch.dir().join("config.toml"), SHIPPED_CONFIG).unwrap();
+    let ((), log) = logged(|| t.look());
+    assert_eq!(
+        at(&log, log::Level::Info),
+        ["config: [accessibility] enabled = true again, as this run has it"]
+    );
 }

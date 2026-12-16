@@ -52,7 +52,8 @@ What an accessibility client reads goes through `accesskit` and
 adapter, `crates/flux-app/src/app/access.rs`; the tree it sends is
 built in `access/text.rs` beside it, from the input box or from
 `flux-terminal`'s `screen_text`, which reads the screen with no
-colors. Nothing is built until a client asks.
+colors. Nothing is built until a client asks, and with
+`[accessibility] enabled = false` no adapter is made.
 
 ## 1. Crate edges
 

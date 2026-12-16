@@ -184,6 +184,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   in both. A dictation app reads it to see that its text landed.
   macOS asks you before any app may read it, Flux reads nothing
   until one asks, and it does nothing a client asks of it.
+  `[accessibility] enabled = false` offers it to none, from the
+  next launch.
 
 ## Shortcuts (macOS defaults; all rebindable under `[keys]`)
 
