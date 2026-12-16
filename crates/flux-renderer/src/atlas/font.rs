@@ -1,7 +1,9 @@
 //! The terminal's font, as the renderer is asked for it, and the
 //! font used in its place when it is not installed.
 
-use cosmic_text::fontdb::Database;
+use anyhow::Result;
+use cosmic_text::FontSystem;
+use cosmic_text::fontdb::{Database, ID, Source};
 
 /// The font the terminal's grid is drawn in, a character a cell.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,6 +28,22 @@ const KNOWN_MONOSPACE: [&str; 6] = [
     "Courier New",
 ];
 
+/// The system's fonts as they are now, with the icon font compiled
+/// into Flux added, and that font's faces. Reading them takes up to
+/// a second.
+pub(crate) fn installed_fonts() -> Result<(FontSystem, Vec<ID>)> {
+    let mut font_system = FontSystem::new();
+    let icon_faces = font_system
+        .db_mut()
+        .load_font_source(Source::Binary(std::sync::Arc::new(super::icons::ICON_FONT)))
+        .to_vec();
+    anyhow::ensure!(
+        !icon_faces.is_empty(),
+        "the icon font compiled into Flux could not be read"
+    );
+    Ok((font_system, icon_faces))
+}
+
 /// Whether a font of this family is installed (or compiled in).
 /// Names are compared without regard to case, as fonts are looked up.
 pub(crate) fn has_family(fonts: &Database, family: &str) -> bool {
@@ -39,10 +57,10 @@ pub(crate) fn has_family(fonts: &Database, family: &str) -> bool {
 /// The family to draw the terminal's text in when `asked` is wanted:
 /// `asked` itself if it is installed. If not, the first of
 /// [`KNOWN_MONOSPACE`] that is, else the installed monospace family
-/// first by name; the log says which was asked for and which is
-/// used. Left to itself the text shaper takes some other font for an
+/// first by name; with `say`, the log says which was asked for and
+/// which is used. Left to itself the text shaper takes some other font for an
 /// unknown name, not a monospace one, and its metrics with it.
-pub(crate) fn family_to_use(fonts: &Database, asked: &str) -> String {
+pub(crate) fn family_to_use(fonts: &Database, asked: &str, say: bool) -> String {
     if has_family(fonts, asked) {
         return asked.to_string();
     }
@@ -58,6 +76,9 @@ pub(crate) fn family_to_use(fonts: &Database, asked: &str) -> String {
             .min()
     });
     if let Some(used) = used {
+        if !say {
+            return used;
+        }
         log::warn!(
             "no font named \"{asked}\" is installed: the terminal's text is drawn in \"{used}\""
         );

@@ -39,7 +39,7 @@ impl App {
         log::info!("Renderer initialized");
         self.view.renderer = Some(renderer);
         self.view.window = Some(window);
-        self.adopt_terminal_family();
+        self.say_missing_terminal_family();
         self.refuse_missing_ui_family();
 
         // The window and renderer stand, so a session can be claimed:

@@ -24,7 +24,7 @@ mod texture;
 mod ui_text;
 
 pub use font::TerminalFont;
-pub(crate) use font::has_family as has_font_family;
+pub(crate) use font::{has_family as has_font_family, installed_fonts};
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
@@ -63,8 +63,13 @@ pub(crate) struct GlyphAtlas {
     // Rasterization backend (cosmic-text)
     pub(crate) font_system: FontSystem,
     pub(crate) swash_cache: SwashCache,
+    /// The family the terminal's text is drawn in, and the one that
+    /// was asked for: they differ when that one is not installed.
     pub(crate) font_family: String,
+    pub(crate) font_asked: String,
     pub(crate) font_size: f32,
+    /// The height of a line, as a multiple of `font_size`.
+    pub(crate) line_height: f32,
 
     // Per-style glyph caches — four flat ASCII arrays and four HashMaps.
     // Indexed by `GlyphStyle as usize`. The arrays are on the heap:
@@ -112,21 +117,12 @@ impl GlyphAtlas {
             size: font_size,
             line_height,
         } = font;
-        let mut font_system = FontSystem::new();
-        let icon_faces = font_system
-            .db_mut()
-            .load_font_source(cosmic_text::fontdb::Source::Binary(std::sync::Arc::new(
-                icons::ICON_FONT,
-            )))
-            .to_vec();
-        anyhow::ensure!(
-            !icon_faces.is_empty(),
-            "the icon font compiled into Flux could not be read"
-        );
+        let (mut font_system, icon_faces) = installed_fonts()?;
         let swash_cache = SwashCache::new();
         let ui_family = ui_text::pick_ui_family(&font_system);
 
-        let font_family = font::family_to_use(font_system.db(), font_family);
+        let font_asked = font_family.to_string();
+        let font_family = font::family_to_use(font_system.db(), font_family, true);
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
         let ((cell_width, cell_height, baseline_offset), text_lines) =
@@ -147,7 +143,9 @@ impl GlyphAtlas {
             font_system,
             swash_cache,
             font_family,
+            font_asked,
             font_size,
+            line_height,
             ascii_regions: blank_ascii(),
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
             full_said: false,
@@ -176,7 +174,12 @@ impl GlyphAtlas {
             size: font_size,
             line_height,
         } = font;
-        let font_family = font::family_to_use(self.font_system.db(), font_family);
+        // A font that is still not installed was said when it was
+        // first asked for: not again at every change of size.
+        let newly_asked = !font_family.eq_ignore_ascii_case(&self.font_asked);
+        self.font_asked = font_family.to_string();
+        self.line_height = line_height;
+        let font_family = font::family_to_use(self.font_system.db(), font_family, newly_asked);
         let metrics = Metrics::new(font_size, font_size * line_height);
         let ((cell_width, cell_height, baseline_offset), text_lines) =
             measure::measure_cell(&mut self.font_system, &font_family, metrics);
@@ -199,6 +202,64 @@ impl GlyphAtlas {
         self.text_lines = text_lines;
 
         raster::preload_ascii(self, queue);
+    }
+
+    /// Whether a font of `family` is installed, looking at the
+    /// system's fonts again if it was not there when they were last
+    /// read (a font installed while Flux runs). When that finds it,
+    /// the new list of fonts is the one in use from then on, and
+    /// everything is rasterized again in the font last asked for:
+    /// every region handed out before is stale.
+    ///
+    /// Reading the system's fonts takes up to a second. It is done
+    /// only for a family that is missing, when a config that names
+    /// it is read.
+    pub(crate) fn find_family(&mut self, queue: &wgpu::Queue, family: &str) -> bool {
+        if font::has_family(self.font_system.db(), family) {
+            return true;
+        }
+        let (font_system, icon_faces) = match installed_fonts() {
+            Ok(read) => read,
+            Err(e) => {
+                log::error!("the system's fonts could not be read again: {e:#}");
+                return false;
+            }
+        };
+        if !font::has_family(font_system.db(), family) {
+            return false;
+        }
+        log::info!(
+            "a font named \"{family}\" is installed now: the system's fonts were read again"
+        );
+        self.use_fonts(queue, font_system, icon_faces);
+        true
+    }
+
+    /// Draw from `font_system` from now on, whose icon faces are
+    /// `icon_faces`, in the font last asked for.
+    pub(crate) fn use_fonts(
+        &mut self,
+        queue: &wgpu::Queue,
+        font_system: FontSystem,
+        icon_faces: Vec<cosmic_text::fontdb::ID>,
+    ) {
+        self.font_system = font_system;
+        self.icon_faces = icon_faces;
+        // The UI's family by name, if it is still there.
+        let ui_kept = self
+            .ui_family
+            .as_deref()
+            .is_some_and(|name| font::has_family(self.font_system.db(), name));
+        if !ui_kept {
+            self.ui_family = ui_text::pick_ui_family(&self.font_system);
+        }
+        let asked = std::mem::take(&mut self.font_asked);
+        let font = TerminalFont {
+            family: &asked,
+            size: self.font_size,
+            line_height: self.line_height,
+        };
+        self.reset(queue, font);
     }
 
     /// Direct `(char, style)` → `GlyphRegion` lookup. Returns `NULL_REGION`

@@ -110,19 +110,24 @@ impl App {
         }
     }
 
+    /// The font the terminal's text is drawn in when the one the
+    /// config names is not installed; None when it is drawn in the
+    /// one named. The setting stays what the user wrote: the font
+    /// drawn with is the renderer's to say.
+    pub(crate) fn terminal_family_in_its_place(&self) -> Option<String> {
+        let renderer = self.view.renderer.as_ref()?;
+        let used = renderer.terminal_family();
+        (!used.eq_ignore_ascii_case(&self.prefs.config.font.family)).then(|| used.to_string())
+    }
+
     /// A terminal font named in the config that is not installed is
-    /// not used: the renderer drew in a monospace font it knows
-    /// (and logged both names), the config in use takes that name,
-    /// and a notice says so. For launch; a font saved or typed
-    /// later is refused before it gets this far.
-    pub(crate) fn adopt_terminal_family(&mut self) {
-        let Some(renderer) = &self.view.renderer else {
-            return;
-        };
-        let used = renderer.terminal_family().to_string();
-        let asked = std::mem::take(&mut self.prefs.config.font.family);
-        self.prefs.config.font.family.clone_from(&used);
-        if !used.eq_ignore_ascii_case(&asked) {
+    /// not used: the renderer draws in a monospace font it knows
+    /// (and logged both names), and a notice says so. For launch,
+    /// and for when the config comes to name another family; not
+    /// for every save or change of size while it is still missing.
+    pub(crate) fn say_missing_terminal_family(&mut self) {
+        if let Some(used) = self.terminal_family_in_its_place() {
+            let asked = &self.prefs.config.font.family;
             self.flash_notice(
                 format!("config: no font named \"{asked}\" is installed; using {used}"),
                 flux_renderer::NoticeTone::Warning,

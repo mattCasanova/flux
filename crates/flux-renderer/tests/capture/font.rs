@@ -64,6 +64,40 @@ fn a_font_that_is_not_installed_is_replaced_by_a_known_monospace_one() {
     same(&mut known, &mut missing, "built again");
 }
 
+/// A family that is not installed is not found, however often it is
+/// looked for, and the renderer goes on drawing as it did. After the
+/// system's fonts are read again (what finding a newly installed
+/// font does) the text is the same pixels, the asked-for family is
+/// remembered, and no icon is lost.
+#[test]
+fn looking_for_a_font_and_reading_the_fonts_again_change_nothing_drawn() {
+    let Some(mut missing) =
+        Renderer::new_headless(known_size().0, known_size().1, MISSING, GlyphStyle::Regular).ok()
+    else {
+        assert!(
+            renderer().is_none(),
+            "one renderer was built and not the other"
+        );
+        return;
+    };
+    assert_eq!(missing.terminal_family_asked(), MISSING.family);
+    let before = row_of_text(&mut missing);
+    assert!(!missing.find_font_family(MISSING.family));
+    assert!(missing.find_font_family("menlo"), "installed: found");
+    assert!(
+        row_of_text(&mut missing).rgba == before.rgba,
+        "nothing changed"
+    );
+    missing.read_fonts_again().unwrap();
+    assert_eq!(missing.terminal_family_asked(), MISSING.family);
+    assert_eq!(missing.terminal_family(), "Menlo");
+    assert!(
+        row_of_text(&mut missing).rgba == before.rgba,
+        "the same text"
+    );
+    assert_eq!(missing.missing_icons(), Vec::new(), "the icons are there");
+}
+
 /// The size of the tests' window.
 const fn known_size() -> (u32, u32) {
     (super::pixels::WIDTH, super::pixels::HEIGHT)

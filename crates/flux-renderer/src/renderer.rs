@@ -341,8 +341,7 @@ impl Renderer {
             "font size must be a positive number, got {font_size}"
         );
         self.atlas.reset(&self.gpu.queue, font);
-        self.instance_count = 0;
-        self.lists_unsent = true;
+        self.forget_glyphs();
         Ok(())
     }
 
@@ -362,6 +361,53 @@ impl Renderer {
     /// font used in its place.
     pub fn terminal_family(&self) -> &str {
         &self.atlas.font_family
+    }
+
+    /// The family the config asked the terminal's text to be in.
+    pub fn terminal_family_asked(&self) -> &str {
+        &self.atlas.font_asked
+    }
+
+    /// Whether a font of this family is installed, looking at the
+    /// system's fonts again if it was not there when they were last
+    /// read: a font installed while Flux runs is found. That takes
+    /// up to a second, so this is for when a config that names the
+    /// family is read, not for every frame. When the fonts are read
+    /// again and the terminal's own font was missing, it may be drawn
+    /// in now: the caller lays the window out again.
+    pub fn find_font_family(&mut self, family: &str) -> bool {
+        if self.has_font_family(family) {
+            return true;
+        }
+        let found = self.atlas.find_family(&self.gpu.queue, family);
+        if found {
+            // The fonts were read again: every glyph is stale.
+            self.forget_glyphs();
+        }
+        found
+    }
+
+    /// Read the system's fonts again and draw from them. For tests:
+    /// what [`Self::find_font_family`] does when it finds a font
+    /// that was installed since launch.
+    ///
+    /// # Errors
+    ///
+    /// If the icon font built into Flux cannot be read.
+    #[doc(hidden)]
+    pub fn read_fonts_again(&mut self) -> Result<()> {
+        let (font_system, icon_faces) = atlas::installed_fonts()?;
+        self.atlas
+            .use_fonts(&self.gpu.queue, font_system, icon_faces);
+        self.forget_glyphs();
+        Ok(())
+    }
+
+    /// Every glyph placed so far may be stale: send nothing of them
+    /// until the caller has drawn its text again.
+    const fn forget_glyphs(&mut self) {
+        self.instance_count = 0;
+        self.lists_unsent = true;
     }
 
     /// Whether a font of this family is installed (or compiled in).
