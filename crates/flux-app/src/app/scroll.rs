@@ -63,7 +63,7 @@ impl App {
                     MOUSE_BTN_WHEEL_DOWN
                 };
                 for _ in 0..n.unsigned_abs() {
-                    self.term.forward_mouse(button, cell, true);
+                    self.forward_mouse(button, cell, true);
                 }
                 return;
             }
@@ -77,9 +77,10 @@ impl App {
                 (false, true) => b"\x1b[A",
                 (false, false) => b"\x1b[B",
             };
+            let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
                 for _ in 0..n.unsigned_abs() {
-                    if !pane.send(seq) {
+                    if !pane.send(seq, now) {
                         break;
                     }
                 }

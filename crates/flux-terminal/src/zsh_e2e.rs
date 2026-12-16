@@ -132,7 +132,7 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
         }
         match zsh.output.recv_timeout(Duration::from_millis(200)) {
             Ok(bytes) => {
-                state.process_bytes(&bytes);
+                state.process_bytes(&bytes, Instant::now());
                 let at_prompt = state.tracker_live_prompt().is_some();
                 if !at_prompt {
                     sent_for_this_prompt = false;

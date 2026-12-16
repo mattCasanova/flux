@@ -48,7 +48,8 @@ fn create_tab_spawns_through_the_domain_and_focuses_it() {
 
     let pane = mux.focused_pane_mut().unwrap();
     pane.pty.write(b"ls\r").unwrap();
-    pane.terminal.process_bytes(b"output\r\n");
+    pane.terminal
+        .process_bytes(b"output\r\n", std::time::Instant::now());
 
     // A second tab takes focus; ids stay distinct.
     mux.create_tab(seed(7, 80, 24)).unwrap();

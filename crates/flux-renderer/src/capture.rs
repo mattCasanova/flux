@@ -28,22 +28,22 @@ pub struct Frame {
 impl Frame {
     /// The `[r, g, b, a]` at pixel (`x`, `y`).
     ///
-    /// # Panics
-    ///
-    /// If (`x`, `y`) is outside the frame — in a test that is the bug
-    /// being hunted.
-    ///
-    /// A frame that holds fewer bytes than its size says (a hand-built
-    /// one; `Renderer::capture` never makes one) does not panic: the
-    /// missing pixel is an error in the log and reads as all zeros.
+    /// A pixel that is not there reads as all zeros, with an error
+    /// in the log: one outside the frame, or one a frame that holds
+    /// fewer bytes than its size says does not have (a hand-built
+    /// frame; `Renderer::capture` never makes one). No drawn pixel
+    /// is all zeros (a frame is opaque), so a test that asks for one
+    /// still fails.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
-        assert!(
-            x < self.width && y < self.height,
-            "pixel ({x}, {y}) is outside a {}x{} frame",
-            self.width,
-            self.height
-        );
+        if x >= self.width || y >= self.height {
+            log::error!(
+                "pixel ({x}, {y}) is outside a {}x{} frame",
+                self.width,
+                self.height
+            );
+            return [0; 4];
+        }
         let (pixels, _) = self.rgba.as_chunks::<4>();
         let at = num::usize_from_u32(y) * num::usize_from_u32(self.width) + num::usize_from_u32(x);
         pixels.get(at).copied().unwrap_or_else(|| {
@@ -59,28 +59,25 @@ impl Frame {
 
     /// Encode as a PNG file.
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// On a frame that cannot be a picture: a zero dimension
     /// (PNG has no such image) or pixel data of the wrong length.
     /// `Renderer::capture` never builds one; a hand-built `Frame` that
     /// does is a bug at the call site.
-    #[must_use]
-    pub fn to_png(&self) -> Vec<u8> {
-        assert!(
-            self.width > 0 && self.height > 0,
-            "cannot encode a {}x{} frame",
-            self.width,
-            self.height
-        );
-        assert_eq!(
-            self.rgba.len(),
-            num::usize_from_u32(self.width) * num::usize_from_u32(self.height) * 4,
-            "frame is {}x{} but holds {} bytes",
-            self.width,
-            self.height,
-            self.rgba.len()
-        );
+    pub fn to_png(&self) -> std::io::Result<Vec<u8>> {
+        let (width, height) = (self.width, self.height);
+        let refused = |why: String| std::io::Error::new(std::io::ErrorKind::InvalidInput, why);
+        if width == 0 || height == 0 {
+            return Err(refused(format!("cannot encode a {width}x{height} frame")));
+        }
+        let expected = num::usize_from_u32(width) * num::usize_from_u32(height) * 4;
+        if self.rgba.len() != expected {
+            return Err(refused(format!(
+                "frame is {width}x{height} but holds {} bytes",
+                self.rgba.len()
+            )));
+        }
         // Scanlines: one filter byte (0 = none) then the row.
         let row_bytes = num::usize_from_u32(self.width) * 4;
         let mut raw = Vec::with_capacity((row_bytes + 1) * num::usize_from_u32(self.height));
@@ -101,21 +98,20 @@ impl Frame {
         write_chunk(&mut png, *b"IHDR", &ihdr);
         write_chunk(&mut png, *b"IDAT", &zlib_stored(&raw));
         write_chunk(&mut png, *b"IEND", &[]);
-        png
+        Ok(png)
     }
 
     /// Write the frame to `path` as a PNG.
     ///
     /// # Errors
     ///
-    /// If the file cannot be created or written.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::to_png`] does.
+    /// If the frame cannot be a picture (see [`Self::to_png`]), or
+    /// the file cannot be created or written. No file is made for a
+    /// frame that cannot be encoded.
     pub fn write_png(&self, path: &Path) -> std::io::Result<()> {
+        let png = self.to_png()?;
         let mut file = std::fs::File::create(path)?;
-        file.write_all(&self.to_png())
+        file.write_all(&png)
     }
 }
 
@@ -220,7 +216,7 @@ mod tests {
             height: 2,
             rgba: (0u8..24).collect(),
         };
-        let png = frame.to_png();
+        let png = frame.to_png().unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 
         let mut at = 8;
@@ -263,25 +259,46 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "cannot encode a 0x4 frame")]
     fn zero_width_frame_is_refused_loudly() {
-        let _png = Frame {
+        let frame = Frame {
             width: 0,
             height: 4,
             rgba: Vec::new(),
-        }
-        .to_png();
+        };
+        let refused = frame.to_png().unwrap_err();
+        assert_eq!(refused.to_string(), "cannot encode a 0x4 frame");
     }
 
     #[test]
-    #[should_panic(expected = "holds 3 bytes")]
     fn short_pixel_data_is_refused_loudly() {
-        let _png = Frame {
+        let frame = Frame {
             width: 1,
             height: 1,
             rgba: vec![0; 3],
-        }
-        .to_png();
+        };
+        let refused = frame.to_png().unwrap_err();
+        assert_eq!(refused.to_string(), "frame is 1x1 but holds 3 bytes");
+        // And no file is left behind for it.
+        let dir = std::env::temp_dir().join(format!("flux-capture-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("short.png");
+        assert!(frame.write_png(&path).is_err());
+        assert!(!path.exists());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_pixel_outside_the_frame_reads_as_zeros() {
+        let frame = Frame {
+            width: 2,
+            height: 2,
+            rgba: vec![9; 16],
+        };
+        assert_eq!(frame.pixel(1, 1), [9; 4]);
+        // (2, 0) would be pixel 2 of the data, which is there: it
+        // is refused by its coordinate, not by a missing byte.
+        assert_eq!(frame.pixel(2, 0), [0; 4]);
+        assert_eq!(frame.pixel(0, 2), [0; 4]);
     }
 
     /// More than one stored block (rows * (1 + width * 4) > 65535).
@@ -296,6 +313,6 @@ mod tests {
         let z = zlib_stored(&vec![0u8; raw_len]);
         assert_eq!(z.len(), 2 + raw_len + 5 * raw_len.div_ceil(65_535) + 4);
         assert_eq!(z[2], 0, "first block is not final");
-        assert!(frame.to_png().len() > raw_len);
+        assert!(frame.to_png().unwrap().len() > raw_len);
     }
 }

@@ -1,0 +1,7 @@
+# The compiler Flux is built and checked with, here and in CI
+# (.github/workflows/ci.yml names the same version). Move both
+# together, after the gate passes on the new one.
+[toolchain]
+channel = "1.94.1"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-unknown-linux-gnu"]

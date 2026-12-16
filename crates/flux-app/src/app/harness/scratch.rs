@@ -56,15 +56,18 @@ impl TestApp {
         t.app
             .prefs
             .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
-        t.app.prefs.watch_config(scratch.dir().join("config.toml"));
+        let now = t.app.now();
+        t.app
+            .prefs
+            .watch_config(scratch.dir().join("config.toml"), now);
         Some(t)
     }
 
     /// The moment Flux next looks at its files comes: it looks.
     /// (The alarm is brought forward to now, not the clock put
-    /// ahead: notices are timed by the real clock.)
+    /// ahead: that would run out the notices on show as well.)
     pub(super) fn look(&mut self) {
-        let now = std::time::Instant::now();
+        let now = self.app.now();
         self.app.prefs.watch.as_mut().unwrap().due = now;
         self.app.run_timers(now);
     }

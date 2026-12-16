@@ -89,7 +89,6 @@ impl Tab {
         if self.root.contains(id) {
             Some(id)
         } else {
-            debug_assert!(false, "zoomed pane {id} is not in its tab");
             log::error!("zoomed pane {id} is not in its tab; treating the tab as not zoomed");
             None
         }

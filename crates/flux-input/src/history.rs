@@ -48,7 +48,7 @@ use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use entry::{Entry, same};
 use merge::{entries_of, fresh_from, merged};
@@ -75,9 +75,21 @@ impl CommandHistory {
     }
 
     fn store(&self) -> MutexGuard<'_, Store> {
-        // A panic while the store was held leaves the commands as
-        // they were; they are still the history.
-        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+        loop {
+            let poisoned = match self.store.lock() {
+                Ok(store) => return store,
+                Err(poisoned) => poisoned,
+            };
+            // A panic while the store was held leaves the commands as
+            // they were; they are still the history. The lock is
+            // marked sound again, so this is said once for each such
+            // panic, and the next turn of the loop takes it.
+            log::error!(
+                "the command history's lock was held by a thread that panicked; the commands it left are used as they are"
+            );
+            drop(poisoned);
+            self.store.clear_poison();
+        }
     }
 
     /// In-memory-only history with no persistence. Used in tests and

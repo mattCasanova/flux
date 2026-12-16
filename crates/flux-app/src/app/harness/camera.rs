@@ -206,7 +206,7 @@ fn scene_rail(t: &mut TestApp, camera: &Camera) {
     let (_, y) = t.sidebar_entry(1);
     let rail = f64::from(t.app.sidebar_width_px());
     t.move_to(rail * 0.5, y);
-    let set_off = std::time::Instant::now();
+    let set_off = t.app.now();
     t.app.update_sidebar_at(set_off + crate::rail::TRAVEL / 5);
     t.shoot(&camera.dir, "app-rail-opening");
     t.settle_rail();
@@ -251,7 +251,7 @@ fn scene_cards(t: &mut TestApp, camera: &Camera) {
     t.cd(1, &camera.cwd);
     t.feed(1, b"claude\r\n");
     t.feed(1, RUNNING);
-    TestApp::command_under_way();
+    t.command_under_way();
     t.feed(1, b"\x1b]2;Flux plan audit and execution\x07");
     let (x, y) = t.sidebar_entry(1);
     t.move_to(x, y);

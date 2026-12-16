@@ -140,18 +140,28 @@ impl PaneNode {
         self.panes_mut().into_iter().find(|p| p.id == id)
     }
 
-    /// Replace this leaf with a split holding it (first = left/top)
-    /// and `new_pane` (second = right/bottom). Caller guarantees `self`
-    /// is a leaf (see `split_at`).
-    fn split_this_leaf(&mut self, axis: SplitAxis, new_pane: Pane) {
-        debug_assert!(matches!(self, Self::Leaf(_)));
-        let old = std::mem::replace(self, Self::Leaf(Box::new(dummy_pane())));
-        *self = Self::Split {
-            axis,
-            ratio: 0.5,
-            first: Box::new(old),
-            second: Box::new(Self::Leaf(Box::new(new_pane))),
+    /// The pane that takes the focus when `leaving` is removed: the
+    /// one after it in layout order, or the one before the last.
+    ///
+    /// `None` when `leaving` is not in the tree, or is alone in it.
+    /// Both are bugs in the caller and are logged here: there is no
+    /// pane to name, and the caller must not move the focus.
+    pub(crate) fn neighbor_of(&self, leaving: PaneId) -> Option<PaneId> {
+        let ids = self.ids();
+        let Some(at) = ids.iter().position(|&id| id == leaving) else {
+            log::error!(
+                "pane {leaving} was expected in a tab that holds {ids:?}; no neighbor is named for it"
+            );
+            return None;
         };
+        let neighbor = ids
+            .get(at + 1)
+            .or_else(|| at.checked_sub(1).and_then(|before| ids.get(before)))
+            .copied();
+        if neighbor.is_none() {
+            log::error!("pane {leaving} is alone in its tab; it has no neighbor to take the focus");
+        }
+        neighbor
     }
 
     /// Whether a pane with this id is in the tree.
@@ -256,11 +266,13 @@ fn dummy_pane() -> Pane {
 
 /// Split the leaf `target` inside `node`, directing the new pane down
 /// the child that actually holds the target (so the move-only pane is
-/// never lost).
+/// never lost). The target becomes the first child (left or top) of
+/// the new split, `new_pane` the second.
 ///
-/// An error if the way to the target ends at a page: a page has no
-/// panes to split. The new pane is dropped then, and its shell with
-/// it.
+/// An error, with the tree left as it was, if the way to the target
+/// ends anywhere but at its leaf: at another pane (the target is not
+/// in the tree) or at a page (a page has no panes to split). The new
+/// pane is dropped then, and its shell with it.
 pub(crate) fn split_at(
     node: &mut PaneNode,
     target: PaneId,
@@ -268,10 +280,24 @@ pub(crate) fn split_at(
     new_pane: Pane,
 ) -> Result<()> {
     match node {
-        PaneNode::Leaf(pane) => {
-            debug_assert_eq!(pane.id, target);
-            node.split_this_leaf(axis, new_pane);
+        PaneNode::Leaf(pane) if pane.id == target => {
+            let old = std::mem::replace(node, PaneNode::Leaf(Box::new(dummy_pane())));
+            *node = PaneNode::Split {
+                axis,
+                ratio: 0.5,
+                first: Box::new(old),
+                second: Box::new(PaneNode::Leaf(Box::new(new_pane))),
+            };
             Ok(())
+        }
+        // Every caller takes the target from the tree it then hands
+        // over, so this is a bug if it is ever reached.
+        PaneNode::Leaf(pane) => {
+            let found = pane.id;
+            log::error!(
+                "pane {target} was to be split, but the way to it ends at pane {found}; nothing is split"
+            );
+            anyhow::bail!("asked to split pane {target}, which is not in the tab")
         }
         PaneNode::Split { first, second, .. } => {
             if first.contains(target) {

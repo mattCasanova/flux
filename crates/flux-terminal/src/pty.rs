@@ -384,7 +384,11 @@ impl PtyManager {
         let Some(fd): Option<RawFd> = self.master.as_raw_fd() else {
             return false;
         };
+        // SAFETY: `termios` is a C struct of integers and integer
+        // arrays, for which all zeros is a value.
         let mut termios: libc::termios = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is the PTY master, open for as long as `self`
+        // is; `termios` is a whole struct the call may write to.
         if unsafe { libc::tcgetattr(fd, &raw mut termios) } != 0 {
             return false;
         }
@@ -398,7 +402,10 @@ impl PtyManager {
         false
     }
 
-    /// Spawn the background reader thread.
+    /// Spawn the background reader thread. It ends when the shell's
+    /// side closes, or when the pane does: a `PtyManager` dropped
+    /// takes the events' receiver with it, and there is then no one
+    /// to read for.
     fn spawn_reader_thread(
         mut reader: Box<dyn Read + Send>,
         tx: mpsc::Sender<PtyEvent>,
@@ -407,33 +414,42 @@ impl PtyManager {
         thread::spawn(move || {
             let mut buf = [0u8; 4096];
             loop {
-                match reader.read(&mut buf) {
-                    Ok(0) => {
-                        drop(tx.send(PtyEvent::Exited));
-                        wake();
-                        break;
-                    }
+                let event = match reader.read(&mut buf) {
+                    Ok(0) => PtyEvent::Exited,
                     Ok(n) => {
-                        // A reader that claims more bytes than the
-                        // buffer holds cannot be believed again.
-                        let Some(read) = buf.get(..n) else {
+                        if let Some(read) = buf.get(..n) {
+                            PtyEvent::Output(read.to_vec())
+                        } else {
+                            // A reader that claims more bytes than
+                            // the buffer holds cannot be believed
+                            // again.
                             log::error!(
                                 "the PTY reader says it read {n} bytes into a buffer of {}; reading stops",
                                 buf.len()
                             );
-                            drop(tx.send(PtyEvent::Exited));
-                            wake();
-                            break;
-                        };
-                        drop(tx.send(PtyEvent::Output(read.to_vec())));
-                        wake(); // Tell the event loop to redraw
+                            PtyEvent::Exited
+                        }
                     }
                     Err(e) => {
                         log::error!("PTY read error: {e}");
-                        drop(tx.send(PtyEvent::Exited));
-                        wake();
-                        break;
+                        PtyEvent::Exited
                     }
+                };
+                let last = matches!(event, PtyEvent::Exited);
+                if tx.send(event).is_err() {
+                    // Not an error: the pane was closed while its
+                    // shell still had something to say. This is
+                    // found at the first read after the pane went. A
+                    // shell that writes nothing leaves the reader
+                    // waiting in `read` until the shell ends, which
+                    // it does when the pane is dropped (the child is
+                    // killed), and that ends the read.
+                    log::debug!("the PTY's pane is gone; its reader stops");
+                    break;
+                }
+                wake(); // Tell the event loop to redraw
+                if last {
+                    break;
                 }
             }
         });

@@ -138,3 +138,33 @@ cognitive_complexity = "warn"
 # longer fires there.
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
+# A result that must be used is handled or logged, never bound to
+# `_` and dropped.
+let_underscore_must_use = "warn"
+# An error is not thrown away on its way to becoming another one.
+map_err_ignore = "warn"
+# Flux ends by returning from `main`, so every destructor runs.
+exit = "warn"
+# Each unsafe block says why it is sound, and does one unsafe thing.
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+# A pattern that names every field says so: no `..` that would hide
+# a field added later.
+rest_pat_in_fully_bound_structs = "warn"
+# Code is not switched off for tests: under `cfg(not(test))` it is
+# code no test can reach.
+cfg_not_test = "warn"
+# Clean today, and kept so:
+# - a value is dropped, not leaked.
+mem_forget = "warn"
+# - a float literal is a number the type can hold exactly as written.
+lossy_float_literal = "warn"
+# - a function is not turned into a number.
+fn_to_numeric_cast_any = "warn"
+# - a loop that never ends is in a function that says so (`-> !`).
+infinite_loop = "warn"
+# - no `Drop` that does nothing.
+empty_drop = "warn"
+# - "is a file" is asked as "is not a folder": a link or a pipe is
+#   neither a file nor a folder.
+filetype_is_file = "warn"

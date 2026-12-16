@@ -47,8 +47,9 @@ impl App {
             // Fallback path (bash/fish): source the script in each
             // shell just started. Visible at startup — their invisible
             // bootstraps (--rcfile / vendor_conf.d) are future work.
+            let now = self.now();
             for (_, pane) in self.term.mux.all_panes_mut() {
-                if pane.send(source_cmd.as_bytes()) {
+                if pane.send(source_cmd.as_bytes(), now) {
                     log::info!("Shell integration injected into pane {}", pane.id);
                 }
             }

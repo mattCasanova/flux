@@ -179,8 +179,11 @@ impl MuxState {
     /// # Errors
     ///
     /// If there is no tab in front or it shows a page, so there is no
-    /// pane to split; or if the new pane does not start (see
-    /// [`Self::create_tab`]). The tab is left as it was.
+    /// pane to split; if the tab's focus is not one of its panes (a
+    /// bug elsewhere, logged here); or if the new pane does not start
+    /// (see [`Self::create_tab`]). The tab is left as it was: its
+    /// zoom stands, and where the split is refused no shell is
+    /// started.
     pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
         anyhow::ensure!(
             self.focused_tab().is_some_and(|tab| tab.page().is_none()),
@@ -190,6 +193,17 @@ impl MuxState {
             .focused_tab()
             .map(|t| t.focus)
             .context("no focused pane to split")?;
+        // Asked before a shell is started or the zoom ended: a split
+        // that cannot be made must cost nothing.
+        if !self
+            .focused_tab()
+            .is_some_and(|tab| tab.root.contains(target))
+        {
+            log::error!(
+                "the tab in front focuses pane {target}, which it does not hold; nothing is split and no shell is started"
+            );
+            anyhow::bail!("the focused pane {target} is not in its tab");
+        }
         let pane = self.spawn_pane(new)?;
         let new_id = pane.id;
         let tab = self.tabs.get_mut(self.current_tab).context("no tab")?;
@@ -210,21 +224,22 @@ impl MuxState {
         if matches!(tab.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
             return true;
         }
+        let Some(neighbor) = tab.root.neighbor_of(focus) else {
+            // The focus names a pane the tab does not hold (logged
+            // above): there is nothing to close. Put the focus back
+            // on a pane that is there.
+            if let Some(first) = tab.root.ids().first() {
+                tab.focus = *first;
+            }
+            return false;
+        };
         // The zoomed pane is the focused one, and it is going away.
         tab.unzoom();
-        // Focus a neighbor first: the pane after (or before) in layout order.
-        let ids = tab.root.ids();
-        let idx = ids.iter().position(|&i| i == focus).unwrap_or(0);
-        let next = ids
-            .get(idx + 1)
-            .or_else(|| idx.checked_sub(1).and_then(|i| ids.get(i)))
-            .copied();
-        tab.root.remove_leaf(focus);
-        if let Some(next) = next {
-            tab.focus = next;
-        } else if let Some(first) = tab.root.ids().first() {
-            tab.focus = *first;
+        if tab.root.remove_leaf(focus).is_none() {
+            log::error!("pane {focus} is in its tab but could not be removed; it stays open");
+            return false;
         }
+        tab.focus = neighbor;
         false
     }
 
@@ -240,26 +255,29 @@ impl MuxState {
         if matches!(&tab.root, PaneNode::Leaf(p) if p.id == pane_id) {
             return Some(tab_idx);
         }
-        let ids = tab.root.ids();
-        let idx = ids.iter().position(|&i| i == pane_id).unwrap_or(0);
-        let neighbor = ids
-            .get(idx + 1)
-            .or_else(|| idx.checked_sub(1).and_then(|i| ids.get(i)))
-            .copied();
+        let neighbor = tab.root.neighbor_of(pane_id);
         // A hidden pane's shell exiting leaves zoom alone; the zoomed
         // pane's own exit ends it.
         if tab.zoomed == Some(pane_id) {
             tab.unzoom();
         }
-        tab.root.remove_leaf(pane_id);
+        if tab.root.remove_leaf(pane_id).is_none() {
+            log::error!("pane {pane_id} is in a tab but could not be removed; it stays open");
+            return None;
+        }
         if matches!(tab.root, PaneNode::Leaf(_)) {
             // The last hidden pane is gone: nothing left to zoom over.
             tab.unzoom();
         }
         if tab.focus == pane_id {
-            tab.focus = neighbor
-                .or_else(|| tab.root.ids().first().copied())
-                .unwrap_or(pane_id);
+            // Without a neighbor (logged where it was looked for) the
+            // first pane left stands in: one that exists.
+            match neighbor.or_else(|| tab.root.ids().first().copied()) {
+                Some(next) => tab.focus = next,
+                None => log::error!(
+                    "pane {pane_id} had the focus and left no pane to take it; the tab has no focus"
+                ),
+            }
         }
         None
     }

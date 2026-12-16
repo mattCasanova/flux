@@ -46,8 +46,9 @@ impl App {
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::is_executing);
         if pty_owns {
+            let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
-                pane.paste(&text);
+                pane.paste(&text, now);
             }
         } else {
             // Multi-line paste: normalize \r\n to \n, strip trailing \r.

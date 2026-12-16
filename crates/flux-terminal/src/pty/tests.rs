@@ -142,3 +142,58 @@ fn dropping_the_manager_ends_the_shell() {
         "shell {pid} outlived its pane"
     );
 }
+
+/// Bytes without end, and word on a channel when it is dropped.
+struct Endless(mpsc::Sender<()>);
+
+impl Read for Endless {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        buf.fill(b'x');
+        Ok(buf.len())
+    }
+}
+
+impl Drop for Endless {
+    fn drop(&mut self) {
+        // The test may have given up waiting; then no one hears.
+        self.0.send(()).ok();
+    }
+}
+
+/// A pane closed while its shell still writes: the reader has no one
+/// to read for, and stops (dropping its end of the PTY) instead of
+/// reading on.
+#[test]
+fn the_reader_stops_when_its_pane_is_gone() {
+    let (dropped_tx, dropped) = mpsc::channel();
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    PtyManager::spawn_reader_thread(Box::new(Endless(dropped_tx)), tx, Box::new(|| {}));
+    assert_eq!(
+        dropped.recv_timeout(Duration::from_secs(5)),
+        Ok(()),
+        "the reader was still reading for a pane that is gone"
+    );
+}
+
+/// While the pane is there, every read reaches it and wakes the
+/// event loop, and the end of the shell's output is the last word.
+#[test]
+fn the_reader_passes_on_output_and_then_the_end() {
+    let (tx, rx) = mpsc::channel();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = calls.clone();
+    let wake: WakeCallback = Box::new(move || {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    PtyManager::spawn_reader_thread(Box::new(&b"hello"[..]), tx, wake);
+    let limit = Duration::from_secs(5);
+    assert!(matches!(rx.recv_timeout(limit), Ok(PtyEvent::Output(bytes)) if bytes == b"hello"));
+    assert!(matches!(rx.recv_timeout(limit), Ok(PtyEvent::Exited)));
+    assert!(rx.recv_timeout(limit).is_err(), "nothing after the end");
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "one wake for each event"
+    );
+}

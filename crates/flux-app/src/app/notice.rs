@@ -77,7 +77,7 @@ impl App {
     /// [`Self::flash_after`], saying whether the message is about a
     /// fault in the theme.
     fn flash_in_turn(&mut self, text: String, tone: NoticeTone, theme_fault: bool) {
-        let now = std::time::Instant::now();
+        let now = self.now();
         if self.notices.say_in_turn(text, tone, theme_fault, now) {
             self.refresh_notice();
             self.view.request_redraw();
@@ -86,7 +86,8 @@ impl App {
 
     /// Show `text` as a notice for a few seconds.
     pub(super) fn flash_notice(&mut self, text: String, tone: NoticeTone) {
-        self.notices.say(text, tone, std::time::Instant::now());
+        let now = self.now();
+        self.notices.say(text, tone, now);
         self.refresh_notice();
         self.view.request_redraw();
     }
@@ -110,7 +111,7 @@ impl App {
     /// changes what [`Self::notice_text`] returns, and after anything
     /// that moves or re-rasterizes it: a resize, a font change.
     pub(super) fn refresh_notice(&mut self) {
-        self.refresh_notice_at(std::time::Instant::now());
+        self.refresh_notice_at(self.now());
     }
 
     fn refresh_notice_at(&mut self, now: std::time::Instant) {
@@ -123,4 +124,22 @@ impl App {
             None => renderer.hide_notice(),
         }
     }
+}
+
+/// A path fit for one line of a notice: control characters dropped,
+/// and a long one cut in the middle, keeping both ends.
+pub(super) fn short_path(path: &std::path::Path) -> String {
+    const KEEP: usize = 24;
+    let clean: Vec<char> = path
+        .display()
+        .to_string()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    if clean.len() <= KEEP * 2 + 1 {
+        return clean.into_iter().collect();
+    }
+    let head: String = clean.iter().take(KEEP).collect();
+    let tail: String = clean.iter().skip(clean.len() - KEEP).collect();
+    format!("{head}…{tail}")
 }

@@ -31,7 +31,7 @@ jobs:
           rustup default 1.94.1
           rustup target add ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Package
         run: tar czf flux-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release flux
       - uses: actions/upload-artifact@v4

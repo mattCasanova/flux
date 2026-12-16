@@ -54,13 +54,13 @@ impl Preferences {
         self.theme_problems = problems;
     }
 
-    /// Follow `config` (and the theme file it leads to) from now on.
-    pub(crate) fn watch_config(&mut self, config: PathBuf) {
+    /// Follow `config` (and the theme file it leads to) from `now` on.
+    pub(crate) fn watch_config(&mut self, config: PathBuf, now: Instant) {
         self.watch = Some(ConfigWatch::new(
             config,
             self.config.clone(),
             self.theme_file(),
-            Instant::now(),
+            now,
         ));
     }
 

@@ -158,7 +158,7 @@ impl SpanTracker {
         }
     }
 
-    /// OSC 133;C at `row`. Without an open prompt span (integration
+    /// OSC 133;C at `row`, at `now`. Without an open prompt span (integration
     /// came alive mid-command) a header-less span starts here.
     ///
     /// A second C while the last span is ALREADY executing is an echo
@@ -166,8 +166,7 @@ impl SpanTracker {
     /// emitting its own OSC 133 set (iTerm2's does — dogfood 08-23,
     /// pain #26) and is ignored; minting a span from it planted
     /// phantom blocks on output rows.
-    pub(crate) fn output_start(&mut self, row: AbsRow) {
-        let now = Instant::now();
+    pub(crate) fn output_start(&mut self, row: AbsRow, now: Instant) {
         match self.spans.back_mut() {
             Some(last) if last.at_prompt() => {
                 last.output_start = Some(row);
@@ -196,15 +195,18 @@ impl SpanTracker {
         })
     }
 
-    /// OSC 133;D at `row`. A `D` with no open span (the first precmd of
-    /// a session fires one before any prompt) is ignored.
-    pub(crate) fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>) {
+    /// OSC 133;D at `row`, at `now`. A `D` with no open span (the
+    /// first precmd of a session fires one before any prompt) is
+    /// ignored.
+    pub(crate) fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>, now: Instant) {
         if let Some(last) = self.spans.back_mut()
             && !last.is_closed()
         {
             last.end = Some(row.max(last.prompt_start));
             last.exit_code = exit_code;
-            last.duration = last.started_at.map(|t| t.elapsed());
+            last.duration = last
+                .started_at
+                .map(|started| now.saturating_duration_since(started));
         }
     }
 
@@ -275,9 +277,9 @@ mod tests {
         t.prompt_start(10);
         t.prompt_end(11, 2);
         assert_eq!(t.live_prompt(), Some((10, 11)));
-        t.output_start(12);
+        t.output_start(12, Instant::now());
         assert_eq!(t.live_prompt(), None, "command running — no live prompt");
-        t.command_end(20, Some(1));
+        t.command_end(20, Some(1), Instant::now());
         let span = t.spans().next().copied().expect("one span");
         assert_eq!(span.prompt_start, 10);
         assert_eq!(span.prompt_end, Some((11, 2)));
@@ -304,7 +306,7 @@ mod tests {
         let mut t = SpanTracker::new();
         t.prompt_start(0);
         t.prompt_end(0, 2);
-        t.command_end(1, Some(0)); // precmd after an empty Enter
+        t.command_end(1, Some(0), Instant::now()); // precmd after an empty Enter
         t.prompt_start(1);
         assert_eq!(t.spans().count(), 2);
         let first = t.spans().next().unwrap();
@@ -316,7 +318,7 @@ mod tests {
     #[test]
     fn stray_d_before_any_prompt_is_ignored() {
         let mut t = SpanTracker::new();
-        t.command_end(0, Some(0));
+        t.command_end(0, Some(0), Instant::now());
         assert_eq!(t.spans().count(), 0);
     }
 
@@ -338,8 +340,8 @@ mod tests {
         let mut t = SpanTracker::new();
         // Old span entirely in history (rows 0..3), history size 20.
         t.prompt_start(0);
-        t.output_start(1);
-        t.command_end(3, Some(0));
+        t.output_start(1, Instant::now());
+        t.command_end(3, Some(0), Instant::now());
         // Live prompt on screen line 2 (abs = 22).
         let live = t.abs(20, 2);
         t.prompt_start(live);
@@ -353,8 +355,8 @@ mod tests {
     fn reset_and_reflow_drop_everything() {
         let mut t = SpanTracker::new();
         t.prompt_start(0);
-        t.output_start(1);
-        t.command_end(5, Some(0));
+        t.output_start(1, Instant::now());
+        t.command_end(5, Some(0), Instant::now());
         t.prompt_start(5);
         t.columns_changed();
         assert_eq!(t.spans().count(), 0);
@@ -368,10 +370,10 @@ mod tests {
     fn prune_keeps_open_and_partially_retained_spans() {
         let mut t = SpanTracker::new();
         t.prompt_start(0);
-        t.output_start(1);
-        t.command_end(10, Some(0)); // rows 0..10
+        t.output_start(1, Instant::now());
+        t.command_end(10, Some(0), Instant::now()); // rows 0..10
         t.prompt_start(10);
-        t.output_start(11); // running
+        t.output_start(11, Instant::now()); // running
         t.history_dropped(5);
         assert_eq!(t.spans().count(), 2, "first span still has rows 5..10");
         t.history_dropped(5);

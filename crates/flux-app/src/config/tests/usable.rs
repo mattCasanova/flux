@@ -109,3 +109,31 @@ fn a_window_side_is_kept_within_its_range_and_refused_outside_it() {
         }
     }
 }
+
+/// `look` is reached only with a style `usable_or` let through. One
+/// that got there unchecked draws a block, and the log says what it
+/// was: not a silent default.
+#[test]
+fn a_cursor_style_that_was_never_checked_is_logged_and_drawn_as_a_block() {
+    use crate::test_log::{at, logged};
+    use flux_renderer::CursorStyle;
+    let mut cursor = shipped().cursor;
+    for (style, look) in [
+        ("block", CursorStyle::Block),
+        ("underline", CursorStyle::Underline),
+    ] {
+        cursor.style = style.into();
+        let (drawn, log) = logged(|| cursor.look());
+        assert_eq!(drawn, look);
+        assert!(log.is_empty(), "{log:?}");
+    }
+    cursor.style = "beam".into();
+    let (drawn, log) = logged(|| cursor.look());
+    assert_eq!(drawn, CursorStyle::Block);
+    assert_eq!(
+        at(&log, log::Level::Error),
+        [
+            "the cursor style is \"beam\", neither \"block\" nor \"underline\", and was not refused when the config was read; a block is drawn"
+        ]
+    );
+}

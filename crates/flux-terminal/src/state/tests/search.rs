@@ -7,7 +7,7 @@ fn search_focuses_newest_match_first_and_cycles() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..60 {
         let word = if i % 20 == 5 { "needle" } else { "hay" };
-        state.process_bytes(format!("line {i} {word}\r\n").as_bytes());
+        state.feed(format!("line {i} {word}\r\n").as_bytes());
     }
     // Matches at lines 5, 25, 45. Live screen shows 37..60.
     the_newest_match_is_focused_first(&mut state);
@@ -71,7 +71,7 @@ fn clearing_the_search_takes_every_flag_off(state: &mut TerminalState) {
 #[test]
 fn search_with_no_match_and_regex_metachars() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(b"price is $5.00 (approx)\r\n");
+    state.feed(b"price is $5.00 (approx)\r\n");
     assert!(
         state.search_set("$5.00 (approx)"),
         "metacharacters matched literally"

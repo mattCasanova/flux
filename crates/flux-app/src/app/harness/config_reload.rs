@@ -167,7 +167,7 @@ fn the_files_are_looked_at_once_a_second() {
     assert_eq!(t.app.run_timers(due), Some(due + crate::watch::POLL));
     // An app that follows no file sets no such alarm.
     let mut plain = TestApp::new().unwrap();
-    assert_eq!(plain.app.run_timers(std::time::Instant::now()), None);
+    assert_eq!(plain.app.run_timers(plain.app.now()), None);
 }
 
 /// Custom keys in the config (a table whose order is not fixed) do
@@ -187,7 +187,10 @@ fn a_config_with_custom_keys_still_reads_a_theme_save_as_just_that() {
         };
         t.app.new_tab();
         std::fs::write(scratch.dir().join("config.toml"), &with_keys).unwrap();
-        t.app.prefs.watch_config(scratch.dir().join("config.toml"));
+        let now = t.app.now();
+        t.app
+            .prefs
+            .watch_config(scratch.dir().join("config.toml"), now);
         std::fs::write(
             scratch.dir().join("config.toml"),
             with_keys.replacen("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"", 1),

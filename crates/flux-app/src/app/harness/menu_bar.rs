@@ -56,7 +56,7 @@ fn a_menu_pick_does_what_its_key_does() {
                 set_up(&mut t);
                 t.app.menu.last_key_action = None;
                 if by_menu {
-                    t.app.run_menu_action(action, std::time::Instant::now());
+                    t.app.run_menu_action(action, t.app.now());
                 } else {
                     t.act(action);
                 }
@@ -87,14 +87,13 @@ fn a_menu_pick_of_an_unbound_action_still_runs() {
         [("new_tab".to_string(), String::new())].into();
     t.app.prefs.keymap = t.app.prefs.keymap.clone().with_overrides(&unbind);
     assert!(t.app.prefs.keymap.chord_for(Action::NewTab).is_none());
-    let now = std::time::Instant::now;
     let tabs = t.tabs();
-    t.app.run_menu_action(Action::NewTab, now());
+    t.app.run_menu_action(Action::NewTab, t.app.now());
     assert_eq!(t.tabs(), tabs + 1);
 
     t.act(Action::CommandPalette);
     t.app.menu.last_menu_action = None;
-    t.app.run_menu_action(Action::NewTab, now());
+    t.app.run_menu_action(Action::NewTab, t.app.now());
     assert!(!t.overlay(), "the overlay was put away");
     assert_eq!(t.tabs(), tabs + 2);
 }
@@ -104,7 +103,7 @@ fn a_menu_pick_of_an_unbound_action_still_runs() {
 /// presses apart in time are two presses.
 #[test]
 fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
     let tabs = t.tabs();
 
@@ -128,11 +127,11 @@ fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
 
     // Menu pick first, then the key of the same press: stamped in
     // the future so the key, pressed now, is surely within reach.
-    t.app.menu.last_menu_action = Some((Action::NewTab, Instant::now() + Duration::from_secs(5)));
+    t.app.menu.last_menu_action = Some((Action::NewTab, t.app.now() + Duration::from_secs(5)));
     t.act(Action::NewTab);
     assert_eq!(t.tabs(), tabs + 2, "the key of a press the menu ran");
     // A pick long ago does not eat a key.
-    let long_ago = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+    let long_ago = t.app.now().checked_sub(Duration::from_secs(5)).unwrap();
     t.app.menu.last_menu_action = Some((Action::NewTab, long_ago));
     t.act(Action::NewTab);
     assert_eq!(t.tabs(), tabs + 3);

@@ -132,7 +132,7 @@ impl App {
                     None => "Colors from the settings file".to_string(),
                 };
                 let file = match self.prefs.watched_config() {
-                    Some(file) => super::tabs::short_path(file),
+                    Some(file) => super::notice::short_path(file),
                     None => "not saved: no settings file".to_string(),
                 };
                 Some(state.view(&self.settings_config(), &theme, &self.prefs.theme, &file))

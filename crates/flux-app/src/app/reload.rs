@@ -339,7 +339,7 @@ impl App {
 
     /// Look at the followed files now, whatever the time.
     pub(crate) fn poll_config_now(&mut self) {
-        let now = Instant::now();
+        let now = self.now();
         if let Some(watch) = &mut self.prefs.watch {
             watch.due = now;
         }

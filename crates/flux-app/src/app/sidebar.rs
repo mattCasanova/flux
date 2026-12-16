@@ -5,7 +5,7 @@ mod card;
 mod edge;
 mod facts;
 
-pub(super) use facts::{short_path, tab_label, tab_name};
+pub(super) use facts::{tab_label, tab_name};
 
 use flux_renderer::TabStatus;
 use flux_types::num;
@@ -59,15 +59,20 @@ pub(crate) struct Sidebar {
 
 impl Sidebar {
     /// Shown, and as a rail, as the config says; nothing drawn yet.
-    pub(crate) fn new(config: &crate::config::SidebarConfig) -> Self {
+    /// `now` is when Flux starts: the rail is closed as of then, and
+    /// the sliding bars are counted from it.
+    pub(crate) const fn new(
+        config: &crate::config::SidebarConfig,
+        now: std::time::Instant,
+    ) -> Self {
         Self {
             visible: config.visible,
             as_rail: config.rail,
-            rail: crate::rail::Reveal::closed(std::time::Instant::now()),
+            rail: crate::rail::Reveal::closed(now),
             rail_was_moving: false,
             sweep: Sweep {
                 sliding: false,
-                from: std::time::Instant::now(),
+                from: now,
             },
             last_drawn: None,
             wakeup: None,

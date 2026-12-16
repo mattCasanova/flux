@@ -235,14 +235,15 @@ impl Pane {
 }
 
 impl Pane {
-    /// Send bytes to the shell. Returns false when the write failed.
+    /// Send bytes to the shell, as the user's doing at `now`. Returns
+    /// false when the write failed.
     ///
     /// A failed write means the PTY is gone or wedged — the keystroke
     /// is lost either way, so it is logged (with the pane and size, not
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
-    pub fn send(&mut self, bytes: &[u8]) -> bool {
-        self.last_input = Some(std::time::Instant::now());
+    pub fn send(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
+        self.last_input = Some(now);
         self.reply(bytes)
     }
 
@@ -265,11 +266,13 @@ impl Pane {
 
     /// Send text as one paste: wrapped in bracketed-paste markers when
     /// the program on the other end asked for them, raw otherwise.
-    pub fn paste(&mut self, text: &str) -> bool {
+    pub fn paste(&mut self, text: &str, now: std::time::Instant) -> bool {
         if !self.terminal.is_bracketed_paste() {
-            return self.send(text.as_bytes());
+            return self.send(text.as_bytes(), now);
         }
-        self.send(b"\x1b[200~") && self.send(text.as_bytes()) && self.send(b"\x1b[201~")
+        self.send(b"\x1b[200~", now)
+            && self.send(text.as_bytes(), now)
+            && self.send(b"\x1b[201~", now)
     }
 
     /// Submit a command line from the input editor and accept it.
@@ -279,20 +282,21 @@ impl Pane {
     /// shatters loops into per-line parse errors. Bracketed paste
     /// loads the whole block into the shell's edit buffer; the
     /// trailing `\r` then accepts it in a single parse.
-    pub fn submit(&mut self, line: &str) -> bool {
+    pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
         let sent = if line.contains('\n') {
-            self.paste(line)
+            self.paste(line, now)
         } else {
-            self.send(line.as_bytes())
+            self.send(line.as_bytes(), now)
         };
-        sent && self.send(b"\r")
+        sent && self.send(b"\r", now)
     }
 
-    /// Resize the terminal grid and tell the shell. A failed PTY
-    /// resize leaves the program drawing for the old size — logged.
-    pub fn resize_grid(&mut self, cols: usize, rows: usize) {
+    /// Resize the terminal grid, at `now`, and tell the shell. A
+    /// failed PTY resize leaves the program drawing for the old size
+    /// — logged.
+    pub fn resize_grid(&mut self, cols: usize, rows: usize, now: std::time::Instant) {
         // The repaint a resize provokes is an answer, not work.
-        self.last_input = Some(std::time::Instant::now());
+        self.last_input = Some(now);
         // A size the terminal refuses (it has logged why) is not
         // told to the shell either: the two must agree.
         if !self.terminal.resize(cols, rows) {

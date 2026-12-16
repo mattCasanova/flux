@@ -77,9 +77,9 @@ impl DiskLooks<'_, '_> {
         if !self.around.look_on_disk || self.looked > PATHS_MOST {
             return false;
         }
-        let began = std::time::Instant::now();
+        let watch = crate::stopwatch::Stopwatch::start();
         let found = exists(text, self.around);
-        self.took += began.elapsed();
+        self.took += watch.stop();
         found
     }
 }

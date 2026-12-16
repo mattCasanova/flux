@@ -271,7 +271,6 @@ impl MuxState {
                     // at least a pane that exists.
                     focus: number(tab.focus).unwrap_or_else(|| {
                         log::error!("tab {} focuses a pane it does not hold", tab.id);
-                        debug_assert!(false, "tab focus outside its tree");
                         0
                     }),
                     zoomed: tab.is_zoomed(),

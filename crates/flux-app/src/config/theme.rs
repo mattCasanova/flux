@@ -5,7 +5,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct ThemeConfig {
     /// The theme in use: a built-in one, or a file in the themes
-    /// folder (see `theme.rs`). When set, colors come from that theme
+    /// folder (see `crate::theme`, in `src/theme.rs`). When set, colors come from that theme
     /// alone and the color keys below are ignored.
     #[serde(default)]
     pub name: Option<String>,

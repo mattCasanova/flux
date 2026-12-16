@@ -157,12 +157,13 @@ impl super::Terminals {
         }
     }
 
-    /// The tabs changed, or a shell changed folder: the saved layout
-    /// is out of date. It is written within [`SAVE_DELAY`], by
-    /// [`super::App::run_timers`]; changes until then ride on that write.
-    pub(crate) fn session_changed(&mut self) {
+    /// The tabs changed, or a shell changed folder, at `now`: the
+    /// saved layout is out of date. It is written within
+    /// [`SAVE_DELAY`], by [`super::App::run_timers`]; changes until
+    /// then ride on that write.
+    pub(crate) fn session_changed(&mut self, now: std::time::Instant) {
         if self.session.is_some() && self.session_save_due.is_none() {
-            self.session_save_due = Some(std::time::Instant::now() + SAVE_DELAY);
+            self.session_save_due = Some(now + SAVE_DELAY);
         }
     }
 }

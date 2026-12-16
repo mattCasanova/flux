@@ -13,6 +13,8 @@ pub mod autocomplete;
 mod editor;
 pub mod highlight;
 pub mod history;
+#[cfg(test)]
+mod test_log;
 
 pub use autocomplete::{Autocomplete, CandidateKind, Token};
 pub use editor::InputEditor;

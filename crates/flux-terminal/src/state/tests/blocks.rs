@@ -9,13 +9,13 @@ fn block_command_at_row_reads_the_echo_and_scroll_to_block_steps() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "echo one", &["one"], 0);
     for i in 0..30 {
-        state.process_bytes(format!("filler {i}\r\n").as_bytes());
+        state.feed(format!("filler {i}\r\n").as_bytes());
     }
     // Wait — filler here is inside no span; give it a real cycle.
     cycle(&mut state, "~ >", "ls -la /tmp", &["a", "b"], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
 
     // At the tail: the `ls -la /tmp` header is visible; find its row.
     let grid = state.grid_snapshot();
@@ -54,9 +54,9 @@ fn click_selects_a_block_by_any_of_its_rows_and_copy_gets_it_all() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "ls", &["a", "b"], 0);
     cycle(&mut state, "~ >", "true", &[], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     let header_row = (0..grid.rows)
         .find(|&r| TerminalState::grid_row_text(&grid, r).starts_with("~ >ls"))
@@ -95,9 +95,9 @@ fn block_selection_steps_with_clamping_and_scrolls_into_view() {
     let refs: Vec<&str> = filler.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "old", &refs, 0);
     cycle(&mut state, "~ >", "new", &["y"], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
 
     // Nothing selected + step selects the NEWEST block.
     assert!(state.select_block_step(-1));
@@ -119,9 +119,9 @@ fn block_selection_steps_with_clamping_and_scrolls_into_view() {
 fn last_block_output_returns_exactly_the_output() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "printf hi", &["hi there", "line 2"], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     assert_eq!(
         state.last_block_output().as_deref(),
         Some("hi there\nline 2")
@@ -138,9 +138,9 @@ fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
     let output: Vec<String> = (0..40).map(|i| format!("out {i}")).collect();
     let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "make world", &refs, 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
 
     // Tail: the header is off-screen above; its output fills the view.
     let grid = state.grid_snapshot();
@@ -163,22 +163,22 @@ fn sticky_header_marks_failed_and_running_blocks() {
     let output: Vec<String> = (0..30).map(|i| format!("err {i}")).collect();
     let refs: Vec<&str> = output.iter().map(String::as_str).collect();
     cycle(&mut state, "~ >", "bad cmd", &refs, 2);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     let sticky = grid.sticky_header.expect("failed block spans top");
     assert!(sticky.failed);
 
     // A still-running command that overflowed the screen.
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
-    state.process_bytes(b"tail -f log\r\n");
-    state.process_bytes(C);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
+    state.feed(b"tail -f log\r\n");
+    state.feed(C);
     for i in 0..40 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
     let grid = state.grid_snapshot();
     let sticky = grid.sticky_header.expect("running block spans top");
@@ -215,11 +215,11 @@ fn format_duration_ranges() {
 #[test]
 fn prompt_reappears_as_header_once_command_runs() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
-    state.process_bytes(b"sleep 1\r\n");
-    state.process_bytes(C);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
+    state.feed(b"sleep 1\r\n");
+    state.feed(C);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "~ >sleep 1");
     let theme = ResolvedTheme::default();
@@ -276,7 +276,7 @@ fn exit_label_yields_to_a_right_prompt() {
 #[test]
 fn a_row_below_the_screen_is_not_read() {
     let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
-    state.process_bytes(b"one\r\ntwo\r\n");
+    state.feed(b"one\r\ntwo\r\n");
     let history = state.term.grid().history_size();
     let first = state.tracker.abs(history, 0);
     // The screen is four rows; ask for forty.

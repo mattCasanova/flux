@@ -50,7 +50,7 @@ impl App {
                 .keymap
                 .action_for(&event.logical, &event.unmodified, self.modifiers);
         if let Some(action) = action
-            && !self.menu.key_may_run(action, std::time::Instant::now())
+            && !self.menu.key_may_run(action, self.now())
         {
             // The menu bar has just run this chord's action.
             return;
@@ -135,7 +135,7 @@ impl App {
     /// Run what was picked in the menu bar since the last look.
     pub(crate) fn run_menu_picks(&mut self) {
         for action in self.menu.picked() {
-            self.run_menu_action(action, std::time::Instant::now());
+            self.run_menu_action(action, self.now());
         }
     }
 
@@ -302,10 +302,11 @@ impl App {
             self.modifiers,
             asked,
         );
+        let now = self.now();
         if let Some(bytes) = bytes
             && let Some(pane) = self.term.pane_mut()
         {
-            pane.send(&bytes);
+            pane.send(&bytes, now);
         }
 
         self.view.request_redraw();
