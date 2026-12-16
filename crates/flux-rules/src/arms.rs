@@ -106,20 +106,27 @@ fn arms(code: &Squeezed, open: usize, close: usize) -> Vec<Arm> {
     arms
 }
 
+/// The braces of the body that opens after `from`: where it opens
+/// and where it closes. `None` when a `;` comes before any `{`: what
+/// is at `from` has no body.
+pub(crate) fn body_after(code: &Squeezed, from: usize) -> Option<(usize, usize)> {
+    let text = code.text();
+    let open = find_top(text, from, text.len(), "{")?;
+    if find_top(text, from, open, ";").is_some() {
+        return None;
+    }
+    Some((open, code.closing(open)?))
+}
+
 /// Every `match` in the code, the ones inside others too.
 pub(crate) fn matches(code: &Squeezed) -> Vec<Match> {
     let text = code.text();
     known::places(text, "match")
         .into_iter()
         .filter_map(|at| {
-            let from = at + "match".len();
-            let open = find_top(text, from, text.len(), "{")?;
-            // A `;` first means this `match` opens no arms here (a
-            // word in a macro's pattern, say).
-            if find_top(text, from, open, ";").is_some() {
-                return None;
-            }
-            let close = code.closing(open)?;
+            // No body means this `match` opens no arms here (a word
+            // in a macro's pattern, say).
+            let (open, close) = body_after(code, at + "match".len())?;
             Some(Match {
                 at,
                 arms: arms(code, open, close),

@@ -12,6 +12,11 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    # A warm run is expected to take under 10 minutes on the Mac and
+    # under 5 on Linux. A cold cache builds the renderer in release
+    # twice (the scene pictures), and a change to many lines of the
+    # mutation-tested crates runs many breaks: both fit in this.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,14 +31,29 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # The gate's two tools that are not part of cargo, at the
+      # The gate's three tools that are not part of cargo, at the
       # versions the gate was written against.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.21.0,cargo-machete@0.9.1
+      # cargo-mutants ships no arm64 macOS binary; on the Mac this
+      # installs the x86_64 one, to run under Rosetta. Should the
+      # step fail, or the binary not run, the next step builds it.
+      - uses: taiki-e/install-action@v2
+        continue-on-error: true
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: cargo-mutants runs, or is built
+        run: cargo mutants --version || cargo install --locked cargo-mutants@27.1.0
+      # The count of copied code (scripts/duplicates.sh) runs jscpd
+      # through npx; jscpd 4.3.0 needs Node 22.12 or newer.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       # One script, the same one run before every merge:
       # format, lints (warnings are errors), the rules on the source,
-      # docs, tests, dependencies.
+      # dependencies, copied code, docs, tests, mutation tests on the lines
+      # changed and, on the Mac, the scene pictures before and after.
       - name: Gate
         run: scripts/gate.sh
         env:
@@ -46,3 +66,18 @@ jobs:
           # have Metal, so there a skip is a failure; Linux runners
           # have no driver and may skip.
           FLUX_REQUIRE_GPU: ${{ runner.os == 'macOS' && '1' || '' }}
+          # Breaks tested at once: one fewer than the runner's cores
+          # (3 on the Mac, 4 on Linux).
+          FLUX_MUTANTS_JOBS: ${{ runner.os == 'macOS' && '2' || '3' }}
+          # Where the pictures of scenes that changed unsaid are left.
+          FLUX_SCENES_OUT: ${{ runner.temp }}/scenes
+      # What the change looks like, for whoever has to decide whether
+      # it was meant. There is nothing to upload unless a scene failed.
+      - name: Pictures of the scenes that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenes-failed-${{ matrix.os }}
+          path: ${{ runner.temp }}/scenes/failed
+          if-no-files-found: ignore
+          retention-days: 7

@@ -222,11 +222,8 @@ fn a_new_tab_from_settings_takes_the_shells_folder() {
     t.cd(0, &folder);
     t.act(Action::OpenSettings);
     let before = t.app.prefs.config.font.family.clone();
-    let (x, y) = t.settings_part(1, RowPart::Control);
-    t.click(x, y);
-    for _ in 0..before.chars().count() {
-        t.key(NamedKey::Backspace);
-    }
+    t.click_setting(1, RowPart::Control);
+    t.rub_out(before.chars().count());
     t.type_text("Monaco");
     t.act(Action::NewTab);
     assert_eq!(

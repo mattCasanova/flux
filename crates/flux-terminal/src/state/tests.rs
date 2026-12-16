@@ -49,6 +49,14 @@ fn cycle(state: &mut TerminalState, prompt: &str, cmd: &str, output: &[&str], co
     state.feed(&d(code));
 }
 
+/// The (row, col) of every cell of `grid` that wears `flag`.
+fn flagged(grid: &TerminalGrid, flag: CellFlags) -> Vec<(usize, usize)> {
+    (0..grid.rows)
+        .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
+        .filter(|&(row, col)| grid.get(row, col).flags.contains(flag))
+        .collect()
+}
+
 fn at_prompt(cols: usize, scrollback: usize) -> TerminalState {
     let mut state = TerminalState::new(cols, 24, scrollback, ResolvedTheme::default());
     state.feed(A);

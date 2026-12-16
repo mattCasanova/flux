@@ -65,6 +65,17 @@ pub(crate) struct PlacedGlyph {
     pub region: GlyphRegion,
 }
 
+/// The pixels a line may take, and which end of a text too wide
+/// for them is kept.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Room {
+    /// The start is kept and the cut marked with an ellipsis.
+    Start(f32),
+    /// The end is kept, with no mark: for text being typed, whose
+    /// end must stay in view.
+    End(f32),
+}
+
 /// A shaped line of UI text.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct UiLine {
@@ -216,68 +227,68 @@ impl GlyphAtlas {
         UiLine { glyphs, width }
     }
 
-    /// Shape `text`, dropping letters from its start until what is
-    /// left is no wider than `max_width` pixels: for text being typed,
-    /// whose end must stay in view.
-    pub(crate) fn fit_ui_tail(
-        &mut self,
-        queue: &wgpu::Queue,
-        text: &str,
-        font: UiFont,
-        max_width: f32,
-    ) -> UiLine {
-        let whole = self.shape_ui(queue, text, font);
-        if whole.width <= max_width {
-            return whole;
-        }
-        let chars: Vec<char> = text.chars().collect();
-        // The fewest letters to drop: `low` never fits, `high` does.
-        let (mut low, mut high) = (0usize, chars.len());
-        let mut best = UiLine::default();
-        while high - low > 1 {
-            let mid = usize::midpoint(low, high);
-            let tail: String = chars.iter().skip(mid).collect();
-            let line = self.shape_ui(queue, &tail, font);
-            if line.width <= max_width {
-                best = line;
-                high = mid;
-            } else {
-                low = mid;
-            }
-        }
-        best
-    }
-
-    /// Shape `text`, cutting it with an ellipsis if it is wider than
-    /// `max_width` pixels.
+    /// Shape `text`, cut as `room` says if it is wider than the
+    /// pixels `room` gives it.
     pub(crate) fn fit_ui(
         &mut self,
         queue: &wgpu::Queue,
         text: &str,
         font: UiFont,
-        max_width: f32,
+        room: Room,
     ) -> UiLine {
+        let (Room::Start(max_width) | Room::End(max_width)) = room;
         let whole = self.shape_ui(queue, text, font);
         if whole.width <= max_width {
             return whole;
         }
-        // Drop characters from the end until it fits with the mark.
         let chars: Vec<char> = text.chars().collect();
-        let (mut low, mut high) = (0usize, chars.len());
-        let mut best = UiLine::default();
-        while low < high {
-            let mid = (low + high).div_ceil(2);
-            let mut cut: String = chars.iter().take(mid).collect();
-            cut.truncate(cut.trim_end().len());
-            cut.push('…');
-            let line = self.shape_ui(queue, &cut, font);
-            if line.width <= max_width {
-                best = line;
-                low = mid;
-            } else {
-                high = mid - 1;
-            }
+        match room {
+            // Drop characters from the end until it fits with the
+            // mark: the more kept, the wider.
+            Room::Start(_) => best_fit(chars.len() + 1, max_width, false, |kept| {
+                let mut cut: String = chars.iter().take(kept).collect();
+                cut.truncate(cut.trim_end().len());
+                cut.push('…');
+                self.shape_ui(queue, &cut, font)
+            }),
+            // The fewest letters to drop from the start: the more
+            // dropped, the narrower.
+            Room::End(_) => best_fit(chars.len(), max_width, true, |dropped| {
+                let tail: String = chars.iter().skip(dropped).collect();
+                self.shape_ui(queue, &tail, font)
+            }),
         }
-        best
     }
+}
+
+/// The widest line no wider than `max_width` pixels among those
+/// `shape` makes of the numbers above 0 and below `end`; an empty
+/// line when none fits. `narrows` says which way the lines go: true
+/// when a larger number makes a narrower line (letters dropped),
+/// false when a wider one (letters kept). Found by halving, so
+/// `shape` is asked only a few times.
+fn best_fit(
+    end: usize,
+    max_width: f32,
+    narrows: bool,
+    mut shape: impl FnMut(usize) -> UiLine,
+) -> UiLine {
+    // Of the two, one end fits and the other does not: `high` fits
+    // when the lines narrow, `low` when they widen.
+    let (mut low, mut high) = (0usize, end);
+    let mut best = UiLine::default();
+    while high - low > 1 {
+        let mid = usize::midpoint(low, high);
+        let line = shape(mid);
+        let fits = line.width <= max_width;
+        if fits {
+            best = line;
+        }
+        if fits == narrows {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    best
 }

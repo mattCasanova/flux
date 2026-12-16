@@ -264,9 +264,7 @@ fn the_command_line_is_colored_as_it_is_typed() {
     t.feed(0, b"\x1b]7770;names;git grep ls\x1b\\");
     t.type_text(" ");
     assert_eq!(color_of(&t, 0), Some(1), "not a command: red");
-    for _ in 0..5 {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(5);
     t.type_text("git commit -m 'x'");
     assert_eq!(color_of(&t, 0), Some(2), "a command: green");
     assert_eq!(color_of(&t, 4), None, "an argument: plain");

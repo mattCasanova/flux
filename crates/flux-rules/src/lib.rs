@@ -24,6 +24,8 @@ mod doors;
 #[cfg(test)]
 mod edges;
 #[cfg(test)]
+mod embedded;
+#[cfg(test)]
 mod file_length;
 #[cfg(test)]
 mod known;

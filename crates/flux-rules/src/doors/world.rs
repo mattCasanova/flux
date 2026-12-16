@@ -83,15 +83,7 @@ pub(super) const ENV: Door = Door {
     open: &[
         file(
             "crates/flux-shell/src/lib.rs",
-            "`SHELL`: which shell to run",
-        ),
-        file(
-            "crates/flux-shell/src/zsh.rs",
-            "`HISTFILE`: where zsh keeps its history",
-        ),
-        file(
-            "crates/flux-shell/src/bash.rs",
-            "`HISTFILE`: where bash keeps its history",
+            "`SHELL`: which shell to run; `HISTFILE`: where zsh and bash keep their history",
         ),
         file(
             "crates/flux-shell/src/fish.rs",
@@ -112,7 +104,7 @@ pub(super) const ENV: Door = Door {
     ],
 };
 
-/// Rule 5. The environment is read in seven files.
+/// Rule 5. The environment is read in five files.
 #[test]
 fn the_environment_is_read_in_the_named_files() {
     ENV.check("the environment is read");

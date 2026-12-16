@@ -15,16 +15,7 @@ use flux_types::Rect;
 /// Two panes side by side (or one over the other) with their frames,
 /// the one in focus bordered.
 fn split(renderer: &mut Renderer, stage: Stage, side_by_side: bool, focus_first: bool) {
-    let (width, height) = stage.window();
-    let pad = stage.px(8.0);
-    let room = Rect::new(
-        pad,
-        stage.top() + pad,
-        width - pad * 2.0,
-        height - stage.top() - pad * 2.0,
-    );
-    let outer = Rect::new(0.0, stage.top(), width, height - stage.top());
-    let gap = stage.px(9.0);
+    let (room, outer, gap) = stage.pane_room();
     let (first, gutter, second) = if side_by_side {
         let half = ((room.width - gap) * 0.5).floor();
         (

@@ -6,15 +6,7 @@ use log::Level;
 
 use super::*;
 use crate::state::search::regex_escape;
-use crate::test_log::{at, logged};
-
-/// The (row, col) of every cell of `grid` that wears `flag`.
-fn flagged(grid: &TerminalGrid, flag: CellFlags) -> Vec<(usize, usize)> {
-    (0..grid.rows)
-        .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
-        .filter(|&(row, col)| grid.get(row, col).flags.contains(flag))
-        .collect()
-}
+use flux_testlog::{at, logged};
 
 /// Sixty lines on a 24-row screen, `needle` on lines 5, 25 and 45.
 /// History holds 37 lines, so they sit at grid lines -32, -12 and 8.

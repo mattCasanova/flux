@@ -4,7 +4,7 @@
 use log::Level;
 
 use super::*;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// A 10-column, 6-row screen: `ab` on line 0, 25 letters wrapped
 /// over lines 1 to 3, `end` on line 4.

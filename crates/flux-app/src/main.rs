@@ -24,8 +24,6 @@ mod platform;
 mod rail;
 mod settings;
 mod stopwatch;
-#[cfg(test)]
-mod test_log;
 mod theme;
 mod theme_picker;
 mod watch;

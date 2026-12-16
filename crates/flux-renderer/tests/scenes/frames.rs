@@ -3,25 +3,9 @@
 use crate::stage::{Camera, Stage};
 use flux_types::Rect;
 
-/// The room the panes share and the space it sits in (under the
-/// titlebar, the window's padding inside it), and the gap between
-/// two panes.
-fn pane_room(stage: Stage) -> (Rect, Rect, f32) {
-    let (width, height) = stage.window();
-    let pad = stage.px(8.0);
-    let room = Rect::new(
-        pad,
-        stage.top() + pad,
-        width - pad * 2.0,
-        height - stage.top() - pad * 2.0,
-    );
-    let outer = Rect::new(0.0, stage.top(), width, height - stage.top());
-    (room, outer, stage.px(9.0))
-}
-
 /// Three panes side by side, and the two gutters between them.
 fn three_panes(stage: Stage) -> ([Rect; 3], [Rect; 2]) {
-    let (room, _, gap) = pane_room(stage);
+    let (room, _, gap) = stage.pane_room();
     let third = ((room.width - gap * 2.0) / 3.0).floor();
     let pane = |x: f32, width: f32| Rect::new(x, room.y, width, room.height);
     let panes = [
@@ -42,7 +26,7 @@ fn three_panes(stage: Stage) -> ([Rect; 3], [Rect; 2]) {
 /// Four panes, two over two, and their gutters: one down the whole
 /// room, and one across each half.
 fn four_panes(stage: Stage) -> ([Rect; 4], [Rect; 3]) {
-    let (room, _, gap) = pane_room(stage);
+    let (room, _, gap) = stage.pane_room();
     let half_w = ((room.width - gap) * 0.5).floor();
     let half_h = ((room.height - gap) * 0.5).floor();
     let right_x = room.x + half_w + gap;
@@ -73,14 +57,14 @@ pub(crate) fn frame_scenes(camera: &mut Camera) {
         ("frames-3-no-focus", None),
     ] {
         camera.shot(name, |renderer, stage| {
-            let (room, outer, _) = pane_room(stage);
+            let (room, outer, _) = stage.pane_room();
             let (panes, gutters) = three_panes(stage);
             let focused = focus.map(|at: usize| panes[at]);
             renderer.set_pane_frames(&gutters, focused, room, outer);
         });
     }
     camera.shot("frames-uneven-gutters", |renderer, stage| {
-        let (room, outer, _) = pane_room(stage);
+        let (room, outer, _) = stage.pane_room();
         let (panes, gutters) = three_panes(stage);
         let thin = Rect::new(gutters[0].x, gutters[0].y, 4.0, gutters[0].height);
         renderer.set_pane_frames(&[thin, gutters[1]], Some(panes[1]), room, outer);
@@ -100,7 +84,7 @@ pub(crate) fn four_pane_scenes(camera: &mut Camera) {
         ("frames-4-gutter-across-first", 3, true),
     ] {
         camera.shot(name, |renderer, stage| {
-            let (room, outer, _) = pane_room(stage);
+            let (room, outer, _) = stage.pane_room();
             let (panes, mut gutters) = four_panes(stage);
             if across_first {
                 gutters.swap(0, 1);

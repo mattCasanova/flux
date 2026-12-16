@@ -141,6 +141,35 @@ pub fn activity(
 }
 
 impl Pane {
+    /// A pane whose shell, on the other end of `pty`, has said and
+    /// been sent nothing yet. It has no place on the screen and no
+    /// folder to start in until its maker gives it one.
+    pub(crate) fn new(
+        id: PaneId,
+        domain_id: DomainId,
+        pty: Box<dyn Pty + Send>,
+        terminal: TerminalState,
+        input: InputEditor,
+    ) -> Self {
+        Self {
+            id,
+            domain_id,
+            pty,
+            terminal,
+            input,
+            viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
+            chrome: (false, 1),
+            last_output: None,
+            last_input: None,
+            last_byte: None,
+            title: None,
+            command_title: None,
+            said: None,
+            said_by: None,
+            start_dir: None,
+        }
+    }
+
     /// The folder this pane's shell is in: what the shell last
     /// reported, or, until it reports, where it was asked to start.
     #[must_use]

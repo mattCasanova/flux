@@ -72,11 +72,7 @@ impl App {
         if matches!(self.overlays.popup, PopupState::Autocomplete)
             && self.typing.autocomplete.active()
         {
-            let Some((buffer, cursor)) = self
-                .term
-                .input_ref()
-                .map(|e| (e.buffer().to_string(), e.cursor()))
-            else {
+            let Some((buffer, cursor)) = self.typed_line() else {
                 return;
             };
             if !self.typing.autocomplete.update_filter(&buffer, cursor) {
@@ -86,14 +82,17 @@ impl App {
         }
     }
 
+    /// The line in the focused pane's editor and where its cursor
+    /// is, in bytes. `None` with no pane in focus.
+    fn typed_line(&self) -> Option<(String, usize)> {
+        let editor = self.term.input_ref()?;
+        Some((editor.buffer().to_string(), editor.cursor()))
+    }
+
     /// Summon the autocomplete popup at the cursor (Tab in cooked
     /// mode). A single match skips the menu and completes inline.
     pub(super) fn open_autocomplete(&mut self) {
-        let Some((buffer, cursor)) = self
-            .term
-            .input_ref()
-            .map(|e| (e.buffer().to_string(), e.cursor()))
-        else {
+        let Some((buffer, cursor)) = self.typed_line() else {
             return;
         };
 
@@ -129,11 +128,7 @@ impl App {
     /// Insert the selected candidate into the buffer, close the menu,
     /// and stop (no auto-reopen — Tab again descends).
     pub(in crate::app) fn commit_autocomplete_selection(&mut self) {
-        let Some((buffer, cursor)) = self
-            .term
-            .input_ref()
-            .map(|e| (e.buffer().to_string(), e.cursor()))
-        else {
+        let Some((buffer, cursor)) = self.typed_line() else {
             return;
         };
         if let Some((replace_start, replacement)) = self.typing.autocomplete.commit(&buffer, cursor)

@@ -32,6 +32,7 @@ flux-app        the window, the event loop, everything on top
 ├── flux-shell      which shell, its history file, its script
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
+flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
@@ -53,8 +54,11 @@ melt, and cargo accepts it without a word.
 feature on (so an optional dependency counts) and for every target
 system, once for shipped code and build scripts and once with tests.
 A crate that is not in the table fails, so a new crate has to be
-placed. One edge is for tests only: `flux-terminal` uses
-`flux-shell` to run a real zsh.
+placed. Two kinds of edge are for tests only: `flux-terminal` uses
+`flux-shell` to run a real zsh, and the five crates whose tests
+read the log (`flux-types`, `flux-shell`, `flux-input`,
+`flux-terminal`, `flux-app`) use `flux-testlog`, which no crate
+ships.
 
 **Cannot see.** What a crate does with a dependency it is allowed.
 A Flux crate reached through a package from outside (none depends
@@ -146,7 +150,7 @@ words fails too.
 | The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-app/src/stopwatch.rs` |
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
 | Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
-| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `zsh.rs`, `bash.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs` |
+| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs` |
 | Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`, `fish.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
 | Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |
 | Waiting on the GPU | `block_on`, `wait_indefinitely`, `PollType::Wait` | `flux-renderer/src/core/gpu.rs`, `core/render_pass.rs` |
@@ -364,6 +368,129 @@ and another added in the same change (the count is the same).
 `.ok()` on something that is not a `Result`. An empty catch-all
 written `_ => {\n // why\n}` is counted (the comment is blanked),
 but `_ => { () }` or `_ => return` is not.
+
+## No copied code
+
+**Rule.** The same run of code is not in two places. Copies are
+counted in lines, shipped code and tests apart, and the two numbers
+are at the top of `scripts/duplicates.sh` (`shipped_limit`, which
+is 0, and `tests_limit`). Each count equals its number: one more
+copied line fails, and one fewer fails too, until the number is
+lowered in the same change. Raising a number is a change to a gate
+file, and `loosened.md` must say so.
+
+**Why.** A fix made to one copy is not made to the other. Flux had
+five copies of the helper its tests read the log with (now one
+crate, `flux-testlog`) and the same fifteen-field `Pane` written
+out in three places.
+
+**Checked by** `scripts/duplicates.sh`, a step of the full gate. It
+runs [jscpd](https://github.com/kucherenko/jscpd) at a pinned
+version over every `.rs` file under `crates/`. A copy is 50 tokens
+or more over 6 lines or more, the same token for token; comments
+are not compared, so a copy under a reworded comment is still one.
+A copy counts as tests when either of its places is test code (a
+crate's `tests` or `examples` folder, a module under
+`#[cfg(test)]`); otherwise as shipped. jscpd is fetched with `npx`, so the step needs Node and
+the network: with `FLUX_OFFLINE=1` it says copied code was not
+checked, and passes.
+
+**Let be.** Two things that read alike today and are not one thing
+are named in the script's `excepted` list by their two places, with
+the reason; an entry that fits no copy fails. There is one: the
+loop that undoes `\n` and `\\` in fish's history file
+(`flux-shell`) and in Flux's own (`flux-input`). They are two
+files' formats, each free to change, in two crates with no edge
+between them.
+
+**Cannot see.** jscpd compares tokens, not meaning. Two functions
+that do the same work under different names pass, and so does a
+copy with one variable renamed part-way through, which cuts it
+into pieces too small to count. A copy under 50 tokens or 6 lines
+passes. One copy taken out and another of the same length put in
+leaves the count as it was. The numbers for tests hold today's
+repeats of set-up (each 7 to 10 lines): the rule stops more, and
+does not say those are right.
+
+## What is drawn does not change unseen
+
+**Rule.** A change leaves every scene picture as it was, to the
+byte, or names each scene it changes, with the reason, in
+`crates/flux-renderer/tests/scenes/changed.md`.
+
+**Why.** Drawing code is mostly numbers, and a wrong number still
+compiles and still draws something. A refactor that moves a row by
+one pixel is found by eye, weeks later, or never. The scenes
+(`crates/flux-renderer/tests/scenes.rs`: 228 states of the
+renderer's screens, each on five screens) turn that into a list of
+files that differ. It is also why the mutation tests leave drawing
+code out: the pictures hold it.
+
+**Checked by** `scripts/scenes.sh`, a step of the full gate on a Mac
+with `FLUX_REQUIRE_GPU=1`, which CI's macOS job is. It is a script
+and not a test in `flux-rules`, since it builds the renderer twice.
+It checks out the commit the change started from, renders the scenes
+from that commit and from the tree on the same machine, and compares
+the files by SHA-256. No picture is stored and nothing is "close
+enough": the pictures are the same from run to run on one machine,
+and on one machine only. A scene that differs fails unless a line
+added by this change names it (`- find-*@*.png: the stripe is 3 px
+wide`). A new line that names no scene that differs fails, and so
+does an old line edited or removed. A scene on one side only is
+listed and passes. When it fails, the tree's pictures of the failing
+scenes are kept, and CI uploads them.
+
+Nothing is drawn when nothing a picture is made from differs from
+the base. The script takes that to be, and prints with
+`scripts/scenes.sh --inputs`: the workspace crates `flux-renderer`
+is built and tested from, whole (asked of `cargo tree`; today itself
+and `flux-types`); every file outside them that their code embeds
+with `include_str!`, `include_bytes!` and the like (today the shader
+and the icon font under `resources/`), found by reading the code;
+`Cargo.lock`, the top `Cargo.toml`, `rust-toolchain.toml` and the
+script. The step then says which paths it compared and passes. This
+rests on one claim: the same sources, embedded files, lock file and
+compiler draw the same pictures. `FLUX_SCENES_ALWAYS=1` draws them
+whatever changed.
+
+Two things stand behind the skip. The rule
+`what_the_renderer_embeds_is_compared_before_a_picture_is_skipped`
+(`crates/flux-rules/src/embedded.rs`) finds the embedded files its
+own way and fails if one is not on the script's list, or is named by
+anything but one plain string. And once a week CI draws everything
+against the tree of eight days ago (`scripts/scenes.sh --report`,
+in `.github/workflows/mutants.yml`). That run covers many changes at
+once, so it fails on one thing only, a scene that differs and that
+no line added since names; a line that names nothing that differs
+any more (a picture changed and changed back) is printed as a note.
+
+A line cannot excuse everything: one with no plain character of a
+scene's name before the `@`, or one that matches every scene, is
+refused.
+
+**Cannot see.**
+- A draw path no scene uses: a state of a screen that is not on the
+  list in `scenes.rs`, text in a font other than Menlo and the
+  system's, and whatever the app draws by calling the renderer in an
+  order no scene does.
+- Other platforms. The comparison runs on macOS, on Metal. What
+  Linux draws, or another GPU, is not compared anywhere.
+- The real window. Scenes are drawn off screen by the renderer
+  alone: no surface, no resize, no move between screens, no app.
+- A change that reaches both sides alike. Both are drawn by today's
+  system, driver and fonts, so a new macOS that moves every glyph
+  shows nothing here.
+- A picture changed by something outside the paths above is not
+  drawn by the gate: a file read when the test runs and not
+  embedded, a file a build script reads, a file embedded by a macro
+  of another name. The weekly run draws it, up to a week late and
+  without saying which change did it.
+- Whether a change that was named is right. The line says someone
+  meant it; only an eye on the picture says it is good.
+- Anything at all where the step does not run: Linux, and a Mac
+  where `FLUX_REQUIRE_GPU` is not `1`. The gate says in one line
+  that the scenes were not compared. A base from before the scenes
+  test existed is said and passed.
 
 ## What the rules cannot see, all of them
 

@@ -112,6 +112,42 @@ impl TestApp {
             .expect("the section is on the page");
         (f64::from(x), f64::from(y))
     }
+
+    /// Click `part` of settings row `row`.
+    pub(super) fn click_setting(&mut self, row: usize, part: flux_renderer::RowPart) {
+        let (x, y) = self.settings_part(row, part);
+        self.click(x, y);
+    }
+
+    /// Click section `index` of the settings page.
+    pub(super) fn click_section(&mut self, index: usize) {
+        let (x, y) = self.settings_section(index);
+        self.click(x, y);
+    }
+
+    /// Press Backspace `times` times.
+    pub(super) fn rub_out(&mut self, times: usize) {
+        for _ in 0..times {
+            self.key(winit::keyboard::NamedKey::Backspace);
+        }
+    }
+
+    /// Run a program in pane 0 that prints `paint` (which takes the
+    /// alternate screen), and draw until the window has settled.
+    pub(super) fn full_screen(&mut self, paint: &[u8]) {
+        self.feed(0, RUNNING);
+        self.feed(0, paint);
+        for _ in 0..4 {
+            self.app.update_display();
+        }
+    }
+
+    /// The color of the window's bottom-right corner, outside every
+    /// cell: the edge around the panes.
+    pub(super) fn edge_color(&mut self) -> [u8; 4] {
+        let frame = self.app.view.renderer.as_mut().unwrap().capture().unwrap();
+        frame.pixel(1596, 996)
+    }
 }
 
 impl TestApp {

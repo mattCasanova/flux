@@ -212,43 +212,37 @@ impl Canvas<'_> {
 
     /// One of a list: the one chosen, and a chevron.
     fn choice(&mut self, value: &str, slot: Slot) -> Placed {
-        let ui = self.ui;
-        let size = self.pt(measure::LABEL_PT);
         let pad = self.px(measure::CHOICE_PAD);
         let icon = self.px(measure::CHEVRON);
-        let text = self.text(
-            value,
-            size,
-            UiWeight::Regular,
-            self.pt(measure::FIELD_WIDTH),
-        );
-        let rect = self.control_box(slot, (text.width + pad * 3.0 + icon).round());
-        self.pressable(rect, slot.over(ControlPart::Whole));
-        self.draw(
-            &text,
-            rect.x + pad,
-            Band::of(rect).text_top(size),
-            ui.input_text,
-        );
+        let rect = self.named_box(value, slot, pad, |text| text + pad * 3.0 + icon);
         let at = Point::new(
             rect.x + rect.width - pad - icon,
             Band::of(rect).center(icon),
         );
-        self.icon(Icon::ChevronDown, at, icon, ui.input_dim);
+        self.icon(Icon::ChevronDown, at, icon, self.ui.input_dim);
         Placed::whole(rect)
     }
 
     /// Something to do: its name in a box.
     fn button(&mut self, label: &str, slot: Slot) -> Placed {
-        let size = self.pt(measure::LABEL_PT);
         let pad = self.px(measure::BUTTON_PAD);
-        let text = self.text(
-            label,
-            size,
-            UiWeight::Regular,
-            self.pt(measure::FIELD_WIDTH),
-        );
-        let rect = self.control_box(slot, (text.width + pad * 2.0).round());
+        let rect = self.named_box(label, slot, pad, |text| text + pad * 2.0);
+        Placed::whole(rect)
+    }
+
+    /// A box to press with `name` in it, `pad` pixels in from its
+    /// left edge. `width` is handed the name's width and gives the
+    /// box's. Returns the box.
+    fn named_box(
+        &mut self,
+        name: &str,
+        slot: Slot,
+        pad: f32,
+        width: impl FnOnce(f32) -> f32,
+    ) -> Rect {
+        let size = self.pt(measure::LABEL_PT);
+        let text = self.text(name, size, UiWeight::Regular, self.pt(measure::FIELD_WIDTH));
+        let rect = self.control_box(slot, width(text.width).round());
         self.pressable(rect, slot.over(ControlPart::Whole));
         self.draw(
             &text,
@@ -256,7 +250,7 @@ impl Canvas<'_> {
             Band::of(rect).text_top(size),
             self.ui.input_text,
         );
-        Placed::whole(rect)
+        rect
     }
 
     /// A color: its swatch, and beside it a field with `hex` in it,

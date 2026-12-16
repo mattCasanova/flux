@@ -224,13 +224,9 @@ fn scene_settings(t: &mut TestApp, camera: &Camera) {
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.shoot(&camera.dir, "app-settings");
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
-    let (x, y) = t.settings_part(3, flux_renderer::RowPart::Control);
-    t.click(x, y);
-    for _ in 0..4 {
-        t.key(NamedKey::Backspace);
-    }
+    t.click_section(1);
+    t.click_setting(3, flux_renderer::RowPart::Control);
+    t.rub_out(4);
     t.shoot(&camera.dir, "app-settings-colors");
     t.key(NamedKey::Escape);
     t.act(Action::ClosePane);
@@ -282,9 +278,7 @@ fn scene_input_color(t: &mut TestApp, camera: &Camera) {
 /// `app-history`: the history panel, a few commands back.
 /// `app-history-search`: the same panel as a search.
 fn scene_history(t: &mut TestApp, camera: &Camera) {
-    for _ in 0..80 {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(80);
     for (ago, command) in [
         (95 * 86_400, "claude --resume b3a50c65"),
         (15 * 86_400, "cd ~/Downloads/"),

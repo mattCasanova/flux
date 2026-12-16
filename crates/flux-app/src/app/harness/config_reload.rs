@@ -4,8 +4,8 @@
 use crate::config::FluxConfig;
 use crate::keys::Action;
 
-use super::scratch::{SHIPPED_CONFIG, Scratch, rgb, shipped_config_with};
-use super::test_app::{RUNNING, TestApp};
+use super::scratch::{SHIPPED_CONFIG, Scratch, built_in, rgb, shipped_config_with};
+use super::test_app::TestApp;
 
 /// Save the config with another theme named: the open window takes
 /// it within a second, old output and chrome included, and says so.
@@ -37,10 +37,7 @@ fn saving_the_config_with_another_theme_recolors_the_open_window() {
     assert_eq!(t.app.prefs.theme, storm);
 
     t.look();
-    let latte = crate::theme::Themes::built_in()
-        .load("catppuccin-latte")
-        .unwrap()
-        .theme;
+    let latte = built_in("catppuccin-latte");
     assert_eq!(t.app.prefs.theme, latte);
     assert_eq!(t.pane_color(), rgb(latte.background));
     assert_eq!(t.notice_text(), "theme applied: catppuccin-latte");
@@ -66,13 +63,8 @@ fn editing_your_own_theme_file_shows_as_you_save() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let own = scratch.dir().join("paper.toml");
-    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
-    std::fs::write(
-        scratch.dir().join("config.toml"),
-        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"paper\""),
-    )
-    .unwrap();
+    let own = scratch.paper();
+    scratch.name_theme("paper");
     t.look();
     assert_eq!(t.pane_color(), [0xfa, 0xfa, 0xfa, 255]);
     assert_eq!(t.notice_text(), "theme applied: paper");
@@ -142,11 +134,7 @@ fn a_config_saved_with_a_mistake_changes_nothing() {
     assert!(!scratch.has("config.toml.bak"));
 
     // Mended: taken in.
-    std::fs::write(
-        scratch.dir().join("config.toml"),
-        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"tokyo-night\""),
-    )
-    .unwrap();
+    scratch.name_theme("tokyo-night");
     t.look();
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
 }
@@ -214,8 +202,7 @@ fn a_theme_file_and_the_config_saved_together_are_both_taken_in() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let own = scratch.dir().join("paper.toml");
-    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+    let own = scratch.paper();
     let paper = shipped_config_with("name = \"tokyo-night-storm\"", "name = \"paper\"");
     std::fs::write(scratch.dir().join("config.toml"), &paper).unwrap();
     t.look();
@@ -277,17 +264,9 @@ fn the_edge_under_a_full_screen_program_takes_the_new_theme() {
     };
     // A program on the alternate screen, painted in the theme's own
     // background (as vim is with no color scheme of its own).
-    t.feed(0, RUNNING);
-    t.feed(0, b"\x1b[?1049h\x1b[2J\x1b[Hfull screen\r\n");
-    for _ in 0..4 {
-        t.app.update_display();
-    }
-    let edge = |t: &mut TestApp| {
-        let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
-        frame.pixel(1596, 996)
-    };
+    t.full_screen(b"\x1b[?1049h\x1b[2J\x1b[Hfull screen\r\n");
     let storm = t.app.prefs.theme.background;
-    assert_eq!(edge(&mut t), rgb(storm));
+    assert_eq!(t.edge_color(), rgb(storm));
 
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -301,7 +280,7 @@ fn the_edge_under_a_full_screen_program_takes_the_new_theme() {
     let latte = t.app.prefs.theme.background;
     assert_ne!(latte, storm);
     assert_eq!(
-        edge(&mut t),
+        t.edge_color(),
         rgb(latte),
         "no frame of the old color is left"
     );

@@ -10,7 +10,7 @@ use flux_input::InputEditor;
 use flux_terminal::pty::{PtyEvent, WakeCallback};
 use flux_terminal::state::TerminalState;
 use flux_terminal::{Domain, DomainId, Pty, SpawnSpec};
-use flux_types::{Rect, ResolvedTheme};
+use flux_types::ResolvedTheme;
 
 use crate::{MuxState, NewPane, Pane};
 
@@ -91,26 +91,11 @@ impl Pty for RecordingPty {
 
 pub(super) fn recording_pane(fail: bool) -> (Pane, Arc<std::sync::Mutex<Vec<u8>>>) {
     let written = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let pane = Pane {
-        id: 7,
-        domain_id: 0,
-        pty: Box::new(RecordingPty {
-            written: written.clone(),
-            fail,
-        }),
-        terminal: term(),
-        input: InputEditor::new(),
-        viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
-        chrome: (false, 1),
-        last_output: None,
-        last_input: None,
-        last_byte: None,
-        title: None,
-        command_title: None,
-        said: None,
-        said_by: None,
-        start_dir: None,
-    };
+    let pty = Box::new(RecordingPty {
+        written: written.clone(),
+        fail,
+    });
+    let pane = Pane::new(7, 0, pty, term(), InputEditor::new());
     (pane, written)
 }
 

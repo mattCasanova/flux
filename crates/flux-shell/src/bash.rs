@@ -23,10 +23,7 @@ impl Shell for Bash {
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = crate::named::path_or(std::env::var_os("HISTFILE"), || {
-            Some(crate::home_dir()?.join(".bash_history"))
-        });
-        crate::history::HistoryFile::at(path, crate::history::bash)
+        crate::history::HistoryFile::at(crate::histfile_or(".bash_history"), crate::history::bash)
     }
 
     fn integration_script(&self) -> &str {
@@ -41,10 +38,7 @@ impl Shell for Bash {
     }
 
     fn rc_files(&self) -> Vec<PathBuf> {
-        let Some(home) = crate::home_dir() else {
-            return Vec::new();
-        };
-        vec![home.join(".bash_profile"), home.join(".bashrc")]
+        crate::in_home(&[".bash_profile", ".bashrc"])
     }
 
     fn spawn_args(&self) -> Vec<String> {

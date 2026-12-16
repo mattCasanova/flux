@@ -264,7 +264,7 @@ mod tests {
     /// What `zsh` reads from `file`, and how many stray marker
     /// bytes the log says it left out.
     fn zsh_and_strays(file: &[u8]) -> (Vec<Ran>, Option<String>) {
-        use crate::test_log::{at, logged};
+        use flux_testlog::{at, logged};
         let (read, log) = logged(|| zsh(file));
         let warned = at(&log, log::Level::Warn);
         assert!(warned.len() <= 1, "one warning for a file: {warned:?}");
@@ -426,7 +426,7 @@ mod tests {
     /// says why.
     #[test]
     fn a_missing_history_file_is_quiet_and_one_that_cannot_be_read_is_logged() {
-        use crate::test_log::{at, logged};
+        use flux_testlog::{at, logged};
         let dir = std::env::temp_dir().join(format!("flux-shellhist-err-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut missing = HistoryFile::new(dir.join("none"), zsh);

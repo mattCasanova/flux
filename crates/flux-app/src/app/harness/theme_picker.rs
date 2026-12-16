@@ -7,8 +7,8 @@ use crate::app::PopupState;
 use crate::config::FluxConfig;
 use crate::keys::Action;
 
-use super::scratch::{SHIPPED_CONFIG, Scratch, rgb, shipped_config_with};
-use super::test_app::{RUNNING, TestApp};
+use super::scratch::{SHIPPED_CONFIG, Scratch, built_in, rgb, shipped_config_with};
+use super::test_app::TestApp;
 
 /// Moving through the picker shows each theme in the live window.
 /// It is a preview: the config is untouched, and Esc puts back the
@@ -101,10 +101,7 @@ fn enter_keeps_the_theme_and_writes_one_line_of_the_config() {
     t.type_text("latte");
     t.key(NamedKey::Enter);
     assert!(!t.picker_open());
-    let latte = crate::theme::Themes::built_in()
-        .load("catppuccin-latte")
-        .unwrap()
-        .theme;
+    let latte = built_in("catppuccin-latte");
     assert_eq!(t.app.prefs.theme, latte);
     assert_eq!(
         t.app.prefs.config.theme.name.as_deref(),
@@ -150,13 +147,7 @@ fn typing_in_the_picker_shows_the_best_match_or_the_old_theme() {
     let storm = t.app.prefs.theme.clone();
     t.act(Action::PickTheme);
     t.type_text("day");
-    assert_eq!(
-        t.app.prefs.theme,
-        crate::theme::Themes::built_in()
-            .load("tokyo-night-day")
-            .unwrap()
-            .theme
-    );
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night-day"));
     t.type_text("zzz");
     assert_eq!(
         t.app.prefs.theme, storm,
@@ -213,13 +204,7 @@ fn the_picker_opens_from_the_palette() {
     assert!(t.picker_open());
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
-    assert_eq!(
-        t.app.prefs.theme,
-        crate::theme::Themes::built_in()
-            .load("tokyo-night")
-            .unwrap()
-            .theme
-    );
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
     assert_eq!(
         t.app.prefs.config.theme.name.as_deref(),
         Some("tokyo-night")
@@ -235,20 +220,11 @@ fn a_config_that_cannot_be_written_is_said() {
         return;
     };
     // The user has made the config read-only: it is not written over.
-    let config = scratch.dir().join("config.toml");
-    let mut locked = std::fs::metadata(&config).unwrap().permissions();
-    locked.set_readonly(true);
-    std::fs::set_permissions(&config, locked).unwrap();
+    scratch.lock_config();
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::Enter);
-    assert_eq!(
-        t.app.prefs.theme,
-        crate::theme::Themes::built_in()
-            .load("tokyo-night")
-            .unwrap()
-            .theme
-    );
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
     assert_eq!(
         t.notice_text(),
         "theme kept for this window only — the config could not be written"
@@ -313,13 +289,8 @@ fn a_theme_file_saved_while_the_picker_is_open_is_what_enter_keeps() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let own = scratch.dir().join("paper.toml");
-    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
-    std::fs::write(
-        scratch.dir().join("config.toml"),
-        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"paper\""),
-    )
-    .unwrap();
+    let own = scratch.paper();
+    scratch.name_theme("paper");
     t.look();
     assert_eq!(t.pane_color(), [0xfa, 0xfa, 0xfa, 255]);
 
@@ -380,10 +351,7 @@ fn opening_the_picker_with_no_theme_named_changes_nothing_by_itself() {
 
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);
-    let first = crate::theme::Themes::built_in()
-        .load("tokyo-night-storm")
-        .unwrap()
-        .theme;
+    let first = built_in("tokyo-night-storm");
     assert_eq!(t.app.prefs.theme, first, "the first theme on the list");
     t.key(NamedKey::Escape);
     assert_eq!(t.app.prefs.theme, own);
@@ -399,17 +367,9 @@ fn a_change_to_the_padding_rule_alone_is_drawn_at_once() {
     };
     // A full-screen program with a red background: under "sync" the
     // window's edge takes its red.
-    t.feed(0, RUNNING);
-    t.feed(0, b"\x1b[?1049h\x1b[41m\x1b[2J\x1b[Hred\r\n");
-    for _ in 0..4 {
-        t.app.update_display();
-    }
-    let edge = |t: &mut TestApp| {
-        let frame = t.app.view.renderer.as_mut().unwrap().capture().unwrap();
-        frame.pixel(1596, 996)
-    };
+    t.full_screen(b"\x1b[?1049h\x1b[41m\x1b[2J\x1b[Hred\r\n");
     let theme = rgb(t.app.prefs.theme.background);
-    assert_ne!(edge(&mut t), theme, "the program's red");
+    assert_ne!(t.edge_color(), theme, "the program's red");
 
     std::fs::write(
         scratch.dir().join("config.toml"),
@@ -421,7 +381,7 @@ fn a_change_to_the_padding_rule_alone_is_drawn_at_once() {
     .unwrap();
     t.look();
     assert_eq!(
-        edge(&mut t),
+        t.edge_color(),
         theme,
         "the theme's background, with no further output"
     );
@@ -437,11 +397,7 @@ fn a_theme_fault_found_while_the_picker_is_open_is_said_when_it_closes() {
     };
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);
-    std::fs::write(
-        scratch.dir().join("config.toml"),
-        shipped_config_with("name = \"tokyo-night-storm\"", "name = \"no-such\""),
-    )
-    .unwrap();
+    scratch.name_theme("no-such");
     t.look();
     assert!(!t.notice(), "not over the picker");
     t.key(NamedKey::Escape);
@@ -460,8 +416,7 @@ fn enter_on_a_theme_whose_file_has_gone_writes_nothing() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let own = scratch.dir().join("paper.toml");
-    std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+    let own = scratch.paper();
     t.act(Action::PickTheme);
     t.type_text("paper");
     assert_eq!(t.app.overlays.theme_picker.picked().unwrap().name, "paper");

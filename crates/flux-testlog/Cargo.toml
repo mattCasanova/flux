@@ -1,0 +1,13 @@
+[package]
+name = "flux-testlog"
+description = "For Flux's tests only: read what the code under test wrote to the log"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+log = { workspace = true }
+
+[lints]
+workspace = true

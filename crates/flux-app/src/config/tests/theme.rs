@@ -2,10 +2,10 @@
 
 use super::*;
 
-#[test]
-fn pre_theme_config_still_parses_and_resolves_defaults() {
-    let config = FluxConfig::from_str_for_test(
-        r##"
+/// A config from before themes had names, read with `colors` as the
+/// lines of its `[theme]` table.
+fn with_colors(colors: &str) -> Result<FluxConfig> {
+    let before = r#"
             [font]
             family = "Menlo"
             size = 14.0
@@ -19,6 +19,14 @@ fn pre_theme_config_still_parses_and_resolves_defaults() {
             padding_horizontal = 0
             padding_vertical = 0
             [theme]
+"#;
+    FluxConfig::from_str_for_test(&format!("{before}{colors}"))
+}
+
+#[test]
+fn pre_theme_config_still_parses_and_resolves_defaults() {
+    let config = with_colors(
+        r##"
             background = "#24283b"
             foreground = "#c0caf5"
             "##,
@@ -35,21 +43,8 @@ fn pre_theme_config_still_parses_and_resolves_defaults() {
 
 #[test]
 fn palette_overrides_apply_and_bad_hex_keeps_default() {
-    let config = FluxConfig::from_str_for_test(
+    let config = with_colors(
         r##"
-            [font]
-            family = "Menlo"
-            size = 14.0
-            weight = "normal"
-            style = "normal"
-            line_height = 1.2
-            [window]
-            title = "t"
-            width = 100
-            height = 100
-            padding_horizontal = 0
-            padding_vertical = 0
-            [theme]
             background = "#000000"
             foreground = "#ffffff"
             red = "#ff0000"

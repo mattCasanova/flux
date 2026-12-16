@@ -10,6 +10,7 @@ dirs = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
 tempfile = { workspace = true }
 
 [lints]

@@ -1,7 +1,7 @@
 //! Settings saved to the config while flux runs: which apply at
 //! once, which wait, and which are refused.
 
-use super::scratch::{SHIPPED_CONFIG, Scratch, shipped_config_with};
+use super::scratch::{SHIPPED_CONFIG, Scratch, built_in, shipped_config_with};
 use super::test_app::{PROMPT, TestApp};
 
 /// A setting the window can change as it runs is applied when the
@@ -33,13 +33,7 @@ fn a_saved_setting_is_applied_to_the_running_window() {
         t.app.term.mux.focused_pane().unwrap().terminal.cols() < cols,
         "and the pane is fitted to it"
     );
-    assert_eq!(
-        t.app.prefs.theme,
-        crate::theme::Themes::built_in()
-            .load("tokyo-night")
-            .unwrap()
-            .theme
-    );
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
     // The theme's word first; the other notice in turn behind it.
     assert_eq!(t.notice_text(), "theme applied: tokyo-night");
     assert_eq!(

@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn the_branch_is_read_from_a_repository_and_from_a_worktree() {
-        use crate::test_log::logged;
+        use flux_testlog::logged;
         let folder = Folder::new("branch");
         let repo = folder.0.join("repo");
         std::fs::create_dir_all(repo.join(".git/worktrees/side")).unwrap();
@@ -301,7 +301,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_git_file_that_cannot_be_read_is_logged_once() {
-        use crate::test_log::{at, logged};
+        use flux_testlog::{at, logged};
         use std::os::unix::fs::PermissionsExt;
         let folder = Folder::new("unreadable");
         let dot_git = folder.0.join(".git");

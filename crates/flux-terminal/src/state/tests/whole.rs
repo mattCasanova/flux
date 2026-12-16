@@ -104,7 +104,7 @@ fn only_a_width_changed_under_the_program_moves_the_blocks() {
     assert!(state.resize(60, 24));
     let before = state.debug_spans();
     assert_eq!(before.len(), 1);
-    let ((), log) = crate::test_log::logged(|| {
+    let ((), log) = flux_testlog::logged(|| {
         state.feed(b"\x1b[?10");
         state.feed(b"49h");
         assert!(state.is_alt_screen());
@@ -113,5 +113,5 @@ fn only_a_width_changed_under_the_program_moves_the_blocks() {
         state.feed(b"\x1b[?1049l");
     });
     assert_eq!(state.debug_spans(), before);
-    assert_eq!(crate::test_log::at(&log, log::Level::Warn), [""; 0]);
+    assert_eq!(flux_testlog::at(&log, log::Level::Warn), [""; 0]);
 }

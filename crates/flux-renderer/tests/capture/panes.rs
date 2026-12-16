@@ -5,6 +5,17 @@ use super::pixels::{HEIGHT, WIDTH, assert_pixel, bounds_of, close, renderer, rgb
 use flux_renderer::InputBar;
 use flux_types::{Color, Rect, ResolvedTheme, num};
 
+/// A grid 10 wide and 4 high, every cell blank in the theme's colors.
+fn plain_grid(theme: &ResolvedTheme) -> flux_types::TerminalGrid {
+    let mut grid = flux_types::TerminalGrid::new(10, 4);
+    grid.cells.fill(flux_types::CellData {
+        fg: theme.foreground,
+        bg: theme.background,
+        ..flux_types::CellData::default()
+    });
+    grid
+}
+
 /// The shell's block cursor in a full-screen program must be visible
 /// on ANY cell — including one with its own background color (vim's
 /// cursorline, a status bar, a selected menu row). The cell's
@@ -12,7 +23,7 @@ use flux_types::{Color, Rect, ResolvedTheme, num};
 #[test]
 fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
     use flux_renderer::PaneView;
-    use flux_types::{CellData, TerminalGrid};
+    use flux_types::CellData;
 
     let Some(mut renderer) = renderer() else {
         return;
@@ -21,12 +32,7 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
     let metrics = renderer.cell_metrics();
     let highlight = Color::new(0.8, 0.2, 0.2, 1.0);
 
-    let mut grid = TerminalGrid::new(10, 4);
-    grid.cells.fill(CellData {
-        fg: theme.foreground,
-        bg: theme.background,
-        ..CellData::default()
-    });
+    let mut grid = plain_grid(&theme);
     // Row 1 is highlighted end to end; the cursor sits at column 3.
     for col in 0..10 {
         grid.set(
@@ -74,7 +80,7 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
 #[test]
 fn underlined_text_has_a_line_under_it() {
     use flux_renderer::PaneView;
-    use flux_types::{CellData, CellFlags, TerminalGrid};
+    use flux_types::{CellData, CellFlags};
 
     let Some(mut renderer) = renderer() else {
         return;
@@ -82,12 +88,7 @@ fn underlined_text_has_a_line_under_it() {
     let theme = ResolvedTheme::default();
     let ink = Color::new(0.0, 1.0, 1.0, 1.0);
     let metrics = renderer.cell_metrics();
-    let mut grid = TerminalGrid::new(10, 4);
-    grid.cells.fill(CellData {
-        fg: theme.foreground,
-        bg: theme.background,
-        ..CellData::default()
-    });
+    let mut grid = plain_grid(&theme);
     // Blanks, so the only ink in the color is the line itself.
     for col in 2..5 {
         grid.set(
@@ -135,7 +136,7 @@ fn underlined_text_has_a_line_under_it() {
 #[test]
 fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
     use flux_renderer::{CursorStyle, PaneView};
-    use flux_types::{CellData, TerminalGrid};
+    use flux_types::CellData;
 
     let Some(mut renderer) = renderer() else {
         return;
@@ -147,12 +148,7 @@ fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
     renderer.set_ui_theme(ui);
     let metrics = renderer.cell_metrics();
     let highlight = Color::new(0.8, 0.2, 0.2, 1.0);
-    let mut grid = TerminalGrid::new(10, 4);
-    grid.cells.fill(CellData {
-        fg: theme.foreground,
-        bg: theme.background,
-        ..CellData::default()
-    });
+    let mut grid = plain_grid(&theme);
     // A highlighted `g` under the cursor: a background to paint over
     // the bar, and a tail to cut it.
     grid.set(

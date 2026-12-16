@@ -100,9 +100,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     t.act(Action::OpenSettings);
     let (x, y) = t.settings_part(1, RowPart::Control);
     t.click(x, y);
-    for _ in 0..before.chars().count() {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(before.chars().count());
     t.type_text("Monaco");
     assert_eq!(t.app.prefs.config.font.family, before, "not until Enter");
     t.key(NamedKey::Escape);
@@ -110,9 +108,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     assert!(t.app.term.settings_shown(), "and only ends the typing");
 
     t.click(x, y);
-    for _ in 0..before.chars().count() {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(before.chars().count());
     t.key(NamedKey::Enter);
     assert_eq!(
         t.app.prefs.config.font.family, before,
@@ -125,9 +121,7 @@ fn a_typed_setting_is_kept_on_enter_and_dropped_on_escape() {
     );
 
     t.click(x, y);
-    for _ in 0..before.chars().count() {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(before.chars().count());
     t.type_text("Monaco");
     t.key(NamedKey::Enter);
     assert_eq!(t.app.prefs.config.font.family, "Monaco");
@@ -141,14 +135,11 @@ fn the_theme_row_opens_the_picker_and_sections_switch() {
     use flux_renderer::RowPart;
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_section(2);
-    t.click(x, y);
+    t.click_section(2);
     assert_eq!(t.app.settings.as_ref().unwrap().section, 2);
     // Theme and colors: the theme is its first row.
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
-    let (x, y) = t.settings_part(0, RowPart::Control);
-    t.click(x, y);
+    t.click_section(1);
+    t.click_setting(0, RowPart::Control);
     assert!(t.picker_open());
     assert!(t.app.term.settings_shown(), "the page is still under it");
     t.key(NamedKey::Escape);
@@ -168,14 +159,10 @@ fn a_setting_that_cannot_be_saved_says_so() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let file = scratch.dir().join("config.toml");
-    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
-    permissions.set_readonly(true);
-    std::fs::set_permissions(&file, permissions).unwrap();
+    scratch.lock_config();
     let size = t.app.view.font_size;
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(0, RowPart::Less);
-    t.click(x, y);
+    t.click_setting(0, RowPart::Less);
     assert_eq!(t.app.view.font_size, size - 1.0, "changed in the window");
     assert!(
         t.notice_text().contains("could not be written"),
@@ -204,8 +191,7 @@ fn settings_show_and_step_from_what_the_window_has() {
     t.act(Action::FontBigger);
     t.act(Action::FontBigger);
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(0, RowPart::More);
-    t.click(x, y);
+    t.click_setting(0, RowPart::More);
     assert_eq!(
         t.app.view.font_size,
         size + 4.0,
@@ -215,16 +201,14 @@ fn settings_show_and_step_from_what_the_window_has() {
 
     t.act(Action::ToggleSidebar);
     assert!(!t.app.sidebar.visible);
-    let (x, y) = t.settings_section(2);
-    t.click(x, y);
+    t.click_section(2);
     let shown = t.app.settings_config();
     assert_eq!(
         crate::settings::Setting::SidebarVisible.control(&shown, "", &t.app.prefs.theme, None),
         Control::Toggle(false),
         "the toggle shows the sidebar as it is"
     );
-    let (x, y) = t.settings_part(0, RowPart::Control);
-    t.click(x, y);
+    t.click_setting(0, RowPart::Control);
     assert!(t.app.sidebar.visible, "one click brings it back");
     assert!(TestApp::config_text(&scratch).contains("visible = true"));
 }
@@ -242,8 +226,7 @@ fn a_setting_keeps_the_files_way_of_writing_numbers() {
         return;
     };
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(3, RowPart::More);
-    t.click(x, y);
+    t.click_setting(3, RowPart::More);
     let text = TestApp::config_text(&scratch);
     assert!(text.contains("padding_horizontal = 12\n"), "{text}");
     assert!(text.contains("padding_vertical = 12\n"));
@@ -262,8 +245,7 @@ fn a_font_that_is_not_installed_is_refused() {
     };
     let before = t.app.prefs.config.font.family.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(1, RowPart::Control);
-    t.click(x, y);
+    t.click_setting(1, RowPart::Control);
     t.type_text("NoSuchFontXyz");
     t.key(NamedKey::Enter);
     assert_eq!(t.app.prefs.config.font.family, before);
@@ -283,11 +265,8 @@ fn typed_text_is_kept_when_the_page_is_left() {
     let Some(mut t) = TestApp::new() else { return };
     let before = t.app.prefs.config.font.family.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_part(1, RowPart::Control);
-    t.click(x, y);
-    for _ in 0..before.chars().count() {
-        t.key(NamedKey::Backspace);
-    }
+    t.click_setting(1, RowPart::Control);
+    t.rub_out(before.chars().count());
     t.type_text("Monaco");
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
@@ -314,8 +293,7 @@ fn a_setting_does_not_hide_an_edit_made_to_the_file_meanwhile() {
         ),
     )
     .unwrap();
-    let (x, y) = t.settings_part(0, RowPart::More);
-    t.click(x, y);
+    t.click_setting(0, RowPart::More);
     assert_eq!(
         t.app.prefs.config.theme.name.as_deref(),
         Some("catppuccin-latte"),
@@ -341,8 +319,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
         .iter()
         .position(|(_, rows)| rows == &[crate::settings::Setting::UiSize])
         .expect("a page with the interface size alone on it");
-    let (x, y) = t.settings_section(section);
-    t.click(x, y);
+    t.click_section(section);
     let before = t.app.prefs.config.clone();
     let entry = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
 

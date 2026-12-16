@@ -6,7 +6,7 @@
 use log::Level;
 
 use super::*;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// A command with `lines` rows of output (`w0`, `w1`, ..) and then a
 /// prompt, on a screen 20 wide and 24 high.
@@ -19,14 +19,6 @@ fn at_a_prompt_after(lines: usize, prompt: &str) -> TerminalState {
     state.feed(prompt.as_bytes());
     state.feed(B);
     state
-}
-
-/// The (row, col) of every cell of `grid` that wears `flag`.
-fn flagged(grid: &TerminalGrid, flag: CellFlags) -> Vec<(usize, usize)> {
-    (0..grid.rows)
-        .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
-        .filter(|&(row, col)| grid.get(row, col).flags.contains(flag))
-        .collect()
 }
 
 /// Header, 23 rows of output and the prompt: one row more than the

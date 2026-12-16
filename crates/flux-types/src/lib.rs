@@ -8,8 +8,6 @@ use bitflags::bitflags;
 
 pub mod num;
 mod selection;
-#[cfg(test)]
-mod test_log;
 mod theme;
 pub use selection::CellPos;
 pub use theme::{ResolvedTheme, UiColors, contrast};
@@ -433,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_cell_asked_for_outside_the_grid_is_an_error_in_the_log() {
-        use crate::test_log::{at, logged};
+        use flux_testlog::{at, logged};
         let mut grid = TerminalGrid::new(3, 2);
         let ((), log) = logged(|| {
             grid.set(1, 2, CellData::default());

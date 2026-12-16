@@ -679,6 +679,7 @@ dependencies = [
  "flux-renderer",
  "flux-shell",
  "flux-terminal",
+ "flux-testlog",
  "flux-types",
  "libc",
  "log",
@@ -694,6 +695,7 @@ name = "flux-input"
 version = "0.4.1"
 dependencies = [
  "dirs",
+ "flux-testlog",
  "log",
  "tempfile",
 ]
@@ -735,6 +737,7 @@ name = "flux-shell"
 version = "0.4.1"
 dependencies = [
  "dirs",
+ "flux-testlog",
  "log",
 ]
 
@@ -745,6 +748,7 @@ dependencies = [
  "alacritty_terminal",
  "anyhow",
  "flux-shell",
+ "flux-testlog",
  "flux-types",
  "libc",
  "log",
@@ -754,10 +758,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-testlog"
+version = "0.4.1"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "flux-types"
 version = "0.4.1"
 dependencies = [
  "bitflags 2.11.0",
+ "flux-testlog",
  "log",
 ]
 
