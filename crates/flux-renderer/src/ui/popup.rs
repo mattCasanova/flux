@@ -39,8 +39,8 @@ impl MenuPlace {
 }
 
 impl Renderer {
-    /// Show the completion menu above the cursor. With no
-    /// candidates there is no menu.
+    /// Show the completion menu above or below the cursor, as
+    /// asked. With no candidates there is no menu.
     pub fn set_autocomplete_popup(&mut self, asked: &CompletionMenu<'_>) {
         let CompletionMenu {
             candidates,
@@ -84,10 +84,11 @@ impl Renderer {
         self.menu = MenuPlace::new();
     }
 
-    /// How many rows of the completion menu fit in `room` pixels
-    /// (from the top of the panes to the cursor's row). The app
-    /// gives no more: a taller menu would cover the line being
-    /// typed.
+    /// How many rows of the completion menu fit in `room` pixels:
+    /// from the top of the panes to the cursor's row for a menu
+    /// above it, from under that row to the bottom of the window
+    /// for one below. The app gives no more: a taller menu would
+    /// cover the line being typed, or run off the window.
     pub fn autocomplete_fit(&self, room: f32) -> usize {
         let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
         let frame = (self.px(measure::MENU_PAD) + self.px(measure::MENU_MARGIN)) * 2.0;

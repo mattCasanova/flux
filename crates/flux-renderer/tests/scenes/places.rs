@@ -9,7 +9,9 @@ use super::overlay::{palette, sheet, sheet_sections};
 use super::page::{control_rows, page, page_area};
 use super::panes::{CURSOR_CASES, styled_grid, view};
 use crate::stage::{Camera, Stage};
-use flux_renderer::{CompletionMenu, GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart};
+use flux_renderer::{
+    CompletionMenu, GlyphStyle, HistoryPanel, MenuSide, PageHit, Renderer, RowPart,
+};
 use flux_types::{Rect, num};
 use std::fmt::Write as _;
 
@@ -135,6 +137,7 @@ fn places_of_menus(out: &mut String, camera: &Camera) {
             pane_w: 400.0,
             col: 3,
             row_y: 300.0,
+            side: MenuSide::Above,
             detail: Some(&about),
         });
         menu_places(out, &renderer, stage, "after-empty");

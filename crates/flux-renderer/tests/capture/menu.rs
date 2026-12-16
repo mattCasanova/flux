@@ -1,7 +1,7 @@
 //! The completion menu and the card beside it.
 
 use super::pixels::{HEIGHT, WIDTH, assert_pixel, has_color, ink_in, renderer};
-use flux_renderer::{CompletionMenu, InputBar, PopupKind, Renderer};
+use flux_renderer::{CompletionMenu, InputBar, MenuSide, PopupKind, Renderer};
 use flux_types::{Rect, ResolvedTheme, num};
 
 /// Regression for the popup drawing at the window's left edge instead
@@ -38,6 +38,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         pane_w: pane.width,
         col: anchor_col,
         row_y: cursor_row_y,
+        side: MenuSide::Above,
         detail: None,
     });
     let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
@@ -109,6 +110,7 @@ fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y
         pane_w: num::f32_from_u32(WIDTH),
         col: anchor_col,
         row_y: cursor_row_y,
+        side: MenuSide::Above,
         detail: Some(&detail),
     });
 }
@@ -127,6 +129,7 @@ fn assert_the_card_and_the_menu_go_away(
         pane_w: num::f32_from_u32(WIDTH),
         col: anchor_col,
         row_y: cursor_row_y,
+        side: MenuSide::Above,
         detail: None,
     });
     assert_eq!(renderer.autocomplete_detail_rect(), None);
@@ -223,6 +226,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
             pane_w: width,
             col: 3 + flux_renderer::INPUT_PREFIX_COLS,
             row_y: cursor_row_y,
+            side: MenuSide::Above,
             detail: None,
         });
     };

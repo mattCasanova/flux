@@ -2,6 +2,7 @@
 //! filled in.
 
 use super::*;
+use crate::autocomplete::listing::expand_shell_vars;
 
 /// `$NAME` and `${NAME}` are replaced by what the variable holds; a
 /// variable that is not set is left as it was typed. (`cargo test`
@@ -19,7 +20,7 @@ fn variables_that_are_set_are_filled_in() {
         ("", ""),
     ];
     for (typed, wanted) in cases {
-        assert_eq!(expand_shell_vars(typed), wanted, "{typed:?}");
+        assert_eq!(expand_shell_vars(typed, &from_env), wanted, "{typed:?}");
     }
 }
 
@@ -27,8 +28,8 @@ fn variables_that_are_set_are_filled_in() {
 fn a_tilde_at_the_start_is_the_home_folder() {
     let home = dirs::home_dir().expect("the tests run as a user with a home folder");
     let home = home.to_string_lossy();
-    assert_eq!(expand_shell_vars("~/x~"), format!("{home}/x~"));
-    assert_eq!(expand_shell_vars("a/~"), "a/~");
+    assert_eq!(expand_shell_vars("~/x~", &from_env), format!("{home}/x~"));
+    assert_eq!(expand_shell_vars("a/~", &from_env), "a/~");
 }
 
 /// Folders first, then files, then links, then the rest, by name

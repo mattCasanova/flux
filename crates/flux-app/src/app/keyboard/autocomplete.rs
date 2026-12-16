@@ -99,15 +99,16 @@ impl App {
         let Some(token) = Autocomplete::should_trigger(&buffer, cursor) else {
             return;
         };
-        let Some(cwd) = self
+        // The shell's own folder, as it last said (OSC 7): a relative
+        // path is looked up there. Not known until it has said so;
+        // then only a path from the root can be completed, and the
+        // rest is an error, logged below.
+        let cwd = self
             .term
             .terminal()
             .and_then(|t| t.cwd())
-            .map(std::path::Path::to_path_buf)
-        else {
-            return;
-        };
-        match self.typing.autocomplete.trigger(&cwd, &token) {
+            .map(std::path::Path::to_path_buf);
+        match self.typing.autocomplete.trigger(cwd.as_deref(), &token) {
             Ok(()) if self.typing.autocomplete.active() => {
                 if self.typing.autocomplete.visible_len() == 1 {
                     // Exactly one option — no reason to show a menu.
@@ -120,7 +121,7 @@ impl App {
             }
             Ok(()) => {}
             Err(e) => {
-                log::warn!("autocomplete trigger failed: {e}");
+                log::warn!("nothing is offered to complete: {e}");
             }
         }
     }

@@ -12,8 +12,8 @@
 use std::path::PathBuf;
 
 use flux_renderer::{
-    CompletionMenu, GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer,
-    SidebarEntry, TabStatus, TerminalFont,
+    CompletionMenu, GlyphStyle, INPUT_PREFIX_COLS, InputBar, MenuSide, PaneView, PopupKind,
+    Renderer, SidebarEntry, TabStatus, TerminalFont,
 };
 use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid, num};
 
@@ -207,6 +207,7 @@ fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
         pane_w: layout.right.width,
         col: bar.text.chars().count() + INPUT_PREFIX_COLS,
         row_y: bar.origin[1] + cell_h,
+        side: MenuSide::Above,
         detail: None,
     });
 }

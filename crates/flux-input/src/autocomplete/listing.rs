@@ -7,8 +7,25 @@ use std::path::Path;
 
 use super::{Candidate, CandidateKind};
 
+/// What a variable holds, by its name; `None` for one that is not
+/// set.
+pub(super) type Vars<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// What the variable `name` holds in Flux's own environment, which
+/// the shell was started with.
+pub(super) fn from_env(name: &str) -> Option<String> {
+    match std::env::var(name) {
+        Ok(value) => Some(value),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            log::warn!("${name} does not hold text, so it is left as typed");
+            None
+        }
+    }
+}
+
 /// Expand `~` and `$VAR` / `${VAR}` in a path string.
-pub(super) fn expand_shell_vars(input: &str) -> String {
+pub(super) fn expand_shell_vars(input: &str, vars: Vars<'_>) -> String {
     let mut result = input.to_string();
 
     // Expand ~ at the start to the home directory.
@@ -40,7 +57,7 @@ pub(super) fn expand_shell_vars(input: &str) -> String {
                 var_name.push(c);
                 chars.next();
             }
-            if let Ok(val) = std::env::var(&var_name) {
+            if let Some(val) = vars(&var_name) {
                 output.push_str(&val);
             } else {
                 // Unknown var — leave as-is.

@@ -33,7 +33,7 @@ impl App {
             self.typing.painted_line = newly_painted;
         }
         self.note_bar_cursor(&bars);
-        let menu_room = anchor.as_ref().map_or(0.0, |at| at.room);
+        let menu_room = anchor.as_ref().map_or((0.0, 0.0), |at| at.room);
         let menu = self.menu_shown(menu_room);
         let Some(renderer) = &mut self.view.renderer else {
             return;
@@ -50,6 +50,7 @@ impl App {
                 pane_w: at.pane_width,
                 col: at.col + flux_renderer::INPUT_PREFIX_COLS,
                 row_y: at.row_y,
+                side: menu.side,
                 detail: menu.detail.as_ref(),
             });
         } else if !matches!(self.overlays.popup, PopupState::Search) {
@@ -77,6 +78,7 @@ impl App {
             history_frame,
             history_row,
             panes_top,
+            window_bottom: num::f32_from_u32(self.view.screen.height),
         };
         let mut laid = BarsLaidOut {
             bars: Vec::new(),
@@ -134,7 +136,10 @@ impl App {
                 pane_x: vp.x,
                 pane_width: vp.width,
                 row_y,
-                room: row_y - measures.panes_top,
+                room: (
+                    row_y - measures.panes_top,
+                    measures.window_bottom - (row_y + measures.cell_height),
+                ),
                 col: pane.input.cursor_col_in_line(),
             }
         });
@@ -244,6 +249,8 @@ struct BarMeasures {
     history_row: f32,
     /// Where the panes begin, under the title bar.
     panes_top: f32,
+    /// Where the window ends.
+    window_bottom: f32,
 }
 
 impl BarMeasures {
@@ -265,8 +272,9 @@ struct MenuAnchor {
     pane_width: f32,
     /// The top of the cursor's row.
     row_y: f32,
-    /// The height between the top of the panes and the cursor's row.
-    room: f32,
+    /// The height a menu may fill above the cursor's row (from the
+    /// top of the panes) and below it (to the bottom of the window).
+    room: (f32, f32),
     /// The cursor's column in its line.
     col: usize,
 }

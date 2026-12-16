@@ -8,7 +8,8 @@ use super::panes::{styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
-    CompletionMenu, HistoryPanel, INPUT_PREFIX_COLS, InputBar, NoticeTone, Renderer, TabStatus,
+    CompletionMenu, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone, Renderer,
+    TabStatus,
 };
 use flux_types::Rect;
 
@@ -97,6 +98,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         pane_w: width - stage.px(468.0),
         col: typed.chars().count() + INPUT_PREFIX_COLS,
         row_y: bar_y + renderer.cell_metrics().height,
+        side: MenuSide::Above,
         detail: Some(&detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],

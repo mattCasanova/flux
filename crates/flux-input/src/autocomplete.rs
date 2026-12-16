@@ -1,16 +1,18 @@
 //! Inline path autocomplete — v1 of Flux's autocomplete system.
 //!
 //! Triggers after a known path-taking command (cd, ls, vim, etc.).
-//! Data source: `std::fs::read_dir` of the shell's cwd (from OSC 7).
+//! Data source: `std::fs::read_dir` of the folder the typed word
+//! names, a relative one taken from the shell's cwd (from OSC 7).
 //! Filtering is prefix-match only — fuzzy matching via `nucleo` lands
 //! in v0.3.
 
 mod listing;
+mod typed;
 
 use std::io;
 use std::path::Path;
 
-use listing::{expand_shell_vars, list_directory};
+use listing::{Vars, from_env, list_directory};
 
 /// Commands that take path arguments — autocomplete triggers after
 /// a space following one of these.
@@ -74,10 +76,9 @@ pub struct Autocomplete {
     /// Byte offset in the editor buffer where the partial token starts.
     token_start: usize,
     prefix: String,
-    /// The raw token from the buffer that resolved to the directory we
-    /// listed. E.g., `$HOME/` or `src/`. Used by `commit` to build the
-    /// full replacement path since the raw buffer contains unexpanded
-    /// vars that `rfind('/')` can't split correctly.
+    /// What was typed before the last part of the path, byte for
+    /// byte, that names the folder listed: `$HOME/` or `src/`, or
+    /// nothing. An entry taken is written after it.
     raw_dir_token: String,
     /// The folder that was listed: every candidate is in it.
     listed: std::path::PathBuf,
@@ -141,8 +142,10 @@ impl Autocomplete {
             .find(|(_, c)| c.is_whitespace())
             .map_or(line_start, |(i, c)| i + c.len_utf8());
 
-        // Still typing the command name — don't trigger.
-        let first_token_end = line_start + first_token.len();
+        // Still typing the command name — don't trigger. The name
+        // ends after the blanks before it and its own length.
+        let blanks = line.len() - line.trim_start().len();
+        let first_token_end = line_start + blanks + first_token.len();
         if partial_start <= first_token_end {
             return None;
         }
@@ -155,87 +158,57 @@ impl Autocomplete {
         })
     }
 
-    /// Populate candidates from `cwd` and filter by what is typed of
-    /// `token` so far.
+    /// Populate candidates for `token`, typed in the shell's folder
+    /// `cwd`, and filter by what is typed of it so far.
     ///
-    /// If the partial token contains `/` (e.g., `src/lib`), the
-    /// directory portion is resolved relative to `cwd` and we list
-    /// that subdirectory instead. The prefix becomes just the filename
-    /// part after the last `/`.
+    /// The word is read as a path: `src/lib` lists
+    /// `cwd/src` for names that start `lib`, and a folder typed in
+    /// full (`/tmp/sub`, `$TMPDIR`) lists that folder. A relative
+    /// path is taken from `cwd`, which is `None` until the shell has
+    /// said where it is.
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read, or if the token's start
-    /// and cursor do not mark out a piece of its line. A partial path
-    /// whose folder part does not exist is not an error: the popup
-    /// stays closed.
-    pub fn trigger(&mut self, cwd: &Path, token: &Token<'_>) -> io::Result<()> {
+    /// If the folder to list cannot be read, if the path is relative
+    /// and `cwd` is not known, or if the token's start and cursor do
+    /// not mark out a piece of its line. A partial path whose folder
+    /// part does not exist is not an error: the popup stays closed.
+    pub fn trigger(&mut self, cwd: Option<&Path>, token: &Token<'_>) -> io::Result<()> {
+        self.trigger_with(cwd, token, &from_env)
+    }
+
+    /// [`Self::trigger`], with the variables looked up in `vars`.
+    fn trigger_with(
+        &mut self,
+        cwd: Option<&Path>,
+        token: &Token<'_>,
+        vars: Vars<'_>,
+    ) -> io::Result<()> {
         let Token {
             buffer,
-            start: token_start,
+            start,
             cursor,
             command,
         } = *token;
-        let dirs_only = DIR_ONLY_COMMANDS.contains(&command);
-        let raw_partial = buffer.get(token_start..cursor).ok_or_else(|| {
+        self.dismiss();
+        let word = buffer.get(start..cursor).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "bytes {token_start}..{cursor} are not a piece of the {}-byte line",
+                    "bytes {start}..{cursor} are not a piece of the {}-byte line",
                     buffer.len()
                 ),
             )
         })?;
-
-        // Expand ~ and $ENV_VARS before resolving the path.
-        let mut expanded = expand_shell_vars(raw_partial);
-        // If expansion produced a directory path without a trailing /,
-        // append it so the path splitter treats it as a complete dir.
-        let expansion_added_slash = !expanded.ends_with('/') && Path::new(&expanded).is_dir();
-        if expansion_added_slash {
-            expanded.push('/');
-        }
-        let partial = &expanded;
-
-        // Resolve subdirectory paths: "src/lib" → list "cwd/src", prefix "lib"
-        let (list_dir, prefix) = if let Some((dir_part, file_part)) = partial
-            .rfind('/')
-            .and_then(|last_slash| partial.split_at_checked(last_slash + 1))
-        {
-            let resolved = if Path::new(dir_part).is_absolute() {
-                std::path::PathBuf::from(dir_part)
-            } else {
-                cwd.join(dir_part)
-            };
-            if resolved.is_dir() {
-                (resolved, file_part.to_string())
-            } else {
-                // Path doesn't exist — no candidates.
-                self.active = false;
-                return Ok(());
-            }
-        } else {
-            (cwd.to_path_buf(), partial.clone())
+        let Some(typed) = typed::read(word, cwd, vars)? else {
+            // The folder typed is not there: no candidates.
+            return Ok(());
         };
-
-        self.all_candidates = list_directory(&list_dir, dirs_only)?;
-        self.listed = list_dir;
-        self.token_start = token_start;
-        self.prefix = prefix;
-        // Build the raw directory token for commit — the unexpanded
-        // text that maps to the directory we listed.
-        self.raw_dir_token = if let Some(dir) = raw_partial
-            .rfind('/')
-            .and_then(|last_slash| raw_partial.get(..=last_slash))
-        {
-            dir.to_string()
-        } else if expansion_added_slash {
-            // Expansion resolved to a dir (e.g., $HOME → /Users/matt/).
-            // The raw token IS the directory — append / for commit.
-            format!("{raw_partial}/")
-        } else {
-            String::new()
-        };
+        self.all_candidates = list_directory(&typed.folder, DIR_ONLY_COMMANDS.contains(&command))?;
+        self.listed = typed.folder;
+        self.token_start = start;
+        self.prefix = typed.prefix;
+        self.raw_dir_token = typed.kept;
         self.selected = 0;
         self.recompute_visible();
         self.active = !self.visible.is_empty();
@@ -261,12 +234,12 @@ impl Autocomplete {
             self.dismiss();
             return false;
         };
-        // Use only the part after the last `/` as the prefix filter,
-        // since candidates are filenames within the resolved directory.
-        self.prefix = partial
-            .rsplit_once('/')
-            .map_or(partial, |(_, file)| file)
-            .to_string();
+        let Some(prefix) = self.name_typed(partial) else {
+            // The folder typed is no longer the one listed.
+            self.dismiss();
+            return false;
+        };
+        self.prefix = prefix.to_string();
         self.recompute_visible();
         if self.visible.is_empty() {
             self.dismiss();
@@ -276,6 +249,21 @@ impl Autocomplete {
             self.selected = self.visible.len().min(MAX_VISIBLE) - 1;
         }
         true
+    }
+
+    /// The start of a name in `partial`, the word as it is now: what
+    /// follows the folder that was typed when the popup opened.
+    /// `None` when the word no longer names that folder, so the
+    /// entries listed are not its.
+    fn name_typed<'p>(&self, partial: &'p str) -> Option<&'p str> {
+        let kept = self.raw_dir_token.as_str();
+        if kept.strip_suffix('/') == Some(partial) {
+            // The folder in full, with no slash after it.
+            return Some("");
+        }
+        partial
+            .strip_prefix(kept)
+            .filter(|name| !name.contains('/'))
     }
 
     fn recompute_visible(&mut self) {

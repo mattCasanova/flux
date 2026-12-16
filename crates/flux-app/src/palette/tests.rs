@@ -135,6 +135,75 @@ fn common_queries_rank_the_obvious_action_first() {
     assert_eq!(top("next b")[0], "Select next block");
 }
 
+/// The words of a query may come in any order: each is looked for
+/// on its own, and all must be found.
+#[test]
+fn the_words_of_a_query_match_in_any_order() {
+    let found = |query: &str| {
+        let mut palette = Palette::default();
+        palette.type_text(query);
+        labels(&palette.results())
+    };
+    assert_eq!(found("theme change"), ["Change theme"]);
+    assert_eq!(found("page up")[0], "Scroll up one page");
+    assert_eq!(found("line down")[0], "Scroll down one line");
+    assert_eq!(found("left pane")[0], "Focus pane to the left");
+    assert_eq!(found("block copy"), ["Copy last block output"]);
+    // Every word must be found.
+    assert_eq!(found("theme chanqe"), [""; 0]);
+    assert_eq!(found("page sideways"), [""; 0]);
+}
+
+/// A label that has the query's characters in the order typed is
+/// ranked as it was before words could be out of order, and ahead of
+/// every label that only has the words.
+#[test]
+fn a_query_in_order_ranks_ahead_of_one_out_of_order() {
+    let mut palette = Palette::default();
+    palette.type_text("tab next");
+    // In order: "Go to TAB 1" has no `next` after it, but "Select
+    // NEXT block" has no `tab` before it either; only the words in
+    // any order find "Next tab".
+    assert_eq!(labels(&palette.results())[0], "Next tab");
+
+    let in_order = rank("pane b", "Focus pane below").unwrap();
+    let out_of_order = rank("pane b", "Bigger pane").unwrap();
+    assert_eq!(
+        in_order,
+        (true, score("pane b", "Focus pane below").unwrap())
+    );
+    assert!(!out_of_order.0);
+    assert!(in_order > out_of_order);
+    // However good the words are on their own.
+    let words = rank("b pane", "B pane").unwrap();
+    assert!(words.0);
+    let weak = rank("pe b", "Focus pane below").unwrap();
+    let strong = rank("pe b", "B pe").unwrap();
+    assert!(weak.0 && !strong.0 && weak > strong);
+    // The sum of the words, each scored as a query of its own.
+    assert_eq!(
+        strong.1,
+        score("pe", "B pe").unwrap() + score("b", "B pe").unwrap()
+    );
+    assert_eq!(rank("zz pane", "Focus pane below"), None);
+
+    // With the real actions: `split r` in order is "Split right";
+    // "Reset text size" has both words but out of order, and comes
+    // after.
+    let mut palette = Palette::default();
+    palette.type_text("s re");
+    let found = labels(&palette.results());
+    let last_in_order = found
+        .iter()
+        .rposition(|label| score("s re", label).is_some())
+        .unwrap();
+    let first_out = found
+        .iter()
+        .position(|label| score("s re", label).is_none())
+        .expect("a label with the words out of order");
+    assert!(last_in_order < first_out, "{found:?}");
+}
+
 #[test]
 fn score_takes_the_best_alignment_not_the_leftmost() {
     // Leftmost would spend the `t` on "Next" and lose the run.

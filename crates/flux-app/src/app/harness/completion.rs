@@ -4,8 +4,9 @@
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::PopupState;
+use crate::keys::Action;
 
-use super::test_app::TestApp;
+use super::test_app::{PROMPT, TestApp};
 
 /// Tab completes a path against the shell's working directory: one
 /// match completes inline, several open a menu that Tab cycles and
@@ -138,15 +139,7 @@ fn the_menu_has_a_card_for_the_row_stood_on(t: &mut TestApp) -> (flux_types::Rec
 #[test]
 fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     let Some(mut t) = TestApp::new() else { return };
-    let dir = std::env::temp_dir().join(format!("flux-harness-fit-{}", std::process::id()));
-    drop(std::fs::remove_dir_all(&dir));
-    for i in 0..12 {
-        std::fs::create_dir_all(dir.join(format!("entry{i:02}"))).unwrap();
-    }
-    t.feed(
-        0,
-        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
-    );
+    let dir = shell_in_twelve_folders(&mut t, "fit");
     let check = |t: &mut TestApp, what: &str| {
         t.app.update_input_display();
         let pane = t.app.term.mux.focused_pane().unwrap().viewport;
@@ -197,6 +190,104 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     let large = check(&mut t, "largest interface");
     assert!(large >= 1 && large <= few);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A new folder for one test, named for it, holding the folders
+/// `entry00` to `entry11`; the first shell says it is there (OSC 7).
+fn shell_in_twelve_folders(t: &mut TestApp, name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("flux-harness-{name}-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    for i in 0..12 {
+        std::fs::create_dir_all(dir.join(format!("entry{i:02}"))).unwrap();
+    }
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", dir.display()).as_bytes(),
+    );
+    dir
+}
+
+/// The focused pane, the top and bottom of its cursor's row, and the
+/// window's height.
+fn cursor_row(t: &TestApp) -> (f32, f32, f32) {
+    let pane = t.app.term.mux.focused_pane().unwrap().viewport;
+    let cell = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
+    let top = pane.y + pane.height - cell * 2.0;
+    (
+        top,
+        top + cell,
+        flux_types::num::f32_from_u32(t.app.view.screen.height),
+    )
+}
+
+/// In the top pane of two, in a window too short for a row of the
+/// menu above the line being typed, the menu stands below it: inside
+/// the window, clear of the line, and a click on a row takes the
+/// entry drawn there. (It used not to be drawn at all, and still to
+/// take the keys.)
+#[test]
+fn the_completion_menu_stands_below_the_cursor_with_no_room_above() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = shell_in_twelve_folders(&mut t, "below");
+    t.act(Action::SplitDown);
+    t.feed(1, PROMPT);
+    assert!(t.app.focus_pane_direction(0, -1), "to the top pane");
+    t.app.handle_resize(1600, 380);
+    t.type_text("cd e");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
+
+    let (row_top, row_bottom, window_bottom) = cursor_row(&t);
+    let renderer = t.app.view.renderer.as_ref().unwrap();
+    assert_eq!(
+        renderer.autocomplete_fit(row_top - t.app.term.mux.focused_pane().unwrap().viewport.y),
+        0,
+        "no room above"
+    );
+    let card = renderer.autocomplete_rect().expect("a menu");
+    let (rows, row_h, count) = renderer.autocomplete_rows().expect("its rows");
+    assert!(card.y >= row_bottom, "over the line being typed: {card:?}");
+    assert!(
+        card.y + card.height <= window_bottom,
+        "off the bottom: {card:?} in {window_bottom}"
+    );
+    assert!((1..12).contains(&count), "{count} rows");
+    // Walking down past what is shown moves the list.
+    for _ in 0..count {
+        t.key(NamedKey::ArrowDown);
+    }
+    assert_eq!(t.app.typing.menu_first, 1);
+    t.click(f64::from(rows.x + 30.0), f64::from(rows.y + row_h * 0.5));
+    assert_eq!(t.input(), "cd entry01/", "the first row shown");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A window with no room for one row of the menu on either side of
+/// the line being typed has no menu: Tab opens nothing, so no key is
+/// taken by a menu that cannot be seen.
+#[test]
+fn a_window_with_no_room_for_a_row_has_no_completion_menu() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = shell_in_twelve_folders(&mut t, "no-room");
+    t.app.handle_resize(1600, 150);
+    let (row_top, row_bottom, window_bottom) = cursor_row(&t);
+    let renderer = t.app.view.renderer.as_ref().unwrap();
+    let panes_top = t.app.term.mux.focused_pane().unwrap().viewport.y;
+    assert_eq!(renderer.autocomplete_fit(row_top - panes_top), 0);
+    assert_eq!(renderer.autocomplete_fit(window_bottom - row_bottom), 0);
+
+    t.type_text("cd e");
+    t.key(NamedKey::Tab);
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
+    assert!(!t.app.typing.autocomplete.active());
+    assert_eq!(
+        t.app.view.renderer.as_ref().unwrap().autocomplete_rect(),
+        None
+    );
+    // Enter is the input box's, not a menu's: the line is run.
+    t.key(NamedKey::Enter);
+    assert!(t.written(0).contains("cd e\r"), "{:?}", t.written(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

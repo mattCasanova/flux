@@ -13,7 +13,8 @@ fn open_on(names: &[&str]) -> (tempfile::TempDir, Autocomplete) {
         fs::write(dir.path().join(name), "").unwrap();
     }
     let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+    ac.trigger(Some(dir.path()), &token("ls ", 3, 3, "ls"))
+        .unwrap();
     (dir, ac)
 }
 
@@ -125,7 +126,7 @@ fn the_popup_says_where_its_word_starts_and_what_is_chosen() {
     }
     let mut ac = Autocomplete::default();
     assert_eq!((ac.token_start(), ac.visible_len()), (0, 0));
-    ac.trigger(dir.path(), &token("ls -l ", 6, 6, "ls"))
+    ac.trigger(Some(dir.path()), &token("ls -l ", 6, 6, "ls"))
         .unwrap();
     assert_eq!(
         (ac.token_start(), ac.selected_index(), ac.visible_len()),
@@ -196,7 +197,7 @@ fn a_word_on_a_later_line_is_completed_after_that_line_s_command() {
 fn a_tilde_alone_lists_the_home_folder() {
     let home = dirs::home_dir().expect("the tests run as a user with a home folder");
     let mut ac = Autocomplete::default();
-    ac.trigger(Path::new("/"), &token("ls ~", 4, 3, "ls"))
+    ac.trigger(Some(Path::new("/")), &token("ls ~", 4, 3, "ls"))
         .unwrap();
     assert_eq!(ac.listed(), home);
     assert_eq!(ac.raw_dir_token, "~/");

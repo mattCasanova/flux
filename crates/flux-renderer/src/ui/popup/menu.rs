@@ -2,7 +2,7 @@
 //! the card goes, and its rows.
 
 use crate::atlas::{GlyphStyle, UiLine, UiWeight};
-use crate::ui::completion::{CompletionMenu, PopupKind};
+use crate::ui::completion::{CompletionMenu, MenuSide, PopupKind};
 use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, measure};
 use flux_types::{Color, Rect, UiColors, num};
 
@@ -75,6 +75,17 @@ fn menu_left(cursor_x: f32, width: f32, pane_x: f32, pane_w: f32, margin: f32) -
         .round()
 }
 
+/// The card's top edge: just clear of the cursor's row (whose top is
+/// `row_y`) on the side asked for. Above, it is not pushed off the
+/// top of the window.
+fn menu_top(side: MenuSide, row_y: f32, cell_h: f32, height: f32, margin: f32) -> f32 {
+    match side {
+        MenuSide::Above => (row_y - margin - height).max(margin),
+        MenuSide::Below => row_y + cell_h + margin,
+    }
+    .round()
+}
+
 /// The menu, placed: its card, how a row's width is shared out, and
 /// the sizes it is drawn at, in pixels.
 pub(super) struct Menu {
@@ -140,7 +151,8 @@ impl Menu {
         );
         // It stands just clear of the cursor's row, and is not
         // pushed off the top of the window.
-        let top = (asked.row_y - margin - height).max(margin).round();
+        let (_, cell_h) = canvas.cell();
+        let top = menu_top(asked.side, asked.row_y, cell_h, height, margin);
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
             columns,
@@ -364,6 +376,19 @@ mod tests {
         assert_eq!(menu_left(50.0, 200.0, 100.0, 600.0, 4.0), 104.0);
         // Wider than its pane's room: at the pane's left, not left of it.
         assert_eq!(menu_left(300.0, 900.0, 100.0, 600.0, 4.0), 104.0);
+    }
+
+    /// Compared as whole pixels: a top is rounded to one.
+    #[test]
+    fn the_menu_stands_clear_of_the_cursor_s_row_on_the_side_asked() {
+        // The cursor's row from 300 to 320, a menu 100 tall, a
+        // margin of 4.
+        let top = |side, row_y| num::usize_from_f32(menu_top(side, row_y, 20.0, 100.0, 4.0));
+        assert_eq!(top(MenuSide::Above, 300.0), 196, "ends 4 above the row");
+        assert_eq!(top(MenuSide::Below, 300.0), 324, "starts 4 below it");
+        // Above with too little room: at the top, not off it.
+        assert_eq!(top(MenuSide::Above, 60.0), 4);
+        assert_eq!(top(MenuSide::Below, 0.0), 24);
     }
 
     #[test]

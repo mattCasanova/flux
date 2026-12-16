@@ -190,6 +190,25 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
         .map(finish)
 }
 
+/// How well `query` matches `label`, the greater the better; `None`
+/// when it does not match.
+///
+/// A label that has the query's characters in the order typed ranks
+/// by [`score`], as `true`: ahead of every label that does not. One
+/// that does not still matches when each word of the query is found
+/// in it on its own, in any order (`theme change` finds "Change
+/// theme"); it ranks by the sum of the words' scores, as `false`.
+pub(crate) fn rank(query: &str, label: &str) -> Option<(bool, i32)> {
+    if let Some(points) = score(query, label) {
+        return Some((true, points));
+    }
+    let words: Option<i32> = query
+        .split_whitespace()
+        .map(|word| score(word, label))
+        .sum();
+    words.map(|points| (false, points))
+}
+
 /// Row `at` moved by `by` rows: never before the first, never past
 /// `last`.
 pub(crate) fn moved(at: usize, by: i32, last: usize) -> usize {
@@ -212,7 +231,7 @@ pub(crate) struct Palette {
 }
 
 impl Palette {
-    /// Actions matching the query, best first. With nothing typed:
+    /// Actions matching the query ([`rank`]), best first. With nothing typed:
     /// everything in registry order, minus go-to-tab 2–9 (nine rows of
     /// the same thing) and the palette itself.
     pub(crate) fn results(&self) -> Vec<Action> {
@@ -225,13 +244,13 @@ impl Palette {
                 .filter(|action| action.tab_index().is_none_or(|index| index == 0))
                 .collect();
         }
-        let mut scored: Vec<(i32, usize, Action)> = candidates
+        let mut scored: Vec<((bool, i32), usize, Action)> = candidates
             .enumerate()
             .filter_map(|(order, action)| {
-                score(&self.query, action.info().label).map(|s| (s, order, action))
+                rank(&self.query, action.info().label).map(|s| (s, order, action))
             })
             .collect();
-        // Best score first; registry order breaks ties.
+        // Best rank first; registry order breaks ties.
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         scored.into_iter().map(|(_, _, action)| action).collect()
     }

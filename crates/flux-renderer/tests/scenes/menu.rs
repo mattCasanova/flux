@@ -1,7 +1,7 @@
 //! Scenes of the completion menu, the card beside it, and the find bar.
 
 use crate::stage::{Camera, Stage};
-use flux_renderer::{CompletionMenu, MenuDetail, PopupKind, Renderer};
+use flux_renderer::{CompletionMenu, MenuDetail, MenuSide, PopupKind, Renderer};
 
 pub(super) fn candidates(count: usize) -> Vec<(String, PopupKind)> {
     [
@@ -122,6 +122,7 @@ pub(super) fn show_menu(
         pane_w: stage.px(width),
         col,
         row_y: stage.px(row_y),
+        side: MenuSide::Above,
         detail,
     });
 }
@@ -132,6 +133,22 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             show_menu(renderer, stage, &case, None);
         });
     }
+    // In a pane too short for a row above the cursor: below it, the
+    // first row nearest the line being typed, the card beside the
+    // row stood on.
+    camera.shot("menu-below", |renderer, stage| {
+        let about = detail("audits/", &["Directory · 3 items"], Some("rwxr-xr-x"));
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &candidates(4),
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: stage.px(640.0),
+            col: 5,
+            row_y: stage.top() + stage.px(8.0),
+            side: MenuSide::Below,
+            detail: Some(&about),
+        });
+    });
     camera.shot("menu-none", |renderer, stage| {
         show_menu(renderer, stage, &MENU_CASES[1], None);
         // Nothing on offer: no menu, though the place asked for
@@ -143,6 +160,7 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             pane_w: 400.0,
             col: 3,
             row_y: 300.0,
+            side: MenuSide::Above,
             detail: None,
         });
     });

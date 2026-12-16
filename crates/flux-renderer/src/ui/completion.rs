@@ -54,11 +54,22 @@ pub struct MenuDetail {
     pub mode: Option<String>,
 }
 
+/// Which side of the cursor's row the completion menu stands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuSide {
+    /// Above it, the menu's last row nearest the cursor: where it
+    /// goes when there is room.
+    Above,
+    /// Below it, the menu's first row nearest the cursor: in a pane
+    /// too short to have room above.
+    Below,
+}
+
 /// The completion menu to show: what is on offer, and where.
 ///
 /// It belongs to one pane, wherever the sidebar and splits put
-/// that, and stands above the cursor in that pane's input bar. With
-/// nothing on offer there is no menu.
+/// that, and stands above or below the cursor in that pane's input
+/// bar. With nothing on offer there is no menu.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CompletionMenu<'a> {
     /// The names on offer that are in view, each with its kind.
@@ -73,6 +84,10 @@ pub struct CompletionMenu<'a> {
     pub col: usize,
     /// The top of the cursor's row, in pixels.
     pub row_y: f32,
+    /// Which side of the cursor's row it stands on. The app picks
+    /// the side with room, and offers no more candidates than fit
+    /// there ([`crate::Renderer::autocomplete_fit`]).
+    pub side: MenuSide,
     /// What the card beside the menu says about the lit row, if
     /// anything.
     pub detail: Option<&'a MenuDetail>,
