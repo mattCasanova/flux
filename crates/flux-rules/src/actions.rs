@@ -4,8 +4,9 @@
 //! it either reads one (compares, matches, tests) or builds one (to
 //! hand to the keymap, a menu or `run_action`). Reading is for the
 //! functions named here; building is for the files named here.
-//! Anything else is a fault. See `docs/architecture-rules.md`,
-//! rule 6.
+//! Anything else is a fault. A variant of `Area`, an action as its
+//! category's own (`Area::Tabs(own)`), is held to the same rule. See
+//! `docs/architecture-rules.md`, rule 6.
 
 use std::ops::Range;
 
@@ -53,16 +54,25 @@ fn reading_places(file: &SourceFile) -> Vec<Range<usize>> {
     patterns.chain(tests).collect()
 }
 
-/// Every variant of `Action` the file's shipped code names, and
-/// whether it is read there (true) or built (false).
+/// What the rule reads before a variant: `Action::` (a category's
+/// own `Action` too, after its path: `tabs::Action::NewTab`), and
+/// `Area::`, an action as its category's own.
+const NAMED_AS: [&str; 2] = ["Action::", "Area::"];
+
+/// Every variant of `Action` or `Area` the file's shipped code
+/// names, in order, and whether it is read there (true) or built
+/// (false).
 fn mentions(file: &SourceFile) -> Vec<(usize, bool)> {
     let text = file.squeezed.text();
     let reading = reading_places(file);
-    known::places(text, "Action::")
-        .into_iter()
-        .filter(|at| !file.in_tests(*at))
-        .filter_map(|at| {
-            let after = text.get(at + "Action::".len()..)?;
+    let places = NAMED_AS.iter().flat_map(|prefix| {
+        let after = move |at: usize| (at, at + prefix.len());
+        known::places(text, prefix).into_iter().map(after)
+    });
+    let mut found: Vec<(usize, bool)> = places
+        .filter(|(at, _)| !file.in_tests(*at))
+        .filter_map(|(at, end)| {
+            let after = text.get(end..)?;
             let name = after.split(|c: char| !is_word(c)).next()?;
             let rest = after.get(name.len()..)?;
             let before = text.get(..at)?;
@@ -74,13 +84,23 @@ fn mentions(file: &SourceFile) -> Vec<(usize, bool)> {
                 || in_let_pattern(text, at);
             is_variant(name).then_some((at, read))
         })
-        .collect()
+        .collect();
+    found.sort_unstable();
+    found
 }
 
-/// The enum brought in under another name, or all its variants
+/// Either enum brought in under another name, or all its variants
 /// brought in bare, in the file's shipped code.
 fn renamings(file: &SourceFile) -> Vec<Found> {
-    known::uses(file, &["Action as", "Action::*", "Action::{"], false)
+    let needles = [
+        "Action as",
+        "Action::*",
+        "Action::{",
+        "Area as",
+        "Area::*",
+        "Area::{",
+    ];
+    known::uses(file, &needles, false)
         .into_iter()
         .map(|(at, _)| Found::at(file, at, RENAMED))
         .collect()
@@ -92,8 +112,13 @@ const MENU: &str = "crates/flux-app/src/menu.rs";
 /// Where a variant of `Action` may be read (and built). The enum's
 /// own methods in keys.rs say `Self::`, which this does not read.
 /// A category's own `Action` (`tabs::Action::NewTab`) is read as
-/// `Action` too.
-const READERS: [Known; 10] = [
+/// `Action` too, and so is `Area`.
+const READERS: [Known; 11] = [
+    function(
+        KEYBOARD,
+        "run_action",
+        "`App::run_action`: the one place an action is acted on; it reads only the category (`Area`) and hands each category its own",
+    ),
     function(
         KEYBOARD,
         "run_tab_action",
@@ -291,6 +316,17 @@ mod tests {
             ),
             "r"
         );
+        // So is `Area`, an action as its category's own.
+        assert_eq!(
+            kinds(
+                "fn a(x: Action) {\n    match x.area() {\n        Area::Tabs(own) => tab(own),\n        Area::View(own) => view(own),\n    }\n}\n"
+            ),
+            "rr"
+        );
+        assert_eq!(
+            kinds("fn a(x: Action) { if matches!(x.area(), Area::Tabs(_)) { tab() } }\n"),
+            "r"
+        );
     }
 
     #[test]
@@ -309,6 +345,16 @@ mod tests {
         assert_eq!(
             kinds("const ITEMS: [Entry; 2] = [Do(Action::Copy), Do(Action::Paste)];\n"),
             "bb"
+        );
+        assert_eq!(
+            kinds("fn a(t: tabs::Action) -> Area { Area::Tabs(t) }\n"),
+            "b"
+        );
+        assert_eq!(
+            kinds(
+                "fn a(x: Action) -> Area {\n    match x {\n        Action::NewTab => Area::Tabs(tabs::Action::NewTab),\n    }\n}\n"
+            ),
+            "rbb"
         );
     }
 
@@ -368,6 +414,23 @@ mod tests {
     }
 
     #[test]
+    fn an_area_is_read_in_run_action() {
+        let acts = "impl App {\n    fn run_action(&mut self, x: Action) -> bool {\n        match x.area() {\n            Area::Tabs(own) => self.run_tab_action(own),\n        }\n    }\n}\n";
+        assert_eq!(judged("crates/flux-app/src/app/keyboard.rs", acts), [""; 0]);
+    }
+
+    #[test]
+    fn an_area_read_anywhere_else_is_a_fault() {
+        let elsewhere = "impl App {\n    fn click(&mut self, x: Action) -> bool {\n        match x.area() {\n            Area::Tabs(own) => self.run_tab_action(own),\n        }\n    }\n}\n";
+        assert_eq!(
+            judged("crates/flux-app/src/app/mouse.rs", elsewhere),
+            [
+                "crates/flux-app/src/app/mouse.rs:4: an `Action` is read: Area::Tabs(own) => self.run_tab_action(own),"
+            ]
+        );
+    }
+
+    #[test]
     fn a_file_that_builds_actions_may_not_read_one() {
         let builds = "fn items() -> Vec<Action> { vec![Action::Copy, Action::Paste] }\n";
         assert_eq!(judged("crates/flux-app/src/menu.rs", builds), [""; 0]);
@@ -396,5 +459,9 @@ mod tests {
         assert_eq!(found("use crate::keys::Action::*;\n"), 1);
         assert_eq!(found("use crate::keys::Action::{Copy, Paste};\n"), 1);
         assert_eq!(found("use crate::keys::Action;\n"), 0);
+        assert_eq!(found("use crate::keys::Area as A;\n"), 1);
+        assert_eq!(found("use crate::keys::Area::*;\n"), 1);
+        assert_eq!(found("use crate::keys::Area::{Tabs, View};\n"), 1);
+        assert_eq!(found("use crate::keys::{Action, Area};\n"), 0);
     }
 }
