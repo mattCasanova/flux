@@ -28,6 +28,9 @@ pub struct Tab {
     /// The rect the tree was last laid out over, so leaving zoom can
     /// restore every pane's place without the window's help.
     pub(crate) content: Rect,
+    /// The gap between split panes at that layout, in pixels: it
+    /// goes with the screen's scale, which only the caller knows.
+    pub(crate) gutter: f32,
 }
 
 /// What happened in a background tab, most important last: a later,
@@ -106,27 +109,37 @@ impl Tab {
             return false;
         }
         self.zoomed = Some(self.focus);
-        self.layout(self.content);
+        self.lay_out();
         true
     }
 
     /// Leave zoom, if zoomed, and put every pane back in its place.
     pub fn unzoom(&mut self) {
         if self.zoomed.take().is_some() {
-            self.layout(self.content);
+            self.lay_out();
         }
     }
 
     /// Give every visible pane its viewport inside `content`. Zoomed,
     /// the focused pane gets all of it and hidden panes keep the size
     /// they had, so their programs are not told to redraw for a
-    /// screen nobody sees.
-    pub fn layout(&mut self, content: Rect) {
+    /// screen nobody sees. `scale` is how many pixels a point is on
+    /// the screen the tab is on: the gap between split panes is
+    /// [`crate::split_gutter`] of it.
+    pub fn layout(&mut self, content: Rect, scale: f32) {
         self.content = content;
+        self.gutter = crate::split_gutter(scale);
+        self.lay_out();
+    }
+
+    /// Place the panes again in the room, and with the gap, of the
+    /// last [`Self::layout`].
+    fn lay_out(&mut self) {
+        let (content, gutter) = (self.content, self.gutter);
         self.zoomed = self.zoom_target();
         match self.zoomed.and_then(|id| self.root.find_mut(id)) {
             Some(pane) => pane.viewport = content,
-            None => self.root.layout(content),
+            None => self.root.layout(content, gutter),
         }
     }
 
@@ -141,7 +154,7 @@ impl Tab {
     pub fn dividers(&self) -> Vec<Rect> {
         let mut out = Vec::new();
         if !self.is_zoomed() {
-            self.root.dividers(self.content, &mut out);
+            self.root.dividers(self.content, self.gutter, &mut out);
         }
         out
     }

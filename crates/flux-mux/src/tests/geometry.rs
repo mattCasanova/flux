@@ -4,7 +4,7 @@
 use flux_types::Rect;
 
 use super::support::{mux_with_tabs, seed};
-use crate::{MuxState, PaneNode, SPLIT_GUTTER, SplitAxis};
+use crate::{MuxState, PaneNode, SPLIT_GUTTER, SplitAxis, split_gutter};
 
 /// One tab split once along `axis`, the first pane given a quarter.
 fn quarter_split(axis: SplitAxis) -> MuxState {
@@ -41,12 +41,56 @@ fn a_split_shares_its_room_by_its_ratio_with_a_gutter_between() {
     for (axis, first, second, divider) in cases {
         let mut mux = quarter_split(axis);
         let tab = &mut mux.tabs[0];
-        tab.layout(room);
+        tab.layout(room, 1.0);
         let panes: Vec<Rect> = tab.root.panes().iter().map(|p| p.viewport).collect();
         assert_eq!(
             (panes, tab.dividers(), tab.content()),
             (vec![first, second], vec![divider], room),
             "{axis:?}"
+        );
+    }
+}
+
+/// The gap between panes is 14 points: as many pixels as that is on
+/// the screen the tab is laid out for, to the nearest whole one. (It
+/// was 14 pixels on every screen, so half as wide on a Retina screen
+/// as the padding beside it.) The panes and the divider take the
+/// scaled gap, and a tab that leaves zoom keeps it.
+#[test]
+fn the_gutter_is_fourteen_points_at_the_screens_scale() {
+    let gaps = [
+        (1.0, 14.0),
+        (1.25, 18.0),
+        (1.5, 21.0),
+        (2.0, 28.0),
+        (3.0, 42.0),
+    ];
+    for (scale, g) in gaps {
+        let gap = split_gutter(scale);
+        assert!((gap - g).abs() < 1e-6, "at {scale}: {gap}, not {g}");
+        let room = Rect::new(10.0, 20.0, 200.0 + g, 100.0);
+        let mut mux = quarter_split(SplitAxis::Horizontal);
+        let tab = &mut mux.tabs[0];
+        tab.layout(room, scale);
+        let placed = |tab: &crate::Tab| -> Vec<Rect> {
+            let panes = tab.root.panes();
+            panes.iter().map(|p| p.viewport).collect()
+        };
+        let panes = vec![
+            Rect::new(10.0, 20.0, 50.0, 100.0),
+            Rect::new(60.0 + g, 20.0, 150.0, 100.0),
+        ];
+        let divider = vec![Rect::new(60.0, 20.0, g, 100.0)];
+        assert_eq!(
+            (placed(tab), tab.dividers()),
+            (panes.clone(), divider.clone()),
+            "at {scale}"
+        );
+        assert!(tab.toggle_zoom() && tab.toggle_zoom(), "zoomed and back");
+        assert_eq!(
+            (placed(tab), tab.dividers()),
+            (panes, divider),
+            "after zoom at {scale}"
         );
     }
 }

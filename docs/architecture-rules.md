@@ -36,7 +36,7 @@ flux-app        the window, the event loop, everything on top
 ├── flux-renderer   draws what it is handed       → flux-types
 ├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
-├── flux-input      the prompt editor, history, completion
+├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing

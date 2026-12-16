@@ -101,6 +101,7 @@ impl App {
                 if rest_changed {
                     rest = self.take_in_settings(&config, &before);
                 }
+                self.use_terminal_font_if_installed_since();
             }
         }
         if theme_table_changed || seen.theme_file_changed {
@@ -162,8 +163,13 @@ impl App {
 
     /// A font `usable` newly names that is not installed is not
     /// taken: the one in `old` stays, and `refused` says so.
+    ///
+    /// The system's fonts are read again for a name that was not
+    /// there at launch, so a font installed since is found. What the
+    /// text stays in is the font it is drawn in now, which is not the
+    /// one `old` names when that one is missing too.
     fn keep_installed_fonts(
-        &self,
+        &mut self,
         usable: &mut FluxConfig,
         old: &FluxConfig,
         refused: &mut Vec<String>,
@@ -172,12 +178,15 @@ impl App {
             && self
                 .view
                 .renderer
-                .as_ref()
-                .is_some_and(|renderer| !renderer.has_font_family(&usable.font.family))
+                .as_mut()
+                .is_some_and(|renderer| !renderer.find_font_family(&usable.font.family))
         {
+            let drawn_in = self
+                .terminal_family_in_its_place()
+                .unwrap_or_else(|| old.font.family.clone());
             refused.push(format!(
-                "no font named \"{}\" is installed; keeping {}",
-                usable.font.family, old.font.family
+                "no font named \"{}\" is installed; keeping {drawn_in}",
+                usable.font.family
             ));
             usable.font.family.clone_from(&old.font.family);
         }
@@ -194,6 +203,28 @@ impl App {
                 usable.ui.font_family
             ));
             usable.ui.font_family.clone_from(&old.ui.font_family);
+        }
+    }
+
+    /// The terminal font the config names was not installed, and the
+    /// text is in another: if it has been installed since, draw in
+    /// it. Asked each time the config file is read, which is when the
+    /// user says to look again; it reads the system's fonts, so it is
+    /// not asked more often.
+    fn use_terminal_font_if_installed_since(&mut self) {
+        if self.terminal_family_in_its_place().is_none() {
+            return;
+        }
+        let family = self.prefs.config.font.family.clone();
+        let found = self
+            .view
+            .renderer
+            .as_mut()
+            .is_some_and(|renderer| renderer.find_font_family(&family));
+        if found {
+            log::info!("config: the font \"{family}\" is installed now; the terminal uses it");
+            self.refit_font();
+            self.refresh_settings();
         }
     }
 

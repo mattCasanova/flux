@@ -12,9 +12,10 @@
 //! What it covers: the sidebar and its card, the history panel, the
 //! completion menu and its card, the find bar, the overlay (sheets
 //! and palettes), the dialog, a settings page with each control,
-//! input bars, pane grids (styles, cursors, headers, wide, dim and
-//! hidden text, the padding's color frame after frame), pane frames,
-//! and all of them at once. It also writes, as text, the places the
+//! input bars, pane grids (styles, cursors, headers, wide, dim, hidden
+//! and struck text, color emoji, the lines on text at three line
+//! heights, the padding's color frame after frame), pane frames, and
+//! all of them at once. It also writes, as text, the places the
 //! app's pointer handling asks for.
 //! What it does not: anything not on [`GROUPS`], text in fonts other
 //! than Menlo and the system's, and what the app draws by calling
@@ -40,6 +41,7 @@ mod scenes {
     pub(crate) mod history;
     pub(crate) mod in_turn;
     pub(crate) mod input;
+    pub(crate) mod lines;
     pub(crate) mod menu;
     pub(crate) mod overlay;
     pub(crate) mod padding_film;
@@ -63,6 +65,7 @@ use scenes::in_turn::{
     cursor_on_cell_scenes, menu_and_find_scenes, overlay_marked_scenes, sidebar_again_scenes,
 };
 use scenes::input::input_bar_scenes;
+use scenes::lines::{joined_scenes, text_line_scenes};
 use scenes::menu::{find_bar_scenes, menu_detail_scenes, menu_scenes};
 use scenes::overlay::{overlay_window_scenes, palette_scenes, sheet_scenes};
 use scenes::padding_film::padding_vote_film;
@@ -78,7 +81,7 @@ type Group = (&'static str, fn(&mut Camera));
 
 /// Every group of scenes. A new screen, or a new state of one, goes
 /// on this list.
-const GROUPS: [Group; 28] = [
+const GROUPS: [Group; 30] = [
     ("sidebar", sidebar_scenes),
     ("sidebar rail", sidebar_rail_scenes),
     ("sidebar bars", sidebar_sweep_scenes),
@@ -101,7 +104,12 @@ const GROUPS: [Group; 28] = [
     ("pane text", pane_text_scenes),
     ("pane cursors", pane_cursor_scenes),
     ("pane cursors on marked cells", cursor_on_cell_scenes),
-    ("pane cells: wide, dim, hidden", pane_cell_scenes),
+    (
+        "pane cells: wide, dim, hidden, struck, emoji",
+        pane_cell_scenes,
+    ),
+    ("pane text lines at three line heights", text_line_scenes),
+    ("pane cells of several code points", joined_scenes),
     ("pane colors", pane_padding_scenes),
     ("pane colors, frame after frame", padding_vote_film),
     ("pane frames", frame_scenes),
@@ -112,7 +120,7 @@ const GROUPS: [Group; 28] = [
 /// How many pictures [`GROUPS`] takes on one stage. A scene added or
 /// taken away changes this number by hand: a list that lost scenes
 /// by accident does not pass.
-const SCENES_PER_STAGE: usize = 249;
+const SCENES_PER_STAGE: usize = 261;
 
 /// With `FLUX_SCENES_DIR` set, write every scene on every stage into
 /// that folder. The stages are drawn side by side, each on a thread

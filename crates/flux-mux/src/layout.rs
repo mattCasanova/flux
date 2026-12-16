@@ -371,6 +371,7 @@ impl MuxState {
             attention: None,
             zoomed: layout.zoomed.then_some(focus),
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         };
         self.next_tab_id += 1;
         Ok(tab)

@@ -77,17 +77,18 @@ pub(crate) fn list_row_height(cell_height: f32, scale: f32) -> f32 {
         .round()
 }
 
-/// `text` in at most `cells` characters, ending in `…` when
-/// something was cut.
+/// `text` in at most `cells` cells (a wide character is two),
+/// ending in `…` when something was cut.
 pub(crate) fn cut_to_cells(text: &str, cells: usize) -> String {
-    if text.chars().count() <= cells {
+    if flux_types::cells::str_cells(text) <= cells {
         return text.to_string();
     }
     if cells == 0 {
         return String::new();
     }
+    let kept = flux_types::cells::chars_that_fit(text, cells - 1);
     text.chars()
-        .take(cells - 1)
+        .take(kept)
         .chain(std::iter::once('…'))
         .collect()
 }
@@ -151,6 +152,12 @@ mod tests {
             ("resources/", 1, "…"),
             ("resources/", 0, ""),
             ("", 0, ""),
+            // A wide character is two cells, and is kept whole or
+            // not at all.
+            ("\u{65e5}\u{672c}\u{8a9e}", 6, "\u{65e5}\u{672c}\u{8a9e}"),
+            ("\u{65e5}\u{672c}\u{8a9e}", 5, "\u{65e5}\u{672c}…"),
+            ("\u{65e5}\u{672c}\u{8a9e}", 4, "\u{65e5}…"),
+            ("a\u{65e5}", 2, "a…"),
         ] {
             assert_eq!(cut_to_cells(text, cells), want, "{text:?} in {cells}");
         }

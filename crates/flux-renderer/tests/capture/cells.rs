@@ -5,19 +5,19 @@ use super::pixels::{assert_pixel, bounds_of, close, has_color, ink_in, renderer,
 use flux_renderer::{CursorStyle, PaneView, Renderer};
 use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid, num};
 
-const INK: Color = Color::new(0.0, 1.0, 0.0, 1.0);
-const PAPER: Color = Color::new(0.8, 0.2, 0.2, 1.0);
-const CURSOR: Color = Color::new(0.0, 0.0, 1.0, 1.0);
-const CURSOR_TEXT: Color = Color::new(1.0, 1.0, 0.0, 1.0);
+pub(super) const INK: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+pub(super) const PAPER: Color = Color::new(0.8, 0.2, 0.2, 1.0);
+pub(super) const CURSOR: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+pub(super) const CURSOR_TEXT: Color = Color::new(1.0, 1.0, 0.0, 1.0);
 
 /// A grid 10 wide and 4 high, every cell blank, `INK` on `PAPER`.
-fn paper_grid() -> TerminalGrid {
+pub(super) fn paper_grid() -> TerminalGrid {
     let mut grid = TerminalGrid::new(10, 4);
     grid.cells.fill(cell(' ', CellFlags::empty()));
     grid
 }
 
-const fn cell(character: char, flags: CellFlags) -> CellData {
+pub(super) const fn cell(character: char, flags: CellFlags) -> CellData {
     CellData {
         character,
         fg: INK,
@@ -34,7 +34,7 @@ fn set_wide(grid: &mut TerminalGrid, row: usize, col: usize, character: char) {
 
 /// A renderer whose cursor is `CURSOR`, the text under it
 /// `CURSOR_TEXT`.
-fn renderer_with_cursor() -> Option<Renderer> {
+pub(super) fn renderer_with_cursor() -> Option<Renderer> {
     let mut renderer = renderer()?;
     let mut ui = ResolvedTheme::default().ui;
     ui.cursor = CURSOR;
@@ -43,7 +43,7 @@ fn renderer_with_cursor() -> Option<Renderer> {
     Some(renderer)
 }
 
-const fn view(show_cursor: bool) -> PaneView {
+pub(super) const fn view(show_cursor: bool) -> PaneView {
     PaneView {
         origin: [0.0, 0.0],
         bottom_anchor: false,
@@ -53,7 +53,12 @@ const fn view(show_cursor: bool) -> PaneView {
 }
 
 /// The pixel box of `span` cells from (`col`, `row`).
-fn cells_box(renderer: &Renderer, col: usize, row: usize, span: usize) -> ([f32; 2], [f32; 2]) {
+pub(super) fn cells_box(
+    renderer: &Renderer,
+    col: usize,
+    row: usize,
+    span: usize,
+) -> ([f32; 2], [f32; 2]) {
     let metrics = renderer.cell_metrics();
     let origin = [
         num::f32_from_usize(col) * metrics.width,
@@ -64,7 +69,7 @@ fn cells_box(renderer: &Renderer, col: usize, row: usize, span: usize) -> ([f32;
 }
 
 /// `text` weakened as dim text is: 0.66 of it, the rest `behind`.
-fn dimmed(text: Color, behind: Color) -> Color {
+pub(super) fn dimmed(text: Color, behind: Color) -> Color {
     let mix = |a: f32, b: f32| a * 0.66 + b * 0.34;
     Color::new(
         mix(text.r, behind.r),
@@ -257,26 +262,26 @@ fn dim_text_on_a_selection_goes_toward_the_tint() {
     assert_pixel(&frame, x, y, dimmed(INK, tint), "dim on the tint");
 }
 
-/// The line under a wide character runs under both its cells.
+/// The line under a wide character runs under both its cells, and
+/// so does the line through one that is struck.
 #[test]
-fn the_line_under_a_wide_character_is_two_cells_long() {
+fn the_line_under_or_through_a_wide_character_is_two_cells_long() {
     let Some(mut renderer) = renderer() else {
         return;
     };
     let width = renderer.cell_metrics().width;
-    let mut grid = paper_grid();
-    // No character, so the only ink is the line.
-    grid.set(1, 2, cell(' ', CellFlags::WIDE_CHAR | CellFlags::UNDERLINE));
-    grid.set(1, 3, cell(' ', CellFlags::WIDE_SPACER));
-    renderer.set_pane_grid(1, &grid, view(false));
-    let frame = renderer.capture().unwrap();
-    let (x0, _, x1, _) = bounds_of(&frame, INK).expect("a line");
-    let (x0, x1) = (num::f32_from_u32(x0), num::f32_from_u32(x1));
-    assert!((x0 - 2.0 * width).abs() <= 1.0, "from cell 2: {x0}");
-    assert!(
-        (x1 - 4.0 * width).abs() <= 1.5,
-        "to the end of cell 3: {x1}"
-    );
+    for line in [CellFlags::UNDERLINE, CellFlags::STRIKE] {
+        let mut grid = paper_grid();
+        // No character, so the only ink is the line.
+        grid.set(1, 2, cell(' ', CellFlags::WIDE_CHAR | line));
+        grid.set(1, 3, cell(' ', CellFlags::WIDE_SPACER));
+        renderer.set_pane_grid(1, &grid, view(false));
+        let frame = renderer.capture().unwrap();
+        let (x0, _, x1, _) = bounds_of(&frame, INK).expect("a line");
+        let (x0, x1) = (num::f32_from_u32(x0), num::f32_from_u32(x1));
+        assert!((x0 - 2.0 * width).abs() <= 1.0, "{line:?} from {x0}");
+        assert!((x1 - 4.0 * width).abs() <= 1.5, "{line:?} to {x1}");
+    }
 }
 
 /// Hidden text (SGR 8) is not drawn, nor a line under it: its cell

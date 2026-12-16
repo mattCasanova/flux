@@ -23,7 +23,7 @@ pub use pane::{
 };
 pub use state::MuxState;
 pub use tab::{Attention, Page, Tab};
-pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis};
+pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis, split_gutter};
 
 #[cfg(test)]
 mod tests;

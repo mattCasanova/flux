@@ -74,3 +74,66 @@ fn hidden_text_is_flagged_and_still_copied() {
     state.update_selection(7, 0, true);
     assert_eq!(state.selection_text().as_deref(), Some("asecretz"));
 }
+
+/// Struck-through text (SGR 9) has its flag until SGR 29 takes it
+/// off, whatever else the text is. (The snapshot used to drop it.)
+#[test]
+fn struck_text_is_flagged() {
+    let cases = [
+        ("\x1b[9mx", CellFlags::STRIKE),
+        ("\x1b[1;9mx", CellFlags::STRIKE | CellFlags::BOLD),
+        ("\x1b[2;9mx", CellFlags::STRIKE | CellFlags::DIM),
+        ("\x1b[8;9mx", CellFlags::STRIKE | CellFlags::HIDDEN),
+        ("\x1b[4;9mx", CellFlags::STRIKE | CellFlags::UNDERLINE),
+        ("\x1b[9;29mx", CellFlags::empty()),
+    ];
+    for (bytes, flags) in cases {
+        assert_eq!(first_cell(bytes).flags, flags, "{bytes:?}");
+    }
+}
+
+/// Every kind of underline a program can ask for is an underline:
+/// plain (SGR 4), double (4:2), curly (4:3), dotted (4:4) and dashed
+/// (4:5). Flux draws one plain line for each. (All but the plain one
+/// used to be dropped, and drew nothing.) SGR 24 and 4:0 take any of
+/// them off. SGR 21 is not here: the parser reads it as "bold off".
+#[test]
+fn every_kind_of_underline_is_an_underline() {
+    for on in ["4", "4:1", "4:2", "4:3", "4:4", "4:5"] {
+        let cell = first_cell(&format!("\x1b[{on}mx"));
+        assert_eq!(cell.flags, CellFlags::UNDERLINE, "SGR {on}");
+        for off in ["24", "4:0"] {
+            let cell = first_cell(&format!("\x1b[{on};{off}mx"));
+            assert_eq!(cell.flags, CellFlags::empty(), "SGR {on} then {off}");
+        }
+    }
+}
+
+/// A cell whose character is followed by code points of no width (a
+/// combining accent, a variation selector) hands them all on: the
+/// cell is flagged and the grid gives its whole text. (They were
+/// dropped: a decomposed `e` + acute was drawn as `e`, and a sign
+/// asked for as an emoji was drawn as the plain sign.) Other cells
+/// are as before.
+#[test]
+fn code_points_that_follow_a_character_are_handed_on() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.feed("e\u{301}x \u{2764}\u{fe0f}!".as_bytes());
+    let grid = state.grid_snapshot();
+    let joined: Vec<Option<&str>> = (0..6).map(|col| grid.joined_at(0, col)).collect();
+    let want = [
+        Some("e\u{301}"),
+        None,
+        None,
+        Some("\u{2764}\u{fe0f}"),
+        None,
+        None,
+    ];
+    assert_eq!(joined, want);
+    let flagged: Vec<bool> = (0..6)
+        .map(|col| grid.get(0, col).flags.contains(CellFlags::JOINED))
+        .collect();
+    assert_eq!(flagged, [true, false, false, true, false, false]);
+    let shown: String = (0..5).map(|col| grid.get(0, col).character).collect();
+    assert_eq!(shown, "ex \u{2764}!");
+}

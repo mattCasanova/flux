@@ -268,8 +268,8 @@ impl App {
                     && self
                         .view
                         .renderer
-                        .as_ref()
-                        .is_some_and(|renderer| !renderer.has_font_family(family)) =>
+                        .as_mut()
+                        .is_some_and(|renderer| !renderer.find_font_family(family)) =>
             {
                 Err(format!("no font named \"{family}\" is installed"))
             }

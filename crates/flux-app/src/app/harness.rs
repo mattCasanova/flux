@@ -22,6 +22,7 @@ mod history_panel;
 mod links;
 mod live_settings;
 mod menu_bar;
+mod missing_font;
 mod mouse;
 mod notices;
 mod overlays;
