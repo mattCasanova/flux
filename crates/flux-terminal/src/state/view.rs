@@ -296,3 +296,6 @@ impl TerminalState {
         };
     }
 }
+
+#[cfg(test)]
+mod tests;

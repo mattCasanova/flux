@@ -191,7 +191,13 @@ impl TerminalState {
                 self.finish_last_command(code, now);
                 false
             }
-            _ => false,
+            StreamEvent::PromptEnd
+            | StreamEvent::ScreenCleared
+            | StreamEvent::HistoryCleared
+            | StreamEvent::Reset
+            | StreamEvent::KeyboardPushed
+            | StreamEvent::KeyboardPopped(_)
+            | StreamEvent::StatusAsked => false,
         }
     }
 

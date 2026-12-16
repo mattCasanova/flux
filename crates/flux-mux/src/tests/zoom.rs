@@ -171,3 +171,42 @@ fn a_focus_the_tab_does_not_hold_is_saved_as_the_first_pane() {
     let layout = mux.layout().expect("a tab with shells has a layout");
     assert_eq!(layout.tabs[0].focus, 0);
 }
+
+/// Three panes, zoomed on the last: when its shell exits the zoom
+/// ends there and then, not when it is next asked about.
+#[test]
+fn the_zoomed_shell_exiting_among_three_ends_the_zoom() {
+    let (mut mux, left, right) = split_tab();
+    let third = mux
+        .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
+        .unwrap();
+    assert!(mux.tabs[0].toggle_zoom());
+    assert_eq!(mux.remove_pane_anywhere(third), None);
+    let tab = &mux.tabs[0];
+    assert_eq!((tab.zoomed, tab.focus), (None, right));
+    assert_eq!(visible_ids(tab), vec![left, right]);
+}
+
+#[test]
+fn a_shell_exiting_without_the_focus_leaves_the_focus_where_it_was() {
+    let (mut mux, left, right) = split_tab();
+    let third = mux
+        .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
+        .unwrap();
+    assert_eq!(mux.remove_pane_anywhere(left), None);
+    let tab = &mux.tabs[0];
+    assert_eq!((tab.focus, tab.root.ids()), (third, vec![right, third]));
+}
+
+/// The panes to draw into, for changing: the same ones as for
+/// reading, all of them or the zoomed one alone.
+#[test]
+fn the_panes_on_screen_can_be_changed_all_or_the_zoomed_one_alone() {
+    let (mut mux, left, right) = split_tab();
+    let tab = &mut mux.tabs[0];
+    let ids =
+        |tab: &mut Tab| -> Vec<PaneId> { tab.visible_panes_mut().iter().map(|p| p.id).collect() };
+    let all = ids(tab);
+    assert!(tab.toggle_zoom());
+    assert_eq!((all, ids(tab)), (vec![left, right], vec![right]));
+}

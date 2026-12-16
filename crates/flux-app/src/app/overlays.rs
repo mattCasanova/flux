@@ -374,13 +374,13 @@ impl App {
     pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
         use winit::keyboard::{Key, NamedKey};
 
-        // The two toggles work from inside either overlay: the same
-        // chord closes, the other one switches.
-        match action {
-            Some(Action::ShowShortcuts) => return self.toggle_shortcuts(),
-            Some(Action::CommandPalette) => return self.toggle_palette(),
-            Some(Action::PickTheme) => return self.toggle_theme_picker(),
-            _ => {}
+        // The toggles work from inside any overlay: the same chord
+        // closes, another one switches.
+        if let Some(action) = action
+            && action.toggles_overlay()
+        {
+            self.run_action(action);
+            return;
         }
         if matches!(event.logical, Key::Named(NamedKey::Escape)) {
             return self.close_overlay();
@@ -388,8 +388,12 @@ impl App {
         let themes = match self.overlays.popup {
             PopupState::Palette => false,
             PopupState::Themes => true,
-            // The cheat sheet has nothing to type into.
-            _ => return,
+            // The cheat sheet has nothing to type into, and the rest
+            // are not modal: their keys never come here.
+            PopupState::Shortcuts
+            | PopupState::Hidden
+            | PopupState::Autocomplete
+            | PopupState::Search => return,
         };
         if matches!(event.logical, Key::Named(NamedKey::Enter)) {
             return self.take_picked(themes);

@@ -2,7 +2,7 @@
 //! be told of its program from outside (working, waiting, at a prompt).
 
 use flux_input::InputEditor;
-use flux_terminal::pty::WakeCallback;
+use flux_terminal::pty::{PtyEvent, WakeCallback};
 use flux_terminal::state::TerminalState;
 use flux_terminal::{DomainId, PaneId, Pty, SpawnSpec};
 use flux_types::Rect;
@@ -15,8 +15,9 @@ pub struct Pane {
     /// Which domain runs this pane; read once there is more than one.
     pub domain_id: DomainId,
     /// The connection to the pane's shell: writes go to it, its output
-    /// is read from it.
-    pub pty: Box<dyn Pty + Send>,
+    /// is read from it. Not reachable from outside the crate: bytes
+    /// go to the shell through `send` and `reply` only.
+    pub(crate) pty: Box<dyn Pty + Send>,
     /// The pane's screen and scrollback, built from what the shell prints.
     pub terminal: TerminalState,
     /// This pane's own input editor — every pane is a full mini
@@ -245,6 +246,19 @@ impl Pane {
     pub fn send(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
         self.last_input = Some(now);
         self.reply(bytes)
+    }
+
+    /// What the shell has sent since the last call. Does not wait.
+    #[must_use]
+    pub fn read_events(&self) -> Vec<PtyEvent> {
+        self.pty.read_events()
+    }
+
+    /// The name of the program in front in the pane's shell, if the
+    /// system can tell.
+    #[must_use]
+    pub fn foreground_process_name(&self) -> Option<String> {
+        self.pty.foreground_process_name()
     }
 
     /// Write bytes that are not the user's doing — the terminal's own

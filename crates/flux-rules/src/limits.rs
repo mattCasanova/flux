@@ -11,3 +11,22 @@ pub(crate) const MOST_LINES: usize = 500;
 /// it cannot break (a long string, a long comment) stops here, so a
 /// line cannot hold a file's worth of code.
 pub(crate) const MOST_COLUMNS: usize = 250;
+
+// How many of each shape that may hide a dropped error shipped
+// code holds today (`counts.rs`). A count may not go over its
+// number, and when it falls under, the number is lowered to it.
+
+/// `.ok()` calls.
+pub(crate) const OK_CALLS: usize = 32;
+
+/// `if let Ok(…) = …` with no `else`.
+pub(crate) const IF_LET_OK_NO_ELSE: usize = 4;
+
+/// `let Ok(…) = … else { … }` whose `else` logs nothing.
+pub(crate) const LET_OK_ELSE_NO_LOG: usize = 3;
+
+/// `unwrap_or_default()` calls.
+pub(crate) const UNWRAP_OR_DEFAULTS: usize = 18;
+
+/// `_ => {}` and `_ => ()` arms.
+pub(crate) const EMPTY_CATCH_ALLS: usize = 11;

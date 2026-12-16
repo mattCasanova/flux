@@ -379,4 +379,72 @@ mod tests {
         t.history_dropped(5);
         assert_eq!(t.spans().count(), 1, "first span gone; running span kept");
     }
+
+    /// With no command yet, the header runs to one past the row the
+    /// prompt ended on, or one past its first row.
+    #[test]
+    fn a_live_prompts_header_ends_one_past_its_last_row() {
+        let mut t = SpanTracker::new();
+        t.prompt_start(5);
+        assert_eq!(t.spans().next().unwrap().header_end(), 6);
+        t.prompt_end(7, 2);
+        assert_eq!(t.spans().next().unwrap().header_end(), 8);
+    }
+
+    /// Output that starts after a closed block (no prompt was marked)
+    /// is a block of its own, with no header; a second start while it
+    /// runs is not.
+    #[test]
+    fn output_after_a_closed_block_starts_a_headerless_one() {
+        let mut t = SpanTracker::new();
+        t.prompt_start(0);
+        t.output_start(1, Instant::now());
+        t.command_end(3, Some(0), Instant::now());
+        t.output_start(4, Instant::now());
+        t.output_start(6, Instant::now());
+        let rows: Vec<_> = t
+            .spans()
+            .map(|s| (s.prompt_start, s.output_start))
+            .collect();
+        assert_eq!(rows, [(0, Some(1)), (4, Some(4))]);
+        assert!(t.spans().last().unwrap().started_at.is_some());
+    }
+
+    /// A block ends where it was closed; an open one, where the next
+    /// block below it starts; the last open one has no end yet.
+    #[test]
+    fn an_open_block_ends_where_the_next_one_starts() {
+        let mut t = SpanTracker::new();
+        for (prompt, output) in [(0, 1), (5, 6), (9, 10)] {
+            t.prompt_start(prompt);
+            t.output_start(output, Instant::now());
+        }
+        let ends = |t: &SpanTracker| -> Vec<_> { t.spans().map(|s| t.effective_end(s)).collect() };
+        assert_eq!(ends(&t), [Some(5), Some(9), None]);
+        t.command_end(12, Some(0), Instant::now());
+        assert_eq!(ends(&t), [Some(5), Some(9), Some(12)]);
+    }
+
+    #[test]
+    fn lost_tracking_drops_the_blocks_and_keeps_the_count() {
+        let mut t = SpanTracker::new();
+        t.history_dropped(4);
+        t.prompt_start(6);
+        t.output_start(7, Instant::now());
+        t.tracking_lost();
+        assert_eq!((t.spans().count(), t.dropped()), (0, 4));
+    }
+
+    /// A closed block goes only when its last row has gone.
+    #[test]
+    fn a_block_is_kept_while_its_last_row_is() {
+        let mut t = SpanTracker::new();
+        t.prompt_start(0);
+        t.output_start(1, Instant::now());
+        t.command_end(10, Some(0), Instant::now()); // rows 0..=9
+        t.history_dropped(9);
+        assert_eq!(t.spans().count(), 1, "row 9 is still there");
+        t.history_dropped(1);
+        assert_eq!(t.spans().count(), 0);
+    }
 }

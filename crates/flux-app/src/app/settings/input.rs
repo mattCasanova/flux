@@ -252,7 +252,7 @@ impl App {
             {
                 Err(format!("no font named \"{family}\" is installed"))
             }
-            _ => Ok(change),
+            Value::Text(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => Ok(change),
         });
         match typed {
             Ok(change) => {

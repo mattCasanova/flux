@@ -354,7 +354,14 @@ mod tests {
         // Bytes that are no text at all cost that character, not the
         // whole history.
         let broken = b"ls\necho \xff\xfe\npwd\n";
-        assert_eq!(zsh(broken).len(), 3);
+        assert_eq!(
+            zsh(broken),
+            vec![
+                ran("ls", None),
+                ran("echo \u{fffd}\u{fffd}", None),
+                ran("pwd", None)
+            ]
+        );
     }
 
     #[test]
@@ -403,7 +410,42 @@ mod tests {
             Some(vec![ran("ls", Some(1)), ran("pwd", Some(2))])
         );
         std::fs::write(&path, ": 1:0;ls\n: 2:0;pwd\n: 3:0;rm -rf build/tmp\n").unwrap();
-        assert_eq!(file.read_if_changed().map(|ran| ran.len()), Some(3));
+        assert_eq!(
+            file.read_if_changed(),
+            Some(vec![
+                ran("ls", Some(1)),
+                ran("pwd", Some(2)),
+                ran("rm -rf build/tmp", Some(3))
+            ])
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// No file is no history, and nothing to say. A file that is
+    /// there and cannot be read is no history either, and the log
+    /// says why.
+    #[test]
+    fn a_missing_history_file_is_quiet_and_one_that_cannot_be_read_is_logged() {
+        use crate::test_log::{at, logged};
+        let dir = std::env::temp_dir().join(format!("flux-shellhist-err-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut missing = HistoryFile::new(dir.join("none"), zsh);
+        let (read, log) = logged(|| missing.read_if_changed());
+        assert_eq!(read, None);
+        assert!(log.is_empty(), "{log:?}");
+        // A path through a plain file: an error, and not "no such file".
+        let plain = dir.join("plain");
+        std::fs::write(&plain, "ls\n").unwrap();
+        let through = plain.join("history");
+        let mut unreadable = HistoryFile::new(through.clone(), zsh);
+        let (read, log) = logged(|| unreadable.read_if_changed());
+        assert_eq!(read, None);
+        let warned = at(&log, log::Level::Warn);
+        let [line] = warned.as_slice() else {
+            panic!("one warning, not {warned:?}");
+        };
+        let start = format!("shell history {}: ", through.display());
+        assert!(line.starts_with(&start), "{line}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

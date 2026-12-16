@@ -189,3 +189,124 @@ fn base64_reads_with_and_without_padding() {
     assert!(base64("Rmx1eA===").is_none());
     assert!(base64("Rm x1").is_none());
 }
+
+/// The cap on a sequence is the most it may be, not one more.
+#[test]
+fn a_sequence_of_the_most_bytes_is_heard_and_one_more_is_not() {
+    let body = |len: usize| format!("state=done:x={}", "a".repeat(len - 13));
+    for (len, heard) in [
+        (MOST_BYTES - 1, Heard::Report),
+        (MOST_BYTES, Heard::Report),
+        (MOST_BYTES + 1, Heard::Nothing),
+    ] {
+        let body = body(len);
+        assert_eq!(body.len(), len);
+        assert_eq!(Records::default().hear(body.as_bytes()), heard, "{len}");
+    }
+}
+
+/// Stalest by when it was last reported, not by its name: a record
+/// reported again is fresh.
+#[test]
+fn a_record_reported_again_is_not_the_stalest() {
+    let mut records = Records::default();
+    for n in 0..MOST_RECORDS {
+        records.hear(format!("state=working:id=r{n}").as_bytes());
+    }
+    records.hear(b"state=done:id=r0");
+    records.hear(b"state=working:id=new");
+    let kept = ["r0", "r1", "r2", "new"].map(|id| records.by_id.contains_key(id));
+    assert_eq!(
+        (records.len(), kept),
+        (MOST_RECORDS, [true, false, true, true])
+    );
+}
+
+#[test]
+fn every_state_and_kind_has_its_word() {
+    let states = [
+        ("idle", State::Idle),
+        ("working", State::Working),
+        ("done", State::Done),
+        ("blocked", State::Blocked),
+        ("error", State::Error),
+    ];
+    for (word, state) in states {
+        let records = heard(&[&format!("state={word}")]);
+        assert_eq!(records.summary().unwrap().state, state, "{word}");
+    }
+    let kinds = [
+        ("permission", Kind::Permission),
+        ("question", Kind::Question),
+        ("auth", Kind::Auth),
+    ];
+    for (word, kind) in kinds {
+        let records = heard(&[&format!("state=blocked:kind={word}")]);
+        assert_eq!(records.summary().unwrap().kind, Some(kind), "{word}");
+    }
+}
+
+/// A program's name is 1 to 32 bytes of letters, digits and `_.+-`;
+/// any other is left off and the rest of the report stands.
+#[test]
+fn a_name_that_is_not_one_is_left_off() {
+    let long = "a".repeat(32);
+    let longer = "a".repeat(33);
+    for (app, kept) in [
+        ("claude-code_1.0+x", true),
+        (long.as_str(), true),
+        (longer.as_str(), false),
+        ("", false),
+        ("a,b", false),
+        ("a/b", false),
+    ] {
+        let records = heard(&[&format!("state=working:app={app}")]);
+        let summary = records.summary().expect("the report stands");
+        assert_eq!(summary.app, kept.then(|| app.to_string()), "{app:?}");
+    }
+}
+
+/// A value with a byte no value may hold is passed over, and what
+/// the report said before it stands; an id like that voids it.
+#[test]
+fn a_value_with_a_stray_byte_is_passed_over() {
+    let mut records = Records::default();
+    let report = b"state=working:state=do ne:kind=a*b";
+    assert_eq!(records.hear(report), Heard::Report);
+    assert_eq!(records.summary().unwrap().state, State::Working);
+    assert_eq!(records.hear(b"state=done:id=a,b"), Heard::Nothing);
+    assert_eq!(records.len(), 1);
+}
+
+/// A key of the most bytes, and text of the most bytes both encoded
+/// and decoded, are within the limits.
+#[test]
+fn what_is_exactly_at_a_limit_is_taken() {
+    let mut records = Records::default();
+    let key = "state=done:abcdefghijklmnop=1";
+    assert_eq!(records.hear(key.as_bytes()), Heard::Report);
+    // 256 encoded bytes, 192 decoded: a title's two limits.
+    let title = format!("state=done:title={}", "QUFB".repeat(64));
+    assert_eq!(records.hear(title.as_bytes()), Heard::Report);
+    let shown = records.summary().unwrap().title.unwrap();
+    assert_eq!(shown, "A".repeat(192));
+}
+
+/// The 64 digits in order stand for 0 to 63, six bits each.
+#[test]
+fn every_base64_digit_has_its_value() {
+    let digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let values: Vec<u8> = (0..64).collect();
+    let bytes: Vec<u8> = values
+        .chunks(4)
+        .flat_map(|v| {
+            [
+                (v[0] << 2) | (v[1] >> 4),
+                (v[1] << 4) | (v[2] >> 2),
+                (v[2] << 6) | v[3],
+            ]
+        })
+        .collect();
+    assert_eq!(base64(digits).unwrap(), bytes);
+    assert_eq!(base64("+/+/").unwrap(), [0xFB, 0xFF, 0xBF]);
+}

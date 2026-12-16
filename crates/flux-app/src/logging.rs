@@ -36,12 +36,23 @@ pub(crate) fn init() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What to log: what `RUST_LOG` says, or `info` when it is unset.
+/// A value that is not text is refused, not guessed at.
+fn log_spec(named: Option<std::ffi::OsString>) -> anyhow::Result<String> {
+    match named {
+        None => Ok("info".to_string()),
+        Some(named) => named
+            .into_string()
+            .map_err(|raw| anyhow::anyhow!("RUST_LOG is not text: {}", raw.display())),
+    }
+}
+
 fn init_file_logger() -> anyhow::Result<()> {
     let log_dir = platform::state_dir();
 
     // Respect RUST_LOG if set, else default to info-level. Warnings and
     // errors also go to stderr so dev runs stay visible.
-    let spec = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
+    let spec = log_spec(std::env::var_os("RUST_LOG"))?;
 
     Logger::try_with_str(&spec)?
         .log_to_file(FileSpec::default().directory(&log_dir).basename("flux"))
@@ -200,6 +211,28 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_log_unset_logs_at_info_and_set_is_taken_as_it_is() {
+        assert_eq!(log_spec(None).unwrap(), "info");
+        assert_eq!(log_spec(Some("debug".into())).unwrap(), "debug");
+        assert_eq!(
+            log_spec(Some("flux_app=trace,warn".into())).unwrap(),
+            "flux_app=trace,warn"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rust_log_that_is_not_text_is_an_error() {
+        use std::os::unix::ffi::OsStringExt;
+        let raw = std::ffi::OsString::from_vec(b"de\xffbug".to_vec());
+        let refused = log_spec(Some(raw)).unwrap_err();
+        assert!(
+            refused.to_string().starts_with("RUST_LOG is not text: de"),
+            "{refused}"
+        );
+    }
 
     #[test]
     fn formats_epoch_zero() {

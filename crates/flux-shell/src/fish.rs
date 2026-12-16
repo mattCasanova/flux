@@ -24,12 +24,10 @@ impl Shell for Fish {
 
     fn history(&self) -> crate::history::HistoryFile {
         // fish keeps it under ~/.local/share on every system.
-        let path = std::env::var("XDG_DATA_HOME")
-            .map_or_else(
-                |_| Some(crate::home_dir()?.join(".local/share")),
-                |data| Some(PathBuf::from(data)),
-            )
-            .map(|data| data.join("fish/fish_history"));
+        let data = crate::named::path_or(std::env::var_os("XDG_DATA_HOME"), || {
+            Some(crate::home_dir()?.join(".local/share"))
+        });
+        let path = data.map(|data| data.join("fish/fish_history"));
         crate::history::HistoryFile::at(path, crate::history::fish)
     }
 

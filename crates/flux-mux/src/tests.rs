@@ -1,8 +1,10 @@
 //! Tests of the tab and pane model, by what they test.
 
 mod attention;
+mod geometry;
 mod pages;
 mod pane;
+mod program;
 mod splits;
 mod support;
 mod tabs;

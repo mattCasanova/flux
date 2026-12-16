@@ -168,7 +168,12 @@ impl<'l> Painter<'l> {
         let on_bar = self.on_bar(run.row);
         let fg = match run.style {
             Style::Label | Style::Hint | Style::Dim if on_bar => ui.popup_selected_text,
-            _ => fg,
+            Style::Label
+            | Style::Hint
+            | Style::Dim
+            | Style::Title
+            | Style::Heading
+            | Style::Prompt => fg,
         };
         let mut room = self.right_edge - left;
         // A heading or a row keeps to its own column, so one that

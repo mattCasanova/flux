@@ -152,7 +152,7 @@ struct PtyNews {
 /// `now`. True when there was output.
 fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews, now: std::time::Instant) -> bool {
     let mut dirty = false;
-    for event in pane.pty.read_events() {
+    for event in pane.read_events() {
         match event {
             PtyEvent::Output(bytes) => {
                 let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);

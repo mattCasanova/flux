@@ -14,6 +14,7 @@ mod bash;
 mod fish;
 pub mod history;
 pub mod integration;
+mod named;
 #[cfg(test)]
 mod test_log;
 mod zsh;
@@ -154,7 +155,13 @@ mod tests {
         let (name, binary, warned) = chosen(None);
         assert_eq!(name, "zsh");
         assert_eq!(binary, Path::new("/bin/zsh"));
-        assert_eq!(warned, ["SHELL is not set; running /bin/zsh"]);
+        let [line] = warned.as_slice() else {
+            panic!("one warning, not {warned:?}");
+        };
+        assert!(
+            line.contains("SHELL") && line.contains("/bin/zsh"),
+            "{line}"
+        );
     }
 
     #[test]
@@ -163,12 +170,103 @@ mod tests {
             let (name, binary, warned) = chosen(Some(unknown));
             assert_eq!(name, "zsh");
             assert_eq!(binary, Path::new("/bin/zsh"), "not the unknown program");
-            assert_eq!(
-                warned,
-                [format!(
-                    "SHELL is {unknown:?}, which is not zsh, bash or fish; running /bin/zsh"
-                )]
-            );
+            // One warning, which names what was found and what is run.
+            let [line] = warned.as_slice() else {
+                panic!("one warning, not {warned:?}");
+            };
+            let named = line.contains(&format!("{unknown:?}")) && line.contains("/bin/zsh");
+            assert!(named, "{line}");
+        }
+    }
+
+    /// The machines the tests run on have a home folder.
+    #[test]
+    fn the_home_folder_is_the_one_the_system_names_and_nothing_is_logged() {
+        let (home, log) = logged(home_dir);
+        assert!(home.is_some(), "this machine has no home folder");
+        assert_eq!(home, dirs::home_dir());
+        assert!(log.is_empty(), "{log:?}");
+    }
+
+    /// What each shell is started with and the files it reads, for
+    /// a machine with a home folder: (the shell, its arguments, its
+    /// rc files under the home folder, the one Flux's line goes in).
+    #[test]
+    fn each_shell_is_started_as_a_login_shell_and_reads_its_own_rc_files() {
+        let home = dirs::home_dir().expect("this machine has a home folder");
+        let zsh_files = [".zshenv", ".zprofile", ".zshrc", ".zlogin"];
+        let cases: [(&str, &[&str], &[&str], &str); 2] = [
+            ("zsh", &["--login", "--interactive"], &zsh_files, ".zshrc"),
+            (
+                "bash",
+                &["--login"],
+                &[".bash_profile", ".bashrc"],
+                ".bashrc",
+            ),
+        ];
+        for (name, args, files, rc) in cases {
+            let shell = shell_for(Some(name));
+            assert_eq!(shell.spawn_args(), args, "{name}");
+            let files: Vec<PathBuf> = files.iter().map(|file| home.join(file)).collect();
+            assert_eq!(shell.rc_files(), files, "{name}");
+            let Some(InjectionMethod::RcFile {
+                rc_path,
+                source_line,
+            }) = shell.injection_method()
+            else {
+                panic!("{name}: no rc file to add the line to");
+            };
+            assert_eq!(rc_path, home.join(rc), "{name}");
+            let script = format!("~/.config/flux/shell/flux-integration.{name}");
+            assert_eq!(source_line, format!("[ -f {script} ] && source {script}"));
+        }
+    }
+
+    /// fish has one config file, `fish/config.fish` under a folder
+    /// the system names; Flux's line goes in it.
+    #[test]
+    fn fish_is_started_as_a_login_shell_and_reads_its_one_config_file() {
+        let fish = shell_for(Some("fish"));
+        assert_eq!(fish.spawn_args(), ["--login", "--interactive"]);
+        let files = fish.rc_files();
+        let [config] = files.as_slice() else {
+            panic!("one config file, not {files:?}");
+        };
+        assert!(config.is_absolute(), "{config:?}");
+        assert!(config.ends_with("fish/config.fish"), "{config:?}");
+        let Some(InjectionMethod::RcFile {
+            rc_path,
+            source_line,
+        }) = fish.injection_method()
+        else {
+            panic!("no config file to add the line to");
+        };
+        assert_eq!(&rc_path, config);
+        let script = "~/.config/flux/shell/flux-integration.fish";
+        assert_eq!(
+            source_line,
+            format!("test -f {script}; and source {script}")
+        );
+    }
+
+    /// Each shell is given its own script, and each script marks the
+    /// prompt (OSC 133) in that shell's own words.
+    #[test]
+    fn each_shell_is_given_its_own_integration_script() {
+        let cases = [
+            ("zsh", integration::ZSH_INTEGRATION, "precmd_functions"),
+            ("bash", integration::BASH_INTEGRATION, "PROMPT_COMMAND"),
+            (
+                "fish",
+                integration::FISH_INTEGRATION,
+                "--on-event fish_preexec",
+            ),
+        ];
+        for (name, script, its_own_words) in cases {
+            let shell = shell_for(Some(name));
+            assert_eq!(shell.integration_script(), script, "{name}");
+            assert!(script.contains("133;"), "{name} marks no prompt");
+            assert!(script.contains(its_own_words), "{name}: {its_own_words}");
         }
     }
 }

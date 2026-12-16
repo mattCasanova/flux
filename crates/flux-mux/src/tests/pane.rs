@@ -174,3 +174,24 @@ fn a_dead_pty_reports_failure_instead_of_panicking() {
     assert_eq!(pane.terminal.cols(), 100, "grid still resizes");
     assert!(written.lock().unwrap().is_empty());
 }
+
+/// The windows end on the dot: output exactly `ECHO_WINDOW` after a
+/// key is no longer its echo, and a moment that has come is not one
+/// still ahead.
+#[test]
+fn the_echo_window_and_the_sidebars_next_change_end_on_the_dot() {
+    let (mut pane, _) = recording_pane(false);
+    let start = Instant::now();
+    pane.terminal.process_bytes(RUN, start);
+    pane.note_output(start);
+    let ahead = [
+        pane.next_sidebar_change(start + NAME_SETTLE),
+        pane.next_sidebar_change(start + QUIET_AFTER),
+    ];
+    assert_eq!(ahead, [Some(start + QUIET_AFTER), None]);
+
+    let typed = start + QUIET_AFTER;
+    pane.last_input = Some(typed);
+    pane.note_output(typed + ECHO_WINDOW);
+    assert_eq!(pane.last_output, Some(typed + ECHO_WINDOW));
+}

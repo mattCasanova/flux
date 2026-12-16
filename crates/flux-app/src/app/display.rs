@@ -149,7 +149,9 @@ impl App {
                     // A folder is shown as it will be typed.
                     let name = match kind {
                         flux_renderer::PopupKind::Directory => format!("{}/", c.name),
-                        _ => c.name.clone(),
+                        flux_renderer::PopupKind::File
+                        | flux_renderer::PopupKind::Symlink
+                        | flux_renderer::PopupKind::Other => c.name.clone(),
                     };
                     (name, kind)
                 })

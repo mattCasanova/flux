@@ -254,8 +254,10 @@ struct Entry<'t> {
 /// The colors of a row's name and of its kind in words. On the lit
 /// row everything is in the one color made to be read on it.
 const fn row_colors(ui: &UiColors, kind: PopupKind, lit: bool) -> (Color, Color) {
+    if lit {
+        return (ui.popup_selected_text, ui.popup_selected_text);
+    }
     match kind {
-        _ if lit => (ui.popup_selected_text, ui.popup_selected_text),
         PopupKind::Directory => (ui.popup_directory, ui.input_dim),
         PopupKind::Symlink => (ui.popup_symlink, ui.input_dim),
         PopupKind::File | PopupKind::Other => (ui.popup_file, ui.input_dim),

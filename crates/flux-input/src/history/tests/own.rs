@@ -243,3 +243,32 @@ fn a_panic_while_the_history_is_held_is_logged_and_the_commands_kept() {
     assert!(log.is_empty(), "said once, not at every use: {log:?}");
     assert_eq!(commands(&history).len(), 2);
 }
+
+/// No history file yet is the first run, and nothing to warn of. A
+/// file that is there and cannot be opened is said in the log, and
+/// the history starts empty.
+#[test]
+fn only_a_history_that_cannot_be_opened_is_warned_of() {
+    use crate::test_log::{at, logged};
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("history");
+    let (history, log) = logged(|| CommandHistory::load(missing, 10, vec![]));
+    assert_eq!(history.len(), 0);
+    assert_eq!(at(&log, log::Level::Warn), [""; 0]);
+
+    // A path that goes through a file is not "not found".
+    let file = dir.path().join("a_file");
+    std::fs::write(&file, "x").unwrap();
+    let through = file.join("history");
+    let (history, log) = logged(|| CommandHistory::load(through.clone(), 10, vec![]));
+    assert_eq!(history.len(), 0);
+    let warned = at(&log, log::Level::Warn);
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert!(
+        warned[0].starts_with(&format!(
+            "Failed to load history from {}: ",
+            through.display()
+        )),
+        "{warned:?}"
+    );
+}

@@ -64,7 +64,6 @@ pub(crate) fn menus() -> Vec<MenuSpec> {
 
 /// The application menu: about, settings, and the system's own items.
 fn app_menu() -> MenuSpec {
-    use Action as A;
     use Entry::{Action as Do, Separator as Sep, System as Sys};
     MenuSpec {
         title: "Flux",
@@ -72,9 +71,9 @@ fn app_menu() -> MenuSpec {
         entries: vec![
             Sys(SystemItem::About),
             Sep,
-            Do(A::OpenSettings),
-            Do(A::OpenConfig),
-            Do(A::PickTheme),
+            Do(Action::OpenSettings),
+            Do(Action::OpenConfig),
+            Do(Action::PickTheme),
             Sep,
             Sys(SystemItem::Services),
             Sep,
@@ -89,64 +88,61 @@ fn app_menu() -> MenuSpec {
 
 /// The Shell menu: opening and closing tabs and panes.
 fn shell_menu() -> MenuSpec {
-    use Action as A;
     use Entry::{Action as Do, Separator as Sep};
     MenuSpec {
         title: "Shell",
         role: Role::Plain,
         entries: vec![
-            Do(A::NewTab),
-            Do(A::SplitRight),
-            Do(A::SplitDown),
+            Do(Action::NewTab),
+            Do(Action::SplitRight),
+            Do(Action::SplitDown),
             Sep,
-            Do(A::ClosePane),
-            Do(A::CloseTab),
+            Do(Action::ClosePane),
+            Do(Action::CloseTab),
         ],
     }
 }
 
 /// The Edit menu.
 fn edit_menu() -> MenuSpec {
-    use Action as A;
     use Entry::{Action as Do, Separator as Sep};
     MenuSpec {
         title: "Edit",
         role: Role::Plain,
         entries: vec![
-            Do(A::Undo),
-            Do(A::Redo),
+            Do(Action::Undo),
+            Do(Action::Redo),
             Sep,
-            Do(A::Copy),
-            Do(A::Paste),
-            Do(A::CopyBlockOutput),
+            Do(Action::Copy),
+            Do(Action::Paste),
+            Do(Action::CopyBlockOutput),
             Sep,
-            Do(A::Find),
+            Do(Action::Find),
         ],
     }
 }
 
 /// The View menu: what is shown, and how large.
 fn view_menu() -> MenuSpec {
-    use Action as A;
     use Entry::{Action as Do, Separator as Sep, System as Sys};
     MenuSpec {
         title: "View",
         role: Role::Plain,
         entries: vec![
-            Do(A::CommandPalette),
+            Do(Action::CommandPalette),
             Sep,
-            Do(A::ToggleSidebar),
-            Do(A::SidebarRail),
-            Do(A::ZoomPane),
+            Do(Action::ToggleSidebar),
+            Do(Action::SidebarRail),
+            Do(Action::ZoomPane),
             Sep,
-            Do(A::FontBigger),
-            Do(A::FontSmaller),
-            Do(A::FontReset),
+            Do(Action::FontBigger),
+            Do(Action::FontSmaller),
+            Do(Action::FontReset),
             Sep,
-            Do(A::ScrollLineUp),
-            Do(A::ScrollLineDown),
-            Do(A::ScrollPageUp),
-            Do(A::ScrollPageDown),
+            Do(Action::ScrollLineUp),
+            Do(Action::ScrollLineDown),
+            Do(Action::ScrollPageUp),
+            Do(Action::ScrollPageDown),
             Sep,
             Sys(SystemItem::Fullscreen),
         ],
@@ -155,24 +151,23 @@ fn view_menu() -> MenuSpec {
 
 /// The Go menu: from tab to tab, pane to pane, block to block.
 fn go_menu() -> MenuSpec {
-    use Action as A;
     use Entry::{Action as Do, Separator as Sep};
     let tabs = Action::TABS.iter().map(|tab| Do(*tab));
     MenuSpec {
         title: "Go",
         role: Role::Plain,
-        entries: [Do(A::NextTab), Do(A::PrevTab), Sep]
+        entries: [Do(Action::NextTab), Do(Action::PrevTab), Sep]
             .into_iter()
             .chain(tabs)
             .chain([
                 Sep,
-                Do(A::FocusPaneLeft),
-                Do(A::FocusPaneRight),
-                Do(A::FocusPaneUp),
-                Do(A::FocusPaneDown),
+                Do(Action::FocusPaneLeft),
+                Do(Action::FocusPaneRight),
+                Do(Action::FocusPaneUp),
+                Do(Action::FocusPaneDown),
                 Sep,
-                Do(A::PrevBlock),
-                Do(A::NextBlock),
+                Do(Action::PrevBlock),
+                Do(Action::NextBlock),
             ])
             .collect(),
     }
@@ -190,12 +185,11 @@ fn window_menu() -> MenuSpec {
 
 /// The Help menu.
 fn help_menu() -> MenuSpec {
-    use Action as A;
     use Entry::Action as Do;
     MenuSpec {
         title: "Help",
         role: Role::Help,
-        entries: vec![Do(A::ShowShortcuts)],
+        entries: vec![Do(Action::ShowShortcuts)],
     }
 }
 

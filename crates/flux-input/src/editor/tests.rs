@@ -259,6 +259,9 @@ fn changing_a_recalled_command_ends_the_recall() {
 
 use super::*;
 
+mod moves;
+mod recall;
+
 #[test]
 fn line_count_single_line() {
     let e = InputEditor::new();
