@@ -92,7 +92,7 @@ const MODEL: [&str; 5] = [
 
 /// What may not be beneath a model crate, direct or not: any
 /// package whose name starts with one of these.
-const GUI: [&str; 12] = [
+const GUI: [&str; 13] = [
     "winit",
     "wgpu",
     "naga",
@@ -103,6 +103,7 @@ const GUI: [&str; 12] = [
     "raw-window-handle",
     "objc2-app-kit",
     "objc2-metal",
+    "accesskit",
     "flux-renderer",
     "flux-app",
 ];

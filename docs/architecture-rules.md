@@ -47,6 +47,13 @@ The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
 `flux-mux`) builds and is tested with no window and no GPU. The
 renderer knows nothing of panes or shells. Only the app knows both.
 
+What an accessibility client reads goes through `accesskit` and
+`accesskit_winit`, both in `flux-app` alone. One file holds the
+adapter, `crates/flux-app/src/app/access.rs`; the tree it sends is
+built in `access/text.rs` beside it, from the input box or from
+`flux-terminal`'s `screen_text`, which reads the screen with no
+colors. Nothing is built until a client asks.
+
 ## 1. Crate edges
 
 **Rule.** A Flux crate depends on another Flux crate only along an
@@ -78,7 +85,8 @@ two features that cannot be on together would still be seen.
 **Rule.** Nothing a model crate is built from, direct or not, is a
 package whose name starts with `winit`, `wgpu`, `naga`,
 `cosmic-text`, `arboard`, `muda`, `softbuffer`, `raw-window-handle`,
-`objc2-app-kit`, `objc2-metal`, `flux-renderer` or `flux-app`.
+`objc2-app-kit`, `objc2-metal`, `accesskit`, `flux-renderer` or
+`flux-app`.
 
 **Why.** The model has to run in a test, on a server, or under
 another front end. One window package anywhere beneath it ends
@@ -89,7 +97,7 @@ that, and it arrives through someone else's `Cargo.toml`.
 every target system, tests and build scripts counted.
 
 **Cannot see.** A GUI package under a name not on the list. The
-list is twelve names, not a definition of "GUI".
+list is thirteen names, not a definition of "GUI".
 
 ## 3. `wgpu` and `winit`
 

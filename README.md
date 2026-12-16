@@ -178,6 +178,12 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Everything themed from one file** — the terminal palette and every
   chrome color (sidebar, input box, titlebar, popups, tints), plus every
   keyboard shortcut, in `~/.config/flux/config.toml`.
+- **Accessibility clients** (macOS): Flux tells them the text you
+  type into, as Terminal.app does. At a prompt that is the input
+  box; while a program has the keys, the text on screen; the caret
+  in both. A dictation app reads it to see that its text landed.
+  macOS asks you before any app may read it, Flux reads nothing
+  until one asks, and it does nothing a client asks of it.
 
 ## Shortcuts (macOS defaults; all rebindable under `[keys]`)
 

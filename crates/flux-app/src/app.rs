@@ -7,6 +7,7 @@
 //! adds its own `impl App` block for one slice of behavior. Fields
 //! are `pub(crate)` so those methods can borrow two parts at once.
 
+mod access;
 mod clipboard;
 mod desktop;
 mod display;
@@ -87,6 +88,10 @@ pub(crate) struct App {
     pub(crate) prefs: Preferences,
     /// The menu bar's end in the app (macOS; empty elsewhere).
     pub(crate) menu: MenuBarLink,
+    /// The window as a text area to an accessibility client.
+    /// Before `view`: the adapter holds the window's view, and lets
+    /// go of it before the window goes.
+    pub(crate) access: access::Access,
     /// What the notice near the top of the window says: a question
     /// being asked, a passing message, and those waiting their turn.
     pub(crate) notices: crate::notices::Notices,
@@ -176,6 +181,7 @@ impl App {
         Self {
             prefs,
             menu: MenuBarLink::default(),
+            access: access::Access::default(),
             notices: crate::notices::Notices::default(),
             view,
             term: Terminals::new(wake),
