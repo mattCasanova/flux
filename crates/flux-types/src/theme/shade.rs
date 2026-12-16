@@ -1,8 +1,7 @@
 //! Color sums the theme is worked out with: blending, contrast, and
 //! the shifts that keep text readable and surfaces apart. And the two
 //! the renderer draws with, a tint over a cell and dim text, here so
-//! that a check of a theme can ask what is drawn. All of them blend
-//! with the one `blend`.
+//! that a check of a theme can ask what is drawn.
 
 use crate::Color;
 
@@ -81,13 +80,11 @@ pub(super) fn recessed(background: Color, amount: f32) -> Color {
 }
 
 /// Opaque source-over blend: `base` with `amount` of `tint` on top.
-/// The one blend: the theme is worked out with it, and the renderer
-/// draws a cell's tints and dim text with it.
 pub(super) fn blend(base: Color, tint: Color, amount: f32) -> Color {
     Color::new(
-        tint.r * amount + base.r * (1.0 - amount),
-        tint.g * amount + base.g * (1.0 - amount),
-        tint.b * amount + base.b * (1.0 - amount),
+        base.r + (tint.r - base.r) * amount,
+        base.g + (tint.g - base.g) * amount,
+        base.b + (tint.b - base.b) * amount,
         1.0,
     )
 }
@@ -99,18 +96,33 @@ pub(super) fn blend(base: Color, tint: Color, amount: f32) -> Color {
 /// too, and looks as it does in Alacritty on a dark one.
 const DIM_STRENGTH: f32 = 0.66;
 
+/// `tint` laid over `surface` at `alpha`, opaque: the sum the renderer
+/// draws a cell's colors with. It is [`blend`]'s sum written the other
+/// way round, and kept apart on purpose: the renderer's pictures are
+/// held to this one, and the colors a theme is worked out to are held
+/// to `blend`. Made one, two worked-out colors moved a step of 255
+/// (a failed block header, failed sticky-header text).
+fn over(surface: Color, tint: Color, alpha: f32) -> Color {
+    Color::new(
+        tint.r * alpha + surface.r * (1.0 - alpha),
+        tint.g * alpha + surface.g * (1.0 - alpha),
+        tint.b * alpha + surface.b * (1.0 - alpha),
+        1.0,
+    )
+}
+
 /// A see-through color (a selection, a search match) as it is drawn
 /// over `surface`: laid on it at the tint's own alpha. Opaque.
 #[must_use]
 pub fn tinted(surface: Color, tint: Color) -> Color {
-    blend(surface, tint, tint.a)
+    over(surface, tint, tint.a)
 }
 
 /// Dim text as it is drawn over `behind`: its own color weakened
 /// toward what is behind it. It keeps its own alpha.
 #[must_use]
 pub fn dimmed(text: Color, behind: Color) -> Color {
-    let mixed = blend(behind, text, DIM_STRENGTH);
+    let mixed = over(behind, text, DIM_STRENGTH);
     Color::new(mixed.r, mixed.g, mixed.b, text.a)
 }
 
