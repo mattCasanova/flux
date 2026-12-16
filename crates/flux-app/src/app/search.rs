@@ -13,25 +13,25 @@ pub(crate) struct SearchBar {
 
 impl App {
     pub(super) fn open_search(&mut self) {
-        self.popup = PopupState::Search;
+        self.overlays.popup = PopupState::Search;
         // Reopening keeps the previous query — like every editor.
-        let query = self.search.query.clone();
-        if let Some(pane) = self.pane_mut() {
+        let query = self.overlays.search.query.clone();
+        if let Some(pane) = self.term.pane_mut() {
             pane.terminal.search_set(&query);
         }
         self.refresh_search_ui();
     }
 
     pub(super) fn close_search(&mut self) {
-        self.popup = PopupState::Hidden;
-        if let Some(pane) = self.pane_mut() {
+        self.overlays.popup = PopupState::Hidden;
+        if let Some(pane) = self.term.pane_mut() {
             pane.terminal.search_clear();
         }
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.hide_autocomplete_popup();
         }
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Handle a key while the search bar is open. Always consumes the
@@ -61,7 +61,7 @@ impl App {
                 return true;
             }
             Key::Named(NamedKey::Backspace) => {
-                self.search.query.pop();
+                self.overlays.search.query.pop();
                 self.apply_search_query();
                 return true;
             }
@@ -74,7 +74,7 @@ impl App {
         if let Some(text) = event.text.as_deref() {
             let printable: String = text.chars().filter(|c| !c.is_control()).collect();
             if !printable.is_empty() {
-                self.search.query.push_str(&printable);
+                self.overlays.search.query.push_str(&printable);
                 self.apply_search_query();
             }
         }
@@ -82,15 +82,15 @@ impl App {
     }
 
     fn apply_search_query(&mut self) {
-        let query = self.search.query.clone();
-        if let Some(pane) = self.pane_mut() {
+        let query = self.overlays.search.query.clone();
+        if let Some(pane) = self.term.pane_mut() {
             pane.terminal.search_set(&query);
         }
         self.refresh_search_ui();
     }
 
     fn search_step(&mut self, forward: bool) {
-        if let Some(pane) = self.pane_mut() {
+        if let Some(pane) = self.term.pane_mut() {
             if forward {
                 pane.terminal.search_next();
             } else {
@@ -103,14 +103,15 @@ impl App {
     /// Push bar text + highlights to the renderer.
     pub(super) fn refresh_search_ui(&mut self) {
         let status = self
+            .term
             .terminal()
             .and_then(flux_terminal::state::TerminalState::search_status);
         let (position, total) = status.unwrap_or((None, 0));
-        let query = self.search.query.clone();
-        if let Some(renderer) = &mut self.renderer {
+        let query = self.overlays.search.query.clone();
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_search_bar(&query, position, total);
         }
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 }

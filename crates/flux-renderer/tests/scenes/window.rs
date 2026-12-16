@@ -1,0 +1,127 @@
+//! Scenes of the whole window: split panes, and everything at once.
+
+use super::card::full_card;
+use super::history::{history_rows, key_hints};
+use super::input::painted;
+use super::menu::{candidates, detail};
+use super::panes::{styled_grid, view};
+use super::sidebar::{look, tabs};
+use crate::stage::{Camera, Stage};
+use flux_renderer::{
+    CompletionMenu, HistoryPanel, INPUT_PREFIX_COLS, InputBar, NoticeTone, Renderer, TabStatus,
+};
+use flux_types::Rect;
+
+/// Two panes side by side (or one over the other) with their frames,
+/// the one in focus bordered.
+fn split(renderer: &mut Renderer, stage: Stage, side_by_side: bool, focus_first: bool) {
+    let (width, height) = stage.window();
+    let pad = stage.px(8.0);
+    let room = Rect::new(
+        pad,
+        stage.top() + pad,
+        width - pad * 2.0,
+        height - stage.top() - pad * 2.0,
+    );
+    let outer = Rect::new(0.0, stage.top(), width, height - stage.top());
+    let gap = stage.px(9.0);
+    let (first, gutter, second) = if side_by_side {
+        let half = ((room.width - gap) * 0.5).floor();
+        (
+            Rect::new(room.x, room.y, half, room.height),
+            Rect::new(room.x + half, room.y, gap, room.height),
+            Rect::new(
+                room.x + half + gap,
+                room.y,
+                room.width - half - gap,
+                room.height,
+            ),
+        )
+    } else {
+        let half = ((room.height - gap) * 0.5).floor();
+        (
+            Rect::new(room.x, room.y, room.width, half),
+            Rect::new(room.x, room.y + half, room.width, gap),
+            Rect::new(
+                room.x,
+                room.y + half + gap,
+                room.width,
+                room.height - half - gap,
+            ),
+        )
+    };
+    let focused = if focus_first { first } else { second };
+    renderer.set_pane_frames(&[gutter], Some(focused), room, outer);
+    for (id, pane) in [(1, first), (2, second)] {
+        let mut grid = styled_grid(renderer, stage);
+        grid.cursor = Some((2, 3));
+        let origin = [pane.x, pane.y];
+        renderer.set_pane_grid(id, &grid, view(origin, false, pane == focused));
+    }
+}
+
+pub(crate) fn window_scenes(camera: &mut Camera) {
+    for (name, side_by_side, focus_first) in [
+        ("window-split-right-focus-left", true, true),
+        ("window-split-right-focus-right", true, false),
+        ("window-split-down-focus-top", false, true),
+        ("window-split-down-focus-bottom", false, false),
+    ] {
+        camera.shot(name, |renderer, stage| {
+            split(renderer, stage, side_by_side, focus_first);
+        });
+    }
+    camera.shot("window-one-pane-no-border", |renderer, stage| {
+        let (width, height) = stage.window();
+        let room = Rect::new(0.0, stage.top(), width, height - stage.top());
+        renderer.set_pane_frames(&[], Some(room), room, room);
+    });
+    camera.shot("window-everything", everything);
+}
+
+/// Every layer at once, each over the ones painted before it.
+fn everything(renderer: &mut Renderer, stage: Stage) {
+    let (width, height) = stage.window();
+    split(renderer, stage, true, false);
+    renderer.set_titlebar(stage.top(), stage.px(78.0));
+    renderer.set_sidebar(&tabs(5), 1, Some(2), look(stage, 200.0, 1.0, true));
+    renderer.set_sidebar_card(
+        Some(&full_card(TabStatus::Running)),
+        stage.px(200.0),
+        stage.px(90.0),
+    );
+    let typed = "cd crates/flux-";
+    let bar_y = height - stage.px(70.0);
+    renderer.set_input_bars(&[InputBar {
+        origin: [stage.px(460.0), bar_y],
+        width: width - stage.px(468.0),
+        text: typed.into(),
+        cursor: Some((0, typed.chars().count())),
+        paint: painted(),
+    }]);
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &candidates(4),
+        selected: 2,
+        pane_x: stage.px(460.0),
+        pane_w: width - stage.px(468.0),
+        col: typed.chars().count() + INPUT_PREFIX_COLS,
+        row_y: bar_y + renderer.cell_metrics().height,
+        detail: Some(&detail(
+            "crates/flux-renderer/",
+            &["Directory · 9 items"],
+            Some("rwxr-xr-x"),
+        )),
+    });
+    renderer.set_notice_area(stage.px(200.0), width - stage.px(200.0));
+    renderer.set_notice("Close 2 tabs? Press again to confirm", NoticeTone::Warning);
+    let history = HistoryPanel {
+        x: stage.px(208.0),
+        bottom: bar_y,
+        width: stage.px(240.0),
+        title: "History".into(),
+        rows: history_rows(3),
+        selected: Some(1),
+        hints: key_hints(2),
+    };
+    renderer.set_history_panel(Some(&history));
+}

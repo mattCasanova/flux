@@ -10,7 +10,7 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::{Control, ControlPart};
-use crate::ui::kit::{self, Band, Canvas, Label, between, measure};
+use crate::ui::kit::{self, Band, Canvas, Label, Outline, between, measure};
 use flux_types::{Color, Rect, num};
 
 /// What to show.
@@ -240,13 +240,11 @@ impl Painter<'_, '_> {
         let focused = self.page.focus == Some(index);
         let hovered = matches!(self.hover, Some(PageHit::Row(at, _)) if at == index);
         if focused {
-            canvas.outlined(
-                rect,
-                canvas.pt(measure::RADIUS),
-                canvas.pt(measure::FOCUS_RING),
-                faint,
-                ui.accent,
-            );
+            let ring = Outline {
+                width: canvas.pt(measure::FOCUS_RING),
+                color: ui.accent,
+            };
+            canvas.outlined(rect, canvas.pt(measure::RADIUS), faint, ring);
         } else if hovered {
             canvas.row_mark(rect, faint);
         }

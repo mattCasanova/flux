@@ -1,11 +1,11 @@
 //! The canvas: the one thing a screen draws on.
 
-use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiLine, UiWeight, ui_line_height};
+use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiFont, UiLine, UiWeight, ui_line_height};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::{Color, Rect, UiColors, num};
+use flux_types::{Color, Point, Rect, UiColors, num};
 
-use super::{Band, measure, shape};
+use super::{Band, Outline, Shadow, measure, shape};
 
 /// A row's words: its label, the dimmer line under it (empty for
 /// none), and how the label is set.
@@ -77,6 +77,16 @@ impl<'a> Canvas<'a> {
         self.px(measure::HAIRLINE).max(1.0)
     }
 
+    /// An outline a hairline wide, in `color`: as many pixels as
+    /// the scale makes it, not rounded to whole ones as
+    /// [`Self::hairline`] is.
+    pub(crate) fn thin_outline(&self, color: Color) -> Outline {
+        Outline {
+            width: self.pt(measure::HAIRLINE),
+            color,
+        }
+    }
+
     // ---- shapes ----
 
     /// A plain filled box.
@@ -89,31 +99,15 @@ impl<'a> Canvas<'a> {
         self.out.push(shape::rounded(rect, radius, color));
     }
 
-    /// A box with round corners and a border just inside its edge;
-    /// `radius` and `border` in pixels.
-    pub(crate) fn outlined(
-        &mut self,
-        rect: Rect,
-        radius: f32,
-        border: f32,
-        fill: Color,
-        line: Color,
-    ) {
-        self.out
-            .push(shape::outlined(rect, radius, border, fill, line));
+    /// A box with round corners and `outline` just inside its edge;
+    /// `radius` in pixels.
+    pub(crate) fn outlined(&mut self, rect: Rect, radius: f32, fill: Color, outline: Outline) {
+        self.out.push(shape::outlined(rect, radius, fill, outline));
     }
 
     /// The soft shadow of a box. Draw it before the box.
-    pub(crate) fn shadow(
-        &mut self,
-        rect: Rect,
-        radius: f32,
-        blur: f32,
-        offset: (f32, f32),
-        color: Color,
-    ) {
-        self.out
-            .extend(shape::shadow(rect, radius, blur, offset, color));
+    pub(crate) fn shadow(&mut self, rect: Rect, radius: f32, shadow: Shadow) {
+        self.out.extend(shape::shadow(rect, radius, shadow));
     }
 
     // ---- text and icons ----
@@ -126,7 +120,8 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        self.atlas.fit_ui(self.queue, text, size, weight, max_width)
+        self.atlas
+            .fit_ui(self.queue, text, UiFont { size, weight }, max_width)
     }
 
     /// Shape `text` at `size` pixels, dropping letters from its
@@ -140,7 +135,7 @@ impl<'a> Canvas<'a> {
         max_width: f32,
     ) -> UiLine {
         self.atlas
-            .fit_ui_tail(self.queue, text, size, weight, max_width)
+            .fit_ui_tail(self.queue, text, UiFont { size, weight }, max_width)
     }
 
     /// Draw a shaped line with its left edge at `x` and the top of
@@ -168,11 +163,11 @@ impl<'a> Canvas<'a> {
     }
 
     /// Draw `text` in the terminal's font, a character a cell, its
-    /// first cell's top-left corner at (`x`, `y`): for commands and
-    /// file names, which are read as they are typed. The caller cuts
-    /// it to the cells there is room for.
-    pub(crate) fn mono(&mut self, text: &str, style: GlyphStyle, x: f32, y: f32, color: Color) {
-        let (x, y) = (x.round(), y.round());
+    /// first cell's top-left corner at `at`: for commands and file
+    /// names, which are read as they are typed. The caller cuts it
+    /// to the cells there is room for.
+    pub(crate) fn mono(&mut self, text: &str, style: GlyphStyle, at: Point, color: Color) {
+        let (x, y) = (at.x.round(), at.y.round());
         let (cell_w, _) = self.cell();
         let baseline = self.atlas.baseline_offset;
         for (i, ch) in text.chars().enumerate() {
@@ -198,10 +193,10 @@ impl<'a> Canvas<'a> {
     }
 
     /// Draw `icon` in the square `size` pixels on a side whose
-    /// top-left corner is (`x`, `y`).
-    pub(crate) fn icon(&mut self, icon: Icon, x: f32, y: f32, size: f32, color: Color) {
+    /// top-left corner is `at`.
+    pub(crate) fn icon(&mut self, icon: Icon, at: Point, size: f32, color: Color) {
         let line = self.atlas.shape_icon(self.queue, icon, size.round());
-        self.draw(&line, x, y, color);
+        self.draw(&line, at.x, at.y, color);
     }
 
     // ---- parts made of those ----
@@ -210,32 +205,26 @@ impl<'a> Canvas<'a> {
     /// and a thin border.
     pub(crate) fn panel(&mut self, rect: Rect) {
         let radius = self.pt(measure::PANEL_RADIUS);
-        self.shadow(
-            rect,
-            radius,
-            self.pt(measure::PANEL_SHADOW_BLUR),
-            (0.0, self.pt(measure::PANEL_SHADOW_DROP)),
-            Color::new(0.0, 0.0, 0.0, measure::PANEL_SHADOW_ALPHA),
-        );
-        self.outlined(
-            rect,
-            radius,
-            self.pt(measure::HAIRLINE),
-            self.ui.popup_bg,
-            self.ui.divider,
-        );
+        let shadow = Shadow {
+            blur: self.pt(measure::PANEL_SHADOW_BLUR),
+            right: 0.0,
+            down: self.pt(measure::PANEL_SHADOW_DROP),
+            color: Color::new(0.0, 0.0, 0.0, measure::PANEL_SHADOW_ALPHA),
+        };
+        self.shadow(rect, radius, shadow);
+        let edge = self.thin_outline(self.ui.divider);
+        self.outlined(rect, radius, self.ui.popup_bg, edge);
     }
 
     /// A status dot filling `rect`: a disc, or a ring when `hollow`.
     pub(crate) fn dot(&mut self, rect: Rect, color: Color, hollow: bool) {
         if hollow {
-            self.outlined(
-                rect,
-                rect.width,
-                self.pt(measure::RING),
-                Color::new(color.r, color.g, color.b, 0.0),
+            let ring = Outline {
+                width: self.pt(measure::RING),
                 color,
-            );
+            };
+            let clear = Color::new(color.r, color.g, color.b, 0.0);
+            self.outlined(rect, rect.width, clear, ring);
         } else {
             self.rounded(rect, rect.width, color);
         }

@@ -5,9 +5,12 @@
 //! Filtering is prefix-match only — fuzzy matching via `nucleo` lands
 //! in v0.3.
 
-use std::fs;
+mod listing;
+
 use std::io;
 use std::path::Path;
+
+use listing::{expand_shell_vars, list_directory};
 
 /// Commands that take path arguments — autocomplete triggers after
 /// a space following one of these.
@@ -44,6 +47,20 @@ pub enum CandidateKind {
     /// Anything else (a socket, a device), or an entry whose kind
     /// could not be read.
     Other,
+}
+
+/// A word to complete: where it is in the line being typed, and the
+/// command it is typed after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Token<'a> {
+    /// The line being typed.
+    pub buffer: &'a str,
+    /// The byte of the line the word starts at.
+    pub start: usize,
+    /// The byte the cursor is at: where the word ends so far.
+    pub cursor: usize,
+    /// The command it is an argument of: `cd` is offered folders only.
+    pub command: &'a str,
 }
 
 /// The path-completion popup for one input bar: the folder's
@@ -99,9 +116,9 @@ impl Autocomplete {
     }
 
     /// Check if autocomplete should trigger at the current cursor
-    /// position. Returns `Some((token_start, command))` if yes.
+    /// position. Returns the word for [`Self::trigger`] if yes.
     #[must_use]
-    pub fn should_trigger(buffer: &str, cursor: usize) -> Option<(usize, String)> {
+    pub fn should_trigger(buffer: &str, cursor: usize) -> Option<Token<'_>> {
         let Some(before) = buffer.get(..cursor) else {
             log::error!(
                 "completion was asked for at byte {cursor} of a {}-byte line, which is not the start of a character",
@@ -130,12 +147,16 @@ impl Autocomplete {
             return None;
         }
 
-        Some((partial_start, first_token.to_string()))
+        Some(Token {
+            buffer,
+            start: partial_start,
+            cursor,
+            command: first_token,
+        })
     }
 
-    /// Populate candidates from `cwd` and filter by the current prefix.
-    /// `command` is the trigger command (e.g., "cd") — used to decide
-    /// whether to show only directories.
+    /// Populate candidates from `cwd` and filter by what is typed of
+    /// `token` so far.
     ///
     /// If the partial token contains `/` (e.g., `src/lib`), the
     /// directory portion is resolved relative to `cwd` and we list
@@ -144,18 +165,17 @@ impl Autocomplete {
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read, or if `token_start` and
-    /// `cursor` do not mark out a piece of `buffer`. A partial path
+    /// If the folder to list cannot be read, or if the token's start
+    /// and cursor do not mark out a piece of its line. A partial path
     /// whose folder part does not exist is not an error: the popup
     /// stays closed.
-    pub fn trigger(
-        &mut self,
-        cwd: &Path,
-        buffer: &str,
-        cursor: usize,
-        token_start: usize,
-        command: &str,
-    ) -> io::Result<()> {
+    pub fn trigger(&mut self, cwd: &Path, token: &Token<'_>) -> io::Result<()> {
+        let Token {
+            buffer,
+            start: token_start,
+            cursor,
+            command,
+        } = *token;
         let dirs_only = DIR_ONLY_COMMANDS.contains(&command);
         let raw_partial = buffer.get(token_start..cursor).ok_or_else(|| {
             io::Error::new(
@@ -387,267 +407,5 @@ impl Autocomplete {
     }
 }
 
-/// Expand `~` and `$VAR` / `${VAR}` in a path string.
-fn expand_shell_vars(input: &str) -> String {
-    let mut result = input.to_string();
-
-    // Expand ~ at the start to the home directory.
-    if result.starts_with('~')
-        && let Some(home) = dirs::home_dir()
-    {
-        result = result.replacen('~', &home.to_string_lossy(), 1);
-    }
-
-    // Expand $VAR and ${VAR} patterns.
-    let mut output = String::with_capacity(result.len());
-    let mut chars = result.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '$' {
-            let braced = chars.peek() == Some(&'{');
-            if braced {
-                chars.next(); // consume '{'
-            }
-            let mut var_name = String::new();
-            while let Some(&c) = chars.peek() {
-                if braced {
-                    if c == '}' {
-                        chars.next();
-                        break;
-                    }
-                } else if !c.is_alphanumeric() && c != '_' {
-                    break;
-                }
-                var_name.push(c);
-                chars.next();
-            }
-            if let Ok(val) = std::env::var(&var_name) {
-                output.push_str(&val);
-            } else {
-                // Unknown var — leave as-is.
-                output.push('$');
-                if braced {
-                    output.push('{');
-                }
-                output.push_str(&var_name);
-                if braced {
-                    output.push('}');
-                }
-            }
-        } else {
-            output.push(ch);
-        }
-    }
-    output
-}
-
-/// List directory entries, sorted: directories first, then files,
-/// then symlinks — alphabetical within each group.
-/// Hidden files (dotfiles) are excluded unless the user's prefix
-/// starts with `.`. `dirs_only` filters to directories when true.
-fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
-    let mut candidates = Vec::new();
-    for entry in fs::read_dir(cwd)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        // Skip dotfiles — they'll be included when the prefix filter
-        // starts with '.' (handled in recompute_visible).
-        if name.starts_with('.') {
-            continue;
-        }
-        let metadata = entry.metadata().ok();
-        let kind = match metadata {
-            Some(m) if m.is_dir() => CandidateKind::Directory,
-            Some(m) if m.is_symlink() => CandidateKind::Symlink,
-            Some(m) if m.is_file() => CandidateKind::File,
-            _ => CandidateKind::Other,
-        };
-        if dirs_only && kind != CandidateKind::Directory {
-            continue;
-        }
-        candidates.push(Candidate { name, kind });
-    }
-    candidates.sort_by(|a, b| {
-        let rank = |k: CandidateKind| match k {
-            CandidateKind::Directory => 0,
-            CandidateKind::File => 1,
-            CandidateKind::Symlink => 2,
-            CandidateKind::Other => 3,
-        };
-        rank(a.kind)
-            .cmp(&rank(b.kind))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    Ok(candidates)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The entry stood on can be picked by its place in the list,
-    /// and is known by where it is on disk and how it will be typed.
-    #[test]
-    fn the_entry_stood_on_is_known_by_its_path() {
-        let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
-        drop(fs::remove_dir_all(&dir));
-        fs::create_dir_all(dir.join("src/alpha")).unwrap();
-        fs::write(dir.join("src/beta.rs"), "x").unwrap();
-        let mut ac = Autocomplete::default();
-        assert_eq!(ac.selected_path(), None);
-        assert!(!ac.select(0), "nothing is on offer");
-
-        ac.trigger(&dir, "cat src/", 8, 4, "cat").unwrap();
-        assert_eq!(ac.listed(), dir.join("src"));
-        assert_eq!(
-            ac.selected_path(),
-            Some((dir.join("src/alpha"), "src/alpha/".to_string()))
-        );
-        assert!(ac.select(1));
-        assert_eq!(
-            ac.selected_path(),
-            Some((dir.join("src/beta.rs"), "src/beta.rs".to_string()))
-        );
-        assert!(!ac.select(2), "past the last");
-        assert_eq!(ac.selected_index(), 1, "left where it was");
-        ac.dismiss();
-        assert_eq!(ac.selected_path(), None);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn trigger_on_cd_space() {
-        let result = Autocomplete::should_trigger("cd ", 3);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(3));
-        assert_eq!(result.as_ref().map(|(_, c)| c.as_str()), Some("cd"));
-    }
-
-    #[test]
-    fn trigger_on_cd_partial() {
-        let result = Autocomplete::should_trigger("cd /tm", 6);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(3));
-    }
-
-    #[test]
-    fn no_trigger_while_typing_command() {
-        assert_eq!(Autocomplete::should_trigger("cd", 2), None);
-    }
-
-    #[test]
-    fn no_trigger_on_unknown_command() {
-        assert_eq!(Autocomplete::should_trigger("foobar /t", 9), None);
-    }
-
-    #[test]
-    fn trigger_on_ls_with_flags() {
-        let result = Autocomplete::should_trigger("ls -la /tm", 10);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(7));
-    }
-
-    #[test]
-    fn cd_shows_only_directories() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("subdir")).unwrap();
-        fs::write(dir.path().join("file.txt"), "").unwrap();
-
-        let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
-
-        assert!(ac.active());
-        let visible = ac.visible_candidates();
-        assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].name, "subdir");
-        assert_eq!(visible[0].kind, CandidateKind::Directory);
-    }
-
-    #[test]
-    fn ls_shows_files_and_directories() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("subdir")).unwrap();
-        fs::write(dir.path().join("file.txt"), "").unwrap();
-
-        let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
-
-        assert!(ac.active());
-        let visible = ac.visible_candidates();
-        assert_eq!(visible.len(), 2);
-        assert_eq!(visible[0].name, "subdir");
-        assert_eq!(visible[1].name, "file.txt");
-    }
-
-    #[test]
-    fn hides_dotfiles() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join(".hidden")).unwrap();
-        fs::write(dir.path().join("visible.txt"), "").unwrap();
-
-        let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
-
-        let visible = ac.visible_candidates();
-        assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].name, "visible.txt");
-    }
-
-    #[test]
-    fn commit_appends_slash_for_dirs() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("mydir")).unwrap();
-
-        let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
-        let (start, result) = ac.commit("cd ", 3).unwrap();
-        assert_eq!(start, 3);
-        assert_eq!(result, "mydir/"); // raw_dir_token is "" so just the name
-    }
-
-    #[test]
-    fn filter_narrows_candidates() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("alpha")).unwrap();
-        fs::create_dir(dir.path().join("beta")).unwrap();
-        fs::write(dir.path().join("gamma.txt"), "").unwrap();
-
-        let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
-        assert_eq!(ac.visible_candidates().len(), 3);
-
-        // Simulate typing "al"
-        ac.update_filter("ls al", 5);
-        let visible = ac.visible_candidates();
-        assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].name, "alpha");
-    }
-
-    /// The token starts after the whole of the space before it, even
-    /// a space of several bytes (the start used to land inside it,
-    /// and the next step to panic).
-    #[test]
-    fn a_token_after_a_wide_space_starts_on_a_character() {
-        let buffer = "cd\u{3000}sr";
-        let (start, command) = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
-        assert_eq!((start, command.as_str()), (5, "cd"));
-        assert_eq!(buffer.get(start..), Some("sr"));
-        assert_eq!(
-            Autocomplete::should_trigger("cd sr", 5),
-            Some((3, "cd".to_string()))
-        );
-    }
-
-    /// Offsets that are not places in the line open nothing.
-    #[test]
-    fn offsets_that_are_not_in_the_line_open_nothing() {
-        let buffer = "cd \u{e9}";
-        assert_eq!(Autocomplete::should_trigger(buffer, 4), None);
-        assert_eq!(Autocomplete::should_trigger(buffer, 99), None);
-        let mut ac = Autocomplete::default();
-        let here = Path::new(".");
-        assert!(ac.trigger(here, buffer, 4, 3, "cd").is_err());
-        assert!(ac.trigger(here, buffer, 2, 3, "cd").is_err());
-        assert!(!ac.active());
-        ac.active = true;
-        ac.token_start = 3;
-        assert!(!ac.update_filter(buffer, 4));
-        assert!(!ac.active());
-    }
-}
+mod tests;

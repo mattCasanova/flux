@@ -3,7 +3,7 @@
 
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Canvas, measure};
+use crate::ui::kit::{Canvas, Shadow, measure};
 use flux_types::{Color, Rect};
 
 /// How a notice reads: something to act on, or something to know.
@@ -60,13 +60,13 @@ impl Renderer {
         };
         let pill = Rect::new(left_x, top_y, width, height);
         let radius = canvas.pt(measure::RADIUS);
-        canvas.shadow(
-            pill,
-            radius,
-            canvas.pt(measure::NOTICE_SHADOW_BLUR),
-            (0.0, canvas.pt(measure::NOTICE_SHADOW_DROP)),
-            Color::new(0.0, 0.0, 0.0, measure::NOTICE_SHADOW_ALPHA),
-        );
+        let shadow = Shadow {
+            blur: canvas.pt(measure::NOTICE_SHADOW_BLUR),
+            right: 0.0,
+            down: canvas.pt(measure::NOTICE_SHADOW_DROP),
+            color: Color::new(0.0, 0.0, 0.0, measure::NOTICE_SHADOW_ALPHA),
+        };
+        canvas.shadow(pill, radius, shadow);
         canvas.rounded(pill, radius, bg);
         canvas.draw(
             &line,

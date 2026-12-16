@@ -195,28 +195,38 @@ impl Drop for PtyManager {
     }
 }
 
+/// What to run in a PTY, and where.
+#[derive(Debug, Clone, Copy)]
+pub struct Launch<'a> {
+    /// The program to run.
+    pub program: &'a OsStr,
+    /// Its arguments.
+    pub args: &'a [String],
+    /// The folder it starts in. `None` is the user's home folder,
+    /// which is the PTY library's rule.
+    pub cwd: Option<&'a Path>,
+    /// Set in its environment (e.g. the ZDOTDIR bootstrap that loads
+    /// shell integration invisibly); a later entry wins.
+    pub env: &'a [(String, String)],
+}
+
 impl PtyManager {
-    /// Run `program` with `args` in a new PTY, in `cwd` if given
-    /// (else the user's home folder, which is the PTY library's rule).
-    /// `wake` is called from the reader thread whenever new output arrives,
-    /// so the main event loop knows to request a redraw. `extra_env`
-    /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
-    /// loads shell integration invisibly); a later entry wins.
+    /// Run `launch` in a new PTY of `cols` by `rows` cells. `wake` is
+    /// called from the reader thread whenever new output arrives, so
+    /// the main event loop knows to request a redraw.
     ///
     /// # Errors
     ///
-    /// If `cwd` is given and is not a folder, if the system will not
-    /// open a PTY, if `program` cannot be started, or if the PTY will
-    /// not give up its reader or writer.
-    pub fn spawn(
-        program: &OsStr,
-        args: &[String],
-        cwd: Option<&Path>,
-        cols: u16,
-        rows: u16,
-        wake: WakeCallback,
-        extra_env: &[(String, String)],
-    ) -> Result<Self> {
+    /// If a folder to start in is given and is not a folder, if the
+    /// system will not open a PTY, if the program cannot be started,
+    /// or if the PTY will not give up its reader or writer.
+    pub fn spawn(launch: &Launch<'_>, cols: u16, rows: u16, wake: WakeCallback) -> Result<Self> {
+        let Launch {
+            program,
+            args,
+            cwd,
+            env: extra_env,
+        } = *launch;
         // portable-pty quietly starts the child in the home folder
         // when the one asked for is missing. Refuse instead.
         if let Some(dir) = cwd
@@ -430,173 +440,19 @@ impl PtyManager {
     }
 }
 
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use std::time::{Duration, Instant};
-
-    /// True while `pid` exists (a zombie still counts).
-    fn alive(pid: u32) -> bool {
-        // SAFETY: signal 0 sends nothing; it only checks the pid.
-        unsafe { libc::kill(num::i32_from_u32(pid), 0) == 0 }
-    }
-
-    fn gone_within(pid: u32, limit: Duration) -> bool {
-        let start = Instant::now();
-        while start.elapsed() < limit {
-            if !alive(pid) {
-                return true;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-        false
-    }
-
-    /// A shell with a HUP trap installed still goes when its pane does.
-    #[test]
-    fn a_shell_that_traps_the_hangup_still_ends() {
-        let Ok(mut pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
-            eprintln!("SKIPPED: no PTY available here");
-            return;
-        };
-        let pid = pty.child_pid().expect("spawned shell has a pid");
-        // Ignore the hangup, and say so once the trap is in place.
-        pty.write(b"trap '' HUP; echo TRAP''SET\n").unwrap();
-        let start = Instant::now();
-        let mut seen = String::new();
-        while !seen.contains("TRAPSET") {
-            assert!(
-                start.elapsed() < Duration::from_secs(5),
-                "shell never confirmed the trap; saw {seen:?}"
-            );
-            for event in pty.read_events() {
-                if let PtyEvent::Output(bytes) = event {
-                    seen.push_str(&String::from_utf8_lossy(&bytes));
-                }
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-
-        drop(pty);
-        assert!(
-            gone_within(pid, Duration::from_secs(5)),
-            "shell {pid} ignored the hangup and was not killed"
-        );
-    }
-
-    #[test]
-    fn process_name_finds_this_test_binary_and_rejects_nonsense() {
-        let pid = num::i32_from_u32(std::process::id());
-        let me = process_name(pid).expect("own name");
-        assert!(me.starts_with("flux_terminal"), "{me}");
-        // Both routes work for our own process.
-        let argv0 = process_argv0(pid).expect("own argv[0]");
-        assert!(argv0.contains("flux_terminal"), "{argv0}");
-        assert!(kernel_process_name(pid).is_some());
-        // pid_t::MAX is not a live process.
-        assert_eq!(process_name(libc::pid_t::MAX), None);
-    }
-
-    /// The case that made argv[0] necessary: the executable file is
-    /// named after a version, the program was started as `claude`.
-    #[test]
-    fn argv0_is_read_out_of_a_procargs_block() {
-        let mut block = 3i32.to_ne_bytes().to_vec();
-        block.extend_from_slice(b"/Users/me/.local/share/claude/versions/2.1.331\0\0\0\0");
-        block.extend_from_slice(b"claude\0--resume\0abc\0");
-        block.extend_from_slice(b"HOME=/Users/me\0");
-        assert_eq!(argv0_from_procargs(&block).as_deref(), Some("claude"));
-
-        // Path-style argv[0], login-shell dash, and junk input.
-        assert_eq!(base_name("/opt/homebrew/bin/nvim").as_deref(), Some("nvim"));
-        assert_eq!(base_name("vim").as_deref(), Some("vim"));
-        assert_eq!(base_name("dir/"), None);
-        assert_eq!(argv0_from_procargs(&[]), None);
-        assert_eq!(argv0_from_procargs(&[0, 0]), None);
-        assert_eq!(argv0_from_procargs(&0i32.to_ne_bytes()), None);
-        let mut only_path = 1i32.to_ne_bytes().to_vec();
-        only_path.extend_from_slice(b"/bin/sh\0\0");
-        assert_eq!(argv0_from_procargs(&only_path), None);
-        // argc 0: the string after the path is the environment, not a name.
-        let mut no_args = 0i32.to_ne_bytes().to_vec();
-        no_args.extend_from_slice(b"/bin/sh\0\0\0HOME=/Users/me\0");
-        assert_eq!(argv0_from_procargs(&no_args), None);
-    }
-
-    /// At a prompt nothing is in front of the shell; run a program and
-    /// its name appears; when it ends, the shell is in front again.
-    #[test]
-    fn foreground_process_name_follows_what_is_running() {
-        let Ok(mut pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
-            eprintln!("SKIPPED: no PTY available here");
-            return;
-        };
-        let wait_for = |pty: &PtyManager, wanted: Option<&str>| {
-            let start = Instant::now();
-            loop {
-                let name = pty.foreground_process_name();
-                if name.as_deref() == wanted {
-                    return;
-                }
-                assert!(
-                    start.elapsed() < Duration::from_secs(5),
-                    "foreground stayed {name:?}, wanted {wanted:?}"
-                );
-                thread::sleep(Duration::from_millis(20));
-            }
-        };
-        wait_for(&pty, None);
-        pty.write(b"sleep 30\n").unwrap();
-        wait_for(&pty, Some("sleep"));
-        pty.write(b"\x03").unwrap();
-        wait_for(&pty, None);
-    }
-
-    /// Closing a pane drops its `PtyManager`. The shell must go with
-    /// it — it used to live on until Flux itself quit, because the
-    /// reader thread kept the PTY open and nothing signalled the child.
-    #[test]
-    fn dropping_the_manager_ends_the_shell() {
-        let Ok(pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
-            eprintln!("SKIPPED: no PTY available here");
-            return;
-        };
-        let pid = pty.child_pid().expect("spawned shell has a pid");
-        assert!(alive(pid), "shell is running");
-        drop(pty);
-        assert!(
-            gone_within(pid, Duration::from_secs(5)),
-            "shell {pid} outlived its pane"
-        );
-    }
-}
-
 impl std::fmt::Debug for PtyManager {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PtyManager").finish_non_exhaustive()
     }
 }
+
+/// True while `pid` exists (a zombie still counts). For the tests;
+/// it is here because this file holds every unsafe call.
+#[cfg(all(test, unix))]
+fn alive(pid: u32) -> bool {
+    // SAFETY: signal 0 sends nothing; it only checks the pid.
+    unsafe { libc::kill(num::i32_from_u32(pid), 0) == 0 }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

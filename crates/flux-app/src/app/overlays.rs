@@ -10,10 +10,14 @@
 //! That is a preview only: the config is not touched until Enter, and
 //! leaving any other way puts back the theme that was there.
 
+mod state;
+
+pub(crate) use state::{Overlays, PopupState};
+
 use flux_renderer::{NoticeTone, OverlayHit};
 use flux_types::num;
 
-use super::{App, PopupState};
+use super::App;
 
 /// How far, in points, the pointer may drift between the two clicks
 /// of a double-click and still count as not having moved.
@@ -23,13 +27,13 @@ use crate::keys::Action;
 impl App {
     /// Close whatever overlay or popup is up so a new one can open.
     pub(super) fn dismiss_popup(&mut self) {
-        match self.popup {
+        match self.overlays.popup {
             PopupState::Hidden => {}
             PopupState::Search => self.close_search(),
             PopupState::Autocomplete => {
-                self.autocomplete.dismiss();
-                self.popup = PopupState::Hidden;
-                if let Some(renderer) = &mut self.renderer {
+                self.typing.autocomplete.dismiss();
+                self.overlays.popup = PopupState::Hidden;
+                if let Some(renderer) = &mut self.view.renderer {
                     renderer.hide_autocomplete_popup();
                 }
             }
@@ -40,32 +44,32 @@ impl App {
     }
 
     pub(super) fn toggle_shortcuts(&mut self) {
-        if matches!(self.popup, PopupState::Shortcuts) {
+        if matches!(self.overlays.popup, PopupState::Shortcuts) {
             self.close_overlay();
             return;
         }
         self.dismiss_popup();
         self.end_mouse_drag();
         self.set_sidebar_hover(None);
-        self.popup = PopupState::Shortcuts;
+        self.overlays.popup = PopupState::Shortcuts;
         self.aim_rail();
         self.refresh_overlay();
     }
 
     pub(super) fn toggle_palette(&mut self) {
-        if matches!(self.popup, PopupState::Palette) {
+        if matches!(self.overlays.popup, PopupState::Palette) {
             self.close_overlay();
             return;
         }
         self.dismiss_popup();
         self.end_mouse_drag();
         self.set_sidebar_hover(None);
-        self.scroll_accum = 0.0;
-        self.palette = crate::palette::Palette {
-            pty_owns_keyboard: self.pty_owns_keyboard(),
+        self.mouse.scroll_accum = 0.0;
+        self.overlays.palette = crate::palette::Palette {
+            pty_owns_keyboard: self.term.pty_owns_keyboard(),
             ..Default::default()
         };
-        self.popup = PopupState::Palette;
+        self.overlays.popup = PopupState::Palette;
         self.aim_rail();
         self.refresh_overlay();
     }
@@ -73,18 +77,21 @@ impl App {
     /// Open the theme picker on the theme in use, or close it and
     /// put that theme back.
     pub(super) fn toggle_theme_picker(&mut self) {
-        if matches!(self.popup, PopupState::Themes) {
+        if matches!(self.overlays.popup, PopupState::Themes) {
             self.close_overlay();
             return;
         }
         self.dismiss_popup();
         self.end_mouse_drag();
         self.set_sidebar_hover(None);
-        self.scroll_accum = 0.0;
-        self.theme_picker =
-            crate::theme_picker::ThemePicker::open(&self.themes, self.config.theme.name.as_deref());
-        self.theme_before_pick = Some((self.theme.clone(), self.theme_problems.clone()));
-        self.popup = PopupState::Themes;
+        self.mouse.scroll_accum = 0.0;
+        self.overlays.theme_picker = crate::theme_picker::ThemePicker::open(
+            &self.prefs.themes,
+            self.prefs.config.theme.name.as_deref(),
+        );
+        self.overlays.theme_before_pick =
+            Some((self.prefs.theme.clone(), self.prefs.theme_problems.clone()));
+        self.overlays.popup = PopupState::Themes;
         self.aim_rail();
         self.preview_picked_theme();
     }
@@ -93,9 +100,10 @@ impl App {
     /// picker over it. With nothing highlighted (no theme matches
     /// what was typed) the theme from before stays on show.
     pub(super) fn preview_picked_theme(&mut self) {
-        let theme = match self.theme_picker.picked() {
+        let theme = match self.overlays.theme_picker.picked() {
             Some(entry) => Some(entry.theme.clone()),
             None => self
+                .overlays
                 .theme_before_pick
                 .as_ref()
                 .map(|(theme, _)| theme.clone()),
@@ -103,7 +111,7 @@ impl App {
         if let Some(mut theme) = theme {
             // A theme is colors. What the config says of how they are
             // used goes with whichever theme is on show.
-            theme.bold_is_bright = self.config.theme.bold_is_bright.unwrap_or(true);
+            theme.bold_is_bright = self.prefs.config.theme.bold_is_bright.unwrap_or(true);
             self.apply_theme(theme);
         }
         self.refresh_overlay();
@@ -113,7 +121,7 @@ impl App {
     /// now on. Its name goes into the config file, comments and all
     /// else left as they were.
     fn keep_picked_theme(&mut self) {
-        let Some(entry) = self.theme_picker.picked().cloned() else {
+        let Some(entry) = self.overlays.theme_picker.picked().cloned() else {
             // Nothing highlighted: Enter keeps nothing.
             return self.close_overlay();
         };
@@ -123,14 +131,18 @@ impl App {
         self.close_overlay();
         self.poll_config_now();
 
-        let already = self.config.theme.name.as_deref() == Some(entry.name.as_str());
-        self.config.theme.name = Some(entry.name.clone());
+        let already = self.prefs.config.theme.name.as_deref() == Some(entry.name.as_str());
+        self.prefs.config.theme.name = Some(entry.name.clone());
         // From the files as they are now, not from the copy the
         // picker read when it opened: the theme's own file may have
         // been saved since. Faults in it are said.
         self.retheme(false);
 
-        let Some(file) = self.watched_config().map(std::path::Path::to_path_buf) else {
+        let Some(file) = self
+            .prefs
+            .watched_config()
+            .map(std::path::Path::to_path_buf)
+        else {
             // No config file is being followed (as in tests of other
             // things): the choice holds for this window.
             return;
@@ -139,7 +151,7 @@ impl App {
             // The config says so already: nothing to write.
             return;
         }
-        if self.themes.load(&entry.name).is_err() {
+        if self.prefs.themes.load(&entry.name).is_err() {
             // Its file went away while the picker was open. That has
             // just been said; do not write a name that leads nowhere.
             return;
@@ -147,8 +159,8 @@ impl App {
         match crate::config::set_theme_name(&file, &entry.name) {
             Ok(()) => {
                 // Flux wrote this itself: nothing to re-read.
-                self.config_was_written();
-                if self.theme_problems.is_empty() {
+                self.prefs.config_was_written();
+                if self.prefs.theme_problems.is_empty() {
                     // In turn: the look just before may have had
                     // something to say about another setting.
                     self.flash_after(format!("theme: {}", entry.title), NoticeTone::Info);
@@ -164,19 +176,10 @@ impl App {
         }
     }
 
-    /// True while the cheat sheet, the palette or the theme picker
-    /// is up.
-    pub(super) const fn overlay_open(&self) -> bool {
-        matches!(
-            self.popup,
-            PopupState::Shortcuts | PopupState::Palette | PopupState::Themes
-        )
-    }
-
     /// What of the open overlay the pointer is over.
     fn overlay_under_pointer(&self) -> OverlayHit {
         let at = self.mouse.last_cursor_pos;
-        match &self.renderer {
+        match &self.view.renderer {
             Some(renderer) if self.mouse.in_window => {
                 renderer.overlay_hit(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
             }
@@ -195,11 +198,12 @@ impl App {
             OverlayHit::Panel | OverlayHit::Outside => None,
         };
         let changed = self
+            .view
             .renderer
             .as_mut()
             .is_some_and(|renderer| renderer.set_overlay_hover(row));
         if changed {
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 
@@ -208,7 +212,7 @@ impl App {
     fn pointer_is_on_click_guard(&self) -> bool {
         self.mouse.overlay_click_guard.is_some_and(|guard| {
             let at = self.mouse.last_cursor_pos;
-            let slack = f64::from(CLICK_GUARD_PT * self.screen.scale);
+            let slack = f64::from(CLICK_GUARD_PT * self.view.screen.scale);
             (at.x - guard.x).abs() <= slack && (at.y - guard.y).abs() <= slack
         })
     }
@@ -223,7 +227,7 @@ impl App {
         self.mouse.swallow_release = true;
         // The shortcut sheet has nothing to pick: any press puts it
         // away, as it always has.
-        if matches!(self.popup, PopupState::Shortcuts) {
+        if matches!(self.overlays.popup, PopupState::Shortcuts) {
             return self.close_overlay();
         }
         let row = match self.overlay_under_pointer() {
@@ -239,35 +243,36 @@ impl App {
         // Rows are counted from the first one shown; the lists count
         // from their own start. The selected row is known both ways.
         let shown_selected = self
+            .view
             .renderer
             .as_ref()
             .and_then(flux_renderer::Renderer::overlay_selected);
-        match self.popup {
+        match self.overlays.popup {
             PopupState::Palette => {
                 let Some(shown) = shown_selected else {
                     log::error!("a palette row was clicked but the palette shows no selection");
                     return;
                 };
-                let first = self.palette.selected.saturating_sub(shown);
-                self.palette.select(first + row);
-                let picked = self.palette.picked();
+                let first = self.overlays.palette.selected.saturating_sub(shown);
+                self.overlays.palette.select(first + row);
+                let picked = self.overlays.palette.picked();
                 let at = self.mouse.last_cursor_pos;
                 self.close_overlay();
                 if let Some(action) = picked {
                     self.run_action(action);
                 }
-                if self.overlay_open() {
+                if self.overlays.modal_open() {
                     // The row opened another overlay under the pointer.
                     self.mouse.overlay_click_guard = Some(at);
                 }
             }
             PopupState::Themes => {
                 let first = match shown_selected {
-                    Some(shown) => self.theme_picker.selected.saturating_sub(shown),
+                    Some(shown) => self.overlays.theme_picker.selected.saturating_sub(shown),
                     // Nothing highlighted yet: the list is at its top.
                     None => 0,
                 };
-                self.theme_picker.select(first + row);
+                self.overlays.theme_picker.select(first + row);
                 self.keep_picked_theme();
             }
             PopupState::Shortcuts
@@ -280,83 +285,89 @@ impl App {
     }
 
     pub(super) fn handle_overlay_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
-        if !matches!(self.popup, PopupState::Palette | PopupState::Themes) {
+        if !matches!(
+            self.overlays.popup,
+            PopupState::Palette | PopupState::Themes
+        ) {
             return;
         }
         // Same fractional accumulation as terminal scrolling: one
         // trackpad swipe is dozens of small pixel deltas, and must
         // move the pick by rows travelled, not by events received.
         let cell_h = self
+            .view
             .renderer
             .as_ref()
             .map_or(16.0, |r| r.cell_metrics().height);
-        self.scroll_accum += match delta {
+        self.mouse.scroll_accum += match delta {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
             winit::event::MouseScrollDelta::PixelDelta(position) => {
                 num::f32_from_f64(position.y) / cell_h
             }
         };
-        let whole = self.scroll_accum.trunc();
+        let whole = self.mouse.scroll_accum.trunc();
         if whole == 0.0 {
             return;
         }
-        self.scroll_accum -= whole;
+        self.mouse.scroll_accum -= whole;
         // Wheel up (positive) moves the pick up.
-        if matches!(self.popup, PopupState::Themes) {
-            self.theme_picker.step(-num::i32_from_f32(whole));
+        if matches!(self.overlays.popup, PopupState::Themes) {
+            self.overlays.theme_picker.step(-num::i32_from_f32(whole));
             return self.preview_picked_theme();
         }
-        self.palette.step(-num::i32_from_f32(whole));
+        self.overlays.palette.step(-num::i32_from_f32(whole));
         self.refresh_overlay();
     }
 
     pub(super) fn close_overlay(&mut self) {
-        self.popup = PopupState::Hidden;
+        self.overlays.popup = PopupState::Hidden;
         self.mouse.overlay_click_guard = None;
         // A theme picker left without Enter: the theme on show was
         // only a preview. Put back the one from before.
-        if let Some((theme, problems)) = self.theme_before_pick.take() {
-            self.theme_problems = problems;
+        if let Some((theme, problems)) = self.overlays.theme_before_pick.take() {
+            self.prefs.theme_problems = problems;
             self.apply_theme(theme);
-            if std::mem::take(&mut self.theme_faults_unsaid) {
+            if std::mem::take(&mut self.overlays.theme_faults_unsaid) {
                 self.report_theme_problems();
             }
         }
-        self.scroll_accum = 0.0;
+        self.mouse.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
         self.set_sidebar_hover(self.tab_under_pointer());
         self.aim_rail();
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut self.view.renderer {
             renderer.set_overlay(None);
         }
         // The page under the overlay may show what the overlay chose.
         self.refresh_settings();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Push the open overlay's current content to the renderer. Also
     /// called after a resize, since the panel is laid out per window.
     pub(super) fn refresh_overlay(&mut self) {
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut self.view.renderer else {
             return;
         };
-        match self.popup {
+        match self.overlays.popup {
             PopupState::Shortcuts => {
-                renderer.set_overlay(Some(&crate::palette::cheat_sheet(&self.keymap)));
+                renderer.set_overlay(Some(&crate::palette::cheat_sheet(&self.prefs.keymap)));
             }
             PopupState::Palette => {
                 let capacity = renderer.overlay_body_capacity(true, true);
-                renderer.set_overlay(Some(&self.palette.panel(&self.keymap, capacity)));
+                renderer.set_overlay(Some(
+                    &self.overlays.palette.panel(&self.prefs.keymap, capacity),
+                ));
             }
             PopupState::Themes => {
                 let capacity = renderer.overlay_body_capacity(true, true);
-                renderer.set_overlay(Some(&self.theme_picker.panel(capacity)));
+                renderer.set_overlay(Some(&self.overlays.theme_picker.panel(capacity)));
             }
             PopupState::Hidden | PopupState::Autocomplete | PopupState::Search => return,
         }
         // The rows may have moved under a pointer that did not.
         self.handle_overlay_pointer();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// A key while an overlay is open. Always consumed.
@@ -374,7 +385,7 @@ impl App {
         if matches!(event.logical, Key::Named(NamedKey::Escape)) {
             return self.close_overlay();
         }
-        let themes = match self.popup {
+        let themes = match self.overlays.popup {
             PopupState::Palette => false,
             PopupState::Themes => true,
             // The cheat sheet has nothing to type into.
@@ -388,16 +399,16 @@ impl App {
         };
         if themes {
             match step {
-                ListMove::Step(by) => self.theme_picker.step(by),
-                ListMove::Backspace => self.theme_picker.backspace(),
-                ListMove::Type(text) => self.theme_picker.type_text(&text),
+                ListMove::Step(by) => self.overlays.theme_picker.step(by),
+                ListMove::Backspace => self.overlays.theme_picker.backspace(),
+                ListMove::Type(text) => self.overlays.theme_picker.type_text(&text),
             }
             return self.preview_picked_theme();
         }
         match step {
-            ListMove::Step(by) => self.palette.step(by),
-            ListMove::Backspace => self.palette.backspace(),
-            ListMove::Type(text) => self.palette.type_text(&text),
+            ListMove::Step(by) => self.overlays.palette.step(by),
+            ListMove::Backspace => self.overlays.palette.backspace(),
+            ListMove::Type(text) => self.overlays.palette.type_text(&text),
         }
         self.refresh_overlay();
     }
@@ -408,7 +419,7 @@ impl App {
         if themes {
             return self.keep_picked_theme();
         }
-        let picked = self.palette.picked();
+        let picked = self.overlays.palette.picked();
         self.close_overlay();
         if let Some(action) = picked {
             self.run_action(action);

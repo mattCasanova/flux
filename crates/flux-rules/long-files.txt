@@ -1,29 +1,4 @@
-# Files longer than they may be (500 lines of shipped code; 1,500 in
-# a file that is all tests), each with the length it is held at.
+# Files longer than they may be (500 lines,
+# tests included), each with the length it is held at.
 # This list only gets shorter and its numbers only go down:
 # crates/flux-rules/src/file_length.rs checks it.
-7615 crates/flux-app/src/app/harness.rs
-2577 crates/flux-renderer/tests/scenes.rs
-2037 crates/flux-renderer/tests/capture.rs
-1798 crates/flux-terminal/src/state/tests.rs
-1281 crates/flux-app/src/app/tabs.rs
-1260 crates/flux-mux/src/lib.rs
-1090 crates/flux-terminal/src/state.rs
-854 crates/flux-app/src/app/mouse.rs
-848 crates/flux-app/src/config.rs
-820 crates/flux-renderer/src/ui/overlay.rs
-820 crates/flux-app/src/app/keyboard.rs
-742 crates/flux-terminal/src/state/view.rs
-723 crates/flux-app/src/keys.rs
-701 crates/flux-app/src/app.rs
-678 crates/flux-input/src/editor.rs
-651 crates/flux-app/src/theme.rs
-646 crates/flux-renderer/src/renderer.rs
-625 crates/flux-app/src/app/settings.rs
-602 crates/flux-terminal/src/pty.rs
-599 crates/flux-renderer/src/ui/popup.rs
-595 crates/flux-input/src/history.rs
-593 crates/flux-app/src/settings.rs
-588 crates/flux-app/src/app/display.rs
-586 crates/flux-types/src/theme.rs
-532 crates/flux-renderer/src/ui/sidebar.rs

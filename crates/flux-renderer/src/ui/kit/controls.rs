@@ -7,9 +7,9 @@
 //! Sizes are in points.
 
 use crate::atlas::{Icon, UiWeight};
-use flux_types::{Color, Rect};
+use flux_types::{Color, Point, Rect};
 
-use super::{Band, Canvas, between, centered, measure};
+use super::{Band, Canvas, Outline, between, centered, measure};
 
 /// What a row offers to change its value.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -110,7 +110,7 @@ impl Canvas<'_> {
             Control::Choice(value) => self.choice(value, slot),
             Control::Text { value, editing } => {
                 let rect = self.control_box(slot, self.px(measure::FIELD_WIDTH));
-                self.field(rect, value, *editing, slot.over(ControlPart::Whole), None);
+                self.field(rect, value, *editing, slot.over(ControlPart::Whole));
                 Placed::whole(rect)
             }
             Control::Button(label) => self.button(label, slot),
@@ -143,13 +143,8 @@ impl Canvas<'_> {
         } else {
             ui.popup_bg
         };
-        self.outlined(
-            rect,
-            self.pt(measure::RADIUS),
-            self.pt(measure::HAIRLINE),
-            fill,
-            ui.divider,
-        );
+        let edge = self.thin_outline(ui.divider);
+        self.outlined(rect, self.pt(measure::RADIUS), fill, edge);
     }
 
     /// On or off: a track in the accent color when on, its knob at
@@ -235,13 +230,11 @@ impl Canvas<'_> {
             Band::of(rect).text_top(size),
             ui.input_text,
         );
-        self.icon(
-            Icon::ChevronDown,
+        let at = Point::new(
             rect.x + rect.width - pad - icon,
             Band::of(rect).center(icon),
-            icon,
-            ui.input_dim,
         );
+        self.icon(Icon::ChevronDown, at, icon, ui.input_dim);
         Placed::whole(rect)
     }
 
@@ -270,7 +263,7 @@ impl Canvas<'_> {
     /// which is `editing` while it is typed over.
     fn swatch(&mut self, color: Color, hex: &str, editing: bool, slot: Slot) -> Placed {
         let rect = self.control_box(slot, self.px(measure::HEX_FIELD_WIDTH));
-        self.field(rect, hex, editing, slot.over(ControlPart::Whole), None);
+        self.field(rect, hex, editing, slot.over(ControlPart::Whole));
         let side = self.px(measure::SWATCH);
         let swatch = Rect::new(
             rect.x - self.px(measure::SWATCH_GAP) - side,
@@ -280,13 +273,9 @@ impl Canvas<'_> {
         );
         // The color itself, ringed so a swatch the color of the page
         // can still be seen.
-        self.outlined(
-            swatch,
-            self.pt(measure::SWATCH_RADIUS),
-            self.pt(measure::HAIRLINE),
-            Color::new(color.r, color.g, color.b, 1.0),
-            self.ui.divider,
-        );
+        let edge = self.thin_outline(self.ui.divider);
+        let solid = Color::new(color.r, color.g, color.b, 1.0);
+        self.outlined(swatch, self.pt(measure::SWATCH_RADIUS), solid, edge);
         Placed {
             left: swatch.x,
             parts: vec![(rect, ControlPart::Whole)],
@@ -296,14 +285,7 @@ impl Canvas<'_> {
     /// A text field: a box, its text, and a text cursor after the
     /// text while it is being edited. Text too long for the field
     /// keeps its end in view.
-    pub(crate) fn field(
-        &mut self,
-        rect: Rect,
-        value: &str,
-        editing: bool,
-        hovered: bool,
-        weight: Option<UiWeight>,
-    ) {
+    pub(crate) fn field(&mut self, rect: Rect, value: &str, editing: bool, hovered: bool) {
         let ui = self.ui;
         let size = self.pt(measure::LABEL_PT);
         let pad = self.px(measure::FIELD_PAD);
@@ -312,16 +294,19 @@ impl Canvas<'_> {
         } else {
             ui.popup_bg
         };
-        let (border, line) = if editing {
-            (ui.accent, self.pt(measure::FOCUS_RING))
+        let edge = if editing {
+            Outline {
+                width: self.pt(measure::FOCUS_RING),
+                color: ui.accent,
+            }
         } else {
-            (ui.divider, self.pt(measure::HAIRLINE))
+            self.thin_outline(ui.divider)
         };
-        self.outlined(rect, self.pt(measure::RADIUS), line, bg, border);
+        self.outlined(rect, self.pt(measure::RADIUS), bg, edge);
         let text = self.text_tail(
             value,
             size,
-            weight.unwrap_or(UiWeight::Regular),
+            UiWeight::Regular,
             (rect.width - pad * 2.0 - self.pt(measure::FIELD_CARET_ROOM)).max(0.0),
         );
         self.draw(

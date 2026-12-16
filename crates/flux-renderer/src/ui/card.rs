@@ -8,7 +8,7 @@ use crate::atlas::{Icon, UiLine, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Band, Canvas, measure};
 use crate::ui::sidebar::{TabStatus, status_mark};
-use flux_types::{Rect, num};
+use flux_types::{Point, Rect, num};
 
 /// How much a line of the card stands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,7 +241,8 @@ fn draw_line(canvas: &mut Canvas<'_>, shaped: &Shaped<'_>, x: f32, y: f32, sizes
         CardTone::Dim => ui.input_dim,
     };
     if let Some(glyph) = shaped.line.icon {
-        canvas.icon(glyph, x, band.center(sizes.icon), sizes.icon, color);
+        let at = Point::new(x, band.center(sizes.icon));
+        canvas.icon(glyph, at, sizes.icon, color);
     }
     let text_y = band.text_top(shaped.size);
     let mut text_x = x + sizes.indent;

@@ -21,10 +21,10 @@ impl App {
         let mut focused_dirty = false;
         let mut any_title = false;
         let mut bells: Vec<usize> = Vec::new();
-        let focused_id = self.mux.focused_pane().map(|pane| pane.id);
-        let current_tab = self.mux.current_tab;
+        let focused_id = self.term.mux.focused_pane().map(|pane| pane.id);
+        let current_tab = self.term.mux.current_tab;
 
-        for (tab_idx, pane) in self.mux.all_panes_mut() {
+        for (tab_idx, pane) in self.term.mux.all_panes_mut() {
             if !read_output(pane, &mut news) {
                 continue;
             }
@@ -49,9 +49,9 @@ impl App {
         }
         // Sidebar news: bells and finished commands in background tabs.
         for tab_idx in bells {
-            self.mux.note_bell(tab_idx);
+            self.term.mux.note_bell(tab_idx);
         }
-        self.mux.track_activity();
+        self.term.mux.track_activity();
 
         for pane_id in news.exited_panes {
             self.close_tab_with_pane(pane_id);
@@ -61,7 +61,7 @@ impl App {
             self.apply_focused_title();
         }
         if news.folder_changed {
-            self.session_changed();
+            self.term.session_changed();
         }
         // Running dots / cwd / titles live in the sidebar — refresh
         // (change-detected, so floods are cheap).
@@ -84,10 +84,11 @@ impl App {
         // A command starting or finishing moves the cursor between
         // the input bar and the program: redraw the bars.
         let wanted = self
+            .term
             .mux
             .focused_pane()
             .is_some_and(|pane| super::display::bar_cursor(pane, true).is_some());
-        if wanted != self.bar_cursor_drawn || typed_stale {
+        if wanted != self.view.bar_cursor_drawn || typed_stale {
             self.update_input_display();
         }
 
@@ -110,14 +111,14 @@ impl App {
     /// termios-only raw-mode programs that skip alt-screen are a follow-up
     /// (tracked separately).
     pub(super) fn sync_raw_mode(&mut self) {
-        let Some(terminal) = self.terminal() else {
+        let Some(terminal) = self.term.terminal() else {
             return;
         };
         let raw = terminal.is_alt_screen();
-        if raw == self.was_raw_mode {
+        if raw == self.term.was_raw_mode {
             return;
         }
-        self.was_raw_mode = raw;
+        self.term.was_raw_mode = raw;
         log::info!("Raw mode (focused pane alt screen): {raw}");
 
         // The grid contents are about to be swapped wholesale (entering

@@ -265,7 +265,8 @@ its reason.
 Limits on size only go down. The length, complexity and argument
 count of a function are in `clippy.toml`; the length of a file is in
 `crates/flux-rules`, a crate of tests that read the source and ship
-nothing. Files longer than the limit when the rule came in are
+nothing (500 lines a file, tests included). Files longer than that
+when the rule came in are
 listed in `crates/flux-rules/long-files.txt`; that list only gets
 shorter.
 

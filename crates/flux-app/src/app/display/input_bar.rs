@@ -1,0 +1,328 @@
+//! The input bars: where each pane's bar sits, what its lines look
+//! like, and where its cursor is.
+
+use super::super::{App, PopupState};
+use super::history::history_panel;
+use flux_types::num;
+
+impl App {
+    /// Push every cooked pane's input bar to the renderer (the focused
+    /// pane's bar carries the block cursor; unfocused bars render dim
+    /// with no cursor). Re-runs layout first when any pane's chrome
+    /// (alt state, editor line count) changed — that resizes only the
+    /// panes whose dimensions actually changed.
+    pub(in crate::app) fn update_input_display(&mut self) {
+        if self.term.chrome_dirty() {
+            self.apply_window_layout();
+            self.update_display();
+        }
+
+        let Some(BarsLaidOut { bars, focused_only }) = self.lay_out_input_bars() else {
+            return;
+        };
+        let FocusedOnly {
+            history,
+            anchor,
+            newly_painted,
+            slow,
+        } = focused_only;
+        self.typing.slow_folders.extend(slow);
+        let (history, history_shown) = history.unzip();
+        self.typing.history_shown = history_shown.unwrap_or_default();
+        if newly_painted.is_some() {
+            self.typing.painted_line = newly_painted;
+        }
+        self.note_bar_cursor(&bars);
+        let menu_room = anchor.as_ref().map_or(0.0, |at| at.room);
+        let menu = self.menu_shown(menu_room);
+        let Some(renderer) = &mut self.view.renderer else {
+            return;
+        };
+        renderer.set_input_bars(&bars);
+        renderer.set_history_panel(history.as_ref());
+
+        // Autocomplete popup, anchored at the focused pane's cursor.
+        if let (Some(menu), Some(at)) = (menu, anchor) {
+            renderer.set_autocomplete_popup(&flux_renderer::CompletionMenu {
+                candidates: &menu.candidates,
+                selected: menu.selected,
+                pane_x: at.pane_x,
+                pane_w: at.pane_width,
+                col: at.col + flux_renderer::INPUT_PREFIX_COLS,
+                row_y: at.row_y,
+                detail: menu.detail.as_ref(),
+            });
+        } else if !matches!(self.overlays.popup, PopupState::Search) {
+            renderer.hide_autocomplete_popup();
+        }
+    }
+
+    /// Lay out the input bar of every pane at a prompt, with what
+    /// goes with the focused pane's. `None` before there is a tab or
+    /// a renderer.
+    fn lay_out_input_bars(&self) -> Option<BarsLaidOut> {
+        let tab = self.term.mux.focused_tab()?;
+        let renderer = self.view.renderer.as_ref()?;
+        let (history_frame, history_row) = renderer.history_measures();
+        // Where the panes begin, under the title bar. The panel may
+        // stand over a pane above its own, as a menu does; it does
+        // not go above this.
+        let panes_top = tab
+            .visible_panes()
+            .iter()
+            .map(|pane| pane.viewport.y)
+            .fold(f32::INFINITY, f32::min);
+        let measures = BarMeasures {
+            cell_height: renderer.cell_metrics().height,
+            history_frame,
+            history_row,
+            panes_top,
+        };
+        let mut laid = BarsLaidOut {
+            bars: Vec::new(),
+            focused_only: FocusedOnly::default(),
+        };
+        for pane in tab.visible_panes() {
+            if pane.terminal.is_alt_screen() {
+                continue;
+            }
+            let focused = pane.id == tab.focus;
+            let one = self.lay_out_input_bar(pane, focused, &measures);
+            laid.bars.push(one.bar);
+            if focused {
+                laid.focused_only = one.focused_only;
+            }
+        }
+        Some(laid)
+    }
+
+    /// Lay out `pane`'s input bar. With the focused pane's go the
+    /// history panel, the place of the completion menu, and the
+    /// colors of the line being typed; with any other, nothing.
+    fn lay_out_input_bar(
+        &self,
+        pane: &crate::mux::Pane,
+        focused: bool,
+        measures: &BarMeasures,
+    ) -> BarLaidOut {
+        let lines = pane.input.line_count();
+        let vp = pane.viewport;
+        // The bar hugs the bottom of the pane's viewport:
+        // top rule + input lines + bottom rule.
+        let bar_h = num::f32_from_usize(2 + lines) * measures.cell_height;
+        let top_y = vp.y + vp.height - bar_h;
+        // Not while the completion menu is up: it stands in the
+        // same place.
+        let walking = focused
+            && bar_cursor(pane, true).is_some()
+            && !matches!(self.overlays.popup, PopupState::Autocomplete);
+        let history = walking
+            .then(|| {
+                history_panel(
+                    &pane.input,
+                    vp.x,
+                    top_y,
+                    vp.width,
+                    measures.history_fit(top_y),
+                )
+            })
+            .flatten();
+        let anchor = focused.then(|| {
+            let row_y =
+                top_y + measures.cell_height * num::f32_from_usize(1 + pane.input.cursor_line());
+            MenuAnchor {
+                pane_x: vp.x,
+                pane_width: vp.width,
+                row_y,
+                room: row_y - measures.panes_top,
+                col: pane.input.cursor_col_in_line(),
+            }
+        });
+        let text = pane.input.buffer().to_string();
+        // Colored only where it is being typed.
+        let painted = if focused && self.prefs.config.input.color && !text.is_empty() {
+            self.line_paint(pane, &text)
+        } else {
+            LinePaint::default()
+        };
+        let bar = flux_renderer::InputBar {
+            origin: [vp.x, top_y],
+            width: vp.width,
+            text,
+            cursor: bar_cursor(pane, focused),
+            paint: painted.paint,
+        };
+        let focused_only = FocusedOnly {
+            history,
+            anchor,
+            newly_painted: painted.kept,
+            slow: painted.slow,
+        };
+        BarLaidOut { bar, focused_only }
+    }
+
+    /// The colors of the line being typed in `pane`: as last painted
+    /// when nothing they depend on has changed, worked out afresh
+    /// otherwise.
+    fn line_paint(&self, pane: &crate::mux::Pane, text: &str) -> LinePaint {
+        let cursor = chars_before(text, pane.input.cursor());
+        let folder = pane.folder();
+        let names = pane.terminal.shell_names();
+        let painted_for: super::super::typing::PaintedFor = (
+            text.to_owned(),
+            cursor,
+            folder.map(std::path::Path::to_path_buf),
+            names.map_or(0, |names| std::sync::Arc::as_ptr(names).addr()),
+        );
+        if let Some((was_for, paint)) = &self.typing.painted_line
+            && *was_for == painted_for
+        {
+            return LinePaint {
+                paint: paint.clone(),
+                ..LinePaint::default()
+            };
+        }
+        let painted = crate::input_color::paint(
+            text,
+            cursor,
+            &crate::input_color::Around {
+                names: names.map(AsRef::as_ref),
+                look_on_disk: folder
+                    .is_none_or(|folder| !self.typing.slow_folders.contains(folder)),
+                folder,
+                home: dirs::home_dir(),
+            },
+            &self.prefs.theme,
+        );
+        // This runs as keys are typed. A disk that is
+        // slow to answer once is not asked again from
+        // this folder.
+        let slow = folder.filter(|_| painted.on_disk > crate::input_color::SLOW);
+        if let Some(folder) = slow {
+            log::warn!(
+                "looking for files in {} took {:?}; paths typed there are no longer checked",
+                folder.display(),
+                painted.on_disk
+            );
+        }
+        LinePaint {
+            kept: Some((painted_for, painted.paint.clone())),
+            slow: slow.map(std::path::Path::to_path_buf),
+            paint: painted.paint,
+        }
+    }
+
+    /// Remember whether the bars as drawn show a cursor.
+    fn note_bar_cursor(&mut self, bars: &[flux_renderer::InputBar]) {
+        self.view.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
+        #[cfg(test)]
+        {
+            self.typing.input_paint = bars
+                .iter()
+                .find(|bar| bar.cursor.is_some())
+                .map(|bar| bar.paint.clone())
+                .unwrap_or_default();
+        }
+    }
+}
+
+/// Where the cursor goes in `pane`'s input bar, if it has one: only
+/// the focused pane's, and only at a prompt. While a program runs,
+/// keys go to it and its own cursor shows where; a second one in the
+/// bar would point at a box that takes no typing. A full-screen
+/// program has no bar at all.
+pub(in crate::app) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usize, usize)> {
+    (focused && !pane.terminal.is_alt_screen() && !pane.terminal.is_executing())
+        .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
+}
+
+/// What the input bars are placed by.
+struct BarMeasures {
+    cell_height: f32,
+    /// The history panel's height around its rows, and one row's.
+    history_frame: f32,
+    history_row: f32,
+    /// Where the panes begin, under the title bar.
+    panes_top: f32,
+}
+
+impl BarMeasures {
+    /// How many history rows fit between the top of the panes and an
+    /// input bar whose top is at `bar_top`.
+    fn history_fit(&self, bar_top: f32) -> usize {
+        num::usize_from_f32(
+            ((bar_top - self.panes_top - self.history_frame) / self.history_row)
+                .floor()
+                .max(0.0),
+        )
+    }
+}
+
+/// Where the completion menu hangs: the focused pane and the cursor
+/// in its input bar.
+struct MenuAnchor {
+    pane_x: f32,
+    pane_width: f32,
+    /// The top of the cursor's row.
+    row_y: f32,
+    /// The height between the top of the panes and the cursor's row.
+    room: f32,
+    /// The cursor's column in its line.
+    col: usize,
+}
+
+/// The colors of the line being typed.
+#[derive(Default)]
+struct LinePaint {
+    paint: Vec<flux_renderer::InputPaint>,
+    /// The line and its colors when painted afresh, to be kept.
+    kept: Option<(
+        super::super::typing::PaintedFor,
+        Vec<flux_renderer::InputPaint>,
+    )>,
+    /// The folder, if the disk was slow to answer for it.
+    slow: Option<std::path::PathBuf>,
+}
+
+/// What only the focused pane's input bar has: the history panel,
+/// the place of the completion menu, and what its line's paint
+/// found out.
+#[derive(Default)]
+struct FocusedOnly {
+    /// The list of past commands, while the arrows walk it, and the
+    /// places in the history its rows stand for.
+    history: Option<(flux_renderer::HistoryPanel, Vec<usize>)>,
+    anchor: Option<MenuAnchor>,
+    /// A line painted afresh this time, to be kept.
+    newly_painted: Option<(
+        super::super::typing::PaintedFor,
+        Vec<flux_renderer::InputPaint>,
+    )>,
+    /// A folder the disk was slow to answer for.
+    slow: Option<std::path::PathBuf>,
+}
+
+/// One pane's input bar, and what only the focused pane's has
+/// (empty for any other pane).
+struct BarLaidOut {
+    bar: flux_renderer::InputBar,
+    focused_only: FocusedOnly,
+}
+
+/// Every pane's input bar, and what only the focused pane's has.
+struct BarsLaidOut {
+    bars: Vec<flux_renderer::InputBar>,
+    focused_only: FocusedOnly,
+}
+
+/// How many characters of `text` come before byte `at` (the cursor).
+fn chars_before(text: &str, at: usize) -> usize {
+    let end = at.min(text.len());
+    text.get(..end).map_or_else(
+        || {
+            log::error!("the cursor is at byte {end} of the input line, inside a character");
+            text.char_indices().take_while(|(at, _)| *at < end).count()
+        },
+        |before| before.chars().count(),
+    )
+}

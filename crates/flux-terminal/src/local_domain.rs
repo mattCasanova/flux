@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 
 use crate::domain::{Domain, DomainId, Pty, SpawnSpec};
-use crate::pty::{PtyManager, WakeCallback};
+use crate::pty::{Launch, PtyManager, WakeCallback};
 
 /// The local machine: each pane is a PTY here, running the user's
 /// shell unless its spec names a command.
@@ -53,7 +53,13 @@ impl Domain for LocalDomain {
         };
         // The domain's environment first, then the pane's own on top.
         let env: Vec<(String, String)> = self.extra_env.iter().chain(&spec.env).cloned().collect();
-        let pty = PtyManager::spawn(program, args, spec.cwd.as_deref(), cols, rows, wake, &env)?;
+        let launch = Launch {
+            program,
+            args,
+            cwd: spec.cwd.as_deref(),
+            env: &env,
+        };
+        let pty = PtyManager::spawn(&launch, cols, rows, wake)?;
         Ok(Box::new(pty))
     }
 

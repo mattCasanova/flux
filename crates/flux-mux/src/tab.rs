@@ -1,0 +1,225 @@
+//! One tab: a pane tree or a page, which pane has focus, zoom, and
+//! the flag a background tab raises.
+
+use flux_terminal::PaneId;
+use flux_types::Rect;
+use flux_types::num;
+
+use crate::pane::Pane;
+use crate::tree::PaneNode;
+
+/// A workspace: a pane tree plus which pane has focus.
+#[derive(Debug)]
+pub struct Tab {
+    /// Stable identity: a tab keeps it when others close or move.
+    pub id: u64,
+    /// The tab's pane tree, or the page it shows.
+    pub root: PaneNode,
+    /// Id of the pane with focus.
+    pub focus: PaneId,
+    /// Something happened here while the tab was in the background.
+    /// Cleared when the tab is shown.
+    pub attention: Option<Attention>,
+    /// The pane shown alone over the whole tab, its siblings hidden
+    /// but alive. Only ever the focused pane: anything that moves
+    /// focus or reshapes the tree clears it. Read through
+    /// [`Tab::is_zoomed`], never directly.
+    pub(crate) zoomed: Option<PaneId>,
+    /// The rect the tree was last laid out over, so leaving zoom can
+    /// restore every pane's place without the window's help.
+    pub(crate) content: Rect,
+}
+
+/// What happened in a background tab, most important last: a later,
+/// lesser event never hides an earlier, greater one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Attention {
+    /// A command finished successfully (or with an unknown exit code).
+    Finished,
+    /// A program rang the bell — it wants you.
+    Bell,
+    /// A command finished with a non-zero exit code.
+    Failed,
+}
+
+impl Tab {
+    /// The page this tab shows, if it shows one and not panes.
+    #[must_use]
+    pub const fn page(&self) -> Option<Page> {
+        match self.root {
+            PaneNode::Page(page) => Some(page),
+            PaneNode::Leaf(_) | PaneNode::Split { .. } => None,
+        }
+    }
+
+    /// The title the focused pane's program set, if any.
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.focused_pane()?.title.as_deref()
+    }
+
+    /// Record `event`, keeping whichever is more important.
+    pub(crate) fn note(&mut self, event: Attention) {
+        self.attention = self.attention.max(Some(event));
+    }
+
+    /// The pane with focus. None on a page tab, which has no panes.
+    #[must_use]
+    pub fn focused_pane(&self) -> Option<&Pane> {
+        self.root.find(self.focus)
+    }
+
+    /// The pane with focus, mutable. None on a page tab.
+    pub fn focused_pane_mut(&mut self) -> Option<&mut Pane> {
+        self.root.find_mut(self.focus)
+    }
+
+    /// True while the focused pane is shown alone.
+    #[must_use]
+    pub fn is_zoomed(&self) -> bool {
+        self.zoom_target().is_some()
+    }
+
+    /// The zoomed pane's id, checked against the tree. A zoomed id
+    /// that is not in the tab is a bug (every path that removes a
+    /// pane ends zoom first): say so and treat the tab as not zoomed,
+    /// so no caller is left with an empty pane list.
+    fn zoom_target(&self) -> Option<PaneId> {
+        let id = self.zoomed?;
+        if self.root.contains(id) {
+            Some(id)
+        } else {
+            debug_assert!(false, "zoomed pane {id} is not in its tab");
+            log::error!("zoomed pane {id} is not in its tab; treating the tab as not zoomed");
+            None
+        }
+    }
+
+    /// Show the focused pane alone, or bring its siblings back.
+    /// Returns false (and does nothing) in a tab with a single pane:
+    /// there is nothing to hide.
+    pub fn toggle_zoom(&mut self) -> bool {
+        if self.is_zoomed() {
+            self.unzoom();
+            return true;
+        }
+        if matches!(self.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
+            return false;
+        }
+        self.zoomed = Some(self.focus);
+        self.layout(self.content);
+        true
+    }
+
+    /// Leave zoom, if zoomed, and put every pane back in its place.
+    pub fn unzoom(&mut self) {
+        if self.zoomed.take().is_some() {
+            self.layout(self.content);
+        }
+    }
+
+    /// Give every visible pane its viewport inside `content`. Zoomed,
+    /// the focused pane gets all of it and hidden panes keep the size
+    /// they had, so their programs are not told to redraw for a
+    /// screen nobody sees.
+    pub fn layout(&mut self, content: Rect) {
+        self.content = content;
+        self.zoomed = self.zoom_target();
+        match self.zoomed.and_then(|id| self.root.find_mut(id)) {
+            Some(pane) => pane.viewport = content,
+            None => self.root.layout(content),
+        }
+    }
+
+    /// The room the tab's panes share, as last laid out.
+    #[must_use]
+    pub const fn content(&self) -> Rect {
+        self.content
+    }
+
+    /// Divider lines between the visible panes: none while zoomed.
+    #[must_use]
+    pub fn dividers(&self) -> Vec<Rect> {
+        let mut out = Vec::new();
+        if !self.is_zoomed() {
+            self.root.dividers(self.content, &mut out);
+        }
+        out
+    }
+
+    /// The panes on screen: all of them, or the zoomed one alone.
+    #[must_use]
+    pub fn visible_panes(&self) -> Vec<&Pane> {
+        match self.zoom_target().and_then(|id| self.root.find(id)) {
+            Some(pane) => vec![pane],
+            None => self.root.panes(),
+        }
+    }
+
+    /// The panes on screen, mutable: all of them, or the zoomed one alone.
+    pub fn visible_panes_mut(&mut self) -> Vec<&mut Pane> {
+        match self.zoom_target() {
+            Some(id) => self.root.find_mut(id).into_iter().collect(),
+            None => self.root.panes_mut(),
+        }
+    }
+
+    /// How many panes zoom is hiding.
+    #[must_use]
+    pub fn hidden_panes(&self) -> usize {
+        if self.is_zoomed() {
+            // Zoomed means the tree holds the zoomed pane, so >= 1.
+            self.root.panes().len() - 1
+        } else {
+            0
+        }
+    }
+
+    /// Move focus to the pane whose viewport is nearest in `direction`
+    /// from the focused pane's center. Returns true if focus moved.
+    ///
+    /// Leaves zoom first: the neighbors come back and focus moves
+    /// among them, as it would have before zooming.
+    pub fn focus_direction(&mut self, dx: i32, dy: i32) -> bool {
+        self.unzoom();
+        let Some(cur) = self.focused_pane() else {
+            return false;
+        };
+        let (cx, cy) = center(cur.viewport);
+        let mut best: Option<(f32, PaneId)> = None;
+        for pane in self.root.panes() {
+            if pane.id == self.focus {
+                continue;
+            }
+            let (px, py) = center(pane.viewport);
+            let (ox, oy) = (px - cx, py - cy);
+            // Must lie in the requested direction.
+            let along = ox * num::f32_from_i32(dx) + oy * num::f32_from_i32(dy);
+            if along <= 0.0 {
+                continue;
+            }
+            let across = if dx != 0 { oy.abs() } else { ox.abs() };
+            let score = along + across * 2.0;
+            if best.is_none_or(|(s, _)| score < s) {
+                best = Some((score, pane.id));
+            }
+        }
+        if let Some((_, id)) = best {
+            self.focus = id;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+const fn center(r: Rect) -> (f32, f32) {
+    (r.x + r.width * 0.5, r.y + r.height * 0.5)
+}
+
+/// A page a tab can show in place of panes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Page {
+    /// The settings page.
+    Settings,
+}

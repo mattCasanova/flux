@@ -299,6 +299,23 @@ impl Rect {
     }
 }
 
+/// A place in pixel coordinates; y grows downward.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct Point {
+    /// In pixels from the left.
+    pub x: f32,
+    /// In pixels from the top.
+    pub y: f32,
+}
+
+impl Point {
+    /// The place `x` pixels from the left and `y` from the top.
+    #[must_use]
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

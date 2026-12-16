@@ -1,0 +1,184 @@
+//! Tests of path autocomplete: when it opens, what it lists, and
+//! what it commits.
+
+use std::fs;
+
+use super::*;
+
+/// The word of `buffer` from byte `start` to the cursor, typed
+/// after `command`.
+const fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &'a str) -> Token<'a> {
+    Token {
+        buffer,
+        start,
+        cursor,
+        command,
+    }
+}
+
+/// The entry stood on can be picked by its place in the list,
+/// and is known by where it is on disk and how it will be typed.
+#[test]
+fn the_entry_stood_on_is_known_by_its_path() {
+    let dir = std::env::temp_dir().join(format!("flux-ac-path-{}", std::process::id()));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(dir.join("src/alpha")).unwrap();
+    fs::write(dir.join("src/beta.rs"), "x").unwrap();
+    let mut ac = Autocomplete::default();
+    assert_eq!(ac.selected_path(), None);
+    assert!(!ac.select(0), "nothing is on offer");
+
+    ac.trigger(&dir, &token("cat src/", 8, 4, "cat")).unwrap();
+    assert_eq!(ac.listed(), dir.join("src"));
+    assert_eq!(
+        ac.selected_path(),
+        Some((dir.join("src/alpha"), "src/alpha/".to_string()))
+    );
+    assert!(ac.select(1));
+    assert_eq!(
+        ac.selected_path(),
+        Some((dir.join("src/beta.rs"), "src/beta.rs".to_string()))
+    );
+    assert!(!ac.select(2), "past the last");
+    assert_eq!(ac.selected_index(), 1, "left where it was");
+    ac.dismiss();
+    assert_eq!(ac.selected_path(), None);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn trigger_on_cd_space() {
+    let result = Autocomplete::should_trigger("cd ", 3);
+    assert_eq!(result.map(|found| found.start), Some(3));
+    assert_eq!(result.map(|found| found.command), Some("cd"));
+}
+
+#[test]
+fn trigger_on_cd_partial() {
+    let result = Autocomplete::should_trigger("cd /tm", 6);
+    assert_eq!(result.map(|found| found.start), Some(3));
+}
+
+#[test]
+fn no_trigger_while_typing_command() {
+    assert_eq!(Autocomplete::should_trigger("cd", 2), None);
+}
+
+#[test]
+fn no_trigger_on_unknown_command() {
+    assert_eq!(Autocomplete::should_trigger("foobar /t", 9), None);
+}
+
+#[test]
+fn trigger_on_ls_with_flags() {
+    let result = Autocomplete::should_trigger("ls -la /tm", 10);
+    assert_eq!(result.map(|found| found.start), Some(7));
+}
+
+#[test]
+fn cd_shows_only_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("subdir")).unwrap();
+    fs::write(dir.path().join("file.txt"), "").unwrap();
+
+    let mut ac = Autocomplete::default();
+    ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
+
+    assert!(ac.active());
+    let visible = ac.visible_candidates();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].name, "subdir");
+    assert_eq!(visible[0].kind, CandidateKind::Directory);
+}
+
+#[test]
+fn ls_shows_files_and_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("subdir")).unwrap();
+    fs::write(dir.path().join("file.txt"), "").unwrap();
+
+    let mut ac = Autocomplete::default();
+    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+
+    assert!(ac.active());
+    let visible = ac.visible_candidates();
+    assert_eq!(visible.len(), 2);
+    assert_eq!(visible[0].name, "subdir");
+    assert_eq!(visible[1].name, "file.txt");
+}
+
+#[test]
+fn hides_dotfiles() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join(".hidden")).unwrap();
+    fs::write(dir.path().join("visible.txt"), "").unwrap();
+
+    let mut ac = Autocomplete::default();
+    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+
+    let visible = ac.visible_candidates();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].name, "visible.txt");
+}
+
+#[test]
+fn commit_appends_slash_for_dirs() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("mydir")).unwrap();
+
+    let mut ac = Autocomplete::default();
+    ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
+    let (start, result) = ac.commit("cd ", 3).unwrap();
+    assert_eq!(start, 3);
+    assert_eq!(result, "mydir/"); // raw_dir_token is "" so just the name
+}
+
+#[test]
+fn filter_narrows_candidates() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("alpha")).unwrap();
+    fs::create_dir(dir.path().join("beta")).unwrap();
+    fs::write(dir.path().join("gamma.txt"), "").unwrap();
+
+    let mut ac = Autocomplete::default();
+    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+    assert_eq!(ac.visible_candidates().len(), 3);
+
+    // Simulate typing "al"
+    ac.update_filter("ls al", 5);
+    let visible = ac.visible_candidates();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].name, "alpha");
+}
+
+/// The token starts after the whole of the space before it, even
+/// a space of several bytes (the start used to land inside it,
+/// and the next step to panic).
+#[test]
+fn a_token_after_a_wide_space_starts_on_a_character() {
+    let buffer = "cd\u{3000}sr";
+    let found = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
+    assert_eq!((found.start, found.command), (5, "cd"));
+    assert_eq!(buffer.get(found.start..), Some("sr"));
+    assert_eq!(
+        Autocomplete::should_trigger("cd sr", 5),
+        Some(token("cd sr", 5, 3, "cd"))
+    );
+}
+
+/// Offsets that are not places in the line open nothing.
+#[test]
+fn offsets_that_are_not_in_the_line_open_nothing() {
+    let buffer = "cd \u{e9}";
+    assert_eq!(Autocomplete::should_trigger(buffer, 4), None);
+    assert_eq!(Autocomplete::should_trigger(buffer, 99), None);
+    let mut ac = Autocomplete::default();
+    let here = Path::new(".");
+    assert!(ac.trigger(here, &token(buffer, 4, 3, "cd")).is_err());
+    assert!(ac.trigger(here, &token(buffer, 2, 3, "cd")).is_err());
+    assert!(!ac.active());
+    ac.active = true;
+    ac.token_start = 3;
+    assert!(!ac.update_filter(buffer, 4));
+    assert!(!ac.active());
+}

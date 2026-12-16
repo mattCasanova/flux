@@ -12,6 +12,24 @@ const fn rgba(c: Color) -> [f32; 4] {
     [c.r, c.g, c.b, c.a]
 }
 
+/// The line just inside a box's edge: how wide, in pixels, and what
+/// color.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Outline {
+    pub width: f32,
+    pub color: Color,
+}
+
+/// The soft shadow a box casts: how far it fades out (`blur`), how
+/// far right and down of the box it falls, in pixels, and its color.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Shadow {
+    pub blur: f32,
+    pub right: f32,
+    pub down: f32,
+    pub color: Color,
+}
+
 /// A plain filled box.
 pub(crate) const fn fill(rect: Rect, color: Color) -> CellInstance {
     CellInstance::solid([rect.x, rect.y], [rect.width, rect.height], color)
@@ -25,15 +43,18 @@ pub(crate) const fn rounded(rect: Rect, radius: f32, color: Color) -> CellInstan
     }
 }
 
-/// A box with round corners and a border `border` pixels wide drawn
-/// just inside its edge.
+/// A box with round corners and `outline` drawn just inside its
+/// edge.
 pub(crate) fn outlined(
     rect: Rect,
     radius: f32,
-    border: f32,
     fill_color: Color,
-    line: Color,
+    outline: Outline,
 ) -> CellInstance {
+    let Outline {
+        width: border,
+        color: line,
+    } = outline;
     if border <= 0.0 {
         // No border: the line color must not reach the shader, which
         // would take a square, borderless box for a glyph cell.
@@ -46,22 +67,21 @@ pub(crate) fn outlined(
     }
 }
 
-/// The soft shadow of a box: `rect` is the box that casts it, moved
-/// by `offset` and faded out over `blur` pixels. Draw it before the
-/// box. No blur, no shadow.
-pub(crate) fn shadow(
-    rect: Rect,
-    radius: f32,
-    blur: f32,
-    offset: (f32, f32),
-    color: Color,
-) -> Option<CellInstance> {
+/// The soft shadow of a box: `rect` is the box that casts it. Draw
+/// it before the box. No blur, no shadow.
+pub(crate) fn shadow(rect: Rect, radius: f32, shadow: Shadow) -> Option<CellInstance> {
+    let Shadow {
+        blur,
+        right,
+        down,
+        color,
+    } = shadow;
     if blur <= 0.0 {
         return None;
     }
     let grown = Rect::new(
-        rect.x + offset.0 - blur,
-        rect.y + offset.1 - blur,
+        rect.x + right - blur,
+        rect.y + down - blur,
         rect.width + blur * 2.0,
         rect.height + blur * 2.0,
     );

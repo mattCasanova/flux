@@ -15,6 +15,7 @@ use super::App;
 impl App {
     pub(super) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
         let cell_h = self
+            .view
             .renderer
             .as_ref()
             .map_or(16.0, |r| r.cell_metrics().height);
@@ -27,22 +28,22 @@ impl App {
             MouseScrollDelta::LineDelta(_, y) => y,
             MouseScrollDelta::PixelDelta(pos) => num::f32_from_f64(pos.y) / cell_h,
         };
-        self.scroll_accum += lines;
-        let whole = self.scroll_accum.trunc();
+        self.mouse.scroll_accum += lines;
+        let whole = self.mouse.scroll_accum.trunc();
         if whole == 0.0 {
             return;
         }
-        self.scroll_accum -= whole;
+        self.mouse.scroll_accum -= whole;
         let n = num::i32_from_f32(whole);
 
-        if self.raw_mode() {
+        if self.term.raw_mode() {
             // Alt screen has no scrollback. The standard behaviors:
             // programs that requested mouse reporting (Claude Code,
             // htop, vim mouse=a) get real wheel events in their
             // protocol; otherwise translate the wheel into arrow keys
             // (DECSET 1007 alternate-scroll) so vim / less scroll
             // their own content.
-            let (wants_mouse, alt_scroll, app_cursor) = match self.terminal() {
+            let (wants_mouse, alt_scroll, app_cursor) = match self.term.terminal() {
                 Some(t) => (
                     t.wants_mouse_reporting(),
                     t.alternate_scroll(),
@@ -62,7 +63,7 @@ impl App {
                     MOUSE_BTN_WHEEL_DOWN
                 };
                 for _ in 0..n.unsigned_abs() {
-                    self.forward_mouse(button, cell, true);
+                    self.term.forward_mouse(button, cell, true);
                 }
                 return;
             }
@@ -76,7 +77,7 @@ impl App {
                 (false, true) => b"\x1b[A",
                 (false, false) => b"\x1b[B",
             };
-            if let Some(pane) = self.pane_mut() {
+            if let Some(pane) = self.term.pane_mut() {
                 for _ in 0..n.unsigned_abs() {
                     if !pane.send(seq) {
                         break;
@@ -93,16 +94,16 @@ impl App {
     /// and refresh the grid. Selections survive: they're anchored to
     /// content, not viewport rows.
     pub(super) fn scroll_terminal(&mut self, lines: i32) {
-        let Some(pane) = self.pane_mut() else {
+        let Some(pane) = self.term.pane_mut() else {
             return;
         };
         pane.terminal.scroll_lines(lines);
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     pub(super) fn scroll_page(&mut self, up: bool) {
-        let Some(pane) = self.pane_mut() else {
+        let Some(pane) = self.term.pane_mut() else {
             return;
         };
         if up {
@@ -111,14 +112,14 @@ impl App {
             pane.terminal.scroll_page_down();
         }
         self.update_display();
-        self.request_redraw();
+        self.view.request_redraw();
     }
 
     /// Jump back to the live tail. Called when the user submits a
     /// command while scrolled up — the standard "typing returns you to
     /// the present" behavior.
     pub(super) fn snap_to_bottom(&mut self) {
-        let Some(pane) = self.pane_mut() else {
+        let Some(pane) = self.term.pane_mut() else {
             return;
         };
         if pane.terminal.display_offset() > 0 {
@@ -132,11 +133,12 @@ impl App {
     /// into view — Warp's block-cursor feel.
     pub(super) fn step_block_selection(&mut self, step: i32) {
         let moved = self
+            .term
             .pane_mut()
             .is_some_and(|pane| pane.terminal.select_block_step(step));
         if moved {
             self.update_display();
-            self.request_redraw();
+            self.view.request_redraw();
         }
     }
 }

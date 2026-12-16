@@ -3,7 +3,7 @@
 //! the mark behind a tab that is chosen or under the pointer.
 
 use crate::atlas::{GlyphStyle, Icon, ui_line_height};
-use flux_types::{Color, Rect};
+use flux_types::{Color, Point, Rect};
 
 use super::{Canvas, between, measure};
 
@@ -41,6 +41,30 @@ impl Band {
     /// the middle of the band: what [`Canvas::draw`] takes.
     pub(crate) fn text_top(self, size: f32) -> f32 {
         self.center(ui_line_height(size))
+    }
+}
+
+/// A stretch along one axis, in pixels: where it starts and where
+/// it ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Span {
+    pub from: f32,
+    pub to: f32,
+}
+
+impl Span {
+    pub(crate) const fn new(from: f32, to: f32) -> Self {
+        Self { from, to }
+    }
+
+    /// From a box's left edge to its right.
+    pub(crate) fn across(rect: Rect) -> Self {
+        Self::new(rect.x, rect.x + rect.width)
+    }
+
+    /// From a box's top to its bottom.
+    pub(crate) fn down(rect: Rect) -> Self {
+        Self::new(rect.y, rect.y + rect.height)
     }
 }
 
@@ -91,21 +115,11 @@ impl Canvas<'_> {
         if let Some(mark) = row.mark {
             self.row_mark(mark, self.ui.popup_selected_bg);
         }
-        self.icon(
-            row.icon,
-            row.icon_x,
-            band.center(row.icon_size),
-            row.icon_size,
-            row.icon_color,
-        );
+        let icon_at = Point::new(row.icon_x, band.center(row.icon_size));
+        self.icon(row.icon, icon_at, row.icon_size, row.icon_color);
         let (_, cell_h) = self.cell();
-        self.mono(
-            row.text,
-            style,
-            row.text_x,
-            band.center(cell_h),
-            row.text_color,
-        );
+        let text_at = Point::new(row.text_x, band.center(cell_h));
+        self.mono(row.text, style, text_at, row.text_color);
     }
 
     /// The mark behind a tab or a section's name: the focused color

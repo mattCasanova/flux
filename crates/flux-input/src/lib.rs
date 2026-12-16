@@ -14,6 +14,6 @@ mod editor;
 pub mod highlight;
 pub mod history;
 
-pub use autocomplete::{Autocomplete, CandidateKind};
+pub use autocomplete::{Autocomplete, CandidateKind, Token};
 pub use editor::InputEditor;
 pub use history::CommandHistory;
