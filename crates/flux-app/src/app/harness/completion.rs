@@ -193,6 +193,39 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// With no word from the shell of the folder it is in (no OSC 7), a
+/// path from the root is still completed. A relative one opens
+/// nothing: Flux says why once for the pane, without what was
+/// typed, and is quiet after.
+#[test]
+fn with_no_folder_from_the_shell_only_whole_paths_complete() {
+    let Some(mut t) = TestApp::new() else { return };
+    let dir = std::env::temp_dir().join(format!("flux-harness-nocwd-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(dir.join("only")).unwrap();
+    assert_eq!(t.app.term.terminal().unwrap().cwd(), None);
+
+    t.type_text(&format!("cd {}/on", dir.display()));
+    t.key(NamedKey::Tab);
+    assert_eq!(t.input(), format!("cd {}/only/", dir.display()));
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    let ((), log) = flux_testlog::logged(|| {
+        t.type_text("cd secretname");
+        t.key(NamedKey::Tab);
+        t.key(NamedKey::Tab);
+        t.type_text("x");
+        t.key(NamedKey::Tab);
+    });
+    assert_eq!(t.input(), "cd secretnamex", "nothing was filled in");
+    assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
+    let said = flux_testlog::at(&log, log::Level::Warn);
+    assert_eq!(said.len(), 1, "once for the pane: {said:?}");
+    assert!(said[0].contains("which folder it is in"), "{said:?}");
+    assert!(!said[0].contains("secretname"), "{said:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A new folder for one test, named for it, holding the folders
 /// `entry00` to `entry11`; the first shell says it is there (OSC 7).
 fn shell_in_twelve_folders(t: &mut TestApp, name: &str) -> std::path::PathBuf {

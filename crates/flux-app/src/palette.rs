@@ -196,17 +196,49 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
 /// A label that has the query's characters in the order typed ranks
 /// by [`score`], as `true`: ahead of every label that does not. One
 /// that does not still matches when each word of the query is found
-/// in it on its own, in any order (`theme change` finds "Change
-/// theme"); it ranks by the sum of the words' scores, as `false`.
+/// in it, in any order and each with letters of its own (`theme
+/// change` finds "Change theme"); it ranks by the sum of the words'
+/// scores, as `false`.
 pub(crate) fn rank(query: &str, label: &str) -> Option<(bool, i32)> {
     if let Some(points) = score(query, label) {
         return Some((true, points));
+    }
+    if !words_fit_apart(query, label) {
+        return None;
     }
     let words: Option<i32> = query
         .split_whitespace()
         .map(|word| score(word, label))
         .sum();
     words.map(|points| (false, points))
+}
+
+/// Whether every word of `query` can be found in `label` with
+/// letters of its own, so that a word typed twice needs its letters
+/// twice (`the the` is not "Change theme").
+///
+/// The longest word is placed first, each on the first letters left
+/// that spell it. That is not every way of placing them: a query
+/// could be turned down that a cleverer placing would fit. It errs
+/// to the side of not matching.
+fn words_fit_apart(query: &str, label: &str) -> bool {
+    let label: Vec<char> = label.to_lowercase().chars().collect();
+    let query = query.to_lowercase();
+    let mut words: Vec<&str> = query.split_whitespace().collect();
+    words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
+    let mut taken = vec![false; label.len()];
+    words.iter().all(|word| {
+        let mut free = label
+            .iter()
+            .zip(taken.iter_mut())
+            .filter(|(_, taken)| !**taken);
+        word.chars().all(|wanted| {
+            free.by_ref()
+                .find(|(c, _)| **c == wanted)
+                .map(|(_, taken)| *taken = true)
+                .is_some()
+        })
+    })
 }
 
 /// Row `at` moved by `by` rows: never before the first, never past

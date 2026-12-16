@@ -7,12 +7,15 @@
 //! in v0.3.
 
 mod listing;
+mod quoting;
 mod typed;
+mod words;
 
 use std::io;
 use std::path::Path;
 
 use listing::{Vars, from_env, list_directory};
+use typed::Offer;
 
 /// Commands that take path arguments — autocomplete triggers after
 /// a space following one of these.
@@ -32,6 +35,47 @@ pub struct Candidate {
     pub name: String,
     /// What the entry is on disk.
     pub kind: CandidateKind,
+    /// It is a folder, or a link that leads to one.
+    to_folder: bool,
+}
+
+impl Candidate {
+    /// Whether the entry is a folder or a link to one: offered to
+    /// `cd`, and written with a slash after it.
+    #[must_use]
+    pub const fn is_folder(&self) -> bool {
+        self.to_folder
+    }
+}
+
+/// Why nothing could be offered for a word.
+#[derive(Debug)]
+pub enum TriggerError {
+    /// A relative path was typed and the shell has not said what
+    /// folder it is in (no OSC 7 yet): only a path from the root
+    /// can be completed.
+    ShellFolderUnknown,
+    /// The folder could not be read.
+    Io(io::Error),
+}
+
+impl std::fmt::Display for TriggerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ShellFolderUnknown => f.write_str(
+                "this shell has not said which folder it is in; only whole paths complete",
+            ),
+            Self::Io(e) => write!(f, "the folder could not be read: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for TriggerError {}
+
+impl From<typed::ShellFolderUnknown> for TriggerError {
+    fn from(_: typed::ShellFolderUnknown) -> Self {
+        Self::ShellFolderUnknown
+    }
 }
 
 /// What a candidate is on disk. Decides its icon and color, and
@@ -78,6 +122,11 @@ pub struct Autocomplete {
     /// byte, that names the folder listed: `$HOME/` or `src/`, or
     /// nothing. An entry taken is written after it.
     raw_dir_token: String,
+    /// The quotes an entry taken is written in.
+    context: quoting::Context,
+    /// The one candidate is the word itself, a folder in full
+    /// (`$TMPDIR`, `~`, `..`): taking it gives the word its slash.
+    itself: bool,
     /// The folder that was listed: every candidate is in it.
     listed: std::path::PathBuf,
     show_hidden: bool,
@@ -124,7 +173,10 @@ impl Autocomplete {
     }
 
     /// Check if autocomplete should trigger at the current cursor
-    /// position. Returns the word for [`Self::trigger`] if yes.
+    /// position. Returns the word for [`Self::trigger`] if yes: the
+    /// cursor is in an argument of a command that takes paths. The
+    /// line is read as a shell reads it (quotes, backslashes, `;`
+    /// and `|`, `sudo` and the like before the command).
     #[must_use]
     pub fn should_trigger(buffer: &str, cursor: usize) -> Option<Token<'_>> {
         let Some(before) = buffer.get(..cursor) else {
@@ -134,53 +186,33 @@ impl Autocomplete {
             );
             return None;
         };
-        let line = before.rsplit_once('\n').map_or(before, |(_, line)| line);
-        let line_start = before.len() - line.len();
-        let first_token = line.split_whitespace().next()?;
-        if !PATH_COMMANDS.contains(&first_token) {
-            return None;
-        }
-
-        // The token starts after the last whitespace character, which
-        // may be longer than one byte.
-        let partial_start = before
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(line_start, |(i, c)| i + c.len_utf8());
-
-        // Still typing the command name — don't trigger. The name
-        // ends after the blanks before it and its own length.
-        let blanks = line.len() - line.trim_start().len();
-        let first_token_end = line_start + blanks + first_token.len();
-        if partial_start <= first_token_end {
-            return None;
-        }
-
+        let found = words::at_cursor(before)?;
+        let command = PATH_COMMANDS
+            .iter()
+            .find(|known| **known == found.command)?;
         Some(Token {
             buffer,
-            start: partial_start,
+            start: found.word.start,
             cursor,
-            command: first_token,
+            command,
         })
     }
 
     /// Populate candidates for `token`, typed in the shell's folder
     /// `cwd`, and filter by what is typed of it so far.
     ///
-    /// The word is read as a path: `src/lib` lists
-    /// `cwd/src` for names that start `lib`, and a folder typed in
-    /// full (`/tmp/sub`, `$TMPDIR`) lists that folder. A relative
-    /// path is taken from `cwd`, which is `None` until the shell has
-    /// said where it is.
+    /// The word is cut after its last slash: `src/lib` lists
+    /// `cwd/src` for names that start `lib`, and `src` lists `cwd`
+    /// for names that start `src`, the folder `src` among them. A
+    /// relative path is taken from `cwd`, which is `None` until the
+    /// shell has said where it is.
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read, if the path is relative
-    /// and `cwd` is not known, or if the token's start and cursor do
-    /// not mark out a piece of its line. A partial path whose folder
-    /// part does not exist is not an error: the popup stays closed.
-    pub fn trigger(&mut self, cwd: Option<&Path>, token: &Token<'_>) -> io::Result<()> {
+    /// If the folder to list cannot be read, or if the path is
+    /// relative and `cwd` is not known. A word that names no folder
+    /// that is there is not an error: the popup stays closed.
+    pub fn trigger(&mut self, cwd: Option<&Path>, token: &Token<'_>) -> Result<(), TriggerError> {
         self.trigger_with(cwd, token, &from_env)
     }
 
@@ -190,32 +222,54 @@ impl Autocomplete {
         cwd: Option<&Path>,
         token: &Token<'_>,
         vars: Vars<'_>,
-    ) -> io::Result<()> {
-        let Token {
-            buffer,
-            start,
-            cursor,
-            command,
-        } = *token;
+    ) -> Result<(), TriggerError> {
         self.dismiss();
-        let word = buffer.get(start..cursor).ok_or_else(|| {
-            io::Error::new(
+        let found = token
+            .buffer
+            .get(..token.cursor)
+            .and_then(words::at_cursor)
+            .filter(|found| found.word.start == token.start);
+        let Some(found) = found else {
+            return Err(TriggerError::Io(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "bytes {start}..{cursor} are not a piece of the {}-byte line",
-                    buffer.len()
+                    "no word of the {}-byte line starts at byte {} and ends at the cursor, byte {}",
+                    token.buffer.len(),
+                    token.start,
+                    token.cursor
                 ),
-            )
-        })?;
-        let Some(typed) = typed::read(word, cwd, vars)? else {
-            // The folder typed is not there: no candidates.
+            )));
+        };
+        let Some(typed) = typed::read(token.buffer, &found, cwd, vars)? else {
             return Ok(());
         };
-        self.all_candidates = list_directory(&typed.folder, DIR_ONLY_COMMANDS.contains(&command))?;
+        self.token_start = token.start;
+        self.context = typed.shape.context;
+        match typed.shape.offer {
+            Offer::Names(prefix) => {
+                let dirs_only = DIR_ONLY_COMMANDS.contains(&token.command);
+                self.all_candidates =
+                    list_directory(&typed.folder, dirs_only).map_err(TriggerError::Io)?;
+                self.prefix = prefix;
+                self.raw_dir_token = typed.shape.kept;
+            }
+            Offer::Itself => {
+                let word = token.buffer.get(token.start..token.cursor);
+                self.prefix = word.map(str::to_string).ok_or_else(|| {
+                    TriggerError::Io(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "the word found is not a piece of its line",
+                    ))
+                })?;
+                self.all_candidates = vec![Candidate {
+                    name: self.prefix.clone(),
+                    kind: CandidateKind::Directory,
+                    to_folder: true,
+                }];
+                self.itself = true;
+            }
+        }
         self.listed = typed.folder;
-        self.token_start = start;
-        self.prefix = typed.prefix;
-        self.raw_dir_token = typed.kept;
         self.selected = 0;
         self.recompute_visible();
         self.active = !self.visible.is_empty();
@@ -232,21 +286,26 @@ impl Autocomplete {
             self.dismiss();
             return false;
         }
-        let Some(partial) = buffer.get(self.token_start..cursor) else {
-            log::error!(
-                "the token being completed is bytes {}..{cursor}, which are not a piece of the {}-byte line; the popup is closed",
-                self.token_start,
-                buffer.len()
-            );
+        // The line is read afresh: what is typed may have opened a
+        // quote, or left the folder that was listed.
+        let shape = buffer
+            .get(..cursor)
+            .and_then(words::at_cursor)
+            .filter(|found| found.word.start == self.token_start && !self.itself)
+            .and_then(|found| typed::shape(buffer, &found))
+            .filter(|shape| shape.kept == self.raw_dir_token);
+        let Some(typed::Shape {
+            offer: Offer::Names(prefix),
+            context,
+            ..
+        }) = shape
+        else {
+            // The word no longer names the folder listed.
             self.dismiss();
             return false;
         };
-        let Some(prefix) = self.name_typed(partial) else {
-            // The folder typed is no longer the one listed.
-            self.dismiss();
-            return false;
-        };
-        self.prefix = prefix.to_string();
+        self.context = context;
+        self.prefix = prefix;
         self.recompute_visible();
         if self.visible.is_empty() {
             self.dismiss();
@@ -256,21 +315,6 @@ impl Autocomplete {
             self.selected = self.visible.len() - 1;
         }
         true
-    }
-
-    /// The start of a name in `partial`, the word as it is now: what
-    /// follows the folder that was typed when the popup opened.
-    /// `None` when the word no longer names that folder, so the
-    /// entries listed are not its.
-    fn name_typed<'p>(&self, partial: &'p str) -> Option<&'p str> {
-        let kept = self.raw_dir_token.as_str();
-        if kept.strip_suffix('/') == Some(partial) {
-            // The folder in full, with no slash after it.
-            return Some("");
-        }
-        partial
-            .strip_prefix(kept)
-            .filter(|name| !name.contains('/'))
     }
 
     /// The candidates whose names start with what is typed. A name
@@ -356,13 +400,14 @@ impl Autocomplete {
             .visible
             .get(self.selected)
             .and_then(|&i| self.all_candidates.get(i))?;
-        let slash = if cand.kind == CandidateKind::Directory {
-            "/"
+        let slash = if cand.is_folder() { "/" } else { "" };
+        let on_disk = if self.itself {
+            self.listed.clone()
         } else {
-            ""
+            self.listed.join(&cand.name)
         };
         Some((
-            self.listed.join(&cand.name),
+            on_disk,
             format!("{}{}{slash}", self.raw_dir_token, cand.name),
         ))
     }
@@ -379,10 +424,11 @@ impl Autocomplete {
         self.visible.len()
     }
 
-    /// Return `(replace_start, replacement)` for the selected candidate.
-    /// Replaces the entire token (from `token_start`) with the raw
-    /// directory prefix + candidate name. This correctly handles
-    /// expanded vars like `$HOME/Documents/`.
+    /// Return `(replace_start, replacement)` for the selected
+    /// candidate: the whole word, from `token_start` to the cursor,
+    /// is replaced by what was typed before its last part, byte for
+    /// byte, and the candidate's name written as the shell needs it
+    /// (escaped, or inside the quote that is open).
     #[must_use]
     pub fn commit(&self, _buffer: &str, _cursor: usize) -> Option<(usize, String)> {
         if !self.active {
@@ -392,16 +438,14 @@ impl Autocomplete {
             .visible
             .get(self.selected)
             .and_then(|&i| self.all_candidates.get(i))?;
-        let name = match cand.kind {
-            CandidateKind::Directory => format!("{}/", cand.name),
-            CandidateKind::File | CandidateKind::Symlink | CandidateKind::Other => {
-                cand.name.clone()
-            }
-        };
-        // Build full replacement: raw dir token + candidate name.
-        // E.g., "$HOME/" + "Documents/" or "src/flux/" + "lib.rs"
-        let replacement = format!("{}{}", self.raw_dir_token, name);
-        Some((self.token_start, replacement))
+        if self.itself {
+            // The word as typed, with the slash it lacked.
+            return Some((self.token_start, format!("{}/", cand.name)));
+        }
+        // What was typed before the name, as typed, and the name as
+        // the shell must read it to mean this entry and no more.
+        let name = quoting::written(&cand.name, cand.is_folder(), self.context);
+        Some((self.token_start, format!("{}{name}", self.raw_dir_token)))
     }
 
     /// Close the popup and forget the listing.
@@ -412,6 +456,8 @@ impl Autocomplete {
         self.selected = 0;
         self.prefix.clear();
         self.raw_dir_token.clear();
+        self.context = quoting::Context::default();
+        self.itself = false;
     }
 }
 

@@ -204,6 +204,26 @@ fn a_query_in_order_ranks_ahead_of_one_out_of_order() {
     assert!(last_in_order < first_out, "{found:?}");
 }
 
+/// Each word of a query out of order needs letters of its own: a
+/// word typed twice does not match the same letters twice.
+#[test]
+fn words_out_of_order_do_not_share_letters() {
+    assert_eq!(rank("the the", "Change theme"), None);
+    assert_eq!(rank("theme theme change", "Change theme"), None);
+    assert_eq!(rank("tab tab", "Next tab"), None);
+    // Twice in the label: twice in the query is found.
+    assert!(rank("pane pane focus", "Focus pane to pane").is_some());
+    assert!(rank("theme change", "Change theme").is_some());
+    // A longer word is placed first, so a short one cannot take a
+    // letter it needs: `e` has the first `e`, `theme` the rest.
+    assert!(rank("e theme", "Change theme").is_some());
+    assert_eq!(
+        rank("ee theme g", "Change theme"),
+        None,
+        "only one `e` is left"
+    );
+}
+
 #[test]
 fn score_takes_the_best_alignment_not_the_leftmost() {
     // Leftmost would spend the `t` on "Next" and lose the run.

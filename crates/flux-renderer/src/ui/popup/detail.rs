@@ -3,7 +3,7 @@
 
 use super::menu::Menu;
 use crate::atlas::{GlyphStyle, UiWeight};
-use crate::ui::completion::MenuDetail;
+use crate::ui::completion::{MenuDetail, MenuSide};
 use crate::ui::kit::{Band, Canvas, Span, cut_to_cells, measure};
 use flux_types::{Point, Rect, num};
 
@@ -51,9 +51,10 @@ fn detail_side(menu: Rect, wanted: f32, least: f32, bounds: Span, gap: f32) -> O
     }
 }
 
-/// The detail card's top: level with the row stood on, but ending
-/// no lower than the menu does (`menu_bottom`: under that is the
-/// line being typed), and not off the top of the window.
+/// The detail card's top beside a menu above the cursor's row:
+/// level with the row stood on, but ending no lower than the menu
+/// does (`menu_bottom`: under that is the line being typed), and
+/// not off the top of the window.
 fn detail_top(row_y: f32, height: f32, menu_bottom: f32, gap: f32) -> f32 {
     row_y.min(menu_bottom - height).max(gap).round()
 }
@@ -110,7 +111,13 @@ impl DetailCard {
         let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
         let height = pad * 2.0 + path_h + gap + fact_row * num::f32_from_usize(fact_rows);
         let row_y = menu.rows_top() + num::f32_from_usize(lit_row) * menu.row_h - menu.pad;
-        let top = detail_top(row_y, height, menu.rect.y + menu.rect.height, edge);
+        let top = match menu.side {
+            MenuSide::Above => detail_top(row_y, height, menu.rect.y + menu.rect.height, edge),
+            // Over a menu below the cursor's row is the line being
+            // typed: the card starts where the menu does, whichever
+            // row is stood on.
+            MenuSide::Below => menu.rect.y,
+        };
         Some(Self {
             rect: Rect::new(card_x, top, width, height),
             pad,

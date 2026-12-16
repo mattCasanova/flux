@@ -56,6 +56,7 @@ impl Renderer {
             let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
             let ui = self.ui.clone();
             let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+            let window_h = num::f32_from_u32(self.gpu.surface_config.height);
             let mut canvas = self.canvas(&ui, &mut instances);
             if let Some(menu) = Menu::place(&mut canvas, asked, row_h) {
                 menu.draw(&mut canvas, candidates, selected, style);
@@ -63,8 +64,12 @@ impl Renderer {
                 // a side has room for it.
                 let lit_row = selected.min(candidates.len() - 1);
                 let bounds = Span::new(asked.pane_x, window_w);
+                // Beside a menu below the cursor's row it starts with
+                // the menu, and may be taller: one that would run off
+                // the bottom of the window is not drawn.
                 let card = detail
-                    .and_then(|detail| DetailCard::place(&canvas, detail, &menu, lit_row, bounds));
+                    .and_then(|detail| DetailCard::place(&canvas, detail, &menu, lit_row, bounds))
+                    .filter(|card| card.rect.y + card.rect.height <= window_h);
                 if let (Some(card), Some(detail)) = (&card, detail) {
                     card.draw(&mut canvas, detail, style);
                 }

@@ -33,7 +33,12 @@ impl App {
             self.typing.painted_line = newly_painted;
         }
         self.note_bar_cursor(&bars);
-        let menu_room = anchor.as_ref().map_or((0.0, 0.0), |at| at.room);
+        // No pane in focus at a prompt: no room, and a menu left up
+        // from before is taken down.
+        let menu_room = match &anchor {
+            Some(at) => at.room,
+            None => super::MenuRoom::default(),
+        };
         let menu = self.menu_shown(menu_room);
         let Some(renderer) = &mut self.view.renderer else {
             return;
@@ -49,7 +54,11 @@ impl App {
                 pane_x: at.pane_x,
                 pane_w: at.pane_width,
                 col: at.col + flux_renderer::INPUT_PREFIX_COLS,
-                row_y: at.row_y,
+                // Above the cursor's row; below the last line typed.
+                row_y: match menu.side {
+                    flux_renderer::MenuSide::Above => at.row_y,
+                    flux_renderer::MenuSide::Below => at.last_row_y,
+                },
                 side: menu.side,
                 count: menu.count,
                 detail: menu.detail.as_ref(),
@@ -131,16 +140,19 @@ impl App {
             })
             .flatten();
         let anchor = focused.then(|| {
-            let row_y =
-                top_y + measures.cell_height * num::f32_from_usize(1 + pane.input.cursor_line());
+            let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
+            let row_y = row(pane.input.cursor_line());
+            let last_row_y = row(lines.saturating_sub(1));
+            let under = last_row_y + measures.cell_height;
             MenuAnchor {
                 pane_x: vp.x,
                 pane_width: vp.width,
                 row_y,
-                room: (
-                    row_y - measures.panes_top,
-                    measures.window_bottom - (row_y + measures.cell_height),
-                ),
+                last_row_y,
+                room: super::MenuRoom {
+                    pane: (row_y - vp.y, vp.y + vp.height - under),
+                    window: (row_y - measures.panes_top, measures.window_bottom - under),
+                },
                 col: pane.input.cursor_col_in_line(),
             }
         });
@@ -271,11 +283,12 @@ impl BarMeasures {
 struct MenuAnchor {
     pane_x: f32,
     pane_width: f32,
-    /// The top of the cursor's row.
+    /// The top of the cursor's row: a menu above ends over it.
     row_y: f32,
-    /// The height a menu may fill above the cursor's row (from the
-    /// top of the panes) and below it (to the bottom of the window).
-    room: (f32, f32),
+    /// The top of the last line being typed: a menu below starts
+    /// under it, so that no line of the command is covered.
+    last_row_y: f32,
+    room: super::MenuRoom,
     /// The cursor's column in its line.
     col: usize,
 }

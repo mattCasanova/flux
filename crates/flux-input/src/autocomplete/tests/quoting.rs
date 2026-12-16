@@ -1,0 +1,226 @@
+//! Tests of a name written back so that the shell reads it as that
+//! name: escaped, or inside the quote the user opened.
+
+use super::typed::{names, tab, taken};
+use super::*;
+
+/// A folder holding the files `names`.
+fn files(names: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for name in names {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+    dir
+}
+
+/// The line after Tab at the end of `line`, typed in `dir`, when one
+/// entry is offered.
+fn completed(dir: &Path, line: &str) -> String {
+    let ac = tab(Some(dir), line, "").unwrap();
+    assert_eq!(
+        ac.visible_len(),
+        1,
+        "{line:?}: {:?}",
+        ac.visible_candidates()
+    );
+    taken(&ac, line)
+}
+
+/// With no quote open, every character the shell would act on has a
+/// backslash before it: a name is one word and runs nothing.
+#[test]
+fn a_name_is_escaped_where_no_quote_is_open() {
+    let cases = [
+        ("My file.txt", "cat My", "cat My\\ file.txt"),
+        ("; rm -rf ~", "cat ", "cat \\;\\ rm\\ -rf\\ \\~"),
+        ("$(x)", "cat ", "cat \\$\\(x\\)"),
+        ("a`b`", "cat a", "cat a\\`b\\`"),
+        ("it's", "cat it", "cat it\\'s"),
+        ("say \"hi\"", "cat say", "cat say\\ \\\"hi\\\""),
+        ("a!b", "cat a", "cat a\\!b"),
+        ("a*b?[c]", "cat a", "cat a\\*b\\?\\[c\\]"),
+        ("a&b|c<d>e", "cat a", "cat a\\&b\\|c\\<d\\>e"),
+        ("#tag", "cat ", "cat \\#tag"),
+        ("back\\slash", "cat back", "cat back\\\\slash"),
+        ("-dash_.,:@%+", "cat -", "cat -dash_.,:@%+"),
+        ("日本語 é.txt", "cat 日", "cat 日本語\\ é.txt"),
+        // Not a letter, in any alphabet: escaped like the rest.
+        ("a🙂b…c", "cat a", "cat a\\🙂b\\…c"),
+    ];
+    for (name, line, wanted) in cases {
+        let dir = files(&[name]);
+        assert_eq!(completed(dir.path(), line), wanted, "{name:?}");
+    }
+}
+
+/// Inside the quote the user opened, the name is written as that
+/// quote needs, and the quote is closed after a file. `!` is written
+/// outside double quotes, where no shell reads it as history.
+#[test]
+fn a_name_is_written_as_the_open_quote_needs() {
+    let cases = [
+        ("My file.txt", "cat \"My f", "cat \"My file.txt\""),
+        ("My file.txt", "cat 'My f", "cat 'My file.txt'"),
+        ("a$b\"c`d\\e", "cat \"a", "cat \"a\\$b\\\"c\\`d\\\\e\""),
+        ("a$b\"c`d\\e", "cat 'a", "cat 'a$b\"c`d\\e'"),
+        ("it's", "cat 'it", "cat 'it'\\''s'"),
+        ("it's", "cat \"it", "cat \"it's\""),
+        ("a!b", "cat \"a", "cat \"a\"\\!\"b\""),
+        ("a!b", "cat 'a", "cat 'a!b'"),
+        // What was typed of the name is written afresh with the rest.
+        ("My file.txt", "cat My\\ f", "cat My\\ file.txt"),
+        ("My file.txt", "cat M\"y f", "cat \"My file.txt\""),
+    ];
+    for (name, line, wanted) in cases {
+        let dir = files(&[name]);
+        assert_eq!(completed(dir.path(), line), wanted, "{line:?}");
+    }
+}
+
+/// A folder leaves the quote open, to go on typing in; what was
+/// typed before the last part is kept byte for byte, its quotes and
+/// backslashes too.
+#[test]
+fn a_folder_leaves_the_quote_open_and_the_typed_path_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("My Docs/in ner")).unwrap();
+    fs::write(dir.path().join("My Docs/a file"), "").unwrap();
+    let cases = [
+        ("ls My\\ Do", "ls My\\ Docs/"),
+        ("ls \"My Do", "ls \"My Docs/"),
+        ("ls 'My Do", "ls 'My Docs/"),
+        ("ls My\\ Docs/i", "ls My\\ Docs/in\\ ner/"),
+        ("ls \"My Docs/i", "ls \"My Docs/in ner/"),
+        ("ls 'My Docs/i", "ls 'My Docs/in ner/"),
+        ("ls \"My Docs/a", "ls \"My Docs/a file\""),
+        ("ls 'My Docs'/a", "ls 'My Docs'/a\\ file"),
+        ("ls \"My Docs\"/i", "ls \"My Docs\"/in\\ ner/"),
+        ("ls M'y D'ocs/a", "ls M'y D'ocs/a\\ file"),
+        // An escaped slash is a slash.
+        ("ls My\\ Docs\\/i", "ls My\\ Docs\\/in\\ ner/"),
+        ("ls 'My Docs/'i", "ls 'My Docs/in ner/'"),
+        // The quote was closed inside the last part: it is closed.
+        ("ls \"My Docs/\"i", "ls \"My Docs/in ner/\""),
+    ];
+    for (line, wanted) in cases {
+        assert_eq!(completed(dir.path(), line), wanted, "{line:?}");
+    }
+}
+
+/// A name with a line break or another control character, or one
+/// that is not text, is not offered: no line typed could be shown
+/// or trusted. They are counted and the count logged, once.
+#[cfg(unix)]
+#[test]
+fn names_that_cannot_be_typed_are_left_out_and_counted() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let dir = files(&["plain", "line\nbreak", "tab\there", "bell\u{7}"]);
+    // A disk that takes only text as a name (APFS) refuses this one.
+    let not_text = std::ffi::OsStr::from_bytes(b"bad\xff");
+    let left_out = 3 + usize::from(fs::write(dir.path().join(not_text), "").is_ok());
+    let (ac, log) = flux_testlog::logged(|| tab(Some(dir.path()), "cat ", "").unwrap());
+    assert_eq!(names(&ac), ["plain"]);
+    let said = flux_testlog::at(&log, log::Level::Info);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with(&format!("{left_out} names ")),
+        "{said:?}"
+    );
+}
+
+/// What `/bin/sh` reads each of `args` as: one word each if they are
+/// written rightly.
+#[cfg(unix)]
+fn read_by_sh(args: &[String]) -> Vec<String> {
+    let script = format!("printf '%s\\0' {}", args.join(" "));
+    let out = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(&script)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "sh refused: {script:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    text.split_terminator('\0').map(str::to_string).collect()
+}
+
+/// A name of one to six characters, most of them ones a shell acts
+/// on, from the generator's next numbers.
+#[cfg(unix)]
+fn nasty_name(next: &mut impl FnMut() -> usize) -> String {
+    const PARTS: [&str; 40] = [
+        " ", "'", "\"", "$", "`", "\\", "!", "*", "?", "~", "#", ";", "&", "|", "(", ")", "<", ">",
+        "=", "[", "]", "{", "}", "^", "-", ".", ",", ":", "@", "%", "+", "a", "B", "7", "_", "é",
+        "日", "🙂", "$HOME", "$(id)",
+    ];
+    let name: String = (0..=next() % 6)
+        .map(|_| PARTS[next() % PARTS.len()])
+        .collect();
+    // `.` and `..` are not names of entries.
+    if name.chars().all(|c| c == '.') {
+        format!("{name}x")
+    } else {
+        name
+    }
+}
+
+/// For 20,000 generated names, typed part-way in each kind of quote
+/// and at the top or inside a folder with a blank in its name: the
+/// line after Tab, given to `/bin/sh`, is read as exactly that name.
+#[cfg(unix)]
+#[test]
+fn sh_reads_a_completed_name_as_that_name() {
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % 1_000_003).unwrap()
+    };
+    let mut cases = 0;
+    for _ in 0..250 {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("in dir")).unwrap();
+        let (mut lines, mut wanted) = (Vec::new(), Vec::new());
+        let mut made = std::collections::HashSet::new();
+        while made.len() < 20 {
+            let name = nasty_name(&mut next);
+            // Once each; and not `in dir` itself.
+            if !made.insert(name.to_lowercase()) {
+                continue;
+            }
+            let folder = next() % 3 == 0;
+            for inside in ["", "in dir/"] {
+                let at = dir.path().join(inside).join(&name);
+                if folder {
+                    fs::create_dir_all(&at).unwrap();
+                } else {
+                    fs::write(&at, "").unwrap();
+                }
+                for open in ["", "\"", "'"] {
+                    // With no quote open the folder's blank is escaped.
+                    let folder_typed = if open.is_empty() {
+                        inside.replace(' ', "\\ ")
+                    } else {
+                        inside.to_string()
+                    };
+                    let typed = format!("ls {open}{folder_typed}");
+                    let ac = tab(Some(dir.path()), &typed, "").unwrap();
+                    let row = ac.visible_candidates().iter().position(|c| c.name == name);
+                    let mut ac = ac;
+                    let row =
+                        row.unwrap_or_else(|| panic!("{name:?} is not offered after {typed:?}"));
+                    assert!(ac.select(row), "{name:?}");
+                    let line = taken(&ac, &typed);
+                    // A folder leaves the quote open: close it, as the
+                    // user will.
+                    let closes = if folder { open } else { "" };
+                    lines.push(format!("{}{closes}", line.strip_prefix("ls ").unwrap()));
+                    wanted.push(format!("{inside}{name}{}", if folder { "/" } else { "" }));
+                }
+            }
+        }
+        cases += lines.len();
+        assert_eq!(read_by_sh(&lines), wanted, "written: {lines:?}");
+    }
+    assert!(cases >= 20_000, "{cases} cases");
+}

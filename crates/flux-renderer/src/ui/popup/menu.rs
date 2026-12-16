@@ -103,6 +103,8 @@ fn count_line(
 /// the sizes it is drawn at, in pixels.
 pub(super) struct Menu {
     pub(super) rect: Rect,
+    /// The side of the cursor's row it stands on.
+    pub(super) side: MenuSide,
     columns: MenuColumns,
     /// The space inside the card's edge, and inside each end of a row.
     pub(super) pad: f32,
@@ -174,6 +176,7 @@ impl Menu {
         let top = menu_top(asked.side, asked.row_y, cell_h, height, margin);
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
+            side: asked.side,
             columns,
             pad,
             row_pad,

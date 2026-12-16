@@ -1,7 +1,9 @@
 //! Scenes of the completion menu, the card beside it, and the find bar.
 
 use crate::stage::{Camera, Stage};
-use flux_renderer::{CompletionMenu, MenuDetail, MenuSide, PopupKind, Renderer};
+use flux_renderer::{
+    CompletionMenu, INPUT_PREFIX_COLS, InputBar, MenuDetail, MenuSide, PopupKind, Renderer,
+};
 
 pub(super) fn candidates(count: usize) -> Vec<(String, PopupKind)> {
     [
@@ -128,12 +130,9 @@ pub(super) fn show_menu(
     });
 }
 
-pub(crate) fn menu_scenes(camera: &mut Camera) {
-    for case in MENU_CASES {
-        camera.shot(case.name, |renderer, stage| {
-            show_menu(renderer, stage, &case, None);
-        });
-    }
+/// The menu where it is not above the cursor with every entry in
+/// view: below the line being typed, and part-way down a long list.
+fn menus_below_and_scrolled(camera: &mut Camera) {
     // In a pane too short for a row above the cursor: below it, the
     // first row nearest the line being typed, the card beside the
     // row stood on.
@@ -146,6 +145,35 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             pane_w: stage.px(640.0),
             col: 5,
             row_y: stage.top() + stage.px(8.0),
+            side: MenuSide::Below,
+            count: None,
+            detail: Some(&about),
+        });
+    });
+    // Below the line being typed, two rows, and a card taller than
+    // they are: it starts with the menu and leaves the line clear.
+    camera.shot("menu-below-bar", |renderer, stage| {
+        let typed = "ls au";
+        let bar_y = stage.top() + stage.px(40.0);
+        renderer.set_input_bars(&[InputBar {
+            origin: [0.0, bar_y],
+            width: stage.px(640.0),
+            text: typed.into(),
+            cursor: Some((0, typed.chars().count())),
+            paint: Vec::new(),
+        }]);
+        let about = detail(
+            "plans/audits/",
+            &["Directory · 3 items", "Changed 2 days ago"],
+            Some("rwxr-xr-x"),
+        );
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &candidates(2),
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: stage.px(640.0),
+            col: typed.chars().count() + INPUT_PREFIX_COLS,
+            row_y: bar_y + renderer.cell_metrics().height,
             side: MenuSide::Below,
             count: None,
             detail: Some(&about),
@@ -168,6 +196,15 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             detail: Some(&about),
         });
     });
+}
+
+pub(crate) fn menu_scenes(camera: &mut Camera) {
+    for case in MENU_CASES {
+        camera.shot(case.name, |renderer, stage| {
+            show_menu(renderer, stage, &case, None);
+        });
+    }
+    menus_below_and_scrolled(camera);
     camera.shot("menu-none", |renderer, stage| {
         show_menu(renderer, stage, &MENU_CASES[1], None);
         // Nothing on offer: no menu, though the place asked for

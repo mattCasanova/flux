@@ -6,8 +6,11 @@ use std::fs;
 use super::*;
 
 mod choice;
+mod command;
+mod folders;
 mod hidden;
 mod listing;
+mod quoting;
 mod typed;
 
 /// The word of `buffer` from byte `start` to the cursor, typed

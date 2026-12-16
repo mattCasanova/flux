@@ -99,4 +99,4 @@ one place; it does not make it impossible.
 - gate crates/flux-rules/src/tripwire/tests.rs changed: no test changed. The helper `texts` is made visible to the tests of `gate.rs`.
 - gate crates/flux-rules/src/lib.rs changed: declares the new rule module `embedded`; nothing was taken out.
 - gate crates/flux-rules/src/embedded.rs added: new rule. Every file the renderer's crates embed is on the list `scripts/scenes.sh --inputs` prints, so the scene step cannot skip a change to a shader or a font.
-- gate scripts/duplicates.sh changed: stricter. The copied lines allowed in tests go from 163 to 156, as the script asks when the count falls: three completion tests in `flux-input` and three in the app harness now share their setup.
+- gate scripts/duplicates.sh changed: stricter. The copied lines allowed in tests go from 163 to 156, as the script asks when the count falls. One copy of 7 lines in the `flux-input` completion tests went (their setup is one helper now); a helper in the app harness's completion tests keeps the tests added there from being new copies.

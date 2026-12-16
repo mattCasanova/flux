@@ -1,5 +1,4 @@
-//! What a folder holds, as candidates, and the path a typed word
-//! names once `~` and variables are filled in.
+//! What a folder holds, as candidates, and what a variable holds.
 
 use std::fs;
 use std::io;
@@ -11,8 +10,9 @@ use super::{Candidate, CandidateKind};
 /// set.
 pub(super) type Vars<'a> = &'a dyn Fn(&str) -> Option<String>;
 
-/// What the variable `name` holds in Flux's own environment, which
-/// the shell was started with.
+/// What the variable `name` holds in Flux's own environment. That
+/// is the one the shell was started with, not the shell's: a
+/// variable set or changed in the shell since is not known here.
 pub(super) fn from_env(name: &str) -> Option<String> {
     match std::env::var(name) {
         Ok(value) => Some(value),
@@ -24,93 +24,54 @@ pub(super) fn from_env(name: &str) -> Option<String> {
     }
 }
 
-/// Whether `input` starts with `~name`: another user's home folder,
-/// which Flux does not look up (that is the password database's to
-/// say). `~` alone and `~/…` are the user's own.
-pub(super) fn names_another_user(input: &str) -> bool {
-    input
-        .strip_prefix('~')
-        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
-}
+/// The most entries of one folder that are read. A folder with
+/// more is cut there: reading and sorting it whole is done on the
+/// thread that takes the keys, and a folder of a hundred thousand
+/// would hold them up.
+pub(super) const MOST_ENTRIES: usize = 10_000;
 
-/// Expand `~` and `$VAR` / `${VAR}` in a path string. `~` is the
-/// home folder only alone or before a slash; `~name` is left as
-/// typed.
-pub(super) fn expand_shell_vars(input: &str, vars: Vars<'_>) -> String {
-    let mut result = input.to_string();
-
-    // Expand ~ at the start to the home directory.
-    if result.starts_with('~')
-        && !names_another_user(input)
-        && let Some(home) = dirs::home_dir()
-    {
-        result = result.replacen('~', &home.to_string_lossy(), 1);
-    }
-
-    // Expand $VAR and ${VAR} patterns.
-    let mut output = String::with_capacity(result.len());
-    let mut chars = result.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '$' {
-            let braced = chars.peek() == Some(&'{');
-            if braced {
-                chars.next(); // consume '{'
-            }
-            let mut var_name = String::new();
-            while let Some(&c) = chars.peek() {
-                if braced {
-                    if c == '}' {
-                        chars.next();
-                        break;
-                    }
-                } else if !c.is_alphanumeric() && c != '_' {
-                    break;
-                }
-                var_name.push(c);
-                chars.next();
-            }
-            if let Some(val) = vars(&var_name) {
-                output.push_str(&val);
-            } else {
-                // Unknown var — leave as-is.
-                output.push('$');
-                if braced {
-                    output.push('{');
-                }
-                output.push_str(&var_name);
-                if braced {
-                    output.push('}');
-                }
-            }
-        } else {
-            output.push(ch);
-        }
-    }
-    output
-}
-
-/// List directory entries, sorted: directories first, then files,
+/// List `folder`'s entries, sorted: directories first, then files,
 /// then symlinks — alphabetical within each group. Names that start
 /// with a dot are listed with the rest: which of them are offered is
 /// for the filter to say (`Autocomplete::recompute_visible`). `.` and
-/// `..` are never listed: `read_dir` leaves them out. `dirs_only` filters to directories when
-/// true.
-pub(super) fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
+/// `..` are never listed: `read_dir` leaves them out. `dirs_only`
+/// keeps folders and links to folders.
+///
+/// Not listed, and said once in the log: a name with a line break or
+/// another control character, or one that is not text (no line that
+/// could be typed names it); and what a folder holds past
+/// [`MOST_ENTRIES`].
+pub(super) fn list_directory(folder: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
     let mut candidates = Vec::new();
-    for entry in fs::read_dir(cwd)? {
+    let mut left_out = 0_usize;
+    for (read, entry) in fs::read_dir(folder)?.enumerate() {
+        if read == MOST_ENTRIES {
+            log::info!(
+                "{} holds more than {MOST_ENTRIES} entries; only the first {MOST_ENTRIES} read are offered",
+                folder.display()
+            );
+            break;
+        }
         let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let metadata = entry.metadata().ok();
-        let kind = match metadata {
-            Some(m) if m.is_dir() => CandidateKind::Directory,
-            Some(m) if m.is_symlink() => CandidateKind::Symlink,
-            Some(m) if m.is_file() => CandidateKind::File,
-            _ => CandidateKind::Other,
+        let Some(name) = typeable(&entry.file_name()) else {
+            left_out += 1;
+            continue;
         };
-        if dirs_only && kind != CandidateKind::Directory {
+        let (kind, to_folder) = kind_of(&entry);
+        if dirs_only && !to_folder {
             continue;
         }
-        candidates.push(Candidate { name, kind });
+        candidates.push(Candidate {
+            name,
+            kind,
+            to_folder,
+        });
+    }
+    if left_out > 0 {
+        log::info!(
+            "{left_out} names with control characters, or that are not text, were left out of {}",
+            folder.display()
+        );
     }
     candidates.sort_by(|a, b| {
         let rank = |k: CandidateKind| match k {
@@ -124,4 +85,41 @@ pub(super) fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Cand
             .then_with(|| a.name.cmp(&b.name))
     });
     Ok(candidates)
+}
+
+/// `name` if it can be typed and shown: text, with no control
+/// character in it.
+fn typeable(name: &std::ffi::OsStr) -> Option<String> {
+    let name = name.to_str()?;
+    (!name.chars().any(char::is_control)).then(|| name.to_string())
+}
+
+/// The user's home folder, which `~` stands for. `None`, and said in
+/// the log, if it cannot be found.
+pub(super) fn home() -> Option<std::path::PathBuf> {
+    let home = dirs::home_dir();
+    if home.is_none() {
+        log::warn!("this user has no home folder that can be found; `~` is not completed");
+    }
+    home
+}
+
+/// What `entry` is, and whether it is a folder or a link to one. A
+/// folder is known from the listing; a link costs a look at the
+/// disk to see where it leads, and the rest one to tell a file from
+/// a socket or a device.
+fn kind_of(entry: &fs::DirEntry) -> (CandidateKind, bool) {
+    match entry.file_type().ok() {
+        Some(kind) if kind.is_dir() => (CandidateKind::Directory, true),
+        Some(kind) if kind.is_symlink() => {
+            let to_folder = fs::metadata(entry.path()).is_ok_and(|target| target.is_dir());
+            (CandidateKind::Symlink, to_folder)
+        }
+        // Neither: a file, or a socket, a device and the like. The
+        // listing does not tell those apart on every system.
+        Some(_) if entry.metadata().is_ok_and(|found| found.is_file()) => {
+            (CandidateKind::File, false)
+        }
+        Some(_) | None => (CandidateKind::Other, false),
+    }
 }

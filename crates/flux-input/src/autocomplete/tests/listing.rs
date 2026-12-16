@@ -1,36 +1,6 @@
-//! Tests of what a folder is listed as, and of `~` and variables
-//! filled in.
+//! Tests of what a folder is listed as.
 
 use super::*;
-use crate::autocomplete::listing::expand_shell_vars;
-
-/// `$NAME` and `${NAME}` are replaced by what the variable holds; a
-/// variable that is not set is left as it was typed. (`cargo test`
-/// sets `CARGO_PKG_NAME` to this crate's name.)
-#[test]
-fn variables_that_are_set_are_filled_in() {
-    let cases = [
-        ("$CARGO_PKG_NAME/x", "flux-input/x"),
-        ("${CARGO_PKG_NAME}/x", "flux-input/x"),
-        ("a/${CARGO_PKG_NAME}s", "a/flux-inputs"),
-        ("$CARGO_PKG_NAME", "flux-input"),
-        ("$FLUX_NO_SUCH_VARIABLE/y", "$FLUX_NO_SUCH_VARIABLE/y"),
-        ("${FLUX_NO_SUCH_VARIABLE}/y", "${FLUX_NO_SUCH_VARIABLE}/y"),
-        ("plain/path", "plain/path"),
-        ("", ""),
-    ];
-    for (typed, wanted) in cases {
-        assert_eq!(expand_shell_vars(typed, &from_env), wanted, "{typed:?}");
-    }
-}
-
-#[test]
-fn a_tilde_at_the_start_is_the_home_folder() {
-    let home = dirs::home_dir().expect("the tests run as a user with a home folder");
-    let home = home.to_string_lossy();
-    assert_eq!(expand_shell_vars("~/x~", &from_env), format!("{home}/x~"));
-    assert_eq!(expand_shell_vars("a/~", &from_env), "a/~");
-}
 
 /// Folders first, then files, then links, then the rest, by name
 /// within each. A link is a link wherever it leads.
@@ -60,9 +30,13 @@ fn entries_are_listed_by_kind_then_by_name() {
     .map(|(name, kind)| (name.to_string(), kind));
     assert_eq!(listed, wanted);
 
-    let folders = list_directory(dir.path(), true).unwrap();
-    assert_eq!(folders.len(), 1);
-    assert_eq!(folders[0].name, "b_dir");
+    // Folders only: the folder, and the link that leads to one.
+    let folders: Vec<String> = list_directory(dir.path(), true)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(folders, ["b_dir", "a_link"]);
 }
 
 /// What is neither a folder, a file nor a link (here a device) is
@@ -79,4 +53,27 @@ fn a_device_is_none_of_folder_file_or_link() {
 fn a_folder_that_is_not_there_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(list_directory(&dir.path().join("gone"), false).is_err());
+}
+
+/// A folder with more entries than are read is cut at the most, and
+/// the log says so once: the rest are not offered.
+#[test]
+fn a_folder_of_very_many_entries_is_cut() {
+    use crate::autocomplete::listing::MOST_ENTRIES;
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..MOST_ENTRIES + 3 {
+        fs::write(dir.path().join(format!("f{i}")), "").unwrap();
+    }
+    let (listed, log) = flux_testlog::logged(|| list_directory(dir.path(), false).unwrap());
+    assert_eq!(listed.len(), MOST_ENTRIES);
+    let said = flux_testlog::at(&log, log::Level::Info);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("more than 10000 entries"), "{said:?}");
+    // One fewer than the most: all of them, and nothing said.
+    for i in 0..4 {
+        fs::remove_file(dir.path().join(format!("f{i}"))).unwrap();
+    }
+    let (listed, log) = flux_testlog::logged(|| list_directory(dir.path(), false).unwrap());
+    assert_eq!(listed.len(), MOST_ENTRIES - 1);
+    assert_eq!(flux_testlog::at(&log, log::Level::Info), [""; 0]);
 }

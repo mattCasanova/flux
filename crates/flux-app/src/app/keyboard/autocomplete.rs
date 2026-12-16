@@ -102,7 +102,7 @@ impl App {
         // The shell's own folder, as it last said (OSC 7): a relative
         // path is looked up there. Not known until it has said so;
         // then only a path from the root can be completed, and the
-        // rest is an error, logged below.
+        // rest is an error, said once below.
         let cwd = self
             .term
             .terminal()
@@ -123,9 +123,23 @@ impl App {
                 }
             }
             Ok(()) => {}
-            Err(e) => {
+            Err(e @ flux_input::TriggerError::ShellFolderUnknown) => self.say_folder_unknown(&e),
+            Err(e @ flux_input::TriggerError::Io(_)) => {
                 log::warn!("nothing is offered to complete: {e}");
             }
+        }
+    }
+
+    /// Say in the log, once for the focused pane, that its shell has
+    /// not said which folder it is in. Every Tab at a relative word
+    /// there would say it again; and what was typed is not the
+    /// log's to keep.
+    fn say_folder_unknown(&mut self, why: &flux_input::TriggerError) {
+        let Some(pane) = self.term.mux.focused_pane().map(|pane| pane.id) else {
+            return;
+        };
+        if self.typing.folder_unknown_said.insert(pane) {
+            log::warn!("nothing is offered to complete in pane {pane}: {why}");
         }
     }
 

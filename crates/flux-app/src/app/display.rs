@@ -93,20 +93,22 @@ impl App {
     }
 
     /// The completion menu as it is to be drawn, if it is up: the
-    /// side of the cursor's row it stands on, the candidates that
-    /// fit there, the one stood on among them, and its card.
-    /// `room` is the height above the cursor's row (from the top of
-    /// the panes) and the height below it (to the bottom of the
-    /// window).
+    /// side of the line being typed it stands on, the candidates
+    /// that fit there, the one stood on among them, and its card.
     ///
-    /// A menu with no room for one row on either side is closed: one
-    /// that is up and not drawn would take keys unseen.
-    fn menu_shown(&mut self, room: (f32, f32)) -> Option<MenuShown> {
+    /// It stands inside its own pane if a row fits there. If none
+    /// does, it may stand over the panes around it, anywhere in the
+    /// window. A menu with no room for one row there either is
+    /// closed: one that is up and not drawn would take keys unseen.
+    fn menu_shown(&mut self, room: MenuRoom) -> Option<MenuShown> {
         let place = self.view.renderer.as_ref().and_then(|renderer| {
-            menu_side(
-                renderer.autocomplete_fit(room.0),
-                renderer.autocomplete_fit(room.1),
-            )
+            let side = |(above, below): (f32, f32)| {
+                menu_side(
+                    renderer.autocomplete_fit(above),
+                    renderer.autocomplete_fit(below),
+                )
+            };
+            side(room.pane).or_else(|| side(room.window))
         });
         let selected = self.typing.autocomplete.selected_index();
         let on_offer = self.autocomplete_popup_data();
@@ -161,12 +163,12 @@ impl App {
                         flux_input::CandidateKind::Symlink => flux_renderer::PopupKind::Symlink,
                         flux_input::CandidateKind::Other => flux_renderer::PopupKind::Other,
                     };
-                    // A folder is shown as it will be typed.
-                    let name = match kind {
-                        flux_renderer::PopupKind::Directory => format!("{}/", c.name),
-                        flux_renderer::PopupKind::File
-                        | flux_renderer::PopupKind::Symlink
-                        | flux_renderer::PopupKind::Other => c.name.clone(),
+                    // A folder, or a link to one, is shown with the
+                    // slash it will be given.
+                    let name = if c.is_folder() {
+                        format!("{}/", c.name)
+                    } else {
+                        c.name.clone()
                     };
                     (name, kind)
                 })
@@ -188,6 +190,17 @@ impl App {
             Err(e) => log::error!("Render error: {e}"),
         }
     }
+}
+
+/// The height a completion menu may fill, in pixels, above the
+/// cursor's row and below the last line being typed.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct MenuRoom {
+    /// Inside the pane: from its top, and to its bottom.
+    pub(super) pane: (f32, f32),
+    /// Inside the window, over other panes: from the top of the
+    /// panes, and to the bottom of the window.
+    pub(super) window: (f32, f32),
 }
 
 /// With this many rows above the cursor's row the menu stands there

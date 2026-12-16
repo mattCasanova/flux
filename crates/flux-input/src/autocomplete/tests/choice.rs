@@ -192,13 +192,17 @@ fn a_word_on_a_later_line_is_completed_after_that_line_s_command() {
     assert_eq!(Autocomplete::should_trigger("ls x\necho s", 11), None);
 }
 
-/// `~` alone names the home folder: its entries are offered, and
-/// one taken is written after `~/`.
+/// `~` alone is the home folder: Tab gives it its slash, and after
+/// the slash the home folder's entries are offered.
 #[test]
-fn a_tilde_alone_lists_the_home_folder() {
+fn a_tilde_alone_is_the_home_folder() {
     let home = dirs::home_dir().expect("the tests run as a user with a home folder");
     let mut ac = Autocomplete::default();
     ac.trigger(Some(Path::new("/")), &token("ls ~", 4, 3, "ls"))
+        .unwrap();
+    assert_eq!(ac.selected_path(), Some((home.clone(), "~/".to_string())));
+    assert_eq!(ac.commit("ls ~", 4), Some((3, "~/".to_string())));
+    ac.trigger(Some(Path::new("/")), &token("ls ~/", 5, 3, "ls"))
         .unwrap();
     assert_eq!(ac.listed(), home);
     assert_eq!(ac.raw_dir_token, "~/");

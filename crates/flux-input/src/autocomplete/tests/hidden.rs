@@ -68,10 +68,11 @@ fn a_dot_typed_always_offers_hidden_names() {
             Some((3, "sub/.cache/".to_string()))
         );
     }
-    // `..` is the folder above, whose entries are offered after it.
+    // `..` is the folder above, not the start of a hidden name: it
+    // is given its slash.
     let (ac, above) = offered(&dir.path().join("sub"), "ls ..", false);
-    assert_eq!(above, ["src", "sub", "a.txt"]);
-    assert_eq!(ac.commit("ls ..", 5), Some((3, "../src/".to_string())));
+    assert_eq!(above, [".."]);
+    assert_eq!(ac.commit("ls ..", 5), Some((3, "../".to_string())));
 }
 
 /// A dot typed after the menu is up brings the hidden names in, and
@@ -120,16 +121,14 @@ fn every_match_of_a_long_list_can_be_reached() {
 /// nothing typed is replaced, even if a folder is named so.
 #[test]
 fn a_tilde_and_a_name_is_not_the_home_folder() {
-    let home = dirs::home_dir().expect("the tests run as a user with a home folder");
-    let home = home.to_string_lossy();
-    let filled = |typed: &str| crate::autocomplete::listing::expand_shell_vars(typed, &|_| None);
-    assert_eq!(filled("~"), home);
-    assert_eq!(filled("~/x"), format!("{home}/x"));
-    assert_eq!(filled("~flux/x"), "~flux/x");
-    assert_eq!(filled("~flux"), "~flux");
-
     let dir = tree();
     fs::create_dir_all(dir.path().join("~flux/inner")).unwrap();
+    // Escaped or quoted, `~` is a name like any other.
+    fs::create_dir_all(dir.path().join("~/literal")).unwrap();
+    for line in ["ls \\~/", "ls '~'/", "ls \"~\"/"] {
+        let (_, inside) = offered(dir.path(), line, true);
+        assert_eq!(inside, ["literal"], "{line:?}");
+    }
     for line in ["ls ~flux/", "ls ~flux", "ls ~flux/in", "ls ~fl"] {
         let (ac, none) = offered(dir.path(), line, true);
         assert_eq!(none, [""; 0], "{line:?}");

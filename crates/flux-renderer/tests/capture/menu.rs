@@ -91,14 +91,19 @@ fn bar_to_complete_in(renderer: &mut Renderer) -> (usize, f32) {
     (3 + flux_renderer::INPUT_PREFIX_COLS, bar_y + cell_h)
 }
 
-/// Show a menu of four names, one of each kind but the last, with
-/// the second lit and a card about it.
-fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y: f32) {
-    let detail = flux_renderer::MenuDetail {
+/// What a card says of a folder: its path and three facts.
+fn about_a_folder() -> flux_renderer::MenuDetail {
+    flux_renderer::MenuDetail {
         path: "plans/laravel-rust/".into(),
         facts: vec!["Directory · 12 items".into(), "Changed 2 days ago".into()],
         mode: Some("rwxr-xr-x".into()),
-    };
+    }
+}
+
+/// Show a menu of four names, one of each kind but the last, with
+/// the second lit and a card about it.
+fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y: f32) {
+    let detail = about_a_folder();
     renderer.set_autocomplete_popup(&CompletionMenu {
         candidates: &[
             ("audits/".into(), PopupKind::Directory),
@@ -264,4 +269,55 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
     // A pane too narrow for an icon and one letter: no menu at all.
     show(&mut renderer, 40.0);
     assert_eq!(renderer.autocomplete_rows(), None);
+}
+
+/// A menu of two names below the cursor's row at `row_y`, with a
+/// card taller than it is.
+fn show_a_short_menu_below(renderer: &mut Renderer, row_y: f32) {
+    let detail = about_a_folder();
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[
+            ("audits/".into(), PopupKind::Directory),
+            ("laravel-rust/".into(), PopupKind::Directory),
+        ],
+        selected: 1,
+        pane_x: 0.0,
+        pane_w: num::f32_from_u32(WIDTH),
+        col: 4,
+        row_y,
+        side: MenuSide::Below,
+        count: None,
+        detail: Some(&detail),
+    });
+}
+
+/// Beside a menu below the cursor's row the card starts where the
+/// menu does, under the line being typed. (It used to end where the
+/// menu ends, as beside a menu above: taller than a menu of two
+/// rows, it reached up over the line.) Where it would run off the
+/// bottom of the window it is not drawn.
+#[test]
+fn the_card_beside_a_menu_below_stays_under_the_line_typed() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let cell_h = renderer.cell_metrics().height;
+    let row_y = 100.0;
+    show_a_short_menu_below(&mut renderer, row_y);
+    let menu = renderer.autocomplete_rect().expect("the menu");
+    let card = renderer.autocomplete_detail_rect().expect("its card");
+    assert!(menu.y >= row_y + cell_h, "the menu is under the line");
+    assert!(card.height > menu.height, "a card taller than the menu");
+    assert!(
+        (card.y - menu.y).abs() < 0.5,
+        "the card starts with the menu: {card:?} beside {menu:?}"
+    );
+
+    // The menu just fits above the bottom of the window; the card
+    // would not.
+    let low = num::f32_from_u32(HEIGHT) - menu.height - (menu.y - row_y) - 1.0;
+    show_a_short_menu_below(&mut renderer, low);
+    let menu = renderer.autocomplete_rect().expect("the menu");
+    assert!(menu.y + menu.height <= num::f32_from_u32(HEIGHT));
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
 }
