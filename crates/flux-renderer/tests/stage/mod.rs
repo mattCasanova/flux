@@ -1,5 +1,9 @@
-//! The screens the scenes of `scenes.rs` are drawn on.
+//! The screens the scenes of `scenes.rs` are drawn on, and the camera
+//! that takes their pictures.
 
+mod camera;
+
+pub(crate) use camera::Camera;
 use flux_types::{Color, UiColors, num};
 
 /// A screen to draw on: the window in pixels, the terminal font's

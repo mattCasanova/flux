@@ -1,0 +1,192 @@
+//! The table of actions, and the spelling of chords.
+
+use super::*;
+
+/// The table is the only declaration, so its rows must be sane:
+/// unique config names in the documented shape, non-empty labels.
+#[test]
+fn registry_rows_are_unique_and_well_formed() {
+    let mut names = std::collections::HashSet::new();
+    let mut labels = std::collections::HashSet::new();
+    for action in Action::ALL {
+        let info = action.info();
+        assert!(names.insert(info.name), "duplicate name {}", info.name);
+        assert!(labels.insert(info.label), "duplicate label {}", info.label);
+        assert!(
+            info.name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+            "{} is not snake_case",
+            info.name
+        );
+        assert!(!info.label.is_empty() && !info.category.label().is_empty());
+        assert_eq!(Action::from_name(info.name), Some(*action), "round trip");
+    }
+    for rejected in [
+        "tab_0", "tab_10", "Tab_1", "tab_", "tab_-1", " tab_1", "tab_1 ", "tab_ 1", "nope", "",
+    ] {
+        assert_eq!(Action::from_name(rejected), None, "{rejected:?}");
+    }
+    // Number-parsed spellings the pre-registry code accepted.
+    for (lenient, tab) in [("tab_01", Action::Tab1), ("tab_009", Action::Tab9)] {
+        assert_eq!(Action::from_name(lenient), Some(tab), "{lenient:?}");
+    }
+}
+
+/// `TABS` is a second hand-kept list; pin it to the table.
+#[test]
+fn tabs_list_matches_the_registry_names() {
+    for (i, tab) in Action::TABS.into_iter().enumerate() {
+        assert_eq!(tab.info().name, format!("tab_{}", i + 1));
+    }
+    let tab_rows = Action::ALL
+        .iter()
+        .filter(|a| a.info().name.starts_with("tab_"))
+        .count();
+    assert_eq!(tab_rows, Action::TABS.len());
+}
+
+/// The names users already have in `[keys]` must keep working.
+#[test]
+fn config_names_are_stable() {
+    let expected = [
+        "new_tab",
+        "close_tab",
+        "next_tab",
+        "prev_tab",
+        "tab_1",
+        "tab_2",
+        "tab_3",
+        "tab_4",
+        "tab_5",
+        "tab_6",
+        "tab_7",
+        "tab_8",
+        "tab_9",
+        "find",
+        "copy",
+        "copy_block_output",
+        "paste",
+        "undo",
+        "redo",
+        "scroll_line_up",
+        "scroll_line_down",
+        "scroll_page_up",
+        "scroll_page_down",
+        "prev_block",
+        "next_block",
+        "split_right",
+        "split_down",
+        "close_pane",
+        "zoom_pane",
+        "focus_pane_left",
+        "focus_pane_right",
+        "focus_pane_up",
+        "focus_pane_down",
+        "toggle_sidebar",
+        "sidebar_rail",
+        "command_palette",
+        "show_shortcuts",
+        "font_bigger",
+        "font_smaller",
+        "font_reset",
+        "open_settings",
+        "open_config",
+        "pick_theme",
+    ];
+    for name in expected {
+        assert!(Action::from_name(name).is_some(), "{name} vanished");
+    }
+    assert_eq!(Action::ALL.len(), expected.len(), "new action? add it here");
+}
+
+/// Routing must match what shipped before the registry: which
+/// actions fire ahead of popups and which survive raw mode.
+#[test]
+fn scopes_match_the_shipped_routing() {
+    use Action::*;
+    let prompt_only = [
+        Undo,
+        Redo,
+        ScrollLineUp,
+        ScrollLineDown,
+        ScrollPageUp,
+        ScrollPageDown,
+        PrevBlock,
+        NextBlock,
+    ];
+    let anywhere = [Copy, CopyBlockOutput, Paste];
+    for action in Action::ALL {
+        let (global, raw) = (action.is_global(), action.allowed_in_raw());
+        if prompt_only.contains(action) {
+            assert!(!global && !raw, "{action:?}");
+        } else if anywhere.contains(action) {
+            assert!(!global && raw, "{action:?}");
+        } else {
+            assert!(global && raw, "{action:?}");
+        }
+    }
+}
+
+#[test]
+fn tab_actions_map_to_their_index() {
+    assert_eq!(Action::Tab1.tab_index(), Some(0));
+    assert_eq!(Action::Tab9.tab_index(), Some(8));
+    assert_eq!(Action::NewTab.tab_index(), None);
+}
+
+/// What the cheat sheet prints must be what the config accepts.
+#[test]
+fn every_default_chord_round_trips_through_its_config_spelling() {
+    for mac in [true, false] {
+        let map = Keymap::defaults_for(mac);
+        for action in Action::ALL {
+            let chord = map.chord_for(*action).expect("bound");
+            let text = chord.to_config_string();
+            assert_eq!(&Chord::parse(&text).unwrap(), chord, "{text}");
+        }
+    }
+    for (_, config, _) in NAMED_KEYS {
+        let chord = Chord::parse(&format!("ctrl+{config}")).unwrap();
+        assert_eq!(chord.to_config_string(), format!("ctrl+{config}"));
+    }
+    for (alias, canonical) in [("return", "enter"), ("esc", "escape"), ("del", "delete")] {
+        assert_eq!(
+            Chord::parse(alias).unwrap(),
+            Chord::parse(canonical).unwrap()
+        );
+    }
+}
+
+#[test]
+fn chord_labels_read_like_key_caps() {
+    let cmd = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Super"
+    };
+    let label = |text: &str| Chord::parse(text).unwrap().to_label();
+    assert_eq!(label("cmd+shift+up"), format!("{cmd}+Shift+Up"));
+    assert_eq!(label("ctrl+alt+p"), "Ctrl+Alt+P");
+    assert_eq!(label("pageup"), "PageUp");
+    assert_eq!(label("cmd+/"), format!("{cmd}+/"));
+    assert_eq!(label("alt+space"), "Alt+Space");
+    assert_eq!(label("escape"), "Esc");
+}
+
+#[test]
+fn parses_chords_in_any_order_and_case() {
+    let a = Chord::parse("Cmd+Shift+Z").unwrap();
+    let b = Chord::parse("shift+cmd+z").unwrap();
+    assert_eq!(a, b);
+    assert!(a.cmd && a.shift && !a.ctrl);
+    assert_eq!(a.key, KeySpec::Char('z'));
+    assert_eq!(
+        Chord::parse("pageup").unwrap().key,
+        KeySpec::Named(NamedKey::PageUp)
+    );
+    assert_eq!(Chord::parse("cmd++").unwrap().key, KeySpec::Char('+'));
+    assert!(Chord::parse("cmd+").is_err());
+    assert!(Chord::parse("cmd+bogus").is_err());
+    assert!(Chord::parse("cmd+a+b").is_err());
+}

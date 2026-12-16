@@ -1,0 +1,269 @@
+//! Keys, presses and the wheel on the settings page, and typing a
+//! value into a row.
+
+use flux_renderer::{NoticeTone, PageHit, RowPart};
+use flux_types::num;
+use winit::keyboard::{Key, NamedKey};
+
+use super::super::{App, KeyInput};
+use crate::settings::{Outcome, Setting, Value};
+
+/// The most characters a typed setting may hold.
+const TYPED_MOST: usize = 100;
+
+impl App {
+    // ---- the mouse ----
+
+    /// The pointer moved while the page is shown. True if it is over
+    /// the page (and so over nothing else).
+    pub(crate) fn handle_settings_pointer(&mut self) -> bool {
+        let over = self.settings_under_pointer() != PageHit::Outside;
+        // Cheap enough to redraw on every move: a page is a few dozen
+        // rectangles, and the hover mark must follow the pointer.
+        self.refresh_settings();
+        self.request_redraw();
+        over
+    }
+
+    /// A mouse press while the page is shown. True if the page took
+    /// it; false if it fell outside (the sidebar, the titlebar).
+    pub(crate) fn handle_settings_press(&mut self, button: winit::event::MouseButton) -> bool {
+        let hit = self.settings_under_pointer();
+        if hit == PageHit::Outside {
+            return false;
+        }
+        // The press belongs to the page whatever it lands on; its
+        // release must not reach the pane underneath.
+        self.mouse.swallow_release = true;
+        if button != winit::event::MouseButton::Left {
+            return true;
+        }
+        match hit {
+            PageHit::Outside | PageHit::Page => self.stop_typing_a_setting(true),
+            PageHit::Section(index) => {
+                self.stop_typing_a_setting(true);
+                if let Some(state) = &mut self.settings {
+                    state.show_section(index);
+                }
+            }
+            PageHit::Row(row, part) => {
+                self.stop_typing_a_setting(true);
+                if let Some(state) = &mut self.settings {
+                    state.focus = Some(row);
+                }
+                self.press_setting(row, part);
+            }
+        }
+        self.refresh_settings();
+        self.request_redraw();
+        true
+    }
+
+    /// The wheel over the page scrolls its rows.
+    pub(crate) fn handle_settings_wheel(&mut self, delta: winit::event::MouseScrollDelta) -> bool {
+        if self.settings_under_pointer() == PageHit::Outside {
+            return false;
+        }
+        let row_px = 56.0 * self.ui_scale();
+        self.scroll_accum += match delta {
+            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+            winit::event::MouseScrollDelta::PixelDelta(position) => {
+                num::f32_from_f64(position.y) / row_px
+            }
+        };
+        let whole = self.scroll_accum.trunc();
+        if whole != 0.0 {
+            self.scroll_accum -= whole;
+            let fits = self.settings_rows_fit();
+            if let Some(state) = &mut self.settings {
+                // Wheel up (positive) shows earlier rows.
+                state.scroll(-num::i32_from_f32(whole), fits);
+            }
+            self.refresh_settings();
+            self.request_redraw();
+        }
+        true
+    }
+
+    // ---- the keyboard ----
+
+    /// A key while the page is shown and no overlay is over it.
+    /// Always consumed: nothing typed here may reach a shell.
+    pub(crate) fn handle_settings_key(&mut self, event: &KeyInput) {
+        let typing = self
+            .settings
+            .as_ref()
+            .is_some_and(|state| state.typing.is_some());
+        if typing {
+            return self.type_into_setting(event);
+        }
+
+        let fits = self.settings_rows_fit();
+        let focus = self.settings.as_ref().and_then(|state| state.focus);
+        let sections = crate::settings::sections().len();
+        match &event.logical {
+            Key::Named(NamedKey::Escape) => return self.leave_settings(),
+            Key::Named(NamedKey::ArrowDown) => self.step_settings(1, fits),
+            Key::Named(NamedKey::ArrowUp) => self.step_settings(-1, fits),
+            Key::Named(NamedKey::PageDown) => self.step_settings(num::i32_from_usize(fits), fits),
+            Key::Named(NamedKey::PageUp) => self.step_settings(-num::i32_from_usize(fits), fits),
+            Key::Named(NamedKey::Tab) => {
+                if let Some(state) = &mut self.settings {
+                    let next = if self.modifiers.shift_key() {
+                        (state.section + sections - 1) % sections
+                    } else {
+                        (state.section + 1) % sections
+                    };
+                    state.show_section(next);
+                }
+            }
+            Key::Named(NamedKey::ArrowRight) => {
+                if let Some(row) = focus {
+                    self.press_setting(row, RowPart::More);
+                }
+            }
+            Key::Named(NamedKey::ArrowLeft) => {
+                if let Some(row) = focus {
+                    self.press_setting(row, RowPart::Less);
+                }
+            }
+            Key::Named(NamedKey::Enter | NamedKey::Space) => {
+                if let Some(row) = focus {
+                    self.press_setting(row, RowPart::Control);
+                }
+            }
+            Key::Character(space) if space.as_str() == " " => {
+                if let Some(row) = focus {
+                    self.press_setting(row, RowPart::Control);
+                }
+            }
+            _ => {}
+        }
+        self.refresh_settings();
+        self.request_redraw();
+    }
+
+    /// A key while a setting's value is being typed: Enter takes
+    /// it, Esc drops it, anything else edits it.
+    fn type_into_setting(&mut self, event: &KeyInput) {
+        match &event.logical {
+            Key::Named(NamedKey::Enter) => self.stop_typing_a_setting(true),
+            Key::Named(NamedKey::Escape) => self.stop_typing_a_setting(false),
+            Key::Named(NamedKey::Backspace) => {
+                if let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut()) {
+                    text.pop();
+                }
+            }
+            _ => {
+                // Chords are not text.
+                let chord = self.modifiers.super_key() || self.modifiers.control_key();
+                let printable: String = event
+                    .text
+                    .as_deref()
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect();
+                if !chord
+                    && let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut())
+                {
+                    let room = TYPED_MOST.saturating_sub(text.chars().count());
+                    text.extend(printable.chars().take(room));
+                }
+            }
+        }
+        self.refresh_settings();
+        self.request_redraw();
+    }
+
+    fn step_settings(&mut self, by: i32, fits: usize) {
+        if let Some(state) = &mut self.settings {
+            state.step(by, fits);
+        }
+    }
+
+    // ---- changing a setting ----
+
+    /// Press `part` of row `row` of the section on show.
+    fn press_setting(&mut self, row: usize, part: RowPart) {
+        let Some(state) = &self.settings else {
+            return;
+        };
+        let Some(setting) = state.rows().get(row).copied() else {
+            log::error!("a press on settings row {row}, which the section does not have");
+            return;
+        };
+        // The arrow keys ask a toggle for "less" and "more": off, on.
+        let shown = self.settings_config();
+        let outcome = match (setting.pressed(RowPart::Control, &shown, &self.theme), part) {
+            (Outcome::Set(change), RowPart::Less | RowPart::More)
+                if matches!(change.value, Value::Bool(_)) =>
+            {
+                let want = part == RowPart::More;
+                if change.value == Value::Bool(want) {
+                    Outcome::Set(change)
+                } else {
+                    Outcome::Nothing
+                }
+            }
+            _ => setting.pressed(part, &shown, &self.theme),
+        };
+        match outcome {
+            Outcome::Nothing => {}
+            Outcome::Set(change) => self.apply_setting(&change),
+            Outcome::Edit(text) => {
+                // Only a press on the field itself starts typing.
+                if part == RowPart::Control
+                    && let Some(state) = &mut self.settings
+                {
+                    state.typing = Some((setting, text));
+                }
+            }
+            Outcome::Run(action) => {
+                if part == RowPart::Control {
+                    self.run_action(action);
+                }
+            }
+        }
+    }
+
+    /// End typing into a row: keep what was typed, or drop it.
+    pub(super) fn stop_typing_a_setting(&mut self, keep: bool) {
+        let Some((setting, text)) = self.settings.as_mut().and_then(|state| state.typing.take())
+        else {
+            return;
+        };
+        if !keep {
+            return;
+        }
+        let typed = setting.typed(&text).and_then(|change| match &change.value {
+            // A font that is not installed would be swapped for some
+            // other without a word: refuse it by name instead.
+            Value::Text(family)
+                if setting == Setting::FontFamily
+                    && self
+                        .renderer
+                        .as_ref()
+                        .is_some_and(|renderer| !renderer.has_font_family(family)) =>
+            {
+                Err(format!("no font named \"{family}\" is installed"))
+            }
+            _ => Ok(change),
+        });
+        match typed {
+            Ok(change) => {
+                // Typed back as it was: nothing to do or to write. (A
+                // color is not in the config; setting it checks for
+                // itself.)
+                let mut after = self.config.clone();
+                if !change.apply(&mut after) {
+                    return;
+                }
+                if after != self.config || matches!(change.setting, Setting::Color(_)) {
+                    self.apply_setting(&change);
+                }
+            }
+            Err(why) => self.flash_notice(format!("not changed — {why}"), NoticeTone::Warning),
+        }
+    }
+}

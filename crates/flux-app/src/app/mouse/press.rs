@@ -1,0 +1,261 @@
+//! A left press: what it lands on (a tab, a menu row, a line of
+//! history, the pane) and what one, two or three clicks select.
+
+use std::time::{Duration, Instant};
+
+use winit::dpi::PhysicalPosition;
+
+use flux_terminal::state::SelectMode;
+use flux_types::num;
+
+use super::super::{App, PopupState};
+
+const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
+
+const MULTI_CLICK_DIST_PX: f64 = 5.0;
+
+impl App {
+    /// A press on the sidebar or its toggle: switch or close a tab,
+    /// show or hide the panel. Checked first, in every mode (the
+    /// panel sits outside the grid, so nothing below cares). True
+    /// when the press was taken. Chrome clicks are whole clicks:
+    /// their release must not land on the pane as a click of its
+    /// own.
+    pub(super) fn press_on_chrome(&mut self, pos: PhysicalPosition<f64>) -> bool {
+        if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.toggle_sidebar();
+            return true;
+        }
+        if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.close_tab_at(index);
+            return true;
+        }
+        if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.select_tab(index);
+            return true;
+        }
+        // The blank of the panel is still the panel: the press
+        // is not a click on the pane an open rail covers.
+        if self.on_sidebar(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        false
+    }
+
+    /// A press over the panes that is not a click in one: on a row
+    /// of the completion menu or the history panel, Cmd+click on a
+    /// link, or the second press of a double-click whose first took
+    /// such a row. True when the press was taken. Otherwise the pane
+    /// under the pointer has the focus on return, and the press
+    /// goes on as a click in it.
+    pub(super) fn press_before_the_pane(&mut self, pos: PhysicalPosition<f64>) -> bool {
+        // The second press of a double-click whose first took a
+        // row: the row is gone from under the pointer, and the
+        // pane now there was not what was clicked.
+        let now = Instant::now();
+        if self.mouse.took_row.take().is_some_and(|(at, was)| {
+            now.duration_since(at) < MULTI_CLICK_WINDOW
+                && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                && (was.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+        }) {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        // Under the sidebar's check: an open rail lies over these.
+        if self.click_on_menu_or_history(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)) {
+            self.mouse.swallow_release = true;
+            self.mouse.took_row = Some((now, pos));
+            return true;
+        }
+        // Clicking another pane focuses it; the click continues as a
+        // click in that pane.
+        if let Some(id) = self.pane_at_pixel(pos)
+            && self.mux.focused_pane().map(|p| p.id) != Some(id)
+        {
+            self.focus_pane(id);
+        }
+        // Cmd+click opens the link under the pointer. It is
+        // Flux's own, like Shift+drag: a program that asked for
+        // the mouse does not see it.
+        if self.modifiers.super_key() && self.open_link_under_pointer() {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        false
+    }
+
+    /// A press on the completion menu or the history panel: on a
+    /// row, it takes that row (the name is filled in; the command is
+    /// put in the input box to edit or run). Anywhere else on either
+    /// it does nothing, and is not a click on the pane underneath.
+    /// False if the press was on neither.
+    fn click_on_menu_or_history(&mut self, x: f32, y: f32) -> bool {
+        let Some(renderer) = &self.renderer else {
+            return false;
+        };
+        let inside = |rect: flux_types::Rect| {
+            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+        };
+        if matches!(self.popup, PopupState::Autocomplete) {
+            if let Some(row) = renderer.autocomplete_row_at(x, y) {
+                let index = self.menu_first + row;
+                if self.autocomplete.select(index) {
+                    self.commit_autocomplete_selection();
+                } else {
+                    log::error!("the completion menu drew row {index}, which it does not have");
+                }
+                return true;
+            }
+            let on_menu = renderer.autocomplete_rect().is_some_and(inside)
+                || renderer.autocomplete_detail_rect().is_some_and(inside);
+            if on_menu {
+                return true;
+            }
+        }
+        if !renderer.history_panel_rect().is_some_and(inside) {
+            return false;
+        }
+        let row = renderer.history_rows().and_then(|(top, row_h, count)| {
+            let row = ((y - top) / row_h).floor();
+            (y >= top && num::usize_from_f32(row) < count).then_some(num::usize_from_f32(row))
+        });
+        if let Some(row) = row {
+            let taken = self.history_shown.get(row).copied().is_some_and(|place| {
+                self.input_mut()
+                    .is_some_and(|editor| editor.take_from_history(place))
+            });
+            if !taken {
+                log::error!("the history panel drew row {row}, which has no command to take");
+            }
+            self.update_input_display();
+            self.request_redraw();
+        }
+        true
+    }
+
+    /// Note a press at `pos` and which it is of a run: the second of
+    /// a double-click, the third of a triple. A press is one of a
+    /// run when it lands on the same spot within the double-click
+    /// window.
+    fn count_click(&mut self, pos: PhysicalPosition<f64>) {
+        let now = Instant::now();
+        let is_repeat = self
+            .mouse
+            .last_click_at
+            .is_some_and(|t| now.duration_since(t) < MULTI_CLICK_WINDOW)
+            && self.mouse.last_click_pos.is_some_and(|p| {
+                (p.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                    && (p.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+            });
+        self.mouse.click_count = if is_repeat {
+            // 4th click wraps back to a fresh single click.
+            if self.mouse.click_count >= 3 {
+                1
+            } else {
+                self.mouse.click_count + 1
+            }
+        } else {
+            1
+        };
+        self.mouse.last_click_at = Some(now);
+        self.mouse.last_click_pos = Some(pos);
+    }
+
+    pub(super) fn handle_mouse_pressed(&mut self) {
+        let pos = self.mouse.last_cursor_pos;
+
+        self.count_click(pos);
+        self.mouse.is_dragging = true;
+
+        let Some(cell) = self.pixel_to_cell(pos) else {
+            // Click outside the output area (input bar, blank anchor
+            // space) clears any existing selection.
+            self.clear_selection();
+            return;
+        };
+        let right_side = self.pointer_in_right_half(pos);
+
+        // Double-click on a block HEADER loads its command into the
+        // input bar for re-run. Elsewhere, double-click keeps its
+        // word-select meaning.
+        if self.mouse.click_count == 2
+            && !self.raw_mode()
+            && let Some(command) = self
+                .terminal()
+                .and_then(|t| t.block_command_at_row(cell.row))
+        {
+            if let Some(editor) = self.input_mut() {
+                editor.clear();
+                editor.insert_str(&command);
+            }
+            self.update_input_display();
+            self.request_redraw();
+            return;
+        }
+
+        let base_mode = match self.mouse.click_count {
+            2 => SelectMode::Word,
+            3 => SelectMode::Line,
+            _ => SelectMode::Char,
+        };
+        let mode = if self.modifiers.alt_key() {
+            SelectMode::Block
+        } else {
+            base_mode
+        };
+
+        let shift = self.modifiers.shift_key();
+        if let Some(pane) = self.pane_mut() {
+            let term = &mut pane.terminal;
+            if shift && term.has_selection() {
+                term.update_selection(cell.col, cell.row, right_side);
+            } else {
+                term.start_selection(mode, cell.col, cell.row, right_side);
+            }
+        }
+        self.update_display();
+        self.request_redraw();
+    }
+
+    /// A plain single click (no drag): select the block under the
+    /// pointer — the whole block highlights, Warp-style — or clear the
+    /// highlight when the click landed on no block. Anything that
+    /// selected text is a selection, not a click.
+    pub(super) fn maybe_select_block(&mut self) {
+        if self.raw_mode() || self.mouse.click_count != 1 {
+            return;
+        }
+        let selected_text = self
+            .terminal()
+            .is_some_and(|t| t.selection_text().is_some());
+        if selected_text {
+            return;
+        }
+        let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
+        let changed = match (cell, self.pane_mut()) {
+            (Some(cell), Some(pane)) => {
+                if pane.terminal.select_block_at_row(cell.row) {
+                    true
+                } else {
+                    let had = pane.terminal.has_block_selection();
+                    pane.terminal.clear_block_selection();
+                    had
+                }
+            }
+            (None, Some(pane)) => {
+                let had = pane.terminal.has_block_selection();
+                pane.terminal.clear_block_selection();
+                had
+            }
+            _ => false,
+        };
+        if changed {
+            self.update_display();
+            self.request_redraw();
+        }
+    }
+}

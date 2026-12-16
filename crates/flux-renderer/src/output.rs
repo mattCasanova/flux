@@ -4,9 +4,15 @@
 //! pane's instances: per-cell backgrounds, glyphs, and the optional
 //! shell cursor block. Handles the bottom-anchor y-shift in cooked mode.
 
+mod anchor;
+mod padding;
+
+pub(crate) use padding::PaddingVote;
+
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
-use crate::renderer::{AltBgPolicy, CursorStyle, Renderer};
+use crate::renderer::{CursorStyle, Renderer};
+use anchor::bottom_anchor_shift;
 use flux_types::{CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, num};
 
 /// Where and how one pane's grid is painted.
@@ -29,40 +35,6 @@ fn blend_tint(bg: Color, tint: Color) -> Color {
     blend_over(bg, tint, tint.a)
 }
 
-/// Rows to shift a bottom-anchored grid down by.
-///
-/// Anchors on the LAST CONTENT ROW, not the raw cursor row: an inline
-/// TUI (Claude Code's Ink prompts) parks its cursor on whichever row
-/// is selected, and anchoring there made every arrow press shift the
-/// whole frame — and pushed the UI's trailing lines below the output
-/// area into the input bar (dogfood 2026-08-15, pain #23). The cursor
-/// row still counts as content (a streaming command's cursor sits one
-/// row past its output), so the anchor is the max of both. A grid
-/// with no cursor keeps its rows in place (scrolled views).
-fn bottom_anchor_shift(grid: &TerminalGrid, clear: Color) -> usize {
-    let last_row = grid.rows.saturating_sub(1);
-    let cursor_row = grid.cursor.map(|(_, r)| r);
-    let content_row = last_content_row(grid, clear);
-    let anchor_row = match (cursor_row, content_row) {
-        (Some(c), Some(l)) => c.max(l),
-        (Some(c), None) => c,
-        (None, _) => last_row,
-    };
-    last_row.saturating_sub(anchor_row.min(last_row))
-}
-
-/// Last row that holds visible content: a non-blank character, or a
-/// background differing from `clear` (a TUI's tinted-but-blank row is
-/// content). None for an empty grid.
-fn last_content_row(grid: &TerminalGrid, clear: Color) -> Option<usize> {
-    (0..grid.rows).rev().find(|&row| {
-        (0..grid.cols).any(|col| {
-            let cell = grid.get(row, col);
-            !matches!(cell.character, ' ' | '\0') || !color_matches(cell.bg, clear)
-        })
-    })
-}
-
 fn blend_over(bg: Color, tint: Color, alpha: f32) -> Color {
     Color::new(
         tint.r * alpha + bg.r * (1.0 - alpha),
@@ -70,114 +42,6 @@ fn blend_over(bg: Color, tint: Color, alpha: f32) -> Color {
         tint.b * alpha + bg.b * (1.0 - alpha),
         1.0,
     )
-}
-
-/// Frames a perimeter winner must hold before the padding adopts it —
-/// keeps partial repaints (clear-then-redraw) from flickering the frame.
-const ALT_BG_STABLE_FRAMES: u32 = 3;
-
-/// The vote on the padding's color under a full-screen program: the
-/// perimeter color winning now (quantized), how many frames in a row
-/// it has won, and the color the padding has been given. A new color
-/// is only committed after a stable streak, so partial repaints
-/// cannot flicker the frame. Nothing committed: no stable majority
-/// yet, and the theme's background is used.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PaddingVote {
-    candidate: Option<[u8; 4]>,
-    streak: u32,
-    committed: Option<Color>,
-}
-
-impl PaddingVote {
-    /// No vote yet: the next full-screen program starts a new one.
-    pub(crate) const fn new() -> Self {
-        Self {
-            candidate: None,
-            streak: 0,
-            committed: None,
-        }
-    }
-}
-
-fn quantize(color: Color) -> [u8; 4] {
-    [
-        num::u8_from_f32(color.r * 255.0),
-        num::u8_from_f32(color.g * 255.0),
-        num::u8_from_f32(color.b * 255.0),
-        num::u8_from_f32(color.a * 255.0),
-    ]
-}
-
-impl Renderer {
-    /// Debounced perimeter-majority background for alt-screen padding.
-    /// Commits a new color only when it (a) holds a strict majority of
-    /// the perimeter and (b) has won for `ALT_BG_STABLE_FRAMES`
-    /// consecutive frames — except the very first commit after entering
-    /// the alt screen, which is immediate so vim doesn't flash the
-    /// theme color on launch. No stable majority → theme background.
-    fn debounced_edge_bg(&mut self, grid: &TerminalGrid) -> Color {
-        let (winner, votes, total) = dominant_edge_bg_stats(grid);
-        let key = quantize(winner);
-
-        let vote = &mut self.alt_bg;
-        if vote.candidate == Some(key) {
-            vote.streak = vote.streak.saturating_add(1);
-        } else {
-            vote.candidate = Some(key);
-            vote.streak = 1;
-        }
-
-        let has_majority = votes * 2 > total;
-        let stable = vote.streak >= ALT_BG_STABLE_FRAMES || vote.committed.is_none();
-        if has_majority && stable {
-            vote.committed = Some(winner);
-        }
-
-        // No stable majority yet: the theme's background.
-        vote.committed.unwrap_or(self.clear_color)
-    }
-}
-
-/// The most common cell background along the grid perimeter — what an
-/// alt-screen program "means" by its background color, robust against
-/// individually tinted rows (statuslines, highlighted entries, Claude
-/// Code's prompt rows). The full perimeter (not just top/bottom rows)
-/// keeps a single full-width statusline from tying the vote. Returns
-/// `(winner, votes_for_winner, total_votes)` so callers can require a
-/// strict majority.
-fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
-    let mut counts: std::collections::HashMap<[u8; 4], (usize, Color)> =
-        std::collections::HashMap::new();
-    let mut total = 0usize;
-    let mut tally = |bg: Color| {
-        counts.entry(quantize(bg)).or_insert((0, bg)).0 += 1;
-        total += 1;
-    };
-
-    let last_row = grid.rows - 1;
-    let last_col = grid.cols - 1;
-    for col in 0..grid.cols {
-        tally(grid.get(0, col).bg);
-        if last_row > 0 {
-            tally(grid.get(last_row, col).bg);
-        }
-    }
-    // Side columns, excluding the corners already counted above.
-    for row in 1..last_row.max(1) {
-        tally(grid.get(row, 0).bg);
-        if last_col > 0 {
-            tally(grid.get(row, last_col).bg);
-        }
-    }
-
-    counts
-        .into_values()
-        .max_by_key(|(count, _)| *count)
-        .map_or_else(
-            || (Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)),
-            |(votes, color)| (color, votes, total),
-        )
 }
 
 /// What every row of one pane's grid is drawn with: where the pane
@@ -290,37 +154,6 @@ impl Renderer {
         self.pane_instances.insert(pane_id, instances);
         self.set_scrollbar(pane_id, grid, view);
         self.rebuild_combined_buffer();
-    }
-
-    /// The window's padding color, as the pane that decides it has
-    /// it:
-    /// - Alt screen (a grid not bottom-anchored): per `alt_bg_policy`
-    ///   — the default syncs to the program's background (a majority
-    ///   vote over the grid's perimeter, NOT a single-cell sample:
-    ///   Claude Code tints individual rows and a corner sample
-    ///   flashed the padding) so vim et al fill the window edge to
-    ///   edge. Debounced: see [`PaddingVote`].
-    /// - Cooked and scrolled into history: the optional `scrolled_bg`
-    ///   tint, as a "not at the live tail" cue.
-    /// - Otherwise: the user's theme background.
-    fn padding_color(&mut self, grid: &TerminalGrid, bottom_anchor: bool) -> Color {
-        if !bottom_anchor && grid.rows > 0 && grid.cols > 0 {
-            return match self.alt_bg_policy {
-                AltBgPolicy::Sync => self.debounced_edge_bg(grid),
-                AltBgPolicy::Theme => self.clear_color,
-                AltBgPolicy::Fixed(color) => color,
-            };
-        }
-        // Leaving (or never on) the alt screen: reset the debounce
-        // so the next alt-screen program starts a fresh election.
-        self.alt_bg = PaddingVote::new();
-        if grid.display_offset > 0
-            && let Some(scrolled) = self.scrolled_bg
-        {
-            scrolled
-        } else {
-            self.clear_color
-        }
     }
 
     /// What the rows of `grid` are drawn with, its rows shifted down
@@ -491,206 +324,5 @@ impl Renderer {
             let x = pad_x + num::f32_from_usize(i) * cell_w;
             self.render_glyph(ch, style, x, pad_y, baseline, color, bar_bg, instances);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn grid_with_bgs(rows: usize, cols: usize, default: Color) -> TerminalGrid {
-        let mut grid = TerminalGrid::new(cols, rows);
-        for r in 0..rows {
-            for c in 0..cols {
-                grid.set(
-                    r,
-                    c,
-                    CellData {
-                        bg: default,
-                        ..CellData::default()
-                    },
-                );
-            }
-        }
-        grid
-    }
-
-    #[test]
-    fn uniform_background_wins_with_full_majority() {
-        let bg = Color::new(0.1, 0.2, 0.3, 1.0);
-        let grid = grid_with_bgs(24, 80, bg);
-        let (winner, votes, total) = dominant_edge_bg_stats(&grid);
-        assert_eq!(winner, bg);
-        assert_eq!(votes, total);
-    }
-
-    #[test]
-    fn single_tinted_corner_does_not_flip_the_padding() {
-        let bg = Color::new(0.1, 0.2, 0.3, 1.0);
-        let tint = Color::new(0.4, 0.3, 0.2, 1.0);
-        let mut grid = grid_with_bgs(24, 80, bg);
-        // A tinted element scrolled into the top-left corner (the old
-        // single-cell sample would have adopted it).
-        for c in 0..10 {
-            grid.set(
-                0,
-                c,
-                CellData {
-                    bg: tint,
-                    ..CellData::default()
-                },
-            );
-        }
-        let (winner, votes, total) = dominant_edge_bg_stats(&grid);
-        assert_eq!(winner, bg);
-        assert!(votes * 2 > total, "true background holds a majority");
-    }
-
-    #[test]
-    fn statusline_bottom_row_does_not_outvote_normal_bg() {
-        let bg = Color::new(0.1, 0.2, 0.3, 1.0);
-        let status = Color::new(0.5, 0.5, 0.5, 1.0);
-        let mut grid = grid_with_bgs(24, 80, bg);
-        // vim-style full-width statusline on the bottom row: 80 status
-        // cells vs 80 top-row cells + 44 side-column cells of Normal —
-        // Normal must win decisively.
-        for c in 0..80 {
-            grid.set(
-                23,
-                c,
-                CellData {
-                    bg: status,
-                    ..CellData::default()
-                },
-            );
-        }
-        let (winner, votes, total) = dominant_edge_bg_stats(&grid);
-        assert_eq!(winner, bg);
-        assert!(votes * 2 > total);
-    }
-
-    #[test]
-    fn even_split_has_no_majority() {
-        let a = Color::new(0.1, 0.2, 0.3, 1.0);
-        let b = Color::new(0.5, 0.5, 0.5, 1.0);
-        // Two-row grid: top row all `a`, bottom row all `b` — a 50/50
-        // perimeter (sides contribute nothing on a 2-row grid). Neither
-        // color may claim a strict majority, so the debounce falls back
-        // to the theme background.
-        let mut grid = grid_with_bgs(2, 40, a);
-        for c in 0..40 {
-            grid.set(
-                1,
-                c,
-                CellData {
-                    bg: b,
-                    ..CellData::default()
-                },
-            );
-        }
-        let (_, votes, total) = dominant_edge_bg_stats(&grid);
-        assert!(votes * 2 <= total, "no strict majority on an even split");
-    }
-}
-
-#[cfg(test)]
-mod anchor_tests {
-    use super::*;
-
-    const CLEAR: Color = Color::new(0.1, 0.1, 0.2, 1.0);
-
-    fn grid_with(
-        rows: usize,
-        content: &[(usize, &str)],
-        cursor: Option<(usize, usize)>,
-    ) -> TerminalGrid {
-        let mut grid = TerminalGrid::new(40, rows);
-        for cell in &mut grid.cells {
-            cell.bg = CLEAR;
-        }
-        for &(row, text) in content {
-            for (col, ch) in text.chars().enumerate() {
-                grid.set(
-                    row,
-                    col,
-                    CellData {
-                        character: ch,
-                        fg: Color::default(),
-                        bg: CLEAR,
-                        flags: CellFlags::empty(),
-                    },
-                );
-            }
-        }
-        grid.cursor = cursor;
-        grid
-    }
-
-    /// The Claude Code trust-prompt scenario: a 6-row inline UI with
-    /// the cursor parked on the selected menu row. The shift must pin
-    /// the UI's LAST line to the bottom and stay put as the cursor
-    /// moves between menu rows — anchoring on the cursor made every
-    /// arrow press jump the frame and bled the trailing lines into
-    /// the input bar.
-    #[test]
-    fn tui_anchor_is_stable_across_cursor_movement_and_never_overflows() {
-        let ui: &[(usize, &str)] = &[
-            (0, "Accessing workspace:"),
-            (2, "> 1. Yes, I trust this folder"),
-            (3, "  2. No, exit"),
-            (5, "Enter to confirm - Esc to cancel"),
-        ];
-        let on_row2 = bottom_anchor_shift(&grid_with(24, ui, Some((0, 2))), CLEAR);
-        let on_row3 = bottom_anchor_shift(&grid_with(24, ui, Some((0, 3))), CLEAR);
-        assert_eq!(
-            on_row2, on_row3,
-            "moving the selection must not move the frame"
-        );
-        // Last content row (5) lands on the bottom row (23): shift 18,
-        // and rows 0..=5 all stay inside the 24-row area.
-        assert_eq!(on_row2, 18);
-    }
-
-    #[test]
-    fn streaming_output_still_anchors_on_the_cursor_row() {
-        // `ls` printed rows 0..=1; the shell cursor sits on blank row 2.
-        let grid = grid_with(24, &[(0, "a"), (1, "b")], Some((0, 2)));
-        assert_eq!(
-            bottom_anchor_shift(&grid, CLEAR),
-            21,
-            "cursor row hugs the bottom"
-        );
-    }
-
-    #[test]
-    fn tinted_blank_rows_count_as_content() {
-        let mut grid = grid_with(24, &[(0, "x")], Some((0, 0)));
-        // A TUI paints row 4 with a tinted background and no glyphs.
-        for col in 0..grid.cols {
-            let mut cell = *grid.get(4, col);
-            cell.bg = Color::new(0.5, 0.2, 0.2, 1.0);
-            grid.set(4, col, cell);
-        }
-        assert_eq!(
-            bottom_anchor_shift(&grid, CLEAR),
-            19,
-            "tinted row 4 is the anchor"
-        );
-    }
-
-    #[test]
-    fn empty_grid_and_no_cursor_cases() {
-        let empty = grid_with(24, &[], Some((0, 0)));
-        assert_eq!(
-            bottom_anchor_shift(&empty, CLEAR),
-            23,
-            "cursor row 0 anchors"
-        );
-        let scrolled = grid_with(24, &[(0, "x")], None);
-        assert_eq!(
-            bottom_anchor_shift(&scrolled, CLEAR),
-            0,
-            "no cursor → no shift"
-        );
     }
 }

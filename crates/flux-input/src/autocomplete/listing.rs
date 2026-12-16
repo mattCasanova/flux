@@ -1,0 +1,101 @@
+//! What a folder holds, as candidates, and the path a typed word
+//! names once `~` and variables are filled in.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use super::{Candidate, CandidateKind};
+
+/// Expand `~` and `$VAR` / `${VAR}` in a path string.
+pub(super) fn expand_shell_vars(input: &str) -> String {
+    let mut result = input.to_string();
+
+    // Expand ~ at the start to the home directory.
+    if result.starts_with('~')
+        && let Some(home) = dirs::home_dir()
+    {
+        result = result.replacen('~', &home.to_string_lossy(), 1);
+    }
+
+    // Expand $VAR and ${VAR} patterns.
+    let mut output = String::with_capacity(result.len());
+    let mut chars = result.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '$' {
+            let braced = chars.peek() == Some(&'{');
+            if braced {
+                chars.next(); // consume '{'
+            }
+            let mut var_name = String::new();
+            while let Some(&c) = chars.peek() {
+                if braced {
+                    if c == '}' {
+                        chars.next();
+                        break;
+                    }
+                } else if !c.is_alphanumeric() && c != '_' {
+                    break;
+                }
+                var_name.push(c);
+                chars.next();
+            }
+            if let Ok(val) = std::env::var(&var_name) {
+                output.push_str(&val);
+            } else {
+                // Unknown var — leave as-is.
+                output.push('$');
+                if braced {
+                    output.push('{');
+                }
+                output.push_str(&var_name);
+                if braced {
+                    output.push('}');
+                }
+            }
+        } else {
+            output.push(ch);
+        }
+    }
+    output
+}
+
+/// List directory entries, sorted: directories first, then files,
+/// then symlinks — alphabetical within each group.
+/// Hidden files (dotfiles) are excluded unless the user's prefix
+/// starts with `.`. `dirs_only` filters to directories when true.
+pub(super) fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
+    let mut candidates = Vec::new();
+    for entry in fs::read_dir(cwd)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // Skip dotfiles — they'll be included when the prefix filter
+        // starts with '.' (handled in recompute_visible).
+        if name.starts_with('.') {
+            continue;
+        }
+        let metadata = entry.metadata().ok();
+        let kind = match metadata {
+            Some(m) if m.is_dir() => CandidateKind::Directory,
+            Some(m) if m.is_symlink() => CandidateKind::Symlink,
+            Some(m) if m.is_file() => CandidateKind::File,
+            _ => CandidateKind::Other,
+        };
+        if dirs_only && kind != CandidateKind::Directory {
+            continue;
+        }
+        candidates.push(Candidate { name, kind });
+    }
+    candidates.sort_by(|a, b| {
+        let rank = |k: CandidateKind| match k {
+            CandidateKind::Directory => 0,
+            CandidateKind::File => 1,
+            CandidateKind::Symlink => 2,
+            CandidateKind::Other => 3,
+        };
+        rank(a.kind)
+            .cmp(&rank(b.kind))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(candidates)
+}

@@ -8,6 +8,7 @@
 
 mod clipboard;
 mod display;
+mod event_loop;
 #[cfg(test)]
 mod harness;
 mod initialize;
@@ -17,6 +18,7 @@ mod layout;
 pub(crate) mod links;
 mod menu_detail;
 mod mouse;
+mod notice;
 mod overlays;
 mod popup;
 mod reload;
@@ -24,18 +26,16 @@ mod scroll;
 mod search;
 mod session;
 mod settings;
+mod sidebar;
 mod tabs;
 mod terminal_events;
+mod timers;
 
-use flux_types::num;
 use std::sync::Arc;
 
 use arboard::Clipboard;
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
-use winit::window::{Window, WindowId};
+use winit::window::Window;
 
 use flux_input::{Autocomplete, CommandHistory, InputEditor};
 use flux_terminal::state::TerminalState;
@@ -94,73 +94,6 @@ impl App {
         let (theme, problems) = self.config.theme.resolve_with(&self.themes);
         self.theme = theme;
         self.theme_problems = problems;
-    }
-
-    /// Do whatever has come due by `now` — a sidebar refresh, a
-    /// notice whose time is up, a save of the session — and return
-    /// when to wake next, if anything is still pending.
-    pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
-        if self.sidebar_wakeup.is_some_and(|at| now >= at) {
-            self.sidebar_wakeup = None;
-            self.update_sidebar();
-            self.request_redraw();
-        }
-        // The rail on its way open or closed: draw where it has got
-        // to. So too a working tab's sliding bar.
-        let rail_moving = self.rail.moving(now);
-        if rail_moving || self.rail_was_moving {
-            self.rail_was_moving = rail_moving;
-            self.update_sidebar_at(now);
-            self.request_redraw();
-        } else if self.sweeping && !self.window_hidden {
-            // Only the bar has moved: the entries are as they were,
-            // and nothing is asked of the disk or the system to draw
-            // the next frame of it.
-            self.advance_sweep(now);
-        }
-        self.poll_config(now);
-        self.next_waiting_flash(now);
-        // Compared, not scheduled: a wake-up that arrives a moment
-        // early or is overtaken by another event cannot leave a
-        // lapsed notice on screen.
-        if self.sync_notice(now) {
-            self.request_redraw();
-        }
-        if self.session_save_due.is_some_and(|at| now >= at) {
-            self.save_session();
-        }
-        if self.cursor_turns_at.is_some_and(|at| now >= at) {
-            self.cursor_turns_at = Some(now + CURSOR_BLINK);
-            // Nothing is redrawn for a cursor that is not on screen:
-            // behind an overlay, or with the settings page in front.
-            // It waits shown, to be there when it is uncovered.
-            let covered = self.overlay_open() || self.settings_shown();
-            let on = covered || !self.cursor_on;
-            if on != self.cursor_on {
-                self.cursor_on = on;
-                self.show_cursor_phase();
-            }
-        }
-        self.sidebar_wakeup = self
-            .mux
-            .tabs
-            .iter()
-            .flat_map(|tab| tab.root.panes())
-            .filter_map(|pane| pane.next_sidebar_change(now))
-            .min();
-        [
-            rail_moving.then(|| now + crate::rail::FRAME),
-            // A window nobody can see owes no frames.
-            (self.sweeping && !self.window_hidden).then(|| now + SWEEP_FRAME),
-            self.sidebar_wakeup,
-            self.notice_deadline(now),
-            self.session_save_due,
-            self.cursor_turns_at,
-            self.watch.as_ref().map(|watch| watch.due),
-        ]
-        .into_iter()
-        .flatten()
-        .min()
     }
 }
 
@@ -368,14 +301,6 @@ impl App {
         self.mux.focused_pane().map(|pane| &pane.input)
     }
 
-    /// The display's scale changed (the window moved to another
-    /// monitor); `size` is the window's size in the new pixels.
-    pub(crate) fn on_scale_changed(&mut self, scale: f32, size: (u32, u32)) {
-        self.screen.width = size.0;
-        self.screen.height = size.1;
-        self.handle_scale_change(scale);
-    }
-
     // ---- mouse entry points ----
     //
     // What `window_event` calls for each mouse event. An open overlay
@@ -396,107 +321,6 @@ impl App {
         return std::time::Instant::now() + self.clock_ahead;
         #[cfg(not(test))]
         std::time::Instant::now()
-    }
-
-    pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
-        if self.overlay_open() {
-            self.handle_overlay_wheel(delta);
-        } else if self.sidebar_rail && self.pointer_on_sidebar() {
-            // A rail lies over the panes: it does not scroll, and
-            // what it covers must not. (Over the full panel, which
-            // covers nothing, the wheel scrolls the pane as before.)
-        } else if self.settings_shown() && self.handle_settings_wheel(delta) {
-            // The page scrolled.
-        } else {
-            self.handle_mouse_wheel(delta);
-        }
-    }
-
-    pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.mouse.sidebar_drag.is_some() {
-            // The edge of the sidebar is held: the move is its, and
-            // nothing under the pointer hears of it.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
-            if self.drag_sidebar_edge(position.x) {
-                return;
-            }
-        }
-        self.route_cursor_moved(position);
-        self.show_pointer_shape();
-    }
-
-    fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.overlay_open() {
-            // Keep tracking the pointer: the first click after the
-            // overlay closes must land where the pointer is.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
-            self.handle_overlay_pointer();
-        } else if self.settings_shown() {
-            // Over the page, nothing under it is hovered; beside it,
-            // the sidebar still is.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
-            let over_page = self.handle_settings_pointer();
-            let tab = (!over_page).then(|| self.tab_under_pointer()).flatten();
-            self.set_sidebar_hover(tab);
-            self.aim_rail();
-        } else {
-            self.handle_mouse_moved(position);
-        }
-    }
-
-    pub(crate) fn on_cursor_left(&mut self) {
-        self.mouse.in_window = false;
-        self.show_pointer_shape();
-        self.set_sidebar_hover(None);
-        self.aim_rail();
-        if self.overlay_open() {
-            self.handle_overlay_pointer();
-        }
-    }
-
-    pub(crate) fn on_mouse_button(
-        &mut self,
-        state: winit::event::ElementState,
-        button: winit::event::MouseButton,
-    ) {
-        // The release of a held sidebar edge, whatever has opened
-        // over the window since it was taken hold of.
-        if state == winit::event::ElementState::Released
-            && self.mouse.sidebar_drag.is_some()
-            && self.sidebar_edge_button(state, button)
-        {
-            return;
-        }
-        if self.overlay_open() {
-            match state {
-                winit::event::ElementState::Pressed => self.handle_overlay_mouse_press(button),
-                // The release of a press the overlay took and stayed
-                // open for. (When the press closed it, the release
-                // comes by the path below and is swallowed there.)
-                winit::event::ElementState::Released => self.mouse.swallow_release = false,
-            }
-            return;
-        }
-        // The sidebar's edge, beside the panes or the settings page.
-        if self.sidebar_edge_button(state, button) {
-            return;
-        }
-        if self.settings_shown()
-            && state == winit::event::ElementState::Pressed
-            && self.handle_settings_press(button)
-        {
-            return;
-        }
-        // The release of the press that closed an overlay (or hit the
-        // sidebar) is not a click on what was under it.
-        let swallowed = std::mem::take(&mut self.mouse.swallow_release);
-        if swallowed && state == winit::event::ElementState::Released {
-            return;
-        }
-        self.handle_mouse_input(state, button);
     }
 
     #[expect(
@@ -578,124 +402,5 @@ impl App {
             last_key_action: None,
             last_menu_action: None,
         }
-    }
-}
-
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-
-        if let Err(e) = self.initialize(event_loop) {
-            log::error!("Failed to initialize: {e}");
-            event_loop.exit();
-        }
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        match event {
-            WindowEvent::CloseRequested => {
-                event_loop.exit();
-            }
-
-            WindowEvent::Resized(size) => {
-                self.handle_resize(size.width, size.height);
-            }
-
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                // The window already has its size for the new scale
-                // (the `Resized` that says so comes right after). Lay
-                // out with both new values, not the new scale against
-                // the old size — that resized every shell twice.
-                let Some(window) = &self.window else {
-                    log::error!("scale change with no window; ignoring");
-                    return;
-                };
-                let size = window.inner_size();
-                self.on_scale_changed(num::f32_from_f64(scale_factor), (size.width, size.height));
-            }
-
-            WindowEvent::Occluded(hidden) => {
-                self.window_hidden = hidden;
-                if !hidden {
-                    // Back in view: draw where things have got to.
-                    self.update_sidebar();
-                    self.request_redraw();
-                }
-            }
-            WindowEvent::RedrawRequested => {
-                self.handle_redraw();
-            }
-
-            WindowEvent::KeyboardInput {
-                event,
-                is_synthetic: false,
-                ..
-            } => {
-                // Only presses do anything; releases are dropped here.
-                if event.state == winit::event::ElementState::Pressed {
-                    self.handle_keyboard(&KeyInput::from_event(&event));
-                }
-            }
-
-            WindowEvent::ModifiersChanged(new) => {
-                self.modifiers = new.state();
-            }
-
-            WindowEvent::MouseWheel { delta, .. } => self.on_mouse_wheel(delta),
-
-            WindowEvent::CursorMoved { position, .. } => self.on_cursor_moved(position),
-
-            WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
-
-            // The button's release may go to whatever took the
-            // keyboard: a held sidebar edge is let go here.
-            WindowEvent::Focused(false) => self.end_sidebar_drag(),
-
-            WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
-
-            _ => {}
-        }
-    }
-
-    /// Runs after every batch of events, just before the loop sleeps.
-    ///
-    /// Two things about a running pane change with no event to say so:
-    /// the program the shell just started becomes the foreground (and
-    /// can be named), and a program that stays silent turns from
-    /// working to waiting. The loop sleeps until the next such moment
-    /// and redraws the sidebar when it comes. With nothing running it
-    /// just waits.
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let next = self.run_timers(self.now());
-        event_loop.set_control_flow(match next {
-            Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
-            None => winit::event_loop::ControlFlow::Wait,
-        });
-    }
-
-    /// The loop is ending: the window was closed, the app was quit,
-    /// or the last tab went. Save what there is to come back to.
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        self.close_session();
-    }
-
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
-        // A wake-up is either shell output or a pick in the menu bar.
-        self.run_menu_picks();
-        // PTY output arrived — process and redraw
-        self.process_pty_output();
-        if self.shell_exited {
-            log::info!("Shell exited — closing window");
-            event_loop.exit();
-            return;
-        }
-        self.request_redraw();
     }
 }

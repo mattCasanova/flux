@@ -23,15 +23,21 @@ mod tests {
     /// The screens built on the kit, by source. A new screen goes on
     /// this list. (Not on it: the input bar and the find bar, which
     /// sit on the terminal's own grid and are drawn cell by cell.)
-    const SCREENS: [(&str, &str); 8] = [
+    const SCREENS: [(&str, &str); 14] = [
         ("card.rs", include_str!("../card.rs")),
         ("history.rs", include_str!("../history.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
+        ("overlay/layout.rs", include_str!("../overlay/layout.rs")),
+        ("overlay/paint.rs", include_str!("../overlay/paint.rs")),
         ("sidebar.rs", include_str!("../sidebar.rs")),
+        ("sidebar/panel.rs", include_str!("../sidebar/panel.rs")),
+        ("sidebar/sweep.rs", include_str!("../sidebar/sweep.rs")),
         ("notice.rs", include_str!("../notice.rs")),
         ("titlebar.rs", include_str!("../titlebar.rs")),
         ("page.rs", include_str!("../page.rs")),
         ("popup.rs", include_str!("../popup.rs")),
+        ("popup/menu.rs", include_str!("../popup/menu.rs")),
+        ("popup/detail.rs", include_str!("../popup/detail.rs")),
     ];
 
     /// The code of a file without its tests and comments.

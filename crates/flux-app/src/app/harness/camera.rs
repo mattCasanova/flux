@@ -1,0 +1,389 @@
+//! The camera: a tour of the app's screens, saved as pictures when
+//! `FLUX_SNAPSHOT_DIR` is set.
+
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+use crate::keys::Action;
+
+use super::test_app::{PROMPT, RUNNING, TestApp, finished};
+
+impl TestApp {
+    /// Draw the app as it stands and save it as `name`.png in `dir`.
+    fn shoot(&mut self, dir: &std::path::Path, name: &str) {
+        self.app.update_display();
+        let path = dir.join(format!("{name}.png"));
+        self.app
+            .renderer
+            .as_mut()
+            .unwrap()
+            .capture()
+            .expect("capture")
+            .write_png(&path)
+            .expect("write png");
+        eprintln!("wrote {}", path.display());
+    }
+}
+
+/// Not an assertion — a camera. With `FLUX_SNAPSHOT_DIR` set (and a
+/// GPU), walks the whole app through its screens and saves each as a
+/// PNG there, so they can be looked at. Does nothing otherwise.
+#[test]
+fn snapshot_app_screens_when_asked() {
+    let Some(dir) = std::env::var_os("FLUX_SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("create FLUX_SNAPSHOT_DIR");
+    let cwd = std::env::temp_dir().join(format!("flux-camera-{}", std::process::id()));
+    for name in ["alpha", "albatross"] {
+        std::fs::create_dir_all(cwd.join(name)).unwrap();
+    }
+    std::fs::write(cwd.join("almanac.txt"), "x").unwrap();
+    let camera = Camera { dir, cwd };
+
+    camera.tour(PANES_AND_SIDEBAR);
+    camera.tour(CARDS_AND_THE_COMMAND_LINE);
+    std::fs::remove_dir_all(&camera.cwd).unwrap();
+    camera.tour(&[scene_theme_picker]);
+    for (name, _) in crate::theme::BUILT_IN {
+        camera.shoot_theme(name);
+    }
+}
+
+/// Where the camera saves its pictures, and a folder of its own with
+/// a few names in it for the shells to stand in.
+struct Camera {
+    dir: std::path::PathBuf,
+    pub(super) cwd: std::path::PathBuf,
+}
+
+/// One stop on a tour: gets the app to a screen, saves a picture or
+/// a few of it, and tidies up for the scene after it.
+type Scene = fn(&mut TestApp, &Camera);
+
+/// One window walked from a single pane to the settings page. Each
+/// scene starts from where the one before it left the app.
+const PANES_AND_SIDEBAR: &[Scene] = &[
+    scene_completion_popup,
+    scene_split,
+    scene_zoomed,
+    scene_close_warning,
+    scene_two_tabs,
+    scene_rail,
+    scene_settings,
+];
+
+/// A second window: two tabs, the second with a program that has
+/// named its session. Each scene starts from where the one before it
+/// left the app.
+const CARDS_AND_THE_COMMAND_LINE: &[Scene] = &[
+    scene_cards,
+    scene_input_color,
+    scene_history,
+    scene_menu,
+    scene_ui_large,
+    scene_sweep,
+];
+
+impl Camera {
+    /// A new app, taken through `scenes` in order.
+    fn tour(&self, scenes: &[Scene]) {
+        let mut t = TestApp::new().expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
+        for scene in scenes {
+            scene(&mut t, self);
+        }
+    }
+
+    /// `theme-<name>`: a built-in theme with a little of everything
+    /// on screen: output in the sixteen colors, a failed command, a
+    /// split, the sidebar with a second tab, and a notice.
+    fn shoot_theme(&self, name: &str) {
+        let mut t = TestApp::themed(name).expect("a GPU is required");
+        t.feed(0, RUNNING);
+        t.feed(0, sixteen_colors().as_bytes());
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+        t.feed(0, RUNNING);
+        t.feed(0, b"cargo: this one failed\r\n");
+        t.feed(0, &finished(1));
+        t.feed(0, PROMPT);
+        t.type_text("echo typed in the input box");
+        t.act(Action::SplitRight);
+        t.feed(1, PROMPT);
+        t.feed(1, RUNNING);
+        t.feed(1, b"a program is running here\r\n");
+        t.act(Action::NewTab);
+        t.act(Action::PrevTab);
+        t.act(Action::ClosePane);
+        t.shoot(&self.dir, &format!("theme-{name}"));
+        if name == "tokyo-night-neon" {
+            scene_neon_overlays(&mut t, self);
+        }
+    }
+}
+
+/// Three lines of shell output: the eight normal colors, the eight
+/// bright ones, then plain, bold and reversed text.
+fn sixteen_colors() -> String {
+    use std::fmt::Write as _;
+
+    let mut colors = String::from("normal ");
+    for color in 0..8 {
+        write!(colors, "\x1b[3{color}m\u{2588}\u{2588}abc ").expect("a String takes any text");
+    }
+    colors.push_str("\x1b[0m\r\nbright ");
+    for color in 0..8 {
+        write!(colors, "\x1b[9{color}m\u{2588}\u{2588}abc ").expect("a String takes any text");
+    }
+    colors.push_str("\x1b[0m\r\nplain text, \x1b[1mbold\x1b[0m, \x1b[7mreversed\x1b[0m\r\n");
+    colors
+}
+
+/// `theme-neon-palette`, `theme-neon-settings`: the command palette
+/// and the settings page in one theme. The palette's selected row is
+/// the one place a theme's "selected" pair is seen whole.
+fn scene_neon_overlays(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::CommandPalette);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "theme-neon-palette");
+    t.key(NamedKey::Escape);
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "theme-neon-settings");
+    t.act(Action::ClosePane);
+}
+
+/// `app-popup`: one pane with some output and a completion menu open.
+fn scene_completion_popup(t: &mut TestApp, camera: &Camera) {
+    let osc7 = format!("\x1b]7;file://localhost{}\x1b\\", camera.cwd.display());
+    t.feed(0, RUNNING);
+    t.feed(0, b"total 3\r\nalbatross  alpha  almanac.txt\r\n");
+    t.feed(0, &finished(0));
+    t.feed(0, osc7.as_bytes());
+    t.feed(0, PROMPT);
+    t.type_text("cd al");
+    t.key(NamedKey::Tab);
+    t.shoot(&camera.dir, "app-popup");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+}
+
+/// `app-split`: two panes; the right one has a program running.
+fn scene_split(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::SplitRight);
+    t.feed(1, PROMPT);
+    t.feed(1, RUNNING);
+    t.feed(1, b"claude is thinking...\r\n");
+    t.shoot(&camera.dir, "app-split");
+}
+
+/// `app-zoomed`: the focused pane of the split, zoomed.
+fn scene_zoomed(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::ZoomPane);
+    t.shoot(&camera.dir, "app-zoomed");
+    t.act(Action::ZoomPane);
+}
+
+/// `app-close-warning`: the warning for closing a pane with a
+/// program running.
+fn scene_close_warning(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::ClosePane);
+    t.shoot(&camera.dir, "app-close-warning");
+}
+
+/// `app-two-tabs`: a second tab, so the sidebar has something to show.
+fn scene_two_tabs(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    t.shoot(&camera.dir, "app-two-tabs");
+}
+
+/// `app-rail`, `app-rail-opening`, `app-rail-open`: the sidebar as a
+/// rail of icons; then opened by the pointer, half way and all the way.
+fn scene_rail(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::SidebarRail);
+    t.shoot(&camera.dir, "app-rail");
+    let (_, y) = t.sidebar_entry(1);
+    let rail = f64::from(t.app.sidebar_width_px());
+    t.move_to(rail * 0.5, y);
+    let set_off = std::time::Instant::now();
+    t.app.update_sidebar_at(set_off + crate::rail::TRAVEL / 5);
+    t.shoot(&camera.dir, "app-rail-opening");
+    t.settle_rail();
+    t.shoot(&camera.dir, "app-rail-open");
+    t.move_to(1200.0, 600.0);
+    t.settle_rail();
+    t.act(Action::SidebarRail);
+}
+
+/// `app-settings`: the settings page, with the keyboard on a row.
+/// `app-settings-colors`: its colors section, with a hex code being
+/// typed.
+fn scene_settings(t: &mut TestApp, camera: &Camera) {
+    t.act(Action::OpenSettings);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "app-settings");
+    let (x, y) = t.settings_section(1);
+    t.click(x, y);
+    let (x, y) = t.settings_part(3, flux_renderer::RowPart::Control);
+    t.click(x, y);
+    for _ in 0..4 {
+        t.key(NamedKey::Backspace);
+    }
+    t.shoot(&camera.dir, "app-settings-colors");
+    t.key(NamedKey::Escape);
+    t.act(Action::ClosePane);
+}
+
+/// `app-card`: the card beside a hovered entry, for a tab whose
+/// program has named its session. `app-card-failed`: the card of a
+/// tab whose last command failed. `app-card-needs-you`: the program
+/// says it has stopped for a permission.
+fn scene_cards(t: &mut TestApp, camera: &Camera) {
+    t.cd(0, &camera.cwd);
+    t.feed(0, b"cargo test --workspace\r\n");
+    t.feed(0, RUNNING);
+    t.feed(0, &finished(1));
+    t.feed(0, PROMPT);
+    t.act(Action::NewTab);
+    t.feed(1, PROMPT);
+    t.cd(1, &camera.cwd);
+    t.feed(1, b"claude\r\n");
+    t.feed(1, RUNNING);
+    TestApp::command_under_way();
+    t.feed(1, b"\x1b]2;Flux plan audit and execution\x07");
+    let (x, y) = t.sidebar_entry(1);
+    t.move_to(x, y);
+    t.shoot(&camera.dir, "app-card");
+    let (x, y) = t.sidebar_entry(0);
+    t.move_to(x, y);
+    t.shoot(&camera.dir, "app-card-failed");
+    t.feed(
+        1,
+        b"\x1b]7501;state=blocked:kind=permission:app=claude-code:msg=UnVuIGNhcmdvIHRlc3Q/\x07",
+    );
+    let (x, y) = t.sidebar_entry(1);
+    t.move_to(x, y);
+    t.shoot(&camera.dir, "app-card-needs-you");
+}
+
+/// `app-input-color`: the command line, colored as typed: a command
+/// the shell can run, a path that is there, a string, and a typo.
+fn scene_input_color(t: &mut TestApp, camera: &Camera) {
+    t.move_to(1200.0, 400.0);
+    t.act(Action::PrevTab);
+    t.feed(0, b"\x1b]7770;names;git grep ls cat\x1b\\");
+    std::fs::create_dir_all(camera.cwd.join("src")).unwrap();
+    t.type_text("cat src -n | gerp \"needs you\" $HOME && ls # tidy");
+    t.shoot(&camera.dir, "app-input-color");
+}
+
+/// `app-history`: the history panel, a few commands back.
+/// `app-history-search`: the same panel as a search.
+fn scene_history(t: &mut TestApp, camera: &Camera) {
+    for _ in 0..80 {
+        t.key(NamedKey::Backspace);
+    }
+    for (ago, command) in [
+        (95 * 86_400, "claude --resume b3a50c65"),
+        (15 * 86_400, "cd ~/Downloads/"),
+        (86_400, "cd ~/src/flux/"),
+        (4 * 3_600, "git pull"),
+        (3_600, "cargo run --release"),
+    ] {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        t.app
+            .pane_mut()
+            .unwrap()
+            .input
+            .history()
+            .append_at(command.into(), Some(now - ago));
+    }
+    t.key(NamedKey::ArrowUp);
+    t.key(NamedKey::ArrowUp);
+    t.shoot(&camera.dir, "app-history");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.type_text("cd");
+    t.shoot(&camera.dir, "app-history-search");
+    t.key(NamedKey::Escape);
+}
+
+/// `app-menu`, `app-menu-file`: the completion menu with its card,
+/// on a folder and on a file of this repo.
+fn scene_menu(t: &mut TestApp, camera: &Camera) {
+    let here = std::env::current_dir().unwrap();
+    let repo = here.parent().and_then(|p| p.parent()).unwrap_or(&here);
+    t.feed(
+        0,
+        format!("\x1b]7;file://localhost{}\x1b\\", repo.display()).as_bytes(),
+    );
+    t.type_text("cat ");
+    t.key(NamedKey::Tab);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "app-menu");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.type_text("cat crates/flux-terminal/src/state/");
+    t.key(NamedKey::Tab);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "app-menu-file");
+    t.key(NamedKey::Escape);
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+}
+
+/// `app-ui-large`, `app-ui-large-settings`, `app-ui-large-palette`:
+/// the UI's text at 17 points: sidebar, settings, a menu.
+fn scene_ui_large(t: &mut TestApp, camera: &Camera) {
+    t.app.config.ui.font_size = 17.0;
+    t.app.apply_ui_font();
+    t.shoot(&camera.dir, "app-ui-large");
+    t.act(Action::OpenSettings);
+    t.shoot(&camera.dir, "app-ui-large-settings");
+    t.act(Action::CommandPalette);
+    t.shoot(&camera.dir, "app-ui-large-palette");
+    t.key(NamedKey::Escape);
+    t.app.close_current_tab();
+    t.app.config.ui.font_size = 13.0;
+    t.app.apply_ui_font();
+}
+
+/// `app-sweep-1` to `-3`: a working tab's bar, part way across; and
+/// one that knows how far along it is.
+fn scene_sweep(t: &mut TestApp, camera: &Camera) {
+    t.feed(0, b"make\r\n");
+    t.feed(0, RUNNING);
+    t.feed(
+        1,
+        b"\x1b]7501;state=working:progress=65:app=claude-code\x07",
+    );
+    let from = t.app.sweep_from;
+    for (n, tenths) in [3u32, 5, 7].into_iter().enumerate() {
+        t.app
+            .update_sidebar_at(from + crate::app::SWEEP_CROSSING * tenths / 10);
+        t.shoot(&camera.dir, &format!("app-sweep-{}", n + 1));
+    }
+}
+
+/// `theme-picker`: the theme picker over a live preview.
+fn scene_theme_picker(t: &mut TestApp, camera: &Camera) {
+    t.feed(0, RUNNING);
+    t.feed(
+        0,
+        b"\x1b[32mgreen\x1b[0m \x1b[31mred\x1b[0m \x1b[34mblue\x1b[0m plain\r\n",
+    );
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    t.act(Action::NewTab);
+    t.act(Action::PrevTab);
+    t.act(Action::PickTheme);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.key(NamedKey::ArrowDown);
+    t.shoot(&camera.dir, "theme-picker");
+}

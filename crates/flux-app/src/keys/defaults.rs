@@ -1,0 +1,121 @@
+//! The default chords of each platform, listed by area.
+
+use super::Action;
+
+/// The default chords for one platform, with the modifiers they
+/// are built from. Each table below lists an area's chords; where
+/// an action has more than one, the first is the one shown for it.
+pub(super) struct DefaultChords {
+    mac: bool,
+    /// Cmd on macOS; Ctrl+Shift on Linux.
+    leader: &'static str,
+    /// The leader's second tier: Cmd+Shift / Ctrl+Alt.
+    sibling: &'static str,
+}
+
+impl DefaultChords {
+    pub(super) const fn of(mac: bool) -> Self {
+        Self {
+            mac,
+            leader: if mac { "cmd" } else { "ctrl+shift" },
+            sibling: if mac { "cmd+shift" } else { "ctrl+alt" },
+        }
+    }
+
+    pub(super) fn tabs(&self) -> Vec<(Action, String)> {
+        let Self {
+            mac,
+            leader,
+            sibling,
+        } = *self;
+        let mut chords = vec![
+            (Action::NewTab, format!("{leader}+t")),
+            (Action::CloseTab, format!("{sibling}+w")),
+        ];
+        if mac {
+            chords.push((Action::NextTab, "cmd+]".into()));
+            chords.push((Action::PrevTab, "cmd+[".into()));
+        } else {
+            // What every Linux terminal and browser uses.
+            chords.push((Action::NextTab, "ctrl+pagedown".into()));
+            chords.push((Action::PrevTab, "ctrl+pageup".into()));
+        }
+        let tab_modifier = if mac { "cmd" } else { "alt" };
+        for (i, tab) in Action::TABS.into_iter().enumerate() {
+            chords.push((tab, format!("{tab_modifier}+{}", i + 1)));
+        }
+        chords
+    }
+
+    pub(super) fn panes_and_blocks(&self) -> Vec<(Action, String)> {
+        let Self {
+            leader, sibling, ..
+        } = *self;
+        vec![
+            (Action::SplitRight, format!("{leader}+enter")),
+            (Action::SplitDown, format!("{sibling}+enter")),
+            (Action::ClosePane, format!("{leader}+w")),
+            (Action::ZoomPane, format!("{sibling}+m")),
+            (Action::FocusPaneLeft, format!("{leader}+left")),
+            (Action::FocusPaneRight, format!("{leader}+right")),
+            (Action::FocusPaneUp, format!("{leader}+up")),
+            (Action::FocusPaneDown, format!("{leader}+down")),
+            // Blocks: the sibling tier of the pane arrows.
+            (Action::PrevBlock, format!("{sibling}+up")),
+            (Action::NextBlock, format!("{sibling}+down")),
+            (Action::CopyBlockOutput, format!("{sibling}+c")),
+        ]
+    }
+
+    pub(super) fn edit_and_scroll(&self) -> Vec<(Action, String)> {
+        let Self { mac, leader, .. } = *self;
+        // At the prompt the editor owns the keyboard, so plain Ctrl+Z
+        // is undo on Linux; under a running program it is never
+        // consulted (prompt-only) and reaches the shell as SIGTSTP.
+        let undo = if mac { "cmd" } else { "ctrl" };
+        vec![
+            (Action::Copy, format!("{leader}+c")),
+            (Action::Paste, format!("{leader}+v")),
+            (Action::Undo, format!("{undo}+z")),
+            (Action::Redo, format!("{undo}+shift+z")),
+            (Action::Find, format!("{leader}+f")),
+            (Action::ScrollLineUp, "alt+up".into()),
+            (Action::ScrollLineDown, "alt+down".into()),
+            (Action::ScrollPageUp, "pageup".into()),
+            (Action::ScrollPageDown, "pagedown".into()),
+        ]
+    }
+
+    pub(super) fn view(&self) -> Vec<(Action, String)> {
+        let Self {
+            mac,
+            leader,
+            sibling,
+        } = *self;
+        // Text size: the chords every terminal and browser uses.
+        let zoom = if mac { "cmd" } else { "ctrl" };
+        vec![
+            (Action::ToggleSidebar, format!("{leader}+b")),
+            (Action::SidebarRail, format!("{sibling}+b")),
+            (Action::CommandPalette, format!("{sibling}+p")),
+            (Action::ShowShortcuts, format!("{leader}+/")),
+            // `=` is the unshifted `+` key; the shifted spelling is
+            // bound too, so both "Cmd+=" and "Cmd++" grow the text.
+            (Action::FontBigger, format!("{zoom}+=")),
+            // `+` typed with Shift (US), and `+` as its own key (German,
+            // Nordic and Spanish layouts, the numpad).
+            (Action::FontBigger, format!("{zoom}+shift++")),
+            (Action::FontBigger, format!("{zoom}++")),
+            (Action::FontSmaller, format!("{zoom}+-")),
+            (Action::FontReset, format!("{zoom}+0")),
+            // The settings chord of every macOS app, and of the Linux
+            // editors that have one.
+            (Action::OpenSettings, format!("{zoom}+,")),
+            // The file behind the settings screen, for what the screen
+            // does not show.
+            (Action::OpenConfig, format!("{sibling}+,")),
+            // K for colors; `{leader}+k` is kept for clearing the pane.
+            (Action::PickTheme, format!("{sibling}+k")),
+        ]
+    }
+}

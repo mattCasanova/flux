@@ -1,0 +1,289 @@
+//! The pane tree of one tab: leaves are shells, inner nodes are
+//! splits. Laying it out, finding panes in it, splitting and removing
+//! leaves.
+
+use anyhow::Result;
+
+use flux_input::InputEditor;
+use flux_terminal::state::TerminalState;
+use flux_terminal::{PaneId, Pty};
+use flux_types::Rect;
+
+use crate::pane::Pane;
+use crate::tab::Page;
+
+/// Which way a split divides its space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitAxis {
+    /// Panes side by side (left | right).
+    Horizontal,
+    /// Panes stacked (top / bottom).
+    Vertical,
+}
+
+/// The pane tree: leaves are shells, inner nodes split their space
+/// between two children at `ratio` (first child's share, 0..1).
+#[derive(Debug)]
+pub enum PaneNode {
+    /// One pane.
+    Leaf(Box<Pane>),
+    /// No panes at all: the tab shows one of Flux's own pages.
+    Page(Page),
+    /// Two sub-trees sharing this node's space.
+    Split {
+        /// Side by side or stacked.
+        axis: SplitAxis,
+        /// The first child's share of the space, between 0 and 1.
+        ratio: f32,
+        /// The left or top child.
+        first: Box<Self>,
+        /// The right or bottom child.
+        second: Box<Self>,
+    },
+}
+
+/// Gap between split panes, in pixels. A divider line is drawn down
+/// its middle, and so is the border of the pane in focus: half the
+/// gap is the room between that line and each pane's text.
+pub const SPLIT_GUTTER: f32 = 14.0;
+
+impl PaneNode {
+    /// Assign a viewport to every leaf by walking the tree over
+    /// `available`. Split children are separated by `SPLIT_GUTTER`.
+    pub fn layout(&mut self, available: Rect) {
+        match self {
+            Self::Leaf(pane) => pane.viewport = available,
+            Self::Page(_) => {}
+            Self::Split {
+                axis,
+                ratio,
+                first,
+                second,
+            } => {
+                let (a, b) = split_rect(available, *axis, *ratio);
+                first.layout(a);
+                second.layout(b);
+            }
+        }
+    }
+
+    /// Divider line rectangles between split children (for drawing),
+    /// in the same coordinates as the last `layout`.
+    pub fn dividers(&self, available: Rect, out: &mut Vec<Rect>) {
+        if let Self::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        } = self
+        {
+            let (a, b) = split_rect(available, *axis, *ratio);
+            out.push(match axis {
+                SplitAxis::Horizontal => {
+                    Rect::new(a.x + a.width, a.y, b.x - (a.x + a.width), a.height)
+                }
+                SplitAxis::Vertical => {
+                    Rect::new(a.x, a.y + a.height, a.width, b.y - (a.y + a.height))
+                }
+            });
+            first.dividers(a, out);
+            second.dividers(b, out);
+        }
+    }
+
+    /// Every pane in the tree, first child before second.
+    #[must_use]
+    pub fn panes(&self) -> Vec<&Pane> {
+        let mut out = Vec::new();
+        self.collect(&mut out);
+        out
+    }
+
+    /// Every pane in the tree, mutable, first child before second.
+    pub fn panes_mut(&mut self) -> Vec<&mut Pane> {
+        let mut out = Vec::new();
+        self.collect_mut(&mut out);
+        out
+    }
+
+    fn collect<'a>(&'a self, out: &mut Vec<&'a Pane>) {
+        match self {
+            Self::Leaf(pane) => out.push(&**pane),
+            Self::Page(_) => {}
+            Self::Split { first, second, .. } => {
+                first.collect(out);
+                second.collect(out);
+            }
+        }
+    }
+
+    fn collect_mut<'a>(&'a mut self, out: &mut Vec<&'a mut Pane>) {
+        match self {
+            Self::Leaf(pane) => out.push(&mut **pane),
+            Self::Page(_) => {}
+            Self::Split { first, second, .. } => {
+                first.collect_mut(out);
+                second.collect_mut(out);
+            }
+        }
+    }
+
+    /// The pane with this id, if it is in the tree.
+    #[must_use]
+    pub fn find(&self, id: PaneId) -> Option<&Pane> {
+        self.panes().into_iter().find(|p| p.id == id)
+    }
+
+    /// The pane with this id, mutable, if it is in the tree.
+    pub fn find_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
+        self.panes_mut().into_iter().find(|p| p.id == id)
+    }
+
+    /// Replace this leaf with a split holding it (first = left/top)
+    /// and `new_pane` (second = right/bottom). Caller guarantees `self`
+    /// is a leaf (see `split_at`).
+    fn split_this_leaf(&mut self, axis: SplitAxis, new_pane: Pane) {
+        debug_assert!(matches!(self, Self::Leaf(_)));
+        let old = std::mem::replace(self, Self::Leaf(Box::new(dummy_pane())));
+        *self = Self::Split {
+            axis,
+            ratio: 0.5,
+            first: Box::new(old),
+            second: Box::new(Self::Leaf(Box::new(new_pane))),
+        };
+    }
+
+    /// Whether a pane with this id is in the tree.
+    #[must_use]
+    pub fn contains(&self, id: PaneId) -> bool {
+        self.find(id).is_some()
+    }
+
+    /// Remove leaf `id`; its sibling takes the parent's place. Returns
+    /// the removed pane, or None if `id` is the root leaf (a tab can't
+    /// be emptied this way) or not present.
+    pub fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
+        match self {
+            Self::Leaf(_) | Self::Page(_) => None,
+            Self::Split { first, second, .. } => {
+                let (removed, keep) = if let Some(pane) = first.take_if_leaf(id) {
+                    (pane, second)
+                } else if let Some(pane) = second.take_if_leaf(id) {
+                    (pane, first)
+                } else {
+                    return first.remove_leaf(id).or_else(|| second.remove_leaf(id));
+                };
+                let keep = std::mem::replace(keep, Box::new(Self::Leaf(Box::new(dummy_pane()))));
+                *self = *keep;
+                Some(*removed)
+            }
+        }
+    }
+
+    /// If this node is the leaf holding pane `id`, take the pane out,
+    /// leaving a placeholder for the caller to drop.
+    fn take_if_leaf(&mut self, id: PaneId) -> Option<Box<Pane>> {
+        match self {
+            Self::Leaf(pane) if pane.id == id => {
+                Some(std::mem::replace(pane, Box::new(dummy_pane())))
+            }
+            Self::Leaf(_) | Self::Split { .. } | Self::Page(_) => None,
+        }
+    }
+
+    /// Ids of all panes, in layout order (left→right, top→bottom
+    /// within splits).
+    #[must_use]
+    pub fn ids(&self) -> Vec<PaneId> {
+        self.panes().iter().map(|p| p.id).collect()
+    }
+}
+
+/// Split `r` along `axis` at `ratio`, leaving `SPLIT_GUTTER` between.
+fn split_rect(r: Rect, axis: SplitAxis, ratio: f32) -> (Rect, Rect) {
+    let g = SPLIT_GUTTER;
+    match axis {
+        SplitAxis::Horizontal => {
+            let w = ((r.width - g) * ratio).max(0.0);
+            (
+                Rect::new(r.x, r.y, w, r.height),
+                Rect::new(r.x + w + g, r.y, (r.width - w - g).max(0.0), r.height),
+            )
+        }
+        SplitAxis::Vertical => {
+            let h = ((r.height - g) * ratio).max(0.0);
+            (
+                Rect::new(r.x, r.y, r.width, h),
+                Rect::new(r.x, r.y + h + g, r.width, (r.height - h - g).max(0.0)),
+            )
+        }
+    }
+}
+
+/// A placeholder leaf used only mid-mutation; never observable.
+fn dummy_pane() -> Pane {
+    struct NoPty;
+    impl Pty for NoPty {
+        fn write(&mut self, _: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        fn read_events(&self) -> Vec<flux_terminal::pty::PtyEvent> {
+            Vec::new()
+        }
+        fn resize(&mut self, _: u16, _: u16) -> Result<()> {
+            Ok(())
+        }
+    }
+    Pane {
+        id: PaneId::MAX,
+        domain_id: 0,
+        pty: Box::new(NoPty),
+        terminal: TerminalState::new(1, 1, 0, flux_types::ResolvedTheme::default()),
+        input: InputEditor::new(),
+        viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
+        chrome: (false, 1),
+        last_output: None,
+        last_input: None,
+        last_byte: None,
+        title: None,
+        command_title: None,
+        said: None,
+        said_by: None,
+        start_dir: None,
+    }
+}
+
+/// Split the leaf `target` inside `node`, directing the new pane down
+/// the child that actually holds the target (so the move-only pane is
+/// never lost).
+///
+/// An error if the way to the target ends at a page: a page has no
+/// panes to split. The new pane is dropped then, and its shell with
+/// it.
+pub(crate) fn split_at(
+    node: &mut PaneNode,
+    target: PaneId,
+    axis: SplitAxis,
+    new_pane: Pane,
+) -> Result<()> {
+    match node {
+        PaneNode::Leaf(pane) => {
+            debug_assert_eq!(pane.id, target);
+            node.split_this_leaf(axis, new_pane);
+            Ok(())
+        }
+        PaneNode::Split { first, second, .. } => {
+            if first.contains(target) {
+                split_at(first, target, axis, new_pane)
+            } else {
+                split_at(second, target, axis, new_pane)
+            }
+        }
+        // `split_focused` refuses a page tab before a shell is made
+        // for it, so this is a bug if it is ever reached.
+        PaneNode::Page(page) => {
+            anyhow::bail!("asked to split the {page:?} page, which has no panes")
+        }
+    }
+}
