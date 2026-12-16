@@ -199,6 +199,8 @@ impl App {
             // The button's release may go to whatever took the
             // keyboard: a held sidebar edge is let go here.
             WindowEvent::Focused(false) => self.end_sidebar_drag(),
+            // What an accessibility client reads is sent again.
+            WindowEvent::Focused(true) => self.access.mark_changed(),
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 
@@ -252,6 +254,9 @@ impl ApplicationHandler for App {
         _window_id: WindowId,
         event: WindowEvent,
     ) {
+        if let Some(window) = &self.view.window {
+            self.access.process_event(window, &event);
+        }
         self.on_window_event(event).obey(event_loop);
     }
 

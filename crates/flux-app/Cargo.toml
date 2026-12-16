@@ -25,6 +25,12 @@ toml_edit = { workspace = true }
 serde = { workspace = true }
 dirs = { workspace = true }
 arboard = { workspace = true }
+# The window as one text area to an accessibility client: a
+# dictation app checks its paste through it (src/app/access.rs).
+# No default features: the Linux adapter (zbus, async-io) is left
+# out, so on Linux AccessKit's adapter does nothing.
+accesskit = "0.25"
+accesskit_winit = { version = "0.34", default-features = false, features = ["rwh_06"] }
 
 [target.'cfg(unix)'.dependencies]
 # Already in the build under flux-terminal; here to ask whether the

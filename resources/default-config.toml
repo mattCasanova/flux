@@ -179,6 +179,14 @@ lines = 10000
 # for the classic stream with the shell prompt visible.
 enabled = true
 
+[accessibility]
+# Let accessibility clients (macOS) read the text you type into: the
+# input box at a prompt, the screen while a program has the keys. A
+# dictation app reads it to see that its text landed. macOS asks you
+# before any app may read it. false offers it to none.
+# Takes effect in the next Flux you start.
+enabled = true
+
 [keys]
 # Keyboard shortcuts. Each line rebinds one action; leave a line out to
 # keep its default, set it to "" to unbind it. Modifiers: cmd (also
