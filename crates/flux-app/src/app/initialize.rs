@@ -7,6 +7,7 @@
 use flux_types::num;
 use std::sync::Arc;
 
+use anyhow::Context;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
@@ -23,18 +24,13 @@ impl App {
         let renderer = self.create_renderer(&window)?;
         let grid = self.first_grid(&renderer);
 
-        let shell = flux_shell::detect_shell();
-        let integration = integrate_shell(shell.as_ref());
-        // The local machine as the first (and, until v0.5, only)
-        // domain; the ZDOTDIR bootstrap env applies to every pane it
-        // spawns, so future tabs get shell integration for free.
-        // A shell Flux has no script for marks no prompt: its panes
-        // are plain terminals.
-        let plain = shell.integration_script().is_empty();
-        self.term.mux.add_domain(Box::new(
-            LocalDomain::new(0, shell.binary().to_path_buf(), integration.env)
-                .with_plain_shell(plain),
-        ));
+        // The shell `main` chose. It is not chosen again here: one
+        // choice, one warning if `SHELL` could not be used.
+        let shell = self.term.shell.take().context(
+            "the window was opened with no shell chosen; `main` chooses it before the event loop runs",
+        )?;
+        let (domain, source_cmd) = local_domain(shell.as_ref());
+        self.term.mux.add_domain(Box::new(domain));
 
         log::info!("Renderer initialized");
         self.view.renderer = Some(renderer);
@@ -45,7 +41,7 @@ impl App {
         // a launch that fails before this point must not touch it.
         self.open_session(&crate::platform::sessions_dir(), grid)?;
 
-        if let Some(source_cmd) = &integration.source_cmd {
+        if let Some(source_cmd) = &source_cmd {
             // Fallback path (bash/fish): source the script in each
             // shell just started. Visible at startup — their invisible
             // bootstraps (--rcfile / vendor_conf.d) are future work.
@@ -196,6 +192,21 @@ impl App {
     }
 }
 
+/// The local machine as the first (and, until v0.5, only) domain,
+/// running `shell` in every pane, and the line to type into each
+/// new shell where the environment cannot load Flux's integration.
+///
+/// The ZDOTDIR bootstrap is in the domain's environment, so every
+/// pane it starts gets shell integration. A shell Flux has no script
+/// for marks no prompt: its panes are plain terminals.
+fn local_domain(shell: &dyn flux_shell::Shell) -> (LocalDomain, Option<String>) {
+    let integration = integrate_shell(shell);
+    let plain = shell.integration_script().is_empty();
+    let domain =
+        LocalDomain::new(0, shell.binary().to_path_buf(), integration.env).with_plain_shell(plain);
+    (domain, integration.source_cmd)
+}
+
 /// How the shell is told of Flux: what goes in its environment, and
 /// a line to type into it where the environment cannot do it.
 struct ShellIntegration {
@@ -252,5 +263,87 @@ fn write_integration_script(shell: &dyn flux_shell::Shell) -> Option<std::path::
             log::warn!("Failed to write integration script: {e}");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use flux_terminal::Domain;
+
+    /// A shell Flux has no script for, as `flux_shell` hands one on.
+    struct Dash;
+
+    impl flux_shell::Shell for Dash {
+        fn binary(&self) -> &Path {
+            Path::new("/bin/dash")
+        }
+        fn name(&self) -> &'static str {
+            "dash"
+        }
+        fn history(&self) -> flux_shell::history::HistoryFile {
+            flux_shell::history::HistoryFile::new("/no/such/file".into(), flux_shell::history::bash)
+        }
+        fn integration_script(&self) -> &'static str {
+            ""
+        }
+        fn injection_method(&self) -> Option<flux_shell::InjectionMethod> {
+            None
+        }
+        fn rc_files(&self) -> Vec<PathBuf> {
+            Vec::new()
+        }
+        fn spawn_args(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    /// The domain is made for the shell it is handed, whatever
+    /// `SHELL` says: a plain one here, with nothing to type into it,
+    /// and nothing chosen or warned of on the way.
+    #[test]
+    fn the_domain_runs_the_shell_it_is_handed() {
+        let ((domain, typed), log) = flux_testlog::logged(|| super::local_domain(&Dash));
+        assert!(!domain.shell_marks_prompts());
+        assert_eq!(typed, None);
+        assert!(
+            format!("{domain:?}").contains("\"/bin/dash\""),
+            "{domain:?}"
+        );
+        assert_eq!(flux_testlog::at(&log, log::Level::Warn), Vec::<&str>::new());
+    }
+
+    /// Every `.rs` file under `dir`, with its text.
+    fn sources(dir: &Path, found: &mut Vec<(PathBuf, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                found.push((path, text));
+            }
+        }
+    }
+
+    /// The shell is chosen once at launch, in `main`, and handed on:
+    /// a second choice is a second warning in the log for the same
+    /// `SHELL`, and a second answer if the two ever differ. So the
+    /// call is written once in the app, and not here.
+    #[test]
+    fn the_shell_is_chosen_in_one_place() {
+        // (Put together here, so this file does not hold the call.)
+        let call = ["detect", "shell("].join("_");
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        let mut calls: Vec<(PathBuf, usize)> = files
+            .iter()
+            .map(|(path, text)| (path.clone(), text.matches(&call).count()))
+            .filter(|(_, count)| *count > 0)
+            .collect();
+        calls.sort();
+        assert_eq!(calls, [(src.join("main.rs"), 1)]);
     }
 }
