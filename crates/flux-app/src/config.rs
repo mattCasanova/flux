@@ -41,16 +41,18 @@ const fn default_version() -> u32 {
 }
 
 /// The numbers Flux can draw with: outside these a setting is not
-/// taken, at launch or when the file is saved. Wider than what the
-/// settings page steps through, which keeps to sensible values.
-const FONT_SIZE: (f32, f32) = (4.0, 200.0);
-const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
+/// taken, at launch, when the file is saved, or typed on the
+/// settings page (which reads these same constants). Wider than
+/// what the page's + and − step through, which keep to sensible
+/// values.
+pub(crate) const FONT_SIZE: (f32, f32) = (4.0, 200.0);
+pub(crate) const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
 /// The UI is laid out to be read at about 13 points; far from that
 /// its rows no longer fit the title bar or the sidebar.
-const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);
-const PADDING: (f32, f32) = (0.0, 400.0);
-const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
-const SCROLLBACK_MOST: usize = 10_000_000;
+pub(crate) const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);
+pub(crate) const PADDING: (f32, f32) = (0.0, 400.0);
+pub(crate) const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
+pub(crate) const SCROLLBACK_MOST: usize = 10_000_000;
 /// The window's starting width and height, in points.
 const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 
@@ -312,6 +314,57 @@ pub(crate) struct WindowConfig {
     pub height: u32,
     pub padding_horizontal: f32,
     pub padding_vertical: f32,
+    /// When quitting asks first: `"running"` (while a command is
+    /// running in any pane), `"always"` or `"never"`.
+    #[serde(default = "default_confirm_quit")]
+    pub confirm_quit: String,
+}
+
+fn default_confirm_quit() -> String {
+    "running".into()
+}
+
+/// When quitting asks first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConfirmQuit {
+    /// While a command is running in any pane.
+    Running,
+    Always,
+    Never,
+}
+
+impl ConfirmQuit {
+    /// Every answer, in the order the settings page steps through.
+    pub(crate) const ALL: [Self; 3] = [Self::Running, Self::Always, Self::Never];
+
+    /// The word for it in the config file.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
+impl WindowConfig {
+    /// When quitting asks first. A word that is none of the three is
+    /// refused before it gets here (see `FluxConfig::usable_or`); one
+    /// that got here all the same was not checked, which is a bug: it
+    /// is logged, and quitting asks while a command is running.
+    pub(crate) fn confirm_quit(&self) -> ConfirmQuit {
+        ConfirmQuit::from_name(&self.confirm_quit).unwrap_or_else(|| {
+            log::error!(
+                "[window] confirm_quit is {:?}, none of \"running\", \"always\", \"never\", and was not refused when the config was read; quitting asks while a command is running",
+                self.confirm_quit
+            );
+            ConfirmQuit::Running
+        })
+    }
 }
 
 impl FluxConfig {

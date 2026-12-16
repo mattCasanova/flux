@@ -34,6 +34,9 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.font.line_height = from.font.line_height;
     into.window.padding_horizontal = from.window.padding_horizontal;
     into.window.padding_vertical = from.window.padding_vertical;
+    into.window
+        .confirm_quit
+        .clone_from(&from.window.confirm_quit);
     into.sidebar.visible = from.sidebar.visible;
     into.sidebar.width = from.sidebar.width;
     into.sidebar.rail = from.sidebar.rail;

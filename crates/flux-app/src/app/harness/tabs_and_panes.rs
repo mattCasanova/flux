@@ -36,14 +36,14 @@ fn tab_and_pane_actions_do_what_they_say() {
     assert_eq!((t.panes(), t.tabs()), (1, 2));
     t.act(Action::CloseTab);
     assert_eq!(t.tabs(), 1);
-    assert!(!t.app.term.shell_exited);
+    assert!(!t.app.quitting);
 }
 
 #[test]
 fn closing_the_last_tab_ends_the_app() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::ClosePane);
-    assert!(t.app.term.shell_exited, "the lone pane was the lone tab");
+    assert!(t.app.quitting, "the lone pane was the lone tab");
 }
 
 /// With one pane the leader+arrow chords have nowhere to go, so they

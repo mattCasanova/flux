@@ -190,6 +190,9 @@ impl App {
     /// The pointer moved over an open overlay: mark the row under it.
     /// The selection stays where the keys left it.
     pub(super) fn handle_overlay_pointer(&mut self) {
+        if self.asking_to_quit() {
+            return self.point_at_quit_dialog();
+        }
         if !self.pointer_is_on_click_guard() {
             self.mouse.overlay_click_guard = None;
         }
@@ -225,6 +228,9 @@ impl App {
     /// program.
     pub(super) fn handle_overlay_mouse_press(&mut self, button: winit::event::MouseButton) {
         self.mouse.swallow_release = true;
+        if self.asking_to_quit() {
+            return self.press_quit_dialog(button);
+        }
         // The shortcut sheet has nothing to pick: any press puts it
         // away, as it always has.
         if matches!(self.overlays.popup, PopupState::Shortcuts) {
@@ -346,6 +352,7 @@ impl App {
     /// Push the open overlay's current content to the renderer. Also
     /// called after a resize, since the panel is laid out per window.
     pub(super) fn refresh_overlay(&mut self) {
+        self.refresh_quit_dialog();
         let Some(renderer) = &mut self.view.renderer else {
             return;
         };

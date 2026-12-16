@@ -19,17 +19,23 @@ pub(crate) struct KeyInput {
     /// any — winit's `text_with_all_modifiers()`. Control characters
     /// included (`Ctrl+C` is `"\x03"`).
     pub text: Option<String>,
+    /// The key is held down and this is the system repeating it, not
+    /// a press.
+    pub repeat: bool,
 }
 
 impl KeyInput {
     /// Capture a winit key press.
     pub(crate) fn from_event(event: &winit::event::KeyEvent) -> Self {
         use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-        Self::new(
-            event.logical_key.clone(),
-            event.key_without_modifiers(),
-            event.text_with_all_modifiers(),
-        )
+        Self {
+            repeat: event.repeat,
+            ..Self::new(
+                event.logical_key.clone(),
+                event.key_without_modifiers(),
+                event.text_with_all_modifiers(),
+            )
+        }
     }
 
     /// The key press that `chord` stands for, as a US keyboard would
@@ -73,6 +79,7 @@ impl KeyInput {
             text: text
                 .filter(|text| !text.chars().any(is_key_code))
                 .map(str::to_string),
+            repeat: false,
         }
     }
 }

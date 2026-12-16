@@ -32,10 +32,6 @@ pub(crate) struct Terminals {
     /// `sync_raw_mode` looked — only there to notice the change. To
     /// ask "is a full-screen program in front?", call `raw_mode()`.
     pub(crate) was_raw_mode: bool,
-    /// Set when the last tab's shell exits (PTY EOF) — the event loop
-    /// shuts the app down on the next wake. A shell exiting in one of
-    /// several tabs just closes that tab.
-    pub(crate) shell_exited: bool,
 }
 
 impl Terminals {
@@ -48,7 +44,6 @@ impl Terminals {
             session_save_due: None,
             restore_unconfirmed: false,
             was_raw_mode: false,
-            shell_exited: false,
         }
     }
 

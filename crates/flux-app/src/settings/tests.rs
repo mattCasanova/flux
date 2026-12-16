@@ -5,6 +5,8 @@ use flux_types::ResolvedTheme;
 
 use super::*;
 
+mod numbers;
+
 fn config() -> FluxConfig {
     toml::from_str(include_str!("../../../../resources/default-config.toml"))
         .expect("the shipped default config parses")
@@ -107,7 +109,11 @@ fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
         })
     );
     assert_eq!(press(RowPart::Body, &config), Outcome::Nothing);
-    assert_eq!(press(RowPart::Control, &config), Outcome::Nothing);
+    assert_eq!(
+        press(RowPart::Control, &config),
+        Outcome::Edit("14".into()),
+        "a press on the number opens it"
+    );
     config.font.size = 48.0;
     assert_eq!(
         press(RowPart::More, &config),
@@ -120,12 +126,18 @@ fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
         Outcome::Nothing,
         "at the bottom"
     );
-    // A size between steps goes to the next whole one.
+    // A size between steps moves one step from where it is.
     config.font.size = 13.5;
     let Outcome::Set(change) = press(RowPart::More, &config) else {
         panic!()
     };
-    assert_eq!(change.value, Value::Float(15.0));
+    assert_eq!(change.value, Value::Float(14.5));
+    // A step that would pass an end stops on it.
+    config.font.size = 47.5;
+    let Outcome::Set(change) = press(RowPart::More, &config) else {
+        panic!()
+    };
+    assert_eq!(change.value, Value::Float(48.0));
 }
 
 /// Twenty presses up and twenty down of a 0.05 step land exactly
@@ -194,7 +206,7 @@ fn typed_text_is_trimmed_and_an_empty_font_is_refused() {
         "a font needs a name"
     );
     assert!(
-        Setting::FontSize
+        Setting::Theme
             .typed("12")
             .unwrap_err()
             .ends_with("is not typed")
@@ -306,4 +318,114 @@ fn a_typed_color_must_be_a_hex_code() {
         })
     );
     assert!(red.typed("ff880080").is_ok(), "eight digits, no #");
+}
+
+/// "Ask before quitting" is one of three: a press moves to the next
+/// and round again, and each lands in the config as its word.
+#[test]
+fn ask_before_quitting_steps_through_its_three_answers() {
+    let mut config = config();
+    let theme = ResolvedTheme::default();
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let Control::Choice(shown) = Setting::ConfirmQuit.control(&config, "", &theme, None) else {
+            panic!("a choice");
+        };
+        seen.push((config.window.confirm_quit.clone(), shown));
+        let Outcome::Set(change) = Setting::ConfirmQuit.pressed(RowPart::Control, &config, &theme)
+        else {
+            panic!("a press on a choice sets a value");
+        };
+        assert!(change.apply(&mut config));
+        assert_eq!(change.keys(), [("window", "confirm_quit")]);
+    }
+    let seen: Vec<(&str, &str)> = seen
+        .iter()
+        .map(|(word, shown)| (word.as_str(), shown.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("running", "While a command runs"),
+            ("always", "Always"),
+            ("never", "Never"),
+            ("running", "While a command runs"),
+        ]
+    );
+}
+
+/// A number being typed shows in its stepper as a field, selected
+/// or not; every other row is as it was.
+#[test]
+fn the_view_shows_a_number_being_typed_in_its_stepper() {
+    let config = config();
+    for selected in [true, false] {
+        let state = SettingsState {
+            typing: Some((Setting::LineHeight, "1.0".into())),
+            all_selected: selected,
+            ..SettingsState::default()
+        };
+        let page = state.view(&config, "", &ResolvedTheme::default(), "");
+        assert_eq!(
+            page.rows[2].control,
+            Control::StepperTyping {
+                value: "1.0".into(),
+                selected
+            }
+        );
+        assert_eq!(page.rows[0].control, Control::Stepper("14".into()));
+    }
+}
+
+/// A number typed past where the buttons stop is stepped back
+/// toward their range one step at a time, never jumped to its end;
+/// the button that points away does nothing and says why. A change
+/// to a scrollback the file would not take changes nothing.
+#[test]
+fn a_number_outside_the_buttons_range_only_steps_toward_it() {
+    let theme = ResolvedTheme::default();
+    let mut config = config();
+    let size = |value| {
+        Outcome::Set(Change {
+            setting: Setting::FontSize,
+            value: Value::Float(value),
+        })
+    };
+    config.font.size = 60.0;
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::Less, &config, &theme),
+        size(59.0)
+    );
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::More, &config, &theme),
+        Outcome::Refused("text size is above 48, where + stops".into())
+    );
+    config.font.size = 4.5;
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::More, &config, &theme),
+        size(5.5)
+    );
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::Less, &config, &theme),
+        Outcome::Refused("text size is below 6, where − stops".into())
+    );
+    config.scrollback.lines = 0;
+    let Outcome::Set(change) = Setting::ScrollbackLines.pressed(RowPart::More, &config, &theme)
+    else {
+        panic!("+ from no scrollback sets one");
+    };
+    assert_eq!(change.value, Value::Int(1000));
+    for lines in [0, 10_000_000] {
+        let typed = Setting::ScrollbackLines.typed(&lines.to_string()).unwrap();
+        assert!(typed.apply(&mut config));
+        assert_eq!(config.scrollback.lines, lines);
+    }
+    for bad in [-1, 10_000_001] {
+        let change = Change {
+            setting: Setting::ScrollbackLines,
+            value: Value::Int(bad),
+        };
+        assert!(!change.apply(&mut config), "{bad}");
+        assert_eq!(config.scrollback.lines, 10_000_000);
+    }
 }

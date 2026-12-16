@@ -153,6 +153,10 @@ pub struct Renderer {
     pub(crate) overlay_rows: Vec<(Rect, usize)>,
     /// The row under the pointer, if any.
     pub(crate) overlay_hover: Option<usize>,
+    /// A dialog that asks a question, drawn over the overlay's place,
+    /// and where it and its buttons are.
+    pub(crate) dialog_instances: Vec<CellInstance>,
+    pub(crate) dialog: crate::ui::dialog::DialogPlace,
     /// A page shown in place of the panes (the settings screen).
     pub(crate) page_instances: Vec<CellInstance>,
     /// Where the page is, and what on it can be pressed: later
@@ -286,6 +290,8 @@ impl Renderer {
             overlay_rect: None,
             overlay_rows: Vec::new(),
             overlay_hover: None,
+            dialog_instances: Vec::new(),
+            dialog: crate::ui::dialog::DialogPlace::default(),
             titlebar_instances: Vec::new(),
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
             input_instances: Vec::with_capacity(64),
