@@ -23,6 +23,7 @@ mod links;
 mod live_settings;
 mod menu_bar;
 mod mouse;
+mod mouse_reports;
 mod notices;
 mod overlays;
 mod plain_shell;

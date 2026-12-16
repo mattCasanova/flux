@@ -279,19 +279,24 @@ impl App {
         // htop, Claude Code), clicks belong to it — encode and forward.
         // Shift is the xterm-standard bypass: Shift+drag always makes a
         // local Flux selection regardless of what the program wants.
-        let program_owns_mouse = self.term.raw_mode()
-            && !self.modifiers.shift_key()
+        // Shift is asked about at the press alone. The release goes
+        // where its press went: to the program if the press was sent
+        // to it (Shift held since or not), and never if it was not.
+        let program_wants_mouse = self.term.raw_mode()
             && self
                 .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::wants_mouse_reporting);
-        if program_owns_mouse {
-            self.forward_left_button(state);
-            return;
-        }
-
         match state {
+            ElementState::Pressed if program_wants_mouse && !self.modifiers.shift_key() => {
+                self.forward_left_press();
+            }
             ElementState::Pressed => self.handle_mouse_pressed(),
+            ElementState::Released
+                if program_wants_mouse && self.mouse.drag() == Drag::Forwarding =>
+            {
+                self.forward_left_release();
+            }
             ElementState::Released => self.end_selection_drag(),
         }
     }
@@ -300,9 +305,11 @@ impl App {
     /// if there was one, is over; a click with no drag selects the
     /// block under it.
     fn end_selection_drag(&mut self) {
-        // A drag that was being forwarded when its program
-        // left the alt screen ends here too; left as it was, it
-        // would swallow every later mouse move.
+        // A drag that was being forwarded when its program left the
+        // alt screen, or stopped asking for the mouse, ends here
+        // too; left as it was, it would swallow every later mouse
+        // move. The program is sent no release: it is not listening
+        // for one.
         self.mouse.end_pane_drag();
         self.mouse.last_forwarded_cell = None;
         self.maybe_select_block();
