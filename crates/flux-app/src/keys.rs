@@ -159,6 +159,7 @@ actions! {
     OpenSettings    => "open_settings",     "Settings",                View,   Global;
     OpenConfig      => "open_config",       "Open settings file",      View,   Global;
     PickTheme       => "pick_theme",        "Change theme",            View,   Global;
+    Quit            => "quit",              "Quit Flux",               View,   Global;
 }
 
 impl Action {
@@ -192,6 +193,12 @@ impl Action {
             self,
             Self::ShowShortcuts | Self::CommandPalette | Self::PickTheme
         )
+    }
+
+    /// Ends Flux, so it runs from under any overlay, and answers
+    /// the question quitting asks.
+    pub(crate) const fn is_quit(self) -> bool {
+        matches!(self, Self::Quit)
     }
 
     /// May fire while the PTY owns the keyboard (alt screen / running

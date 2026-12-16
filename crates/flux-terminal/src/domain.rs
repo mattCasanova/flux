@@ -115,4 +115,12 @@ pub trait Domain: Send {
 
     /// Human-readable name ("local", "ssh:devbox", …).
     fn name(&self) -> &str;
+
+    /// Whether the shell this domain runs marks its prompts and
+    /// commands (OSC 133), as a shell with Flux's integration does.
+    /// One that does not is a plain terminal: nothing tells Flux
+    /// when it is at a prompt, so every key goes to it.
+    fn shell_marks_prompts(&self) -> bool {
+        true
+    }
 }

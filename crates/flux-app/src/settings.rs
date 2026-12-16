@@ -9,8 +9,8 @@
 mod control;
 mod state;
 
-use control::SCROLLBACK;
 pub(crate) use control::SIDEBAR_WIDTH_RANGE;
+pub(crate) use control::Typing;
 pub(crate) use state::SettingsState;
 
 use flux_types::num;
@@ -70,6 +70,8 @@ pub(crate) enum Setting {
     SidebarAnimate,
     RestoreTabs,
     ScrollbackLines,
+    ClipboardWrite,
+    ConfirmQuit,
     ConfigFile,
     Shortcuts,
     /// One color of the theme in use.
@@ -98,6 +100,8 @@ pub(crate) struct Change {
 pub(crate) enum Outcome {
     Nothing,
     Set(Change),
+    /// Nothing changes, and this says why.
+    Refused(String),
     /// Start typing over the row's text, which is this now.
     Edit(String),
     /// Not a value: something to do.
@@ -136,7 +140,12 @@ pub(crate) fn sections() -> Vec<(&'static str, Vec<Setting>)> {
         ),
         (
             "Session",
-            vec![Setting::RestoreTabs, Setting::ScrollbackLines],
+            vec![
+                Setting::RestoreTabs,
+                Setting::ScrollbackLines,
+                Setting::ClipboardWrite,
+                Setting::ConfirmQuit,
+            ],
         ),
         (
             "Files and keys",
@@ -170,6 +179,8 @@ impl Setting {
             Self::SidebarAnimate => "Slide open",
             Self::RestoreTabs => "Restore tabs",
             Self::ScrollbackLines => "Scrollback",
+            Self::ClipboardWrite => "Programs may copy",
+            Self::ConfirmQuit => "Ask before quitting",
             Self::ConfigFile => "Settings file",
             Self::Shortcuts => "Keyboard shortcuts",
         };
@@ -202,6 +213,10 @@ impl Setting {
             Self::SidebarAnimate => "Off makes the rail jump open and closed",
             Self::RestoreTabs => "Reopen tabs and splits at launch. Starts with the next launch",
             Self::ScrollbackLines => "Lines kept per pane. Applies to new tabs and splits",
+            Self::ClipboardWrite => {
+                "A program in a pane may put text on the clipboard. None may read it"
+            }
+            Self::ConfirmQuit => "While a command is running in any pane, always, or never",
             Self::ConfigFile => "Everything here is saved to it, and it has more",
             Self::Shortcuts => "Every key, on one sheet. Rebind them in the settings file",
         }
@@ -229,6 +244,8 @@ impl Setting {
             Self::SidebarAnimate => Some(("sidebar", "animate")),
             Self::RestoreTabs => Some(("session", "restore")),
             Self::ScrollbackLines => Some(("scrollback", "lines")),
+            Self::ClipboardWrite => Some(("terminal", "osc52_write")),
+            Self::ConfirmQuit => Some(("window", "confirm_quit")),
             // A color lives in the theme's file, not the config.
             Self::ConfigFile | Self::Shortcuts | Self::Color(_) => None,
         }
@@ -271,11 +288,22 @@ impl Change {
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
             (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
+            (Setting::ClipboardWrite, Value::Bool(v)) => config.terminal.osc52_write = *v,
             (Setting::ScrollbackLines, Value::Int(v)) => {
-                let (least, most, _) = SCROLLBACK;
-                // In range by construction; clamped so the cast is
-                // exact whatever built the change.
-                config.scrollback.lines = num::usize_from_i64((*v).clamp(least, most));
+                // In range by construction; a change built wrongly
+                // says so and changes nothing.
+                match usize::try_from(*v) {
+                    Ok(lines) if lines <= crate::config::SCROLLBACK_MOST => {
+                        config.scrollback.lines = lines;
+                    }
+                    Ok(_) | Err(_) => {
+                        log::error!("a scrollback of {v} lines cannot be set; nothing is changed");
+                        return false;
+                    }
+                }
+            }
+            (Setting::ConfirmQuit, Value::Text(when)) => {
+                config.window.confirm_quit.clone_from(when);
             }
             // Kept in the theme's file; the config does not hold it.
             (Setting::Color(_), Value::Text(_)) => {}

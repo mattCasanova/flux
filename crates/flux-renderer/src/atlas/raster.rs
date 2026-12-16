@@ -9,13 +9,14 @@ use cosmic_text::{Attrs, Buffer, CacheKey, Family, Metrics, Style, SwashContent,
 use etagere::size2;
 use flux_types::num;
 
+use super::pixels;
 use super::region::GlyphRegion;
 use super::style::GlyphStyle;
-use super::texture::ATLAS_SIZE;
+use super::texture::{ATLAS_SIZE, BYTES_PER_PIXEL};
 use super::{ASCII_COUNT, ASCII_RANGE, GlyphAtlas};
 
 /// Rasterize a single character in the given style and pack it into the atlas.
-/// Returns None for whitespace or unsupported glyph types (color emoji).
+/// Returns None for whitespace and for a glyph with no pixels.
 pub(crate) fn rasterize(
     atlas: &mut GlyphAtlas,
     queue: &wgpu::Queue,
@@ -27,9 +28,9 @@ pub(crate) fn rasterize(
 }
 
 /// Rasterize the glyph cosmic-text knows by `cache_key` (a font, a
-/// glyph in it, a size) and pack it into the atlas. None for a glyph
-/// with no pixels, a kind the atlas cannot hold (color emoji), or a
-/// full atlas.
+/// glyph in it, a size) and pack it into the atlas. A color glyph (an
+/// emoji) is kept in its own colors. None for a glyph with no pixels,
+/// or a full atlas.
 pub(crate) fn rasterize_key(
     atlas: &mut GlyphAtlas,
     queue: &wgpu::Queue,
@@ -44,26 +45,24 @@ pub(crate) fn rasterize_key(
         return None;
     }
 
-    let glyph_data = match image.content {
-        SwashContent::Mask => &image.data,
-        #[expect(
-            clippy::match_same_arms,
-            reason = "color glyphs wait on their own atlas (the TODO); subpixel masks are never asked for: two cases, one answer for now"
-        )]
-        SwashContent::Color => return None, // TODO: color emoji atlas
-        SwashContent::SubpixelMask => return None,
+    let color = image.content == SwashContent::Color;
+    let Some(pixels) = pixels::for_atlas(image) else {
+        log::error!(
+            "glyph {} came back as {:?}, {} bytes for {}x{} pixels: the atlas cannot hold it, \
+             and it will be drawn blank",
+            cache_key.glyph_id,
+            image.content,
+            image.data.len(),
+            image.placement.width,
+            image.placement.height
+        );
+        return None;
     };
 
     let gw = num::i32_from_u32(image.placement.width);
     let gh = num::i32_from_u32(image.placement.height);
     let (atlas_x, atlas_y) = pack(&mut atlas.allocator, &mut atlas.full_said, (gw, gh))?;
-    upload(
-        queue,
-        &atlas.texture,
-        (atlas_x, atlas_y),
-        (gw, gh),
-        glyph_data,
-    );
+    upload(queue, &atlas.texture, (atlas_x, atlas_y), (gw, gh), &pixels);
 
     Some(GlyphRegion {
         uv: [
@@ -76,6 +75,7 @@ pub(crate) fn rasterize_key(
         placement_top: num::f32_from_i32(image.placement.top),
         pixel_width: num::f32_from_i32(gw),
         pixel_height: num::f32_from_i32(gh),
+        color,
     })
 }
 
@@ -103,7 +103,7 @@ fn pack(
     ))
 }
 
-/// Copy a glyph's pixels (`data`, one byte each, `size` wide and
+/// Copy a glyph's pixels (`data`, four bytes each, `size` wide and
 /// tall) into the atlas texture with its top-left corner at `at`.
 fn upload(
     queue: &wgpu::Queue,
@@ -126,7 +126,7 @@ fn upload(
         data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(num::u32_from_i32(size.0)),
+            bytes_per_row: Some(num::u32_from_i32(size.0) * BYTES_PER_PIXEL),
             rows_per_image: None,
         },
         wgpu::Extent3d {

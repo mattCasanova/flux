@@ -1,6 +1,8 @@
 //! Carrying blocks through a width change: fingerprint each block by
 //! its logical lines before the reflow, find it again after.
 
+use alacritty_terminal::term::cell::Flags;
+
 use super::{Dimensions, Span, TerminalState, num};
 
 /// What a block looks like independent of row numbers — captured
@@ -15,8 +17,9 @@ pub(super) struct SpanFingerprint {
     header_lines: usize,
     /// Logical lines in the whole block (closed spans only).
     total_lines: Option<usize>,
-    /// Char offset of the command echo within the first logical line.
-    echo_offset: Option<usize>,
+    /// Where the prompt ends and the command echo begins: see
+    /// [`TerminalState::echo_place`].
+    echo: Option<(usize, usize)>,
     exit_code: Option<i32>,
     started_at: Option<std::time::Instant>,
     duration: Option<std::time::Duration>,
@@ -25,8 +28,10 @@ pub(super) struct SpanFingerprint {
 }
 
 impl TerminalState {
-    /// True when grid `line` continues onto the next row (soft wrap).
-    pub(super) fn row_wraps(&self, line: i64) -> bool {
+    /// The flags of the last cell of grid `line`: they say whether
+    /// the row runs on into the next, and whether its last cell was
+    /// left empty by a wide character.
+    fn last_cell_flags(&self, line: i64) -> Flags {
         let last_col = self.cols.saturating_sub(1);
         let Some(cell) = self
             .grid_row(line)
@@ -35,10 +40,24 @@ impl TerminalState {
             log::error!(
                 "the grid has no cell at line {line}, column {last_col}; the row is taken not to wrap"
             );
-            return false;
+            return Flags::empty();
         };
         cell.flags
-            .contains(alacritty_terminal::term::cell::Flags::WRAPLINE)
+    }
+
+    /// True when grid `line` continues onto the next row (soft wrap).
+    pub(super) fn row_wraps(&self, line: i64) -> bool {
+        self.last_cell_flags(line).contains(Flags::WRAPLINE)
+    }
+
+    /// How many cells of grid `line` hold its text: all of them, but
+    /// for the last when a wide character did not fit there and went
+    /// to the next row. That cell is not there at another width.
+    fn row_cells(&self, line: i64) -> usize {
+        let spare = self
+            .last_cell_flags(line)
+            .contains(Flags::LEADING_WIDE_CHAR_SPACER);
+        self.cols - usize::from(spare)
     }
 
     /// Text of the logical line starting at grid `line` (joined across
@@ -100,6 +119,46 @@ impl TerminalState {
         l.min(bottom)
     }
 
+    /// Where a prompt ends, in a form a change of width leaves
+    /// true: how many logical lines of its block lie before the line
+    /// it ends on, and how many cells of text into that line it ends.
+    /// `start` is the block's first grid line; the prompt ends on
+    /// grid line `end_line` at column `col`.
+    ///
+    /// Counted from its own line and not from the block's first: a
+    /// prompt of two lines has a hard newline between them, and the
+    /// first line takes as many rows as its own length asks for,
+    /// which is not `cols` characters a row.
+    fn echo_place(&self, start: i64, end_line: i64, col: usize) -> (usize, usize) {
+        // The lines that start at or above `end_line`, less the one
+        // it is on.
+        let lines_before = self
+            .count_logical_lines(start, end_line + 1)
+            .saturating_sub(1);
+        let line_start = self.advance_logical_lines(start, lines_before);
+        let rows_in: usize = (line_start..end_line).map(|l| self.row_cells(l)).sum();
+        (lines_before, rows_in + col)
+    }
+
+    /// The row and column that are `cells` cells of text into the
+    /// logical line starting at grid `line`: [`Self::echo_place`]
+    /// read back at the width there is now. A place past the line's
+    /// last row is on that row, at most just past its last column.
+    pub(super) fn place_in_line(&self, line: i64, cells: usize) -> (i64, usize) {
+        let bottom = num::i64_from_usize(self.rows);
+        let (mut row, mut left) = (line, cells);
+        // At most a row for each row of the screen below `line`.
+        for _ in line..bottom - 1 {
+            let here = self.row_cells(row);
+            if left < here || !self.row_wraps(row) {
+                break;
+            }
+            left -= here;
+            row += 1;
+        }
+        (row, left.min(self.cols))
+    }
+
     pub(super) fn capture_span_fingerprints(&self) -> Vec<SpanFingerprint> {
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
@@ -133,14 +192,14 @@ impl TerminalState {
                     .min(num::i64_from_usize(self.rows));
                 self.count_logical_lines(start, end_line).max(1)
             });
-            let echo_offset = span.prompt_end.map(|(row, col)| {
-                num::usize_from_i64((row - span.prompt_start).max(0)) * self.cols + col
-            });
+            let echo = span
+                .prompt_end
+                .map(|(row, col)| self.echo_place(start, self.tracker.line(history, row), col));
             out.push(SpanFingerprint {
                 header_text,
                 header_lines: self.count_logical_lines(start, header_end).max(1),
                 total_lines,
-                echo_offset,
+                echo,
                 exit_code: span.exit_code,
                 started_at: span.started_at,
                 duration: span.duration,
@@ -180,12 +239,10 @@ impl TerminalState {
             let after_header = self.advance_logical_lines(start, fp.header_lines);
             let end_line = fp.total_lines.map(|n| self.advance_logical_lines(start, n));
             let prompt_start = self.tracker.abs(history, num::i32_from_i64(start));
-            let prompt_end = fp.echo_offset.map(|offset| {
-                let row = (start + num::i64_from_usize(offset / self.cols)).min(bottom - 1);
-                (
-                    self.tracker.abs(history, num::i32_from_i64(row)),
-                    offset % self.cols,
-                )
+            let prompt_end = fp.echo.map(|(lines_before, cells)| {
+                let line = self.advance_logical_lines(start, lines_before);
+                let (row, col) = self.place_in_line(line, cells);
+                (self.tracker.abs(history, num::i32_from_i64(row)), col)
             });
             let span = Span {
                 prompt_start,

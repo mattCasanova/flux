@@ -51,9 +51,9 @@ pub(crate) struct UiFont {
 
 /// The font a line is shaped in: the family and weight asked for
 /// and, with `only`, the faces a glyph must come from to be kept.
-struct Face<'a> {
-    attrs: Attrs<'a>,
-    only: Option<&'a [cosmic_text::fontdb::ID]>,
+pub(super) struct Face<'a> {
+    pub(super) attrs: Attrs<'a>,
+    pub(super) only: Option<&'a [cosmic_text::fontdb::ID]>,
 }
 
 /// One glyph of a shaped line: where its bitmap goes, measured from
@@ -159,7 +159,7 @@ impl GlyphAtlas {
     /// Shape one line of `text` in `face`, at the font size and in
     /// the line box of `metrics`. Glyphs that are not real glyphs of
     /// one of the faces `face` keeps to are left out.
-    fn shape_line(
+    pub(super) fn shape_line(
         &mut self,
         queue: &wgpu::Queue,
         text: &str,

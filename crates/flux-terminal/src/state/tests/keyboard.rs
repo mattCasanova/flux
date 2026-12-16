@@ -32,19 +32,162 @@ fn the_keyboard_stack_holds_thirty_two_modes_and_no_more() {
     }
 }
 
-/// A keyboard mode on the main screen is taken off by a command's
-/// end and by a new prompt, and by no other mark.
+const ALT_ON: &[u8] = b"\x1b[?1049h";
+const ALT_OFF: &[u8] = b"\x1b[?1049l";
+/// `CSI = n u`: set the keyboard mode to `n`, with no push.
+const SET_1: &[u8] = b"\x1b[=1u";
+const SET_5: &[u8] = b"\x1b[=5u";
+/// `CSI > 3 u`: push mode 3.
+const PUSH_3: &[u8] = b"\x1b[>3u";
+
+fn prompt() -> Vec<u8> {
+    [A, b"$ ", B].concat()
+}
+
+/// The keyboard mode in force, as the number a program sets it
+/// with, and how deep the main screen's stack is.
+fn keyboard(state: &TerminalState) -> (u32, u16) {
+    use alacritty_terminal::term::TermMode;
+    let flags = [
+        (TermMode::DISAMBIGUATE_ESC_CODES, 1),
+        (TermMode::REPORT_EVENT_TYPES, 2),
+        (TermMode::REPORT_ALTERNATE_KEYS, 4),
+        (TermMode::REPORT_ALL_KEYS_AS_ESC, 8),
+        (TermMode::REPORT_ASSOCIATED_TEXT, 16),
+    ];
+    let mode = *state.term.mode();
+    let number = flags
+        .iter()
+        .filter(|(flag, _)| mode.contains(*flag))
+        .map(|(_, n)| n)
+        .sum();
+    (number, state.keyboard_depth[0])
+}
+
+/// Feed each of `steps` to a new terminal; the keyboard after each.
+fn keyboard_after(steps: &[&[u8]]) -> Vec<(u32, u16)> {
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    steps
+        .iter()
+        .map(|bytes| {
+            state.feed(bytes);
+            keyboard(&state)
+        })
+        .collect()
+}
+
+/// A keyboard mode a program left on is undone when its command
+/// ends: the keyboard is put back as it was when the command
+/// started, whether the program pushed a mode or set one with no
+/// push (`CSI = 1 u`), and at a new prompt if the command's end was
+/// never said.
 #[test]
-fn only_a_commands_end_or_a_new_prompt_takes_a_keyboard_mode_off() {
-    // (the mark, the mode is still on after it)
-    let cases: [(&[u8], bool); 4] = [(B, true), (C, true), (&d(0), false), (A, false)];
-    for (mark, stays) in cases {
-        let mut state = at_prompt(80, 1000);
-        state.feed(b"claude\r\n");
-        state.feed(PUSH);
-        state.feed(mark);
-        assert_eq!(state.keyboard_asked().tell_apart, stays, "{mark:?}");
+fn the_keyboard_is_put_back_as_it_was_when_the_command_started() {
+    let (prompt, end) = (prompt(), d(0));
+    assert_eq!(
+        keyboard_after(&[&prompt, C, PUSH, &end]),
+        [(0, 0), (0, 0), (1, 1), (0, 0)],
+        "pushed"
+    );
+    assert_eq!(
+        keyboard_after(&[&prompt, C, SET_1, &end]),
+        [(0, 0), (0, 0), (1, 0), (0, 0)],
+        "set with no push"
+    );
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, SET_1, A]),
+        [(0, 0), (5, 0), (5, 0), (1, 0), (5, 0)],
+        "the program died: a prompt, and no end said"
+    );
+    // Every flag is put back, not only the first.
+    assert_eq!(
+        keyboard_after(&[b"\x1b[=31u", C, b"\x1b[=0u", &end]),
+        [(31, 0), (31, 0), (0, 0), (31, 0)]
+    );
+}
+
+/// A mode the shell set for its own prompt (fish sets `CSI = 5 u`
+/// once, and never again) is the keyboard as a command finds it: it
+/// is there again after the command, whatever the program did, and
+/// after every command that follows.
+#[test]
+fn a_shells_own_keyboard_mode_outlives_every_command() {
+    let (prompt, end) = (prompt(), d(0));
+    let mut steps: Vec<&[u8]> = vec![&prompt, SET_5];
+    for _ in 0..11 {
+        steps.extend([C, &end, &prompt]);
     }
+    let mut want = vec![(5, 0); steps.len()];
+    want[0] = (0, 0);
+    assert_eq!(keyboard_after(&steps), want, "eleven commands");
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, SET_1, &end]),
+        [(0, 0), (5, 0), (5, 0), (1, 0), (5, 0)],
+        "the program set its own"
+    );
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, PUSH, PUSH_3, &end]),
+        [(0, 0), (5, 0), (5, 0), (1, 1), (3, 2), (5, 0)],
+        "the program pushed twice and popped nothing"
+    );
+    // Only the program's own pushes are popped: what the shell
+    // pushed under them is still there for the shell to pop.
+    assert_eq!(
+        keyboard_after(&[b"\x1b[>5u", PUSH_3, C, PUSH, &end, POP]),
+        [(5, 1), (3, 2), (3, 2), (1, 3), (3, 2), (5, 1)]
+    );
+    // A shell that pushes its mode (fish 4.0.0), and a program that
+    // pops more than it pushed: the stack is as deep again.
+    assert_eq!(
+        keyboard_after(&[&prompt, b"\x1b[>5u", C, POP, &end]),
+        [(0, 0), (5, 1), (5, 1), (0, 0), (5, 1)]
+    );
+}
+
+/// Nothing is touched where no command's start was seen: a prompt
+/// drawn again, a shell that marks no command, an end with no start.
+#[test]
+fn with_no_command_started_the_keyboard_is_left_alone() {
+    let (prompt, end) = (prompt(), d(0));
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, &prompt, &prompt]),
+        [(0, 0), (5, 0), (5, 0), (5, 0)],
+        "the prompt drawn again"
+    );
+    assert_eq!(
+        keyboard_after(&[SET_1, PUSH_3, &end, A, B]),
+        [(1, 0), (3, 1), (3, 1), (3, 1), (3, 1)],
+        "an end and a prompt, and no start"
+    );
+}
+
+/// The alternate screen's keyboard is its own and is left alone,
+/// marks and all. The main screen's is put back once the main
+/// screen is in front again: at the command's end, or at the next
+/// prompt if the end was said under the alternate screen.
+#[test]
+fn the_keyboard_is_put_back_on_the_main_screen_only() {
+    let (prompt, end) = (prompt(), d(0));
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, ALT_ON, SET_1, &end, A, ALT_OFF, A]),
+        [
+            (0, 0),
+            (5, 0),
+            (5, 0),
+            (0, 0),
+            (1, 0),
+            (1, 0),
+            (1, 0),
+            (0, 0),
+            (5, 0)
+        ],
+        "the end said under the alternate screen"
+    );
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, ALT_ON, SET_1, ALT_OFF, &end]),
+        [(0, 0), (5, 0), (5, 0), (0, 0), (1, 0), (0, 0), (5, 0)],
+        "the end said after it"
+    );
 }
 
 /// A mark that goes by under a full-screen program takes nothing

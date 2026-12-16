@@ -15,6 +15,9 @@ pub(crate) struct GlyphRegion {
     pub placement_top: f32,
     pub pixel_width: f32,
     pub pixel_height: f32,
+    /// The glyph has colors of its own (an emoji): it is drawn in
+    /// those, not in the text's.
+    pub color: bool,
 }
 
 /// The null-object glyph region — renders nothing.
@@ -25,11 +28,23 @@ pub(crate) const NULL_REGION: GlyphRegion = GlyphRegion {
     placement_top: 0.0,
     pixel_width: 0.0,
     pixel_height: 0.0,
+    color: false,
 };
 
 impl GlyphRegion {
     /// True if this region renders nothing (null object).
     pub(crate) fn is_null(&self) -> bool {
         self.pixel_width == 0.0
+    }
+
+    /// What the shader is told of the glyph's kind, as an instance's
+    /// `shape`: all zero for a glyph drawn in the text's color, and
+    /// the fourth number 1 for one with colors of its own.
+    pub(crate) const fn shape(&self) -> [f32; 4] {
+        if self.color {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            [0.0; 4]
+        }
     }
 }

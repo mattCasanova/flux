@@ -61,6 +61,11 @@ impl App {
     /// Send a key press, and the action its chord is bound to, where
     /// they belong. Order of operations in the module docs.
     fn route_key(&mut self, event: &KeyInput, action: Option<Action>) {
+        // Quitting comes first: its action runs from under anything,
+        // and its question takes every key while it is up.
+        if self.quit_takes(Some(event), action) {
+            return;
+        }
         // A modal overlay sees every key first, global shortcuts
         // included — nothing may happen behind it.
         if self.overlays.modal_open() {
@@ -155,7 +160,7 @@ impl App {
             let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
             self.route_key(&KeyInput::from_chord(&chord), Some(action));
             self.modifiers = held;
-        } else {
+        } else if !self.quit_takes(None, Some(action)) {
             // No key to stand in for: the same rules, applied here.
             if self.overlays.modal_open() {
                 self.close_overlay();
@@ -226,6 +231,7 @@ impl App {
             Action::OpenSettings => self.open_settings(),
             Action::OpenConfig => self.open_config_file(),
             Action::PickTheme => self.toggle_theme_picker(),
+            Action::Quit => self.request_quit(),
         }
         true
     }

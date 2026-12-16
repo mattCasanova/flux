@@ -21,14 +21,20 @@ pub(super) fn blend_cell(bg: Color, tint: Color) -> Color {
 
 /// Human duration for the block header: sub-second in ms, sub-minute
 /// in tenths of a second, else m+s.
+///
+/// The tenths are rounded, halves up, and the unit is chosen by
+/// what is then shown: 59.95 s is a minute, not "60.0s". Whole
+/// seconds of a minute or more are not rounded.
 pub(in crate::state) fn format_duration(d: std::time::Duration) -> String {
     let ms = d.as_millis();
     if ms < 1_000 {
-        format!("{ms}ms")
-    } else if ms < 60_000 {
-        format!("{:.1}s", d.as_secs_f64())
+        return format!("{ms}ms");
+    }
+    let tenths = (ms + 50) / 100;
+    if tenths < 600 {
+        format!("{}.{}s", tenths / 10, tenths % 10)
     } else {
-        let secs = d.as_secs();
+        let secs = d.as_secs().max(60);
         format!("{}m{:02}s", secs / 60, secs % 60)
     }
 }
@@ -64,13 +70,12 @@ impl TerminalState {
         if let Some(id) = self.selected_block
             && let Some(span) = self.tracker.spans().find(|s| s.prompt_start == id).copied()
         {
+            // Up to `hi`, the row under the view: every row tinted
+            // is one the view has.
             let last = self.tracker.effective_end(&span).unwrap_or(hi).min(hi);
             let tint = self.theme.ui.block_selected;
             for abs in span.prompt_start.max(lo)..last {
                 let row = num::usize_from_i64(abs - lo);
-                if row >= self.rows {
-                    break;
-                }
                 for col in 0..self.cols {
                     let mut cell = *grid.get(row, col);
                     cell.bg = blend_cell(cell.bg, tint);

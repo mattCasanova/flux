@@ -155,10 +155,8 @@ impl Line<'_> {
     /// Take the word starting at `start`; returns where it ends.
     fn word(&mut self, start: usize) -> usize {
         let mut word = read_word(self.chars, start);
-        if !word.cut_at_command {
-            let text = text(self.chars, start, word.end);
-            self.name_pieces(&text, &mut word.pieces);
-        }
+        let text = text(self.chars, start, word.end);
+        self.name_pieces(&text, &mut word.pieces);
         self.out.append(&mut word.pieces);
         word.end
     }
@@ -269,12 +267,11 @@ fn is_assignment(word: &str) -> bool {
 struct Word {
     pieces: Vec<Part>,
     end: usize,
-    /// It stopped at `$(`: the sign is colored; what is inside is a
-    /// command line of its own, taken by the caller.
-    cut_at_command: bool,
 }
 
-/// Read the word starting at `start`.
+/// Read the word starting at `start`. It ends at a blank or a sign:
+/// so at the `(` of `$(`, where the `$` alone is the variable and
+/// what is inside is a command line of its own, taken by the caller.
 fn read_word(chars: &[char], start: usize) -> Word {
     let mut pieces: Vec<Part> = Vec::new();
     let mut i = start;
@@ -301,23 +298,11 @@ fn read_word(chars: &[char], start: usize) -> Word {
             end,
             kind,
         });
-        // `$(`: the `$` alone is the variable.
-        if c == '$' && end == i + 1 && chars.get(end) == Some(&'(') {
-            return Word {
-                pieces,
-                end,
-                cut_at_command: true,
-            };
-        }
         i = end;
         bare_from = end;
     }
     push_bare(&mut pieces, bare_from, i);
-    Word {
-        pieces,
-        end: i,
-        cut_at_command: false,
-    }
+    Word { pieces, end: i }
 }
 
 /// Add the bare stretch `from..to` of a word to its pieces, if there

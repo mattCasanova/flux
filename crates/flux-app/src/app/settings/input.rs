@@ -11,6 +11,17 @@ use crate::settings::{Outcome, Setting, Value};
 /// The most characters a typed setting may hold.
 const TYPED_MOST: usize = 100;
 
+/// How typing into a row ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Typed {
+    /// Enter: what was typed is the value.
+    Taken,
+    /// Esc: it is not.
+    Dropped,
+    /// A click elsewhere, or another tab came to the front.
+    Left,
+}
+
 impl App {
     // ---- the mouse ----
 
@@ -39,15 +50,15 @@ impl App {
             return true;
         }
         match hit {
-            PageHit::Outside | PageHit::Page => self.stop_typing_a_setting(true),
+            PageHit::Outside | PageHit::Page => self.stop_typing_a_setting(Typed::Left),
             PageHit::Section(index) => {
-                self.stop_typing_a_setting(true);
+                self.stop_typing_a_setting(Typed::Left);
                 if let Some(state) = &mut self.settings {
                     state.show_section(index);
                 }
             }
             PageHit::Row(row, part) => {
-                self.stop_typing_a_setting(true);
+                self.stop_typing_a_setting(Typed::Left);
                 if let Some(state) = &mut self.settings {
                     state.focus = Some(row);
                 }
@@ -147,28 +158,19 @@ impl App {
     /// it, Esc drops it, anything else edits it.
     fn type_into_setting(&mut self, event: &KeyInput) {
         match &event.logical {
-            Key::Named(NamedKey::Enter) => self.stop_typing_a_setting(true),
-            Key::Named(NamedKey::Escape) => self.stop_typing_a_setting(false),
+            Key::Named(NamedKey::Enter) => self.stop_typing_a_setting(Typed::Taken),
+            Key::Named(NamedKey::Escape) => self.stop_typing_a_setting(Typed::Dropped),
             Key::Named(NamedKey::Backspace) => {
-                if let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut()) {
-                    text.pop();
+                if let Some(state) = &mut self.settings {
+                    state.rub_out();
                 }
             }
             _ => {
                 // Chords are not text.
                 let chord = self.modifiers.super_key() || self.modifiers.control_key();
-                let printable: String = event
-                    .text
-                    .as_deref()
-                    .unwrap_or("")
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .collect();
-                if !chord
-                    && let Some((_, text)) = self.settings.as_mut().and_then(|s| s.typing.as_mut())
-                {
-                    let room = TYPED_MOST.saturating_sub(text.chars().count());
-                    text.extend(printable.chars().take(room));
+                let printable = event.text.as_deref().unwrap_or("");
+                if !chord && let Some(state) = &mut self.settings {
+                    state.type_text(printable, TYPED_MOST);
                 }
             }
         }
@@ -213,12 +215,15 @@ impl App {
         };
         match outcome {
             Outcome::Nothing => {}
+            Outcome::Refused(why) => self.say_once(why),
             Outcome::Set(change) => self.apply_setting(&change),
             Outcome::Edit(text) => {
                 // Only a press on the field itself starts typing.
                 if part == RowPart::Control
                     && let Some(state) = &mut self.settings
                 {
+                    // A number is opened whole, to be typed over.
+                    state.all_selected = setting.is_number();
                     state.typing = Some((setting, text));
                 }
             }
@@ -230,11 +235,27 @@ impl App {
         }
     }
 
+    /// Say why a press did nothing, unless the notice on screen
+    /// already says it: a button pressed again and again says it once.
+    fn say_once(&mut self, why: String) {
+        if self.notice_text(self.now()).as_deref() != Some(why.as_str()) {
+            self.flash_notice(why, NoticeTone::Info);
+        }
+    }
+
     /// End typing into a row: keep what was typed, or drop it.
-    pub(super) fn stop_typing_a_setting(&mut self, keep: bool) {
+    pub(super) fn stop_typing_a_setting(&mut self, how: Typed) {
         let Some((setting, text)) = self.settings.as_mut().and_then(|state| state.typing.take())
         else {
             return;
+        };
+        let keep = match how {
+            Typed::Taken => true,
+            Typed::Dropped => false,
+            // A name or a color half typed is kept, as leaving a
+            // field keeps it anywhere. A number is not: it changes
+            // the window at once, and only Enter says it is meant.
+            Typed::Left => !setting.is_number(),
         };
         if !keep {
             return;
@@ -247,8 +268,8 @@ impl App {
                     && self
                         .view
                         .renderer
-                        .as_ref()
-                        .is_some_and(|renderer| !renderer.has_font_family(family)) =>
+                        .as_mut()
+                        .is_some_and(|renderer| !renderer.find_font_family(family)) =>
             {
                 Err(format!("no font named \"{family}\" is installed"))
             }

@@ -81,7 +81,7 @@ fn a_page_has_no_panes() {
     mux.open_page(Page::Settings);
     assert!(mux.focused_pane().is_none());
     let tab = mux.focused_tab_mut().unwrap();
-    tab.layout(Rect::new(0.0, 0.0, 800.0, 600.0));
+    tab.layout(Rect::new(0.0, 0.0, 800.0, 600.0), 1.0);
     assert!(tab.visible_panes().is_empty() && tab.dividers().is_empty());
     assert!(!tab.toggle_zoom(), "nothing to zoom");
     assert!(!tab.focus_direction(1, 0));

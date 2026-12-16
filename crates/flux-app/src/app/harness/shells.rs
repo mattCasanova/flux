@@ -19,6 +19,8 @@ pub(super) struct Shell {
     pub(super) resizes: Arc<Mutex<Vec<(u16, u16)>>>,
     /// What it was asked to run, and where.
     pub(super) spec: flux_terminal::SpawnSpec,
+    /// The program in front in it, when that is not the shell.
+    pub(super) in_front: Arc<Mutex<Option<String>>>,
 }
 
 impl Pty for Shell {
@@ -35,6 +37,9 @@ impl Pty for Shell {
     }
     fn is_raw_mode(&self) -> bool {
         self.raw.load(Ordering::SeqCst)
+    }
+    fn foreground_process_name(&self) -> Option<String> {
+        self.in_front.lock().unwrap().clone()
     }
 }
 
@@ -53,6 +58,9 @@ pub(super) enum Refuse {
 pub(super) struct Shells {
     pub(super) spawned: Arc<Mutex<Vec<Shell>>>,
     pub(super) refuse: Arc<Mutex<Refuse>>,
+    /// Set to make the shells started from here plain ones, which
+    /// mark no prompt.
+    pub(super) plain: Arc<AtomicBool>,
 }
 
 impl Domain for Shells {
@@ -89,5 +97,8 @@ impl Domain for Shells {
     }
     fn name(&self) -> &'static str {
         "test"
+    }
+    fn shell_marks_prompts(&self) -> bool {
+        !self.plain.load(Ordering::SeqCst)
     }
 }

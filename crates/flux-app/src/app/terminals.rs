@@ -32,10 +32,6 @@ pub(crate) struct Terminals {
     /// `sync_raw_mode` looked — only there to notice the change. To
     /// ask "is a full-screen program in front?", call `raw_mode()`.
     pub(crate) was_raw_mode: bool,
-    /// Set when the last tab's shell exits (PTY EOF) — the event loop
-    /// shuts the app down on the next wake. A shell exiting in one of
-    /// several tabs just closes that tab.
-    pub(crate) shell_exited: bool,
 }
 
 impl Terminals {
@@ -48,7 +44,6 @@ impl Terminals {
             session_save_due: None,
             restore_unconfirmed: false,
             was_raw_mode: false,
-            shell_exited: false,
         }
     }
 
@@ -96,7 +91,7 @@ impl Terminals {
         self.mux.focused_tab().is_some_and(|tab| {
             tab.visible_panes()
                 .iter()
-                .any(|pane| pane.chrome != (pane.terminal.is_alt_screen(), pane.input.line_count()))
+                .any(|pane| pane.chrome != (pane.boxless(), pane.input.line_count()))
         })
     }
 
@@ -122,13 +117,14 @@ impl Terminals {
     }
 
     /// True when keystrokes belong to the PTY rather than the Flux
-    /// editor: alt-screen programs (vim, Claude Code), and any command
+    /// editor: alt-screen programs (vim, Claude Code), any command
     /// still executing per OSC 133 phase (sudo password prompts, REPLs,
-    /// and interactive programs that never touch the alt screen). At the
-    /// shell prompt — integration phase Prompt/Input, or no integration
-    /// at all — the Flux editor owns the keyboard.
+    /// and interactive programs that never touch the alt screen), and
+    /// always in a pane whose shell is a plain one. At the prompt of a
+    /// shell Flux has integration for, the Flux editor owns the
+    /// keyboard. Decided by the pane: see `Pane::program_has_keys`.
     pub(crate) fn pty_owns_keyboard(&self) -> bool {
-        self.raw_mode() || self.terminal().is_some_and(TerminalState::is_executing)
+        self.mux.focused_pane().is_some_and(Pane::program_has_keys)
     }
 
     /// The focused pane's input box is searching the history.

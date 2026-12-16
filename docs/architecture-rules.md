@@ -2,8 +2,8 @@
 
 How Flux is put together, as rules the gate checks. The rules are
 tests in `crates/flux-rules` (a rule here is one test or a few, named
-under it); `scripts/gate.sh` runs them, and so does the pre-commit
-hook. A rule that fails prints the file and line.
+under it); `scripts/gate.sh` runs them, and so do the pre-commit and
+pre-push hooks. A rule that fails prints the file and line.
 
 The source rules read text with comments and strings blanked. They
 do not parse Rust and know no types: each looks for the ways a thing
@@ -21,6 +21,14 @@ fails when it matches nothing. Changing a rule or its list is a
 change to a gate file, and `crates/flux-rules/loosened.md` must say
 so.
 
+That check (the tripwire, `nothing_is_loosened`) reads the folder as
+it is, not what git has been told of. So a file not yet committed
+that lies under a watched path (`scripts/`, `.github/workflows/`,
+`crates/flux-rules/src/`) fails it, in every gate and in both hooks
+(but for a push that only deletes, which runs nothing), until the file is committed with its line in `loosened.md` or moved
+out of the tree. That is meant: a gate script that is there and
+runs is part of the gate, whether or not git knows it.
+
 ## The shape
 
 ```
@@ -28,7 +36,7 @@ flux-app        the window, the event loop, everything on top
 ├── flux-renderer   draws what it is handed       → flux-types
 ├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
-├── flux-input      the prompt editor, history, completion
+├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
@@ -151,7 +159,7 @@ words fails too.
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
 | Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
 | Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs` |
-| Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`, `fish.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
+| Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
 | Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |
 | Waiting on the GPU | `block_on`, `wait_indefinitely`, `PollType::Wait` | `flux-renderer/src/core/gpu.rs`, `core/render_pass.rs` |
 | Writing to a PTY | see below | `flux-mux/src/pane.rs` |
@@ -323,12 +331,15 @@ typed as it is).
 **Cannot see.**
 - An error dropped in any other shape; the commonest are counted
   below (`.ok()`, `if let Ok` with no `else`, `let Ok … else`,
-  `unwrap_or_default`). Also `?` into a function whose caller drops
-  it, `.unwrap_or(x)`, `.is_ok()` as a condition, `while let Ok`.
+  `unwrap_or_default`, `.unwrap_or(x)`, `.map_or(x, …)`,
+  `let _name = …`). Also `?` into a function whose caller drops
+  it, `.is_ok()` as a condition, `while let Ok`, `.or(…)` and
+  `.or_else(…)` with a closure that takes nothing.
 - Whether a log line says anything useful, and a quiet level that
   is switched off in normal use (`trace!` counts).
 - A name "used" only to be thrown away some other way
-  (`let _unused = e;`, `std::mem::forget(e)`, `e;`).
+  (`std::mem::forget(e)`, `e;`; `let _unused = e;` is counted
+  below, and there are none).
 - A closure with a typed or destructured argument
   (`|(a, b)|`), and a named function handed in place of a closure
   (`.map_err(ignore)`): only `drop` is known.
@@ -354,20 +365,103 @@ numbers are in `crates/flux-rules/src/limits.rs`:
 | `let Ok(…) = … else { … }` whose `else` logs nothing | `LET_OK_ELSE_NO_LOG` |
 | `unwrap_or_default()`, and `unwrap_or_else(Default::default)` | `UNWRAP_OR_DEFAULTS` |
 | `_ => {}`, `_ => ()`, and the same with `_name` | `EMPTY_CATCH_ALLS` |
+| `.unwrap_or(…)`, and `Option::unwrap_or` or `Result::unwrap_or` by path | `UNWRAP_ORS` |
+| `.map_or(…)` and `.map_or_else(…)`, and either by path | `MAP_ORS` |
+| `let _name = …` and `let _name: T = …` (a name, not the bare `_`) | `UNDERSCORE_NAMED_LETS` |
+
+A call is counted with its types written out too
+(`.unwrap_or::<u8>(0)`), and a binding under a raw name
+(`let r#_x = …`). The last three are not only about errors: `unwrap_or` and `map_or`
+are as often called on an `Option`, where a `None` may be the usual
+case. They are counted because a should-not-happen `None` given a
+value in passing looks the same. `UNDERSCORE_NAMED_LETS` is 0: a
+value bound to `_name` is one the lints would have asked about had
+it been bound to `_` (`let_underscore_must_use`). A guard that must
+be held to the end of a block is the fair use; the first one raises
+the number and says why.
 
 **Rule.** Each count equals its number. One more fails. One fewer
 fails too, until the number is lowered in the same change, so a
 gain is kept. Raising a number is a loosening, and the tripwire
 makes the change say so in `loosened.md`.
 
-**Checked by** the five tests in `counts.rs`. A failure lists the
+**Checked by** the eight tests in `counts.rs`. A failure lists the
 count for each file.
 
 **Cannot see.** Which of the counted places are wrong. One fixed
 and another added in the same change (the count is the same).
-`.ok()` on something that is not a `Result`. An empty catch-all
+`.ok()` on something that is not a `Result`, and whether an
+`unwrap_or` is on a `Result` or an `Option`. A fallback under
+another name (`.unwrap_or_else(|| x)` with a closure that takes
+nothing, `.or(Some(x))`, `.then(…)`, `if let Some(…) = … else { x }`,
+a `match` with a `None => x` arm). A binding in a pattern
+(`let (_a, b) = …`, `let Some(_x) = … else`), a closure's or a
+function's `_name` argument, and a value bound to a plain name and
+never read where the compiler does not warn. An empty catch-all
 written `_ => {\n // why\n}` is counted (the comment is blanked),
 but `_ => { () }` or `_ => return` is not.
+
+## Global state
+
+**Rule.** Shipped code holds no `static` that can change, but for
+those `globals.rs` names, each with its reason. Their number is
+`GLOBAL_STATE` in `limits.rs`, held from above and from below like
+the counts. The list is in `globals.rs`; this table is a copy of it
+that nothing checks:
+
+| Static | File | Why it is one |
+|---|---|---|
+| `NO_FONT_SAID` | `flux-renderer/src/atlas/ui_text.rs` | a missing UI font is logged once, not at every glyph |
+| `NO_ICON_SAID` | `flux-renderer/src/atlas/ui_text.rs` | a missing icon font is logged once |
+| `CRASH_DIR` | `flux-app/src/logging.rs` | the panic hook is handed nothing; where crash reports go is set once at start |
+| `UNREADABLE` (thread-local) | `flux-app/src/app/sidebar/facts.rs` | a git file that cannot be read is logged once, not at every draw |
+
+A `static` is state when its spelling says it can change: it is
+`static mut`; or it stands inside `thread_local!`; or its type
+names, anywhere in it,
+`OnceLock`, `LazyLock`, `OnceCell`, `LazyCell`, `Once`, `Mutex`,
+`RwLock`, `Condvar`, `RefCell`, `Cell`, `UnsafeCell`,
+`SyncUnsafeCell` or a word that starts `Atomic`. Any other `static`
+is a constant with an address and is let be, inside a function or
+outside one: `static BLANK: CellData` in `flux-types` is the blank
+cell that `TerminalGrid::get` hands out by reference. "Shipped" is as for
+the other rules, less `flux-testlog`, which only tests link.
+
+**Why.** A static that changes is an argument no signature shows.
+Two tests in one process share it, a second window would share it,
+and what a function does comes to depend on what ran before. Most
+of those listed are "say it once" flags, which is the mild kind;
+the rule is there so that the next one is a decision and not a
+habit.
+
+**Checked by** `global_state_is_named_and_only_goes_down`
+(`globals.rs`). A static that is state and not on the list fails; a
+name on the list with no such static fails; and the number must
+equal `GLOBAL_STATE`. So a new one takes a line on the list and a
+raised number, and the tripwire makes the change say both in
+`loosened.md`.
+
+**Cannot see.**
+- State behind a type whose name is none of those words: a type
+  alias (`type Flag = AtomicBool;`), a type brought in under
+  another name (`use std::sync::Mutex as Lock;`), or a struct of
+  Flux's own with a `Mutex` inside it. Only the type as written is read, not the
+  value it starts with.
+- A static declared in an `extern` block that is not `static mut`
+  (`static environ: *const u8;`): it is another program's state,
+  and its type says nothing of that. Flux has none.
+- A static a macro writes (`lazy_static!`, which Flux does not
+  use), and one in another package: the logger
+  `flexi_logger` sets for the `log` macros, started once in
+  `logging.rs`, is global state this rule does not count.
+- State that is global without a `static`: a leaked `Box`, the
+  environment, the working directory, a file.
+- A `const` with a cell inside it (each use is a fresh copy, so it
+  is not state, and clippy refuses it).
+- Whether a `static` that only tests build should be there: test
+  code is not read.
+- What a listed static is used for. The list says which; a review
+  says how.
 
 ## No copied code
 
@@ -421,7 +515,7 @@ byte, or names each scene it changes, with the reason, in
 **Why.** Drawing code is mostly numbers, and a wrong number still
 compiles and still draws something. A refactor that moves a row by
 one pixel is found by eye, weeks later, or never. The scenes
-(`crates/flux-renderer/tests/scenes.rs`: 228 states of the
+(`crates/flux-renderer/tests/scenes.rs`: 265 states of the
 renderer's screens, each on five screens) turn that into a list of
 files that differ. It is also why the mutation tests leave drawing
 code out: the pictures hold it.
@@ -514,8 +608,8 @@ refused.
   be missed. So may a function whose signature holds a brace
   (`fn a<const N: usize = { 1 }>()`), for the exceptions that name
   a function.
-- **Test code.** Rules 5, 6, 7, the swallowed-error rules and the
-  counts read shipped code only. What is shipped is told by
+- **Test code.** Rules 5, 6, 7, the swallowed-error rules, the
+  counts and the rule on global state read shipped code only. What is shipped is told by
   `#[cfg(test)]`, `#[test]` and cargo's `tests` and `examples`
   folders.
 

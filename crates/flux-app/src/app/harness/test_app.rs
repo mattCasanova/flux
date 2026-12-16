@@ -49,7 +49,16 @@ pub(super) struct TestApp {
     pub(super) shells: Arc<Mutex<Vec<Shell>>>,
     /// Set to make the fake domain turn spawns down.
     pub(super) refuse: Arc<Mutex<Refuse>>,
+    /// Set to make the shells started from now on plain ones.
+    pub(super) plain_shells: Arc<std::sync::atomic::AtomicBool>,
+    /// Every text put on the clipboard, oldest first. It stands in
+    /// for the system's: no test touches that one.
+    pub(super) copied: Arc<Mutex<Vec<String>>>,
 }
+
+/// Stands in for the system clipboard: keeps every text put on it,
+/// and holds the last.
+struct Recorded(Arc<Mutex<Vec<String>>>);
 
 /// No test reaches the real desktop. An opener a test did not stand
 /// in for refuses and says so: the real one opened the user's own
@@ -66,6 +75,17 @@ fn refuse_the_real_desktop(desktop: &mut crate::app::desktop::Desktop) {
             "a test asked the real desktop to open {what:?}"
         )))
     });
+}
+
+impl crate::app::desktop::Board for Recorded {
+    fn set_text(&mut self, text: String) -> bool {
+        self.0.lock().unwrap().push(text);
+        true
+    }
+
+    fn text(&mut self) -> Option<String> {
+        self.0.lock().unwrap().last().cloned()
+    }
 }
 
 impl TestApp {
@@ -106,7 +126,7 @@ impl TestApp {
             scale: 2.0,
         };
         let font = flux_renderer::TerminalFont {
-            family: "Menlo",
+            family: &config.font.family,
             size: config.font.size * screen.scale,
             line_height: config.font.line_height,
         };
@@ -128,19 +148,33 @@ impl TestApp {
         app.view.screen = screen;
         app.configure_renderer(&mut renderer);
         app.view.renderer = Some(renderer);
+        // As at launch, once the renderer stands.
+        app.say_missing_terminal_family();
 
         let shells = Arc::new(Mutex::new(Vec::new()));
         let refuse = Arc::new(Mutex::new(Refuse::Nothing));
+        let plain_shells = Arc::new(std::sync::atomic::AtomicBool::new(false));
         app.term.mux.add_domain(Box::new(Shells {
             spawned: shells.clone(),
             refuse: refuse.clone(),
+            plain: plain_shells.clone(),
         }));
+        let copied = Arc::new(Mutex::new(Vec::new()));
+        app.desktop
+            .stand_in_clipboard(Box::new(Recorded(copied.clone())));
         refuse_the_real_desktop(&mut app.desktop);
         Some(Self {
             app,
             shells,
             refuse,
+            plain_shells,
+            copied,
         })
+    }
+
+    /// Every text put on the clipboard so far, oldest first.
+    pub(super) fn copied(&self) -> Vec<String> {
+        self.copied.lock().unwrap().clone()
     }
 
     // ---- shells ----

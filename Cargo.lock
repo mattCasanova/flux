@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "flux-app"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -692,17 +692,18 @@ dependencies = [
 
 [[package]]
 name = "flux-input"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "dirs",
  "flux-testlog",
+ "flux-types",
  "log",
  "tempfile",
 ]
 
 [[package]]
 name = "flux-mux"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "flux-input",
@@ -715,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "flux-renderer"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -730,11 +731,11 @@ dependencies = [
 
 [[package]]
 name = "flux-rules"
-version = "0.4.1"
+version = "0.6.0"
 
 [[package]]
 name = "flux-shell"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "dirs",
  "flux-testlog",
@@ -743,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "flux-terminal"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -759,18 +760,19 @@ dependencies = [
 
 [[package]]
 name = "flux-testlog"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "flux-types"
-version = "0.4.1"
+version = "0.6.0"
 dependencies = [
  "bitflags 2.11.0",
  "flux-testlog",
  "log",
+ "unicode-width",
 ]
 
 [[package]]

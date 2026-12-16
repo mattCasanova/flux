@@ -8,8 +8,8 @@ use super::panes::{styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
-    CompletionMenu, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone, Renderer,
-    TabStatus,
+    CompletionMenu, GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone,
+    Renderer, TabStatus,
 };
 use flux_types::Rect;
 
@@ -69,6 +69,24 @@ pub(crate) fn window_scenes(camera: &mut Camera) {
         renderer.set_pane_frames(&[], Some(room), room, room);
     });
     camera.shot("window-everything", everything);
+    font_not_installed(camera);
+}
+
+/// A window whose terminal font is not installed, as it is at
+/// launch: the text in the monospace font used in its place, and
+/// the notice that says so.
+fn font_not_installed(camera: &mut Camera) {
+    let stage = camera.stage;
+    let mut renderer = camera.renderer_in("NoSuchFontXyz", GlyphStyle::Regular);
+    let grid = styled_grid(&renderer, stage);
+    let origin = [stage.px(8.0), stage.px(42.0)];
+    renderer.set_pane_grid(1, &grid, view(origin, false, false));
+    let used = renderer.terminal_family().to_string();
+    renderer.set_notice(
+        &format!("config: no font named \"NoSuchFontXyz\" is installed; using {used}"),
+        NoticeTone::Warning,
+    );
+    camera.snap("window-font-not-installed", &renderer);
 }
 
 /// Every layer at once, each over the ones painted before it.

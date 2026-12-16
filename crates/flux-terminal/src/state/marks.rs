@@ -5,6 +5,8 @@
 use std::time::Instant;
 
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::TermMode;
+use alacritty_terminal::vte::ansi::KeyboardModes;
 
 use super::{LastCommand, TermEvent, TerminalState};
 use crate::blocks::{ShellPhase, StreamEvent};
@@ -16,6 +18,39 @@ use crate::spans::AbsRow;
 /// starts a fresh view — a `cargo watch -c` loop should not drag its
 /// previous run back in.
 const CLEAR_KEEP_OUTPUT_ROWS: AbsRow = 2;
+
+/// The keyboard as a command found it on the main screen: the mode
+/// in force, and how deep the stack of modes was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct KeyboardAtStart {
+    mode: KeyboardModes,
+    depth: u16,
+}
+
+/// Each flag of the keyboard mode, as the terminal holds it and as
+/// a program sets it.
+const KEYBOARD_FLAGS: [(TermMode, KeyboardModes); 5] = [
+    (
+        TermMode::DISAMBIGUATE_ESC_CODES,
+        KeyboardModes::DISAMBIGUATE_ESC_CODES,
+    ),
+    (
+        TermMode::REPORT_EVENT_TYPES,
+        KeyboardModes::REPORT_EVENT_TYPES,
+    ),
+    (
+        TermMode::REPORT_ALTERNATE_KEYS,
+        KeyboardModes::REPORT_ALTERNATE_KEYS,
+    ),
+    (
+        TermMode::REPORT_ALL_KEYS_AS_ESC,
+        KeyboardModes::REPORT_ALL_KEYS_AS_ESC,
+    ),
+    (
+        TermMode::REPORT_ASSOCIATED_TEXT,
+        KeyboardModes::REPORT_ASSOCIATED_TEXT,
+    ),
+];
 
 /// The deepest a program's keyboard-mode stack may get.
 const KEYBOARD_DEPTH_MOST: u16 = 32;
@@ -123,7 +158,7 @@ impl TerminalState {
     /// ended, a command's output began, a command ended. `now` is
     /// when: a command's start and its length are taken from it.
     fn apply_shell_mark(&mut self, mark: StreamEvent, now: Instant) {
-        self.drop_keyboard_modes_left_on(mark);
+        self.keep_or_put_back_the_keyboard(mark);
         let began = self.note_command_start_or_end(mark, now);
         // Row markers only mean something on the primary grid.
         if self.is_alt_screen() {
@@ -132,20 +167,81 @@ impl TerminalState {
         self.mark_row(mark, began, now);
     }
 
-    /// The command is over (or a new prompt is up with no word that
-    /// it ended): whatever keyboard mode its program left on is taken
-    /// off. A program that died without tidying up would otherwise
-    /// leave Ctrl+C arriving as an escape sequence that interrupts
-    /// nothing.
-    fn drop_keyboard_modes_left_on(&mut self, mark: StreamEvent) {
-        if matches!(mark, StreamEvent::PromptStart | StreamEvent::CommandEnd(_))
-            && !self.is_alt_screen()
-            && self.keyboard_depth[0] > 0
-        {
-            use alacritty_terminal::vte::ansi::Handler;
-            self.term.pop_keyboard_modes(u16::MAX);
-            self.keyboard_depth[0] = 0;
+    /// Undo what a program did to the keyboard and left behind, as
+    /// the shell's marks go by. A program that died without tidying
+    /// up would otherwise leave Ctrl+C arriving as an escape
+    /// sequence that interrupts nothing.
+    ///
+    /// The keyboard (the mode in force and the depth of the stack)
+    /// is remembered when a command starts and put back when it
+    /// ends, or at a new prompt if the end was not said (or was
+    /// said under a full-screen program, where the main screen's
+    /// keyboard is out of reach). So a mode the program pushed
+    /// (`CSI > 1 u`) or set with no push (`CSI = 1 u`) is undone,
+    /// and one the shell set for its own prompt is there again
+    /// after every command: fish sets its once and never again.
+    ///
+    /// Nothing is touched where no command's start was seen, and
+    /// nothing on the alternate screen, whose keyboard is its own.
+    fn keep_or_put_back_the_keyboard(&mut self, mark: StreamEvent) {
+        if self.is_alt_screen() {
+            return;
         }
+        match mark {
+            // A second start mark for a command already running is
+            // not a new command: the first is the one to go back to.
+            StreamEvent::OutputStart => {
+                if self.keyboard_at_start.is_none() {
+                    self.keyboard_at_start = Some(self.keyboard_now());
+                }
+            }
+            StreamEvent::CommandEnd(_) | StreamEvent::PromptStart => {
+                if let Some(was) = self.keyboard_at_start.take() {
+                    self.put_keyboard_back(was);
+                }
+            }
+            StreamEvent::PromptEnd
+            | StreamEvent::ScreenCleared
+            | StreamEvent::HistoryCleared
+            | StreamEvent::Reset
+            | StreamEvent::KeyboardPushed
+            | StreamEvent::KeyboardPopped(_)
+            | StreamEvent::StatusAsked => {}
+        }
+    }
+
+    /// The main screen's keyboard as it is now.
+    fn keyboard_now(&self) -> KeyboardAtStart {
+        let term_mode = *self.term.mode();
+        let mut mode = KeyboardModes::NO_MODE;
+        for (held, set) in KEYBOARD_FLAGS {
+            mode.set(set, term_mode.contains(held));
+        }
+        KeyboardAtStart {
+            mode,
+            depth: self.keyboard_depth[0],
+        }
+    }
+
+    /// Make the main screen's keyboard what it `was`: the stack as
+    /// deep, and the same mode in force.
+    ///
+    /// The mode is put back exactly. So is the depth; but the
+    /// terminal library does not show what the stack holds, so a
+    /// level the program popped from under where it started comes
+    /// back holding the mode that was in force, not what it held.
+    fn put_keyboard_back(&mut self, was: KeyboardAtStart) {
+        use alacritty_terminal::vte::ansi::{Handler, KeyboardModesApplyBehavior};
+        let depth = self.keyboard_depth[0];
+        // (Nothing to pop is no harm: the mode is set just below.)
+        self.term
+            .pop_keyboard_modes(depth.saturating_sub(was.depth));
+        for _ in depth..was.depth {
+            self.term.push_keyboard_mode(was.mode);
+        }
+        self.term
+            .set_keyboard_mode(was.mode, KeyboardModesApplyBehavior::Replace);
+        self.keyboard_depth[0] = was.depth;
     }
 
     /// Keep count of commands as their marks go by, whatever screen
@@ -221,7 +317,15 @@ impl TerminalState {
             .abs(self.term.grid().history_size(), cursor.line.0);
         match mark {
             StreamEvent::PromptStart => self.tracker.prompt_start(row),
-            StreamEvent::PromptEnd => self.tracker.prompt_end(row, cursor.column.0),
+            StreamEvent::PromptEnd => {
+                // A prompt that fills its row leaves the cursor on
+                // the last column with that cell written: what comes
+                // next goes to the next row. Its end is then just
+                // past the last column, not on the prompt's last
+                // character.
+                let past = usize::from(self.term.grid().cursor.input_needs_wrap);
+                self.tracker.prompt_end(row, cursor.column.0 + past);
+            }
             StreamEvent::OutputStart => {
                 self.tracker.output_start(row, now);
                 // Read now: once a full-screen program has the screen

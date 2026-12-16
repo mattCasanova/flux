@@ -51,13 +51,18 @@ impl Shell for Fish {
     }
 }
 
-/// fish's own config file: under the system's config folder, or
-/// `~/.config` where the system names none. `None` (and an error in
-/// the log) on a machine with neither.
+/// fish's own config file, `fish/config.fish` under the folder
+/// `XDG_CONFIG_HOME` names, or under `~/.config` when it names none.
+/// fish looks there on every system: on macOS too, where an app's
+/// files are elsewhere. `None` (and an error in the log) on a
+/// machine with no home folder and no folder named.
 fn config_file() -> Option<PathBuf> {
-    let config = match dirs::config_dir() {
-        Some(config) => config,
-        None => crate::home_dir()?.join(".config"),
-    };
+    config_file_under(std::env::var_os("XDG_CONFIG_HOME"))
+}
+
+/// As [`config_file`], with `named` for the value of
+/// `XDG_CONFIG_HOME`.
+pub(crate) fn config_file_under(named: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let config = crate::named::path_or(named, || Some(crate::home_dir()?.join(".config")))?;
     Some(config.join("fish/config.fish"))
 }

@@ -15,7 +15,7 @@ fn split_tab() -> (MuxState, PaneId, PaneId) {
     let right = mux
         .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
         .unwrap();
-    mux.tabs[0].layout(split_tab_content());
+    mux.tabs[0].layout(split_tab_content(), 1.0);
     (mux, left, right)
 }
 
@@ -66,10 +66,10 @@ fn a_layout_while_zoomed_resizes_only_the_zoomed_pane(
 ) {
     let (left, left_before) = left;
     let bigger = Rect::new(0.0, 0.0, 1000.0, 700.0);
-    tab.layout(bigger);
+    tab.layout(bigger, 1.0);
     assert_eq!(tab.root.find(right).unwrap().viewport, bigger);
     assert_eq!(tab.root.find(left).unwrap().viewport, left_before);
-    tab.layout(split_tab_content());
+    tab.layout(split_tab_content(), 1.0);
 }
 
 /// `right` is the zoomed pane and where it was before the zoom.

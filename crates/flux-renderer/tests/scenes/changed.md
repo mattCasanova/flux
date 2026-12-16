@@ -35,5 +35,100 @@ macOS job is.
 
 ## The record
 
+
+- pane-styles*@*.png: a wide character keeps its right half, which the next cell's background covered; the row flagged dim and hidden is not drawn, as hidden text shows only its background
+- pane-header@*.png: the same grid under a header: wide characters are whole, the hidden row is not drawn
+- pane-header-running@*.png: the same grid under a running command's header: wide characters are whole, the hidden row is not drawn
+- pane-header-failed@*.png: the same grid under a failed command's header: wide characters are whole, the hidden row is not drawn
+- pane-header-failed-running-long@*.png: the same grid under a long header: wide characters are whole, the hidden row is not drawn
+- pane-cursor-*@*.png: the same grid with a cursor: wide characters are whole, the hidden row is not drawn
+- pane-anchored-no-cursor@*.png: the same grid anchored at the foot: wide characters are whole, the hidden row is not drawn
+- pane-anchored-on-its-text@*.png: the same grid anchored on its text: wide characters are whole, the hidden row is not drawn
+- cursor-o*@*.png: the same grid: wide characters whole, the hidden row not drawn; and a cursor on a wide character covers both its cells from either half (#70)
+- panes-one-driving@*.png: two panes of the same grid: wide characters are whole, the hidden row is not drawn
+- window-everything@*.png: the same grid in a window: wide characters are whole, the hidden row is not drawn
+- window-split-*@*.png: the same grid in split panes: wide characters are whole, the hidden row is not drawn
+- places@*.txt: the number of a stepper is now a place to press, to type over it
+- page-beside-a-sidebar@*.png: the number field is as wide as its longest value
+- page-crowded@*.png: the number field is as wide as its longest value
+- page-hover-choice@*.png: the number field is as wide as its longest value
+- page-hover-chosen-section@*.png: the number field is as wide as its longest value
+- page-hover-field@*.png: the number field is as wide as its longest value
+- page-hover-field-being-typed@*.png: the number field is as wide as its longest value
+- page-hover-focused-row@*.png: the number field is as wide as its longest value
+- page-hover-less@*.png: the number field is as wide as its longest value
+- page-hover-more@*.png: the number field is as wide as its longest value
+- page-hover-page@*.png: the number field is as wide as its longest value
+- page-hover-row@*.png: the number field is as wide as its longest value
+- page-hover-section@*.png: the number field is as wide as its longest value
+- page-hover-swatch@*.png: the number field is as wide as its longest value
+- page-hover-toggle@*.png: the number field is as wide as its longest value
+- page-narrow@*.png: the number field is as wide as its longest value
+- page-top@*.png: the number field is as wide as its longest value
+- frames-*@*.png: the gap between panes is the app's 14 points (14 px at 1x, 28 px at 2x) where the scenes drew 9; the app now scales its gap with the screen
+- window-split-*@*.png: the same gap between the two panes, 14 points
+- window-everything@*.png: the same gap between the two panes, 14 points
+- input-lines@*.png: the wide characters at the end of the third line take two cells each and no longer lie on one another
+- input-lines-underline-cursor@*.png: the same text with an underline cursor: its wide characters take two cells each
+- input-two-bars@*.png: the same text in the wide bar: its wide characters take two cells each
+- history-many@*.png: the row "echo 日本語 ❯ ok": each wide character takes two cells, and what follows moves right
+- history-narrow@*.png: the same row in the narrow panel
+- history-no-hints@*.png: the same row in the panel with no hints
+- history-none-lit@*.png: the same row with no row lit
+- menu-at-the-top@*.png: the name "日本語.txt": each wide character takes two cells (the kind after it is placed by the menu, which still counts one, and now lies on the name's end)
+- menu-many@*.png: the same name in a long menu
+- menu-long-name@*.png: the same name beside a long one
+- menu-narrow-pane@*.png: the same name in a narrow pane
+- detail-by-the-top@*.png: the same name in the menu beside its card
+- detail-last-row@*.png: the same name in the menu, its last row lit
+- detail-no-room@*.png: the same name in the menu with no room for the card
+- find-then-menu@*.png: the same name in the menu shown after the find bar
+- cursor-off-grid-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-off-grid@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-dim@*.png: the lines under the underlined text, full and dim, go by the baseline and are whole under the tails
+- cursor-on-header-row-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-header-row@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-hidden@2x*.png: the line under the two brackets goes by the baseline: a pixel lower on a 2x screen, the same pixels on a 1x one
+- cursor-on-match-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-match@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-nul-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-nul@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-underline-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-on-colors-right-half@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-on-colors-underline@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-on-colors@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-right-half-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-right-half@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-underline-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-written-over@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- input-cursor-blinked-off@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-painted-cursor-on-underline@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-painted@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-underline-cursor@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- pane-anchored-no-cursor@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-anchored-on-its-text@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-blinked-off@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-block@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-hidden@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-not-shown@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-on-colors@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-underline-on-colors@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-dim@*.png: the lines under the underlined text, full and dim, go by the baseline and are whole under the tails
+- pane-header-failed-running-long@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header-failed@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header-running@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-hidden@2x*.png: the line under the two brackets goes by the baseline: a pixel lower on a 2x screen, the same pixels on a 1x one
+- pane-styles-italic-font@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-styles@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-wide-on-colors@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- panes-one-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
 - detail-by-the-top@*.png: the card is level with the row stood on, at the menu's top, where it was pushed down to a margin from the window's top; a card with no room over the line being typed is no longer pushed down over it, it is not drawn
 - places@*.txt: the place of that card in detail-by-the-top, 4 px from the top where it was a margin lower

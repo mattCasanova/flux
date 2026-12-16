@@ -40,6 +40,8 @@ pub(super) fn painted() -> Vec<InputPaint> {
 }
 
 const TYPED: &str = "git crates/ab/ghost-text and more";
+/// A command with wide characters in it: each takes two cells.
+const WIDE: &str = "echo \u{65e5}\u{672c}\u{8a9e} && ls";
 const LINES: &str = "for f in *.rs\ndo\n  wc -l $f # 日本語\ndone";
 
 struct InputCase {
@@ -57,7 +59,7 @@ struct InputCase {
 const BLOCK: (CursorStyle, bool) = (CursorStyle::Block, true);
 const UNDERLINE: (CursorStyle, bool) = (CursorStyle::Underline, true);
 
-const INPUT_CASES: [InputCase; 12] = [
+const INPUT_CASES: [InputCase; 14] = [
     InputCase {
         name: "input-empty",
         text: ("", 1),
@@ -125,6 +127,20 @@ const INPUT_CASES: [InputCase; 12] = [
         name: "input-lines-underline-cursor",
         text: (LINES, 1),
         cursor: Some((3, 4)),
+        painted: false,
+        how: UNDERLINE,
+    },
+    InputCase {
+        name: "input-wide-cursor-on-a-wide-character",
+        text: (WIDE, 1),
+        cursor: Some((0, 6)),
+        painted: true,
+        how: BLOCK,
+    },
+    InputCase {
+        name: "input-wide-cursor-after",
+        text: (WIDE, 1),
+        cursor: Some((0, 9)),
         painted: false,
         how: UNDERLINE,
     },

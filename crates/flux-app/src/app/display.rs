@@ -24,7 +24,7 @@ impl App {
         for pane in tab.visible_panes_mut() {
             let alt = pane.terminal.is_alt_screen();
             let is_focus = pane.id == focus;
-            let show_cursor = is_focus && (alt || pane.terminal.is_executing());
+            let show_cursor = is_focus && pane.program_has_keys();
             let grid = pane.terminal.grid_snapshot();
             frames.push((
                 pane.id,

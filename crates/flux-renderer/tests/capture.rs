@@ -8,8 +8,12 @@
 
 /// The tests, a file for each thing drawn; `pixels` is what they share.
 mod capture {
+    mod cells;
+    mod emoji;
+    mod font;
     mod frame;
     mod input;
+    mod lines;
     mod menu;
     mod notice;
     mod overlay;
@@ -18,5 +22,7 @@ mod capture {
     mod panes;
     mod pixels;
     mod sidebar;
+    mod strike;
     mod titlebar;
+    mod wide_text;
 }

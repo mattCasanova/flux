@@ -39,18 +39,33 @@ pub(super) fn rest_of_word(after: &str, style: Quote) -> &str {
         Quote::Double => Some('"'),
     };
     let mut escaped = false;
+    let mut end = None;
     for (at, c) in after.char_indices() {
         if std::mem::take(&mut escaped) {
             continue;
         }
         match closes {
-            Some(mark) if c == mark => return after.get(..at + c.len_utf8()).unwrap_or(after),
-            None if matches!(c, ' ' | '\t' | '\n') => return after.get(..at).unwrap_or(after),
+            Some(mark) if c == mark => end = Some(at + c.len_utf8()),
+            None if matches!(c, ' ' | '\t' | '\n') => end = Some(at),
             // Not in single quotes, where a backslash is itself.
             _ => escaped = c == '\\' && style != Quote::Single,
         }
+        if end.is_some() {
+            break;
+        }
     }
-    if closes.is_some() { "" } else { after }
+    let Some(end) = end else {
+        // No quote closes it: nothing after the cursor is the word's.
+        return if closes.is_some() { "" } else { after };
+    };
+    if let Some(rest) = after.get(..end) {
+        rest
+    } else {
+        log::error!(
+            "the word after the cursor ends at byte {end}, which is not the start of a character; none of it is replaced"
+        );
+        ""
+    }
 }
 
 /// `name` as it is typed in `context`, a slash after it if it is a

@@ -73,7 +73,8 @@ pub(crate) struct CellInstance {
     pub bg_color: [f32; 4],
     /// A drawn shape instead of a glyph: corner radius, border width
     /// and shadow blur, in pixels. All zero is a plain cell. See
-    /// `ui::kit`.
+    /// `ui::kit`. The fourth is 1 for a glyph with colors of its own
+    /// (an emoji), which is drawn in those and not in `fg_color`.
     pub shape: [f32; 4],
 }
 

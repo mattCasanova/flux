@@ -202,6 +202,19 @@ pub(crate) const CARET_GAP: f32 = 1.0;
 /// How dark the window behind a panel is made.
 pub(crate) const SCRIM_ALPHA: f32 = 0.45;
 
+// ---- dialog ----
+
+/// A box that asks a question: its width, the space inside its
+/// edge, the gap under its title, the gap between its buttons, and
+/// the least space kept between it and the window's edge.
+pub(crate) const DIALOG_WIDTH: f32 = 440.0;
+pub(crate) const DIALOG_PAD: f32 = 20.0;
+/// The space inside its edge when the window has no room for more.
+pub(crate) const DIALOG_PAD_TIGHT: f32 = 8.0;
+pub(crate) const DIALOG_GAP: f32 = 8.0;
+pub(crate) const DIALOG_BUTTON_GAP: f32 = 8.0;
+pub(crate) const DIALOG_MARGIN: f32 = 12.0;
+
 // ---- controls ----
 
 /// The height every control but the toggle shares.
@@ -213,13 +226,16 @@ pub(crate) const TOGGLE_INSET: f32 = 3.0;
 /// A stepper: each button, the room for the number between them, and
 /// the size of the − and + on the buttons.
 pub(crate) const STEPPER_BUTTON: f32 = 26.0;
-pub(crate) const STEPPER_VALUE: f32 = 52.0;
+pub(crate) const STEPPER_VALUE: f32 = 88.0;
 pub(crate) const STEPPER_MARK_PT: f32 = 15.0;
 /// A text field: its width, the space inside each end, and the room
 /// kept at the end of its text for the text cursor.
 pub(crate) const FIELD_WIDTH: f32 = 170.0;
 pub(crate) const FIELD_PAD: f32 = 9.0;
 pub(crate) const FIELD_CARET_ROOM: f32 = 3.0;
+/// How tall the mark behind selected text in a field is, as a
+/// multiple of the text's size.
+pub(crate) const SELECTION_PER_TEXT: f32 = 1.25;
 /// A pick-from-list: the space inside each end and around its
 /// chevron, and the chevron.
 pub(crate) const CHOICE_PAD: f32 = 10.0;

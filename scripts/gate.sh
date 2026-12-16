@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # The gate: what a change must pass to be committed or merged.
 #
-#   scripts/gate.sh           everything (run before a merge, and by CI)
+#   scripts/gate.sh           everything (run before a merge, by CI,
+#                             and by the pre-push hook for master)
 #   scripts/gate.sh --quick   what the pre-commit hook runs: format,
 #                             lints and the rules on the source
+#   scripts/gate.sh --push    what the pre-push hook runs for any
+#                             other branch: the quick gate, then the
+#                             tests
+#
+# Anything else after the name is refused: a word typed wrong does
+# not run some other gate than the one meant.
 #
 # The full gate goes on, cheapest first: the checks on dependencies,
 # the count of copied code (scripts/duplicates.sh), the docs build, the tests, the mutation tests on the lines this
@@ -33,8 +40,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-quick=false
-[ "${1:-}" = "--quick" ] && quick=true
+mode=full
+if [ $# -gt 0 ]; then
+    case "$1" in
+    --quick) mode=quick ;;
+    --push) mode=push ;;
+    *)
+        echo "gate: \`$1\` is not a way to run the gate (--quick, --push, or nothing for all of it)" >&2
+        exit 2
+        ;;
+    esac
+fi
+if [ $# -gt 1 ]; then
+    echo "gate: one option at most, and \`$*\` is $#" >&2
+    exit 2
+fi
 
 # A step begins: say so, and note what the one before it took.
 times=""
@@ -88,8 +108,19 @@ fi
 step "rules on the source tree"
 cargo test --locked -p flux-rules --quiet
 
-if $quick; then
+if [ "$mode" = quick ]; then
     printf '\ngate (quick): passed\n'
+    exit 0
+fi
+
+# A push of a branch that is not master: the tests as well, and no
+# more. The last line says what was left for the full gate.
+if [ "$mode" = push ]; then
+    step "tests"
+    cargo test --locked --workspace --quiet
+    step_ends
+    printf '\n== what each step took\n%s' "$times"
+    printf '\ngate (push): passed. NOT RUN: the checks on dependencies, copied code, the docs build, mutation tests, scene pictures (the full gate runs them)\n'
     exit 0
 fi
 

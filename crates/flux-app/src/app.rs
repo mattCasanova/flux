@@ -24,6 +24,7 @@ mod mouse;
 mod notice;
 mod overlays;
 mod preferences;
+mod quit;
 mod reload;
 mod scroll;
 mod search;
@@ -121,13 +122,24 @@ pub(crate) struct App {
     /// always, in a running Flux; tests move it forward, so a rail
     /// can be seen open, or a command under way, without waiting.
     pub(crate) clock_ahead: std::time::Duration,
+    /// Set when Flux is to end: it was quit, or its last shell is
+    /// gone. The event loop ends after the event in hand. Set in one
+    /// place, `App::end_app` in `quit.rs`.
+    pub(crate) quitting: bool,
+    /// The moment the system's clock is taken to stand at, for a
+    /// test: two of its steps are then no time apart, however long
+    /// the machine took between them; `clock_ahead` still moves it.
+    /// A running Flux has no such field: its clock runs.
+    #[cfg(test)]
+    pub(crate) clock_stopped: Option<std::time::Instant>,
 }
 
 impl App {
     /// The time, for whatever is timed against another moment: an
     /// `Instant`. Everything that stamps such a moment or asks how
     /// long ago one was is handed what this returns, so a test that
-    /// moves `clock_ahead` moves all of them together.
+    /// moves `clock_ahead` moves all of them together, and one that
+    /// stops the clock holds them all still.
     ///
     /// `Instant::now` is read in two other places: [`App::new`],
     /// which has no `App` to ask yet, and
@@ -139,6 +151,10 @@ impl App {
     /// card (`app/typing.rs`, for `app/menu_detail.rs`), and the
     /// crash log (`logging.rs`).
     pub(crate) fn now(&self) -> std::time::Instant {
+        #[cfg(test)]
+        if let Some(stopped) = self.clock_stopped {
+            return stopped + self.clock_ahead;
+        }
         std::time::Instant::now() + self.clock_ahead
     }
 
@@ -171,6 +187,9 @@ impl App {
             modifiers: ModifiersState::empty(),
             mouse: mouse::MouseState::default(),
             clock_ahead: std::time::Duration::ZERO,
+            quitting: false,
+            #[cfg(test)]
+            clock_stopped: None,
         }
     }
 }

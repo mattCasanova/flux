@@ -159,15 +159,16 @@ impl<'a> Canvas<'a> {
         (self.atlas.cell_width, self.atlas.cell_height)
     }
 
-    /// Draw `text` in the terminal's font, a character a cell, its
-    /// first cell's top-left corner at `at`: for commands and file
+    /// Draw `text` in the terminal's font, a cell at a time (two for
+    /// a wide character), its first cell's top-left corner at `at`: for commands and file
     /// names, which are read as they are typed. The caller cuts it
     /// to the cells there is room for.
     pub(crate) fn mono(&mut self, text: &str, style: GlyphStyle, at: Point, color: Color) {
         let (x, y) = (at.x.round(), at.y.round());
         let (cell_w, _) = self.cell();
         let baseline = self.atlas.baseline_offset;
-        for (i, ch) in text.chars().enumerate() {
+        for placed in flux_types::cells::placed(text) {
+            let ch = placed.character;
             if ch == ' ' {
                 continue;
             }
@@ -176,7 +177,7 @@ impl<'a> Canvas<'a> {
                 continue;
             }
             let at = [
-                x + num::f32_from_usize(i) * cell_w + region.placement_left,
+                x + num::f32_from_usize(placed.col) * cell_w + region.placement_left,
                 y + baseline - region.placement_top,
             ];
             self.out.push(inked(at, &region, color));
@@ -268,8 +269,9 @@ impl<'a> Canvas<'a> {
     }
 }
 
-/// One glyph in `color`, its top-left corner at `at`.
-const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance {
+/// One glyph in `color`, its top-left corner at `at`, with nothing
+/// painted round it: it lies on whatever was drawn before.
+pub(crate) const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance {
     CellInstance {
         position: at,
         size: [region.pixel_width, region.pixel_height],
@@ -278,6 +280,6 @@ const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance
         // The same color with no alpha: the glyph's edge fades out
         // instead of toward some other color.
         bg_color: [color.r, color.g, color.b, 0.0],
-        shape: [0.0; 4],
+        shape: region.shape(),
     }
 }

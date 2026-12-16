@@ -68,8 +68,10 @@ impl MuxState {
             .find(|d| d.id() == domain_id)
             .with_context(|| format!("no domain with id {domain_id}"))?;
         let pty = domain.spawn_pane(&spec, cols, rows, wake)?;
+        let plain = !domain.shell_marks_prompts();
         let mut pane = Pane::new(self.next_pane_id, domain_id, pty, terminal, input);
         pane.start_dir = spec.cwd;
+        pane.plain = plain;
         self.next_pane_id += 1;
         Ok(pane)
     }
@@ -89,6 +91,7 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         };
         self.next_tab_id += 1;
         self.tabs.push(tab);
@@ -119,6 +122,7 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         });
         self.next_tab_id += 1;
         self.current_tab = self.tabs.len() - 1;

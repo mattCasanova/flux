@@ -79,18 +79,35 @@ if [ -n "${FLUX_MUTANTS_ONLY:-}" ]; then
     read -r -a crates <<<"$FLUX_MUTANTS_ONLY"
 fi
 
-# What of a crate is tested: globs for `--file`. No line for a
-# crate means all of it.
+# What of a crate is tested: its globs for `--file`, left in the
+# list `globs`. Left there and not printed, so that no pipe stands
+# between this and its reader: a write to one can be interrupted,
+# and half a list was once read as a whole one. A crate not named
+# here is an error, not "all of it".
+globs=()
 files_of() {
-    local src=crates/flux-terminal/src
+    local src=crates/flux-terminal/src glob
     case "$1" in
     flux-terminal)
         # Not pty.rs, local_domain.rs, domain.rs or zsh_e2e.rs:
         # they start and talk to a real shell.
-        printf '%s\n' "$src/blocks.rs" "$src/links.rs" "$src/spans.rs" \
-            "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**"
+        globs=("$src/blocks.rs" "$src/clipboard.rs" "$src/links.rs" "$src/spans.rs"
+            "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**")
+        ;;
+    flux-types | flux-shell | flux-input | flux-mux)
+        globs=("crates/$1/src/**")
+        ;;
+    *)
+        echo "mutants: no list of files for the crate '$1'" >&2
+        exit 2
         ;;
     esac
+    for glob in "${globs[@]}"; do
+        if [ -z "$glob" ]; then
+            echo "mutants: an empty name in the list of files for $1" >&2
+            exit 2
+        fi
+    done
 }
 
 # Each entry of the four lists: the number of breaks it must
@@ -109,12 +126,8 @@ excused=(
     # would serve it as well.
     '1 replace > with >= in readable$'
 
-    # flux-input. On the `$(` line of `read_word` the early return
-    # changes nothing: the word would end at the `(` anyway. (The
-    # third `==` on that line is run, and noticed.)
-    '2 highlight\.rs:[0-9]+:(14|28): replace == with != in read_word$'
-    '1 highlight\.rs:[0-9]+:33: replace \+ with \* in read_word$'
-    # `by < 0`: a step of 0 moves nothing whichever way it goes.
+    # flux-input. `by < 0`: a step of 0 moves nothing whichever way
+    # it goes.
     '1 recall\.rs:[0-9]+:24: replace < with <= in InputEditor::search_step$'
     # At the cap there is nothing over it to drop.
     '1 replace > with >= in Store::trim$'
@@ -136,12 +149,6 @@ excused=(
     # The low six bits of `held << 6` are 0: `|` and `^` agree.
     '1 replace \| with \^ in base64$'
 
-    # state/search.rs. The search gives no match outside the range
-    # it was asked for, so these checks never fire.
-    '1 replace \|\| with && in TerminalState::flag_search_matches$'
-    '1 replace && with \|\| in TerminalState::flag_search_matches$'
-    # A point's column is never the number of columns.
-    '1 search\.rs:[0-9]+:89: replace < with <= in TerminalState::flag_search_matches$'
     # state/view.rs. At 0 the view is moved by 0.
     '2 replace > with >= in TerminalState::grid_snapshot$'
     # The arm after it gives the same color.
@@ -154,10 +161,6 @@ excused=(
     '1 decorate\.rs:[0-9]+:35: replace < with <= in TerminalState::sticky_header$'
     # state/view/links.rs. The one pass more reads no rows.
     '1 view/links\.rs:[0-9]+:17: replace < with <= in links_in$'
-    # state/block_nav.rs. `step < 0`: differs only for a step of
-    # 0, and a step is -1 or +1 (the doc says so; nothing passes
-    # 0). Which way 0 goes is not a promise to pin.
-    '1 block_nav\.rs:[0-9]+:30: replace < with <= in TerminalState::scroll_to_block$'
     # state/feed.rs. At the cap there is nothing over it to drop.
     '1 replace > with >= in TerminalState::settle_history$'
     # state/program.rs. The two flags share no bit: `|` and `^`
@@ -166,15 +169,10 @@ excused=(
 )
 
 # Breaks missed because the shipped code is wrong. Each goes with
-# its fix.
-known_bugs=(
-    # crates/flux-terminal/src/state/marks.rs, about line 143,
-    # `&& self.keyboard_depth[0] > 0`: a keyboard mode set with no
-    # push (`CSI = 1 u`) is not taken off when its command ends,
-    # though the doc says any mode left on is. The break does what
-    # the doc says. Remove with the fix.
-    '1 replace > with >= in TerminalState::drop_keyboard_modes_left_on$'
-)
+# its fix. None today. (An empty list is spelled out where it is
+# read, `${known_bugs[@]+…}`: the bash of macOS takes a bare
+# `${known_bugs[@]}` of an empty list for an unset name.)
+known_bugs=()
 
 # Breaks that are not to be run at all.
 never_run=(
@@ -251,32 +249,25 @@ jobs="${FLUX_MUTANTS_JOBS:-4}"
 # enough that a slow test on a busy machine is not called a hang.
 common=(--no-config --cargo-arg=--locked --jobs "$jobs"
     --timeout-multiplier 3 --minimum-test-timeout 120 --colors never)
-for entry in "${excused[@]}" "${known_bugs[@]}" "${never_run[@]}"; do
+for entry in "${excused[@]}" ${known_bugs[@]+"${known_bugs[@]}"} "${never_run[@]}"; do
     common+=(--exclude-re "${entry#* }")
 done
-
-# The `--file` options of a crate, one a line.
-file_args() {
-    local glob
-    while IFS= read -r glob; do
-        printf '%s\n' --file "$glob"
-    done < <(files_of "$1")
-}
 
 # Every entry of the four lists matches as many breaks as it says,
 # among all the breaks there are in every crate (not only those
 # of this run).
 check_lists() {
-    local all="$out/every-break.txt" crate arg args bad=false entry want re got
+    local all="$out/every-break.txt" crate glob args bad=false entry want re got
     : >"$all"
     for crate in "${all_crates[@]}"; do
         args=(--no-config --list --colors never --package "$crate")
-        while IFS= read -r arg; do
-            args+=("$arg")
-        done < <(file_args "$crate")
+        files_of "$crate"
+        for glob in "${globs[@]}"; do
+            args+=(--file "$glob")
+        done
         cargo mutants "${args[@]}" >>"$all"
     done
-    for entry in "${excused[@]}" "${known_bugs[@]}" "${never_run[@]}" "${hangs[@]}"; do
+    for entry in "${excused[@]}" ${known_bugs[@]+"${known_bugs[@]}"} "${never_run[@]}" "${hangs[@]}"; do
         want="${entry%% *}"
         re="${entry#* }"
         got="$(grep -Ec -- "$re" "$all" || true)"
@@ -305,10 +296,11 @@ run_crate() {
     local crate="$1"
     shift
     local args=("${common[@]}" --package "$crate" --output "$out/$crate" "$@")
-    local arg
-    while IFS= read -r arg; do
-        args+=("$arg")
-    done < <(file_args "$crate")
+    local glob
+    files_of "$crate"
+    for glob in "${globs[@]}"; do
+        args+=(--file "$glob")
+    done
     printf '\n== %s\n' "$crate"
     local began=$SECONDS status=0
     cargo mutants "${args[@]}" || status=$?
@@ -331,10 +323,10 @@ if $changed; then
     echo "mutants: only what changed since $base"
     for crate in "${crates[@]}"; do
         paths=()
-        while IFS= read -r glob; do
+        files_of "$crate"
+        for glob in "${globs[@]}"; do
             paths+=(":(glob)$glob")
-        done < <(files_of "$crate")
-        [ ${#paths[@]} -eq 0 ] && paths=("crates/$crate/src")
+        done
         diff="$out/$crate.diff"
         git diff "$base" -- "${paths[@]}" >"$diff"
         # A new file not yet added to git is a change too.
@@ -378,10 +370,12 @@ for crate in "${ran[@]}"; do
 done
 
 printf '\nmutants: %s breaks tested in %s s; results in %s\n' "$tested" "$((SECONDS - began))" "$out"
-printf '\nmutants: known bugs in shipped code, not run (each goes with its fix):\n'
-for entry in "${known_bugs[@]}"; do
-    grep -E -- "${entry#* }" "$out/every-break.txt"
-done
+if [ ${#known_bugs[@]} -gt 0 ]; then
+    printf '\nmutants: known bugs in shipped code, not run (each goes with its fix):\n'
+    for entry in "${known_bugs[@]}"; do
+        grep -E -- "${entry#* }" "$out/every-break.txt"
+    done
+fi
 failed=false
 if [ -s "$missed" ]; then
     printf '\nmutants: breaks no test noticed (%s):\n' "$(wc -l <"$missed" | tr -d ' ')"

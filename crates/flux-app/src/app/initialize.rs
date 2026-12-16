@@ -28,15 +28,18 @@ impl App {
         // The local machine as the first (and, until v0.5, only)
         // domain; the ZDOTDIR bootstrap env applies to every pane it
         // spawns, so future tabs get shell integration for free.
-        self.term.mux.add_domain(Box::new(LocalDomain::new(
-            0,
-            shell.binary().to_path_buf(),
-            integration.env,
-        )));
+        // A shell Flux has no script for marks no prompt: its panes
+        // are plain terminals.
+        let plain = shell.integration_script().is_empty();
+        self.term.mux.add_domain(Box::new(
+            LocalDomain::new(0, shell.binary().to_path_buf(), integration.env)
+                .with_plain_shell(plain),
+        ));
 
         log::info!("Renderer initialized");
         self.view.renderer = Some(renderer);
         self.view.window = Some(window);
+        self.say_missing_terminal_family();
         self.refuse_missing_ui_family();
 
         // The window and renderer stand, so a session can be claimed:

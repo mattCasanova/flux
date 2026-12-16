@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs before every push. A push that does not pass is refused.
+# Turned on, with the pre-commit hook, for a checkout with:
+#     git config core.hooksPath scripts/hooks
+#
+# Every push that sends a commit runs the quick gate and the tests
+# (`scripts/gate.sh --push`), whichever branch it goes to. The rest of
+# the gate (dependencies, copied code, docs, mutation tests, scene
+# pictures) is run by hand before a merge and by CI at each push to
+# master. A push that only deletes sends no commit, and runs nothing.
+#
+# It was the whole gate for a push to master until 2026-12-16. Git
+# opens its connection before this hook runs, and the whole gate can
+# outlast it (twelve minutes on a busy machine): the gate passed and
+# the push was dropped.
+#
+# Like the pre-commit hook, this checks the folder as it is now, not
+# the commits being sent: push from a clean tree.
+#
+# git hands over one line for each ref:
+#     <local ref> <local sha> <remote ref> <remote sha>
+# and a ref being deleted has a local sha of all zeros.
+set -euo pipefail
+
+sends=false
+local_sha=""
+# (`||`: a last line with no line end is still a line.)
+while read -r _ local_sha _ _ || [ -n "$local_sha" ]; do
+    case "$local_sha" in
+    *[!0]*) sends=true ;;
+    *) ;;
+    esac
+    local_sha=""
+done
+
+if ! $sends; then
+    exit 0
+fi
+exec "$(git rev-parse --show-toplevel)/scripts/gate.sh" --push
