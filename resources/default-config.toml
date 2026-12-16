@@ -54,11 +54,14 @@ confirm_quit = "running"
 # changing it never changes how Flux behaves.
 #
 # Built in:
-#   tokyo-night-storm   (the default)
+#   tokyo-night-storm     (the default)
 #   tokyo-night
-#   tokyo-night-day     (light)
+#   tokyo-night-day       (light)
+#   tokyo-night-neon
 #   catppuccin-mocha
-#   catppuccin-latte    (light)
+#   catppuccin-macchiato
+#   catppuccin-frappe
+#   catppuccin-latte      (light)
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
 # and name it here. Only `background` and `foreground` are required;
