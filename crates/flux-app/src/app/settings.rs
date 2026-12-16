@@ -59,14 +59,14 @@ impl App {
     /// it. Leaving is not cancelling.
     pub(crate) fn leaving_settings(&mut self) {
         if self.term.settings_shown() {
-            self.stop_typing_a_setting(true);
+            self.stop_typing_a_setting(input::Typed::Left);
         }
     }
 
     /// The page's tab is closing: keep what was being typed, then
     /// let go of the page's state.
     pub(crate) fn forget_settings(&mut self) {
-        self.stop_typing_a_setting(true);
+        self.stop_typing_a_setting(input::Typed::Left);
         self.settings = None;
     }
 

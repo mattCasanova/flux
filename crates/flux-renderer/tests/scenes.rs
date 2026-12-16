@@ -63,7 +63,7 @@ use scenes::input::input_bar_scenes;
 use scenes::menu::{find_bar_scenes, menu_detail_scenes, menu_scenes};
 use scenes::overlay::{overlay_window_scenes, palette_scenes, sheet_scenes};
 use scenes::padding_film::padding_vote_film;
-use scenes::page::{control_scenes, page_scenes};
+use scenes::page::{control_scenes, page_scenes, stepper_typing_scenes};
 use scenes::panes::{pane_cursor_scenes, pane_padding_scenes, pane_text_scenes};
 use scenes::places::places_text;
 use scenes::sidebar::{sidebar_rail_scenes, sidebar_scenes, sidebar_sweep_scenes};
@@ -75,7 +75,7 @@ type Group = (&'static str, fn(&mut Camera));
 
 /// Every group of scenes. A new screen, or a new state of one, goes
 /// on this list.
-const GROUPS: [Group; 26] = [
+const GROUPS: [Group; 27] = [
     ("sidebar", sidebar_scenes),
     ("sidebar rail", sidebar_rail_scenes),
     ("sidebar bars", sidebar_sweep_scenes),
@@ -93,6 +93,7 @@ const GROUPS: [Group; 26] = [
     ("dialog", dialog_scenes),
     ("page", page_scenes),
     ("page controls", control_scenes),
+    ("page stepper being typed", stepper_typing_scenes),
     ("input bars", input_bar_scenes),
     ("pane text", pane_text_scenes),
     ("pane cursors", pane_cursor_scenes),
@@ -107,7 +108,7 @@ const GROUPS: [Group; 26] = [
 /// How many pictures [`GROUPS`] takes on one stage. A scene added or
 /// taken away changes this number by hand: a list that lost scenes
 /// by accident does not pass.
-const SCENES_PER_STAGE: usize = 236;
+const SCENES_PER_STAGE: usize = 237;
 
 /// With `FLUX_SCENES_DIR` set, write every scene on every stage into
 /// that folder. The stages are drawn side by side, each on a thread

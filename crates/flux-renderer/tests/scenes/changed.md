@@ -35,3 +35,4 @@ macOS job is.
 
 ## The record
 
+- places@*.txt: the number of a stepper is now a place to press, to type over it

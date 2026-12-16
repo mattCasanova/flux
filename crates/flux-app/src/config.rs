@@ -44,7 +44,7 @@ const fn default_version() -> u32 {
 /// taken, at launch or when the file is saved. Wider than what the
 /// settings page steps through, which keeps to sensible values.
 const FONT_SIZE: (f32, f32) = (4.0, 200.0);
-const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
+pub(crate) const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
 /// The UI is laid out to be read at about 13 points; far from that
 /// its rows no longer fit the title bar or the sidebar.
 const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);

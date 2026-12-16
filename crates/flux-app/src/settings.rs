@@ -11,6 +11,7 @@ mod state;
 
 use control::SCROLLBACK;
 pub(crate) use control::SIDEBAR_WIDTH_RANGE;
+pub(crate) use control::Typing;
 pub(crate) use state::SettingsState;
 
 use flux_types::num;
@@ -275,7 +276,8 @@ impl Change {
                 let (least, most, _) = SCROLLBACK;
                 // In range by construction; clamped so the cast is
                 // exact whatever built the change.
-                config.scrollback.lines = num::usize_from_i64((*v).clamp(least, most));
+                config.scrollback.lines =
+                    num::usize_from_i64((*v).clamp(i64::from(least), i64::from(most)));
             }
             (Setting::ConfirmQuit, Value::Text(when)) => {
                 config.window.confirm_quit.clone_from(when);

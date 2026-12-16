@@ -32,6 +32,7 @@ mod scrollback;
 mod session;
 mod settings_colors;
 mod settings_edit;
+mod settings_numbers;
 mod settings_tab;
 mod shared;
 mod shells;

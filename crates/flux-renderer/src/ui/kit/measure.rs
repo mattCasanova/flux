@@ -231,6 +231,9 @@ pub(crate) const STEPPER_MARK_PT: f32 = 15.0;
 pub(crate) const FIELD_WIDTH: f32 = 170.0;
 pub(crate) const FIELD_PAD: f32 = 9.0;
 pub(crate) const FIELD_CARET_ROOM: f32 = 3.0;
+/// How tall the mark behind selected text in a field is, as a
+/// multiple of the text's size.
+pub(crate) const SELECTION_PER_TEXT: f32 = 1.25;
 /// A pick-from-list: the space inside each end and around its
 /// chevron, and the chevron.
 pub(crate) const CHOICE_PAD: f32 = 10.0;

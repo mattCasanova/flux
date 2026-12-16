@@ -82,7 +82,11 @@ fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
         })
     );
     assert_eq!(press(RowPart::Body, &config), Outcome::Nothing);
-    assert_eq!(press(RowPart::Control, &config), Outcome::Nothing);
+    assert_eq!(
+        press(RowPart::Control, &config),
+        Outcome::Edit("14".into()),
+        "a press on the number opens it"
+    );
     config.font.size = 48.0;
     assert_eq!(
         press(RowPart::More, &config),
@@ -95,12 +99,18 @@ fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
         Outcome::Nothing,
         "at the bottom"
     );
-    // A size between steps goes to the next whole one.
+    // A size between steps moves one step from where it is.
     config.font.size = 13.5;
     let Outcome::Set(change) = press(RowPart::More, &config) else {
         panic!()
     };
-    assert_eq!(change.value, Value::Float(15.0));
+    assert_eq!(change.value, Value::Float(14.5));
+    // A step that would pass an end stops on it.
+    config.font.size = 47.5;
+    let Outcome::Set(change) = press(RowPart::More, &config) else {
+        panic!()
+    };
+    assert_eq!(change.value, Value::Float(48.0));
 }
 
 /// Twenty presses up and twenty down of a 0.05 step land exactly
@@ -165,7 +175,7 @@ fn typed_text_is_trimmed_and_an_empty_font_is_refused() {
         })
     );
     assert!(Setting::FontFamily.typed("   ").is_err());
-    assert!(Setting::FontSize.typed("12").is_err());
+    assert!(Setting::Theme.typed("12").is_err());
 }
 
 #[test]
@@ -300,5 +310,133 @@ fn ask_before_quitting_steps_through_its_three_answers() {
             ("never", "Never"),
             ("running", "While a command runs"),
         ]
+    );
+}
+
+/// A number being typed shows in its stepper as a field, selected
+/// or not; every other row is as it was.
+#[test]
+fn the_view_shows_a_number_being_typed_in_its_stepper() {
+    let config = config();
+    for selected in [true, false] {
+        let state = SettingsState {
+            typing: Some((Setting::LineHeight, "1.0".into())),
+            all_selected: selected,
+            ..SettingsState::default()
+        };
+        let page = state.view(&config, "", &ResolvedTheme::default(), "");
+        assert_eq!(
+            page.rows[2].control,
+            Control::StepperTyping {
+                value: "1.0".into(),
+                selected
+            }
+        );
+        assert_eq!(page.rows[0].control, Control::Stepper("14".into()));
+    }
+}
+
+/// What typed text asks of each number: its own range, whole lines
+/// for the scrollback, and the line height's range is the config
+/// file's.
+#[test]
+fn a_typed_number_is_held_to_its_settings_range() {
+    let float = |setting, value| {
+        Ok(Change {
+            setting,
+            value: Value::Float(value),
+        })
+    };
+    let (least, most) = crate::config::LINE_HEIGHT;
+    assert_eq!((least, most), (0.5, 4.0));
+    for (setting, text, want) in [
+        (Setting::LineHeight, "0.5", float(Setting::LineHeight, 0.5)),
+        (Setting::LineHeight, " 4 ", float(Setting::LineHeight, 4.0)),
+        (
+            Setting::LineHeight,
+            "1.01",
+            float(Setting::LineHeight, 1.01),
+        ),
+        (
+            Setting::LineHeight,
+            "0.49",
+            Err("line height is 0.5 to 4".into()),
+        ),
+        (
+            Setting::LineHeight,
+            "4.01",
+            Err("line height is 0.5 to 4".into()),
+        ),
+        (
+            Setting::LineHeight,
+            "",
+            Err("line height is 0.5 to 4".into()),
+        ),
+        (
+            Setting::LineHeight,
+            "nan",
+            Err("line height is 0.5 to 4".into()),
+        ),
+    ] {
+        assert_eq!(setting.typed(text), want, "{setting:?} {text:?}");
+    }
+}
+
+/// Every other number is held to its own range, and the scrollback
+/// to whole lines. A row takes only the characters its value can
+/// hold.
+#[test]
+fn each_number_names_its_own_range_and_takes_its_own_characters() {
+    let refused = |range: &str| Err(range.to_string());
+    for (setting, text, want) in [
+        (
+            Setting::FontSize,
+            "13.5",
+            Ok(Change {
+                setting: Setting::FontSize,
+                value: Value::Float(13.5),
+            }),
+        ),
+        (Setting::FontSize, "5", refused("text size is 6 to 48")),
+        (
+            Setting::UiSize,
+            "21",
+            refused("interface text size is 10 to 20"),
+        ),
+        (Setting::Padding, "65", refused("padding is 0 to 64")),
+        (
+            Setting::SidebarWidth,
+            "119",
+            refused("sidebar width is 120 to 480"),
+        ),
+        (
+            Setting::ScrollbackLines,
+            "2500",
+            Ok(Change {
+                setting: Setting::ScrollbackLines,
+                value: Value::Int(2500),
+            }),
+        ),
+        (
+            Setting::ScrollbackLines,
+            "2500.5",
+            refused("scrollback is 1000 to 1000000"),
+        ),
+        (
+            Setting::ScrollbackLines,
+            "999",
+            refused("scrollback is 1000 to 1000000"),
+        ),
+    ] {
+        assert_eq!(setting.typed(text), want, "{setting:?} {text:?}");
+    }
+    assert!(Setting::ScrollbackLines.takes("10", '0'));
+    assert!(!Setting::ScrollbackLines.takes("10", '.'), "whole lines");
+    assert!(Setting::LineHeight.takes("1", '.'));
+    assert!(!Setting::LineHeight.takes("1.", '.'), "one point");
+    assert!(!Setting::LineHeight.takes("1.05", '5'), "two decimals");
+    assert!(
+        Setting::FontFamily.takes("Menlo", ' '),
+        "a name takes anything"
     );
 }

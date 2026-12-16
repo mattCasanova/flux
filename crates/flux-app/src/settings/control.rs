@@ -2,32 +2,38 @@
 //! does to its value.
 
 use flux_renderer::{Control, RowPart};
-use flux_types::{Color, ResolvedTheme};
+use flux_types::{Color, ResolvedTheme, num};
 
 use crate::config::{ConfirmQuit, FluxConfig};
 use crate::keys::Action;
 
 use super::{Change, Outcome, Setting, Value, round2};
 
-/// Limits a stepper stops at, and how far one press moves.
+/// Limits a stepper stops at and a typed number must lie within,
+/// and how far one press moves.
 const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
-const LINE_HEIGHT: (f64, f64, f64) = (0.8, 2.5, 0.05);
+/// A press moves the line height by this much. Its limits are the
+/// config file's own: see [`line_height_range`].
+const LINE_HEIGHT_STEP: f64 = 0.05;
 const UI_SIZE: (f64, f64, f64) = (10.0, 20.0, 1.0);
 const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
 const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
 /// The narrowest and widest the sidebar is set to here or by
 /// dragging its edge, in points.
 pub(crate) const SIDEBAR_WIDTH_RANGE: (f64, f64) = (SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1);
-pub(super) const SCROLLBACK: (i64, i64, i64) = (1_000, 1_000_000, 1_000);
+pub(super) const SCROLLBACK: (i32, i32, i32) = (1_000, 1_000_000, 1_000);
 
-/// `value` moved one step up or down within `(least, most, step)`,
-/// kept on the step's grid so repeated presses do not drift.
-fn stepped(value: f64, (least, most, step): (f64, f64, f64), up: bool) -> f64 {
-    let moved = if up { value + step } else { value - step };
-    let on_grid = (moved / step).round() * step;
-    // Two decimals is finer than any step here, and keeps 1.2500001
-    // out of the config file.
-    ((on_grid.clamp(least, most)) * 100.0).round() / 100.0
+/// The line height's limits and step. The limits are the ones the
+/// config file is read with, so the page and the file agree.
+fn line_height_range() -> (f64, f64, f64) {
+    let (least, most) = crate::config::LINE_HEIGHT;
+    (round2(least), round2(most), LINE_HEIGHT_STEP)
+}
+
+/// A number to two decimals: finer than any step here, and it keeps
+/// 1.2500001 out of the config file.
+fn two_decimals(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 /// A number as the page and the config file show it: no trailing
@@ -37,6 +43,148 @@ fn plain(value: f64) -> String {
         format!("{value:.0}")
     } else {
         format!("{value}")
+    }
+}
+
+/// Text being typed into a row, and whether all of it is selected:
+/// the next key typed then replaces it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Typing<'t> {
+    pub text: &'t str,
+    pub selected: bool,
+}
+
+/// A setting that is a number: shown in a stepper, stepped by its
+/// buttons, and typed over.
+struct Number {
+    setting: Setting,
+    /// The least, the most, and how far one press moves.
+    range: (f64, f64, f64),
+    /// Whole numbers only (a count of lines).
+    whole: bool,
+    /// The number as `config` has it, to two decimals.
+    read: fn(&FluxConfig) -> f64,
+}
+
+/// Every setting that is a number.
+fn numbers() -> [Number; 6] {
+    let number = |setting, range, read| Number {
+        setting,
+        range,
+        whole: false,
+        read,
+    };
+    let (least, most, by) = SCROLLBACK;
+    [
+        number(Setting::FontSize, FONT_SIZE, |c| round2(c.font.size)),
+        number(Setting::LineHeight, line_height_range(), |c| {
+            round2(c.font.line_height)
+        }),
+        number(Setting::UiSize, UI_SIZE, |c| round2(c.ui.font_size)),
+        number(Setting::Padding, PADDING, |c| {
+            round2(c.window.padding_horizontal)
+        }),
+        number(Setting::SidebarWidth, SIDEBAR_WIDTH, |c| {
+            round2(c.sidebar.width)
+        }),
+        Number {
+            setting: Setting::ScrollbackLines,
+            range: (f64::from(least), f64::from(most), f64::from(by)),
+            whole: true,
+            read: |c| num::f64_from_usize(c.scrollback.lines),
+        },
+    ]
+}
+
+impl Number {
+    /// `setting` as a number, if it is one.
+    fn of(setting: Setting) -> Option<Self> {
+        numbers()
+            .into_iter()
+            .find(|number| number.setting == setting)
+    }
+
+    /// The change that sets the number to `value`.
+    const fn set(&self, value: f64) -> Change {
+        Change {
+            setting: self.setting,
+            value: if self.whole {
+                Value::Int(num::i64_from_f64(value))
+            } else {
+                Value::Float(value)
+            },
+        }
+    }
+
+    /// The control: a stepper showing the number, or the text being
+    /// typed over it.
+    fn control(&self, config: &FluxConfig, typing: Option<Typing<'_>>) -> Control {
+        match typing {
+            Some(Typing { text, selected }) => Control::StepperTyping {
+                value: text.to_string(),
+                selected,
+            },
+            None => Control::Stepper(plain((self.read)(config))),
+        }
+    }
+
+    /// A press on `part` of the stepper. An arrow moves the number
+    /// one step from where it is, on the step's grid or off it, and
+    /// stops at the range's ends. A press on the number itself
+    /// starts typing over it.
+    fn pressed(&self, part: RowPart, config: &FluxConfig) -> Outcome {
+        let value = (self.read)(config);
+        let up = match part {
+            RowPart::More => true,
+            RowPart::Less => false,
+            RowPart::Control => return Outcome::Edit(plain(value)),
+            RowPart::Body => return Outcome::Nothing,
+        };
+        let (least, most, by) = self.range;
+        let moved = if up { value + by } else { value - by };
+        let next = two_decimals(moved.clamp(least, most));
+        // At an end, or outside the range already: a press never
+        // moves a value the other way.
+        if (up && next <= value) || (!up && next >= value) {
+            Outcome::Nothing
+        } else {
+            Outcome::Set(self.set(next))
+        }
+    }
+
+    /// The change typed `text` asks for. Text that is not a number,
+    /// or a number outside the range, is refused with the range
+    /// named: it is never moved to the nearest end.
+    fn typed(&self, text: &str) -> Result<Change, String> {
+        let (least, most, _) = self.range;
+        let refusal = || {
+            format!(
+                "{} is {} to {}",
+                self.setting.label().to_lowercase(),
+                plain(least),
+                plain(most)
+            )
+        };
+        let value: f64 = text.trim().parse().map_err(|e| {
+            log::debug!("{text:?} typed for {:?} is not a number: {e}", self.setting);
+            refusal()
+        })?;
+        let fits = value >= least && value <= most && (!self.whole || value.fract() == 0.0);
+        if fits {
+            Ok(self.set(two_decimals(value)))
+        } else {
+            Err(refusal())
+        }
+    }
+
+    /// Whether `c` may be typed after `so_far`: a digit, or the one
+    /// `.` of a number that may have one, and no more than two
+    /// digits after it.
+    fn takes(&self, so_far: &str, c: char) -> bool {
+        match so_far.split_once('.') {
+            Some((_, decimals)) => c.is_ascii_digit() && decimals.len() < 2,
+            None => c.is_ascii_digit() || (c == '.' && !self.whole),
+        }
     }
 }
 
@@ -59,7 +207,7 @@ impl Setting {
         config: &FluxConfig,
         theme: &str,
         colors: &ResolvedTheme,
-        typing: Option<&str>,
+        typing: Option<Typing<'_>>,
     ) -> Control {
         match self {
             Self::Theme => Control::Choice(theme.to_string()),
@@ -67,32 +215,35 @@ impl Setting {
                 // A slot that cannot be read is said in the log by
                 // `color_in`; its swatch is the text color.
                 let color = slot.color_in(colors).unwrap_or(colors.foreground);
+                let typed = typing.map(|typing| typing.text);
                 Control::Swatch {
                     // What is typed so far shows as a color as soon
                     // as it is one.
-                    color: typing.and_then(Color::from_hex).unwrap_or(color),
-                    hex: typing.map_or_else(|| color.to_hex(), str::to_string),
+                    color: typed.and_then(Color::from_hex).unwrap_or(color),
+                    hex: typed.map_or_else(|| color.to_hex(), str::to_string),
                     editing: typing.is_some(),
                 }
             }
-            Self::FontSize => Control::Stepper(plain(f64::from(config.font.size))),
             Self::FontFamily => Control::Text {
-                value: typing.unwrap_or(&config.font.family).to_string(),
+                value: typing
+                    .map_or(config.font.family.as_str(), |typing| typing.text)
+                    .to_string(),
                 editing: typing.is_some(),
             },
-            Self::LineHeight => Control::Stepper(plain(round2(config.font.line_height))),
-            Self::UiSize => Control::Stepper(plain(f64::from(config.ui.font_size))),
-            Self::Padding => Control::Stepper(plain(f64::from(config.window.padding_horizontal))),
+            Self::FontSize
+            | Self::LineHeight
+            | Self::UiSize
+            | Self::Padding
+            | Self::SidebarWidth
+            | Self::ScrollbackLines => self.number_control(config, typing),
             Self::BoldBright => Control::Toggle(config.theme.bold_is_bright.unwrap_or(true)),
             Self::InputColor => Control::Toggle(config.input.color),
             Self::CursorUnderline => Control::Toggle(config.cursor.style == "underline"),
             Self::CursorBlink => Control::Toggle(config.cursor.blink),
             Self::SidebarVisible => Control::Toggle(config.sidebar.visible),
-            Self::SidebarWidth => Control::Stepper(plain(f64::from(config.sidebar.width))),
             Self::SidebarRail => Control::Toggle(config.sidebar.rail),
             Self::SidebarAnimate => Control::Toggle(config.sidebar.animate),
             Self::RestoreTabs => Control::Toggle(config.session.restore),
-            Self::ScrollbackLines => Control::Stepper(config.scrollback.lines.to_string()),
             Self::ConfirmQuit => Control::Choice(
                 match config.window.confirm_quit() {
                     ConfirmQuit::Running => "While a command runs",
@@ -120,14 +271,6 @@ impl Setting {
                 value,
             })
         };
-        // Which way a stepper goes; the row's body and a plain press
-        // of the control do nothing to a number.
-        let up = match part {
-            RowPart::More => Some(true),
-            RowPart::Less => Some(false),
-            RowPart::Body | RowPart::Control => None,
-        };
-        let step = |value: f64, range| self.step_number(up, value, range);
         match self {
             Self::Theme => Outcome::Run(Action::PickTheme),
             // A slot that cannot be read (said in the log by
@@ -158,52 +301,42 @@ impl Setting {
                     .into(),
             )),
             Self::FontFamily => Outcome::Edit(config.font.family.clone()),
-            Self::FontSize => step(f64::from(config.font.size), FONT_SIZE),
-            Self::LineHeight => step(f64::from(config.font.line_height), LINE_HEIGHT),
-            Self::UiSize => step(f64::from(config.ui.font_size), UI_SIZE),
-            Self::Padding => step(f64::from(config.window.padding_horizontal), PADDING),
-            Self::SidebarWidth => step(f64::from(config.sidebar.width), SIDEBAR_WIDTH),
-            Self::ScrollbackLines => self.step_scrollback(up, config.scrollback.lines),
+            Self::FontSize
+            | Self::LineHeight
+            | Self::UiSize
+            | Self::Padding
+            | Self::SidebarWidth
+            | Self::ScrollbackLines => self.number_pressed(part, config),
         }
     }
 
-    /// A press on a stepper whose number is `value`: one step `up`
-    /// or down within `range`, or nothing for a press that is on
-    /// neither arrow.
-    fn step_number(self, up: Option<bool>, value: f64, range: (f64, f64, f64)) -> Outcome {
-        let Some(up) = up else {
+    /// A press on `part` of the stepper of a setting that is a number.
+    fn number_pressed(self, part: RowPart, config: &FluxConfig) -> Outcome {
+        let Some(number) = Number::of(self) else {
+            log::error!("{self:?} is shown as a stepper and is not listed as a number");
             return Outcome::Nothing;
         };
-        let next = stepped(value, range, up);
-        // At an end, or outside the range already: a press
-        // never moves a value the other way.
-        if (up && next <= value) || (!up && next >= value) {
-            Outcome::Nothing
-        } else {
-            Outcome::Set(Change {
-                setting: self,
-                value: Value::Float(next),
-            })
-        }
+        number.pressed(part, config)
     }
 
-    /// As [`Self::step_number`], for the scrollback's whole number
-    /// of lines.
-    fn step_scrollback(self, up: Option<bool>, lines: usize) -> Outcome {
-        let Some(up) = up else {
-            return Outcome::Nothing;
+    /// The control of a setting that is a number.
+    fn number_control(self, config: &FluxConfig, typing: Option<Typing<'_>>) -> Control {
+        let Some(number) = Number::of(self) else {
+            log::error!("{self:?} is shown as a stepper and is not listed as a number");
+            return Control::None;
         };
-        let (least, most, by) = SCROLLBACK;
-        let now = i64::try_from(lines).unwrap_or(most);
-        let next = if up { now + by } else { now - by }.clamp(least, most);
-        if next == now {
-            Outcome::Nothing
-        } else {
-            Outcome::Set(Change {
-                setting: self,
-                value: Value::Int(next),
-            })
-        }
+        number.control(config, typing)
+    }
+
+    /// Whether the setting is a number, typed over in its stepper.
+    pub(crate) fn is_number(self) -> bool {
+        Number::of(self).is_some()
+    }
+
+    /// Whether `c` may be typed into the row after `so_far`. A
+    /// number takes digits and one `.`; any other row takes anything.
+    pub(crate) fn takes(self, so_far: &str, c: char) -> bool {
+        Number::of(self).is_none_or(|number| number.takes(so_far, c))
     }
 
     /// Whether the config file writes this setting's whole numbers
@@ -214,6 +347,9 @@ impl Setting {
 
     /// The change that typed text asks for, or why it cannot be one.
     pub(crate) fn typed(self, text: &str) -> Result<Change, String> {
+        if let Some(number) = Number::of(self) {
+            return number.typed(text);
+        }
         match self {
             Self::FontFamily => {
                 let family = text.trim();
