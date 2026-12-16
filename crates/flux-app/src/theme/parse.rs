@@ -179,11 +179,17 @@ pub(super) fn tidy(text: &str, most: usize) -> String {
     cut
 }
 
+/// Whether a theme on `background` is a light one: the background
+/// looks more than half as light as white. It decides which stock
+/// colors a theme that leaves its sixteen out is given.
+pub(super) fn is_light(background: Color) -> bool {
+    0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b > 0.5
+}
+
 /// The sixteen colors of the built-in theme that suits `background`:
 /// the default dark theme's, or the light one's.
 fn stock_colors(background: Color) -> [Color; 16] {
-    let light = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b > 0.5;
-    if !light {
+    if !is_light(background) {
         return ResolvedTheme::default().ansi;
     }
     light_stock_colors().unwrap_or_else(|e| {

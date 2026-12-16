@@ -6,6 +6,7 @@
 use flux_types::{contrast, dimmed, tinted};
 
 use super::*;
+use crate::theme::parse::is_light;
 
 /// The least contrast for a thing to be seen at all: the cursor on
 /// the background, the character inside it, dim text. WCAG asks 3 of
@@ -21,6 +22,18 @@ const READABLE: f32 = 3.0;
 /// background. Light themes set their whites near the background, and
 /// dark ones their bright black, so it is low.
 const APART: f32 = 1.5;
+
+/// The colors that may sit on the background itself: the ground that
+/// programs paint on. Black on a dark theme (Gruvbox sets it to its
+/// background), white and bright white on a light one (Solarized
+/// Light sets bright white to its). Light is as the loader decides.
+fn ground(theme: &ResolvedTheme) -> &'static [usize] {
+    if is_light(theme.background) {
+        &[7, 15]
+    } else {
+        &[0]
+    }
+}
 
 /// A line naming `what` when `text` on `surface` is under `least`.
 fn short(what: &str, text: Color, surface: Color, least: f32) -> Option<String> {
@@ -56,11 +69,10 @@ fn dim_unseen(theme: &ResolvedTheme) -> Option<String> {
     short("dim text", text, theme.background, VISIBLE)
 }
 
-/// The sixteen colors: no two the same, and each told from the
-/// background but black. Black may be the background itself: it is
-/// the ground programs paint on, and dark themes set it so (Gruvbox
-/// does). Bright black is held like the rest: programs write hints in
-/// it (zsh's suggestions), and those must not vanish.
+/// The sixteen colors: no two the same, and each but the `ground`
+/// told from the background. Bright black is held like the rest:
+/// programs write hints in it (zsh's suggestions), and those must not
+/// vanish.
 fn colors_unseen(theme: &ResolvedTheme) -> Vec<String> {
     let mut faults = Vec::new();
     for (first, a) in ANSI_KEYS.iter().enumerate() {
@@ -70,10 +82,11 @@ fn colors_unseen(theme: &ResolvedTheme) -> Vec<String> {
             }
         }
     }
+    let ground = ground(theme);
     let on_background = ANSI_KEYS
         .iter()
         .enumerate()
-        .skip(1)
+        .filter(|(index, _)| !ground.contains(index))
         .filter_map(|(index, key)| {
             let what = format!("{key} on the background");
             short(&what, theme.ansi(index), theme.background, APART)
@@ -126,12 +139,40 @@ cursor_text = "#1a1a1a"
 selection = "#6090e04d"
 "##;
 
-/// What every check finds in `PLAIN` with `key` set to `color`: a
-/// theme made wrong in one place.
-fn unseen_with(key: &str, color: &str) -> Vec<String> {
+/// A light theme that passes every check. Its bright white is its
+/// background, and its white is near it.
+const LIGHT: &str = r##"
+background = "#f4f1ea"
+foreground = "#303438"
+black = "#3a3f4b"
+red = "#c03030"
+green = "#3a8a3a"
+yellow = "#9a7a10"
+blue = "#3060c0"
+magenta = "#9040a0"
+cyan = "#20808a"
+white = "#e4e0d8"
+bright_black = "#808890"
+bright_red = "#e04848"
+bright_green = "#50a850"
+bright_yellow = "#c09820"
+bright_blue = "#5080e0"
+bright_magenta = "#b060c0"
+bright_cyan = "#30a0aa"
+bright_white = "#f4f1ea"
+
+[ui]
+cursor = "#303438"
+cursor_text = "#f4f1ea"
+selection = "#3060c04d"
+"##;
+
+/// What every check finds in the theme `base` with `key` set to
+/// `color`: a theme made wrong in one place.
+fn unseen_with(base: &str, key: &str, color: &str) -> Vec<String> {
     let start = format!("{key} = ");
-    let line = PLAIN.lines().find(|line| line.starts_with(&start)).unwrap();
-    let text = PLAIN.replace(line, &format!("{key} = \"{color}\""));
+    let line = base.lines().find(|line| line.starts_with(&start)).unwrap();
+    let text = base.replace(line, &format!("{key} = \"{color}\""));
     let loaded = parse(&text, "made").unwrap();
     assert_eq!(loaded.problems, Vec::<String>::new());
     unseen(&loaded.theme)
@@ -147,14 +188,14 @@ fn the_plain_theme_passes_every_check_with_black_as_its_background() {
 #[test]
 fn a_cursor_or_its_character_that_cannot_be_seen_is_caught() {
     assert_eq!(
-        unseen_with("cursor", "#202020"),
+        unseen_with(PLAIN, "cursor", "#202020"),
         [
             "the cursor on the background is 1.07, under 2.00",
             "the character in the cursor is 1.07, under 2.00",
         ]
     );
     assert_eq!(
-        unseen_with("cursor_text", "#c0c0c0"),
+        unseen_with(PLAIN, "cursor_text", "#c0c0c0"),
         ["the character in the cursor is 1.18, under 2.00"]
     );
 }
@@ -163,7 +204,7 @@ fn a_cursor_or_its_character_that_cannot_be_seen_is_caught() {
 #[test]
 fn selected_text_that_cannot_be_read_is_caught() {
     assert_eq!(
-        unseen_with("selection", "#d0d0d0cc"),
+        unseen_with(PLAIN, "selection", "#d0d0d0cc"),
         ["selected text is 1.48, under 3.00"]
     );
 }
@@ -173,7 +214,7 @@ fn selected_text_that_cannot_be_read_is_caught() {
 #[test]
 fn dim_text_that_cannot_be_seen_is_caught() {
     assert_eq!(
-        unseen_with("foreground", "#404040"),
+        unseen_with(PLAIN, "foreground", "#404040"),
         [
             "selected text is 1.05, under 3.00",
             "dim text is 1.38, under 2.00",
@@ -202,6 +243,34 @@ fn colors_alike_or_lost_on_the_background_are_caught() {
             "bright_black on the background is 1.15, under 1.50",
         ),
     ] {
-        assert_eq!(unseen_with(key, color), [fault], "{key}");
+        assert_eq!(unseen_with(PLAIN, key, color), [fault], "{key}");
     }
+}
+
+/// On a light theme white and bright white may sit on the background,
+/// as black may on a dark one; the rest are still held apart.
+#[test]
+fn the_ground_a_color_may_sit_on_follows_the_background() {
+    let light = parse(LIGHT, "light").unwrap().theme;
+    assert!(is_light(light.background));
+    assert!(same(light.ansi(15), light.background));
+    assert_eq!(unseen(&light), Vec::<String>::new());
+    assert_eq!(
+        unseen_with(LIGHT, "bright_black", "#f4f1ea"),
+        [
+            "bright_black and bright_white are the same color",
+            "bright_black on the background is 1.00, under 1.50",
+        ]
+    );
+    assert_eq!(
+        unseen_with(LIGHT, "black", "#f0ede6"),
+        ["black on the background is 1.04, under 1.50"]
+    );
+    assert_eq!(
+        unseen_with(PLAIN, "white", "#1a1a1a"),
+        [
+            "black and white are the same color",
+            "white on the background is 1.00, under 1.50",
+        ]
+    );
 }
