@@ -151,12 +151,7 @@ impl App {
             _ => return,
         };
 
-        let pty_owns = self.term.raw_mode()
-            || self
-                .term
-                .terminal()
-                .is_some_and(flux_terminal::state::TerminalState::is_executing);
-        if pty_owns {
+        if self.term.pty_owns_keyboard() {
             let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
                 pane.paste(&text, now);

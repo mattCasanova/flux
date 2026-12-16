@@ -83,7 +83,7 @@ pub(super) const ENV: Door = Door {
     open: &[
         file(
             "crates/flux-shell/src/lib.rs",
-            "`SHELL`: which shell to run; `HISTFILE`: where zsh and bash keep their history",
+            "`SHELL`: which shell to run, and `PATH`: where one named without a folder is; `HISTFILE`: where zsh and bash keep their history",
         ),
         file(
             "crates/flux-shell/src/fish.rs",

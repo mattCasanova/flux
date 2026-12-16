@@ -47,10 +47,14 @@ impl App {
         if let Some(tab) = self.term.mux.focused_tab_mut() {
             tab.layout(content);
             for pane in tab.visible_panes_mut() {
-                let alt = pane.terminal.is_alt_screen();
+                let boxless = pane.boxless();
                 // Top rule + input lines + bottom rule (Claude-style box).
-                let chrome_rows = if alt { 0 } else { 2 + pane.input.line_count() };
-                pane.chrome = (alt, pane.input.line_count());
+                let chrome_rows = if boxless {
+                    0
+                } else {
+                    2 + pane.input.line_count()
+                };
+                pane.chrome = (boxless, pane.input.line_count());
                 let cols = num::usize_from_f32(pane.viewport.width / cell_w).max(1);
                 let total_rows = num::usize_from_f32(pane.viewport.height / cell_h).max(1);
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);

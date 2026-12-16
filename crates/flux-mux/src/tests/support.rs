@@ -99,6 +99,14 @@ pub(super) fn recording_pane(fail: bool) -> (Pane, Arc<std::sync::Mutex<Vec<u8>>
     (pane, written)
 }
 
+/// A PTY that takes what is written to it and says nothing.
+pub(super) fn recording_pty() -> Box<dyn Pty + Send> {
+    Box::new(RecordingPty {
+        written: Arc::default(),
+        fail: false,
+    })
+}
+
 pub(super) fn sent(written: &Arc<std::sync::Mutex<Vec<u8>>>) -> String {
     String::from_utf8(written.lock().unwrap().clone()).unwrap()
 }

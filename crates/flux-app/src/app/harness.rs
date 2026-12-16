@@ -25,6 +25,7 @@ mod menu_bar;
 mod mouse;
 mod notices;
 mod overlays;
+mod plain_shell;
 mod prompt;
 mod rail;
 mod scratch;

@@ -161,7 +161,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.
 - **Shell integration** installed invisibly for zsh (nothing typed,
-  nothing echoed); bash and fish get a visible fallback for now.
+  nothing echoed); bash and fish get a visible fallback for now. Any
+  other shell `SHELL` names (dash, nu, ksh) is run as a plain
+  terminal: no input box, no blocks, every key straight to the
+  shell. With `SHELL` unset or naming nothing that is there, Flux
+  runs `/bin/zsh`, or `/bin/sh` where there is no zsh.
 - **Everything themed from one file** — the terminal palette and every
   chrome color (sidebar, input box, titlebar, popups, tints), plus every
   keyboard shortcut, in `~/.config/flux/config.toml`.

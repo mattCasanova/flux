@@ -96,7 +96,7 @@ impl Terminals {
         self.mux.focused_tab().is_some_and(|tab| {
             tab.visible_panes()
                 .iter()
-                .any(|pane| pane.chrome != (pane.terminal.is_alt_screen(), pane.input.line_count()))
+                .any(|pane| pane.chrome != (pane.boxless(), pane.input.line_count()))
         })
     }
 
@@ -122,13 +122,14 @@ impl Terminals {
     }
 
     /// True when keystrokes belong to the PTY rather than the Flux
-    /// editor: alt-screen programs (vim, Claude Code), and any command
+    /// editor: alt-screen programs (vim, Claude Code), any command
     /// still executing per OSC 133 phase (sudo password prompts, REPLs,
-    /// and interactive programs that never touch the alt screen). At the
-    /// shell prompt — integration phase Prompt/Input, or no integration
-    /// at all — the Flux editor owns the keyboard.
+    /// and interactive programs that never touch the alt screen), and
+    /// always in a pane whose shell is a plain one. At the prompt of a
+    /// shell Flux has integration for, the Flux editor owns the
+    /// keyboard. Decided by the pane: see `Pane::program_has_keys`.
     pub(crate) fn pty_owns_keyboard(&self) -> bool {
-        self.raw_mode() || self.terminal().is_some_and(TerminalState::is_executing)
+        self.mux.focused_pane().is_some_and(Pane::program_has_keys)
     }
 
     /// The focused pane's input box is searching the history.

@@ -49,6 +49,8 @@ pub(super) struct TestApp {
     pub(super) shells: Arc<Mutex<Vec<Shell>>>,
     /// Set to make the fake domain turn spawns down.
     pub(super) refuse: Arc<Mutex<Refuse>>,
+    /// Set to make the shells started from now on plain ones.
+    pub(super) plain_shells: Arc<std::sync::atomic::AtomicBool>,
     /// Every text put on the clipboard, oldest first. It stands in
     /// for the system's: no test touches that one.
     pub(super) copied: Arc<Mutex<Vec<String>>>,
@@ -132,9 +134,11 @@ impl TestApp {
 
         let shells = Arc::new(Mutex::new(Vec::new()));
         let refuse = Arc::new(Mutex::new(Refuse::Nothing));
+        let plain_shells = Arc::new(std::sync::atomic::AtomicBool::new(false));
         app.term.mux.add_domain(Box::new(Shells {
             spawned: shells.clone(),
             refuse: refuse.clone(),
+            plain: plain_shells.clone(),
         }));
         let copied = Arc::new(Mutex::new(Vec::new()));
         app.desktop
@@ -143,6 +147,7 @@ impl TestApp {
             app,
             shells,
             refuse,
+            plain_shells,
             copied,
         })
     }
