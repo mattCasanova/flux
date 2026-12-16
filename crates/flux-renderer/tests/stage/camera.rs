@@ -18,9 +18,14 @@ impl Camera {
     /// A new renderer for this stage, its text in `style` where a
     /// cell asks for none.
     pub(crate) fn renderer(&self, style: GlyphStyle) -> Renderer {
+        self.renderer_in("Menlo", style)
+    }
+
+    /// As [`Self::renderer`], asked for the terminal font `family`.
+    pub(crate) fn renderer_in(&self, family: &str, style: GlyphStyle) -> Renderer {
         let stage = self.stage;
         let font = TerminalFont {
-            family: "Menlo",
+            family,
             size: stage.font,
             line_height: 1.2,
         };

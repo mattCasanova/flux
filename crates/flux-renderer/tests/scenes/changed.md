@@ -48,3 +48,6 @@ macOS job is.
 - panes-one-driving@*.png: two panes of the same grid: wide characters are whole, the hidden row is not drawn
 - window-everything@*.png: the same grid in a window: wide characters are whole, the hidden row is not drawn
 - window-split-*@*.png: the same grid in split panes: wide characters are whole, the hidden row is not drawn
+- frames-*@*.png: the gap between panes is the app's 14 points (14 px at 1x, 28 px at 2x) where the scenes drew 9; the app now scales its gap with the screen
+- window-split-*@*.png: the same gap between the two panes, 14 points
+- window-everything@*.png: the same gap between the two panes, 14 points

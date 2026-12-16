@@ -38,8 +38,13 @@ fn cell_flags(from: alacritty_terminal::term::cell::Flags, selected: bool) -> Ce
     if from.contains(Flags::ITALIC) {
         flags |= CellFlags::ITALIC;
     }
-    if from.contains(Flags::UNDERLINE) {
+    // Any kind of underline: plain, double, curly, dotted, dashed.
+    // Flux draws one plain line for each of them.
+    if from.intersects(Flags::ALL_UNDERLINES) {
         flags |= CellFlags::UNDERLINE;
+    }
+    if from.contains(Flags::STRIKEOUT) {
+        flags |= CellFlags::STRIKE;
     }
     if from.contains(Flags::HIDDEN) {
         flags |= CellFlags::HIDDEN;

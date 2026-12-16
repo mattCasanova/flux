@@ -21,6 +21,7 @@ struct CellInstance {
     @location(6) bg_color: vec4<f32>,
     // A drawn shape: x = corner radius, y = border width,
     // z = shadow blur (all pixels). All zero = a plain cell.
+    // w = 1 for a glyph with colors of its own (an emoji).
     @location(7) shape: vec4<f32>,
 };
 
@@ -78,8 +79,20 @@ fn round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    // Sample glyph alpha from atlas (single-channel grayscale atlas)
-    let glyph_alpha = textureSample(glyph_atlas, atlas_sampler, in.uv).r;
+    // The atlas holds a glyph as white with its coverage as alpha,
+    // and a color glyph (an emoji) as its own colors and alpha.
+    let texel = textureSample(glyph_atlas, atlas_sampler, in.uv);
+    let glyph_alpha = texel.a;
+
+    if (in.shape.w > 0.5) {
+        // A color glyph over the background: the glyph's own colors
+        // where it is, the background's where it is not. The text
+        // color gives only its alpha (how opaque the text is).
+        let behind = in.bg_color.a * (1.0 - glyph_alpha);
+        let alpha = behind + glyph_alpha;
+        let rgb = (in.bg_color.rgb * behind + texel.rgb * glyph_alpha) / max(alpha, 0.0001);
+        return vec4(rgb, mix(in.bg_color.a, in.fg_color.a, glyph_alpha));
+    }
 
     let radius = in.shape.x;
     let border = in.shape.y;

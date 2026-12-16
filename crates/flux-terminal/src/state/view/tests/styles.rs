@@ -74,3 +74,37 @@ fn hidden_text_is_flagged_and_still_copied() {
     state.update_selection(7, 0, true);
     assert_eq!(state.selection_text().as_deref(), Some("asecretz"));
 }
+
+/// Struck-through text (SGR 9) has its flag until SGR 29 takes it
+/// off, whatever else the text is. (The snapshot used to drop it.)
+#[test]
+fn struck_text_is_flagged() {
+    let cases = [
+        ("\x1b[9mx", CellFlags::STRIKE),
+        ("\x1b[1;9mx", CellFlags::STRIKE | CellFlags::BOLD),
+        ("\x1b[2;9mx", CellFlags::STRIKE | CellFlags::DIM),
+        ("\x1b[8;9mx", CellFlags::STRIKE | CellFlags::HIDDEN),
+        ("\x1b[4;9mx", CellFlags::STRIKE | CellFlags::UNDERLINE),
+        ("\x1b[9;29mx", CellFlags::empty()),
+    ];
+    for (bytes, flags) in cases {
+        assert_eq!(first_cell(bytes).flags, flags, "{bytes:?}");
+    }
+}
+
+/// Every kind of underline a program can ask for is an underline:
+/// plain (SGR 4), double (4:2), curly (4:3), dotted (4:4) and dashed
+/// (4:5). Flux draws one plain line for each. (All but the plain one
+/// used to be dropped, and drew nothing.) SGR 24 and 4:0 take any of
+/// them off. SGR 21 is not here: the parser reads it as "bold off".
+#[test]
+fn every_kind_of_underline_is_an_underline() {
+    for on in ["4", "4:1", "4:2", "4:3", "4:4", "4:5"] {
+        let cell = first_cell(&format!("\x1b[{on}mx"));
+        assert_eq!(cell.flags, CellFlags::UNDERLINE, "SGR {on}");
+        for off in ["24", "4:0"] {
+            let cell = first_cell(&format!("\x1b[{on};{off}mx"));
+            assert_eq!(cell.flags, CellFlags::empty(), "SGR {on} then {off}");
+        }
+    }
+}

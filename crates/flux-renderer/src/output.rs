@@ -63,7 +63,8 @@ struct PaneCells {
     /// A cell whose background is this color is not painted: it is
     /// the window's own.
     clear: Color,
-    /// How thick the line under underlined text is.
+    /// How thick the line under underlined text is, and the line
+    /// through struck text.
     underline: f32,
     /// The cell (col, row) a block cursor starts on, if one is shown.
     block_cursor: Option<(usize, usize)>,
@@ -268,7 +269,8 @@ impl Renderer {
     }
 
     /// One character of a pane's grid: its background, the line
-    /// under it if it is underlined, and its glyph.
+    /// under it if it is underlined, its glyph, and the line through
+    /// it if it is struck.
     fn pane_cell(
         &mut self,
         cell: &CellData,
@@ -312,13 +314,21 @@ impl Renderer {
             let under = [at.x, (at.y + pane.cell_h - thick * 2.0).round()];
             instances.push(CellInstance::solid(under, [width, thick], fg));
         }
-        if !shows_text(cell) {
-            return;
+        if shows_text(cell) {
+            let style = self.cell_style(cell.flags);
+            let baseline = pane.baseline;
+            let character = cell.character;
+            self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
         }
-        let style = self.cell_style(cell.flags);
-        let baseline = pane.baseline;
-        let character = cell.character;
-        self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
+        // Struck-through text (SGR 9): a line through the middle of
+        // the cell, in the text's color, over the glyph. (The glyph's
+        // box is painted with the background, so a line under it
+        // would be cut.)
+        if cell.flags.contains(CellFlags::STRIKE) && !hidden {
+            let thick = pane.underline;
+            let through = [at.x, (at.y + (pane.cell_h - thick) * 0.5).round()];
+            instances.push(CellInstance::solid(through, [width, thick], fg));
+        }
     }
 
     /// The style a cell's glyph is drawn in. When a cell has no style

@@ -98,6 +98,8 @@ bitflags! {
         const ITALIC     = 0b0000_0010;
         /// Underlined: the program asked for it, or the cell is in a link.
         const UNDERLINE  = 0b0000_0100;
+        /// Struck through (SGR 9): a line through the middle of the text.
+        const STRIKE     = 0b0000_1000;
         /// Cell is inside the text selection.
         const SELECTION  = 0b0001_0000;
         /// Cell holds a character two cells wide.

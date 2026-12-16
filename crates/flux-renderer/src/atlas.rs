@@ -23,6 +23,7 @@ mod texture;
 mod ui_text;
 
 pub use font::TerminalFont;
+pub(crate) use font::has_family as has_font_family;
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
@@ -64,8 +65,9 @@ pub(crate) struct GlyphAtlas {
     pub(crate) font_size: f32,
 
     // Per-style glyph caches — four flat ASCII arrays and four HashMaps.
-    // Indexed by `GlyphStyle as usize`.
-    pub(crate) ascii_regions: [[GlyphRegion; ASCII_COUNT]; STYLE_COUNT],
+    // Indexed by `GlyphStyle as usize`. The arrays are on the heap:
+    // the four together are too large to be built on the stack.
+    pub(crate) ascii_regions: [Box<[GlyphRegion; ASCII_COUNT]>; STYLE_COUNT],
     pub(crate) unicode_regions: [HashMap<char, GlyphRegion>; STYLE_COUNT],
 
     /// The "atlas is full" error has been logged since the atlas was
@@ -85,6 +87,12 @@ pub(crate) struct GlyphAtlas {
     /// Baseline offset from the top of a cell, in pixels.
     /// Glyph baseline = `cell_top` + `baseline_offset`.
     pub baseline_offset: f32,
+}
+
+/// The ASCII glyphs of each style before any is rasterized: every
+/// one draws nothing.
+fn blank_ascii() -> [Box<[GlyphRegion; ASCII_COUNT]>; STYLE_COUNT] {
+    std::array::from_fn(|_| Box::new([NULL_REGION; ASCII_COUNT]))
 }
 
 impl GlyphAtlas {
@@ -114,10 +122,11 @@ impl GlyphAtlas {
         let swash_cache = SwashCache::new();
         let ui_family = ui_text::pick_ui_family(&font_system);
 
+        let font_family = font::family_to_use(font_system.db(), font_family);
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut font_system, font_family, metrics);
+            measure::measure_cell(&mut font_system, &font_family, metrics);
 
         let texture = texture::create_atlas_texture(device);
         texture::clear_atlas_texture(queue, &texture);
@@ -133,9 +142,9 @@ impl GlyphAtlas {
             allocator,
             font_system,
             swash_cache,
-            font_family: font_family.to_string(),
+            font_family,
             font_size,
-            ascii_regions: [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT],
+            ascii_regions: blank_ascii(),
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
             full_said: false,
             icon_faces,
@@ -162,9 +171,10 @@ impl GlyphAtlas {
             size: font_size,
             line_height,
         } = font;
+        let font_family = font::family_to_use(self.font_system.db(), font_family);
         let metrics = Metrics::new(font_size, font_size * line_height);
         let (cell_width, cell_height, baseline_offset) =
-            measure::measure_cell(&mut self.font_system, font_family, metrics);
+            measure::measure_cell(&mut self.font_system, &font_family, metrics);
 
         texture::clear_atlas_texture(queue, &self.texture);
         self.allocator = BucketedAtlasAllocator::new(size2(
@@ -172,9 +182,9 @@ impl GlyphAtlas {
             num::i32_from_u32(texture::ATLAS_SIZE),
         ));
         self.swash_cache = SwashCache::new();
-        self.font_family = font_family.to_string();
+        self.font_family = font_family;
         self.font_size = font_size;
-        self.ascii_regions = [[NULL_REGION; ASCII_COUNT]; STYLE_COUNT];
+        self.ascii_regions = blank_ascii();
         self.unicode_regions = std::array::from_fn(|_| HashMap::new());
         self.ui_regions.clear();
         self.full_said = false;

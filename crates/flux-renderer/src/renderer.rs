@@ -357,15 +357,18 @@ impl Renderer {
         );
     }
 
+    /// The family the terminal's text is drawn in: the one asked
+    /// for, or, when that is not installed, the known monospace
+    /// font used in its place.
+    pub fn terminal_family(&self) -> &str {
+        &self.atlas.font_family
+    }
+
     /// Whether a font of this family is installed (or compiled in).
     /// Names are compared without regard to case, as fonts are
     /// looked up.
     pub fn has_font_family(&self, family: &str) -> bool {
-        self.atlas.font_system.db().faces().any(|face| {
-            face.families
-                .iter()
-                .any(|(name, _)| name.eq_ignore_ascii_case(family))
-        })
+        atlas::has_font_family(self.atlas.font_system.db(), family)
     }
 
     /// The icons the icon font has no glyph for: none, unless the

@@ -45,7 +45,7 @@ impl App {
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
         if let Some(tab) = self.term.mux.focused_tab_mut() {
-            tab.layout(content);
+            tab.layout(content, screen.scale);
             for pane in tab.visible_panes_mut() {
                 let boxless = pane.boxless();
                 // Top rule + input lines + bottom rule (Claude-style box).
@@ -107,6 +107,26 @@ impl App {
             self.update_input_display();
             self.refresh_overlay();
             self.view.request_redraw();
+        }
+    }
+
+    /// A terminal font named in the config that is not installed is
+    /// not used: the renderer drew in a monospace font it knows
+    /// (and logged both names), the config in use takes that name,
+    /// and a notice says so. For launch; a font saved or typed
+    /// later is refused before it gets this far.
+    pub(crate) fn adopt_terminal_family(&mut self) {
+        let Some(renderer) = &self.view.renderer else {
+            return;
+        };
+        let used = renderer.terminal_family().to_string();
+        let asked = std::mem::take(&mut self.prefs.config.font.family);
+        self.prefs.config.font.family.clone_from(&used);
+        if !used.eq_ignore_ascii_case(&asked) {
+            self.flash_notice(
+                format!("config: no font named \"{asked}\" is installed; using {used}"),
+                flux_renderer::NoticeTone::Warning,
+            );
         }
     }
 

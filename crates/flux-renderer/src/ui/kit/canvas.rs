@@ -278,6 +278,6 @@ const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance
         // The same color with no alpha: the glyph's edge fades out
         // instead of toward some other color.
         bg_color: [color.r, color.g, color.b, 0.0],
-        shape: [0.0; 4],
+        shape: region.shape(),
     }
 }
