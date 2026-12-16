@@ -14,6 +14,7 @@
 mod blocks;
 mod camera;
 mod cards;
+mod clipboard;
 mod completion;
 mod config_reload;
 mod history;
@@ -24,6 +25,7 @@ mod menu_bar;
 mod mouse;
 mod notices;
 mod overlays;
+mod plain_shell;
 mod prompt;
 mod rail;
 mod scratch;

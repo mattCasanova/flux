@@ -8,6 +8,7 @@ mod block_nav;
 mod blocks;
 mod cells;
 mod clears;
+mod clipboard;
 mod commands;
 mod feed;
 mod keyboard;

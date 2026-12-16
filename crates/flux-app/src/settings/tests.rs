@@ -67,6 +67,31 @@ fn a_toggle_flips_and_a_change_lands_in_the_config() {
     );
 }
 
+/// Whether programs may copy is a toggle on the page, kept in
+/// `[terminal] osc52_write`.
+#[test]
+fn the_clipboard_toggle_sets_terminal_osc52_write() {
+    let mut config = config();
+    assert!(config.terminal.osc52_write, "on as shipped");
+    let setting = Setting::ClipboardWrite;
+    assert_eq!(setting.place(), Some(("terminal", "osc52_write")));
+    assert!(
+        sections().iter().any(|(_, rows)| rows.contains(&setting)),
+        "it is on the page"
+    );
+    let Outcome::Set(change) =
+        setting.pressed(RowPart::Control, &config, &ResolvedTheme::default())
+    else {
+        panic!("a toggle press sets a value");
+    };
+    assert!(change.apply(&mut config));
+    assert!(!config.terminal.osc52_write);
+    assert_eq!(
+        setting.control(&config, "", &ResolvedTheme::default(), None),
+        Control::Toggle(false)
+    );
+}
+
 #[test]
 fn a_stepper_moves_by_its_step_and_stops_at_its_ends() {
     let mut config = config();

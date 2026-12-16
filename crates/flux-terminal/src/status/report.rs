@@ -207,7 +207,7 @@ const fn unseen(c: char) -> bool {
 }
 
 /// Standard base64, padding optional.
-pub(super) fn base64(encoded: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64(encoded: &str) -> Option<Vec<u8>> {
     let digits = encoded.trim_end_matches('=');
     if encoded.len() - digits.len() > 2 || digits.len() % 4 == 1 {
         return None;

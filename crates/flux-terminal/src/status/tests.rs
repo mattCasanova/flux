@@ -1,7 +1,6 @@
 //! Tests for the status protocol: what is heard, kept, capped and
 //! refused.
 
-use super::report::base64;
 use super::*;
 
 fn heard(reports: &[&str]) -> Records {

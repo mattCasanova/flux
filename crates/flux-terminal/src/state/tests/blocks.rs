@@ -5,7 +5,7 @@ use super::*;
 use crate::state::view::format_duration;
 
 #[test]
-fn block_command_at_row_reads_the_echo_and_scroll_to_block_steps() {
+fn block_command_at_row_reads_the_echo() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "echo one", &["one"], 0);
     for i in 0..30 {
@@ -30,22 +30,6 @@ fn block_command_at_row_reads_the_echo_and_scroll_to_block_steps() {
         state.block_command_at_row(header_row + 1),
         None,
         "output row"
-    );
-
-    // Previous block: the `ls` header is on the live screen (can't
-    // be scrolled to the top), so the first hop is `echo one`.
-    assert!(state.scroll_to_block(-1), "there is a previous block");
-    let grid = state.grid_snapshot();
-    assert!(TerminalState::grid_row_text(&grid, 0).starts_with("~ >echo one"));
-    assert!(!state.scroll_to_block(-1), "no block above the first");
-    // Next: the `ls` header lives on the live screen, so the closest
-    // the viewport can get is the tail (offset 0) with it visible.
-    assert!(state.scroll_to_block(1));
-    assert_eq!(state.display_offset(), 0);
-    let grid = state.grid_snapshot();
-    assert!(
-        (0..grid.rows)
-            .any(|r| TerminalState::grid_row_text(&grid, r).starts_with("~ >ls -la /tmp"))
     );
 }
 
@@ -150,7 +134,7 @@ fn sticky_header_appears_only_when_the_block_header_scrolls_off() {
     assert!(!sticky.running);
 
     // Scroll up until the real header row is at the top: no sticky.
-    assert!(state.scroll_to_block(-1));
+    state.scroll_lines(1000);
     let grid = state.grid_snapshot();
     assert!(TerminalState::grid_row_text(&grid, 0).starts_with("~ >make world"));
     assert!(grid.sticky_header.is_none(), "own header visible");

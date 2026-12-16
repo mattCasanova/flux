@@ -107,6 +107,8 @@ pub(crate) struct BlockCapture {
     status: crate::status::Records,
     /// The records changed since the last `take_status_changed`.
     status_changed: bool,
+    /// What programs asked of the clipboard (OSC 52), not yet taken.
+    clipboard_asks: Vec<crate::clipboard::ClipboardAsk>,
 }
 
 impl BlockCapture {
@@ -195,6 +197,11 @@ impl BlockCapture {
         }
     }
 
+    /// What programs asked of the clipboard since the last call.
+    pub(crate) fn take_clipboard_asks(&mut self) -> Vec<crate::clipboard::ClipboardAsk> {
+        std::mem::take(&mut self.clipboard_asks)
+    }
+
     /// Drain the events fired since the last call.
     pub(crate) fn take_events(&mut self) -> Vec<StreamEvent> {
         std::mem::take(&mut self.events)
@@ -278,6 +285,7 @@ impl Perform for BlockCapture {
         let Some(&first) = params.first() else { return };
         match first {
             b"7" => self.handle_osc_7(params),
+            b"52" => self.clipboard_asks.push(crate::clipboard::asked(params)),
             b"133" => self.handle_osc_133(params),
             b"7501" => self.handle_osc_7501(params),
             b"7770" => self.handle_osc_7770(params),
