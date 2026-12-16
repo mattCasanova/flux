@@ -51,6 +51,7 @@ impl App {
                 col: at.col + flux_renderer::INPUT_PREFIX_COLS,
                 row_y: at.row_y,
                 side: menu.side,
+                count: menu.count,
                 detail: menu.detail.as_ref(),
             });
         } else if !matches!(self.overlays.popup, PopupState::Search) {

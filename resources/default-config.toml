@@ -128,6 +128,13 @@ font_family = ""
 # the theme's own red, green, yellow, magenta and cyan.
 color = true
 
+[completion]
+# What Tab offers after a command that takes a path. Names that start
+# with a dot (.git, .zshrc) are offered with the rest, after them.
+# Set to false to leave them out until you type the dot: `ls .` and
+# Tab always offers them.
+show_hidden = true
+
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
 # Memory cost is roughly proportional (~100 bytes/line-cell row).

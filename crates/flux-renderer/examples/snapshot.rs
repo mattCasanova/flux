@@ -208,6 +208,7 @@ fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
         col: bar.text.chars().count() + INPUT_PREFIX_COLS,
         row_y: bar.origin[1] + cell_h,
         side: MenuSide::Above,
+        count: None,
         detail: None,
     });
 }

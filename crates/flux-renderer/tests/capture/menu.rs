@@ -39,6 +39,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         col: anchor_col,
         row_y: cursor_row_y,
         side: MenuSide::Above,
+        count: None,
         detail: None,
     });
     let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
@@ -111,6 +112,7 @@ fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y
         col: anchor_col,
         row_y: cursor_row_y,
         side: MenuSide::Above,
+        count: None,
         detail: Some(&detail),
     });
 }
@@ -130,6 +132,7 @@ fn assert_the_card_and_the_menu_go_away(
         col: anchor_col,
         row_y: cursor_row_y,
         side: MenuSide::Above,
+        count: None,
         detail: None,
     });
     assert_eq!(renderer.autocomplete_detail_rect(), None);
@@ -227,6 +230,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
             col: 3 + flux_renderer::INPUT_PREFIX_COLS,
             row_y: cursor_row_y,
             side: MenuSide::Above,
+            count: None,
             detail: None,
         });
     };

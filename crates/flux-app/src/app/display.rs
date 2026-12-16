@@ -117,16 +117,17 @@ impl App {
             self.typing.autocomplete.dismiss();
             self.overlays.popup = PopupState::Hidden;
         }
+        let was_first = self.typing.menu_first;
         let rows = on_offer.zip(place).map(|(all, at)| {
             let (side, fit) = at;
-            let first = selected
-                .saturating_sub(fit - 1)
-                .min(all.len().saturating_sub(fit));
-            let shown: Vec<_> = all.into_iter().skip(first).take(fit).collect();
-            (side, first, shown)
+            let (rows, counted) = menu_rows(all.len(), fit);
+            let first = menu_first(was_first, selected, rows, all.len());
+            let count = counted.then_some((selected + 1, all.len()));
+            let shown: Vec<_> = all.into_iter().skip(first).take(rows).collect();
+            (side, first, shown, count)
         });
-        self.typing.menu_first = rows.as_ref().map_or(0, |(_, first, _)| *first);
-        let Some((side, first, candidates)) = rows else {
+        self.typing.menu_first = rows.as_ref().map_or(0, |(_, first, _, _)| *first);
+        let Some((side, first, candidates, count)) = rows else {
             // The menu is down: what was known of an entry is
             // looked up afresh next time.
             self.typing.menu_detail = None;
@@ -134,6 +135,7 @@ impl App {
         };
         Some(MenuShown {
             side,
+            count,
             candidates,
             selected: selected.saturating_sub(first),
             detail: self.typing.detail_of_picked(),
@@ -212,10 +214,47 @@ fn menu_side(above: usize, below: usize) -> Option<(flux_renderer::MenuSide, usi
     })
 }
 
+/// The most rows the completion menu has, whatever room there is. A
+/// longer list scrolls.
+const MENU_ROWS_MOST: usize = 12;
+
+/// How many rows the menu draws of `entries` where `fit` rows fit,
+/// and whether a line under them says how far down the list the
+/// choice is. The line is there when not every entry is drawn; it
+/// is as tall as a row, and takes the place of one where there is
+/// no room for both. A menu with room for a single row keeps it for
+/// an entry.
+fn menu_rows(entries: usize, fit: usize) -> (usize, bool) {
+    let rows = entries.min(MENU_ROWS_MOST).min(fit);
+    if rows == entries {
+        (rows, false)
+    } else if fit > rows {
+        (rows, true)
+    } else if rows > 1 {
+        (rows - 1, true)
+    } else {
+        (rows, false)
+    }
+}
+
+/// Which entry is on the menu's first row: `was`, moved no further
+/// than it takes to have the entry stood on among the `rows` drawn,
+/// and never past the end of the `entries`. So Down past the last
+/// row brings one entry in, Up at the first row brings one back, and
+/// in between the list stays where it is.
+fn menu_first(was: usize, stood_on: usize, rows: usize, entries: usize) -> usize {
+    was.max((stood_on + 1).saturating_sub(rows))
+        .min(stood_on)
+        .min(entries.saturating_sub(rows))
+}
+
 /// The completion menu as drawn: where it stands, the candidates
 /// that fit, which of them is stood on, and the card beside it.
 struct MenuShown {
     side: flux_renderer::MenuSide,
+    /// The place of the entry stood on and how many there are, when
+    /// not all are drawn.
+    count: Option<(usize, usize)>,
     candidates: Vec<(String, flux_renderer::PopupKind)>,
     selected: usize,
     detail: Option<flux_renderer::MenuDetail>,

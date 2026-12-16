@@ -99,6 +99,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         col: typed.chars().count() + INPUT_PREFIX_COLS,
         row_y: bar_y + renderer.cell_metrics().height,
         side: MenuSide::Above,
+        count: None,
         detail: Some(&detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],

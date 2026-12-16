@@ -5,7 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::listing::{Vars, expand_shell_vars};
+use super::listing::{Vars, expand_shell_vars, names_another_user};
 
 /// A typed word, read as a path.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,17 +23,23 @@ pub(super) struct Typed {
 /// Read `word` as typed in the shell's folder `cwd`. `None` when the
 /// folder it names is not there: nothing is on offer.
 ///
-/// A word that names a folder in full (`/tmp/sub`, `$TMPDIR`, `~`)
-/// is that folder, as if a slash followed it. Otherwise the word is
-/// cut after its last slash: before it the folder, after it the
-/// start of a name.
+/// A word that names a folder in full (`/tmp/sub`, `$TMPDIR`, `~`,
+/// `..`) is that folder, as if a slash followed it. Otherwise the
+/// word is cut after its last slash: before it the folder, after it
+/// the start of a name. A last part that is a lone dot is the start
+/// of a hidden name; `~name` is another user's folder and is not
+/// looked up.
 ///
 /// # Errors
 ///
 /// If the word is not a path from the root and the shell's folder is
 /// not known.
 pub(super) fn read(word: &str, cwd: Option<&Path>, vars: Vars<'_>) -> io::Result<Option<Typed>> {
-    if !word.is_empty() && !word.ends_with('/') {
+    if names_another_user(word) {
+        // `~name`: not looked up, and not a folder of that name here.
+        return Ok(None);
+    }
+    if names_a_folder_in_full(word) {
         let whole = place(word, cwd, vars)?;
         if whole.is_dir() {
             return Ok(Some(Typed {
@@ -56,6 +62,17 @@ pub(super) fn read(word: &str, cwd: Option<&Path>, vars: Vars<'_>) -> io::Result
         kept: kept.to_string(),
         prefix: prefix.to_string(),
     }))
+}
+
+/// Whether `word` may be a folder typed in full: it has a last part
+/// and that is not a lone dot, which is the start of a hidden name
+/// (`ls .` asks for `.git`, not for the folder it is typed in).
+fn names_a_folder_in_full(word: &str) -> bool {
+    let last = match word.rsplit_once('/') {
+        Some((_, last)) => last,
+        None => word,
+    };
+    !last.is_empty() && last != "."
 }
 
 /// Where `typed` is on disk: `~` and variables filled in, and a

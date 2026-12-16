@@ -25,6 +25,9 @@ impl App {
             // A rail lies over the panes: it does not scroll, and
             // what it covers must not. (Over the full panel, which
             // covers nothing, the wheel scrolls the pane as before.)
+        } else if self.handle_menu_wheel(delta) {
+            // The completion menu's list scrolled, not the pane
+            // under it.
         } else if self.term.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
         } else {

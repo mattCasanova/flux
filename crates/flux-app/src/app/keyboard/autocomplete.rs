@@ -108,6 +108,9 @@ impl App {
             .terminal()
             .and_then(|t| t.cwd())
             .map(std::path::Path::to_path_buf);
+        self.typing
+            .autocomplete
+            .set_show_hidden(self.prefs.config.completion.show_hidden);
         match self.typing.autocomplete.trigger(cwd.as_deref(), &token) {
             Ok(()) if self.typing.autocomplete.active() => {
                 if self.typing.autocomplete.visible_len() == 1 {

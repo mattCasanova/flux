@@ -24,8 +24,6 @@ const PATH_COMMANDS: &[&str] = &[
 /// Commands that only accept directories.
 const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
 
-const MAX_VISIBLE: usize = 12;
-
 /// An entry of the listed folder that the popup can offer.
 #[derive(Debug, Clone)]
 pub struct Candidate {
@@ -82,6 +80,7 @@ pub struct Autocomplete {
     raw_dir_token: String,
     /// The folder that was listed: every candidate is in it.
     listed: std::path::PathBuf,
+    show_hidden: bool,
     active: bool,
 }
 
@@ -90,6 +89,14 @@ impl Autocomplete {
     #[must_use]
     pub const fn active(&self) -> bool {
         self.active
+    }
+
+    /// Say whether names that start with a dot are offered when no
+    /// dot is typed (`[completion] show_hidden`). With a dot typed
+    /// they always are. Takes effect when the popup next opens or
+    /// its filter next changes.
+    pub const fn set_show_hidden(&mut self, show: bool) {
+        self.show_hidden = show;
     }
 
     /// Index of the chosen row among `visible_candidates`, from 0.
@@ -105,13 +112,13 @@ impl Autocomplete {
         self.token_start
     }
 
-    /// The candidates that match the typed prefix, in the order shown.
-    /// At most `MAX_VISIBLE` (12) of them.
+    /// The candidates that match the typed prefix, in the order
+    /// shown: all of them, however many. The menu draws as many as it
+    /// has room for and scrolls.
     #[must_use]
     pub fn visible_candidates(&self) -> Vec<&Candidate> {
         self.visible
             .iter()
-            .take(MAX_VISIBLE)
             .filter_map(|&i| self.all_candidates.get(i))
             .collect()
     }
@@ -245,8 +252,8 @@ impl Autocomplete {
             self.dismiss();
             return false;
         }
-        if self.selected >= self.visible.len().min(MAX_VISIBLE) {
-            self.selected = self.visible.len().min(MAX_VISIBLE) - 1;
+        if self.selected >= self.visible.len() {
+            self.selected = self.visible.len() - 1;
         }
         true
     }
@@ -266,22 +273,33 @@ impl Autocomplete {
             .filter(|name| !name.contains('/'))
     }
 
+    /// The candidates whose names start with what is typed. A name
+    /// that starts with a dot is among them when a dot is typed, and
+    /// otherwise only if hidden names are shown: then after the
+    /// others.
     fn recompute_visible(&mut self) {
-        self.visible.clear();
         let prefix_lower = self.prefix.to_lowercase();
-        for (i, cand) in self.all_candidates.iter().enumerate() {
-            if cand.name.to_lowercase().starts_with(&prefix_lower) {
-                self.visible.push(i);
-            }
-        }
+        let hidden_too = self.show_hidden || prefix_lower.starts_with('.');
+        let matches = self
+            .all_candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, cand)| cand.name.to_lowercase().starts_with(&prefix_lower));
+        let (hidden, plain): (Vec<_>, Vec<_>) =
+            matches.partition(|(_, cand)| cand.name.starts_with('.'));
+        self.visible = plain
+            .iter()
+            .chain(hidden.iter().filter(|_| hidden_too))
+            .map(|(index, _)| *index)
+            .collect();
     }
 
-    /// Move the choice down a row. Stops at the last row shown.
-    pub fn select_next(&mut self) {
+    /// Move the choice down a row. Stops at the last.
+    pub const fn select_next(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if self.selected + 1 < max {
             self.selected += 1;
         }
@@ -296,22 +314,22 @@ impl Autocomplete {
     }
 
     /// Advance with wrap-around — Tab-cycling through the menu.
-    pub fn cycle_next(&mut self) {
+    pub const fn cycle_next(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if max > 0 {
             self.selected = (self.selected + 1) % max;
         }
     }
 
     /// Step backwards with wrap-around — Shift+Tab.
-    pub fn cycle_prev(&mut self) {
+    pub const fn cycle_prev(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if max > 0 {
             self.selected = (self.selected + max - 1) % max;
         }
@@ -319,8 +337,8 @@ impl Autocomplete {
 
     /// Stand on the candidate at `index` of those shown. False if
     /// there is none there.
-    pub fn select(&mut self, index: usize) -> bool {
-        if !self.active || index >= self.visible.len().min(MAX_VISIBLE) {
+    pub const fn select(&mut self, index: usize) -> bool {
+        if !self.active || index >= self.visible.len() {
             return false;
         }
         self.selected = index;
@@ -355,7 +373,7 @@ impl Autocomplete {
         &self.listed
     }
 
-    /// Number of candidates currently shown.
+    /// Number of candidates that match what is typed.
     #[must_use]
     pub const fn visible_len(&self) -> usize {
         self.visible.len()

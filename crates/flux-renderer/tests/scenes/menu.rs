@@ -123,6 +123,7 @@ pub(super) fn show_menu(
         col,
         row_y: stage.px(row_y),
         side: MenuSide::Above,
+        count: None,
         detail,
     });
 }
@@ -146,6 +147,24 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             col: 5,
             row_y: stage.top() + stage.px(8.0),
             side: MenuSide::Below,
+            count: None,
+            detail: Some(&about),
+        });
+    });
+    // The middle of a list longer than the menu: under the rows, how
+    // far down it is.
+    camera.shot("menu-scrolled", |renderer, stage| {
+        let all = candidates(30);
+        let about = detail("fifo", &["Special"], None);
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: all.get(12..18).unwrap_or(&[]),
+            selected: 3,
+            pane_x: 0.0,
+            pane_w: stage.px(640.0),
+            col: 5,
+            row_y: stage.px(400.0),
+            side: MenuSide::Above,
+            count: Some((16, 30)),
             detail: Some(&about),
         });
     });
@@ -161,6 +180,7 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             col: 3,
             row_y: 300.0,
             side: MenuSide::Above,
+            count: None,
             detail: None,
         });
     });

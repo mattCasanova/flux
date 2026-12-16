@@ -24,12 +24,24 @@ pub(super) fn from_env(name: &str) -> Option<String> {
     }
 }
 
-/// Expand `~` and `$VAR` / `${VAR}` in a path string.
+/// Whether `input` starts with `~name`: another user's home folder,
+/// which Flux does not look up (that is the password database's to
+/// say). `~` alone and `~/…` are the user's own.
+pub(super) fn names_another_user(input: &str) -> bool {
+    input
+        .strip_prefix('~')
+        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+}
+
+/// Expand `~` and `$VAR` / `${VAR}` in a path string. `~` is the
+/// home folder only alone or before a slash; `~name` is left as
+/// typed.
 pub(super) fn expand_shell_vars(input: &str, vars: Vars<'_>) -> String {
     let mut result = input.to_string();
 
     // Expand ~ at the start to the home directory.
     if result.starts_with('~')
+        && !names_another_user(input)
         && let Some(home) = dirs::home_dir()
     {
         result = result.replacen('~', &home.to_string_lossy(), 1);
@@ -78,19 +90,16 @@ pub(super) fn expand_shell_vars(input: &str, vars: Vars<'_>) -> String {
 }
 
 /// List directory entries, sorted: directories first, then files,
-/// then symlinks — alphabetical within each group.
-/// Hidden files (dotfiles) are excluded unless the user's prefix
-/// starts with `.`. `dirs_only` filters to directories when true.
+/// then symlinks — alphabetical within each group. Names that start
+/// with a dot are listed with the rest: which of them are offered is
+/// for the filter to say (`Autocomplete::recompute_visible`). `.` and
+/// `..` are never listed: `read_dir` leaves them out. `dirs_only` filters to directories when
+/// true.
 pub(super) fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
     let mut candidates = Vec::new();
     for entry in fs::read_dir(cwd)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        // Skip dotfiles — they'll be included when the prefix filter
-        // starts with '.' (handled in recompute_visible).
-        if name.starts_with('.') {
-            continue;
-        }
         let metadata = entry.metadata().ok();
         let kind = match metadata {
             Some(m) if m.is_dir() => CandidateKind::Directory,

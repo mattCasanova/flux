@@ -6,6 +6,7 @@ use std::fs;
 use super::*;
 
 mod choice;
+mod hidden;
 mod listing;
 mod typed;
 

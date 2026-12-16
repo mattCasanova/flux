@@ -196,9 +196,15 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
 /// A new folder for one test, named for it, holding the folders
 /// `entry00` to `entry11`; the first shell says it is there (OSC 7).
 fn shell_in_twelve_folders(t: &mut TestApp, name: &str) -> std::path::PathBuf {
+    shell_in_folders(t, name, 12)
+}
+
+/// A new folder for one test, named for it, holding `count` folders
+/// from `entry00` on; the first shell says it is there (OSC 7).
+pub(super) fn shell_in_folders(t: &mut TestApp, name: &str, count: usize) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("flux-harness-{name}-{}", std::process::id()));
     drop(std::fs::remove_dir_all(&dir));
-    for i in 0..12 {
+    for i in 0..count {
         std::fs::create_dir_all(dir.join(format!("entry{i:02}"))).unwrap();
     }
     t.feed(

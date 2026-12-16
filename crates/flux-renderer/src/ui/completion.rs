@@ -88,6 +88,11 @@ pub struct CompletionMenu<'a> {
     /// the side with room, and offers no more candidates than fit
     /// there ([`crate::Renderer::autocomplete_fit`]).
     pub side: MenuSide,
+    /// The place of the lit entry in the whole list, from 1, and how
+    /// many entries the list has, when `candidates` is not all of
+    /// them: written under the rows ("14 of 30"), in a line as tall
+    /// as a row. `None` when every entry is in view: no line.
+    pub count: Option<(usize, usize)>,
     /// What the card beside the menu says about the lit row, if
     /// anything.
     pub detail: Option<&'a MenuDetail>,

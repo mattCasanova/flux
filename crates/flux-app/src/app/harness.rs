@@ -15,6 +15,7 @@ mod blocks;
 mod camera;
 mod cards;
 mod completion;
+mod completion_list;
 mod config_reload;
 mod history;
 mod history_panel;

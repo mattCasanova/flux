@@ -71,23 +71,24 @@ fn cycling_wraps_around_both_ends() {
     );
 }
 
-/// With more entries than rows, the choice stays among the twelve
-/// rows shown.
+/// With more entries than a menu has rows, the choice goes on to
+/// the last of them: the cap of twelve it used to stop at left the
+/// rest out of reach.
 #[test]
-fn the_choice_stays_among_the_twelve_rows_shown() {
+fn the_choice_goes_past_the_twelfth_entry() {
     let names = fourteen();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (_dir, mut ac) = open_on(&names);
-    assert_eq!(ac.visible_candidates().len(), 12);
+    assert_eq!(ac.visible_candidates().len(), 14);
     for _ in 0..20 {
         ac.select_next();
     }
-    assert_eq!(ac.selected_index(), 11, "stops at the last row shown");
+    assert_eq!(ac.selected_index(), 13, "stops at the last");
     let next: Step = Autocomplete::cycle_next;
     let prev: Step = Autocomplete::cycle_prev;
-    walk(&mut ac, &[(next, 0), (prev, 11), (prev, 10)]);
-    assert!(!ac.select(12), "the thirteenth is not shown");
-    assert_eq!(ac.selected_index(), 10);
+    walk(&mut ac, &[(next, 0), (prev, 13), (prev, 12)]);
+    assert!(!ac.select(14), "there is no fifteenth");
+    assert_eq!(ac.selected_index(), 12);
 }
 
 /// A closed popup has no rows to move among; one that is open with

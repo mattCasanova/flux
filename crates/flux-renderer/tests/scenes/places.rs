@@ -138,6 +138,7 @@ fn places_of_menus(out: &mut String, camera: &Camera) {
             col: 3,
             row_y: 300.0,
             side: MenuSide::Above,
+            count: None,
             detail: Some(&about),
         });
         menu_places(out, &renderer, stage, "after-empty");

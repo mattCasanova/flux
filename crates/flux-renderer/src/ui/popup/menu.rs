@@ -86,6 +86,19 @@ fn menu_top(side: MenuSide, row_y: f32, cell_h: f32, height: f32, margin: f32) -
     .round()
 }
 
+/// The line under the rows of a list longer than the menu: the lit
+/// entry's place and how many there are ("14 of 30"), in no more
+/// than `room` pixels.
+fn count_line(
+    canvas: &mut Canvas<'_>,
+    count: Option<(usize, usize)>,
+    size: f32,
+    room: f32,
+) -> Option<UiLine> {
+    let (at, of) = count?;
+    Some(canvas.text(&format!("{at} of {of}"), size, UiWeight::Regular, room))
+}
+
 /// The menu, placed: its card, how a row's width is shared out, and
 /// the sizes it is drawn at, in pixels.
 pub(super) struct Menu {
@@ -104,6 +117,9 @@ pub(super) struct Menu {
     label_size: f32,
     /// Each row's kind in words, shaped.
     labels: Vec<UiLine>,
+    /// How far down a longer list the rows are ("14 of 30"), shaped:
+    /// a line under the rows, as tall as one.
+    count: Option<UiLine>,
 }
 
 impl Menu {
@@ -141,7 +157,10 @@ impl Menu {
         };
         let least = canvas.pt(measure::MENU_LEAST);
         let columns = menu_columns(longest, row, least, asked.pane_w - margin * 2.0)?;
-        let height = pad * 2.0 + row_h * num::f32_from_usize(asked.candidates.len());
+        let count_room = columns.width - (pad + row_pad) * 2.0;
+        let count = count_line(canvas, asked.count, label_size, count_room);
+        let lines = asked.candidates.len() + usize::from(count.is_some());
+        let height = pad * 2.0 + row_h * num::f32_from_usize(lines);
         let left = menu_left(
             asked.pane_x + num::f32_from_usize(asked.col) * cell_w,
             columns.width,
@@ -165,6 +184,7 @@ impl Menu {
             margin,
             label_size,
             labels,
+            count,
         })
     }
 
@@ -185,7 +205,8 @@ impl Menu {
         (rows, self.row_h, count)
     }
 
-    /// Draw the card and every row; `selected` is the lit one.
+    /// Draw the card, every row (`selected` is the lit one), and
+    /// under them the count, if the list is longer than the rows.
     pub(super) fn draw(
         &self,
         canvas: &mut Canvas<'_>,
@@ -202,6 +223,18 @@ impl Menu {
                 lit: index == selected,
             };
             self.draw_row(canvas, &entry, label, style);
+        }
+        if let Some(count) = &self.count {
+            let band = Band::new(
+                self.rows_top() + num::f32_from_usize(candidates.len()) * self.row_h,
+                self.row_h,
+            );
+            canvas.draw(
+                count,
+                self.rect.x + self.pad + self.row_pad,
+                band.text_top(self.label_size),
+                canvas.ui.input_dim,
+            );
         }
     }
 
