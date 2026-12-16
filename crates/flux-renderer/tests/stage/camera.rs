@@ -39,7 +39,7 @@ impl Camera {
     }
 
     /// Write what `renderer` shows now as `<name>@<stage>.png`.
-    pub(crate) fn snap(&mut self, name: &str, renderer: &mut Renderer) {
+    pub(crate) fn snap(&mut self, name: &str, renderer: &Renderer) {
         let frame = renderer.capture().unwrap();
         let path = self.dir.join(format!("{name}@{}.png", self.stage.name));
         frame.write_png(&path).unwrap();
@@ -61,6 +61,6 @@ impl Camera {
     ) {
         let mut renderer = self.renderer(style);
         draw(&mut renderer, self.stage);
-        self.snap(name, &mut renderer);
+        self.snap(name, &renderer);
     }
 }

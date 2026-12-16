@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Runs before every push. A push that does not pass is refused.
+# Turned on, with the pre-commit hook, for a checkout with:
+#     git config core.hooksPath scripts/hooks
+#
+# A push to master runs the whole gate, as CI will: on a Mac with
+# FLUX_REQUIRE_GPU=1, so the GPU tests may not skip and the scene
+# pictures are compared. A push of anything else runs the quick gate
+# and the tests (`scripts/gate.sh --push`). A push that only deletes
+# sends no commit, and runs nothing.
+#
+# Like the pre-commit hook, this checks the folder as it is now, not
+# the commits being sent: push from a clean tree.
+#
+# git hands over one line for each ref:
+#     <local ref> <local sha> <remote ref> <remote sha>
+# and a ref being deleted has a local sha of all zeros.
+set -euo pipefail
+
+sends=false
+to_master=false
+local_sha=""
+# (`||`: a last line with no line end is still a line.)
+while read -r _ local_sha remote_ref _ || [ -n "$local_sha" ]; do
+    case "$local_sha" in
+    *[!0]*) ;;
+    *) continue ;;
+    esac
+    sends=true
+    if [ "$remote_ref" = "refs/heads/master" ]; then
+        to_master=true
+    fi
+done
+
+gate="$(git rev-parse --show-toplevel)/scripts/gate.sh"
+if ! $sends; then
+    exit 0
+elif ! $to_master; then
+    exec "$gate" --push
+elif [ "$(uname -s)" = "Darwin" ]; then
+    FLUX_REQUIRE_GPU=1 exec "$gate"
+else
+    exec "$gate"
+fi

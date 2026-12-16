@@ -186,7 +186,13 @@ fn parses_chords_in_any_order_and_case() {
         KeySpec::Named(NamedKey::PageUp)
     );
     assert_eq!(Chord::parse("cmd++").unwrap().key, KeySpec::Char('+'));
-    assert!(Chord::parse("cmd+").is_err());
-    assert!(Chord::parse("cmd+bogus").is_err());
-    assert!(Chord::parse("cmd+a+b").is_err());
+    assert_eq!(
+        Chord::parse("cmd+").unwrap_err(),
+        "empty token in chord \"cmd+\""
+    );
+    assert!(Chord::parse("cmd+bogus").unwrap_err().contains("bogus"));
+    assert_eq!(
+        Chord::parse("cmd+a+b").unwrap_err(),
+        "chord \"cmd+a+b\" has two keys"
+    );
 }

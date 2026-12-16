@@ -261,11 +261,12 @@ is "Flux — 1.21 gigawatts." Yes, we're committed to the bit.
 
 A change is committed and merged only if `scripts/gate.sh` passes:
 format, every compiler and clippy lint with warnings as errors (on
-macOS and for Linux), the rules on the source, the checks on
-dependencies, the count of copied code, a docs build with no warnings, the tests, mutation
-tests on the lines the change touches, and the renderer's scene
-pictures before and after. It ends with what each step took. CI
-runs the same script. Which lints are on is in `Cargo.toml` under
+a Mac for macOS and for Linux; on Linux for Linux alone), the rules
+on the source, the checks on dependencies, the count of copied code,
+a docs build with no warnings, the tests, mutation tests on the
+lines the change touches, and, on a Mac with `FLUX_REQUIRE_GPU=1`,
+the renderer's scene pictures before and after. It ends with what
+each step took. CI runs the same script, on macOS and on Linux. Which lints are on is in `Cargo.toml` under
 `[workspace.lints]`; one is switched off only there, by name, with
 its reason. The compiler is pinned in `rust-toolchain.toml`, and
 every cargo call takes `--locked`.
@@ -293,10 +294,13 @@ ship nothing:
   its pane, one place that acts on an `Action`, no catch-all over
   Flux's own enums;
 - no error dropped without a log, and counts of the shapes that
-  may hide one (`.ok()`, `unwrap_or_default()` and three more) that
-  only go down.
+  may hide one (`.ok()`, `unwrap_or_default()`, `unwrap_or`,
+  `map_or`, `let _name =` and three more) that only go down;
+- global state by name: each `static` the rule can see may change
+  is on a list with its reason, and their number (`GLOBAL_STATE` in
+  `limits.rs`) only goes down.
 
-The last two are written out, each with its reason and what its
+The last three are written out, each with its reason and what its
 check cannot see, in
 [`docs/architecture-rules.md`](docs/architecture-rules.md).
 
@@ -362,8 +366,19 @@ the rule away and say so in one line among others, and nothing in
 the repository can prevent that. What it does is put every loosening
 in one file, one line each, where a reviewer will see it.
 
-To have git run the quick form of it before each commit:
+Two hooks run the gate for you, once they are turned on:
 
 ```
 git config core.hooksPath scripts/hooks
 ```
+
+| When | What runs |
+|---|---|
+| a commit | `scripts/gate.sh --quick`: format, lints, the rules on the source (about 15 s) |
+| a push of any branch but `master` | `scripts/gate.sh --push`: the quick gate, then the tests |
+| a push to `master` | all of `scripts/gate.sh`, on a Mac with `FLUX_REQUIRE_GPU=1` |
+
+A push that only deletes a branch runs nothing. A hook checks the
+folder as it is, not the commits, and `--no-verify` skips it; CI
+runs the whole gate at each push to `master` and each pull request,
+and that cannot be skipped.

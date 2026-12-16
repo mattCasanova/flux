@@ -88,10 +88,17 @@ impl Preferences {
     pub(crate) fn setting_was_written(&mut self, change: &crate::settings::Change) {
         if let Some(watch) = &mut self.watch {
             watch.wrote_config(|config| {
-                // Applied to the window before it was written; a
-                // value of the wrong kind never gets this far, and
-                // if one did, `apply` has logged it.
-                let _applied = change.apply(config);
+                // Applied to the window before it was written, so
+                // a value of the wrong kind never gets this far. If
+                // one does, the file and what was last read from it
+                // no longer agree.
+                if !change.apply(config) {
+                    log::error!(
+                        "{:?} was written to the config file, but not noted as read from it: \
+                         the next look at the file will take it for an edit",
+                        change.setting
+                    );
+                }
             });
         }
     }
@@ -148,5 +155,38 @@ impl App {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{Change, Setting, Value};
+    use flux_testlog::{at, logged};
+
+    /// A change that cannot be put into the config that was last
+    /// read is not passed over: the log says the two now differ.
+    #[test]
+    fn a_written_setting_that_cannot_be_noted_is_an_error() {
+        let shipped = include_str!("../../../../resources/default-config.toml");
+        let mut prefs = Preferences::new(FluxConfig::from_str_for_test(shipped).unwrap());
+        prefs.watch_config(PathBuf::from("/nonexistent/flux.toml"), Instant::now());
+        let fits = Change {
+            setting: Setting::FontSize,
+            value: Value::Float(16.0),
+        };
+        let ((), log) = logged(|| prefs.setting_was_written(&fits));
+        assert!(log.is_empty(), "{log:?}");
+        let wrong_kind = Change {
+            setting: Setting::FontSize,
+            value: Value::Text("large".into()),
+        };
+        let ((), log) = logged(|| prefs.setting_was_written(&wrong_kind));
+        let errors = at(&log, log::Level::Error);
+        assert_eq!(errors.len(), 2, "{log:?}");
+        assert!(
+            errors[1].starts_with("FontSize was written to the config file, but not noted"),
+            "{errors:?}"
+        );
     }
 }

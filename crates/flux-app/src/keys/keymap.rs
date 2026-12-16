@@ -74,8 +74,15 @@ impl Keymap {
 
     /// Apply `[keys]` overrides. Each entry rebinds one action; an
     /// empty string unbinds it. Problems are logged, never fatal.
+    ///
+    /// The entries are applied in the order of their action names,
+    /// so when two of them claim one chord the later name takes it,
+    /// the same on every run (a hash map's own order changes from
+    /// run to run).
     pub(crate) fn with_overrides(mut self, overrides: &HashMap<String, String>) -> Self {
-        for (name, chord_text) in overrides {
+        let mut by_name: Vec<(&String, &String)> = overrides.iter().collect();
+        by_name.sort_unstable();
+        for (name, chord_text) in by_name {
             let Some(action) = Action::from_name(name) else {
                 log::warn!("[keys] unknown action {name:?}; ignoring");
                 continue;

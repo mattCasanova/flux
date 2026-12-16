@@ -77,5 +77,6 @@ fn a_device_is_none_of_folder_file_or_link() {
 #[test]
 fn a_folder_that_is_not_there_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
-    assert!(list_directory(&dir.path().join("gone"), false).is_err());
+    let error = list_directory(&dir.path().join("gone"), false).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }
