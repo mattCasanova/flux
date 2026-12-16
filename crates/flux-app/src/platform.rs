@@ -200,7 +200,7 @@ pub(crate) fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
             why.to_string(),
         ))
     };
-    let (opener, args): (&str, Vec<std::ffi::OsString>) = match what {
+    let args: Vec<std::ffi::OsString> = match what {
         // The last check before the desktop has it: a web or mail
         // address and nothing else. A `file:` URL here would be
         // opened as if double-clicked — an app would run.
@@ -212,7 +212,7 @@ pub(crate) fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
             {
                 return refuse("not a web or mail address");
             }
-            (OPENER, vec![url.into()])
+            vec![url.into()]
         }
         Open::File(path) | Open::Folder(path) if !path.is_absolute() => {
             return refuse("not a full path");
@@ -220,29 +220,41 @@ pub(crate) fn open_link(what: &crate::app::links::Open) -> std::io::Result<()> {
         // The text editor, by name: never whatever the file's type
         // is registered to (a script, an installer).
         #[cfg(target_os = "macos")]
-        Open::File(path) => (OPENER, vec!["-t".into(), path.into()]),
+        Open::File(path) => vec!["-t".into(), path.into()],
         // Shown in the file manager, never opened: an app bundle is
         // a folder, and opening it would run it.
         #[cfg(target_os = "macos")]
-        Open::Folder(path) => (OPENER, vec!["-R".into(), path.into()]),
+        Open::Folder(path) => vec!["-R".into(), path.into()],
         // `xdg-open` has no "as text" and no "reveal": a file's
         // folder is opened in its place, which runs nothing.
         #[cfg(not(target_os = "macos"))]
         Open::File(path) => match path.parent() {
-            Some(folder) => (OPENER, vec![folder.into()]),
+            Some(folder) => vec![folder.into()],
             None => return refuse("no folder to show"),
         },
         #[cfg(not(target_os = "macos"))]
-        Open::Folder(path) => (OPENER, vec![path.into()]),
+        Open::Folder(path) => vec![path.into()],
     };
-    let mut child = std::process::Command::new(opener)
-        .args(args)
+    let mut command = std::process::Command::new(OPENER);
+    command.args(args);
+    start_opener(command, format!("{what:?}"))
+}
+
+/// Start `command`, an opener, with nothing to read and nowhere to
+/// write, and return at once. `shown` names what it is to open, for
+/// the log.
+fn start_opener(mut command: std::process::Command, shown: String) -> std::io::Result<()> {
+    let opener = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
+        // Name the opener: a bare "No such file" would read as the
+        // file to open being the missing one.
         .map_err(|e| std::io::Error::new(e.kind(), format!("could not run `{opener}`: {e}")))?;
-    let shown = format!("{what:?}");
+    // Reap it off the UI thread: some openers stay up as long as
+    // what they opened does.
     std::thread::spawn(move || match child.wait() {
         Ok(status) if status.success() => {}
         Ok(status) => log::error!("opening {shown}: `{opener}` exited with {status}"),
@@ -271,25 +283,8 @@ pub(crate) fn open_in_editor(path: &Path) -> std::io::Result<()> {
     };
     #[cfg(not(target_os = "macos"))]
     let mut command = std::process::Command::new("xdg-open");
-    let opener = command.get_program().to_string_lossy().into_owned();
-    let mut child = command
-        .arg(path)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        // Name the opener: a bare "No such file" would read as the
-        // config file being the missing one.
-        .map_err(|e| std::io::Error::new(e.kind(), format!("could not run `{opener}`: {e}")))?;
-    // Reap it off the UI thread: some openers stay up as long as the
-    // editor does.
-    let shown = path.display().to_string();
-    std::thread::spawn(move || match child.wait() {
-        Ok(status) if status.success() => {}
-        Ok(status) => log::error!("opening {shown}: the opener exited with {status}"),
-        Err(e) => log::error!("opening {shown}: {e}"),
-    });
-    Ok(())
+    command.arg(path);
+    start_opener(command, path.display().to_string())
 }
 
 /// Get the config directory for the current platform, creating it if

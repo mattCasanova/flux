@@ -91,9 +91,7 @@ fn ctrl_r_searches_the_history() {
 /// narrows it to what holds the words, newest first, and the arrows
 /// and a second Ctrl+R move through those.
 fn the_search_narrows_as_typed_and_the_arrows_walk_it(t: &mut TestApp) {
-    for _ in 0..3 {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(3);
     assert_eq!(t.history_count(), Some(4), "everything");
     t.type_text("git p");
     assert_eq!(t.history_count(), Some(2));
@@ -141,9 +139,7 @@ fn enter_on_a_search_that_matches_nothing_runs_nothing(t: &mut TestApp, sent: us
 /// Enter runs the command stood on.
 fn enter_runs_the_command_the_search_stands_on(t: &mut TestApp, sent: usize) {
     t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
-    for _ in 0..3 {
-        t.key(NamedKey::Backspace);
-    }
+    t.rub_out(3);
     t.type_text("cargo");
     t.key(NamedKey::Enter);
     assert!(

@@ -30,18 +30,22 @@ fn draw(renderer: &mut Renderer, panel: &OverlayPanel) -> Frame {
     renderer.capture().unwrap()
 }
 
+/// How wide `label` is drawn, alone in a panel: the pixels from its
+/// ink's left edge to its right.
+#[cfg(test)]
+fn span(renderer: &mut Renderer, label: &str) -> u32 {
+    let ink = ResolvedTheme::default().ui.input_text;
+    let frame = draw(renderer, &one_row(label, "", None));
+    let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
+    x1 - x0
+}
+
 /// Panels are set in a proportional font: eight `i`s take far less
 /// room than eight `M`s. In the terminal's font they are the same.
 #[test]
 fn panel_text_is_proportional() {
     let Some(mut renderer) = renderer() else {
         return;
-    };
-    let ink = ResolvedTheme::default().ui.input_text;
-    let span = |renderer: &mut Renderer, label: &str| {
-        let frame = draw(renderer, &one_row(label, "", None));
-        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
-        x1 - x0
     };
     let narrow = span(&mut renderer, "iiiiiiii");
     let wide = span(&mut renderer, "MMMMMMMM");
@@ -259,12 +263,6 @@ fn a_wide_heading_keeps_to_its_column() {
 fn text_after_a_line_break_is_still_drawn() {
     let Some(mut renderer) = renderer() else {
         return;
-    };
-    let ink = ResolvedTheme::default().ui.input_text;
-    let span = |renderer: &mut Renderer, label: &str| {
-        let frame = draw(renderer, &one_row(label, "", None));
-        let (x0, _, x1, _) = bounds_of(&frame, ink).expect("the label is drawn");
-        x1 - x0
     };
     let first = span(&mut renderer, "MM");
     let both = span(&mut renderer, "MM\nMM");

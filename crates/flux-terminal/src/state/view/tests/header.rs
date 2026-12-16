@@ -7,7 +7,7 @@ use log::Level;
 
 use super::*;
 use crate::spans::{AbsRow, Span};
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// A blank screen four rows high with three rows of history above
 /// it, so the row at the top of the view is absolute row 3.

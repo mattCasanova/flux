@@ -15,8 +15,6 @@ mod fish;
 pub mod history;
 pub mod integration;
 mod named;
-#[cfg(test)]
-mod test_log;
 mod zsh;
 
 use std::path::{Path, PathBuf};
@@ -82,6 +80,23 @@ fn home_dir() -> Option<PathBuf> {
     home
 }
 
+/// The history file of a shell that lets `HISTFILE` name it: the
+/// file named, or the one called `usual` in the home folder.
+fn histfile_or(usual: &str) -> Option<PathBuf> {
+    named::path_or(std::env::var_os("HISTFILE"), || {
+        Some(home_dir()?.join(usual))
+    })
+}
+
+/// The files called `names` in the home folder, in that order. None
+/// on a machine with no home folder.
+fn in_home(names: &[&str]) -> Vec<PathBuf> {
+    let Some(home) = home_dir() else {
+        return Vec::new();
+    };
+    names.iter().map(|name| home.join(name)).collect()
+}
+
 /// The shell run when `SHELL` does not name one Flux knows.
 const FALLBACK_SHELL: &str = "/bin/zsh";
 
@@ -122,7 +137,7 @@ fn shell_for(named: Option<&str>) -> Box<dyn Shell> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_log::{at, logged};
+    use flux_testlog::{at, logged};
 
     /// The name and program of the shell chosen for `named`, and
     /// what choosing it wrote to the log as a warning.
@@ -219,6 +234,22 @@ mod tests {
             assert_eq!(rc_path, home.join(rc), "{name}");
             let script = format!("~/.config/flux/shell/flux-integration.{name}");
             assert_eq!(source_line, format!("[ -f {script} ] && source {script}"));
+        }
+    }
+
+    /// zsh and bash keep their history in the file `HISTFILE` names,
+    /// or with none named, each in its own file in the home folder.
+    #[test]
+    fn zsh_and_bash_history_is_where_histfile_says_or_in_the_home_folder() {
+        let named = std::env::var_os("HISTFILE").filter(|named| !named.is_empty());
+        for (name, usual) in [("zsh", ".zsh_history"), ("bash", ".bash_history")] {
+            let expected = match &named {
+                Some(named) => PathBuf::from(named),
+                None => dirs::home_dir()
+                    .expect("this machine has a home folder")
+                    .join(usual),
+            };
+            assert_eq!(shell_for(Some(name)).history().path(), expected, "{name}");
         }
     }
 

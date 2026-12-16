@@ -245,23 +245,13 @@ fn dummy_pane() -> Pane {
             Ok(())
         }
     }
-    Pane {
-        id: PaneId::MAX,
-        domain_id: 0,
-        pty: Box::new(NoPty),
-        terminal: TerminalState::new(1, 1, 0, flux_types::ResolvedTheme::default()),
-        input: InputEditor::new(),
-        viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
-        chrome: (false, 1),
-        last_output: None,
-        last_input: None,
-        last_byte: None,
-        title: None,
-        command_title: None,
-        said: None,
-        said_by: None,
-        start_dir: None,
-    }
+    Pane::new(
+        PaneId::MAX,
+        0,
+        Box::new(NoPty),
+        TerminalState::new(1, 1, 0, flux_types::ResolvedTheme::default()),
+        InputEditor::new(),
+    )
 }
 
 /// Split the leaf `target` inside `node`, directing the new pane down

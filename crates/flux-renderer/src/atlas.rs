@@ -26,7 +26,8 @@ pub use font::TerminalFont;
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
-    UiFont, UiLine, UiWeight, line_height as ui_line_height, pick_ui_family as system_ui_family,
+    Room, UiFont, UiLine, UiWeight, line_height as ui_line_height,
+    pick_ui_family as system_ui_family,
 };
 
 pub(crate) use region::{GlyphRegion, NULL_REGION};

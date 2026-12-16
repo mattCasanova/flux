@@ -12,9 +12,13 @@
 #   scripts/mutants.sh                    every crate below, whole
 #   scripts/mutants.sh --changed [<base>] only the lines changed
 #                                         since <base> (by default
-#                                         where the branch left
-#                                         origin/master), the work
-#                                         in the tree included
+#                                         `FLUX_BASE`, else where
+#                                         the branch left
+#                                         origin/master: see
+#                                         scripts/base.sh), the
+#                                         work in the tree
+#                                         included. The gate runs
+#                                         this.
 #
 #   scripts/mutants.sh --check            only check the four lists
 #                                         below against the breaks
@@ -50,8 +54,8 @@
 #   FLUX_MUTANTS_JOBS=<n>   breaks tested at once (default 4)
 #   FLUX_MUTANTS_ONLY="<crate> ..."  only these of the crates
 #
-# Needs cargo-mutants (cargo install --locked cargo-mutants); this
-# was written against 27.1.0. It reads no config file: every
+# Needs cargo-mutants (cargo install --locked cargo-mutants@27.1.0),
+# the version this was written against and the one CI installs. It reads no config file: every
 # option is on the command line below.
 #
 # What there was when this was last timed, and how long it took (a
@@ -216,7 +220,15 @@ check_only=false
 base=
 if [ "${1:-}" = "--changed" ]; then
     changed=true
-    base="${2:-$(git merge-base HEAD origin/master)}"
+    # The commit to compare with, as the tripwire finds it; no
+    # commit, no run.
+    # shellcheck source=scripts/base.sh
+    . scripts/base.sh
+    if [ $# -ge 2 ]; then
+        base="$(flux_base "$2")"
+    else
+        base="$(flux_base)"
+    fi
 elif [ "${1:-}" = "--check" ]; then
     check_only=true
 elif [ $# -gt 0 ]; then
@@ -224,15 +236,13 @@ elif [ $# -gt 0 ]; then
     exit 2
 fi
 
-out="${FLUX_MUTANTS_OUT:-$(mktemp -d "${TMPDIR:-/tmp}/flux-mutants.XXXXXX")}"
-mkdir -p "$out"
-out="$(cd "$out" && pwd)"
-case "$out/" in
-"$PWD"/*)
-    echo "mutants: $out is inside the repository; results go elsewhere" >&2
+# Results never go inside the repository; the folder is made only
+# once it is known to be outside.
+# shellcheck source=scripts/base.sh
+. scripts/base.sh
+if ! out="$(flux_out "${FLUX_MUTANTS_OUT:-$(mktemp -d "${TMPDIR:-/tmp}/flux-mutants.XXXXXX")}")"; then
     exit 2
-    ;;
-esac
+fi
 jobs="${FLUX_MUTANTS_JOBS:-4}"
 
 # The options every run takes. Tests run as the gate runs them

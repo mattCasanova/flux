@@ -4,7 +4,7 @@
 use log::Level;
 
 use super::*;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// A popup open on a folder holding the files `names`, after `ls `.
 fn open_on(names: &[&str]) -> (tempfile::TempDir, Autocomplete) {

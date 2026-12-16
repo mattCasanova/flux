@@ -86,13 +86,7 @@ pub(super) fn gate(before: &Texts, after: &Texts) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn texts(files: &[(&str, &str)]) -> Texts {
-        files
-            .iter()
-            .map(|(name, text)| ((*name).to_string(), (*text).to_string()))
-            .collect()
-    }
+    use crate::tripwire::tests::texts;
 
     #[test]
     fn the_gate_is_its_scripts_its_tools_and_its_own_code() {

@@ -129,12 +129,8 @@ impl InputEditor {
         let Some(snapshot) = self.undo_stack.pop() else {
             return false;
         };
-        self.redo_stack.push(Snapshot {
-            buffer: std::mem::replace(&mut self.buffer, snapshot.buffer),
-            cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
-        });
-        self.last_edit = EditKind::None;
-        self.leave_recall();
+        let was = self.put_back(snapshot);
+        self.redo_stack.push(was);
         true
     }
 
@@ -144,13 +140,21 @@ impl InputEditor {
         let Some(snapshot) = self.redo_stack.pop() else {
             return false;
         };
-        self.undo_stack.push(Snapshot {
+        let was = self.put_back(snapshot);
+        self.undo_stack.push(was);
+        true
+    }
+
+    /// Make the line what `snapshot` holds, and return what it was:
+    /// the step both undo and redo take.
+    fn put_back(&mut self, snapshot: Snapshot) -> Snapshot {
+        let was = Snapshot {
             buffer: std::mem::replace(&mut self.buffer, snapshot.buffer),
             cursor: std::mem::replace(&mut self.cursor, snapshot.cursor),
-        });
+        };
         self.last_edit = EditKind::None;
         self.leave_recall();
-        true
+        was
     }
 
     /// Replace the byte range `[start, end)` with `replacement`.

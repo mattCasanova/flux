@@ -68,23 +68,8 @@ impl MuxState {
             .find(|d| d.id() == domain_id)
             .with_context(|| format!("no domain with id {domain_id}"))?;
         let pty = domain.spawn_pane(&spec, cols, rows, wake)?;
-        let pane = Pane {
-            id: self.next_pane_id,
-            domain_id,
-            pty,
-            terminal,
-            input,
-            viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
-            chrome: (false, 1),
-            last_output: None,
-            last_input: None,
-            last_byte: None,
-            title: None,
-            command_title: None,
-            said: None,
-            said_by: None,
-            start_dir: spec.cwd,
-        };
+        let mut pane = Pane::new(self.next_pane_id, domain_id, pty, terminal, input);
+        pane.start_dir = spec.cwd;
         self.next_pane_id += 1;
         Ok(pane)
     }

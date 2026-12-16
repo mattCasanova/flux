@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use crate::arms::find_top;
+use crate::arms::body_after;
 use crate::known;
 use crate::scan::{Squeezed, is_word};
 
@@ -14,13 +14,8 @@ use crate::scan::{Squeezed, is_word};
 /// included, and the text between the keyword and the body. `None`
 /// for one with no body (`fn a();` in a trait).
 fn item<'a>(code: &'a Squeezed, at: usize, keyword: &str) -> Option<(&'a str, Range<usize>)> {
-    let text = code.text();
     let from = at + keyword.len();
-    let open = find_top(text, from, text.len(), "{")?;
-    if find_top(text, from, open, ";").is_some() {
-        return None;
-    }
-    let close = code.closing(open)?;
+    let (open, close) = body_after(code, from)?;
     Some((code.slice(from..open), open..close + 1))
 }
 

@@ -9,5 +9,8 @@ license.workspace = true
 dirs = { workspace = true }
 log = { workspace = true }
 
+[dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
+
 [lints]
 workspace = true

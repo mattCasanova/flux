@@ -6,7 +6,7 @@ use log::Level;
 
 use super::*;
 use crate::state::feed::run_end;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// A run ends just after a byte that can end an OSC, the first byte
 /// of the run included, and just before one that starts a sequence,

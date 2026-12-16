@@ -5,7 +5,7 @@ use flux_types::StickyHeader;
 use log::Level;
 
 use super::*;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 /// An OSC 133 mark: `A`, `B`, `C` or `D;code`.
 fn mark(what: &str) -> Vec<u8> {

@@ -19,17 +19,23 @@ impl TerminalState {
         if !self.blocks_enabled || self.is_alt_screen() {
             return None;
         }
-        let history = self.term.grid().history_size();
-        let offset = self.display_offset() + self.view_bump;
-        let abs = self.tracker.abs(
-            history,
-            num::i32_from_usize(row) - num::i32_from_usize(offset),
-        );
+        let abs = self.painted_row(row);
         let span = *self
             .tracker
             .spans()
             .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.header_end())?;
         self.command_of(&span)
+    }
+
+    /// The row of the scrollback that the last snapshot painted at
+    /// viewport `row`.
+    fn painted_row(&self, row: usize) -> AbsRow {
+        let history = self.term.grid().history_size();
+        let offset = self.display_offset() + self.view_bump;
+        self.tracker.abs(
+            history,
+            num::i32_from_usize(row) - num::i32_from_usize(offset),
+        )
     }
 
     /// The command line of the span that has just begun to run: the
@@ -95,12 +101,7 @@ impl TerminalState {
         if !self.blocks_enabled || self.is_alt_screen() {
             return false;
         }
-        let history = self.term.grid().history_size();
-        let offset = self.display_offset() + self.view_bump;
-        let abs = self.tracker.abs(
-            history,
-            num::i32_from_usize(row) - num::i32_from_usize(offset),
-        );
+        let abs = self.painted_row(row);
         let span = self
             .tracker
             .spans()

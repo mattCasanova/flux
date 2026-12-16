@@ -1,6 +1,6 @@
 //! Themes at launch: a named theme, a missing one, and a user's own.
 
-use super::scratch::Scratch;
+use super::scratch::{Scratch, built_in};
 use super::test_app::TestApp;
 
 /// A theme named in the config colors the window and every pane.
@@ -9,10 +9,7 @@ fn the_named_theme_colors_the_window_and_its_panes() {
     let Some(t) = TestApp::themed("catppuccin-latte") else {
         return;
     };
-    let latte = crate::theme::Themes::built_in()
-        .load("catppuccin-latte")
-        .unwrap()
-        .theme;
+    let latte = built_in("catppuccin-latte");
     assert_eq!(t.app.prefs.theme, latte);
     assert!(t.app.prefs.theme_problems.is_empty());
     assert!(!t.notice());

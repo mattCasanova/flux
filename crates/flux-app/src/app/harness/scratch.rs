@@ -36,6 +36,30 @@ impl Scratch {
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
+    /// Make the config saved here read-only, as its owner may: Flux
+    /// does not write over it.
+    pub(super) fn lock_config(&self) {
+        let file = self.0.join("config.toml");
+        let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&file, permissions).unwrap();
+    }
+    /// Save the shipped config here with the theme `name` named in
+    /// place of the one it ships with.
+    pub(super) fn name_theme(&self, name: &str) {
+        let config = shipped_config_with(
+            "name = \"tokyo-night-storm\"",
+            &format!("name = \"{name}\""),
+        );
+        std::fs::write(self.0.join("config.toml"), config).unwrap();
+    }
+    /// Save a theme of the user's own here, "paper" (dark on
+    /// `#fafafa`), and give its file.
+    pub(super) fn paper(&self) -> std::path::PathBuf {
+        let own = self.0.join("paper.toml");
+        std::fs::write(&own, "background = \"#fafafa\"\nforeground = \"#111111\"\n").unwrap();
+        own
+    }
 }
 
 impl Drop for Scratch {
@@ -86,6 +110,11 @@ pub(super) fn shipped_config_with(change: &str, to: &str) -> String {
         "{change:?} is in the shipped config"
     );
     SHIPPED_CONFIG.replacen(change, to, 1)
+}
+
+/// The theme of that name that ships with Flux.
+pub(super) fn built_in(name: &str) -> flux_types::ResolvedTheme {
+    crate::theme::Themes::built_in().load(name).unwrap().theme
 }
 
 pub(super) fn rgb(color: flux_types::Color) -> [u8; 4] {

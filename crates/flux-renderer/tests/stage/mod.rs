@@ -4,7 +4,7 @@
 mod camera;
 
 pub(crate) use camera::Camera;
-use flux_types::{Color, UiColors, num};
+use flux_types::{Color, Rect, UiColors, num};
 
 /// A screen to draw on: the window in pixels, the terminal font's
 /// size in pixels, and how many pixels a point of the UI is.
@@ -81,6 +81,22 @@ impl Stage {
     /// The height of the titlebar, where the sidebar and panes start.
     pub(crate) fn top(self) -> f32 {
         self.px(34.0)
+    }
+
+    /// The room the panes share and the space it sits in (under the
+    /// titlebar, the window's padding inside it), and the gap between
+    /// two panes.
+    pub(crate) fn pane_room(self) -> (Rect, Rect, f32) {
+        let (width, height) = self.window();
+        let pad = self.px(8.0);
+        let room = Rect::new(
+            pad,
+            self.top() + pad,
+            width - pad * 2.0,
+            height - self.top() - pad * 2.0,
+        );
+        let outer = Rect::new(0.0, self.top(), width, height - self.top());
+        (room, outer, self.px(9.0))
     }
 }
 

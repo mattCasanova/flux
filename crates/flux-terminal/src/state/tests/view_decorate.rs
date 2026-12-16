@@ -8,7 +8,7 @@ use log::Level;
 
 use super::*;
 use crate::state::view::format_duration;
-use crate::test_log::{at, logged};
+use flux_testlog::{at, logged};
 
 #[test]
 fn a_duration_is_said_in_the_unit_that_fits_it() {

@@ -1,0 +1,111 @@
+name: Mutants
+
+# The whole of the mutation tests, what the tests cover, and every
+# scene picture drawn whatever changed. The
+# gate (ci.yml) runs the mutation tests only on the lines a change
+# touches; this runs every break in every crate scripts/mutants.sh
+# names, so it also sees what a change cannot show: a test that was
+# removed or weakened.
+
+on:
+  schedule:
+    # Sundays, 09:17 UTC: night in the Americas, and off the hour,
+    # when scheduled runs start late.
+    - cron: "17 9 * * 0"
+  workflow_dispatch:
+
+jobs:
+  mutants:
+    # One job a crate, side by side: the largest (flux-terminal) is
+    # most of the work and takes 32 minutes on a 16-core Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [flux-types, flux-shell, flux-input, flux-mux, flux-terminal]
+    # The crates covered have no window or GPU in them, and their
+    # unix parts build here. Linux runners are the cheapest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      # The same pinned compiler as ci.yml and rust-toolchain.toml.
+      - uses: dtolnay/rust-toolchain@1.94.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants@27.1.0
+      # Fails on a break no test notices and on a hang that is not
+      # in the script's list of known ones.
+      - name: Mutation tests, the whole of ${{ matrix.crate }}
+        run: |
+          cores="$(nproc)"
+          # One core is left for the builds' own threads.
+          FLUX_MUTANTS_JOBS="$((cores > 1 ? cores - 1 : 1))" scripts/mutants.sh
+        env:
+          FLUX_MUTANTS_ONLY: ${{ matrix.crate }}
+          FLUX_MUTANTS_OUT: ${{ runner.temp }}/mutants
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-${{ matrix.crate }}
+          path: ${{ runner.temp }}/mutants
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Printed, not judged: there is no number to hit, and nothing here
+  # fails on a percentage. It fails only if the tests do.
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # All of history: the rules' tests are run too, and one of
+          # them compares this tree with the commit before it.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.94.1
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      # FLUX_REQUIRE_GPU is left unset: there is no GPU here, so the
+      # pixel tests skip themselves and the drawing code shows as
+      # less covered than it is on a Mac.
+      - name: Lines the tests run, by file
+        run: cargo llvm-cov --workspace --locked --summary-only
+
+  # The gate draws the scene pictures only when something a picture
+  # is made from has changed (scripts/scenes.sh says what that is).
+  # Here they are drawn whatever changed, this tree against the
+  # tree of eight days ago, so a change the gate wrongly let by
+  # without drawing shows within the week.
+  scenes:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # All of history: the base is a commit of last week.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.94.1
+      - name: Scene pictures, now and eight days ago
+        run: |
+          # Empty if history is younger than that; the script then
+          # fails for want of a base and does not pass.
+          base="$(git rev-list -1 --first-parent --before='8 days ago' HEAD)"
+          # --report: everything is drawn, and only a scene that
+          # differs with no line since the base to name it fails. A
+          # picture that changed and changed back within the week
+          # is a note here, not a failure.
+          scripts/scenes.sh --report "$base"
+        env:
+          FLUX_SCENES_OUT: ${{ runner.temp }}/scenes
+      - name: Pictures of the scenes that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenes-failed
+          path: ${{ runner.temp }}/scenes/failed
+          if-no-files-found: ignore
+          retention-days: 30

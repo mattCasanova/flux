@@ -18,27 +18,27 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 8] = [
+const ALLOWED: [Edges; 9] = [
     Edges {
         package: "flux-types",
         ships: &[],
-        tests: &[],
+        tests: &["flux-testlog"],
     },
     Edges {
         package: "flux-shell",
         ships: &[],
-        tests: &[],
+        tests: &["flux-testlog"],
     },
     Edges {
         package: "flux-input",
         ships: &[],
-        tests: &[],
+        tests: &["flux-testlog"],
     },
     Edges {
         package: "flux-terminal",
         ships: &["flux-types"],
         // The end-to-end test runs a real zsh with Flux's script.
-        tests: &["flux-shell"],
+        tests: &["flux-shell", "flux-testlog"],
     },
     Edges {
         package: "flux-mux",
@@ -60,6 +60,14 @@ const ALLOWED: [Edges; 8] = [
             "flux-mux",
             "flux-renderer",
         ],
+        tests: &["flux-testlog"],
+    },
+    // For tests only: it reads what the code under test logged. One
+    // copy for the crates whose tests read the log, where each had
+    // its own. In no `ships` list, so no crate can ship it.
+    Edges {
+        package: "flux-testlog",
+        ships: &[],
         tests: &[],
     },
     // The rules depend on nothing at all, Flux's or anyone's.

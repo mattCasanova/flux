@@ -227,7 +227,7 @@ fn the_keyboard_mode_is_bounded_and_ends_with_its_command() {
 /// error, by kind and without its text.
 #[test]
 fn an_event_lost_to_a_closed_queue_is_logged_as_an_error() {
-    use crate::test_log::{at, logged};
+    use flux_testlog::{at, logged};
     let mut state = at_prompt(80, 1000);
     state.feed(C);
     // Close the queue: the terminal now sends to a receiver that is gone.
@@ -250,7 +250,7 @@ fn an_event_lost_to_a_closed_queue_is_logged_as_an_error() {
 /// log at debug, and nothing is passed on for it.
 #[test]
 fn a_request_flux_does_not_serve_is_named_in_the_log() {
-    use crate::test_log::{at, logged};
+    use flux_testlog::{at, logged};
     let mut state = at_prompt(80, 1000);
     // OSC 52: put "hi" on the clipboard.
     let ((), log) = logged(|| state.feed(b"\x1b]52;c;aGk=\x07"));

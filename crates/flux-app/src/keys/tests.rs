@@ -32,6 +32,16 @@ fn mods(cmd: bool, ctrl: bool, alt: bool, shift: bool) -> ModifiersState {
     m
 }
 
+/// The Mac's defaults with each `(action, chord)` of `rebound` put
+/// over them, as a config's `[keys]` table would.
+fn mac_with(rebound: &[(&str, &str)]) -> Keymap {
+    let overrides: HashMap<String, String> = rebound
+        .iter()
+        .map(|(action, chord)| ((*action).to_string(), (*chord).to_string()))
+        .collect();
+    Keymap::defaults_for(true).with_overrides(&overrides)
+}
+
 /// A key press where Shift does not change the character.
 fn press(map: &Keymap, key: &str, mods: ModifiersState) -> Option<Action> {
     let key = Key::Character(key.into());

@@ -55,6 +55,16 @@ pub(super) fn close(a: [u8; 4], b: [u8; 4]) -> bool {
 /// Whether any pixel of the rectangle differs from `bg`: something
 /// was drawn there.
 pub(super) fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color) -> bool {
+    any_pixel(frame, origin, size, |pixel| !close(pixel, rgba(bg)))
+}
+
+/// Whether `is` holds for any pixel wholly inside the box.
+fn any_pixel(
+    frame: &Frame,
+    origin: [f32; 2],
+    size: [f32; 2],
+    is: impl Fn([u8; 4]) -> bool,
+) -> bool {
     let (x0, y0) = (
         num::u32_from_f32(origin[0].ceil()),
         num::u32_from_f32(origin[1].ceil()),
@@ -63,21 +73,13 @@ pub(super) fn ink_in(frame: &Frame, origin: [f32; 2], size: [f32; 2], bg: Color)
         num::u32_from_f32((origin[0] + size[0]).floor()),
         num::u32_from_f32((origin[1] + size[1]).floor()),
     );
-    (y0..y1).any(|y| (x0..x1).any(|x| !close(frame.pixel(x, y), rgba(bg))))
+    (y0..y1).any(|y| (x0..x1).any(|x| is(frame.pixel(x, y))))
 }
 
 #[track_caller]
 /// True if any pixel of the box is `color`.
 pub(super) fn has_color(frame: &Frame, origin: [f32; 2], size: [f32; 2], color: Color) -> bool {
-    let (x0, y0) = (
-        num::u32_from_f32(origin[0].ceil()),
-        num::u32_from_f32(origin[1].ceil()),
-    );
-    let (x1, y1) = (
-        num::u32_from_f32((origin[0] + size[0]).floor()),
-        num::u32_from_f32((origin[1] + size[1]).floor()),
-    );
-    (y0..y1).any(|y| (x0..x1).any(|x| close(frame.pixel(x, y), rgba(color))))
+    any_pixel(frame, origin, size, |pixel| close(pixel, rgba(color)))
 }
 
 pub(super) fn assert_pixel(frame: &Frame, x: f32, y: f32, expected: Color, what: &str) {

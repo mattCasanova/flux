@@ -46,15 +46,8 @@ fn split_lays_out_side_by_side_and_focuses_the_new_pane() {
     reason = "the sizes are chosen so the split comes out exact; a pane off by any amount is the bug"
 )]
 fn nested_split_and_directional_focus() {
-    let mut mux = mux_with_tabs(1);
-    let a = mux.focused_pane().unwrap().id;
-    let b = mux
-        .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
-        .unwrap();
-    // Split the right pane vertically: c below b.
-    let c = mux
-        .split_focused(SplitAxis::Vertical, seed(0, 40, 12))
-        .unwrap();
+    // The right pane is split in two: c below b.
+    let (mut mux, [a, b, c]) = three_panes();
     let tab = mux.focused_tab_mut().unwrap();
     tab.root.layout(Rect::new(
         0.0,

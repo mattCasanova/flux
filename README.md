@@ -227,6 +227,9 @@ crates/
 └── flux-app/         window, event loop, config, keymap
 ```
 
+Two more ship nothing: `flux-rules` (the gate's rules on the source)
+and `flux-testlog` (lets a test read what the code under test logged).
+
 The whole UI — grid, sidebar, titlebar, input boxes, popups — is one
 instanced draw over a glyph atlas. Terminal emulation is
 `alacritty_terminal`; Flux's own layer on top tracks command blocks by
@@ -235,8 +238,9 @@ absolute scrollback row and re-anchors them through reflow by content.
 ## Contributing
 
 It's a solo, long-horizon project and forks are welcome. Issues with
-real reproduction steps are the most useful thing you can send. A
-`CONTRIBUTING.md` will come with 1.0.
+real reproduction steps are the most useful thing you can send. How
+the code is worked on, and what a change must pass, is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
@@ -257,9 +261,11 @@ is "Flux — 1.21 gigawatts." Yes, we're committed to the bit.
 
 A change is committed and merged only if `scripts/gate.sh` passes:
 format, every compiler and clippy lint with warnings as errors (on
-macOS and for Linux), the rules on the source, a docs build with no
-warnings, the tests, and the checks on dependencies. CI runs the
-same script. Which lints are on is in `Cargo.toml` under
+macOS and for Linux), the rules on the source, the checks on
+dependencies, the count of copied code, a docs build with no warnings, the tests, mutation
+tests on the lines the change touches, and the renderer's scene
+pictures before and after. It ends with what each step took. CI
+runs the same script. Which lints are on is in `Cargo.toml` under
 `[workspace.lints]`; one is switched off only there, by name, with
 its reason. The compiler is pinned in `rust-toolchain.toml`, and
 every cargo call takes `--locked`.
@@ -301,10 +307,36 @@ Dependencies are checked by `cargo deny` (rules in `deny.toml`: no
 known advisory but the two it lists with their reason, no yanked
 version, only licences an MIT program may link, only crates.io) and
 `cargo machete` (nothing declared and unused). Both are steps of the
-full gate; install them with
-`cargo install --locked cargo-deny@0.21.0 cargo-machete@0.9.1`. The
-advisory check needs the network. `FLUX_OFFLINE=1 scripts/gate.sh`
+full gate, and so is `cargo mutants` (below); install them with
+`cargo install --locked cargo-deny@0.21.0 cargo-machete@0.9.1 cargo-mutants@27.1.0`.
+The gate fails if one is missing. The advisory check needs the
+network. `FLUX_OFFLINE=1 scripts/gate.sh`
 leaves that one check out and says so in its last line.
+
+The tests must be able to notice a break. `scripts/mutants.sh`
+breaks the shipped code one small way at a time (a `<` made `<=`, a
+function's body replaced with a plain value) and runs the tests on
+each; a break no test notices fails. It covers the crates with no
+window, GPU or child process in them, and the like files of
+`flux-terminal`. The gate runs it on the lines a change touches
+(`scripts/mutants.sh --changed`); the whole of it, about 45 minutes
+on a fast machine, runs weekly in CI
+(`.github/workflows/mutants.yml`), which also prints how much of the
+code the tests run. That number is printed and never judged.
+
+Code is not copied. `scripts/duplicates.sh` runs jscpd (fetched with
+`npx`, so it needs Node) over every Rust file and counts the lines
+that are in two places, shipped code and tests apart. Each count is
+pinned in the script and only goes down; shipped code is at 0. With
+`FLUX_OFFLINE=1` it is left out, and says so.
+
+What is drawn does not change unseen. On a Mac, with
+`FLUX_REQUIRE_GPU=1` (as CI's macOS job has), the gate runs
+`scripts/scenes.sh`: it renders the renderer's 1,140 scene pictures
+from the commit the change started from and from the change, on the
+same machine, and fails if one differs, unless the change names that
+scene and why in `crates/flux-renderer/tests/scenes/changed.md`.
+Elsewhere the gate says the pictures were not compared.
 
 Nothing is loosened quietly. One of the rules compares the tree with
 the commit the change started from (`FLUX_BASE`, or where the branch

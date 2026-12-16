@@ -17,6 +17,7 @@ percent-encoding = { workspace = true }
 libc = { workspace = true }
 
 [dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
 flux-shell = { path = "../flux-shell" }
 tempfile = { workspace = true }
 

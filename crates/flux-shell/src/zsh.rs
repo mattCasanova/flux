@@ -23,10 +23,7 @@ impl Shell for Zsh {
     }
 
     fn history(&self) -> crate::history::HistoryFile {
-        let path = crate::named::path_or(std::env::var_os("HISTFILE"), || {
-            Some(crate::home_dir()?.join(".zsh_history"))
-        });
-        crate::history::HistoryFile::at(path, crate::history::zsh)
+        crate::history::HistoryFile::at(crate::histfile_or(".zsh_history"), crate::history::zsh)
     }
 
     fn integration_script(&self) -> &str {
@@ -41,15 +38,7 @@ impl Shell for Zsh {
     }
 
     fn rc_files(&self) -> Vec<PathBuf> {
-        let Some(home) = crate::home_dir() else {
-            return Vec::new();
-        };
-        vec![
-            home.join(".zshenv"),
-            home.join(".zprofile"),
-            home.join(".zshrc"),
-            home.join(".zlogin"),
-        ]
+        crate::in_home(&[".zshenv", ".zprofile", ".zshrc", ".zlogin"])
     }
 
     fn spawn_args(&self) -> Vec<String> {

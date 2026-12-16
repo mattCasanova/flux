@@ -7,7 +7,8 @@ use super::compare;
 use super::{CLIPPY, DECLARED, LIMITS, MANIFEST, blobs, faults, loosenings, usable};
 use crate::source::Texts;
 
-fn texts(files: &[(&str, &str)]) -> Texts {
+/// Files made up for a test: each a name and its text.
+pub(super) fn texts(files: &[(&str, &str)]) -> Texts {
     files
         .iter()
         .map(|(name, text)| ((*name).to_string(), (*text).to_string()))

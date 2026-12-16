@@ -1,6 +1,8 @@
 //! The canvas: the one thing a screen draws on.
 
-use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiFont, UiLine, UiWeight, ui_line_height};
+use crate::atlas::{
+    GlyphAtlas, GlyphRegion, GlyphStyle, Icon, Room, UiFont, UiLine, UiWeight, ui_line_height,
+};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use flux_types::{Color, Point, Rect, UiColors, num};
@@ -120,8 +122,7 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        self.atlas
-            .fit_ui(self.queue, text, UiFont { size, weight }, max_width)
+        self.fit(text, UiFont { size, weight }, Room::Start(max_width))
     }
 
     /// Shape `text` at `size` pixels, dropping letters from its
@@ -134,8 +135,12 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        self.atlas
-            .fit_ui_tail(self.queue, text, UiFont { size, weight }, max_width)
+        self.fit(text, UiFont { size, weight }, Room::End(max_width))
+    }
+
+    /// Shape `text` in `font`, cut as `room` says.
+    fn fit(&mut self, text: &str, font: UiFont, room: Room) -> UiLine {
+        self.atlas.fit_ui(self.queue, text, font, room)
     }
 
     /// Draw a shaped line with its left edge at `x` and the top of
@@ -144,16 +149,8 @@ impl<'a> Canvas<'a> {
         // Whole pixels, or every glyph is smeared across two.
         let (x, y) = (x.round(), y.round());
         for glyph in &line.glyphs {
-            self.out.push(CellInstance {
-                position: [x + glyph.x, y + glyph.y],
-                size: [glyph.region.pixel_width, glyph.region.pixel_height],
-                glyph_uv: glyph.region.uv,
-                fg_color: [color.r, color.g, color.b, color.a],
-                // The same color with no alpha: the glyph's edge fades
-                // out instead of toward some other color.
-                bg_color: [color.r, color.g, color.b, 0.0],
-                shape: [0.0; 4],
-            });
+            let at = [x + glyph.x, y + glyph.y];
+            self.out.push(inked(at, &glyph.region, color));
         }
     }
 
@@ -178,17 +175,11 @@ impl<'a> Canvas<'a> {
             if region.is_null() {
                 continue;
             }
-            self.out.push(CellInstance {
-                position: [
-                    x + num::f32_from_usize(i) * cell_w + region.placement_left,
-                    y + baseline - region.placement_top,
-                ],
-                size: [region.pixel_width, region.pixel_height],
-                glyph_uv: region.uv,
-                fg_color: [color.r, color.g, color.b, color.a],
-                bg_color: [color.r, color.g, color.b, 0.0],
-                shape: [0.0; 4],
-            });
+            let at = [
+                x + num::f32_from_usize(i) * cell_w + region.placement_left,
+                y + baseline - region.placement_top,
+            ];
+            self.out.push(inked(at, &region, color));
         }
     }
 
@@ -274,5 +265,19 @@ impl<'a> Canvas<'a> {
         self.draw(&shaped, x, top, color);
         let shaped = self.text(detail, detail_size, UiWeight::Regular, room);
         self.draw(&shaped, x, top + label_line, detail_color);
+    }
+}
+
+/// One glyph in `color`, its top-left corner at `at`.
+const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance {
+    CellInstance {
+        position: at,
+        size: [region.pixel_width, region.pixel_height],
+        glyph_uv: region.uv,
+        fg_color: [color.r, color.g, color.b, color.a],
+        // The same color with no alpha: the glyph's edge fades out
+        // instead of toward some other color.
+        bg_color: [color.r, color.g, color.b, 0.0],
+        shape: [0.0; 4],
     }
 }

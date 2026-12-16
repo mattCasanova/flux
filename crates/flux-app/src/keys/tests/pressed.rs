@@ -49,9 +49,7 @@ fn shifted_digit_and_punctuation_chords_resolve() {
 /// A config that names the shifted symbol itself keeps working.
 #[test]
 fn chord_written_with_the_shifted_symbol_still_matches() {
-    let mut o = HashMap::new();
-    o.insert("find".to_string(), "cmd+shift+!".to_string());
-    let map = Keymap::defaults_for(true).with_overrides(&o);
+    let map = mac_with(&[("find", "cmd+shift+!")]);
     assert_eq!(
         press_shifted(&map, "!", "1", mods(true, false, false, true)),
         Some(Action::Find)
@@ -226,10 +224,7 @@ fn shortcut_sheet_chord_resolves_on_both_layouts() {
 /// The spelling that matched before this fix keeps priority.
 #[test]
 fn typed_symbol_takes_priority_over_the_base_key() {
-    let mut o = HashMap::new();
-    o.insert("find".to_string(), "cmd+shift+!".to_string());
-    o.insert("new_tab".to_string(), "cmd+shift+1".to_string());
-    let map = Keymap::defaults_for(true).with_overrides(&o);
+    let map = mac_with(&[("find", "cmd+shift+!"), ("new_tab", "cmd+shift+1")]);
     assert_eq!(
         press_shifted(&map, "!", "1", mods(true, false, false, true)),
         Some(Action::Find)

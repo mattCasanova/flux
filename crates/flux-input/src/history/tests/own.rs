@@ -219,7 +219,7 @@ fn how_long_ago_is_said_as_a_person_would() {
 /// what happened, once.
 #[test]
 fn a_panic_while_the_history_is_held_is_logged_and_the_commands_kept() {
-    use crate::test_log::{at, logged};
+    use flux_testlog::{at, logged};
     let history = CommandHistory::in_memory(10);
     history.append("ls".into());
     let held = history.clone();
@@ -249,7 +249,7 @@ fn a_panic_while_the_history_is_held_is_logged_and_the_commands_kept() {
 /// the history starts empty.
 #[test]
 fn only_a_history_that_cannot_be_opened_is_warned_of() {
-    use crate::test_log::{at, logged};
+    use flux_testlog::{at, logged};
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("history");
     let (history, log) = logged(|| CommandHistory::load(missing, 10, vec![]));

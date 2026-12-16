@@ -23,15 +23,11 @@ fn a_color_changed_on_a_built_in_theme_edits_a_copy() {
         Some("tokyo-night-storm")
     );
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
+    t.click_section(1);
     // Theme, background, foreground, …
     let type_over = |t: &mut TestApp, row: usize, hex: &str| {
-        let (x, y) = t.settings_part(row, RowPart::Control);
-        t.click(x, y);
-        for _ in 0..9 {
-            t.key(NamedKey::Backspace);
-        }
+        t.click_setting(row, RowPart::Control);
+        t.rub_out(9);
         t.type_text(hex);
         t.key(NamedKey::Enter);
     };
@@ -109,12 +105,10 @@ fn a_color_typed_back_as_it_was_makes_no_copy() {
     let files = |scratch: &Scratch| std::fs::read_dir(scratch.dir()).unwrap().count();
     let before = files(&scratch);
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
+    t.click_section(1);
     // Every row on screen: focus its field, then Enter.
     for row in 1..6 {
-        let (x, y) = t.settings_part(row, RowPart::Control);
-        t.click(x, y);
+        t.click_setting(row, RowPart::Control);
         t.key(NamedKey::Enter);
     }
     // And far down the list, among the worked-out chrome colors.
@@ -140,13 +134,9 @@ fn the_copy_of_a_built_in_theme_is_followed_for_edits() {
         return;
     };
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
-    let (x, y) = t.settings_part(2, RowPart::Control);
-    t.click(x, y);
-    for _ in 0..9 {
-        t.key(NamedKey::Backspace);
-    }
+    t.click_section(1);
+    t.click_setting(2, RowPart::Control);
+    t.rub_out(9);
     t.type_text("#ffffff");
     t.key(NamedKey::Enter);
     let copy = scratch.dir().join("tokyo-night-storm-custom.toml");
@@ -167,19 +157,12 @@ fn a_copy_is_undone_when_the_config_cannot_name_it() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let file = scratch.dir().join("config.toml");
-    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
-    permissions.set_readonly(true);
-    std::fs::set_permissions(&file, permissions).unwrap();
+    scratch.lock_config();
     let before = t.app.prefs.theme.clone();
     t.act(Action::OpenSettings);
-    let (x, y) = t.settings_section(1);
-    t.click(x, y);
-    let (x, y) = t.settings_part(2, RowPart::Control);
-    t.click(x, y);
-    for _ in 0..9 {
-        t.key(NamedKey::Backspace);
-    }
+    t.click_section(1);
+    t.click_setting(2, RowPart::Control);
+    t.rub_out(9);
     t.type_text("#ffffff");
     t.key(NamedKey::Enter);
     assert_eq!(
@@ -226,8 +209,7 @@ fn bright_bold_can_be_switched_off_in_settings() {
 
     t.act(Action::OpenSettings);
     // Appearance: text size, font, line height, padding, bright bold.
-    let (x, y) = t.settings_part(4, RowPart::Control);
-    t.click(x, y);
+    t.click_setting(4, RowPart::Control);
     assert!(!t.app.prefs.theme.bold_is_bright);
     assert_eq!(shown(&mut t), plain, "old output too, at once");
     assert!(TestApp::config_text(&scratch).contains("bold_is_bright = false"));
