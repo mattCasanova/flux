@@ -12,9 +12,10 @@
 //! What it covers: the sidebar and its card, the history panel, the
 //! completion menu and its card, the find bar, the overlay (sheets
 //! and palettes), a settings page with each control, input bars,
-//! pane grids (styles, cursors, headers, the padding's color frame
-//! after frame), pane frames, and all of them at once. It also
-//! writes, as text, the places the app's pointer handling asks for.
+//! pane grids (styles, cursors, headers, wide, dim and hidden text,
+//! the padding's color frame after frame), pane frames, and all of
+//! them at once. It also writes, as text, the places the app's
+//! pointer handling asks for.
 //! What it does not: anything not on [`GROUPS`], text in fonts other
 //! than Menlo and the system's, and what the app draws by calling
 //! these in an order no scene uses. Identical pictures say the
@@ -33,6 +34,7 @@
 /// The scenes, a file for each thing drawn.
 mod scenes {
     pub(crate) mod card;
+    pub(crate) mod cells;
     pub(crate) mod frames;
     pub(crate) mod history;
     pub(crate) mod in_turn;
@@ -52,6 +54,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use scenes::card::card_scenes;
+use scenes::cells::pane_cell_scenes;
 use scenes::frames::{four_pane_scenes, frame_scenes};
 use scenes::history::history_scenes;
 use scenes::in_turn::{
@@ -73,7 +76,7 @@ type Group = (&'static str, fn(&mut Camera));
 
 /// Every group of scenes. A new screen, or a new state of one, goes
 /// on this list.
-const GROUPS: [Group; 25] = [
+const GROUPS: [Group; 26] = [
     ("sidebar", sidebar_scenes),
     ("sidebar rail", sidebar_rail_scenes),
     ("sidebar bars", sidebar_sweep_scenes),
@@ -94,6 +97,7 @@ const GROUPS: [Group; 25] = [
     ("pane text", pane_text_scenes),
     ("pane cursors", pane_cursor_scenes),
     ("pane cursors on marked cells", cursor_on_cell_scenes),
+    ("pane cells: wide, dim, hidden", pane_cell_scenes),
     ("pane colors", pane_padding_scenes),
     ("pane colors, frame after frame", padding_vote_film),
     ("pane frames", frame_scenes),
@@ -104,7 +108,7 @@ const GROUPS: [Group; 25] = [
 /// How many pictures [`GROUPS`] takes on one stage. A scene added or
 /// taken away changes this number by hand: a list that lost scenes
 /// by accident does not pass.
-const SCENES_PER_STAGE: usize = 228;
+const SCENES_PER_STAGE: usize = 239;
 
 /// With `FLUX_SCENES_DIR` set, write every scene on every stage into
 /// that folder. The stages are drawn side by side, each on a thread

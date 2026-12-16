@@ -9,9 +9,11 @@ use super::{
 mod colors;
 mod decorate;
 mod links;
+mod wide;
 
 pub(super) use decorate::format_duration;
 use links::{links_in, underline_links};
+use wide::share_marks_of_wide_pairs;
 
 /// What the snapshot should do to the viewport: which live-prompt rows
 /// (grid coordinates, inclusive) to hide, and how far to bump the
@@ -42,11 +44,16 @@ fn cell_flags(from: alacritty_terminal::term::cell::Flags, selected: bool) -> Ce
     if from.contains(Flags::HIDDEN) {
         flags |= CellFlags::HIDDEN;
     }
-    if from.contains(Flags::DIM_BOLD) {
+    // `Flags::DIM` alone: `DIM_BOLD` is both bits, so asking for it
+    // finds dim text only when it is bold too.
+    if from.contains(Flags::DIM) {
         flags |= CellFlags::DIM;
     }
     if from.contains(Flags::WIDE_CHAR) {
         flags |= CellFlags::WIDE_CHAR;
+    }
+    if from.contains(Flags::WIDE_CHAR_SPACER) {
+        flags |= CellFlags::WIDE_SPACER;
     }
     flags
 }
@@ -134,6 +141,7 @@ impl TerminalState {
         if self.blocks_enabled && !self.is_alt_screen() {
             grid.sticky_header = self.sticky_header(user_offset + self.view_bump);
         }
+        share_marks_of_wide_pairs(&mut grid);
 
         if self.view_bump > 0 {
             self.term

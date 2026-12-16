@@ -36,9 +36,13 @@ impl TerminalState {
     pub(super) fn cell_colors(&self, cell: &Cell) -> (Color, Color) {
         use alacritty_terminal::term::cell::Flags;
         // Bold text in the bright variant of its color, where the
-        // theme asks for it and the color has one.
+        // theme asks for it and the color has one. Not when it is
+        // dim as well (SGR 1;2): bright and dim pull opposite ways,
+        // so such text is bold in its plain color, and the renderer
+        // dims that.
         let bold = cell.flags.contains(Flags::BOLD);
-        let fg = if bold && self.theme.bold_is_bright {
+        let dim = cell.flags.contains(Flags::DIM);
+        let fg = if bold && !dim && self.theme.bold_is_bright {
             self.convert_color(brightened(cell.fg))
         } else {
             self.convert_color(cell.fg)

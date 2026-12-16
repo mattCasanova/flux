@@ -113,6 +113,9 @@ bitflags! {
         const SEARCH_MATCH = 0b0001_0000_0000;
         /// Cell is inside the focused (current) search match.
         const SEARCH_FOCUS = 0b0010_0000_0000;
+        /// The second cell of a character two cells wide: it holds
+        /// nothing of its own, and is drawn with the cell before it.
+        const WIDE_SPACER  = 0b0100_0000_0000;
     }
 }
 

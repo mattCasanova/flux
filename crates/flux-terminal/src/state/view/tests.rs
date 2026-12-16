@@ -9,6 +9,8 @@ use super::*;
 
 mod header;
 mod sticky;
+mod styles;
+mod wide;
 
 /// A row of text as the snapshot reads it: each character with its
 /// column.
