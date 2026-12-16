@@ -1,0 +1,10 @@
+[package]
+name = "flux-rules"
+description = "Rules the Flux source tree is held to, as tests; nothing here ships"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

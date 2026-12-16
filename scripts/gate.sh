@@ -3,7 +3,7 @@
 #
 #   scripts/gate.sh           everything (run before a merge, and by CI)
 #   scripts/gate.sh --quick   what the pre-commit hook runs: all but
-#                             the tests and the docs build
+#                             Flux's own tests and the docs build
 #
 # Every warning is an error here, the compiler's and clippy's alike.
 # Which lints are on is in Cargo.toml (`[workspace.lints]`) and
@@ -48,6 +48,11 @@ if cargo tree -p flux-mux -e normal | grep -E 'winit|wgpu|cosmic-text|arboard|fl
     echo "gate: flux-mux must not depend on a window or GPU package" >&2
     exit 1
 fi
+
+# What clippy cannot check (file length, and later which code may
+# reach which) is a crate of tests that read the source.
+step "rules on the source tree"
+cargo test -p flux-rules --quiet
 
 if $quick; then
     printf '\ngate (quick): passed\n'

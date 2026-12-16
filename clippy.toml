@@ -1,10 +1,12 @@
-# Limits clippy holds the code to. They only go down.
+# Limits clippy holds every function to, tests included. They only
+# go down: each is today's worst, and is lowered as the long
+# functions are split (Level 4 of the gates plan). Where they are
+# going: 60 lines, complexity 15, 5 arguments.
 #
-# The longest function today is 225 lines (the camera test); the
-# longest in shipped code is 211. Level 4 of the gates plan brings
-# this to 100, then 60, as the long screen-drawing functions are
-# split into parts.
+# File length is not clippy's to check: see crates/flux-rules.
 too-many-lines-threshold = 225
+cognitive-complexity-threshold = 28
+too-many-arguments-threshold = 7
 
 # Shipped code does not panic on purpose; tests may.
 allow-unwrap-in-tests = true
