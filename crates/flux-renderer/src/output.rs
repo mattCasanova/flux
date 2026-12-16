@@ -15,7 +15,9 @@ use crate::core::{CellInstance, color_matches};
 use crate::renderer::{CursorStyle, Renderer};
 use anchor::bottom_anchor_shift;
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
-use flux_types::{CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, cells, num};
+use flux_types::{
+    CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, cells, num, tinted,
+};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
@@ -29,21 +31,6 @@ pub struct PaneView {
     /// This pane decides the window padding color (alt-screen sync,
     /// scrolled tint). Exactly one pane per frame should.
     pub drives_clear_color: bool,
-}
-
-/// Blend a configurable tint over a cell's background — the tint's
-/// own alpha channel is the blend strength; result is opaque.
-fn blend_tint(bg: Color, tint: Color) -> Color {
-    blend_over(bg, tint, tint.a)
-}
-
-fn blend_over(bg: Color, tint: Color, alpha: f32) -> Color {
-    Color::new(
-        tint.r * alpha + bg.r * (1.0 - alpha),
-        tint.g * alpha + bg.g * (1.0 - alpha),
-        tint.b * alpha + bg.b * (1.0 - alpha),
-        1.0,
-    )
 }
 
 /// What every row of one pane's grid is drawn with: where the pane
@@ -106,19 +93,19 @@ impl PaneCells {
 }
 
 /// A cell's background: its own, with the tint of a search match or
-/// of the selection over it. (The flags come from the terminal's
-/// content-anchored selection, so they are already right for a
-/// scrolled view.)
+/// of the selection over it at the tint's own alpha. (The flags come
+/// from the terminal's content-anchored selection, so they are
+/// already right for a scrolled view.)
 #[inline]
 fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
     if cell.flags.contains(CellFlags::SEARCH_MATCH) {
         if cell.flags.contains(CellFlags::SEARCH_FOCUS) {
-            blend_tint(cell.bg, ui.search_focus)
+            tinted(cell.bg, ui.search_focus)
         } else {
-            blend_tint(cell.bg, ui.search_match)
+            tinted(cell.bg, ui.search_match)
         }
     } else if cell.flags.contains(CellFlags::SELECTION) {
-        blend_tint(cell.bg, ui.selection)
+        tinted(cell.bg, ui.selection)
     } else {
         cell.bg
     }
