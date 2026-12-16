@@ -8,8 +8,9 @@ pub(crate) struct SourceFile {
     /// Its path from the top of the repository, for messages.
     pub(crate) name: String,
     pub(crate) lines: Vec<String>,
-    /// Whether the whole file is tests: under a `tests` or `examples`
-    /// folder, or a module its parent declares under `#[cfg(test)]`.
+    /// Whether the whole file is tests: in a crate's own `tests` or
+    /// `examples` folder, or a module its parent declares under
+    /// `#[cfg(test)]`.
     pub(crate) only_tests: bool,
 }
 
@@ -62,19 +63,20 @@ pub(crate) fn files() -> Vec<SourceFile> {
 
     read.into_iter()
         .map(|(path, lines)| {
-            let in_test_folder = path
-                .components()
-                .any(|part| matches!(part.as_os_str().to_str(), Some("tests" | "examples")));
-            // `state/tests.rs` is the module itself; `state/tests/x.rs`
-            // would be a file of it.
-            let in_test_module = test_modules
-                .iter()
-                .any(|module| path.with_extension("").starts_with(module));
             let name = path
                 .strip_prefix(&root)
                 .expect("found under the root")
                 .display()
                 .to_string();
+            // Cargo's own two folders, straight under the crate:
+            // `crates/<crate>/tests` and `crates/<crate>/examples`.
+            // A folder of that name anywhere else is shipped code.
+            let in_test_folder = matches!(name.split('/').nth(2), Some("tests" | "examples"));
+            // `state/tests.rs` is the module itself; `state/tests/x.rs`
+            // would be a file of it.
+            let in_test_module = test_modules
+                .iter()
+                .any(|module| path.with_extension("").starts_with(module));
             SourceFile {
                 name,
                 lines,
@@ -88,9 +90,7 @@ fn rust_files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("a source folder is readable") {
         let path = entry.expect("a folder entry is readable").path();
         if path.is_dir() {
-            if path.file_name().is_some_and(|name| name != "target") {
-                rust_files_under(&path, out);
-            }
+            rust_files_under(&path, out);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.push(path);
         }
@@ -114,10 +114,12 @@ fn test_modules_declared(path: &Path, lines: &[String]) -> Vec<PathBuf> {
         .windows(2)
         .filter_map(|pair| {
             let [mark, declares] = pair else { return None };
-            if mark.trim() != "#[cfg(test)]" {
+            // At the margin only: a module declared inside another
+            // is not a file beside this one.
+            if mark != "#[cfg(test)]" || declares.starts_with(' ') {
                 return None;
             }
-            let name = declares.trim().strip_suffix(';')?.rsplit_once("mod ")?.1;
+            let name = declares.strip_suffix(';')?.rsplit_once("mod ")?.1;
             Some(home.join(name))
         })
         .collect()
@@ -139,6 +141,21 @@ fn the_files_that_are_all_tests_are_known() {
     assert!(only_tests("crates/flux-rules/src/source.rs"));
     assert!(!only_tests("crates/flux-app/src/app.rs"));
     assert!(!only_tests("crates/flux-terminal/src/state.rs"));
+}
+
+#[test]
+fn a_test_module_declared_inside_another_marks_no_file() {
+    let lines: Vec<String> = ["mod inner {", "    #[cfg(test)]", "    mod display;", "}"]
+        .map(str::to_string)
+        .to_vec();
+    assert!(test_modules_declared(Path::new("crates/x/src/app.rs"), &lines).is_empty());
+    let lines: Vec<String> = ["#[cfg(test)]", "mod harness;"]
+        .map(str::to_string)
+        .to_vec();
+    assert_eq!(
+        test_modules_declared(Path::new("crates/x/src/app.rs"), &lines),
+        [PathBuf::from("crates/x/src/app/harness")]
+    );
 }
 
 #[test]

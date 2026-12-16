@@ -265,7 +265,9 @@ its reason.
 Limits on size only go down. The length, complexity and argument
 count of a function are in `clippy.toml`; the length of a file is in
 `crates/flux-rules`, a crate of tests that read the source and ship
-nothing.
+nothing. Files longer than the limit when the rule came in are
+listed in `crates/flux-rules/long-files.txt`; that list only gets
+shorter.
 
 To have git run the quick form of it before each commit:
 

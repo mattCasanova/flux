@@ -308,8 +308,9 @@ impl App {
     }
 
     /// A press over the panes that is not a click in one: on a row
-    /// of the completion menu or the history panel, or Cmd+click on
-    /// a link. True when the press was taken. Otherwise the pane
+    /// of the completion menu or the history panel, Cmd+click on a
+    /// link, or the second press of a double-click whose first took
+    /// such a row. True when the press was taken. Otherwise the pane
     /// under the pointer has the focus on return, and the press
     /// goes on as a click in it.
     fn press_before_the_pane(&mut self, pos: PhysicalPosition<f64>) -> bool {
