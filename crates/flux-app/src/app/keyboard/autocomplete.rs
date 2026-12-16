@@ -149,10 +149,10 @@ impl App {
         let Some((buffer, cursor)) = self.typed_line() else {
             return;
         };
-        if let Some((replace_start, replacement)) = self.typing.autocomplete.commit(&buffer, cursor)
+        if let Some((over, replacement)) = self.typing.autocomplete.commit(&buffer, cursor)
             && let Some(editor) = self.term.input_mut()
         {
-            editor.replace_range(replace_start, cursor, &replacement);
+            editor.replace_range(over.start, over.end, &replacement);
         }
         self.typing.autocomplete.dismiss();
         self.overlays.popup = PopupState::Hidden;

@@ -91,15 +91,26 @@ pub(super) struct Found {
     pub(super) open: Quote,
 }
 
-/// Words that run the command after them: they and their options
-/// are passed over to find it.
-const WRAPPERS: &[&str] = &[
-    "sudo", "time", "env", "nohup", "exec", "command", "builtin", "noglob",
+/// Words that run the command after them, each with its options
+/// that take a value: they, their options and those values are
+/// passed over to find the command.
+const WRAPPERS: &[(&str, &[&str])] = &[
+    (
+        "sudo",
+        &["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"],
+    ),
+    ("time", &["-o", "-f"]),
+    ("env", &["-u", "-C", "-S"]),
+    ("nohup", &[]),
+    ("exec", &[]),
+    ("command", &[]),
+    ("builtin", &[]),
+    ("noglob", &[]),
 ];
 
 /// Read `before`, the line up to the cursor. `None` when the cursor
 /// is not in an argument of a command that can be named: still in
-/// the command's own name, in a comment, or in a command that had a
+/// the command's own name, or in a command that had a
 /// `$(…)` or a backtick pair in it (its words are lost track of
 /// until the next command starts).
 pub(super) fn at_cursor(before: &str) -> Option<Found> {
@@ -110,7 +121,7 @@ pub(super) fn at_cursor(before: &str) -> Option<Found> {
             Quote::Single if c == '\'' => scan.quote = Quote::None,
             Quote::Single => scan.push(at, Part::Char(c)),
             Quote::Double => scan.in_double(at, c, &mut chars),
-            Quote::None => scan.unquoted(at, c, &mut chars)?,
+            Quote::None => scan.unquoted(at, c, &mut chars),
         }
         // A slash was read: the word is cut where the next
         // character starts.
@@ -138,19 +149,29 @@ pub(super) fn at_cursor(before: &str) -> Option<Found> {
 }
 
 /// The command `words` run: the first that is not an assignment
-/// (`NAME=value`), a wrapper, or an option of a wrapper.
+/// (`NAME=value`), a wrapper, an option of a wrapper, or the value
+/// of such an option.
 fn command_of(words: &[Word]) -> Option<String> {
-    let mut wrapped = false;
-    for word in words {
-        let text = word.text();
-        if is_assignment(&text) || (wrapped && text.starts_with('-')) {
+    // The options of the wrapper last met that take a value.
+    let mut with_value: Option<&[&str]> = None;
+    let mut words = words.iter().map(Word::text);
+    while let Some(text) = words.next() {
+        if is_assignment(&text) {
             continue;
         }
-        if WRAPPERS.contains(&text.as_str()) {
-            wrapped = true;
+        if let Some(takes) = with_value
+            && text.starts_with('-')
+        {
+            if takes.contains(&text.as_str()) {
+                // Its value is the next word, whatever that is.
+                words.next()?;
+            }
             continue;
         }
-        return Some(text);
+        match WRAPPERS.iter().find(|(wrapper, _)| *wrapper == text) {
+            Some((_, takes)) => with_value = Some(takes),
+            None => return Some(text),
+        }
     }
     None
 }
@@ -190,9 +211,10 @@ struct Scan {
 }
 
 impl Scan {
-    /// A character outside quotes. `None` in a comment: nothing
-    /// after it is a word.
-    fn unquoted(&mut self, at: usize, c: char, chars: &mut Chars<'_>) -> Option<()> {
+    /// A character outside quotes. A `#` is a character like any
+    /// other: whether it starts a comment at a prompt differs from
+    /// shell to shell, and one written back is escaped.
+    fn unquoted(&mut self, at: usize, c: char, chars: &mut Chars<'_>) {
         match c {
             '\\' => self.escaped(at, chars),
             '\'' => self.open(at, Quote::Single),
@@ -210,11 +232,11 @@ impl Scan {
                 chars.next_if(|(_, next)| *next == '&');
                 self.end_word();
             }
-            '#' if self.word.is_none() => return None,
-            c if c.is_whitespace() => self.end_word(),
+            // Only these end a word (a line break ends the command):
+            // any other blank is a character of it, as to a shell.
+            ' ' | '\t' => self.end_word(),
             c => self.push(at, Part::Char(c)),
         }
-        Some(())
     }
 
     /// A character inside double quotes.

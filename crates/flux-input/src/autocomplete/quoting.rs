@@ -13,6 +13,46 @@ pub(super) struct Context {
     pub(super) at_cursor: Quote,
 }
 
+impl Context {
+    /// The quote a name is written in: the one open where it
+    /// starts, or else the one open at the cursor.
+    pub(super) const fn style(self) -> Quote {
+        match self.at_name {
+            Quote::None => self.at_cursor,
+            open @ (Quote::Single | Quote::Double) => open,
+        }
+    }
+}
+
+/// What is left of the word in `after`, the line from the cursor
+/// on, for a name written in `style`: up to the first blank that is
+/// not escaped, or, inside a quote, up to and with the mark that
+/// closes it (nothing, if none does).
+///
+/// When what is written for the word ends with this, it is replaced
+/// too: the end of a name is not written a second time, nor a quote
+/// that is closed already.
+pub(super) fn rest_of_word(after: &str, style: Quote) -> &str {
+    let closes = match style {
+        Quote::None => None,
+        Quote::Single => Some('\''),
+        Quote::Double => Some('"'),
+    };
+    let mut escaped = false;
+    for (at, c) in after.char_indices() {
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
+        match closes {
+            Some(mark) if c == mark => return after.get(..at + c.len_utf8()).unwrap_or(after),
+            None if matches!(c, ' ' | '\t' | '\n') => return after.get(..at).unwrap_or(after),
+            // Not in single quotes, where a backslash is itself.
+            _ => escaped = c == '\\' && style != Quote::Single,
+        }
+    }
+    if closes.is_some() { "" } else { after }
+}
+
 /// `name` as it is typed in `context`, a slash after it if it is a
 /// `folder`.
 ///
@@ -22,10 +62,7 @@ pub(super) struct Context {
 /// folder it is left open, as shells leave it, so the path can be
 /// typed on; unless the user had closed it already.
 pub(super) fn written(name: &str, folder: bool, context: Context) -> String {
-    let style = match context.at_name {
-        Quote::None => context.at_cursor,
-        open @ (Quote::Single | Quote::Double) => open,
-    };
+    let style = context.style();
     let mark = match style {
         Quote::None => "",
         Quote::Single => "'",

@@ -135,7 +135,7 @@ fn the_popup_says_where_its_word_starts_and_what_is_chosen() {
     );
     assert!(ac.select(2));
     assert_eq!(ac.selected_index(), 2);
-    assert_eq!(ac.commit("ls -l ", 6), Some((6, "c".to_string())));
+    assert_eq!(ac.commit("ls -l ", 6), Some((6..6, "c".to_string())));
 }
 
 /// When typing leaves fewer rows than the one chosen, the choice
@@ -201,7 +201,7 @@ fn a_tilde_alone_is_the_home_folder() {
     ac.trigger(Some(Path::new("/")), &token("ls ~", 4, 3, "ls"))
         .unwrap();
     assert_eq!(ac.selected_path(), Some((home.clone(), "~/".to_string())));
-    assert_eq!(ac.commit("ls ~", 4), Some((3, "~/".to_string())));
+    assert_eq!(ac.commit("ls ~", 4), Some((3..4, "~/".to_string())));
     ac.trigger(Some(Path::new("/")), &token("ls ~/", 5, 3, "ls"))
         .unwrap();
     assert_eq!(ac.listed(), home);

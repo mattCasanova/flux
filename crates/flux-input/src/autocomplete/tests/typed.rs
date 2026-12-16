@@ -29,9 +29,16 @@ pub(super) fn tab(
 
 /// The line after the entry stood on is taken.
 pub(super) fn taken(ac: &Autocomplete, line: &str) -> String {
-    let (start, text) = ac.commit(line, line.len()).expect("an entry to take");
-    let before = line.get(..start).expect("the word starts in the line");
-    format!("{before}{text}")
+    taken_at(ac, line, line.len())
+}
+
+/// The line after the entry stood on is taken with the cursor at
+/// byte `cursor` of it.
+pub(super) fn taken_at(ac: &Autocomplete, line: &str, cursor: usize) -> String {
+    let (over, text) = ac.commit(line, cursor).expect("an entry to take");
+    let before = line.get(..over.start).expect("the word starts in the line");
+    let after = line.get(over.end..).expect("the word ends in the line");
+    format!("{before}{text}{after}")
 }
 
 /// The names on offer.

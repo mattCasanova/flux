@@ -4,14 +4,12 @@
 use super::card::card_cases;
 use super::history::{HISTORY_CASES, history_rows, key_hints};
 use super::in_turn::pane_origin;
-use super::menu::{MENU_CASES, detail_cases, show_menu};
+use super::menu::{MENU_CASES, detail_cases, show_menu, show_no_menu};
 use super::overlay::{palette, sheet, sheet_sections};
 use super::page::{control_rows, page, page_area};
 use super::panes::{CURSOR_CASES, styled_grid, view};
 use crate::stage::{Camera, Stage};
-use flux_renderer::{
-    CompletionMenu, GlyphStyle, HistoryPanel, MenuSide, PageHit, Renderer, RowPart,
-};
+use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart};
 use flux_types::{Rect, num};
 use std::fmt::Write as _;
 
@@ -130,17 +128,7 @@ fn places_of_menus(out: &mut String, camera: &Camera) {
         menu_places(out, &renderer, stage, "after-hide");
         show_menu(&mut renderer, stage, menu, Some(&about));
         // Nothing on offer, at a place a menu could well stand.
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: &[],
-            selected: 0,
-            pane_x: 0.0,
-            pane_w: 400.0,
-            col: 3,
-            row_y: 300.0,
-            side: MenuSide::Above,
-            count: None,
-            detail: Some(&about),
-        });
+        show_no_menu(&mut renderer, Some(&about));
         menu_places(out, &renderer, stage, "after-empty");
         show_menu(&mut renderer, stage, menu, Some(&about));
         show_menu(&mut renderer, stage, &MENU_CASES[9], Some(&about));

@@ -35,16 +35,18 @@ pub struct Candidate {
     pub name: String,
     /// What the entry is on disk.
     pub kind: CandidateKind,
-    /// It is a folder, or a link that leads to one.
-    to_folder: bool,
+    /// A slash is written after it when it is taken.
+    slash: bool,
 }
 
 impl Candidate {
-    /// Whether the entry is a folder or a link to one: offered to
-    /// `cd`, and written with a slash after it.
+    /// Whether a slash is written after the entry when it is taken:
+    /// it is a folder, or a link to one offered to a command that
+    /// takes only folders (`cd`). A link is otherwise written bare,
+    /// as bash writes it: `rm link/` is the folder it leads to.
     #[must_use]
-    pub const fn is_folder(&self) -> bool {
-        self.to_folder
+    pub const fn takes_slash(&self) -> bool {
+        self.slash
     }
 }
 
@@ -264,7 +266,7 @@ impl Autocomplete {
                 self.all_candidates = vec![Candidate {
                     name: self.prefix.clone(),
                     kind: CandidateKind::Directory,
-                    to_folder: true,
+                    slash: true,
                 }];
                 self.itself = true;
             }
@@ -400,7 +402,7 @@ impl Autocomplete {
             .visible
             .get(self.selected)
             .and_then(|&i| self.all_candidates.get(i))?;
-        let slash = if cand.is_folder() { "/" } else { "" };
+        let slash = if cand.takes_slash() { "/" } else { "" };
         let on_disk = if self.itself {
             self.listed.clone()
         } else {
@@ -424,13 +426,15 @@ impl Autocomplete {
         self.visible.len()
     }
 
-    /// Return `(replace_start, replacement)` for the selected
-    /// candidate: the whole word, from `token_start` to the cursor,
-    /// is replaced by what was typed before its last part, byte for
-    /// byte, and the candidate's name written as the shell needs it
-    /// (escaped, or inside the quote that is open).
+    /// Return the bytes of the line to replace and what replaces them
+    /// for the selected candidate: the word, from `token_start` to
+    /// the cursor, is replaced by what was typed before its last
+    /// part, byte for byte, and the candidate's name written as the
+    /// shell needs it (escaped, or inside the quote that is open).
+    /// What is left of the word after the cursor is replaced too
+    /// when the replacement ends with it.
     #[must_use]
-    pub fn commit(&self, _buffer: &str, _cursor: usize) -> Option<(usize, String)> {
+    pub fn commit(&self, buffer: &str, cursor: usize) -> Option<(std::ops::Range<usize>, String)> {
         if !self.active {
             return None;
         }
@@ -440,12 +444,34 @@ impl Autocomplete {
             .and_then(|&i| self.all_candidates.get(i))?;
         if self.itself {
             // The word as typed, with the slash it lacked.
-            return Some((self.token_start, format!("{}/", cand.name)));
+            return Some((self.token_start..cursor, format!("{}/", cand.name)));
         }
+        // A name that starts its word with a dash would be read as an
+        // option: `./` before it says it is a file.
+        let guard = if self.raw_dir_token.is_empty() && cand.name.starts_with('-') {
+            "./"
+        } else {
+            ""
+        };
         // What was typed before the name, as typed, and the name as
         // the shell must read it to mean this entry and no more.
-        let name = quoting::written(&cand.name, cand.is_folder(), self.context);
-        Some((self.token_start, format!("{}{name}", self.raw_dir_token)))
+        let name = quoting::written(
+            &format!("{guard}{}", cand.name),
+            cand.takes_slash(),
+            self.context,
+        );
+        let replacement = format!("{}{name}", self.raw_dir_token);
+        // What is left of the word after the cursor goes too, if it
+        // is how the replacement ends.
+        let rest = buffer
+            .get(cursor..)
+            .map(|after| quoting::rest_of_word(after, self.context.style()))
+            .filter(|rest| replacement.ends_with(rest));
+        let end = match rest {
+            Some(rest) => cursor + rest.len(),
+            None => cursor,
+        };
+        Some((self.token_start..end, replacement))
     }
 
     /// Close the popup and forget the listing.

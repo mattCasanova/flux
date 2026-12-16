@@ -35,7 +35,8 @@ pub(super) const MOST_ENTRIES: usize = 10_000;
 /// with a dot are listed with the rest: which of them are offered is
 /// for the filter to say (`Autocomplete::recompute_visible`). `.` and
 /// `..` are never listed: `read_dir` leaves them out. `dirs_only`
-/// keeps folders and links to folders.
+/// keeps folders and links to folders, and gives those links a
+/// slash as it does folders.
 ///
 /// Not listed, and said once in the log: a name with a line break or
 /// another control character, or one that is not text (no line that
@@ -61,11 +62,11 @@ pub(super) fn list_directory(folder: &Path, dirs_only: bool) -> io::Result<Vec<C
         if dirs_only && !to_folder {
             continue;
         }
-        candidates.push(Candidate {
-            name,
-            kind,
-            to_folder,
-        });
+        // A link to a folder has a slash only for a command that
+        // takes folders alone: after another (`rm`, `cp -R`) the
+        // slash would name the folder it leads to, not the link.
+        let slash = kind == CandidateKind::Directory || (to_folder && dirs_only);
+        candidates.push(Candidate { name, kind, slash });
     }
     if left_out > 0 {
         log::info!(

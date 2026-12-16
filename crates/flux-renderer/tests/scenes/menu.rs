@@ -126,13 +126,51 @@ pub(super) fn show_menu(
         row_y: stage.px(row_y),
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail,
     });
 }
 
-/// The menu where it is not above the cursor with every entry in
-/// view: below the line being typed, and part-way down a long list.
-fn menus_below_and_scrolled(camera: &mut Camera) {
+/// The menu part-way down a list longer than it has rows for.
+fn menus_of_long_lists(camera: &mut Camera) {
+    // One row of a long list, all a short pane has room for: how
+    // far down it is goes in the row.
+    camera.shot("menu-one-of-many", |renderer, stage| {
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: candidates(30).get(7..8).unwrap_or(&[]),
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: stage.px(640.0),
+            col: 5,
+            row_y: stage.px(400.0),
+            side: MenuSide::Above,
+            count: Some((8, 30)),
+            band: (0.0, f32::MAX),
+            detail: None,
+        });
+    });
+    // The middle of a list longer than the menu: under the rows, how
+    // far down it is.
+    camera.shot("menu-scrolled", |renderer, stage| {
+        let all = candidates(30);
+        let about = detail("fifo", &["Special"], None);
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: all.get(12..18).unwrap_or(&[]),
+            selected: 3,
+            pane_x: 0.0,
+            pane_w: stage.px(640.0),
+            col: 5,
+            row_y: stage.px(400.0),
+            side: MenuSide::Above,
+            count: Some((16, 30)),
+            band: (0.0, f32::MAX),
+            detail: Some(&about),
+        });
+    });
+}
+
+/// The menu below the line being typed.
+fn menus_below(camera: &mut Camera) {
     // In a pane too short for a row above the cursor: below it, the
     // first row nearest the line being typed, the card beside the
     // row stood on.
@@ -147,6 +185,7 @@ fn menus_below_and_scrolled(camera: &mut Camera) {
             row_y: stage.top() + stage.px(8.0),
             side: MenuSide::Below,
             count: None,
+            band: (0.0, f32::MAX),
             detail: Some(&about),
         });
     });
@@ -176,23 +215,7 @@ fn menus_below_and_scrolled(camera: &mut Camera) {
             row_y: bar_y + renderer.cell_metrics().height,
             side: MenuSide::Below,
             count: None,
-            detail: Some(&about),
-        });
-    });
-    // The middle of a list longer than the menu: under the rows, how
-    // far down it is.
-    camera.shot("menu-scrolled", |renderer, stage| {
-        let all = candidates(30);
-        let about = detail("fifo", &["Special"], None);
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: all.get(12..18).unwrap_or(&[]),
-            selected: 3,
-            pane_x: 0.0,
-            pane_w: stage.px(640.0),
-            col: 5,
-            row_y: stage.px(400.0),
-            side: MenuSide::Above,
-            count: Some((16, 30)),
+            band: (0.0, f32::MAX),
             detail: Some(&about),
         });
     });
@@ -204,22 +227,30 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
             show_menu(renderer, stage, &case, None);
         });
     }
-    menus_below_and_scrolled(camera);
+    menus_below(camera);
+    menus_of_long_lists(camera);
     camera.shot("menu-none", |renderer, stage| {
         show_menu(renderer, stage, &MENU_CASES[1], None);
         // Nothing on offer: no menu, though the place asked for
         // is one a menu could well stand in.
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: &[],
-            selected: 0,
-            pane_x: 0.0,
-            pane_w: 400.0,
-            col: 3,
-            row_y: 300.0,
-            side: MenuSide::Above,
-            count: None,
-            detail: None,
-        });
+        show_no_menu(renderer, None);
+    });
+}
+
+/// Ask for a menu with nothing on offer, at a place a menu could
+/// well stand.
+pub(super) fn show_no_menu(renderer: &mut Renderer, detail: Option<&MenuDetail>) {
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[],
+        selected: 0,
+        pane_x: 0.0,
+        pane_w: 400.0,
+        col: 3,
+        row_y: 300.0,
+        side: MenuSide::Above,
+        count: None,
+        band: (0.0, f32::MAX),
+        detail,
     });
 }
 

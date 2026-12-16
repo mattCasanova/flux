@@ -7,6 +7,7 @@ use super::*;
 
 mod choice;
 mod command;
+mod cursor;
 mod folders;
 mod hidden;
 mod listing;
@@ -141,8 +142,8 @@ fn commit_appends_slash_for_dirs() {
     let mut ac = Autocomplete::default();
     ac.trigger(Some(dir.path()), &token("cd ", 3, 3, "cd"))
         .unwrap();
-    let (start, result) = ac.commit("cd ", 3).unwrap();
-    assert_eq!(start, 3);
+    let (over, result) = ac.commit("cd ", 3).unwrap();
+    assert_eq!(over, 3..3);
     assert_eq!(result, "mydir/"); // raw_dir_token is "" so just the name
 }
 
@@ -170,10 +171,13 @@ fn filter_narrows_candidates() {
 /// and the next step to panic).
 #[test]
 fn a_token_after_a_wide_space_starts_on_a_character() {
-    let buffer = "cd\u{3000}sr";
+    // A wide space is a character of the word, as it is to a shell:
+    // the word after it starts where the wide space does.
+    let buffer = "cd x\u{3000}sr";
     let found = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
-    assert_eq!((found.start, found.command), (5, "cd"));
-    assert_eq!(buffer.get(found.start..), Some("sr"));
+    assert_eq!((found.start, found.command), (3, "cd"));
+    assert_eq!(buffer.get(found.start..), Some("x\u{3000}sr"));
+    assert_eq!(Autocomplete::should_trigger("cd\u{3000}sr", 7), None);
     assert_eq!(
         Autocomplete::should_trigger("cd sr", 5),
         Some(token("cd sr", 5, 3, "cd"))

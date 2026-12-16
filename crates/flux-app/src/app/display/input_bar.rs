@@ -61,6 +61,7 @@ impl App {
                 },
                 side: menu.side,
                 count: menu.count,
+                band: menu.band,
                 detail: menu.detail.as_ref(),
             });
         } else if !matches!(self.overlays.popup, PopupState::Search) {
@@ -104,6 +105,9 @@ impl App {
             if focused {
                 laid.focused_only = one.focused_only;
             }
+        }
+        if let Some(at) = &mut laid.focused_only.anchor {
+            at.room.clear.1 = clear_bottom(at, &laid.bars);
         }
         Some(laid)
     }
@@ -150,8 +154,12 @@ impl App {
                 row_y,
                 last_row_y,
                 room: super::MenuRoom {
-                    pane: (row_y - vp.y, vp.y + vp.height - under),
-                    window: (row_y - measures.panes_top, measures.window_bottom - under),
+                    row_y,
+                    under,
+                    pane: (vp.y, vp.y + vp.height),
+                    // Narrowed once every pane's bar is laid out.
+                    clear: (vp.y, measures.window_bottom),
+                    window: (measures.panes_top, measures.window_bottom),
                 },
                 col: pane.input.cursor_col_in_line(),
             }
@@ -242,6 +250,20 @@ impl App {
                 .unwrap_or_default();
         }
     }
+}
+
+/// How far down a menu under the focused pane's bar may reach and
+/// lie over no line being typed elsewhere: to the top of the nearest
+/// input bar under it that is in its way, or as far as it could
+/// before (the bottom of the window).
+fn clear_bottom(at: &MenuAnchor, bars: &[flux_renderer::InputBar]) -> f32 {
+    bars.iter()
+        .filter(|bar| {
+            let [x, top] = bar.origin;
+            top >= at.room.under && x < at.pane_x + at.pane_width && x + bar.width > at.pane_x
+        })
+        .map(|bar| bar.origin[1])
+        .fold(at.room.clear.1, f32::min)
 }
 
 /// Where the cursor goes in `pane`'s input bar, if it has one: only

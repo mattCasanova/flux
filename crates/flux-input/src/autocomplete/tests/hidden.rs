@@ -58,21 +58,21 @@ fn a_dot_typed_always_offers_hidden_names() {
     for show_hidden in [true, false] {
         let (ac, all) = offered(dir.path(), "ls .", show_hidden);
         assert_eq!(all, [".git", ".env"], "shown: {show_hidden}");
-        assert_eq!(ac.commit("ls .", 4), Some((3, ".git/".to_string())));
+        assert_eq!(ac.commit("ls .", 4), Some((3..4, ".git/".to_string())));
         let (_, one) = offered(dir.path(), "cat .e", show_hidden);
         assert_eq!(one, [".env"]);
         let (ac, inside) = offered(dir.path(), "ls sub/.", show_hidden);
         assert_eq!(inside, [".cache"]);
         assert_eq!(
             ac.commit("ls sub/.", 8),
-            Some((3, "sub/.cache/".to_string()))
+            Some((3..8, "sub/.cache/".to_string()))
         );
     }
     // `..` is the folder above, not the start of a hidden name: it
     // is given its slash.
     let (ac, above) = offered(&dir.path().join("sub"), "ls ..", false);
     assert_eq!(above, [".."]);
-    assert_eq!(ac.commit("ls ..", 5), Some((3, "../".to_string())));
+    assert_eq!(ac.commit("ls ..", 5), Some((3..5, "../".to_string())));
 }
 
 /// A dot typed after the menu is up brings the hidden names in, and
@@ -103,13 +103,13 @@ fn every_match_of_a_long_list_can_be_reached() {
         ac.select_next();
     }
     assert_eq!(ac.selected_index(), 29, "stops at the last");
-    assert_eq!(ac.commit("ls ", 3), Some((3, "f29".to_string())));
+    assert_eq!(ac.commit("ls ", 3), Some((3..3, "f29".to_string())));
     ac.cycle_next();
     assert_eq!(ac.selected_index(), 0, "wraps to the first");
     ac.cycle_prev();
     assert_eq!(ac.selected_index(), 29, "and back to the last");
     assert!(ac.select(17));
-    assert_eq!(ac.commit("ls ", 3), Some((3, "f17".to_string())));
+    assert_eq!(ac.commit("ls ", 3), Some((3..3, "f17".to_string())));
     assert!(!ac.select(30), "past the last");
     // Narrowing keeps the choice on a row that is left.
     assert!(ac.update_filter("ls f0", 5));

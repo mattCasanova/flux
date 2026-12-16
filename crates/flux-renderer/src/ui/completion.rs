@@ -93,6 +93,11 @@ pub struct CompletionMenu<'a> {
     /// them: written under the rows ("14 of 30"), in a line as tall
     /// as a row. `None` when every entry is in view: no line.
     pub count: Option<(usize, usize)>,
+    /// The top and the bottom, in pixels, that the card beside the
+    /// menu stays between: its pane's, or the window's where the
+    /// app let the menu out of its pane. A card that does not fit
+    /// between them, clear of the line being typed, is not drawn.
+    pub band: (f32, f32),
     /// What the card beside the menu says about the lit row, if
     /// anything.
     pub detail: Option<&'a MenuDetail>,

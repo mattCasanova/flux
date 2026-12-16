@@ -100,6 +100,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         row_y: bar_y + renderer.cell_metrics().height,
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail: Some(&detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],

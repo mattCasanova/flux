@@ -40,6 +40,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         row_y: cursor_row_y,
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail: None,
     });
     let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
@@ -118,6 +119,7 @@ fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y
         row_y: cursor_row_y,
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail: Some(&detail),
     });
 }
@@ -138,6 +140,7 @@ fn assert_the_card_and_the_menu_go_away(
         row_y: cursor_row_y,
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail: None,
     });
     assert_eq!(renderer.autocomplete_detail_rect(), None);
@@ -236,6 +239,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
             row_y: cursor_row_y,
             side: MenuSide::Above,
             count: None,
+            band: (0.0, f32::MAX),
             detail: None,
         });
     };
@@ -287,6 +291,7 @@ fn show_a_short_menu_below(renderer: &mut Renderer, row_y: f32) {
         row_y,
         side: MenuSide::Below,
         count: None,
+        band: (0.0, num::f32_from_u32(HEIGHT)),
         detail: Some(&detail),
     });
 }
@@ -320,4 +325,75 @@ fn the_card_beside_a_menu_below_stays_under_the_line_typed() {
     let menu = renderer.autocomplete_rect().expect("the menu");
     assert!(menu.y + menu.height <= num::f32_from_u32(HEIGHT));
     assert_eq!(renderer.autocomplete_detail_rect(), None);
+}
+
+/// The card beside a menu above the cursor's row stays between the
+/// top it is given and the menu's bottom, which is where the line
+/// being typed starts. One too tall for that is not drawn: it used
+/// to be pushed down from the window's top, over the line.
+#[test]
+fn a_card_with_no_room_over_the_line_typed_is_not_drawn() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let show = |renderer: &mut Renderer, row_y: f32, top: f32| {
+        let detail = about_a_folder();
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &[("audits/".into(), PopupKind::Directory)],
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: num::f32_from_u32(WIDTH),
+            col: 4,
+            row_y,
+            side: MenuSide::Above,
+            count: None,
+            band: (top, num::f32_from_u32(HEIGHT)),
+            detail: Some(&detail),
+        });
+    };
+    // Room over the line: the card ends where the one-row menu ends.
+    show(&mut renderer, 400.0, 0.0);
+    let menu = renderer.autocomplete_rect().expect("the menu");
+    let card = renderer.autocomplete_detail_rect().expect("its card");
+    assert!(card.height > menu.height, "a card taller than the menu");
+    assert!(card.y + card.height <= menu.y + menu.height + 0.5);
+    // The same place in a pane that starts just over the menu: the
+    // card would start above the pane.
+    show(&mut renderer, 400.0, menu.y - 4.0);
+    assert!(renderer.autocomplete_rect().is_some());
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
+    // Near the top of the window: no room over the line at all.
+    show(&mut renderer, menu.height + 20.0, 0.0);
+    let menu = renderer.autocomplete_rect().expect("the menu");
+    if let Some(card) = renderer.autocomplete_detail_rect() {
+        panic!("{card:?} beside {menu:?} lies over the line being typed");
+    }
+}
+
+/// A menu of one row out of several says so in the row itself: it
+/// has no room for a line under it.
+#[test]
+fn a_menu_of_one_row_of_many_is_no_taller_for_saying_so() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let mut show = |count| {
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &[("audits/".into(), PopupKind::Directory)],
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: num::f32_from_u32(WIDTH),
+            col: 4,
+            row_y: 300.0,
+            side: MenuSide::Above,
+            count,
+            band: (0.0, num::f32_from_u32(HEIGHT)),
+            detail: None,
+        });
+        renderer.autocomplete_rect().expect("the menu")
+    };
+    let alone = show(None);
+    let of_many = show(Some((3, 12)));
+    assert!((alone.height - of_many.height).abs() < 0.5, "as tall");
+    assert!(of_many.width > alone.width, "wider by what it says");
 }

@@ -96,19 +96,19 @@ impl App {
     /// side of the line being typed it stands on, the candidates
     /// that fit there, the one stood on among them, and its card.
     ///
-    /// It stands inside its own pane if a row fits there. If none
-    /// does, it may stand over the panes around it, anywhere in the
-    /// window. A menu with no room for one row there either is
-    /// closed: one that is up and not drawn would take keys unseen.
+    /// Where it stands is [`menu_place`]'s to say: its own pane
+    /// first. A menu with no room for one row anywhere is closed:
+    /// one that is up and not drawn would take keys unseen.
     fn menu_shown(&mut self, room: MenuRoom) -> Option<MenuShown> {
         let place = self.view.renderer.as_ref().and_then(|renderer| {
-            let side = |(above, below): (f32, f32)| {
-                menu_side(
-                    renderer.autocomplete_fit(above),
-                    renderer.autocomplete_fit(below),
+            // How many rows fit above and below, inside `band`.
+            let fits = |band: (f32, f32)| {
+                (
+                    renderer.autocomplete_fit(room.row_y - band.0),
+                    renderer.autocomplete_fit(band.1 - room.under),
                 )
             };
-            side(room.pane).or_else(|| side(room.window))
+            menu_place(fits(room.pane), fits(room.clear), fits(room.window))
         });
         let selected = self.typing.autocomplete.selected_index();
         let on_offer = self.autocomplete_popup_data();
@@ -121,7 +121,7 @@ impl App {
         }
         let was_first = self.typing.menu_first;
         let rows = on_offer.zip(place).map(|(all, at)| {
-            let (side, fit) = at;
+            let (_, side, fit) = at;
             let (rows, counted) = menu_rows(all.len(), fit);
             let first = menu_first(was_first, selected, rows, all.len());
             let count = counted.then_some((selected + 1, all.len()));
@@ -135,8 +135,14 @@ impl App {
             self.typing.menu_detail = None;
             return None;
         };
+        let band = match place {
+            Some((MenuWhere::Pane, ..)) => room.pane,
+            Some((MenuWhere::Clear, ..)) => room.clear,
+            Some((MenuWhere::Window, ..)) | None => room.window,
+        };
         Some(MenuShown {
             side,
+            band,
             count,
             candidates,
             selected: selected.saturating_sub(first),
@@ -163,9 +169,9 @@ impl App {
                         flux_input::CandidateKind::Symlink => flux_renderer::PopupKind::Symlink,
                         flux_input::CandidateKind::Other => flux_renderer::PopupKind::Other,
                     };
-                    // A folder, or a link to one, is shown with the
-                    // slash it will be given.
-                    let name = if c.is_folder() {
+                    // An entry is shown with the slash it will be
+                    // given, if it will be given one.
+                    let name = if c.takes_slash() {
                         format!("{}/", c.name)
                     } else {
                         c.name.clone()
@@ -192,15 +198,60 @@ impl App {
     }
 }
 
-/// The height a completion menu may fill, in pixels, above the
-/// cursor's row and below the last line being typed.
+/// Where a completion menu may stand: the lines it must leave clear,
+/// and the three bands (each a top and a bottom, in pixels) it may
+/// stand in, from the closest to the widest.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) struct MenuRoom {
-    /// Inside the pane: from its top, and to its bottom.
+    /// The top of the cursor's row: a menu above ends over it.
+    pub(super) row_y: f32,
+    /// The bottom of the last line being typed: a menu below starts
+    /// under it.
+    pub(super) under: f32,
+    /// Its own pane.
     pub(super) pane: (f32, f32),
-    /// Inside the window, over other panes: from the top of the
-    /// panes, and to the bottom of the window.
+    /// Its pane, and under it as far as the input bar of the next
+    /// pane down (the window's bottom if there is none): here it
+    /// lies over no line that is being typed in another pane.
+    pub(super) clear: (f32, f32),
+    /// All the panes: over other panes and their lines.
     pub(super) window: (f32, f32),
+}
+
+/// Which of a [`MenuRoom`]'s bands the menu stands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuWhere {
+    Pane,
+    Clear,
+    Window,
+}
+
+/// Where the menu stands, on which side of the line being typed and
+/// with how many rows, from the rows that fit above and below in
+/// its pane, clear of other panes' lines, and in the whole window.
+/// `None` when not one row fits anywhere.
+fn menu_place(
+    pane: (usize, usize),
+    clear: (usize, usize),
+    window: (usize, usize),
+) -> Option<(MenuWhere, flux_renderer::MenuSide, usize)> {
+    let at = |place: MenuWhere, (above, below): (usize, usize)| {
+        menu_side(above, below).map(|(side, rows)| (place, side, rows))
+    };
+    let rows = |found: Option<(MenuWhere, flux_renderer::MenuSide, usize)>| match found {
+        Some((_, _, rows)) => rows,
+        None => 0,
+    };
+    let in_pane = at(MenuWhere::Pane, pane);
+    let in_clear = at(MenuWhere::Clear, clear);
+    // The pane, where it has a list's worth of rows. With one row or
+    // none there, wherever more fit without lying over a line being
+    // typed in another pane; failing that the one row; and only
+    // then over the other panes and their lines.
+    if rows(in_pane) < 2 && rows(in_clear) > rows(in_pane) {
+        return in_clear;
+    }
+    in_pane.or_else(|| at(MenuWhere::Window, window))
 }
 
 /// With this many rows above the cursor's row the menu stands there
@@ -232,21 +283,19 @@ fn menu_side(above: usize, below: usize) -> Option<(flux_renderer::MenuSide, usi
 const MENU_ROWS_MOST: usize = 12;
 
 /// How many rows the menu draws of `entries` where `fit` rows fit,
-/// and whether a line under them says how far down the list the
-/// choice is. The line is there when not every entry is drawn; it
-/// is as tall as a row, and takes the place of one where there is
-/// no room for both. A menu with room for a single row keeps it for
-/// an entry.
+/// and whether it says how far down the list the choice is. It says
+/// so when not every entry is drawn: in a line under the rows, as
+/// tall as a row, which takes the place of one where there is no
+/// room for both. A menu with room for a single row keeps it for an
+/// entry, and the renderer writes the count in that row.
 fn menu_rows(entries: usize, fit: usize) -> (usize, bool) {
     let rows = entries.min(MENU_ROWS_MOST).min(fit);
     if rows == entries {
         (rows, false)
-    } else if fit > rows {
+    } else if fit > rows || rows <= 1 {
         (rows, true)
-    } else if rows > 1 {
-        (rows - 1, true)
     } else {
-        (rows, false)
+        (rows - 1, true)
     }
 }
 
@@ -265,6 +314,8 @@ fn menu_first(was: usize, stood_on: usize, rows: usize, entries: usize) -> usize
 /// that fit, which of them is stood on, and the card beside it.
 struct MenuShown {
     side: flux_renderer::MenuSide,
+    /// The band it stands in: its card stays inside.
+    band: (f32, f32),
     /// The place of the entry stood on and how many there are, when
     /// not all are drawn.
     count: Option<(usize, usize)>,

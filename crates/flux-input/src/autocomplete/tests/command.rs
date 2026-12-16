@@ -1,7 +1,7 @@
 //! Tests of which command a word is an argument of, and of variables
 //! that name no folder.
 
-use super::typed::{tab, taken};
+use super::typed::{names, tab, taken};
 use super::*;
 
 /// The command and the start of the word to complete at the end of
@@ -45,9 +45,21 @@ fn the_command_is_the_one_the_cursor_is_in() {
         ("echo \"`date`; ls sr", None),
         // A `(…)` that has closed is only a command that ended.
         ("(cd /tmp) && ls sr", Some(("ls", 16))),
-        // A `#` starts a comment only where a word would start.
-        ("# ls fo", None),
-        ("ls x #fo", None),
+        // A `(` starts a command and a `)` ends one, with no blank
+        // or `&&` to say so.
+        ("echo (ls sr", Some(("ls", 9))),
+        ("(cd /tmp) ls sr", Some(("ls", 13))),
+        ("(cd /tmp)ls sr", Some(("ls", 12))),
+        ("ls a(cd sr", Some(("cd", 8))),
+        // A backslash before a line break joins the lines: the
+        // break ends no command and no word.
+        ("ls \\\nsr", Some(("ls", 5))),
+        ("ls -l \\\n  sr", Some(("ls", 10))),
+        ("ls s\\\nr", Some(("ls", 3))),
+        // A `#` is a character like any other: whether it starts a
+        // comment is the shell's to say, and differs among them.
+        ("ls #h", Some(("ls", 3))),
+        ("ls x #fo", Some(("ls", 5))),
         ("ls a#b", Some(("ls", 3))),
     ];
     for (line, wanted) in cases {
@@ -68,6 +80,18 @@ fn assignments_and_wrappers_before_the_command_are_passed_over() {
         ("sudo -n env X=1 nohup cat fo", Some(("cat", 26))),
         ("exec command builtin noglob cd sr", Some(("cd", 31))),
         ("time -p ls sr", Some(("ls", 11))),
+        // An option that takes a value is passed over with it.
+        ("sudo -u root ls /tm", Some(("ls", 16))),
+        ("sudo -n -g wheel -u root ls /tm", Some(("ls", 28))),
+        ("env -u HOME -C /tmp cat fo", Some(("cat", 24))),
+        ("time -o out -f %e ls sr", Some(("ls", 21))),
+        ("sudo -u ls /tm", None),
+        ("sudo -u", None),
+        // The value belongs to the wrapper that takes it: `-u` is
+        // not one of `time`'s, nor `-o` one of `sudo`'s.
+        ("time -u ls sr", Some(("ls", 11))),
+        ("sudo -o ls /tm", Some(("ls", 11))),
+        ("nohup -u ls sr", Some(("ls", 12))),
         ("_A=1 ls /tm", Some(("ls", 8))),
         // Not a name a variable can have: the word is the command.
         ("1x=2 ls /tm", None),
@@ -97,6 +121,12 @@ fn a_quoted_or_escaped_blank_does_not_start_a_word() {
         ("ls a\\ b/c", 3),
         ("ls \"a b\" c", 9),
         ("ls 'a b'c\\ d", 3),
+        // Only a space, a tab and a line break end a word: another
+        // blank (here a no-break space, then a wide one) is a
+        // character of it.
+        ("ls a\u{a0}b", 3),
+        ("ls a\u{3000}b", 3),
+        ("ls\ta b", 5),
         ("ls \"a\\\" b", 3),
         ("ls x ", 5),
     ];
@@ -209,4 +239,28 @@ fn a_folder_that_cannot_be_looked_at_is_said() {
     let said = flux_testlog::at(&log, log::Level::Warn);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("cannot be looked at"), "{said:?}");
+}
+
+/// What quoting takes off when the word is read: `\$` in double
+/// quotes is a dollar and no variable; a backslash in single quotes
+/// is a backslash; a backslash before a line break is nothing.
+#[test]
+fn quoting_is_taken_off_as_the_shell_takes_it_off() {
+    let dir = tempfile::tempdir().unwrap();
+    for folder in ["$FLUX_T/dollar", "a\\b/slash", "ab/joined", "a\"b/quote"] {
+        fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    for (line, wanted) in [
+        ("ls \"\\$FLUX_T\"/", "dollar"),
+        ("ls \\$FLUX_T/", "dollar"),
+        ("ls 'a\\b'/", "slash"),
+        ("ls \"a\\\\b\"/", "slash"),
+        ("ls a\\\\b/", "slash"),
+        ("ls \"a\\\nb\"/", "joined"),
+        ("ls a\\\nb/", "joined"),
+        ("ls \"a\\\"b\"/", "quote"),
+    ] {
+        let ac = tab(Some(dir.path()), line, "/nowhere").unwrap();
+        assert_eq!(names(&ac), [wanted], "{line:?}");
+    }
 }

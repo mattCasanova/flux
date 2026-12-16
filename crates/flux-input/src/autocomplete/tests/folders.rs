@@ -99,7 +99,7 @@ fn a_variable_that_is_a_folder_gets_its_slash() {
     );
 }
 
-/// A link to a folder is a folder: offered to `cd`, given a slash,
+/// A link to a folder is a folder to `cd`: offered, given a slash,
 /// and gone into.
 #[cfg(unix)]
 #[test]
@@ -108,8 +108,19 @@ fn a_link_to_a_folder_is_a_folder_throughout() {
     assert_eq!(tabbed(dir.path(), "cd li"), ("cd link/".to_string(), 1));
     let ac = tab(Some(dir.path()), "cd li", "").unwrap();
     assert_eq!(ac.visible_candidates()[0].kind, CandidateKind::Symlink);
-    assert!(ac.visible_candidates()[0].is_folder());
+    assert!(ac.visible_candidates()[0].takes_slash());
     let inside = tab(Some(dir.path()), "cd link/", "").unwrap();
+    assert_eq!(names(&inside), ["only"]);
+    // For any other command it is written bare: `rm link/` and
+    // `cp -R link/ x` would act on the folder it leads to.
+    for command in ["rm", "cp", "ls", "mv"] {
+        let line = format!("{command} li");
+        assert_eq!(tabbed(dir.path(), &line), (format!("{command} link"), 1));
+        let ac = tab(Some(dir.path()), &line, "").unwrap();
+        assert!(!ac.visible_candidates()[0].takes_slash());
+    }
+    // With its slash typed, any command is offered what is inside.
+    let inside = tab(Some(dir.path()), "ls link/", "").unwrap();
     assert_eq!(names(&inside), ["only"]);
     // A link to a file is not.
     std::os::unix::fs::symlink(dir.path().join("nodirs/file"), dir.path().join("lf")).unwrap();

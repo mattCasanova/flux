@@ -3,7 +3,9 @@
 
 use flux_renderer::MenuSide;
 
-use super::{MENU_ROWS_ENOUGH, MENU_ROWS_MOST, menu_first, menu_rows, menu_side};
+use super::{
+    MENU_ROWS_ENOUGH, MENU_ROWS_MOST, MenuWhere, menu_first, menu_place, menu_rows, menu_side,
+};
 
 #[test]
 fn the_menu_stands_above_unless_only_below_has_room_enough() {
@@ -41,8 +43,9 @@ fn a_list_longer_than_the_menu_gives_a_row_to_its_count() {
     // More entries than fit.
     assert_eq!(menu_rows(8, 5), (4, true));
     assert_eq!(menu_rows(8, 2), (1, true));
-    // One row: an entry, not a count of entries that cannot be seen.
-    assert_eq!(menu_rows(8, 1), (1, false));
+    // One row: the entry, and the count beside it in the row.
+    assert_eq!(menu_rows(8, 1), (1, true));
+    assert_eq!(menu_rows(1, 1), (1, false));
 }
 
 #[test]
@@ -74,4 +77,26 @@ fn a_history_longer_than_its_panel_says_how_far_back_the_walk_is() {
     assert_eq!(title(Some(0), 9, 120), "HISTORY · 120 of 120");
     // A search with no command stood on yet: how many match.
     assert_eq!(title(None, 9, 40), "HISTORY · 40");
+}
+
+#[test]
+fn the_menu_keeps_to_its_pane_unless_one_row_is_all_it_has_there() {
+    let (pane, clear, window) = (MenuWhere::Pane, MenuWhere::Clear, MenuWhere::Window);
+    let above = MenuSide::Above;
+    let below = MenuSide::Below;
+    // Two rows or more in the pane: the pane, whatever is outside.
+    assert_eq!(menu_place((2, 0), (2, 9), (12, 9)), Some((pane, above, 2)));
+    assert_eq!(menu_place((7, 0), (7, 0), (7, 0)), Some((pane, above, 7)));
+    // One row in the pane, more clear of other panes' lines: there.
+    assert_eq!(menu_place((1, 0), (1, 6), (12, 9)), Some((clear, below, 6)));
+    // None in the pane: clear of the lines if a row fits there.
+    assert_eq!(menu_place((0, 0), (0, 3), (12, 9)), Some((clear, below, 3)));
+    assert_eq!(menu_place((0, 0), (0, 1), (12, 9)), Some((clear, below, 1)));
+    // One row in the pane and no more clear of the lines: the pane,
+    // not over another pane's line for the sake of more rows.
+    assert_eq!(menu_place((1, 0), (1, 1), (12, 9)), Some((pane, above, 1)));
+    assert_eq!(menu_place((1, 0), (1, 0), (12, 0)), Some((pane, above, 1)));
+    // Nowhere but over the other panes: there, before no menu at all.
+    assert_eq!(menu_place((0, 0), (0, 0), (5, 0)), Some((window, above, 5)));
+    assert_eq!(menu_place((0, 0), (0, 0), (0, 0)), None);
 }

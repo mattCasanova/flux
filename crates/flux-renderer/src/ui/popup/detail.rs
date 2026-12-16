@@ -53,10 +53,12 @@ fn detail_side(menu: Rect, wanted: f32, least: f32, bounds: Span, gap: f32) -> O
 
 /// The detail card's top beside a menu above the cursor's row:
 /// level with the row stood on, but ending no lower than the menu
-/// does (`menu_bottom`: under that is the line being typed), and
-/// not off the top of the window.
-fn detail_top(row_y: f32, height: f32, menu_bottom: f32, gap: f32) -> f32 {
-    row_y.min(menu_bottom - height).max(gap).round()
+/// does (`menu_bottom`: under that is the line being typed). `None`
+/// when that would start it above `least`, the top it must stay
+/// under: a card with no room over the line is not drawn.
+fn detail_top(row_y: f32, height: f32, menu_bottom: f32, least: f32) -> Option<f32> {
+    let top = row_y.min(menu_bottom - height).round();
+    (top >= least).then_some(top)
 }
 
 /// The card beside the menu, placed: where it is, and what its
@@ -112,11 +114,14 @@ impl DetailCard {
         let height = pad * 2.0 + path_h + gap + fact_row * num::f32_from_usize(fact_rows);
         let row_y = menu.rows_top() + num::f32_from_usize(lit_row) * menu.row_h - menu.pad;
         let top = match menu.side {
-            MenuSide::Above => detail_top(row_y, height, menu.rect.y + menu.rect.height, edge),
+            MenuSide::Above => {
+                detail_top(row_y, height, menu.rect.y + menu.rect.height, menu.band.0)?
+            }
             // Over a menu below the cursor's row is the line being
             // typed: the card starts where the menu does, whichever
-            // row is stood on.
-            MenuSide::Below => menu.rect.y,
+            // row is stood on, and must end by the bottom it is
+            // given.
+            MenuSide::Below => Some(menu.rect.y).filter(|top| top + height <= menu.band.1)?,
         };
         Some(Self {
             rect: Rect::new(card_x, top, width, height),
@@ -189,10 +194,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::float_cmp,
-        reason = "the layout is sums of these sizes, which are exact; a pixel off by any amount is the bug"
-    )]
     fn the_detail_card_goes_where_there_is_room() {
         let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
         // Right of the menu, as wide as wanted.
@@ -228,11 +229,13 @@ mod tests {
             None
         );
 
-        // Level with its row; ending no lower than the menu; not
-        // off the top of the window.
-        assert_eq!(detail_top(330.0, 80.0, 600.0, 8.0), 330.0);
-        assert_eq!(detail_top(590.0, 80.0, 600.0, 8.0), 520.0);
-        assert_eq!(detail_top(-20.0, 80.0, 600.0, 8.0), 8.0);
-        assert_eq!(detail_top(50.0, 80.0, 60.0, 8.0), 8.0);
+        // Level with its row; ending no lower than the menu; and
+        // not drawn where that would start it above the top it has.
+        assert_eq!(detail_top(330.0, 80.0, 600.0, 8.0), Some(330.0));
+        assert_eq!(detail_top(590.0, 80.0, 600.0, 8.0), Some(520.0));
+        assert_eq!(detail_top(8.0, 80.0, 600.0, 8.0), Some(8.0));
+        assert_eq!(detail_top(7.0, 80.0, 600.0, 8.0), None);
+        assert_eq!(detail_top(50.0, 80.0, 60.0, 8.0), None);
+        assert_eq!(detail_top(50.0, 80.0, 60.0, -20.0), Some(-20.0));
     }
 }

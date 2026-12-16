@@ -209,6 +209,7 @@ fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
         row_y: bar.origin[1] + cell_h,
         side: MenuSide::Above,
         count: None,
+        band: (0.0, f32::MAX),
         detail: None,
     });
 }

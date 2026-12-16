@@ -86,6 +86,28 @@ fn menu_top(side: MenuSide, row_y: f32, cell_h: f32, height: f32, margin: f32) -
     .round()
 }
 
+/// Each row's kind in words, shaped at `size`; and after it, for a
+/// menu of one row out of many, how far down the list it is
+/// (`in_row`).
+fn row_labels(
+    canvas: &mut Canvas<'_>,
+    asked: &CompletionMenu<'_>,
+    in_row: Option<(usize, usize)>,
+    size: f32,
+) -> Vec<UiLine> {
+    asked
+        .candidates
+        .iter()
+        .map(|(_, kind)| {
+            let label = match in_row {
+                Some((at, of)) => format!("{} · {at} of {of}", kind.label()),
+                None => kind.label().to_string(),
+            };
+            canvas.text(&label, size, UiWeight::Regular, f32::MAX)
+        })
+        .collect()
+}
+
 /// The line under the rows of a list longer than the menu: the lit
 /// entry's place and how many there are ("14 of 30"), in no more
 /// than `room` pixels.
@@ -105,6 +127,8 @@ pub(super) struct Menu {
     pub(super) rect: Rect,
     /// The side of the cursor's row it stands on.
     pub(super) side: MenuSide,
+    /// The top and bottom its card stays between.
+    pub(super) band: (f32, f32),
     columns: MenuColumns,
     /// The space inside the card's edge, and inside each end of a row.
     pub(super) pad: f32,
@@ -140,11 +164,10 @@ impl Menu {
         let label_gap = canvas.px(measure::MENU_LABEL_GAP);
         let margin = canvas.px(measure::MENU_MARGIN);
         let label_size = canvas.pt(measure::LABEL_PT);
-        let labels: Vec<_> = asked
-            .candidates
-            .iter()
-            .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
-            .collect();
+        // A menu of one row has no room for a line under it: what
+        // it would say there goes after the row's kind.
+        let in_row = asked.count.filter(|_| asked.candidates.len() == 1);
+        let labels = row_labels(canvas, asked, in_row, label_size);
         let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
         let longest = asked
             .candidates
@@ -160,7 +183,8 @@ impl Menu {
         let least = canvas.pt(measure::MENU_LEAST);
         let columns = menu_columns(longest, row, least, asked.pane_w - margin * 2.0)?;
         let count_room = columns.width - (pad + row_pad) * 2.0;
-        let count = count_line(canvas, asked.count, label_size, count_room);
+        let under = asked.count.filter(|_| in_row.is_none());
+        let count = count_line(canvas, under, label_size, count_room);
         let lines = asked.candidates.len() + usize::from(count.is_some());
         let height = pad * 2.0 + row_h * num::f32_from_usize(lines);
         let left = menu_left(
@@ -177,6 +201,7 @@ impl Menu {
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
             side: asked.side,
+            band: asked.band,
             columns,
             pad,
             row_pad,
