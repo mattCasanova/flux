@@ -386,8 +386,7 @@ git config core.hooksPath scripts/hooks
 | When | What runs |
 |---|---|
 | a commit | `scripts/gate.sh --quick`: format, lints, the rules on the source (about 15 s) |
-| a push of any branch but `master` | `scripts/gate.sh --push`: the quick gate, then the tests |
-| a push to `master` | all of `scripts/gate.sh`, on a Mac with `FLUX_REQUIRE_GPU=1` |
+| a push of any branch | `scripts/gate.sh --push`: the quick gate, then the tests |
 
 A push that only deletes a branch runs nothing. A hook checks the
 folder as it is, not the commits, and `--no-verify` skips it; CI
