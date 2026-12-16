@@ -5,6 +5,7 @@ use flux_types::UiColors;
 use super::*;
 
 mod built_in;
+mod drawn;
 mod parse;
 mod user;
 
