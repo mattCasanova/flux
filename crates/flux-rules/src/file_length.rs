@@ -1,7 +1,7 @@
 //! No file grows past a size.
 //!
-//! A file of shipped code may be [`SHIPPED_GOAL`] lines; a file that
-//! is all tests, [`TEST_GOAL`]. The files that were longer when the
+//! A file may be [`GOAL`] lines, its tests included, whether it is
+//! shipped code or all tests. The files that were longer when the
 //! rule came in are listed in `long-files.txt`, each with its length
 //! then. A listed file may not grow, and when it shrinks its number
 //! must come down with it, so what is won is kept. No file may be
@@ -19,11 +19,9 @@ use std::path::PathBuf;
 
 use crate::source::{SourceFile, files, root};
 
-/// The most lines of shipped code in one file: its lines above its
-/// `#[cfg(test)]` module.
-const SHIPPED_GOAL: usize = 500;
-/// The most lines in a file that is all tests.
-const TEST_GOAL: usize = 1500;
+/// The most lines in one file. A file is one subject, read in a
+/// sitting; its tests, when they are long, go in a file of their own.
+const GOAL: usize = 500;
 
 /// The list of files still over their goal, from the top of the
 /// repository.
@@ -38,15 +36,10 @@ struct Held {
 
 impl Held {
     fn of(file: &SourceFile) -> Self {
-        let (lines, goal) = if file.only_tests {
-            (file.lines.len(), TEST_GOAL)
-        } else {
-            (file.shipped_lines(), SHIPPED_GOAL)
-        };
         Self {
             name: file.name.clone(),
-            lines,
-            goal,
+            lines: file.lines.len(),
+            goal: GOAL,
         }
     }
 
@@ -128,8 +121,8 @@ fn no_file_is_longer_than_it_may_be() {
     assert!(faults.is_empty(), "\n{}", faults.join("\n"));
 }
 
-/// A file's tests come last, so "the lines above the test module" is
-/// all of its shipped code.
+/// A file's tests come last: what ships is read first, and nothing
+/// that ships is lost below them.
 #[test]
 fn nothing_ships_from_below_a_files_tests() {
     let below: Vec<String> = files()
@@ -261,7 +254,6 @@ mod tests {
         let file = |text: &str| SourceFile {
             name: String::new(),
             lines: text.lines().map(str::to_string).collect(),
-            only_tests: false,
         };
         let tests = "#[cfg(test)]\nmod tests {\n    fn t() {}\n}\n";
         assert_eq!(first_line_below_the_tests(&file("fn a() {}\n")), None);
