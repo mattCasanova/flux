@@ -1,11 +1,11 @@
 # Limits clippy holds every function to, tests included. They only
-# go down. Length and complexity are where they are meant to stay;
-# arguments are going to 5.
+# go down, and all three are where they are meant to stay. (`self`
+# is one of a method's arguments.)
 #
 # File length is not clippy's to check: see crates/flux-rules.
 too-many-lines-threshold = 60
 cognitive-complexity-threshold = 15
-too-many-arguments-threshold = 7
+too-many-arguments-threshold = 5
 
 # Shipped code does not panic on purpose; tests may.
 allow-unwrap-in-tests = true

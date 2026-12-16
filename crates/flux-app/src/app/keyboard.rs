@@ -720,7 +720,7 @@ impl App {
             return;
         };
 
-        let Some((token_start, command)) = Autocomplete::should_trigger(&buffer, cursor) else {
+        let Some(token) = Autocomplete::should_trigger(&buffer, cursor) else {
             return;
         };
         let Some(cwd) = self
@@ -730,10 +730,7 @@ impl App {
         else {
             return;
         };
-        match self
-            .autocomplete
-            .trigger(&cwd, &buffer, cursor, token_start, &command)
-        {
+        match self.autocomplete.trigger(&cwd, &token) {
             Ok(()) if self.autocomplete.active() => {
                 if self.autocomplete.visible_len() == 1 {
                     // Exactly one option — no reason to show a menu.

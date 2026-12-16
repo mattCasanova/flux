@@ -42,6 +42,20 @@ impl UiWeight {
     }
 }
 
+/// How a line of UI text is set: its size in pixels and its weight.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub(crate) struct UiFont {
+    pub size: f32,
+    pub weight: UiWeight,
+}
+
+/// The font a line is shaped in: the family and weight asked for
+/// and, with `only`, the faces a glyph must come from to be kept.
+struct Face<'a> {
+    attrs: Attrs<'a>,
+    only: Option<&'a [cosmic_text::fontdb::ID]>,
+}
+
 /// One glyph of a shaped line: where its bitmap goes, measured from
 /// the line's left edge and its top.
 #[derive(Debug, Copy, Clone)]
@@ -81,15 +95,10 @@ pub(crate) fn line_height(size: f32) -> f32 {
 }
 
 impl GlyphAtlas {
-    /// Shape `text` as one line of UI text `size` pixels tall. Text
-    /// that does not fit is the caller's to cut: see `fit_ui`.
-    pub(crate) fn shape_ui(
-        &mut self,
-        queue: &wgpu::Queue,
-        text: &str,
-        size: f32,
-        weight: UiWeight,
-    ) -> UiLine {
+    /// Shape `text` as one line of UI text set in `font`. Text that
+    /// does not fit is the caller's to cut: see `fit_ui`.
+    pub(crate) fn shape_ui(&mut self, queue: &wgpu::Queue, text: &str, font: UiFont) -> UiLine {
+        let UiFont { size, weight } = font;
         if text.is_empty() || !(size.is_finite() && size > 0.0) {
             return UiLine::default();
         }
@@ -109,7 +118,8 @@ impl GlyphAtlas {
             None => Family::SansSerif,
         };
         let attrs = Attrs::new().family(family).weight(weight.weight());
-        self.shape_line(queue, text, size, line_height(size), &attrs, None)
+        let face = Face { attrs, only: None };
+        self.shape_line(queue, text, Metrics::new(size, line_height(size)), &face)
     }
 
     /// Shape `icon` to fill a square `size` pixels on a side: its
@@ -124,29 +134,37 @@ impl GlyphAtlas {
         // Only the bundled font's own glyph will do. A letter from
         // some fallback font, or its "missing" box, is not the icon.
         let faces = self.icon_faces.clone();
-        let line = self.shape_line(queue, text, size, size, &attrs, Some(&faces));
+        let face = Face {
+            attrs,
+            only: Some(&faces),
+        };
+        let line = self.shape_line(queue, text, Metrics::new(size, size), &face);
         if line.glyphs.is_empty() && !NO_ICON_SAID.swap(true, Ordering::Relaxed) {
             log::error!("the icon font has no glyph for {icon:?}: it will not be drawn");
         }
         line
     }
 
-    /// Shape one line of `text` with `attrs` in a line box
-    /// `line_height` pixels tall. With `only`, glyphs that are not
-    /// real glyphs of one of those font faces are left out.
+    /// Shape one line of `text` in `face`, at the font size and in
+    /// the line box of `metrics`. Glyphs that are not real glyphs of
+    /// one of the faces `face` keeps to are left out.
     fn shape_line(
         &mut self,
         queue: &wgpu::Queue,
         text: &str,
-        size: f32,
-        line_height: f32,
-        attrs: &Attrs<'_>,
-        only: Option<&[cosmic_text::fontdb::ID]>,
+        metrics: Metrics,
+        face: &Face<'_>,
     ) -> UiLine {
-        let metrics = Metrics::new(size, line_height);
+        let only = face.only;
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(&mut self.font_system, None, None);
-        buffer.set_text(&mut self.font_system, text, attrs, Shaping::Advanced, None);
+        buffer.set_text(
+            &mut self.font_system,
+            text,
+            &face.attrs,
+            Shaping::Advanced,
+            None,
+        );
         buffer.shape_until_scroll(&mut self.font_system, false);
 
         // (cache key, pen position) for each glyph, read out before
@@ -205,11 +223,10 @@ impl GlyphAtlas {
         &mut self,
         queue: &wgpu::Queue,
         text: &str,
-        size: f32,
-        weight: UiWeight,
+        font: UiFont,
         max_width: f32,
     ) -> UiLine {
-        let whole = self.shape_ui(queue, text, size, weight);
+        let whole = self.shape_ui(queue, text, font);
         if whole.width <= max_width {
             return whole;
         }
@@ -220,7 +237,7 @@ impl GlyphAtlas {
         while high - low > 1 {
             let mid = usize::midpoint(low, high);
             let tail: String = chars.iter().skip(mid).collect();
-            let line = self.shape_ui(queue, &tail, size, weight);
+            let line = self.shape_ui(queue, &tail, font);
             if line.width <= max_width {
                 best = line;
                 high = mid;
@@ -237,11 +254,10 @@ impl GlyphAtlas {
         &mut self,
         queue: &wgpu::Queue,
         text: &str,
-        size: f32,
-        weight: UiWeight,
+        font: UiFont,
         max_width: f32,
     ) -> UiLine {
-        let whole = self.shape_ui(queue, text, size, weight);
+        let whole = self.shape_ui(queue, text, font);
         if whole.width <= max_width {
             return whole;
         }
@@ -254,7 +270,7 @@ impl GlyphAtlas {
             let mut cut: String = chars.iter().take(mid).collect();
             cut.truncate(cut.trim_end().len());
             cut.push('…');
-            let line = self.shape_ui(queue, &cut, size, weight);
+            let line = self.shape_ui(queue, &cut, font);
             if line.width <= max_width {
                 best = line;
                 low = mid;

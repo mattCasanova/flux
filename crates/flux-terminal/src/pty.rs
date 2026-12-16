@@ -195,28 +195,38 @@ impl Drop for PtyManager {
     }
 }
 
+/// What to run in a PTY, and where.
+#[derive(Debug, Clone, Copy)]
+pub struct Launch<'a> {
+    /// The program to run.
+    pub program: &'a OsStr,
+    /// Its arguments.
+    pub args: &'a [String],
+    /// The folder it starts in. `None` is the user's home folder,
+    /// which is the PTY library's rule.
+    pub cwd: Option<&'a Path>,
+    /// Set in its environment (e.g. the ZDOTDIR bootstrap that loads
+    /// shell integration invisibly); a later entry wins.
+    pub env: &'a [(String, String)],
+}
+
 impl PtyManager {
-    /// Run `program` with `args` in a new PTY, in `cwd` if given
-    /// (else the user's home folder, which is the PTY library's rule).
-    /// `wake` is called from the reader thread whenever new output arrives,
-    /// so the main event loop knows to request a redraw. `extra_env`
-    /// entries are set on the child (e.g. the ZDOTDIR bootstrap that
-    /// loads shell integration invisibly); a later entry wins.
+    /// Run `launch` in a new PTY of `cols` by `rows` cells. `wake` is
+    /// called from the reader thread whenever new output arrives, so
+    /// the main event loop knows to request a redraw.
     ///
     /// # Errors
     ///
-    /// If `cwd` is given and is not a folder, if the system will not
-    /// open a PTY, if `program` cannot be started, or if the PTY will
-    /// not give up its reader or writer.
-    pub fn spawn(
-        program: &OsStr,
-        args: &[String],
-        cwd: Option<&Path>,
-        cols: u16,
-        rows: u16,
-        wake: WakeCallback,
-        extra_env: &[(String, String)],
-    ) -> Result<Self> {
+    /// If a folder to start in is given and is not a folder, if the
+    /// system will not open a PTY, if the program cannot be started,
+    /// or if the PTY will not give up its reader or writer.
+    pub fn spawn(launch: &Launch<'_>, cols: u16, rows: u16, wake: WakeCallback) -> Result<Self> {
+        let Launch {
+            program,
+            args,
+            cwd,
+            env: extra_env,
+        } = *launch;
         // portable-pty quietly starts the child in the home folder
         // when the one asked for is missing. Refuse instead.
         if let Some(dir) = cwd
@@ -435,6 +445,17 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    /// `/bin/sh` in a PTY of 80 by 24, where one can be had.
+    fn sh() -> Result<PtyManager> {
+        let launch = Launch {
+            program: OsStr::new("/bin/sh"),
+            args: &[],
+            cwd: None,
+            env: &[],
+        };
+        PtyManager::spawn(&launch, 80, 24, Box::new(|| {}))
+    }
+
     /// True while `pid` exists (a zombie still counts).
     fn alive(pid: u32) -> bool {
         // SAFETY: signal 0 sends nothing; it only checks the pid.
@@ -455,15 +476,7 @@ mod tests {
     /// A shell with a HUP trap installed still goes when its pane does.
     #[test]
     fn a_shell_that_traps_the_hangup_still_ends() {
-        let Ok(mut pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
+        let Ok(mut pty) = sh() else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };
@@ -535,15 +548,7 @@ mod tests {
     /// its name appears; when it ends, the shell is in front again.
     #[test]
     fn foreground_process_name_follows_what_is_running() {
-        let Ok(mut pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
+        let Ok(mut pty) = sh() else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };
@@ -573,15 +578,7 @@ mod tests {
     /// reader thread kept the PTY open and nothing signalled the child.
     #[test]
     fn dropping_the_manager_ends_the_shell() {
-        let Ok(pty) = PtyManager::spawn(
-            OsStr::new("/bin/sh"),
-            &[],
-            None,
-            80,
-            24,
-            Box::new(|| {}),
-            &[],
-        ) else {
+        let Ok(pty) = sh() else {
             eprintln!("SKIPPED: no PTY available here");
             return;
         };

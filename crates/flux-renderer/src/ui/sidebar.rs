@@ -11,8 +11,8 @@
 
 use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Band, Canvas, Label, centered, measure};
-use flux_types::{Color, Rect, num};
+use crate::ui::kit::{Band, Canvas, Label, Shadow, centered, measure};
+use flux_types::{Color, Point, Rect, num};
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -217,13 +217,13 @@ impl Panel {
     /// them first.
     fn background(&self, canvas: &mut Canvas<'_>) {
         if self.look.floating {
-            canvas.shadow(
-                self.rect(),
-                0.0,
-                canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
-                (canvas.pt(measure::SIDEBAR_SHADOW_REACH), 0.0),
-                Color::new(0.0, 0.0, 0.0, measure::SIDEBAR_SHADOW_ALPHA),
-            );
+            let shadow = Shadow {
+                blur: canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
+                right: canvas.pt(measure::SIDEBAR_SHADOW_REACH),
+                down: 0.0,
+                color: Color::new(0.0, 0.0, 0.0, measure::SIDEBAR_SHADOW_ALPHA),
+            };
+            canvas.shadow(self.rect(), 0.0, shadow);
         }
         canvas.fill(self.rect(), canvas.ui.tab_bg);
     }
@@ -310,7 +310,7 @@ impl Panel {
         let icon = self.icon;
         let icon_x = self.inset + self.pad;
         let icon_y = slot.band.center(icon);
-        canvas.icon(entry.icon, icon_x, icon_y, icon, icon_fg);
+        canvas.icon(entry.icon, Point::new(icon_x, icon_y), icon, icon_fg);
         let Some((color, hollow)) = status_mark(canvas.ui, entry.status) else {
             return;
         };
@@ -347,13 +347,11 @@ impl Panel {
         let button = close_rect(slot.index, self.look.width, self.look.top, self.scale);
         if sidebar_shows_close(self.look.labels) && slot.hovered && button.width > 0.0 {
             let x = canvas.px(measure::CLOSE_ICON);
-            canvas.icon(
-                Icon::X,
+            let at = Point::new(
                 centered(button.x, button.width, x),
                 centered(button.y, button.height, x),
-                x,
-                ui.tab_text,
             );
+            canvas.icon(Icon::X, at, x, ui.tab_text);
             return button.x - close_gap - self.text_left;
         }
         if entry.hint.is_empty() {

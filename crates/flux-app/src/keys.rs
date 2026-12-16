@@ -348,7 +348,7 @@ impl Keymap {
     /// leader splits; W with the leader closes the thing in front of
     /// you (the pane, or the tab when it is the last pane).
     pub(crate) fn defaults_for(mac: bool) -> Self {
-        let keys = Leaders::of(mac);
+        let keys = DefaultChords::of(mac);
         let mut map = Self {
             bindings: HashMap::new(),
             primary: HashMap::new(),
@@ -356,7 +356,7 @@ impl Keymap {
         #[expect(
             clippy::expect_used,
             clippy::panic,
-            reason = "every default chord is written out in `Leaders`' tables, and the test `defaults_have_no_collisions_on_either_platform` builds both layouts: one that does not parse, or is bound twice, fails that test and is never shipped"
+            reason = "every default chord is written out in `DefaultChords`' tables, and the test `defaults_have_no_collisions_on_either_platform` builds both layouts: one that does not parse, or is bound twice, fails that test and is never shipped"
         )]
         let mut bind = |action: Action, chord: String| {
             let chord = Chord::parse(&chord).expect("default chord parses");
@@ -603,10 +603,10 @@ impl Chord {
     }
 }
 
-/// The modifiers the default chords are built from, for one
-/// platform. Each table below lists an area's chords; where an
-/// action has more than one, the first is the one shown for it.
-struct Leaders {
+/// The default chords for one platform, with the modifiers they
+/// are built from. Each table below lists an area's chords; where
+/// an action has more than one, the first is the one shown for it.
+struct DefaultChords {
     mac: bool,
     /// Cmd on macOS; Ctrl+Shift on Linux.
     leader: &'static str,
@@ -614,7 +614,7 @@ struct Leaders {
     sibling: &'static str,
 }
 
-impl Leaders {
+impl DefaultChords {
     const fn of(mac: bool) -> Self {
         Self {
             mac,

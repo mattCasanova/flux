@@ -9,7 +9,7 @@
 use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{self, Band, Canvas, between, cut_to_cells, measure};
-use flux_types::{Color, Rect, UiColors, num};
+use flux_types::{Color, Point, Rect, UiColors, num};
 
 /// What to show. Rows are counted across sections for `selected`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -547,10 +547,9 @@ impl<'l> Painter<'l> {
                 band.height + bleed * 2.0,
             ),
             canvas.pt(measure::RADIUS),
-            canvas.pt(measure::HAIRLINE),
             // A well to type in: sunk, not lit like a chosen row.
             ui.tab_bg,
-            ui.divider,
+            canvas.thin_outline(ui.divider),
         );
         let (left, typed_w) = match typed {
             Some(run) => {
@@ -606,7 +605,7 @@ impl<'l> Painter<'l> {
         if run.style == Style::Prompt {
             let icon = canvas.px(measure::SEARCH_ICON);
             let top = self.grid.band(run.row).center(icon);
-            canvas.icon(Icon::Search, left, top, icon, ui.input_dim);
+            canvas.icon(Icon::Search, Point::new(left, top), icon, ui.input_dim);
             return;
         }
         // What is typed keeps its end in view: that is where the

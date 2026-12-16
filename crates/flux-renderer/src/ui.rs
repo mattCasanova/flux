@@ -10,6 +10,7 @@
 //! `impl Renderer` block with the methods the app calls.
 
 pub(crate) mod card;
+mod completion;
 mod find_bar;
 pub(crate) mod history;
 pub(crate) mod input_bar;
@@ -21,5 +22,5 @@ pub(crate) mod popup;
 pub(crate) mod sidebar;
 mod titlebar;
 
+pub use completion::{CompletionMenu, MenuDetail, PopupKind};
 pub use notice::NoticeTone;
-pub use popup::{MenuDetail, PopupKind};

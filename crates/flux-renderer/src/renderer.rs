@@ -15,12 +15,13 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::atlas::{self, GlyphStyle};
+use crate::atlas::{self, GlyphStyle, TerminalFont};
 use crate::core::{
     CellInstance, GpuContext, INITIAL_MAX_CELLS, Uniforms, create_bind_group,
     create_bind_group_layout, create_cell_pipeline, create_instance_buffer, create_quad_buffer,
     create_sampler, create_uniform_buffer,
 };
+use crate::ui::kit::Span;
 use flux_types::{Color, Rect, num};
 
 /// Cell dimensions in pixels.
@@ -96,40 +97,32 @@ fn middle(gap: f32, thick: f32) -> f32 {
     ((gap - thick) * 0.5).floor()
 }
 
-/// The span `from..to` along one axis, with each end that is at an
-/// edge of the room (`room`, as from..to) taken on to the same edge
-/// of `outer`: through the padding, as the border goes.
-fn reach(span: (f32, f32), room: (f32, f32), outer: (f32, f32)) -> (f32, f32) {
-    let (from, to) = span;
-    let from = if (from - room.0).abs() < 1.0 {
-        outer.0
+/// `span` along one axis, with each end that is at an edge of the
+/// room taken on to the same edge of `outer`: through the padding,
+/// as the border goes.
+fn reach(span: Span, room: Span, outer: Span) -> Span {
+    let from = if (span.from - room.from).abs() < 1.0 {
+        outer.from
     } else {
-        from
+        span.from
     };
-    let to = if (to - room.1).abs() < 1.0 {
-        outer.1
+    let to = if (span.to - room.to).abs() < 1.0 {
+        outer.to
     } else {
-        to
+        span.to
     };
-    (from, to)
+    Span::new(from, to)
 }
 
 /// The divider of gutter `g`: a 1px line centered in it.
 fn divider_line(g: Rect, room: Rect, outer: Rect) -> Rect {
     if g.width < g.height {
-        let (top, bottom) = reach(
-            (g.y, g.y + g.height),
-            (room.y, room.y + room.height),
-            (outer.y, outer.y + outer.height),
-        );
-        Rect::new(g.x + middle(g.width, 1.0), top, 1.0, bottom - top)
+        let Span { from: top, to } = reach(Span::down(g), Span::down(room), Span::down(outer));
+        Rect::new(g.x + middle(g.width, 1.0), top, 1.0, to - top)
     } else {
-        let (left, right) = reach(
-            (g.x, g.x + g.width),
-            (room.x, room.x + room.width),
-            (outer.x, outer.x + outer.width),
-        );
-        Rect::new(left, g.y + middle(g.height, 1.0), right - left, 1.0)
+        let Span { from: left, to } =
+            reach(Span::across(g), Span::across(room), Span::across(outer));
+        Rect::new(left, g.y + middle(g.height, 1.0), to - left, 1.0)
     }
 }
 
@@ -292,13 +285,11 @@ impl Renderer {
     /// cannot be read.
     pub fn new(
         window: Arc<winit::window::Window>,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
+        font: TerminalFont<'_>,
         default_style: GlyphStyle,
     ) -> Result<Self> {
         let gpu = GpuContext::new(window)?;
-        Self::from_gpu(gpu, font_family, font_size, line_height, default_style)
+        Self::from_gpu(gpu, font, default_style)
     }
 
     /// Create a renderer with no window, `width` x `height` pixels.
@@ -313,24 +304,19 @@ impl Renderer {
     pub fn new_headless(
         width: u32,
         height: u32,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
+        font: TerminalFont<'_>,
         default_style: GlyphStyle,
     ) -> Result<Self> {
         let gpu = GpuContext::headless(width, height)?;
-        Self::from_gpu(gpu, font_family, font_size, line_height, default_style)
+        Self::from_gpu(gpu, font, default_style)
     }
 
     fn from_gpu(
         gpu: GpuContext,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
+        font: TerminalFont<'_>,
         default_style: GlyphStyle,
     ) -> Result<Self> {
-        let atlas =
-            atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font_family, font_size, line_height)?;
+        let atlas = atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font)?;
         let drawing = CellDrawing::new(&gpu, &atlas);
         let instance_buffer = create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS);
 
@@ -474,20 +460,15 @@ impl Renderer {
     ///
     /// # Errors
     ///
-    /// If `font_size` is not a positive, finite number. Nothing is
-    /// changed then.
-    pub fn rebuild_font(
-        &mut self,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
-    ) -> Result<()> {
+    /// If the font's size is not a positive, finite number. Nothing
+    /// is changed then.
+    pub fn rebuild_font(&mut self, font: TerminalFont<'_>) -> Result<()> {
+        let font_size = font.size;
         anyhow::ensure!(
             font_size.is_finite() && font_size > 0.0,
             "font size must be a positive number, got {font_size}"
         );
-        self.atlas
-            .reset(&self.gpu.queue, font_family, font_size, line_height);
+        self.atlas.reset(&self.gpu.queue, font);
         self.instance_count = 0;
         self.lists_unsent = true;
         Ok(())

@@ -572,15 +572,14 @@ mod tests {
             return;
         };
         let theme = flux_types::ResolvedTheme::default();
-        let mut renderer = flux_renderer::Renderer::new_headless(
-            2400,
-            1500,
-            "Menlo",
-            28.0,
-            1.2,
-            flux_renderer::GlyphStyle::Regular,
-        )
-        .expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
+        let font = flux_renderer::TerminalFont {
+            family: "Menlo",
+            size: 28.0,
+            line_height: 1.2,
+        };
+        let style = flux_renderer::GlyphStyle::Regular;
+        let mut renderer = flux_renderer::Renderer::new_headless(2400, 1500, font, style)
+            .expect("FLUX_SNAPSHOT_DIR is set, so a GPU is required");
         renderer.set_clear_color(theme.background);
         renderer.set_ui_theme(theme.ui);
         renderer.set_ui_scale(2.0);

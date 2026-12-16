@@ -6,7 +6,7 @@
 use crate::atlas::Icon;
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, measure};
-use flux_types::{Rect, num};
+use flux_types::{Point, Rect, num};
 
 impl Renderer {
     /// The panel-toggle button's current clickable rect (physical px),
@@ -43,7 +43,7 @@ impl Renderer {
             let pad = canvas.px(measure::TITLEBAR_ICON_PAD);
             let gx = (toggle_x + pad).round();
             let gy = ((height - size) * 0.5).round();
-            canvas.icon(Icon::PanelLeft, gx, gy, size, ui.tab_text);
+            canvas.icon(Icon::PanelLeft, Point::new(gx, gy), size, ui.tab_text);
             self.titlebar_toggle = (gx - pad, 0.0, size + pad * 2.0, height);
         } else {
             self.titlebar_toggle = (0.0, 0.0, 0.0, 0.0);

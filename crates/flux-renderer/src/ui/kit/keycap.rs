@@ -4,7 +4,7 @@
 use crate::atlas::{UiLine, UiWeight};
 use flux_types::Rect;
 
-use super::{Band, Canvas, centered, measure};
+use super::{Band, Canvas, Span, centered, measure};
 
 /// What some keys do: the keys, each drawn as a key cap, and the
 /// words after them ("to navigate").
@@ -43,14 +43,17 @@ impl Cap {
 }
 
 impl Canvas<'_> {
-    /// Draw `hints` one after another in `band`, from `span.0`. A
-    /// hint is drawn whole or not at all: the first that would run
-    /// past `span.1` ends the line. `room` is the most pixels any one
-    /// key or run of words is given.
-    pub(crate) fn key_hints(&mut self, hints: &[KeyHint], band: Band, span: (f32, f32), room: f32) {
+    /// Draw `hints` one after another in `band`, from the start of
+    /// `span`. A hint is drawn whole or not at all: the first that
+    /// would run past its end ends the line. `room` is the most
+    /// pixels any one key or run of words is given.
+    pub(crate) fn key_hints(&mut self, hints: &[KeyHint], band: Band, span: Span, room: f32) {
         let cap = Cap::on(self);
         let hint_gap = self.px(measure::HISTORY_HINT_GAP);
-        let (mut x, right) = span;
+        let Span {
+            from: mut x,
+            to: right,
+        } = span;
         for hint in hints {
             let keys: Vec<_> = hint
                 .keys

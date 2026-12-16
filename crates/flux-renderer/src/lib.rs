@@ -13,7 +13,7 @@ mod renderer;
 mod scrollbar;
 mod ui;
 
-pub use atlas::{GlyphStyle, Icon};
+pub use atlas::{GlyphStyle, Icon, TerminalFont};
 pub use capture::Frame;
 pub use output::PaneView;
 pub use renderer::{AltBgPolicy, CellMetrics, CursorStyle, Renderer};
@@ -24,4 +24,4 @@ pub use ui::kit::controls::Control;
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use ui::page::{PageHit, PageRow, PageView, RowPart};
 pub use ui::sidebar::{SidebarEntry, SidebarLook, Sweep, TabStatus, sidebar_shows_close};
-pub use ui::{MenuDetail, NoticeTone, PopupKind};
+pub use ui::{CompletionMenu, MenuDetail, NoticeTone, PopupKind};

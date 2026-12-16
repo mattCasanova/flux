@@ -9,7 +9,7 @@
 
 use crate::atlas::{GlyphStyle, Icon, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, Band, Canvas, ListRow, measure};
+use crate::ui::kit::{self, Band, Canvas, ListRow, Span, measure};
 use flux_types::{Rect, num};
 
 pub use crate::ui::kit::keycap::KeyHint;
@@ -216,7 +216,7 @@ fn draw_hints(canvas: &mut Canvas<'_>, panel: &HistoryPanel, plan: &Plan) {
     canvas.key_hints(
         &panel.hints,
         plan.hints,
-        (panel.x + plan.pad, panel.x + panel.width - plan.pad),
+        Span::new(panel.x + plan.pad, panel.x + panel.width - plan.pad),
         plan.inner,
     );
 }

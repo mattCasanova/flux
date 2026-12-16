@@ -12,7 +12,8 @@
 use std::path::PathBuf;
 
 use flux_renderer::{
-    GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer, SidebarEntry, TabStatus,
+    CompletionMenu, GlyphStyle, INPUT_PREFIX_COLS, InputBar, PaneView, PopupKind, Renderer,
+    SidebarEntry, TabStatus, TerminalFont,
 };
 use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid, num};
 
@@ -84,14 +85,12 @@ fn main() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("usage: snapshot <out.png>"))?;
 
     let theme = ResolvedTheme::default();
-    let mut renderer = Renderer::new_headless(
-        WIDTH,
-        HEIGHT,
-        "Menlo",
-        14.0 * SCALE,
-        1.2,
-        GlyphStyle::Regular,
-    )?;
+    let font = TerminalFont {
+        family: "Menlo",
+        size: 14.0 * SCALE,
+        line_height: 1.2,
+    };
+    let mut renderer = Renderer::new_headless(WIDTH, HEIGHT, font, GlyphStyle::Regular)?;
     renderer.set_clear_color(theme.background);
     renderer.set_ui_theme(theme.ui.clone());
 
@@ -196,19 +195,20 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
 /// The completion menu above the cursor of `bar`, in the right pane.
 fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
     let cell_h = renderer.cell_metrics().height;
-    renderer.set_autocomplete_popup(
-        &[
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[
             ("flux-app/".into(), PopupKind::Directory),
             ("flux-input/".into(), PopupKind::Directory),
             ("flux-renderer/".into(), PopupKind::Directory),
             ("flux-shell/".into(), PopupKind::Directory),
         ],
-        2,
-        [layout.right.x, layout.right.width],
-        bar.text.chars().count() + INPUT_PREFIX_COLS,
-        bar.origin[1] + cell_h,
-        None,
-    );
+        selected: 2,
+        pane_x: layout.right.x,
+        pane_w: layout.right.width,
+        col: bar.text.chars().count() + INPUT_PREFIX_COLS,
+        row_y: bar.origin[1] + cell_h,
+        detail: None,
+    });
 }
 
 const LEFT_LINES: &[&str] = &[

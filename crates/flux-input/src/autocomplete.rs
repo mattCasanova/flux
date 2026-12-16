@@ -46,6 +46,20 @@ pub enum CandidateKind {
     Other,
 }
 
+/// A word to complete: where it is in the line being typed, and the
+/// command it is typed after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Token<'a> {
+    /// The line being typed.
+    pub buffer: &'a str,
+    /// The byte of the line the word starts at.
+    pub start: usize,
+    /// The byte the cursor is at: where the word ends so far.
+    pub cursor: usize,
+    /// The command it is an argument of: `cd` is offered folders only.
+    pub command: &'a str,
+}
+
 /// The path-completion popup for one input bar: the folder's
 /// entries, the ones that match what is typed, and the chosen row.
 #[derive(Debug, Default)]
@@ -99,9 +113,9 @@ impl Autocomplete {
     }
 
     /// Check if autocomplete should trigger at the current cursor
-    /// position. Returns `Some((token_start, command))` if yes.
+    /// position. Returns the word for [`Self::trigger`] if yes.
     #[must_use]
-    pub fn should_trigger(buffer: &str, cursor: usize) -> Option<(usize, String)> {
+    pub fn should_trigger(buffer: &str, cursor: usize) -> Option<Token<'_>> {
         let Some(before) = buffer.get(..cursor) else {
             log::error!(
                 "completion was asked for at byte {cursor} of a {}-byte line, which is not the start of a character",
@@ -130,12 +144,16 @@ impl Autocomplete {
             return None;
         }
 
-        Some((partial_start, first_token.to_string()))
+        Some(Token {
+            buffer,
+            start: partial_start,
+            cursor,
+            command: first_token,
+        })
     }
 
-    /// Populate candidates from `cwd` and filter by the current prefix.
-    /// `command` is the trigger command (e.g., "cd") — used to decide
-    /// whether to show only directories.
+    /// Populate candidates from `cwd` and filter by what is typed of
+    /// `token` so far.
     ///
     /// If the partial token contains `/` (e.g., `src/lib`), the
     /// directory portion is resolved relative to `cwd` and we list
@@ -144,18 +162,17 @@ impl Autocomplete {
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read, or if `token_start` and
-    /// `cursor` do not mark out a piece of `buffer`. A partial path
+    /// If the folder to list cannot be read, or if the token's start
+    /// and cursor do not mark out a piece of its line. A partial path
     /// whose folder part does not exist is not an error: the popup
     /// stays closed.
-    pub fn trigger(
-        &mut self,
-        cwd: &Path,
-        buffer: &str,
-        cursor: usize,
-        token_start: usize,
-        command: &str,
-    ) -> io::Result<()> {
+    pub fn trigger(&mut self, cwd: &Path, token: &Token<'_>) -> io::Result<()> {
+        let Token {
+            buffer,
+            start: token_start,
+            cursor,
+            command,
+        } = *token;
         let dirs_only = DIR_ONLY_COMMANDS.contains(&command);
         let raw_partial = buffer.get(token_start..cursor).ok_or_else(|| {
             io::Error::new(
@@ -484,6 +501,22 @@ fn list_directory(cwd: &Path, dirs_only: bool) -> io::Result<Vec<Candidate>> {
 mod tests {
     use super::*;
 
+    /// The word of `buffer` from byte `start` to the cursor, typed
+    /// after `command`.
+    const fn token<'a>(
+        buffer: &'a str,
+        cursor: usize,
+        start: usize,
+        command: &'a str,
+    ) -> Token<'a> {
+        Token {
+            buffer,
+            start,
+            cursor,
+            command,
+        }
+    }
+
     /// The entry stood on can be picked by its place in the list,
     /// and is known by where it is on disk and how it will be typed.
     #[test]
@@ -496,7 +529,7 @@ mod tests {
         assert_eq!(ac.selected_path(), None);
         assert!(!ac.select(0), "nothing is on offer");
 
-        ac.trigger(&dir, "cat src/", 8, 4, "cat").unwrap();
+        ac.trigger(&dir, &token("cat src/", 8, 4, "cat")).unwrap();
         assert_eq!(ac.listed(), dir.join("src"));
         assert_eq!(
             ac.selected_path(),
@@ -517,14 +550,14 @@ mod tests {
     #[test]
     fn trigger_on_cd_space() {
         let result = Autocomplete::should_trigger("cd ", 3);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(3));
-        assert_eq!(result.as_ref().map(|(_, c)| c.as_str()), Some("cd"));
+        assert_eq!(result.map(|found| found.start), Some(3));
+        assert_eq!(result.map(|found| found.command), Some("cd"));
     }
 
     #[test]
     fn trigger_on_cd_partial() {
         let result = Autocomplete::should_trigger("cd /tm", 6);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(3));
+        assert_eq!(result.map(|found| found.start), Some(3));
     }
 
     #[test]
@@ -540,7 +573,7 @@ mod tests {
     #[test]
     fn trigger_on_ls_with_flags() {
         let result = Autocomplete::should_trigger("ls -la /tm", 10);
-        assert_eq!(result.as_ref().map(|(s, _)| *s), Some(7));
+        assert_eq!(result.map(|found| found.start), Some(7));
     }
 
     #[test]
@@ -550,7 +583,7 @@ mod tests {
         fs::write(dir.path().join("file.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
+        ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
 
         assert!(ac.active());
         let visible = ac.visible_candidates();
@@ -566,7 +599,7 @@ mod tests {
         fs::write(dir.path().join("file.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
+        ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
 
         assert!(ac.active());
         let visible = ac.visible_candidates();
@@ -582,7 +615,7 @@ mod tests {
         fs::write(dir.path().join("visible.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
+        ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
 
         let visible = ac.visible_candidates();
         assert_eq!(visible.len(), 1);
@@ -595,7 +628,7 @@ mod tests {
         fs::create_dir(dir.path().join("mydir")).unwrap();
 
         let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "cd ", 3, 3, "cd").unwrap();
+        ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
         let (start, result) = ac.commit("cd ", 3).unwrap();
         assert_eq!(start, 3);
         assert_eq!(result, "mydir/"); // raw_dir_token is "" so just the name
@@ -609,7 +642,7 @@ mod tests {
         fs::write(dir.path().join("gamma.txt"), "").unwrap();
 
         let mut ac = Autocomplete::default();
-        ac.trigger(dir.path(), "ls ", 3, 3, "ls").unwrap();
+        ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
         assert_eq!(ac.visible_candidates().len(), 3);
 
         // Simulate typing "al"
@@ -625,12 +658,12 @@ mod tests {
     #[test]
     fn a_token_after_a_wide_space_starts_on_a_character() {
         let buffer = "cd\u{3000}sr";
-        let (start, command) = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
-        assert_eq!((start, command.as_str()), (5, "cd"));
-        assert_eq!(buffer.get(start..), Some("sr"));
+        let found = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
+        assert_eq!((found.start, found.command), (5, "cd"));
+        assert_eq!(buffer.get(found.start..), Some("sr"));
         assert_eq!(
             Autocomplete::should_trigger("cd sr", 5),
-            Some((3, "cd".to_string()))
+            Some(token("cd sr", 5, 3, "cd"))
         );
     }
 
@@ -642,8 +675,8 @@ mod tests {
         assert_eq!(Autocomplete::should_trigger(buffer, 99), None);
         let mut ac = Autocomplete::default();
         let here = Path::new(".");
-        assert!(ac.trigger(here, buffer, 4, 3, "cd").is_err());
-        assert!(ac.trigger(here, buffer, 2, 3, "cd").is_err());
+        assert!(ac.trigger(here, &token(buffer, 4, 3, "cd")).is_err());
+        assert!(ac.trigger(here, &token(buffer, 2, 3, "cd")).is_err());
         assert!(!ac.active());
         ac.active = true;
         ac.token_start = 3;

@@ -183,14 +183,14 @@ impl TestApp {
             height: 1000,
             scale: 2.0,
         };
-        let mut renderer = match flux_renderer::Renderer::new_headless(
-            screen.width,
-            screen.height,
-            "Menlo",
-            config.font.size * screen.scale,
-            config.font.line_height,
-            flux_renderer::GlyphStyle::Regular,
-        ) {
+        let font = flux_renderer::TerminalFont {
+            family: "Menlo",
+            size: config.font.size * screen.scale,
+            line_height: config.font.line_height,
+        };
+        let style = flux_renderer::GlyphStyle::Regular;
+        let made = flux_renderer::Renderer::new_headless(screen.width, screen.height, font, style);
+        let mut renderer = match made {
             Ok(renderer) => renderer,
             Err(e) => {
                 assert!(

@@ -353,14 +353,15 @@ impl App {
     /// columns do too. False (and logged) if the rebuild failed —
     /// nothing on screen changed.
     fn rebuild_font(&mut self, points: f32, scale_factor: f32) -> bool {
-        let font_size_px = points * scale_factor;
-        let font_family = self.config.font.family.clone();
-        let line_height = self.config.font.line_height;
-
+        let font = flux_renderer::TerminalFont {
+            family: &self.config.font.family,
+            size: points * scale_factor,
+            line_height: self.config.font.line_height,
+        };
         let Some(renderer) = &mut self.renderer else {
             return false;
         };
-        if let Err(e) = renderer.rebuild_font(&font_family, font_size_px, line_height) {
+        if let Err(e) = renderer.rebuild_font(font) {
             log::error!("Failed to rebuild font: {e}");
             return false;
         }

@@ -559,7 +559,7 @@ impl App {
     pub(crate) fn update_sidebar_at(&mut self, now: std::time::Instant) {
         let height = self.screen.height;
         if !self.sidebar_visible {
-            self.hide_sidebar(height);
+            self.draw_sidebar_hidden(height);
             return;
         }
         let width = self.sidebar_drawn_px(now);
@@ -608,7 +608,7 @@ impl App {
 
     /// The sidebar is collapsed: take it and its card off the screen.
     /// (The titlebar hosts the persistent toggle.)
-    fn hide_sidebar(&mut self, height: u32) {
+    fn draw_sidebar_hidden(&mut self, height: u32) {
         self.show_sidebar_card(None);
         // Nothing slides in a sidebar that is not shown.
         self.sweeping = false;
@@ -633,14 +633,7 @@ impl App {
         for (index, tab) in self.mux.tabs.iter().enumerate() {
             let facts = TabFacts::of(tab, now);
             if self.sidebar_hover == Some(index) && tab.page().is_none() {
-                rows.card = Some(tab_card(
-                    tab,
-                    facts.status,
-                    facts.cwd.as_deref(),
-                    facts.branch.as_deref(),
-                    facts.program.as_deref(),
-                    now,
-                ));
+                rows.card = Some(tab_card(tab, &facts, now));
             }
             let sweep = self.tab_sweep(tab, facts.status, slide);
             if matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))) {
@@ -1024,13 +1017,10 @@ fn card_line(
 }
 
 /// The card for a tab: its state, then what Flux knows of its
-/// focused pane, a line for each thing it does know.
+/// focused pane (`facts`), a line for each thing it does know.
 fn tab_card(
     tab: &crate::mux::Tab,
-    status: TabStatus,
-    cwd: Option<&std::path::Path>,
-    branch: Option<&str>,
-    program: Option<&str>,
+    facts: &TabFacts,
     now: std::time::Instant,
 ) -> flux_renderer::SidebarCard {
     use flux_renderer::{CardTone, Icon};
@@ -1042,7 +1032,7 @@ fn tab_card(
         .filter(|pane| pane.terminal.is_executing())
         .filter_map(|pane| pane.terminal.program_status())
         .max_by_key(|said| said.state);
-    let state = card_state(status, said.as_ref());
+    let state = card_state(facts.status, said.as_ref());
     let mut lines = Vec::new();
     if let Some(title) = session_title(tab) {
         lines.push(card_line(Icon::SquareTerminal, title, CardTone::Strong));
@@ -1050,25 +1040,22 @@ fn tab_card(
     if let Some(said) = &said {
         lines.extend(program_lines(said));
     }
-    if let Some(cwd) = cwd {
+    if let Some(cwd) = &facts.cwd {
         lines.push(card_line(
             Icon::Folder,
             folder_in_full(cwd),
             CardTone::Plain,
         ));
     }
-    if let Some(branch) = branch {
-        lines.push(card_line(
-            Icon::GitBranch,
-            branch.to_string(),
-            CardTone::Plain,
-        ));
+    if let Some(branch) = &facts.branch {
+        lines.push(card_line(Icon::GitBranch, branch.clone(), CardTone::Plain));
     }
     lines.extend(last_command_line(tab, now));
     // What is in front: by the process's name, or the name the
     // program gave for itself.
-    let in_front = program
-        .map(str::to_string)
+    let in_front = facts
+        .program
+        .clone()
         .or_else(|| said.as_ref().and_then(|said| said.app.clone()))
         .unwrap_or_else(|| "Shell".to_string());
     lines.push(card_line(Icon::Terminal, in_front, CardTone::Dim));

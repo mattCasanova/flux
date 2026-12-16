@@ -7,17 +7,26 @@
 //! into a failure. CI sets it on the macOS job.
 
 use flux_renderer::{
-    Frame, GlyphStyle, InputBar, NoticeTone, OverlayPanel, OverlayRow, OverlaySection, PopupKind,
-    Renderer,
+    CompletionMenu, Frame, GlyphStyle, InputBar, NoticeTone, OverlayPanel, OverlayRow,
+    OverlaySection, PopupKind, Renderer, TerminalFont,
 };
 use flux_types::{Color, Rect, ResolvedTheme, num};
 
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 600;
 
+/// Menlo at `size` pixels, its lines 1.2 times that.
+const fn menlo(size: f32) -> TerminalFont<'static> {
+    TerminalFont {
+        family: "Menlo",
+        size,
+        line_height: 1.2,
+    }
+}
+
 #[cfg(test)]
 fn renderer() -> Option<Renderer> {
-    match Renderer::new_headless(WIDTH, HEIGHT, "Menlo", 20.0, 1.2, GlyphStyle::Regular) {
+    match Renderer::new_headless(WIDTH, HEIGHT, menlo(20.0), GlyphStyle::Regular) {
         Ok(mut renderer) => {
             let theme = ResolvedTheme::default();
             renderer.set_clear_color(theme.background);
@@ -228,11 +237,11 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
 }
 
 /// True if any pixel in the rect differs from `background`.
-fn has_ink(frame: &Frame, x: f32, y: f32, w: f32, h: f32, background: Color) -> bool {
+fn has_ink(frame: &Frame, rect: Rect, background: Color) -> bool {
     let bg = rgba(background);
-    (num::u32_from_f32(y)..num::u32_from_f32(y + h)).any(|py| {
-        (num::u32_from_f32(x)..num::u32_from_f32(x + w)).any(|px| !close(frame.pixel(px, py), bg))
-    })
+    let across = num::u32_from_f32(rect.x)..num::u32_from_f32(rect.x + rect.width);
+    let mut down = num::u32_from_f32(rect.y)..num::u32_from_f32(rect.y + rect.height);
+    down.any(|py| across.clone().any(|px| !close(frame.pixel(px, py), bg)))
 }
 
 /// Underlined cells (SGR 4, and links) have a line under them in the
@@ -522,16 +531,10 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
     // Prompt is 2 cells; the four Ms fill cells 2..6 of the row below
     // the bar's top rule.
     let text_y = 100.0 + small.height;
-    assert!(has_ink(
-        &before,
-        2.0 * small.width,
-        text_y,
-        4.0 * small.width,
-        small.height,
-        theme.background
-    ));
+    let typed = Rect::new(2.0 * small.width, text_y, 4.0 * small.width, small.height);
+    assert!(has_ink(&before, typed, theme.background));
 
-    renderer.rebuild_font("Menlo", 40.0, 1.2).unwrap();
+    renderer.rebuild_font(menlo(40.0)).unwrap();
     let big = renderer.cell_metrics();
     assert!(
         big.width > small.width * 1.8 && big.height > small.height * 1.8,
@@ -540,35 +543,28 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
     let after = draw(&mut renderer);
     let text_y = 100.0 + big.height;
     // The last M now sits well right of where the small text ended.
-    assert!(has_ink(
-        &after,
-        5.0 * big.width,
-        text_y,
-        big.width,
-        big.height,
-        theme.background
-    ));
+    let last = Rect::new(5.0 * big.width, text_y, big.width, big.height);
+    assert!(has_ink(&after, last, theme.background));
     // And past the text there is nothing — no garbage quads from
     // regions that pointed into the old atlas.
-    assert!(!has_ink(
-        &after,
+    let past = Rect::new(
         7.0 * big.width,
         text_y + 2.0,
         num::f32_from_u32(WIDTH) - 8.0 * big.width,
         big.height - 4.0,
-        theme.background
-    ));
+    );
+    assert!(!has_ink(&after, past, theme.background));
 
     // Many rebuilds in a row (a held key) keep working.
     for size in [22.0, 24.0, 26.0, 28.0, 30.0, 20.0] {
-        renderer.rebuild_font("Menlo", size, 1.2).unwrap();
+        renderer.rebuild_font(menlo(size)).unwrap();
     }
     let back = renderer.cell_metrics();
     assert_eq!((back.width, back.height), (small.width, small.height));
     assert_eq!(draw(&mut renderer), before, "same size, same pixels");
 
-    assert!(renderer.rebuild_font("Menlo", 0.0, 1.2).is_err());
-    assert!(renderer.rebuild_font("Menlo", f32::NAN, 1.2).is_err());
+    assert!(renderer.rebuild_font(menlo(0.0)).is_err());
+    assert!(renderer.rebuild_font(menlo(f32::NAN)).is_err());
 }
 
 /// The overlay dims the window, draws its panel in the middle over
@@ -647,17 +643,18 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
-    renderer.set_autocomplete_popup(
-        &[
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[
             ("src/".into(), PopupKind::Directory),
             ("scripts/".into(), PopupKind::Directory),
         ],
-        0,
-        [pane.x, pane.width],
-        anchor_col,
-        cursor_row_y,
-        None,
-    );
+        selected: 0,
+        pane_x: pane.x,
+        pane_w: pane.width,
+        col: anchor_col,
+        row_y: cursor_row_y,
+        detail: None,
+    });
     let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
     let frame = renderer.capture().unwrap();
 
@@ -715,19 +712,20 @@ fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y
         facts: vec!["Directory · 12 items".into(), "Changed 2 days ago".into()],
         mode: Some("rwxr-xr-x".into()),
     };
-    renderer.set_autocomplete_popup(
-        &[
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[
             ("audits/".into(), PopupKind::Directory),
             ("laravel-rust/".into(), PopupKind::Directory),
             ("plan-2026-10-22.md".into(), PopupKind::File),
             ("current".into(), PopupKind::Symlink),
         ],
-        1,
-        [0.0, num::f32_from_u32(WIDTH)],
-        anchor_col,
-        cursor_row_y,
-        Some(&detail),
-    );
+        selected: 1,
+        pane_x: 0.0,
+        pane_w: num::f32_from_u32(WIDTH),
+        col: anchor_col,
+        row_y: cursor_row_y,
+        detail: Some(&detail),
+    });
 }
 
 /// With no card asked for none is drawn, and a hidden menu has no
@@ -737,14 +735,15 @@ fn assert_the_card_and_the_menu_go_away(
     anchor_col: usize,
     cursor_row_y: f32,
 ) {
-    renderer.set_autocomplete_popup(
-        &[("audits/".into(), PopupKind::Directory)],
-        0,
-        [0.0, num::f32_from_u32(WIDTH)],
-        anchor_col,
-        cursor_row_y,
-        None,
-    );
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &[("audits/".into(), PopupKind::Directory)],
+        selected: 0,
+        pane_x: 0.0,
+        pane_w: num::f32_from_u32(WIDTH),
+        col: anchor_col,
+        row_y: cursor_row_y,
+        detail: None,
+    });
     assert_eq!(renderer.autocomplete_detail_rect(), None);
     renderer.hide_autocomplete_popup();
     assert_eq!(renderer.autocomplete_rows(), None);
@@ -832,14 +831,15 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
     let cursor_row_y = bar_y + cell_h;
     let name = "a-directory-with-a-very-long-name-indeed/";
     let show = |renderer: &mut Renderer, width: f32| {
-        renderer.set_autocomplete_popup(
-            &[(name.into(), PopupKind::Directory)],
-            0,
-            [0.0, width],
-            3 + flux_renderer::INPUT_PREFIX_COLS,
-            cursor_row_y,
-            None,
-        );
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &[(name.into(), PopupKind::Directory)],
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: width,
+            col: 3 + flux_renderer::INPUT_PREFIX_COLS,
+            row_y: cursor_row_y,
+            detail: None,
+        });
     };
     show(&mut renderer, pane_w);
     let (rows, row_h, _) = renderer.autocomplete_rows().expect("the menu");
@@ -1190,7 +1190,7 @@ fn panel_text_keeps_its_size_when_the_terminal_font_changes() {
         (x1 - x0, y1 - y0)
     };
     let before = size(&mut renderer);
-    renderer.rebuild_font("Menlo", 34.0, 1.2).unwrap();
+    renderer.rebuild_font(menlo(34.0)).unwrap();
     let after = size(&mut renderer);
     assert_eq!(
         before, after,
@@ -1237,20 +1237,19 @@ fn a_sidebar_change_leaves_the_rest_of_the_window_as_it_was() {
         renderer.capture().unwrap()
     };
     let background = ResolvedTheme::default().background;
+    let typed = Rect::new(
+        320.0 + 2.0 * cell.width,
+        400.0 + cell.height,
+        4.0 * cell.width,
+        cell.height,
+    );
     let check = |frame: &Frame, what: &str| {
         assert!(
-            has_ink(
-                frame,
-                320.0 + 2.0 * cell.width,
-                400.0 + cell.height,
-                4.0 * cell.width,
-                cell.height,
-                background
-            ),
+            has_ink(frame, typed, background),
             "{what}: the input bar's text is gone"
         );
         assert!(
-            has_ink(frame, notice_left, 0.0, 200.0, 120.0, background),
+            has_ink(frame, Rect::new(notice_left, 0.0, 200.0, 120.0), background),
             "{what}: the notice is gone"
         );
     };
@@ -1793,7 +1792,7 @@ fn snapshot_a_page_when_asked() {
         return;
     };
     let mut renderer =
-        Renderer::new_headless(1600, 1000, "Menlo", 28.0, 1.2, GlyphStyle::Regular).unwrap();
+        Renderer::new_headless(1600, 1000, menlo(28.0), GlyphStyle::Regular).unwrap();
     let theme = ResolvedTheme::default();
     renderer.set_clear_color(theme.background);
     renderer.set_ui_theme(theme.ui);

@@ -30,152 +30,24 @@
 // helpers for such code unless the file says so.
 #![cfg(test)]
 
+mod stage;
+
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use stage::{STAGES, Stage, distinct};
+
 use flux_renderer::{
-    AltBgPolicy, CardLine, CardTone, Control, CursorStyle, GlyphStyle, HistoryPanel, HistoryRow,
-    INPUT_PREFIX_COLS, Icon, InputBar, InputPaint, KeyHint, MenuDetail, NoticeTone, OverlayPanel,
-    OverlayRow, OverlaySection, PageHit, PageRow, PageView, PaneView, PopupKind, Renderer, RowPart,
-    SidebarCard, SidebarEntry, SidebarLook, Sweep, TabStatus,
+    AltBgPolicy, CardLine, CardTone, CompletionMenu, Control, CursorStyle, GlyphStyle,
+    HistoryPanel, HistoryRow, INPUT_PREFIX_COLS, Icon, InputBar, InputPaint, KeyHint, MenuDetail,
+    NoticeTone, OverlayPanel, OverlayRow, OverlaySection, PageHit, PageRow, PageView, PaneView,
+    PopupKind, Renderer, RowPart, SidebarCard, SidebarEntry, SidebarLook, Sweep, TabStatus,
+    TerminalFont,
 };
 use flux_types::{
-    CellData, CellFlags, Color, Rect, ResolvedTheme, StickyHeader, TerminalGrid, UiColors, num,
+    CellData, CellFlags, Color, Rect, ResolvedTheme, StickyHeader, TerminalGrid, num,
 };
-
-/// A screen to draw on: the window in pixels, the terminal font's
-/// size in pixels, and how many pixels a point of the UI is.
-#[derive(Clone, Copy)]
-struct Stage {
-    name: &'static str,
-    width: u32,
-    height: u32,
-    font: f32,
-    ui: f32,
-    /// Draw in a theme whose colors all differ: see [`distinct`].
-    distinct: bool,
-}
-
-/// A plain screen and a 2x one, each also with the UI a quarter
-/// larger (sizes that do not land on whole pixels by themselves),
-/// and the plain screen again in colors that all differ.
-const STAGES: [Stage; 5] = [
-    Stage {
-        name: "1x",
-        width: 900,
-        height: 640,
-        font: 14.0,
-        ui: 1.0,
-        distinct: false,
-    },
-    Stage {
-        name: "1x-ui1.25",
-        width: 900,
-        height: 640,
-        font: 14.0,
-        ui: 1.25,
-        distinct: false,
-    },
-    Stage {
-        name: "2x",
-        width: 1800,
-        height: 1280,
-        font: 28.0,
-        ui: 2.0,
-        distinct: false,
-    },
-    Stage {
-        name: "2x-ui2.5",
-        width: 1800,
-        height: 1280,
-        font: 28.0,
-        ui: 2.5,
-        distinct: false,
-    },
-    Stage {
-        name: "1x-distinct",
-        width: 900,
-        height: 640,
-        font: 14.0,
-        ui: 1.0,
-        distinct: true,
-    },
-];
-
-impl Stage {
-    /// `points` of the window's layout in pixels on this screen.
-    fn px(self, points: f32) -> f32 {
-        points * self.font / 14.0
-    }
-
-    const fn window(self) -> (f32, f32) {
-        (
-            num::f32_from_u32(self.width),
-            num::f32_from_u32(self.height),
-        )
-    }
-
-    /// The height of the titlebar, where the sidebar and panes start.
-    fn top(self) -> f32 {
-        self.px(34.0)
-    }
-}
-
-/// The chrome's colors with every one different from every other.
-/// In the default theme some are equal, and two of those swapped
-/// would not show.
-fn distinct(mut ui: UiColors) -> UiColors {
-    let all = [
-        &mut ui.accent,
-        &mut ui.divider,
-        &mut ui.cursor,
-        &mut ui.cursor_text,
-        &mut ui.selection,
-        &mut ui.block_selected,
-        &mut ui.search_match,
-        &mut ui.search_focus,
-        &mut ui.scrollbar_thumb,
-        &mut ui.scrollbar_track,
-        &mut ui.tab_bg,
-        &mut ui.tab_text,
-        &mut ui.tab_focused_bg,
-        &mut ui.tab_focused_text,
-        &mut ui.sidebar_running,
-        &mut ui.sidebar_finished,
-        &mut ui.sidebar_failed,
-        &mut ui.sidebar_bell,
-        &mut ui.sidebar_blocked,
-        &mut ui.titlebar_bg,
-        &mut ui.input_text,
-        &mut ui.input_dim,
-        &mut ui.popup_bg,
-        &mut ui.popup_selected_bg,
-        &mut ui.popup_selected_text,
-        &mut ui.popup_directory,
-        &mut ui.popup_file,
-        &mut ui.popup_symlink,
-        &mut ui.notice_bg,
-        &mut ui.notice_text,
-        &mut ui.sticky_bg,
-        &mut ui.sticky_failed_bg,
-        &mut ui.sticky_text,
-        &mut ui.sticky_failed_text,
-        &mut ui.pane_accent,
-        &mut ui.input_rule,
-        &mut ui.input_prompt,
-    ];
-    for (at, color) in all.into_iter().enumerate() {
-        let n = num::f32_from_usize(at + 1);
-        *color = Color::new(
-            (n * 0.137 + 0.11).fract(),
-            (n * 0.291 + 0.23).fract(),
-            (n * 0.413 + 0.37).fract(),
-            color.a,
-        );
-    }
-    ui
-}
 
 /// Takes the pictures of one stage into a folder, and keeps the name
 /// of each.
@@ -190,9 +62,13 @@ impl Camera {
     /// cell asks for none.
     fn renderer(&self, style: GlyphStyle) -> Renderer {
         let stage = self.stage;
-        let mut renderer =
-            Renderer::new_headless(stage.width, stage.height, "Menlo", stage.font, 1.2, style)
-                .expect("scenes need a GPU: no headless renderer could be built");
+        let font = TerminalFont {
+            family: "Menlo",
+            size: stage.font,
+            line_height: 1.2,
+        };
+        let mut renderer = Renderer::new_headless(stage.width, stage.height, font, style)
+            .expect("scenes need a GPU: no headless renderer could be built");
         let mut theme = ResolvedTheme::default();
         if stage.distinct {
             theme.ui = distinct(theme.ui);
@@ -869,14 +745,15 @@ const MENU_CASES: [MenuCase; 11] = [
 
 fn show_menu(renderer: &mut Renderer, stage: Stage, case: &MenuCase, detail: Option<&MenuDetail>) {
     let (x, width, col, row_y) = case.place;
-    renderer.set_autocomplete_popup(
-        &candidates(case.count),
-        case.selected,
-        [stage.px(x), stage.px(width)],
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &candidates(case.count),
+        selected: case.selected,
+        pane_x: stage.px(x),
+        pane_w: stage.px(width),
         col,
-        stage.px(row_y),
+        row_y: stage.px(row_y),
         detail,
-    );
+    });
 }
 
 fn menu_scenes(camera: &mut Camera) {
@@ -887,7 +764,8 @@ fn menu_scenes(camera: &mut Camera) {
     }
     camera.shot("menu-none", |renderer, stage| {
         show_menu(renderer, stage, &MENU_CASES[1], None);
-        renderer.set_autocomplete_popup(&[], 0, [0.0, 400.0], 3, 300.0, None);
+        // Nothing on offer: no menu, wherever it is asked for.
+        renderer.set_autocomplete_popup(&CompletionMenu::default());
     });
 }
 
@@ -1880,18 +1758,19 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         cursor: Some((0, typed.chars().count())),
         paint: painted(),
     }]);
-    renderer.set_autocomplete_popup(
-        &candidates(4),
-        2,
-        [stage.px(460.0), width - stage.px(468.0)],
-        typed.chars().count() + INPUT_PREFIX_COLS,
-        bar_y + renderer.cell_metrics().height,
-        Some(&detail(
+    renderer.set_autocomplete_popup(&CompletionMenu {
+        candidates: &candidates(4),
+        selected: 2,
+        pane_x: stage.px(460.0),
+        pane_w: width - stage.px(468.0),
+        col: typed.chars().count() + INPUT_PREFIX_COLS,
+        row_y: bar_y + renderer.cell_metrics().height,
+        detail: Some(&detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],
             Some("rwxr-xr-x"),
         )),
-    );
+    });
     renderer.set_notice_area(stage.px(200.0), width - stage.px(200.0));
     renderer.set_notice("Close 2 tabs? Press again to confirm", NoticeTone::Warning);
     let history = HistoryPanel {
@@ -2432,7 +2311,10 @@ fn places_of_menus(out: &mut String, camera: &Camera) {
         renderer.hide_autocomplete_popup();
         menu_places(out, &renderer, stage, "after-hide");
         show_menu(&mut renderer, stage, menu, Some(&about));
-        renderer.set_autocomplete_popup(&[], 0, [0.0, 400.0], 3, 300.0, Some(&about));
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            detail: Some(&about),
+            ..CompletionMenu::default()
+        });
         menu_places(out, &renderer, stage, "after-empty");
         show_menu(&mut renderer, stage, menu, Some(&about));
         show_menu(&mut renderer, stage, &MENU_CASES[9], Some(&about));

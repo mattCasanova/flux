@@ -6,59 +6,11 @@
 //! into the input box under it), the kind in the UI font. Beside it
 //! a second card says more about the row stood on.
 
-use crate::atlas::{GlyphStyle, Icon, UiLine, UiWeight};
+use crate::atlas::{GlyphStyle, UiLine, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, list_row_height, measure};
-use flux_types::{Color, Rect, UiColors, num};
-
-/// Candidate kind for popup rendering: decides the text color, the
-/// icon and the label at the end of the row.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum PopupKind {
-    /// A folder.
-    Directory,
-    /// A regular file.
-    File,
-    /// A symbolic link.
-    Symlink,
-    /// Anything else: the menu calls it "Special".
-    Other,
-}
-
-impl PopupKind {
-    /// The word shown after the name, so the kind does not rest on
-    /// color alone.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Directory => "Directory",
-            Self::File => "File",
-            Self::Symlink => "Link",
-            Self::Other => "Special",
-        }
-    }
-
-    const fn icon(self) -> Icon {
-        match self {
-            Self::Directory => Icon::Folder,
-            Self::File | Self::Symlink | Self::Other => Icon::File,
-        }
-    }
-}
-
-/// More about the row stood on, for the card beside the menu: its
-/// path, and a few facts each on a line.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct MenuDetail {
-    /// In the terminal's font, on as many lines as it needs (up to
-    /// three).
-    pub path: String,
-    /// In the UI font: the kind, the size, when it changed.
-    pub facts: Vec<String>,
-    /// Who may do what with it, as `ls -l` writes it (`rw-r--r--`):
-    /// in the terminal's font, where its nine places line up.
-    pub mode: Option<String>,
-}
+use crate::ui::completion::{CompletionMenu, MenuDetail, PopupKind};
+use crate::ui::kit::{Band, Canvas, ListRow, Span, cut_to_cells, list_row_height, measure};
+use flux_types::{Color, Point, Rect, UiColors, num};
 
 /// Where the completion menu is on screen, while it is up.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,23 +45,32 @@ struct MenuColumns {
     width: f32,
 }
 
-/// Share out a row. `longest` is the longest name in cells, `fixed`
-/// the pixels a row needs besides its name and label (padding, icon,
-/// gaps), `label` the widest label with the gap before it, and
-/// `most` the widest the card may be (its pane, less a margin).
+/// What a row's width is made of, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RowWidths {
+    /// What a row needs besides its name and label: padding, icon,
+    /// gaps.
+    fixed: f32,
+    /// The widest label, with the gap before it.
+    label: f32,
+    /// One cell of a name.
+    cell: f32,
+}
+
+/// Share out a row. `longest` is the longest name in cells, `least`
+/// the narrowest the card is drawn and `most` the widest it may be
+/// (its pane, less a margin).
 ///
 /// The name gives way first, down to [`measure::MENU_LEAST_NAME`]
 /// cells; then the label goes; then the name gives way again. `None`
 /// when not even one cell of a name fits: nothing is drawn rather
 /// than spill onto the pane next door.
-fn menu_columns(
-    longest: usize,
-    fixed: f32,
-    label: f32,
-    cell_w: f32,
-    least: f32,
-    most: f32,
-) -> Option<MenuColumns> {
+fn menu_columns(longest: usize, row: RowWidths, least: f32, most: f32) -> Option<MenuColumns> {
+    let RowWidths {
+        fixed,
+        label,
+        cell: cell_w,
+    } = row;
     if cell_w.is_nan() || cell_w <= 0.0 {
         return None;
     }
@@ -171,18 +132,12 @@ fn wrapped(path: &str, cells: usize, lines: usize) -> Vec<String> {
 /// there is room for that, narrower where there is not, and not
 /// shown (`None`) where neither side has room for `least`.
 ///
-/// `bounds` is the left and right edge it must stay between: the
-/// menu's pane on the left (beyond it may be the sidebar, which is
-/// drawn over it), the window on the right.
-fn detail_side(
-    menu: Rect,
-    wanted: f32,
-    least: f32,
-    bounds: (f32, f32),
-    gap: f32,
-) -> Option<(f32, f32)> {
-    let right = bounds.1 - gap - (menu.x + menu.width + gap);
-    let left = menu.x - gap - (bounds.0 + gap);
+/// `bounds` is what it must stay between: from the menu's pane on
+/// the left (beyond it may be the sidebar, which is drawn over it)
+/// to the window's edge on the right.
+fn detail_side(menu: Rect, wanted: f32, least: f32, bounds: Span, gap: f32) -> Option<(f32, f32)> {
+    let right = bounds.to - gap - (menu.x + menu.width + gap);
+    let left = menu.x - gap - (bounds.from + gap);
     if right >= wanted || right >= left {
         let width = right.min(wanted);
         (width >= least).then(|| ((menu.x + menu.width + gap).round(), width.round()))
@@ -197,16 +152,6 @@ fn detail_side(
 /// line being typed), and not off the top of the window.
 fn detail_top(row_y: f32, height: f32, menu_bottom: f32, gap: f32) -> f32 {
     row_y.min(menu_bottom - height).max(gap).round()
-}
-
-/// Where the menu is asked for: its pane's left edge and width in
-/// pixels, the cursor's column in that pane, and the top of the
-/// cursor's row.
-struct Anchor {
-    pane_x: f32,
-    pane_w: f32,
-    col: usize,
-    row_y: f32,
 }
 
 /// The menu, placed: its card, how a row's width is shared out, and
@@ -230,14 +175,9 @@ struct Menu {
 }
 
 impl Menu {
-    /// Lay the menu out for `candidates`. `None` where its pane has
+    /// Lay out the menu `asked` for. `None` where its pane has
     /// no room for even one cell of a name.
-    fn place(
-        canvas: &mut Canvas<'_>,
-        candidates: &[(String, PopupKind)],
-        anchor: &Anchor,
-        row_h: f32,
-    ) -> Option<Self> {
+    fn place(canvas: &mut Canvas<'_>, asked: &CompletionMenu<'_>, row_h: f32) -> Option<Self> {
         let (cell_w, _) = canvas.cell();
         let pad = canvas.px(measure::MENU_PAD);
         let row_pad = canvas.px(measure::MENU_ROW_PAD);
@@ -246,35 +186,36 @@ impl Menu {
         let label_gap = canvas.px(measure::MENU_LABEL_GAP);
         let margin = canvas.px(measure::MENU_MARGIN);
         let label_size = canvas.pt(measure::LABEL_PT);
-        let labels: Vec<_> = candidates
+        let labels: Vec<_> = asked
+            .candidates
             .iter()
             .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
             .collect();
         let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
-        let longest = candidates
+        let longest = asked
+            .candidates
             .iter()
             .map(|(name, _)| name.chars().count())
             .max()
             .unwrap_or(0);
-        let columns = menu_columns(
-            longest,
-            (pad + row_pad) * 2.0 + icon + icon_gap,
-            label_gap + label_w,
-            cell_w,
-            canvas.pt(measure::MENU_LEAST),
-            anchor.pane_w - margin * 2.0,
-        )?;
-        let height = pad * 2.0 + row_h * num::f32_from_usize(candidates.len());
+        let row = RowWidths {
+            fixed: (pad + row_pad) * 2.0 + icon + icon_gap,
+            label: label_gap + label_w,
+            cell: cell_w,
+        };
+        let least = canvas.pt(measure::MENU_LEAST);
+        let columns = menu_columns(longest, row, least, asked.pane_w - margin * 2.0)?;
+        let height = pad * 2.0 + row_h * num::f32_from_usize(asked.candidates.len());
         let left = menu_left(
-            anchor.pane_x + num::f32_from_usize(anchor.col) * cell_w,
+            asked.pane_x + num::f32_from_usize(asked.col) * cell_w,
             columns.width,
-            anchor.pane_x,
-            anchor.pane_w,
+            asked.pane_x,
+            asked.pane_w,
             margin,
         );
         // It stands just clear of the cursor's row, and is not
         // pushed off the top of the window.
-        let top = (anchor.row_y - margin - height).max(margin).round();
+        let top = (asked.row_y - margin - height).max(margin).round();
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
             columns,
@@ -421,7 +362,7 @@ impl DetailCard {
         detail: &MenuDetail,
         menu: &Menu,
         lit_row: usize,
-        bounds: (f32, f32),
+        bounds: Span,
     ) -> Option<Self> {
         if detail.path.is_empty() && detail.facts.is_empty() && detail.mode.is_none() {
             return None;
@@ -469,7 +410,7 @@ impl DetailCard {
         let x = self.rect.x + self.pad;
         let mut y = self.rect.y + self.pad;
         for line in &self.path {
-            canvas.mono(line, style, x, y, ui.input_text);
+            canvas.mono(line, style, Point::new(x, y), ui.input_text);
             y += cell_h;
         }
         y += self.gap;
@@ -483,30 +424,22 @@ impl DetailCard {
         if let Some(mode) = &detail.mode {
             let band = Band::new(y, self.fact_row);
             let mode = cut_to_cells(mode, self.cells);
-            canvas.mono(&mode, style, x, band.center(cell_h), ui.input_dim);
+            let at = Point::new(x, band.center(cell_h));
+            canvas.mono(&mode, style, at, ui.input_dim);
         }
     }
 }
 
 impl Renderer {
-    /// Show the completion menu above the cursor.
-    ///
-    /// `candidates` is the visible list of `(name, kind)` pairs;
-    /// `selected` the lit one. `pane_span` is the pixel X and width of
-    /// the owning pane's input bar: the menu belongs to that pane,
-    /// wherever the sidebar and splits put it. `anchor_col` is the
-    /// cursor's column in the input bar (prompt included) and
-    /// `anchor_row_y` the top of its row. `detail` is what the card
-    /// beside the menu says about the lit row, if anything.
-    pub fn set_autocomplete_popup(
-        &mut self,
-        candidates: &[(String, PopupKind)],
-        selected: usize,
-        pane_span: [f32; 2],
-        anchor_col: usize,
-        anchor_row_y: f32,
-        detail: Option<&MenuDetail>,
-    ) {
+    /// Show the completion menu above the cursor. With no
+    /// candidates there is no menu.
+    pub fn set_autocomplete_popup(&mut self, asked: &CompletionMenu<'_>) {
+        let CompletionMenu {
+            candidates,
+            selected,
+            detail,
+            ..
+        } = *asked;
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
         self.forget_menu();
@@ -515,22 +448,15 @@ impl Renderer {
             let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
             let ui = self.ui.clone();
             let window_w = num::f32_from_u32(self.gpu.surface_config.width);
-            let [pane_x, pane_w] = pane_span;
-            let anchor = Anchor {
-                pane_x,
-                pane_w,
-                col: anchor_col,
-                row_y: anchor_row_y,
-            };
             let mut canvas = self.canvas(&ui, &mut instances);
-            if let Some(menu) = Menu::place(&mut canvas, candidates, &anchor, row_h) {
+            if let Some(menu) = Menu::place(&mut canvas, asked, row_h) {
                 menu.draw(&mut canvas, candidates, selected, style);
                 // The card beside it, level with the lit row, where
                 // a side has room for it.
                 let lit_row = selected.min(candidates.len() - 1);
-                let card = detail.and_then(|detail| {
-                    DetailCard::place(&canvas, detail, &menu, lit_row, (pane_x, window_w))
-                });
+                let bounds = Span::new(asked.pane_x, window_w);
+                let card = detail
+                    .and_then(|detail| DetailCard::place(&canvas, detail, &menu, lit_row, bounds));
                 if let (Some(card), Some(detail)) = (&card, detail) {
                     card.draw(&mut canvas, detail, style);
                 }
@@ -600,13 +526,19 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atlas::Icon;
 
     const CELL: f32 = 10.0;
     const FIXED: f32 = 60.0;
     const LABEL: f32 = 80.0;
+    const ROW: RowWidths = RowWidths {
+        fixed: FIXED,
+        label: LABEL,
+        cell: CELL,
+    };
 
     fn columns(longest: usize, most: f32) -> Option<MenuColumns> {
-        menu_columns(longest, FIXED, LABEL, CELL, 120.0, most)
+        menu_columns(longest, ROW, 120.0, most)
     }
 
     #[test]
@@ -621,9 +553,18 @@ mod tests {
         // Short lists keep a least width.
         assert_eq!(columns(1, 1000.0).unwrap().width, FIXED + 10.0 + LABEL);
         assert_eq!(
-            menu_columns(1, 10.0, 0.0, CELL, 120.0, 1000.0)
-                .unwrap()
-                .width,
+            menu_columns(
+                1,
+                RowWidths {
+                    fixed: 10.0,
+                    label: 0.0,
+                    ..ROW
+                },
+                120.0,
+                1000.0
+            )
+            .unwrap()
+            .width,
             120.0
         );
     }
@@ -660,7 +601,10 @@ mod tests {
         }
         // Not one cell of a name: nothing.
         assert_eq!(columns(40, FIXED + 9.0), None);
-        assert_eq!(menu_columns(40, FIXED, LABEL, 0.0, 120.0, 500.0), None);
+        assert_eq!(
+            menu_columns(40, RowWidths { cell: 0.0, ..ROW }, 120.0, 500.0),
+            None
+        );
     }
 
     #[test]
@@ -725,30 +669,36 @@ mod tests {
         let menu = Rect::new(200.0, 300.0, 250.0, 120.0);
         // Right of the menu, as wide as wanted.
         assert_eq!(
-            detail_side(menu, 300.0, 150.0, (0.0, 1000.0), 8.0),
+            detail_side(menu, 300.0, 150.0, Span::new(0.0, 1000.0), 8.0),
             Some((458.0, 300.0))
         );
         // Less room than wanted: narrower, still on the right.
         assert_eq!(
-            detail_side(menu, 300.0, 150.0, (0.0, 700.0), 8.0),
+            detail_side(menu, 300.0, 150.0, Span::new(0.0, 700.0), 8.0),
             Some((458.0, 234.0))
         );
         // More room on the left: there, against the menu.
         let far = Rect::new(600.0, 300.0, 250.0, 120.0);
         assert_eq!(
-            detail_side(far, 300.0, 150.0, (0.0, 1000.0), 8.0),
+            detail_side(far, 300.0, 150.0, Span::new(0.0, 1000.0), 8.0),
             Some((292.0, 300.0))
         );
         // The left room ends at the pane's edge (a sidebar is beyond
         // it): the card is cut to what is there, or not shown.
         assert_eq!(
-            detail_side(far, 300.0, 150.0, (400.0, 1000.0), 8.0),
+            detail_side(far, 300.0, 150.0, Span::new(400.0, 1000.0), 8.0),
             Some((408.0, 184.0))
         );
-        assert_eq!(detail_side(far, 300.0, 150.0, (460.0, 1000.0), 8.0), None);
+        assert_eq!(
+            detail_side(far, 300.0, 150.0, Span::new(460.0, 1000.0), 8.0),
+            None
+        );
         // Neither side has the least: none.
         let wide = Rect::new(100.0, 300.0, 800.0, 120.0);
-        assert_eq!(detail_side(wide, 300.0, 150.0, (0.0, 1000.0), 8.0), None);
+        assert_eq!(
+            detail_side(wide, 300.0, 150.0, Span::new(0.0, 1000.0), 8.0),
+            None
+        );
 
         // Level with its row; ending no lower than the menu; not
         // off the top of the window.

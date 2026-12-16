@@ -152,15 +152,13 @@ impl App {
     }
 
     fn create_renderer(&self, window: &Arc<Window>) -> anyhow::Result<flux_renderer::Renderer> {
-        let font_size_px = self.font_size * self.screen.scale;
-
-        let mut renderer = flux_renderer::Renderer::new(
-            window.clone(),
-            &self.config.font.family,
-            font_size_px,
-            self.config.font.line_height,
-            self.default_glyph_style(),
-        )?;
+        let font = flux_renderer::TerminalFont {
+            family: &self.config.font.family,
+            size: self.font_size * self.screen.scale,
+            line_height: self.config.font.line_height,
+        };
+        let mut renderer =
+            flux_renderer::Renderer::new(window.clone(), font, self.default_glyph_style())?;
         self.configure_renderer(&mut renderer);
         Ok(renderer)
     }

@@ -15,8 +15,8 @@ mod row;
 mod shape;
 
 pub(crate) use canvas::{Canvas, Label};
-pub(crate) use row::{Band, ListRow, centered, cut_to_cells, list_row_height};
-pub(crate) use shape::{between, contains};
+pub(crate) use row::{Band, ListRow, Span, centered, cut_to_cells, list_row_height};
+pub(crate) use shape::{Outline, Shadow, between, contains};
 
 #[cfg(test)]
 mod tests {

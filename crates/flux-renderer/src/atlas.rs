@@ -13,6 +13,7 @@
 //! size to get bitmap data the GPU can sample. A sprite atlas doesn't need
 //! this because sprites are already pixels.
 
+mod font;
 mod icons;
 mod measure;
 mod raster;
@@ -21,10 +22,11 @@ mod style;
 mod texture;
 mod ui_text;
 
+pub use font::TerminalFont;
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
-    UiLine, UiWeight, line_height as ui_line_height, pick_ui_family as system_ui_family,
+    UiFont, UiLine, UiWeight, line_height as ui_line_height, pick_ui_family as system_ui_family,
 };
 
 pub(crate) use region::{GlyphRegion, NULL_REGION};
@@ -90,10 +92,13 @@ impl GlyphAtlas {
     pub(crate) fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
+        font: TerminalFont<'_>,
     ) -> Result<Self> {
+        let TerminalFont {
+            family: font_family,
+            size: font_size,
+            line_height,
+        } = font;
         let mut font_system = FontSystem::new();
         let icon_faces = font_system
             .db_mut()
@@ -150,13 +155,12 @@ impl GlyphAtlas {
     /// font, far too slow to repeat on each press of a text-size key —
     /// and the GPU texture, which is wiped and refilled. Every region
     /// handed out before this call is stale afterwards.
-    pub(crate) fn reset(
-        &mut self,
-        queue: &wgpu::Queue,
-        font_family: &str,
-        font_size: f32,
-        line_height: f32,
-    ) {
+    pub(crate) fn reset(&mut self, queue: &wgpu::Queue, font: TerminalFont<'_>) {
+        let TerminalFont {
+            family: font_family,
+            size: font_size,
+            line_height,
+        } = font;
         let metrics = Metrics::new(font_size, font_size * line_height);
         let (cell_width, cell_height, baseline_offset) =
             measure::measure_cell(&mut self.font_system, font_family, metrics);
