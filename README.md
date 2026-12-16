@@ -53,7 +53,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   folders and files that fit, each with an icon and its kind; a card
   beside the list gives the path, the size or how many items, when
   it last changed, and its permissions. Enter or a click fills the
-  name in.
+  name in. A long list scrolls, under the arrows, `Tab` and the
+  wheel. Names that start with a dot come last; `[completion]
+  show_hidden = false` leaves them out until you type the dot.
 - **An interface font of its own.** Flux's own screens (sidebar,
   settings, menus, panels) are set apart from the terminal's text:
   `[ui] font_size` (or Settings) grows and shrinks all of them

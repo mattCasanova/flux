@@ -16,6 +16,8 @@ mod camera;
 mod cards;
 mod clipboard;
 mod completion;
+mod completion_list;
+mod completion_place;
 mod config_reload;
 mod history;
 mod history_panel;

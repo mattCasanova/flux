@@ -6,7 +6,7 @@
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::ResolvedTheme;
 
-use crate::palette::{moved, score};
+use crate::palette::{moved, rank};
 use crate::theme::Themes;
 
 /// One theme on the list.
@@ -90,20 +90,21 @@ impl ThemePicker {
         self.selected = kept.unwrap_or_else(|| self.selected.min(last));
     }
 
-    /// The themes matching what was typed, best first; all of them,
+    /// The themes matching what was typed (as the palette matches:
+    /// [`rank`]), best first; all of them,
     /// in list order, with nothing typed.
     pub(crate) fn results(&self) -> Vec<&Entry> {
         if self.query.trim().is_empty() {
             return self.entries.iter().collect();
         }
-        let mut scored: Vec<(i32, usize, &Entry)> = self
+        let mut scored: Vec<((bool, i32), usize, &Entry)> = self
             .entries
             .iter()
             .enumerate()
             .filter_map(|(order, entry)| {
                 // Either name will do: "latte", or "catppuccin-l".
-                let best = score(&self.query, &entry.title).max(score(&self.query, &entry.name));
-                best.map(|score| (score, order, entry))
+                let best = rank(&self.query, &entry.title).max(rank(&self.query, &entry.name));
+                best.map(|rank| (rank, order, entry))
             })
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -289,6 +290,32 @@ mod tests {
         let panel = picker.panel(10);
         assert_eq!(panel.selected, None);
         assert_eq!(panel.footer, "No matching theme · Esc closes");
+    }
+
+    /// The words typed may come in any order, as in the palette; a
+    /// theme with them in the order typed comes first.
+    #[test]
+    fn the_words_typed_match_in_any_order() {
+        let found = |query: &str| {
+            let mut picker = picker(Some("tokyo-night-storm"));
+            picker.type_text(query);
+            let titles: Vec<String> = picker
+                .results()
+                .iter()
+                .map(|entry| entry.title.clone())
+                .collect();
+            titles
+        };
+        assert_eq!(found("storm tokyo"), ["Tokyo Night Storm"]);
+        assert_eq!(found("latte catppuccin"), ["Catppuccin Latte"]);
+        assert_eq!(found("day night"), ["Tokyo Night Day"]);
+        assert_eq!(found("storm zzz"), [""; 0]);
+        // In order first: "Tokyo Night" has `night to` only as words
+        // out of order, "Tokyo Night Storm" has it in order
+        // (nighT stOrm).
+        let both = found("night to");
+        assert_eq!(both[0], "Tokyo Night Storm");
+        assert!(both.contains(&"Tokyo Night".to_string()), "{both:?}");
     }
 
     #[test]

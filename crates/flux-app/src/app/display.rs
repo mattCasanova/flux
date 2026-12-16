@@ -93,34 +93,57 @@ impl App {
     }
 
     /// The completion menu as it is to be drawn, if it is up: the
-    /// candidates that fit in `room` (the height between the top of
-    /// the panes and the cursor's row), the one stood on among them,
-    /// and its card.
-    fn menu_shown(&mut self, room: f32) -> Option<MenuShown> {
-        let fit = self
-            .view
-            .renderer
-            .as_ref()
-            .map_or(0, |renderer| renderer.autocomplete_fit(room));
+    /// side of the line being typed it stands on, the candidates
+    /// that fit there, the one stood on among them, and its card.
+    ///
+    /// Where it stands is [`menu_place`]'s to say: its own pane
+    /// first. A menu with no room for one row anywhere is closed:
+    /// one that is up and not drawn would take keys unseen.
+    fn menu_shown(&mut self, room: MenuRoom) -> Option<MenuShown> {
+        let place = self.view.renderer.as_ref().and_then(|renderer| {
+            // How many rows fit above and below, inside `band`.
+            let fits = |band: (f32, f32)| {
+                (
+                    renderer.autocomplete_fit(room.row_y - band.0),
+                    renderer.autocomplete_fit(band.1 - room.under),
+                )
+            };
+            menu_place(fits(room.pane), fits(room.clear), fits(room.window))
+        });
         let selected = self.typing.autocomplete.selected_index();
-        let rows = self
-            .autocomplete_popup_data()
-            .filter(|_| fit > 0)
-            .map(|all| {
-                let first = selected
-                    .saturating_sub(fit - 1)
-                    .min(all.len().saturating_sub(fit));
-                let shown: Vec<_> = all.into_iter().skip(first).take(fit).collect();
-                (first, shown)
-            });
-        self.typing.menu_first = rows.as_ref().map_or(0, |(first, _)| *first);
-        let Some((first, candidates)) = rows else {
+        let on_offer = self.autocomplete_popup_data();
+        if on_offer.is_some() && place.is_none() {
+            log::info!(
+                "the completion menu has no room for a row above or below the line being typed ({room:?} px); it is closed"
+            );
+            self.typing.autocomplete.dismiss();
+            self.overlays.popup = PopupState::Hidden;
+        }
+        let was_first = self.typing.menu_first;
+        let rows = on_offer.zip(place).map(|(all, at)| {
+            let (_, side, fit) = at;
+            let (rows, counted) = menu_rows(all.len(), fit);
+            let first = menu_first(was_first, selected, rows, all.len());
+            let count = counted.then_some((selected + 1, all.len()));
+            let shown: Vec<_> = all.into_iter().skip(first).take(rows).collect();
+            (side, first, shown, count)
+        });
+        self.typing.menu_first = rows.as_ref().map_or(0, |(_, first, _, _)| *first);
+        let Some((side, first, candidates, count)) = rows else {
             // The menu is down: what was known of an entry is
             // looked up afresh next time.
             self.typing.menu_detail = None;
             return None;
         };
+        let band = match place {
+            Some((MenuWhere::Pane, ..)) => room.pane,
+            Some((MenuWhere::Clear, ..)) => room.clear,
+            Some((MenuWhere::Window, ..)) | None => room.window,
+        };
         Some(MenuShown {
+            side,
+            band,
+            count,
             candidates,
             selected: selected.saturating_sub(first),
             detail: self.typing.detail_of_picked(),
@@ -146,12 +169,12 @@ impl App {
                         flux_input::CandidateKind::Symlink => flux_renderer::PopupKind::Symlink,
                         flux_input::CandidateKind::Other => flux_renderer::PopupKind::Other,
                     };
-                    // A folder is shown as it will be typed.
-                    let name = match kind {
-                        flux_renderer::PopupKind::Directory => format!("{}/", c.name),
-                        flux_renderer::PopupKind::File
-                        | flux_renderer::PopupKind::Symlink
-                        | flux_renderer::PopupKind::Other => c.name.clone(),
+                    // An entry is shown with the slash it will be
+                    // given, if it will be given one.
+                    let name = if c.takes_slash() {
+                        format!("{}/", c.name)
+                    } else {
+                        c.name.clone()
                     };
                     (name, kind)
                 })
@@ -175,10 +198,131 @@ impl App {
     }
 }
 
-/// The completion menu as drawn: the candidates that fit, which of
-/// them is stood on, and the card beside it.
+/// Where a completion menu may stand: the lines it must leave clear,
+/// and the three bands (each a top and a bottom, in pixels) it may
+/// stand in, from the closest to the widest.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct MenuRoom {
+    /// The top of the cursor's row: a menu above ends over it.
+    pub(super) row_y: f32,
+    /// The bottom of the last line being typed: a menu below starts
+    /// under it.
+    pub(super) under: f32,
+    /// Its own pane.
+    pub(super) pane: (f32, f32),
+    /// Its pane, and under it as far as the input bar of the next
+    /// pane down (the window's bottom if there is none): here it
+    /// lies over no line that is being typed in another pane.
+    pub(super) clear: (f32, f32),
+    /// All the panes: over other panes and their lines.
+    pub(super) window: (f32, f32),
+}
+
+/// Which of a [`MenuRoom`]'s bands the menu stands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuWhere {
+    Pane,
+    Clear,
+    Window,
+}
+
+/// Where the menu stands, on which side of the line being typed and
+/// with how many rows, from the rows that fit above and below in
+/// its pane, clear of other panes' lines, and in the whole window.
+/// `None` when not one row fits anywhere.
+fn menu_place(
+    pane: (usize, usize),
+    clear: (usize, usize),
+    window: (usize, usize),
+) -> Option<(MenuWhere, flux_renderer::MenuSide, usize)> {
+    let at = |place: MenuWhere, (above, below): (usize, usize)| {
+        menu_side(above, below).map(|(side, rows)| (place, side, rows))
+    };
+    let rows = |found: Option<(MenuWhere, flux_renderer::MenuSide, usize)>| match found {
+        Some((_, _, rows)) => rows,
+        None => 0,
+    };
+    let in_pane = at(MenuWhere::Pane, pane);
+    let in_clear = at(MenuWhere::Clear, clear);
+    // The pane, where it has a list's worth of rows. With one row or
+    // none there, wherever more fit without lying over a line being
+    // typed in another pane; failing that the one row; and only
+    // then over the other panes and their lines.
+    if rows(in_pane) < 2 && rows(in_clear) > rows(in_pane) {
+        return in_clear;
+    }
+    in_pane.or_else(|| at(MenuWhere::Window, window))
+}
+
+/// With this many rows above the cursor's row the menu stands there
+/// whatever room there is below.
+const MENU_ROWS_ENOUGH: usize = 4;
+
+/// Which side of the cursor's row the completion menu stands on and
+/// how many rows it has there, from how many fit `above` and `below`.
+/// `None` when not one fits on either side.
+///
+/// Above, where it has always stood, unless fewer than
+/// [`MENU_ROWS_ENOUGH`] fit there and more fit below. The side does
+/// not depend on how many candidates there are, so the menu does not
+/// jump across the line as typing narrows it.
+fn menu_side(above: usize, below: usize) -> Option<(flux_renderer::MenuSide, usize)> {
+    use flux_renderer::MenuSide;
+    if above.max(below) == 0 {
+        return None;
+    }
+    Some(if above >= MENU_ROWS_ENOUGH || above >= below {
+        (MenuSide::Above, above)
+    } else {
+        (MenuSide::Below, below)
+    })
+}
+
+/// The most rows the completion menu has, whatever room there is. A
+/// longer list scrolls.
+const MENU_ROWS_MOST: usize = 12;
+
+/// How many rows the menu draws of `entries` where `fit` rows fit,
+/// and whether it says how far down the list the choice is. It says
+/// so when not every entry is drawn: in a line under the rows, as
+/// tall as a row, which takes the place of one where there is no
+/// room for both. A menu with room for a single row keeps it for an
+/// entry, and the renderer writes the count in that row.
+fn menu_rows(entries: usize, fit: usize) -> (usize, bool) {
+    let rows = entries.min(MENU_ROWS_MOST).min(fit);
+    if rows == entries {
+        (rows, false)
+    } else if fit > rows || rows <= 1 {
+        (rows, true)
+    } else {
+        (rows - 1, true)
+    }
+}
+
+/// Which entry is on the menu's first row: `was`, moved no further
+/// than it takes to have the entry stood on among the `rows` drawn,
+/// and never past the end of the `entries`. So Down past the last
+/// row brings one entry in, Up at the first row brings one back, and
+/// in between the list stays where it is.
+fn menu_first(was: usize, stood_on: usize, rows: usize, entries: usize) -> usize {
+    was.max((stood_on + 1).saturating_sub(rows))
+        .min(stood_on)
+        .min(entries.saturating_sub(rows))
+}
+
+/// The completion menu as drawn: where it stands, the candidates
+/// that fit, which of them is stood on, and the card beside it.
 struct MenuShown {
+    side: flux_renderer::MenuSide,
+    /// The band it stands in: its card stays inside.
+    band: (f32, f32),
+    /// The place of the entry stood on and how many there are, when
+    /// not all are drawn.
+    count: Option<(usize, usize)>,
     candidates: Vec<(String, flux_renderer::PopupKind)>,
     selected: usize,
     detail: Option<flux_renderer::MenuDetail>,
 }
+
+#[cfg(test)]
+mod tests;

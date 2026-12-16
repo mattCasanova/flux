@@ -33,7 +33,12 @@ impl App {
             self.typing.painted_line = newly_painted;
         }
         self.note_bar_cursor(&bars);
-        let menu_room = anchor.as_ref().map_or(0.0, |at| at.room);
+        // No pane in focus at a prompt: no room, and a menu left up
+        // from before is taken down.
+        let menu_room = match &anchor {
+            Some(at) => at.room,
+            None => super::MenuRoom::default(),
+        };
         let menu = self.menu_shown(menu_room);
         let Some(renderer) = &mut self.view.renderer else {
             return;
@@ -49,7 +54,14 @@ impl App {
                 pane_x: at.pane_x,
                 pane_w: at.pane_width,
                 col: at.col + flux_renderer::INPUT_PREFIX_COLS,
-                row_y: at.row_y,
+                // Above the cursor's row; below the last line typed.
+                row_y: match menu.side {
+                    flux_renderer::MenuSide::Above => at.row_y,
+                    flux_renderer::MenuSide::Below => at.last_row_y,
+                },
+                side: menu.side,
+                count: menu.count,
+                band: menu.band,
                 detail: menu.detail.as_ref(),
             });
         } else if !matches!(self.overlays.popup, PopupState::Search) {
@@ -77,6 +89,7 @@ impl App {
             history_frame,
             history_row,
             panes_top,
+            window_bottom: num::f32_from_u32(self.view.screen.height),
         };
         let mut laid = BarsLaidOut {
             bars: Vec::new(),
@@ -92,6 +105,9 @@ impl App {
             if focused {
                 laid.focused_only = one.focused_only;
             }
+        }
+        if let Some(at) = &mut laid.focused_only.anchor {
+            at.room.clear.1 = clear_bottom(at, &laid.bars);
         }
         Some(laid)
     }
@@ -128,13 +144,23 @@ impl App {
             })
             .flatten();
         let anchor = focused.then(|| {
-            let row_y =
-                top_y + measures.cell_height * num::f32_from_usize(1 + pane.input.cursor_line());
+            let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
+            let row_y = row(pane.input.cursor_line());
+            let last_row_y = row(lines.saturating_sub(1));
+            let under = last_row_y + measures.cell_height;
             MenuAnchor {
                 pane_x: vp.x,
                 pane_width: vp.width,
                 row_y,
-                room: row_y - measures.panes_top,
+                last_row_y,
+                room: super::MenuRoom {
+                    row_y,
+                    under,
+                    pane: (vp.y, vp.y + vp.height),
+                    // Narrowed once every pane's bar is laid out.
+                    clear: (vp.y, measures.window_bottom),
+                    window: (measures.panes_top, measures.window_bottom),
+                },
                 col: cursor_cell(&pane.input),
             }
         });
@@ -226,6 +252,20 @@ impl App {
     }
 }
 
+/// How far down a menu under the focused pane's bar may reach and
+/// lie over no line being typed elsewhere: to the top of the nearest
+/// input bar under it that is in its way, or as far as it could
+/// before (the bottom of the window).
+fn clear_bottom(at: &MenuAnchor, bars: &[flux_renderer::InputBar]) -> f32 {
+    bars.iter()
+        .filter(|bar| {
+            let [x, top] = bar.origin;
+            top >= at.room.under && x < at.pane_x + at.pane_width && x + bar.width > at.pane_x
+        })
+        .map(|bar| bar.origin[1])
+        .fold(at.room.clear.1, f32::min)
+}
+
 /// Where the cursor goes in `pane`'s input bar, if it has one: only
 /// the focused pane's, and only at a prompt. While a program runs,
 /// keys go to it and its own cursor shows where; a second one in the
@@ -244,6 +284,8 @@ struct BarMeasures {
     history_row: f32,
     /// Where the panes begin, under the title bar.
     panes_top: f32,
+    /// Where the window ends.
+    window_bottom: f32,
 }
 
 impl BarMeasures {
@@ -263,10 +305,12 @@ impl BarMeasures {
 struct MenuAnchor {
     pane_x: f32,
     pane_width: f32,
-    /// The top of the cursor's row.
+    /// The top of the cursor's row: a menu above ends over it.
     row_y: f32,
-    /// The height between the top of the panes and the cursor's row.
-    room: f32,
+    /// The top of the last line being typed: a menu below starts
+    /// under it, so that no line of the command is covered.
+    last_row_y: f32,
+    room: super::MenuRoom,
     /// The cell the cursor is in, from the start of its line.
     col: usize,
 }

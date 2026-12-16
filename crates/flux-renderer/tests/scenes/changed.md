@@ -130,3 +130,5 @@ macOS job is.
 - pane-styles@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
 - pane-wide-on-colors@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
 - panes-one-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- detail-by-the-top@*.png: the card is level with the row stood on, at the menu's top, where it was pushed down to a margin from the window's top; a card with no room over the line being typed is no longer pushed down over it, it is not drawn
+- places@*.txt: the place of that card in detail-by-the-top, 4 px from the top where it was a margin lower

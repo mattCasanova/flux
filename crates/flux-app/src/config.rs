@@ -83,6 +83,9 @@ pub(crate) struct FluxConfig {
     /// `[input]` — the box commands are typed in.
     #[serde(default)]
     pub input: InputConfig,
+    /// `[completion]` — what Tab offers in the input box.
+    #[serde(default)]
+    pub completion: CompletionConfig,
     /// `[cursor]` — the text cursor's shape, and whether it blinks.
     #[serde(default)]
     pub cursor: CursorConfig,
@@ -203,6 +206,20 @@ pub(crate) struct InputConfig {
 impl Default for InputConfig {
     fn default() -> Self {
         Self { color: true }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct CompletionConfig {
+    /// Offer names that start with a dot when no dot is typed. With
+    /// a dot typed they are always offered.
+    #[serde(default = "default_true")]
+    pub show_hidden: bool,
+}
+
+impl Default for CompletionConfig {
+    fn default() -> Self {
+        Self { show_hidden: true }
     }
 }
 

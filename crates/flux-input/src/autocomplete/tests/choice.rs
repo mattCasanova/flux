@@ -13,7 +13,8 @@ fn open_on(names: &[&str]) -> (tempfile::TempDir, Autocomplete) {
         fs::write(dir.path().join(name), "").unwrap();
     }
     let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+    ac.trigger(Some(dir.path()), &token("ls ", 3, 3, "ls"))
+        .unwrap();
     (dir, ac)
 }
 
@@ -70,23 +71,24 @@ fn cycling_wraps_around_both_ends() {
     );
 }
 
-/// With more entries than rows, the choice stays among the twelve
-/// rows shown.
+/// With more entries than a menu has rows, the choice goes on to
+/// the last of them: the cap of twelve it used to stop at left the
+/// rest out of reach.
 #[test]
-fn the_choice_stays_among_the_twelve_rows_shown() {
+fn the_choice_goes_past_the_twelfth_entry() {
     let names = fourteen();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (_dir, mut ac) = open_on(&names);
-    assert_eq!(ac.visible_candidates().len(), 12);
+    assert_eq!(ac.visible_candidates().len(), 14);
     for _ in 0..20 {
         ac.select_next();
     }
-    assert_eq!(ac.selected_index(), 11, "stops at the last row shown");
+    assert_eq!(ac.selected_index(), 13, "stops at the last");
     let next: Step = Autocomplete::cycle_next;
     let prev: Step = Autocomplete::cycle_prev;
-    walk(&mut ac, &[(next, 0), (prev, 11), (prev, 10)]);
-    assert!(!ac.select(12), "the thirteenth is not shown");
-    assert_eq!(ac.selected_index(), 10);
+    walk(&mut ac, &[(next, 0), (prev, 13), (prev, 12)]);
+    assert!(!ac.select(14), "there is no fifteenth");
+    assert_eq!(ac.selected_index(), 12);
 }
 
 /// A closed popup has no rows to move among; one that is open with
@@ -125,7 +127,7 @@ fn the_popup_says_where_its_word_starts_and_what_is_chosen() {
     }
     let mut ac = Autocomplete::default();
     assert_eq!((ac.token_start(), ac.visible_len()), (0, 0));
-    ac.trigger(dir.path(), &token("ls -l ", 6, 6, "ls"))
+    ac.trigger(Some(dir.path()), &token("ls -l ", 6, 6, "ls"))
         .unwrap();
     assert_eq!(
         (ac.token_start(), ac.selected_index(), ac.visible_len()),
@@ -133,7 +135,7 @@ fn the_popup_says_where_its_word_starts_and_what_is_chosen() {
     );
     assert!(ac.select(2));
     assert_eq!(ac.selected_index(), 2);
-    assert_eq!(ac.commit("ls -l ", 6), Some((6, "c".to_string())));
+    assert_eq!(ac.commit("ls -l ", 6), Some((6..6, "c".to_string())));
 }
 
 /// When typing leaves fewer rows than the one chosen, the choice
@@ -190,13 +192,17 @@ fn a_word_on_a_later_line_is_completed_after_that_line_s_command() {
     assert_eq!(Autocomplete::should_trigger("ls x\necho s", 11), None);
 }
 
-/// `~` alone names the home folder: its entries are offered, and
-/// one taken is written after `~/`.
+/// `~` alone is the home folder: Tab gives it its slash, and after
+/// the slash the home folder's entries are offered.
 #[test]
-fn a_tilde_alone_lists_the_home_folder() {
+fn a_tilde_alone_is_the_home_folder() {
     let home = dirs::home_dir().expect("the tests run as a user with a home folder");
     let mut ac = Autocomplete::default();
-    ac.trigger(Path::new("/"), &token("ls ~", 4, 3, "ls"))
+    ac.trigger(Some(Path::new("/")), &token("ls ~", 4, 3, "ls"))
+        .unwrap();
+    assert_eq!(ac.selected_path(), Some((home.clone(), "~/".to_string())));
+    assert_eq!(ac.commit("ls ~", 4), Some((3..4, "~/".to_string())));
+    ac.trigger(Some(Path::new("/")), &token("ls ~/", 5, 3, "ls"))
         .unwrap();
     assert_eq!(ac.listed(), home);
     assert_eq!(ac.raw_dir_token, "~/");

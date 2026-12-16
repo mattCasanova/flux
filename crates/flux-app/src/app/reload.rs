@@ -43,6 +43,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.sidebar.animate = from.sidebar.animate;
     into.session.restore = from.session.restore;
     into.input.color = from.input.color;
+    into.completion.show_hidden = from.completion.show_hidden;
     into.cursor = from.cursor.clone();
     into.ui = from.ui.clone();
     into.scrollback.lines = from.scrollback.lines;

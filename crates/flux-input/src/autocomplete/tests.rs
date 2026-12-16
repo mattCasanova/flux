@@ -6,7 +6,13 @@ use std::fs;
 use super::*;
 
 mod choice;
+mod command;
+mod cursor;
+mod folders;
+mod hidden;
 mod listing;
+mod quoting;
+mod typed;
 
 /// The word of `buffer` from byte `start` to the cursor, typed
 /// after `command`.
@@ -17,6 +23,15 @@ const fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &'a st
         cursor,
         command,
     }
+}
+
+/// The popup after `command` and a space are typed in `dir`.
+fn after_command(dir: &Path, command: &str) -> Autocomplete {
+    let line = format!("{command} ");
+    let word = token(&line, line.len(), line.len(), command);
+    let mut ac = Autocomplete::default();
+    ac.trigger(Some(dir), &word).unwrap();
+    ac
 }
 
 /// The entry stood on can be picked by its place in the list,
@@ -31,7 +46,8 @@ fn the_entry_stood_on_is_known_by_its_path() {
     assert_eq!(ac.selected_path(), None);
     assert!(!ac.select(0), "nothing is on offer");
 
-    ac.trigger(&dir, &token("cat src/", 8, 4, "cat")).unwrap();
+    ac.trigger(Some(&dir), &token("cat src/", 8, 4, "cat"))
+        .unwrap();
     assert_eq!(ac.listed(), dir.join("src"));
     assert_eq!(
         ac.selected_path(),
@@ -84,9 +100,7 @@ fn cd_shows_only_directories() {
     fs::create_dir(dir.path().join("subdir")).unwrap();
     fs::write(dir.path().join("file.txt"), "").unwrap();
 
-    let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
-
+    let ac = after_command(dir.path(), "cd");
     assert!(ac.active());
     let visible = ac.visible_candidates();
     assert_eq!(visible.len(), 1);
@@ -100,9 +114,7 @@ fn ls_shows_files_and_directories() {
     fs::create_dir(dir.path().join("subdir")).unwrap();
     fs::write(dir.path().join("file.txt"), "").unwrap();
 
-    let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
-
+    let ac = after_command(dir.path(), "ls");
     assert!(ac.active());
     let visible = ac.visible_candidates();
     assert_eq!(visible.len(), 2);
@@ -116,9 +128,7 @@ fn hides_dotfiles() {
     fs::create_dir(dir.path().join(".hidden")).unwrap();
     fs::write(dir.path().join("visible.txt"), "").unwrap();
 
-    let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
-
+    let ac = after_command(dir.path(), "ls");
     let visible = ac.visible_candidates();
     assert_eq!(visible.len(), 1);
     assert_eq!(visible[0].name, "visible.txt");
@@ -130,9 +140,10 @@ fn commit_appends_slash_for_dirs() {
     fs::create_dir(dir.path().join("mydir")).unwrap();
 
     let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("cd ", 3, 3, "cd")).unwrap();
-    let (start, result) = ac.commit("cd ", 3).unwrap();
-    assert_eq!(start, 3);
+    ac.trigger(Some(dir.path()), &token("cd ", 3, 3, "cd"))
+        .unwrap();
+    let (over, result) = ac.commit("cd ", 3).unwrap();
+    assert_eq!(over, 3..3);
     assert_eq!(result, "mydir/"); // raw_dir_token is "" so just the name
 }
 
@@ -144,7 +155,8 @@ fn filter_narrows_candidates() {
     fs::write(dir.path().join("gamma.txt"), "").unwrap();
 
     let mut ac = Autocomplete::default();
-    ac.trigger(dir.path(), &token("ls ", 3, 3, "ls")).unwrap();
+    ac.trigger(Some(dir.path()), &token("ls ", 3, 3, "ls"))
+        .unwrap();
     assert_eq!(ac.visible_candidates().len(), 3);
 
     // Simulate typing "al"
@@ -159,10 +171,13 @@ fn filter_narrows_candidates() {
 /// and the next step to panic).
 #[test]
 fn a_token_after_a_wide_space_starts_on_a_character() {
-    let buffer = "cd\u{3000}sr";
+    // A wide space is a character of the word, as it is to a shell:
+    // the word after it starts where the wide space does.
+    let buffer = "cd x\u{3000}sr";
     let found = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
-    assert_eq!((found.start, found.command), (5, "cd"));
-    assert_eq!(buffer.get(found.start..), Some("sr"));
+    assert_eq!((found.start, found.command), (3, "cd"));
+    assert_eq!(buffer.get(found.start..), Some("x\u{3000}sr"));
+    assert_eq!(Autocomplete::should_trigger("cd\u{3000}sr", 7), None);
     assert_eq!(
         Autocomplete::should_trigger("cd sr", 5),
         Some(token("cd sr", 5, 3, "cd"))
@@ -177,8 +192,8 @@ fn offsets_that_are_not_in_the_line_open_nothing() {
     assert_eq!(Autocomplete::should_trigger(buffer, 99), None);
     let mut ac = Autocomplete::default();
     let here = Path::new(".");
-    assert!(ac.trigger(here, &token(buffer, 4, 3, "cd")).is_err());
-    assert!(ac.trigger(here, &token(buffer, 2, 3, "cd")).is_err());
+    assert!(ac.trigger(Some(here), &token(buffer, 4, 3, "cd")).is_err());
+    assert!(ac.trigger(Some(here), &token(buffer, 2, 3, "cd")).is_err());
     assert!(!ac.active());
     ac.active = true;
     ac.token_start = 3;

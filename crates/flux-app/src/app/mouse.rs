@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+mod menu;
 mod place;
 mod press;
 mod report;

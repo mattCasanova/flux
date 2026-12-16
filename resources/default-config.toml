@@ -135,6 +135,13 @@ font_family = ""
 # the theme's own red, green, yellow, magenta and cyan.
 color = true
 
+[completion]
+# What Tab offers after a command that takes a path. Names that start
+# with a dot (.git, .zshrc) are offered with the rest, after them.
+# Set to false to leave them out until you type the dot: `ls .` and
+# Tab always offers them.
+show_hidden = true
+
 [terminal]
 # Let a program in a pane put text on the system clipboard (OSC 52).
 # It is how vim, tmux and others copy from the far side of ssh. Each

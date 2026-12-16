@@ -1,16 +1,21 @@
 //! Inline path autocomplete — v1 of Flux's autocomplete system.
 //!
 //! Triggers after a known path-taking command (cd, ls, vim, etc.).
-//! Data source: `std::fs::read_dir` of the shell's cwd (from OSC 7).
+//! Data source: `std::fs::read_dir` of the folder the typed word
+//! names, a relative one taken from the shell's cwd (from OSC 7).
 //! Filtering is prefix-match only — fuzzy matching via `nucleo` lands
 //! in v0.3.
 
 mod listing;
+mod quoting;
+mod typed;
+mod words;
 
 use std::io;
 use std::path::Path;
 
-use listing::{expand_shell_vars, list_directory};
+use listing::{Vars, from_env, list_directory};
+use typed::Offer;
 
 /// Commands that take path arguments — autocomplete triggers after
 /// a space following one of these.
@@ -22,8 +27,6 @@ const PATH_COMMANDS: &[&str] = &[
 /// Commands that only accept directories.
 const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
 
-const MAX_VISIBLE: usize = 12;
-
 /// An entry of the listed folder that the popup can offer.
 #[derive(Debug, Clone)]
 pub struct Candidate {
@@ -32,6 +35,49 @@ pub struct Candidate {
     pub name: String,
     /// What the entry is on disk.
     pub kind: CandidateKind,
+    /// A slash is written after it when it is taken.
+    slash: bool,
+}
+
+impl Candidate {
+    /// Whether a slash is written after the entry when it is taken:
+    /// it is a folder, or a link to one offered to a command that
+    /// takes only folders (`cd`). A link is otherwise written bare,
+    /// as bash writes it: `rm link/` is the folder it leads to.
+    #[must_use]
+    pub const fn takes_slash(&self) -> bool {
+        self.slash
+    }
+}
+
+/// Why nothing could be offered for a word.
+#[derive(Debug)]
+pub enum TriggerError {
+    /// A relative path was typed and the shell has not said what
+    /// folder it is in (no OSC 7 yet): only a path from the root
+    /// can be completed.
+    ShellFolderUnknown,
+    /// The folder could not be read.
+    Io(io::Error),
+}
+
+impl std::fmt::Display for TriggerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ShellFolderUnknown => f.write_str(
+                "this shell has not said which folder it is in; only whole paths complete",
+            ),
+            Self::Io(e) => write!(f, "the folder could not be read: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for TriggerError {}
+
+impl From<typed::ShellFolderUnknown> for TriggerError {
+    fn from(_: typed::ShellFolderUnknown) -> Self {
+        Self::ShellFolderUnknown
+    }
 }
 
 /// What a candidate is on disk. Decides its icon and color, and
@@ -74,13 +120,18 @@ pub struct Autocomplete {
     /// Byte offset in the editor buffer where the partial token starts.
     token_start: usize,
     prefix: String,
-    /// The raw token from the buffer that resolved to the directory we
-    /// listed. E.g., `$HOME/` or `src/`. Used by `commit` to build the
-    /// full replacement path since the raw buffer contains unexpanded
-    /// vars that `rfind('/')` can't split correctly.
+    /// What was typed before the last part of the path, byte for
+    /// byte, that names the folder listed: `$HOME/` or `src/`, or
+    /// nothing. An entry taken is written after it.
     raw_dir_token: String,
+    /// The quotes an entry taken is written in.
+    context: quoting::Context,
+    /// The one candidate is the word itself, a folder in full
+    /// (`$TMPDIR`, `~`, `..`): taking it gives the word its slash.
+    itself: bool,
     /// The folder that was listed: every candidate is in it.
     listed: std::path::PathBuf,
+    show_hidden: bool,
     active: bool,
 }
 
@@ -89,6 +140,14 @@ impl Autocomplete {
     #[must_use]
     pub const fn active(&self) -> bool {
         self.active
+    }
+
+    /// Say whether names that start with a dot are offered when no
+    /// dot is typed (`[completion] show_hidden`). With a dot typed
+    /// they always are. Takes effect when the popup next opens or
+    /// its filter next changes.
+    pub const fn set_show_hidden(&mut self, show: bool) {
+        self.show_hidden = show;
     }
 
     /// Index of the chosen row among `visible_candidates`, from 0.
@@ -104,19 +163,22 @@ impl Autocomplete {
         self.token_start
     }
 
-    /// The candidates that match the typed prefix, in the order shown.
-    /// At most `MAX_VISIBLE` (12) of them.
+    /// The candidates that match the typed prefix, in the order
+    /// shown: all of them, however many. The menu draws as many as it
+    /// has room for and scrolls.
     #[must_use]
     pub fn visible_candidates(&self) -> Vec<&Candidate> {
         self.visible
             .iter()
-            .take(MAX_VISIBLE)
             .filter_map(|&i| self.all_candidates.get(i))
             .collect()
     }
 
     /// Check if autocomplete should trigger at the current cursor
-    /// position. Returns the word for [`Self::trigger`] if yes.
+    /// position. Returns the word for [`Self::trigger`] if yes: the
+    /// cursor is in an argument of a command that takes paths. The
+    /// line is read as a shell reads it (quotes, backslashes, `;`
+    /// and `|`, `sudo` and the like before the command).
     #[must_use]
     pub fn should_trigger(buffer: &str, cursor: usize) -> Option<Token<'_>> {
         let Some(before) = buffer.get(..cursor) else {
@@ -126,116 +188,90 @@ impl Autocomplete {
             );
             return None;
         };
-        let line = before.rsplit_once('\n').map_or(before, |(_, line)| line);
-        let line_start = before.len() - line.len();
-        let first_token = line.split_whitespace().next()?;
-        if !PATH_COMMANDS.contains(&first_token) {
-            return None;
-        }
-
-        // The token starts after the last whitespace character, which
-        // may be longer than one byte.
-        let partial_start = before
-            .char_indices()
-            .rev()
-            .find(|(_, c)| c.is_whitespace())
-            .map_or(line_start, |(i, c)| i + c.len_utf8());
-
-        // Still typing the command name — don't trigger.
-        let first_token_end = line_start + first_token.len();
-        if partial_start <= first_token_end {
-            return None;
-        }
-
+        let found = words::at_cursor(before)?;
+        let command = PATH_COMMANDS
+            .iter()
+            .find(|known| **known == found.command)?;
         Some(Token {
             buffer,
-            start: partial_start,
+            start: found.word.start,
             cursor,
-            command: first_token,
+            command,
         })
     }
 
-    /// Populate candidates from `cwd` and filter by what is typed of
-    /// `token` so far.
+    /// Populate candidates for `token`, typed in the shell's folder
+    /// `cwd`, and filter by what is typed of it so far.
     ///
-    /// If the partial token contains `/` (e.g., `src/lib`), the
-    /// directory portion is resolved relative to `cwd` and we list
-    /// that subdirectory instead. The prefix becomes just the filename
-    /// part after the last `/`.
+    /// The word is cut after its last slash: `src/lib` lists
+    /// `cwd/src` for names that start `lib`, and `src` lists `cwd`
+    /// for names that start `src`, the folder `src` among them. A
+    /// relative path is taken from `cwd`, which is `None` until the
+    /// shell has said where it is.
     ///
     /// # Errors
     ///
-    /// If the folder to list cannot be read, or if the token's start
-    /// and cursor do not mark out a piece of its line. A partial path
-    /// whose folder part does not exist is not an error: the popup
-    /// stays closed.
-    pub fn trigger(&mut self, cwd: &Path, token: &Token<'_>) -> io::Result<()> {
-        let Token {
-            buffer,
-            start: token_start,
-            cursor,
-            command,
-        } = *token;
-        let dirs_only = DIR_ONLY_COMMANDS.contains(&command);
-        let raw_partial = buffer.get(token_start..cursor).ok_or_else(|| {
-            io::Error::new(
+    /// If the folder to list cannot be read, or if the path is
+    /// relative and `cwd` is not known. A word that names no folder
+    /// that is there is not an error: the popup stays closed.
+    pub fn trigger(&mut self, cwd: Option<&Path>, token: &Token<'_>) -> Result<(), TriggerError> {
+        self.trigger_with(cwd, token, &from_env)
+    }
+
+    /// [`Self::trigger`], with the variables looked up in `vars`.
+    fn trigger_with(
+        &mut self,
+        cwd: Option<&Path>,
+        token: &Token<'_>,
+        vars: Vars<'_>,
+    ) -> Result<(), TriggerError> {
+        self.dismiss();
+        let found = token
+            .buffer
+            .get(..token.cursor)
+            .and_then(words::at_cursor)
+            .filter(|found| found.word.start == token.start);
+        let Some(found) = found else {
+            return Err(TriggerError::Io(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "bytes {token_start}..{cursor} are not a piece of the {}-byte line",
-                    buffer.len()
+                    "no word of the {}-byte line starts at byte {} and ends at the cursor, byte {}",
+                    token.buffer.len(),
+                    token.start,
+                    token.cursor
                 ),
-            )
-        })?;
-
-        // Expand ~ and $ENV_VARS before resolving the path.
-        let mut expanded = expand_shell_vars(raw_partial);
-        // If expansion produced a directory path without a trailing /,
-        // append it so the path splitter treats it as a complete dir.
-        let expansion_added_slash = !expanded.ends_with('/') && Path::new(&expanded).is_dir();
-        if expansion_added_slash {
-            expanded.push('/');
-        }
-        let partial = &expanded;
-
-        // Resolve subdirectory paths: "src/lib" → list "cwd/src", prefix "lib"
-        let (list_dir, prefix) = if let Some((dir_part, file_part)) = partial
-            .rfind('/')
-            .and_then(|last_slash| partial.split_at_checked(last_slash + 1))
-        {
-            let resolved = if Path::new(dir_part).is_absolute() {
-                std::path::PathBuf::from(dir_part)
-            } else {
-                cwd.join(dir_part)
-            };
-            if resolved.is_dir() {
-                (resolved, file_part.to_string())
-            } else {
-                // Path doesn't exist — no candidates.
-                self.active = false;
-                return Ok(());
+            )));
+        };
+        let Some(typed) = typed::read(token.buffer, &found, cwd, vars)? else {
+            return Ok(());
+        };
+        self.token_start = token.start;
+        self.context = typed.shape.context;
+        match typed.shape.offer {
+            Offer::Names(prefix) => {
+                let dirs_only = DIR_ONLY_COMMANDS.contains(&token.command);
+                self.all_candidates =
+                    list_directory(&typed.folder, dirs_only).map_err(TriggerError::Io)?;
+                self.prefix = prefix;
+                self.raw_dir_token = typed.shape.kept;
             }
-        } else {
-            (cwd.to_path_buf(), partial.clone())
-        };
-
-        self.all_candidates = list_directory(&list_dir, dirs_only)?;
-        self.listed = list_dir;
-        self.token_start = token_start;
-        self.prefix = prefix;
-        // Build the raw directory token for commit — the unexpanded
-        // text that maps to the directory we listed.
-        self.raw_dir_token = if let Some(dir) = raw_partial
-            .rfind('/')
-            .and_then(|last_slash| raw_partial.get(..=last_slash))
-        {
-            dir.to_string()
-        } else if expansion_added_slash {
-            // Expansion resolved to a dir (e.g., $HOME → /Users/matt/).
-            // The raw token IS the directory — append / for commit.
-            format!("{raw_partial}/")
-        } else {
-            String::new()
-        };
+            Offer::Itself => {
+                let word = token.buffer.get(token.start..token.cursor);
+                self.prefix = word.map(str::to_string).ok_or_else(|| {
+                    TriggerError::Io(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "the word found is not a piece of its line",
+                    ))
+                })?;
+                self.all_candidates = vec![Candidate {
+                    name: self.prefix.clone(),
+                    kind: CandidateKind::Directory,
+                    slash: true,
+                }];
+                self.itself = true;
+            }
+        }
+        self.listed = typed.folder;
         self.selected = 0;
         self.recompute_visible();
         self.active = !self.visible.is_empty();
@@ -252,48 +288,64 @@ impl Autocomplete {
             self.dismiss();
             return false;
         }
-        let Some(partial) = buffer.get(self.token_start..cursor) else {
-            log::error!(
-                "the token being completed is bytes {}..{cursor}, which are not a piece of the {}-byte line; the popup is closed",
-                self.token_start,
-                buffer.len()
-            );
+        // The line is read afresh: what is typed may have opened a
+        // quote, or left the folder that was listed.
+        let shape = buffer
+            .get(..cursor)
+            .and_then(words::at_cursor)
+            .filter(|found| found.word.start == self.token_start && !self.itself)
+            .and_then(|found| typed::shape(buffer, &found))
+            .filter(|shape| shape.kept == self.raw_dir_token);
+        let Some(typed::Shape {
+            offer: Offer::Names(prefix),
+            context,
+            ..
+        }) = shape
+        else {
+            // The word no longer names the folder listed.
             self.dismiss();
             return false;
         };
-        // Use only the part after the last `/` as the prefix filter,
-        // since candidates are filenames within the resolved directory.
-        self.prefix = partial
-            .rsplit_once('/')
-            .map_or(partial, |(_, file)| file)
-            .to_string();
+        self.context = context;
+        self.prefix = prefix;
         self.recompute_visible();
         if self.visible.is_empty() {
             self.dismiss();
             return false;
         }
-        if self.selected >= self.visible.len().min(MAX_VISIBLE) {
-            self.selected = self.visible.len().min(MAX_VISIBLE) - 1;
+        if self.selected >= self.visible.len() {
+            self.selected = self.visible.len() - 1;
         }
         true
     }
 
+    /// The candidates whose names start with what is typed. A name
+    /// that starts with a dot is among them when a dot is typed, and
+    /// otherwise only if hidden names are shown: then after the
+    /// others.
     fn recompute_visible(&mut self) {
-        self.visible.clear();
         let prefix_lower = self.prefix.to_lowercase();
-        for (i, cand) in self.all_candidates.iter().enumerate() {
-            if cand.name.to_lowercase().starts_with(&prefix_lower) {
-                self.visible.push(i);
-            }
-        }
+        let hidden_too = self.show_hidden || prefix_lower.starts_with('.');
+        let matches = self
+            .all_candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, cand)| cand.name.to_lowercase().starts_with(&prefix_lower));
+        let (hidden, plain): (Vec<_>, Vec<_>) =
+            matches.partition(|(_, cand)| cand.name.starts_with('.'));
+        self.visible = plain
+            .iter()
+            .chain(hidden.iter().filter(|_| hidden_too))
+            .map(|(index, _)| *index)
+            .collect();
     }
 
-    /// Move the choice down a row. Stops at the last row shown.
-    pub fn select_next(&mut self) {
+    /// Move the choice down a row. Stops at the last.
+    pub const fn select_next(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if self.selected + 1 < max {
             self.selected += 1;
         }
@@ -308,22 +360,22 @@ impl Autocomplete {
     }
 
     /// Advance with wrap-around — Tab-cycling through the menu.
-    pub fn cycle_next(&mut self) {
+    pub const fn cycle_next(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if max > 0 {
             self.selected = (self.selected + 1) % max;
         }
     }
 
     /// Step backwards with wrap-around — Shift+Tab.
-    pub fn cycle_prev(&mut self) {
+    pub const fn cycle_prev(&mut self) {
         if !self.active {
             return;
         }
-        let max = self.visible.len().min(MAX_VISIBLE);
+        let max = self.visible.len();
         if max > 0 {
             self.selected = (self.selected + max - 1) % max;
         }
@@ -331,8 +383,8 @@ impl Autocomplete {
 
     /// Stand on the candidate at `index` of those shown. False if
     /// there is none there.
-    pub fn select(&mut self, index: usize) -> bool {
-        if !self.active || index >= self.visible.len().min(MAX_VISIBLE) {
+    pub const fn select(&mut self, index: usize) -> bool {
+        if !self.active || index >= self.visible.len() {
             return false;
         }
         self.selected = index;
@@ -350,13 +402,14 @@ impl Autocomplete {
             .visible
             .get(self.selected)
             .and_then(|&i| self.all_candidates.get(i))?;
-        let slash = if cand.kind == CandidateKind::Directory {
-            "/"
+        let slash = if cand.takes_slash() { "/" } else { "" };
+        let on_disk = if self.itself {
+            self.listed.clone()
         } else {
-            ""
+            self.listed.join(&cand.name)
         };
         Some((
-            self.listed.join(&cand.name),
+            on_disk,
             format!("{}{}{slash}", self.raw_dir_token, cand.name),
         ))
     }
@@ -367,18 +420,21 @@ impl Autocomplete {
         &self.listed
     }
 
-    /// Number of candidates currently shown.
+    /// Number of candidates that match what is typed.
     #[must_use]
     pub const fn visible_len(&self) -> usize {
         self.visible.len()
     }
 
-    /// Return `(replace_start, replacement)` for the selected candidate.
-    /// Replaces the entire token (from `token_start`) with the raw
-    /// directory prefix + candidate name. This correctly handles
-    /// expanded vars like `$HOME/Documents/`.
+    /// Return the bytes of the line to replace and what replaces them
+    /// for the selected candidate: the word, from `token_start` to
+    /// the cursor, is replaced by what was typed before its last
+    /// part, byte for byte, and the candidate's name written as the
+    /// shell needs it (escaped, or inside the quote that is open).
+    /// What is left of the word after the cursor is replaced too
+    /// when the replacement ends with it.
     #[must_use]
-    pub fn commit(&self, _buffer: &str, _cursor: usize) -> Option<(usize, String)> {
+    pub fn commit(&self, buffer: &str, cursor: usize) -> Option<(std::ops::Range<usize>, String)> {
         if !self.active {
             return None;
         }
@@ -386,16 +442,36 @@ impl Autocomplete {
             .visible
             .get(self.selected)
             .and_then(|&i| self.all_candidates.get(i))?;
-        let name = match cand.kind {
-            CandidateKind::Directory => format!("{}/", cand.name),
-            CandidateKind::File | CandidateKind::Symlink | CandidateKind::Other => {
-                cand.name.clone()
-            }
+        if self.itself {
+            // The word as typed, with the slash it lacked.
+            return Some((self.token_start..cursor, format!("{}/", cand.name)));
+        }
+        // A name that starts its word with a dash would be read as an
+        // option: `./` before it says it is a file.
+        let guard = if self.raw_dir_token.is_empty() && cand.name.starts_with('-') {
+            "./"
+        } else {
+            ""
         };
-        // Build full replacement: raw dir token + candidate name.
-        // E.g., "$HOME/" + "Documents/" or "src/flux/" + "lib.rs"
-        let replacement = format!("{}{}", self.raw_dir_token, name);
-        Some((self.token_start, replacement))
+        // What was typed before the name, as typed, and the name as
+        // the shell must read it to mean this entry and no more.
+        let name = quoting::written(
+            &format!("{guard}{}", cand.name),
+            cand.takes_slash(),
+            self.context,
+        );
+        let replacement = format!("{}{name}", self.raw_dir_token);
+        // What is left of the word after the cursor goes too, if it
+        // is how the replacement ends.
+        let rest = buffer
+            .get(cursor..)
+            .map(|after| quoting::rest_of_word(after, self.context.style()))
+            .filter(|rest| replacement.ends_with(rest));
+        let end = match rest {
+            Some(rest) => cursor + rest.len(),
+            None => cursor,
+        };
+        Some((self.token_start..end, replacement))
     }
 
     /// Close the popup and forget the listing.
@@ -406,6 +482,8 @@ impl Autocomplete {
         self.selected = 0;
         self.prefix.clear();
         self.raw_dir_token.clear();
+        self.context = quoting::Context::default();
+        self.itself = false;
     }
 }
 

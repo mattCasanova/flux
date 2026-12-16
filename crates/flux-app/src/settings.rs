@@ -61,6 +61,7 @@ pub(crate) enum Setting {
     Padding,
     BoldBright,
     InputColor,
+    CompletionHidden,
     CursorUnderline,
     CursorBlink,
     SidebarVisible,
@@ -122,6 +123,7 @@ pub(crate) fn sections() -> Vec<(&'static str, Vec<Setting>)> {
                 Setting::Padding,
                 Setting::BoldBright,
                 Setting::InputColor,
+                Setting::CompletionHidden,
                 Setting::CursorUnderline,
                 Setting::CursorBlink,
             ],
@@ -168,6 +170,7 @@ impl Setting {
             Self::Padding => "Padding",
             Self::BoldBright => "Bright bold text",
             Self::InputColor => "Color the command line",
+            Self::CompletionHidden => "Complete hidden names",
             Self::CursorUnderline => "Underline cursor",
             Self::CursorBlink => "Blinking cursor",
             Self::SidebarVisible => "Show sidebar",
@@ -197,6 +200,9 @@ impl Setting {
             Self::Padding => "Space between the window's edge and the text, in points",
             Self::InputColor => {
                 "As you type: green for a command that exists, red for one that does not"
+            }
+            Self::CompletionHidden => {
+                "Tab offers names that start with a dot; off, only once you type the dot"
             }
             Self::CursorUnderline => "A bar under the character; off is a block over it",
             Self::CursorBlink => "On and off about once a second",
@@ -229,6 +235,7 @@ impl Setting {
             Self::Padding => Some(("window", "padding_horizontal")),
             Self::BoldBright => Some(("theme", "bold_is_bright")),
             Self::InputColor => Some(("input", "color")),
+            Self::CompletionHidden => Some(("completion", "show_hidden")),
             Self::CursorUnderline => Some(("cursor", "style")),
             Self::CursorBlink => Some(("cursor", "blink")),
             Self::SidebarVisible => Some(("sidebar", "visible")),
@@ -271,6 +278,7 @@ impl Change {
             }
             (Setting::BoldBright, Value::Bool(v)) => config.theme.bold_is_bright = Some(*v),
             (Setting::InputColor, Value::Bool(v)) => config.input.color = *v,
+            (Setting::CompletionHidden, Value::Bool(v)) => config.completion.show_hidden = *v,
             (Setting::CursorUnderline, Value::Text(style)) => config.cursor.style.clone_from(style),
             (Setting::CursorBlink, Value::Bool(v)) => config.cursor.blink = *v,
             (Setting::SidebarVisible, Value::Bool(v)) => config.sidebar.visible = *v,
