@@ -15,6 +15,7 @@
 
 mod font;
 mod icons;
+mod joined;
 mod measure;
 mod pixels;
 mod raster;
@@ -28,7 +29,7 @@ pub(crate) use font::{has_family as has_font_family, installed_fonts};
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
-    Room, UiFont, UiLine, UiWeight, line_height as ui_line_height,
+    PlacedGlyph, Room, UiFont, UiLine, UiWeight, line_height as ui_line_height,
     pick_ui_family as system_ui_family,
 };
 
@@ -76,6 +77,9 @@ pub(crate) struct GlyphAtlas {
     // the four together are too large to be built on the stack.
     pub(crate) ascii_regions: [Box<[GlyphRegion; ASCII_COUNT]>; STYLE_COUNT],
     pub(crate) unicode_regions: [HashMap<char, GlyphRegion>; STYLE_COUNT],
+    /// The glyphs of each cell text of more than one code point,
+    /// by style: see `joined.rs`.
+    pub(crate) joined_lines: [HashMap<String, UiLine>; STYLE_COUNT],
 
     /// The "atlas is full" error has been logged since the atlas was
     /// last emptied.
@@ -148,6 +152,7 @@ impl GlyphAtlas {
             line_height,
             ascii_regions: blank_ascii(),
             unicode_regions: std::array::from_fn(|_| HashMap::new()),
+            joined_lines: std::array::from_fn(|_| HashMap::new()),
             full_said: false,
             icon_faces,
             ui_family,
@@ -194,6 +199,7 @@ impl GlyphAtlas {
         self.font_size = font_size;
         self.ascii_regions = blank_ascii();
         self.unicode_regions = std::array::from_fn(|_| HashMap::new());
+        self.joined_lines = std::array::from_fn(|_| HashMap::new());
         self.ui_regions.clear();
         self.full_said = false;
         self.cell_width = cell_width;

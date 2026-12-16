@@ -243,3 +243,55 @@ fn a_color_emoji_mixes_with_what_is_behind_it_by_its_alpha() {
     }
     assert!(soft > 40, "the face has soft edges to test: {soft}");
 }
+
+/// A cell whose character has more code points after it is drawn as
+/// the whole of them: a red heart with the selector that asks for
+/// the emoji is the color one, where the heart alone is drawn in
+/// the text's color; an `e` with a combining accent has the accent
+/// above it. (The code points after the first were not drawn.)
+#[test]
+fn a_cell_of_several_code_points_is_drawn_whole() {
+    let Some(mut renderer) = renderer_with_cursor() else {
+        return;
+    };
+    let mut draw = |character: char, more: &[char]| {
+        let mut grid = paper_grid();
+        grid.set(1, 2, cell(character, CellFlags::empty()));
+        grid.join(1, 2, more);
+        renderer.set_pane_grid(1, &grid, view(false));
+        renderer.capture().unwrap()
+    };
+    // Pixels of the two cells from column 2 that `is` holds for.
+    let count = |frame: &Frame, is: fn([u8; 4]) -> bool| {
+        (24..48)
+            .flat_map(|y| (24..48).map(move |x| (x, y)))
+            .filter(|&(x, y)| is(frame.pixel(x, y)))
+            .count()
+    };
+    let heart_red: fn([u8; 4]) -> bool = |[r, g, _, _]| r > 230 && g < 100;
+    let ink: fn([u8; 4]) -> bool = |pixel| close(pixel, rgba(INK));
+    let plain = draw('\u{2764}', &[]);
+    let emoji = draw('\u{2764}', &['\u{fe0f}']);
+    assert!(
+        count(&plain, ink) > 20,
+        "the plain heart is in the text's color"
+    );
+    assert_eq!(count(&plain, heart_red), 0, "and not red");
+    assert!(count(&emoji, heart_red) > 40, "the emoji heart is red");
+    assert_eq!(count(&emoji, ink), 0, "and not in the text's color");
+
+    let bare = draw('e', &[]);
+    let accented = draw('e', &['\u{301}']);
+    assert!(
+        count(&accented, ink) > count(&bare, ink) + 5,
+        "the accent is more ink: {} and {}",
+        count(&accented, ink),
+        count(&bare, ink)
+    );
+    let (_, bare_top, _, _) = super::pixels::bounds_of(&bare, INK).expect("an e");
+    let (_, top, _, _) = super::pixels::bounds_of(&accented, INK).expect("an accented e");
+    assert!(
+        top + 2 < bare_top,
+        "the accent is above the letter: {top}, {bare_top}"
+    );
+}

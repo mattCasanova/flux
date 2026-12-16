@@ -53,4 +53,24 @@ impl Renderer {
             shape: region.shape(),
         });
     }
+
+    /// The glyphs of a cell that holds several code points (`text`:
+    /// a letter and its accent, a sign and its emoji selector), the
+    /// cell's top-left corner at `at`. Each glyph lies on what is
+    /// already drawn there and paints nothing round itself, so one
+    /// does not cut another.
+    pub(crate) fn joined_glyphs(
+        &mut self,
+        text: &str,
+        style: GlyphStyle,
+        at: [f32; 2],
+        fg: Color,
+    ) -> Vec<CellInstance> {
+        let line = self.atlas.shape_joined(&self.gpu.queue, text, style);
+        let [x, y] = at;
+        let inked = |glyph: &crate::atlas::PlacedGlyph| {
+            crate::ui::kit::inked([x + glyph.x, y + glyph.y], &glyph.region, fg)
+        };
+        line.glyphs.iter().map(inked).collect()
+    }
 }

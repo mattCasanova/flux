@@ -70,8 +70,11 @@ struct PaneCells {
     block_cursor: Option<(usize, usize)>,
 }
 
-/// Where a row of a pane is drawn to: its cells, and the lines under
-/// and through its text, which go over all of them.
+/// Where a row of a pane is drawn to: its cells, and what goes over
+/// all of them: the lines under and through its text, and the glyphs
+/// of a cell of several code points, which may be wider than their
+/// cell (a sign asked for as an emoji) and would be cut by the next
+/// cell's background.
 struct RowOut<'a> {
     cells: &'a mut Vec<CellInstance>,
     lines: Vec<CellInstance>,
@@ -80,7 +83,7 @@ struct RowOut<'a> {
 /// Where one character of a row is drawn: its top-left pixel, how
 /// many cells it covers, and whether a block cursor is under it.
 #[derive(Clone, Copy)]
-struct CellAt {
+struct CellAt<'a> {
     x: f32,
     y: f32,
     span: usize,
@@ -89,6 +92,9 @@ struct CellAt {
     /// cell (its second half was erased), so its glyph runs on over
     /// this one and has to be painted out.
     after_cut_wide: bool,
+    /// All the cell's code points, when it holds more than its one
+    /// character: they are shaped and drawn together.
+    joined: Option<&'a str>,
 }
 
 impl PaneCells {
@@ -183,8 +189,9 @@ impl Renderer {
             };
             self.pane_row(grid, row, &pane, &mut out);
             lines = out.lines;
-            // Over every glyph of the row: a glyph's box is painted
-            // with its background and would cut a line drawn first.
+            // Over every cell of the row: a glyph's box is painted
+            // with its background and would cut a line drawn first,
+            // or a glyph that runs on from the cell before.
             instances.append(&mut lines);
         }
         instances.extend(cursor.filter(|_| !block));
@@ -277,6 +284,7 @@ impl Renderer {
                 span: cells_wide(grid, row, col),
                 under_cursor: cursor_col == Some(col),
                 after_cut_wide,
+                joined: grid.joined_at(row, col),
             };
             self.pane_cell(grid.get(row, col), at, pane, out);
             after_cut_wide = cut_wide(grid, row, col);
@@ -287,7 +295,13 @@ impl Renderer {
     /// One character of a pane's grid: its background and its glyph,
     /// and, kept for the end of the row, the line under it if it is
     /// underlined and the line through it if it is struck.
-    fn pane_cell(&mut self, cell: &CellData, at: CellAt, pane: &PaneCells, out: &mut RowOut<'_>) {
+    fn pane_cell(
+        &mut self,
+        cell: &CellData,
+        at: CellAt<'_>,
+        pane: &PaneCells,
+        out: &mut RowOut<'_>,
+    ) {
         let instances = &mut *out.cells;
         let width = pane.cell_w * num::f32_from_usize(at.span);
         let cell_bg = tinted_bg(cell, &self.ui);
@@ -320,7 +334,12 @@ impl Renderer {
             let style = self.cell_style(cell.flags);
             let baseline = pane.baseline;
             let character = cell.character;
-            self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
+            if let Some(text) = at.joined {
+                let glyphs = self.joined_glyphs(text, style, [at.x, at.y], fg);
+                out.lines.extend(glyphs);
+            } else {
+                self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
+            }
         }
         // Hidden text (SGR 8) shows its background and nothing else.
         if cell.flags.contains(CellFlags::HIDDEN) {

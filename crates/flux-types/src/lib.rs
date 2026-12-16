@@ -7,6 +7,7 @@
 use bitflags::bitflags;
 
 pub mod cells;
+mod joined;
 pub mod num;
 mod selection;
 mod theme;
@@ -116,6 +117,10 @@ bitflags! {
         /// The second cell of a character two cells wide: it holds
         /// nothing of its own, and is drawn with the cell before it.
         const WIDE_SPACER  = 0b0100_0000_0000;
+        /// More code points follow the cell's character and are
+        /// drawn with it (an accent, a variation selector): the
+        /// grid keeps them, see `TerminalGrid::joined_at`.
+        const JOINED       = 0b1000_0000_0000;
     }
 }
 
@@ -187,6 +192,11 @@ pub struct TerminalGrid {
     /// The links on show: URLs found in the text, and links a
     /// program marked itself (OSC 8). Their cells are underlined.
     pub links: Vec<GridLink>,
+    /// The few cells that hold more than one code point, by (row,
+    /// col): the cell's character and those that follow it, as one
+    /// text. Kept beside the cells so that a cell stays small. Read
+    /// with [`Self::joined_at`], written with [`Self::join`].
+    pub(crate) joined: std::collections::HashMap<(usize, usize), String>,
 }
 
 /// A link in a grid: the cells it covers, in reading order (it may
@@ -222,6 +232,7 @@ impl TerminalGrid {
             history_size: 0,
             sticky_header: None,
             links: Vec::new(),
+            joined: std::collections::HashMap::new(),
         }
     }
 

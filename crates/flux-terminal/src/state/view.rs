@@ -209,6 +209,11 @@ impl TerminalState {
                     flags: cell_flags(cell.flags, selected),
                 },
             );
+            // The code points of no width written after the cell's
+            // character: an accent, a variation selector.
+            if let Some(more) = cell.zerowidth() {
+                grid.join(row, col, more);
+            }
         }
 
         grid.links = links_in(&read.text, &read.runs_on, read.marked);

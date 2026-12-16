@@ -269,8 +269,9 @@ impl<'a> Canvas<'a> {
     }
 }
 
-/// One glyph in `color`, its top-left corner at `at`.
-const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance {
+/// One glyph in `color`, its top-left corner at `at`, with nothing
+/// painted round it: it lies on whatever was drawn before.
+pub(crate) const fn inked(at: [f32; 2], region: &GlyphRegion, color: Color) -> CellInstance {
     CellInstance {
         position: at,
         size: [region.pixel_width, region.pixel_height],

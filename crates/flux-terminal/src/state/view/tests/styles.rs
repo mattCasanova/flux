@@ -108,3 +108,32 @@ fn every_kind_of_underline_is_an_underline() {
         }
     }
 }
+
+/// A cell whose character is followed by code points of no width (a
+/// combining accent, a variation selector) hands them all on: the
+/// cell is flagged and the grid gives its whole text. (They were
+/// dropped: a decomposed `e` + acute was drawn as `e`, and a sign
+/// asked for as an emoji was drawn as the plain sign.) Other cells
+/// are as before.
+#[test]
+fn code_points_that_follow_a_character_are_handed_on() {
+    let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
+    state.feed("e\u{301}x \u{2764}\u{fe0f}!".as_bytes());
+    let grid = state.grid_snapshot();
+    let joined: Vec<Option<&str>> = (0..6).map(|col| grid.joined_at(0, col)).collect();
+    let want = [
+        Some("e\u{301}"),
+        None,
+        None,
+        Some("\u{2764}\u{fe0f}"),
+        None,
+        None,
+    ];
+    assert_eq!(joined, want);
+    let flagged: Vec<bool> = (0..6)
+        .map(|col| grid.get(0, col).flags.contains(CellFlags::JOINED))
+        .collect();
+    assert_eq!(flagged, [true, false, false, true, false, false]);
+    let shown: String = (0..5).map(|col| grid.get(0, col).character).collect();
+    assert_eq!(shown, "ex \u{2764}!");
+}
