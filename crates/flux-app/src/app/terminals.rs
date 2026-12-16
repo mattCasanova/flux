@@ -17,6 +17,10 @@ pub(crate) struct Terminals {
     /// Wakes the event loop from another thread — each pane's PTY
     /// reader calls a clone of it when output arrives.
     pub(crate) wake: Arc<dyn Fn() + Send + Sync>,
+    /// The shell `main` chose at launch, until the window opens:
+    /// `App::initialize` takes it to make the local domain. Chosen
+    /// once, so a `SHELL` that could not be used is warned of once.
+    pub(crate) shell: Option<Box<dyn flux_shell::Shell>>,
     /// Tabs and panes (#40); every keystroke, PTY read, and render
     /// goes through the focused pane.
     pub(crate) mux: MuxState,
@@ -39,6 +43,7 @@ impl Terminals {
     pub(crate) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
             wake,
+            shell: None,
             mux: MuxState::new(),
             session: None,
             session_save_due: None,

@@ -93,6 +93,9 @@ impl TerminalState {
                     self.tracker.reset(history_before);
                     self.view_floor = self.screen_top();
                     self.keyboard_depth = [0; 2];
+                    // The keyboard a running command started with is
+                    // gone with the rest: its end puts nothing back.
+                    self.keyboard_at_start = None;
                 }
                 marker => self.apply_shell_mark(marker, now),
             }

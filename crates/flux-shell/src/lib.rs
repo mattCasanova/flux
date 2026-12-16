@@ -15,11 +15,14 @@ mod choose;
 mod fish;
 pub mod history;
 pub mod integration;
+mod login;
 mod named;
 mod plain;
 mod zsh;
 
 use std::path::{Path, PathBuf};
+
+pub use login::Login;
 
 /// How to inject the shell integration script on startup.
 #[derive(Debug)]
@@ -64,9 +67,6 @@ pub trait Shell {
     /// RC file paths sourced on startup. None on a machine with no
     /// home folder.
     fn rc_files(&self) -> Vec<PathBuf>;
-
-    /// Command-line arguments for spawning.
-    fn spawn_args(&self) -> Vec<String>;
 }
 
 /// The user's home folder. `None` on a machine that has none, which
@@ -132,25 +132,19 @@ mod tests {
         assert!(log.is_empty(), "{log:?}");
     }
 
-    /// What each shell is started with and the files it reads, for
-    /// a machine with a home folder: (the shell, its arguments, its
-    /// rc files under the home folder, the one Flux's line goes in).
+    /// The files each shell reads, for a machine with a home folder:
+    /// (the shell, its rc files under the home folder, the one
+    /// Flux's line goes in).
     #[test]
-    fn each_shell_is_started_as_a_login_shell_and_reads_its_own_rc_files() {
+    fn each_shell_reads_its_own_rc_files() {
         let home = dirs::home_dir().expect("this machine has a home folder");
         let zsh_files = [".zshenv", ".zprofile", ".zshrc", ".zlogin"];
-        let cases: [(&str, &[&str], &[&str], &str); 2] = [
-            ("zsh", &["--login", "--interactive"], &zsh_files, ".zshrc"),
-            (
-                "bash",
-                &["--login"],
-                &[".bash_profile", ".bashrc"],
-                ".bashrc",
-            ),
+        let cases: [(&str, &[&str], &str); 2] = [
+            ("zsh", &zsh_files, ".zshrc"),
+            ("bash", &[".bash_profile", ".bashrc"], ".bashrc"),
         ];
-        for (name, args, files, rc) in cases {
+        for (name, files, rc) in cases {
             let shell = known(name);
-            assert_eq!(shell.spawn_args(), args, "{name}");
             let files: Vec<PathBuf> = files.iter().map(|file| home.join(file)).collect();
             assert_eq!(shell.rc_files(), files, "{name}");
             let Some(InjectionMethod::RcFile {
@@ -185,9 +179,8 @@ mod tests {
     /// fish has one config file, `fish/config.fish`; Flux's line
     /// goes in it.
     #[test]
-    fn fish_is_started_as_a_login_shell_and_reads_its_one_config_file() {
+    fn fish_reads_its_one_config_file() {
         let fish = known("fish");
-        assert_eq!(fish.spawn_args(), ["--login", "--interactive"]);
         let files = fish.rc_files();
         let [config] = files.as_slice() else {
             panic!("one config file, not {files:?}");

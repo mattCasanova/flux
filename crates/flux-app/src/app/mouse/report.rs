@@ -3,7 +3,6 @@
 
 use flux_types::CellPos;
 use flux_types::num;
-use winit::event::ElementState;
 
 use super::super::App;
 
@@ -68,37 +67,35 @@ impl App {
         }
     }
 
-    /// Send a press or release of the left button to the program
-    /// that asked for the mouse.
-    pub(super) fn forward_left_button(&mut self, state: ElementState) {
-        let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
-        match state {
-            ElementState::Pressed => {
-                let Some(cell) = cell else { return };
-                self.begin_drag(super::Drag::Forwarding);
-                self.mouse.last_forwarded_cell = Some(cell);
-                self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
-            }
-            ElementState::Released => {
-                // A press the program was sent is owed its
-                // release wherever the pointer has got to: off
-                // the grid, at the last cell it was told of.
-                // The button is up: whatever was being dragged in
-                // the pane is over, a selection begun before the
-                // program took the mouse included.
-                let was_down = self.mouse.end_pane_drag();
-                let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
-                    (Some(cell), _) => Some(cell),
-                    (None, last) if was_down => last,
-                    (None, _) => None,
-                };
-                if let Some(cell) = cell {
-                    self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
-                }
-                // The drag is over: the pointer may be on the rail.
-                self.aim_rail();
-            }
+    /// The left button went down in a program that asked for the
+    /// mouse: send it the press, and the drag from here is its own.
+    /// A press off the grid is sent to no one and begins nothing.
+    pub(super) fn forward_left_press(&mut self) {
+        let Some(cell) = self.pixel_to_cell(self.mouse.last_cursor_pos) else {
+            return;
+        };
+        self.begin_drag(super::Drag::Forwarding);
+        self.mouse.last_forwarded_cell = Some(cell);
+        self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
+    }
+
+    /// The left button came up on a drag the program was sent the
+    /// press of (`Drag::Forwarding`, and only then is this called):
+    /// send it the release it is owed, wherever the pointer has got
+    /// to. Off the grid, the release is at the last cell the program
+    /// was told of.
+    pub(super) fn forward_left_release(&mut self) {
+        self.mouse.end_pane_drag();
+        let last = self.mouse.last_forwarded_cell.take();
+        match self.pixel_to_cell(self.mouse.last_cursor_pos).or(last) {
+            Some(cell) => self.forward_mouse(MOUSE_BTN_LEFT, cell, false),
+            // The press noted its cell, so there is always one.
+            None => log::error!(
+                "a press was sent to the program and no cell was noted for it; its release is not sent"
+            ),
         }
+        // The drag is over: the pointer may be on the rail.
+        self.aim_rail();
     }
 }
 

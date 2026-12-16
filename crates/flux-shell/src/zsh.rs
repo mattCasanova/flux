@@ -40,8 +40,4 @@ impl Shell for Zsh {
     fn rc_files(&self) -> Vec<PathBuf> {
         crate::in_home(&[".zshenv", ".zprofile", ".zshrc", ".zlogin"])
     }
-
-    fn spawn_args(&self) -> Vec<String> {
-        vec!["--login".into(), "--interactive".into()]
-    }
 }

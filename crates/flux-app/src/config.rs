@@ -14,10 +14,12 @@ use std::path::Path;
 use crate::platform;
 
 mod edit;
+mod shell;
 mod theme;
 mod usable;
 
 pub(crate) use edit::{edit_toml_file, set_in_place, set_theme_name, set_values};
+pub(crate) use shell::ShellConfig;
 pub(crate) use theme::ThemeConfig;
 
 /// The default config file — compiled in from resources/default-config.toml.
@@ -96,6 +98,9 @@ pub(crate) struct FluxConfig {
     /// `[terminal]` — what a program in a pane may ask of Flux.
     #[serde(default)]
     pub terminal: TerminalConfig,
+    /// `[shell]` — how a pane's shell is started.
+    #[serde(default)]
+    pub shell: ShellConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]

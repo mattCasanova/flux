@@ -50,7 +50,14 @@ impl App {
                 }
             }
             let allowed = self.prefs.config.terminal.osc52_write;
-            super::clipboard::programs_asked(pane, clipboard_asks, allowed, &mut self.desktop);
+            super::clipboard::programs_asked(pane, clipboard_asks, allowed, &mut self.desktop, now);
+        }
+        // A shell that has ended has no later moment for a clipboard
+        // write of its pane that waits: it is carried out now.
+        for (_, pane) in self.term.mux.all_panes_mut() {
+            if news.exited_panes.contains(&pane.id) {
+                super::clipboard::last_write_of_a_pane_that_ended(pane, &mut self.desktop);
+            }
         }
         // Sidebar news: bells and finished commands in background tabs.
         for tab_idx in bells {

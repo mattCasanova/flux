@@ -10,12 +10,14 @@
 //! nodes are splits with an axis and a ratio. Viewports are computed
 //! by walking the tree over the content rectangle.
 
+mod clipboard;
 pub mod layout;
 mod pane;
 mod state;
 mod tab;
 mod tree;
 
+pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
 pub use layout::{Layout, NodeLayout, TabLayout};
 pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,

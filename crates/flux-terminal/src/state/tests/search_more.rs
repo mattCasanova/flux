@@ -310,3 +310,33 @@ fn a_match_that_runs_under_the_view_is_flagged_as_far_as_the_view_goes() {
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert_eq!(cells, [(1, 3)]);
 }
+
+/// The count of matches walks the whole buffer and ends at the
+/// screen's last cell. That cell can be the one a wide character
+/// left empty: the character did not fit the last row, and the row
+/// it went to was scrolled off the bottom (`CSI T`). A match just
+/// before it sends the next search off from that cell. There is no
+/// row below for the terminal library to start on, as there is
+/// under a view scrolled up, so it finds nothing more: each match
+/// is counted once, and the walk ends.
+#[test]
+fn the_count_of_matches_ends_at_a_wide_characters_empty_cell_on_the_last_row() {
+    use alacritty_terminal::term::cell::Flags;
+    let mut state = TerminalState::new(10, 4, 100, ResolvedTheme::default());
+    state.feed(b"ab one\r\nab two\r\nx\r\nx\r\nx\r\n");
+    state.feed("1234567ab\u{754c}".as_bytes());
+    state.feed(b"\x1b[T");
+    assert_eq!(state.row_text(3), "1234567ab");
+    let spare = state.term.grid()[Line(3)][Column(9)].flags;
+    assert!(spare.contains(Flags::LEADING_WIDE_CHAR_SPACER), "{spare:?}");
+    assert!(state.search_set("ab"));
+    let (done, wait) = mpsc::channel();
+    drop(std::thread::spawn(move || {
+        done.send(logged(|| state.search_status()))
+    }));
+    let (status, log) = wait
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap_or_else(|e| panic!("the count did not end: {e}"));
+    assert_eq!(status, Some((Some(3), 3)));
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+}

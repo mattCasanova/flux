@@ -155,7 +155,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Programs can copy, never paste.** A program in a pane may put
   text on the clipboard (OSC 52), which is how vim and tmux copy
   from the far side of ssh. Each write is noted in the log by its
-  size, never its text, and one over 1 MiB is refused.
+  size, never its text, and one over 1 MiB is refused. A program
+  that writes over and over is held to one write every tenth of a
+  second for its pane; the last one is always kept.
   `[terminal] osc52_write = false` (or the switch on the settings
   page) refuses them all. A program that asks to read the clipboard
   is always refused.
@@ -168,6 +170,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   terminal: no input box, no blocks, every key straight to the
   shell. With `SHELL` unset or naming nothing that is there, Flux
   runs `/bin/zsh`, or `/bin/sh` where there is no zsh.
+  On macOS every shell is a login shell, as in Terminal.app and
+  iTerm2, so zsh reads `~/.zprofile` (where Homebrew sets the
+  `PATH`) and bash reads `~/.bash_profile`; on Linux it is not, as
+  in GNOME Terminal. `[shell] login` (`"auto"`, `true` or `false`)
+  says otherwise.
 - **Everything themed from one file** — the terminal palette and every
   chrome color (sidebar, input box, titlebar, popups, tints), plus every
   keyboard shortcut, in `~/.config/flux/config.toml`.

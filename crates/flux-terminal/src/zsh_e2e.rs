@@ -33,7 +33,7 @@ struct Zsh {
 /// A home of its own for the shell, with Flux's integration loaded
 /// through the ZDOTDIR bootstrap (mirroring `App::write_zsh_bootstrap`).
 /// Gives the folder that holds it all, the home, and the ZDOTDIR.
-fn hermetic_home() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+pub(crate) fn hermetic_home() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path().join("home");
     let zdot = dir.path().join("zdot");

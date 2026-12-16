@@ -10,6 +10,7 @@ fn sh() -> Result<PtyManager> {
         args: &[],
         cwd: None,
         env: &[],
+        login: false,
     };
     PtyManager::spawn(&launch, 80, 24, Box::new(|| {}))
 }
@@ -195,5 +196,43 @@ fn the_reader_passes_on_output_and_then_the_end() {
         calls.load(std::sync::atomic::Ordering::SeqCst),
         2,
         "one wake for each event"
+    );
+}
+
+/// A program that is not a login shell is run under its own path,
+/// with the arguments it was given.
+#[test]
+fn a_command_is_the_program_and_its_arguments() {
+    let args = ["-c".to_string(), "echo hi".to_string()];
+    let cmd = command(OsStr::new("/bin/sh"), &args, false).unwrap();
+    assert!(!cmd.is_default_prog());
+    assert_eq!(cmd.get_argv().as_slice(), ["/bin/sh", "-c", "echo hi"]);
+}
+
+/// A login shell is the library's "default program", made to be the
+/// program asked for: that is the one it runs under `-name`.
+#[test]
+fn a_login_shell_is_the_program_asked_for_run_as_the_default_program() {
+    let cmd = command(OsStr::new("/bin/sh"), &[], true).unwrap();
+    assert!(cmd.is_default_prog());
+    assert_eq!(cmd.get_shell(), "/bin/sh");
+    assert_eq!(cmd.get_env("SHELL"), Some(OsStr::new("/bin/sh")));
+}
+
+/// A login shell cannot be handed arguments, and a program that
+/// cannot be run is not swapped for the user's shell of record:
+/// each is refused, and the error says which program.
+#[test]
+fn a_login_shell_with_arguments_or_that_cannot_be_run_is_refused() {
+    let args = ["-i".to_string()];
+    let e = command(OsStr::new("/bin/sh"), &args, true).unwrap_err();
+    assert_eq!(
+        format!("{e:#}"),
+        "a login shell is started with no arguments, and /bin/sh was given [\"-i\"]"
+    );
+    let e = command(OsStr::new("/no/such/shell"), &[], true).unwrap_err();
+    assert_eq!(
+        format!("{e:#}"),
+        "cannot start /no/such/shell as a login shell: it is not a program this user can run"
     );
 }

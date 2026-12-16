@@ -107,6 +107,7 @@ fn main() -> Result<()> {
     });
     let mut app = App::new(config, wake, history);
     app.typing.shell_history = Some(shell_history);
+    app.term.shell = Some(shell);
     app.prefs
         .use_themes(theme::Themes::with_dir(platform::themes_dir()));
     let now = app.now();

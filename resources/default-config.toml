@@ -149,6 +149,19 @@ show_hidden = true
 # refuses them. No program is ever let read the clipboard.
 osc52_write = true
 
+[shell]
+# Start each pane's shell as a login shell. A login shell reads its
+# login files: zsh reads ~/.zprofile and ~/.zlogin, bash reads
+# ~/.bash_profile, others read ~/.profile. (bash then reads ~/.bashrc
+# only if ~/.bash_profile says to, as in any Mac terminal.)
+#   "auto"   on macOS, where Terminal.app and iTerm2 do the same and
+#            ~/.zprofile is where Homebrew puts itself on the PATH;
+#            not on Linux, where the session read them at login
+#   true     always
+#   false    never
+# Takes effect in the next Flux you start.
+login = "auto"
+
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
 # Memory cost is roughly proportional (~100 bytes/line-cell row).
