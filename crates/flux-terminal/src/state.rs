@@ -218,6 +218,10 @@ pub struct TerminalState {
     /// terminal library does not bound it safely: past its own limit
     /// it removes from the wrong stack, and panics.
     keyboard_depth: [u16; 2],
+    /// The main screen's keyboard as the running command found it,
+    /// to be put back when the command is over. `None` when no
+    /// command's start is waiting for its end.
+    keyboard_at_start: Option<marks::KeyboardAtStart>,
     /// How many more times the status question is answered in this
     /// batch of bytes: a flood of questions gets one answer.
     status_answers_left: u8,
@@ -287,6 +291,7 @@ impl TerminalState {
             event_rx: rx,
             reply_tx,
             keyboard_depth: [0; 2],
+            keyboard_at_start: None,
             status_answers_left: 1,
             cols,
             rows,

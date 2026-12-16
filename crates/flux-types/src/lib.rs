@@ -98,9 +98,6 @@ bitflags! {
         const ITALIC     = 0b0000_0010;
         /// Underlined: the program asked for it, or the cell is in a link.
         const UNDERLINE  = 0b0000_0100;
-        /// The cursor is on this cell. Nothing sets it today: the grid's
-        /// `cursor` field says where the cursor is.
-        const CURSOR     = 0b0000_1000;
         /// Cell is inside the text selection.
         const SELECTION  = 0b0001_0000;
         /// Cell holds a character two cells wide.

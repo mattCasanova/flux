@@ -60,7 +60,9 @@ pub fn urls(line: &[char]) -> Vec<(usize, usize)> {
             colon += 1;
             continue;
         };
-        let slashes = line.get(colon + 1) == Some(&'/');
+        // Past `//` where the scheme has it. `mailto:` has none: one
+        // slash after it is the first character of what it names.
+        let slashes = line.get(colon + 1) == Some(&'/') && line.get(colon + 2) == Some(&'/');
         let body = colon + if slashes { 3 } else { 1 };
         // To the next blank or bracket-like sign — or the next URL,
         // when two stand with nothing between them.
@@ -285,6 +287,21 @@ mod tests {
         for line in ["https:/a.b/c", "https:x/y", "see http:/x and file:a/b"] {
             assert_eq!(found(line), [""; 0], "{line:?}");
         }
+    }
+
+    /// `mailto:` has no slashes of its own: what follows the colon
+    /// is the link's body from its first character, a slash or not.
+    #[test]
+    fn a_mailto_body_starts_right_after_the_colon() {
+        for (line, url) in [
+            ("mailto:/x", "mailto:/x"),
+            ("mailto:/ab c", "mailto:/ab"),
+            ("mailto:a", "mailto:a"),
+            ("mailto://x.", "mailto://x"),
+        ] {
+            assert_eq!(found(line), [url], "{line:?}");
+        }
+        assert_eq!(found("mailto:// then"), [""; 0]);
     }
 
     /// A closing bracket belongs to the URL only if the URL opened

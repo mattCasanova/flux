@@ -87,7 +87,7 @@ pub(super) const ENV: Door = Door {
         ),
         file(
             "crates/flux-shell/src/fish.rs",
-            "`XDG_DATA_HOME`: where fish keeps its history",
+            "`XDG_DATA_HOME`: where fish keeps its history; `XDG_CONFIG_HOME`: where it keeps its startup file",
         ),
         file(
             "crates/flux-app/src/logging.rs",
@@ -118,10 +118,6 @@ pub(super) const HOME: Door = Door {
         file(
             "crates/flux-shell/src/lib.rs",
             "the home folder, for each shell's history and startup files",
-        ),
-        file(
-            "crates/flux-shell/src/fish.rs",
-            "the config folder, where fish keeps its startup file",
         ),
         file(
             "crates/flux-input/src/autocomplete/listing.rs",

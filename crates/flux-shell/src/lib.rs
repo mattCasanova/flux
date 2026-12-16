@@ -15,6 +15,7 @@ mod fish;
 pub mod history;
 pub mod integration;
 mod named;
+mod sh;
 mod zsh;
 
 use std::path::{Path, PathBuf};
@@ -100,6 +101,10 @@ fn in_home(names: &[&str]) -> Vec<PathBuf> {
 /// The shell run when `SHELL` does not name one Flux knows.
 const FALLBACK_SHELL: &str = "/bin/zsh";
 
+/// The shell run when [`FALLBACK_SHELL`] is not on this machine (a
+/// Linux with no zsh): every Unix has it.
+const LAST_SHELL: &str = "/bin/sh";
+
 /// Detect the user's shell and return the appropriate implementation.
 #[must_use]
 pub fn detect_shell() -> Box<dyn Shell> {
@@ -109,28 +114,41 @@ pub fn detect_shell() -> Box<dyn Shell> {
             .as_ref()
             .map(|shell| shell.to_string_lossy())
             .as_deref(),
+        &|program| program.exists(),
     )
 }
 
 /// The shell for `named`, the value of `SHELL` if it is set: the
-/// program it names, if that is a shell Flux knows. Otherwise
-/// [`FALLBACK_SHELL`], with a warning that says what was found.
-fn shell_for(named: Option<&str>) -> Box<dyn Shell> {
+/// program it names, if that is a shell Flux knows. Otherwise the
+/// fallback (see [`fallback`]), with a warning that says what was
+/// found. `there` says whether a program is on this machine.
+fn shell_for(named: Option<&str>, there: &dyn Fn(&Path) -> bool) -> Box<dyn Shell> {
     let Some(shell_path) = named else {
-        log::warn!("SHELL is not set; running {FALLBACK_SHELL}");
-        return Box::new(zsh::Zsh::new(PathBuf::from(FALLBACK_SHELL)));
+        return fallback("SHELL is not set", there);
     };
     let name = Path::new(shell_path).file_name().and_then(|n| n.to_str());
     match name {
         Some("zsh") => Box::new(zsh::Zsh::new(PathBuf::from(shell_path))),
         Some("bash") => Box::new(bash::Bash::new(PathBuf::from(shell_path))),
         Some("fish") => Box::new(fish::Fish::new(PathBuf::from(shell_path))),
-        _ => {
-            log::warn!(
-                "SHELL is {shell_path:?}, which is not zsh, bash or fish; running {FALLBACK_SHELL}"
-            );
-            Box::new(zsh::Zsh::new(PathBuf::from(FALLBACK_SHELL)))
-        }
+        _ => fallback(
+            &format!("SHELL is {shell_path:?}, which is not zsh, bash or fish"),
+            there,
+        ),
+    }
+}
+
+/// The shell run for want of a named one: [`FALLBACK_SHELL`] if it
+/// is `there`, else [`LAST_SHELL`], which is not looked for (with
+/// neither, nothing can be run, and starting the pane says so).
+/// One warning says `why` and which was chosen.
+fn fallback(why: &str, there: &dyn Fn(&Path) -> bool) -> Box<dyn Shell> {
+    if there(Path::new(FALLBACK_SHELL)) {
+        log::warn!("{why}; running {FALLBACK_SHELL}");
+        Box::new(zsh::Zsh::new(PathBuf::from(FALLBACK_SHELL)))
+    } else {
+        log::warn!("{why}, and there is no {FALLBACK_SHELL}; running {LAST_SHELL}");
+        Box::new(sh::Sh::new(PathBuf::from(LAST_SHELL)))
     }
 }
 
@@ -142,13 +160,18 @@ mod tests {
     /// The name and program of the shell chosen for `named`, and
     /// what choosing it wrote to the log as a warning.
     fn chosen(named: Option<&str>) -> (String, PathBuf, Vec<String>) {
-        let (shell, log) = logged(|| shell_for(named));
+        let (shell, log) = logged(|| shell_for(named, &|_| true));
         let warned = at(&log, log::Level::Warn);
         (
             shell.name().to_string(),
             shell.binary().to_path_buf(),
             warned.into_iter().map(str::to_string).collect(),
         )
+    }
+
+    /// The shell called `name`, which Flux knows.
+    fn known(name: &str) -> Box<dyn Shell> {
+        shell_for(Some(name), &|_| true)
     }
 
     #[test]
@@ -194,6 +217,35 @@ mod tests {
         }
     }
 
+    /// On a machine with no zsh (a Linux as installed) the fallback
+    /// is `/bin/sh`, which Flux has no script for and reads no
+    /// history of; the one warning names what was found, what is
+    /// missing and what is run. A shell that was named and is known
+    /// is run from where it was named, there or not.
+    #[test]
+    fn with_no_zsh_the_fallback_is_sh_and_the_log_says_so() {
+        for (named, found) in [
+            (None, "SHELL is not set"),
+            (Some("/usr/bin/nu"), "/usr/bin/nu"),
+        ] {
+            let (shell, log) =
+                logged(|| shell_for(named, &|program| program != Path::new("/bin/zsh")));
+            assert_eq!((shell.name(), shell.binary()), ("sh", Path::new("/bin/sh")));
+            let warned = at(&log, log::Level::Warn);
+            let [line] = warned.as_slice() else {
+                panic!("one warning, not {warned:?}");
+            };
+            let said = [found, "no /bin/zsh", "running /bin/sh"].map(|part| line.contains(part));
+            assert_eq!(said, [true; 3], "{line}");
+            assert_eq!(shell.integration_script(), "");
+            assert!(shell.injection_method().is_none());
+            assert_eq!((shell.rc_files(), shell.spawn_args()), (vec![], vec![]));
+            assert_eq!(shell.history().path(), Path::new(""));
+        }
+        let (shell, log) = logged(|| shell_for(Some("/opt/zsh"), &|_| false));
+        assert_eq!((shell.binary(), log.len()), (Path::new("/opt/zsh"), 0));
+    }
+
     /// The machines the tests run on have a home folder.
     #[test]
     fn the_home_folder_is_the_one_the_system_names_and_nothing_is_logged() {
@@ -220,7 +272,7 @@ mod tests {
             ),
         ];
         for (name, args, files, rc) in cases {
-            let shell = shell_for(Some(name));
+            let shell = known(name);
             assert_eq!(shell.spawn_args(), args, "{name}");
             let files: Vec<PathBuf> = files.iter().map(|file| home.join(file)).collect();
             assert_eq!(shell.rc_files(), files, "{name}");
@@ -249,15 +301,15 @@ mod tests {
                     .expect("this machine has a home folder")
                     .join(usual),
             };
-            assert_eq!(shell_for(Some(name)).history().path(), expected, "{name}");
+            assert_eq!(known(name).history().path(), expected, "{name}");
         }
     }
 
-    /// fish has one config file, `fish/config.fish` under a folder
-    /// the system names; Flux's line goes in it.
+    /// fish has one config file, `fish/config.fish`; Flux's line
+    /// goes in it.
     #[test]
     fn fish_is_started_as_a_login_shell_and_reads_its_one_config_file() {
-        let fish = shell_for(Some("fish"));
+        let fish = known("fish");
         assert_eq!(fish.spawn_args(), ["--login", "--interactive"]);
         let files = fish.rc_files();
         let [config] = files.as_slice() else {
@@ -280,6 +332,37 @@ mod tests {
         );
     }
 
+    /// fish looks for its config under `XDG_CONFIG_HOME`, or under
+    /// `~/.config` with none named, on every system: not where macOS
+    /// keeps an app's files.
+    #[test]
+    fn fish_config_is_under_dot_config_on_every_system() {
+        let named = std::env::var_os("XDG_CONFIG_HOME").filter(|named| !named.is_empty());
+        let config = match named {
+            Some(named) => PathBuf::from(named),
+            None => dirs::home_dir()
+                .expect("this machine has a home folder")
+                .join(".config"),
+        };
+        assert_eq!(known("fish").rc_files(), [config.join("fish/config.fish")]);
+    }
+
+    /// The folder `XDG_CONFIG_HOME` names is used as it is; unset
+    /// or empty, it is `~/.config`.
+    #[test]
+    fn fish_config_follows_xdg_config_home() {
+        let usual = dirs::home_dir()
+            .expect("this machine has a home folder")
+            .join(".config/fish/config.fish");
+        let under = |named: Option<&str>| fish::config_file_under(named.map(Into::into));
+        assert_eq!(
+            under(Some("/data/cfg")),
+            Some(PathBuf::from("/data/cfg/fish/config.fish"))
+        );
+        assert_eq!(under(None), Some(usual.clone()));
+        assert_eq!(under(Some("")), Some(usual));
+    }
+
     /// Each shell is given its own script, and each script marks the
     /// prompt (OSC 133) in that shell's own words.
     #[test]
@@ -294,7 +377,7 @@ mod tests {
             ),
         ];
         for (name, script, its_own_words) in cases {
-            let shell = shell_for(Some(name));
+            let shell = known(name);
             assert_eq!(shell.integration_script(), script, "{name}");
             assert!(script.contains("133;"), "{name} marks no prompt");
             assert!(script.contains(its_own_words), "{name}: {its_own_words}");

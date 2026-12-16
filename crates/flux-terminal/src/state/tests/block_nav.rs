@@ -1,5 +1,5 @@
 //! Blocks by row: which block a clicked row is in, where stepping
-//! and scrolling to a block leave the view, and a block's output.
+//! to a block leaves the view, and a block's output.
 
 use super::*;
 
@@ -60,16 +60,15 @@ fn a_click_selects_the_block_drawn_on_the_clicked_row() {
     }
 }
 
-/// What the four ways to reach a block by row or by step say, from
+/// What the three ways to reach a block by row or by step say, from
 /// `ten_blocks` scrolled up 50 rows (block 3's header is then on
 /// row 3), and where the view is left.
-type Reached = (Option<String>, bool, bool, bool, usize, bool);
+type Reached = (Option<String>, bool, bool, usize, bool);
 
 fn reach(state: &mut TerminalState) -> Reached {
     (
         state.block_command_at_row(3),
         state.select_block_at_row(3),
-        state.scroll_to_block(1),
         state.select_block_step(1),
         state.display_offset(),
         state.has_block_selection(),
@@ -77,26 +76,26 @@ fn reach(state: &mut TerminalState) -> Reached {
 }
 
 /// With the blocks switched off, and under a full-screen program,
-/// there is no block to read, select, scroll to or step to; the
-/// view stays where it was.
+/// there is no block to read, select or step to; the view stays
+/// where it was.
 #[test]
 fn no_block_is_reached_with_blocks_off_or_under_a_full_screen_program() {
     let mut on = ten_blocks_scrolled(50);
-    // Scrolling to the next block puts block 3 on top (47 rows up);
-    // the step then moves the selection from block 3 to block 4.
+    // The step moves the selection from block 3 to block 4, which
+    // is in view already.
     assert_eq!(
         reach(&mut on),
-        (Some("cmd3".to_string()), true, true, true, 47, true)
+        (Some("cmd3".to_string()), true, true, 50, true)
     );
     assert_eq!(on.selected_block, Some(40));
 
     let mut off = ten_blocks_scrolled(50);
     off.set_blocks_enabled(false);
-    assert_eq!(reach(&mut off), (None, false, false, false, 50, false));
+    assert_eq!(reach(&mut off), (None, false, false, 50, false));
 
     let mut alt = ten_blocks_scrolled(50);
     alt.feed(b"\x1b[?1049h");
-    assert_eq!(reach(&mut alt), (None, false, false, false, 0, false));
+    assert_eq!(reach(&mut alt), (None, false, false, 0, false));
 }
 
 /// A block already on screen is left where it is, on the top row
@@ -124,40 +123,6 @@ fn a_block_is_scrolled_to_only_when_it_is_out_of_view() {
             "block {block} from {offset} rows up"
         );
     }
-}
-
-/// Scrolling to the previous or next block puts the nearest header
-/// strictly above or below the top row on the top row. The idle
-/// prompt is no block; at either end nothing moves.
-#[test]
-fn scrolling_to_a_block_puts_the_nearest_header_on_the_top_row() {
-    // (rows scrolled up, step, moved, rows scrolled up afterwards)
-    let cases = [
-        (50, 1, true, 47),   // top row is abs 27: next header is 30
-        (50, -1, true, 57),  // and the previous one is 20
-        (47, 1, true, 37),   // on a header: the one after it
-        (47, -1, true, 57),  // and the one before it
-        (77, -1, false, 77), // nothing above the first block
-        (0, 1, true, 0),     // headers on the last screen: the tail
-        (0, -1, true, 7),    // abs 70 is the nearest above abs 77
-    ];
-    for (offset, step, moved, want) in cases {
-        let mut state = ten_blocks_scrolled(offset);
-        assert_eq!(
-            (state.scroll_to_block(step), state.display_offset()),
-            (moved, want),
-            "step {step} from {offset} rows up"
-        );
-    }
-    // With every header above the top row, there is no next one.
-    let mut state = TerminalState::new(80, 4, 1000, ResolvedTheme::default());
-    cycle(&mut state, "$ ", "ls", &["a", "b", "c", "d", "e"], 0);
-    state.feed(A);
-    state.feed(B);
-    assert_eq!(
-        (state.scroll_to_block(1), state.display_offset()),
-        (false, 0)
-    );
 }
 
 /// The last finished block's output is its rows of output and no

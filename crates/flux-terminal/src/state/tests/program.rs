@@ -208,6 +208,8 @@ fn the_keyboard_mode_is_bounded_and_ends_with_its_command() {
     state.feed(b"\x1b[>1u");
     state.feed(b"\x1b]133;D;137\x1b\\");
     assert!(!state.keyboard_asked().tell_apart);
+    // And at a new prompt, when the next command's end is not said.
+    state.feed(C);
     state.feed(b"\x1b[>1u");
     state.feed(A);
     assert!(!state.keyboard_asked().tell_apart, "and at a new prompt");

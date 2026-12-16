@@ -225,3 +225,88 @@ fn a_search_with_no_match_flags_nothing() {
     assert_eq!(seen, [vec![], vec![]]);
     assert_eq!(state.search_status(), Some((None, 0)));
 }
+
+/// Ten columns, four rows. Line 3 is `1234567ab` and then a wide
+/// character that does not fit: it goes to line 4, with `after`
+/// behind it, and leaves the last cell of line 3 empty. Scrolled
+/// up seven rows, line 3 is the last row in view.
+fn a_match_before_a_wide_character_pushed_off_the_last_row(after: &str) -> TerminalState {
+    let mut state = TerminalState::new(10, 4, 100, ResolvedTheme::default());
+    state.feed(b"p\r\np\r\np\r\n");
+    state.feed(format!("1234567ab\u{754c}{after}\r\n").as_bytes());
+    state.feed(b"x\r\nx\r\nx\r\nx\r\nx\r\n");
+    assert!(state.search_set("ab"));
+    state.scroll_to_bottom();
+    state.scroll_lines(7);
+    assert_eq!(
+        (state.display_offset(), state.row_text(-4)),
+        (7, "1234567ab".to_string())
+    );
+    state
+}
+
+/// The search for the next match starts after the last one. Where
+/// that is the empty cell a wide character left at the end of the
+/// view's last row, the terminal library starts on the row below
+/// and goes on round the whole scrollback: it comes back with a
+/// match under the view, or with one it gave before. Neither is
+/// flagged, and the walk ends.
+#[test]
+fn a_search_that_runs_off_the_view_flags_nothing_more_and_ends() {
+    for after in ["ab", "cd"] {
+        let mut state = a_match_before_a_wide_character_pushed_off_the_last_row(after);
+        let (done, wait) = mpsc::channel();
+        drop(std::thread::spawn(move || {
+            done.send(logged(|| {
+                flagged(&state.grid_snapshot(), CellFlags::SEARCH_MATCH)
+            }))
+        }));
+        let (cells, log) = wait
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap_or_else(|e| panic!("with {after:?} below, the walk did not end: {e}"));
+        assert_eq!(cells, [(3, 7), (3, 8)], "{after:?}");
+        assert_eq!(at(&log, Level::Error), Vec::<&str>::new(), "{after:?}");
+    }
+}
+
+/// Matches that stand with nothing between them are each flagged:
+/// the second starts on the very cell the search for it started
+/// from. So is a match on the last cell of the view.
+#[test]
+fn matches_side_by_side_and_on_the_last_cell_are_flagged() {
+    let mut state = TerminalState::new(6, 2, 100, ResolvedTheme::default());
+    state.feed(
+        b"ababab
+     z",
+    );
+    assert!(state.search_set("ab"));
+    assert_eq!(
+        flagged(&state.grid_snapshot(), CellFlags::SEARCH_MATCH),
+        [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5)]
+    );
+    assert!(state.search_set("z"));
+    let (cells, log) = logged(|| flagged(&state.grid_snapshot(), CellFlags::SEARCH_MATCH));
+    assert_eq!(cells, [(1, 5)]);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+}
+
+/// A match can start on the view's last row and end on the row
+/// under it: a wide character that did not fit the row is found
+/// from the cell it left empty. The part in view is flagged, the
+/// part under it is passed over, and no cell outside the snapshot
+/// is asked for.
+#[test]
+fn a_match_that_runs_under_the_view_is_flagged_as_far_as_the_view_goes() {
+    let mut state = TerminalState::new(4, 2, 100, ResolvedTheme::default());
+    state.feed("p\r\nabc\u{754c}\r\nx\r\nx".as_bytes());
+    assert!(state.search_set("\u{754c}"));
+    state.scroll_to_bottom();
+    state.scroll_lines(3);
+    assert_eq!(
+        (state.display_offset(), state.row_text(-2)),
+        (3, "abc".to_string())
+    );
+    let (cells, log) = logged(|| flagged(&state.grid_snapshot(), CellFlags::SEARCH_MATCH));
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert_eq!(cells, [(1, 3)]);
+}
