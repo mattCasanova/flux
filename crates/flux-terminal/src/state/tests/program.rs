@@ -254,11 +254,11 @@ fn an_event_lost_to_a_closed_queue_is_logged_as_an_error() {
 fn a_request_flux_does_not_serve_is_named_in_the_log() {
     use flux_testlog::{at, logged};
     let mut state = at_prompt(80, 1000);
-    // OSC 52: put "hi" on the clipboard.
-    let ((), log) = logged(|| state.feed(b"\x1b]52;c;aGk=\x07"));
+    // OSC 11 with `?`: what is the background color?
+    let ((), log) = logged(|| state.feed(b"\x1b]11;?\x07"));
     assert_eq!(
         at(&log, log::Level::Debug),
-        ["ignored: a program asking to write the clipboard"]
+        ["ignored: a program asking what a color is"]
     );
     assert!(state.drain_events().is_empty(), "nothing is passed on");
 

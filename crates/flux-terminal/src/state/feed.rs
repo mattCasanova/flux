@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use alacritty_terminal::grid::Dimensions;
 
-use super::{HISTORY_SLACK, TerminalState};
+use super::{HISTORY_SLACK, TermEvent, TerminalState};
 
 /// Bytes fed between history checks. Bounds the lines one step can push
 /// (one per LF in real output) so it stays under `HISTORY_SLACK`.
@@ -73,6 +73,21 @@ impl TerminalState {
                 (false, true) => self.blocks_before_alt = before,
                 (true, false) => self.find_blocks_after_alt(),
                 _ => {}
+            }
+        }
+        self.pass_on_clipboard_asks();
+    }
+
+    /// Queue what programs asked of the clipboard in these bytes
+    /// (OSC 52) for the pane to act on, in the order they asked.
+    fn pass_on_clipboard_asks(&mut self) {
+        for ask in self.block_capture.take_clipboard_asks() {
+            // The receiver is this struct's own field, so it is there
+            // for as long as this is.
+            if self.reply_tx.send(TermEvent::Clipboard(ask)).is_err() {
+                log::error!(
+                    "the terminal's own event queue is closed; a program's request of the clipboard is lost"
+                );
             }
         }
     }

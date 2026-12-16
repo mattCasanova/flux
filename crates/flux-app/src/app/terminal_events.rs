@@ -33,6 +33,7 @@ impl App {
             if tab_idx == current_tab {
                 focused_dirty = true;
             }
+            let mut clipboard_asks = Vec::new();
             for event in pane.terminal.drain_events() {
                 match event {
                     TermEvent::PtyWrite(text) => {
@@ -45,8 +46,11 @@ impl App {
                         }
                     }
                     TermEvent::Bell => bells.push(tab_idx),
+                    TermEvent::Clipboard(ask) => clipboard_asks.push(ask),
                 }
             }
+            let allowed = self.prefs.config.terminal.osc52_write;
+            super::clipboard::programs_asked(pane, clipboard_asks, allowed, &mut self.desktop);
         }
         // Sidebar news: bells and finished commands in background tabs.
         for tab_idx in bells {

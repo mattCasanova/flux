@@ -49,6 +49,24 @@ pub(super) struct TestApp {
     pub(super) shells: Arc<Mutex<Vec<Shell>>>,
     /// Set to make the fake domain turn spawns down.
     pub(super) refuse: Arc<Mutex<Refuse>>,
+    /// Every text put on the clipboard, oldest first. It stands in
+    /// for the system's: no test touches that one.
+    pub(super) copied: Arc<Mutex<Vec<String>>>,
+}
+
+/// Stands in for the system clipboard: keeps every text put on it,
+/// and holds the last.
+struct Recorded(Arc<Mutex<Vec<String>>>);
+
+impl crate::app::desktop::Board for Recorded {
+    fn set_text(&mut self, text: String) -> bool {
+        self.0.lock().unwrap().push(text);
+        true
+    }
+
+    fn text(&mut self) -> Option<String> {
+        self.0.lock().unwrap().last().cloned()
+    }
 }
 
 impl TestApp {
@@ -118,11 +136,20 @@ impl TestApp {
             spawned: shells.clone(),
             refuse: refuse.clone(),
         }));
+        let copied = Arc::new(Mutex::new(Vec::new()));
+        app.desktop
+            .stand_in_clipboard(Box::new(Recorded(copied.clone())));
         Some(Self {
             app,
             shells,
             refuse,
+            copied,
         })
+    }
+
+    /// Every text put on the clipboard so far, oldest first.
+    pub(super) fn copied(&self) -> Vec<String> {
+        self.copied.lock().unwrap().clone()
     }
 
     // ---- shells ----

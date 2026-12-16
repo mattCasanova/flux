@@ -52,6 +52,8 @@ pub enum TermEvent {
     Bell,
     /// Window title changed.
     Title(String),
+    /// A program asked something of the system clipboard (OSC 52).
+    Clipboard(crate::clipboard::ClipboardAsk),
 }
 
 /// Event listener that captures `alacritty_terminal` events via channel.
@@ -83,6 +85,7 @@ impl TermEvent {
             Self::PtyWrite(_) => "an answer to the program",
             Self::Bell => "a bell",
             Self::Title(_) => "a title",
+            Self::Clipboard(_) => "a request of the clipboard",
         }
     }
 }
@@ -98,9 +101,11 @@ impl EventListener for EventProxy {
             // The program took its title back: none is set now.
             Event::ResetTitle => return self.pass_on(TermEvent::Title(String::new())),
             Event::Bell => return self.pass_on(TermEvent::Bell),
-            // OSC 52. Not supported yet.
-            Event::ClipboardStore(..) => "a program asking to write the clipboard",
-            Event::ClipboardLoad(..) => "a program asking to read the clipboard",
+            // OSC 52. Never sent: it is switched off in the library
+            // (`TerminalState::new`) and heard by Flux's own parser
+            // (`clipboard.rs`), which can say why a request is bad.
+            Event::ClipboardStore(..) => "the library's word of a clipboard write",
+            Event::ClipboardLoad(..) => "the library's word of a clipboard read",
             // OSC 4, 10, 11 and the like with `?`, and CSI 14 t. Not
             // answered yet: the program goes without, and uses its
             // own idea of the colors or the size.
@@ -262,6 +267,9 @@ impl TerminalState {
             // Programs may ask for the Kitty keyboard protocol (and
             // are told, when they ask, that Flux has it).
             kitty_keyboard: true,
+            // The library is not to read a clipboard request: Flux's
+            // own parser does, once, and with a limit on its size.
+            osc52: alacritty_terminal::term::Osc52::Disabled,
             scrolling_history: scrollback_lines + HISTORY_SLACK,
             ..TermConfig::default()
         };

@@ -150,6 +150,13 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   Kitty keyboard protocol for programs that ask for it: Shift+Enter
   is a new line in Claude Code, Ctrl+I is not Tab in Neovim. (Option
   types its characters, as on any Mac; it is not sent as Alt.)
+- **Programs can copy, never paste.** A program in a pane may put
+  text on the clipboard (OSC 52), which is how vim and tmux copy
+  from the far side of ssh. Each write is noted in the log by its
+  size, never its text, and one over 1 MiB is refused.
+  `[terminal] osc52_write = false` (or the switch on the settings
+  page) refuses them all. A program that asks to read the clipboard
+  is always refused.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.

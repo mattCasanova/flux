@@ -91,7 +91,7 @@ files_of() {
     flux-terminal)
         # Not pty.rs, local_domain.rs, domain.rs or zsh_e2e.rs:
         # they start and talk to a real shell.
-        globs=("$src/blocks.rs" "$src/links.rs" "$src/spans.rs"
+        globs=("$src/blocks.rs" "$src/clipboard.rs" "$src/links.rs" "$src/spans.rs"
             "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**")
         ;;
     flux-types | flux-shell | flux-input | flux-mux)

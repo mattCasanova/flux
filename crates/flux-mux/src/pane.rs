@@ -56,6 +56,26 @@ pub struct Pane {
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
     pub start_dir: Option<std::path::PathBuf>,
+    /// How often this pane's programs were refused the clipboard.
+    pub clipboard_refused: ClipboardRefusals,
+}
+
+/// How often a pane's programs were refused the clipboard (OSC 52),
+/// by the reason.
+///
+/// Kept so that the log says the first refusal of a kind and then
+/// every thousandth, not each one: a program can ask ten thousand
+/// times a second.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ClipboardRefusals {
+    /// It asked to read the clipboard.
+    pub reads: u64,
+    /// It asked to write, and writes are switched off.
+    pub writes_off: u64,
+    /// It asked to write more than Flux takes.
+    pub too_long: u64,
+    /// It asked to write, in a way that could not be read.
+    pub unreadable: u64,
 }
 
 /// A running program counts as waiting once it has been silent this
@@ -167,6 +187,7 @@ impl Pane {
             said: None,
             said_by: None,
             start_dir: None,
+            clipboard_refused: ClipboardRefusals::default(),
         }
     }
 
