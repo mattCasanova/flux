@@ -5,7 +5,8 @@
 //! The texture holds four bytes a pixel, so that a color glyph (an
 //! emoji) fits beside the others. A glyph of one channel is kept as
 //! white with its coverage as alpha; a color glyph as its own red,
-//! green, blue and alpha, not multiplied together.
+//! green and blue, each multiplied by its alpha, and that alpha
+//! (`pixels.rs` says why).
 
 use flux_types::num;
 

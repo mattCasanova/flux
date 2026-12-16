@@ -96,3 +96,150 @@ fn a_color_emoji_keeps_its_colors_under_the_cursor_and_in_every_style() {
         "on the block"
     );
 }
+
+/// A picture of a glyph as the font gives it: where its top-left
+/// corner goes from the cell's (right, and up from the baseline),
+/// its size, and its pixels, four bytes each.
+#[cfg(test)]
+struct Picture {
+    left: f32,
+    top: f32,
+    wide: u32,
+    high: u32,
+    data: Vec<u8>,
+}
+
+#[cfg(test)]
+impl Picture {
+    /// The smiling face at the tests' size. Apple Color Emoji keeps
+    /// a bitmap, whose color is not multiplied by its alpha.
+    fn of_the_face() -> Self {
+        use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache};
+        let mut fonts = FontSystem::new();
+        let mut buffer = Buffer::new(&mut fonts, Metrics::new(20.0, 20.0));
+        let attrs = Attrs::new().family(Family::Name("Menlo"));
+        buffer.set_text(&mut fonts, "\u{1F642}", &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut fonts, false);
+        let run = buffer.layout_runs().next().expect("a line");
+        let key = run.glyphs[0].physical((0.0, 0.0), 1.0).cache_key;
+        let image = SwashCache::new()
+            .get_image_uncached(&mut fonts, key)
+            .expect("a picture of the face");
+        Self {
+            left: num::f32_from_i32(image.placement.left),
+            top: num::f32_from_i32(image.placement.top),
+            wide: image.placement.width,
+            high: image.placement.height,
+            data: image.data,
+        }
+    }
+
+    /// The pixel at (`x`, `y`): its color times its alpha, and its
+    /// alpha. Nothing at all outside the picture.
+    fn texel(&self, x: f32, y: f32) -> [f32; 4] {
+        let inside = x >= 0.0
+            && y >= 0.0
+            && x < num::f32_from_u32(self.wide)
+            && y < num::f32_from_u32(self.high);
+        if !inside {
+            return [0.0; 4];
+        }
+        let at =
+            (num::usize_from_f32(y) * num::usize_from_u32(self.wide) + num::usize_from_f32(x)) * 4;
+        let alpha = f32::from(self.data[at + 3]) / 255.0;
+        let part = |byte: u8| f32::from(byte) / 255.0 * alpha;
+        [
+            part(self.data[at]),
+            part(self.data[at + 1]),
+            part(self.data[at + 2]),
+            alpha,
+        ]
+    }
+
+    /// What a screen pixel shows of the picture when the picture's
+    /// corner is (`u`, `v`) pixels up and left of the pixel's: the
+    /// four pixels of the picture round that place, each by how near
+    /// it is, as the GPU's sampler mixes them.
+    fn sampled(&self, u: f32, v: f32) -> [f32; 4] {
+        let (x, y) = (u.floor(), v.floor());
+        let (fx, fy) = (u - x, v - y);
+        let mut mixed = [0.0; 4];
+        for (dx, dy, weight) in [
+            (0.0, 0.0, (1.0 - fx) * (1.0 - fy)),
+            (1.0, 0.0, fx * (1.0 - fy)),
+            (0.0, 1.0, (1.0 - fx) * fy),
+            (1.0, 1.0, fx * fy),
+        ] {
+            for (sum, part) in mixed.iter_mut().zip(self.texel(x + dx, y + dy)) {
+                *sum += part * weight;
+            }
+        }
+        mixed
+    }
+}
+
+/// A color glyph is mixed with what is behind it by its alpha: on
+/// the cell's own color and on the block cursor, and drawn half a
+/// pixel across as well as on whole pixels. Every pixel of the face
+/// is what the font's picture gives, within 2 in 255. (Between two
+/// pixels an edge was darker than that: the atlas kept color and
+/// alpha apart, so a pixel half way to the empty one beside the
+/// glyph had half the color at half the alpha, which is the color
+/// at a quarter strength.)
+#[test]
+fn a_color_emoji_mixes_with_what_is_behind_it_by_its_alpha() {
+    let Some(mut renderer) = renderer_with_cursor() else {
+        return;
+    };
+    let metrics = renderer.cell_metrics();
+    let face = Picture::of_the_face();
+    let not_multiplied = |pixel: &[u8]| pixel[0] > pixel[3];
+    assert!(
+        face.data.chunks_exact(4).any(not_multiplied),
+        "this font's picture comes with its color not multiplied by its alpha"
+    );
+    let mut grid = face_grid(CellFlags::empty());
+    grid.cursor = Some((2, 1));
+    renderer.set_cursor(CursorStyle::Block, true);
+    let mut soft = 0;
+    for (behind, cursor, shift) in [
+        (PAPER, false, 0.0),
+        (PAPER, false, 0.5),
+        (CURSOR, true, 0.0),
+        (CURSOR, true, 0.5),
+    ] {
+        let mut view = view(cursor);
+        view.origin = [shift, 0.0];
+        renderer.set_pane_grid(1, &grid, view);
+        let frame = renderer.capture().unwrap();
+        // The picture's corner on screen, as the renderer places it.
+        let corner_x = shift + 2.0 * metrics.width + face.left;
+        let corner_y = metrics.height + metrics.baseline_offset - face.top;
+        let across = num::u32_from_f32(corner_x.ceil())
+            ..num::u32_from_f32(corner_x + num::f32_from_u32(face.wide));
+        let rows = num::u32_from_f32(corner_y.ceil())
+            ..num::u32_from_f32(corner_y + num::f32_from_u32(face.high));
+        for (px, py) in rows.flat_map(|py| across.clone().map(move |px| (px, py))) {
+            let [red, green, blue, alpha] = face.sampled(
+                num::f32_from_u32(px) - corner_x,
+                num::f32_from_u32(py) - corner_y,
+            );
+            let want = [(red, behind.r), (green, behind.g), (blue, behind.b)]
+                .map(|(ink, behind)| ((ink + behind * (1.0 - alpha)) * 255.0).round());
+            let [r, g, b, _] = frame.pixel(px, py);
+            let off = [r, g, b]
+                .iter()
+                .zip(want)
+                .map(|(got, want)| (f32::from(*got) - want).abs())
+                .fold(0.0, f32::max);
+            assert!(
+                off <= 2.0,
+                "pixel ({px}, {py}), alpha {alpha}, shifted {shift}, cursor {cursor}: \
+                 {:?}, not {want:?}",
+                [r, g, b]
+            );
+            soft += usize::from(alpha > 0.2 && alpha < 0.8);
+        }
+    }
+    assert!(soft > 40, "the face has soft edges to test: {soft}");
+}

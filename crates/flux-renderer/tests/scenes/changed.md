@@ -51,13 +51,18 @@ macOS job is.
 - frames-*@*.png: the gap between panes is the app's 14 points (14 px at 1x, 28 px at 2x) where the scenes drew 9; the app now scales its gap with the screen
 - window-split-*@*.png: the same gap between the two panes, 14 points
 - window-everything@*.png: the same gap between the two panes, 14 points
-- input-lines*@*.png: the wide characters at the end of the third line take two cells each and no longer lie on one another
+- input-lines@*.png: the wide characters at the end of the third line take two cells each and no longer lie on one another
+- input-lines-underline-cursor@*.png: the same text with an underline cursor: its wide characters take two cells each
 - input-two-bars@*.png: the same text in the wide bar: its wide characters take two cells each
 - history-many@*.png: the row "echo 日本語 ❯ ok": each wide character takes two cells, and what follows moves right
-- history-n*@*.png: the same row in the narrow panel, with no hints and with no row lit
+- history-narrow@*.png: the same row in the narrow panel
+- history-no-hints@*.png: the same row in the panel with no hints
+- history-none-lit@*.png: the same row with no row lit
 - menu-at-the-top@*.png: the name "日本語.txt": each wide character takes two cells (the kind after it is placed by the menu, which still counts one, and now lies on the name's end)
 - menu-many@*.png: the same name in a long menu
 - menu-long-name@*.png: the same name beside a long one
 - menu-narrow-pane@*.png: the same name in a narrow pane
-- detail-*@*.png: the same name in the menu beside its card
+- detail-by-the-top@*.png: the same name in the menu beside its card
+- detail-last-row@*.png: the same name in the menu, its last row lit
+- detail-no-room@*.png: the same name in the menu with no room for the card
 - find-then-menu@*.png: the same name in the menu shown after the find bar

@@ -16,6 +16,7 @@
 mod font;
 mod icons;
 mod measure;
+mod pixels;
 mod raster;
 mod region;
 mod style;

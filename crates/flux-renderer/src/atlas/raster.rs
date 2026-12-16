@@ -5,12 +5,11 @@
 //! surface area of `mod.rs` and makes it clearer that these are the
 //! "slow path" functions hit only on cache miss or initial load.
 
-use std::borrow::Cow;
-
 use cosmic_text::{Attrs, Buffer, CacheKey, Family, Metrics, Style, SwashContent, Weight};
 use etagere::size2;
 use flux_types::num;
 
+use super::pixels;
 use super::region::GlyphRegion;
 use super::style::GlyphStyle;
 use super::texture::{ATLAS_SIZE, BYTES_PER_PIXEL};
@@ -47,7 +46,7 @@ pub(crate) fn rasterize_key(
     }
 
     let color = image.content == SwashContent::Color;
-    let Some(pixels) = atlas_pixels(image) else {
+    let Some(pixels) = pixels::for_atlas(image) else {
         log::error!(
             "glyph {} came back as {:?}, {} bytes for {}x{} pixels: the atlas cannot hold it, \
              and it will be drawn blank",
@@ -78,26 +77,6 @@ pub(crate) fn rasterize_key(
         pixel_height: num::f32_from_i32(gh),
         color,
     })
-}
-
-/// A rasterized glyph as the atlas keeps it, four bytes a pixel: a
-/// mask as white with its coverage as alpha, a color glyph as it is.
-/// None for a kind Flux never asks for (a subpixel mask), or for
-/// pixels that are not as many as the glyph's size says.
-fn atlas_pixels(image: &cosmic_text::SwashImage) -> Option<Cow<'_, [u8]>> {
-    let area = num::usize_from_u32(image.placement.width * image.placement.height);
-    let bytes = num::usize_from_u32(BYTES_PER_PIXEL);
-    match image.content {
-        SwashContent::Mask if image.data.len() == area => Some(Cow::Owned(
-            image
-                .data
-                .iter()
-                .flat_map(|&coverage| [u8::MAX, u8::MAX, u8::MAX, coverage])
-                .collect(),
-        )),
-        SwashContent::Color if image.data.len() == area * bytes => Some(Cow::Borrowed(&image.data)),
-        SwashContent::Mask | SwashContent::Color | SwashContent::SubpixelMask => None,
-    }
 }
 
 /// Find room in the atlas for a glyph of `size` pixels, with a pixel
