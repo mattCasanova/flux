@@ -91,6 +91,7 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         };
         self.next_tab_id += 1;
         self.tabs.push(tab);
@@ -121,6 +122,7 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         });
         self.next_tab_id += 1;
         self.current_tab = self.tabs.len() - 1;

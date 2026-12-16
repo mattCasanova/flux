@@ -135,7 +135,7 @@ impl App {
                 pane_width: vp.width,
                 row_y,
                 room: row_y - measures.panes_top,
-                col: pane.input.cursor_col_in_line(),
+                col: cursor_cell(&pane.input),
             }
         });
         let text = pane.input.buffer().to_string();
@@ -267,7 +267,7 @@ struct MenuAnchor {
     row_y: f32,
     /// The height between the top of the panes and the cursor's row.
     room: f32,
-    /// The cursor's column in its line.
+    /// The cell the cursor is in, from the start of its line.
     col: usize,
 }
 
@@ -315,6 +315,21 @@ struct BarsLaidOut {
     focused_only: FocusedOnly,
 }
 
+/// The cell the cursor is in, counted from the start of its line: a
+/// wide character before it is two. The menu is hung from here.
+fn cursor_cell(input: &flux_input::InputEditor) -> usize {
+    let line = input.buffer().split('\n').nth(input.cursor_line());
+    let Some(line) = line else {
+        log::error!(
+            "the cursor is on line {} of an input of {} lines; the menu hangs from its first cell",
+            input.cursor_line(),
+            input.line_count()
+        );
+        return 0;
+    };
+    flux_types::cells::cells_before(line, input.cursor_col_in_line())
+}
+
 /// How many characters of `text` come before byte `at` (the cursor).
 fn chars_before(text: &str, at: usize) -> usize {
     let end = at.min(text.len());
@@ -325,4 +340,28 @@ fn chars_before(text: &str, at: usize) -> usize {
         },
         |before| before.chars().count(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cursor_cell;
+
+    /// The menu hangs from the cell the cursor is in, on the
+    /// cursor's own line: a wide character before it counts two.
+    /// (It was counted one, so the menu hung to the left of the
+    /// cursor after CJK text.)
+    #[test]
+    fn the_menu_hangs_from_the_cursors_cell() {
+        let mut input = flux_input::InputEditor::new();
+        input.insert_str("a long first line\n\u{65e5}\u{672c}x");
+        assert_eq!(cursor_cell(&input), 5, "after two wide and one plain");
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            input.move_left();
+            seen.push(cursor_cell(&input));
+        }
+        assert_eq!(seen, [4, 2, 0]);
+        assert!(input.move_up());
+        assert_eq!(cursor_cell(&input), 0, "the first line's first cell");
+    }
 }

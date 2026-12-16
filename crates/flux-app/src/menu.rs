@@ -17,7 +17,6 @@ pub(crate) enum SystemItem {
     Hide,
     HideOthers,
     ShowAll,
-    Quit,
     Minimize,
     Zoom,
     Fullscreen,
@@ -62,7 +61,8 @@ pub(crate) fn menus() -> Vec<MenuSpec> {
     ]
 }
 
-/// The application menu: about, settings, and the system's own items.
+/// The application menu: about, settings, the system's own items,
+/// and Quit.
 fn app_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep, System as Sys};
     MenuSpec {
@@ -81,7 +81,9 @@ fn app_menu() -> MenuSpec {
             Sys(SystemItem::HideOthers),
             Sys(SystemItem::ShowAll),
             Sep,
-            Sys(SystemItem::Quit),
+            // Flux's own, not the system's: the system's ends the
+            // app without asking, whatever is running in it.
+            Do(Action::Quit),
         ],
     }
 }
@@ -330,7 +332,6 @@ pub(crate) mod mac {
             SystemItem::Hide => PredefinedMenuItem::hide(Some("Hide Flux")),
             SystemItem::HideOthers => PredefinedMenuItem::hide_others(None),
             SystemItem::ShowAll => PredefinedMenuItem::show_all(None),
-            SystemItem::Quit => PredefinedMenuItem::quit(Some("Quit Flux")),
             SystemItem::Minimize => PredefinedMenuItem::minimize(None),
             SystemItem::Zoom => PredefinedMenuItem::zoom(None),
             SystemItem::Fullscreen => PredefinedMenuItem::fullscreen(None),
@@ -388,7 +389,7 @@ mod tests {
                 menu.title
             );
         }
-        let quit = Entry::System(SystemItem::Quit);
+        let quit = Entry::Action(Action::Quit);
         assert_eq!(
             menus[0].entries.last(),
             Some(&quit),

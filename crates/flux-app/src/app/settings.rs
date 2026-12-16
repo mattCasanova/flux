@@ -59,14 +59,14 @@ impl App {
     /// it. Leaving is not cancelling.
     pub(crate) fn leaving_settings(&mut self) {
         if self.term.settings_shown() {
-            self.stop_typing_a_setting(true);
+            self.stop_typing_a_setting(input::Typed::Left);
         }
     }
 
     /// The page's tab is closing: keep what was being typed, then
     /// let go of the page's state.
     pub(crate) fn forget_settings(&mut self) {
-        self.stop_typing_a_setting(true);
+        self.stop_typing_a_setting(input::Typed::Left);
         self.settings = None;
     }
 
@@ -121,7 +121,22 @@ impl App {
     /// config or the page's own state changes.
     pub(crate) fn refresh_settings(&mut self) {
         let area = self.settings_area();
-        let view = match (&self.settings, self.term.settings_shown()) {
+        let view = self.settings_page();
+        let hover = match self.settings_under_pointer() {
+            PageHit::Outside | PageHit::Page => None,
+            hit => Some(hit),
+        };
+        if let Some(renderer) = &mut self.view.renderer {
+            renderer.set_page(view.as_ref(), area, hover);
+        }
+    }
+
+    /// The page as it now is; None when it is not the thing on show.
+    /// The font's row shows the family the config names; when that
+    /// is not installed its second line says so, and which font the
+    /// text is in.
+    pub(crate) fn settings_page(&self) -> Option<flux_renderer::PageView> {
+        let mut view = match (&self.settings, self.term.settings_shown()) {
             (Some(state), true) => {
                 let theme = match self.prefs.config.theme.name.as_deref() {
                     Some(name) => match self.prefs.themes.load(name) {
@@ -139,13 +154,13 @@ impl App {
             }
             _ => None,
         };
-        let hover = match self.settings_under_pointer() {
-            PageHit::Outside | PageHit::Page => None,
-            hit => Some(hit),
-        };
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_page(view.as_ref(), area, hover);
+        if let (Some(view), Some(used)) = (&mut view, self.terminal_family_in_its_place()) {
+            let font = crate::settings::Setting::FontFamily.label();
+            for row in view.rows.iter_mut().filter(|row| row.label == font) {
+                row.detail = format!("Not installed: the text is in {used}");
+            }
         }
+        view
     }
 }
 

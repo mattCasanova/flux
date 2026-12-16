@@ -31,7 +31,9 @@ const ALLOWED: [Edges; 9] = [
     },
     Edges {
         package: "flux-input",
-        ships: &[],
+        // For how many cells wide a character is: the editor keeps
+        // the cursor's cell when it moves up or down a line.
+        ships: &["flux-types"],
         tests: &["flux-testlog"],
     },
     Edges {

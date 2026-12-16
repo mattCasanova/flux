@@ -36,14 +36,14 @@ fn tab_and_pane_actions_do_what_they_say() {
     assert_eq!((t.panes(), t.tabs()), (1, 2));
     t.act(Action::CloseTab);
     assert_eq!(t.tabs(), 1);
-    assert!(!t.app.term.shell_exited);
+    assert!(!t.app.quitting);
 }
 
 #[test]
 fn closing_the_last_tab_ends_the_app() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::ClosePane);
-    assert!(t.app.term.shell_exited, "the lone pane was the lone tab");
+    assert!(t.app.quitting, "the lone pane was the lone tab");
 }
 
 /// With one pane the leader+arrow chords have nowhere to go, so they
@@ -228,4 +228,36 @@ fn a_path_in_a_notice_is_kept_short_and_clean() {
         "{short}"
     );
     assert!(short.contains('…'));
+}
+
+/// The gap between two panes is 14 points: 28 pixels on the 2x
+/// screen these tests run on, and 14 once the window is on a 1x
+/// screen. (It was 14 pixels on both.) The divider fills the gap,
+/// and the second pane starts where it ends.
+#[test]
+fn the_gap_between_panes_goes_with_the_screens_scale() {
+    let Some(mut t) = TestApp::new() else {
+        return;
+    };
+    t.act(Action::SplitRight);
+    let gap = |t: &TestApp| {
+        let tab = t.app.term.mux.focused_tab().unwrap();
+        let divider = tab.dividers()[0];
+        let panes = tab.visible_panes();
+        let (left, right) = (panes[0].viewport, panes[1].viewport);
+        assert!(
+            (divider.x - (left.x + left.width)).abs() < 0.01,
+            "{divider:?}"
+        );
+        assert!(
+            (right.x - (divider.x + divider.width)).abs() < 0.01,
+            "{right:?}"
+        );
+        divider.width
+    };
+    assert!((t.app.view.screen.scale - 2.0).abs() < 0.01, "a 2x screen");
+    assert!((gap(&t) - 28.0).abs() < 0.01, "at 2x: {}", gap(&t));
+    t.app.view.screen.scale = 1.0;
+    t.app.apply_window_layout();
+    assert!((gap(&t) - 14.0).abs() < 0.01, "at 1x: {}", gap(&t));
 }

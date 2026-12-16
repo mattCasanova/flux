@@ -4,7 +4,7 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::num;
+use flux_types::{cells, num};
 
 /// What the find bar says after the query: where among the matches
 /// the view is, how many there are, or that there are none.
@@ -36,7 +36,7 @@ impl Renderer {
         let status = find_status(query, position, total);
         // ` ⌕ query▏  status ` — the caret is a thin cell after the query.
         let text = format!(" ⌕ {query}▏  {status} ");
-        let width = num::f32_from_usize(text.chars().count().max(24)) * cell_w;
+        let width = num::f32_from_usize(cells::str_cells(&text).max(24)) * cell_w;
         let left_x = (window_w - self.padding_x - width).max(0.0);
 
         let bg = self.ui.popup_bg;
@@ -46,7 +46,8 @@ impl Renderer {
         instances.push(CellInstance::solid([left_x, top_y], [2.0, cell_h], accent));
 
         let query_len = query.chars().count();
-        for (i, ch) in text.chars().enumerate() {
+        for at in cells::placed(&text) {
+            let (i, ch) = (at.index, at.character);
             if ch == ' ' {
                 continue;
             }
@@ -58,7 +59,7 @@ impl Renderer {
             } else {
                 self.ui.input_text
             };
-            let x = left_x + num::f32_from_usize(i) * cell_w;
+            let x = left_x + num::f32_from_usize(at.col) * cell_w;
             self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
         }
 

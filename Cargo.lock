@@ -696,6 +696,7 @@ version = "0.6.0"
 dependencies = [
  "dirs",
  "flux-testlog",
+ "flux-types",
  "log",
  "tempfile",
 ]
@@ -771,6 +772,7 @@ dependencies = [
  "bitflags 2.11.0",
  "flux-testlog",
  "log",
+ "unicode-width",
 ]
 
 [[package]]

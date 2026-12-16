@@ -21,16 +21,25 @@ pub(crate) struct Overlays {
     pub(crate) theme_faults_unsaid: bool,
     /// Find-in-scrollback bar state (F14).
     pub(crate) search: SearchBar,
+    /// The question asked before quitting, while it stands. Modal
+    /// and over everything when it is a dialog; `quit.rs` has all of
+    /// it.
+    pub(crate) quit_ask: Option<super::super::quit::QuitAsk>,
 }
 
 impl Overlays {
-    /// True while the cheat sheet, the palette or the theme picker
-    /// is up.
+    /// True while the cheat sheet, the palette, the theme picker or
+    /// the question asked before quitting is up.
     pub(crate) const fn modal_open(&self) -> bool {
-        matches!(
-            self.popup,
-            PopupState::Shortcuts | PopupState::Palette | PopupState::Themes
-        )
+        let asking = match &self.quit_ask {
+            Some(ask) => ask.is_dialog(),
+            None => false,
+        };
+        asking
+            || matches!(
+                self.popup,
+                PopupState::Shortcuts | PopupState::Palette | PopupState::Themes
+            )
     }
 }
 
@@ -44,6 +53,7 @@ impl Default for Overlays {
             theme_before_pick: None,
             theme_faults_unsaid: false,
             search: SearchBar::default(),
+            quit_ask: None,
         }
     }
 }

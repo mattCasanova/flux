@@ -45,7 +45,7 @@ impl App {
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
         if let Some(tab) = self.term.mux.focused_tab_mut() {
-            tab.layout(content);
+            tab.layout(content, screen.scale);
             for pane in tab.visible_panes_mut() {
                 let boxless = pane.boxless();
                 // Top rule + input lines + bottom rule (Claude-style box).
@@ -107,6 +107,31 @@ impl App {
             self.update_input_display();
             self.refresh_overlay();
             self.view.request_redraw();
+        }
+    }
+
+    /// The font the terminal's text is drawn in when the one the
+    /// config names is not installed; None when it is drawn in the
+    /// one named. The setting stays what the user wrote: the font
+    /// drawn with is the renderer's to say.
+    pub(crate) fn terminal_family_in_its_place(&self) -> Option<String> {
+        let renderer = self.view.renderer.as_ref()?;
+        let used = renderer.terminal_family();
+        (!used.eq_ignore_ascii_case(&self.prefs.config.font.family)).then(|| used.to_string())
+    }
+
+    /// A terminal font named in the config that is not installed is
+    /// not used: the renderer draws in a monospace font it knows
+    /// (and logged both names), and a notice says so. For launch,
+    /// and for when the config comes to name another family; not
+    /// for every save or change of size while it is still missing.
+    pub(crate) fn say_missing_terminal_family(&mut self) {
+        if let Some(used) = self.terminal_family_in_its_place() {
+            let asked = &self.prefs.config.font.family;
+            self.flash_notice(
+                format!("config: no font named \"{asked}\" is installed; using {used}"),
+                flux_renderer::NoticeTone::Warning,
+            );
         }
     }
 

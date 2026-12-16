@@ -185,6 +185,10 @@ pub(crate) fn pane_text_scenes(camera: &mut Camera) {
         ("pane-header-failed", sticky("false", true, false)),
         ("pane-header-running", sticky("sleep 100", false, true)),
         ("pane-header-failed-running-long", sticky(&long, true, true)),
+        (
+            "pane-header-wide",
+            sticky("echo \u{65e5}\u{672c}\u{8a9e} && ls", false, false),
+        ),
     ] {
         camera.shot(name, |renderer, stage| {
             let mut grid = styled_grid(renderer, stage);

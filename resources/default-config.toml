@@ -42,6 +42,13 @@ height = 800
 padding_horizontal = 10
 padding_vertical = 10
 
+# Ask before quitting (Cmd+Q, the Quit menu item, the window's close
+# button):
+#   "running"  when a command is still running in any pane (the default)
+#   "always"   every time
+#   "never"    quit at once
+confirm_quit = "running"
+
 [theme]
 # The colors Flux uses. A theme holds colors and nothing else, so
 # changing it never changes how Flux behaves.
@@ -207,6 +214,7 @@ enabled = true
 # open_settings    = "cmd+,"           # the settings screen. Linux: ctrl+,
 # open_config      = "cmd+shift+,"     # this file, in your text editor. Linux: ctrl+alt+,
 # pick_theme       = "cmd+shift+k"     # the theme picker. Linux: ctrl+alt+k
+# quit             = "cmd+q"           # asks first if a command is running. Linux: ctrl+shift+q
 #
 # -- Edit --
 # copy             = "cmd+c"           # copies when text is selected

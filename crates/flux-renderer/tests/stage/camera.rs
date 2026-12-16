@@ -18,11 +18,27 @@ impl Camera {
     /// A new renderer for this stage, its text in `style` where a
     /// cell asks for none.
     pub(crate) fn renderer(&self, style: GlyphStyle) -> Renderer {
+        self.renderer_in("Menlo", style)
+    }
+
+    /// As [`Self::renderer`], asked for the terminal font `family`.
+    pub(crate) fn renderer_in(&self, family: &str, style: GlyphStyle) -> Renderer {
+        self.renderer_with(family, 1.2, style)
+    }
+
+    /// As [`Self::renderer_in`], its lines `line_height` times the
+    /// text's size.
+    pub(crate) fn renderer_with(
+        &self,
+        family: &str,
+        line_height: f32,
+        style: GlyphStyle,
+    ) -> Renderer {
         let stage = self.stage;
         let font = TerminalFont {
-            family: "Menlo",
+            family,
             size: stage.font,
-            line_height: 1.2,
+            line_height,
         };
         let mut renderer = Renderer::new_headless(stage.width, stage.height, font, style)
             .expect("scenes need a GPU: no headless renderer could be built");

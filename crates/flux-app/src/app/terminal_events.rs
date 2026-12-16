@@ -79,6 +79,8 @@ impl App {
         // Running dots / cwd / titles live in the sidebar — refresh
         // (change-detected, so floods are cheap).
         self.update_sidebar();
+        // A question about what is running follows what is running.
+        self.recount_quit_question();
 
         if focused_dirty {
             self.redraw_after_output(news.folder_changed || news.names_changed);
