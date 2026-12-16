@@ -24,6 +24,12 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 #[cfg(any(target_os = "macos", all(test, unix)))]
 use flux_types::num;
 
+mod argv0;
+#[cfg(any(target_os = "macos", test))]
+use argv0::argv0_from_procargs;
+#[cfg(unix)]
+use argv0::base_name;
+
 /// Callback to wake the event loop when PTY output arrives.
 pub type WakeCallback = Box<dyn Fn() + Send>;
 
@@ -67,32 +73,6 @@ fn process_name(pid: libc::pid_t) -> Option<String> {
     // Login shells are started as `-zsh`.
     let name = name.trim_start_matches('-').trim();
     (!name.is_empty()).then(|| name.to_string())
-}
-
-/// The last path component of `argv0`, if any.
-#[cfg(unix)]
-fn base_name(argv0: &str) -> Option<String> {
-    let name = argv0.rsplit('/').next()?.trim();
-    (!name.is_empty()).then(|| name.to_string())
-}
-
-/// `argv[0]` out of a `KERN_PROCARGS2` block: a native-endian argc,
-/// the executable's path, NUL padding, then the arguments, each
-/// NUL-terminated.
-#[cfg(any(target_os = "macos", test))]
-fn argv0_from_procargs(block: &[u8]) -> Option<String> {
-    let header = size_of::<libc::c_int>();
-    let argc = libc::c_int::from_ne_bytes(block.get(..header)?.try_into().ok()?);
-    if argc < 1 {
-        // No arguments: what follows the path is the environment.
-        return None;
-    }
-    let rest = block.get(header..)?;
-    let path_end = rest.iter().position(|b| *b == 0)?;
-    let rest = rest.get(path_end..)?;
-    let arg_start = rest.iter().position(|b| *b != 0)?;
-    let arg = rest.get(arg_start..)?.split(|b| *b == 0).next()?;
-    Some(String::from_utf8_lossy(arg).into_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -208,6 +188,42 @@ pub struct Launch<'a> {
     /// Set in its environment (e.g. the ZDOTDIR bootstrap that loads
     /// shell integration invisibly); a later entry wins.
     pub env: &'a [(String, String)],
+    /// Run it as a login shell: started under its own name with `-`
+    /// before it (`-zsh`), which is how every shell is told. It then
+    /// reads its login files (`.zprofile`, `.bash_profile`,
+    /// `.profile`). It takes no arguments.
+    pub login: bool,
+}
+
+/// The command for `program` with `args`; as a login shell if
+/// `login`.
+///
+/// The PTY library gives a program a first argument of its own
+/// choosing only for its "default program": the shell `SHELL` names
+/// in the command's own environment, run under its name with `-`
+/// before it and with no arguments. So a login shell is asked for
+/// that way. For a `SHELL` it cannot run, the library would go on,
+/// with a warning, to the shell in the password database: that is
+/// refused here.
+fn command(program: &OsStr, args: &[String], login: bool) -> Result<CommandBuilder> {
+    if !login {
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        return Ok(cmd);
+    }
+    anyhow::ensure!(
+        args.is_empty(),
+        "a login shell is started with no arguments, and {} was given {args:?}",
+        program.display()
+    );
+    let mut cmd = CommandBuilder::new_default_prog();
+    cmd.env("SHELL", program);
+    anyhow::ensure!(
+        OsStr::new(&cmd.get_shell()) == program,
+        "cannot start {} as a login shell: it is not a program this user can run",
+        program.display()
+    );
+    Ok(cmd)
 }
 
 impl PtyManager {
@@ -226,6 +242,7 @@ impl PtyManager {
             args,
             cwd,
             env: extra_env,
+            login,
         } = *launch;
         // portable-pty quietly starts the child in the home folder
         // when the one asked for is missing. Refuse instead.
@@ -244,9 +261,7 @@ impl PtyManager {
             pixel_height: 0,
         })?;
 
-        // Set up the shell command
-        let mut cmd = CommandBuilder::new(program);
-        cmd.args(args);
+        let mut cmd = command(program, args, login)?;
         if let Some(dir) = cwd {
             cmd.cwd(dir);
         }
@@ -271,10 +286,9 @@ impl PtyManager {
         Self::spawn_reader_thread(reader, event_tx, wake);
 
         log::info!(
-            "PTY spawned: {} ({}x{})",
+            "PTY spawned: {}{} ({cols}x{rows})",
             program.to_string_lossy(),
-            cols,
-            rows
+            if login { ", a login shell" } else { "" },
         );
 
         Ok(Self {

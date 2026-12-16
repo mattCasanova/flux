@@ -20,6 +20,8 @@ pub struct LocalDomain {
     extra_env: Vec<(String, String)>,
     /// The shell has no integration: it marks no prompt.
     plain_shell: bool,
+    /// The shell is started as a login shell.
+    login_shell: bool,
 }
 
 impl LocalDomain {
@@ -33,6 +35,7 @@ impl LocalDomain {
             shell,
             extra_env,
             plain_shell: false,
+            login_shell: false,
         }
     }
 
@@ -41,6 +44,17 @@ impl LocalDomain {
     #[must_use]
     pub const fn with_plain_shell(mut self, plain: bool) -> Self {
         self.plain_shell = plain;
+        self
+    }
+
+    /// The same domain, with its shell started as a login shell
+    /// (`login`) or not. A login shell reads its login files:
+    /// `.zprofile` and `.zlogin` for zsh, `.bash_profile` for bash.
+    /// A command a pane's spec names in place of the shell is never
+    /// one.
+    #[must_use]
+    pub const fn with_login_shell(mut self, login: bool) -> Self {
+        self.login_shell = login;
         self
     }
 }
@@ -53,13 +67,13 @@ impl Domain for LocalDomain {
         rows: u16,
         wake: WakeCallback,
     ) -> Result<Box<dyn Pty + Send>> {
-        let (program, args): (&std::ffi::OsStr, &[String]) = match &spec.command {
-            None => (self.shell.as_os_str(), &[]),
+        let (program, args, login): (&std::ffi::OsStr, &[String], bool) = match &spec.command {
+            None => (self.shell.as_os_str(), &[], self.login_shell),
             Some(command) => {
                 let (program, args) = command
                     .split_first()
                     .context("asked to run an empty command")?;
-                (program.as_ref(), args)
+                (program.as_ref(), args, false)
             }
         };
         // The domain's environment first, then the pane's own on top.
@@ -69,6 +83,7 @@ impl Domain for LocalDomain {
             args,
             cwd: spec.cwd.as_deref(),
             env: &env,
+            login,
         };
         let pty = PtyManager::spawn(&launch, cols, rows, wake)?;
         Ok(Box::new(pty))
@@ -89,7 +104,7 @@ impl Domain for LocalDomain {
 
 #[cfg(test)]
 #[cfg(unix)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pty::PtyEvent;
     use std::time::{Duration, Instant};
@@ -122,7 +137,7 @@ mod tests {
     /// False (after saying so) where no PTY can be opened at all, as
     /// in a sandbox. Asked before spawning, so that a spawn that fails
     /// for any other reason fails the test instead of skipping it.
-    fn pty_available() -> bool {
+    pub(crate) fn pty_available() -> bool {
         let size = portable_pty::PtySize {
             rows: 24,
             cols: 80,
@@ -256,6 +271,21 @@ mod tests {
             return;
         };
         assert_eq!(seen.trim(), "1:two words");
+    }
+
+    /// Only the domain's own shell is ever a login shell: a command
+    /// run in its place is started under its own path, in a domain
+    /// of login shells too.
+    #[test]
+    fn a_command_in_place_of_the_shell_is_never_a_login_shell() {
+        let spec = SpawnSpec {
+            command: sh("echo \"<$0>\""),
+            ..SpawnSpec::default()
+        };
+        let Some(seen) = output_of(&domain(&[]).with_login_shell(true), &spec) else {
+            return;
+        };
+        assert_eq!(seen.trim(), "</bin/sh>");
     }
 
     #[test]

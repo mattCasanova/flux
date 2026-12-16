@@ -3,6 +3,7 @@
 use super::*;
 
 mod edit;
+mod shell;
 mod theme;
 mod usable;
 

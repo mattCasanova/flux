@@ -29,7 +29,8 @@ impl App {
         let shell = self.term.shell.take().context(
             "the window was opened with no shell chosen; `main` chooses it before the event loop runs",
         )?;
-        let (domain, source_cmd) = local_domain(shell.as_ref());
+        let login = self.prefs.config.shell.login().here();
+        let (domain, source_cmd) = local_domain(shell.as_ref(), login);
         self.term.mux.add_domain(Box::new(domain));
 
         log::info!("Renderer initialized");
@@ -198,12 +199,23 @@ impl App {
 ///
 /// The ZDOTDIR bootstrap is in the domain's environment, so every
 /// pane it starts gets shell integration. A shell Flux has no script
-/// for marks no prompt: its panes are plain terminals.
-fn local_domain(shell: &dyn flux_shell::Shell) -> (LocalDomain, Option<String>) {
+/// for marks no prompt: its panes are plain terminals. `login`
+/// starts the shell, of either kind, as a login shell.
+fn local_domain(shell: &dyn flux_shell::Shell, login: bool) -> (LocalDomain, Option<String>) {
     let integration = integrate_shell(shell);
     let plain = shell.integration_script().is_empty();
-    let domain =
-        LocalDomain::new(0, shell.binary().to_path_buf(), integration.env).with_plain_shell(plain);
+    let domain = LocalDomain::new(0, shell.binary().to_path_buf(), integration.env)
+        .with_plain_shell(plain)
+        .with_login_shell(login);
+    log::info!(
+        "Panes run {} as {}",
+        shell.binary().display(),
+        if login {
+            "a login shell"
+        } else {
+            "a shell that is not a login shell"
+        }
+    );
     (domain, integration.source_cmd)
 }
 
@@ -294,9 +306,6 @@ mod tests {
         fn rc_files(&self) -> Vec<PathBuf> {
             Vec::new()
         }
-        fn spawn_args(&self) -> Vec<String> {
-            Vec::new()
-        }
     }
 
     /// The domain is made for the shell it is handed, whatever
@@ -304,7 +313,7 @@ mod tests {
     /// and nothing chosen or warned of on the way.
     #[test]
     fn the_domain_runs_the_shell_it_is_handed() {
-        let ((domain, typed), log) = flux_testlog::logged(|| super::local_domain(&Dash));
+        let ((domain, typed), log) = flux_testlog::logged(|| super::local_domain(&Dash, false));
         assert!(!domain.shell_marks_prompts());
         assert_eq!(typed, None);
         assert!(
@@ -312,6 +321,24 @@ mod tests {
             "{domain:?}"
         );
         assert_eq!(flux_testlog::at(&log, log::Level::Warn), Vec::<&str>::new());
+    }
+
+    /// The domain starts its shell as a login shell when told to,
+    /// a plain shell too, and the log says which it is.
+    #[test]
+    fn the_domain_is_told_whether_its_shell_is_a_login_shell() {
+        for (login, said) in [
+            (true, "Panes run /bin/dash as a login shell"),
+            (
+                false,
+                "Panes run /bin/dash as a shell that is not a login shell",
+            ),
+        ] {
+            let ((domain, _), log) = flux_testlog::logged(|| super::local_domain(&Dash, login));
+            let field = format!("login_shell: {login}");
+            assert!(format!("{domain:?}").contains(&field), "{domain:?}");
+            assert_eq!(flux_testlog::at(&log, log::Level::Info), [said]);
+        }
     }
 
     /// Every `.rs` file under `dir`, with its text.

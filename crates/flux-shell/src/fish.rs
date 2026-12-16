@@ -45,10 +45,6 @@ impl Shell for Fish {
     fn rc_files(&self) -> Vec<PathBuf> {
         config_file().into_iter().collect()
     }
-
-    fn spawn_args(&self) -> Vec<String> {
-        vec!["--login".into(), "--interactive".into()]
-    }
 }
 
 /// fish's own config file, `fish/config.fish` under the folder

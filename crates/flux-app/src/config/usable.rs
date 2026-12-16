@@ -1,5 +1,6 @@
-//! Numbers a hand-edited config may hold that Flux cannot draw with,
-//! and what is kept in their place.
+//! Values a hand-edited config may hold that Flux cannot use (a
+//! number it cannot draw with, a word that names no choice), and
+//! what is kept in their place.
 
 use super::{
     FONT_SIZE, FluxConfig, LINE_HEIGHT, PADDING, SCROLLBACK_MOST, SIDEBAR_WIDTH,
@@ -21,6 +22,7 @@ impl FluxConfig {
         config.keep_usable_scrollback(fallback, &mut refused);
         config.keep_usable_cursor_style(fallback, &mut refused);
         config.keep_usable_window_size(fallback, &mut refused);
+        config.keep_usable_login(fallback, &mut refused);
         (config, refused)
     }
 
@@ -96,6 +98,18 @@ impl FluxConfig {
                 self.cursor.style, fallback.cursor.style
             ));
             self.cursor.style.clone_from(&fallback.cursor.style);
+        }
+    }
+
+    /// A `[shell] login` that is none of the three things it may say
+    /// is replaced by `fallback`'s, with a line in `refused`.
+    fn keep_usable_login(&mut self, fallback: &Self, refused: &mut Vec<String>) {
+        if self.shell.login_as_written().is_none() {
+            refused.push(format!(
+                "[shell] login = {} is none of \"auto\", true and false; keeping {}",
+                self.shell.login, fallback.shell.login
+            ));
+            self.shell.login.clone_from(&fallback.shell.login);
         }
     }
 

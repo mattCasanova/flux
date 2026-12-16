@@ -168,6 +168,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   terminal: no input box, no blocks, every key straight to the
   shell. With `SHELL` unset or naming nothing that is there, Flux
   runs `/bin/zsh`, or `/bin/sh` where there is no zsh.
+  On macOS every shell is a login shell, as in Terminal.app and
+  iTerm2, so zsh reads `~/.zprofile` (where Homebrew sets the
+  `PATH`) and bash reads `~/.bash_profile`; on Linux it is not, as
+  in GNOME Terminal. `[shell] login` (`"auto"`, `true` or `false`)
+  says otherwise.
 - **Everything themed from one file** — the terminal palette and every
   chrome color (sidebar, input box, titlebar, popups, tints), plus every
   keyboard shortcut, in `~/.config/flux/config.toml`.
