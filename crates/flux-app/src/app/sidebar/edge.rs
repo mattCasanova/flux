@@ -41,9 +41,9 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         match state {
             ElementState::Pressed if self.mouse.in_window && self.on_sidebar_edge(at.x, at.y) => {
-                self.mouse.drag = Drag::SidebarEdge {
+                self.begin_drag(Drag::SidebarEdge {
                     began_at: self.prefs.config.sidebar.width,
-                };
+                });
                 true
             }
             ElementState::Released if self.mouse.sidebar_drag().is_some() => {
@@ -64,10 +64,9 @@ impl App {
         reason = "asks whether the drag left the stored width as it found it; both are the same stored number or they are not"
     )]
     pub(crate) fn end_sidebar_drag(&mut self) {
-        let Drag::SidebarEdge { began_at } = self.mouse.drag else {
+        let Some(began_at) = self.mouse.let_go_of_edge() else {
             return;
         };
-        self.mouse.drag = Drag::None;
         let width = self.prefs.config.sidebar.width;
         if width != began_at {
             // Through the settings' own path: the window already has

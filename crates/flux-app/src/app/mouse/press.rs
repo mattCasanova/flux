@@ -176,7 +176,7 @@ impl App {
         let pos = self.mouse.last_cursor_pos;
 
         self.mouse.count_click(pos);
-        self.mouse.drag = super::Drag::Selecting;
+        self.begin_drag(super::Drag::Selecting);
 
         let Some(cell) = self.pixel_to_cell(pos) else {
             // Click outside the output area (input bar, blank anchor

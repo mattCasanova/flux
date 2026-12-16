@@ -55,8 +55,9 @@ pub(crate) struct MouseState {
     last_click_at: Option<Instant>,
     last_click_pos: Option<PhysicalPosition<f64>>,
     click_count: u32,
-    /// What the left button, if held, is dragging.
-    pub(super) drag: Drag,
+    /// What the left button, if held, is dragging. Set only by
+    /// `App::begin_drag`, which settles the drag it replaces.
+    drag: Drag,
     pub(super) last_cursor_pos: PhysicalPosition<f64>,
     /// Lines-per-tick drag-autoscroll: positive = scrolling up into
     /// history (pointer above the output), negative = down, 0 = off.
@@ -116,6 +117,19 @@ impl MouseState {
         matches!(self.drag, Drag::Selecting | Drag::Forwarding)
     }
 
+    /// What the left button, if held, is dragging.
+    pub(crate) const fn drag(&self) -> Drag {
+        self.drag
+    }
+
+    /// The sidebar's edge is let go of, if it was held: the width
+    /// the sidebar had when it was taken hold of.
+    pub(in crate::app) fn let_go_of_edge(&mut self) -> Option<f32> {
+        let began_at = self.sidebar_drag()?;
+        self.drag = Drag::None;
+        Some(began_at)
+    }
+
     /// The width the sidebar had when its edge was taken hold of,
     /// while the edge is held.
     pub(crate) const fn sidebar_drag(&self) -> Option<f32> {
@@ -128,7 +142,7 @@ impl MouseState {
     /// A drag in a pane is over, however it ended. True if it was
     /// one forwarded to the program there. A held sidebar edge is
     /// not a pane's drag, and stays held.
-    fn end_pane_drag(&mut self) -> bool {
+    pub(super) fn end_pane_drag(&mut self) -> bool {
         let was_forwarding = self.drag == Drag::Forwarding;
         if self.dragging() {
             self.drag = Drag::None;
@@ -139,6 +153,19 @@ impl MouseState {
 }
 
 impl App {
+    /// The left button went down on something that is dragged:
+    /// `new` is under way from here. The one place a drag begins,
+    /// so that a drag still under way (its release never came) is
+    /// settled first. A held sidebar edge is let go, and the width
+    /// it was dragged to is written to the config. A selection just
+    /// stops where it was; the text stays selected. A drag being
+    /// forwarded stops being forwarded, and the program is sent
+    /// nothing for it here.
+    pub(in crate::app) fn begin_drag(&mut self, new: Drag) {
+        self.end_sidebar_drag();
+        self.mouse.drag = new;
+    }
+
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
         self.mouse.last_cursor_pos = pos;
         self.mouse.in_window = true;
@@ -159,7 +186,7 @@ impl App {
 
         // Forwarded drag: stream cell-granular drag events to the
         // program while the left button is held, if it asked for them.
-        if self.mouse.drag == Drag::Forwarding {
+        if self.mouse.drag() == Drag::Forwarding {
             let reports_drag = self
                 .term
                 .terminal()
@@ -179,7 +206,7 @@ impl App {
         // Claude Code want to see the pointer move even with no button
         // held. Shift suppresses forwarding, consistent with the
         // selection bypass.
-        if self.mouse.drag != Drag::Selecting
+        if self.mouse.drag() != Drag::Selecting
             && self.term.raw_mode()
             && !self.modifiers.shift_key()
             && self
@@ -196,7 +223,7 @@ impl App {
             return;
         }
 
-        if self.mouse.drag != Drag::Selecting {
+        if self.mouse.drag() != Drag::Selecting {
             return;
         }
 
@@ -293,7 +320,7 @@ impl App {
         // edge, and is not about to take hold of it.
         let resize = self.mouse.sidebar_drag().is_some()
             || (self.mouse.in_window
-                && self.mouse.drag != Drag::Selecting
+                && self.mouse.drag() != Drag::Selecting
                 && self.on_sidebar_edge(at.x, at.y));
         if resize != self.mouse.resize_pointer {
             self.mouse.resize_pointer = resize;
@@ -337,7 +364,7 @@ impl App {
     /// `request_redraw`, so scrolling continues while the pointer is
     /// still).
     pub(super) fn step_drag_autoscroll(&mut self) {
-        if self.mouse.drag != Drag::Selecting || self.mouse.autoscroll == 0 {
+        if self.mouse.drag() != Drag::Selecting || self.mouse.autoscroll == 0 {
             return;
         }
         let now = Instant::now();

@@ -331,3 +331,50 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
     let renderer = t.app.view.renderer.as_ref().unwrap();
     assert!(renderer.history_rows().is_some());
 }
+
+/// Shift+drag selects in a program that asked for the mouse. With
+/// Shift let go before the button, the release goes to the program,
+/// and the selection drag is over all the same: a move with no
+/// button held selects nothing more.
+#[test]
+fn a_release_sent_to_the_program_ends_a_selection_drag() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+    t.feed(
+        0,
+        b"hello world from the program\r\nsecond line\r\nthird\r\n",
+    );
+    let viewport = t.app.term.mux.focused_pane().unwrap().viewport;
+    let (x, y) = (f64::from(viewport.x) + 4.0, f64::from(viewport.y) + 4.0);
+    t.move_to(x, y);
+    t.app.modifiers = ModifiersState::SHIFT;
+    t.mouse_down();
+    t.move_to(x + 60.0, y);
+    assert!(t.app.mouse.dragging());
+    t.app.modifiers = ModifiersState::empty();
+    t.mouse_up();
+    assert!(!t.app.mouse.dragging(), "the button is up");
+    let selected = t.app.term.terminal().unwrap().selection_text();
+    assert!(selected.is_some(), "what was selected stays selected");
+    t.move_to(x + 200.0, y + 30.0);
+    assert_eq!(t.app.term.terminal().unwrap().selection_text(), selected);
+}
+
+/// A program turns mouse reporting on while text is being selected:
+/// the release goes to it, and no drag is left under way.
+#[test]
+fn a_selection_drag_ends_when_its_release_goes_to_the_program() {
+    let Some(mut t) = TestApp::new() else { return };
+    fill_scrollback(&mut t, 0);
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    t.move_to(x + 100.0, y);
+    assert!(t.app.mouse.dragging());
+    t.feed(0, RUNNING);
+    t.feed(0, b"\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+    t.mouse_up();
+    assert!(!t.app.mouse.dragging());
+    assert_eq!(t.app.mouse.drag(), crate::app::mouse::Drag::None);
+}

@@ -91,12 +91,14 @@ impl Sidebar {
     }
 }
 
-/// The sliding bar on working tabs' entries.
+/// The sliding bar on working tabs' entries: whether one is on
+/// show, and the fixed moment its place is counted from (set once,
+/// when Flux starts; every sliding bar keeps the same time).
 pub(crate) struct Sweep {
     /// An entry is drawn with a sliding bar: frames are owed while
     /// one is.
     pub(crate) sliding: bool,
-    /// When the sliding is counted from.
+    /// When the sliding is counted from. Never changed.
     pub(crate) from: std::time::Instant,
 }
 

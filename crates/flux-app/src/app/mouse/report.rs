@@ -75,7 +75,7 @@ impl App {
         match state {
             ElementState::Pressed => {
                 let Some(cell) = cell else { return };
-                self.mouse.drag = super::Drag::Forwarding;
+                self.begin_drag(super::Drag::Forwarding);
                 self.mouse.last_forwarded_cell = Some(cell);
                 self.term.forward_mouse(MOUSE_BTN_LEFT, cell, true);
             }
@@ -83,10 +83,10 @@ impl App {
                 // A press the program was sent is owed its
                 // release wherever the pointer has got to: off
                 // the grid, at the last cell it was told of.
-                let was_down = self.mouse.drag == super::Drag::Forwarding;
-                if was_down {
-                    self.mouse.drag = super::Drag::None;
-                }
+                // The button is up: whatever was being dragged in
+                // the pane is over, a selection begun before the
+                // program took the mouse included.
+                let was_down = self.mouse.end_pane_drag();
                 let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
                     (Some(cell), _) => Some(cell),
                     (None, last) if was_down => last,

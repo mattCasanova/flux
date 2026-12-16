@@ -193,3 +193,39 @@ fn a_rail_has_no_edge_to_drag(t: &mut TestApp) {
     t.mouse_up();
     assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
 }
+
+/// The edge's release never comes (it went to another window, say),
+/// and the next press lands in the pane: the edge is let go then,
+/// and the width it was dragged to is in the config all the same.
+#[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
+)]
+fn a_press_elsewhere_lets_go_of_a_held_edge_and_saves_the_width() {
+    let scratch = Scratch::new("sidebar-drag-lost-release");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let edge = f64::from(t.app.sidebar_width_px());
+    t.move_to(edge, 400.0);
+    t.mouse_down();
+    t.move_to(5_000.0, 400.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 480.0);
+    assert!(
+        !TestApp::config_text(&scratch).contains("width = 480"),
+        "written only when let go"
+    );
+    // No release. The next press is far from the edge.
+    t.mouse_down();
+    assert_eq!(t.app.mouse.sidebar_drag(), None);
+    assert!(
+        TestApp::config_text(&scratch).contains("width = 480"),
+        "{}",
+        TestApp::config_text(&scratch)
+    );
+    t.mouse_up();
+    t.move_to(3_000.0, 300.0);
+    assert_eq!(t.app.prefs.config.sidebar.width, 480.0);
+    assert!(!t.app.mouse.dragging());
+}
