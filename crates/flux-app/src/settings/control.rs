@@ -9,25 +9,24 @@ use crate::keys::Action;
 
 use super::{Change, Outcome, Setting, Value, round2};
 
-/// Limits a stepper stops at and a typed number must lie within,
-/// and how far one press moves.
+/// Where each stepper's + and − stop, and how far one press moves.
+/// A typed number may go further: as far as the config file takes
+/// (the ranges in `config.rs`, read by [`numbers`]).
 const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
-/// A press moves the line height by this much. Its limits are the
-/// config file's own: see [`line_height_range`].
+/// A press moves the line height by this much. Its buttons stop
+/// where the config file does.
 const LINE_HEIGHT_STEP: f64 = 0.05;
 const UI_SIZE: (f64, f64, f64) = (10.0, 20.0, 1.0);
 const PADDING: (f64, f64, f64) = (0.0, 64.0, 2.0);
 const SIDEBAR_WIDTH: (f64, f64, f64) = (120.0, 480.0, 10.0);
-/// The narrowest and widest the sidebar is set to here or by
-/// dragging its edge, in points.
+/// The narrowest and widest the sidebar is set to by dragging its
+/// edge, in points.
 pub(crate) const SIDEBAR_WIDTH_RANGE: (f64, f64) = (SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.1);
-pub(super) const SCROLLBACK: (i32, i32, i32) = (1_000, 1_000_000, 1_000);
+const SCROLLBACK: (i32, i32, i32) = (1_000, 1_000_000, 1_000);
 
-/// The line height's limits and step. The limits are the ones the
-/// config file is read with, so the page and the file agree.
-fn line_height_range() -> (f64, f64, f64) {
-    let (least, most) = crate::config::LINE_HEIGHT;
-    (round2(least), round2(most), LINE_HEIGHT_STEP)
+/// One of the config file's ranges, as the page's numbers.
+fn file_range((least, most): (f32, f32)) -> (f64, f64) {
+    (round2(least), round2(most))
 }
 
 /// A number to two decimals: finer than any step here, and it keeps
@@ -58,8 +57,11 @@ pub(crate) struct Typing<'t> {
 /// buttons, and typed over.
 struct Number {
     setting: Setting,
-    /// The least, the most, and how far one press moves.
+    /// Where + and − stop, and how far one press moves.
     range: (f64, f64, f64),
+    /// The least and the most a typed number may be: what the
+    /// config file takes for this setting.
+    typed_range: (f64, f64),
     /// Whole numbers only (a count of lines).
     whole: bool,
     /// The number as `config` has it, to two decimals.
@@ -68,28 +70,41 @@ struct Number {
 
 /// Every setting that is a number.
 fn numbers() -> [Number; 6] {
-    let number = |setting, range, read| Number {
+    use crate::config as file;
+    let number = |setting, range, typed_range, read| Number {
         setting,
         range,
+        typed_range: file_range(typed_range),
         whole: false,
         read,
     };
+    let (least, most) = file_range(file::LINE_HEIGHT);
+    let line_height = (least, most, LINE_HEIGHT_STEP);
     let (least, most, by) = SCROLLBACK;
     [
-        number(Setting::FontSize, FONT_SIZE, |c| round2(c.font.size)),
-        number(Setting::LineHeight, line_height_range(), |c| {
+        number(Setting::FontSize, FONT_SIZE, file::FONT_SIZE, |c| {
+            round2(c.font.size)
+        }),
+        number(Setting::LineHeight, line_height, file::LINE_HEIGHT, |c| {
             round2(c.font.line_height)
         }),
-        number(Setting::UiSize, UI_SIZE, |c| round2(c.ui.font_size)),
-        number(Setting::Padding, PADDING, |c| {
+        number(Setting::UiSize, UI_SIZE, file::UI_FONT_SIZE_RANGE, |c| {
+            round2(c.ui.font_size)
+        }),
+        number(Setting::Padding, PADDING, file::PADDING, |c| {
             round2(c.window.padding_horizontal)
         }),
-        number(Setting::SidebarWidth, SIDEBAR_WIDTH, |c| {
-            round2(c.sidebar.width)
-        }),
+        number(
+            Setting::SidebarWidth,
+            SIDEBAR_WIDTH,
+            file::SIDEBAR_WIDTH,
+            |c| round2(c.sidebar.width),
+        ),
         Number {
             setting: Setting::ScrollbackLines,
             range: (f64::from(least), f64::from(most), f64::from(by)),
+            // None at all is a scrollback the file takes.
+            typed_range: (0.0, num::f64_from_usize(file::SCROLLBACK_MOST)),
             whole: true,
             read: |c| num::f64_from_usize(c.scrollback.lines),
         },
@@ -141,22 +156,33 @@ impl Number {
             RowPart::Body => return Outcome::Nothing,
         };
         let (least, most, by) = self.range;
-        let moved = if up { value + by } else { value - by };
-        let next = two_decimals(moved.clamp(least, most));
-        // At an end, or outside the range already: a press never
-        // moves a value the other way.
-        if (up && next <= value) || (!up && next >= value) {
-            Outcome::Nothing
+        // A number typed past where the buttons stop is not pulled
+        // back by them: a press moves it one step toward their range
+        // and never away.
+        let next = two_decimals(if up {
+            (value + by).min(most.max(value))
         } else {
-            Outcome::Set(self.set(next))
+            (value - by).max(least.min(value))
+        });
+        if (up && next > value) || (!up && next < value) {
+            return Outcome::Set(self.set(next));
+        }
+        let name = self.setting.label().to_lowercase();
+        if up && value > most {
+            Outcome::Refused(format!("{name} is above {}, where + stops", plain(most)))
+        } else if !up && value < least {
+            Outcome::Refused(format!("{name} is below {}, where − stops", plain(least)))
+        } else {
+            // At an end of the buttons' range: nothing more to say.
+            Outcome::Nothing
         }
     }
 
     /// The change typed `text` asks for. Text that is not a number,
-    /// or a number outside the range, is refused with the range
-    /// named: it is never moved to the nearest end.
+    /// or a number outside what the config file takes, is refused
+    /// with that range named: it is never moved to the nearest end.
     fn typed(&self, text: &str) -> Result<Change, String> {
-        let (least, most, _) = self.range;
+        let (least, most) = self.typed_range;
         let refusal = || {
             format!(
                 "{} is {} to {}",

@@ -36,3 +36,19 @@ macOS job is.
 ## The record
 
 - places@*.txt: the number of a stepper is now a place to press, to type over it
+- page-beside-a-sidebar@*.png: the number field is as wide as its longest value
+- page-crowded@*.png: the number field is as wide as its longest value
+- page-hover-choice@*.png: the number field is as wide as its longest value
+- page-hover-chosen-section@*.png: the number field is as wide as its longest value
+- page-hover-field@*.png: the number field is as wide as its longest value
+- page-hover-field-being-typed@*.png: the number field is as wide as its longest value
+- page-hover-focused-row@*.png: the number field is as wide as its longest value
+- page-hover-less@*.png: the number field is as wide as its longest value
+- page-hover-more@*.png: the number field is as wide as its longest value
+- page-hover-page@*.png: the number field is as wide as its longest value
+- page-hover-row@*.png: the number field is as wide as its longest value
+- page-hover-section@*.png: the number field is as wide as its longest value
+- page-hover-swatch@*.png: the number field is as wide as its longest value
+- page-hover-toggle@*.png: the number field is as wide as its longest value
+- page-narrow@*.png: the number field is as wide as its longest value
+- page-top@*.png: the number field is as wide as its longest value

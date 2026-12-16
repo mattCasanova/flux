@@ -141,7 +141,7 @@ fn a_number_out_of_range_is_refused_and_the_range_named() {
         (LINE_HEIGHT, "9", "not changed — line height is 0.5 to 4"),
         (LINE_HEIGHT, "0.4", "not changed — line height is 0.5 to 4"),
         (LINE_HEIGHT, ".", "not changed — line height is 0.5 to 4"),
-        (TEXT_SIZE, "500", "not changed — text size is 6 to 48"),
+        (TEXT_SIZE, "500", "not changed — text size is 4 to 200"),
     ] {
         t.click_number(row);
         t.type_text(typed);
@@ -226,4 +226,61 @@ fn the_line_height_goes_from_a_half_to_four() {
         tight >= loose * 7,
         "{tight} rows at 0.5 and {loose} at 4: eight times the height apart"
     );
+}
+
+/// A typed number may go as far as the config file takes, past
+/// where + and − stop. From there − steps back one at a time, and +
+/// does nothing and says why, once.
+#[test]
+fn a_number_typed_past_the_buttons_is_kept_and_stepped_back_from() {
+    let scratch = Scratch::new("numbers-past");
+    let Some(mut t) = TestApp::on_settings(&scratch) else {
+        return;
+    };
+    t.click_number(TEXT_SIZE);
+    t.type_text("60");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.number(Setting::FontSize), "60", "the file takes 4 to 200");
+    assert!(TestApp::config_text(&scratch).contains("size = 60.0"));
+    assert!(!t.notice(), "said: {:?}", t.notice_text());
+
+    t.click_setting(TEXT_SIZE, RowPart::More);
+    assert_eq!(t.number(Setting::FontSize), "60", "+ does not go on");
+    assert_eq!(t.notice_text(), "text size is above 48, where + stops");
+    // Pressed again while it says so: not said afresh.
+    let said = t.app.notices.passing_since();
+    t.app.clock_ahead += std::time::Duration::from_secs(1);
+    t.click_setting(TEXT_SIZE, RowPart::More);
+    assert_eq!(t.app.notices.passing_since(), said, "said once");
+
+    t.click_setting(TEXT_SIZE, RowPart::Less);
+    assert_eq!(
+        t.number(Setting::FontSize),
+        "59",
+        "one step, not a jump to 48"
+    );
+}
+
+/// The scrollback's own row: none at all, and the most the file
+/// takes, are both typed and kept.
+#[test]
+fn the_scrollback_is_typed_from_none_to_ten_million() {
+    let scratch = Scratch::new("numbers-scrollback");
+    let Some(mut t) = TestApp::on_settings(&scratch) else {
+        return;
+    };
+    t.click_section(3);
+    for (typed, in_file) in [("10000000", "lines = 10000000"), ("0", "lines = 0")] {
+        t.click_number(1);
+        t.type_text(typed);
+        t.key(NamedKey::Enter);
+        assert_eq!(t.number(Setting::ScrollbackLines), typed);
+        assert!(TestApp::config_text(&scratch).contains(in_file), "{typed}");
+        assert!(!t.notice(), "said: {:?}", t.notice_text());
+    }
+    t.click_number(1);
+    t.type_text("10000001");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.notice_text(), "not changed — scrollback is 0 to 10000000");
+    assert_eq!(t.number(Setting::ScrollbackLines), "0");
 }

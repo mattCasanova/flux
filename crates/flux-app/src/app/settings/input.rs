@@ -215,6 +215,7 @@ impl App {
         };
         match outcome {
             Outcome::Nothing => {}
+            Outcome::Refused(why) => self.say_once(why),
             Outcome::Set(change) => self.apply_setting(&change),
             Outcome::Edit(text) => {
                 // Only a press on the field itself starts typing.
@@ -231,6 +232,14 @@ impl App {
                     self.run_action(action);
                 }
             }
+        }
+    }
+
+    /// Say why a press did nothing, unless the notice on screen
+    /// already says it: a button pressed again and again says it once.
+    fn say_once(&mut self, why: String) {
+        if self.notice_text(self.now()).as_deref() != Some(why.as_str()) {
+            self.flash_notice(why, NoticeTone::Info);
         }
     }
 

@@ -224,7 +224,7 @@ pub(crate) const TOGGLE_INSET: f32 = 3.0;
 /// A stepper: each button, the room for the number between them, and
 /// the size of the − and + on the buttons.
 pub(crate) const STEPPER_BUTTON: f32 = 26.0;
-pub(crate) const STEPPER_VALUE: f32 = 52.0;
+pub(crate) const STEPPER_VALUE: f32 = 88.0;
 pub(crate) const STEPPER_MARK_PT: f32 = 15.0;
 /// A text field: its width, the space inside each end, and the room
 /// kept at the end of its text for the text cursor.

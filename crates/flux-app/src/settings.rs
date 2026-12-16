@@ -9,7 +9,6 @@
 mod control;
 mod state;
 
-use control::SCROLLBACK;
 pub(crate) use control::SIDEBAR_WIDTH_RANGE;
 pub(crate) use control::Typing;
 pub(crate) use state::SettingsState;
@@ -99,6 +98,8 @@ pub(crate) struct Change {
 pub(crate) enum Outcome {
     Nothing,
     Set(Change),
+    /// Nothing changes, and this says why.
+    Refused(String),
     /// Start typing over the row's text, which is this now.
     Edit(String),
     /// Not a value: something to do.
@@ -273,11 +274,17 @@ impl Change {
             (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
             (Setting::ScrollbackLines, Value::Int(v)) => {
-                let (least, most, _) = SCROLLBACK;
-                // In range by construction; clamped so the cast is
-                // exact whatever built the change.
-                config.scrollback.lines =
-                    num::usize_from_i64((*v).clamp(i64::from(least), i64::from(most)));
+                // In range by construction; a change built wrongly
+                // says so and changes nothing.
+                match usize::try_from(*v) {
+                    Ok(lines) if lines <= crate::config::SCROLLBACK_MOST => {
+                        config.scrollback.lines = lines;
+                    }
+                    Ok(_) | Err(_) => {
+                        log::error!("a scrollback of {v} lines cannot be set; nothing is changed");
+                        return false;
+                    }
+                }
             }
             (Setting::ConfirmQuit, Value::Text(when)) => {
                 config.window.confirm_quit.clone_from(when);

@@ -169,7 +169,8 @@ pub(crate) fn control_scenes(camera: &mut Camera) {
 }
 
 /// A stepper as it stands, and with its number being typed over:
-/// all of it selected, part typed, more than fits, and nothing.
+/// all of it selected, part typed, the longest number a setting
+/// holds, more than fits, and nothing.
 pub(crate) fn stepper_typing_scenes(camera: &mut Camera) {
     let typing = |value: &str, selected| Control::StepperTyping {
         value: value.into(),
@@ -183,7 +184,17 @@ pub(crate) fn stepper_typing_scenes(camera: &mut Camera) {
         ),
         page_row("Line height", "Opened: all selected", typing("1.2", true)),
         page_row("Line height", "Typed over", typing("1.05", false)),
-        page_row("Scrollback", "More than fits", typing("1000000", false)),
+        page_row("Scrollback", "The longest", typing("10000000", false)),
+        page_row(
+            "Scrollback",
+            "The longest, as it stands",
+            Control::Stepper("10000000".into()),
+        ),
+        page_row(
+            "Text size",
+            "More than fits",
+            typing("12345678901234", false),
+        ),
         page_row("Padding", "Rubbed out", typing("", false)),
     ];
     camera.shot("page-stepper-being-typed", |renderer, stage| {

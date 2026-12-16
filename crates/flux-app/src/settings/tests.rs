@@ -382,50 +382,54 @@ fn a_typed_number_is_held_to_its_settings_range() {
     }
 }
 
-/// Every other number is held to its own range, and the scrollback
-/// to whole lines. A row takes only the characters its value can
+/// A typed number is held to what the config file takes for its
+/// setting, not to where + and − stop, and the scrollback to whole
+/// lines. A row takes only the characters its value can
 /// hold.
 #[test]
 fn each_number_names_its_own_range_and_takes_its_own_characters() {
     let refused = |range: &str| Err(range.to_string());
+    let number = |setting, value| {
+        Ok(Change {
+            setting,
+            value: Value::Float(value),
+        })
+    };
+    let lines = |value| {
+        Ok(Change {
+            setting: Setting::ScrollbackLines,
+            value: Value::Int(value),
+        })
+    };
     for (setting, text, want) in [
-        (
-            Setting::FontSize,
-            "13.5",
-            Ok(Change {
-                setting: Setting::FontSize,
-                value: Value::Float(13.5),
-            }),
-        ),
-        (Setting::FontSize, "5", refused("text size is 6 to 48")),
+        (Setting::FontSize, "13.5", number(Setting::FontSize, 13.5)),
+        (Setting::FontSize, "60", number(Setting::FontSize, 60.0)),
+        (Setting::FontSize, "3.99", refused("text size is 4 to 200")),
+        (Setting::FontSize, "201", refused("text size is 4 to 200")),
         (
             Setting::UiSize,
-            "21",
-            refused("interface text size is 10 to 20"),
+            "25",
+            refused("interface text size is 9 to 24"),
         ),
-        (Setting::Padding, "65", refused("padding is 0 to 64")),
+        (Setting::Padding, "400", number(Setting::Padding, 400.0)),
+        (Setting::Padding, "401", refused("padding is 0 to 400")),
         (
             Setting::SidebarWidth,
-            "119",
-            refused("sidebar width is 120 to 480"),
+            "59",
+            refused("sidebar width is 60 to 2000"),
         ),
-        (
-            Setting::ScrollbackLines,
-            "2500",
-            Ok(Change {
-                setting: Setting::ScrollbackLines,
-                value: Value::Int(2500),
-            }),
-        ),
+        (Setting::ScrollbackLines, "2500", lines(2500)),
+        (Setting::ScrollbackLines, "0", lines(0)),
+        (Setting::ScrollbackLines, "10000000", lines(10_000_000)),
         (
             Setting::ScrollbackLines,
             "2500.5",
-            refused("scrollback is 1000 to 1000000"),
+            refused("scrollback is 0 to 10000000"),
         ),
         (
             Setting::ScrollbackLines,
-            "999",
-            refused("scrollback is 1000 to 1000000"),
+            "10000001",
+            refused("scrollback is 0 to 10000000"),
         ),
     ] {
         assert_eq!(setting.typed(text), want, "{setting:?} {text:?}");
@@ -439,4 +443,57 @@ fn each_number_names_its_own_range_and_takes_its_own_characters() {
         Setting::FontFamily.takes("Menlo", ' '),
         "a name takes anything"
     );
+}
+
+/// A number typed past where the buttons stop is stepped back
+/// toward their range one step at a time, never jumped to its end;
+/// the button that points away does nothing and says why. A change
+/// to a scrollback the file would not take changes nothing.
+#[test]
+fn a_number_outside_the_buttons_range_only_steps_toward_it() {
+    let theme = ResolvedTheme::default();
+    let mut config = config();
+    let size = |value| {
+        Outcome::Set(Change {
+            setting: Setting::FontSize,
+            value: Value::Float(value),
+        })
+    };
+    config.font.size = 60.0;
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::Less, &config, &theme),
+        size(59.0)
+    );
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::More, &config, &theme),
+        Outcome::Refused("text size is above 48, where + stops".into())
+    );
+    config.font.size = 4.5;
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::More, &config, &theme),
+        size(5.5)
+    );
+    assert_eq!(
+        Setting::FontSize.pressed(RowPart::Less, &config, &theme),
+        Outcome::Refused("text size is below 6, where − stops".into())
+    );
+    config.scrollback.lines = 0;
+    let Outcome::Set(change) = Setting::ScrollbackLines.pressed(RowPart::More, &config, &theme)
+    else {
+        panic!("+ from no scrollback sets one");
+    };
+    assert_eq!(change.value, Value::Int(1000));
+    for lines in [0, 10_000_000] {
+        let typed = Setting::ScrollbackLines.typed(&lines.to_string()).unwrap();
+        assert!(typed.apply(&mut config));
+        assert_eq!(config.scrollback.lines, lines);
+    }
+    for bad in [-1, 10_000_001] {
+        let change = Change {
+            setting: Setting::ScrollbackLines,
+            value: Value::Int(bad),
+        };
+        assert!(!change.apply(&mut config), "{bad}");
+        assert_eq!(config.scrollback.lines, 10_000_000);
+    }
 }
