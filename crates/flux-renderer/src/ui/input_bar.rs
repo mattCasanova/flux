@@ -215,6 +215,8 @@ impl Renderer {
         let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
         let max_cols = num::usize_from_f32(bar.width / cell_w);
         let block = self.cursor_style == crate::CursorStyle::Block;
+        let (lines, baseline) = (self.atlas.text_lines, self.atlas.baseline_offset);
+        let mut under = Vec::new();
         let text_fg = if bar.cursor.is_some() {
             self.ui.input_text
         } else {
@@ -236,11 +238,13 @@ impl Renderer {
                 .unwrap_or((None, false));
             let own = color.unwrap_or(text_fg);
             let on_cursor = cursor_col == Some(i);
+            // A line under the character's cells, placed from the
+            // baseline as in the grid, and drawn after the row's
+            // glyphs: a glyph's box would cut it.
             if underline && !on_cursor {
-                // A line one pixel thick under the character's cells.
-                let under = [x, (line.y + cell_h - 2.0).round()];
+                let top = lines.underline_top(line.y, baseline, cell_h);
                 let wide = cell_w * num::f32_from_usize(at.cells);
-                instances.push(CellInstance::solid(under, [wide, 1.0], own));
+                under.push(CellInstance::solid([x, top], [wide, lines.thick], own));
             }
             if ch == ' ' {
                 continue;
@@ -250,8 +254,9 @@ impl Renderer {
             } else {
                 (own, self.clear_color)
             };
-            let (style, baseline) = (self.default_style, self.atlas.baseline_offset);
+            let style = self.default_style;
             self.render_glyph(ch, style, x, line.y, baseline, fg, bg, instances);
         }
+        instances.append(&mut under);
     }
 }

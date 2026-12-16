@@ -66,3 +66,50 @@ macOS job is.
 - detail-last-row@*.png: the same name in the menu, its last row lit
 - detail-no-room@*.png: the same name in the menu with no room for the card
 - find-then-menu@*.png: the same name in the menu shown after the find bar
+- cursor-off-grid-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-off-grid@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-dim@*.png: the lines under the underlined text, full and dim, go by the baseline and are whole under the tails
+- cursor-on-header-row-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-header-row@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-hidden@2x*.png: the line under the two brackets goes by the baseline: a pixel lower on a 2x screen, the same pixels on a 1x one
+- cursor-on-match-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-match@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-nul-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-nul@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-underline-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-selection@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-on-colors-right-half@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-on-colors-underline@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-on-colors@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide-right-half-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-right-half@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-underline-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- cursor-on-wide-written-over@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- cursor-on-wide@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- input-cursor-blinked-off@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-painted-cursor-on-underline@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-painted@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- input-underline-cursor@*.png: the line under the painted path goes by the baseline, as thick as the font says, and is whole under a letter's tail
+- pane-anchored-no-cursor@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-anchored-on-its-text@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-blinked-off@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-block@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-hidden@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-not-shown@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-on-colors@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-underline-on-colors@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-cursor-underline@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-dim@*.png: the lines under the underlined text, full and dim, go by the baseline and are whole under the tails
+- pane-header-failed-running-long@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header-failed@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header-running@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-header@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-hidden@2x*.png: the line under the two brackets goes by the baseline: a pixel lower on a 2x screen, the same pixels on a 1x one
+- pane-styles-italic-font@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-styles@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails
+- pane-wide-on-colors@*.png: the line under the underlined row of wide characters goes by the baseline and is drawn over them
+- panes-one-driving@*.png: the same grid of styles: the lines under its underlined rows go by the baseline, as thick as the font says, and are whole under the tails

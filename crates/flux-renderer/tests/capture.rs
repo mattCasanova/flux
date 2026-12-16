@@ -13,6 +13,7 @@ mod capture {
     mod font;
     mod frame;
     mod input;
+    mod lines;
     mod menu;
     mod notice;
     mod overlay;

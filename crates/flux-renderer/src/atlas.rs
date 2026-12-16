@@ -32,6 +32,7 @@ pub(crate) use ui_text::{
     pick_ui_family as system_ui_family,
 };
 
+pub(crate) use measure::TextLines;
 pub(crate) use region::{GlyphRegion, NULL_REGION};
 pub(crate) use style::STYLE_COUNT;
 
@@ -88,6 +89,8 @@ pub(crate) struct GlyphAtlas {
     /// Baseline offset from the top of a cell, in pixels.
     /// Glyph baseline = `cell_top` + `baseline_offset`.
     pub baseline_offset: f32,
+    /// Where the lines under and through text go, from the baseline.
+    pub(crate) text_lines: TextLines,
 }
 
 /// The ASCII glyphs of each style before any is rasterized: every
@@ -126,7 +129,7 @@ impl GlyphAtlas {
         let font_family = font::family_to_use(font_system.db(), font_family);
         let line_height_px = font_size * line_height;
         let metrics = Metrics::new(font_size, line_height_px);
-        let (cell_width, cell_height, baseline_offset) =
+        let ((cell_width, cell_height, baseline_offset), text_lines) =
             measure::measure_cell(&mut font_system, &font_family, metrics);
 
         let texture = texture::create_atlas_texture(device);
@@ -154,6 +157,7 @@ impl GlyphAtlas {
             cell_width,
             cell_height,
             baseline_offset,
+            text_lines,
         };
 
         raster::preload_ascii(&mut atlas, queue);
@@ -174,7 +178,7 @@ impl GlyphAtlas {
         } = font;
         let font_family = font::family_to_use(self.font_system.db(), font_family);
         let metrics = Metrics::new(font_size, font_size * line_height);
-        let (cell_width, cell_height, baseline_offset) =
+        let ((cell_width, cell_height, baseline_offset), text_lines) =
             measure::measure_cell(&mut self.font_system, &font_family, metrics);
 
         texture::clear_atlas_texture(queue, &self.texture);
@@ -192,6 +196,7 @@ impl GlyphAtlas {
         self.cell_width = cell_width;
         self.cell_height = cell_height;
         self.baseline_offset = baseline_offset;
+        self.text_lines = text_lines;
 
         raster::preload_ascii(self, queue);
     }

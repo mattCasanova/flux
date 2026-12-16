@@ -6,8 +6,9 @@ use super::cells::{INK, PAPER, cell, cells_box, dimmed, paper_grid, view};
 use super::pixels::{bounds_of, has_color, ink_in, renderer};
 use flux_types::{CellFlags, num};
 
-/// A line is drawn through the middle of a struck cell, in the
-/// text's color, from one side of the cell to the other.
+/// A line is drawn through a struck cell, in the text's color, from
+/// one side of the cell to the other. At this line height the
+/// middle of the small letters, where it goes, is near the cell's.
 #[test]
 fn a_struck_cell_has_a_line_through_its_middle() {
     let Some(mut renderer) = renderer() else {

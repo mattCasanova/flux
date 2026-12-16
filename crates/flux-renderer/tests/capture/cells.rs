@@ -8,7 +8,7 @@ use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid, num};
 pub(super) const INK: Color = Color::new(0.0, 1.0, 0.0, 1.0);
 pub(super) const PAPER: Color = Color::new(0.8, 0.2, 0.2, 1.0);
 pub(super) const CURSOR: Color = Color::new(0.0, 0.0, 1.0, 1.0);
-const CURSOR_TEXT: Color = Color::new(1.0, 1.0, 0.0, 1.0);
+pub(super) const CURSOR_TEXT: Color = Color::new(1.0, 1.0, 0.0, 1.0);
 
 /// A grid 10 wide and 4 high, every cell blank, `INK` on `PAPER`.
 pub(super) fn paper_grid() -> TerminalGrid {

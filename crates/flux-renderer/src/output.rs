@@ -63,11 +63,18 @@ struct PaneCells {
     /// A cell whose background is this color is not painted: it is
     /// the window's own.
     clear: Color,
-    /// How thick the line under underlined text is, and the line
-    /// through struck text.
-    underline: f32,
+    /// Where the line under underlined text and the line through
+    /// struck text go, and how thick they are.
+    lines: crate::atlas::TextLines,
     /// The cell (col, row) a block cursor starts on, if one is shown.
     block_cursor: Option<(usize, usize)>,
+}
+
+/// Where a row of a pane is drawn to: its cells, and the lines under
+/// and through its text, which go over all of them.
+struct RowOut<'a> {
+    cells: &'a mut Vec<CellInstance>,
+    lines: Vec<CellInstance>,
 }
 
 /// Where one character of a row is drawn: its top-left pixel, how
@@ -155,6 +162,7 @@ impl Renderer {
 
         let mut instances = self.pane_instances.remove(&pane_id).unwrap_or_default();
         instances.clear();
+        let mut lines = Vec::new();
         // A block cursor goes under its character, which is then
         // drawn inverted on it. An underline goes over everything in
         // its cell — the cell's own background, the tail of a `g` —
@@ -169,7 +177,15 @@ impl Renderer {
             if row_y + pane.cell_h > pane.bottom + 0.5 {
                 break; // shifted below the pane — clipped
             }
-            self.pane_row(grid, row, &pane, &mut instances);
+            let mut out = RowOut {
+                cells: &mut instances,
+                lines: std::mem::take(&mut lines),
+            };
+            self.pane_row(grid, row, &pane, &mut out);
+            lines = out.lines;
+            // Over every glyph of the row: a glyph's box is painted
+            // with its background and would cut a line drawn first.
+            instances.append(&mut lines);
         }
         instances.extend(cursor.filter(|_| !block));
         if let Some(sticky) = &grid.sticky_header {
@@ -209,7 +225,7 @@ impl Renderer {
             } else {
                 Color::new(-1.0, -1.0, -1.0, 0.0)
             },
-            underline: (cell_h * 0.06).round().max(1.0),
+            lines: self.atlas.text_lines,
             block_cursor,
         }
     }
@@ -245,7 +261,7 @@ impl Renderer {
         grid: &TerminalGrid,
         row: usize,
         pane: &PaneCells,
-        instances: &mut Vec<CellInstance>,
+        out: &mut RowOut<'_>,
     ) {
         let y = pane.row_y(row);
         // The column a block cursor starts in on this row, if it is here.
@@ -262,22 +278,17 @@ impl Renderer {
                 under_cursor: cursor_col == Some(col),
                 after_cut_wide,
             };
-            self.pane_cell(grid.get(row, col), at, pane, instances);
+            self.pane_cell(grid.get(row, col), at, pane, out);
             after_cut_wide = cut_wide(grid, row, col);
             col += at.span;
         }
     }
 
-    /// One character of a pane's grid: its background, the line
-    /// under it if it is underlined, its glyph, and the line through
-    /// it if it is struck.
-    fn pane_cell(
-        &mut self,
-        cell: &CellData,
-        at: CellAt,
-        pane: &PaneCells,
-        instances: &mut Vec<CellInstance>,
-    ) {
+    /// One character of a pane's grid: its background and its glyph,
+    /// and, kept for the end of the row, the line under it if it is
+    /// underlined and the line through it if it is struck.
+    fn pane_cell(&mut self, cell: &CellData, at: CellAt, pane: &PaneCells, out: &mut RowOut<'_>) {
+        let instances = &mut *out.cells;
         let width = pane.cell_w * num::f32_from_usize(at.span);
         let cell_bg = tinted_bg(cell, &self.ui);
         // Paint the background across the whole cell rect when it
@@ -305,29 +316,29 @@ impl Renderer {
         } else {
             (text_color(cell, cell_bg), cell_bg)
         };
-        // Hidden text (SGR 8) shows its background and nothing else.
-        let hidden = cell.flags.contains(CellFlags::HIDDEN);
-        // Underlined text (SGR 4), and links: a line under the cell,
-        // in the text's own color.
-        if cell.flags.contains(CellFlags::UNDERLINE) && !at.under_cursor && !hidden {
-            let thick = pane.underline;
-            let under = [at.x, (at.y + pane.cell_h - thick * 2.0).round()];
-            instances.push(CellInstance::solid(under, [width, thick], fg));
-        }
         if shows_text(cell) {
             let style = self.cell_style(cell.flags);
             let baseline = pane.baseline;
             let character = cell.character;
             self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
         }
-        // Struck-through text (SGR 9): a line through the middle of
-        // the cell, in the text's color, over the glyph. (The glyph's
-        // box is painted with the background, so a line under it
-        // would be cut.)
-        if cell.flags.contains(CellFlags::STRIKE) && !hidden {
-            let thick = pane.underline;
-            let through = [at.x, (at.y + (pane.cell_h - thick) * 0.5).round()];
-            instances.push(CellInstance::solid(through, [width, thick], fg));
+        // Hidden text (SGR 8) shows its background and nothing else.
+        if cell.flags.contains(CellFlags::HIDDEN) {
+            return;
+        }
+        // Underlined text (SGR 4), links, and struck text (SGR 9): a
+        // line in the text's own color (the cursor's text color under
+        // a block cursor), placed from the baseline.
+        let lines = pane.lines;
+        let mut line = |top: f32| {
+            let size = [width, lines.thick];
+            out.lines.push(CellInstance::solid([at.x, top], size, fg));
+        };
+        if cell.flags.contains(CellFlags::UNDERLINE) {
+            line(lines.underline_top(at.y, pane.baseline, pane.cell_h));
+        }
+        if cell.flags.contains(CellFlags::STRIKE) {
+            line(lines.strike_top(at.y, pane.baseline, pane.cell_h));
         }
     }
 
