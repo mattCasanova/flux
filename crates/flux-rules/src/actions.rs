@@ -91,16 +91,43 @@ const MENU: &str = "crates/flux-app/src/menu.rs";
 
 /// Where a variant of `Action` may be read (and built). The enum's
 /// own methods in keys.rs say `Self::`, which this does not read.
-const READERS: [Known; 5] = [
+/// A category's own `Action` (`tabs::Action::NewTab`) is read as
+/// `Action` too.
+const READERS: [Known; 10] = [
     function(
         KEYBOARD,
-        "run_action",
-        "`App::run_action`: the one place an action is acted on",
+        "run_tab_action",
+        "handed the Tabs actions by `App::run_action`, the one place an action is acted on",
+    ),
+    function(
+        KEYBOARD,
+        "run_pane_action",
+        "handed the Panes actions by `App::run_action`, the one place an action is acted on",
+    ),
+    function(
+        KEYBOARD,
+        "run_block_action",
+        "handed the Blocks actions by `App::run_action`, the one place an action is acted on",
+    ),
+    function(
+        KEYBOARD,
+        "run_edit_action",
+        "handed the Edit actions by `App::run_action`, the one place an action is acted on",
+    ),
+    function(
+        KEYBOARD,
+        "run_scroll_action",
+        "handed the Scroll actions by `App::run_action`, the one place an action is acted on",
+    ),
+    function(
+        KEYBOARD,
+        "run_view_action",
+        "handed the View actions by `App::run_action`, the one place an action is acted on",
     ),
     function(
         KEYBOARD,
         "undo_or_redo",
-        "handed both actions by `run_action`; reads which of the two it was",
+        "handed both actions by `run_edit_action`; reads which of the two it was",
     ),
     function(
         MENU,
@@ -190,7 +217,8 @@ fn faults(
     faults
 }
 
-/// Rule 6. One place acts on an `Action`: `App::run_action`.
+/// Rule 6. One place acts on an `Action`: `App::run_action`, which
+/// hands each category of actions to one function of its own.
 #[test]
 fn one_place_acts_on_an_action() {
     let files: Vec<&SourceFile> = known::flux_files()
@@ -254,6 +282,13 @@ mod tests {
         );
         assert_eq!(
             kinds("fn a(x: Action) { if ok && let Some(Action::Find) = pick(x) { find() } }\n"),
+            "r"
+        );
+        // A category's own `Action` is an `Action` too.
+        assert_eq!(
+            kinds(
+                "fn a(x: tabs::Action) {\n    match x {\n        tabs::Action::NewTab => new(),\n    }\n}\n"
+            ),
             "r"
         );
     }

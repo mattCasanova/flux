@@ -11,6 +11,7 @@
 //! `FLUX_REQUIRE_GPU=1` turns that into a failure, as for the
 //! renderer's pixel tests.
 
+mod actions;
 mod blocks;
 mod camera;
 mod cards;

@@ -84,31 +84,79 @@ pub(crate) struct ActionInfo {
 /// The action registry. One row per action is the ONLY place an action
 /// is declared: the enum, the list of all actions, config names,
 /// labels, grouping and routing all come from this table. Adding an
-/// action is one row here, one default chord in `defaults_for`, and
-/// one arm in `App::run_action` (the compiler asks for that one).
+/// action is one row here, in its category's group, one default
+/// chord in `defaults_for`, and one arm in the function of
+/// `app/keyboard.rs` that runs that category (the compiler asks for
+/// that one).
+///
+/// Each group also writes a module of the category's own, holding an
+/// `Action` of just that category's actions (`tabs::Action::NewTab`),
+/// and `Action::area` turns an action into its category's own. So
+/// `run_action` hands each category to one function, and the match
+/// there names every action of the category and no other. An
+/// attribute written over a group goes on that group's own `Action`.
 macro_rules! actions {
     ($(
-        $(#[$doc:meta])*
-        $variant:ident => $name:literal, $label:literal, $category:ident, $scope:ident;
+        $(#[$group:meta])*
+        $category:ident in $area:ident {
+            $(
+                $(#[$doc:meta])*
+                $variant:ident => $name:literal, $label:literal, $scope:ident;
+            )*
+        }
     )*) => {
         /// Everything a chord can trigger.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub(crate) enum Action {
-            $( $(#[$doc])* $variant, )*
+            $( $( $(#[$doc])* $variant, )* )*
+        }
+
+        $(
+            #[doc = concat!("The actions listed under ", stringify!($category), ".")]
+            pub(crate) mod $area {
+                #[doc = concat!("An action listed under ", stringify!($category), ", as `run_action` hands it on.")]
+                #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+                $(#[$group])*
+                pub(crate) enum Action {
+                    $( $variant, )*
+                }
+            }
+
+            impl From<$area::Action> for Action {
+                fn from(action: $area::Action) -> Self {
+                    match action {
+                        $( $area::Action::$variant => Self::$variant, )*
+                    }
+                }
+            }
+        )*
+
+        /// An action as its category's own: what `run_action` matches
+        /// on, to hand each category to a function of its own.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum Area {
+            $( $category($area::Action), )*
         }
 
         impl Action {
             /// Every action, in registry order (the order lists show).
-            pub(crate) const ALL: &'static [Action] = &[ $( Action::$variant, )* ];
+            pub(crate) const ALL: &'static [Action] = &[ $( $( Action::$variant, )* )* ];
 
             pub(crate) const fn info(self) -> ActionInfo {
                 match self {
-                    $( Action::$variant => ActionInfo {
+                    $( $( Action::$variant => ActionInfo {
                         name: $name,
                         label: $label,
                         category: Category::$category,
                         scope: Scope::$scope,
-                    }, )*
+                    }, )* )*
+                }
+            }
+
+            /// The action as its category's own.
+            pub(crate) const fn area(self) -> Area {
+                match self {
+                    $( $( Action::$variant => Area::$category($area::Action::$variant), )* )*
                 }
             }
         }
@@ -116,50 +164,66 @@ macro_rules! actions {
 }
 
 actions! {
-    NewTab          => "new_tab",           "New tab",                 Tabs,   Global;
-    CloseTab        => "close_tab",         "Close tab",               Tabs,   Global;
-    NextTab         => "next_tab",          "Next tab",                Tabs,   Global;
-    PrevTab         => "prev_tab",          "Previous tab",            Tabs,   Global;
-    Tab1            => "tab_1",             "Go to tab 1",             Tabs,   Global;
-    Tab2            => "tab_2",             "Go to tab 2",             Tabs,   Global;
-    Tab3            => "tab_3",             "Go to tab 3",             Tabs,   Global;
-    Tab4            => "tab_4",             "Go to tab 4",             Tabs,   Global;
-    Tab5            => "tab_5",             "Go to tab 5",             Tabs,   Global;
-    Tab6            => "tab_6",             "Go to tab 6",             Tabs,   Global;
-    Tab7            => "tab_7",             "Go to tab 7",             Tabs,   Global;
-    Tab8            => "tab_8",             "Go to tab 8",             Tabs,   Global;
-    Tab9            => "tab_9",             "Go to tab 9",             Tabs,   Global;
-    SplitRight      => "split_right",       "Split right",             Panes,  Global;
-    SplitDown       => "split_down",        "Split down",              Panes,  Global;
-    ClosePane       => "close_pane",        "Close pane",              Panes,  Global;
-    ZoomPane        => "zoom_pane",         "Zoom pane",               Panes,  Global;
-    FocusPaneLeft   => "focus_pane_left",   "Focus pane to the left",  Panes,  Global;
-    FocusPaneRight  => "focus_pane_right",  "Focus pane to the right", Panes,  Global;
-    FocusPaneUp     => "focus_pane_up",     "Focus pane above",        Panes,  Global;
-    FocusPaneDown   => "focus_pane_down",   "Focus pane below",        Panes,  Global;
-    PrevBlock       => "prev_block",        "Select previous block",   Blocks, Prompt;
-    NextBlock       => "next_block",        "Select next block",       Blocks, Prompt;
-    CopyBlockOutput => "copy_block_output", "Copy last block output",  Blocks, Anywhere;
-    Copy            => "copy",              "Copy",                    Edit,   Anywhere;
-    Paste           => "paste",             "Paste",                   Edit,   Anywhere;
-    Undo            => "undo",              "Undo",                    Edit,   Prompt;
-    Redo            => "redo",              "Redo",                    Edit,   Prompt;
-    Find            => "find",              "Find in scrollback",      Edit,   Global;
-    ScrollLineUp    => "scroll_line_up",    "Scroll up one line",      Scroll, Prompt;
-    ScrollLineDown  => "scroll_line_down",  "Scroll down one line",    Scroll, Prompt;
-    ScrollPageUp    => "scroll_page_up",    "Scroll up one page",      Scroll, Prompt;
-    ScrollPageDown  => "scroll_page_down",  "Scroll down one page",    Scroll, Prompt;
-    ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          View,   Global;
-    SidebarRail     => "sidebar_rail",      "Shrink sidebar to icons", View,   Global;
-    CommandPalette  => "command_palette",   "Command palette",         View,   Global;
-    ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      View,   Global;
-    FontBigger      => "font_bigger",       "Bigger text",             View,   Global;
-    FontSmaller     => "font_smaller",      "Smaller text",            View,   Global;
-    FontReset       => "font_reset",        "Reset text size",         View,   Global;
-    OpenSettings    => "open_settings",     "Settings",                View,   Global;
-    OpenConfig      => "open_config",       "Open settings file",      View,   Global;
-    PickTheme       => "pick_theme",        "Change theme",            View,   Global;
-    Quit            => "quit",              "Quit Flux",               View,   Global;
+    Tabs in tabs {
+        NewTab          => "new_tab",           "New tab",                 Global;
+        CloseTab        => "close_tab",         "Close tab",               Global;
+        NextTab         => "next_tab",          "Next tab",                Global;
+        PrevTab         => "prev_tab",          "Previous tab",            Global;
+        Tab1            => "tab_1",             "Go to tab 1",             Global;
+        Tab2            => "tab_2",             "Go to tab 2",             Global;
+        Tab3            => "tab_3",             "Go to tab 3",             Global;
+        Tab4            => "tab_4",             "Go to tab 4",             Global;
+        Tab5            => "tab_5",             "Go to tab 5",             Global;
+        Tab6            => "tab_6",             "Go to tab 6",             Global;
+        Tab7            => "tab_7",             "Go to tab 7",             Global;
+        Tab8            => "tab_8",             "Go to tab 8",             Global;
+        Tab9            => "tab_9",             "Go to tab 9",             Global;
+    }
+    Panes in panes {
+        SplitRight      => "split_right",       "Split right",             Global;
+        SplitDown       => "split_down",        "Split down",              Global;
+        ClosePane       => "close_pane",        "Close pane",              Global;
+        ZoomPane        => "zoom_pane",         "Zoom pane",               Global;
+        FocusPaneLeft   => "focus_pane_left",   "Focus pane to the left",  Global;
+        FocusPaneRight  => "focus_pane_right",  "Focus pane to the right", Global;
+        FocusPaneUp     => "focus_pane_up",     "Focus pane above",        Global;
+        FocusPaneDown   => "focus_pane_down",   "Focus pane below",        Global;
+    }
+    Blocks in blocks {
+        PrevBlock       => "prev_block",        "Select previous block",   Prompt;
+        NextBlock       => "next_block",        "Select next block",       Prompt;
+        CopyBlockOutput => "copy_block_output", "Copy last block output",  Anywhere;
+    }
+    Edit in edit {
+        Copy            => "copy",              "Copy",                    Anywhere;
+        Paste           => "paste",             "Paste",                   Anywhere;
+        Undo            => "undo",              "Undo",                    Prompt;
+        Redo            => "redo",              "Redo",                    Prompt;
+        Find            => "find",              "Find in scrollback",      Global;
+    }
+    #[expect(
+        clippy::enum_variant_names,
+        reason = "each variant is named as the action it stands for (`Action::ScrollLineUp`), so an action has one name in both enums"
+    )]
+    Scroll in scroll {
+        ScrollLineUp    => "scroll_line_up",    "Scroll up one line",      Prompt;
+        ScrollLineDown  => "scroll_line_down",  "Scroll down one line",    Prompt;
+        ScrollPageUp    => "scroll_page_up",    "Scroll up one page",      Prompt;
+        ScrollPageDown  => "scroll_page_down",  "Scroll down one page",    Prompt;
+    }
+    View in view {
+        ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          Global;
+        SidebarRail     => "sidebar_rail",      "Shrink sidebar to icons", Global;
+        CommandPalette  => "command_palette",   "Command palette",         Global;
+        ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      Global;
+        FontBigger      => "font_bigger",       "Bigger text",             Global;
+        FontSmaller     => "font_smaller",      "Smaller text",            Global;
+        FontReset       => "font_reset",        "Reset text size",         Global;
+        OpenSettings    => "open_settings",     "Settings",                Global;
+        OpenConfig      => "open_config",       "Open settings file",      Global;
+        PickTheme       => "pick_theme",        "Change theme",            Global;
+        Quit            => "quit",              "Quit Flux",               Global;
+    }
 }
 
 impl Action {

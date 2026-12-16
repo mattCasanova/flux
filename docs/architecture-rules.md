@@ -206,12 +206,20 @@ may write scratch files and read the clock.
 variant of `Action` (`Action::Copy`) either reads it or builds it.
 
 - *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
-  `matches!`) is for five functions, named with their file:
-  `run_action` and `undo_or_redo` in `app/keyboard.rs` (the second
-  is handed its two actions by the first), `title` in `menu.rs`
-  (which items get `…`), `on_settings` in `app/settings.rs` (whether
-  the action has anything to act on), and `results` in `palette.rs`
-  (leaves the palette out of its own list).
+  `matches!`) is for ten functions, named with their file. Six are
+  in `app/keyboard.rs`, one for each category of the `actions!`
+  table: `run_tab_action`, `run_pane_action`, `run_block_action`,
+  `run_edit_action`, `run_scroll_action` and `run_view_action`.
+  `run_action` matches on nothing but the category
+  (`action.area()`) and hands each of them its own. Beside them is
+  `undo_or_redo` (handed its two actions by `run_edit_action`).
+  Then `title` in `menu.rs` (which items get `…`), `on_settings` in
+  `app/settings.rs` (whether the action has anything to act on),
+  and `results` in `palette.rs` (leaves the palette out of its own
+  list).
+- A category's own `Action`, which the `actions!` table writes for
+  each category (`tabs::Action::NewTab`), is read and built as
+  `Action` is: the rule reads `Action::` after any path.
 - *Building* (any other naming: an argument, a table entry) is for
   the places that hand an action on: all of `menu.rs` and
   `keys/defaults.rs`, `cheat_sheet` in `palette.rs`, `pressed` in
@@ -224,7 +232,10 @@ variant of `Action` (`Action::Copy`) either reads it or builds it.
 **Why.** A key, a menu item and the palette must do the same thing
 for the same action. They do when there is one function that does
 it. A second place that reads an action and calls a handler is a
-second answer to "what does this action do".
+second answer to "what does this action do". `run_action` is cut
+by category so that a new action is one arm in one function: the
+category's own `Action` gains a variant, and the compiler asks the
+function of that category, and no other, for its arm.
 
 **Checked by** `one_place_acts_on_an_action` (`actions.rs`).
 
@@ -241,6 +252,12 @@ get past this rule.
   router in `keyboard.rs` does this on purpose).
 - A handler called directly with no action in sight
   (`self.toggle_palette()` from a mouse click).
+- An action's category matched outside `run_action`
+  (`Area::Tabs(own)` from `action.area()`), as with
+  `action.info().category`: the rule reads `Action::`, not
+  `Area::`. The six category functions are private to
+  `app/keyboard.rs` and the modules under it, so a second caller
+  of one would be there.
 - An action held in a variable and compared with another variable.
 - A variant named inside the braces of a pattern
   (`let Tool { run: Action::Copy } = x`): read as built, since the
