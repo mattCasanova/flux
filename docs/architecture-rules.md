@@ -153,7 +153,7 @@ words fails too.
 | The thing | Words looked for | Where it may be |
 |---|---|---|
 | `unsafe` | `unsafe` | `flux-terminal/src/pty.rs` (libc on the PTY), `flux-app/src/app/session.rs` (one `flock`) |
-| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time) |
+| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time), `flux-app/src/changes/ask.rs` (git, for the Changes page) |
 | Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs` |
 | The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-app/src/stopwatch.rs` |
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
@@ -179,7 +179,7 @@ frozen window. With one door, a review of that door is a review of
 the thing, and a test can stand in front of it.
 
 **Checked by** one test for each row (`unsafe_is_in_two_files`,
-`a_program_is_started_in_three_files`, …,
+`a_program_is_started_in_four_files`, …,
 `a_pty_is_written_to_only_by_its_pane`). Shipped code only: tests
 may write scratch files and read the clock.
 

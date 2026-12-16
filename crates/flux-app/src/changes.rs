@@ -1,0 +1,103 @@
+//! What git says has changed in a repository, for the Changes page:
+//! the files, each file's diff, the lines each gained and lost.
+//!
+//! Flux asks the `git` program and reads what it prints; it does not
+//! read the repository itself, and it asks nothing that writes.
+//! `ask.rs` is the one place `git` is started, with the settings
+//! that keep a repository's config from running a program;
+//! `calls.rs` says what each call asks. The rest turn git's output
+//! into values, each a pure function from bytes: `status.rs` the
+//! list, `diff.rs` a file's diff, `numstat.rs` the counts of lines.
+//!
+//! Every call waits for git, up to its time limit, so the page makes
+//! them from a worker thread: `Git::root` once for a tab's folder,
+//! then `Git::changes` and `Git::diff`.
+
+pub(crate) mod ask;
+pub(crate) mod calls;
+pub(crate) mod diff;
+pub(crate) mod numstat;
+pub(crate) mod path;
+pub(crate) mod records;
+pub(crate) mod status;
+pub(crate) mod summary;
+
+use std::fmt;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use records::Unread;
+
+/// Why git could not answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AskError {
+    /// The folder is in no git repository.
+    NotARepository(PathBuf),
+    /// No program could be started by that name: git is not
+    /// installed, or not where it was looked for.
+    NoGit(PathBuf),
+    /// git could not be started, or what it printed not read, for
+    /// another reason.
+    Broken { what: &'static str, error: String },
+    /// git ran past its time limit and was stopped.
+    TimedOut { what: &'static str, limit: Duration },
+    /// git ended with an exit code that is not an answer.
+    Failed {
+        what: &'static str,
+        /// `None` when a signal ended it.
+        code: Option<i32>,
+        /// The first line it wrote to stderr.
+        stderr: String,
+    },
+    /// git printed what Flux does not understand.
+    Unread(Unread),
+    /// `git status` gave no branch.
+    NoBranch,
+    /// A diff was asked of a side the file has no change on (named).
+    NoSuchChange(String),
+    /// The repository names a filter driver with `=` in its name,
+    /// whose programs Flux cannot turn off; so it asks git nothing.
+    OddFilter(String),
+}
+
+impl fmt::Display for AskError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotARepository(folder) => {
+                write!(f, "{} is not in a git repository", folder.display())
+            }
+            Self::NoGit(program) => {
+                write!(f, "git is not installed (no program {})", program.display())
+            }
+            Self::Broken { what, error } => write!(f, "{what} could not be run: {error}"),
+            Self::TimedOut { what, limit } => {
+                write!(
+                    f,
+                    "{what} took longer than {} seconds and was stopped",
+                    limit.as_secs_f32()
+                )
+            }
+            Self::Failed { what, code, stderr } => {
+                match code {
+                    Some(code) => write!(f, "{what} failed (exit code {code})")?,
+                    None => write!(f, "{what} was ended by a signal")?,
+                }
+                if stderr.is_empty() {
+                    Ok(())
+                } else {
+                    write!(f, ": {stderr}")
+                }
+            }
+            Self::Unread(unread) => unread.fmt(f),
+            Self::NoBranch => write!(f, "git status gave no branch"),
+            Self::NoSuchChange(path) => write!(f, "{path} has no change on that side"),
+            Self::OddFilter(name) => write!(
+                f,
+                "the repository names a filter, {name:?}, that Flux cannot turn off, so it does not ask git"
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,230 @@
+//! Reading a diff line by line: which part and hunk a line belongs
+//! to, its numbers in each file, and which lines are kept.
+
+use super::{Body, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, header};
+use crate::changes::records::End;
+
+/// Where the reading is, and what it has made so far.
+#[derive(Default)]
+pub(super) struct Reader {
+    diff: FileDiff,
+    /// An `old mode` line waiting for its `new mode`.
+    old_mode: Option<Mode>,
+    /// The hunk last opened, from its `@@` line to the next part.
+    hunk: Option<Place>,
+    /// Lines kept so far, in every hunk.
+    kept: usize,
+}
+
+/// How far into a hunk the reading is.
+struct Place {
+    /// Lines still to come in the old file and in the new.
+    old_left: usize,
+    new_left: usize,
+    /// The numbers the next line in each file will have.
+    old_next: usize,
+    new_next: usize,
+    /// Whether the hunk was opened before [`MOST_LINES`] were kept.
+    kept: bool,
+    /// Whether the last line read was kept, once one has been read.
+    last: Option<bool>,
+}
+
+impl Place {
+    const fn open(&self) -> bool {
+        self.old_left > 0 || self.new_left > 0
+    }
+
+    /// Count one line of `kind` off the hunk: its numbers in the old
+    /// file and the new.
+    fn step(&mut self, kind: Kind) -> Result<(Option<usize>, Option<usize>), &'static str> {
+        let (in_old, in_new) = match kind {
+            Kind::Context => (true, true),
+            Kind::Removed => (true, false),
+            Kind::Added => (false, true),
+        };
+        let old = in_old
+            .then(|| take(&mut self.old_left, &mut self.old_next))
+            .transpose()?;
+        let new = in_new
+            .then(|| take(&mut self.new_left, &mut self.new_next))
+            .transpose()?;
+        Ok((old, new))
+    }
+}
+
+/// One line off a side of a hunk: its number.
+fn take(left: &mut usize, next: &mut usize) -> Result<usize, &'static str> {
+    *left = left
+        .checked_sub(1)
+        .ok_or("more lines than the hunk's header says")?;
+    let number = *next;
+    *next = next
+        .checked_add(1)
+        .ok_or("a line number too large to hold")?;
+    Ok(number)
+}
+
+impl Reader {
+    /// Take in one line, its newline gone.
+    pub(super) fn read(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        if self.hunk.as_ref().is_some_and(Place::open) {
+            return self.line(line);
+        }
+        if line.starts_with(b"diff --git ") {
+            self.no_mode_waiting()?;
+            self.hunk = None;
+            self.diff.parts.push(header::opened());
+            Ok(())
+        } else if line.starts_with(b"@@ ") {
+            self.open_hunk(line)
+        } else if line.starts_with(b"\\") {
+            self.mark()
+        } else if self.hunk.is_none() {
+            let part = self
+                .diff
+                .parts
+                .last_mut()
+                .ok_or("a line before any `diff --git`")?;
+            header::read(part, &mut self.old_mode, line)
+        } else {
+            Err("a line after a hunk that opens no hunk and no part")
+        }
+    }
+
+    /// The diff, once every line is read.
+    pub(super) fn finish(mut self, end: End) -> Result<FileDiff, &'static str> {
+        match end {
+            End::Cut => {
+                self.diff.cut = true;
+                Ok(self.diff)
+            }
+            End::Whole => {
+                if self.hunk.as_ref().is_some_and(Place::open) {
+                    return Err("the diff ends inside a hunk");
+                }
+                self.no_mode_waiting()?;
+                Ok(self.diff)
+            }
+        }
+    }
+
+    const fn no_mode_waiting(&self) -> Result<(), &'static str> {
+        match self.old_mode {
+            Some(_) => Err("`old mode` with no `new mode` after it"),
+            None => Ok(()),
+        }
+    }
+
+    fn open_hunk(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        self.no_mode_waiting()?;
+        let (old, new, function) = header::hunk(line)?;
+        let kept = self.kept < MOST_LINES;
+        let part = self
+            .diff
+            .parts
+            .last_mut()
+            .ok_or("a hunk before any `diff --git`")?;
+        let hunk = kept.then(|| Hunk {
+            old,
+            new,
+            function,
+            lines: Vec::new(),
+        });
+        match &mut part.body {
+            Body::Hunks(hunks) => hunks.extend(hunk),
+            body @ Body::Nothing => *body = Body::Hunks(hunk.into_iter().collect()),
+            Body::Binary => return Err("a hunk in a binary file"),
+        }
+        self.hunk = Some(Place {
+            old_left: old.count,
+            new_left: new.count,
+            old_next: old.start,
+            new_next: new.start,
+            kept,
+            last: None,
+        });
+        Ok(())
+    }
+
+    /// A line of the hunk being read.
+    fn line(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        let (kind, bytes) = match line.split_first() {
+            Some((b' ', bytes)) => (Kind::Context, bytes),
+            Some((b'-', bytes)) => (Kind::Removed, bytes),
+            Some((b'+', bytes)) => (Kind::Added, bytes),
+            Some((b'\\', _)) => return self.mark(),
+            // `diff.suppressBlankEmpty` leaves out the space before
+            // an empty line around the change.
+            None => (Kind::Context, &[][..]),
+            Some(_) => return Err("a line in a hunk that starts with none of ` `, `-`, `+`"),
+        };
+        let place = self.hunk.as_mut().ok_or("a line outside a hunk")?;
+        let (old, new) = place.step(kind)?;
+        match kind {
+            Kind::Added => self.diff.added += 1,
+            Kind::Removed => self.diff.removed += 1,
+            Kind::Context => {}
+        }
+        if !place.kept || self.kept >= MOST_LINES {
+            self.diff.left_out += 1;
+            place.last = Some(false);
+            return Ok(());
+        }
+        let hunk = last_hunk(&mut self.diff).ok_or("a kept hunk that is not there")?;
+        hunk.lines.push(made(kind, old, new, bytes));
+        self.kept += 1;
+        place.last = Some(true);
+        Ok(())
+    }
+
+    /// `\ No newline at end of file`: the line before it ends the
+    /// file it is in with no newline.
+    fn mark(&mut self) -> Result<(), &'static str> {
+        let place = self.hunk.as_ref().ok_or("`\\` outside a hunk")?;
+        match place.last {
+            None => Err("`\\` before any line of its hunk"),
+            // The line was left out, and its mark with it.
+            Some(false) => Ok(()),
+            Some(true) => {
+                let line = last_hunk(&mut self.diff)
+                    .and_then(|hunk| hunk.lines.last_mut())
+                    .ok_or("a kept line that is not there")?;
+                line.no_newline = true;
+                Ok(())
+            }
+        }
+    }
+}
+
+fn last_hunk(diff: &mut FileDiff) -> Option<&mut Hunk> {
+    match &mut diff.parts.last_mut()?.body {
+        Body::Hunks(hunks) => hunks.last_mut(),
+        Body::Nothing | Body::Binary => None,
+    }
+}
+
+/// A line kept: its bytes as text, a carriage return at the end
+/// taken off and said.
+fn made(kind: Kind, old: Option<usize>, new: Option<usize>, bytes: &[u8]) -> Line {
+    let (bytes, crlf) = match bytes.strip_suffix(b"\r") {
+        Some(bytes) => (bytes, true),
+        None => (bytes, false),
+    };
+    let (text, lossy) = match String::from_utf8(bytes.to_vec()) {
+        Ok(text) => (text, false),
+        Err(not_text) => (
+            String::from_utf8_lossy(not_text.as_bytes()).into_owned(),
+            true,
+        ),
+    };
+    Line {
+        kind,
+        old,
+        new,
+        text,
+        lossy,
+        crlf,
+        no_newline: false,
+    }
+}

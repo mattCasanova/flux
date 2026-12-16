@@ -122,12 +122,16 @@ const COMMAND: Door = Door {
             PTY,
             "starts the pane's shell on its PTY (`portable_pty::CommandBuilder`)",
         ),
+        file(
+            "crates/flux-app/src/changes/ask.rs",
+            "asks git what changed, for the Changes page: reads only, with a time limit and the repository's own programs turned off",
+        ),
     ],
 };
 
-/// Rule 5. Another program is started in three files.
+/// Rule 5. Another program is started in four files.
 #[test]
-fn a_program_is_started_in_three_files() {
+fn a_program_is_started_in_four_files() {
     COMMAND.check("a program is started (`Command`, `CommandBuilder`)");
 }
 
@@ -174,7 +178,7 @@ const CLOCK: Door = Door {
         ),
         file(
             "crates/flux-app/src/stopwatch.rs",
-            "times one piece of work for the log; nothing acts on it",
+            "times one piece of work for the log, or for a time limit on a program Flux waits on",
         ),
     ],
 };
