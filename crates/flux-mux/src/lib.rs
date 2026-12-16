@@ -1240,6 +1240,24 @@ fn split_at(node: &mut PaneNode, target: PaneId, axis: SplitAxis, new_pane: Pane
     }
 }
 
+impl std::fmt::Debug for Pane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pane").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for NewPane {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewPane").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for MuxState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MuxState").finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2156,23 +2174,5 @@ mod seam {
                 "flux-mux must not depend on {banned}: it is the model, not the view"
             );
         }
-    }
-}
-
-impl std::fmt::Debug for Pane {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Pane").finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for NewPane {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NewPane").finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for MuxState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MuxState").finish_non_exhaustive()
     }
 }
