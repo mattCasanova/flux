@@ -60,6 +60,23 @@ pub(super) struct TestApp {
 /// and holds the last.
 struct Recorded(Arc<Mutex<Vec<String>>>);
 
+/// No test reaches the real desktop. An opener a test did not stand
+/// in for refuses and says so: the real one opened the user's own
+/// config file in their editor each time a test ran `open_config`.
+fn refuse_the_real_desktop(desktop: &mut crate::app::desktop::Desktop) {
+    desktop.open_file = Arc::new(|path| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {}",
+            path.display()
+        )))
+    });
+    desktop.opener = Arc::new(|what| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {what:?}"
+        )))
+    });
+}
+
 impl crate::app::desktop::Board for Recorded {
     fn set_text(&mut self, text: String) -> bool {
         self.0.lock().unwrap().push(text);
@@ -143,6 +160,7 @@ impl TestApp {
         let copied = Arc::new(Mutex::new(Vec::new()));
         app.desktop
             .stand_in_clipboard(Box::new(Recorded(copied.clone())));
+        refuse_the_real_desktop(&mut app.desktop);
         Some(Self {
             app,
             shells,
