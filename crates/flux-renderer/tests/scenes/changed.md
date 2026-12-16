@@ -48,6 +48,23 @@ macOS job is.
 - panes-one-driving@*.png: two panes of the same grid: wide characters are whole, the hidden row is not drawn
 - window-everything@*.png: the same grid in a window: wide characters are whole, the hidden row is not drawn
 - window-split-*@*.png: the same grid in split panes: wide characters are whole, the hidden row is not drawn
+- places@*.txt: the number of a stepper is now a place to press, to type over it
+- page-beside-a-sidebar@*.png: the number field is as wide as its longest value
+- page-crowded@*.png: the number field is as wide as its longest value
+- page-hover-choice@*.png: the number field is as wide as its longest value
+- page-hover-chosen-section@*.png: the number field is as wide as its longest value
+- page-hover-field@*.png: the number field is as wide as its longest value
+- page-hover-field-being-typed@*.png: the number field is as wide as its longest value
+- page-hover-focused-row@*.png: the number field is as wide as its longest value
+- page-hover-less@*.png: the number field is as wide as its longest value
+- page-hover-more@*.png: the number field is as wide as its longest value
+- page-hover-page@*.png: the number field is as wide as its longest value
+- page-hover-row@*.png: the number field is as wide as its longest value
+- page-hover-section@*.png: the number field is as wide as its longest value
+- page-hover-swatch@*.png: the number field is as wide as its longest value
+- page-hover-toggle@*.png: the number field is as wide as its longest value
+- page-narrow@*.png: the number field is as wide as its longest value
+- page-top@*.png: the number field is as wide as its longest value
 - frames-*@*.png: the gap between panes is the app's 14 points (14 px at 1x, 28 px at 2x) where the scenes drew 9; the app now scales its gap with the screen
 - window-split-*@*.png: the same gap between the two panes, 14 points
 - window-everything@*.png: the same gap between the two panes, 14 points

@@ -71,6 +71,15 @@ impl Stage {
         points * self.font / 14.0
     }
 
+    /// A window of `points` (width, height) of layout, in whole
+    /// pixels on this screen: what a renderer is resized to.
+    pub(crate) fn pixels(self, points: (f32, f32)) -> (u32, u32) {
+        (
+            num::u32_from_f32(self.px(points.0)),
+            num::u32_from_f32(self.px(points.1)),
+        )
+    }
+
     pub(crate) const fn window(self) -> (f32, f32) {
         (
             num::f32_from_u32(self.width),

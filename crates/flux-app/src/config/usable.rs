@@ -20,6 +20,7 @@ impl FluxConfig {
         config.keep_usable_measures(fallback, &mut refused);
         config.keep_usable_scrollback(fallback, &mut refused);
         config.keep_usable_cursor_style(fallback, &mut refused);
+        config.keep_usable_confirm_quit(fallback, &mut refused);
         config.keep_usable_window_size(fallback, &mut refused);
         (config, refused)
     }
@@ -96,6 +97,20 @@ impl FluxConfig {
                 self.cursor.style, fallback.cursor.style
             ));
             self.cursor.style.clone_from(&fallback.cursor.style);
+        }
+    }
+
+    /// A `confirm_quit` that is none of the three words is replaced
+    /// by `fallback`'s, with a line in `refused`.
+    fn keep_usable_confirm_quit(&mut self, fallback: &Self, refused: &mut Vec<String>) {
+        if super::ConfirmQuit::from_name(&self.window.confirm_quit).is_none() {
+            refused.push(format!(
+                "[window] confirm_quit = \"{}\" is none of \"running\", \"always\", \"never\"; keeping \"{}\"",
+                self.window.confirm_quit, fallback.window.confirm_quit
+            ));
+            self.window
+                .confirm_quit
+                .clone_from(&fallback.window.confirm_quit);
         }
     }
 

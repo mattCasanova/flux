@@ -21,6 +21,15 @@ pub enum Control {
     Toggle(bool),
     /// A number with a button either side to lower and raise it.
     Stepper(String),
+    /// A stepper whose number is being typed over: a field between
+    /// its buttons. `selected` marks all of `value`, which the next
+    /// key typed replaces.
+    StepperTyping {
+        /// The text in the field.
+        value: String,
+        /// Whether all of it is selected.
+        selected: bool,
+    },
     /// One of a list; a press moves to the next.
     Choice(String),
     /// Free text. `editing` shows a text cursor after it.
@@ -106,7 +115,10 @@ impl Canvas<'_> {
                 parts: Vec::new(),
             },
             Control::Toggle(on) => self.toggle(*on, slot),
-            Control::Stepper(value) => self.stepper(value, slot),
+            Control::Stepper(value) => self.stepper(value, None, slot),
+            Control::StepperTyping { value, selected } => {
+                self.stepper(value, Some(*selected), slot)
+            }
             Control::Choice(value) => self.choice(value, slot),
             Control::Text { value, editing } => {
                 let rect = self.control_box(slot, self.px(measure::FIELD_WIDTH));
@@ -174,7 +186,9 @@ impl Canvas<'_> {
     }
 
     /// A number between a button to lower it and one to raise it.
-    fn stepper(&mut self, value: &str, slot: Slot) -> Placed {
+    /// The number can be pressed too. `typing` makes it a field
+    /// being typed in, with all of its text selected or not.
+    fn stepper(&mut self, value: &str, typing: Option<bool>, slot: Slot) -> Placed {
         let ink = self.ui.input_text;
         let size = self.pt(measure::LABEL_PT);
         let button = self.px(measure::STEPPER_BUTTON);
@@ -197,13 +211,26 @@ impl Canvas<'_> {
             );
             parts.push((rect, part));
         }
-        let text = self.text(value, size, UiWeight::Regular, value_w);
-        self.draw(
-            &text,
-            centered(less.x + button, value_w, text.width),
-            Band::of(more).text_top(size),
-            ink,
-        );
+        let number = Rect::new(less.x + button, more.y, value_w, more.height);
+        if let Some(selected) = typing {
+            self.field_box(number, true, false);
+            let width = self.field_text(number, value, selected);
+            if !selected {
+                self.caret(
+                    number.x + self.px(measure::FIELD_PAD) + width,
+                    Band::of(number),
+                );
+            }
+        } else {
+            let text = self.text(value, size, UiWeight::Regular, value_w);
+            self.draw(
+                &text,
+                centered(number.x, value_w, text.width),
+                Band::of(more).text_top(size),
+                ink,
+            );
+        }
+        parts.push((number, ControlPart::Whole));
         Placed {
             left: less.x,
             parts,
@@ -280,9 +307,17 @@ impl Canvas<'_> {
     /// text while it is being edited. Text too long for the field
     /// keeps its end in view.
     pub(crate) fn field(&mut self, rect: Rect, value: &str, editing: bool, hovered: bool) {
+        self.field_box(rect, editing, hovered);
+        let width = self.field_text(rect, value, false);
+        if editing {
+            self.caret(rect.x + self.px(measure::FIELD_PAD) + width, Band::of(rect));
+        }
+    }
+
+    /// A text field's box: ringed while it is being edited, lighter
+    /// under the pointer when it is not.
+    fn field_box(&mut self, rect: Rect, editing: bool, hovered: bool) {
         let ui = self.ui;
-        let size = self.pt(measure::LABEL_PT);
-        let pad = self.px(measure::FIELD_PAD);
         let bg = if hovered && !editing {
             between(ui.popup_bg, ui.popup_selected_bg)
         } else {
@@ -297,20 +332,35 @@ impl Canvas<'_> {
             self.thin_outline(ui.divider)
         };
         self.outlined(rect, self.pt(measure::RADIUS), bg, edge);
+    }
+
+    /// The text in a field, its end kept in view, over the mark of a
+    /// selection when all of it is `selected`. Says how wide it is.
+    fn field_text(&mut self, rect: Rect, value: &str, selected: bool) -> f32 {
+        let size = self.pt(measure::LABEL_PT);
+        let pad = self.px(measure::FIELD_PAD);
         let text = self.text_tail(
             value,
             size,
             UiWeight::Regular,
             (rect.width - pad * 2.0 - self.pt(measure::FIELD_CARET_ROOM)).max(0.0),
         );
+        if selected {
+            let height = (size * measure::SELECTION_PER_TEXT).round();
+            let mark = Rect::new(
+                rect.x + pad,
+                Band::of(rect).center(height),
+                text.width,
+                height,
+            );
+            self.fill(mark, self.ui.selection);
+        }
         self.draw(
             &text,
             rect.x + pad,
             Band::of(rect).text_top(size),
-            ui.input_text,
+            self.ui.input_text,
         );
-        if editing {
-            self.caret(rect.x + pad + text.width, Band::of(rect));
-        }
+        text.width
     }
 }

@@ -137,3 +137,58 @@ fn a_cursor_style_that_was_never_checked_is_logged_and_drawn_as_a_block() {
         ]
     );
 }
+
+/// Each of the three words for `confirm_quit` is kept; any other is
+/// refused and the fallback's kept, with a line saying so.
+#[test]
+fn a_confirm_quit_that_is_not_one_of_the_three_is_refused() {
+    let mut fallback = shipped();
+    fallback.window.confirm_quit = "always".into();
+    for word in ["running", "always", "never"] {
+        let mut config = shipped();
+        config.window.confirm_quit = word.into();
+        let (usable, refused) = config.usable_or(&fallback);
+        assert_eq!(usable.window.confirm_quit, word);
+        assert!(refused.is_empty(), "{refused:?}");
+    }
+    let mut config = shipped();
+    config.window.confirm_quit = "sometimes".into();
+    let (usable, refused) = config.usable_or(&fallback);
+    assert_eq!(usable.window.confirm_quit, "always");
+    assert_eq!(
+        refused,
+        [
+            "[window] confirm_quit = \"sometimes\" is none of \"running\", \"always\", \"never\"; keeping \"always\""
+        ]
+    );
+}
+
+/// A config written before the key existed asks while a command is
+/// running. A word that was never checked does the same, and the log
+/// says what it was: not a silent default.
+#[test]
+fn a_confirm_quit_that_is_missing_or_was_never_checked_asks_while_running() {
+    use crate::config::ConfirmQuit;
+    use flux_testlog::{at, logged};
+    let without = include_str!("../../../../../resources/default-config.toml")
+        .replace("confirm_quit = \"running\"", "");
+    assert!(!without.contains("confirm_quit ="));
+    let old = FluxConfig::from_str_for_test(&without).unwrap();
+    assert_eq!(old.window.confirm_quit(), ConfirmQuit::Running);
+
+    let mut window = shipped().window;
+    for (word, when) in [
+        ("running", ConfirmQuit::Running),
+        ("always", ConfirmQuit::Always),
+        ("never", ConfirmQuit::Never),
+    ] {
+        window.confirm_quit = word.into();
+        let (read, log) = logged(|| window.confirm_quit());
+        assert_eq!(read, when);
+        assert!(log.is_empty(), "{log:?}");
+    }
+    window.confirm_quit = "sometimes".into();
+    let (read, log) = logged(|| window.confirm_quit());
+    assert_eq!(read, ConfirmQuit::Running);
+    assert_eq!(at(&log, log::Level::Error).len(), 1, "{log:?}");
+}

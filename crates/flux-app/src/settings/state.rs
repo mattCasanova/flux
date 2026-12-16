@@ -18,6 +18,9 @@ pub(crate) struct SettingsState {
     pub first_row: usize,
     /// The row whose text is being typed over, and the text so far.
     pub typing: Option<(Setting, String)>,
+    /// All of the text being typed is selected: the next key typed
+    /// replaces it. So it is when a number is first opened.
+    pub all_selected: bool,
 }
 
 impl SettingsState {
@@ -55,6 +58,39 @@ impl SettingsState {
         self.first_row = moved(self.first_row, by, most);
     }
 
+    /// Backspace in the text being typed: all of it goes if all of
+    /// it is selected, else its last character.
+    pub(crate) fn rub_out(&mut self) {
+        let Some((_, text)) = &mut self.typing else {
+            return;
+        };
+        if std::mem::take(&mut self.all_selected) {
+            text.clear();
+        } else {
+            text.pop();
+        }
+    }
+
+    /// Type `typed` into the row being edited, up to `most`
+    /// characters in all. Control characters, and characters the row
+    /// does not take (a letter in a number), are left out. The first
+    /// character taken replaces text that is all selected.
+    pub(crate) fn type_text(&mut self, typed: &str, most: usize) {
+        let Some((setting, text)) = &mut self.typing else {
+            return;
+        };
+        for c in typed.chars().filter(|c| !c.is_control()) {
+            let so_far = if self.all_selected { "" } else { text.as_str() };
+            if so_far.chars().count() >= most || !setting.takes(so_far, c) {
+                continue;
+            }
+            if std::mem::take(&mut self.all_selected) {
+                text.clear();
+            }
+            text.push(c);
+        }
+    }
+
     fn keep_in_view(&mut self, row: usize, fits: usize) {
         let fits = fits.max(1);
         if row < self.first_row {
@@ -85,11 +121,14 @@ impl SettingsState {
             rows: rows
                 .iter()
                 .map(|setting| {
-                    let typing = self
-                        .typing
-                        .as_ref()
-                        .filter(|(row, _)| row == setting)
-                        .map(|(_, text)| text.as_str());
+                    let typing =
+                        self.typing
+                            .as_ref()
+                            .filter(|(row, _)| row == setting)
+                            .map(|(_, text)| super::Typing {
+                                text: text.as_str(),
+                                selected: self.all_selected,
+                            });
                     PageRow {
                         label: setting.label(),
                         detail: setting.detail().into(),

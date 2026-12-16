@@ -92,11 +92,11 @@ fn the_settings_tab_is_not_a_shell() {
     let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
     t.click(x, y);
-    assert!(!t.app.term.shell_exited);
+    assert!(!t.app.quitting);
     let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
     t.click(x, y);
-    assert!(t.app.term.shell_exited, "no shell is left");
+    assert!(t.app.quitting, "no shell is left");
 }
 
 /// Escape and the tab keys step back to the panes; a new tab takes

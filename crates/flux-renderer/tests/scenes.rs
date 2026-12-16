@@ -11,11 +11,12 @@
 //!
 //! What it covers: the sidebar and its card, the history panel, the
 //! completion menu and its card, the find bar, the overlay (sheets
-//! and palettes), a settings page with each control, input bars,
-//! pane grids (styles, cursors, headers, wide, dim, hidden and struck
-//! text, color emoji, the padding's color frame after frame), pane frames, and all of
-//! them at once. It also writes, as text, the places the app's
-//! pointer handling asks for.
+//! and palettes), the dialog, a settings page with each control,
+//! input bars, pane grids (styles, cursors, headers, wide, dim, hidden
+//! and struck text, color emoji, the lines on text at three line
+//! heights, the padding's color frame after frame), pane frames, and
+//! all of them at once. It also writes, as text, the places the
+//! app's pointer handling asks for.
 //! What it does not: anything not on [`GROUPS`], text in fonts other
 //! than Menlo and the system's, and what the app draws by calling
 //! these in an order no scene uses. Identical pictures say the
@@ -35,6 +36,7 @@
 mod scenes {
     pub(crate) mod card;
     pub(crate) mod cells;
+    pub(crate) mod dialog;
     pub(crate) mod frames;
     pub(crate) mod history;
     pub(crate) mod in_turn;
@@ -56,6 +58,7 @@ use std::path::PathBuf;
 
 use scenes::card::card_scenes;
 use scenes::cells::pane_cell_scenes;
+use scenes::dialog::dialog_scenes;
 use scenes::frames::{four_pane_scenes, frame_scenes};
 use scenes::history::history_scenes;
 use scenes::in_turn::{
@@ -66,7 +69,7 @@ use scenes::lines::text_line_scenes;
 use scenes::menu::{find_bar_scenes, menu_detail_scenes, menu_scenes};
 use scenes::overlay::{overlay_window_scenes, palette_scenes, sheet_scenes};
 use scenes::padding_film::padding_vote_film;
-use scenes::page::{control_scenes, page_scenes};
+use scenes::page::{control_scenes, page_scenes, stepper_typing_scenes};
 use scenes::panes::{pane_cursor_scenes, pane_padding_scenes, pane_text_scenes};
 use scenes::places::places_text;
 use scenes::sidebar::{sidebar_rail_scenes, sidebar_scenes, sidebar_sweep_scenes};
@@ -78,7 +81,7 @@ type Group = (&'static str, fn(&mut Camera));
 
 /// Every group of scenes. A new screen, or a new state of one, goes
 /// on this list.
-const GROUPS: [Group; 27] = [
+const GROUPS: [Group; 29] = [
     ("sidebar", sidebar_scenes),
     ("sidebar rail", sidebar_rail_scenes),
     ("sidebar bars", sidebar_sweep_scenes),
@@ -93,8 +96,10 @@ const GROUPS: [Group; 27] = [
     ("overlay palettes", palette_scenes),
     ("overlay windows", overlay_window_scenes),
     ("overlay rows marked and replaced", overlay_marked_scenes),
+    ("dialog", dialog_scenes),
     ("page", page_scenes),
     ("page controls", control_scenes),
+    ("page stepper being typed", stepper_typing_scenes),
     ("input bars", input_bar_scenes),
     ("pane text", pane_text_scenes),
     ("pane cursors", pane_cursor_scenes),
@@ -114,7 +119,7 @@ const GROUPS: [Group; 27] = [
 /// How many pictures [`GROUPS`] takes on one stage. A scene added or
 /// taken away changes this number by hand: a list that lost scenes
 /// by accident does not pass.
-const SCENES_PER_STAGE: usize = 250;
+const SCENES_PER_STAGE: usize = 260;
 
 /// With `FLUX_SCENES_DIR` set, write every scene on every stage into
 /// that folder. The stages are drawn side by side, each on a thread
