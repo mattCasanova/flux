@@ -109,57 +109,13 @@ impl App {
         if grid.sticky_header.is_some() && cell.row == 0 {
             return false;
         }
-        let refused = |why: String| (None, Some(why));
-        let (what, refusal) = if let Some(link) = grid.link_at(cell.row, cell.col) {
-            let target = link.target.as_str();
-            let is_file = target
-                .get(..5)
-                .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
-            // What the link's own cells say, for a link whose
-            // words are a URL too.
-            let shown: String = link
-                .cells
-                .iter()
-                .map(|&(row, col)| grid.get(row, col).character)
-                .collect();
-            let says = flux_terminal::links::urls(&shown.chars().collect::<Vec<_>>())
-                .first()
-                .map(|&(start, end)| {
-                    shown
-                        .chars()
-                        .skip(start)
-                        .take(end - start)
-                        .collect::<String>()
-                });
-            let says_host = says.as_deref().and_then(flux_terminal::links::host);
-            let leads_host = flux_terminal::links::host(target);
-            if is_file {
-                // A `file:` link is a path on this machine or it
-                // is nothing: it is never handed over as a URL,
-                // which would open it as if double-clicked.
-                match flux_terminal::links::file_url_path(target) {
-                    Some(path) if path.exists() => (Some(on_disk(path)), None),
-                    _ => refused(format!(
-                        "not opened: {} is not a file here",
-                        tidy(target, 60)
-                    )),
+        let what = if let Some(link) = grid.link_at(cell.row, cell.col) {
+            match link_target(link, &grid) {
+                Ok(what) => what,
+                Err(why) => {
+                    self.flash_notice(why, NoticeTone::Warning);
+                    return true;
                 }
-            } else if !flux_terminal::links::opens(target) {
-                refused(format!(
-                    "not opened: {} is not a web, mail or file link",
-                    tidy(target, 60)
-                ))
-            } else if let (Some(says), Some(leads)) = (says_host, leads_host)
-                && !says.eq_ignore_ascii_case(leads)
-            {
-                // It reads as one place and leads to another.
-                refused(format!(
-                    "not opened: it says {} but leads to {}",
-                    tidy(says, 40),
-                    tidy(leads, 40)
-                ))
-            } else {
-                (Some(Open::Url(target.to_string())), None)
             }
         } else {
             let row: Vec<char> = (0..grid.cols)
@@ -168,35 +124,37 @@ impl App {
             // Asking the disk about a word, on a click and not
             // before: one look, here on the UI thread. A folder on
             // a mount that hangs would hold the window for it.
-            let what = word_at(&row, cell.col)
+            let named = word_at(&row, cell.col)
                 .and_then(|word| path_named(&word, folder.as_deref(), home.as_deref()))
                 .map(on_disk);
-            (what, None)
+            let Some(what) = named else {
+                return false;
+            };
+            what
         };
-        if let Some(why) = refusal {
-            self.flash_notice(why, NoticeTone::Warning);
-            return true;
-        }
-        let Some(what) = what else {
-            return false;
-        };
+        self.open_and_say(&what);
+        true
+    }
+
+    /// Hand `what` to the desktop, and say at the window's top what
+    /// is being opened.
+    fn open_and_say(&mut self, what: &Open) {
         // Where it leads, host first: a long address must not push
         // the part that matters out of the notice.
-        let shown = match &what {
+        let shown = match what {
             Open::Url(url) => match flux_terminal::links::host(url) {
                 Some(host) => format!("{} — {}", tidy(host, 60), tidy(url, 60)),
                 None => tidy(url, 80),
             },
             Open::File(path) | Open::Folder(path) => tidy(&path.display().to_string(), 80),
         };
-        match (self.opener)(&what) {
+        match (self.opener)(what) {
             // Only started: say what is happening, not that it worked.
             Ok(()) => self.flash_notice(format!("opening {shown}"), NoticeTone::Info),
             Err(e) => {
                 self.flash_notice(format!("could not open {shown}: {e}"), NoticeTone::Warning);
             }
         }
-        true
     }
 }
 
@@ -220,6 +178,70 @@ fn on_disk(path: PathBuf) -> Open {
     } else {
         Open::File(path)
     }
+}
+
+/// What a link a program marked opens, or why it is not opened: a
+/// `file:` link that names nothing here, a kind of link Flux does
+/// not open, or one that reads as one place and leads to another.
+fn link_target(
+    link: &flux_types::GridLink,
+    grid: &flux_types::TerminalGrid,
+) -> Result<Open, String> {
+    let target = link.target.as_str();
+    let is_file = target
+        .get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
+    if is_file {
+        // A `file:` link is a path on this machine or it
+        // is nothing: it is never handed over as a URL,
+        // which would open it as if double-clicked.
+        return match flux_terminal::links::file_url_path(target) {
+            Some(path) if path.exists() => Ok(on_disk(path)),
+            _ => Err(format!(
+                "not opened: {} is not a file here",
+                tidy(target, 60)
+            )),
+        };
+    }
+    if !flux_terminal::links::opens(target) {
+        return Err(format!(
+            "not opened: {} is not a web, mail or file link",
+            tidy(target, 60)
+        ));
+    }
+    let says = url_shown(link, grid);
+    let says_host = says.as_deref().and_then(flux_terminal::links::host);
+    let leads_host = flux_terminal::links::host(target);
+    if let (Some(says), Some(leads)) = (says_host, leads_host)
+        && !says.eq_ignore_ascii_case(leads)
+    {
+        // It reads as one place and leads to another.
+        return Err(format!(
+            "not opened: it says {} but leads to {}",
+            tidy(says, 40),
+            tidy(leads, 40)
+        ));
+    }
+    Ok(Open::Url(target.to_string()))
+}
+
+/// The URL a link's own cells spell out, for a link whose words are
+/// a URL too.
+fn url_shown(link: &flux_types::GridLink, grid: &flux_types::TerminalGrid) -> Option<String> {
+    let shown: String = link
+        .cells
+        .iter()
+        .map(|&(row, col)| grid.get(row, col).character)
+        .collect();
+    flux_terminal::links::urls(&shown.chars().collect::<Vec<_>>())
+        .first()
+        .map(|&(start, end)| {
+            shown
+                .chars()
+                .skip(start)
+                .take(end - start)
+                .collect::<String>()
+        })
 }
 
 #[cfg(test)]

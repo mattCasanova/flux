@@ -9,9 +9,9 @@
 //! words are shown, so the rail can open over the panes smoothly.
 //! Built from the kit: UI font, shapes, sizes in points.
 
-use crate::atlas::{Icon, UiWeight, ui_line_height};
+use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Canvas, Label, between, measure};
+use crate::ui::kit::{Band, Canvas, Label, centered, measure};
 use flux_types::{Color, Rect, num};
 
 /// One tab's sidebar row, prepared by the app.
@@ -87,23 +87,22 @@ pub enum TabStatus {
 /// A panel too narrow to hold the button beside the status dot has
 /// none: the rect is empty, so nothing is drawn and nothing is hit.
 fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
-    let pt = |points: f32| (points * scale).round();
     let entry_top = top
-        + pt(measure::SIDEBAR_TOP_PAD)
-        + num::f32_from_usize(index) * pt(measure::SIDEBAR_ENTRY);
+        + measure::px(measure::SIDEBAR_TOP_PAD, scale)
+        + num::f32_from_usize(index) * measure::px(measure::SIDEBAR_ENTRY, scale);
     let x = width
-        - pt(measure::SIDEBAR_ENTRY_INSET)
-        - pt(measure::SIDEBAR_ENTRY_PAD) * 0.5
-        - pt(measure::CLOSE_BUTTON);
+        - measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
+        - measure::px(measure::SIDEBAR_ENTRY_PAD, scale) * 0.5
+        - measure::px(measure::CLOSE_BUTTON, scale);
     let text_left = text_left(scale);
     let size = if x < text_left {
         0.0
     } else {
-        pt(measure::CLOSE_BUTTON)
+        measure::px(measure::CLOSE_BUTTON, scale)
     };
     Rect::new(
         x.max(0.0),
-        entry_top + ((pt(measure::SIDEBAR_ENTRY) - size) * 0.5).round(),
+        entry_top + ((measure::px(measure::SIDEBAR_ENTRY, scale) - size) * 0.5).round(),
         size,
         size,
     )
@@ -112,11 +111,10 @@ fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
 /// Where an entry's words start, in pixels from the panel's left
 /// edge: past the icon.
 fn text_left(scale: f32) -> f32 {
-    let pt = |points: f32| (points * scale).round();
-    pt(measure::SIDEBAR_ENTRY_INSET)
-        + pt(measure::SIDEBAR_ENTRY_PAD)
-        + pt(measure::SIDEBAR_ICON)
-        + pt(measure::SIDEBAR_ICON_GAP)
+    measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
+        + measure::px(measure::SIDEBAR_ENTRY_PAD, scale)
+        + measure::px(measure::SIDEBAR_ICON, scale)
+        + measure::px(measure::SIDEBAR_ICON_GAP, scale)
 }
 
 /// `color`, shown as far as `shown` (0 to 1) says.
@@ -150,13 +148,317 @@ pub fn sidebar_shows_close(labels: f32) -> bool {
     labels > 0.99
 }
 
+/// The panel as it is drawn this frame: how it looks, and the sizes
+/// its entries are laid out by, in pixels.
+struct Panel {
+    look: SidebarLook,
+    /// Pixels per point.
+    scale: f32,
+    window_h: f32,
+    /// The height of one entry, and the top of the first.
+    entry_h: f32,
+    first_top: f32,
+    /// Space between the panel's edge and an entry's highlight, and
+    /// inside the highlight left and right of its content.
+    inset: f32,
+    pad: f32,
+    icon: f32,
+    /// Where an entry's words start and where they must end.
+    text_left: f32,
+    text_right: f32,
+}
+
+/// One entry's place in the panel, and how it stands.
+#[derive(Clone, Copy)]
+struct Slot {
+    index: usize,
+    /// Top and height of the entry.
+    band: Band,
+    focused: bool,
+    hovered: bool,
+}
+
+/// The line a working entry's bar runs along: its left end, its
+/// length, the y of its middle line, and how thick the bar is.
+struct Track {
+    left: f32,
+    length: f32,
+    mid: f32,
+    thick: f32,
+}
+
+impl Panel {
+    fn new(canvas: &Canvas<'_>, look: SidebarLook, scale: f32, window_h: f32) -> Self {
+        let (inset, pad) = (
+            canvas.px(measure::SIDEBAR_ENTRY_INSET),
+            canvas.px(measure::SIDEBAR_ENTRY_PAD),
+        );
+        Self {
+            look,
+            scale,
+            window_h,
+            entry_h: canvas.px(measure::SIDEBAR_ENTRY),
+            first_top: look.top + canvas.px(measure::SIDEBAR_TOP_PAD),
+            inset,
+            pad,
+            icon: canvas.px(measure::SIDEBAR_ICON),
+            text_left: text_left(scale),
+            text_right: look.width - inset - pad,
+        }
+    }
+
+    /// The whole panel, titlebar to window bottom.
+    fn rect(&self) -> Rect {
+        let SidebarLook { width, top, .. } = self.look;
+        Rect::new(0.0, top, width, (self.window_h - top).max(0.0))
+    }
+
+    /// The panel's background; over the panes it casts a shadow on
+    /// them first.
+    fn background(&self, canvas: &mut Canvas<'_>) {
+        if self.look.floating {
+            canvas.shadow(
+                self.rect(),
+                0.0,
+                canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
+                (canvas.pt(measure::SIDEBAR_SHADOW_REACH), 0.0),
+                Color::new(0.0, 0.0, 0.0, measure::SIDEBAR_SHADOW_ALPHA),
+            );
+        }
+        canvas.fill(self.rect(), canvas.ui.tab_bg);
+    }
+
+    /// The hairline between the panel and the content beside it.
+    fn edge(&self, canvas: &mut Canvas<'_>) {
+        let line = canvas.hairline();
+        let Rect { y, height, .. } = self.rect();
+        canvas.fill(
+            Rect::new(self.look.width - line, y, line, height),
+            canvas.ui.divider,
+        );
+    }
+
+    /// One entry: its highlight, its bar if it is working, its icon
+    /// and status dot, and, once they can be read, its words.
+    fn entry(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) {
+        let ui = canvas.ui;
+        // A hair of space between neighbors' highlights.
+        let gap = canvas.px(measure::SIDEBAR_ENTRY_GAP);
+        let highlight = Rect::new(
+            self.inset,
+            slot.band.top + gap,
+            (self.look.width - self.inset * 2.0).max(0.0),
+            self.entry_h - gap * 2.0,
+        );
+        let bg = canvas.tab_mark(highlight, slot.focused, slot.hovered);
+        let title_fg = title_color(ui, slot.focused);
+        if let Some(sweep) = entry.sweep {
+            draw_sweep(canvas, sweep, &self.track(canvas, slot.band));
+        }
+        self.icon_and_dot(canvas, entry, slot, bg.unwrap_or(ui.tab_bg));
+        // The words are worth drawing once they can be read.
+        let words = self.look.labels > 0.05;
+        if !words {
+            return;
+        }
+        let room = self.far_end_and_room(canvas, entry, slot).max(0.0);
+        let weight = if slot.focused {
+            UiWeight::Semibold
+        } else {
+            UiWeight::Regular
+        };
+        canvas.label(
+            Label {
+                text: &entry.title,
+                detail: &entry.subtitle,
+                weight,
+                color: faded(title_fg, self.look.labels),
+                detail_color: faded(ui.input_dim, self.look.labels),
+            },
+            self.text_left,
+            Rect::new(self.text_left, slot.band.top, room, self.entry_h),
+            room,
+        );
+    }
+
+    /// Where the bar of a working entry in `band` runs.
+    fn track(&self, canvas: &Canvas<'_>, band: Band) -> Track {
+        let thick = canvas.px(measure::SWEEP_THICK).max(1.0);
+        let stands_off = canvas.px(measure::SWEEP_LIFT);
+        let left = self.inset + self.pad;
+        Track {
+            left,
+            length: (self.look.width - left * 2.0).max(0.0),
+            // The bar's middle line: head and tail are centered on
+            // it, whatever their thickness.
+            mid: band.top + band.height - stands_off - thick * 0.5,
+            thick,
+        }
+    }
+
+    /// The icon, in the middle of the entry's height, with the
+    /// status dot on its lower right corner. `entry_bg` is what the
+    /// entry is drawn on: the dot is ringed with it.
+    fn icon_and_dot(
+        &self,
+        canvas: &mut Canvas<'_>,
+        entry: &SidebarEntry,
+        slot: Slot,
+        entry_bg: Color,
+    ) {
+        let icon_fg = title_color(canvas.ui, slot.focused);
+        let icon = self.icon;
+        let icon_x = self.inset + self.pad;
+        let icon_y = slot.band.center(icon);
+        canvas.icon(entry.icon, icon_x, icon_y, icon, icon_fg);
+        let Some((color, hollow)) = status_mark(canvas.ui, entry.status) else {
+            return;
+        };
+        let size = canvas.px(measure::STATUS_DOT);
+        let reach = canvas.px(measure::STATUS_DOT_REACH);
+        let rect = Rect::new(
+            icon_x + icon - size + reach,
+            icon_y + icon - size + reach,
+            size,
+            size,
+        );
+        // A ring of the entry's own background, so the dot reads as
+        // sitting on the icon, not as part of it.
+        let ring = canvas.px(measure::STATUS_DOT_RING);
+        let around = Rect::new(
+            rect.x - ring,
+            rect.y - ring,
+            size + ring * 2.0,
+            size + ring * 2.0,
+        );
+        canvas.dot(around, entry_bg, false);
+        canvas.dot(rect, color, hollow);
+    }
+
+    /// Draw the entry's far end: the close button on the hovered
+    /// entry, else the key that goes to the tab. Says how many pixels
+    /// are left for the words, which stop short of whichever is
+    /// there. (The key's width is known only once it is shaped, so
+    /// the room cannot be worked out first.)
+    fn far_end_and_room(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) -> f32 {
+        let ui = canvas.ui;
+        let room = self.text_right - self.text_left;
+        let close_gap = canvas.pt(measure::CLOSE_GAP);
+        let button = close_rect(slot.index, self.look.width, self.look.top, self.scale);
+        if sidebar_shows_close(self.look.labels) && slot.hovered && button.width > 0.0 {
+            let x = canvas.px(measure::CLOSE_ICON);
+            canvas.icon(
+                Icon::X,
+                centered(button.x, button.width, x),
+                centered(button.y, button.height, x),
+                x,
+                ui.tab_text,
+            );
+            return button.x - close_gap - self.text_left;
+        }
+        if entry.hint.is_empty() {
+            return room;
+        }
+        let size = canvas.pt(measure::DETAIL_PT);
+        let hint = canvas.text(&entry.hint, size, UiWeight::Regular, room.max(0.0));
+        let hint_left = self.text_right - hint.width;
+        // A key that would crowd the words out is left off.
+        let fits = hint_left - close_gap > self.text_left + self.icon * 2.0;
+        if !fits {
+            return room;
+        }
+        let color = faded(ui.input_dim, self.look.labels);
+        canvas.draw(&hint, hint_left, slot.band.text_top(size), color);
+        hint_left - close_gap - self.text_left
+    }
+}
+
+/// The color of an entry's icon and title.
+const fn title_color(ui: &flux_types::UiColors, focused: bool) -> Color {
+    if focused {
+        ui.tab_focused_text
+    } else {
+        ui.tab_text
+    }
+}
+
+/// The bar along the foot of a working entry.
+fn draw_sweep(canvas: &mut Canvas<'_>, sweep: Sweep, track: &Track) {
+    if track.length <= 0.0 {
+        return;
+    }
+    match sweep {
+        Sweep::Filled(done) => draw_filled(canvas, done, track),
+        Sweep::Sliding(at) => draw_comet(canvas, at, track),
+    }
+}
+
+/// A bar filled as far as `done` (0 to 1), on a faint line that
+/// shows how far there is to go.
+fn draw_filled(canvas: &mut Canvas<'_>, done: f32, track: &Track) {
+    let color = canvas.ui.sidebar_running;
+    let thick = track.thick;
+    let y = (track.mid - thick * 0.5).round();
+    canvas.rounded(
+        Rect::new(track.left, y, track.length, thick),
+        thick * 0.5,
+        Color::new(color.r, color.g, color.b, measure::SWEEP_TRACK_ALPHA),
+    );
+    let filled = (track.length * done.clamp(0.0, 1.0)).round();
+    if filled > 0.0 {
+        canvas.rounded(Rect::new(track.left, y, filled, thick), thick * 0.5, color);
+    }
+}
+
+/// A comet `at` (0 to 1) of the way through its crossing: it sets
+/// off gently, crosses, and settles; its tail thins and fades behind
+/// a round head.
+fn draw_comet(canvas: &mut Canvas<'_>, at: f32, track: &Track) {
+    let color = canvas.ui.sidebar_running;
+    let at = at.clamp(0.0, 1.0);
+    let eased = at * at * (3.0 - 2.0 * at);
+    let piece = track.length * measure::SWEEP_PIECE;
+    let head = canvas.px(measure::SWEEP_HEAD);
+    let thin = canvas.pt(measure::SWEEP_TAIL_THIN).max(1.0);
+    // The head's middle runs from just off the left end to just off
+    // the right.
+    let front = -head + (track.length + piece + head * 2.0) * eased;
+    let steps = measure::SWEEP_TAIL_STEPS;
+    let step = piece / num::f32_from_usize(steps);
+    for n in 0..steps {
+        // 0 at the tail's end, 1 at the head.
+        let near = num::f32_from_usize(n + 1) / num::f32_from_usize(steps);
+        let from = (front - piece + step * num::f32_from_usize(n)).max(0.0);
+        let to = (front - piece + step * num::f32_from_usize(n + 1)).min(track.length);
+        if to <= from {
+            continue;
+        }
+        let tall = thin + (track.thick - thin) * near;
+        canvas.fill(
+            Rect::new(track.left + from, track.mid - tall * 0.5, to - from, tall),
+            Color::new(color.r, color.g, color.b, near * near),
+        );
+    }
+    if front > -head * 0.5 && front < track.length + head * 0.5 {
+        canvas.rounded(
+            Rect::new(
+                track.left + front - head * 0.5,
+                track.mid - head * 0.5,
+                head,
+                head,
+            ),
+            head * 0.5,
+            color,
+        );
+    }
+}
+
 impl Renderer {
     /// The panel's width as a rail, in pixels: an icon and the space
     /// around it.
     pub fn sidebar_rail_width(&self) -> f32 {
-        let pt = |points: f32| self.pt(points).round();
-        (pt(measure::SIDEBAR_ENTRY_INSET) + pt(measure::SIDEBAR_ENTRY_PAD)) * 2.0
-            + pt(measure::SIDEBAR_ICON)
+        (self.px(measure::SIDEBAR_ENTRY_INSET) + self.px(measure::SIDEBAR_ENTRY_PAD)) * 2.0
+            + self.px(measure::SIDEBAR_ICON)
     }
 
     /// The clickable rect of entry `index`'s close button, for a panel
@@ -167,12 +469,12 @@ impl Renderer {
 
     /// Height of one sidebar entry in pixels.
     pub fn sidebar_entry_height(&self) -> f32 {
-        self.pt(measure::SIDEBAR_ENTRY).round()
+        self.px(measure::SIDEBAR_ENTRY)
     }
 
     /// Pixels between the titlebar and the first entry.
     pub fn sidebar_top_pad(&self) -> f32 {
-        self.pt(measure::SIDEBAR_TOP_PAD).round()
+        self.px(measure::SIDEBAR_TOP_PAD)
     }
 
     /// Take the sidebar off the screen.
@@ -197,247 +499,30 @@ impl Renderer {
         hovered: Option<usize>,
         look: SidebarLook,
     ) {
-        let SidebarLook {
-            width,
-            top,
-            labels,
-            floating,
-        } = look;
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
-        let entry_h = self.sidebar_entry_height();
-        let first_top = top + self.sidebar_top_pad();
         let scale = self.ui_scale;
         let ui = self.ui.clone();
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
-        let mut canvas = Canvas::new(&mut self.atlas, &self.gpu.queue, scale, &ui, &mut instances);
-        let inset = canvas.pt(measure::SIDEBAR_ENTRY_INSET).round();
-        let pad = canvas.pt(measure::SIDEBAR_ENTRY_PAD).round();
-
-        if width > 0.0 && !entries.is_empty() {
-            // Panel background, titlebar to window bottom; over the
-            // panes it casts a shadow on them first.
-            let panel = Rect::new(0.0, top, width, (window_h - top).max(0.0));
-            if floating {
-                canvas.shadow(
-                    panel,
-                    0.0,
-                    canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
-                    (canvas.pt(measure::SIDEBAR_SHADOW_REACH), 0.0),
-                    Color::new(0.0, 0.0, 0.0, measure::SIDEBAR_SHADOW_ALPHA),
-                );
-            }
-            canvas.fill(panel, ui.tab_bg);
-
-            // Hover: the focused color at half strength.
-            let hover_bg = between(ui.tab_bg, ui.tab_focused_bg);
-            let icon = canvas.pt(measure::SIDEBAR_ICON).round();
-            let text_left = text_left(scale);
-            let text_right = width - inset - pad;
-            // The words are worth drawing once they can be read.
-            let words = labels > 0.05;
-            let whole = sidebar_shows_close(labels);
-
-            for (idx, entry) in entries.iter().enumerate() {
-                let entry_top = first_top + num::f32_from_usize(idx) * entry_h;
-                if entry_top + entry_h > window_h {
+        if look.width > 0.0 && !entries.is_empty() {
+            let mut canvas = self.canvas(&ui, &mut instances);
+            let panel = Panel::new(&canvas, look, scale, window_h);
+            panel.background(&mut canvas);
+            for (index, entry) in entries.iter().enumerate() {
+                let top = panel.first_top + num::f32_from_usize(index) * panel.entry_h;
+                if top + panel.entry_h > window_h {
                     break;
                 }
-                let is_focused = idx == focused;
-                let is_hovered = hovered == Some(idx);
-                let bg = if is_focused {
-                    Some(ui.tab_focused_bg)
-                } else if is_hovered {
-                    Some(hover_bg)
-                } else {
-                    None
+                let slot = Slot {
+                    index,
+                    band: Band::new(top, panel.entry_h),
+                    focused: index == focused,
+                    hovered: hovered == Some(index),
                 };
-                if let Some(bg) = bg {
-                    // A hair of space between neighbors' highlights.
-                    let gap = canvas.pt(measure::SIDEBAR_ENTRY_GAP).round();
-                    canvas.row_mark(
-                        Rect::new(
-                            inset,
-                            entry_top + gap,
-                            (width - inset * 2.0).max(0.0),
-                            entry_h - gap * 2.0,
-                        ),
-                        bg,
-                    );
-                }
-                let title_fg = if is_focused {
-                    ui.tab_focused_text
-                } else {
-                    ui.tab_text
-                };
-                if let Some(sweep) = entry.sweep {
-                    let thick = canvas.pt(measure::SWEEP_THICK).round().max(1.0);
-                    let sweep_lift = canvas.pt(measure::SWEEP_LIFT).round();
-                    let left = inset + pad;
-                    let track = (width - left * 2.0).max(0.0);
-                    // The bar's middle line: head and tail are
-                    // centered on it, whatever their thickness.
-                    let mid = entry_top + entry_h - sweep_lift - thick * 0.5;
-                    let color = ui.sidebar_running;
-                    let faded = |alpha: f32| Color::new(color.r, color.g, color.b, alpha);
-                    match sweep {
-                        // A bar filled so far, on a faint line that
-                        // shows how far there is to go.
-                        Sweep::Filled(done) if track > 0.0 => {
-                            let y = (mid - thick * 0.5).round();
-                            canvas.rounded(
-                                Rect::new(left, y, track, thick),
-                                thick * 0.5,
-                                faded(measure::SWEEP_TRACK_ALPHA),
-                            );
-                            let filled = (track * done.clamp(0.0, 1.0)).round();
-                            if filled > 0.0 {
-                                canvas.rounded(
-                                    Rect::new(left, y, filled, thick),
-                                    thick * 0.5,
-                                    color,
-                                );
-                            }
-                        }
-                        // A comet: it sets off gently, crosses, and
-                        // settles; its tail thins and fades behind a
-                        // round head.
-                        Sweep::Sliding(at) if track > 0.0 => {
-                            let at = at.clamp(0.0, 1.0);
-                            let eased = at * at * (3.0 - 2.0 * at);
-                            let piece = track * measure::SWEEP_PIECE;
-                            let head = canvas.pt(measure::SWEEP_HEAD).round();
-                            let thin = canvas.pt(measure::SWEEP_TAIL_THIN).max(1.0);
-                            // The head's middle runs from just off
-                            // the left end to just off the right.
-                            let front = -head + (track + piece + head * 2.0) * eased;
-                            let steps = measure::SWEEP_TAIL_STEPS;
-                            let step = piece / num::f32_from_usize(steps);
-                            for n in 0..steps {
-                                // 0 at the tail's end, 1 at the head.
-                                let near = num::f32_from_usize(n + 1) / num::f32_from_usize(steps);
-                                let from = (front - piece + step * num::f32_from_usize(n)).max(0.0);
-                                let to =
-                                    (front - piece + step * num::f32_from_usize(n + 1)).min(track);
-                                if to <= from {
-                                    continue;
-                                }
-                                let tall = thin + (thick - thin) * near;
-                                canvas.fill(
-                                    Rect::new(left + from, mid - tall * 0.5, to - from, tall),
-                                    faded(near * near),
-                                );
-                            }
-                            if front > -head * 0.5 && front < track + head * 0.5 {
-                                canvas.rounded(
-                                    Rect::new(
-                                        left + front - head * 0.5,
-                                        mid - head * 0.5,
-                                        head,
-                                        head,
-                                    ),
-                                    head * 0.5,
-                                    color,
-                                );
-                            }
-                        }
-                        Sweep::Filled(_) | Sweep::Sliding(_) => {}
-                    }
-                }
-
-                // The icon, in the middle of the entry's height, with
-                // the status dot on its lower right corner. Filled =
-                // something is happening or happened; hollow =
-                // running, but waiting on you; none = idle.
-                let icon_x = inset + pad;
-                let icon_y = entry_top + ((entry_h - icon) * 0.5).round();
-                canvas.icon(entry.icon, icon_x, icon_y, icon, title_fg);
-                let dot = status_mark(&ui, entry.status);
-                if let Some((color, hollow)) = dot {
-                    let size = canvas.pt(measure::STATUS_DOT).round();
-                    let reach = canvas.pt(measure::STATUS_DOT_REACH).round();
-                    let rect = Rect::new(
-                        icon_x + icon - size + reach,
-                        icon_y + icon - size + reach,
-                        size,
-                        size,
-                    );
-                    // A ring of the entry's own background, so the dot
-                    // reads as sitting on the icon, not as part of it.
-                    let ring = canvas.pt(measure::STATUS_DOT_RING).round();
-                    canvas.dot(
-                        Rect::new(
-                            rect.x - ring,
-                            rect.y - ring,
-                            size + ring * 2.0,
-                            size + ring * 2.0,
-                        ),
-                        bg.unwrap_or(ui.tab_bg),
-                        false,
-                    );
-                    canvas.dot(rect, color, hollow);
-                }
-                if !words {
-                    continue;
-                }
-
-                // The far end: the close button on the hovered entry,
-                // else the key that goes to the tab. The words stop
-                // short of whichever is there.
-                let mut room = text_right - text_left;
-                let button = close_rect(idx, width, top, scale);
-                if whole && is_hovered && button.width > 0.0 {
-                    let x = canvas.pt(measure::CLOSE_ICON).round();
-                    canvas.icon(
-                        Icon::X,
-                        button.x + ((button.width - x) * 0.5).round(),
-                        button.y + ((button.height - x) * 0.5).round(),
-                        x,
-                        ui.tab_text,
-                    );
-                    room = button.x - canvas.pt(measure::CLOSE_GAP) - text_left;
-                } else if !entry.hint.is_empty() {
-                    let size = canvas.pt(measure::DETAIL_PT);
-                    let hint = canvas.text(&entry.hint, size, UiWeight::Regular, room.max(0.0));
-                    let hint_left = text_right - hint.width;
-                    if hint_left - canvas.pt(measure::CLOSE_GAP) > text_left + icon * 2.0 {
-                        canvas.draw(
-                            &hint,
-                            hint_left,
-                            entry_top + ((entry_h - ui_line_height(size)) * 0.5).round(),
-                            faded(ui.input_dim, labels),
-                        );
-                        room = hint_left - canvas.pt(measure::CLOSE_GAP) - text_left;
-                    }
-                }
-
-                let weight = if is_focused {
-                    UiWeight::Semibold
-                } else {
-                    UiWeight::Regular
-                };
-                let room = room.max(0.0);
-                canvas.label(
-                    Label {
-                        text: &entry.title,
-                        detail: &entry.subtitle,
-                        weight,
-                        color: faded(title_fg, labels),
-                        detail_color: faded(ui.input_dim, labels),
-                    },
-                    text_left,
-                    Rect::new(text_left, entry_top, room, entry_h),
-                    room,
-                );
+                panel.entry(&mut canvas, entry, slot);
             }
-
-            // Hairline between panel and content.
-            let line = canvas.pt(measure::HAIRLINE).round().max(1.0);
-            canvas.fill(
-                Rect::new(width - line, top, line, (window_h - top).max(0.0)),
-                ui.divider,
-            );
+            panel.edge(&mut canvas);
         }
 
         self.sidebar_instances = instances;

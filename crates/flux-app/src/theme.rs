@@ -103,15 +103,10 @@ pub(crate) fn line_of(text: &[u8], at: usize) -> usize {
     text.iter().take(at).filter(|byte| **byte == b'\n').count() + 1
 }
 
-/// Read a theme from the text of its file. `fallback_title` names it
-/// when the file gives no `name`.
-///
-/// An error only when there is nothing to build on: the text is not
-/// TOML, or `background` or `foreground` is missing or not a color.
-/// Anything less is a line in [`Loaded::problems`].
-pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        // Which line, so a long file can be fixed without a hunt.
+/// The text of a theme file as a TOML table, or why it is not one:
+/// which line, so a long file can be fixed without a hunt.
+fn toml_table(text: &str) -> Result<toml::Table> {
+    text.parse().map_err(|e: toml::de::Error| {
         let line = e.span().map(|span| line_of(text.as_bytes(), span.start));
         // The parser's message can run over two lines; make it one.
         let why = e.message().lines().collect::<Vec<_>>().join(", ");
@@ -119,7 +114,58 @@ pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
             Some(line) => anyhow::anyhow!("not valid TOML (line {line}): {why}"),
             None => anyhow::anyhow!("not valid TOML: {why}"),
         }
-    })?;
+    })
+}
+
+/// The sixteen terminal colors of a theme. A color the theme leaves
+/// out is taken from a built-in theme that suits `background`: the
+/// sixteen cannot be worked out from two, and a dark theme's would
+/// vanish on a light page. Looked up only when one is left out (the
+/// stock themes set all their own, so this never asks for itself).
+fn ansi_colors(table: &toml::Table, background: Color, problems: &mut Vec<String>) -> [Color; 16] {
+    let set: Vec<Option<Color>> = ANSI_KEYS
+        .iter()
+        .map(|key| optional(table, key, "", problems))
+        .collect();
+    let mut ansi = if set.iter().all(Option::is_some) {
+        [Color::default(); 16]
+    } else {
+        stock_colors(background)
+    };
+    for (slot, color) in ansi.iter_mut().zip(set) {
+        if let Some(color) = color {
+            *slot = color;
+        }
+    }
+    ansi
+}
+
+/// Take the colors a theme's `[ui]` table sets into `colors`.
+fn set_ui_colors(table: &toml::Table, colors: &mut UiColors, problems: &mut Vec<String>) {
+    match table.get("ui") {
+        None => {}
+        Some(toml::Value::Table(ui)) => {
+            for key in ui.keys() {
+                if !UiColors::NAMES.contains(&key.as_str()) {
+                    problems.push(format!("[ui] `{}` is not a color Flux has", tidy(key, 40)));
+                } else if let Some(color) = optional(ui, key, "[ui] ", problems) {
+                    colors.set_by_name(key, color);
+                }
+            }
+            colors.follow(|name| ui.contains_key(name));
+        }
+        Some(_) => problems.push("`ui` must be a table: write it as [ui]".into()),
+    }
+}
+
+/// Read a theme from the text of its file. `fallback_title` names it
+/// when the file gives no `name`.
+///
+/// An error only when there is nothing to build on: the text is not
+/// TOML, or `background` or `foreground` is missing or not a color.
+/// Anything less is a line in [`Loaded::problems`].
+pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
+    let table = toml_table(text)?;
     let mut problems = Vec::new();
 
     let required = |key: &str| -> Result<Color> {
@@ -132,45 +178,13 @@ pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded> {
     let foreground = required("foreground")?;
 
     let cursor = optional(&table, "cursor", "", &mut problems).unwrap_or(foreground);
-    // A color a theme leaves out is taken from a built-in theme that
-    // suits the background: the sixteen cannot be worked out from
-    // two, and a dark theme's would vanish on a light page. Looked
-    // up only when one is left out (the stock themes set all their
-    // own, so this never asks for itself).
-    let set: Vec<Option<Color>> = ANSI_KEYS
-        .iter()
-        .map(|key| optional(&table, key, "", &mut problems))
-        .collect();
-    let mut ansi = if set.iter().all(Option::is_some) {
-        [Color::default(); 16]
-    } else {
-        stock_colors(background)
-    };
-    for (slot, color) in ansi.iter_mut().zip(set) {
-        if let Some(color) = color {
-            *slot = color;
-        }
-    }
+    let ansi = ansi_colors(&table, background, &mut problems);
     let mut theme = ResolvedTheme::from_base(ansi, foreground, background, cursor);
     if let Some(color) = optional(&table, "block_header", "", &mut problems) {
         theme.block_header = color;
         theme.block_failed = ResolvedTheme::derive_block_failed(color, theme.ansi(1));
     }
-
-    match table.get("ui") {
-        None => {}
-        Some(toml::Value::Table(ui)) => {
-            for key in ui.keys() {
-                if !UiColors::NAMES.contains(&key.as_str()) {
-                    problems.push(format!("[ui] `{}` is not a color Flux has", tidy(key, 40)));
-                } else if let Some(color) = optional(ui, key, "[ui] ", &mut problems) {
-                    theme.ui.set_by_name(key, color);
-                }
-            }
-            theme.ui.follow(|name| ui.contains_key(name));
-        }
-        Some(_) => problems.push("`ui` must be a table: write it as [ui]".into()),
-    }
+    set_ui_colors(&table, &mut theme.ui, &mut problems);
 
     let mut title = fallback_title.to_string();
     match table.get("name") {
@@ -672,109 +686,58 @@ mod tests {
         for index in 0..16 {
             assert!(same(file.ansi(index), code.ansi(index)), "color {index}");
         }
-        let pairs = [
-            (file.ui.accent, code.ui.accent, "accent"),
-            (file.ui.divider, code.ui.divider, "divider"),
-            (file.ui.cursor, code.ui.cursor, "cursor"),
-            (file.ui.cursor_text, code.ui.cursor_text, "cursor_text"),
-            (file.ui.selection, code.ui.selection, "selection"),
-            (
-                file.ui.block_selected,
-                code.ui.block_selected,
-                "block_selected",
-            ),
-            (file.ui.search_match, code.ui.search_match, "search_match"),
-            (file.ui.search_focus, code.ui.search_focus, "search_focus"),
-            (
-                file.ui.scrollbar_thumb,
-                code.ui.scrollbar_thumb,
-                "scrollbar_thumb",
-            ),
-            (
-                file.ui.scrollbar_track,
-                code.ui.scrollbar_track,
-                "scrollbar_track",
-            ),
-            (file.ui.tab_bg, code.ui.tab_bg, "tab_bg"),
-            (file.ui.tab_text, code.ui.tab_text, "tab_text"),
-            (
-                file.ui.tab_focused_bg,
-                code.ui.tab_focused_bg,
-                "tab_focused_bg",
-            ),
-            (
-                file.ui.tab_focused_text,
-                code.ui.tab_focused_text,
-                "tab_focused_text",
-            ),
-            (
-                file.ui.sidebar_running,
-                code.ui.sidebar_running,
-                "sidebar_running",
-            ),
-            (
-                file.ui.sidebar_finished,
-                code.ui.sidebar_finished,
-                "sidebar_finished",
-            ),
-            (
-                file.ui.sidebar_failed,
-                code.ui.sidebar_failed,
-                "sidebar_failed",
-            ),
-            (file.ui.sidebar_bell, code.ui.sidebar_bell, "sidebar_bell"),
-            (
-                file.ui.sidebar_blocked,
-                code.ui.sidebar_blocked,
-                "sidebar_blocked",
-            ),
-            (file.ui.titlebar_bg, code.ui.titlebar_bg, "titlebar_bg"),
-            (file.ui.input_text, code.ui.input_text, "input_text"),
-            (file.ui.input_dim, code.ui.input_dim, "input_dim"),
-            (file.ui.popup_bg, code.ui.popup_bg, "popup_bg"),
-            (
-                file.ui.popup_selected_bg,
-                code.ui.popup_selected_bg,
-                "popup_selected_bg",
-            ),
-            (
-                file.ui.popup_selected_text,
-                code.ui.popup_selected_text,
-                "popup_selected_text",
-            ),
-            (
-                file.ui.popup_directory,
-                code.ui.popup_directory,
-                "popup_directory",
-            ),
-            (file.ui.popup_file, code.ui.popup_file, "popup_file"),
-            (
-                file.ui.popup_symlink,
-                code.ui.popup_symlink,
-                "popup_symlink",
-            ),
-            (file.ui.notice_bg, code.ui.notice_bg, "notice_bg"),
-            (file.ui.notice_text, code.ui.notice_text, "notice_text"),
-            (file.ui.sticky_bg, code.ui.sticky_bg, "sticky_bg"),
-            (
-                file.ui.sticky_failed_bg,
-                code.ui.sticky_failed_bg,
-                "sticky_failed_bg",
-            ),
-            (file.ui.sticky_text, code.ui.sticky_text, "sticky_text"),
-            (
-                file.ui.sticky_failed_text,
-                code.ui.sticky_failed_text,
-                "sticky_failed_text",
-            ),
-            (file.ui.pane_accent, code.ui.pane_accent, "pane_accent"),
-            (file.ui.input_rule, code.ui.input_rule, "input_rule"),
-            (file.ui.input_prompt, code.ui.input_prompt, "input_prompt"),
-        ];
-        assert_eq!(pairs.len(), UiColors::NAMES.len());
-        for (file, code, name) in pairs {
+        let slots = ui_slots();
+        assert_eq!(slots.len(), UiColors::NAMES.len());
+        for (name, slot) in slots {
+            let (file, code) = (slot(&file.ui), slot(&code.ui));
             assert!(same(file, code), "{name}: file {file:?}, code {code:?}");
         }
+    }
+
+    /// Reads one chrome color out of a theme's.
+    type ReadSlot = fn(&UiColors) -> Color;
+
+    /// Every chrome color by name, and where it is read from.
+    fn ui_slots() -> Vec<(&'static str, ReadSlot)> {
+        vec![
+            ("accent", |ui| ui.accent),
+            ("divider", |ui| ui.divider),
+            ("cursor", |ui| ui.cursor),
+            ("cursor_text", |ui| ui.cursor_text),
+            ("selection", |ui| ui.selection),
+            ("block_selected", |ui| ui.block_selected),
+            ("search_match", |ui| ui.search_match),
+            ("search_focus", |ui| ui.search_focus),
+            ("scrollbar_thumb", |ui| ui.scrollbar_thumb),
+            ("scrollbar_track", |ui| ui.scrollbar_track),
+            ("tab_bg", |ui| ui.tab_bg),
+            ("tab_text", |ui| ui.tab_text),
+            ("tab_focused_bg", |ui| ui.tab_focused_bg),
+            ("tab_focused_text", |ui| ui.tab_focused_text),
+            ("sidebar_running", |ui| ui.sidebar_running),
+            ("sidebar_finished", |ui| ui.sidebar_finished),
+            ("sidebar_failed", |ui| ui.sidebar_failed),
+            ("sidebar_bell", |ui| ui.sidebar_bell),
+            ("sidebar_blocked", |ui| ui.sidebar_blocked),
+            ("titlebar_bg", |ui| ui.titlebar_bg),
+            ("input_text", |ui| ui.input_text),
+            ("input_dim", |ui| ui.input_dim),
+            ("popup_bg", |ui| ui.popup_bg),
+            ("popup_selected_bg", |ui| ui.popup_selected_bg),
+            ("popup_selected_text", |ui| ui.popup_selected_text),
+            ("popup_directory", |ui| ui.popup_directory),
+            ("popup_file", |ui| ui.popup_file),
+            ("popup_symlink", |ui| ui.popup_symlink),
+            ("notice_bg", |ui| ui.notice_bg),
+            ("notice_text", |ui| ui.notice_text),
+            ("sticky_bg", |ui| ui.sticky_bg),
+            ("sticky_failed_bg", |ui| ui.sticky_failed_bg),
+            ("sticky_text", |ui| ui.sticky_text),
+            ("sticky_failed_text", |ui| ui.sticky_failed_text),
+            ("pane_accent", |ui| ui.pane_accent),
+            ("input_rule", |ui| ui.input_rule),
+            ("input_prompt", |ui| ui.input_prompt),
+        ]
     }
 
     /// The reference theme sets every chrome slot, so that it shows a
@@ -873,11 +836,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
-        let dir = std::env::temp_dir().join(format!("flux-themes-{}", std::process::id()));
-        drop(std::fs::remove_dir_all(&dir));
-        std::fs::create_dir_all(&dir).unwrap();
+    /// Fill `dir` afresh with theme files: two that load, one named
+    /// as a built-in theme is, and some that must not be offered.
+    fn write_user_themes(dir: &Path) {
+        drop(std::fs::remove_dir_all(dir));
+        std::fs::create_dir_all(dir).unwrap();
         let paper = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
         std::fs::write(dir.join("paper.toml"), paper).unwrap();
         std::fs::write(dir.join("tokyo-night.toml"), paper).unwrap();
@@ -897,6 +860,12 @@ mod tests {
             "background = \"black\"\nforeground = \"#000000\"\n",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
+        let dir = std::env::temp_dir().join(format!("flux-themes-{}", std::process::id()));
+        write_user_themes(&dir);
         let themes = Themes::with_dir(dir.clone());
 
         let mut names: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();

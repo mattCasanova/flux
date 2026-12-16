@@ -729,6 +729,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-rules"
+version = "0.4.1"
+
+[[package]]
 name = "flux-shell"
 version = "0.4.1"
 dependencies = [

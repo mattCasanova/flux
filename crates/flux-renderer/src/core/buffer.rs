@@ -92,9 +92,7 @@ impl Renderer {
             self.sent_before_sidebar = 0;
             return;
         }
-        // Lists before the sidebar's keep their place only if the
-        // buffer is the one they were written to.
-        let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
+        let unchanged = if from_sidebar && self.buffer_holds_what_was_sent(total) {
             // What is painted before the sidebar must be what was
             // last sent. Whoever changes one of those lists sends
             // everything (or sets `lists_unsent`); a change in their
@@ -114,24 +112,38 @@ impl Renderer {
                 super::resources::create_instance_buffer(&self.gpu.device, self.instance_capacity);
             log::info!("Grew instance buffer to {} cells", self.instance_capacity);
         }
-
-        let mut offset: u64 = 0;
-        for slice in slices {
-            if !slice.is_empty() {
-                if skip == 0 {
-                    self.gpu.queue.write_buffer(
-                        &self.instance_buffer,
-                        offset,
-                        bytemuck::cast_slice(slice),
-                    );
-                }
-                offset += num::u64_from_usize(slice.len() * size_of::<CellInstance>());
-            }
-            skip = skip.saturating_sub(1);
-        }
+        self.write_lists(&slices, unchanged);
 
         self.instance_count = num::u32_from_usize(total);
         self.lists_unsent = false;
         self.sent_before_sidebar = before_sidebar;
+    }
+
+    /// Whether the buffer on the GPU is the one the lists were last
+    /// written to, with room for `total` cells, and nothing has been
+    /// marked as changed since: the lists already in it keep their
+    /// place.
+    const fn buffer_holds_what_was_sent(&self, total: usize) -> bool {
+        total <= self.instance_capacity && !self.lists_unsent
+    }
+
+    /// Write `lists` to the instance buffer one after another, but
+    /// for the first `unchanged` of them: those are there already,
+    /// and only their room is stepped over.
+    fn write_lists(&self, lists: &[&Vec<CellInstance>], unchanged: usize) {
+        let mut offset: u64 = 0;
+        for (at, list) in lists.iter().enumerate() {
+            if list.is_empty() {
+                continue;
+            }
+            if at >= unchanged {
+                self.gpu.queue.write_buffer(
+                    &self.instance_buffer,
+                    offset,
+                    bytemuck::cast_slice(list),
+                );
+            }
+            offset += num::u64_from_usize(list.len() * size_of::<CellInstance>());
+        }
     }
 }

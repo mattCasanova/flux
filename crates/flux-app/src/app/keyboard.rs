@@ -214,35 +214,12 @@ impl App {
             | Action::Tab6
             | Action::Tab7
             | Action::Tab8
-            | Action::Tab9 => {
-                if let Some(index) = action.tab_index() {
-                    self.select_tab(index);
-                } else {
-                    log::error!("{action:?} is a go-to-tab action and names no tab");
-                }
-            }
-            Action::Find => {
-                if matches!(self.popup, PopupState::Search) {
-                    self.close_search();
-                } else {
-                    self.open_search();
-                }
-            }
+            | Action::Tab9 => self.go_to_tab(action),
+            Action::Find => self.toggle_search(),
             Action::Copy => return self.handle_copy(),
             Action::CopyBlockOutput => return self.copy_last_block_output(),
             Action::Paste => self.handle_paste(),
-            Action::Undo | Action::Redo => {
-                if action == Action::Undo {
-                    if let Some(editor) = self.input_mut() {
-                        editor.undo();
-                    }
-                } else if let Some(editor) = self.input_mut() {
-                    editor.redo();
-                }
-                self.maybe_update_autocomplete();
-                self.update_input_display();
-                self.request_redraw();
-            }
+            Action::Undo | Action::Redo => self.undo_or_redo(action),
             Action::ScrollLineUp => self.scroll_terminal(1),
             Action::ScrollLineDown => self.scroll_terminal(-1),
             Action::ScrollPageUp => self.scroll_page(true),
@@ -269,6 +246,39 @@ impl App {
             Action::PickTheme => self.toggle_theme_picker(),
         }
         true
+    }
+
+    /// Switch to the tab a go-to-tab action names.
+    fn go_to_tab(&mut self, action: Action) {
+        if let Some(index) = action.tab_index() {
+            self.select_tab(index);
+        } else {
+            log::error!("{action:?} is a go-to-tab action and names no tab");
+        }
+    }
+
+    /// Open the find bar, or close it if it is open.
+    fn toggle_search(&mut self) {
+        if matches!(self.popup, PopupState::Search) {
+            self.close_search();
+        } else {
+            self.open_search();
+        }
+    }
+
+    /// Undo the last edit to the command line, or (for
+    /// `Action::Redo`) put it back.
+    fn undo_or_redo(&mut self, action: Action) {
+        if action == Action::Undo {
+            if let Some(editor) = self.input_mut() {
+                editor.undo();
+            }
+        } else if let Some(editor) = self.input_mut() {
+            editor.redo();
+        }
+        self.maybe_update_autocomplete();
+        self.update_input_display();
+        self.request_redraw();
     }
 
     /// True when keystrokes belong to the PTY rather than the Flux

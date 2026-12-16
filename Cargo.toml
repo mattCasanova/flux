@@ -129,6 +129,10 @@ as_conversions = "warn"
 # Not on: arithmetic_side_effects, which flags every `a + 1` (401
 # places). An overflow there is a bug to find by test, not to guard
 # at each sum.
+# How tangled a function may be (its limit is in clippy.toml, with
+# the limits on length and arguments, which the groups above
+# already turn on). In neither group, so on by name.
+cognitive_complexity = "warn"
 # No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`,
 # which names its reason and is itself an error once the lint no
 # longer fires there.

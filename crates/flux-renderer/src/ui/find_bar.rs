@@ -1,0 +1,68 @@
+//! The find bar: what is being searched for, and where among the
+//! matches the view is. It sits on the terminal's own grid and font,
+//! in the top-right corner of the content area.
+
+use crate::core::CellInstance;
+use crate::renderer::Renderer;
+use flux_types::num;
+
+/// What the find bar says after the query: where among the matches
+/// the view is, how many there are, or that there are none.
+fn find_status(query: &str, position: Option<usize>, total: usize) -> String {
+    match (total, position) {
+        (0, _) if query.is_empty() => String::new(),
+        (0, _) => "no matches".to_string(),
+        (_, Some(at)) => format!("{at}/{total}"),
+        (_, None) => format!("{total}"),
+    }
+}
+
+impl Renderer {
+    /// Render the search bar (F14) in the top-right corner of the
+    /// content area: `⌕ query▏  n/N`. It is drawn in the completion menu's list (`popup_instances`):
+    /// the menu and the find bar never show together.
+    pub fn set_search_bar(&mut self, query: &str, position: Option<usize>, total: usize) {
+        let cell_w = self.atlas.cell_width;
+        let cell_h = self.atlas.cell_height;
+        let baseline = self.atlas.baseline_offset;
+        let style = self.default_style;
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+        let top_y = self.content_top + self.padding_y * 0.5;
+
+        let mut instances = std::mem::take(&mut self.popup_instances);
+        instances.clear();
+        self.forget_menu();
+
+        let status = find_status(query, position, total);
+        // ` ⌕ query▏  status ` — the caret is a thin cell after the query.
+        let text = format!(" ⌕ {query}▏  {status} ");
+        let width = num::f32_from_usize(text.chars().count().max(24)) * cell_w;
+        let left_x = (window_w - self.padding_x - width).max(0.0);
+
+        let bg = self.ui.popup_bg;
+        let accent = self.ui.search_match;
+        instances.push(CellInstance::solid([left_x, top_y], [width, cell_h], bg));
+        // Accent stripe on the left edge.
+        instances.push(CellInstance::solid([left_x, top_y], [2.0, cell_h], accent));
+
+        let query_len = query.chars().count();
+        for (i, ch) in text.chars().enumerate() {
+            if ch == ' ' {
+                continue;
+            }
+            // Positions: 1 = magnifier, 3..3+len = query, then caret, then status.
+            let color = if i == 1 {
+                accent
+            } else if i > 3 + query_len {
+                self.ui.input_dim
+            } else {
+                self.ui.input_text
+            };
+            let x = left_x + num::f32_from_usize(i) * cell_w;
+            self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
+        }
+
+        self.popup_instances = instances;
+        self.rebuild_combined_buffer();
+    }
+}

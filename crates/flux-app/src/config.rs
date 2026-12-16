@@ -425,26 +425,30 @@ impl ThemeConfig {
             || self.cursor.is_some()
             || self.block_header.is_some()
             || !self.ui.is_empty()
-            || [
-                &self.black,
-                &self.red,
-                &self.green,
-                &self.yellow,
-                &self.blue,
-                &self.magenta,
-                &self.cyan,
-                &self.white,
-                &self.bright_black,
-                &self.bright_red,
-                &self.bright_green,
-                &self.bright_yellow,
-                &self.bright_blue,
-                &self.bright_magenta,
-                &self.bright_cyan,
-                &self.bright_white,
-            ]
-            .iter()
-            .any(|color| color.is_some())
+            || self.ansi_keys().iter().any(|(color, _)| color.is_some())
+    }
+
+    /// The sixteen terminal colors as set here, each with its key,
+    /// in the order the terminal numbers them.
+    const fn ansi_keys(&self) -> [(&Option<String>, &'static str); 16] {
+        [
+            (&self.black, "black"),
+            (&self.red, "red"),
+            (&self.green, "green"),
+            (&self.yellow, "yellow"),
+            (&self.blue, "blue"),
+            (&self.magenta, "magenta"),
+            (&self.cyan, "cyan"),
+            (&self.white, "white"),
+            (&self.bright_black, "bright_black"),
+            (&self.bright_red, "bright_red"),
+            (&self.bright_green, "bright_green"),
+            (&self.bright_yellow, "bright_yellow"),
+            (&self.bright_blue, "bright_blue"),
+            (&self.bright_magenta, "bright_magenta"),
+            (&self.bright_cyan, "bright_cyan"),
+            (&self.bright_white, "bright_white"),
+        ]
     }
 
     /// The colors set in this table, over Tokyo Night Storm: the way
@@ -476,25 +480,7 @@ impl ThemeConfig {
         theme.cursor = theme.foreground;
         apply(&mut theme.cursor, self.cursor.as_deref(), "cursor");
 
-        let ansi_keys: [(&Option<String>, &str); 16] = [
-            (&self.black, "black"),
-            (&self.red, "red"),
-            (&self.green, "green"),
-            (&self.yellow, "yellow"),
-            (&self.blue, "blue"),
-            (&self.magenta, "magenta"),
-            (&self.cyan, "cyan"),
-            (&self.white, "white"),
-            (&self.bright_black, "bright_black"),
-            (&self.bright_red, "bright_red"),
-            (&self.bright_green, "bright_green"),
-            (&self.bright_yellow, "bright_yellow"),
-            (&self.bright_blue, "bright_blue"),
-            (&self.bright_magenta, "bright_magenta"),
-            (&self.bright_cyan, "bright_cyan"),
-            (&self.bright_white, "bright_white"),
-        ];
-        for (slot, (value, key)) in theme.ansi.iter_mut().zip(ansi_keys) {
+        for (slot, (value, key)) in theme.ansi.iter_mut().zip(self.ansi_keys()) {
             apply(slot, value.as_deref(), key);
         }
 
@@ -578,6 +564,16 @@ impl FluxConfig {
     pub(crate) fn usable_or(&self, fallback: &Self) -> (Self, Vec<String>) {
         let mut config = self.clone();
         let mut refused = Vec::new();
+        config.keep_usable_measures(fallback, &mut refused);
+        config.keep_usable_scrollback_and_cursor(fallback, &mut refused);
+        config.keep_usable_window_size(fallback, &mut refused);
+        (config, refused)
+    }
+
+    /// The sizes given as fractions (text, line height, padding, the
+    /// sidebar's width): each out of its range is replaced by
+    /// `fallback`'s, with a line in `refused`.
+    fn keep_usable_measures(&mut self, fallback: &Self, refused: &mut Vec<String>) {
         let mut check = |what: &str, value: &mut f32, kept: f32, (least, most): (f32, f32)| {
             // (`nan` fails both comparisons, so it is refused too.)
             if !(*value >= least && *value <= most) {
@@ -589,64 +585,75 @@ impl FluxConfig {
         };
         check(
             "[font] size",
-            &mut config.font.size,
+            &mut self.font.size,
             fallback.font.size,
             FONT_SIZE,
         );
         check(
             "[ui] font_size",
-            &mut config.ui.font_size,
+            &mut self.ui.font_size,
             fallback.ui.font_size,
             UI_FONT_SIZE_RANGE,
         );
         check(
             "[font] line_height",
-            &mut config.font.line_height,
+            &mut self.font.line_height,
             fallback.font.line_height,
             LINE_HEIGHT,
         );
         check(
             "[window] padding_horizontal",
-            &mut config.window.padding_horizontal,
+            &mut self.window.padding_horizontal,
             fallback.window.padding_horizontal,
             PADDING,
         );
         check(
             "[window] padding_vertical",
-            &mut config.window.padding_vertical,
+            &mut self.window.padding_vertical,
             fallback.window.padding_vertical,
             PADDING,
         );
         check(
             "[sidebar] width",
-            &mut config.sidebar.width,
+            &mut self.sidebar.width,
             fallback.sidebar.width,
             SIDEBAR_WIDTH,
         );
-        if config.scrollback.lines > SCROLLBACK_MOST {
+    }
+
+    /// A scrollback longer than Flux keeps, or a cursor style it
+    /// does not draw, is replaced by `fallback`'s, with a line in
+    /// `refused`.
+    fn keep_usable_scrollback_and_cursor(&mut self, fallback: &Self, refused: &mut Vec<String>) {
+        if self.scrollback.lines > SCROLLBACK_MOST {
             refused.push(format!(
                 "[scrollback] lines = {} is more than {SCROLLBACK_MOST}; keeping {}",
-                config.scrollback.lines, fallback.scrollback.lines
+                self.scrollback.lines, fallback.scrollback.lines
             ));
-            config.scrollback.lines = fallback.scrollback.lines;
+            self.scrollback.lines = fallback.scrollback.lines;
         }
-        if !matches!(config.cursor.style.as_str(), "block" | "underline") {
+        if !matches!(self.cursor.style.as_str(), "block" | "underline") {
             refused.push(format!(
                 "[cursor] style = \"{}\" is neither \"block\" nor \"underline\"; keeping \"{}\"",
-                config.cursor.style, fallback.cursor.style
+                self.cursor.style, fallback.cursor.style
             ));
-            config.cursor.style.clone_from(&fallback.cursor.style);
+            self.cursor.style.clone_from(&fallback.cursor.style);
         }
+    }
+
+    /// A window side out of its range is replaced by `fallback`'s,
+    /// with a line in `refused`.
+    fn keep_usable_window_size(&mut self, fallback: &Self, refused: &mut Vec<String>) {
         let (least, most) = WINDOW_SIDE;
         for (what, value, kept) in [
             (
                 "[window] width",
-                &mut config.window.width,
+                &mut self.window.width,
                 fallback.window.width,
             ),
             (
                 "[window] height",
-                &mut config.window.height,
+                &mut self.window.height,
                 fallback.window.height,
             ),
         ] {
@@ -657,7 +664,6 @@ impl FluxConfig {
                 *value = kept;
             }
         }
-        (config, refused)
     }
 
     /// Write the default config file and return the parsed defaults.
@@ -848,6 +854,22 @@ mod tests {
         toml::from_str(DEFAULT_CONFIG_TOML).unwrap()
     }
 
+    /// A config to fall back on that differs from the shipped one in
+    /// every number `usable_or` checks.
+    fn unlike_shipped() -> FluxConfig {
+        let mut fallback = shipped();
+        fallback.font.size = 17.0;
+        fallback.font.line_height = 1.5;
+        fallback.window.padding_horizontal = 3.0;
+        fallback.window.padding_vertical = 5.0;
+        fallback.sidebar.width = 333.0;
+        fallback.ui.font_size = 15.0;
+        fallback.scrollback.lines = 77;
+        fallback.window.width = 900;
+        fallback.window.height = 700;
+        fallback
+    }
+
     /// The ends of each range are themselves usable; one step past
     /// either end is not, and the fallback's value is kept — the
     /// fallback handed in, not the shipped default.
@@ -858,17 +880,9 @@ mod tests {
     )]
     fn each_number_is_kept_within_its_range_and_refused_outside_it() {
         type Field = fn(&mut FluxConfig) -> &mut f32;
-        let mut fallback = shipped();
-        fallback.font.size = 17.0;
-        fallback.font.line_height = 1.5;
-        fallback.window.padding_horizontal = 3.0;
-        fallback.window.padding_vertical = 5.0;
-        fallback.sidebar.width = 333.0;
-        fallback.scrollback.lines = 77;
-        fallback.window.width = 900;
-        fallback.window.height = 700;
+        let fallback = unlike_shipped();
 
-        let floats: [(&str, Field, (f32, f32)); 5] = [
+        let floats: [(&str, Field, (f32, f32)); 6] = [
             ("[font] size", |c| &mut c.font.size, FONT_SIZE),
             (
                 "[font] line_height",
@@ -886,6 +900,11 @@ mod tests {
                 PADDING,
             ),
             ("[sidebar] width", |c| &mut c.sidebar.width, SIDEBAR_WIDTH),
+            (
+                "[ui] font_size",
+                |c| &mut c.ui.font_size,
+                UI_FONT_SIZE_RANGE,
+            ),
         ];
         for (what, field, (least, most)) in floats {
             for edge in [least, most] {
@@ -905,7 +924,13 @@ mod tests {
                 assert_eq!(*field(&mut usable), kept, "{what} = {bad}");
             }
         }
+    }
 
+    /// As for the numbers with a range: the longest scrollback is
+    /// usable, one line more is not, and the fallback's is kept.
+    #[test]
+    fn scrollback_is_kept_up_to_its_most_and_refused_past_it() {
+        let fallback = unlike_shipped();
         let mut config = shipped();
         config.scrollback.lines = SCROLLBACK_MOST;
         assert!(config.usable_or(&fallback).1.is_empty());
@@ -913,7 +938,13 @@ mod tests {
         let (usable, refused) = config.usable_or(&fallback);
         assert!(refused[0].starts_with("[scrollback] lines"), "{refused:?}");
         assert_eq!(usable.scrollback.lines, 77);
+    }
 
+    /// As for the numbers with a range: a window side at either end
+    /// is usable, one past is not, and the fallback's is kept.
+    #[test]
+    fn a_window_side_is_kept_within_its_range_and_refused_outside_it() {
+        let fallback = unlike_shipped();
         for (width, height, bad) in [
             (WINDOW_SIDE.0, WINDOW_SIDE.1, 0),
             (0, 800, 1),

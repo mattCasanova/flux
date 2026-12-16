@@ -192,14 +192,15 @@ pub(crate) struct App {
     /// The menu bar itself, kept for as long as it should show.
     #[cfg(target_os = "macos")]
     pub(crate) menu_bar: Option<crate::menu::mac::MenuBar>,
+    /// Where the settings page is (section, row, typing), for as
+    /// long as its tab is open. The tab itself is one of the mux's.
+    pub(crate) settings: Option<crate::settings::SettingsState>,
     /// The last action a key ran and the last one the menu bar ran,
     /// and when. A chord that is also a menu item's key must run its
     /// action once, whichever of the two the system delivers — or
     /// both.
-    /// Where the settings page is (section, row, typing), for as
-    /// long as its tab is open. The tab itself is one of the mux's.
-    pub(crate) settings: Option<crate::settings::SettingsState>,
     pub(crate) last_key_action: Option<(crate::keys::Action, std::time::Instant)>,
+    /// See [`Self::last_key_action`].
     pub(crate) last_menu_action: Option<(crate::keys::Action, std::time::Instant)>,
     /// Opens a file in the desktop's text editor. A field so tests
     /// can stand in for the desktop.
@@ -498,14 +499,16 @@ impl App {
         self.handle_mouse_input(state, button);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line for each field of `App`; goes when `App` is split into parts"
+    )]
     pub(crate) fn new(
         config: FluxConfig,
         wake: Arc<dyn Fn() + Send + Sync>,
         history: CommandHistory,
     ) -> Self {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
-        let sidebar_visible = config.sidebar.visible;
-        let config_rail = config.sidebar.rail;
         let themes = crate::theme::Themes::built_in();
         let (theme, theme_problems) = config.theme.resolve_with(&themes);
         Self {
@@ -514,8 +517,8 @@ impl App {
             theme_problems,
             watch: None,
             font_size: config.font.size,
-            sidebar_visible,
-            sidebar_rail: config_rail,
+            sidebar_visible: config.sidebar.visible,
+            sidebar_rail: config.sidebar.rail,
             rail: crate::rail::Reveal::closed(std::time::Instant::now()),
             rail_was_moving: false,
             #[cfg(test)]

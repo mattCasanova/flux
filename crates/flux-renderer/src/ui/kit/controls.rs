@@ -6,10 +6,10 @@
 //! of its parts can be pressed; what a press means is the caller's.
 //! Sizes are in points.
 
-use crate::atlas::{Icon, UiWeight, ui_line_height};
+use crate::atlas::{Icon, UiWeight};
 use flux_types::{Color, Rect};
 
-use super::{Canvas, between, measure};
+use super::{Band, Canvas, between, centered, measure};
 
 /// What a row offers to change its value.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -62,6 +62,31 @@ pub(crate) struct Placed {
     pub parts: Vec<(Rect, ControlPart)>,
 }
 
+/// Where a control goes: its right edge, the row it is centered in
+/// the height of, and the part of it the pointer is over, if any.
+#[derive(Clone, Copy)]
+struct Slot {
+    right: f32,
+    row: Rect,
+    hover: Option<ControlPart>,
+}
+
+impl Slot {
+    fn over(&self, part: ControlPart) -> bool {
+        self.hover == Some(part)
+    }
+}
+
+impl Placed {
+    /// A control that is one box, all of which can be pressed.
+    fn whole(rect: Rect) -> Self {
+        Self {
+            left: rect.x,
+            parts: vec![(rect, ControlPart::Whole)],
+        }
+    }
+}
+
 impl Canvas<'_> {
     /// Draw `control` with its right edge at `right`, centered in
     /// the height of `row`. `hover` is the part of it the pointer is
@@ -74,174 +99,198 @@ impl Canvas<'_> {
         row: Rect,
         hover: Option<ControlPart>,
     ) -> Placed {
-        let mut parts: Vec<(Rect, ControlPart)> = Vec::new();
-        let ui = self.ui;
-        let ink = ui.input_text;
-        let size = self.pt(measure::LABEL_PT);
-        let h = self.pt(measure::CONTROL_HEIGHT).round();
-        let top = row.y + ((row.height - h) * 0.5).round();
-        let radius = self.pt(measure::RADIUS);
-        let line = self.pt(measure::HAIRLINE);
-        let text_top = |h: f32, top: f32| top + ((h - ui_line_height(size)) * 0.5).round();
-        let over = |part: ControlPart| hover == Some(part);
-        let field_bg = |hovered: bool| {
-            if hovered {
-                between(ui.popup_bg, ui.popup_selected_bg)
-            } else {
-                ui.popup_bg
-            }
-        };
-        let left = match control {
-            Control::None => right,
-            Control::Toggle(on) => {
-                let (w, th) = (
-                    self.pt(measure::TOGGLE_WIDTH).round(),
-                    self.pt(measure::TOGGLE_HEIGHT).round(),
-                );
-                let track = Rect::new(right - w, row.y + ((row.height - th) * 0.5).round(), w, th);
-                let color = if *on { ui.accent } else { ui.divider };
-                self.rounded(track, th, color);
-                let inset = self.pt(measure::TOGGLE_INSET).round();
-                let knob = th - inset * 2.0;
-                let knob_x = if *on {
-                    track.x + track.width - inset - knob
-                } else {
-                    track.x + inset
-                };
-                self.rounded(
-                    Rect::new(knob_x, track.y + inset, knob, knob),
-                    knob,
-                    Color::new(1.0, 1.0, 1.0, 1.0),
-                );
-                parts.push((track, ControlPart::Whole));
-                track.x
-            }
-            Control::Stepper(value) => {
-                let button = self.pt(measure::STEPPER_BUTTON).round();
-                let value_w = self.pt(measure::STEPPER_VALUE).round();
-                let more = Rect::new(right - button, top, button, h);
-                let less = Rect::new(more.x - value_w - button, top, button, h);
-                for (rect, mark, part) in [
-                    (less, "−", ControlPart::Less),
-                    (more, "+", ControlPart::More),
-                ] {
-                    self.outlined(rect, radius, line, field_bg(over(part)), ui.divider);
-                    let glyph = self.text(
-                        mark,
-                        self.pt(measure::STEPPER_MARK_PT),
-                        UiWeight::Regular,
-                        rect.width,
-                    );
-                    self.draw(
-                        &glyph,
-                        rect.x + ((rect.width - glyph.width) * 0.5).round(),
-                        rect.y
-                            + ((rect.height - ui_line_height(self.pt(measure::STEPPER_MARK_PT)))
-                                * 0.5)
-                                .round(),
-                        ink,
-                    );
-                    parts.push((rect, part));
-                }
-                let text = self.text(value, size, UiWeight::Regular, value_w);
-                self.draw(
-                    &text,
-                    less.x + button + ((value_w - text.width) * 0.5).round(),
-                    text_top(h, top),
-                    ink,
-                );
-                less.x
-            }
-            Control::Choice(value) => {
-                let pad = self.pt(measure::CHOICE_PAD).round();
-                let icon = self.pt(measure::CHEVRON).round();
-                let text = self.text(
-                    value,
-                    size,
-                    UiWeight::Regular,
-                    self.pt(measure::FIELD_WIDTH),
-                );
-                let w = (text.width + pad * 3.0 + icon).round();
-                let rect = Rect::new(right - w, top, w, h);
-                self.outlined(
-                    rect,
-                    radius,
-                    line,
-                    field_bg(over(ControlPart::Whole)),
-                    ui.divider,
-                );
-                self.draw(&text, rect.x + pad, text_top(h, top), ink);
-                self.icon(
-                    Icon::ChevronDown,
-                    rect.x + rect.width - pad - icon,
-                    rect.y + ((rect.height - icon) * 0.5).round(),
-                    icon,
-                    ui.input_dim,
-                );
-                parts.push((rect, ControlPart::Whole));
-                rect.x
-            }
+        let slot = Slot { right, row, hover };
+        match control {
+            Control::None => Placed {
+                left: right,
+                parts: Vec::new(),
+            },
+            Control::Toggle(on) => self.toggle(*on, slot),
+            Control::Stepper(value) => self.stepper(value, slot),
+            Control::Choice(value) => self.choice(value, slot),
             Control::Text { value, editing } => {
-                let rect = Rect::new(
-                    right - self.pt(measure::FIELD_WIDTH).round(),
-                    top,
-                    self.pt(measure::FIELD_WIDTH).round(),
-                    h,
-                );
-                self.field(rect, value, *editing, over(ControlPart::Whole), None);
-                parts.push((rect, ControlPart::Whole));
-                rect.x
+                let rect = self.control_box(slot, self.px(measure::FIELD_WIDTH));
+                self.field(rect, value, *editing, slot.over(ControlPart::Whole), None);
+                Placed::whole(rect)
             }
-            Control::Button(label) => {
-                let pad = self.pt(measure::BUTTON_PAD).round();
-                let text = self.text(
-                    label,
-                    size,
-                    UiWeight::Regular,
-                    self.pt(measure::FIELD_WIDTH),
-                );
-                let w = (text.width + pad * 2.0).round();
-                let rect = Rect::new(right - w, top, w, h);
-                self.outlined(
-                    rect,
-                    radius,
-                    line,
-                    field_bg(over(ControlPart::Whole)),
-                    ui.divider,
-                );
-                self.draw(&text, rect.x + pad, text_top(h, top), ink);
-                parts.push((rect, ControlPart::Whole));
-                rect.x
-            }
+            Control::Button(label) => self.button(label, slot),
             Control::Swatch {
                 color,
                 hex,
                 editing,
-            } => {
-                let w = self.pt(measure::HEX_FIELD_WIDTH).round();
-                let rect = Rect::new(right - w, top, w, h);
-                self.field(rect, hex, *editing, over(ControlPart::Whole), None);
-                let swatch_side = self.pt(measure::SWATCH).round();
-                let swatch = Rect::new(
-                    rect.x - self.pt(measure::SWATCH_GAP).round() - swatch_side,
-                    row.y + ((row.height - swatch_side) * 0.5).round(),
-                    swatch_side,
-                    swatch_side,
-                );
-                // The color itself, ringed so a swatch the color of
-                // the page can still be seen.
-                self.outlined(
-                    swatch,
-                    self.pt(measure::SWATCH_RADIUS),
-                    line,
-                    Color::new(color.r, color.g, color.b, 1.0),
-                    ui.divider,
-                );
-                parts.push((rect, ControlPart::Whole));
-                swatch.x
-            }
+            } => self.swatch(*color, hex, *editing, slot),
+        }
+    }
+
+    /// The box of a control `width` pixels wide in `slot`: the
+    /// height every control but the toggle shares.
+    fn control_box(&self, slot: Slot, width: f32) -> Rect {
+        let height = self.px(measure::CONTROL_HEIGHT);
+        Rect::new(
+            slot.right - width,
+            Band::of(slot.row).center(height),
+            width,
+            height,
+        )
+    }
+
+    /// The box of something that can be pressed: lighter while the
+    /// pointer is over it.
+    fn pressable(&mut self, rect: Rect, hovered: bool) {
+        let ui = self.ui;
+        let fill = if hovered {
+            between(ui.popup_bg, ui.popup_selected_bg)
+        } else {
+            ui.popup_bg
         };
-        Placed { left, parts }
+        self.outlined(
+            rect,
+            self.pt(measure::RADIUS),
+            self.pt(measure::HAIRLINE),
+            fill,
+            ui.divider,
+        );
+    }
+
+    /// On or off: a track in the accent color when on, its knob at
+    /// the far end.
+    fn toggle(&mut self, on: bool, slot: Slot) -> Placed {
+        let ui = self.ui;
+        let (w, th) = (
+            self.px(measure::TOGGLE_WIDTH),
+            self.px(measure::TOGGLE_HEIGHT),
+        );
+        let track = Rect::new(slot.right - w, Band::of(slot.row).center(th), w, th);
+        let color = if on { ui.accent } else { ui.divider };
+        self.rounded(track, th, color);
+        let inset = self.px(measure::TOGGLE_INSET);
+        let knob = th - inset * 2.0;
+        let knob_x = if on {
+            track.x + track.width - inset - knob
+        } else {
+            track.x + inset
+        };
+        self.rounded(
+            Rect::new(knob_x, track.y + inset, knob, knob),
+            knob,
+            Color::new(1.0, 1.0, 1.0, 1.0),
+        );
+        Placed::whole(track)
+    }
+
+    /// A number between a button to lower it and one to raise it.
+    fn stepper(&mut self, value: &str, slot: Slot) -> Placed {
+        let ink = self.ui.input_text;
+        let size = self.pt(measure::LABEL_PT);
+        let button = self.px(measure::STEPPER_BUTTON);
+        let value_w = self.px(measure::STEPPER_VALUE);
+        let more = self.control_box(slot, button);
+        let less = Rect::new(more.x - value_w - button, more.y, button, more.height);
+        let mut parts = Vec::new();
+        for (rect, mark, part) in [
+            (less, "−", ControlPart::Less),
+            (more, "+", ControlPart::More),
+        ] {
+            self.pressable(rect, slot.over(part));
+            let mark_size = self.pt(measure::STEPPER_MARK_PT);
+            let glyph = self.text(mark, mark_size, UiWeight::Regular, rect.width);
+            self.draw(
+                &glyph,
+                centered(rect.x, rect.width, glyph.width),
+                Band::of(rect).text_top(mark_size),
+                ink,
+            );
+            parts.push((rect, part));
+        }
+        let text = self.text(value, size, UiWeight::Regular, value_w);
+        self.draw(
+            &text,
+            centered(less.x + button, value_w, text.width),
+            Band::of(more).text_top(size),
+            ink,
+        );
+        Placed {
+            left: less.x,
+            parts,
+        }
+    }
+
+    /// One of a list: the one chosen, and a chevron.
+    fn choice(&mut self, value: &str, slot: Slot) -> Placed {
+        let ui = self.ui;
+        let size = self.pt(measure::LABEL_PT);
+        let pad = self.px(measure::CHOICE_PAD);
+        let icon = self.px(measure::CHEVRON);
+        let text = self.text(
+            value,
+            size,
+            UiWeight::Regular,
+            self.pt(measure::FIELD_WIDTH),
+        );
+        let rect = self.control_box(slot, (text.width + pad * 3.0 + icon).round());
+        self.pressable(rect, slot.over(ControlPart::Whole));
+        self.draw(
+            &text,
+            rect.x + pad,
+            Band::of(rect).text_top(size),
+            ui.input_text,
+        );
+        self.icon(
+            Icon::ChevronDown,
+            rect.x + rect.width - pad - icon,
+            Band::of(rect).center(icon),
+            icon,
+            ui.input_dim,
+        );
+        Placed::whole(rect)
+    }
+
+    /// Something to do: its name in a box.
+    fn button(&mut self, label: &str, slot: Slot) -> Placed {
+        let size = self.pt(measure::LABEL_PT);
+        let pad = self.px(measure::BUTTON_PAD);
+        let text = self.text(
+            label,
+            size,
+            UiWeight::Regular,
+            self.pt(measure::FIELD_WIDTH),
+        );
+        let rect = self.control_box(slot, (text.width + pad * 2.0).round());
+        self.pressable(rect, slot.over(ControlPart::Whole));
+        self.draw(
+            &text,
+            rect.x + pad,
+            Band::of(rect).text_top(size),
+            self.ui.input_text,
+        );
+        Placed::whole(rect)
+    }
+
+    /// A color: its swatch, and beside it a field with `hex` in it,
+    /// which is `editing` while it is typed over.
+    fn swatch(&mut self, color: Color, hex: &str, editing: bool, slot: Slot) -> Placed {
+        let rect = self.control_box(slot, self.px(measure::HEX_FIELD_WIDTH));
+        self.field(rect, hex, editing, slot.over(ControlPart::Whole), None);
+        let side = self.px(measure::SWATCH);
+        let swatch = Rect::new(
+            rect.x - self.px(measure::SWATCH_GAP) - side,
+            Band::of(slot.row).center(side),
+            side,
+            side,
+        );
+        // The color itself, ringed so a swatch the color of the page
+        // can still be seen.
+        self.outlined(
+            swatch,
+            self.pt(measure::SWATCH_RADIUS),
+            self.pt(measure::HAIRLINE),
+            Color::new(color.r, color.g, color.b, 1.0),
+            self.ui.divider,
+        );
+        Placed {
+            left: swatch.x,
+            parts: vec![(rect, ControlPart::Whole)],
+        }
     }
 
     /// A text field: a box, its text, and a text cursor after the
@@ -257,7 +306,7 @@ impl Canvas<'_> {
     ) {
         let ui = self.ui;
         let size = self.pt(measure::LABEL_PT);
-        let pad = self.pt(measure::FIELD_PAD).round();
+        let pad = self.px(measure::FIELD_PAD);
         let bg = if hovered && !editing {
             between(ui.popup_bg, ui.popup_selected_bg)
         } else {
@@ -275,19 +324,14 @@ impl Canvas<'_> {
             weight.unwrap_or(UiWeight::Regular),
             (rect.width - pad * 2.0 - self.pt(measure::FIELD_CARET_ROOM)).max(0.0),
         );
-        let top = rect.y + ((rect.height - ui_line_height(size)) * 0.5).round();
-        self.draw(&text, rect.x + pad, top, ui.input_text);
+        self.draw(
+            &text,
+            rect.x + pad,
+            Band::of(rect).text_top(size),
+            ui.input_text,
+        );
         if editing {
-            let caret_h = (size * 1.25).round();
-            self.fill(
-                Rect::new(
-                    (rect.x + pad + text.width + self.pt(measure::CARET_GAP)).round(),
-                    rect.y + ((rect.height - caret_h) * 0.5).round(),
-                    self.pt(measure::CARET),
-                    caret_h,
-                ),
-                ui.cursor,
-            );
+            self.caret(rect.x + pad + text.width, Band::of(rect));
         }
     }
 }

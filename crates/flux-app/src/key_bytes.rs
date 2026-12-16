@@ -44,6 +44,7 @@ fn held(mods: ModifiersState) -> u8 {
 /// How a key with no character of its own is written the old way:
 /// `CSI number ~`, or `CSI 1 letter` (`SS3 letter` unmodified, for
 /// the ones that have that form).
+#[derive(Clone, Copy)]
 enum Old {
     Tilde(u8),
     Letter(u8),
@@ -123,79 +124,99 @@ pub(crate) fn bytes(
     mods: ModifiersState,
     asked: Asked,
 ) -> Option<Vec<u8>> {
-    let held = held(mods);
     if let Key::Named(named) = logical {
-        // The four keys that are also control characters.
-        let character = match named {
-            NamedKey::Enter => Some((13, &b"\r"[..])),
-            NamedKey::Tab => Some((9, &b"\t"[..])),
-            NamedKey::Backspace => Some((127, &b"\x7f"[..])),
-            NamedKey::Escape => Some((27, &b"\x1b"[..])),
-            _ => None,
-        };
-        if let Some((code, old)) = character {
-            // Told apart: Escape always (it starts every sequence),
-            // the others when a modifier is held — Shift+Enter is not
-            // Enter.
-            let escape = *named == NamedKey::Escape;
-            if asked.all_keys || (asked.tell_apart && (escape || held != 0)) {
-                return Some(new_form(code, held, None));
-            }
-            return Some(match (named, mods.shift_key(), mods.alt_key()) {
-                // The old way has a word for just one of these.
-                (NamedKey::Tab, true, _) => b"\x1b[Z".to_vec(),
-                // Alt is said with an Escape in front.
-                (_, _, true) if !escape => [b"\x1b", old].concat(),
-                _ => old.to_vec(),
-            });
+        if let Some(sent) = control_key_bytes(*named, mods, asked) {
+            return Some(sent);
         }
         // (A named key with neither — Space, which types a
         // character — is handled below with the keys that do.)
         if let Some(form) = old_form(*named) {
-            let new_way = asked.tell_apart || asked.all_keys;
-            // Option with Left or Right, the old way, on a Mac: the
-            // shell's own "back a word" and "forward a word", as
-            // Terminal.app sends them. Readline and zsh know these
-            // out of the box, and do not know `CSI 1;3D`.
-            if cfg!(target_os = "macos") && !new_way && held == 0b10 {
-                match named {
-                    NamedKey::ArrowLeft => return Some(b"\x1bb".to_vec()),
-                    NamedKey::ArrowRight => return Some(b"\x1bf".to_vec()),
-                    _ => {}
-                }
-            }
-            return Some(match form {
-                Old::Tilde(number) if held == 0 => format!("\x1b[{number}~").into_bytes(),
-                Old::Tilde(number) => format!("\x1b[{number};{}~", held + 1).into_bytes(),
-                Old::Letter(letter) if held == 0 => {
-                    // Arrows, Home and End follow the cursor-key mode;
-                    // F1 to F4 are always the SS3 form.
-                    let cursor_key = matches!(letter, b'A'..=b'D' | b'H' | b'F');
-                    let lead = if cursor_key && !asked.app_cursor {
-                        b'['
-                    } else {
-                        b'O'
-                    };
-                    vec![0x1b, lead, letter]
-                }
-                // A modified F3 the old way is `CSI 1;5R`, the shape
-                // of a cursor-position report; the new way has its
-                // own form for it.
-                Old::Letter(b'R') if new_way => format!("\x1b[13;{}~", held + 1).into_bytes(),
-                Old::Letter(letter) => {
-                    format!("\x1b[1;{}{}", held + 1, char::from(letter)).into_bytes()
-                }
-            });
+            return Some(named_key_bytes(*named, form, held(mods), asked));
         }
     }
+    character_key_bytes(plain, text, mods, asked)
+}
 
-    // A key with a character. Its code is the character of the bare
-    // key, lower case: Ctrl+Shift+A is `a` with two modifiers.
+/// The bytes for one of the four keys that are also control
+/// characters: Enter, Tab, Backspace, Escape. `None` for any other.
+fn control_key_bytes(named: NamedKey, mods: ModifiersState, asked: Asked) -> Option<Vec<u8>> {
+    let (code, old) = match named {
+        NamedKey::Enter => (13, &b"\r"[..]),
+        NamedKey::Tab => (9, &b"\t"[..]),
+        NamedKey::Backspace => (127, &b"\x7f"[..]),
+        NamedKey::Escape => (27, &b"\x1b"[..]),
+        _ => return None,
+    };
+    let held = held(mods);
+    // Told apart: Escape always (it starts every sequence),
+    // the others when a modifier is held — Shift+Enter is not
+    // Enter.
+    let escape = named == NamedKey::Escape;
+    if asked.all_keys || (asked.tell_apart && (escape || held != 0)) {
+        return Some(new_form(code, held, None));
+    }
+    Some(match (named, mods.shift_key(), mods.alt_key()) {
+        // The old way has a word for just one of these.
+        (NamedKey::Tab, true, _) => b"\x1b[Z".to_vec(),
+        // Alt is said with an Escape in front.
+        (_, _, true) if !escape => [b"\x1b", old].concat(),
+        _ => old.to_vec(),
+    })
+}
+
+/// The bytes for a key with no character of its own (an arrow, a
+/// function key), whose old form is `form`, with the modifiers
+/// `held`.
+fn named_key_bytes(named: NamedKey, form: Old, held: u8, asked: Asked) -> Vec<u8> {
+    let new_way = asked.tell_apart || asked.all_keys;
+    // Option with Left or Right, the old way, on a Mac: the
+    // shell's own "back a word" and "forward a word", as
+    // Terminal.app sends them. Readline and zsh know these
+    // out of the box, and do not know `CSI 1;3D`.
+    if cfg!(target_os = "macos") && !new_way && held == 0b10 {
+        match named {
+            NamedKey::ArrowLeft => return b"\x1bb".to_vec(),
+            NamedKey::ArrowRight => return b"\x1bf".to_vec(),
+            _ => {}
+        }
+    }
+    match form {
+        Old::Tilde(number) if held == 0 => format!("\x1b[{number}~").into_bytes(),
+        Old::Tilde(number) => format!("\x1b[{number};{}~", held + 1).into_bytes(),
+        Old::Letter(letter) if held == 0 => {
+            // Arrows, Home and End follow the cursor-key mode;
+            // F1 to F4 are always the SS3 form.
+            let cursor_key = matches!(letter, b'A'..=b'D' | b'H' | b'F');
+            let lead = if cursor_key && !asked.app_cursor {
+                b'['
+            } else {
+                b'O'
+            };
+            vec![0x1b, lead, letter]
+        }
+        // A modified F3 the old way is `CSI 1;5R`, the shape
+        // of a cursor-position report; the new way has its
+        // own form for it.
+        Old::Letter(b'R') if new_way => format!("\x1b[13;{}~", held + 1).into_bytes(),
+        Old::Letter(letter) => format!("\x1b[1;{}{}", held + 1, char::from(letter)).into_bytes(),
+    }
+}
+
+/// The bytes for a key with a character: `plain` is the bare key,
+/// `text` what the press types.
+fn character_key_bytes(
+    plain: &Key,
+    text: Option<&str>,
+    mods: ModifiersState,
+    asked: Asked,
+) -> Option<Vec<u8>> {
+    // Its code is the character of the bare key, lower case:
+    // Ctrl+Shift+A is `a` with two modifiers.
     let code = code_of(plain);
     // Option on a Mac types characters (`Option+3` is `#` on some
     // layouts): it is not sent as Alt, and the character it types is
     // sent as itself.
-    let chord = held & !0b10;
+    let chord = held(mods) & !0b10;
     if let Some(code) = code {
         if asked.all_keys {
             let typed = text.filter(|text| !text.chars().any(char::is_control));
@@ -204,17 +225,8 @@ pub(crate) fn bytes(
             // Lock): the code would name the wrong key. With its text
             // alongside, the program has it; without, the character
             // is sent as itself.
-            let own = |typed: &str| {
-                let mut chars = typed.chars();
-                match (chars.next(), chars.next()) {
-                    (Some(c), None) => {
-                        c == code || (mods.shift_key() && c.to_lowercase().next() == Some(code))
-                    }
-                    _ => false,
-                }
-            };
             if let Some(typed) = typed
-                && !own(typed)
+                && !types_its_own(typed, code, mods.shift_key())
                 && !asked.with_text
             {
                 return Some(typed.as_bytes().to_vec());
@@ -232,6 +244,16 @@ pub(crate) fn bytes(
     }
     text.filter(|text| !text.is_empty())
         .map(|text| text.as_bytes().to_vec())
+}
+
+/// True when `typed` is the one character of the key whose code is
+/// `code`: that character, or with Shift held, its capital.
+fn types_its_own(typed: &str, code: char, shift: bool) -> bool {
+    let mut chars = typed.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => c == code || (shift && c.to_lowercase().next() == Some(code)),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -270,31 +292,53 @@ mod tests {
         ..OLD
     };
 
+    /// A key press to try: a named key, or a character key (the bare
+    /// key, then what the press types).
+    #[derive(Debug)]
+    enum Press {
+        Named(NamedKey),
+        Typed(&'static str, &'static str),
+    }
+    use Press::{Named, Typed};
+
+    /// Each press sends what is wanted of it.
+    fn check_sent(cases: &[(Press, ModifiersState, Asked, &str)]) {
+        for (press, mods, asked, want) in cases {
+            let sent = match press {
+                Named(key) => named(*key, *mods, *asked),
+                Typed(plain, text) => typed(plain, text, *mods, *asked),
+            };
+            assert_eq!(sent, *want, "{press:?} with {mods:?}, {asked:?}");
+        }
+    }
+
     #[test]
     fn the_old_way_plain_keys() {
-        assert_eq!(named(NamedKey::Enter, NONE, OLD), "\r");
-        assert_eq!(named(NamedKey::Tab, NONE, OLD), "\t");
-        assert_eq!(named(NamedKey::Backspace, NONE, OLD), "\x7f");
-        assert_eq!(named(NamedKey::Escape, NONE, OLD), "\x1b");
-        assert_eq!(named(NamedKey::ArrowUp, NONE, OLD), "\x1b[A");
-        assert_eq!(named(NamedKey::End, NONE, OLD), "\x1b[F");
-        assert_eq!(named(NamedKey::PageDown, NONE, OLD), "\x1b[6~");
-        assert_eq!(named(NamedKey::Delete, NONE, OLD), "\x1b[3~");
-        assert_eq!(named(NamedKey::F1, NONE, OLD), "\x1bOP");
-        assert_eq!(named(NamedKey::F5, NONE, OLD), "\x1b[15~");
-        assert_eq!(named(NamedKey::F12, NONE, OLD), "\x1b[24~");
-        assert_eq!(typed("a", "a", NONE, OLD), "a");
-        assert_eq!(typed("a", "A", SHIFT, OLD), "A");
-        assert_eq!(typed("c", "\x03", CTRL, OLD), "\x03");
-        assert_eq!(typed("3", "#", ALT, OLD), "#", "Option types a character");
-
         let app = Asked {
             app_cursor: true,
             ..OLD
         };
-        assert_eq!(named(NamedKey::ArrowUp, NONE, app), "\x1bOA");
-        assert_eq!(named(NamedKey::Home, NONE, app), "\x1bOH");
-        assert_eq!(named(NamedKey::PageUp, NONE, app), "\x1b[5~");
+        check_sent(&[
+            (Named(NamedKey::Enter), NONE, OLD, "\r"),
+            (Named(NamedKey::Tab), NONE, OLD, "\t"),
+            (Named(NamedKey::Backspace), NONE, OLD, "\x7f"),
+            (Named(NamedKey::Escape), NONE, OLD, "\x1b"),
+            (Named(NamedKey::ArrowUp), NONE, OLD, "\x1b[A"),
+            (Named(NamedKey::End), NONE, OLD, "\x1b[F"),
+            (Named(NamedKey::PageDown), NONE, OLD, "\x1b[6~"),
+            (Named(NamedKey::Delete), NONE, OLD, "\x1b[3~"),
+            (Named(NamedKey::F1), NONE, OLD, "\x1bOP"),
+            (Named(NamedKey::F5), NONE, OLD, "\x1b[15~"),
+            (Named(NamedKey::F12), NONE, OLD, "\x1b[24~"),
+            (Typed("a", "a"), NONE, OLD, "a"),
+            (Typed("a", "A"), SHIFT, OLD, "A"),
+            (Typed("c", "\x03"), CTRL, OLD, "\x03"),
+            // Option types a character.
+            (Typed("3", "#"), ALT, OLD, "#"),
+            (Named(NamedKey::ArrowUp), NONE, app, "\x1bOA"),
+            (Named(NamedKey::Home), NONE, app, "\x1bOH"),
+            (Named(NamedKey::PageUp), NONE, app, "\x1b[5~"),
+        ]);
     }
 
     #[test]
@@ -322,23 +366,26 @@ mod tests {
 
     #[test]
     fn told_apart_when_the_program_asks() {
-        assert_eq!(named(NamedKey::Enter, SHIFT, APART), "\x1b[13;2u");
-        assert_eq!(named(NamedKey::Enter, CTRL, APART), "\x1b[13;5u");
-        assert_eq!(named(NamedKey::Tab, SHIFT, APART), "\x1b[9;2u");
-        assert_eq!(named(NamedKey::Backspace, CTRL, APART), "\x1b[127;5u");
-        assert_eq!(named(NamedKey::Escape, NONE, APART), "\x1b[27u");
-        assert_eq!(typed("i", "\t", CTRL, APART), "\x1b[105;5u", "not Tab");
-        assert_eq!(typed("c", "\x03", CTRL, APART), "\x1b[99;5u");
-        assert_eq!(typed("a", "\x01", CTRL | SHIFT, APART), "\x1b[97;6u");
-        // What was never in doubt is said as before.
-        assert_eq!(named(NamedKey::Enter, NONE, APART), "\r");
-        assert_eq!(named(NamedKey::Tab, NONE, APART), "\t");
-        assert_eq!(named(NamedKey::Backspace, NONE, APART), "\x7f");
-        assert_eq!(named(NamedKey::ArrowUp, NONE, APART), "\x1b[A");
-        assert_eq!(named(NamedKey::ArrowUp, CTRL, APART), "\x1b[1;5A");
-        assert_eq!(typed("a", "a", NONE, APART), "a");
-        assert_eq!(typed("a", "A", SHIFT, APART), "A");
-        assert_eq!(typed("3", "#", ALT, APART), "#");
+        check_sent(&[
+            (Named(NamedKey::Enter), SHIFT, APART, "\x1b[13;2u"),
+            (Named(NamedKey::Enter), CTRL, APART, "\x1b[13;5u"),
+            (Named(NamedKey::Tab), SHIFT, APART, "\x1b[9;2u"),
+            (Named(NamedKey::Backspace), CTRL, APART, "\x1b[127;5u"),
+            (Named(NamedKey::Escape), NONE, APART, "\x1b[27u"),
+            // Not Tab.
+            (Typed("i", "\t"), CTRL, APART, "\x1b[105;5u"),
+            (Typed("c", "\x03"), CTRL, APART, "\x1b[99;5u"),
+            (Typed("a", "\x01"), CTRL | SHIFT, APART, "\x1b[97;6u"),
+            // What was never in doubt is said as before.
+            (Named(NamedKey::Enter), NONE, APART, "\r"),
+            (Named(NamedKey::Tab), NONE, APART, "\t"),
+            (Named(NamedKey::Backspace), NONE, APART, "\x7f"),
+            (Named(NamedKey::ArrowUp), NONE, APART, "\x1b[A"),
+            (Named(NamedKey::ArrowUp), CTRL, APART, "\x1b[1;5A"),
+            (Typed("a", "a"), NONE, APART, "a"),
+            (Typed("a", "A"), SHIFT, APART, "A"),
+            (Typed("3", "#"), ALT, APART, "#"),
+        ]);
     }
 
     #[test]

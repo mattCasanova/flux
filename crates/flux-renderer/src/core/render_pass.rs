@@ -65,20 +65,7 @@ impl Renderer {
             other => anyhow::bail!("cannot capture a {other:?} frame"),
         };
 
-        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Flux Capture Target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = self.capture_target();
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         // Rows in the readback buffer are padded to wgpu's alignment.
@@ -114,14 +101,52 @@ impl Renderer {
                     rows_per_image: Some(height),
                 },
             },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
+            texture.size(),
         );
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
 
+        let mut rgba = self.read_back(&buffer, row_bytes, padded_row_bytes)?;
+        if bgra {
+            for pixel in rgba.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+        }
+
+        Ok(Frame {
+            width,
+            height,
+            rgba,
+        })
+    }
+
+    /// A texture the size and format of the surface, to draw a frame
+    /// into and copy it out of.
+    fn capture_target(&self) -> wgpu::Texture {
+        self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Flux Capture Target"),
+            size: wgpu::Extent3d {
+                width: self.gpu.surface_config.width,
+                height: self.gpu.surface_config.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.gpu.surface_config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+    }
+
+    /// Wait for the frame copied into `buffer` and take its pixels
+    /// out, row by row. A row holds `row_bytes` of pixels and takes
+    /// `padded_row_bytes` in the buffer: the padding is left behind.
+    fn read_back(
+        &self,
+        buffer: &wgpu::Buffer,
+        row_bytes: u32,
+        padded_row_bytes: u32,
+    ) -> Result<Vec<u8>> {
         let (tx, rx) = std::sync::mpsc::channel();
         buffer
             .slice(..)
@@ -138,7 +163,8 @@ impl Renderer {
             .map_err(|e| anyhow::anyhow!("capture readback failed: {e:?}"))?;
 
         let row_len = num::usize_from_u32(row_bytes);
-        let mut rgba = Vec::with_capacity(row_len * num::usize_from_u32(height));
+        let rows = num::usize_from_u32(self.gpu.surface_config.height);
+        let mut rgba = Vec::with_capacity(row_len * rows);
         {
             let mapped = buffer.slice(..).get_mapped_range();
             for row in mapped.chunks(num::usize_from_u32(padded_row_bytes)) {
@@ -152,17 +178,7 @@ impl Renderer {
             }
         }
         buffer.unmap();
-        if bgra {
-            for pixel in rgba.chunks_exact_mut(4) {
-                pixel.swap(0, 2);
-            }
-        }
-
-        Ok(Frame {
-            width,
-            height,
-            rgba,
-        })
+        Ok(rgba)
     }
 
     /// Acquire the next surface texture. Returns None if the frame
@@ -209,9 +225,9 @@ impl Renderer {
             return;
         }
 
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.quad_vertex_buffer.slice(..));
+        pass.set_pipeline(&self.drawing.pipeline);
+        pass.set_bind_group(0, &self.drawing.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.drawing.quad_vertex_buffer.slice(..));
         pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
         pass.draw(0..4, 0..self.instance_count);
     }

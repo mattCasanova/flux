@@ -10,13 +10,14 @@
 //! `impl Renderer` block with the methods the app calls.
 
 pub(crate) mod card;
+mod find_bar;
 pub(crate) mod history;
 pub(crate) mod input_bar;
 pub(crate) mod kit;
 mod notice;
 pub(crate) mod overlay;
 pub(crate) mod page;
-mod popup;
+pub(crate) mod popup;
 pub(crate) mod sidebar;
 mod titlebar;
 

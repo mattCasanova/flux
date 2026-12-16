@@ -323,19 +323,7 @@ impl Setting {
             RowPart::Less => Some(false),
             RowPart::Body | RowPart::Control => None,
         };
-        let step = |value: f64, range| match up {
-            Some(up) => {
-                let next = stepped(value, range, up);
-                // At an end, or outside the range already: a press
-                // never moves a value the other way.
-                if (up && next <= value) || (!up && next >= value) {
-                    Outcome::Nothing
-                } else {
-                    set(Value::Float(next))
-                }
-            }
-            None => Outcome::Nothing,
-        };
+        let step = |value: f64, range| self.step_number(up, value, range);
         match self {
             Self::Theme => Outcome::Run(Action::PickTheme),
             // A slot that cannot be read (said in the log by
@@ -366,19 +354,46 @@ impl Setting {
             Self::UiSize => step(f64::from(config.ui.font_size), UI_SIZE),
             Self::Padding => step(f64::from(config.window.padding_horizontal), PADDING),
             Self::SidebarWidth => step(f64::from(config.sidebar.width), SIDEBAR_WIDTH),
-            Self::ScrollbackLines => match up {
-                Some(up) => {
-                    let (least, most, by) = SCROLLBACK;
-                    let now = i64::try_from(config.scrollback.lines).unwrap_or(most);
-                    let next = if up { now + by } else { now - by }.clamp(least, most);
-                    if next == now {
-                        Outcome::Nothing
-                    } else {
-                        set(Value::Int(next))
-                    }
-                }
-                None => Outcome::Nothing,
-            },
+            Self::ScrollbackLines => self.step_scrollback(up, config.scrollback.lines),
+        }
+    }
+
+    /// A press on a stepper whose number is `value`: one step `up`
+    /// or down within `range`, or nothing for a press that is on
+    /// neither arrow.
+    fn step_number(self, up: Option<bool>, value: f64, range: (f64, f64, f64)) -> Outcome {
+        let Some(up) = up else {
+            return Outcome::Nothing;
+        };
+        let next = stepped(value, range, up);
+        // At an end, or outside the range already: a press
+        // never moves a value the other way.
+        if (up && next <= value) || (!up && next >= value) {
+            Outcome::Nothing
+        } else {
+            Outcome::Set(Change {
+                setting: self,
+                value: Value::Float(next),
+            })
+        }
+    }
+
+    /// As [`Self::step_number`], for the scrollback's whole number
+    /// of lines.
+    fn step_scrollback(self, up: Option<bool>, lines: usize) -> Outcome {
+        let Some(up) = up else {
+            return Outcome::Nothing;
+        };
+        let (least, most, by) = SCROLLBACK;
+        let now = i64::try_from(lines).unwrap_or(most);
+        let next = if up { now + by } else { now - by }.clamp(least, most);
+        if next == now {
+            Outcome::Nothing
+        } else {
+            Outcome::Set(Change {
+                setting: self,
+                value: Value::Int(next),
+            })
         }
     }
 

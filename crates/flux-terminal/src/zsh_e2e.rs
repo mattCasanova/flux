@@ -19,15 +19,21 @@ use flux_types::ResolvedTheme;
 const ZSH: &str = "/bin/zsh";
 const OVERALL_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Runs `commands` one prompt at a time and returns the terminal state
-/// after the shell exits.
-fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
-    if !std::path::Path::new(ZSH).exists() {
-        eprintln!("no {ZSH}; skipping");
-        return None;
-    }
+/// A `zsh` running on a PTY, and what it writes.
+struct Zsh {
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    writer: Box<dyn Write + Send>,
+    output: mpsc::Receiver<Vec<u8>>,
+    /// Held so the PTY stays open while the shell runs.
+    _master: Box<dyn portable_pty::MasterPty + Send>,
+    /// Held so the shell's home is there while it runs.
+    _dir: tempfile::TempDir,
+}
 
-    // Hermetic HOME + ZDOTDIR bootstrap, mirroring App::write_zsh_bootstrap.
+/// A home of its own for the shell, with Flux's integration loaded
+/// through the ZDOTDIR bootstrap (mirroring `App::write_zsh_bootstrap`).
+/// Gives the folder that holds it all, the home, and the ZDOTDIR.
+fn hermetic_home() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path().join("home");
     let zdot = dir.path().join("zdot");
@@ -41,7 +47,13 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
     // A fixed-width prompt (`%~` would not collapse to `~` here: the
     // temp HOME sits behind macOS's /var → /private/var symlink).
     std::fs::write(home.join(".zshrc"), "PS1='%# '\n").unwrap();
+    (dir, home, zdot)
+}
 
+/// Start `zsh -i` in a hermetic home on an 80x24 PTY. `None` where
+/// no PTY can be had.
+fn spawn_zsh() -> Option<Zsh> {
+    let (dir, home, zdot) = hermetic_home();
     let pty_system = native_pty_system();
     let pair = match pty_system.openpty(PtySize {
         rows: 24,
@@ -64,11 +76,23 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
     cmd.env("TERM", "xterm-256color");
     cmd.env_remove("FLUX_ORIG_ZDOTDIR");
     cmd.cwd(&home);
-    let mut child = pair.slave.spawn_command(cmd).expect("spawn zsh");
+    let child = pair.slave.spawn_command(cmd).expect("spawn zsh");
     drop(pair.slave);
 
-    let mut reader = pair.master.try_clone_reader().expect("reader");
-    let mut writer = pair.master.take_writer().expect("writer");
+    let reader = pair.master.try_clone_reader().expect("reader");
+    let writer = pair.master.take_writer().expect("writer");
+    Some(Zsh {
+        child,
+        writer,
+        output: read_in_background(reader),
+        _master: pair.master,
+        _dir: dir,
+    })
+}
+
+/// Read `reader` to its end on a thread of its own, sending on what
+/// comes.
+fn read_in_background(mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<Vec<u8>> {
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -83,6 +107,17 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
             }
         }
     });
+    rx
+}
+
+/// Runs `commands` one prompt at a time and returns the terminal state
+/// after the shell exits.
+fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
+    if !std::path::Path::new(ZSH).exists() {
+        eprintln!("no {ZSH}; skipping");
+        return None;
+    }
+    let mut zsh = spawn_zsh()?;
 
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     let mut pending = commands.iter().chain(std::iter::once(&"exit"));
@@ -92,30 +127,30 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
     let started = Instant::now();
     loop {
         if started.elapsed() > OVERALL_TIMEOUT {
-            drop(child.kill());
+            drop(zsh.child.kill());
             panic!("zsh e2e timed out; spans so far: {:?}", state.debug_spans());
         }
-        match rx.recv_timeout(Duration::from_millis(200)) {
+        match zsh.output.recv_timeout(Duration::from_millis(200)) {
             Ok(bytes) => {
                 state.process_bytes(&bytes);
                 let at_prompt = state.tracker_live_prompt().is_some();
                 if !at_prompt {
                     sent_for_this_prompt = false;
                 } else if !sent_for_this_prompt && let Some(cmd) = pending.next() {
-                    writer.write_all(format!("{cmd}\r").as_bytes()).unwrap();
-                    writer.flush().unwrap();
+                    zsh.writer.write_all(format!("{cmd}\r").as_bytes()).unwrap();
+                    zsh.writer.flush().unwrap();
                     sent_for_this_prompt = true;
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if child.try_wait().ok().flatten().is_some() {
+                if zsh.child.try_wait().ok().flatten().is_some() {
                     break;
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
-    drop(child.wait());
+    drop(zsh.child.wait());
     Some(state)
 }
 

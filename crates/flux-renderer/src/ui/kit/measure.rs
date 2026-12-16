@@ -2,6 +2,12 @@
 //! carry a radius or a text size of its own: it comes from here, so
 //! one edit changes it everywhere.
 
+/// `points` as whole pixels on a screen of `scale` pixels to the
+/// point: what an edge or a size is laid out at.
+pub(crate) fn px(points: f32, scale: f32) -> f32 {
+    (points * scale).round()
+}
+
 /// Corner radius of a row's highlight, a field, a button.
 pub(crate) const RADIUS: f32 = 7.0;
 /// Corner radius of a floating panel.

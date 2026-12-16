@@ -2,9 +2,10 @@
 
 use crate::atlas::{GlyphAtlas, GlyphStyle, Icon, UiLine, UiWeight, ui_line_height};
 use crate::core::CellInstance;
+use crate::renderer::Renderer;
 use flux_types::{Color, Rect, UiColors, num};
 
-use super::{measure, shape};
+use super::{Band, measure, shape};
 
 /// A row's words: its label, the dimmer line under it (empty for
 /// none), and how the label is set.
@@ -30,6 +31,18 @@ pub(crate) struct Canvas<'a> {
     pub out: &'a mut Vec<CellInstance>,
 }
 
+impl Renderer {
+    /// A canvas for one of this renderer's screens: what is drawn on
+    /// it goes to `out`, at the screen's scale, in the colors `ui`.
+    pub(crate) const fn canvas<'a>(
+        &'a mut self,
+        ui: &'a UiColors,
+        out: &'a mut Vec<CellInstance>,
+    ) -> Canvas<'a> {
+        Canvas::new(&mut self.atlas, &self.gpu.queue, self.ui_scale, ui, out)
+    }
+}
+
 impl<'a> Canvas<'a> {
     pub(crate) const fn new(
         atlas: &'a mut GlyphAtlas,
@@ -50,6 +63,18 @@ impl<'a> Canvas<'a> {
     /// `points` in pixels on this screen.
     pub(crate) fn pt(&self, points: f32) -> f32 {
         points * self.scale
+    }
+
+    /// `points` in whole pixels on this screen: what an edge or a
+    /// size is laid out at.
+    pub(crate) fn px(&self, points: f32) -> f32 {
+        measure::px(points, self.scale)
+    }
+
+    /// The width of a hairline on this screen: a whole number of
+    /// pixels, and at least one.
+    pub(crate) fn hairline(&self) -> f32 {
+        self.px(measure::HAIRLINE).max(1.0)
     }
 
     // ---- shapes ----
@@ -214,6 +239,21 @@ impl<'a> Canvas<'a> {
         } else {
             self.rounded(rect, rect.width, color);
         }
+    }
+
+    /// A text cursor just after text of the label size that ends at
+    /// `after`, in the middle of `band`.
+    pub(crate) fn caret(&mut self, after: f32, band: Band) {
+        let height = (self.pt(measure::LABEL_PT) * 1.25).round();
+        self.fill(
+            Rect::new(
+                (after + self.pt(measure::CARET_GAP)).round(),
+                band.center(height),
+                self.pt(measure::CARET),
+                height,
+            ),
+            self.ui.cursor,
+        );
     }
 
     /// The mark behind a row: `color`, with the row radius.

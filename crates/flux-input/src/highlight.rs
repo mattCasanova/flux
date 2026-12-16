@@ -74,82 +74,165 @@ const fn is_operator(c: char) -> bool {
 #[must_use]
 pub fn parts(line: &str) -> Vec<Part> {
     let chars: Vec<char> = line.chars().collect();
-    let mut out = Vec::new();
+    let mut line = Line {
+        chars: &chars,
+        out: Vec::new(),
+        command_next: true,
+        heredoc: false,
+    };
     let mut i = 0;
-    // The next bare word is a command.
-    let mut command_next = true;
-    // A here-document has been opened on this line: what follows the
-    // line is its text, not commands.
-    let mut heredoc = false;
     while let Some(&c) = chars.get(i) {
         if c == '\n' {
-            if heredoc {
+            if line.heredoc {
                 break;
             }
-            command_next = true;
+            line.command_next = true;
             i += 1;
         } else if c.is_whitespace() {
             i += 1;
         } else if c == '#' {
-            let end = chars
-                .iter()
-                .skip(i)
-                .position(|c| *c == '\n')
-                .map_or(chars.len(), |at| i + at);
-            out.push(Part {
-                start: i,
-                end,
-                kind: Kind::Comment,
-            });
-            i = end;
+            i = line.comment(i);
         } else if is_operator(c) {
-            let start = i;
-            while chars.get(i).copied().is_some_and(is_operator) {
-                i += 1;
-            }
-            out.push(Part {
-                start,
-                end: i,
-                kind: Kind::Operator,
-            });
-            let sign = text(&chars, start, i);
-            heredoc |= sign.starts_with("<<") && !sign.starts_with("<<<");
-            // What opens a group of commands: `(` on its own, or
-            // after `$`, `<` or `>`. Stuck to a word it is something
-            // else — an array (`a=(1 2)`), a function (`f()`) — and
-            // doubled it is arithmetic (`((x++))`, `$((1+2))`).
-            let before = start.checked_sub(1).and_then(|at| chars.get(at).copied());
-            let opens_group = match sign.as_str() {
-                "(" => before.is_none_or(|c| c.is_whitespace() || is_operator(c) || c == '$'),
-                // `<(sort a)`, `| (cd x; ls)` written tight, and so on.
-                _ => sign.ends_with('(') && !sign.ends_with("(("),
-            };
-            command_next = if sign == "()" {
-                // A function's body comes next.
-                true
-            } else if sign.contains('(') {
-                opens_group
-            } else {
-                // After a redirect comes a file; after the rest, a
-                // command.
-                !(sign.contains('<') || sign.contains('>') || sign.contains(')'))
-            };
+            i = line.operator(i);
         } else {
-            i = word(&chars, i, &mut command_next, &mut out);
+            i = line.word(i);
         }
     }
-    // `name()`: a function being made, not a command being run.
-    let mut each = out.iter_mut().peekable();
-    while let Some(part) = each.next() {
-        if let Some(next) = each.peek()
-            && part.kind == Kind::Command
-            && part.end == next.start
-            && text(&chars, next.start, next.end).starts_with("()")
+    line.unmark_function_names();
+    line.out
+}
+
+/// A line being split: its characters, the parts found so far, and
+/// what is known of where in a command the next word stands.
+struct Line<'a> {
+    chars: &'a [char],
+    out: Vec<Part>,
+    /// The next bare word is a command.
+    command_next: bool,
+    /// A here-document has been opened on this line: what follows the
+    /// line is its text, not commands.
+    heredoc: bool,
+}
+
+impl Line<'_> {
+    /// Take the comment starting at `start`; returns where it ends.
+    fn comment(&mut self, start: usize) -> usize {
+        let end = self
+            .chars
+            .iter()
+            .skip(start)
+            .position(|c| *c == '\n')
+            .map_or(self.chars.len(), |at| start + at);
+        self.out.push(Part {
+            start,
+            end,
+            kind: Kind::Comment,
+        });
+        end
+    }
+
+    /// Take the run of signs starting at `start`; returns where it
+    /// ends.
+    fn operator(&mut self, start: usize) -> usize {
+        let mut end = start;
+        while self.chars.get(end).copied().is_some_and(is_operator) {
+            end += 1;
+        }
+        self.out.push(Part {
+            start,
+            end,
+            kind: Kind::Operator,
+        });
+        let sign = text(self.chars, start, end);
+        self.heredoc |= sign.starts_with("<<") && !sign.starts_with("<<<");
+        let before = start
+            .checked_sub(1)
+            .and_then(|at| self.chars.get(at).copied());
+        self.command_next = command_follows(&sign, before);
+        end
+    }
+
+    /// Take the word starting at `start`; returns where it ends.
+    fn word(&mut self, start: usize) -> usize {
+        let mut word = read_word(self.chars, start);
+        if !word.cut_at_command {
+            let text = text(self.chars, start, word.end);
+            self.name_pieces(&text, &mut word.pieces);
+        }
+        self.out.append(&mut word.pieces);
+        word.end
+    }
+
+    /// Say what a word (its `text`, its `pieces`) is by where it
+    /// stands: a command, an option, an argument. Only a word that is
+    /// one bare piece is any of these.
+    fn name_pieces(&mut self, text: &str, pieces: &mut [Part]) {
+        if !self.command_next {
+            if let Some(only) = whole_bare(pieces) {
+                only.kind = if text.starts_with('-') {
+                    Kind::Option
+                } else {
+                    Kind::Argument
+                };
+            }
+            return;
+        }
+        // `NAME=value` before the command is not the command.
+        if is_assignment(text) {
+            return;
+        }
+        // An option between `sudo` and its command (`sudo -u me ls`).
+        // Whether it takes a word of its own cannot be known, so
+        // which later word is the command cannot either: none is
+        // marked as one, and so none can be called missing.
+        if text.starts_with('-')
+            && let Some(only) = whole_bare(pieces)
         {
-            part.kind = Kind::Plain;
+            only.kind = Kind::Option;
+            self.command_next = false;
+            return;
+        }
+        if let Some(only) = whole_bare(pieces) {
+            only.kind = Kind::Command;
+        }
+        self.command_next = BEFORE_A_COMMAND.contains(&text);
+    }
+
+    /// `name()`: a function being made, not a command being run.
+    fn unmark_function_names(&mut self) {
+        let mut each = self.out.iter_mut().peekable();
+        while let Some(part) = each.next() {
+            if let Some(next) = each.peek()
+                && part.kind == Kind::Command
+                && part.end == next.start
+                && text(self.chars, next.start, next.end).starts_with("()")
+            {
+                part.kind = Kind::Plain;
+            }
         }
     }
-    out
+}
+
+/// Whether the word after the signs `sign` is a command. `before` is
+/// the character just ahead of them.
+fn command_follows(sign: &str, before: Option<char>) -> bool {
+    if sign == "()" {
+        // A function's body comes next.
+        return true;
+    }
+    if !sign.contains('(') {
+        // After a redirect comes a file; after the rest, a command.
+        return !(sign.contains('<') || sign.contains('>') || sign.contains(')'));
+    }
+    // What opens a group of commands: `(` on its own, or after `$`,
+    // `<` or `>`. Stuck to a word it is something else — an array
+    // (`a=(1 2)`), a function (`f()`) — and doubled it is arithmetic
+    // (`((x++))`, `$((1+2))`).
+    match sign {
+        "(" => before.is_none_or(|c| c.is_whitespace() || is_operator(c) || c == '$'),
+        // `<(sort a)`, `| (cd x; ls)` written tight, and so on.
+        _ => sign.ends_with('(') && !sign.ends_with("(("),
+    }
 }
 
 /// Characters `start..end` of the line, as text.
@@ -166,133 +249,125 @@ fn whole_bare(pieces: &mut [Part]) -> Option<&mut Part> {
     }
 }
 
-/// Take the word starting at `start`; returns where it ends.
-fn word(chars: &[char], start: usize, command_next: &mut bool, out: &mut Vec<Part>) -> usize {
-    // The word's pieces: quoted, variable, or bare.
+/// True for `NAME=value` (`x+=1` and `arr[2]=x` are assignments
+/// too).
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        let name = name.strip_suffix('+').unwrap_or(name);
+        let name = match name.split_once('[') {
+            Some((name, index)) if index.ends_with(']') => name,
+            _ => name,
+        };
+        !name.is_empty()
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+    })
+}
+
+/// A word as it was read: its pieces (quoted, variable, or bare) and
+/// where it ends.
+struct Word {
+    pieces: Vec<Part>,
+    end: usize,
+    /// It stopped at `$(`: the sign is colored; what is inside is a
+    /// command line of its own, taken by the caller.
+    cut_at_command: bool,
+}
+
+/// Read the word starting at `start`.
+fn read_word(chars: &[char], start: usize) -> Word {
     let mut pieces: Vec<Part> = Vec::new();
     let mut i = start;
     let mut bare_from = start;
-    let bare = |from: usize, to: usize, pieces: &mut Vec<Part>| {
-        if to > from {
-            pieces.push(Part {
-                start: from,
-                end: to,
-                kind: Kind::Plain,
-            });
-        }
-    };
     while let Some(&c) = chars.get(i) {
         if c.is_whitespace() || is_operator(c) {
             break;
         }
-        match c {
-            '\\' => i = (i + 2).min(chars.len()),
-            '\'' | '"' => {
-                bare(bare_from, i, &mut pieces);
-                let open = i;
-                i += 1;
-                while let Some(&inside) = chars.get(i)
-                    && inside != c
-                {
-                    // In double quotes a backslash guards the next one.
-                    if c == '"' && inside == '\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                i = (i + 1).min(chars.len());
-                pieces.push(Part {
-                    start: open,
-                    end: i,
-                    kind: Kind::String,
-                });
-                bare_from = i;
+        let (kind, end) = match c {
+            '\\' => {
+                i = (i + 2).min(chars.len());
+                continue;
             }
-            '$' => {
-                bare(bare_from, i, &mut pieces);
-                let open = i;
+            '\'' | '"' => (Kind::String, quote_end(chars, i, c)),
+            '$' => (Kind::Variable, variable_end(chars, i)),
+            _ => {
                 i += 1;
-                if chars.get(i) == Some(&'{') {
-                    while chars.get(i).is_some_and(|c| *c != '}') {
-                        i += 1;
-                    }
-                    i = (i + 1).min(chars.len());
-                } else if chars.get(i) == Some(&'(') {
-                    // `$(`: the sign is colored; what is inside is a
-                    // command line of its own, taken by the caller.
-                    pieces.push(Part {
-                        start: open,
-                        end: i,
-                        kind: Kind::Variable,
-                    });
-                    out.append(&mut pieces);
-                    return i;
-                } else {
-                    while chars
-                        .get(i)
-                        .is_some_and(|c| c.is_alphanumeric() || *c == '_')
-                    {
-                        i += 1;
-                    }
-                    // `$?`, `$$`, `$1`, `$@` and the like.
-                    if i == open + 1 && chars.get(i).is_some_and(|c| "?$!#@*-".contains(*c)) {
-                        i += 1;
-                    }
-                }
-                pieces.push(Part {
-                    start: open,
-                    end: i,
-                    kind: Kind::Variable,
-                });
-                bare_from = i;
+                continue;
             }
-            _ => i += 1,
-        }
-    }
-    bare(bare_from, i, &mut pieces);
-
-    let text = text(chars, start, i);
-    if *command_next {
-        // `NAME=value` before the command is not the command.
-        // (`x+=1` and `arr[2]=x` are assignments too.)
-        let assignment = text.split_once('=').is_some_and(|(name, _)| {
-            let name = name.strip_suffix('+').unwrap_or(name);
-            let name = match name.split_once('[') {
-                Some((name, index)) if index.ends_with(']') => name,
-                _ => name,
-            };
-            !name.is_empty()
-                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                && !name.starts_with(|c: char| c.is_ascii_digit())
-        });
-        if assignment {
-            out.append(&mut pieces);
-            return i;
-        }
-        // An option between `sudo` and its command (`sudo -u me ls`).
-        // Whether it takes a word of its own cannot be known, so
-        // which later word is the command cannot either: none is
-        // marked as one, and so none can be called missing.
-        if text.starts_with('-')
-            && let Some(only) = whole_bare(&mut pieces)
-        {
-            only.kind = Kind::Option;
-            *command_next = false;
-            out.append(&mut pieces);
-            return i;
-        }
-        if let Some(only) = whole_bare(&mut pieces) {
-            only.kind = Kind::Command;
-        }
-        *command_next = BEFORE_A_COMMAND.contains(&text.as_str());
-    } else if let Some(only) = whole_bare(&mut pieces) {
-        only.kind = if text.starts_with('-') {
-            Kind::Option
-        } else {
-            Kind::Argument
         };
+        push_bare(&mut pieces, bare_from, i);
+        pieces.push(Part {
+            start: i,
+            end,
+            kind,
+        });
+        // `$(`: the `$` alone is the variable.
+        if c == '$' && end == i + 1 && chars.get(end) == Some(&'(') {
+            return Word {
+                pieces,
+                end,
+                cut_at_command: true,
+            };
+        }
+        i = end;
+        bare_from = end;
     }
-    out.append(&mut pieces);
+    push_bare(&mut pieces, bare_from, i);
+    Word {
+        pieces,
+        end: i,
+        cut_at_command: false,
+    }
+}
+
+/// Add the bare stretch `from..to` of a word to its pieces, if there
+/// is any of it.
+fn push_bare(pieces: &mut Vec<Part>, from: usize, to: usize) {
+    if to > from {
+        pieces.push(Part {
+            start: from,
+            end: to,
+            kind: Kind::Plain,
+        });
+    }
+}
+
+/// Where the quoted stretch opened at `open` by `quote` ends, the
+/// closing quote included; an open one runs to the end.
+fn quote_end(chars: &[char], open: usize, quote: char) -> usize {
+    let mut i = open + 1;
+    while let Some(&inside) = chars.get(i)
+        && inside != quote
+    {
+        // In double quotes a backslash guards the next one.
+        if quote == '"' && inside == '\\' {
+            i += 1;
+        }
+        i += 1;
+    }
+    (i + 1).min(chars.len())
+}
+
+/// Where the variable whose `$` is at `open` ends: after `${…}`, a
+/// name, or one of `$?`, `$$`, `$1`, `$@` and the like. Before `(`
+/// it is the `$` alone.
+fn variable_end(chars: &[char], open: usize) -> usize {
+    let mut i = open + 1;
+    if chars.get(i) == Some(&'{') {
+        while chars.get(i).is_some_and(|c| *c != '}') {
+            i += 1;
+        }
+        return (i + 1).min(chars.len());
+    }
+    while chars
+        .get(i)
+        .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+    {
+        i += 1;
+    }
+    if i == open + 1 && chars.get(i).is_some_and(|c| "?$!#@*-".contains(*c)) {
+        i += 1;
+    }
     i
 }
 

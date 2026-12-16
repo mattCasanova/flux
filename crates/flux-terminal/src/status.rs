@@ -134,102 +134,40 @@ impl Records {
         if body.trim() == "?" {
             return Heard::Question;
         }
-        let mut state = None;
-        let mut clear = false;
-        let mut id = String::new();
-        let mut record = Record {
-            state: State::Idle,
-            kind: None,
-            progress: None,
-            app: None,
-            title: None,
-            msg: None,
+        let Ok(report) = Report::read(body) else {
+            return Heard::Nothing;
         };
-        for pair in body.split(':') {
-            // A pair with no `=`, or a key that is not lower-case
-            // letters, is passed over; the rest of the report stands.
-            let Some((key, value)) = pair.split_once('=') else {
-                continue;
-            };
-            let (key, value) = (key.trim(), value.trim());
-            // Over a limit, the whole report is void.
-            if key.len() > KEY_MOST {
-                return Heard::Nothing;
-            }
-            if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
-                continue;
-            }
-            if !value.bytes().all(value_byte) {
-                // A report meant for a record Flux cannot name must
-                // not land on another.
-                if key == "id" {
-                    return Heard::Nothing;
-                }
-                continue;
-            }
-            match key {
-                // The last one wins, as for every key.
-                "state" => {
-                    clear = value == "clear";
-                    state = match value {
-                        "idle" => Some(State::Idle),
-                        "working" => Some(State::Working),
-                        "done" => Some(State::Done),
-                        "blocked" => Some(State::Blocked),
-                        "error" => Some(State::Error),
-                        _ => None,
-                    };
-                }
-                "id" => {
-                    if !id_is_well_formed(value) {
-                        return Heard::Nothing;
-                    }
-                    id = value.to_string();
-                }
-                "kind" => {
-                    record.kind = match value {
-                        "permission" => Some(Kind::Permission),
-                        "question" => Some(Kind::Question),
-                        "auth" => Some(Kind::Auth),
-                        _ => None,
-                    };
-                }
-                "progress" => {
-                    record.progress = value.parse::<u8>().ok().filter(|n| *n <= 100);
-                }
-                "app" => {
-                    record.app = (!value.is_empty()
-                        && value.len() <= APP_MOST
-                        && value.bytes().all(name_byte))
-                    .then(|| value.to_string());
-                }
-                // Text that is too long, does not decode, or holds a
-                // control character voids the whole report.
-                "title" => match text(value, TITLE) {
-                    // A label of nothing that shows is no label.
-                    Some(text) => record.title = Some(text).filter(|text| !text.is_empty()),
-                    None => return Heard::Nothing,
-                },
-                "msg" => match text(value, MSG) {
-                    Some(text) => record.msg = Some(text).filter(|text| !text.is_empty()),
-                    None => return Heard::Nothing,
-                },
-                _ => {}
-            }
+        if report.clear {
+            self.clear(&report.id)
+        } else {
+            self.keep(report)
         }
-        if clear {
-            // The record named and all under it; with no id, all.
-            let under = format!("{id}/");
-            let before = self.by_id.len();
-            self.by_id
-                .retain(|key, _| !(id.is_empty() || *key == id || key.starts_with(&under)));
-            return if self.by_id.len() == before {
-                Heard::Nothing
-            } else {
-                Heard::Report
-            };
+    }
+
+    /// Drop the record named and all under it; with no id, all.
+    fn clear(&mut self, id: &str) -> Heard {
+        let under = format!("{id}/");
+        let before = self.by_id.len();
+        self.by_id
+            .retain(|key, _| !(id.is_empty() || key.as_str() == id || key.starts_with(&under)));
+        if self.by_id.len() == before {
+            Heard::Nothing
+        } else {
+            Heard::Report
         }
-        let Some(state) = state else {
+    }
+
+    /// Put a report's record in place of the one with its id; a
+    /// report that names no state is nothing. Over the most records
+    /// kept, the stalest go.
+    fn keep(&mut self, report: Report) -> Heard {
+        let Report {
+            state: Some(state),
+            id,
+            mut record,
+            ..
+        } = report
+        else {
             return Heard::Nothing;
         };
         record.state = state;
@@ -298,6 +236,128 @@ impl Records {
     #[cfg(test)]
     fn len(&self) -> usize {
         self.by_id.len()
+    }
+}
+
+/// A report that is void as a whole: something in it was over a
+/// limit, or was not what it had to be.
+struct Void;
+
+/// One report as its sequence gave it, not yet among the records.
+struct Report {
+    /// The state it names, if it names one Flux knows.
+    state: Option<State>,
+    /// It said `state=clear`.
+    clear: bool,
+    /// The record it is for (`""` is the program itself).
+    id: String,
+    /// The rest of what it said; `state` here is not yet set.
+    record: Record,
+}
+
+impl Report {
+    /// Read a report from the body of its sequence: `key=value`
+    /// pairs with `:` between them.
+    fn read(body: &str) -> Result<Self, Void> {
+        let mut report = Self {
+            state: None,
+            clear: false,
+            id: String::new(),
+            record: Record {
+                state: State::Idle,
+                kind: None,
+                progress: None,
+                app: None,
+                title: None,
+                msg: None,
+            },
+        };
+        for pair in body.split(':') {
+            // A pair with no `=`, or a key that is not lower-case
+            // letters, is passed over; the rest of the report stands.
+            let Some((key, value)) = pair.split_once('=') else {
+                continue;
+            };
+            let (key, value) = (key.trim(), value.trim());
+            // Over a limit, the whole report is void.
+            if key.len() > KEY_MOST {
+                return Err(Void);
+            }
+            if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+                continue;
+            }
+            if !value.bytes().all(value_byte) {
+                // A report meant for a record Flux cannot name must
+                // not land on another.
+                if key == "id" {
+                    return Err(Void);
+                }
+                continue;
+            }
+            report.set(key, value)?;
+        }
+        Ok(report)
+    }
+
+    /// Take one pair into the report. A key Flux does not know is
+    /// passed over.
+    fn set(&mut self, key: &str, value: &str) -> Result<(), Void> {
+        match key {
+            // The last one wins, as for every key.
+            "state" => {
+                self.clear = value == "clear";
+                self.state = state_named(value);
+            }
+            "id" => {
+                if !id_is_well_formed(value) {
+                    return Err(Void);
+                }
+                self.id = value.to_string();
+            }
+            "kind" => self.record.kind = kind_named(value),
+            "progress" => {
+                self.record.progress = value.parse::<u8>().ok().filter(|n| *n <= 100);
+            }
+            "app" => {
+                self.record.app =
+                    (!value.is_empty() && value.len() <= APP_MOST && value.bytes().all(name_byte))
+                        .then(|| value.to_string());
+            }
+            // Text that is too long, does not decode, or holds a
+            // control character voids the whole report.
+            // A label of nothing that shows is no label.
+            "title" => self.record.title = shown(text(value, TITLE).ok_or(Void)?),
+            "msg" => self.record.msg = shown(text(value, MSG).ok_or(Void)?),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The text, if there is any of it.
+fn shown(text: String) -> Option<String> {
+    Some(text).filter(|text| !text.is_empty())
+}
+
+/// The state a report's word names.
+fn state_named(word: &str) -> Option<State> {
+    match word {
+        "idle" => Some(State::Idle),
+        "working" => Some(State::Working),
+        "done" => Some(State::Done),
+        "blocked" => Some(State::Blocked),
+        "error" => Some(State::Error),
+        _ => None,
+    }
+}
+
+/// The kind of block a report's word names.
+fn kind_named(word: &str) -> Option<Kind> {
+    match word {
+        "permission" => Some(Kind::Permission),
+        "question" => Some(Kind::Question),
+        "auth" => Some(Kind::Auth),
+        _ => None,
     }
 }
 

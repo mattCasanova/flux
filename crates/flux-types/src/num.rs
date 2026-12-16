@@ -268,58 +268,100 @@ pub fn u32_from_i32(n: i32) -> u32 {
 mod tests {
     use super::*;
 
+    /// Check a table of conversions. Each case is what the call
+    /// gave, what it should give, and the call as written.
+    fn check<T: PartialEq + std::fmt::Debug, const N: usize>(cases: [(T, T, &str); N]) {
+        for (got, want, call) in cases {
+            assert_eq!(got, want, "{call}");
+        }
+    }
+
     #[test]
     fn a_fraction_is_dropped_and_what_does_not_fit_is_the_nearest() {
-        assert_eq!(usize_from_f32(3.99), 3);
-        assert_eq!(usize_from_f32(-0.5), 0);
-        assert_eq!(usize_from_f32(-7.0), 0);
-        assert_eq!(usize_from_f32(f32::NAN), 0);
-        assert_eq!(usize_from_f32(f32::INFINITY), usize::MAX);
-        assert_eq!(usize_from_f64(2.5), 2);
-        assert_eq!(usize_from_f64(-1.0), 0);
-        assert_eq!(u32_from_f32(1e12), u32::MAX);
-        assert_eq!(u32_from_f32(-3.0), 0);
-        assert_eq!(u32_from_f32(f32::NAN), 0);
-        assert_eq!(i32_from_f32(-3.9), -3);
-        assert_eq!(i32_from_f32(1e12), i32::MAX);
-        assert_eq!(i32_from_f32(-1e12), i32::MIN);
-        assert_eq!(u8_from_f32(255.9), 255);
-        assert_eq!(u8_from_f32(300.0), 255);
-        assert_eq!(u8_from_f32(-1.0), 0);
-        assert_eq!(i32_from_f64(-2.9), -2);
-        assert_eq!(i32_from_f64(f64::NAN), 0);
-        assert_eq!(i64_from_f64(1e300), i64::MAX);
-        assert_eq!(i64_from_f64(42.0), 42);
+        check([
+            (usize_from_f32(3.99), 3, "usize_from_f32(3.99)"),
+            (usize_from_f32(-0.5), 0, "usize_from_f32(-0.5)"),
+            (usize_from_f32(-7.0), 0, "usize_from_f32(-7.0)"),
+            (usize_from_f32(f32::NAN), 0, "usize_from_f32(NAN)"),
+            (
+                usize_from_f32(f32::INFINITY),
+                usize::MAX,
+                "usize_from_f32(INFINITY)",
+            ),
+            (usize_from_f64(2.5), 2, "usize_from_f64(2.5)"),
+            (usize_from_f64(-1.0), 0, "usize_from_f64(-1.0)"),
+        ]);
+        check([
+            (u32_from_f32(1e12), u32::MAX, "u32_from_f32(1e12)"),
+            (u32_from_f32(-3.0), 0, "u32_from_f32(-3.0)"),
+            (u32_from_f32(f32::NAN), 0, "u32_from_f32(NAN)"),
+        ]);
+        check([
+            (i32_from_f32(-3.9), -3, "i32_from_f32(-3.9)"),
+            (i32_from_f32(1e12), i32::MAX, "i32_from_f32(1e12)"),
+            (i32_from_f32(-1e12), i32::MIN, "i32_from_f32(-1e12)"),
+            (i32_from_f64(-2.9), -2, "i32_from_f64(-2.9)"),
+            (i32_from_f64(f64::NAN), 0, "i32_from_f64(NAN)"),
+        ]);
+        check([
+            (u8_from_f32(255.9), 255, "u8_from_f32(255.9)"),
+            (u8_from_f32(300.0), 255, "u8_from_f32(300.0)"),
+            (u8_from_f32(-1.0), 0, "u8_from_f32(-1.0)"),
+        ]);
+        check([
+            (i64_from_f64(1e300), i64::MAX, "i64_from_f64(1e300)"),
+            (i64_from_f64(42.0), 42, "i64_from_f64(42.0)"),
+        ]);
     }
 
     #[test]
     fn a_whole_number_that_does_not_fit_never_wraps() {
-        assert_eq!(i64_from_usize(7), 7);
-        assert_eq!(i64_from_usize(usize::MAX), i64::MAX);
-        assert_eq!(i32_from_usize(usize::MAX), i32::MAX);
-        assert_eq!(u32_from_usize(usize::MAX), u32::MAX);
-        assert_eq!(u16_from_usize(70_000), u16::MAX);
-        assert_eq!(u16_from_usize(80), 80);
-        assert_eq!(u8_from_usize(256), 255);
-        assert_eq!(usize_from_i64(-1), 0);
-        assert_eq!(usize_from_i64(42), 42);
-        assert_eq!(usize_from_i32(-5), 0);
-        assert_eq!(usize_from_i32(5), 5);
-        assert_eq!(i32_from_i64(i64::MAX), i32::MAX);
-        assert_eq!(i32_from_i64(i64::MIN), i32::MIN);
-        assert_eq!(i32_from_i64(-9), -9);
-        assert_eq!(i32_from_u32(u32::MAX), i32::MAX);
-        assert_eq!(u32_from_i32(-1), 0);
-        assert_eq!(u32_from_i32(9), 9);
-        assert_eq!(usize_from_u64(12), 12);
-        assert_eq!(usize_from_u32(u32::MAX), 4_294_967_295);
-        assert_eq!(usize_from_u32(7), 7);
-        assert_eq!(u64_from_usize(usize::MAX), 18_446_744_073_709_551_615);
-        assert_eq!(u64_from_usize(7), 7);
-        assert_eq!(i64_from_u64(u64::MAX), i64::MAX);
-        assert_eq!(u64_from_i64(-4), 0);
-        assert_eq!(u64_from_i64(4), 4);
-        assert_eq!(u32_from_u64(u64::MAX), u32::MAX);
+        check([
+            (i64_from_usize(7), 7, "i64_from_usize(7)"),
+            (i64_from_usize(usize::MAX), i64::MAX, "i64_from_usize(MAX)"),
+            (i64_from_u64(u64::MAX), i64::MAX, "i64_from_u64(MAX)"),
+        ]);
+        check([
+            (i32_from_usize(usize::MAX), i32::MAX, "i32_from_usize(MAX)"),
+            (i32_from_i64(i64::MAX), i32::MAX, "i32_from_i64(MAX)"),
+            (i32_from_i64(i64::MIN), i32::MIN, "i32_from_i64(MIN)"),
+            (i32_from_i64(-9), -9, "i32_from_i64(-9)"),
+            (i32_from_u32(u32::MAX), i32::MAX, "i32_from_u32(MAX)"),
+        ]);
+        check([
+            (u32_from_usize(usize::MAX), u32::MAX, "u32_from_usize(MAX)"),
+            (u32_from_i32(-1), 0, "u32_from_i32(-1)"),
+            (u32_from_i32(9), 9, "u32_from_i32(9)"),
+            (u32_from_u64(u64::MAX), u32::MAX, "u32_from_u64(MAX)"),
+        ]);
+        check([
+            (u16_from_usize(70_000), u16::MAX, "u16_from_usize(70_000)"),
+            (u16_from_usize(80), 80, "u16_from_usize(80)"),
+        ]);
+        check([(u8_from_usize(256), 255, "u8_from_usize(256)")]);
+        check([
+            (usize_from_i64(-1), 0, "usize_from_i64(-1)"),
+            (usize_from_i64(42), 42, "usize_from_i64(42)"),
+            (usize_from_i32(-5), 0, "usize_from_i32(-5)"),
+            (usize_from_i32(5), 5, "usize_from_i32(5)"),
+            (usize_from_u64(12), 12, "usize_from_u64(12)"),
+            (
+                usize_from_u32(u32::MAX),
+                4_294_967_295,
+                "usize_from_u32(MAX)",
+            ),
+            (usize_from_u32(7), 7, "usize_from_u32(7)"),
+        ]);
+        check([
+            (
+                u64_from_usize(usize::MAX),
+                18_446_744_073_709_551_615,
+                "u64_from_usize(MAX)",
+            ),
+            (u64_from_usize(7), 7, "u64_from_usize(7)"),
+            (u64_from_i64(-4), 0, "u64_from_i64(-4)"),
+            (u64_from_i64(4), 4, "u64_from_i64(4)"),
+        ]);
     }
 
     #[test]

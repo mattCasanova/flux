@@ -21,6 +21,62 @@ const HEIGHT: u32 = 1000;
 /// Everything is laid out at 2x, like a Retina window.
 const SCALE: f32 = 2.0;
 
+/// The sidebar's tabs: title, second line, and what the dot says.
+const TABS: [(&str, &str, TabStatus); 6] = [
+    ("flux", "master · ~/src/flux", TabStatus::Idle),
+    (
+        "pr-pilates",
+        "feat/checkout · ~/src/sites",
+        TabStatus::Running,
+    ),
+    ("~", "~", TabStatus::Failed),
+    ("blog", "main", TabStatus::Finished),
+    ("notes", "", TabStatus::Bell),
+    ("api", "claude · main", TabStatus::Waiting),
+];
+
+/// Where the window's parts are, in pixels.
+struct Layout {
+    titlebar_h: f32,
+    sidebar_w: f32,
+    /// The two panes, and the gutter between them.
+    left: Rect,
+    right: Rect,
+    divider: Rect,
+    /// The room the panes share.
+    content: Rect,
+}
+
+impl Layout {
+    fn new() -> Self {
+        let titlebar_h = 34.0 * SCALE;
+        let sidebar_w = 240.0 * SCALE;
+        let pad = 8.0 * SCALE;
+        let gutter = 8.0 * SCALE;
+        // Content area, split into two panes side by side.
+        let content = Rect::new(
+            sidebar_w + pad,
+            titlebar_h + pad,
+            num::f32_from_u32(WIDTH) - sidebar_w - pad * 2.0,
+            num::f32_from_u32(HEIGHT) - titlebar_h - pad * 2.0,
+        );
+        let pane_w = (content.width - gutter) / 2.0;
+        Self {
+            titlebar_h,
+            sidebar_w,
+            left: Rect::new(content.x, content.y, pane_w, content.height),
+            right: Rect::new(
+                content.x + pane_w + gutter,
+                content.y,
+                pane_w,
+                content.height,
+            ),
+            divider: Rect::new(content.x + pane_w, content.y, gutter, content.height),
+            content,
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let out = std::env::args()
         .nth(1)
@@ -39,105 +95,80 @@ fn main() -> anyhow::Result<()> {
     renderer.set_clear_color(theme.background);
     renderer.set_ui_theme(theme.ui.clone());
 
-    let metrics = renderer.cell_metrics();
-    let (cell_w, cell_h) = (metrics.width, metrics.height);
-    let titlebar_h = 34.0 * SCALE;
-    let sidebar_w = 240.0 * SCALE;
-    let pad = 8.0 * SCALE;
-    let gutter = 8.0 * SCALE;
+    let layout = Layout::new();
+    draw_chrome(&mut renderer, &layout);
+    let bars = draw_panes(&mut renderer, &layout, &theme);
+    renderer.set_input_bars(&bars);
+    // Autocomplete popup above the focused (right) pane's cursor.
+    let focused_bar = bars
+        .last()
+        .ok_or_else(|| anyhow::anyhow!("no input bar was built for the popup to sit above"))?;
+    draw_popup(&mut renderer, &layout, focused_bar);
 
+    let frame = renderer.capture()?;
+    frame.write_png(&out)?;
+    #[expect(
+        clippy::print_stdout,
+        reason = "the example's own output: the size of the picture and where it went"
+    )]
+    {
+        println!("{}x{} → {}", frame.width, frame.height, out.display());
+    }
+    Ok(())
+}
+
+/// The titlebar, the sidebar with its tabs, and the panes' frames.
+fn draw_chrome(renderer: &mut Renderer, layout: &Layout) {
+    let pad = 8.0 * SCALE;
     renderer.set_padding(pad, pad);
     renderer.set_ui_scale(SCALE);
-    renderer.set_content_top(titlebar_h);
-    renderer.set_titlebar(titlebar_h, 78.0 * SCALE);
+    renderer.set_content_top(layout.titlebar_h);
+    renderer.set_titlebar(layout.titlebar_h, 78.0 * SCALE);
+    let tabs: Vec<SidebarEntry> = TABS
+        .iter()
+        .enumerate()
+        .map(|(at, (title, subtitle, status))| SidebarEntry {
+            title: (*title).into(),
+            subtitle: (*subtitle).into(),
+            status: *status,
+            icon: flux_renderer::Icon::SquareTerminal,
+            hint: format!("⌘{}", at + 1),
+            sweep: None,
+        })
+        .collect();
     renderer.set_sidebar(
-        &[
-            SidebarEntry {
-                title: "flux".into(),
-                subtitle: "master · ~/src/flux".into(),
-                status: TabStatus::Idle,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘1".into(),
-                sweep: None,
-            },
-            SidebarEntry {
-                title: "pr-pilates".into(),
-                subtitle: "feat/checkout · ~/src/sites".into(),
-                status: TabStatus::Running,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘2".into(),
-                sweep: None,
-            },
-            SidebarEntry {
-                title: "~".into(),
-                subtitle: "~".into(),
-                status: TabStatus::Failed,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘3".into(),
-                sweep: None,
-            },
-            SidebarEntry {
-                title: "blog".into(),
-                subtitle: "main".into(),
-                status: TabStatus::Finished,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘4".into(),
-                sweep: None,
-            },
-            SidebarEntry {
-                title: "notes".into(),
-                subtitle: String::new(),
-                status: TabStatus::Bell,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘5".into(),
-                sweep: None,
-            },
-            SidebarEntry {
-                title: "api".into(),
-                subtitle: "claude · main".into(),
-                status: TabStatus::Waiting,
-                icon: flux_renderer::Icon::SquareTerminal,
-                hint: "⌘6".into(),
-                sweep: None,
-            },
-        ],
+        &tabs,
         0,
         Some(1),
         flux_renderer::SidebarLook {
-            width: sidebar_w,
-            top: titlebar_h,
+            width: layout.sidebar_w,
+            top: layout.titlebar_h,
             labels: 1.0,
             floating: false,
         },
     );
-
-    // Content area, split into two panes side by side.
-    let content = Rect::new(
-        sidebar_w + pad,
-        titlebar_h + pad,
-        num::f32_from_u32(WIDTH) - sidebar_w - pad * 2.0,
-        num::f32_from_u32(HEIGHT) - titlebar_h - pad * 2.0,
+    renderer.set_pane_frames(
+        &[layout.divider],
+        Some(layout.right),
+        layout.content,
+        layout.content,
     );
-    let pane_w = (content.width - gutter) / 2.0;
-    let left = Rect::new(content.x, content.y, pane_w, content.height);
-    let right = Rect::new(
-        content.x + pane_w + gutter,
-        content.y,
-        pane_w,
-        content.height,
-    );
-    let divider = Rect::new(content.x + pane_w, content.y, gutter, content.height);
-    renderer.set_pane_frames(&[divider], Some(right), content, content);
+}
 
+/// Each pane's grid of text. Says what input bar goes under each:
+/// the left pane's first, the focused right pane's last.
+fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -> Vec<InputBar> {
+    let metrics = renderer.cell_metrics();
+    let (cell_w, cell_h) = (metrics.width, metrics.height);
     let bar_rows = 3; // rule + one line + rule
     let mut bars = Vec::new();
     for (id, pane, focused, lines, typed) in [
-        (1u64, left, false, LEFT_LINES, "cargo test"),
-        (2u64, right, true, RIGHT_LINES, "cd crates/flux-"),
+        (1u64, layout.left, false, LEFT_LINES, "cargo test"),
+        (2u64, layout.right, true, RIGHT_LINES, "cd crates/flux-"),
     ] {
         let cols = num::usize_from_f32(pane.width / cell_w);
         let rows = num::usize_from_f32(pane.height / cell_h) - bar_rows;
-        let grid = text_grid(cols, rows, lines, &theme);
+        let grid = text_grid(cols, rows, lines, theme);
         renderer.set_pane_grid(
             id,
             &grid,
@@ -159,12 +190,12 @@ fn main() -> anyhow::Result<()> {
             paint: Vec::new(),
         });
     }
-    renderer.set_input_bars(&bars);
+    bars
+}
 
-    // Autocomplete popup above the focused (right) pane's cursor.
-    let focused_bar = bars
-        .last()
-        .ok_or_else(|| anyhow::anyhow!("no input bar was built for the popup to sit above"))?;
+/// The completion menu above the cursor of `bar`, in the right pane.
+fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
+    let cell_h = renderer.cell_metrics().height;
     renderer.set_autocomplete_popup(
         &[
             ("flux-app/".into(), PopupKind::Directory),
@@ -173,22 +204,11 @@ fn main() -> anyhow::Result<()> {
             ("flux-shell/".into(), PopupKind::Directory),
         ],
         2,
-        [right.x, right.width],
-        focused_bar.text.chars().count() + INPUT_PREFIX_COLS,
-        focused_bar.origin[1] + cell_h,
+        [layout.right.x, layout.right.width],
+        bar.text.chars().count() + INPUT_PREFIX_COLS,
+        bar.origin[1] + cell_h,
         None,
     );
-
-    let frame = renderer.capture()?;
-    frame.write_png(&out)?;
-    #[expect(
-        clippy::print_stdout,
-        reason = "the example's own output: the size of the picture and where it went"
-    )]
-    {
-        println!("{}x{} → {}", frame.width, frame.height, out.display());
-    }
-    Ok(())
 }
 
 const LEFT_LINES: &[&str] = &[

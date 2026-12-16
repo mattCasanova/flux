@@ -175,25 +175,7 @@ impl ThemePicker {
                 hint: hint(entry),
             })
             .collect();
-        // A fault in the highlighted theme's file takes the footer:
-        // it is what the user is looking at.
-        let fault = results
-            .get(selected)
-            .and_then(|entry| entry.problems.first())
-            .or_else(|| self.unusable.first().filter(|_| results.is_empty()));
-        let fault = fault.filter(|_| !self.untouched);
-        let footer = match (fault, results.is_empty()) {
-            (Some(fault), _) => fault.chars().take(70).collect(),
-            (None, true) => "No matching theme · Esc closes".to_string(),
-            (None, false) if self.untouched => {
-                format!("{} themes · arrows preview · Esc closes", results.len())
-            }
-            (None, false) => format!(
-                "{} of {} · Enter keeps · Esc puts back",
-                selected + 1,
-                results.len()
-            ),
-        };
+        let footer = self.footer(&results, selected);
         let widest_row = self
             .entries
             .iter()
@@ -213,6 +195,30 @@ impl ThemePicker {
             min_column_cells: widest_row.max(60),
             // The window behind is the preview: leave it undimmed.
             clear_backdrop: true,
+        }
+    }
+
+    /// The line under the list: a fault in the highlighted theme's
+    /// file, or else where the highlight is and what the keys do.
+    fn footer(&self, results: &[&Entry], selected: usize) -> String {
+        // A fault in the highlighted theme's file takes the footer:
+        // it is what the user is looking at.
+        let fault = results
+            .get(selected)
+            .and_then(|entry| entry.problems.first())
+            .or_else(|| self.unusable.first().filter(|_| results.is_empty()));
+        let fault = fault.filter(|_| !self.untouched);
+        match (fault, results.is_empty()) {
+            (Some(fault), _) => fault.chars().take(70).collect(),
+            (None, true) => "No matching theme · Esc closes".to_string(),
+            (None, false) if self.untouched => {
+                format!("{} themes · arrows preview · Esc closes", results.len())
+            }
+            (None, false) => format!(
+                "{} of {} · Enter keeps · Esc puts back",
+                selected + 1,
+                results.len()
+            ),
         }
     }
 }
@@ -244,9 +250,14 @@ mod tests {
             panel.footer,
             format!("5 of {built_in} · Enter keeps · Esc puts back")
         );
-        // No theme named in the config (its colors are the config's
-        // own): nothing is highlighted until the first move, which
-        // lands on the first theme.
+    }
+
+    /// No theme named in the config (its colors are the config's
+    /// own): nothing is highlighted until the first move, which
+    /// lands on the first theme.
+    #[test]
+    fn with_no_theme_named_nothing_is_highlighted_until_the_first_move() {
+        let built_in = crate::theme::BUILT_IN.len();
         let mut unnamed = ThemePicker::open(&Themes::built_in(), None);
         assert_eq!(unnamed.picked(), None);
         assert_eq!(unnamed.panel(10).selected, None);

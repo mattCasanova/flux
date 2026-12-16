@@ -575,6 +575,24 @@ impl Default for CommandHistory {
     }
 }
 
+/// How long ago `then` was, as a person says it: "just now",
+/// "5 minutes ago", "3 months ago". Both in seconds since 1970.
+#[must_use]
+pub fn ago(then: u64, now: u64) -> String {
+    let secs = now.saturating_sub(then);
+    let (count, unit) = match secs {
+        0..=59 => return "just now".into(),
+        60..=3_599 => (secs / 60, "minute"),
+        3_600..=86_399 => (secs / 3_600, "hour"),
+        86_400..=604_799 => (secs / 86_400, "day"),
+        604_800..=2_591_999 => (secs / 604_800, "week"),
+        2_592_000..=31_535_999 => (secs / 2_592_000, "month"),
+        _ => (secs / 31_536_000, "year"),
+    };
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{s} ago")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1132,24 +1150,6 @@ mod tests {
         assert_eq!(h.get(0).as_deref(), Some(r"printf 'a\\tb'"));
         assert_eq!(h.get(1).as_deref(), Some("echo x\ny"));
     }
-}
-
-/// How long ago `then` was, as a person says it: "just now",
-/// "5 minutes ago", "3 months ago". Both in seconds since 1970.
-#[must_use]
-pub fn ago(then: u64, now: u64) -> String {
-    let secs = now.saturating_sub(then);
-    let (count, unit) = match secs {
-        0..=59 => return "just now".into(),
-        60..=3_599 => (secs / 60, "minute"),
-        3_600..=86_399 => (secs / 3_600, "hour"),
-        86_400..=604_799 => (secs / 86_400, "day"),
-        604_800..=2_591_999 => (secs / 604_800, "week"),
-        2_592_000..=31_535_999 => (secs / 2_592_000, "month"),
-        _ => (secs / 31_536_000, "year"),
-    };
-    let s = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{s} ago")
 }
 
 #[cfg(test)]

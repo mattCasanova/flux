@@ -1,4 +1,4 @@
-//! The completion menu, its detail card, and the find bar.
+//! The completion menu and its detail card.
 //!
 //! The menu is a floating card above the cursor: each row an icon,
 //! the name, and the kind in words. Built from the kit, in two
@@ -6,11 +6,10 @@
 //! into the input box under it), the kind in the UI font. Beside it
 //! a second card says more about the row stood on.
 
-use crate::atlas::{Icon, UiWeight, ui_line_height};
-use crate::core::CellInstance;
+use crate::atlas::{GlyphStyle, Icon, UiLine, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Canvas, measure};
-use flux_types::{Rect, num};
+use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, list_row_height, measure};
+use flux_types::{Color, Rect, UiColors, num};
 
 /// Candidate kind for popup rendering: decides the text color, the
 /// icon and the label at the end of the row.
@@ -59,6 +58,28 @@ pub struct MenuDetail {
     /// Who may do what with it, as `ls -l` writes it (`rw-r--r--`):
     /// in the terminal's font, where its nine places line up.
     pub mode: Option<String>,
+}
+
+/// Where the completion menu is on screen, while it is up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct MenuPlace {
+    /// Its rows: the box they fill, the height of one, how many.
+    rows: Option<(Rect, f32, usize)>,
+    /// The whole card.
+    rect: Option<Rect>,
+    /// The card beside it, if one is shown.
+    detail_rect: Option<Rect>,
+}
+
+impl MenuPlace {
+    /// No menu on screen.
+    pub(crate) const fn new() -> Self {
+        Self {
+            rows: None,
+            rect: None,
+            detail_rect: None,
+        }
+    }
 }
 
 /// How a row's width is shared out.
@@ -121,20 +142,6 @@ fn menu_left(cursor_x: f32, width: f32, pane_x: f32, pane_w: f32, margin: f32) -
         .round()
 }
 
-/// `name` in at most `cells` characters, cut with a mark.
-fn fit_name(name: &str, cells: usize) -> String {
-    if name.chars().count() <= cells {
-        name.to_string()
-    } else if cells == 0 {
-        String::new()
-    } else {
-        name.chars()
-            .take(cells - 1)
-            .chain(std::iter::once('…'))
-            .collect()
-    }
-}
-
 /// `path` on lines of at most `cells` characters, at most `lines`
 /// of them. A line ends after a `/` where it can, so a name is not
 /// split; the last line is cut with a mark if there is more.
@@ -146,7 +153,7 @@ fn wrapped(path: &str, cells: usize, lines: usize) -> Vec<String> {
     let mut out = Vec::new();
     while !rest.is_empty() {
         if out.len() + 1 == lines || rest.len() <= cells {
-            out.push(fit_name(&rest.iter().collect::<String>(), cells));
+            out.push(cut_to_cells(&rest.iter().collect::<String>(), cells));
             break;
         }
         let end = rest
@@ -192,6 +199,295 @@ fn detail_top(row_y: f32, height: f32, menu_bottom: f32, gap: f32) -> f32 {
     row_y.min(menu_bottom - height).max(gap).round()
 }
 
+/// Where the menu is asked for: its pane's left edge and width in
+/// pixels, the cursor's column in that pane, and the top of the
+/// cursor's row.
+struct Anchor {
+    pane_x: f32,
+    pane_w: f32,
+    col: usize,
+    row_y: f32,
+}
+
+/// The menu, placed: its card, how a row's width is shared out, and
+/// the sizes it is drawn at, in pixels.
+struct Menu {
+    rect: Rect,
+    columns: MenuColumns,
+    /// The space inside the card's edge, and inside each end of a row.
+    pad: f32,
+    row_pad: f32,
+    row_h: f32,
+    icon: f32,
+    icon_gap: f32,
+    label_gap: f32,
+    /// How near the card comes to its pane's edges.
+    margin: f32,
+    /// The size of a row's kind in words.
+    label_size: f32,
+    /// Each row's kind in words, shaped.
+    labels: Vec<UiLine>,
+}
+
+impl Menu {
+    /// Lay the menu out for `candidates`. `None` where its pane has
+    /// no room for even one cell of a name.
+    fn place(
+        canvas: &mut Canvas<'_>,
+        candidates: &[(String, PopupKind)],
+        anchor: &Anchor,
+        row_h: f32,
+    ) -> Option<Self> {
+        let (cell_w, _) = canvas.cell();
+        let pad = canvas.px(measure::MENU_PAD);
+        let row_pad = canvas.px(measure::MENU_ROW_PAD);
+        let icon = canvas.px(measure::MENU_ICON);
+        let icon_gap = canvas.px(measure::HISTORY_ICON_GAP);
+        let label_gap = canvas.px(measure::MENU_LABEL_GAP);
+        let margin = canvas.px(measure::MENU_MARGIN);
+        let label_size = canvas.pt(measure::LABEL_PT);
+        let labels: Vec<_> = candidates
+            .iter()
+            .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
+            .collect();
+        let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
+        let longest = candidates
+            .iter()
+            .map(|(name, _)| name.chars().count())
+            .max()
+            .unwrap_or(0);
+        let columns = menu_columns(
+            longest,
+            (pad + row_pad) * 2.0 + icon + icon_gap,
+            label_gap + label_w,
+            cell_w,
+            canvas.pt(measure::MENU_LEAST),
+            anchor.pane_w - margin * 2.0,
+        )?;
+        let height = pad * 2.0 + row_h * num::f32_from_usize(candidates.len());
+        let left = menu_left(
+            anchor.pane_x + num::f32_from_usize(anchor.col) * cell_w,
+            columns.width,
+            anchor.pane_x,
+            anchor.pane_w,
+            margin,
+        );
+        // It stands just clear of the cursor's row, and is not
+        // pushed off the top of the window.
+        let top = (anchor.row_y - margin - height).max(margin).round();
+        Some(Self {
+            rect: Rect::new(left, top, columns.width, height),
+            columns,
+            pad,
+            row_pad,
+            row_h,
+            icon,
+            icon_gap,
+            label_gap,
+            margin,
+            label_size,
+            labels,
+        })
+    }
+
+    /// The top of the first row.
+    fn rows_top(&self) -> f32 {
+        self.rect.y + self.pad
+    }
+
+    /// The box the rows fill, the height of each, and how many.
+    fn rows(&self) -> (Rect, f32, usize) {
+        let count = self.labels.len();
+        let rows = Rect::new(
+            self.rect.x,
+            self.rows_top(),
+            self.columns.width,
+            self.row_h * num::f32_from_usize(count),
+        );
+        (rows, self.row_h, count)
+    }
+
+    /// Draw the card and every row; `selected` is the lit one.
+    fn draw(
+        &self,
+        canvas: &mut Canvas<'_>,
+        candidates: &[(String, PopupKind)],
+        selected: usize,
+        style: GlyphStyle,
+    ) {
+        canvas.panel(self.rect);
+        for (index, ((name, kind), label)) in candidates.iter().zip(&self.labels).enumerate() {
+            let entry = Entry {
+                index,
+                name,
+                kind: *kind,
+                lit: index == selected,
+            };
+            self.draw_row(canvas, &entry, label, style);
+        }
+    }
+
+    /// One row: its icon, as much of its name as it has cells for,
+    /// and its kind in words where that is shown.
+    fn draw_row(
+        &self,
+        canvas: &mut Canvas<'_>,
+        entry: &Entry<'_>,
+        label: &UiLine,
+        style: GlyphStyle,
+    ) {
+        let (cell_w, _) = canvas.cell();
+        let left = self.rect.x;
+        let band = Band::new(
+            self.rows_top() + num::f32_from_usize(entry.index) * self.row_h,
+            self.row_h,
+        );
+        let (text, dim) = row_colors(canvas.ui, entry.kind, entry.lit);
+        let x = left + self.pad + self.row_pad;
+        let name_x = x + self.icon + self.icon_gap;
+        let mark = Rect::new(
+            left + self.pad,
+            band.top,
+            self.columns.width - self.pad * 2.0,
+            self.row_h,
+        );
+        canvas.list_row(
+            band,
+            style,
+            &ListRow {
+                mark: entry.lit.then_some(mark),
+                icon: entry.kind.icon(),
+                icon_x: x,
+                icon_size: self.icon,
+                icon_color: text,
+                text: &cut_to_cells(entry.name, self.columns.name_cells),
+                text_x: name_x,
+                text_color: text,
+            },
+        );
+        if self.columns.label {
+            let shown = entry.name.chars().count().min(self.columns.name_cells);
+            canvas.draw(
+                label,
+                name_x + num::f32_from_usize(shown) * cell_w + self.label_gap,
+                band.text_top(self.label_size),
+                dim,
+            );
+        }
+    }
+}
+
+/// One candidate of the menu, and where it is in the list.
+struct Entry<'t> {
+    index: usize,
+    name: &'t str,
+    kind: PopupKind,
+    lit: bool,
+}
+
+/// The colors of a row's name and of its kind in words. On the lit
+/// row everything is in the one color made to be read on it.
+const fn row_colors(ui: &UiColors, kind: PopupKind, lit: bool) -> (Color, Color) {
+    match kind {
+        _ if lit => (ui.popup_selected_text, ui.popup_selected_text),
+        PopupKind::Directory => (ui.popup_directory, ui.input_dim),
+        PopupKind::Symlink => (ui.popup_symlink, ui.input_dim),
+        PopupKind::File | PopupKind::Other => (ui.popup_file, ui.input_dim),
+    }
+}
+
+/// The card beside the menu, placed: where it is, and what its
+/// lines are.
+struct DetailCard {
+    rect: Rect,
+    /// The space inside its edge.
+    pad: f32,
+    /// The path, on the lines it is wrapped onto.
+    path: Vec<String>,
+    /// The gap between the path and the facts under it.
+    gap: f32,
+    /// The height of a fact's row, and the cells a line has.
+    fact_row: f32,
+    cells: usize,
+}
+
+impl DetailCard {
+    /// Lay the card out beside `menu`, level with the row at
+    /// `lit_row`, between the pane's left edge and the window's right
+    /// (`bounds`). `None` where there is nothing to say, or no side
+    /// has room for it.
+    fn place(
+        canvas: &Canvas<'_>,
+        detail: &MenuDetail,
+        menu: &Menu,
+        lit_row: usize,
+        bounds: (f32, f32),
+    ) -> Option<Self> {
+        if detail.path.is_empty() && detail.facts.is_empty() && detail.mode.is_none() {
+            return None;
+        }
+        let (cell_w, cell_h) = canvas.cell();
+        let edge = menu.margin + menu.pad;
+        let (card_x, width) = detail_side(
+            menu.rect,
+            canvas.px(measure::MENU_DETAIL_WIDTH),
+            canvas.px(measure::MENU_DETAIL_LEAST),
+            bounds,
+            edge,
+        )?;
+        let pad = canvas.px(measure::CARD_PAD);
+        let fact_row = canvas.px(measure::CARD_ROW);
+        let cells = num::usize_from_f32(((width - pad * 2.0).max(0.0) / cell_w).floor());
+        let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
+        let path_h = cell_h * num::f32_from_usize(path.len());
+        let gap = if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
+            0.0
+        } else {
+            (canvas.px(measure::CARD_GAP) * 0.5).round()
+        };
+        let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
+        let height = pad * 2.0 + path_h + gap + fact_row * num::f32_from_usize(fact_rows);
+        let row_y = menu.rows_top() + num::f32_from_usize(lit_row) * menu.row_h - menu.pad;
+        let top = detail_top(row_y, height, menu.rect.y + menu.rect.height, edge);
+        Some(Self {
+            rect: Rect::new(card_x, top, width, height),
+            pad,
+            path,
+            gap,
+            fact_row,
+            cells,
+        })
+    }
+
+    /// Draw the card: the path, the facts each on a line, and who
+    /// may do what with it.
+    fn draw(&self, canvas: &mut Canvas<'_>, detail: &MenuDetail, style: GlyphStyle) {
+        let ui = canvas.ui;
+        let (_, cell_h) = canvas.cell();
+        let small = canvas.pt(measure::DETAIL_PT);
+        canvas.panel(self.rect);
+        let x = self.rect.x + self.pad;
+        let mut y = self.rect.y + self.pad;
+        for line in &self.path {
+            canvas.mono(line, style, x, y, ui.input_text);
+            y += cell_h;
+        }
+        y += self.gap;
+        for fact in &detail.facts {
+            let room = self.rect.width - self.pad * 2.0;
+            let line = canvas.text(fact, small, UiWeight::Regular, room);
+            let band = Band::new(y, self.fact_row);
+            canvas.draw(&line, x, band.text_top(small), ui.input_dim);
+            y += self.fact_row;
+        }
+        if let Some(mode) = &detail.mode {
+            let band = Band::new(y, self.fact_row);
+            let mode = cut_to_cells(mode, self.cells);
+            canvas.mono(&mode, style, x, band.center(cell_h), ui.input_dim);
+        }
+    }
+}
+
 impl Renderer {
     /// Show the completion menu above the cursor.
     ///
@@ -213,202 +509,45 @@ impl Renderer {
     ) {
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
-        self.menu_rows = None;
-        self.menu_rect = None;
-        self.menu_detail_rect = None;
+        self.forget_menu();
         if !candidates.is_empty() {
             let style = self.default_style;
+            let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
             let ui = self.ui.clone();
-            let window = (
-                num::f32_from_u32(self.gpu.surface_config.width),
-                num::f32_from_u32(self.gpu.surface_config.height),
-            );
-            let mut canvas = Canvas::new(
-                &mut self.atlas,
-                &self.gpu.queue,
-                self.ui_scale,
-                &ui,
-                &mut instances,
-            );
-            let (cell_w, cell_h) = canvas.cell();
-            let pad = canvas.pt(measure::MENU_PAD).round();
-            let row_pad = canvas.pt(measure::MENU_ROW_PAD).round();
-            let row_h = (cell_h + canvas.pt(measure::HISTORY_ROW_PAD))
-                .max(canvas.pt(measure::HISTORY_ROW_LEAST))
-                .round();
-            let icon = canvas.pt(measure::MENU_ICON).round();
-            let icon_gap = canvas.pt(measure::HISTORY_ICON_GAP).round();
-            let label_gap = canvas.pt(measure::MENU_LABEL_GAP).round();
-            let margin = canvas.pt(measure::MENU_MARGIN).round();
-            let label_size = canvas.pt(measure::LABEL_PT);
-            let small = canvas.pt(measure::DETAIL_PT);
-
-            let labels: Vec<_> = candidates
-                .iter()
-                .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
-                .collect();
-            let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
-            let longest = candidates
-                .iter()
-                .map(|(name, _)| name.chars().count())
-                .max()
-                .unwrap_or(0);
-            let fixed = (pad + row_pad) * 2.0 + icon + icon_gap;
-            let columns = menu_columns(
-                longest,
-                fixed,
-                label_gap + label_w,
-                cell_w,
-                canvas.pt(measure::MENU_LEAST),
-                pane_span[1] - margin * 2.0,
-            );
-            if let Some(columns) = columns {
-                let height = pad * 2.0 + row_h * num::f32_from_usize(candidates.len());
-                let left = menu_left(
-                    pane_span[0] + num::f32_from_usize(anchor_col) * cell_w,
-                    columns.width,
-                    pane_span[0],
-                    pane_span[1],
-                    margin,
-                );
-                // It stands just clear of the cursor's row, and is
-                // not pushed off the top of the window.
-                let top = (anchor_row_y - margin - height).max(margin).round();
-                let rect = Rect::new(left, top, columns.width, height);
-                canvas.panel(rect);
-
-                let rows_top = top + pad;
-                for (index, ((name, kind), label)) in candidates.iter().zip(&labels).enumerate() {
-                    let y = rows_top + num::f32_from_usize(index) * row_h;
-                    let lit = index == selected;
-                    if lit {
-                        canvas.row_mark(
-                            Rect::new(left + pad, y, columns.width - pad * 2.0, row_h),
-                            ui.popup_selected_bg,
-                        );
-                    }
-                    // On the lit row everything is in the one color
-                    // made to be read on it.
-                    let (text, dim) = match kind {
-                        _ if lit => (ui.popup_selected_text, ui.popup_selected_text),
-                        PopupKind::Directory => (ui.popup_directory, ui.input_dim),
-                        PopupKind::Symlink => (ui.popup_symlink, ui.input_dim),
-                        PopupKind::File | PopupKind::Other => (ui.popup_file, ui.input_dim),
-                    };
-                    let x = left + pad + row_pad;
-                    canvas.icon(
-                        kind.icon(),
-                        x,
-                        y + ((row_h - icon) * 0.5).round(),
-                        icon,
-                        text,
-                    );
-                    let name_x = x + icon + icon_gap;
-                    canvas.mono(
-                        &fit_name(name, columns.name_cells),
-                        style,
-                        name_x,
-                        y + ((row_h - cell_h) * 0.5).round(),
-                        text,
-                    );
-                    if columns.label {
-                        let shown = name.chars().count().min(columns.name_cells);
-                        canvas.draw(
-                            label,
-                            name_x + num::f32_from_usize(shown) * cell_w + label_gap,
-                            y + ((row_h - ui_line_height(label_size)) * 0.5).round(),
-                            dim,
-                        );
-                    }
-                }
-                self.menu_rows = Some((
-                    Rect::new(
-                        left,
-                        rows_top,
-                        columns.width,
-                        row_h * num::f32_from_usize(candidates.len()),
-                    ),
-                    row_h,
-                    candidates.len(),
-                ));
-                self.menu_rect = Some(rect);
-
+            let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+            let [pane_x, pane_w] = pane_span;
+            let anchor = Anchor {
+                pane_x,
+                pane_w,
+                col: anchor_col,
+                row_y: anchor_row_y,
+            };
+            let mut canvas = self.canvas(&ui, &mut instances);
+            if let Some(menu) = Menu::place(&mut canvas, candidates, &anchor, row_h) {
+                menu.draw(&mut canvas, candidates, selected, style);
                 // The card beside it, level with the lit row, where
                 // a side has room for it.
-                let side = detail_side(
-                    rect,
-                    canvas.pt(measure::MENU_DETAIL_WIDTH).round(),
-                    canvas.pt(measure::MENU_DETAIL_LEAST).round(),
-                    (pane_span[0], window.0),
-                    margin + pad,
-                );
-                if let Some(detail) =
-                    detail.filter(|d| !d.path.is_empty() || !d.facts.is_empty() || d.mode.is_some())
-                    && let Some((card_x, width)) = side
-                {
-                    let card_pad = canvas.pt(measure::CARD_PAD).round();
-                    let fact_row = canvas.pt(measure::CARD_ROW).round();
-                    let cells =
-                        num::usize_from_f32(((width - card_pad * 2.0).max(0.0) / cell_w).floor());
-                    let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
-                    let gap = canvas.pt(measure::CARD_GAP).round();
-                    let path_h = cell_h * num::f32_from_usize(path.len());
-                    let between =
-                        if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
-                            0.0
-                        } else {
-                            (gap * 0.5).round()
-                        };
-                    let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
-                    let height = card_pad * 2.0
-                        + path_h
-                        + between
-                        + fact_row * num::f32_from_usize(fact_rows);
-                    let row_y = rows_top
-                        + num::f32_from_usize(selected.min(candidates.len() - 1)) * row_h
-                        - pad;
-                    {
-                        let card = Rect::new(
-                            card_x,
-                            detail_top(row_y, height, rect.y + rect.height, margin + pad),
-                            width,
-                            height,
-                        );
-                        canvas.panel(card);
-                        let x = card.x + card_pad;
-                        let mut y = card.y + card_pad;
-                        for line in &path {
-                            canvas.mono(line, style, x, y, ui.input_text);
-                            y += cell_h;
-                        }
-                        y += between;
-                        for fact in &detail.facts {
-                            let line =
-                                canvas.text(fact, small, UiWeight::Regular, width - card_pad * 2.0);
-                            canvas.draw(
-                                &line,
-                                x,
-                                y + ((fact_row - ui_line_height(small)) * 0.5).round(),
-                                ui.input_dim,
-                            );
-                            y += fact_row;
-                        }
-                        if let Some(mode) = &detail.mode {
-                            canvas.mono(
-                                &fit_name(mode, cells),
-                                style,
-                                x,
-                                y + ((fact_row - cell_h) * 0.5).round(),
-                                ui.input_dim,
-                            );
-                        }
-                        self.menu_detail_rect = Some(card);
-                    }
+                let lit_row = selected.min(candidates.len() - 1);
+                let card = detail.and_then(|detail| {
+                    DetailCard::place(&canvas, detail, &menu, lit_row, (pane_x, window_w))
+                });
+                if let (Some(card), Some(detail)) = (&card, detail) {
+                    card.draw(&mut canvas, detail, style);
                 }
+                self.menu = MenuPlace {
+                    rows: Some(menu.rows()),
+                    rect: Some(menu.rect),
+                    detail_rect: card.map(|card| card.rect),
+                };
             }
         }
         self.popup_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// Forget where the completion menu and its card were.
+    pub(crate) const fn forget_menu(&mut self) {
+        self.menu = MenuPlace::new();
     }
 
     /// How many rows of the completion menu fit in `room` pixels
@@ -416,23 +555,20 @@ impl Renderer {
     /// gives no more: a taller menu would cover the line being
     /// typed.
     pub fn autocomplete_fit(&self, room: f32) -> usize {
-        let row_h = (self.atlas.cell_height + self.pt(measure::HISTORY_ROW_PAD))
-            .max(self.pt(measure::HISTORY_ROW_LEAST))
-            .round();
-        let frame =
-            (self.pt(measure::MENU_PAD).round() + self.pt(measure::MENU_MARGIN).round()) * 2.0;
+        let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
+        let frame = (self.px(measure::MENU_PAD) + self.px(measure::MENU_MARGIN)) * 2.0;
         num::usize_from_f32(((room - frame) / row_h).floor().max(0.0))
     }
 
     /// The whole card of the completion menu, if it is up.
     pub const fn autocomplete_rect(&self) -> Option<Rect> {
-        self.menu_rect
+        self.menu.rect
     }
 
     /// Which row of the completion menu is at (`x`, `y`), if the
     /// menu is up and the point is on one.
     pub fn autocomplete_row_at(&self, x: f32, y: f32) -> Option<usize> {
-        let (rows, row_h, count) = self.menu_rows?;
+        let (rows, row_h, count) = self.menu.rows?;
         if x < rows.x || x >= rows.x + rows.width || y < rows.y {
             return None;
         }
@@ -443,98 +579,17 @@ impl Renderer {
     /// The rows of the completion menu on screen: the box they fill,
     /// the height of each, and how many. `None` when it is not up.
     pub const fn autocomplete_rows(&self) -> Option<(Rect, f32, usize)> {
-        self.menu_rows
+        self.menu.rows
     }
 
     /// Where the card beside the completion menu is, if it is shown.
     pub const fn autocomplete_detail_rect(&self) -> Option<Rect> {
-        self.menu_detail_rect
-    }
-
-    /// Render the search bar (F14) in the top-right corner of the
-    /// content area: `🔍 query▏  n/N`. Reuses `popup_instances` — the
-    /// autocomplete popup and the search bar never show together.
-    pub fn set_search_bar(&mut self, query: &str, position: Option<usize>, total: usize) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
-        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
-        let top_y = self.content_top + self.padding_y * 0.5;
-
-        let mut instances = std::mem::take(&mut self.popup_instances);
-        instances.clear();
-        self.menu_rows = None;
-        self.menu_rect = None;
-        self.menu_detail_rect = None;
-
-        let status = if total == 0 {
-            if query.is_empty() {
-                String::new()
-            } else {
-                "no matches".to_string()
-            }
-        } else {
-            match position {
-                Some(p) => format!("{p}/{total}"),
-                None => format!("{total}"),
-            }
-        };
-        // ` ⌕ query▏  status ` — the caret is a thin cell after the query.
-        let text = format!(" ⌕ {query}▏  {status} ");
-        let width_cols = text.chars().count().max(24);
-        let left_x =
-            (window_w - self.padding_x - num::f32_from_usize(width_cols) * cell_w).max(0.0);
-
-        let bg = self.ui.popup_bg;
-        let fg = self.ui.input_text;
-        let accent = self.ui.search_match;
-        let dim = self.ui.input_dim;
-
-        instances.push(CellInstance {
-            position: [left_x, top_y],
-            size: [num::f32_from_usize(width_cols) * cell_w, cell_h],
-            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-            fg_color: [bg.r, bg.g, bg.b, bg.a],
-            bg_color: [bg.r, bg.g, bg.b, bg.a],
-            shape: [0.0; 4],
-        });
-        // Accent stripe on the left edge.
-        instances.push(CellInstance {
-            position: [left_x, top_y],
-            size: [2.0, cell_h],
-            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-            fg_color: [accent.r, accent.g, accent.b, accent.a],
-            bg_color: [accent.r, accent.g, accent.b, accent.a],
-            shape: [0.0; 4],
-        });
-
-        let query_len = query.chars().count();
-        for (i, ch) in text.chars().enumerate() {
-            if ch == ' ' {
-                continue;
-            }
-            // Positions: 1 = magnifier, 3..3+len = query, then caret, then status.
-            let color = if i == 1 {
-                accent
-            } else if i > 3 + query_len {
-                dim
-            } else {
-                fg
-            };
-            let x = left_x + num::f32_from_usize(i) * cell_w;
-            self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
-        }
-
-        self.popup_instances = instances;
-        self.rebuild_combined_buffer();
+        self.menu.detail_rect
     }
 
     /// Hide the autocomplete popup.
     pub fn hide_autocomplete_popup(&mut self) {
-        self.menu_rows = None;
-        self.menu_rect = None;
-        self.menu_detail_rect = None;
+        self.forget_menu();
         if !self.popup_instances.is_empty() {
             self.popup_instances.clear();
             self.rebuild_combined_buffer();
@@ -628,11 +683,11 @@ mod tests {
 
     #[test]
     fn a_name_is_cut_with_a_mark() {
-        assert_eq!(fit_name("src", 8), "src");
-        assert_eq!(fit_name("resources/", 10), "resources/");
-        assert_eq!(fit_name("resources/", 6), "resou…");
-        assert_eq!(fit_name("resources/", 1), "…");
-        assert_eq!(fit_name("resources/", 0), "");
+        assert_eq!(cut_to_cells("src", 8), "src");
+        assert_eq!(cut_to_cells("resources/", 10), "resources/");
+        assert_eq!(cut_to_cells("resources/", 6), "resou…");
+        assert_eq!(cut_to_cells("resources/", 1), "…");
+        assert_eq!(cut_to_cells("resources/", 0), "");
     }
 
     #[test]

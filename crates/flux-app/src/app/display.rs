@@ -41,11 +41,6 @@ impl App {
         }
     }
 
-    /// Push every cooked pane's input bar to the renderer (the focused
-    /// pane's bar carries the block cursor; unfocused bars render dim
-    /// with no cursor). Re-runs layout first when any pane's chrome
-    /// (alt state, editor line count) changed — that resizes only the
-    /// panes whose dimensions actually changed.
     /// Take the cursor's shape and blinking from the config: for
     /// launch, and whenever either is changed.
     pub(crate) fn apply_cursor_look(&mut self) {
@@ -92,24 +87,66 @@ impl App {
         }
     }
 
+    /// Push every cooked pane's input bar to the renderer (the focused
+    /// pane's bar carries the block cursor; unfocused bars render dim
+    /// with no cursor). Re-runs layout first when any pane's chrome
+    /// (alt state, editor line count) changed — that resizes only the
+    /// panes whose dimensions actually changed.
     pub(super) fn update_input_display(&mut self) {
         if self.chrome_dirty() {
             self.apply_window_layout();
             self.update_display();
         }
 
-        let Some(tab) = self.mux.focused_tab() else {
+        let Some(drawn) = self.input_bars() else {
             return;
         };
-        let focus = tab.focus;
-        let (metrics, (history_frame, history_row)) = match &self.renderer {
-            Some(renderer) => (renderer.cell_metrics(), renderer.history_measures()),
-            None => return,
+        let BarsDrawn {
+            bars,
+            history,
+            anchor,
+            newly_painted,
+            slow,
+            panes_top,
+        } = drawn;
+        self.slow_folders.extend(slow);
+        let (history, history_shown) = history.unzip();
+        self.history_shown = history_shown.unwrap_or_default();
+        if newly_painted.is_some() {
+            self.painted_line = newly_painted;
+        }
+        self.note_bar_cursor(&bars);
+        let menu_room = anchor.as_ref().map_or(0.0, |at| at.row_y - panes_top);
+        let menu = self.menu_shown(menu_room);
+        let Some(renderer) = &mut self.renderer else {
+            return;
         };
-        let mut bars: Vec<flux_renderer::InputBar> = Vec::new();
-        let mut slow: Option<std::path::PathBuf> = None;
-        // The list of past commands, while the arrows walk it.
-        let mut history: Option<(flux_renderer::HistoryPanel, Vec<usize>)> = None;
+        renderer.set_input_bars(&bars);
+        renderer.set_history_panel(history.as_ref());
+
+        // Autocomplete popup, anchored at the focused pane's cursor.
+        if let (Some(menu), Some(at)) = (menu, anchor) {
+            renderer.set_autocomplete_popup(
+                &menu.candidates,
+                menu.selected,
+                [at.pane_x, at.pane_width],
+                at.col + flux_renderer::INPUT_PREFIX_COLS,
+                at.row_y,
+                menu.detail.as_ref(),
+            );
+        } else if !matches!(self.popup, PopupState::Search) {
+            renderer.hide_autocomplete_popup();
+        }
+    }
+
+    /// The input bar of every pane at a prompt, and what was found
+    /// out on the way: the history panel, where the completion menu
+    /// hangs, a line newly painted. `None` before there is a tab or
+    /// a renderer.
+    fn input_bars(&self) -> Option<BarsDrawn> {
+        let tab = self.mux.focused_tab()?;
+        let renderer = self.renderer.as_ref()?;
+        let (history_frame, history_row) = renderer.history_measures();
         // Where the panes begin, under the title bar. The panel may
         // stand over a pane above its own, as a menu does; it does
         // not go above this.
@@ -118,115 +155,131 @@ impl App {
             .iter()
             .map(|pane| pane.viewport.y)
             .fold(f32::INFINITY, f32::min);
-        let mut newly_painted = None;
-        // Popup anchor: (pane x, pane width, cursor row y, cursor col).
-        let mut anchor: Option<(f32, f32, f32, usize)> = None;
+        let measures = BarMeasures {
+            cell_height: renderer.cell_metrics().height,
+            history_frame,
+            history_row,
+            panes_top,
+        };
+        let mut drawn = BarsDrawn {
+            bars: Vec::new(),
+            history: None,
+            anchor: None,
+            newly_painted: None,
+            slow: None,
+            panes_top,
+        };
         for pane in tab.visible_panes() {
             if pane.terminal.is_alt_screen() {
                 continue;
             }
-            let focused = pane.id == focus;
-            let lines = pane.input.line_count();
-            let vp = pane.viewport;
-            // The bar hugs the bottom of the pane's viewport:
-            // top rule + input lines + bottom rule.
-            let bar_h = num::f32_from_usize(2 + lines) * metrics.height;
-            let top_y = vp.y + vp.height - bar_h;
-            // Not while the completion menu is up: it stands in the
-            // same place.
-            if focused
-                && bar_cursor(pane, true).is_some()
-                && !matches!(self.popup, PopupState::Autocomplete)
-            {
-                // What fits between the top of the panes and this
-                // pane's input bar.
-                let fit = num::usize_from_f32(
-                    ((top_y - panes_top - history_frame) / history_row)
-                        .floor()
-                        .max(0.0),
-                );
-                history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
-            }
-            if focused {
-                let cursor_row_y =
-                    top_y + metrics.height * num::f32_from_usize(1 + pane.input.cursor_line());
-                anchor = Some((
-                    vp.x,
-                    vp.width,
-                    cursor_row_y,
-                    pane.input.cursor_col_in_line(),
-                ));
-            }
-            let text = pane.input.buffer().to_string();
-            // Colored only where it is being typed.
-            let paint = if focused && self.config.input.color && !text.is_empty() {
-                let end = pane.input.cursor().min(text.len());
-                let cursor = text.get(..end).map_or_else(
-                    || {
-                        log::error!(
-                            "the cursor is at byte {end} of the input line, inside a character"
-                        );
-                        text.char_indices().take_while(|(at, _)| *at < end).count()
-                    },
-                    |before| before.chars().count(),
-                );
-                let folder = pane.folder();
-                let names = pane.terminal.shell_names();
-                let painted_for: super::PaintedFor = (
-                    text.clone(),
-                    cursor,
-                    folder.map(std::path::Path::to_path_buf),
-                    names.map_or(0, |names| std::sync::Arc::as_ptr(names).addr()),
-                );
-                match &self.painted_line {
-                    Some((was_for, paint)) if *was_for == painted_for => paint.clone(),
-                    _ => {
-                        let painted = crate::input_color::paint(
-                            &text,
-                            cursor,
-                            &crate::input_color::Around {
-                                names: names.map(AsRef::as_ref),
-                                look_on_disk: folder
-                                    .is_none_or(|folder| !self.slow_folders.contains(folder)),
-                                folder,
-                                home: dirs::home_dir(),
-                            },
-                            &self.theme,
-                        );
-                        // This runs as keys are typed. A disk that is
-                        // slow to answer once is not asked again from
-                        // this folder.
-                        if painted.on_disk > crate::input_color::SLOW
-                            && let Some(folder) = folder
-                        {
-                            log::warn!(
-                                "looking for files in {} took {:?}; paths typed there are no longer checked",
-                                folder.display(),
-                                painted.on_disk
-                            );
-                            slow = Some(folder.to_path_buf());
-                        }
-                        newly_painted = Some((painted_for, painted.paint.clone()));
-                        painted.paint
-                    }
-                }
-            } else {
-                Vec::new()
-            };
-            bars.push(flux_renderer::InputBar {
-                origin: [vp.x, top_y],
-                width: vp.width,
-                text,
-                cursor: bar_cursor(pane, focused),
-                paint,
+            self.input_bar(pane, pane.id == tab.focus, &measures, &mut drawn);
+        }
+        Some(drawn)
+    }
+
+    /// Add `pane`'s input bar to `drawn`; the focused pane's also
+    /// places the history panel and the completion menu.
+    fn input_bar(
+        &self,
+        pane: &crate::mux::Pane,
+        focused: bool,
+        measures: &BarMeasures,
+        drawn: &mut BarsDrawn,
+    ) {
+        let lines = pane.input.line_count();
+        let vp = pane.viewport;
+        // The bar hugs the bottom of the pane's viewport:
+        // top rule + input lines + bottom rule.
+        let bar_h = num::f32_from_usize(2 + lines) * measures.cell_height;
+        let top_y = vp.y + vp.height - bar_h;
+        // Not while the completion menu is up: it stands in the
+        // same place.
+        if focused
+            && bar_cursor(pane, true).is_some()
+            && !matches!(self.popup, PopupState::Autocomplete)
+        {
+            let fit = measures.history_fit(top_y);
+            drawn.history = history_panel(&pane.input, vp.x, top_y, vp.width, fit);
+        }
+        if focused {
+            drawn.anchor = Some(MenuAnchor {
+                pane_x: vp.x,
+                pane_width: vp.width,
+                row_y: top_y
+                    + measures.cell_height * num::f32_from_usize(1 + pane.input.cursor_line()),
+                col: pane.input.cursor_col_in_line(),
             });
         }
-        self.slow_folders.extend(slow);
-        let (history, history_shown) = history.unzip();
-        self.history_shown = history_shown.unwrap_or_default();
-        if newly_painted.is_some() {
-            self.painted_line = newly_painted;
+        let text = pane.input.buffer().to_string();
+        // Colored only where it is being typed.
+        let paint = if focused && self.config.input.color && !text.is_empty() {
+            self.line_paint(pane, &text, drawn)
+        } else {
+            Vec::new()
+        };
+        drawn.bars.push(flux_renderer::InputBar {
+            origin: [vp.x, top_y],
+            width: vp.width,
+            text,
+            cursor: bar_cursor(pane, focused),
+            paint,
+        });
+    }
+
+    /// The colors of the line being typed in `pane`: as last painted
+    /// when nothing they depend on has changed, worked out afresh
+    /// (and noted in `drawn`) otherwise.
+    fn line_paint(
+        &self,
+        pane: &crate::mux::Pane,
+        text: &str,
+        drawn: &mut BarsDrawn,
+    ) -> Vec<flux_renderer::InputPaint> {
+        let cursor = chars_before(text, pane.input.cursor());
+        let folder = pane.folder();
+        let names = pane.terminal.shell_names();
+        let painted_for: super::PaintedFor = (
+            text.to_owned(),
+            cursor,
+            folder.map(std::path::Path::to_path_buf),
+            names.map_or(0, |names| std::sync::Arc::as_ptr(names).addr()),
+        );
+        if let Some((was_for, paint)) = &self.painted_line
+            && *was_for == painted_for
+        {
+            return paint.clone();
         }
+        let painted = crate::input_color::paint(
+            text,
+            cursor,
+            &crate::input_color::Around {
+                names: names.map(AsRef::as_ref),
+                look_on_disk: folder.is_none_or(|folder| !self.slow_folders.contains(folder)),
+                folder,
+                home: dirs::home_dir(),
+            },
+            &self.theme,
+        );
+        // This runs as keys are typed. A disk that is
+        // slow to answer once is not asked again from
+        // this folder.
+        if painted.on_disk > crate::input_color::SLOW
+            && let Some(folder) = folder
+        {
+            log::warn!(
+                "looking for files in {} took {:?}; paths typed there are no longer checked",
+                folder.display(),
+                painted.on_disk
+            );
+            drawn.slow = Some(folder.to_path_buf());
+        }
+        drawn.newly_painted = Some((painted_for, painted.paint.clone()));
+        painted.paint
+    }
+
+    /// Remember whether the bars as drawn show a cursor.
+    fn note_bar_cursor(&mut self, bars: &[flux_renderer::InputBar]) {
         self.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {
@@ -236,15 +289,19 @@ impl App {
                 .map(|bar| bar.paint.clone())
                 .unwrap_or_default();
         }
-        // The menu shows the candidates that fit between the top of
-        // the panes and the cursor's row, the one stood on among them.
-        let menu_room = anchor.map_or(0.0, |(_, _, row_y, _)| row_y - panes_top);
+    }
+
+    /// The completion menu as it is to be drawn, if it is up: the
+    /// candidates that fit in `room` (the height between the top of
+    /// the panes and the cursor's row), the one stood on among them,
+    /// and its card.
+    fn menu_shown(&mut self, room: f32) -> Option<MenuShown> {
         let fit = self
             .renderer
             .as_ref()
-            .map_or(0, |renderer| renderer.autocomplete_fit(menu_room));
+            .map_or(0, |renderer| renderer.autocomplete_fit(room));
         let selected = self.autocomplete.selected_index();
-        let popup_data = self
+        let rows = self
             .autocomplete_popup_data()
             .filter(|_| fit > 0)
             .map(|all| {
@@ -254,38 +311,18 @@ impl App {
                 let shown: Vec<_> = all.into_iter().skip(first).take(fit).collect();
                 (first, shown)
             });
-        self.menu_first = popup_data.as_ref().map_or(0, |(first, _)| *first);
-        let detail = if popup_data.is_some() {
-            self.menu_detail()
-        } else {
+        self.menu_first = rows.as_ref().map_or(0, |(first, _)| *first);
+        let Some((first, candidates)) = rows else {
             // The menu is down: what was known of an entry is
             // looked up afresh next time.
             self.menu_detail = None;
-            None
+            return None;
         };
-        let Some(renderer) = &mut self.renderer else {
-            return;
-        };
-        renderer.set_input_bars(&bars);
-        renderer.set_history_panel(history.as_ref());
-
-        // Autocomplete popup, anchored at the focused pane's cursor.
-        if let (Some((first, candidates)), Some((bar_x, bar_w, row_y, cursor_col))) =
-            (popup_data, anchor)
-        {
-            let selected = selected.saturating_sub(first);
-            let anchor_col = cursor_col + flux_renderer::INPUT_PREFIX_COLS;
-            renderer.set_autocomplete_popup(
-                &candidates,
-                selected,
-                [bar_x, bar_w],
-                anchor_col,
-                row_y,
-                detail.as_ref(),
-            );
-        } else if !matches!(self.popup, PopupState::Search) {
-            renderer.hide_autocomplete_popup();
-        }
+        Some(MenuShown {
+            candidates,
+            selected: selected.saturating_sub(first),
+            detail: self.menu_detail(),
+        })
     }
 
     /// The card beside the completion menu, for the entry stood on.
@@ -384,6 +421,73 @@ pub(super) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usiz
         .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
 }
 
+/// What the input bars are placed by.
+struct BarMeasures {
+    cell_height: f32,
+    /// The history panel's height around its rows, and one row's.
+    history_frame: f32,
+    history_row: f32,
+    /// Where the panes begin, under the title bar.
+    panes_top: f32,
+}
+
+impl BarMeasures {
+    /// How many history rows fit between the top of the panes and an
+    /// input bar whose top is at `bar_top`.
+    fn history_fit(&self, bar_top: f32) -> usize {
+        num::usize_from_f32(
+            ((bar_top - self.panes_top - self.history_frame) / self.history_row)
+                .floor()
+                .max(0.0),
+        )
+    }
+}
+
+/// Where the completion menu hangs: the focused pane and the cursor
+/// in its input bar.
+struct MenuAnchor {
+    pane_x: f32,
+    pane_width: f32,
+    /// The top of the cursor's row.
+    row_y: f32,
+    /// The cursor's column in its line.
+    col: usize,
+}
+
+/// The input bars, and what was found out in making them.
+struct BarsDrawn {
+    bars: Vec<flux_renderer::InputBar>,
+    /// The list of past commands, while the arrows walk it, and the
+    /// places in the history its rows stand for.
+    history: Option<(flux_renderer::HistoryPanel, Vec<usize>)>,
+    anchor: Option<MenuAnchor>,
+    /// A line painted afresh this time, to be kept.
+    newly_painted: Option<(super::PaintedFor, Vec<flux_renderer::InputPaint>)>,
+    /// A folder the disk was slow to answer for.
+    slow: Option<std::path::PathBuf>,
+    panes_top: f32,
+}
+
+/// The completion menu as drawn: the candidates that fit, which of
+/// them is stood on, and the card beside it.
+struct MenuShown {
+    candidates: Vec<(String, flux_renderer::PopupKind)>,
+    selected: usize,
+    detail: Option<flux_renderer::MenuDetail>,
+}
+
+/// How many characters of `text` come before byte `at` (the cursor).
+fn chars_before(text: &str, at: usize) -> usize {
+    let end = at.min(text.len());
+    text.get(..end).map_or_else(
+        || {
+            log::error!("the cursor is at byte {end} of the input line, inside a character");
+            text.char_indices().take_while(|(at, _)| *at < end).count()
+        },
+        |before| before.chars().count(),
+    )
+}
+
 /// How many commands the history panel shows at once, at most.
 const HISTORY_ROWS: usize = 9;
 
@@ -411,42 +515,8 @@ fn history_panel(
     if shown == 0 {
         return None;
     }
-    // The commands on offer, as places in the history: every one,
-    // or, in a search, the ones that match.
-    let (places, title, searching): (Vec<usize>, String, bool) = match editor.search_query() {
-        Some(query) => (
-            // Less any dropped for age since the search was made.
-            editor
-                .search_matches()
-                .iter()
-                .copied()
-                .filter(|place| *place >= history.first())
-                .collect(),
-            match (query.is_empty(), editor.search_matches().is_empty()) {
-                (true, _) => "HISTORY · type to search".into(),
-                (false, false) => format!("HISTORY · {query}"),
-                (false, true) => format!("HISTORY · {query} · nothing matches"),
-            },
-            true,
-        ),
-        None => (
-            (history.first()..history.end()).collect(),
-            "HISTORY".into(),
-            false,
-        ),
-    };
-    let hint = |keys: &[&str], does: &str| flux_renderer::KeyHint {
-        keys: keys.iter().map(ToString::to_string).collect(),
-        does: does.into(),
-    };
-    let mut hints = vec![
-        hint(&["↑", "↓"], "to navigate"),
-        hint(&["enter"], "to run"),
-        hint(&["esc"], "to dismiss"),
-    ];
-    if !searching {
-        hints.push(hint(&["ctrl", "R"], "to search"));
-    }
+    let (places, title) = history_on_offer(editor);
+    let hints = history_hints(editor.search_query().is_some());
     let stood_on = at.and_then(|at| places.iter().position(|place| *place == at));
     let first = stood_on
         .unwrap_or(places.len())
@@ -476,4 +546,43 @@ fn history_panel(
         },
         on_screen().collect(),
     ))
+}
+
+/// The commands on offer, as places in the history, and the panel's
+/// title: every command, or, in a search, the ones that match.
+fn history_on_offer(editor: &flux_input::InputEditor) -> (Vec<usize>, String) {
+    let history = editor.history();
+    let Some(query) = editor.search_query() else {
+        return ((history.first()..history.end()).collect(), "HISTORY".into());
+    };
+    // Less any dropped for age since the search was made.
+    let places = editor
+        .search_matches()
+        .iter()
+        .copied()
+        .filter(|place| *place >= history.first())
+        .collect();
+    let title = match (query.is_empty(), editor.search_matches().is_empty()) {
+        (true, _) => "HISTORY · type to search".into(),
+        (false, false) => format!("HISTORY · {query}"),
+        (false, true) => format!("HISTORY · {query} · nothing matches"),
+    };
+    (places, title)
+}
+
+/// The keys named along the bottom of the history panel.
+fn history_hints(searching: bool) -> Vec<flux_renderer::KeyHint> {
+    let hint = |keys: &[&str], does: &str| flux_renderer::KeyHint {
+        keys: keys.iter().map(ToString::to_string).collect(),
+        does: does.into(),
+    };
+    let mut hints = vec![
+        hint(&["↑", "↓"], "to navigate"),
+        hint(&["enter"], "to run"),
+        hint(&["esc"], "to dismiss"),
+    ];
+    if !searching {
+        hints.push(hint(&["ctrl", "R"], "to search"));
+    }
+    hints
 }

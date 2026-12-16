@@ -51,106 +51,152 @@ pub(crate) struct MenuSpec {
 
 /// The whole menu bar, left to right.
 pub(crate) fn menus() -> Vec<MenuSpec> {
+    vec![
+        app_menu(),
+        shell_menu(),
+        edit_menu(),
+        view_menu(),
+        go_menu(),
+        window_menu(),
+        help_menu(),
+    ]
+}
+
+/// The application menu: about, settings, and the system's own items.
+fn app_menu() -> MenuSpec {
     use Action as A;
     use Entry::{Action as Do, Separator as Sep, System as Sys};
+    MenuSpec {
+        title: "Flux",
+        role: Role::App,
+        entries: vec![
+            Sys(SystemItem::About),
+            Sep,
+            Do(A::OpenSettings),
+            Do(A::OpenConfig),
+            Do(A::PickTheme),
+            Sep,
+            Sys(SystemItem::Services),
+            Sep,
+            Sys(SystemItem::Hide),
+            Sys(SystemItem::HideOthers),
+            Sys(SystemItem::ShowAll),
+            Sep,
+            Sys(SystemItem::Quit),
+        ],
+    }
+}
+
+/// The Shell menu: opening and closing tabs and panes.
+fn shell_menu() -> MenuSpec {
+    use Action as A;
+    use Entry::{Action as Do, Separator as Sep};
+    MenuSpec {
+        title: "Shell",
+        role: Role::Plain,
+        entries: vec![
+            Do(A::NewTab),
+            Do(A::SplitRight),
+            Do(A::SplitDown),
+            Sep,
+            Do(A::ClosePane),
+            Do(A::CloseTab),
+        ],
+    }
+}
+
+/// The Edit menu.
+fn edit_menu() -> MenuSpec {
+    use Action as A;
+    use Entry::{Action as Do, Separator as Sep};
+    MenuSpec {
+        title: "Edit",
+        role: Role::Plain,
+        entries: vec![
+            Do(A::Undo),
+            Do(A::Redo),
+            Sep,
+            Do(A::Copy),
+            Do(A::Paste),
+            Do(A::CopyBlockOutput),
+            Sep,
+            Do(A::Find),
+        ],
+    }
+}
+
+/// The View menu: what is shown, and how large.
+fn view_menu() -> MenuSpec {
+    use Action as A;
+    use Entry::{Action as Do, Separator as Sep, System as Sys};
+    MenuSpec {
+        title: "View",
+        role: Role::Plain,
+        entries: vec![
+            Do(A::CommandPalette),
+            Sep,
+            Do(A::ToggleSidebar),
+            Do(A::SidebarRail),
+            Do(A::ZoomPane),
+            Sep,
+            Do(A::FontBigger),
+            Do(A::FontSmaller),
+            Do(A::FontReset),
+            Sep,
+            Do(A::ScrollLineUp),
+            Do(A::ScrollLineDown),
+            Do(A::ScrollPageUp),
+            Do(A::ScrollPageDown),
+            Sep,
+            Sys(SystemItem::Fullscreen),
+        ],
+    }
+}
+
+/// The Go menu: from tab to tab, pane to pane, block to block.
+fn go_menu() -> MenuSpec {
+    use Action as A;
+    use Entry::{Action as Do, Separator as Sep};
     let tabs = Action::TABS.iter().map(|tab| Do(*tab));
-    vec![
-        MenuSpec {
-            title: "Flux",
-            role: Role::App,
-            entries: vec![
-                Sys(SystemItem::About),
+    MenuSpec {
+        title: "Go",
+        role: Role::Plain,
+        entries: [Do(A::NextTab), Do(A::PrevTab), Sep]
+            .into_iter()
+            .chain(tabs)
+            .chain([
                 Sep,
-                Do(A::OpenSettings),
-                Do(A::OpenConfig),
-                Do(A::PickTheme),
+                Do(A::FocusPaneLeft),
+                Do(A::FocusPaneRight),
+                Do(A::FocusPaneUp),
+                Do(A::FocusPaneDown),
                 Sep,
-                Sys(SystemItem::Services),
-                Sep,
-                Sys(SystemItem::Hide),
-                Sys(SystemItem::HideOthers),
-                Sys(SystemItem::ShowAll),
-                Sep,
-                Sys(SystemItem::Quit),
-            ],
-        },
-        MenuSpec {
-            title: "Shell",
-            role: Role::Plain,
-            entries: vec![
-                Do(A::NewTab),
-                Do(A::SplitRight),
-                Do(A::SplitDown),
-                Sep,
-                Do(A::ClosePane),
-                Do(A::CloseTab),
-            ],
-        },
-        MenuSpec {
-            title: "Edit",
-            role: Role::Plain,
-            entries: vec![
-                Do(A::Undo),
-                Do(A::Redo),
-                Sep,
-                Do(A::Copy),
-                Do(A::Paste),
-                Do(A::CopyBlockOutput),
-                Sep,
-                Do(A::Find),
-            ],
-        },
-        MenuSpec {
-            title: "View",
-            role: Role::Plain,
-            entries: vec![
-                Do(A::CommandPalette),
-                Sep,
-                Do(A::ToggleSidebar),
-                Do(A::SidebarRail),
-                Do(A::ZoomPane),
-                Sep,
-                Do(A::FontBigger),
-                Do(A::FontSmaller),
-                Do(A::FontReset),
-                Sep,
-                Do(A::ScrollLineUp),
-                Do(A::ScrollLineDown),
-                Do(A::ScrollPageUp),
-                Do(A::ScrollPageDown),
-                Sep,
-                Sys(SystemItem::Fullscreen),
-            ],
-        },
-        MenuSpec {
-            title: "Go",
-            role: Role::Plain,
-            entries: [Do(A::NextTab), Do(A::PrevTab), Sep]
-                .into_iter()
-                .chain(tabs)
-                .chain([
-                    Sep,
-                    Do(A::FocusPaneLeft),
-                    Do(A::FocusPaneRight),
-                    Do(A::FocusPaneUp),
-                    Do(A::FocusPaneDown),
-                    Sep,
-                    Do(A::PrevBlock),
-                    Do(A::NextBlock),
-                ])
-                .collect(),
-        },
-        MenuSpec {
-            title: "Window",
-            role: Role::Window,
-            entries: vec![Sys(SystemItem::Minimize), Sys(SystemItem::Zoom)],
-        },
-        MenuSpec {
-            title: "Help",
-            role: Role::Help,
-            entries: vec![Do(A::ShowShortcuts)],
-        },
-    ]
+                Do(A::PrevBlock),
+                Do(A::NextBlock),
+            ])
+            .collect(),
+    }
+}
+
+/// The Window menu, which the system adds its own items to.
+fn window_menu() -> MenuSpec {
+    use Entry::System as Sys;
+    MenuSpec {
+        title: "Window",
+        role: Role::Window,
+        entries: vec![Sys(SystemItem::Minimize), Sys(SystemItem::Zoom)],
+    }
+}
+
+/// The Help menu.
+fn help_menu() -> MenuSpec {
+    use Action as A;
+    use Entry::Action as Do;
+    MenuSpec {
+        title: "Help",
+        role: Role::Help,
+        entries: vec![Do(A::ShowShortcuts)],
+    }
 }
 
 /// An action's wording in a menu: its label, with the mark Mac menus

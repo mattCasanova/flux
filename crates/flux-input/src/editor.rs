@@ -697,6 +697,14 @@ mod tests {
             "Cargo test",
         ]);
         editor.insert_str("draft");
+        a_search_that_matches_nothing_keeps_the_words(&mut editor);
+        typing_narrows_and_stepping_stops_at_the_oldest(&mut editor);
+        words_match_in_any_order_and_any_case(&mut editor);
+        esc_puts_the_draft_back(&mut editor);
+        a_kept_command_is_in_the_buffer(&mut editor);
+    }
+
+    fn a_search_that_matches_nothing_keeps_the_words(editor: &mut InputEditor) {
         editor.search_start();
         assert_eq!(editor.search_query(), Some("draft"));
         assert!(editor.search_matches().is_empty());
@@ -707,7 +715,9 @@ mod tests {
         // Everything, each command once, newest last.
         assert_eq!(editor.search_matches(), [1, 2, 3, 4, 5]);
         assert_eq!(editor.buffer(), "Cargo test", "the newest");
+    }
 
+    fn typing_narrows_and_stepping_stops_at_the_oldest(editor: &mut InputEditor) {
         editor.search_type("git");
         assert_eq!(editor.search_matches(), [2, 4]);
         assert_eq!(editor.buffer(), "git pull");
@@ -722,8 +732,9 @@ mod tests {
         editor.search_step(1);
         editor.search_step(1);
         assert_eq!(editor.buffer(), "git pull");
+    }
 
-        // Words in any order, any case.
+    fn words_match_in_any_order_and_any_case(editor: &mut InputEditor) {
         editor.search_type(" MAIN");
         assert_eq!(editor.search_query(), Some("git MAIN"));
         assert_eq!(editor.search_matches(), [2]);
@@ -734,13 +745,16 @@ mod tests {
         }
         editor.search_type("carg");
         assert_eq!(editor.search_matches(), [1, 5], "any case");
+    }
 
-        // Esc puts the draft back.
+    fn esc_puts_the_draft_back(editor: &mut InputEditor) {
         editor.cancel_history_recall();
         assert_eq!(editor.buffer(), "draft");
         assert_eq!(editor.search_query(), None);
+    }
 
-        // Kept: the command is in the buffer to edit or run.
+    /// Kept: the command is in the buffer to edit or run.
+    fn a_kept_command_is_in_the_buffer(editor: &mut InputEditor) {
         editor.search_start();
         for _ in 0..5 {
             editor.search_backspace();

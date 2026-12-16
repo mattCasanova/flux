@@ -262,6 +262,13 @@ CI runs the same script. Which lints are on is in `Cargo.toml` under
 `[workspace.lints]`; one is switched off only there, by name, with
 its reason.
 
+Limits on size only go down. The length, complexity and argument
+count of a function are in `clippy.toml`; the length of a file is in
+`crates/flux-rules`, a crate of tests that read the source and ship
+nothing. Files longer than the limit when the rule came in are
+listed in `crates/flux-rules/long-files.txt`; that list only gets
+shorter.
+
 To have git run the quick form of it before each commit:
 
 ```

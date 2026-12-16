@@ -240,64 +240,9 @@ impl App {
         if !matches!(button, MouseButton::Left) {
             return;
         }
-
-        // Tab bar clicks switch tabs — checked first, in every mode
-        // (the bar sits outside the grid, so nothing below cares).
         if matches!(state, ElementState::Pressed) {
             let pos = self.mouse.last_cursor_pos;
-            // Chrome clicks are whole clicks: their release must not
-            // land on the pane as a click of its own.
-            if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
-                self.mouse.swallow_release = true;
-                self.toggle_sidebar();
-                return;
-            }
-            if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
-                self.mouse.swallow_release = true;
-                self.close_tab_at(index);
-                return;
-            }
-            if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
-                self.mouse.swallow_release = true;
-                self.select_tab(index);
-                return;
-            }
-            // The blank of the panel is still the panel: the press
-            // is not a click on the pane an open rail covers.
-            if self.on_sidebar(pos.x, pos.y) {
-                self.mouse.swallow_release = true;
-                return;
-            }
-            // The second press of a double-click whose first took a
-            // row: the row is gone from under the pointer, and the
-            // pane now there was not what was clicked.
-            let now = Instant::now();
-            if self.mouse.took_row.take().is_some_and(|(at, was)| {
-                now.duration_since(at) < MULTI_CLICK_WINDOW
-                    && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
-                    && (was.y - pos.y).abs() < MULTI_CLICK_DIST_PX
-            }) {
-                self.mouse.swallow_release = true;
-                return;
-            }
-            // Under the sidebar's check: an open rail lies over these.
-            if self.click_on_menu_or_history(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)) {
-                self.mouse.swallow_release = true;
-                self.mouse.took_row = Some((now, pos));
-                return;
-            }
-            // Clicking another pane focuses it; the click continues as a
-            // click in that pane.
-            if let Some(id) = self.pane_at_pixel(pos)
-                && self.mux.focused_pane().map(|p| p.id) != Some(id)
-            {
-                self.focus_pane(id);
-            }
-            // Cmd+click opens the link under the pointer. It is
-            // Flux's own, like Shift+drag: a program that asked for
-            // the mouse does not see it.
-            if self.modifiers.super_key() && self.open_link_under_pointer() {
-                self.mouse.swallow_release = true;
+            if self.press_on_chrome(pos) || self.press_before_the_pane(pos) {
                 return;
             }
         }
@@ -321,49 +266,133 @@ impl App {
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::wants_mouse_reporting);
         if program_owns_mouse {
-            let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
-            match state {
-                ElementState::Pressed => {
-                    let Some(cell) = cell else { return };
-                    self.mouse.forwarding_drag = true;
-                    self.mouse.last_forwarded_cell = Some(cell);
-                    self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
-                }
-                ElementState::Released => {
-                    // A press the program was sent is owed its
-                    // release wherever the pointer has got to: off
-                    // the grid, at the last cell it was told of.
-                    let was_down = std::mem::take(&mut self.mouse.forwarding_drag);
-                    let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
-                        (Some(cell), _) => Some(cell),
-                        (None, last) if was_down => last,
-                        (None, _) => None,
-                    };
-                    if let Some(cell) = cell {
-                        self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
-                    }
-                    // The drag is over: the pointer may be on the rail.
-                    self.aim_rail();
-                }
-            }
+            self.forward_left_button(state);
             return;
         }
 
         match state {
             ElementState::Pressed => self.handle_mouse_pressed(),
+            ElementState::Released => self.end_selection_drag(),
+        }
+    }
+
+    /// A press on the sidebar or its toggle: switch or close a tab,
+    /// show or hide the panel. Checked first, in every mode (the
+    /// panel sits outside the grid, so nothing below cares). True
+    /// when the press was taken. Chrome clicks are whole clicks:
+    /// their release must not land on the pane as a click of its
+    /// own.
+    fn press_on_chrome(&mut self, pos: PhysicalPosition<f64>) -> bool {
+        if self.sidebar_toggle_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.toggle_sidebar();
+            return true;
+        }
+        if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.close_tab_at(index);
+            return true;
+        }
+        if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            self.select_tab(index);
+            return true;
+        }
+        // The blank of the panel is still the panel: the press
+        // is not a click on the pane an open rail covers.
+        if self.on_sidebar(pos.x, pos.y) {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        false
+    }
+
+    /// A press over the panes that is not a click in one: on a row
+    /// of the completion menu or the history panel, Cmd+click on a
+    /// link, or the second press of a double-click whose first took
+    /// such a row. True when the press was taken. Otherwise the pane
+    /// under the pointer has the focus on return, and the press
+    /// goes on as a click in it.
+    fn press_before_the_pane(&mut self, pos: PhysicalPosition<f64>) -> bool {
+        // The second press of a double-click whose first took a
+        // row: the row is gone from under the pointer, and the
+        // pane now there was not what was clicked.
+        let now = Instant::now();
+        if self.mouse.took_row.take().is_some_and(|(at, was)| {
+            now.duration_since(at) < MULTI_CLICK_WINDOW
+                && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                && (was.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+        }) {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        // Under the sidebar's check: an open rail lies over these.
+        if self.click_on_menu_or_history(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)) {
+            self.mouse.swallow_release = true;
+            self.mouse.took_row = Some((now, pos));
+            return true;
+        }
+        // Clicking another pane focuses it; the click continues as a
+        // click in that pane.
+        if let Some(id) = self.pane_at_pixel(pos)
+            && self.mux.focused_pane().map(|p| p.id) != Some(id)
+        {
+            self.focus_pane(id);
+        }
+        // Cmd+click opens the link under the pointer. It is
+        // Flux's own, like Shift+drag: a program that asked for
+        // the mouse does not see it.
+        if self.modifiers.super_key() && self.open_link_under_pointer() {
+            self.mouse.swallow_release = true;
+            return true;
+        }
+        false
+    }
+
+    /// Send a press or release of the left button to the program
+    /// that asked for the mouse.
+    fn forward_left_button(&mut self, state: ElementState) {
+        let cell = self.pixel_to_cell(self.mouse.last_cursor_pos);
+        match state {
+            ElementState::Pressed => {
+                let Some(cell) = cell else { return };
+                self.mouse.forwarding_drag = true;
+                self.mouse.last_forwarded_cell = Some(cell);
+                self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
+            }
             ElementState::Released => {
-                self.mouse.is_dragging = false;
-                self.mouse.autoscroll = 0;
-                // A drag that was being forwarded when its program
-                // left the alt screen ends here too; left set, it
-                // would swallow every later mouse move.
-                self.mouse.forwarding_drag = false;
-                self.mouse.last_forwarded_cell = None;
-                self.maybe_select_block();
+                // A press the program was sent is owed its
+                // release wherever the pointer has got to: off
+                // the grid, at the last cell it was told of.
+                let was_down = std::mem::take(&mut self.mouse.forwarding_drag);
+                let cell = match (cell, self.mouse.last_forwarded_cell.take()) {
+                    (Some(cell), _) => Some(cell),
+                    (None, last) if was_down => last,
+                    (None, _) => None,
+                };
+                if let Some(cell) = cell {
+                    self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+                }
                 // The drag is over: the pointer may be on the rail.
                 self.aim_rail();
             }
         }
+    }
+
+    /// The left button came up over the panes: the selection drag,
+    /// if there was one, is over; a click with no drag selects the
+    /// block under it.
+    fn end_selection_drag(&mut self) {
+        self.mouse.is_dragging = false;
+        self.mouse.autoscroll = 0;
+        // A drag that was being forwarded when its program
+        // left the alt screen ends here too; left set, it
+        // would swallow every later mouse move.
+        self.mouse.forwarding_drag = false;
+        self.mouse.last_forwarded_cell = None;
+        self.maybe_select_block();
+        // The drag is over: the pointer may be on the rail.
+        self.aim_rail();
     }
 
     // ---- dragging the sidebar's edge ----
@@ -526,10 +555,11 @@ impl App {
         true
     }
 
-    fn handle_mouse_pressed(&mut self) {
-        let pos = self.mouse.last_cursor_pos;
-
-        // Multi-click detection: same spot, within the double-click window.
+    /// Note a press at `pos` and which it is of a run: the second of
+    /// a double-click, the third of a triple. A press is one of a
+    /// run when it lands on the same spot within the double-click
+    /// window.
+    fn count_click(&mut self, pos: PhysicalPosition<f64>) {
         let now = Instant::now();
         let is_repeat = self
             .mouse
@@ -551,6 +581,12 @@ impl App {
         };
         self.mouse.last_click_at = Some(now);
         self.mouse.last_click_pos = Some(pos);
+    }
+
+    fn handle_mouse_pressed(&mut self) {
+        let pos = self.mouse.last_cursor_pos;
+
+        self.count_click(pos);
         self.mouse.is_dragging = true;
 
         let Some(cell) = self.pixel_to_cell(pos) else {
