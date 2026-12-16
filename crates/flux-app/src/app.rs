@@ -499,6 +499,10 @@ impl App {
         self.handle_mouse_input(state, button);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line for each field of `App`; goes when `App` is split into parts"
+    )]
     pub(crate) fn new(
         config: FluxConfig,
         wake: Arc<dyn Fn() + Send + Sync>,
