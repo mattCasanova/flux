@@ -3,8 +3,8 @@
 //! decoration, the sticky header, and color resolution.
 
 use super::{
-    AbsRow, CellData, CellFlags, Color, Dimensions, Scroll, Span, TerminalGrid, TerminalState, num,
-    vte,
+    AbsRow, Cell, CellData, CellFlags, Color, Dimensions, Point, Scroll, Span, TerminalGrid,
+    TerminalState, num, vte,
 };
 
 /// What the snapshot should do to the viewport: which live-prompt rows
@@ -61,6 +61,96 @@ const fn brightened(color: vte::ansi::Color) -> vte::ansi::Color {
         }),
         Color::Indexed(index @ 0..=7) => Color::Indexed(index + 8),
         other => other,
+    }
+}
+
+/// True for a block whose command ended with a code other than 0.
+fn failed(span: &Span) -> bool {
+    span.exit_code.is_some_and(|code| code != 0)
+}
+
+/// Alacritty's flags for a cell, as the renderer's.
+#[inline]
+fn cell_flags(from: alacritty_terminal::term::cell::Flags, selected: bool) -> CellFlags {
+    use alacritty_terminal::term::cell::Flags;
+    let mut flags = CellFlags::empty();
+    if selected {
+        flags |= CellFlags::SELECTION;
+    }
+    if from.contains(Flags::BOLD) {
+        flags |= CellFlags::BOLD;
+    }
+    if from.contains(Flags::ITALIC) {
+        flags |= CellFlags::ITALIC;
+    }
+    if from.contains(Flags::UNDERLINE) {
+        flags |= CellFlags::UNDERLINE;
+    }
+    if from.contains(Flags::HIDDEN) {
+        flags |= CellFlags::HIDDEN;
+    }
+    if from.contains(Flags::DIM_BOLD) {
+        flags |= CellFlags::DIM;
+    }
+    if from.contains(Flags::WIDE_CHAR) {
+        flags |= CellFlags::WIDE_CHAR;
+    }
+    flags
+}
+
+/// What the viewport's rows hold, kept as its cells go by, for
+/// finding links once they are all in: each row's characters with the
+/// column each stands in, whether the row runs on into the next, and
+/// the cells a program marked as a link itself (OSC 8), with its
+/// target.
+struct RowsRead {
+    text: Vec<Vec<(char, usize)>>,
+    runs_on: Vec<bool>,
+    marked: Vec<((usize, usize), String)>,
+}
+
+impl RowsRead {
+    fn new(rows: usize) -> Self {
+        Self {
+            text: vec![Vec::new(); rows],
+            runs_on: vec![false; rows],
+            marked: Vec::new(),
+        }
+    }
+
+    /// Take note of the cell at `row`, `col` (a place in view).
+    #[inline]
+    fn note(&mut self, row: usize, col: usize, cell: &Cell) {
+        use alacritty_terminal::term::cell::Flags;
+        // The second cell of a wide character holds nothing: left
+        // out, so a URL with one in it is not cut there.
+        // Both lists have a place for every row on screen, and `row`
+        // is one.
+        if !cell.flags.contains(Flags::WIDE_CHAR_SPACER)
+            && let Some(chars) = self.text.get_mut(row)
+        {
+            chars.push((cell.c, col));
+        }
+        if let Some(runs_on) = self.runs_on.get_mut(row) {
+            *runs_on |= cell.flags.contains(Flags::WRAPLINE);
+        }
+        if let Some(link) = cell.hyperlink() {
+            self.marked.push(((row, col), link.uri().to_string()));
+        }
+    }
+}
+
+/// Underline every cell of the grid's links.
+fn underline_links(grid: &mut TerminalGrid) {
+    let cols = grid.cols;
+    for link in &grid.links {
+        for &(row, col) in &link.cells {
+            // A link's cells are cells of this grid: they were read
+            // off it.
+            if let Some(cell) = grid.cells.get_mut(row * cols + col) {
+                cell.flags |= CellFlags::UNDERLINE;
+            }
+        }
     }
 }
 
@@ -138,13 +228,10 @@ impl TerminalState {
         grid.display_offset = content.display_offset;
         grid.history_size = self.term.grid().history_size();
 
-        // Set cursor position (scrolled up, the cursor converts to a row
-        // at/below the viewport bottom and is culled by the bounds check).
-        let cursor_point = content.cursor.point;
-        let cursor_col = cursor_point.column.0;
-        let cursor_row = cursor_point.line.0 + display_offset;
-        if cursor_col < self.cols && (0..num::i32_from_usize(self.rows)).contains(&cursor_row) {
-            grid.cursor = Some((cursor_col, num::usize_from_i32(cursor_row)));
+        // Scrolled up, the cursor converts to a row at/below the
+        // viewport bottom and is not in view.
+        if let Some(cursor) = self.place_in_view(content.cursor.point, display_offset) {
+            grid.cursor = Some(cursor);
         }
         grid.cursor_hidden = matches!(content.cursor.shape, vte::ansi::CursorShape::Hidden);
 
@@ -152,85 +239,14 @@ impl TerminalState {
         // content-anchored selection against the current viewport.
         let selection_range = content.selection;
 
-        // For finding links once the cells are in: each row's
-        // characters, whether it runs on into the next, and the cells
-        // a program marked as a link itself (OSC 8), with its target.
-        let mut text: Vec<Vec<(char, usize)>> = vec![Vec::new(); self.rows];
-        let mut runs_on = vec![false; self.rows];
-        let mut marked: Vec<((usize, usize), String)> = Vec::new();
-
+        let mut read = RowsRead::new(self.rows);
         for cell in content.display_iter {
-            use alacritty_terminal::term::cell::Flags;
-            let col = cell.point.column.0;
-            let row_i = cell.point.line.0 + display_offset;
-            if row_i < 0 {
+            let Some((col, row)) = self.place_in_view(cell.point, display_offset) else {
                 continue;
-            }
-            let row = num::usize_from_i32(row_i);
-
-            if col >= self.cols || row >= self.rows {
-                continue;
-            }
-
+            };
             let selected = selection_range.is_some_and(|range| range.contains(cell.point));
-
-            // Bold text in the bright variant of its color, where
-            // the theme asks for it and the color has one.
-            let bold = cell.flags.contains(Flags::BOLD);
-            let fg = if bold && self.theme.bold_is_bright {
-                self.convert_color(brightened(cell.fg))
-            } else {
-                self.convert_color(cell.fg)
-            };
-            let bg = self.convert_color(cell.bg);
-            // Reversed text (SGR 7): the text takes the background's
-            // color and the background the text's. Status lines in
-            // `less` and `man`, the chosen row of a menu.
-            let (fg, bg) = if cell.flags.contains(Flags::INVERSE) {
-                (bg, fg)
-            } else {
-                (fg, bg)
-            };
-
-            let mut flags = CellFlags::empty();
-            if selected {
-                flags |= CellFlags::SELECTION;
-            }
-            if cell.flags.contains(Flags::BOLD) {
-                flags |= CellFlags::BOLD;
-            }
-            if cell.flags.contains(Flags::ITALIC) {
-                flags |= CellFlags::ITALIC;
-            }
-            if cell.flags.contains(Flags::UNDERLINE) {
-                flags |= CellFlags::UNDERLINE;
-            }
-            if cell.flags.contains(Flags::HIDDEN) {
-                flags |= CellFlags::HIDDEN;
-            }
-            if cell.flags.contains(Flags::DIM_BOLD) {
-                flags |= CellFlags::DIM;
-            }
-            if cell.flags.contains(Flags::WIDE_CHAR) {
-                flags |= CellFlags::WIDE_CHAR;
-            }
-
-            // The second cell of a wide character holds nothing: left
-            // out, so a URL with one in it is not cut there.
-            // Both lists have a place for every row on screen, and
-            // `row` is one (checked above).
-            if !cell.flags.contains(Flags::WIDE_CHAR_SPACER)
-                && let Some(chars) = text.get_mut(row)
-            {
-                chars.push((cell.c, col));
-            }
-            if let Some(runs_on) = runs_on.get_mut(row) {
-                *runs_on |= cell.flags.contains(Flags::WRAPLINE);
-            }
-            if let Some(link) = cell.hyperlink() {
-                marked.push(((row, col), link.uri().to_string()));
-            }
-
+            let (fg, bg) = self.cell_colors(cell.cell);
+            read.note(row, col, cell.cell);
             grid.set(
                 row,
                 col,
@@ -238,22 +254,50 @@ impl TerminalState {
                     character: cell.c,
                     fg,
                     bg,
-                    flags,
+                    flags: cell_flags(cell.flags, selected),
                 },
             );
         }
 
-        grid.links = links_in(&text, &runs_on, marked);
-        for link in &grid.links {
-            for &(row, col) in &link.cells {
-                // A link's cells are cells of this grid: they were
-                // read off it just above.
-                if let Some(cell) = grid.cells.get_mut(row * self.cols + col) {
-                    cell.flags |= CellFlags::UNDERLINE;
-                }
-            }
-        }
+        grid.links = links_in(&read.text, &read.runs_on, read.marked);
+        underline_links(&mut grid);
         grid
+    }
+
+    /// Where a point of the grid shows in the viewport, as (column,
+    /// row); `None` if it is not in view.
+    #[inline]
+    fn place_in_view(&self, point: Point, display_offset: i32) -> Option<(usize, usize)> {
+        let col = point.column.0;
+        let row = point.line.0 + display_offset;
+        if row < 0 {
+            return None;
+        }
+        let row = num::usize_from_i32(row);
+        (col < self.cols && row < self.rows).then_some((col, row))
+    }
+
+    /// The colors a cell shows in: its text's, then its background's.
+    #[inline]
+    fn cell_colors(&self, cell: &Cell) -> (Color, Color) {
+        use alacritty_terminal::term::cell::Flags;
+        // Bold text in the bright variant of its color, where the
+        // theme asks for it and the color has one.
+        let bold = cell.flags.contains(Flags::BOLD);
+        let fg = if bold && self.theme.bold_is_bright {
+            self.convert_color(brightened(cell.fg))
+        } else {
+            self.convert_color(cell.fg)
+        };
+        let bg = self.convert_color(cell.bg);
+        // Reversed text (SGR 7): the text takes the background's
+        // color and the background the text's. Status lines in
+        // `less` and `man`, the chosen row of a menu.
+        if cell.flags.contains(Flags::INVERSE) {
+            (bg, fg)
+        } else {
+            (fg, bg)
+        }
     }
 
     /// Decide what the snapshot shows. With the semantic stream on:
@@ -377,6 +421,9 @@ impl TerminalState {
         }
     }
 
+    /// Dress one block's header rows: tinted, the command in bold,
+    /// and how it ended at the right edge. `lo` is the absolute row
+    /// at the top of the view.
     pub(super) fn decorate_header(
         &self,
         grid: &mut TerminalGrid,
@@ -384,16 +431,22 @@ impl TerminalState {
         lo: AbsRow,
         header_end: AbsRow,
     ) {
-        let failed = span.exit_code.is_some_and(|code| code != 0);
-        let tint = if failed {
+        let hi = header_end.min(lo + num::i64_from_usize(self.rows));
+        self.tint_header(grid, span, lo, hi);
+        self.embolden_echo(grid, span, lo, hi);
+        self.label_outcome(grid, span, lo);
+    }
+
+    /// Give the header rows in view (up to `hi`) the block's tint,
+    /// where a cell has no background of its own.
+    fn tint_header(&self, grid: &mut TerminalGrid, span: &Span, lo: AbsRow, hi: AbsRow) {
+        let tint = if failed(span) {
             self.theme.block_failed
         } else {
             self.theme.block_header
         };
         let default_bg = self.theme.background;
-        let rows = num::i64_from_usize(self.rows);
-
-        for abs in span.prompt_start.max(lo)..header_end.min(lo + rows) {
+        for abs in span.prompt_start.max(lo)..hi {
             let row = num::usize_from_i64(abs - lo);
             for col in 0..self.cols {
                 let cell = grid.get(row, col);
@@ -404,53 +457,64 @@ impl TerminalState {
                 }
             }
         }
+    }
 
-        // Command echo: from the prompt's end through the last header row.
-        if let Some((echo_row, echo_col)) = span.prompt_end {
-            for abs in echo_row.max(lo)..header_end.min(lo + rows) {
-                let row = num::usize_from_i64(abs - lo);
-                let from = if abs == echo_row { echo_col } else { 0 };
-                for col in from..self.cols {
-                    let mut cell = *grid.get(row, col);
-                    cell.flags |= CellFlags::BOLD;
-                    grid.set(row, col, cell);
-                }
+    /// Make the command echo bold: from the prompt's end through the
+    /// last header row in view (up to `hi`).
+    fn embolden_echo(&self, grid: &mut TerminalGrid, span: &Span, lo: AbsRow, hi: AbsRow) {
+        let Some((echo_row, echo_col)) = span.prompt_end else {
+            return;
+        };
+        for abs in echo_row.max(lo)..hi {
+            let row = num::usize_from_i64(abs - lo);
+            let from = if abs == echo_row { echo_col } else { 0 };
+            for col in from..self.cols {
+                let mut cell = *grid.get(row, col);
+                cell.flags |= CellFlags::BOLD;
+                grid.set(row, col, cell);
             }
         }
+    }
 
-        // `✘ code · duration` (failed) or a dim duration (succeeded) at
-        // the right edge of the first header row, only if that space is
-        // blank (a right prompt lives there otherwise).
-        if span.prompt_start >= lo && span.prompt_start < lo + rows {
-            let duration = span.duration.map(format_duration);
-            let label = match (failed, duration) {
-                (true, Some(d)) => format!("✘ {} · {d}", span.exit_code.unwrap_or(0)),
-                (true, None) => format!("✘ {}", span.exit_code.unwrap_or(0)),
-                (false, Some(d)) => d,
-                (false, None) => return,
-            };
-            let row = num::usize_from_i64(span.prompt_start - lo);
-            let width = label.chars().count() + 1;
-            if width <= self.cols {
-                let start_col = self.cols - width;
-                let blank = (start_col..self.cols).all(|col| grid.get(row, col).character == ' ');
-                if blank {
-                    let fg = if failed {
-                        self.theme.ansi(1)
-                    } else {
-                        self.theme.ansi(8) // dim / bright black
-                    };
-                    for (i, ch) in label.chars().enumerate() {
-                        let mut cell = *grid.get(row, start_col + i);
-                        cell.character = ch;
-                        cell.fg = fg;
-                        if failed {
-                            cell.flags |= CellFlags::BOLD;
-                        }
-                        grid.set(row, start_col + i, cell);
-                    }
-                }
+    /// Write `✘ code · duration` (failed) or a dim duration
+    /// (succeeded) at the right edge of the first header row, only if
+    /// that space is blank (a right prompt lives there otherwise).
+    fn label_outcome(&self, grid: &mut TerminalGrid, span: &Span, lo: AbsRow) {
+        let rows = num::i64_from_usize(self.rows);
+        if span.prompt_start < lo || span.prompt_start >= lo + rows {
+            return;
+        }
+        let failed = failed(span);
+        let duration = span.duration.map(format_duration);
+        let label = match (failed, duration) {
+            (true, Some(d)) => format!("✘ {} · {d}", span.exit_code.unwrap_or(0)),
+            (true, None) => format!("✘ {}", span.exit_code.unwrap_or(0)),
+            (false, Some(d)) => d,
+            (false, None) => return,
+        };
+        let row = num::usize_from_i64(span.prompt_start - lo);
+        let width = label.chars().count() + 1;
+        if width > self.cols {
+            return;
+        }
+        let start_col = self.cols - width;
+        let blank = (start_col..self.cols).all(|col| grid.get(row, col).character == ' ');
+        if !blank {
+            return;
+        }
+        let fg = if failed {
+            self.theme.ansi(1)
+        } else {
+            self.theme.ansi(8) // dim / bright black
+        };
+        for (i, ch) in label.chars().enumerate() {
+            let mut cell = *grid.get(row, start_col + i);
+            cell.character = ch;
+            cell.fg = fg;
+            if failed {
+                cell.flags |= CellFlags::BOLD;
             }
+            grid.set(row, start_col + i, cell);
         }
     }
 
@@ -577,9 +641,41 @@ pub(super) fn links_in(
     runs_on: &[bool],
     marked: Vec<((usize, usize), String)>,
 ) -> Vec<flux_types::GridLink> {
+    let mut links = marked_links(marked);
+    let taken: std::collections::HashSet<(usize, usize)> = links
+        .iter()
+        .flat_map(|link| link.cells.iter().copied())
+        .collect();
+
+    let rows = runs_on.len();
+    // A row past the last does not run on.
+    let wraps = |row: usize| runs_on.get(row).is_some_and(|runs_on| *runs_on);
+    let mut first = 0;
+    while first < rows {
+        let mut last = first;
+        while last + 1 < rows && wraps(last) {
+            last += 1;
+        }
+        let rows_of_line = || text.iter().enumerate().skip(first).take(last + 1 - first);
+        let line = WrappedLine {
+            cells: rows_of_line()
+                .flat_map(|(row, chars)| chars.iter().map(move |(_, col)| (row, *col)))
+                .collect(),
+            chars: rows_of_line()
+                .flat_map(|(_, chars)| chars.iter().map(|(c, _)| *c))
+                .collect(),
+            cut_off: wraps(last),
+        };
+        line.push_urls(&taken, &mut links);
+        first = last + 1;
+    }
+    links
+}
+
+/// The links a program marked itself (OSC 8), from their cells in
+/// reading order: neighbors with one target are one link.
+fn marked_links(marked: Vec<((usize, usize), String)>) -> Vec<flux_types::GridLink> {
     let mut links: Vec<flux_types::GridLink> = Vec::new();
-    // Cells come in reading order: neighbors with one target are one
-    // link.
     for (cell, target) in marked {
         match links.last_mut() {
             Some(last)
@@ -596,54 +692,51 @@ pub(super) fn links_in(
             }),
         }
     }
-    let taken: std::collections::HashSet<(usize, usize)> = links
-        .iter()
-        .flat_map(|link| link.cells.iter().copied())
-        .collect();
-
-    let rows = runs_on.len();
-    // A row past the last does not run on.
-    let wraps = |row: usize| runs_on.get(row).is_some_and(|runs_on| *runs_on);
-    let mut first = 0;
-    while first < rows {
-        let mut last = first;
-        while last + 1 < rows && wraps(last) {
-            last += 1;
-        }
-        // The line goes on below the screen.
-        let cut_off = wraps(last);
-        let rows_of_line = || text.iter().enumerate().skip(first).take(last + 1 - first);
-        let cells: Vec<(usize, usize)> = rows_of_line()
-            .flat_map(|(row, chars)| chars.iter().map(move |(_, col)| (row, *col)))
-            .collect();
-        let line: Vec<char> = rows_of_line()
-            .flat_map(|(_, chars)| chars.iter().map(|(c, _)| *c))
-            .collect();
-        // Cheap for the usual line, which has no colon in it.
-        if line.contains(&':') {
-            for (start, end) in crate::links::urls(&line) {
-                // `cells` and `line` are one list read two ways, and
-                // a URL found in `line` lies within it.
-                let (Some(url_cells), Some(url)) = (cells.get(start..end), line.get(start..end))
-                else {
-                    log::error!(
-                        "a URL was found at characters {start}..{end} of a line of {} ({} cells); it is not made a link",
-                        line.len(),
-                        cells.len()
-                    );
-                    continue;
-                };
-                let runs_off = cut_off && end == line.len();
-                if runs_off || url_cells.iter().any(|cell| taken.contains(cell)) {
-                    continue;
-                }
-                links.push(flux_types::GridLink {
-                    cells: url_cells.to_vec(),
-                    target: url.iter().collect(),
-                });
-            }
-        }
-        first = last + 1;
-    }
     links
+}
+
+/// One line of text as it was written, however many rows it wraps
+/// over. `cells` and `chars` are one list read two ways: where each
+/// character stands, and what it is.
+struct WrappedLine {
+    cells: Vec<(usize, usize)>,
+    chars: Vec<char>,
+    /// The line goes on below the screen.
+    cut_off: bool,
+}
+
+impl WrappedLine {
+    /// Add a link for each URL in the line, but for one on cells
+    /// already `taken` and one that runs off the screen.
+    fn push_urls(
+        &self,
+        taken: &std::collections::HashSet<(usize, usize)>,
+        links: &mut Vec<flux_types::GridLink>,
+    ) {
+        // Cheap for the usual line, which has no colon in it.
+        if !self.chars.contains(&':') {
+            return;
+        }
+        for (start, end) in crate::links::urls(&self.chars) {
+            // A URL found in `chars` lies within it.
+            let (Some(url_cells), Some(url)) =
+                (self.cells.get(start..end), self.chars.get(start..end))
+            else {
+                log::error!(
+                    "a URL was found at characters {start}..{end} of a line of {} ({} cells); it is not made a link",
+                    self.chars.len(),
+                    self.cells.len()
+                );
+                continue;
+            };
+            let runs_off = self.cut_off && end == self.chars.len();
+            if runs_off || url_cells.iter().any(|cell| taken.contains(cell)) {
+                continue;
+            }
+            links.push(flux_types::GridLink {
+                cells: url_cells.to_vec(),
+                target: url.iter().collect(),
+            });
+        }
+    }
 }

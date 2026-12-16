@@ -183,32 +183,10 @@ impl UiColors {
         // otherwise give chrome too faint to read.
         const DIM: f32 = 3.0;
         const PLAIN: f32 = 4.5;
-        let black = Color::new(0.0, 0.0, 0.0, 1.0);
-        let white = Color::new(1.0, 1.0, 1.0, 1.0);
         let toward_text = |amount: f32| blend(background, foreground, amount);
-        // A recessed surface: darker than the background, by more on
-        // a dark theme, where a small step would not be seen. Where
-        // darker cannot be told from the background (a black or
-        // near-black one), lighter instead: a surface must always
-        // stand apart from the window it sits in.
-        let dark = luminance(background) < 0.5;
-        let recessed = |amount: f32| {
-            let darker = blend(background, black, if dark { amount } else { amount * 0.3 });
-            if contrast(darker, background) >= 1.06 {
-                return darker;
-            }
-            let mut lighter = darker;
-            for step in 1..=20 {
-                lighter = blend(background, white, crate::num::f32_from_i32(step) * 0.01);
-                if contrast(lighter, background) >= 1.06 {
-                    break;
-                }
-            }
-            lighter
-        };
         let (accent, red) = (ansi[4], ansi[1]);
-        let tab_bg = recessed(0.28);
-        let popup_bg = recessed(0.18);
+        let tab_bg = recessed(background, 0.28);
+        let popup_bg = recessed(background, 0.18);
         let tab_focused_bg = toward_text(0.10);
         let notice_bg = blend(background, red, 0.18);
         let sticky_bg = with_alpha(toward_text(0.10), 0.96);
@@ -525,6 +503,29 @@ impl ResolvedTheme {
     pub fn rederive_ui(&mut self) {
         self.ui = UiColors::derive(&self.ansi, self.foreground, self.background, self.cursor);
     }
+}
+
+/// A recessed surface on `background`: darker than it, by more on
+/// a dark theme, where a small step would not be seen. Where darker
+/// cannot be told from the background (a black or near-black one),
+/// lighter instead: a surface must always stand apart from the
+/// window it sits in.
+fn recessed(background: Color, amount: f32) -> Color {
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    let white = Color::new(1.0, 1.0, 1.0, 1.0);
+    let dark = luminance(background) < 0.5;
+    let darker = blend(background, black, if dark { amount } else { amount * 0.3 });
+    if contrast(darker, background) >= 1.06 {
+        return darker;
+    }
+    let mut lighter = darker;
+    for step in 1..=20 {
+        lighter = blend(background, white, crate::num::f32_from_i32(step) * 0.01);
+        if contrast(lighter, background) >= 1.06 {
+            break;
+        }
+    }
+    lighter
 }
 
 /// Opaque source-over blend: `base` with `amount` of `tint` on top.

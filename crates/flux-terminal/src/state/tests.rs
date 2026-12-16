@@ -611,6 +611,15 @@ fn clear_without_history_wipe_shows_a_blank_screen() {
 /// stays reachable by scrolling, with no blank screen in between.
 #[test]
 fn clear_keeps_its_own_block_and_scrolls_into_history_seamlessly() {
+    let mut state = after_forty_lines_and_a_clear();
+    the_clear_block_alone_is_in_view(&mut state);
+    scrolling_up_slides_old_lines_in_from_the_top(&mut state);
+    the_next_command_stacks_under_the_clear_block(&mut state);
+}
+
+/// Forty lines of output, then a `clear` run at a prompt, and the
+/// next prompt up.
+fn after_forty_lines_and_a_clear() -> TerminalState {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..40 {
         state.process_bytes(format!("line {i}\r\n").as_bytes());
@@ -628,7 +637,10 @@ fn clear_keeps_its_own_block_and_scrolls_into_history_seamlessly() {
     state.process_bytes(A);
     state.process_bytes(b"~ >");
     state.process_bytes(B);
+    state
+}
 
+fn the_clear_block_alone_is_in_view(state: &mut TerminalState) {
     let grid = state.grid_snapshot();
     assert!(
         TerminalState::grid_row_text(&grid, 0).starts_with("~ >clear"),
@@ -638,11 +650,13 @@ fn clear_keeps_its_own_block_and_scrolls_into_history_seamlessly() {
     for row in 1..24 {
         assert_eq!(TerminalState::grid_row_text(&grid, row), "", "row {row}");
     }
+}
 
-    // Scroll up: scrolled mode is a plain window — old content
-    // enters at the TOP edge and slides DOWN one row per notch
-    // (no bottom anchor; anchored scrolling read as "a cover being
-    // lifted"). The clear block rides down with it.
+/// Scroll up: scrolled mode is a plain window — old content enters
+/// at the TOP edge and slides DOWN one row per notch (no bottom
+/// anchor; anchored scrolling read as "a cover being lifted"). The
+/// clear block rides down with it.
+fn scrolling_up_slides_old_lines_in_from_the_top(state: &mut TerminalState) {
     state.scroll_lines(1);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "line 39");
@@ -655,8 +669,9 @@ fn clear_keeps_its_own_block_and_scrolls_into_history_seamlessly() {
     assert!(TerminalState::grid_row_text(&grid, 2).starts_with("~ >clear"));
     assert_eq!(grid.cursor, None);
     state.scroll_to_bottom();
+}
 
-    // The next command stacks under the clear block.
+fn the_next_command_stacks_under_the_clear_block(state: &mut TerminalState) {
     state.process_bytes(b"ls\r\n");
     state.process_bytes(C);
     state.process_bytes(b"a\r\n");
@@ -982,12 +997,21 @@ fn search_focuses_newest_match_first_and_cycles() {
         state.process_bytes(format!("line {i} {word}\r\n").as_bytes());
     }
     // Matches at lines 5, 25, 45. Live screen shows 37..60.
+    the_newest_match_is_focused_first(&mut state);
+    the_match_before_is_scrolled_to_and_only_its_word_is_flagged(&mut state);
+    stepping_past_either_end_wraps(&mut state);
+    clearing_the_search_takes_every_flag_off(&mut state);
+}
+
+fn the_newest_match_is_focused_first(state: &mut TerminalState) {
     assert!(state.search_set("NEEDLE"), "case-insensitive literal");
     let (pos, total) = state.search_status().unwrap();
     assert_eq!(total, 3);
     assert_eq!(pos, Some(3), "newest match focused first");
     assert_eq!(state.display_offset(), 0, "already visible — no scroll");
+}
 
+fn the_match_before_is_scrolled_to_and_only_its_word_is_flagged(state: &mut TerminalState) {
     state.search_prev();
     let (pos, _) = state.search_status().unwrap();
     assert_eq!(pos, Some(2));
@@ -1008,14 +1032,18 @@ fn search_focuses_newest_match_first_and_cycles() {
         .map(|c| grid.get(r, c).character)
         .collect();
     assert_eq!(flagged, "needle");
+}
 
+fn stepping_past_either_end_wraps(state: &mut TerminalState) {
     state.search_prev();
     assert_eq!(state.search_status().unwrap().0, Some(1));
     state.search_prev();
     assert_eq!(state.search_status().unwrap().0, Some(3), "wraps to newest");
     state.search_next();
     assert_eq!(state.search_status().unwrap().0, Some(1), "wraps to oldest");
+}
 
+fn clearing_the_search_takes_every_flag_off(state: &mut TerminalState) {
     state.search_clear();
     assert!(!state.search_active());
     let grid = state.grid_snapshot();
@@ -1375,10 +1403,22 @@ fn a_command_begun_on_the_alt_screen_is_a_new_command() {
 /// each report is the pane's status, and a new prompt forgets them.
 #[test]
 fn a_real_agents_status_reports_are_followed() {
-    use crate::status::{ANSWER, State};
     let mut state = at_prompt(80, 1000);
     state.process_bytes(b"claude\r\n");
     state.process_bytes(C);
+    the_status_question_is_answered_once_in_its_place(&mut state);
+    each_report_becomes_the_status(&mut state);
+    a_blocked_report_carries_its_kind_and_words(&mut state);
+    a_report_cut_in_two_is_one_and_a_new_prompt_forgets_all(&mut state);
+}
+
+/// What the program here last said it is doing.
+fn said(state: &TerminalState) -> Option<crate::status::State> {
+    state.program_status().map(|said| said.state)
+}
+
+fn the_status_question_is_answered_once_in_its_place(state: &mut TerminalState) {
+    use crate::status::ANSWER;
     assert!(state.drain_events().is_empty());
     state.process_bytes(b"\x1b[>0q\x1b[?u\x1b]7501;?\x07\x1b[c");
     // Answered once, and before the answer to "what terminal are
@@ -1403,24 +1443,29 @@ fn a_real_agents_status_reports_are_followed() {
     );
     assert_eq!(state.program_status(), None);
     assert!(!state.take_program_status_changed());
+}
 
-    let said = |state: &TerminalState| state.program_status().map(|said| said.state);
+fn each_report_becomes_the_status(state: &mut TerminalState) {
+    use crate::status::State;
     state.process_bytes(b"\x1b]7501;state=idle:app=claude-code\x07");
-    assert_eq!(said(&state), Some(State::Idle));
+    assert_eq!(said(state), Some(State::Idle));
     assert!(state.take_program_status_changed());
     assert!(!state.take_program_status_changed());
     state.process_bytes(b"\x1b]7501;state=working:app=claude-code\x07");
-    assert_eq!(said(&state), Some(State::Working));
+    assert_eq!(said(state), Some(State::Working));
     state.process_bytes(b"\x1b]0;Greeting reply\x07");
     state.process_bytes(b"\x1b]7501;state=done:app=claude-code\x07");
-    assert_eq!(said(&state), Some(State::Done));
+    assert_eq!(said(state), Some(State::Done));
     assert_eq!(
         state.program_status().unwrap().app.as_deref(),
         Some("claude-code")
     );
+}
 
-    // What Grok's CLI sent at startup the same day: stopped on its
-    // "Trust this folder?" question.
+/// What Grok's CLI sent at startup the same day: stopped on its
+/// "Trust this folder?" question.
+fn a_blocked_report_carries_its_kind_and_words(state: &mut TerminalState) {
+    use crate::status::State;
     state.process_bytes(
         b"\x1b]7501;state=blocked:kind=permission:app=grok:msg=VHJ1c3QgdGhpcyBmb2xkZXI/\x07",
     );
@@ -1428,15 +1473,17 @@ fn a_real_agents_status_reports_are_followed() {
     assert_eq!(grok.state, State::Blocked);
     assert_eq!(grok.kind, Some(crate::status::Kind::Permission));
     assert_eq!(grok.msg.as_deref(), Some("Trust this folder?"));
+}
 
+fn a_report_cut_in_two_is_one_and_a_new_prompt_forgets_all(state: &mut TerminalState) {
     // A report cut in two by a read is still one report.
     state.process_bytes(b"\x1b]7501;state=wor");
     state.process_bytes(b"king\x1b\\");
-    assert_eq!(said(&state), Some(State::Working));
+    assert_eq!(said(state), Some(crate::status::State::Working));
 
     state.process_bytes(b"\x1b]133;D;0\x1b\\");
     state.process_bytes(A);
-    assert_eq!(said(&state), None, "the shell is back: nothing stands");
+    assert_eq!(said(state), None, "the shell is back: nothing stands");
     assert!(state.take_program_status_changed());
 }
 

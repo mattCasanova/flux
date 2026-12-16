@@ -2010,7 +2010,7 @@ mod tests {
         let right = mux
             .split_focused(SplitAxis::Horizontal, seed(0, 40, 24))
             .unwrap();
-        mux.tabs[0].layout(Rect::new(0.0, 0.0, 800.0, 600.0));
+        mux.tabs[0].layout(split_tab_content());
         (mux, left, right)
     }
 
@@ -2022,31 +2022,54 @@ mod tests {
     fn zoom_gives_the_focused_pane_the_whole_tab_and_back() {
         let (mut mux, left, right) = split_tab();
         let tab = &mut mux.tabs[0];
-        let content = Rect::new(0.0, 0.0, 800.0, 600.0);
         let left_before = tab.root.find(left).unwrap().viewport;
         let right_before = tab.root.find(right).unwrap().viewport;
         assert_eq!(tab.dividers().len(), 1);
 
+        zooming_shows_the_focused_pane_alone(tab, (left, left_before), right);
+        a_layout_while_zoomed_resizes_only_the_zoomed_pane(tab, (left, left_before), right);
+        zooming_again_puts_both_panes_back(tab, left, (right, right_before));
+    }
+
+    /// The content rect `split_tab` lays its tab out over.
+    fn split_tab_content() -> Rect {
+        Rect::new(0.0, 0.0, 800.0, 600.0)
+    }
+
+    /// `left` is the hidden pane and where it was before the zoom.
+    fn zooming_shows_the_focused_pane_alone(tab: &mut Tab, left: (PaneId, Rect), right: PaneId) {
+        let (left, left_before) = left;
         assert!(tab.toggle_zoom());
         assert!(tab.is_zoomed());
         assert_eq!(visible_ids(tab), vec![right]);
         assert_eq!(tab.hidden_panes(), 1);
-        assert_eq!(tab.root.find(right).unwrap().viewport, content);
+        assert_eq!(tab.root.find(right).unwrap().viewport, split_tab_content());
         assert_eq!(
             tab.root.find(left).unwrap().viewport,
             left_before,
             "the hidden pane keeps its place"
         );
         assert!(tab.dividers().is_empty(), "no divider to draw");
+    }
 
-        // A layout over a new rect while zoomed resizes only the
-        // zoomed pane.
+    /// A layout over a new rect while zoomed resizes only the zoomed
+    /// pane. The tab is laid out over its first rect again after.
+    fn a_layout_while_zoomed_resizes_only_the_zoomed_pane(
+        tab: &mut Tab,
+        left: (PaneId, Rect),
+        right: PaneId,
+    ) {
+        let (left, left_before) = left;
         let bigger = Rect::new(0.0, 0.0, 1000.0, 700.0);
         tab.layout(bigger);
         assert_eq!(tab.root.find(right).unwrap().viewport, bigger);
         assert_eq!(tab.root.find(left).unwrap().viewport, left_before);
-        tab.layout(content);
+        tab.layout(split_tab_content());
+    }
 
+    /// `right` is the zoomed pane and where it was before the zoom.
+    fn zooming_again_puts_both_panes_back(tab: &mut Tab, left: PaneId, right: (PaneId, Rect)) {
+        let (right, right_before) = right;
         assert!(tab.toggle_zoom());
         assert!(!tab.is_zoomed());
         assert_eq!(visible_ids(tab), vec![left, right]);
