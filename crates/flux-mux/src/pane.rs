@@ -56,6 +56,32 @@ pub struct Pane {
     /// was. Stands in for the shell's own report until it makes one,
     /// so a layout saved just after a restore still knows the folder.
     pub start_dir: Option<std::path::PathBuf>,
+    /// The pane's shell marks no prompt (Flux has no integration for
+    /// it): the pane is a plain terminal. Nothing says when the
+    /// shell is at a prompt, so the pane has no input box and every
+    /// key goes to the shell. Set when the pane is started, from its
+    /// domain.
+    pub plain: bool,
+    /// How often this pane's programs were refused the clipboard.
+    pub clipboard_refused: ClipboardRefusals,
+}
+
+/// How often a pane's programs were refused the clipboard (OSC 52),
+/// by the reason.
+///
+/// Kept so that the log says the first refusal of a kind and then
+/// every thousandth, not each one: a program can ask ten thousand
+/// times a second.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ClipboardRefusals {
+    /// It asked to read the clipboard.
+    pub reads: u64,
+    /// It asked to write, and writes are switched off.
+    pub writes_off: u64,
+    /// It asked to write more than Flux takes.
+    pub too_long: u64,
+    /// It asked to write, in a way that could not be read.
+    pub unreadable: u64,
 }
 
 /// A running program counts as waiting once it has been silent this
@@ -78,6 +104,21 @@ pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(20
 /// A title set this soon after a command starts is taken for the
 /// shell's own (its "now running: …" title), not the program's.
 pub const TITLE_SETTLE: std::time::Duration = std::time::Duration::from_millis(60);
+
+/// What a bracketed paste starts and ends with.
+const PASTE_START: &str = "\x1b[200~";
+const PASTE_END: &str = "\x1b[201~";
+
+/// `text` with no end-of-paste marker in it. Taking one out can
+/// bring the two halves of another together (`ESC[20` + `1~`), so
+/// it is done until none is left.
+fn without_paste_end(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut text = std::borrow::Cow::Borrowed(text);
+    while text.contains(PASTE_END) {
+        text = std::borrow::Cow::Owned(text.replace(PASTE_END, ""));
+    }
+    text
+}
 
 /// Everything needed to start one pane: where and what to run, the
 /// size to tell the shell, and the state the pane starts with (the
@@ -167,7 +208,25 @@ impl Pane {
             said: None,
             said_by: None,
             start_dir: None,
+            plain: false,
+            clipboard_refused: ClipboardRefusals::default(),
         }
+    }
+
+    /// True when what is typed goes to the pane's program and not to
+    /// its input box: a full-screen program has the pane, a command
+    /// is running (it may ask for a password, or read keys one at a
+    /// time), or the shell is a plain one.
+    #[must_use]
+    pub fn program_has_keys(&self) -> bool {
+        self.plain || self.terminal.is_alt_screen() || self.terminal.is_executing()
+    }
+
+    /// True when the pane has no input box at all: a full-screen
+    /// program has it, or its shell is a plain one.
+    #[must_use]
+    pub fn boxless(&self) -> bool {
+        self.plain || self.terminal.is_alt_screen()
     }
 
     /// The folder this pane's shell is in: what the shell last
@@ -309,13 +368,20 @@ impl Pane {
 
     /// Send text as one paste: wrapped in bracketed-paste markers when
     /// the program on the other end asked for them, raw otherwise.
+    ///
+    /// Wrapped text has every end-of-paste marker taken out of it
+    /// first. Left in, one would end the paste early, and the rest
+    /// of the text would reach the program as keys typed: a line
+    /// ending in a return would be run. What is pasted is not always
+    /// the user's own words: a web page can put text on the
+    /// clipboard, and so can a program in a pane (OSC 52).
     pub fn paste(&mut self, text: &str, now: std::time::Instant) -> bool {
         if !self.terminal.is_bracketed_paste() {
             return self.send(text.as_bytes(), now);
         }
-        self.send(b"\x1b[200~", now)
-            && self.send(text.as_bytes(), now)
-            && self.send(b"\x1b[201~", now)
+        self.send(PASTE_START.as_bytes(), now)
+            && self.send(without_paste_end(text).as_bytes(), now)
+            && self.send(PASTE_END.as_bytes(), now)
     }
 
     /// Submit a command line from the input editor and accept it.

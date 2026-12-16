@@ -69,6 +69,7 @@ pub(crate) enum Setting {
     SidebarAnimate,
     RestoreTabs,
     ScrollbackLines,
+    ClipboardWrite,
     ConfirmQuit,
     ConfigFile,
     Shortcuts,
@@ -140,6 +141,7 @@ pub(crate) fn sections() -> Vec<(&'static str, Vec<Setting>)> {
             vec![
                 Setting::RestoreTabs,
                 Setting::ScrollbackLines,
+                Setting::ClipboardWrite,
                 Setting::ConfirmQuit,
             ],
         ),
@@ -174,6 +176,7 @@ impl Setting {
             Self::SidebarAnimate => "Slide open",
             Self::RestoreTabs => "Restore tabs",
             Self::ScrollbackLines => "Scrollback",
+            Self::ClipboardWrite => "Programs may copy",
             Self::ConfirmQuit => "Ask before quitting",
             Self::ConfigFile => "Settings file",
             Self::Shortcuts => "Keyboard shortcuts",
@@ -204,6 +207,9 @@ impl Setting {
             Self::SidebarAnimate => "Off makes the rail jump open and closed",
             Self::RestoreTabs => "Reopen tabs and splits at launch. Starts with the next launch",
             Self::ScrollbackLines => "Lines kept per pane. Applies to new tabs and splits",
+            Self::ClipboardWrite => {
+                "A program in a pane may put text on the clipboard. None may read it"
+            }
             Self::ConfirmQuit => "While a command is running in any pane, always, or never",
             Self::ConfigFile => "Everything here is saved to it, and it has more",
             Self::Shortcuts => "Every key, on one sheet. Rebind them in the settings file",
@@ -231,6 +237,7 @@ impl Setting {
             Self::SidebarAnimate => Some(("sidebar", "animate")),
             Self::RestoreTabs => Some(("session", "restore")),
             Self::ScrollbackLines => Some(("scrollback", "lines")),
+            Self::ClipboardWrite => Some(("terminal", "osc52_write")),
             Self::ConfirmQuit => Some(("window", "confirm_quit")),
             // A color lives in the theme's file, not the config.
             Self::ConfigFile | Self::Shortcuts | Self::Color(_) => None,
@@ -273,6 +280,7 @@ impl Change {
             (Setting::SidebarRail, Value::Bool(v)) => config.sidebar.rail = *v,
             (Setting::SidebarAnimate, Value::Bool(v)) => config.sidebar.animate = *v,
             (Setting::RestoreTabs, Value::Bool(v)) => config.session.restore = *v,
+            (Setting::ClipboardWrite, Value::Bool(v)) => config.terminal.osc52_write = *v,
             (Setting::ScrollbackLines, Value::Int(v)) => {
                 // In range by construction; a change built wrongly
                 // says so and changes nothing.

@@ -83,7 +83,7 @@ impl App {
             focused_only: FocusedOnly::default(),
         };
         for pane in tab.visible_panes() {
-            if pane.terminal.is_alt_screen() {
+            if pane.boxless() {
                 continue;
             }
             let focused = pane.id == tab.focus;
@@ -230,9 +230,9 @@ impl App {
 /// the focused pane's, and only at a prompt. While a program runs,
 /// keys go to it and its own cursor shows where; a second one in the
 /// bar would point at a box that takes no typing. A full-screen
-/// program has no bar at all.
+/// program has no bar at all, and nor has a plain shell.
 pub(in crate::app) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Option<(usize, usize)> {
-    (focused && !pane.terminal.is_alt_screen() && !pane.terminal.is_executing())
+    (focused && !pane.program_has_keys())
         .then(|| (pane.input.cursor_line(), pane.input.cursor_col_in_line()))
 }
 

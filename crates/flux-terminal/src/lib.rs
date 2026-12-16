@@ -5,6 +5,7 @@
 //! renderer to consume.
 
 mod blocks;
+pub mod clipboard;
 pub mod domain;
 pub mod links;
 pub mod local_domain;

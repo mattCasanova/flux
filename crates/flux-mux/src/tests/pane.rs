@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use super::support::{RUN, done, recording_pane, sent};
+use super::support::{RUN, done, mux_with_tabs, recording_pane, recording_pty, seed, sent};
 use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
 
 #[test]
@@ -164,6 +164,38 @@ fn paste_wraps_by_the_terminal_mode() {
     assert_eq!(sent(&written), "\x1b[200~one line\x1b[201~");
 }
 
+/// Pasted text cannot end its own paste: every end-of-paste marker
+/// in it is taken out before it is wrapped, a marker that taking
+/// one out would leave behind too, so what follows it reaches the
+/// program as pasted text and not as typed keys. Text pasted with
+/// no brackets is sent as it is.
+#[test]
+fn pasted_text_cannot_leave_its_brackets() {
+    for (text, inside) in [
+        ("safe\x1b[201~evil\r", "safeevil\r"),
+        ("a\x1b[20\x1b[201~1~b\x1b[201~", "ab"),
+        ("\x1b[201~", ""),
+        ("\x1b[200~kept\x1b[20", "\x1b[200~kept\x1b[20"),
+    ] {
+        let (mut pane, written) = recording_pane(false);
+        pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+        assert!(pane.paste(text, Instant::now()));
+        assert_eq!(
+            sent(&written),
+            format!("\x1b[200~{inside}\x1b[201~"),
+            "{text:?}"
+        );
+    }
+    let (mut pane, written) = recording_pane(false);
+    pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+    assert!(pane.submit("one\x1b[201~\ntwo", Instant::now()));
+    assert_eq!(sent(&written), "\x1b[200~one\ntwo\x1b[201~\r");
+
+    let (mut pane, written) = recording_pane(false);
+    assert!(pane.paste("raw\x1b[201~", Instant::now()));
+    assert_eq!(sent(&written), "raw\x1b[201~");
+}
+
 #[test]
 fn a_dead_pty_reports_failure_instead_of_panicking() {
     let (mut pane, written) = recording_pane(true);
@@ -194,4 +226,63 @@ fn the_echo_window_and_the_sidebars_next_change_end_on_the_dot() {
     pane.last_input = Some(typed);
     pane.note_output(typed + ECHO_WINDOW);
     assert_eq!(pane.last_output, Some(typed + ECHO_WINDOW));
+}
+
+/// Keys go to the pane's program while a command runs and under a
+/// full-screen program, which also takes the input box away. A
+/// plain shell's pane has the keys always and never a box.
+#[test]
+fn a_pane_says_who_has_the_keys_and_whether_it_has_a_box() {
+    let asked = |pane: &crate::Pane| (pane.program_has_keys(), pane.boxless());
+    let (mut pane, _) = recording_pane(false);
+    assert_eq!(asked(&pane), (false, false), "at rest");
+    pane.terminal.process_bytes(RUN, Instant::now());
+    assert_eq!(asked(&pane), (true, false), "a command runs");
+    pane.terminal.process_bytes(&done(0), Instant::now());
+    assert_eq!(asked(&pane), (false, false), "it ended");
+    pane.terminal.process_bytes(b"\x1b[?1049h", Instant::now());
+    assert_eq!(asked(&pane), (true, true), "a full-screen program");
+
+    let (mut plain, _) = recording_pane(false);
+    plain.plain = true;
+    assert_eq!(asked(&plain), (true, true), "a plain shell");
+}
+
+/// A pane is plain when its domain's shell marks no prompt.
+#[test]
+fn a_pane_is_plain_when_its_domain_says_its_shell_marks_no_prompt() {
+    use flux_terminal::pty::WakeCallback;
+    use flux_terminal::{Domain, DomainId, Pty, SpawnSpec};
+
+    struct Plain(DomainId, bool);
+    impl Domain for Plain {
+        fn spawn_pane(
+            &self,
+            _: &SpawnSpec,
+            _: u16,
+            _: u16,
+            _: WakeCallback,
+        ) -> anyhow::Result<Box<dyn Pty + Send>> {
+            Ok(recording_pty())
+        }
+        fn id(&self) -> DomainId {
+            self.0
+        }
+        fn name(&self) -> &'static str {
+            "plain"
+        }
+        fn shell_marks_prompts(&self) -> bool {
+            self.1
+        }
+    }
+    let mut mux = crate::MuxState::new();
+    mux.add_domain(Box::new(Plain(0, false)));
+    mux.add_domain(Box::new(Plain(1, true)));
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    assert!(mux.focused_pane().unwrap().plain);
+    mux.create_tab(seed(1, 80, 24)).unwrap();
+    assert!(!mux.focused_pane().unwrap().plain);
+    // A domain that says nothing runs a shell that marks its prompts.
+    let said_nothing = mux_with_tabs(1);
+    assert!(!said_nothing.focused_pane().unwrap().plain);
 }

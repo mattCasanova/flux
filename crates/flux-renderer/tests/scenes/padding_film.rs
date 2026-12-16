@@ -18,7 +18,7 @@ impl Film<'_> {
     /// Write the frame on show as `<name>-<nn>`.
     fn snap(&mut self) {
         let name = format!("{}-{:02}", self.name, self.frames);
-        self.camera.snap(&name, &mut self.renderer);
+        self.camera.snap(&name, &self.renderer);
         self.frames += 1;
     }
 

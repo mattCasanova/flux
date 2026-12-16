@@ -16,6 +16,25 @@ use crate::scan::{Squeezed, is_word};
 use crate::source::SourceFile;
 use crate::swallowed::{Looks, is_dropped};
 
+/// The spellings of each call that is counted by its name: the
+/// method, the method with its types written out
+/// (`.unwrap_or::<u8>(0)`), and the same handed over by path
+/// (`Option::unwrap_or`).
+const UNWRAP_OR_DEFAULT: [&str; 3] = [
+    "unwrap_or_default()",
+    "unwrap_or_default::<",
+    "unwrap_or_else(Default::default)",
+];
+const UNWRAP_OR: [&str; 3] = [".unwrap_or(", ".unwrap_or::<", "::unwrap_or"];
+const MAP_OR: [&str; 6] = [
+    ".map_or(",
+    ".map_or::<",
+    ".map_or_else(",
+    ".map_or_else::<",
+    "::map_or",
+    "::map_or_else",
+];
+
 /// How many of the `needles` are in the file's shipped code.
 fn uses(file: &SourceFile, needles: &[&str]) -> usize {
     known::uses(file, needles, false).len()
@@ -78,6 +97,25 @@ fn empty_catch_alls(file: &SourceFile) -> usize {
             let before = text.get(..*at).unwrap_or("");
             let name = before.rsplit(|c: char| !is_word(c)).next().unwrap_or("");
             is_dropped(name)
+        })
+        .count()
+}
+
+/// The `let _name = …` in the file's shipped code: a value given a
+/// name that says it is never read. (`let _ = …` drops its value at
+/// once and is the lints' to refuse; `let _name: T = …` is counted
+/// with the rest.)
+fn underscore_named_lets(file: &SourceFile) -> usize {
+    let text = file.squeezed.text();
+    known::uses(file, &["let"], false)
+        .into_iter()
+        .filter(|(at, _)| {
+            let after = text.get(at + "let".len()..).unwrap_or("").trim_start();
+            let after = after.strip_prefix("mut ").unwrap_or(after);
+            let after = after.strip_prefix("r#").unwrap_or(after);
+            let name = after.split(|c: char| !is_word(c)).next().unwrap_or("");
+            let then = after.get(name.len()..).unwrap_or("");
+            name.len() > 1 && is_dropped(name) && then.starts_with(['=', ':'])
         })
         .count()
 }
@@ -147,12 +185,7 @@ fn unwrap_or_default_only_goes_down() {
         "`unwrap_or_default()`",
         "UNWRAP_OR_DEFAULTS",
         limits::UNWRAP_OR_DEFAULTS,
-        |file| {
-            uses(
-                file,
-                &["unwrap_or_default()", "unwrap_or_else(Default::default)"],
-            )
-        },
+        |file| uses(file, &UNWRAP_OR_DEFAULT),
     );
 }
 
@@ -166,6 +199,39 @@ fn empty_catch_alls_only_go_down() {
         "EMPTY_CATCH_ALLS",
         limits::EMPTY_CATCH_ALLS,
         empty_catch_alls,
+    );
+}
+
+/// `.unwrap_or(x)` puts `x` where an error or a `None` was. Counted,
+/// and only down.
+#[test]
+fn unwrap_or_only_goes_down() {
+    hold(
+        "`.unwrap_or(…)`",
+        "UNWRAP_ORS",
+        limits::UNWRAP_ORS,
+        |file| uses(file, &UNWRAP_OR),
+    );
+}
+
+/// `.map_or(x, …)` and `.map_or_else(…)` do the same on the way to
+/// another value. Counted, and only down.
+#[test]
+fn map_or_only_goes_down() {
+    hold("`.map_or(…)`", "MAP_ORS", limits::MAP_ORS, |file| {
+        uses(file, &MAP_OR)
+    });
+}
+
+/// `let _name = …`: a result (often a `bool` or a `Result`) kept out
+/// of the lints' sight and never read. Counted, and only down.
+#[test]
+fn underscore_named_lets_only_go_down() {
+    hold(
+        "`let _name = …`",
+        "UNDERSCORE_NAMED_LETS",
+        limits::UNDERSCORE_NAMED_LETS,
+        underscore_named_lets,
     );
 }
 
@@ -229,10 +295,7 @@ mod tests {
         );
         assert_eq!(oks("fn a() { let n = Result::ok(read()); }\n"), 1);
         assert_eq!(oks("fn a() { read().is_ok(); }\n"), 0);
-        let defaults = |text: &str| {
-            let needles = ["unwrap_or_default()", "unwrap_or_else(Default::default)"];
-            uses(&file(text), &needles)
-        };
+        let defaults = |text: &str| uses(&file(text), &UNWRAP_OR_DEFAULT);
         assert_eq!(
             defaults("fn a() { read().unwrap_or_else(Default::default); }\n"),
             1
@@ -243,6 +306,61 @@ mod tests {
         );
         let quiet = "use log::warn;\nfn a() {\n    let Ok(n) = read() else {\n        warn!(\"unreadable\");\n        return;\n    };\n}\n";
         assert_eq!(let_ok_else_without_log(&file(quiet)), 0);
+    }
+
+    #[test]
+    fn a_set_value_in_place_of_a_none_is_counted() {
+        let count = |needles: &[&str], text: &str| uses(&file(text), needles);
+        assert_eq!(count(&UNWRAP_OR, "fn a() { read().unwrap_or(0); }\n"), 1);
+        assert_eq!(count(&UNWRAP_OR, "fn a() { read() . unwrap_or (0); }\n"), 1);
+        assert_eq!(
+            count(&UNWRAP_OR, "fn a() { list.map(Option::unwrap_or); }\n"),
+            1
+        );
+        assert_eq!(
+            count(&UNWRAP_OR, "fn a() { read().unwrap_or::<>(0); }\n"),
+            1
+        );
+        let others = "fn a() { b().unwrap_or_default(); c().unwrap_or_else(|e| f(e)); }\n";
+        assert_eq!(count(&UNWRAP_OR, others), 0);
+        assert_eq!(
+            count(&UNWRAP_OR, "#[test]\nfn t() { read().unwrap_or(0); }\n"),
+            0
+        );
+        let both = "fn a() { b().map_or(0, |n| n); c().map_or_else(|| 0, |n| n); }\n";
+        assert_eq!(count(&MAP_OR, both), 2);
+        assert_eq!(count(&MAP_OR, "fn a() { Option::map_or(b(), 0, f); }\n"), 1);
+        assert_eq!(count(&MAP_OR, "fn a() { b().map(f).or(c()); }\n"), 0);
+        let fish = "fn a() { b().map_or::<u8, _>(0, f); c().map_or_else::<u8, _, _>(g, f); }\n";
+        assert_eq!(count(&MAP_OR, fish), 2);
+        assert_eq!(
+            count(
+                &UNWRAP_OR_DEFAULT,
+                "fn a() { b().unwrap_or_default::<>(); }\n"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn a_binding_named_as_never_read_is_counted() {
+        let count = |body: &str| underscore_named_lets(&file(&format!("fn a() {{ {body} }}\n")));
+        assert_eq!(count("let _applied = change.apply(config);"), 1);
+        assert_eq!(count("let _guard: Guard = lock();"), 1);
+        assert_eq!(count("let mut _n = 1;"), 1);
+        assert_eq!(count("let r#_x = f();"), 1);
+        assert_eq!(count("let mut r#_x: u8 = f();"), 1);
+        assert_eq!(count("let r#x = f();"), 0);
+        // `let _ = …` is the lints' to refuse.
+        assert_eq!(count("let _ = send();"), 0);
+        assert_eq!(count("let applied = change.apply(config);"), 0);
+        assert_eq!(count("let (_a, b) = pair();"), 0);
+        assert_eq!(count("let Some(_x) = find() else { return };"), 0);
+        assert_eq!(count("outlet _x = 1;"), 0);
+        assert_eq!(
+            underscore_named_lets(&file("#[test]\nfn t() { let _dir = tempdir(); }\n")),
+            0
+        );
     }
 
     #[test]

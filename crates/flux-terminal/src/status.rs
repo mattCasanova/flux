@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 
 mod report;
 
+pub(crate) use report::base64;
+
 use report::Report;
 
 /// The longest a whole sequence may be, and the most records kept.

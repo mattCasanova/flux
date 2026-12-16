@@ -52,6 +52,30 @@ fn a_wrapped_row_at_the_foot_of_the_screen_ends_its_line_there() {
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
 }
 
+/// A place counted in cells along a line is found row by row, and
+/// never under the screen: past a last row that wraps (its other
+/// half scrolled away) it is on that row, just past its last
+/// column, and no row under the screen is asked for.
+#[test]
+fn a_place_along_a_line_is_never_under_the_screen() {
+    let mut state = wrapped();
+    // (the line's first row, cells along it, the row and column)
+    for (line, cells, place) in [
+        (1, 0, (1, 0)),
+        (1, 9, (1, 9)),
+        (1, 10, (2, 0)),
+        (1, 24, (3, 4)),
+    ] {
+        assert_eq!(state.place_in_line(line, cells), place, "{cells} cells");
+    }
+    // Past the line's end: on its last row.
+    assert_eq!(state.place_in_line(1, 37), (3, 10));
+    state.feed(b"\x1b[3T");
+    let (place, log) = logged(|| state.place_in_line(5, 25));
+    assert_eq!(place, (5, 10));
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+}
+
 fn spans_of(state: &TerminalState) -> Vec<Span> {
     state.tracker().spans().copied().collect()
 }
@@ -97,6 +121,29 @@ fn a_prompt_end_on_the_last_row_stays_on_the_screen_through_a_reflow() {
     assert_eq!((span.prompt_start, span.prompt_end), (4, Some((5, 2))));
 }
 
+/// A prompt can end to the right of everything on its row (the
+/// cursor was moved there, and nothing written). Counted in
+/// characters, that place is rows further down once the screen is
+/// narrower, and the row has not grown: on the last row it would be
+/// under the screen. It is kept on its row, just past the last
+/// column.
+#[test]
+fn a_prompt_end_past_its_rows_text_on_the_last_row_stays_on_the_screen() {
+    let mut state = TerminalState::new(80, 6, 100, ResolvedTheme::default());
+    state.feed(b"1\r\n2\r\n3\r\n4\r\n");
+    state.feed(A);
+    state.feed(b"top\r\n$\x1b[60C");
+    state.feed(B);
+    // The cursor goes back to the row's start: left where it was,
+    // the row would be kept as long as the cursor is far along it.
+    state.feed(b"\r");
+    state.feed(C);
+    assert_eq!(spans_of(&state)[0].prompt_end, Some((5, 61)));
+    state.resize(20, 6);
+    let span = spans_of(&state)[0];
+    assert_eq!((span.prompt_start, span.prompt_end), (4, Some((5, 20))));
+}
+
 /// A block whose first row is nowhere to be found after a reflow is
 /// dropped, with its selection, and that is no error: it has gone
 /// out of the scrollback.
@@ -136,4 +183,118 @@ fn blocks_that_start_below_the_screen_are_left_out_aloud() {
             .all(|line| line.starts_with("2 blocks start below the screen's 24 rows")),
         "{said:?}"
     );
+}
+
+/// A prompt of two lines with a hard newline between them: the first
+/// line does not grow or shrink with the width, so the prompt's end
+/// stays on the row its own line starts on, at its own column.
+#[test]
+fn the_end_of_a_two_line_prompt_stays_on_its_own_line_through_a_reflow() {
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    state.feed(b"one\r\n");
+    cycle(&mut state, "~/src/flux main\r\n$ ", "cmd", &["out"], 0);
+    assert_eq!(
+        (
+            spans_of(&state)[0].prompt_start,
+            spans_of(&state)[0].prompt_end
+        ),
+        (1, Some((2, 2)))
+    );
+    for cols in [30, 50, 7, 120] {
+        state.resize(cols, 24);
+        let span = spans_of(&state)[0];
+        // The first line is 15 characters: over 7 columns it takes
+        // three rows, and one at every other width here.
+        let first = if cols == 7 { 3 } else { 1 };
+        assert_eq!(
+            (span.prompt_start, span.prompt_end, span.output_start),
+            (1, Some((1 + first, 2)), Some(1 + first + 1)),
+            "at {cols} columns"
+        );
+    }
+}
+
+/// The same when the prompt's second line is itself wrapped: the end
+/// is counted in characters from where that line starts.
+#[test]
+fn the_end_of_a_two_line_prompt_whose_second_line_wraps_follows_its_character() {
+    let mut state = TerminalState::new(20, 24, 1000, ResolvedTheme::default());
+    let second = "p".repeat(25);
+    cycle(&mut state, &format!("top\r\n{second}"), "cmd", &["out"], 0);
+    assert_eq!(spans_of(&state)[0].prompt_end, Some((2, 5)));
+    // (new width, the row and column of the 26th character of the
+    // second line)
+    for (cols, row, col) in [(10, 3, 5), (25, 2, 0), (40, 1, 25), (20, 2, 5)] {
+        state.resize(cols, 24);
+        let span = spans_of(&state)[0];
+        assert_eq!(
+            (span.prompt_start, span.prompt_end),
+            (0, Some((row, col))),
+            "at {cols} columns"
+        );
+    }
+}
+
+/// Where the first `@` on the screen or in the scrollback is: the
+/// first character of the command echoed by the tests below.
+fn echo_cell(state: &TerminalState) -> Option<(AbsRow, usize)> {
+    let history = state.term.grid().history_size();
+    let top = -num::i32_from_usize(history);
+    (top..num::i32_from_usize(state.rows)).find_map(|line| {
+        let col = state.row_text(line).chars().position(|c| c == '@')?;
+        Some((state.tracker().abs(history, line), col))
+    })
+}
+
+/// A prompt whose last line fills its row to the last column ends
+/// past that column: the command starts on the next row. Through a
+/// change of width its end stays on the command's first character,
+/// and the command is read without the prompt's last character.
+#[test]
+fn a_prompt_that_fills_its_row_ends_past_the_last_column() {
+    let mut state = TerminalState::new(20, 24, 1000, ResolvedTheme::default());
+    cycle(
+        &mut state,
+        "P7723xjicu/ef>~c\r\n/km-bvxrdm>~kydrci$>",
+        "@md",
+        &["out"],
+        0,
+    );
+    assert_eq!(spans_of(&state)[0].prompt_end, Some((1, 20)));
+    assert_eq!(state.last_command().unwrap().text, "@md");
+    for cols in [22, 10, 20, 40] {
+        state.resize(cols, 24);
+        let end = spans_of(&state)[0].prompt_end.unwrap();
+        // On the echo, or just past the row the prompt fills again.
+        let filled = (echo_cell(&state).unwrap().0 - 1, cols);
+        let echo = echo_cell(&state).unwrap();
+        assert!(
+            [echo, filled].contains(&end),
+            "at {cols} columns: {end:?}, the echo at {echo:?}"
+        );
+    }
+}
+
+/// A wide character that does not fit the end of a row leaves a
+/// cell empty there and goes to the next row. That cell is no
+/// character: at a width where the character fits, it is not there,
+/// and the prompt's end is still on the command. (On the prompt's
+/// second line: a block whose first line has such a cell is not
+/// found again after a reflow at all, which is another fault.)
+#[test]
+fn the_cell_a_wide_character_leaves_empty_is_not_counted_through_a_reflow() {
+    let mut state = TerminalState::new(23, 24, 1000, ResolvedTheme::default());
+    let prompt = format!("top\r\n{}\u{754c}bc$ ", "a".repeat(22));
+    cycle(&mut state, &prompt, "@md", &["out"], 0);
+    assert_eq!(spans_of(&state)[0].prompt_end, Some((2, 6)));
+    // (new width, the row and column of the `@`)
+    for (cols, row, col) in [(29, 1, 28), (23, 2, 6), (12, 3, 4), (25, 2, 3)] {
+        state.resize(cols, 24);
+        assert_eq!(echo_cell(&state), Some((row, col)), "at {cols} columns");
+        assert_eq!(
+            spans_of(&state)[0].prompt_end,
+            Some((row, col)),
+            "at {cols} columns"
+        );
+    }
 }

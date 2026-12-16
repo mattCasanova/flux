@@ -251,9 +251,10 @@ impl Setting {
                 }
             }
             Self::FontFamily => Control::Text {
-                value: typing
-                    .map_or(config.font.family.as_str(), |typing| typing.text)
-                    .to_string(),
+                value: match typing {
+                    Some(typing) => typing.text.to_string(),
+                    None => config.font.family.clone(),
+                },
                 editing: typing.is_some(),
             },
             Self::FontSize
@@ -270,6 +271,7 @@ impl Setting {
             Self::SidebarRail => Control::Toggle(config.sidebar.rail),
             Self::SidebarAnimate => Control::Toggle(config.sidebar.animate),
             Self::RestoreTabs => Control::Toggle(config.session.restore),
+            Self::ClipboardWrite => Control::Toggle(config.terminal.osc52_write),
             Self::ConfirmQuit => Control::Choice(
                 match config.window.confirm_quit() {
                     ConfirmQuit::Running => "While a command runs",
@@ -321,6 +323,7 @@ impl Setting {
             Self::SidebarRail => set(Value::Bool(!config.sidebar.rail)),
             Self::SidebarAnimate => set(Value::Bool(!config.sidebar.animate)),
             Self::RestoreTabs => set(Value::Bool(!config.session.restore)),
+            Self::ClipboardWrite => set(Value::Bool(!config.terminal.osc52_write)),
             Self::ConfirmQuit => set(Value::Text(
                 next_confirm_quit(config.window.confirm_quit())
                     .name()

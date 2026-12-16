@@ -135,12 +135,17 @@ fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
         }
     }
 
+    // Two colors with the same votes: the one with the greater key
+    // wins, so the answer is the same at every frame. (Neither has
+    // a majority, but the winner's run of frames is counted by
+    // `debounced_edge_bg`, and a hash map's own order would break
+    // that run at random.)
     counts
-        .into_values()
-        .max_by_key(|(count, _)| *count)
+        .into_iter()
+        .max_by_key(|(key, (count, _))| (*count, *key))
         .map_or_else(
             || (Color::new(0.0, 0.0, 0.0, 1.0), 0, total.max(1)),
-            |(votes, color)| (color, votes, total),
+            |(_, (votes, color))| (color, votes, total),
         )
 }
 
@@ -164,6 +169,26 @@ mod tests {
             }
         }
         grid
+    }
+
+    /// Half the edge one color and half another: the same one is
+    /// named each time. (Each call counts in a hash map with a seed
+    /// of its own, so a winner taken from the map's order changes.)
+    #[test]
+    fn a_tied_vote_names_the_same_color_every_time() {
+        let dark = Color::new(0.1, 0.2, 0.3, 1.0);
+        let light = Color::new(0.4, 0.3, 0.2, 1.0);
+        let mut grid = grid_with_bgs(2, 40, dark);
+        for c in 0..40 {
+            let cell = CellData {
+                bg: light,
+                ..CellData::default()
+            };
+            grid.set(1, c, cell);
+        }
+        for run in 0..64 {
+            assert_eq!(dominant_edge_bg_stats(&grid), (light, 40, 80), "run {run}");
+        }
     }
 
     #[test]

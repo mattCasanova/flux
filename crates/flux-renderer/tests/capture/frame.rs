@@ -6,7 +6,7 @@ use flux_types::{Rect, ResolvedTheme, num};
 
 #[test]
 fn an_empty_frame_is_the_clear_color() {
-    let Some(mut renderer) = renderer() else {
+    let Some(renderer) = renderer() else {
         return;
     };
     let theme = ResolvedTheme::default();

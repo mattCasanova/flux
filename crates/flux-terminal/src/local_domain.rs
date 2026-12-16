@@ -18,6 +18,8 @@ pub struct LocalDomain {
     /// Extra environment for every spawned pane (e.g. the ZDOTDIR
     /// bootstrap that loads shell integration invisibly).
     extra_env: Vec<(String, String)>,
+    /// The shell has no integration: it marks no prompt.
+    plain_shell: bool,
 }
 
 impl LocalDomain {
@@ -30,7 +32,16 @@ impl LocalDomain {
             id,
             shell,
             extra_env,
+            plain_shell: false,
         }
+    }
+
+    /// The same domain, for a shell Flux has no integration for
+    /// (`plain`): its panes are plain terminals.
+    #[must_use]
+    pub const fn with_plain_shell(mut self, plain: bool) -> Self {
+        self.plain_shell = plain;
+        self
     }
 }
 
@@ -70,6 +81,10 @@ impl Domain for LocalDomain {
     fn name(&self) -> &'static str {
         "local"
     }
+
+    fn shell_marks_prompts(&self) -> bool {
+        !self.plain_shell
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +93,15 @@ mod tests {
     use super::*;
     use crate::pty::PtyEvent;
     use std::time::{Duration, Instant};
+
+    /// The domain runs a shell that marks its prompts unless it is
+    /// told the shell is a plain one.
+    #[test]
+    fn a_domain_told_its_shell_is_plain_says_it_marks_no_prompt() {
+        assert!(domain(&[]).shell_marks_prompts());
+        assert!(domain(&[]).with_plain_shell(false).shell_marks_prompts());
+        assert!(!domain(&[]).with_plain_shell(true).shell_marks_prompts());
+    }
 
     fn domain(env: &[(&str, &str)]) -> LocalDomain {
         let env = env

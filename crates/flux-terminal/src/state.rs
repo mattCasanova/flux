@@ -52,6 +52,8 @@ pub enum TermEvent {
     Bell,
     /// Window title changed.
     Title(String),
+    /// A program asked something of the system clipboard (OSC 52).
+    Clipboard(crate::clipboard::ClipboardAsk),
 }
 
 /// Event listener that captures `alacritty_terminal` events via channel.
@@ -83,6 +85,7 @@ impl TermEvent {
             Self::PtyWrite(_) => "an answer to the program",
             Self::Bell => "a bell",
             Self::Title(_) => "a title",
+            Self::Clipboard(_) => "a request of the clipboard",
         }
     }
 }
@@ -98,9 +101,11 @@ impl EventListener for EventProxy {
             // The program took its title back: none is set now.
             Event::ResetTitle => return self.pass_on(TermEvent::Title(String::new())),
             Event::Bell => return self.pass_on(TermEvent::Bell),
-            // OSC 52. Not supported yet.
-            Event::ClipboardStore(..) => "a program asking to write the clipboard",
-            Event::ClipboardLoad(..) => "a program asking to read the clipboard",
+            // OSC 52. Never sent: it is switched off in the library
+            // (`TerminalState::new`) and heard by Flux's own parser
+            // (`clipboard.rs`), which can say why a request is bad.
+            Event::ClipboardStore(..) => "the library's word of a clipboard write",
+            Event::ClipboardLoad(..) => "the library's word of a clipboard read",
             // OSC 4, 10, 11 and the like with `?`, and CSI 14 t. Not
             // answered yet: the program goes without, and uses its
             // own idea of the colors or the size.
@@ -218,6 +223,10 @@ pub struct TerminalState {
     /// terminal library does not bound it safely: past its own limit
     /// it removes from the wrong stack, and panics.
     keyboard_depth: [u16; 2],
+    /// The main screen's keyboard as the running command found it,
+    /// to be put back when the command is over. `None` when no
+    /// command's start is waiting for its end.
+    keyboard_at_start: Option<marks::KeyboardAtStart>,
     /// How many more times the status question is answered in this
     /// batch of bytes: a flood of questions gets one answer.
     status_answers_left: u8,
@@ -258,6 +267,9 @@ impl TerminalState {
             // Programs may ask for the Kitty keyboard protocol (and
             // are told, when they ask, that Flux has it).
             kitty_keyboard: true,
+            // The library is not to read a clipboard request: Flux's
+            // own parser does, once, and with a limit on its size.
+            osc52: alacritty_terminal::term::Osc52::Disabled,
             scrolling_history: scrollback_lines + HISTORY_SLACK,
             ..TermConfig::default()
         };
@@ -287,6 +299,7 @@ impl TerminalState {
             event_rx: rx,
             reply_tx,
             keyboard_depth: [0; 2],
+            keyboard_at_start: None,
             status_answers_left: 1,
             cols,
             rows,

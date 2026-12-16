@@ -58,6 +58,9 @@ pub(super) enum Refuse {
 pub(super) struct Shells {
     pub(super) spawned: Arc<Mutex<Vec<Shell>>>,
     pub(super) refuse: Arc<Mutex<Refuse>>,
+    /// Set to make the shells started from here plain ones, which
+    /// mark no prompt.
+    pub(super) plain: Arc<AtomicBool>,
 }
 
 impl Domain for Shells {
@@ -94,5 +97,8 @@ impl Domain for Shells {
     }
     fn name(&self) -> &'static str {
         "test"
+    }
+    fn shell_marks_prompts(&self) -> bool {
+        !self.plain.load(Ordering::SeqCst)
     }
 }

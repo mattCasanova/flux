@@ -135,6 +135,13 @@ font_family = ""
 # the theme's own red, green, yellow, magenta and cyan.
 color = true
 
+[terminal]
+# Let a program in a pane put text on the system clipboard (OSC 52).
+# It is how vim, tmux and others copy from the far side of ssh. Each
+# write is noted in the log, by its size and never its text. false
+# refuses them. No program is ever let read the clipboard.
+osc52_write = true
+
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
 # Memory cost is roughly proportional (~100 bytes/line-cell row).

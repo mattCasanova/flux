@@ -46,6 +46,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.cursor = from.cursor.clone();
     into.ui = from.ui.clone();
     into.scrollback.lines = from.scrollback.lines;
+    into.terminal = from.terminal.clone();
 }
 
 impl super::Preferences {

@@ -222,3 +222,27 @@ fn overrides_rebind_unbind_and_ignore_garbage() {
     );
     assert_eq!(press(&map, "f", primary), None);
 }
+
+/// When two `[keys]` entries claim one chord, the later action name
+/// takes it, whatever order the table's hash map hands them over
+/// in. Each map built here hashes with its own seed, so a keymap
+/// that followed the map's order would give some of them another
+/// answer.
+#[test]
+fn a_chord_claimed_twice_goes_to_the_later_name_on_every_run() {
+    for run in 0..64 {
+        let map = mac_with(&[
+            ("copy", "ctrl+alt+k"),
+            ("paste", "ctrl+alt+k"),
+            ("find", "ctrl+alt+k"),
+        ]);
+        assert_eq!(
+            press(&map, "k", mods(false, true, true, false)),
+            Some(Action::Paste),
+            "run {run}"
+        );
+        assert_eq!(map.chord_of(Action::Paste).as_deref(), Some("ctrl+alt+k"));
+        assert_eq!(map.chord_of(Action::Copy), None, "run {run}");
+        assert_eq!(map.chord_of(Action::Find), None, "run {run}");
+    }
+}

@@ -29,3 +29,7 @@ disallowed-methods = [
     { path = "std::process::abort", reason = "ends the program with nothing saved and nothing said: return an error" },
     { path = "std::sync::PoisonError::into_inner", reason = "takes the value a panic left half-changed: handle the poisoned lock by name" },
 ]
+
+# No crate here is published, so no lint holds back for fear of
+# breaking a caller outside the workspace (clippy's default does).
+avoid-breaking-exported-api = false

@@ -28,6 +28,9 @@ fn a_background_tab_is_flagged_when_its_command_fails_and_cleared_when_shown() {
 #[test]
 fn a_running_programs_title_leads_its_entry() {
     let Some(mut t) = TestApp::new() else { return };
+    // What is a shell's title and what a program's is told by the
+    // time between them: the test's own clock, not the machine's.
+    t.stop_clock();
     let folder = std::env::temp_dir().join(format!("flux-card-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let name = folder.file_name().unwrap().to_string_lossy().into_owned();
@@ -38,6 +41,9 @@ fn a_running_programs_title_leads_its_entry() {
 
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
+    // Longer than a title has to settle: on the app's clock, which
+    // is stopped, the shell's title below still comes at once.
+    std::thread::sleep(flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(20));
     assert_eq!(entry(&t).title, name, "no title yet");
     // The shell's own word that a command began (fish, oh-my-zsh).
     t.feed(0, b"\x1b]2;claude\x07");

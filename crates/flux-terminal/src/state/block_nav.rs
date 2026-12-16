@@ -255,39 +255,4 @@ impl TerminalState {
         let out = self.rows_as_text(start..=end, history, top);
         (!out.is_empty()).then_some(out)
     }
-
-    /// Scroll so the previous (`-1`) / next (`+1`) block header sits at
-    /// the top of the viewport. Returns false when there is none.
-    pub fn scroll_to_block(&mut self, step: i32) -> bool {
-        if !self.blocks_enabled || self.is_alt_screen() {
-            return false;
-        }
-        let history = self.term.grid().history_size();
-        let offset = num::i64_from_usize(self.display_offset());
-        // Absolute row currently at the top of the viewport.
-        let top = self.tracker.abs(history, -num::i32_from_i64(offset));
-        let target = if step < 0 {
-            // Nearest header above the viewport top. Headers already in
-            // view can't be brought to the top (the viewport can't
-            // scroll below the tail), so they're not "previous".
-            self.tracker
-                .spans()
-                .filter(|s| !s.at_prompt() && s.prompt_start < top)
-                .map(|s| s.prompt_start)
-                .max()
-        } else {
-            self.tracker
-                .spans()
-                .filter(|s| !s.at_prompt() && s.prompt_start > top)
-                .map(|s| s.prompt_start)
-                .min()
-        };
-        let Some(target) = target else { return false };
-        let line = self.tracker.line(history, target);
-        // offset that puts `line` at viewport row 0: row = line + offset.
-        let want = (-line).clamp(0, num::i64_from_usize(history));
-        self.term
-            .scroll_display(Scroll::Delta(num::i32_from_i64(want - offset)));
-        true
-    }
 }

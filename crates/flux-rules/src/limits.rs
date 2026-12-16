@@ -30,3 +30,22 @@ pub(crate) const UNWRAP_OR_DEFAULTS: usize = 18;
 
 /// `_ => {}` and `_ => ()` arms.
 pub(crate) const EMPTY_CATCH_ALLS: usize = 11;
+
+/// `.unwrap_or(…)` calls: a set value where an error or a `None`
+/// was.
+pub(crate) const UNWRAP_ORS: usize = 51;
+
+/// `.map_or(…)` and `.map_or_else(…)` calls.
+pub(crate) const MAP_ORS: usize = 40;
+
+/// `let _name = …` bindings: a value held and never read. There
+/// are none; one that must be (a guard held to the end of a block)
+/// raises this and says why.
+pub(crate) const UNDERSCORE_NAMED_LETS: usize = 0;
+
+// How many pieces of global state shipped code holds today, each
+// named in `globals.rs`.
+
+/// Statics that can change: `static mut`, one in `thread_local!`,
+/// or one whose type names a lock, a cell, a once or an atomic.
+pub(crate) const GLOBAL_STATE: usize = 4;

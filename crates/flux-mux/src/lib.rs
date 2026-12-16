@@ -18,7 +18,8 @@ mod tree;
 
 pub use layout::{Layout, NodeLayout, TabLayout};
 pub use pane::{
-    Activity, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER, TITLE_SETTLE, activity,
+    Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
+    TITLE_SETTLE, activity,
 };
 pub use state::MuxState;
 pub use tab::{Attention, Page, Tab};

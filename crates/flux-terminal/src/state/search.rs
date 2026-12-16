@@ -197,21 +197,32 @@ impl TerminalState {
         );
         let mut origin = top;
         while let Some(m) = self.term.regex_search_right(&mut regex, origin, bottom) {
+            // The search was asked for `origin..=bottom` and can
+            // come back with a match from outside it. When `origin`
+            // is the cell a wide character left empty at the end of
+            // the last row, the terminal library starts on the row
+            // below and goes on round the scrollback: it gives a
+            // match under the view, or one from above (which, taken
+            // again, would be found again without end).
             if *m.start() < origin || *m.start() > bottom {
                 break;
             }
+            // The match starts in view. It can end under it: a wide
+            // character that did not fit the last row is found from
+            // the cell it left empty there, and lies on the row
+            // below. A cell under the view is passed over.
             let focused = search.focused.as_ref() == Some(&m);
             let mut point = *m.start();
             loop {
                 let row = point.line.0 + num::i32_from_usize(offset);
-                if (0..num::i32_from_usize(self.rows)).contains(&row) && point.column.0 < self.cols
-                {
-                    let mut cell = *grid.get(num::usize_from_i32(row), point.column.0);
+                if (0..num::i32_from_usize(self.rows)).contains(&row) {
+                    let row = num::usize_from_i32(row);
+                    let mut cell = *grid.get(row, point.column.0);
                     cell.flags |= CellFlags::SEARCH_MATCH;
                     if focused {
                         cell.flags |= CellFlags::SEARCH_FOCUS;
                     }
-                    grid.set(num::usize_from_i32(row), point.column.0, cell);
+                    grid.set(row, point.column.0, cell);
                 }
                 if point >= *m.end() {
                     break;

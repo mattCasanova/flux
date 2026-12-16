@@ -220,7 +220,10 @@ impl ThemeConfig {
         // Chrome palette: derive from the final base colors, then let
         // [theme.ui] override individual slots.
         theme.rederive_ui();
-        for (name, hex) in &self.ui {
+        // By name, so the warnings come in the same order each run.
+        let mut ui: Vec<(&String, &String)> = self.ui.iter().collect();
+        ui.sort_unstable();
+        for (name, hex) in ui {
             match Color::from_hex(hex) {
                 Some(color) => {
                     if !theme.ui.set_by_name(name, color) {

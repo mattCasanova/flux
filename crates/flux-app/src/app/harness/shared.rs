@@ -162,6 +162,13 @@ impl TestApp {
 }
 
 impl TestApp {
+    /// Stop the app's clock where it is. From here it moves only
+    /// when the test moves it (`clock_ahead`), so two steps are no
+    /// time apart however long the machine takes between them.
+    pub(super) fn stop_clock(&mut self) {
+        self.app.clock_stopped = Some(std::time::Instant::now());
+    }
+
     /// Run the clock on until a title counts as the running
     /// program's own, not the shell's word that a command has
     /// started.

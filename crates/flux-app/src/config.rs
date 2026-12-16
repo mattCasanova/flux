@@ -90,6 +90,9 @@ pub(crate) struct FluxConfig {
     /// panels), apart from the terminal's.
     #[serde(default)]
     pub ui: UiConfig,
+    /// `[terminal]` — what a program in a pane may ask of Flux.
+    #[serde(default)]
+    pub terminal: TerminalConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -200,6 +203,21 @@ pub(crate) struct InputConfig {
 impl Default for InputConfig {
     fn default() -> Self {
         Self { color: true }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct TerminalConfig {
+    /// A program in a pane may put text on the system clipboard
+    /// (OSC 52). No program may read the clipboard, whatever this
+    /// says.
+    #[serde(default = "default_true")]
+    pub osc52_write: bool,
+}
+
+impl Default for TerminalConfig {
+    fn default() -> Self {
+        Self { osc52_write: true }
     }
 }
 

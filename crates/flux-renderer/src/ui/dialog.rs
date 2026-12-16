@@ -171,11 +171,10 @@ impl Renderer {
         if !self.dialog.rect.as_ref().is_some_and(inside) {
             return DialogHit::Outside;
         }
-        self.dialog
-            .buttons
-            .iter()
-            .find(|(rect, _)| inside(rect))
-            .map_or(DialogHit::Panel, |(_, hit)| *hit)
+        match self.dialog.buttons.iter().find(|(rect, _)| inside(rect)) {
+            Some((_, hit)) => *hit,
+            None => DialogHit::Panel,
+        }
     }
 
     /// Mark the button under the pointer (`over` is what

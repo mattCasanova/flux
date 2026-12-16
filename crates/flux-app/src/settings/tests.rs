@@ -5,6 +5,8 @@ use flux_types::ResolvedTheme;
 
 use super::*;
 
+mod numbers;
+
 fn config() -> FluxConfig {
     toml::from_str(include_str!("../../../../resources/default-config.toml"))
         .expect("the shipped default config parses")
@@ -64,6 +66,31 @@ fn a_toggle_flips_and_a_change_lands_in_the_config() {
     assert_eq!(
         Setting::RestoreTabs.control(&config, "", &ResolvedTheme::default(), None),
         Control::Toggle(!was)
+    );
+}
+
+/// Whether programs may copy is a toggle on the page, kept in
+/// `[terminal] osc52_write`.
+#[test]
+fn the_clipboard_toggle_sets_terminal_osc52_write() {
+    let mut config = config();
+    assert!(config.terminal.osc52_write, "on as shipped");
+    let setting = Setting::ClipboardWrite;
+    assert_eq!(setting.place(), Some(("terminal", "osc52_write")));
+    assert!(
+        sections().iter().any(|(_, rows)| rows.contains(&setting)),
+        "it is on the page"
+    );
+    let Outcome::Set(change) =
+        setting.pressed(RowPart::Control, &config, &ResolvedTheme::default())
+    else {
+        panic!("a toggle press sets a value");
+    };
+    assert!(change.apply(&mut config));
+    assert!(!config.terminal.osc52_write);
+    assert_eq!(
+        setting.control(&config, "", &ResolvedTheme::default(), None),
+        Control::Toggle(false)
     );
 }
 
@@ -174,8 +201,16 @@ fn typed_text_is_trimmed_and_an_empty_font_is_refused() {
             value: Value::Text("Menlo".into())
         })
     );
-    assert!(Setting::FontFamily.typed("   ").is_err());
-    assert!(Setting::Theme.typed("12").is_err());
+    assert_eq!(
+        Setting::FontFamily.typed("   ").unwrap_err(),
+        "a font needs a name"
+    );
+    assert!(
+        Setting::Theme
+            .typed("12")
+            .unwrap_err()
+            .ends_with("is not typed")
+    );
 }
 
 #[test]
@@ -267,8 +302,14 @@ fn the_colors_section_has_a_swatch_for_every_slot() {
 #[test]
 fn a_typed_color_must_be_a_hex_code() {
     let red = Setting::Color(Slot::Base("red"));
-    assert!(red.typed("#12345").is_err());
-    assert!(red.typed("tomato").is_err());
+    for not_hex in ["#12345", "tomato"] {
+        assert!(
+            red.typed(not_hex)
+                .unwrap_err()
+                .starts_with("a color is # and six or eight hex digits"),
+            "{not_hex}"
+        );
+    }
     assert_eq!(
         red.typed(" #FF8800 "),
         Ok(Change {
@@ -334,115 +375,6 @@ fn the_view_shows_a_number_being_typed_in_its_stepper() {
         );
         assert_eq!(page.rows[0].control, Control::Stepper("14".into()));
     }
-}
-
-/// What typed text asks of each number: its own range, whole lines
-/// for the scrollback, and the line height's range is the config
-/// file's.
-#[test]
-fn a_typed_number_is_held_to_its_settings_range() {
-    let float = |setting, value| {
-        Ok(Change {
-            setting,
-            value: Value::Float(value),
-        })
-    };
-    let (least, most) = crate::config::LINE_HEIGHT;
-    assert_eq!((least, most), (0.5, 4.0));
-    for (setting, text, want) in [
-        (Setting::LineHeight, "0.5", float(Setting::LineHeight, 0.5)),
-        (Setting::LineHeight, " 4 ", float(Setting::LineHeight, 4.0)),
-        (
-            Setting::LineHeight,
-            "1.01",
-            float(Setting::LineHeight, 1.01),
-        ),
-        (
-            Setting::LineHeight,
-            "0.49",
-            Err("line height is 0.5 to 4".into()),
-        ),
-        (
-            Setting::LineHeight,
-            "4.01",
-            Err("line height is 0.5 to 4".into()),
-        ),
-        (
-            Setting::LineHeight,
-            "",
-            Err("line height is 0.5 to 4".into()),
-        ),
-        (
-            Setting::LineHeight,
-            "nan",
-            Err("line height is 0.5 to 4".into()),
-        ),
-    ] {
-        assert_eq!(setting.typed(text), want, "{setting:?} {text:?}");
-    }
-}
-
-/// A typed number is held to what the config file takes for its
-/// setting, not to where + and − stop, and the scrollback to whole
-/// lines. A row takes only the characters its value can
-/// hold.
-#[test]
-fn each_number_names_its_own_range_and_takes_its_own_characters() {
-    let refused = |range: &str| Err(range.to_string());
-    let number = |setting, value| {
-        Ok(Change {
-            setting,
-            value: Value::Float(value),
-        })
-    };
-    let lines = |value| {
-        Ok(Change {
-            setting: Setting::ScrollbackLines,
-            value: Value::Int(value),
-        })
-    };
-    for (setting, text, want) in [
-        (Setting::FontSize, "13.5", number(Setting::FontSize, 13.5)),
-        (Setting::FontSize, "60", number(Setting::FontSize, 60.0)),
-        (Setting::FontSize, "3.99", refused("text size is 4 to 200")),
-        (Setting::FontSize, "201", refused("text size is 4 to 200")),
-        (
-            Setting::UiSize,
-            "25",
-            refused("interface text size is 9 to 24"),
-        ),
-        (Setting::Padding, "400", number(Setting::Padding, 400.0)),
-        (Setting::Padding, "401", refused("padding is 0 to 400")),
-        (
-            Setting::SidebarWidth,
-            "59",
-            refused("sidebar width is 60 to 2000"),
-        ),
-        (Setting::ScrollbackLines, "2500", lines(2500)),
-        (Setting::ScrollbackLines, "0", lines(0)),
-        (Setting::ScrollbackLines, "10000000", lines(10_000_000)),
-        (
-            Setting::ScrollbackLines,
-            "2500.5",
-            refused("scrollback is 0 to 10000000"),
-        ),
-        (
-            Setting::ScrollbackLines,
-            "10000001",
-            refused("scrollback is 0 to 10000000"),
-        ),
-    ] {
-        assert_eq!(setting.typed(text), want, "{setting:?} {text:?}");
-    }
-    assert!(Setting::ScrollbackLines.takes("10", '0'));
-    assert!(!Setting::ScrollbackLines.takes("10", '.'), "whole lines");
-    assert!(Setting::LineHeight.takes("1", '.'));
-    assert!(!Setting::LineHeight.takes("1.", '.'), "one point");
-    assert!(!Setting::LineHeight.takes("1.05", '5'), "two decimals");
-    assert!(
-        Setting::FontFamily.takes("Menlo", ' '),
-        "a name takes anything"
-    );
 }
 
 /// A number typed past where the buttons stop is stepped back

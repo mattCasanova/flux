@@ -35,6 +35,19 @@ macOS job is.
 
 ## The record
 
+
+- pane-styles*@*.png: a wide character keeps its right half, which the next cell's background covered; the row flagged dim and hidden is not drawn, as hidden text shows only its background
+- pane-header@*.png: the same grid under a header: wide characters are whole, the hidden row is not drawn
+- pane-header-running@*.png: the same grid under a running command's header: wide characters are whole, the hidden row is not drawn
+- pane-header-failed@*.png: the same grid under a failed command's header: wide characters are whole, the hidden row is not drawn
+- pane-header-failed-running-long@*.png: the same grid under a long header: wide characters are whole, the hidden row is not drawn
+- pane-cursor-*@*.png: the same grid with a cursor: wide characters are whole, the hidden row is not drawn
+- pane-anchored-no-cursor@*.png: the same grid anchored at the foot: wide characters are whole, the hidden row is not drawn
+- pane-anchored-on-its-text@*.png: the same grid anchored on its text: wide characters are whole, the hidden row is not drawn
+- cursor-o*@*.png: the same grid: wide characters whole, the hidden row not drawn; and a cursor on a wide character covers both its cells from either half (#70)
+- panes-one-driving@*.png: two panes of the same grid: wide characters are whole, the hidden row is not drawn
+- window-everything@*.png: the same grid in a window: wide characters are whole, the hidden row is not drawn
+- window-split-*@*.png: the same grid in split panes: wide characters are whole, the hidden row is not drawn
 - places@*.txt: the number of a stepper is now a place to press, to type over it
 - page-beside-a-sidebar@*.png: the number field is as wide as its longest value
 - page-crowded@*.png: the number field is as wide as its longest value

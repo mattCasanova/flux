@@ -28,6 +28,8 @@ mod embedded;
 #[cfg(test)]
 mod file_length;
 #[cfg(test)]
+mod globals;
+#[cfg(test)]
 mod known;
 #[cfg(test)]
 mod layers;
