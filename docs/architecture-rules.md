@@ -216,29 +216,37 @@ variant of `Action` (`Action::Copy`) or of `Area` (`Area::Tabs`)
 either reads it or builds it.
 
 - *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
-  `matches!`) is for eleven functions, named with their file. In
-  `app/keyboard.rs`: `run_action`, the only reader of `Area`, which
-  matches on nothing but the category (`action.area()`) and hands
-  each category its own; the six it hands them to, one for each
-  category of the `actions!` table (`run_tab_action`,
-  `run_pane_action`, `run_block_action`, `run_edit_action`,
-  `run_scroll_action` and `run_view_action`); and `undo_or_redo`
-  (handed its two actions by `run_edit_action`). Then `title` in
-  `menu.rs` (which items get `…`), `on_settings` in
-  `app/settings.rs` (whether the action has anything to act on),
-  and `results` in `palette.rs` (leaves the palette out of its own
-  list).
+  `matches!`) is for eleven functions, named with their file and
+  with the one enum each may read.
+  - `Area`, in one function: `run_action` in `app/keyboard.rs`,
+    which matches on nothing but the category (`action.area()`) and
+    hands each category its own. A variant of `Action` read there
+    is a fault.
+  - `Action`, in ten. In `app/keyboard.rs`, the six `run_action`
+    hands the categories to, one for each category of the
+    `actions!` table (`run_tab_action`, `run_pane_action`,
+    `run_block_action`, `run_edit_action`, `run_scroll_action` and
+    `run_view_action`), and `undo_or_redo` (handed its two actions
+    by `run_edit_action`). Then `title` in `menu.rs` (which items
+    get `…`), `on_settings` in `app/settings.rs` (whether the action
+    has anything to act on), and `results` in `palette.rs` (leaves
+    the palette out of its own list). A variant of `Area` read in
+    any of them is a fault.
 - A category's own `Action`, which the `actions!` table writes for
   each category (`tabs::Action::NewTab`), is read and built as
   `Action` is: the rule reads `Action::` after any path. `Area`, an
-  action as its category's own (`Area::Tabs(own)`), is too.
+  action as its category's own (`Area::Tabs(own)`), is read and
+  built by the same rule, with `run_action` its only reader.
 - *Building* (any other naming: an argument, a table entry) is for
   the places that hand an action on: all of `menu.rs` and
   `keys/defaults.rs`, `cheat_sheet` in `palette.rs`, `pressed` in
   `settings/control.rs`.
-- Either enum under another name (`Action as`, `Action::*`,
-  `Action::{`, and the same for `Area`) is refused everywhere. The six `use Entry::Action as
-  Do` lines in `menu.rs` are named as let be: that is the menu's
+- Either enum under another name is refused everywhere: `Action
+  as`, `Action::*`, `Action::{`, a `type` that names it (`type A =
+  Action;`, an associated type too), and one of its variants under
+  another name (`use …::Action::Copy as C`, refused even where it
+  may be built); and the same for `Area`. The six `use Entry::Action
+  as Do` lines in `menu.rs` are named as let be: that is the menu's
   own `Entry::Action`, which shares the word.
 
 **Why.** A key, a menu item and the palette must do the same thing
@@ -278,6 +286,13 @@ rule does not read.
 - A variant named inside the braces of a pattern
   (`let Tool { run: Action::Copy } = x`): read as built, since the
   statement is cut at the brace.
+- A variant brought in under its own name in a file that may build
+  (`use crate::keys::Area::Tabs;` in `menu.rs`), then matched bare
+  (`Tabs(own) =>`): the `use` reads as a build, and a bare variant
+  is not read. In any other file the `use` is itself a fault.
+- `Self::Tabs` in a method of either enum written outside `keys.rs`
+  (`impl Area { … }` in another module): the rule does not read
+  `Self::` anywhere (see "By convention").
 
 ## 7. Our own enums get no catch-all
 
