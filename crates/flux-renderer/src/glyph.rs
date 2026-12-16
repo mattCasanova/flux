@@ -18,10 +18,9 @@ impl Renderer {
     /// The glyph's `placement_top` is the distance from baseline to top of the bitmap,
     /// `placement_left` is the horizontal offset from the cell's origin.
     //
-    // Nine arguments is over clippy's default cap but bundling them into a
-    // struct would just move the ceremony to the caller (the grid and
-    // input-bar loops invoke this per cell). The hot-path shape
-    // is the right tradeoff here.
+    // The one function allowed more than five arguments (clippy.toml):
+    // the grid and input-bar loops call it for every cell, and a
+    // struct of these would be built and taken apart at each call.
     #[expect(
         clippy::too_many_arguments,
         reason = "called once per cell: a struct of these would be built and taken apart at every call"

@@ -127,9 +127,15 @@ fn places_of_menus(out: &mut String, camera: &Camera) {
         renderer.hide_autocomplete_popup();
         menu_places(out, &renderer, stage, "after-hide");
         show_menu(&mut renderer, stage, menu, Some(&about));
+        // Nothing on offer, at a place a menu could well stand.
         renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &[],
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: 400.0,
+            col: 3,
+            row_y: 300.0,
             detail: Some(&about),
-            ..CompletionMenu::default()
         });
         menu_places(out, &renderer, stage, "after-empty");
         show_menu(&mut renderer, stage, menu, Some(&about));

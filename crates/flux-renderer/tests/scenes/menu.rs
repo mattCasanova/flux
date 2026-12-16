@@ -134,8 +134,17 @@ pub(crate) fn menu_scenes(camera: &mut Camera) {
     }
     camera.shot("menu-none", |renderer, stage| {
         show_menu(renderer, stage, &MENU_CASES[1], None);
-        // Nothing on offer: no menu, wherever it is asked for.
-        renderer.set_autocomplete_popup(&CompletionMenu::default());
+        // Nothing on offer: no menu, though the place asked for
+        // is one a menu could well stand in.
+        renderer.set_autocomplete_popup(&CompletionMenu {
+            candidates: &[],
+            selected: 0,
+            pane_x: 0.0,
+            pane_w: 400.0,
+            col: 3,
+            row_y: 300.0,
+            detail: None,
+        });
     });
 }
 

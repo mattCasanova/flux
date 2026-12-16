@@ -1,6 +1,9 @@
 # Limits clippy holds every function to, tests included. They only
 # go down, and all three are where they are meant to stay. (`self`
-# is one of a method's arguments.)
+# is one of a method's arguments.) Two functions are let past one,
+# each by name and with its reason where it stands: `render_glyph`
+# (arguments; called for every cell) and `App::new` (lines; one for
+# each field of `App`, until `App` is split).
 #
 # File length is not clippy's to check: see crates/flux-rules.
 too-many-lines-threshold = 60

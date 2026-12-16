@@ -59,7 +59,7 @@ pub struct MenuDetail {
 /// It belongs to one pane, wherever the sidebar and splits put
 /// that, and stands above the cursor in that pane's input bar. With
 /// nothing on offer there is no menu.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CompletionMenu<'a> {
     /// The names on offer that are in view, each with its kind.
     pub candidates: &'a [(String, PopupKind)],
