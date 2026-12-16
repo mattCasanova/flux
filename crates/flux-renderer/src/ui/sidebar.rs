@@ -87,23 +87,22 @@ pub enum TabStatus {
 /// A panel too narrow to hold the button beside the status dot has
 /// none: the rect is empty, so nothing is drawn and nothing is hit.
 fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
-    let pt = |points: f32| (points * scale).round();
     let entry_top = top
-        + pt(measure::SIDEBAR_TOP_PAD)
-        + num::f32_from_usize(index) * pt(measure::SIDEBAR_ENTRY);
+        + measure::px(measure::SIDEBAR_TOP_PAD, scale)
+        + num::f32_from_usize(index) * measure::px(measure::SIDEBAR_ENTRY, scale);
     let x = width
-        - pt(measure::SIDEBAR_ENTRY_INSET)
-        - pt(measure::SIDEBAR_ENTRY_PAD) * 0.5
-        - pt(measure::CLOSE_BUTTON);
+        - measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
+        - measure::px(measure::SIDEBAR_ENTRY_PAD, scale) * 0.5
+        - measure::px(measure::CLOSE_BUTTON, scale);
     let text_left = text_left(scale);
     let size = if x < text_left {
         0.0
     } else {
-        pt(measure::CLOSE_BUTTON)
+        measure::px(measure::CLOSE_BUTTON, scale)
     };
     Rect::new(
         x.max(0.0),
-        entry_top + ((pt(measure::SIDEBAR_ENTRY) - size) * 0.5).round(),
+        entry_top + ((measure::px(measure::SIDEBAR_ENTRY, scale) - size) * 0.5).round(),
         size,
         size,
     )
@@ -112,11 +111,10 @@ fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
 /// Where an entry's words start, in pixels from the panel's left
 /// edge: past the icon.
 fn text_left(scale: f32) -> f32 {
-    let pt = |points: f32| (points * scale).round();
-    pt(measure::SIDEBAR_ENTRY_INSET)
-        + pt(measure::SIDEBAR_ENTRY_PAD)
-        + pt(measure::SIDEBAR_ICON)
-        + pt(measure::SIDEBAR_ICON_GAP)
+    measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
+        + measure::px(measure::SIDEBAR_ENTRY_PAD, scale)
+        + measure::px(measure::SIDEBAR_ICON, scale)
+        + measure::px(measure::SIDEBAR_ICON_GAP, scale)
 }
 
 /// `color`, shown as far as `shown` (0 to 1) says.
@@ -181,7 +179,7 @@ struct Slot {
 }
 
 /// The line a working entry's bar runs along: its left end, its
-/// length, the height of its middle, and how thick the bar is.
+/// length, the y of its middle line, and how thick the bar is.
 struct Track {
     left: f32,
     length: f32,
@@ -191,20 +189,19 @@ struct Track {
 
 impl Panel {
     fn new(canvas: &Canvas<'_>, look: SidebarLook, scale: f32, window_h: f32) -> Self {
-        let pt = |points: f32| canvas.pt(points).round();
         let (inset, pad) = (
-            pt(measure::SIDEBAR_ENTRY_INSET),
-            pt(measure::SIDEBAR_ENTRY_PAD),
+            canvas.px(measure::SIDEBAR_ENTRY_INSET),
+            canvas.px(measure::SIDEBAR_ENTRY_PAD),
         );
         Self {
             look,
             scale,
             window_h,
-            entry_h: pt(measure::SIDEBAR_ENTRY),
-            first_top: look.top + pt(measure::SIDEBAR_TOP_PAD),
+            entry_h: canvas.px(measure::SIDEBAR_ENTRY),
+            first_top: look.top + canvas.px(measure::SIDEBAR_TOP_PAD),
             inset,
             pad,
-            icon: pt(measure::SIDEBAR_ICON),
+            icon: canvas.px(measure::SIDEBAR_ICON),
             text_left: text_left(scale),
             text_right: look.width - inset - pad,
         }
@@ -246,7 +243,7 @@ impl Panel {
     fn entry(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) {
         let ui = canvas.ui;
         // A hair of space between neighbors' highlights.
-        let gap = canvas.pt(measure::SIDEBAR_ENTRY_GAP).round();
+        let gap = canvas.px(measure::SIDEBAR_ENTRY_GAP);
         let highlight = Rect::new(
             self.inset,
             slot.band.top + gap,
@@ -254,21 +251,17 @@ impl Panel {
             self.entry_h - gap * 2.0,
         );
         let bg = canvas.tab_mark(highlight, slot.focused, slot.hovered);
-        let title_fg = if slot.focused {
-            ui.tab_focused_text
-        } else {
-            ui.tab_text
-        };
+        let title_fg = title_color(ui, slot.focused);
         if let Some(sweep) = entry.sweep {
             draw_sweep(canvas, sweep, &self.track(canvas, slot.band));
         }
-        self.icon_and_dot(canvas, entry, slot, (title_fg, bg.unwrap_or(ui.tab_bg)));
+        self.icon_and_dot(canvas, entry, slot, bg.unwrap_or(ui.tab_bg));
         // The words are worth drawing once they can be read.
         let words = self.look.labels > 0.05;
         if !words {
             return;
         }
-        let room = self.far_end(canvas, entry, slot).max(0.0);
+        let room = self.far_end_and_room(canvas, entry, slot).max(0.0);
         let weight = if slot.focused {
             UiWeight::Semibold
         } else {
@@ -290,8 +283,8 @@ impl Panel {
 
     /// Where the bar of a working entry in `band` runs.
     fn track(&self, canvas: &Canvas<'_>, band: Band) -> Track {
-        let thick = canvas.pt(measure::SWEEP_THICK).round().max(1.0);
-        let stands_off = canvas.pt(measure::SWEEP_LIFT).round();
+        let thick = canvas.px(measure::SWEEP_THICK).max(1.0);
+        let stands_off = canvas.px(measure::SWEEP_LIFT);
         let left = self.inset + self.pad;
         Track {
             left,
@@ -304,16 +297,16 @@ impl Panel {
     }
 
     /// The icon, in the middle of the entry's height, with the
-    /// status dot on its lower right corner. `colors` are the icon's
-    /// and the entry's own background.
+    /// status dot on its lower right corner. `entry_bg` is what the
+    /// entry is drawn on: the dot is ringed with it.
     fn icon_and_dot(
         &self,
         canvas: &mut Canvas<'_>,
         entry: &SidebarEntry,
         slot: Slot,
-        colors: (Color, Color),
+        entry_bg: Color,
     ) {
-        let (icon_fg, entry_bg) = colors;
+        let icon_fg = title_color(canvas.ui, slot.focused);
         let icon = self.icon;
         let icon_x = self.inset + self.pad;
         let icon_y = slot.band.center(icon);
@@ -321,8 +314,8 @@ impl Panel {
         let Some((color, hollow)) = status_mark(canvas.ui, entry.status) else {
             return;
         };
-        let size = canvas.pt(measure::STATUS_DOT).round();
-        let reach = canvas.pt(measure::STATUS_DOT_REACH).round();
+        let size = canvas.px(measure::STATUS_DOT);
+        let reach = canvas.px(measure::STATUS_DOT_REACH);
         let rect = Rect::new(
             icon_x + icon - size + reach,
             icon_y + icon - size + reach,
@@ -331,7 +324,7 @@ impl Panel {
         );
         // A ring of the entry's own background, so the dot reads as
         // sitting on the icon, not as part of it.
-        let ring = canvas.pt(measure::STATUS_DOT_RING).round();
+        let ring = canvas.px(measure::STATUS_DOT_RING);
         let around = Rect::new(
             rect.x - ring,
             rect.y - ring,
@@ -342,16 +335,18 @@ impl Panel {
         canvas.dot(rect, color, hollow);
     }
 
-    /// The entry's far end: the close button on the hovered entry,
-    /// else the key that goes to the tab. Says how many pixels are
-    /// left for the words, which stop short of whichever is there.
-    fn far_end(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) -> f32 {
+    /// Draw the entry's far end: the close button on the hovered
+    /// entry, else the key that goes to the tab. Says how many pixels
+    /// are left for the words, which stop short of whichever is
+    /// there. (The key's width is known only once it is shaped, so
+    /// the room cannot be worked out first.)
+    fn far_end_and_room(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) -> f32 {
         let ui = canvas.ui;
         let room = self.text_right - self.text_left;
         let close_gap = canvas.pt(measure::CLOSE_GAP);
         let button = close_rect(slot.index, self.look.width, self.look.top, self.scale);
         if sidebar_shows_close(self.look.labels) && slot.hovered && button.width > 0.0 {
-            let x = canvas.pt(measure::CLOSE_ICON).round();
+            let x = canvas.px(measure::CLOSE_ICON);
             canvas.icon(
                 Icon::X,
                 centered(button.x, button.width, x),
@@ -375,6 +370,15 @@ impl Panel {
         let color = faded(ui.input_dim, self.look.labels);
         canvas.draw(&hint, hint_left, slot.band.text_top(size), color);
         hint_left - close_gap - self.text_left
+    }
+}
+
+/// The color of an entry's icon and title.
+const fn title_color(ui: &flux_types::UiColors, focused: bool) -> Color {
+    if focused {
+        ui.tab_focused_text
+    } else {
+        ui.tab_text
     }
 }
 
@@ -414,7 +418,7 @@ fn draw_comet(canvas: &mut Canvas<'_>, at: f32, track: &Track) {
     let at = at.clamp(0.0, 1.0);
     let eased = at * at * (3.0 - 2.0 * at);
     let piece = track.length * measure::SWEEP_PIECE;
-    let head = canvas.pt(measure::SWEEP_HEAD).round();
+    let head = canvas.px(measure::SWEEP_HEAD);
     let thin = canvas.pt(measure::SWEEP_TAIL_THIN).max(1.0);
     // The head's middle runs from just off the left end to just off
     // the right.
@@ -453,9 +457,8 @@ impl Renderer {
     /// The panel's width as a rail, in pixels: an icon and the space
     /// around it.
     pub fn sidebar_rail_width(&self) -> f32 {
-        let pt = |points: f32| self.pt(points).round();
-        (pt(measure::SIDEBAR_ENTRY_INSET) + pt(measure::SIDEBAR_ENTRY_PAD)) * 2.0
-            + pt(measure::SIDEBAR_ICON)
+        (self.px(measure::SIDEBAR_ENTRY_INSET) + self.px(measure::SIDEBAR_ENTRY_PAD)) * 2.0
+            + self.px(measure::SIDEBAR_ICON)
     }
 
     /// The clickable rect of entry `index`'s close button, for a panel
@@ -466,12 +469,12 @@ impl Renderer {
 
     /// Height of one sidebar entry in pixels.
     pub fn sidebar_entry_height(&self) -> f32 {
-        self.pt(measure::SIDEBAR_ENTRY).round()
+        self.px(measure::SIDEBAR_ENTRY)
     }
 
     /// Pixels between the titlebar and the first entry.
     pub fn sidebar_top_pad(&self) -> f32 {
-        self.pt(measure::SIDEBAR_TOP_PAD).round()
+        self.px(measure::SIDEBAR_TOP_PAD)
     }
 
     /// Take the sidebar off the screen.

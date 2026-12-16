@@ -82,6 +82,8 @@ struct Painter<'a, 'c> {
     page: &'a PageView,
     area: Rect,
     hover: PageHover,
+    /// The color of the mark behind a row.
+    faint: Color,
 }
 
 /// The column the chosen section's rows are in: its left edge and
@@ -96,53 +98,78 @@ struct Column {
     row_h: f32,
 }
 
+/// Where the list of sections is: down the left of `area`.
+fn nav_rect(canvas: &Canvas<'_>, area: Rect) -> Rect {
+    let nav_w = canvas.px(measure::PAGE_NAV_WIDTH).min(area.width * 0.4);
+    Rect::new(area.x, area.y, nav_w, area.height)
+}
+
+impl Column {
+    /// The column right of the section list `nav`, in `area`.
+    fn beside(canvas: &Canvas<'_>, nav: Rect, area: Rect) -> Self {
+        let pad = canvas.px(measure::PAGE_PAD);
+        let x = nav.x + nav.width + pad;
+        let width = (area.x + area.width - pad - x)
+            .min(canvas.pt(measure::PAGE_MAX_WIDTH))
+            .max(0.0);
+        let heading_size = canvas.pt(measure::HEADING_PT);
+        let heading_top = area.y + canvas.px(measure::PAGE_HEADING_TOP);
+        Self {
+            x,
+            width,
+            heading_top,
+            heading_size,
+            rows_top: heading_top
+                + ui_line_height(heading_size)
+                + canvas.px(measure::PAGE_HEADING_GAP),
+            row_h: canvas.px(measure::PAGE_ROW),
+        }
+    }
+}
+
 impl Painter<'_, '_> {
-    /// The list of sections down the left, with the line of small
-    /// print at its foot. Says where the list is.
-    fn nav(&mut self) -> Rect {
+    /// The list of sections in `nav`, with the line of small print
+    /// at its foot.
+    fn nav(&mut self, nav: Rect) {
         let ui = self.canvas.ui;
-        let area = self.area;
-        let nav_w = self
-            .canvas
-            .pt(measure::PAGE_NAV_WIDTH)
-            .round()
-            .min(area.width * 0.4);
-        let nav = Rect::new(area.x, area.y, nav_w, area.height);
         self.canvas.fill(nav, ui.tab_bg);
         let line = self.canvas.hairline();
         self.canvas.fill(
             Rect::new(nav.x + nav.width - line, nav.y, line, nav.height),
             ui.divider,
         );
-        for index in 0..self.page.sections.len() {
-            if !self.section(nav, index) {
+        let page = self.page;
+        for (index, name) in page.sections.iter().enumerate() {
+            let Some(row) = self.section_rect(nav, index) else {
                 break;
-            }
+            };
+            self.section(row, index, name);
         }
         self.footer(nav);
-        nav
     }
 
-    /// One section's name in the list. False, and nothing drawn,
+    /// Where section `index`'s name goes in the list `nav`. `None`
     /// where it would run off the foot of the page.
-    fn section(&mut self, nav: Rect, index: usize) -> bool {
-        let Some(name) = self.page.sections.get(index) else {
-            return false;
-        };
-        let canvas = &mut *self.canvas;
-        let ui = canvas.ui;
-        let nav_pad = canvas.pt(measure::PAGE_NAV_PAD).round();
-        let nav_row = canvas.pt(measure::PAGE_NAV_ROW).round();
-        let label_size = canvas.pt(measure::LABEL_PT);
+    fn section_rect(&self, nav: Rect, index: usize) -> Option<Rect> {
+        let canvas = &*self.canvas;
+        let nav_pad = canvas.px(measure::PAGE_NAV_PAD);
+        let nav_row = canvas.px(measure::PAGE_NAV_ROW);
         let row = Rect::new(
             nav.x + nav_pad,
-            nav.y + canvas.pt(measure::PAGE_NAV_TOP).round() + num::f32_from_usize(index) * nav_row,
+            nav.y + canvas.px(measure::PAGE_NAV_TOP) + num::f32_from_usize(index) * nav_row,
             (nav.width - nav_pad * 2.0).max(0.0),
-            nav_row - canvas.pt(measure::PAGE_NAV_GAP).round(),
+            nav_row - canvas.px(measure::PAGE_NAV_GAP),
         );
-        if row.y + row.height > self.area.y + self.area.height {
-            return false;
-        }
+        let off_the_foot = row.y + row.height > self.area.y + self.area.height;
+        (!off_the_foot).then_some(row)
+    }
+
+    /// One section's `name` in the list, in `row`.
+    fn section(&mut self, row: Rect, index: usize, name: &str) {
+        let canvas = &mut *self.canvas;
+        let ui = canvas.ui;
+        let nav_pad = canvas.px(measure::PAGE_NAV_PAD);
+        let label_size = canvas.pt(measure::LABEL_PT);
         let chosen = index == self.page.section;
         let hovered = self.hover == Some(PageHit::Section(index));
         canvas.tab_mark(row, chosen, hovered);
@@ -159,7 +186,6 @@ impl Painter<'_, '_> {
             color,
         );
         self.hits.push((row, PageHit::Section(index)));
-        true
     }
 
     /// The dim line at the foot of the section list.
@@ -168,7 +194,7 @@ impl Painter<'_, '_> {
             return;
         }
         let canvas = &mut *self.canvas;
-        let nav_pad = canvas.pt(measure::PAGE_NAV_PAD).round();
+        let nav_pad = canvas.px(measure::PAGE_NAV_PAD);
         let size = canvas.pt(measure::DETAIL_PT);
         let text = canvas.text(
             &self.page.footer,
@@ -179,54 +205,37 @@ impl Painter<'_, '_> {
         canvas.draw(
             &text,
             nav.x + nav_pad * 2.0,
-            nav.y + nav.height
-                - ui_line_height(size)
-                - canvas.pt(measure::PAGE_FOOTER_BOTTOM).round(),
+            nav.y + nav.height - ui_line_height(size) - canvas.px(measure::PAGE_FOOTER_BOTTOM),
             canvas.ui.input_dim,
         );
     }
 
-    /// The heading over the rows, right of the section list `nav`.
-    /// Says where the column of rows under it is.
-    fn heading(&mut self, nav: Rect) -> Column {
+    /// The heading over the rows of `column`.
+    fn heading(&mut self, column: &Column) {
         let canvas = &mut *self.canvas;
-        let area = self.area;
-        let pad = canvas.pt(measure::PAGE_PAD).round();
-        let x = nav.x + nav.width + pad;
-        let width = (area.x + area.width - pad - x)
-            .min(canvas.pt(measure::PAGE_MAX_WIDTH))
-            .max(0.0);
-        let heading_size = canvas.pt(measure::HEADING_PT);
-        let heading_top = area.y + canvas.pt(measure::PAGE_HEADING_TOP).round();
-        let heading = canvas.text(&self.page.heading, heading_size, UiWeight::Semibold, width);
-        canvas.draw(&heading, x, heading_top, canvas.ui.input_text);
-        Column {
-            x,
-            width,
-            heading_top,
-            heading_size,
-            rows_top: heading_top
-                + ui_line_height(heading_size)
-                + canvas.pt(measure::PAGE_HEADING_GAP).round(),
-            row_h: canvas.pt(measure::PAGE_ROW).round(),
-        }
+        let heading = canvas.text(
+            &self.page.heading,
+            column.heading_size,
+            UiWeight::Semibold,
+            column.width,
+        );
+        let ink = canvas.ui.input_text;
+        canvas.draw(&heading, column.x, column.heading_top, ink);
     }
 
-    /// Row `index` of the page, the `shown`th on screen: its mark,
-    /// its control against its right edge, and its label over its
-    /// detail in what is left. `faint` is the mark's color.
-    fn row(&mut self, column: &Column, shown: usize, index: usize, faint: Color) {
-        let Some(row) = self.page.rows.get(index) else {
-            return;
-        };
+    /// `row`, the page's row `index` and the `shown`th on screen: its
+    /// mark, its control against its right edge, and its label over
+    /// its detail in what is left.
+    fn row(&mut self, column: &Column, shown: usize, index: usize, row: &PageRow) {
+        let faint = self.faint;
         let canvas = &mut *self.canvas;
         let ui = canvas.ui;
-        let row_pad = canvas.pt(measure::PAGE_ROW_PAD).round();
+        let row_pad = canvas.px(measure::PAGE_ROW_PAD);
         let rect = Rect::new(
             column.x - row_pad,
             column.rows_top + num::f32_from_usize(shown) * column.row_h,
             column.width + row_pad * 2.0,
-            column.row_h - canvas.pt(measure::PAGE_ROW_GAP).round(),
+            column.row_h - canvas.px(measure::PAGE_ROW_GAP),
         );
         let focused = self.page.focus == Some(index);
         let hovered = matches!(self.hover, Some(PageHit::Row(at, _)) if at == index);
@@ -312,8 +321,7 @@ impl Renderer {
         let top = self.pt(measure::PAGE_HEADING_TOP)
             + ui_line_height(self.pt(measure::HEADING_PT))
             + self.pt(measure::PAGE_HEADING_GAP);
-        num::usize_from_f32(((area.height - top) / self.pt(measure::PAGE_ROW).round()).floor())
-            .max(1)
+        num::usize_from_f32(((area.height - top) / self.px(measure::PAGE_ROW)).floor()).max(1)
     }
 
     /// What of the page the point (`x`, `y`), in pixels, is over.
@@ -363,19 +371,21 @@ impl Renderer {
         let mut canvas = self.canvas(&ui, &mut instances);
         // The page itself, over whatever the panes drew.
         canvas.fill(area, clear);
+        let nav = nav_rect(&canvas, area);
+        let column = Column::beside(&canvas, nav, area);
         let mut painter = Painter {
             canvas: &mut canvas,
             hits: &mut hits,
             page,
             area,
             hover,
+            faint: between(clear, ui.popup_selected_bg),
         };
-        let nav = painter.nav();
-        let column = painter.heading(nav);
-        let faint = between(clear, ui.popup_selected_bg);
-        let on_show = (0..page.rows.len()).skip(page.first_row).take(fits);
-        for (shown, index) in on_show.enumerate() {
-            painter.row(&column, shown, index, faint);
+        painter.nav(nav);
+        painter.heading(&column);
+        let on_show = page.rows.iter().enumerate().skip(page.first_row).take(fits);
+        for (shown, (index, row)) in on_show.enumerate() {
+            painter.row(&column, shown, index, row);
         }
         painter.more_rows_note(&column, fits);
 

@@ -63,20 +63,31 @@ struct Sizes {
     /// The two sizes of text.
     label: f32,
     detail: f32,
+    /// How far in a line's text starts: room for an icon, if any
+    /// line of the card has one.
+    indent: f32,
 }
 
 impl Sizes {
-    fn on(canvas: &Canvas<'_>) -> Self {
-        let pt = |points: f32| canvas.pt(points).round();
+    /// The sizes `card` is drawn at.
+    fn of(canvas: &Canvas<'_>, card: &SidebarCard) -> Self {
+        let icon = canvas.px(measure::CARD_ICON);
+        let icon_gap = canvas.px(measure::CARD_ICON_GAP);
+        let indent = if card.lines.iter().any(|line| line.icon.is_some()) {
+            icon + icon_gap
+        } else {
+            0.0
+        };
         Self {
-            pad: pt(measure::CARD_PAD),
-            gap: pt(measure::CARD_GAP),
-            row: pt(measure::CARD_ROW),
-            icon: pt(measure::CARD_ICON),
-            icon_gap: pt(measure::CARD_ICON_GAP),
-            chip_h: pt(measure::CHIP_HEIGHT),
-            chip_pad: pt(measure::CHIP_PAD),
-            chip_dot: pt(measure::STATUS_DOT),
+            indent,
+            pad: canvas.px(measure::CARD_PAD),
+            gap: canvas.px(measure::CARD_GAP),
+            row: canvas.px(measure::CARD_ROW),
+            icon,
+            icon_gap,
+            chip_h: canvas.px(measure::CHIP_HEIGHT),
+            chip_pad: canvas.px(measure::CHIP_PAD),
+            chip_dot: canvas.px(measure::STATUS_DOT),
             label: canvas.pt(measure::LABEL_PT),
             detail: canvas.pt(measure::DETAIL_PT),
         }
@@ -123,34 +134,31 @@ fn shape_line<'c>(
     }
 }
 
-/// Draw `card` beside the point `at` (left, top) in a window of
-/// size `window`, moved up if it would run off the bottom. Says
-/// where it went; `None`, and nothing drawn, where there is no room
-/// beside the panel.
+/// Draw `card` beside the point (`left`, `top`) in `window`, moved
+/// up if it would run off the bottom. Says where it went; `None`,
+/// and nothing drawn, where there is no room beside the panel.
 fn draw_card(
     canvas: &mut Canvas<'_>,
     card: &SidebarCard,
-    at: (f32, f32),
-    window: (f32, f32),
+    left: f32,
+    top: f32,
+    window: Rect,
 ) -> Option<Rect> {
-    let sizes = Sizes::on(canvas);
-    let Sizes { pad, gap, .. } = sizes;
-    let left = (at.0 + gap).round();
+    let sizes = Sizes::of(canvas, card);
+    let Sizes {
+        pad, gap, indent, ..
+    } = sizes;
+    let left = (left + gap).round();
     let most = canvas
         .pt(measure::CARD_MOST)
-        .min(window.0 - left - gap)
+        .min(window.width - left - gap)
         .round();
-    let least = canvas.pt(measure::CARD_LEAST).round();
+    let least = canvas.px(measure::CARD_LEAST);
     let fits = most >= least;
     if !fits {
         return None;
     }
     let room = most - pad * 2.0;
-    let indent = if card.lines.iter().any(|line| line.icon.is_some()) {
-        sizes.icon + sizes.icon_gap
-    } else {
-        0.0
-    };
     // Shape first: the card is as wide as its longest line.
     let chip = card.state.as_ref().map(|(status, words)| {
         let chip_room = room - sizes.chip_pad * 2.0 - sizes.chip_dot - sizes.icon_gap;
@@ -176,7 +184,7 @@ fn draw_card(
         0.0
     };
     let height = pad * 2.0 + chip_rows + sizes.row * num::f32_from_usize(lines.len());
-    let top = at.1.min(window.1 - height - gap).max(gap).round();
+    let top = top.min(window.height - height - gap).max(gap).round();
     let rect = Rect::new(left, top, width, height);
     canvas.panel(rect);
 
@@ -188,7 +196,7 @@ fn draw_card(
         y += sizes.chip_h + gap;
     }
     for line in &lines {
-        draw_line(canvas, line, (x, y), (indent, &sizes));
+        draw_line(canvas, line, x, y, &sizes);
         y += sizes.row;
     }
     Some(rect)
@@ -222,12 +230,10 @@ fn draw_chip(
     );
 }
 
-/// One line with its top left corner at `at`: its icon if it has
-/// one, then its text `indent` pixels in.
-fn draw_line(canvas: &mut Canvas<'_>, shaped: &Shaped<'_>, at: (f32, f32), layout: (f32, &Sizes)) {
+/// One line with its top left corner at (`x`, `y`): its icon if it
+/// has one, then its text, set in by the card's indent.
+fn draw_line(canvas: &mut Canvas<'_>, shaped: &Shaped<'_>, x: f32, y: f32, sizes: &Sizes) {
     let ui = canvas.ui;
-    let (x, y) = at;
-    let (indent, sizes) = layout;
     let band = Band::new(y, sizes.row);
     let color = match shaped.line.tone {
         CardTone::Strong => ui.input_text,
@@ -238,7 +244,7 @@ fn draw_line(canvas: &mut Canvas<'_>, shaped: &Shaped<'_>, at: (f32, f32), layou
         canvas.icon(glyph, x, band.center(sizes.icon), sizes.icon, color);
     }
     let text_y = band.text_top(shaped.size);
-    let mut text_x = x + indent;
+    let mut text_x = x + sizes.indent;
     if let Some(mark) = &shaped.lead {
         canvas.draw(mark, text_x, text_y, color);
         text_x += mark.width;
@@ -258,14 +264,16 @@ impl Renderer {
         let mut instances = std::mem::take(&mut self.card_instances);
         instances.clear();
         self.card_rect = None;
-        let window = (
+        let window = Rect::new(
+            0.0,
+            0.0,
             num::f32_from_u32(self.gpu.surface_config.width),
             num::f32_from_u32(self.gpu.surface_config.height),
         );
         if let Some(card) = card.filter(|card| card.state.is_some() || !card.lines.is_empty()) {
             let ui = self.ui.clone();
             let mut canvas = self.canvas(&ui, &mut instances);
-            self.card_rect = draw_card(&mut canvas, card, (left, top), window);
+            self.card_rect = draw_card(&mut canvas, card, left, top, window);
         }
         self.card_instances = instances;
         self.rebuild_combined_buffer();

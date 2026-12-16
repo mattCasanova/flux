@@ -8,7 +8,7 @@
 
 use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, Band, Canvas, between, cut_to_cells as fit, measure};
+use crate::ui::kit::{self, Band, Canvas, between, cut_to_cells, measure};
 use flux_types::{Color, Rect, UiColors, num};
 
 /// What to show. Rows are counted across sections for `selected`.
@@ -322,7 +322,7 @@ impl Placing {
             match line {
                 Line::Blank => {}
                 Line::Heading(text) => {
-                    let text = fit(text, body.column_w);
+                    let text = cut_to_cells(text, body.column_w);
                     self.runs.push(Run::new(col, row, text, Style::Heading));
                 }
                 Line::Row(index, item) => {
@@ -339,7 +339,7 @@ impl Placing {
     /// hint ending on the column's right edge.
     fn row(&mut self, index: usize, item: &OverlayRow, at: (usize, usize), column_w: usize) {
         let (col, row) = at;
-        let hint = fit(&item.hint, column_w);
+        let hint = cut_to_cells(&item.hint, column_w);
         let hint_cells = width(&hint);
         let label_room = if hint_cells == 0 {
             column_w
@@ -348,7 +348,7 @@ impl Placing {
         };
         // One cell of bleed on each side of the text.
         self.bars.push((index, col - 1, row, column_w + 2));
-        let label = fit(&item.label, label_room);
+        let label = cut_to_cells(&item.label, label_room);
         self.runs.push(Run::new(col, row, label, Style::Label));
         let hint_col = col + column_w - hint_cells;
         self.runs.push(Run::new(hint_col, row, hint, Style::Hint));
@@ -358,7 +358,7 @@ impl Placing {
     /// window's size, nothing is placed outside the box.
     fn cut_to(mut self, cols: usize, rows: usize, column_cells: usize) -> Layout {
         for run in &mut self.runs {
-            run.text = fit(&run.text, cols.saturating_sub(run.col));
+            run.text = cut_to_cells(&run.text, cols.saturating_sub(run.col));
         }
         self.runs
             .retain(|run| !run.text.is_empty() && run.row < rows);
@@ -390,7 +390,7 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
     let mut placing = Placing::default();
     let mut row = PAD_ROWS;
 
-    let title = fit(&panel.title, grid.inner);
+    let title = cut_to_cells(&panel.title, grid.inner);
     placing
         .runs
         .push(Run::new(PAD_COLS, row, title, Style::Title));
@@ -419,7 +419,7 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
 
     if !panel.footer.is_empty() {
         row += 1;
-        let footer = fit(&panel.footer, grid.inner);
+        let footer = cut_to_cells(&panel.footer, grid.inner);
         placing
             .runs
             .push(Run::new(PAD_COLS, row, footer, Style::Dim));
@@ -466,24 +466,6 @@ impl Grid {
     }
 }
 
-/// How a style of run is set: its color, its size in pixels, and
-/// its weight.
-const fn ink(ui: &UiColors, style: Style, sizes: (f32, f32)) -> (Color, f32, UiWeight) {
-    let (text_size, title_size) = sizes;
-    match style {
-        Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
-        Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
-        Style::Label => (ui.input_text, text_size, UiWeight::Regular),
-        #[expect(
-            clippy::match_same_arms,
-            reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
-        )]
-        Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
-        Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
-        Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
-    }
-}
-
 /// Paints a placed panel: its layout, its grid on screen, and the
 /// sizes its text is set at.
 struct Painter<'l> {
@@ -503,6 +485,24 @@ impl<'l> Painter<'l> {
             right_edge: grid.left(placed.cols.saturating_sub(PAD_COLS)),
             text_size: canvas.pt(measure::LABEL_PT),
             title_size: canvas.pt(measure::PANEL_TITLE_PT),
+        }
+    }
+
+    /// How a style of run is set: its color, its size in pixels, and
+    /// its weight.
+    const fn ink(&self, ui: &UiColors, style: Style) -> (Color, f32, UiWeight) {
+        let (text_size, title_size) = (self.text_size, self.title_size);
+        match style {
+            Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
+            Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
+            Style::Label => (ui.input_text, text_size, UiWeight::Regular),
+            #[expect(
+                clippy::match_same_arms,
+                reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
+            )]
+            Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
+            Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
+            Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
         }
     }
 
@@ -583,7 +583,7 @@ impl<'l> Painter<'l> {
     /// One run, and the hint that ends its row if it has one.
     fn run(&self, canvas: &mut Canvas<'_>, run: &Run, hint: Option<&Run>) {
         let ui = canvas.ui;
-        let (fg, size, weight) = ink(ui, run.style, (self.text_size, self.title_size));
+        let (fg, size, weight) = self.ink(ui, run.style);
         let left = self.grid.left(run.col);
         let on_cursor_row = self.placed.cursor.is_some_and(|(_, row)| row == run.row);
         // What stands on the selected row's bar is in the color
@@ -600,11 +600,11 @@ impl<'l> Painter<'l> {
             room = room.min(self.column_right(run.col) - left);
         }
         if let Some(hint) = hint {
-            let hint_left = self.hint(canvas, hint, left);
+            let hint_left = self.hint_and_left_edge(canvas, hint, left);
             room = hint_left - canvas.pt(measure::HINT_GAP) - left;
         }
         if run.style == Style::Prompt {
-            let icon = canvas.pt(measure::SEARCH_ICON).round();
+            let icon = canvas.px(measure::SEARCH_ICON);
             let top = self.grid.band(run.row).center(icon);
             canvas.icon(Icon::Search, left, top, icon, ui.input_dim);
             return;
@@ -640,7 +640,7 @@ impl<'l> Painter<'l> {
 
     /// Draw a row's hint, ending where its cells end and kept whole
     /// back to `left` (its label's left edge). Says where it starts.
-    fn hint(&self, canvas: &mut Canvas<'_>, hint: &Run, left: f32) -> f32 {
+    fn hint_and_left_edge(&self, canvas: &mut Canvas<'_>, hint: &Run, left: f32) -> f32 {
         let hint_right = self.grid.left(hint.col + width(&hint.text));
         let line = canvas.text(
             &hint.text,
@@ -677,7 +677,7 @@ impl Renderer {
         let unit = (self.pt(measure::LABEL_PT) * measure::PANEL_UNIT_PER_TEXT)
             .round()
             .max(1.0);
-        (unit, self.pt(measure::PANEL_ROW).round().max(1.0))
+        (unit, self.px(measure::PANEL_ROW).max(1.0))
     }
 
     /// The largest panel, in cells, that leaves a margin inside the window.

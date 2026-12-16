@@ -109,7 +109,7 @@ impl Canvas<'_> {
             Control::Stepper(value) => self.stepper(value, slot),
             Control::Choice(value) => self.choice(value, slot),
             Control::Text { value, editing } => {
-                let rect = self.control_box(slot, self.pt(measure::FIELD_WIDTH).round());
+                let rect = self.control_box(slot, self.px(measure::FIELD_WIDTH));
                 self.field(rect, value, *editing, slot.over(ControlPart::Whole), None);
                 Placed::whole(rect)
             }
@@ -118,14 +118,14 @@ impl Canvas<'_> {
                 color,
                 hex,
                 editing,
-            } => self.swatch(*color, (hex, *editing), slot),
+            } => self.swatch(*color, hex, *editing, slot),
         }
     }
 
     /// The box of a control `width` pixels wide in `slot`: the
     /// height every control but the toggle shares.
     fn control_box(&self, slot: Slot, width: f32) -> Rect {
-        let height = self.pt(measure::CONTROL_HEIGHT).round();
+        let height = self.px(measure::CONTROL_HEIGHT);
         Rect::new(
             slot.right - width,
             Band::of(slot.row).center(height),
@@ -157,13 +157,13 @@ impl Canvas<'_> {
     fn toggle(&mut self, on: bool, slot: Slot) -> Placed {
         let ui = self.ui;
         let (w, th) = (
-            self.pt(measure::TOGGLE_WIDTH).round(),
-            self.pt(measure::TOGGLE_HEIGHT).round(),
+            self.px(measure::TOGGLE_WIDTH),
+            self.px(measure::TOGGLE_HEIGHT),
         );
         let track = Rect::new(slot.right - w, Band::of(slot.row).center(th), w, th);
         let color = if on { ui.accent } else { ui.divider };
         self.rounded(track, th, color);
-        let inset = self.pt(measure::TOGGLE_INSET).round();
+        let inset = self.px(measure::TOGGLE_INSET);
         let knob = th - inset * 2.0;
         let knob_x = if on {
             track.x + track.width - inset - knob
@@ -182,8 +182,8 @@ impl Canvas<'_> {
     fn stepper(&mut self, value: &str, slot: Slot) -> Placed {
         let ink = self.ui.input_text;
         let size = self.pt(measure::LABEL_PT);
-        let button = self.pt(measure::STEPPER_BUTTON).round();
-        let value_w = self.pt(measure::STEPPER_VALUE).round();
+        let button = self.px(measure::STEPPER_BUTTON);
+        let value_w = self.px(measure::STEPPER_VALUE);
         let more = self.control_box(slot, button);
         let less = Rect::new(more.x - value_w - button, more.y, button, more.height);
         let mut parts = Vec::new();
@@ -219,8 +219,8 @@ impl Canvas<'_> {
     fn choice(&mut self, value: &str, slot: Slot) -> Placed {
         let ui = self.ui;
         let size = self.pt(measure::LABEL_PT);
-        let pad = self.pt(measure::CHOICE_PAD).round();
-        let icon = self.pt(measure::CHEVRON).round();
+        let pad = self.px(measure::CHOICE_PAD);
+        let icon = self.px(measure::CHEVRON);
         let text = self.text(
             value,
             size,
@@ -248,7 +248,7 @@ impl Canvas<'_> {
     /// Something to do: its name in a box.
     fn button(&mut self, label: &str, slot: Slot) -> Placed {
         let size = self.pt(measure::LABEL_PT);
-        let pad = self.pt(measure::BUTTON_PAD).round();
+        let pad = self.px(measure::BUTTON_PAD);
         let text = self.text(
             label,
             size,
@@ -266,15 +266,14 @@ impl Canvas<'_> {
         Placed::whole(rect)
     }
 
-    /// A color: its swatch, and beside it the field `hex` (the text,
-    /// and whether it is being typed over).
-    fn swatch(&mut self, color: Color, hex: (&str, bool), slot: Slot) -> Placed {
-        let (text, editing) = hex;
-        let rect = self.control_box(slot, self.pt(measure::HEX_FIELD_WIDTH).round());
-        self.field(rect, text, editing, slot.over(ControlPart::Whole), None);
-        let side = self.pt(measure::SWATCH).round();
+    /// A color: its swatch, and beside it a field with `hex` in it,
+    /// which is `editing` while it is typed over.
+    fn swatch(&mut self, color: Color, hex: &str, editing: bool, slot: Slot) -> Placed {
+        let rect = self.control_box(slot, self.px(measure::HEX_FIELD_WIDTH));
+        self.field(rect, hex, editing, slot.over(ControlPart::Whole), None);
+        let side = self.px(measure::SWATCH);
         let swatch = Rect::new(
-            rect.x - self.pt(measure::SWATCH_GAP).round() - side,
+            rect.x - self.px(measure::SWATCH_GAP) - side,
             Band::of(slot.row).center(side),
             side,
             side,
@@ -307,7 +306,7 @@ impl Canvas<'_> {
     ) {
         let ui = self.ui;
         let size = self.pt(measure::LABEL_PT);
-        let pad = self.pt(measure::FIELD_PAD).round();
+        let pad = self.px(measure::FIELD_PAD);
         let bg = if hovered && !editing {
             between(ui.popup_bg, ui.popup_selected_bg)
         } else {

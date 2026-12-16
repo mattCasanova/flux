@@ -1,4 +1,4 @@
-//! The completion menu, its detail card, and the find bar.
+//! The completion menu and its detail card.
 //!
 //! The menu is a floating card above the cursor: each row an icon,
 //! the name, and the kind in words. Built from the kit, in two
@@ -7,7 +7,6 @@
 //! a second card says more about the row stood on.
 
 use crate::atlas::{GlyphStyle, Icon, UiLine, UiWeight};
-use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, list_row_height, measure};
 use flux_types::{Color, Rect, UiColors, num};
@@ -237,15 +236,15 @@ impl Menu {
         canvas: &mut Canvas<'_>,
         candidates: &[(String, PopupKind)],
         anchor: &Anchor,
+        row_h: f32,
     ) -> Option<Self> {
         let (cell_w, _) = canvas.cell();
-        let pad = canvas.pt(measure::MENU_PAD).round();
-        let row_pad = canvas.pt(measure::MENU_ROW_PAD).round();
-        let row_h = canvas.list_row_height();
-        let icon = canvas.pt(measure::MENU_ICON).round();
-        let icon_gap = canvas.pt(measure::HISTORY_ICON_GAP).round();
-        let label_gap = canvas.pt(measure::MENU_LABEL_GAP).round();
-        let margin = canvas.pt(measure::MENU_MARGIN).round();
+        let pad = canvas.px(measure::MENU_PAD);
+        let row_pad = canvas.px(measure::MENU_ROW_PAD);
+        let icon = canvas.px(measure::MENU_ICON);
+        let icon_gap = canvas.px(measure::HISTORY_ICON_GAP);
+        let label_gap = canvas.px(measure::MENU_LABEL_GAP);
+        let margin = canvas.px(measure::MENU_MARGIN);
         let label_size = canvas.pt(measure::LABEL_PT);
         let labels: Vec<_> = candidates
             .iter()
@@ -431,20 +430,20 @@ impl DetailCard {
         let edge = menu.margin + menu.pad;
         let (card_x, width) = detail_side(
             menu.rect,
-            canvas.pt(measure::MENU_DETAIL_WIDTH).round(),
-            canvas.pt(measure::MENU_DETAIL_LEAST).round(),
+            canvas.px(measure::MENU_DETAIL_WIDTH),
+            canvas.px(measure::MENU_DETAIL_LEAST),
             bounds,
             edge,
         )?;
-        let pad = canvas.pt(measure::CARD_PAD).round();
-        let fact_row = canvas.pt(measure::CARD_ROW).round();
+        let pad = canvas.px(measure::CARD_PAD);
+        let fact_row = canvas.px(measure::CARD_ROW);
         let cells = num::usize_from_f32(((width - pad * 2.0).max(0.0) / cell_w).floor());
         let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
         let path_h = cell_h * num::f32_from_usize(path.len());
         let gap = if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
             0.0
         } else {
-            (canvas.pt(measure::CARD_GAP).round() * 0.5).round()
+            (canvas.px(measure::CARD_GAP) * 0.5).round()
         };
         let fact_rows = detail.facts.len() + usize::from(detail.mode.is_some());
         let height = pad * 2.0 + path_h + gap + fact_row * num::f32_from_usize(fact_rows);
@@ -489,17 +488,6 @@ impl DetailCard {
     }
 }
 
-/// What the find bar says after the query: where among the matches
-/// the view is, how many there are, or that there are none.
-fn find_status(query: &str, position: Option<usize>, total: usize) -> String {
-    match (total, position) {
-        (0, _) if query.is_empty() => String::new(),
-        (0, _) => "no matches".to_string(),
-        (_, Some(at)) => format!("{at}/{total}"),
-        (_, None) => format!("{total}"),
-    }
-}
-
 impl Renderer {
     /// Show the completion menu above the cursor.
     ///
@@ -524,6 +512,7 @@ impl Renderer {
         self.forget_menu();
         if !candidates.is_empty() {
             let style = self.default_style;
+            let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
             let ui = self.ui.clone();
             let window_w = num::f32_from_u32(self.gpu.surface_config.width);
             let [pane_x, pane_w] = pane_span;
@@ -534,7 +523,7 @@ impl Renderer {
                 row_y: anchor_row_y,
             };
             let mut canvas = self.canvas(&ui, &mut instances);
-            if let Some(menu) = Menu::place(&mut canvas, candidates, &anchor) {
+            if let Some(menu) = Menu::place(&mut canvas, candidates, &anchor, row_h) {
                 menu.draw(&mut canvas, candidates, selected, style);
                 // The card beside it, level with the lit row, where
                 // a side has room for it.
@@ -557,7 +546,7 @@ impl Renderer {
     }
 
     /// Forget where the completion menu and its card were.
-    const fn forget_menu(&mut self) {
+    pub(crate) const fn forget_menu(&mut self) {
         self.menu = MenuPlace::new();
     }
 
@@ -567,8 +556,7 @@ impl Renderer {
     /// typed.
     pub fn autocomplete_fit(&self, room: f32) -> usize {
         let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
-        let frame =
-            (self.pt(measure::MENU_PAD).round() + self.pt(measure::MENU_MARGIN).round()) * 2.0;
+        let frame = (self.px(measure::MENU_PAD) + self.px(measure::MENU_MARGIN)) * 2.0;
         num::usize_from_f32(((room - frame) / row_h).floor().max(0.0))
     }
 
@@ -597,54 +585,6 @@ impl Renderer {
     /// Where the card beside the completion menu is, if it is shown.
     pub const fn autocomplete_detail_rect(&self) -> Option<Rect> {
         self.menu.detail_rect
-    }
-
-    /// Render the search bar (F14) in the top-right corner of the
-    /// content area: `🔍 query▏  n/N`. Reuses `popup_instances` — the
-    /// autocomplete popup and the search bar never show together.
-    pub fn set_search_bar(&mut self, query: &str, position: Option<usize>, total: usize) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
-        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
-        let top_y = self.content_top + self.padding_y * 0.5;
-
-        let mut instances = std::mem::take(&mut self.popup_instances);
-        instances.clear();
-        self.forget_menu();
-
-        let status = find_status(query, position, total);
-        // ` ⌕ query▏  status ` — the caret is a thin cell after the query.
-        let text = format!(" ⌕ {query}▏  {status} ");
-        let width = num::f32_from_usize(text.chars().count().max(24)) * cell_w;
-        let left_x = (window_w - self.padding_x - width).max(0.0);
-
-        let bg = self.ui.popup_bg;
-        let accent = self.ui.search_match;
-        instances.push(CellInstance::solid([left_x, top_y], [width, cell_h], bg));
-        // Accent stripe on the left edge.
-        instances.push(CellInstance::solid([left_x, top_y], [2.0, cell_h], accent));
-
-        let query_len = query.chars().count();
-        for (i, ch) in text.chars().enumerate() {
-            if ch == ' ' {
-                continue;
-            }
-            // Positions: 1 = magnifier, 3..3+len = query, then caret, then status.
-            let color = if i == 1 {
-                accent
-            } else if i > 3 + query_len {
-                self.ui.input_dim
-            } else {
-                self.ui.input_text
-            };
-            let x = left_x + num::f32_from_usize(i) * cell_w;
-            self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
-        }
-
-        self.popup_instances = instances;
-        self.rebuild_combined_buffer();
     }
 
     /// Hide the autocomplete popup.

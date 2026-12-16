@@ -57,14 +57,13 @@ pub enum CursorStyle {
     Underline,
 }
 
-/// What is made once on the GPU to draw cells with.
-struct CellDrawing {
-    pipeline: wgpu::RenderPipeline,
-    bind_group: wgpu::BindGroup,
-    quad_vertex_buffer: wgpu::Buffer,
-    uniform_buffer: wgpu::Buffer,
-    /// Sized for `INITIAL_MAX_CELLS`; grows if needed.
-    instance_buffer: wgpu::Buffer,
+/// What every frame's cells are drawn with on the GPU. Made once,
+/// when the renderer is.
+pub(crate) struct CellDrawing {
+    pub(crate) pipeline: wgpu::RenderPipeline,
+    pub(crate) bind_group: wgpu::BindGroup,
+    pub(crate) quad_vertex_buffer: wgpu::Buffer,
+    pub(crate) uniform_buffer: wgpu::Buffer,
 }
 
 impl CellDrawing {
@@ -86,7 +85,6 @@ impl CellDrawing {
             bind_group,
             quad_vertex_buffer,
             uniform_buffer,
-            instance_buffer: create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS),
         }
     }
 }
@@ -135,12 +133,11 @@ fn divider_line(g: Rect, room: Rect, outer: Rect) -> Rect {
     }
 }
 
-/// The four sides of the border round the focused pane `f`. A side
-/// next to another pane lies on the divider between them; a side at
-/// the room's edge goes to the outer edge. `sizes` are the width of
-/// a gutter and the thickness of the border.
-fn focus_border(f: Rect, sizes: (f32, f32), room: Rect, outer: Rect) -> [Rect; 4] {
-    let (gap, line) = sizes;
+/// The four sides of the border round the focused pane `f`, each
+/// `line` pixels thick. A side next to another pane lies on the
+/// divider between them (a gutter is `gap` pixels wide); a side at
+/// the room's edge goes to the outer edge.
+fn focus_border(f: Rect, gap: f32, line: f32, room: Rect, outer: Rect) -> [Rect; 4] {
     let before = gap - middle(gap, 1.0);
     let after = middle(gap, 1.0) + line;
     let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
@@ -177,10 +174,7 @@ fn focus_border(f: Rect, sizes: (f32, f32), room: Rect, outer: Rect) -> [Rect; 4
 pub struct Renderer {
     pub(crate) gpu: GpuContext,
     pub(crate) atlas: atlas::GlyphAtlas,
-    pub(crate) pipeline: wgpu::RenderPipeline,
-    pub(crate) bind_group: wgpu::BindGroup,
-    pub(crate) quad_vertex_buffer: wgpu::Buffer,
-    pub(crate) uniform_buffer: wgpu::Buffer,
+    pub(crate) drawing: CellDrawing,
     pub(crate) clear_color: Color,
     /// The effective clear color used by the next render pass. Normally
     /// equals `clear_color`, but in raw mode we sync it to the alt-screen
@@ -338,6 +332,7 @@ impl Renderer {
         let atlas =
             atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font_family, font_size, line_height)?;
         let drawing = CellDrawing::new(&gpu, &atlas);
+        let instance_buffer = create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS);
 
         // Colors until the app installs the user's theme.
         let default_theme = flux_types::ResolvedTheme::default();
@@ -346,13 +341,11 @@ impl Renderer {
         Ok(Self {
             gpu,
             atlas,
-            pipeline: drawing.pipeline,
-            bind_group: drawing.bind_group,
-            quad_vertex_buffer: drawing.quad_vertex_buffer,
-            uniform_buffer: drawing.uniform_buffer,
+            drawing,
             clear_color: default_theme.background,
             effective_clear_color: default_theme.background,
-            instance_buffer: drawing.instance_buffer,
+            // Sized for INITIAL_MAX_CELLS; grows if needed.
+            instance_buffer,
             instance_capacity: INITIAL_MAX_CELLS,
             lists_unsent: true,
             sent_before_sidebar: 0,
@@ -468,7 +461,7 @@ impl Renderer {
         {
             let line = self.ui_scale.round().max(1.0);
             let gap = gutter.width.min(gutter.height);
-            for side in focus_border(focused, (gap, line), room, outer) {
+            for side in focus_border(focused, gap, line, room, outer) {
                 self.frame_instances.push(solid(side, self.ui.pane_accent));
             }
         }
@@ -504,9 +497,11 @@ impl Renderer {
     pub fn resize(&mut self, width: u32, height: u32) {
         self.gpu.resize(width, height);
         let uniforms = Uniforms::ortho(num::f32_from_u32(width), num::f32_from_u32(height));
-        self.gpu
-            .queue
-            .write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniforms]));
+        self.gpu.queue.write_buffer(
+            &self.drawing.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[uniforms]),
+        );
     }
 
     /// Whether a font of this family is installed (or compiled in).
@@ -630,6 +625,11 @@ impl Renderer {
     /// `points` in pixels on this screen.
     pub(crate) fn pt(&self, points: f32) -> f32 {
         points * self.ui_scale
+    }
+
+    /// `points` in whole pixels on this screen.
+    pub(crate) fn px(&self, points: f32) -> f32 {
+        crate::ui::kit::measure::px(points, self.ui_scale)
     }
 
     /// Set the padding tint shown while the view is scrolled up into

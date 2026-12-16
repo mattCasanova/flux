@@ -92,7 +92,15 @@ impl Renderer {
             self.sent_before_sidebar = 0;
             return;
         }
-        let unchanged = if from_sidebar && self.sent_lists_stand(total, before_sidebar) {
+        let unchanged = if from_sidebar && self.buffer_holds_what_was_sent(total) {
+            // What is painted before the sidebar must be what was
+            // last sent. Whoever changes one of those lists sends
+            // everything (or sets `lists_unsent`); a change in their
+            // total size here means someone did not.
+            debug_assert_eq!(
+                before_sidebar, self.sent_before_sidebar,
+                "a list painted before the sidebar changed without being sent"
+            );
             lists_before_sidebar
         } else {
             0
@@ -111,25 +119,12 @@ impl Renderer {
         self.sent_before_sidebar = before_sidebar;
     }
 
-    /// Whether the lists painted before the sidebar's are on the GPU
-    /// as they are now, each in its place: `total` cells fit the
-    /// buffer they were written to, and none of them has changed
-    /// since. `before_sidebar` is how many cells they hold.
-    fn sent_lists_stand(&self, total: usize, before_sidebar: usize) -> bool {
-        // Lists before the sidebar's keep their place only if the
-        // buffer is the one they were written to.
-        if total > self.instance_capacity || self.lists_unsent {
-            return false;
-        }
-        // What is painted before the sidebar must be what was last
-        // sent. Whoever changes one of those lists sends everything
-        // (or sets `lists_unsent`); a change in their total size here
-        // means someone did not.
-        debug_assert_eq!(
-            before_sidebar, self.sent_before_sidebar,
-            "a list painted before the sidebar changed without being sent"
-        );
-        true
+    /// Whether the buffer on the GPU is the one the lists were last
+    /// written to, with room for `total` cells, and nothing has been
+    /// marked as changed since: the lists already in it keep their
+    /// place.
+    const fn buffer_holds_what_was_sent(&self, total: usize) -> bool {
+        total <= self.instance_capacity && !self.lists_unsent
     }
 
     /// Write `lists` to the instance buffer one after another, but

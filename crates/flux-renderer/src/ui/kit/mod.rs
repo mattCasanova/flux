@@ -21,8 +21,9 @@ pub(crate) use shape::{between, contains};
 #[cfg(test)]
 mod tests {
     /// The screens built on the kit, by source. A new screen goes on
-    /// this list.
-    const SCREENS: [(&str, &str); 7] = [
+    /// this list. (Not on it: the input bar and the find bar, which
+    /// sit on the terminal's own grid and are drawn cell by cell.)
+    const SCREENS: [(&str, &str); 8] = [
         ("card.rs", include_str!("../card.rs")),
         ("history.rs", include_str!("../history.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
@@ -30,6 +31,7 @@ mod tests {
         ("notice.rs", include_str!("../notice.rs")),
         ("titlebar.rs", include_str!("../titlebar.rs")),
         ("page.rs", include_str!("../page.rs")),
+        ("popup.rs", include_str!("../popup.rs")),
     ];
 
     /// The code of a file without its tests and comments.
@@ -44,27 +46,35 @@ mod tests {
             .join("\n")
     }
 
+    /// Whether `line` turns a bare number of points into pixels.
+    fn has_bare_size(line: &str) -> bool {
+        [".pt(", ".px("].iter().any(|call| {
+            line.split(call)
+                .skip(1)
+                .any(|rest| rest.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        })
+    }
+
     /// The kit is a layer, and this keeps the easy slips out: a screen
     /// draws through the canvas and takes its sizes from `measure`.
-    /// It does not build a raw instance, turn a bare number into
-    /// pixels, or keep a size of its own. (A check of the text, not a
-    /// proof: a size smuggled through a `let` gets past it. Review
-    /// catches those.)
+    /// It does not build a raw instance (by a literal, a constructor
+    /// or the terminal's glyph call), turn a bare number into pixels,
+    /// or keep a size of its own. (A check of the text, not a proof: a
+    /// size smuggled through a `let` gets past it. Review catches
+    /// those.)
     #[test]
     fn screens_draw_through_the_kit_only() {
         for (name, source) in SCREENS {
             let code = code(source);
-            assert!(
-                !code.contains("CellInstance {"),
-                "{name} builds a raw instance: draw it with the canvas"
-            );
-            for (number, line) in code.lines().enumerate() {
-                let bare_size = line
-                    .split(".pt(")
-                    .skip(1)
-                    .any(|rest| rest.chars().next().is_some_and(|c| c.is_ascii_digit()));
+            for raw in ["CellInstance", "render_glyph("] {
                 assert!(
-                    !bare_size,
+                    !code.contains(raw),
+                    "{name} has `{raw}`: it builds a raw instance; draw it with the canvas"
+                );
+            }
+            for (number, line) in code.lines().enumerate() {
+                assert!(
+                    !has_bare_size(line),
                     "{name}:{}: a bare number of points; name it in kit/measure.rs: {line}",
                     number + 1
                 );
@@ -81,6 +91,19 @@ mod tests {
         }
     }
 
+    /// The check itself: each slip it is there for is caught.
+    #[test]
+    fn the_check_for_bare_sizes_sees_them() {
+        for (line, want) in [
+            ("let pad = canvas.pt(4.0);", true),
+            ("let pad = canvas.px(12.0).max(1.0);", true),
+            ("let pad = canvas.px(measure::CARD_PAD);", false),
+            ("let pad = self.pt(measure::LABEL_PT) * 1.25;", false),
+        ] {
+            assert_eq!(has_bare_size(line), want, "{line}");
+        }
+    }
+
     /// The kit's own parts take their sizes from `measure` too.
     #[test]
     fn the_kit_has_no_bare_sizes_either() {
@@ -91,11 +114,7 @@ mod tests {
             ("row.rs", include_str!("row.rs")),
         ] {
             for (number, line) in code(source).lines().enumerate() {
-                let bare = line
-                    .split(".pt(")
-                    .skip(1)
-                    .any(|rest| rest.chars().next().is_some_and(|c| c.is_ascii_digit()));
-                assert!(!bare, "{name}:{}: {line}", number + 1);
+                assert!(!has_bare_size(line), "{name}:{}: {line}", number + 1);
             }
         }
     }

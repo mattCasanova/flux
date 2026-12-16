@@ -42,9 +42,9 @@ impl Renderer {
             &mut instances,
         );
         let size = canvas.pt(measure::LABEL_PT);
-        let pad_x = canvas.pt(measure::NOTICE_PAD).round();
-        let height = canvas.pt(measure::NOTICE_HEIGHT).round();
-        let margin = canvas.pt(measure::NOTICE_MARGIN).round();
+        let pad_x = canvas.px(measure::NOTICE_PAD);
+        let height = canvas.px(measure::NOTICE_HEIGHT);
+        let margin = canvas.px(measure::NOTICE_MARGIN);
         let top_y = (content_top + margin).round();
 
         // A notice too long for its strip is cut with a mark, not run

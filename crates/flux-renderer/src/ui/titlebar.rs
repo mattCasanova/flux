@@ -39,8 +39,8 @@ impl Renderer {
             // The sidebar button, vertically centered. Sized in
             // points, so it is the same size next to the traffic
             // lights on any screen.
-            let size = canvas.pt(measure::TITLEBAR_ICON).round();
-            let pad = canvas.pt(measure::TITLEBAR_ICON_PAD).round();
+            let size = canvas.px(measure::TITLEBAR_ICON);
+            let pad = canvas.px(measure::TITLEBAR_ICON_PAD);
             let gx = (toggle_x + pad).round();
             let gy = ((height - size) * 0.5).round();
             canvas.icon(Icon::PanelLeft, gx, gy, size, ui.tab_text);

@@ -100,9 +100,9 @@ struct Plan {
 impl Plan {
     /// Lay `panel` out with rows `row_h` pixels tall.
     fn of(canvas: &Canvas<'_>, panel: &HistoryPanel, row_h: f32, style: GlyphStyle) -> Self {
-        let pad = canvas.pt(measure::HISTORY_PAD).round();
-        let title_h = canvas.pt(measure::HISTORY_TITLE_ROW).round();
-        let hint_h = canvas.pt(measure::HISTORY_HINT_ROW).round();
+        let pad = canvas.px(measure::HISTORY_PAD);
+        let title_h = canvas.px(measure::HISTORY_TITLE_ROW);
+        let hint_h = canvas.px(measure::HISTORY_HINT_ROW);
         let list_h = row_h * num::f32_from_usize(panel.rows.len());
         let height = title_h + list_h + hint_h;
         let top = (panel.bottom - height).round();
@@ -113,8 +113,8 @@ impl Plan {
             title: Band::new(top, title_h),
             row_h,
             hints: Band::new(top + title_h + list_h, hint_h),
-            icon: canvas.pt(measure::CARD_ICON).round(),
-            icon_gap: canvas.pt(measure::HISTORY_ICON_GAP).round(),
+            icon: canvas.px(measure::CARD_ICON),
+            icon_gap: canvas.px(measure::HISTORY_ICON_GAP),
             small: canvas.pt(measure::DETAIL_PT),
             style,
         }
@@ -131,13 +131,17 @@ impl Plan {
     }
 }
 
-/// The panel's background, the line along its top, and its title
-/// with a line under it.
+/// The panel's background, and the line along its top.
+fn draw_background(canvas: &mut Canvas<'_>, plan: &Plan) {
+    let hair = canvas.hairline();
+    canvas.fill(plan.rect, canvas.ui.popup_bg);
+    canvas.fill(plan.rule(plan.rect.y, hair), canvas.ui.divider);
+}
+
+/// The title, with a line under it.
 fn draw_title(canvas: &mut Canvas<'_>, panel: &HistoryPanel, plan: &Plan) {
     let ui = canvas.ui;
     let hair = canvas.hairline();
-    canvas.fill(plan.rect, ui.popup_bg);
-    canvas.fill(plan.rule(plan.rect.y, hair), ui.divider);
     let title = canvas.text(&panel.title, plan.small, UiWeight::Semibold, plan.inner);
     canvas.draw(
         &title,
@@ -148,12 +152,16 @@ fn draw_title(canvas: &mut Canvas<'_>, panel: &HistoryPanel, plan: &Plan) {
     canvas.fill(plan.rule(plan.rows_top() - hair, hair), ui.divider);
 }
 
-/// One command: its icon, as much of it as fits, and when it ran
-/// where there is room for that too.
-fn draw_row(canvas: &mut Canvas<'_>, panel: &HistoryPanel, index: usize, plan: &Plan) {
-    let Some(row) = panel.rows.get(index) else {
-        return;
-    };
+/// One command, `row`, the `index`th of the panel: its icon, as
+/// much of it as fits, and when it ran where there is room for that
+/// too.
+fn draw_row(
+    canvas: &mut Canvas<'_>,
+    panel: &HistoryPanel,
+    index: usize,
+    row: &HistoryRow,
+    plan: &Plan,
+) {
     let ui = canvas.ui;
     let band = Band::new(
         plan.rows_top() + num::f32_from_usize(index) * plan.row_h,
@@ -218,8 +226,7 @@ impl Renderer {
     /// command (the title and the line of keys), and of one command's
     /// row. The app gives no more rows than fit above the bar.
     pub fn history_measures(&self) -> (f32, f32) {
-        let frame = self.pt(measure::HISTORY_TITLE_ROW).round()
-            + self.pt(measure::HISTORY_HINT_ROW).round();
+        let frame = self.px(measure::HISTORY_TITLE_ROW) + self.px(measure::HISTORY_HINT_ROW);
         (frame, self.history_row_height())
     }
 
@@ -242,9 +249,10 @@ impl Renderer {
             let ui = self.ui.clone();
             let mut canvas = self.canvas(&ui, &mut instances);
             let plan = Plan::of(&canvas, panel, row_h, style);
+            draw_background(&mut canvas, &plan);
             draw_title(&mut canvas, panel, &plan);
-            for index in 0..panel.rows.len() {
-                draw_row(&mut canvas, panel, index, &plan);
+            for (index, row) in panel.rows.iter().enumerate() {
+                draw_row(&mut canvas, panel, index, row, &plan);
             }
             draw_hints(&mut canvas, panel, &plan);
             self.history_rows = Some((plan.rows_top(), row_h, panel.rows.len()));

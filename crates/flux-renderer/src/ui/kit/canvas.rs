@@ -5,7 +5,7 @@ use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use flux_types::{Color, Rect, UiColors, num};
 
-use super::{Band, measure, row, shape};
+use super::{Band, measure, shape};
 
 /// A row's words: its label, the dimmer line under it (empty for
 /// none), and how the label is set.
@@ -65,10 +65,16 @@ impl<'a> Canvas<'a> {
         points * self.scale
     }
 
+    /// `points` in whole pixels on this screen: what an edge or a
+    /// size is laid out at.
+    pub(crate) fn px(&self, points: f32) -> f32 {
+        measure::px(points, self.scale)
+    }
+
     /// The width of a hairline on this screen: a whole number of
     /// pixels, and at least one.
     pub(crate) fn hairline(&self) -> f32 {
-        self.pt(measure::HAIRLINE).round().max(1.0)
+        self.px(measure::HAIRLINE).max(1.0)
     }
 
     // ---- shapes ----
@@ -154,12 +160,6 @@ impl<'a> Canvas<'a> {
                 shape: [0.0; 4],
             });
         }
-    }
-
-    /// The height of a list's row that holds a line of the
-    /// terminal's font: see [`row::list_row_height`].
-    pub(crate) fn list_row_height(&self) -> f32 {
-        row::list_row_height(self.atlas.cell_height, self.scale)
     }
 
     /// The terminal's own cell: its width and height in pixels.

@@ -28,9 +28,9 @@ struct Cap {
 impl Cap {
     fn on(canvas: &Canvas<'_>) -> Self {
         Self {
-            height: canvas.pt(measure::KEYCAP_HEIGHT).round(),
-            pad: canvas.pt(measure::KEYCAP_PAD).round(),
-            gap: canvas.pt(measure::KEYCAP_GAP).round(),
+            height: canvas.px(measure::KEYCAP_HEIGHT),
+            pad: canvas.px(measure::KEYCAP_PAD),
+            gap: canvas.px(measure::KEYCAP_GAP),
             text: canvas.pt(measure::DETAIL_PT),
         }
     }
@@ -49,7 +49,7 @@ impl Canvas<'_> {
     /// key or run of words is given.
     pub(crate) fn key_hints(&mut self, hints: &[KeyHint], band: Band, span: (f32, f32), room: f32) {
         let cap = Cap::on(self);
-        let hint_gap = self.pt(measure::HISTORY_HINT_GAP).round();
+        let hint_gap = self.px(measure::HISTORY_HINT_GAP);
         let (mut x, right) = span;
         for hint in hints {
             let keys: Vec<_> = hint
@@ -67,7 +67,7 @@ impl Canvas<'_> {
                 break;
             }
             for key in &keys {
-                x += self.keycap(key, x, band, &cap);
+                x += self.keycap_and_advance(key, x, band, &cap);
             }
             self.draw(&does, x, band.text_top(cap.text), self.ui.input_dim);
             x += does.width + hint_gap;
@@ -76,7 +76,7 @@ impl Canvas<'_> {
 
     /// Draw one key cap with its left edge at `x`, in the middle of
     /// `band`. Says how far the next thing is from `x`.
-    fn keycap(&mut self, key: &UiLine, x: f32, band: Band, cap: &Cap) -> f32 {
+    fn keycap_and_advance(&mut self, key: &UiLine, x: f32, band: Band, cap: &Cap) -> f32 {
         let width = cap.width(key.width).round();
         let face = Rect::new(x, band.center(cap.height), width, cap.height);
         self.rounded(

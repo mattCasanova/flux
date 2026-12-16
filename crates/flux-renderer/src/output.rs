@@ -259,7 +259,13 @@ impl Renderer {
         if view.drives_clear_color {
             self.effective_clear_color = self.padding_color(grid, view.bottom_anchor);
         }
-        let pane = self.pane_cells(grid, view, y_shift_rows);
+        // A blinking cursor in its off half is simply not there.
+        let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
+        let cursor_cell = grid.cursor.filter(|_| shown);
+        let block = self.cursor_style == CursorStyle::Block;
+        // Only a block covers its character.
+        let block_cursor = cursor_cell.filter(|_| block);
+        let pane = self.pane_cells(grid, view, y_shift_rows, block_cursor);
 
         let mut instances = self.pane_instances.remove(&pane_id).unwrap_or_default();
         instances.clear();
@@ -267,15 +273,14 @@ impl Renderer {
         // drawn inverted on it. An underline goes over everything in
         // its cell — the cell's own background, the tail of a `g` —
         // or it would be painted out.
-        let cursor = self.pane_cursor(grid, view, &pane);
-        let block = self.cursor_style == CursorStyle::Block;
+        let cursor = cursor_cell.and_then(|cell| self.pane_cursor(cell, &pane));
         instances.extend(cursor.filter(|_| block));
         for row in 0..grid.rows {
             let row_y = pane.row_y(row);
             if row_y + pane.cell_h > pane.bottom + 0.5 {
                 break; // shifted below the pane — clipped
             }
-            self.pane_row(grid, (row, row_y), &pane, &mut instances);
+            self.pane_row(grid, row, &pane, &mut instances);
         }
         instances.extend(cursor.filter(|_| !block));
         if let Some(sticky) = &grid.sticky_header {
@@ -319,13 +324,17 @@ impl Renderer {
     }
 
     /// What the rows of `grid` are drawn with, its rows shifted down
-    /// by `y_shift_rows`.
-    fn pane_cells(&self, grid: &TerminalGrid, view: PaneView, y_shift_rows: usize) -> PaneCells {
+    /// by `y_shift_rows`. `block_cursor` is the cell a block cursor
+    /// covers, if one is shown.
+    fn pane_cells(
+        &self,
+        grid: &TerminalGrid,
+        view: PaneView,
+        y_shift_rows: usize,
+        block_cursor: Option<(usize, usize)>,
+    ) -> PaneCells {
         let cell_h = self.atlas.cell_height;
         let [x, top] = view.origin;
-        let block = self.cursor_style == CursorStyle::Block;
-        // A blinking cursor in its off half is simply not there.
-        let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
         PaneCells {
             x,
             top,
@@ -343,22 +352,16 @@ impl Renderer {
                 Color::new(-1.0, -1.0, -1.0, 0.0)
             },
             underline: (cell_h * 0.06).round().max(1.0),
-            // Only a block covers its character.
-            block_cursor: grid.cursor.filter(|_| shown && block),
+            block_cursor,
         }
     }
 
-    /// The shell's cursor, if it is shown and inside the pane: the
-    /// full cell height (or a bar along its foot), so it matches the
-    /// line grid whatever glyph sits under it.
-    fn pane_cursor(
-        &self,
-        grid: &TerminalGrid,
-        view: PaneView,
-        pane: &PaneCells,
-    ) -> Option<CellInstance> {
-        let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
-        let (col, row) = grid.cursor.filter(|_| shown)?;
+    /// The shell's cursor on the cell `cell` (col, row), if that is
+    /// inside the pane: the full cell height (or a bar along its
+    /// foot), so it matches the line grid whatever glyph sits under
+    /// it.
+    fn pane_cursor(&self, cell: (usize, usize), pane: &PaneCells) -> Option<CellInstance> {
+        let (col, row) = cell;
         let y = pane.row_y(row);
         let inside = y + pane.cell_h <= pane.bottom + 0.5;
         if !inside {
@@ -369,17 +372,16 @@ impl Renderer {
         Some(CellInstance::solid(position, size, self.ui.cursor))
     }
 
-    /// One row of a pane's grid, its top at `at.1`: each cell's
-    /// background, the line under it if it is underlined, and its
-    /// glyph.
+    /// Row `row` of a pane's grid: each cell's background, the line
+    /// under it if it is underlined, and its glyph.
     fn pane_row(
         &mut self,
         grid: &TerminalGrid,
-        at: (usize, f32),
+        row: usize,
         pane: &PaneCells,
         instances: &mut Vec<CellInstance>,
     ) {
-        let (row, cell_y) = at;
+        let cell_y = pane.row_y(row);
         let (cell_w, cell_h) = (pane.cell_w, pane.cell_h);
         // The column a block cursor covers on this row, if it is here.
         let cursor_col = pane

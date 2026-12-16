@@ -105,7 +105,7 @@ impl Renderer {
         );
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
 
-        let mut rgba = self.read_back(&buffer, (row_bytes, padded_row_bytes))?;
+        let mut rgba = self.read_back(&buffer, row_bytes, padded_row_bytes)?;
         if bgra {
             for pixel in rgba.chunks_exact_mut(4) {
                 pixel.swap(0, 2);
@@ -139,10 +139,14 @@ impl Renderer {
     }
 
     /// Wait for the frame copied into `buffer` and take its pixels
-    /// out, row by row without each row's padding. `row` is the bytes
-    /// of pixels in a row, and the bytes a row takes in the buffer.
-    fn read_back(&self, buffer: &wgpu::Buffer, row: (u32, u32)) -> Result<Vec<u8>> {
-        let (row_bytes, padded_row_bytes) = row;
+    /// out, row by row. A row holds `row_bytes` of pixels and takes
+    /// `padded_row_bytes` in the buffer: the padding is left behind.
+    fn read_back(
+        &self,
+        buffer: &wgpu::Buffer,
+        row_bytes: u32,
+        padded_row_bytes: u32,
+    ) -> Result<Vec<u8>> {
         let (tx, rx) = std::sync::mpsc::channel();
         buffer
             .slice(..)
@@ -221,9 +225,9 @@ impl Renderer {
             return;
         }
 
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.quad_vertex_buffer.slice(..));
+        pass.set_pipeline(&self.drawing.pipeline);
+        pass.set_bind_group(0, &self.drawing.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.drawing.quad_vertex_buffer.slice(..));
         pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
         pass.draw(0..4, 0..self.instance_count);
     }
