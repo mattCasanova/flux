@@ -27,7 +27,7 @@ impl TestApp {
     /// Let a second pass with nothing happening: a pending save of
     /// the session comes due and is written.
     fn settle(&mut self) {
-        let later = std::time::Instant::now() + crate::app::session::SAVE_DELAY;
+        let later = self.app.now() + crate::app::session::SAVE_DELAY;
         self.app.run_timers(later);
         assert!(self.app.term.session_save_due.is_none());
     }
@@ -234,7 +234,7 @@ fn saves_wait_a_moment_and_ride_together() {
         return;
     };
     let saved = scratch.saved();
-    let now = std::time::Instant::now();
+    let now = t.app.now();
     for _ in 0..50 {
         t.cd(1, &a);
         t.cd(1, &b);
@@ -242,7 +242,7 @@ fn saves_wait_a_moment_and_ride_together() {
     t.cd(1, &a);
     assert_eq!(scratch.saved(), saved, "nothing written yet");
     let due = t.app.term.session_save_due.expect("a save is pending");
-    assert!(due <= std::time::Instant::now() + crate::app::session::SAVE_DELAY);
+    assert!(due <= t.app.now() + crate::app::session::SAVE_DELAY);
     // The loop is told to wake for it, and not before.
     assert_eq!(t.app.run_timers(now), Some(due));
     assert_eq!(scratch.saved(), saved);

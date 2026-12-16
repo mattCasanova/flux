@@ -25,27 +25,32 @@ fn d(code: i32) -> Vec<u8> {
 /// One full cycle: prompt on `prompt` (may hold a newline for a
 /// two-line prompt), echo `cmd`, `output` lines, exit `code`.
 fn cycle(state: &mut TerminalState, prompt: &str, cmd: &str, output: &[&str], code: i32) {
-    state.process_bytes(A);
-    state.process_bytes(prompt.as_bytes());
-    state.process_bytes(B);
-    state.process_bytes(cmd.as_bytes());
-    state.process_bytes(b"\r\n");
-    state.process_bytes(C);
+    state.feed(A);
+    state.feed(prompt.as_bytes());
+    state.feed(B);
+    state.feed(cmd.as_bytes());
+    state.feed(b"\r\n");
+    state.feed(C);
     for line in output {
-        state.process_bytes(format!("{line}\r\n").as_bytes());
+        state.feed(format!("{line}\r\n").as_bytes());
     }
-    state.process_bytes(&d(code));
+    state.feed(&d(code));
 }
 
 fn at_prompt(cols: usize, scrollback: usize) -> TerminalState {
     let mut state = TerminalState::new(cols, 24, scrollback, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"$ ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"$ ");
+    state.feed(B);
     state
 }
 
 impl TerminalState {
+    /// Feed `bytes` as read just now: most tests do not care when.
+    pub(crate) fn feed(&mut self, bytes: &[u8]) {
+        self.process_bytes(bytes, std::time::Instant::now());
+    }
+
     #[cfg(test)]
     pub(crate) const fn tracker(&self) -> &SpanTracker {
         &self.tracker

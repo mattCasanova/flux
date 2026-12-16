@@ -93,7 +93,7 @@ fn cd(mux: &mut MuxState, folder: &str) {
     mux.focused_pane_mut()
         .unwrap()
         .terminal
-        .process_bytes(report.as_bytes());
+        .process_bytes(report.as_bytes(), std::time::Instant::now());
 }
 
 /// Two tabs. The first is one pane in `/a`. The second is
@@ -248,7 +248,8 @@ fn restore_rebuilds_the_tabs_in_their_folders() {
     for (tab, folder) in [(0, vec!["/a"]), (1, vec!["/b", "/c", "/d"])] {
         for (pane, folder) in mux.tabs[tab].root.panes_mut().into_iter().zip(folder) {
             let report = format!("\x1b]7;file://localhost{folder}\x1b\\");
-            pane.terminal.process_bytes(report.as_bytes());
+            pane.terminal
+                .process_bytes(report.as_bytes(), std::time::Instant::now());
         }
     }
     assert_eq!(mux.layout(), Some(busy_layout()));
@@ -474,7 +475,7 @@ fn a_file_that_is_not_a_layout_is_an_error() {
 /// A page alone is nothing to save. (That a page among shells is
 /// left out, and which shell is then called current, is tested
 /// where shells can be made: `a_page_remembers_the_shell_behind_it`
-/// in lib.rs and the app's harness.)
+/// in tests/pages.rs and the app's harness.)
 #[test]
 fn pages_are_left_out_of_the_saved_layout() {
     let mut mux = MuxState::new();

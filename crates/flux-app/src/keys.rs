@@ -1,12 +1,21 @@
-//! Keybinding config (F15) — `[keys]` in flux.toml.
+//! The actions a key, a menu item or the palette can run, and what is
+//! known of each besides its chord: its name in the config, what it
+//! is called on screen, the group it is listed under and when it may
+//! fire. One table, `actions!` below, is the only place an action is
+//! declared.
 //!
-//! Actions are named (`new_tab`, `find`, `undo`, …); each maps to one
-//! chord string like `"cmd+shift+z"` or `"pageup"`. Modifier names:
-//! `cmd` / `super`, `ctrl`, `alt` / `opt`, `shift`. Keys: a single
-//! character, or `up` / `down` / `left` / `right` / `enter` / `tab` /
-//! `escape` / `backspace` / `delete` / `home` / `end` / `pageup` /
-//! `pagedown` / `space` / `f1`..`f12`. Bindings the config leaves out
-//! keep their defaults; `""` unbinds an action; unknown action names or
+//! The rest is in the files beside this one: `keys/chord.rs` reads a
+//! chord, `keys/defaults.rs` lists each platform's default chords,
+//! and `keys/keymap.rs` lays the config's `[keys]` over them.
+//!
+//! What `[keys]` in flux.toml takes (F15): each action's name
+//! (`new_tab`, `find`, `undo`, …) maps to one chord string like
+//! `"cmd+shift+z"` or `"pageup"`. Modifier names: `cmd` / `super`,
+//! `ctrl`, `alt` / `opt`, `shift`. Keys: a single character, or `up` /
+//! `down` / `left` / `right` / `enter` / `tab` / `escape` /
+//! `backspace` / `delete` / `home` / `end` / `pageup` / `pagedown` /
+//! `space` / `f1`..`f12`. Bindings the config leaves out keep their
+//! defaults; `""` unbinds an action; unknown action names or
 //! unparsable chords are logged and ignored (never a hard failure).
 //!
 //! The keymap only covers Flux-level shortcuts. Editing keys inside the

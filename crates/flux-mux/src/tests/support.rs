@@ -14,7 +14,7 @@ use flux_types::{Rect, ResolvedTheme};
 
 use crate::{MuxState, NewPane, Pane};
 
-pub(super) struct FakePty {
+struct FakePty {
     written: Vec<u8>,
     cols: u16,
 }
@@ -65,7 +65,7 @@ impl Domain for FakeDomain {
 
 /// A PTY whose writes land in a shared buffer the test can read,
 /// or fail on demand.
-pub(super) struct RecordingPty {
+struct RecordingPty {
     written: Arc<std::sync::Mutex<Vec<u8>>>,
     fail: bool,
 }
@@ -118,7 +118,7 @@ pub(super) fn sent(written: &Arc<std::sync::Mutex<Vec<u8>>>) -> String {
     String::from_utf8(written.lock().unwrap().clone()).unwrap()
 }
 
-pub(super) fn term() -> TerminalState {
+fn term() -> TerminalState {
     TerminalState::new(80, 24, 100, ResolvedTheme::default())
 }
 
@@ -160,6 +160,7 @@ pub(super) fn done(code: i32) -> Vec<u8> {
 
 pub(super) fn feed(mux: &mut MuxState, tab: usize, bytes: &[u8]) {
     let pane = mux.tabs[tab].focused_pane_mut().unwrap();
-    pane.terminal.process_bytes(bytes);
+    pane.terminal
+        .process_bytes(bytes, std::time::Instant::now());
     mux.track_activity();
 }

@@ -85,7 +85,9 @@ fn snapshot_a_page_when_asked() {
         Some(flux_renderer::PageHit::Row(3, flux_renderer::RowPart::Body)),
     );
     let frame = renderer.capture().unwrap();
-    std::fs::write(std::path::Path::new(&dir).join("page.png"), frame.to_png()).unwrap();
+    frame
+        .write_png(&std::path::Path::new(&dir).join("page.png"))
+        .unwrap();
 }
 
 const PAGE_AREA: Rect = Rect {

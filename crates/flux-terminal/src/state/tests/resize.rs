@@ -7,7 +7,7 @@ use super::*;
 fn row_resize_keeps_span_rows_column_resize_drops_them() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..40 {
-        state.process_bytes(format!("filler {i}\r\n").as_bytes());
+        state.feed(format!("filler {i}\r\n").as_bytes());
     }
     cycle(&mut state, "P> ", "cmd", &["out"], 0);
     let span = state.tracker().spans().next().copied().unwrap();
@@ -63,9 +63,9 @@ fn blocks_survive_column_reflow_with_rewrapping_and_selection() {
     let long = "x".repeat(70); // one row at 80 cols, two rows at 40
     cycle(&mut state, "~ >", "echo long", &[&long], 0);
     cycle(&mut state, "~ >", "true", &[], 1);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     // Select the first block, then split (width 80 → 40).
     assert!(state.select_block_step(-1));
     assert!(state.select_block_step(-1));
@@ -115,9 +115,9 @@ fn duplicate_commands_reanchor_in_order() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "ls", &["one"], 0);
     cycle(&mut state, "~ >", "ls", &["two"], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     state.resize(60, 24);
     let closed: Vec<Span> = state
         .tracker()
@@ -145,13 +145,11 @@ fn duplicate_commands_reanchor_in_order() {
 #[test]
 fn blocks_outlive_a_width_change_under_a_full_screen_program() {
     let block = |state: &mut TerminalState, command: &str, lines: usize| {
-        state.process_bytes(
-            format!("\x1b]133;A\x07$ \x1b]133;B\x07{command}\r\n\x1b]133;C\x07").as_bytes(),
-        );
+        state.feed(format!("\x1b]133;A\x07$ \x1b]133;B\x07{command}\r\n\x1b]133;C\x07").as_bytes());
         for i in 0..lines {
-            state.process_bytes(format!("{command} line {i}\r\n").as_bytes());
+            state.feed(format!("{command} line {i}\r\n").as_bytes());
         }
-        state.process_bytes(b"\x1b]133;D;0\x07");
+        state.feed(b"\x1b]133;D;0\x07");
     };
     let headers = |state: &TerminalState| {
         let history = state.term.grid().history_size();
@@ -168,14 +166,14 @@ fn blocks_outlive_a_width_change_under_a_full_screen_program() {
     for (i, lines) in [3, 40, 2, 60, 5, 1].into_iter().enumerate() {
         block(&mut state, &format!("cmd{i}"), lines);
     }
-    state.process_bytes(b"\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07");
+    state.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07");
     let before = headers(&state);
     assert_eq!(before.len(), 7);
     assert!(before.first().is_some_and(|text| text.contains("cmd0")));
     assert!(state.select_block_step(-1));
 
     // Among other modes, as programs send it.
-    state.process_bytes(b"\x1b[?1049;2004h");
+    state.feed(b"\x1b[?1049;2004h");
     assert!(state.is_alt_screen());
     drop(state.selected_block_text());
     drop(state.last_block_output());
@@ -185,7 +183,7 @@ fn blocks_outlive_a_width_change_under_a_full_screen_program() {
     state.resize(47, 20);
     drop(state.grid_snapshot());
 
-    state.process_bytes(b"\x1b[?1049l");
+    state.feed(b"\x1b[?1049l");
     assert_eq!(headers(&state), before, "each block, on its own header");
     drop(state.grid_snapshot());
     state.resize(100, 30);
@@ -193,9 +191,9 @@ fn blocks_outlive_a_width_change_under_a_full_screen_program() {
 
     // A program that takes the screen and gives it back with no
     // change of width leaves the blocks as they were.
-    state.process_bytes(b"\x1b[?1049h");
+    state.feed(b"\x1b[?1049h");
     state.resize(100, 28);
-    state.process_bytes(b"\x1b[?1049l");
+    state.feed(b"\x1b[?1049l");
     assert_eq!(headers(&state), before);
 }
 
@@ -204,7 +202,7 @@ fn blocks_outlive_a_width_change_under_a_full_screen_program() {
 #[test]
 fn a_size_of_nothing_is_refused() {
     let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
-    state.process_bytes(b"one\r\n");
+    state.feed(b"one\r\n");
     state.resize(0, 4);
     state.resize(20, 0);
     state.resize(0, 0);

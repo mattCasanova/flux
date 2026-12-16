@@ -46,7 +46,7 @@ fn a_running_programs_title_leads_its_entry() {
         name,
         "the shell's title is not the program's"
     );
-    TestApp::command_under_way();
+    t.command_under_way();
     t.feed(0, b"\x1b]2;  Plan audit  \x07");
     assert_eq!(entry(&t).title, "Plan audit");
     assert_eq!(entry(&t).subtitle, name, "the folder moves down");
@@ -59,7 +59,7 @@ fn a_running_programs_title_leads_its_entry() {
     assert_eq!(entry(&t).title, name, "nor for the next command");
 
     // A second start mark is not a new command: the title stands.
-    TestApp::command_under_way();
+    t.command_under_way();
     t.feed(0, b"\x1b]2;Napping\x07");
     assert_eq!(entry(&t).title, "Napping");
     t.feed(0, RUNNING);

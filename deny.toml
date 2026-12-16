@@ -1,0 +1,64 @@
+# What Flux's dependencies must pass: `cargo deny check`, run by the
+# full gate (scripts/gate.sh). cargo-deny 0.21.
+
+[graph]
+# The systems Flux is built for; a package only another system pulls
+# in is not checked.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+all-features = true
+
+[advisories]
+# A known vulnerability or an unsound package fails (cargo-deny 0.21
+# has no switch for those two: they always fail). A yanked version
+# fails. A package nobody maintains fails only when Flux names it
+# itself; one deeper in the tree is for its user to replace.
+yanked = "deny"
+unmaintained = "workspace"
+# Advisories let past, each by its id and with its reason. Both are
+# in quick-xml 0.39, which only wayland-scanner uses (under winit,
+# on Linux only). wayland-scanner runs when Flux is built, not when
+# it runs, and reads the Wayland protocol XML shipped in its own
+# crates, never a file from outside. The fix is in quick-xml 0.41,
+# and wayland-scanner 0.31 takes only 0.39, so no version Flux could
+# move to has it. Remove both when wayland-scanner moves to
+# quick-xml 0.41 or later.
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml under wayland-scanner: build-time only, reads the protocol XML in its own crate, Linux only; no fixed version that wayland-scanner accepts" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml under wayland-scanner: build-time only, reads the protocol XML in its own crate, Linux only; no fixed version that wayland-scanner accepts" },
+]
+
+[licenses]
+# What may be linked into an MIT program. Only licences the tree
+# really has are listed; a copyleft one (GPL, AGPL, LGPL) is not
+# here and so fails.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    # hexf-parse, a number parser under the shader compiler.
+    "CC0-1.0",
+    # option-ext, under `dirs`. Used unchanged, which MPL allows.
+    "MPL-2.0",
+]
+confidence-threshold = 0.93
+
+[bans]
+# Two versions of one package is reported, not refused.
+multiple-versions = "warn"
+
+[sources]
+# Every package comes from crates.io.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

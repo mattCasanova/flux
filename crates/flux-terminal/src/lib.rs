@@ -13,6 +13,8 @@ mod spans;
 pub mod state;
 pub mod status;
 #[cfg(test)]
+mod test_log;
+#[cfg(test)]
 mod zsh_e2e;
 
 pub use domain::{Domain, DomainId, PaneId, Pty, SpawnSpec};

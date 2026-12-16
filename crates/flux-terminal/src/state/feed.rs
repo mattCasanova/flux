@@ -2,6 +2,8 @@
 //! marks' parser over the same bytes, a step at a time, with the
 //! history kept countable between steps.
 
+use std::time::Instant;
+
 use alacritty_terminal::grid::Dimensions;
 
 use super::{HISTORY_SLACK, TerminalState};
@@ -35,7 +37,9 @@ pub(super) fn run_end(bytes: &[u8], start: usize) -> usize {
 }
 
 impl TerminalState {
-    /// Feed raw PTY output bytes into the terminal parser.
+    /// Feed raw PTY output bytes into the terminal parser. `now` is
+    /// when they were read: a command that starts or ends in them is
+    /// timed by it.
     ///
     /// Two parsers run over the same bytes:
     /// - `self.parser` drives alacritty's grid, cursor, and scrollback.
@@ -54,7 +58,7 @@ impl TerminalState {
     ///
     /// Bytes are also stepped in `FEED_STEP` slices with a history settle
     /// between them — see `HISTORY_SLACK`.
-    pub fn process_bytes(&mut self, bytes: &[u8]) {
+    pub fn process_bytes(&mut self, bytes: &[u8], now: Instant) {
         self.status_answers_left = 1;
         for step in bytes.chunks(FEED_STEP) {
             let was_alt = self.is_alt_screen();
@@ -63,7 +67,7 @@ impl TerminalState {
             // reach.
             let before =
                 (!was_alt && asks_for_alt_screen(step)).then(|| self.capture_span_fingerprints());
-            self.feed_step(step);
+            self.feed_step(step, now);
             self.settle_history();
             match (was_alt, self.is_alt_screen()) {
                 (false, true) => self.blocks_before_alt = before,
@@ -96,7 +100,7 @@ impl TerminalState {
         }
     }
 
-    fn feed_step(&mut self, bytes: &[u8]) {
+    fn feed_step(&mut self, bytes: &[u8], now: Instant) {
         let mut main_start = 0;
         let mut i = 0;
         while i < bytes.len() {
@@ -122,7 +126,7 @@ impl TerminalState {
                 self.parser.advance(&mut self.term, run);
                 main_start = end;
                 let events = self.block_capture.take_events();
-                self.apply_stream_events(&events, history_before);
+                self.apply_stream_events(&events, history_before, now);
             }
             i = end;
         }

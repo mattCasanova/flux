@@ -18,6 +18,7 @@ impl App {
     /// without bound). Only the focused pane triggers a repaint.
     pub(super) fn process_pty_output(&mut self) {
         let mut news = PtyNews::default();
+        let now = self.now();
         let mut focused_dirty = false;
         let mut any_title = false;
         let mut bells: Vec<usize> = Vec::new();
@@ -25,7 +26,7 @@ impl App {
         let current_tab = self.term.mux.current_tab;
 
         for (tab_idx, pane) in self.term.mux.all_panes_mut() {
-            if !read_output(pane, &mut news) {
+            if !read_output(pane, &mut news, now) {
                 continue;
             }
             // Any pane of the current tab is on screen.
@@ -38,7 +39,7 @@ impl App {
                         pane.reply(text.as_bytes());
                     }
                     TermEvent::Title(title) => {
-                        take_title(pane, title);
+                        take_title(pane, title, now);
                         if Some(pane.id) == focused_id {
                             any_title = true;
                         }
@@ -61,7 +62,8 @@ impl App {
             self.apply_focused_title();
         }
         if news.folder_changed {
-            self.term.session_changed();
+            let now = self.now();
+            self.term.session_changed(now);
         }
         // Running dots / cwd / titles live in the sidebar — refresh
         // (change-detected, so floods are cheap).
@@ -146,18 +148,18 @@ struct PtyNews {
     names_changed: bool,
 }
 
-/// Feed what `pane`'s PTY has sent into its terminal. True when
-/// there was output.
-fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews) -> bool {
+/// Feed what `pane`'s PTY has sent into its terminal, as read at
+/// `now`. True when there was output.
+fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews, now: std::time::Instant) -> bool {
     let mut dirty = false;
     for event in pane.pty.read_events() {
         match event {
             PtyEvent::Output(bytes) => {
                 let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
-                pane.terminal.process_bytes(&bytes);
+                pane.terminal.process_bytes(&bytes, now);
                 news.folder_changed |= pane.terminal.cwd() != folder.as_deref();
                 news.names_changed |= pane.terminal.take_shell_names_changed();
-                pane.note_output(std::time::Instant::now());
+                pane.note_output(now);
                 dirty = true;
             }
             PtyEvent::Exited => {
@@ -168,9 +170,11 @@ fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews) -> bool {
     dirty
 }
 
-/// A program set `pane`'s title. Every pane keeps its own; the tab
-/// and window show the focused pane's.
-fn take_title(pane: &mut crate::mux::Pane, title: String) {
+/// A program set `pane`'s title, in output read at `now` (the same
+/// `now` its command's start was stamped with, if that came in the
+/// same batch). Every pane keeps its own; the tab and window show
+/// the focused pane's.
+fn take_title(pane: &mut crate::mux::Pane, title: String, now: std::time::Instant) {
     // A title is the running program's own only
     // if it comes once the command is under way.
     // Shells set one as a command starts (fish and
@@ -185,7 +189,7 @@ fn take_title(pane: &mut crate::mux::Pane, title: String) {
         .filter(|running| {
             running.finished.is_none()
                 && pane.terminal.is_executing()
-                && running.started.elapsed() >= flux_mux::TITLE_SETTLE
+                && now.saturating_duration_since(running.started) >= flux_mux::TITLE_SETTLE
                 && !title.is_empty()
         })
         .map(|running| (title.clone(), running.started))

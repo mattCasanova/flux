@@ -62,14 +62,16 @@ impl Renderer {
     /// Tell the renderer how many pixels a point is on this screen.
     /// The caller redraws whatever is on screen afterwards.
     ///
-    /// # Panics
-    ///
-    /// If `scale` is not a positive, finite number.
+    /// A `scale` that is not a positive, finite number is refused:
+    /// an error in the log, and the scale stays what it was.
     pub fn set_ui_scale(&mut self, scale: f32) {
-        assert!(
-            scale.is_finite() && scale > 0.0,
-            "the screen scale must be a positive number, got {scale}"
-        );
+        if !(scale.is_finite() && scale > 0.0) {
+            log::error!(
+                "the screen scale must be a positive number, got {scale}: kept {}",
+                self.ui_scale
+            );
+            return;
+        }
         self.ui_scale = scale;
     }
 

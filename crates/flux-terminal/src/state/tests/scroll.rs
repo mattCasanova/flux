@@ -7,7 +7,7 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     // Push well past one screen of output.
     for i in 0..100 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
     assert_eq!(state.display_offset(), 0, "tailing by default");
 
@@ -21,7 +21,7 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
 
     // New output while scrolled up must NOT move the viewport:
     // alacritty grows the offset to keep the same lines on screen.
-    state.process_bytes(b"new tail line\r\n");
+    state.feed(b"new tail line\r\n");
     assert_eq!(state.display_offset(), clamped + 1);
 
     state.scroll_to_bottom();
@@ -39,7 +39,7 @@ fn scrollback_holds_history_and_offset_tracks_scrolling() {
 fn scrolled_snapshot_shows_history_content() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..30 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
 
     // Tailing: 31 logical rows, viewport shows rows 7.. => top = "line 7".
@@ -64,7 +64,7 @@ fn scrolled_snapshot_shows_history_content() {
 fn selection_survives_scrolling_and_spans_scrollback() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..60 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
 
     // The dogfood gesture: scroll up into history to the top of
@@ -102,7 +102,7 @@ fn selection_survives_scrolling_and_spans_scrollback() {
 #[test]
 fn empty_click_selection_yields_no_text() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-    state.process_bytes(b"hello\r\n");
+    state.feed(b"hello\r\n");
     state.start_selection(SelectMode::Char, 2, 0, false);
     // No drag — degenerate selection copies nothing.
     assert_eq!(state.selection_text(), None);
@@ -111,7 +111,7 @@ fn empty_click_selection_yields_no_text() {
 #[test]
 fn word_selection_snaps_to_boundaries() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-    state.process_bytes(b"alpha bravo charlie\r\n");
+    state.feed(b"alpha bravo charlie\r\n");
     // Double-click semantics: land mid-"bravo".
     state.start_selection(SelectMode::Word, 8, 0, false);
     assert_eq!(state.selection_text().as_deref(), Some("bravo"));
@@ -121,7 +121,7 @@ fn word_selection_snaps_to_boundaries() {
 fn zero_scrollback_keeps_offset_pinned() {
     let mut state = TerminalState::new(80, 24, 0, ResolvedTheme::default());
     for i in 0..50 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
     state.scroll_lines(10);
     assert_eq!(state.display_offset(), 0, "no history to scroll into");

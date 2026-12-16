@@ -152,14 +152,16 @@ impl Renderer {
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 // The receiver only goes away if capture() already bailed.
-                let _ = tx.send(result);
+                if tx.send(result).is_err() {
+                    log::warn!("capture readback finished after the capture gave up");
+                }
             });
         self.gpu
             .device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| anyhow::anyhow!("GPU poll failed during capture: {e:?}"))?;
         rx.recv()
-            .map_err(|_| anyhow::anyhow!("capture readback never completed"))?
+            .map_err(|e| anyhow::anyhow!("capture readback never completed: {e}"))?
             .map_err(|e| anyhow::anyhow!("capture readback failed: {e:?}"))?;
 
         let row_len = num::usize_from_u32(row_bytes);

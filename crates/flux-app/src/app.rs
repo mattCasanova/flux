@@ -117,27 +117,29 @@ pub(crate) struct App {
     /// `TerminalState` (content-anchored, survives scrolling); see
     /// mouse.rs.
     pub(crate) mouse: mouse::MouseState,
-    /// Tests run the clock forward by this much, so a rail can be
-    /// seen open without waiting for it.
-    #[cfg(test)]
+    /// How far ahead of the system's clock [`App::now`] runs. Zero,
+    /// always, in a running Flux; tests move it forward, so a rail
+    /// can be seen open, or a command under way, without waiting.
     pub(crate) clock_ahead: std::time::Duration,
 }
 
 impl App {
-    /// The time, for whatever moves on screen. (The one place it is
-    /// read, so that tests can run it forward.)
-    #[cfg_attr(
-        not(test),
-        expect(
-            clippy::unused_self,
-            reason = "under test this reads a clock kept on `self`, so callers ask `self` in both builds"
-        )
-    )]
+    /// The time, for whatever is timed against another moment: an
+    /// `Instant`. Everything that stamps such a moment or asks how
+    /// long ago one was is handed what this returns, so a test that
+    /// moves `clock_ahead` moves all of them together.
+    ///
+    /// `Instant::now` is read in two other places: [`App::new`],
+    /// which has no `App` to ask yet, and
+    /// [`crate::stopwatch::Stopwatch`], which times real work. The
+    /// date and time of day (`SystemTime::now`) is another thing, and
+    /// is read where one is written down or shown: a command's time
+    /// in the history (`history.rs` in `flux-input`), the ages in
+    /// the history panel (`app/display/history.rs`) and on a file's
+    /// card (`app/typing.rs`, for `app/menu_detail.rs`), and the
+    /// crash log (`logging.rs`).
     pub(crate) fn now(&self) -> std::time::Instant {
-        #[cfg(test)]
-        return std::time::Instant::now() + self.clock_ahead;
-        #[cfg(not(test))]
-        std::time::Instant::now()
+        std::time::Instant::now() + self.clock_ahead
     }
 
     /// A Flux with no window and no panes yet. `wake` wakes the
@@ -149,8 +151,12 @@ impl App {
         history: CommandHistory,
     ) -> Self {
         let prefs = Preferences::new(config);
-        let view = View::new(&prefs.config);
-        let sidebar = Sidebar::new(&prefs.config.sidebar);
+        // The moment Flux starts, read here because there is no
+        // `App` to ask yet. It is what `now` would say: the clock is
+        // not ahead at the start.
+        let started = std::time::Instant::now();
+        let view = View::new(&prefs.config, started);
+        let sidebar = Sidebar::new(&prefs.config.sidebar, started);
         Self {
             prefs,
             menu: MenuBarLink::default(),
@@ -164,7 +170,6 @@ impl App {
             sidebar,
             modifiers: ModifiersState::empty(),
             mouse: mouse::MouseState::default(),
-            #[cfg(test)]
             clock_ahead: std::time::Duration::ZERO,
         }
     }

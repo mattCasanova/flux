@@ -13,11 +13,11 @@ use crate::state::feed::{asks_for_alt_screen, run_end};
 #[test]
 fn block_capture_runs_alongside_main_parser() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(b"hello world\n");
-    state.process_bytes(b"\x1b[31mred\x1b[0m\n");
+    state.feed(b"hello world\n");
+    state.feed(b"\x1b[31mred\x1b[0m\n");
     // Feed an OSC 7 sequence — the side parser should accept it
     // without panicking even though nothing reads the state yet.
-    state.process_bytes(b"\x1b]7;file://localhost/tmp\x07");
+    state.feed(b"\x1b]7;file://localhost/tmp\x07");
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn run_end_splits_at_osc_terminators_and_escape_heads() {
 #[test]
 fn markers_record_the_row_and_column_they_fired_on() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(b"banner\r\n"); // row 0
+    state.feed(b"banner\r\n"); // row 0
     cycle(&mut state, "~/src ❯ ", "ls", &["a", "b", "c"], 0);
     let spans: Vec<Span> = state.tracker().spans().copied().collect();
     assert_eq!(spans.len(), 1);
@@ -54,9 +54,9 @@ fn markers_record_the_row_and_column_they_fired_on() {
 #[test]
 fn two_line_prompt_records_both_rows() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"~/src on main\r\n\xe2\x9d\xaf ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~/src on main\r\n\xe2\x9d\xaf ");
+    state.feed(B);
     assert_eq!(state.tracker().live_prompt(), Some((0, 1)));
     let span = state.tracker().spans().next().copied().unwrap();
     assert_eq!(span.prompt_end, Some((1, 2)));
@@ -73,7 +73,7 @@ fn marker_rows_survive_scrolling_and_history_drops() {
 
     // Push 30 more lines: the prompt row is now in history.
     for i in 0..30 {
-        state.process_bytes(format!("filler {i}\r\n").as_bytes());
+        state.feed(format!("filler {i}\r\n").as_bytes());
     }
     let history = state.term.grid().history_size();
     let line = state.tracker().line(history, span.prompt_start);
@@ -83,7 +83,7 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     // Push far past the cap in one call: history is truncated back
     // to 40 in steps and the drops are counted exactly.
     for i in 0..500 {
-        state.process_bytes(format!("more {i}\r\n").as_bytes());
+        state.feed(format!("more {i}\r\n").as_bytes());
     }
     assert!(state.term.grid().history_size() <= 40 + HISTORY_SLACK);
     assert!(state.tracker().dropped() > 0, "drops were counted");
@@ -109,19 +109,19 @@ fn history_cleared_keeps_screen_row_identity() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "P> ", "old", &["gone"], 0);
     for i in 0..30 {
-        state.process_bytes(format!("filler {i}\r\n").as_bytes());
+        state.feed(format!("filler {i}\r\n").as_bytes());
     }
     // Live prompt at the bottom of the screen.
-    state.process_bytes(A);
-    state.process_bytes(b"P> ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"P> ");
+    state.feed(B);
     let (start, _) = state.tracker().live_prompt().unwrap();
     let history_before = state.term.grid().history_size();
     assert!(history_before > 0);
     let line_before = state.tracker().line(history_before, start);
 
     // macOS `clear` tail: wipe history only.
-    state.process_bytes(b"\x1b[3J");
+    state.feed(b"\x1b[3J");
     assert_eq!(state.term.grid().history_size(), 0);
     let line_after = state.tracker().line(0, start);
     assert_eq!(line_after, line_before, "screen row keeps its identity");
@@ -133,8 +133,8 @@ fn history_cleared_keeps_screen_row_identity() {
 fn full_reset_drops_all_spans() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "P> ", "cmd", &["x"], 0);
-    state.process_bytes(A);
-    state.process_bytes(b"\x1bc");
+    state.feed(A);
+    state.feed(b"\x1bc");
     assert_eq!(state.tracker().spans().count(), 0);
 }
 
@@ -148,30 +148,30 @@ fn doubled_integration_markers_yield_one_span_per_command() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for (cmd, output) in [("ls", vec!["deploy-scripts", "flux"]), ("cd flux/", vec![])] {
         // Doubled prompt marks: outer (iTerm) wraps inner (Flux).
-        state.process_bytes(A);
-        state.process_bytes(A);
-        state.process_bytes(b"~ >");
-        state.process_bytes(B);
-        state.process_bytes(B);
-        state.process_bytes(cmd.as_bytes());
-        state.process_bytes(b"\r\n");
+        state.feed(A);
+        state.feed(A);
+        state.feed(b"~ >");
+        state.feed(B);
+        state.feed(B);
+        state.feed(cmd.as_bytes());
+        state.feed(b"\r\n");
         // Doubled command-start: ours, then iTerm's a moment later
         // (after output may have started).
-        state.process_bytes(C);
+        state.feed(C);
         if let Some(first) = output.first() {
-            state.process_bytes(format!("{first}\r\n").as_bytes());
+            state.feed(format!("{first}\r\n").as_bytes());
         }
-        state.process_bytes(C);
+        state.feed(C);
         for line in output.iter().skip(1) {
-            state.process_bytes(format!("{line}\r\n").as_bytes());
+            state.feed(format!("{line}\r\n").as_bytes());
         }
         // Doubled command-end.
-        state.process_bytes(&d(0));
-        state.process_bytes(&d(0));
+        state.feed(&d(0));
+        state.feed(&d(0));
     }
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
 
     let spans: Vec<Span> = state.tracker().spans().copied().collect();
     let closed: Vec<&Span> = spans.iter().filter(|s| s.is_closed()).collect();
@@ -200,13 +200,13 @@ fn doubled_integration_markers_yield_one_span_per_command() {
 #[test]
 fn alt_screen_ignores_markers_and_hiding() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"P> ");
-    state.process_bytes(B);
-    state.process_bytes(b"vim\r\n");
-    state.process_bytes(C);
-    state.process_bytes(b"\x1b[?1049h"); // enter alt screen
-    state.process_bytes(A); // a stray marker inside the program
+    state.feed(A);
+    state.feed(b"P> ");
+    state.feed(B);
+    state.feed(b"vim\r\n");
+    state.feed(C);
+    state.feed(b"\x1b[?1049h"); // enter alt screen
+    state.feed(A); // a stray marker inside the program
     assert!(state.is_alt_screen());
     assert_eq!(
         state.tracker().spans().count(),
@@ -215,9 +215,9 @@ fn alt_screen_ignores_markers_and_hiding() {
     );
     let grid = state.grid_snapshot();
     assert!(grid.cursor.is_some(), "alt screen keeps the real cursor");
-    state.process_bytes(b"\x1b[?1049l");
+    state.feed(b"\x1b[?1049l");
     assert!(!state.is_alt_screen());
-    state.process_bytes(&d(0));
+    state.feed(&d(0));
     assert!(state.tracker().spans().next().unwrap().is_closed());
 }
 

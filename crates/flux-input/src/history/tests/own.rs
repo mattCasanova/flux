@@ -213,3 +213,33 @@ fn how_long_ago_is_said_as_a_person_would() {
     assert_eq!(said(800 * 86_400), "2 years ago");
     assert_eq!(ago(now + 50, now), "just now", "a clock that went back");
 }
+
+/// A panic in a thread that holds the history must not take the
+/// history with it: the commands are still there, and the log says
+/// what happened, once.
+#[test]
+fn a_panic_while_the_history_is_held_is_logged_and_the_commands_kept() {
+    use crate::test_log::{at, logged};
+    let history = CommandHistory::in_memory(10);
+    history.append("ls".into());
+    let held = history.clone();
+    let panicked = std::thread::spawn(move || {
+        let _store = held.store();
+        panic!("a panic with the history held");
+    })
+    .join();
+    assert!(panicked.is_err());
+
+    let (kept, log) = logged(|| commands(&history));
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].0, "ls");
+    assert_eq!(
+        at(&log, log::Level::Error),
+        [
+            "the command history's lock was held by a thread that panicked; the commands it left are used as they are"
+        ]
+    );
+    let ((), log) = logged(|| history.append("pwd".into()));
+    assert!(log.is_empty(), "said once, not at every use: {log:?}");
+    assert_eq!(commands(&history).len(), 2);
+}

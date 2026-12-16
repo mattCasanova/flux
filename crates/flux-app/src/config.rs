@@ -170,11 +170,19 @@ impl Default for CursorConfig {
 
 impl CursorConfig {
     /// The style as the renderer knows it. A style that is neither
-    /// is refused before it gets here (see `FluxConfig::usable_or`).
+    /// is refused before it gets here (see `FluxConfig::usable_or`);
+    /// one that got here all the same was not checked, which is a
+    /// bug: it is logged, and a block is drawn.
     pub(crate) fn look(&self) -> flux_renderer::CursorStyle {
         match self.style.as_str() {
+            "block" => flux_renderer::CursorStyle::Block,
             "underline" => flux_renderer::CursorStyle::Underline,
-            _ => flux_renderer::CursorStyle::Block,
+            other => {
+                log::error!(
+                    "the cursor style is {other:?}, neither \"block\" nor \"underline\", and was not refused when the config was read; a block is drawn"
+                );
+                flux_renderer::CursorStyle::Block
+            }
         }
     }
 }

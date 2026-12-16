@@ -1,6 +1,8 @@
 //! One pane: telling working from waiting, and what reaches the
 //! shell on send, paste, submit and resize.
 
+use std::time::Instant;
+
 use super::support::{RUN, done, recording_pane, sent};
 use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
 
@@ -25,13 +27,13 @@ fn activity_needs_all_three_to_call_a_program_waiting() {
 
 #[test]
 fn the_sidebar_wakes_for_the_name_then_for_quiet_and_only_while_running() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let (mut pane, _) = recording_pane(false);
     let now = Instant::now();
     pane.note_output(now);
     assert_eq!(pane.next_sidebar_change(now), None, "at a prompt");
 
-    pane.terminal.process_bytes(RUN);
+    pane.terminal.process_bytes(RUN, now);
     assert_eq!(pane.next_sidebar_change(now), Some(now + NAME_SETTLE));
     let named = now + NAME_SETTLE + Duration::from_millis(1);
     assert_eq!(pane.next_sidebar_change(named), Some(now + QUIET_AFTER));
@@ -40,11 +42,11 @@ fn the_sidebar_wakes_for_the_name_then_for_quiet_and_only_while_running() {
 
     // The fake PTY is not in raw mode, so this pane is working.
     assert_eq!(pane.activity(later), Activity::Working);
-    pane.terminal.process_bytes(&done(0));
+    pane.terminal.process_bytes(&done(0), later);
     assert_eq!(pane.activity(later), Activity::AtPrompt);
 
     let (mut fresh, _) = recording_pane(false);
-    fresh.terminal.process_bytes(RUN);
+    fresh.terminal.process_bytes(RUN, now);
     assert_eq!(fresh.next_sidebar_change(now), None, "never wrote");
 }
 
@@ -54,7 +56,7 @@ fn the_sidebar_wakes_for_the_name_then_for_quiet_and_only_while_running() {
 /// that names the program.
 #[test]
 fn a_silent_command_started_with_enter_still_gets_its_name_looked_up() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let (mut pane, _) = recording_pane(false);
     let prompt = Instant::now();
     pane.note_output(prompt);
@@ -62,7 +64,7 @@ fn a_silent_command_started_with_enter_still_gets_its_name_looked_up() {
     // Ten seconds at the prompt, then Enter and the shell's answer.
     let enter = prompt + Duration::from_secs(10);
     pane.last_input = Some(enter);
-    pane.terminal.process_bytes(RUN);
+    pane.terminal.process_bytes(RUN, enter);
     let answer = enter + Duration::from_millis(20);
     pane.note_output(answer);
 
@@ -80,7 +82,7 @@ fn a_silent_command_started_with_enter_still_gets_its_name_looked_up() {
 /// the echo of your own keys is not the program working.
 #[test]
 fn output_right_after_input_is_not_activity_for_a_quiet_program() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let (mut pane, written) = recording_pane(false);
     let start = Instant::now();
     pane.note_output(start);
@@ -101,21 +103,22 @@ fn output_right_after_input_is_not_activity_for_a_quiet_program() {
     pane.last_input = None;
     assert!(pane.reply(b"\x1b[?1;2c"));
     assert_eq!(pane.last_input, None);
-    assert!(pane.send(b"x"));
-    assert!(pane.last_input.is_some());
+    assert!(pane.send(b"x", working));
+    assert_eq!(pane.last_input, Some(working));
     assert_eq!(sent(&written), "\x1b[?1;2cx");
 
     // A resize provokes a repaint: also an answer.
     pane.last_input = None;
-    pane.resize_grid(90, 30);
-    assert!(pane.last_input.is_some(), "resize stamps input");
+    let resized = working + Duration::from_secs(1);
+    pane.resize_grid(90, 30, resized);
+    assert_eq!(pane.last_input, Some(resized), "resize stamps input");
 }
 
 /// Typing ahead at a program that is streaming must not hide its
 /// work: only a program that was quiet can be "just answering".
 #[test]
 fn typing_at_a_working_program_does_not_hide_its_work() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let (mut pane, _) = recording_pane(false);
     let start = Instant::now();
     pane.note_output(start);
@@ -132,42 +135,42 @@ fn typing_at_a_working_program_does_not_hide_its_work() {
 #[test]
 fn submit_sends_a_single_line_raw_and_accepts_it() {
     let (mut pane, written) = recording_pane(false);
-    pane.terminal.process_bytes(b"\x1b[?2004h");
-    assert!(pane.submit("ls -la"));
+    pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+    assert!(pane.submit("ls -la", Instant::now()));
     assert_eq!(sent(&written), "ls -la\r");
 }
 
 #[test]
 fn submit_wraps_multi_line_input_only_when_the_shell_asked() {
     let (mut pane, written) = recording_pane(false);
-    assert!(pane.submit("for x in 1 2\ndo echo $x\ndone"));
+    assert!(pane.submit("for x in 1 2\ndo echo $x\ndone", Instant::now()));
     assert_eq!(sent(&written), "for x in 1 2\ndo echo $x\ndone\r");
 
     let (mut pane, written) = recording_pane(false);
-    pane.terminal.process_bytes(b"\x1b[?2004h");
-    assert!(pane.submit("a\nb"));
+    pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+    assert!(pane.submit("a\nb", Instant::now()));
     assert_eq!(sent(&written), "\x1b[200~a\nb\x1b[201~\r");
 }
 
 #[test]
 fn paste_wraps_by_the_terminal_mode() {
     let (mut pane, written) = recording_pane(false);
-    assert!(pane.paste("one line"));
+    assert!(pane.paste("one line", Instant::now()));
     assert_eq!(sent(&written), "one line");
 
     let (mut pane, written) = recording_pane(false);
-    pane.terminal.process_bytes(b"\x1b[?2004h");
-    assert!(pane.paste("one line"));
+    pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+    assert!(pane.paste("one line", Instant::now()));
     assert_eq!(sent(&written), "\x1b[200~one line\x1b[201~");
 }
 
 #[test]
 fn a_dead_pty_reports_failure_instead_of_panicking() {
     let (mut pane, written) = recording_pane(true);
-    assert!(!pane.send(b"x"));
-    assert!(!pane.paste("x"));
-    assert!(!pane.submit("x"));
-    pane.resize_grid(100, 30);
+    assert!(!pane.send(b"x", Instant::now()));
+    assert!(!pane.paste("x", Instant::now()));
+    assert!(!pane.submit("x", Instant::now()));
+    pane.resize_grid(100, 30, Instant::now());
     assert_eq!(pane.terminal.cols(), 100, "grid still resizes");
     assert!(written.lock().unwrap().is_empty());
 }

@@ -1,4 +1,0 @@
-# Files longer than they may be (500 lines,
-# tests included), each with the length it is held at.
-# This list only gets shorter and its numbers only go down:
-# crates/flux-rules/src/file_length.rs checks it.

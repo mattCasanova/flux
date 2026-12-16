@@ -47,11 +47,12 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
     ])
 }
 
-impl super::super::Terminals {
+impl App {
     /// Encode one mouse event in the program's requested protocol and
     /// write it to the PTY.
-    pub(crate) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
+    pub(in crate::app) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
         let sgr = self
+            .term
             .terminal()
             .is_some_and(flux_terminal::state::TerminalState::sgr_mouse);
         let bytes = if sgr {
@@ -59,15 +60,14 @@ impl super::super::Terminals {
         } else {
             encode_legacy(button, cell, pressed)
         };
+        let now = self.now();
         if let Some(bytes) = bytes
-            && let Some(pane) = self.pane_mut()
+            && let Some(pane) = self.term.pane_mut()
         {
-            pane.send(&bytes);
+            pane.send(&bytes, now);
         }
     }
-}
 
-impl App {
     /// Send a press or release of the left button to the program
     /// that asked for the mouse.
     pub(super) fn forward_left_button(&mut self, state: ElementState) {
@@ -77,7 +77,7 @@ impl App {
                 let Some(cell) = cell else { return };
                 self.begin_drag(super::Drag::Forwarding);
                 self.mouse.last_forwarded_cell = Some(cell);
-                self.term.forward_mouse(MOUSE_BTN_LEFT, cell, true);
+                self.forward_mouse(MOUSE_BTN_LEFT, cell, true);
             }
             ElementState::Released => {
                 // A press the program was sent is owed its
@@ -93,7 +93,7 @@ impl App {
                     (None, _) => None,
                 };
                 if let Some(cell) = cell {
-                    self.term.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+                    self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
                 }
                 // The drag is over: the pointer may be on the rail.
                 self.aim_rail();

@@ -257,18 +257,65 @@ is "Flux — 1.21 gigawatts." Yes, we're committed to the bit.
 
 A change is committed and merged only if `scripts/gate.sh` passes:
 format, every compiler and clippy lint with warnings as errors (on
-macOS and for Linux), a docs build with no warnings, and the tests.
-CI runs the same script. Which lints are on is in `Cargo.toml` under
+macOS and for Linux), the rules on the source, a docs build with no
+warnings, the tests, and the checks on dependencies. CI runs the
+same script. Which lints are on is in `Cargo.toml` under
 `[workspace.lints]`; one is switched off only there, by name, with
-its reason.
+its reason. The compiler is pinned in `rust-toolchain.toml`, and
+every cargo call takes `--locked`.
 
 Limits on size only go down. The length, complexity and argument
-count of a function are in `clippy.toml`; the length of a file is in
-`crates/flux-rules`, a crate of tests that read the source and ship
-nothing (500 lines a file, tests included). Files longer than that
-when the rule came in are
-listed in `crates/flux-rules/long-files.txt`; that list only gets
-shorter.
+count of a function are in `clippy.toml`. What clippy cannot check
+is in `crates/flux-rules`, a crate of tests that read the source and
+ship nothing:
+
+- no file over 500 lines (tests included, and no list of
+  exceptions), no line over 250 characters, no `#[rustfmt::skip]`,
+  `include!` or `#[path]`;
+- every Rust file in a workspace crate and declared by a `mod`, and
+  no module switched by anything but `test` or the target;
+- every crate taking the workspace's lints whole, and no second
+  place that sets them (another `clippy.toml`, a `.cargo` config, a
+  crate excluded from the workspace);
+- no `assert!` in shipped code, under its own name or another;
+- no `cfg` that names clippy or `debug_assertions`, or is always
+  true or always false.
+
+These rules read text with the comments and strings taken out. They
+do not parse Rust, so a macro that writes code can get past one.
+
+Dependencies are checked by `cargo deny` (rules in `deny.toml`: no
+known advisory but the two it lists with their reason, no yanked
+version, only licences an MIT program may link, only crates.io) and
+`cargo machete` (nothing declared and unused). Both are steps of the
+full gate; install them with
+`cargo install --locked cargo-deny@0.21.0 cargo-machete@0.9.1`. The
+advisory check needs the network. `FLUX_OFFLINE=1 scripts/gate.sh`
+leaves that one check out and says so in its last line.
+
+Nothing is loosened quietly. One of the rules compares the tree with
+the commit the change started from (`FLUX_BASE`, or where the branch
+left `origin/master`) and fails unless the same change adds a line,
+with its reason, to `crates/flux-rules/loosened.md` for each of:
+
+- a key added to, taken from or changed in `clippy.toml` (unless the
+  change can only be stricter), or a banned call let back in;
+- a lint in `Cargo.toml` turned down, taken away or newly allowed,
+  or its priority changed;
+- an `#[expect]` that was not there before, known by its file, its
+  lints and the line it stands on;
+- a number in `crates/flux-rules/src/limits.rs` raised;
+- any change at all to the gate's own files: `scripts/`,
+  `.github/workflows/`, the code of `crates/flux-rules` itself,
+  `deny.toml`, `rust-toolchain.toml`, a `rustfmt.toml`;
+- the workspace's members or a build profile changed.
+
+The record in that file is only added to: the rule fails if an old
+line is edited or removed. It fails, too, when it has no commit to
+compare with. This is a tripwire, not a lock: a change could take
+the rule away and say so in one line among others, and nothing in
+the repository can prevent that. What it does is put every loosening
+in one file, one line each, where a reviewer will see it.
 
 To have git run the quick form of it before each commit:
 

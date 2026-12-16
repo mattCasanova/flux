@@ -19,7 +19,7 @@ fn bold_text_takes_the_bright_color_when_the_theme_asks() {
 \x1b[1;96md\x1b[0m\x1b[1;38;5;200me\x1b[0m\x1b[1;38;2;1;2;3mf\x1b[0m\x1b[1mg\x1b[0m";
     let colors = |theme: ResolvedTheme| {
         let mut state = TerminalState::new(80, 24, 1000, theme);
-        state.process_bytes(bytes);
+        state.feed(bytes);
         let grid = state.grid_snapshot();
         (0..7).map(|col| grid.get(0, col).fg).collect::<Vec<_>>()
     };
@@ -54,7 +54,7 @@ fn bold_text_takes_the_bright_color_when_the_theme_asks() {
 fn bold_and_color_sent_apart_are_bright_together() {
     let theme = ResolvedTheme::default();
     let mut state = TerminalState::new(80, 24, 1000, theme.clone());
-    state.process_bytes(b"\x1b[1m\x1b[36mfolder\x1b[39;49m\x1b[0m plain");
+    state.feed(b"\x1b[1m\x1b[36mfolder\x1b[39;49m\x1b[0m plain");
     let grid = state.grid_snapshot();
     assert_eq!(grid.get(0, 0).fg, theme.ansi(14), "bright cyan");
     assert_eq!(grid.get(0, 5).fg, theme.ansi(14));
@@ -72,7 +72,7 @@ fn bold_and_color_sent_apart_are_bright_together() {
 fn reversed_text_swaps_its_colors() {
     let theme = ResolvedTheme::default();
     let mut state = TerminalState::new(80, 24, 1000, theme.clone());
-    state.process_bytes(b"\x1b[7ma \x1b[27mb\x1b[31;44;7mc\x1b[0md");
+    state.feed(b"\x1b[7ma \x1b[27mb\x1b[31;44;7mc\x1b[0md");
     let grid = state.grid_snapshot();
     let colors = |col| (grid.get(0, col).fg, grid.get(0, col).bg);
     assert_eq!(colors(0), (theme.background, theme.foreground), "reversed");
@@ -94,7 +94,7 @@ fn reversed_text_swaps_its_colors() {
 #[test]
 fn links_are_found_across_wraps_marks_and_wide_characters() {
     let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
-    state.process_bytes(b"go https://example.com/abcdef now\r\n");
+    state.feed(b"go https://example.com/abcdef now\r\n");
     let grid = state.grid_snapshot();
     assert_eq!(grid.links.len(), 1);
     let link = &grid.links[0];
@@ -112,7 +112,7 @@ fn links_are_found_across_wraps_marks_and_wide_characters() {
     assert!(grid.link_at(1, 9).is_none());
 
     let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
-    state.process_bytes(
+    state.feed(
         "\x1b]8;;https://real.example/\x1b\\see https://shown.example/long\x1b]8;;\x1b\\\r\n"
             .as_bytes(),
     );
@@ -122,13 +122,13 @@ fn links_are_found_across_wraps_marks_and_wide_characters() {
     assert_eq!(grid.links[0].cells.len(), 30, "all of it, over the wrap");
 
     let mut state = TerminalState::new(40, 4, 100, ResolvedTheme::default());
-    state.process_bytes("https://例.com/x y\r\n".as_bytes());
+    state.feed("https://例.com/x y\r\n".as_bytes());
     let grid = state.grid_snapshot();
     assert_eq!(grid.links[0].target, "https://例.com/x");
 
     // Four rows; the URL starts on the last and wraps on below it.
     let mut state = TerminalState::new(20, 4, 100, ResolvedTheme::default());
-    state.process_bytes(b"a\r\nb\r\nc\r\nhttps://example.com/secret-token-and-more");
+    state.feed(b"a\r\nb\r\nc\r\nhttps://example.com/secret-token-and-more");
     state.scroll_lines(1);
     let grid = state.grid_snapshot();
     assert!(

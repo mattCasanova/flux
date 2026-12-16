@@ -15,12 +15,11 @@ const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
 const MULTI_CLICK_DIST_PX: f64 = 5.0;
 
 impl super::MouseState {
-    /// Note a press at `pos` and which it is of a run: the second of
-    /// a double-click, the third of a triple. A press is one of a
-    /// run when it lands on the same spot within the double-click
-    /// window.
-    pub(super) fn count_click(&mut self, pos: PhysicalPosition<f64>) {
-        let now = Instant::now();
+    /// Note a press at `pos`, at `now`, and which it is of a run:
+    /// the second of a double-click, the third of a triple. A press
+    /// is one of a run when it lands on the same spot within the
+    /// double-click window.
+    pub(super) fn count_click(&mut self, pos: PhysicalPosition<f64>, now: Instant) {
         let is_repeat = self
             .last_click_at
             .is_some_and(|t| now.duration_since(t) < MULTI_CLICK_WINDOW)
@@ -85,7 +84,7 @@ impl App {
         // The second press of a double-click whose first took a
         // row: the row is gone from under the pointer, and the
         // pane now there was not what was clicked.
-        let now = Instant::now();
+        let now = self.now();
         if self.mouse.took_row.take().is_some_and(|(at, was)| {
             now.duration_since(at) < MULTI_CLICK_WINDOW
                 && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
@@ -175,7 +174,8 @@ impl App {
     pub(super) fn handle_mouse_pressed(&mut self) {
         let pos = self.mouse.last_cursor_pos;
 
-        self.mouse.count_click(pos);
+        let now = self.now();
+        self.mouse.count_click(pos, now);
         self.begin_drag(super::Drag::Selecting);
 
         let Some(cell) = self.pixel_to_cell(pos) else {

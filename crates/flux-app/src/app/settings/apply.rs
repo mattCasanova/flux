@@ -43,7 +43,7 @@ impl App {
             Setting::SidebarWidth => self.relayout_everything(),
             Setting::SidebarRail => {
                 self.sidebar.as_rail = self.prefs.config.sidebar.rail;
-                self.sidebar.rail = crate::rail::Reveal::closed(std::time::Instant::now());
+                self.sidebar.rail = crate::rail::Reveal::closed(self.now());
                 self.relayout_everything();
             }
             // Read each time the rail sets off.

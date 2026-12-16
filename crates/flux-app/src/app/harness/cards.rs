@@ -70,7 +70,7 @@ fn the_card_stands_beside_the_hovered_entry(t: &mut TestApp, folder: &std::path:
 fn the_card_says_how_the_command_is_going(t: &mut TestApp) {
     t.feed(0, b"cargo build --release\r\n");
     t.feed(0, RUNNING);
-    TestApp::command_under_way();
+    t.command_under_way();
     t.feed(0, b"\x1b]2;Building\x07");
     let (card, ..) = t.app.sidebar.last_card.clone().unwrap();
     assert_eq!(

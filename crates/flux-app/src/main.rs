@@ -23,6 +23,9 @@ mod palette;
 mod platform;
 mod rail;
 mod settings;
+mod stopwatch;
+#[cfg(test)]
+mod test_log;
 mod theme;
 mod theme_picker;
 mod watch;
@@ -100,13 +103,16 @@ fn main() -> Result<()> {
     // nothing left to wake.
     let proxy = event_loop.create_proxy();
     let wake = std::sync::Arc::new(move || {
-        let _ = proxy.send_event(());
+        if proxy.send_event(()).is_err() {
+            log::debug!("no wake sent: the event loop has closed");
+        }
     });
     let mut app = App::new(config, wake, history);
     app.typing.shell_history = Some(shell_history);
     app.prefs
         .use_themes(theme::Themes::with_dir(platform::themes_dir()));
-    app.prefs.watch_config(platform::config_file());
+    let now = app.now();
+    app.prefs.watch_config(platform::config_file(), now);
     event_loop.run_app(&mut app)?;
 
     Ok(())

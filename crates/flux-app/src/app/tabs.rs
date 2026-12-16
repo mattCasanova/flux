@@ -14,7 +14,7 @@ use flux_terminal::SpawnSpec;
 use super::App;
 use crate::mux::SplitAxis;
 
-pub(super) use super::sidebar::short_path;
+use super::notice::short_path;
 use super::sidebar::{tab_label, tab_name};
 
 impl App {
@@ -197,7 +197,8 @@ impl App {
             // search bar and its layout alone.
             self.update_sidebar();
             self.view.request_redraw();
-            self.term.session_changed();
+            let now = self.now();
+            self.term.session_changed(now);
         }
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
@@ -221,7 +222,8 @@ impl App {
                     self.after_tab_switch();
                 } else {
                     self.update_sidebar();
-                    self.term.session_changed();
+                    let now = self.now();
+                    self.term.session_changed(now);
                 }
             }
             None => self.after_tab_switch(),
@@ -345,10 +347,11 @@ impl App {
     /// Arm a close confirmation for `target` and show a notice that
     /// names `what` a second press closes.
     fn arm_close_confirmation(&mut self, target: (&'static str, u64), what: &str) {
+        let now = self.now();
         self.notices.ask(
             target,
             format!("a command is still running — press again to close {what}"),
-            std::time::Instant::now(),
+            now,
         );
         self.refresh_notice();
         self.view.request_redraw();
@@ -356,7 +359,8 @@ impl App {
 
     /// True (and disarms) if `target` was armed within the window.
     fn take_close_confirmation(&mut self, target: (&'static str, u64)) -> bool {
-        let armed = self.notices.answer(target, std::time::Instant::now());
+        let now = self.now();
+        let armed = self.notices.answer(target, now);
         self.refresh_notice();
         armed
     }
@@ -397,7 +401,8 @@ impl App {
         self.update_input_display();
         self.view.request_redraw();
         // The tabs may have changed: keep the saved layout current.
-        self.term.session_changed();
+        let now = self.now();
+        self.term.session_changed(now);
     }
 
     /// Window title follows the focused tab.

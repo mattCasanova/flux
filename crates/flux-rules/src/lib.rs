@@ -6,9 +6,28 @@
 //! hook.
 //!
 //! What clippy can check is in `Cargo.toml` and `clippy.toml`. What
-//! it cannot is here.
+//! it cannot is here. The rules read text, not a parsed program:
+//! `scan` takes the comments and the insides of strings out first,
+//! so a rule is not fooled by a word in either, but a macro that
+//! writes code can still get past one.
 
+#[cfg(test)]
+mod attrs;
 #[cfg(test)]
 mod file_length;
 #[cfg(test)]
+mod layout;
+#[cfg(test)]
+mod limits;
+#[cfg(test)]
+mod modules;
+#[cfg(test)]
+mod scan;
+#[cfg(test)]
+mod shipped;
+#[cfg(test)]
 mod source;
+#[cfg(test)]
+mod toml;
+#[cfg(test)]
+mod tripwire;

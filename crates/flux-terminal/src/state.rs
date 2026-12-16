@@ -59,24 +59,66 @@ struct EventProxy {
     tx: mpsc::Sender<TermEvent>,
 }
 
-impl EventListener for EventProxy {
-    fn send_event(&self, event: Event) {
-        match event {
-            Event::PtyWrite(text) => {
-                drop(self.tx.send(TermEvent::PtyWrite(text)));
-            }
-            Event::Title(title) => {
-                drop(self.tx.send(TermEvent::Title(title)));
-            }
-            // The program took its title back: none is set now.
-            Event::ResetTitle => {
-                drop(self.tx.send(TermEvent::Title(String::new())));
-            }
-            Event::Bell => {
-                drop(self.tx.send(TermEvent::Bell));
-            }
-            _ => {}
+impl EventProxy {
+    /// Queue `event` for the pane to act on.
+    fn pass_on(&self, event: TermEvent) {
+        // The receiver is a field of the `TerminalState` that owns
+        // the terminal this listens to: it is there for as long as
+        // events can come. A closed queue is a bug, not a shutdown.
+        if let Err(mpsc::SendError(lost)) = self.tx.send(event) {
+            log::error!(
+                "the terminal's own event queue is closed; {} is lost",
+                lost.name()
+            );
         }
+    }
+}
+
+impl TermEvent {
+    /// Which event this is, without what it carries: text a program
+    /// writes to the terminal may be private, and is kept out of the
+    /// log.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::PtyWrite(_) => "an answer to the program",
+            Self::Bell => "a bell",
+            Self::Title(_) => "a title",
+        }
+    }
+}
+
+impl EventListener for EventProxy {
+    /// Every event the terminal library can send is named here, so
+    /// that a new one is a compile error and not a request dropped
+    /// unseen.
+    fn send_event(&self, event: Event) {
+        let ignored = match event {
+            Event::PtyWrite(text) => return self.pass_on(TermEvent::PtyWrite(text)),
+            Event::Title(title) => return self.pass_on(TermEvent::Title(title)),
+            // The program took its title back: none is set now.
+            Event::ResetTitle => return self.pass_on(TermEvent::Title(String::new())),
+            Event::Bell => return self.pass_on(TermEvent::Bell),
+            // OSC 52. Not supported yet.
+            Event::ClipboardStore(..) => "a program asking to write the clipboard",
+            Event::ClipboardLoad(..) => "a program asking to read the clipboard",
+            // OSC 4, 10, 11 and the like with `?`, and CSI 14 t. Not
+            // answered yet: the program goes without, and uses its
+            // own idea of the colors or the size.
+            Event::ColorRequest(..) => "a program asking what a color is",
+            Event::TextAreaSizeRequest(_) => "a program asking the window's size in pixels",
+            // Hints to redraw. Flux draws after every batch of
+            // output, and keeps the cursor's blink and the pointer's
+            // shape itself.
+            Event::MouseCursorDirty => "a hint that the pointer's shape may have changed",
+            Event::CursorBlinkingChange => "a hint that the cursor's blinking changed",
+            Event::Wakeup => "a hint that there is new content",
+            // Sent by the library's own PTY loop, which Flux does
+            // not run: its PTY (pty.rs) reports a shell's end itself.
+            Event::Exit => "the library's word that the terminal should close",
+            Event::ChildExit(_) => "the library's word that the shell ended",
+        };
+        // Named by kind alone: the event may carry clipboard text.
+        log::debug!("ignored: {ignored}");
     }
 }
 

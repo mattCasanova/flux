@@ -71,9 +71,9 @@ fn a_failed_open_says_so_on_screen() {
 /// confirmation used to stay on screen until something else redrew.)
 #[test]
 fn timed_notices_come_down_when_their_time_is_up() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
-    assert_eq!(t.app.run_timers(Instant::now()), None, "nothing pending");
+    assert_eq!(t.app.run_timers(t.app.now()), None, "nothing pending");
 
     fake_opener(&mut t, || Ok(()));
     t.act(Action::OpenConfig);
@@ -186,11 +186,7 @@ fn a_pane_close_warning_does_not_follow_you_to_another_tab() {
 fn notices_have_the_tone_of_what_they_say() {
     use flux_renderer::NoticeTone;
     let Some(mut t) = split_app() else { return };
-    let tone = |t: &TestApp| {
-        t.app
-            .notice(std::time::Instant::now())
-            .map(|(_, tone)| tone)
-    };
+    let tone = |t: &TestApp| t.app.notice(t.app.now()).map(|(_, tone)| tone);
 
     t.act(Action::ZoomPane);
     assert_eq!(tone(&t), Some(NoticeTone::Info));

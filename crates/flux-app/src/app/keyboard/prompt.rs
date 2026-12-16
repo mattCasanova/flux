@@ -116,8 +116,9 @@ impl App {
                 .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::integration_active);
+        let now = self.now();
         if !nothing_to_run && let Some(pane) = self.term.pane_mut() {
-            pane.submit(&line);
+            pane.submit(&line, now);
         }
         self.update_input_display();
         self.view.request_redraw();
@@ -327,8 +328,9 @@ impl App {
                 }
                 self.update_input_display();
             }
+            let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
-                pane.send(text.as_bytes());
+                pane.send(text.as_bytes(), now);
             }
         } else {
             // Typing means the user has moved on — stale selections go,

@@ -17,6 +17,7 @@ impl App {
         let titlebar_h = self.view.titlebar_height_px();
         let sidebar_w = self.sidebar_width_px();
         let screen = self.view.screen;
+        let now = self.now();
         let Some(renderer) = &mut self.view.renderer else {
             return;
         };
@@ -54,7 +55,7 @@ impl App {
                 let total_rows = num::usize_from_f32(pane.viewport.height / cell_h).max(1);
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
-                    pane.resize_grid(cols, rows);
+                    pane.resize_grid(cols, rows, now);
                 }
             }
         }

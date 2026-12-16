@@ -80,10 +80,10 @@ impl Typing {
                 ..Default::default()
             }
         } else {
-            let began = std::time::Instant::now();
+            let watch = crate::stopwatch::Stopwatch::start();
             let detail =
                 super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), true);
-            let took = began.elapsed();
+            let took = watch.stop();
             if took > crate::input_color::SLOW {
                 log::warn!(
                     "looking at {} took {took:?}; entries of {} are no longer looked at",

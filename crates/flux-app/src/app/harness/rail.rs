@@ -56,8 +56,7 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     let rail = t.app.sidebar_width_px();
     let full = t.app.prefs.config.sidebar.width * t.app.view.screen.scale;
     let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
-    let now = std::time::Instant::now;
-    assert_eq!(t.app.sidebar_drawn_px(now()), rail);
+    assert_eq!(t.app.sidebar_drawn_px(t.app.now()), rail);
 
     // Onto the rail.
     let (_, y) = t.sidebar_entry(0);
@@ -65,15 +64,12 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     assert!(t.app.sidebar.rail.opening());
     assert!(
         t.app
-            .run_timers(now())
-            .is_some_and(|next| next <= now() + crate::rail::FRAME * 2),
+            .run_timers(t.app.now())
+            .is_some_and(|next| next <= t.app.now() + crate::rail::FRAME * 2),
         "the loop is asked back for the next frame"
     );
     t.settle_rail();
-    assert_eq!(
-        t.app.sidebar_drawn_px(now() + crate::rail::TRAVEL * 2),
-        full
-    );
+    assert_eq!(t.app.sidebar_drawn_px(t.app.now()), full);
     assert_eq!(
         t.app.sidebar_width_px(),
         rail,
@@ -122,7 +118,7 @@ fn the_rail_jumps_when_motion_is_off() {
     let rail = t.app.sidebar_width_px();
     let (_, y) = t.sidebar_entry(0);
     t.move_to(f64::from(rail) * 0.5, y);
-    let now = std::time::Instant::now();
+    let now = t.app.now();
     assert_eq!(
         t.app.sidebar_drawn_px(now),
         t.app.prefs.config.sidebar.width * t.app.view.screen.scale

@@ -92,19 +92,23 @@ impl Renderer {
             self.sent_before_sidebar = 0;
             return;
         }
-        let unchanged = if from_sidebar && self.buffer_holds_what_was_sent(total) {
+        let mut unchanged = 0;
+        if from_sidebar && self.buffer_holds_what_was_sent(total) {
             // What is painted before the sidebar must be what was
             // last sent. Whoever changes one of those lists sends
             // everything (or sets `lists_unsent`); a change in their
-            // total size here means someone did not.
-            debug_assert_eq!(
-                before_sidebar, self.sent_before_sidebar,
-                "a list painted before the sidebar changed without being sent"
-            );
-            lists_before_sidebar
-        } else {
-            0
-        };
+            // total size here means someone did not. Then every
+            // list is sent, so the frame is right all the same.
+            if before_sidebar == self.sent_before_sidebar {
+                unchanged = lists_before_sidebar;
+            } else {
+                log::error!(
+                    "a list painted before the sidebar changed without being sent: \
+                     {before_sidebar} instances where {} were sent",
+                    self.sent_before_sidebar
+                );
+            }
+        }
 
         if total > self.instance_capacity {
             self.instance_capacity = total * 2;

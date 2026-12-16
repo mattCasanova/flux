@@ -14,18 +14,34 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # All of history: the rule that nothing is loosened quietly
+          # compares this tree with the commit before the push.
+          fetch-depth: 0
       # Pinned on purpose: a floating `stable` let CI run a newer clippy
-      # than the one that passed locally. Bump here and in release.yml
-      # together, after running the gates on the new version.
+      # than the one that passed locally. Bump here, in release.yml and
+      # in rust-toolchain.toml together, after running the gates on the
+      # new version.
       - uses: dtolnay/rust-toolchain@1.94.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # The gate's two tools that are not part of cargo, at the
+      # versions the gate was written against.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.21.0,cargo-machete@0.9.1
       # One script, the same one run before every merge:
-      # format, lints (warnings are errors), docs, tests.
+      # format, lints (warnings are errors), the rules on the source,
+      # docs, tests, dependencies.
       - name: Gate
         run: scripts/gate.sh
         env:
+          # The commit this change is compared with: the one before
+          # the push, or the branch a pull request is to join. The
+          # rules fail if it is missing or all zeros; they never pass
+          # for want of it.
+          FLUX_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           # The pixel tests skip when no GPU is found. macOS runners
           # have Metal, so there a skip is a failure; Linux runners
           # have no driver and may skip.

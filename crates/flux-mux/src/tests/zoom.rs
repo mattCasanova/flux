@@ -150,3 +150,24 @@ fn the_zoomed_shell_exiting_brings_the_others_back() {
     assert_eq!(tab.focus, left);
     assert_eq!(visible_ids(tab), vec![left]);
 }
+
+/// A zoomed id the tab does not hold is a bug elsewhere; the tab
+/// then counts as not zoomed, and shows every pane it has.
+#[test]
+fn a_zoomed_pane_the_tab_does_not_hold_is_not_a_zoom() {
+    let (mut mux, left, right) = split_tab();
+    let tab = &mut mux.tabs[0];
+    tab.zoomed = Some(999);
+    assert!(!tab.is_zoomed());
+    assert_eq!(visible_ids(tab), vec![left, right]);
+}
+
+/// A focus the tab does not hold is a bug elsewhere; the saved
+/// layout then names the first pane, which is one that exists.
+#[test]
+fn a_focus_the_tab_does_not_hold_is_saved_as_the_first_pane() {
+    let (mut mux, _, _) = split_tab();
+    mux.tabs[0].focus = 999;
+    let layout = mux.layout().expect("a tab with shells has a layout");
+    assert_eq!(layout.tabs[0].focus, 0);
+}

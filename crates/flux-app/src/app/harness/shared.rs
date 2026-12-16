@@ -57,10 +57,7 @@ impl TestApp {
     /// leaves the two apart.
     pub(super) fn notice(&self) -> bool {
         let drawn = self.app.view.renderer.as_ref().unwrap().notice();
-        assert_eq!(
-            drawn,
-            self.app.notice_text(std::time::Instant::now()).as_deref()
-        );
+        assert_eq!(drawn, self.app.notice_text(self.app.now()).as_deref());
         drawn.is_some()
     }
 
@@ -129,10 +126,11 @@ impl TestApp {
 }
 
 impl TestApp {
-    /// Wait until a title counts as the running program's own, not
-    /// the shell's word that a command has started.
-    pub(super) fn command_under_way() {
-        std::thread::sleep(flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(15));
+    /// Run the clock on until a title counts as the running
+    /// program's own, not the shell's word that a command has
+    /// started.
+    pub(super) fn command_under_way(&mut self) {
+        self.app.clock_ahead += flux_mux::TITLE_SETTLE + std::time::Duration::from_millis(15);
     }
 
     /// Make the sidebar a rail and open it with the pointer on entry

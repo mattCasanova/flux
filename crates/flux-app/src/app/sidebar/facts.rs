@@ -71,6 +71,31 @@ pub(super) fn tab_subtitle(program: Option<&str>, branch: Option<&str>) -> Strin
     }
 }
 
+thread_local! {
+    /// The git files that could not be read, each said once: the
+    /// sidebar asks again at every draw.
+    static UNREADABLE: std::cell::RefCell<std::collections::HashSet<std::path::PathBuf>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// What is in `file`, one of git's own. `None` if it is not there,
+/// which is the usual thing (most folders are not a repository's
+/// top). `None` too if it is there and cannot be read, and that is
+/// logged, once for each file: a folder that is a repository must
+/// not pass for one that is not without a word.
+fn git_file(file: &std::path::Path) -> Option<String> {
+    match std::fs::read_to_string(file) {
+        Ok(content) => Some(content),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            if UNREADABLE.with_borrow_mut(|said| said.insert(file.to_path_buf())) {
+                log::warn!("{}: {e}; no branch is shown for it", file.display());
+            }
+            None
+        }
+    }
+}
+
 /// Current git branch for `cwd` (walking up; worktree `.git` files
 /// followed). None outside a repository.
 fn git_branch(cwd: &std::path::Path) -> Option<String> {
@@ -79,7 +104,7 @@ fn git_branch(cwd: &std::path::Path) -> Option<String> {
         let dot_git = d.join(".git");
         let head_path = if dot_git.is_file() {
             // Worktree: `.git` is a file "gitdir: <path>".
-            let content = std::fs::read_to_string(&dot_git).ok()?;
+            let content = git_file(&dot_git)?;
             let gitdir = content.trim().strip_prefix("gitdir: ")?.to_string();
             let base = std::path::Path::new(&gitdir);
             let abs = if base.is_absolute() {
@@ -91,7 +116,7 @@ fn git_branch(cwd: &std::path::Path) -> Option<String> {
         } else {
             dot_git.join("HEAD")
         };
-        if let Ok(content) = std::fs::read_to_string(&head_path) {
+        if let Some(content) = git_file(&head_path) {
             let content = content.trim();
             return Some(match content.strip_prefix("ref: refs/heads/") {
                 Some(branch) => branch.to_string(),
@@ -171,24 +196,6 @@ pub(super) fn folder_name(tab: &crate::mux::Tab) -> String {
     }
 }
 
-/// A path fit for one line of a notice: control characters dropped,
-/// and a long one cut in the middle, keeping both ends.
-pub(in crate::app) fn short_path(path: &std::path::Path) -> String {
-    const KEEP: usize = 24;
-    let clean: Vec<char> = path
-        .display()
-        .to_string()
-        .chars()
-        .filter(|c| !c.is_control())
-        .collect();
-    if clean.len() <= KEEP * 2 + 1 {
-        return clean.into_iter().collect();
-    }
-    let head: String = clean.iter().take(KEEP).collect();
-    let tail: String = clean.iter().skip(clean.len() - KEEP).collect();
-    format!("{head}…{tail}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +249,80 @@ mod tests {
         assert_eq!(tab_subtitle(Some("vim"), None), "vim");
         assert_eq!(tab_subtitle(None, Some("main")), "main");
         assert_eq!(tab_subtitle(None, None), "");
+    }
+
+    /// A folder for one test's repository, removed when dropped.
+    struct Folder(std::path::PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("flux-git-{name}-{}", std::process::id()));
+            drop(std::fs::remove_dir_all(&dir));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            drop(std::fs::remove_dir_all(&self.0));
+        }
+    }
+
+    #[test]
+    fn the_branch_is_read_from_a_repository_and_from_a_worktree() {
+        use crate::test_log::logged;
+        let folder = Folder::new("branch");
+        let repo = folder.0.join("repo");
+        std::fs::create_dir_all(repo.join(".git/worktrees/side")).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(
+            repo.join(".git/worktrees/side/HEAD"),
+            "ref: refs/heads/side\n",
+        )
+        .unwrap();
+        let tree = folder.0.join("tree");
+        std::fs::create_dir_all(&tree).unwrap();
+        let gitdir = repo.join(".git/worktrees/side");
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+
+        // Folders on the way up that are no repository's top are the
+        // usual thing: nothing is logged for them.
+        let (branches, log) = logged(|| (git_branch(&repo.join("src")), git_branch(&tree)));
+        assert_eq!(branches.0.as_deref(), Some("main"));
+        assert_eq!(branches.1.as_deref(), Some("side"));
+        assert!(log.is_empty(), "{log:?}");
+    }
+
+    /// A worktree's `.git` that is there and cannot be read is not
+    /// "no repository" in silence: the log says why no branch shows,
+    /// once.
+    #[cfg(unix)]
+    #[test]
+    fn a_git_file_that_cannot_be_read_is_logged_once() {
+        use crate::test_log::{at, logged};
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new("unreadable");
+        let dot_git = folder.0.join(".git");
+        std::fs::write(&dot_git, "gitdir: elsewhere\n").unwrap();
+        std::fs::set_permissions(&dot_git, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read_to_string(&dot_git).is_ok() {
+            eprintln!("SKIPPED: this user reads files whatever their mode");
+            return;
+        }
+
+        let (branch, log) = logged(|| git_branch(&folder.0));
+        assert_eq!(branch, None);
+        let warned = at(&log, log::Level::Warn);
+        assert_eq!(warned.len(), 1, "{log:?}");
+        assert!(
+            warned[0].starts_with(&format!("{}: ", dot_git.display()))
+                && warned[0].ends_with("; no branch is shown for it"),
+            "{warned:?}"
+        );
+        let (again, log) = logged(|| git_branch(&folder.0));
+        assert_eq!(again, None);
+        assert!(log.is_empty(), "said once: {log:?}");
     }
 }

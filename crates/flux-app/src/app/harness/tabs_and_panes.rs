@@ -216,7 +216,7 @@ fn a_tab_or_split_that_cannot_open_says_so() {
 /// A long or odd folder name does not push the message off the line.
 #[test]
 fn a_path_in_a_notice_is_kept_short_and_clean() {
-    use crate::app::tabs::short_path;
+    use crate::app::notice::short_path;
     let path = |text: &str| short_path(std::path::Path::new(text));
     assert_eq!(path("/tmp/a"), "/tmp/a");
     assert_eq!(path("/tmp/a\x1b[31m\nb"), "/tmp/a[31mb");

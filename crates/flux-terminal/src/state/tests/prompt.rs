@@ -7,12 +7,12 @@ use super::*;
 fn live_prompt_is_pulled_off_the_bottom_when_screen_is_full() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..40 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
     // Prompt lands on the bottom row (23).
-    state.process_bytes(A);
-    state.process_bytes(b"~ \xe2\x9d\xaf ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ \xe2\x9d\xaf ");
+    state.feed(B);
     assert_eq!(
         state.tracker().live_prompt(),
         Some((
@@ -53,16 +53,16 @@ fn live_prompt_is_pulled_off_the_bottom_when_screen_is_full() {
 fn clear_without_history_wipe_shows_a_blank_screen() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..40 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
-    state.process_bytes(b"\x1b[H\x1b[2J");
+    state.feed(b"\x1b[H\x1b[2J");
     assert!(
         state.term.grid().history_size() >= 40,
         "screen went into history"
     );
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     for row in 0..24 {
         assert_eq!(
@@ -76,13 +76,13 @@ fn clear_without_history_wipe_shows_a_blank_screen() {
 
     // A short block after the clear anchors on its own last row and
     // still shows nothing from before the clear.
-    state.process_bytes(b"ls\r\n");
-    state.process_bytes(C);
-    state.process_bytes(b"a\r\nb\r\n");
-    state.process_bytes(&d(0));
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(b"ls\r\n");
+    state.feed(C);
+    state.feed(b"a\r\nb\r\n");
+    state.feed(&d(0));
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     assert!(TerminalState::grid_row_text(&grid, 0).starts_with("~ >ls"));
     assert_eq!(TerminalState::grid_row_text(&grid, 2), "b");
@@ -112,21 +112,21 @@ fn clear_keeps_its_own_block_and_scrolls_into_history_seamlessly() {
 fn after_forty_lines_and_a_clear() -> TerminalState {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..40 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
     // `clear` cycle: header, then the clear itself as output.
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
-    state.process_bytes(b"clear\r\n");
-    state.process_bytes(C);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
+    state.feed(b"clear\r\n");
+    state.feed(C);
     // The exact bytes macOS `clear` emits: wipe history, home,
     // clear screen (which scrolls the visible rows INTO history).
-    state.process_bytes(b"\x1b[3J\x1b[H\x1b[2J");
-    state.process_bytes(&d(0));
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(b"\x1b[3J\x1b[H\x1b[2J");
+    state.feed(&d(0));
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     state
 }
 
@@ -162,13 +162,13 @@ fn scrolling_up_slides_old_lines_in_from_the_top(state: &mut TerminalState) {
 }
 
 fn the_next_command_stacks_under_the_clear_block(state: &mut TerminalState) {
-    state.process_bytes(b"ls\r\n");
-    state.process_bytes(C);
-    state.process_bytes(b"a\r\n");
-    state.process_bytes(&d(0));
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(b"ls\r\n");
+    state.feed(C);
+    state.feed(b"a\r\n");
+    state.feed(&d(0));
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     assert!(TerminalState::grid_row_text(&grid, 0).starts_with("~ >clear"));
     assert!(TerminalState::grid_row_text(&grid, 1).starts_with("~ >ls"));
@@ -181,20 +181,20 @@ fn the_next_command_stacks_under_the_clear_block(state: &mut TerminalState) {
 #[test]
 fn chatty_command_that_clears_starts_a_fresh_view() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
-    state.process_bytes(b"loop\r\n");
-    state.process_bytes(C);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
+    state.feed(b"loop\r\n");
+    state.feed(C);
     for i in 0..10 {
-        state.process_bytes(format!("run1 {i}\r\n").as_bytes());
+        state.feed(format!("run1 {i}\r\n").as_bytes());
     }
-    state.process_bytes(b"\x1b[3J\x1b[H\x1b[2J");
-    state.process_bytes(b"run2 0\r\nrun2 1\r\n");
-    state.process_bytes(&d(0));
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(b"\x1b[3J\x1b[H\x1b[2J");
+    state.feed(b"run2 0\r\nrun2 1\r\n");
+    state.feed(&d(0));
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "run2 0");
     assert_eq!(TerminalState::grid_row_text(&grid, 1), "run2 1");
@@ -205,21 +205,21 @@ fn chatty_command_that_clears_starts_a_fresh_view() {
 #[test]
 fn hidden_cursor_is_reported() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-    state.process_bytes(b"x");
+    state.feed(b"x");
     assert!(!state.grid_snapshot().cursor_hidden);
-    state.process_bytes(b"\x1b[?25l");
+    state.feed(b"\x1b[?25l");
     assert!(state.grid_snapshot().cursor_hidden);
-    state.process_bytes(b"\x1b[?25h");
+    state.feed(b"\x1b[?25h");
     assert!(!state.grid_snapshot().cursor_hidden);
 }
 
 #[test]
 fn live_prompt_in_short_session_anchors_above_it() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(b"one\r\ntwo\r\n");
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(b"one\r\ntwo\r\n");
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 1), "two");
     assert_eq!(
@@ -233,9 +233,9 @@ fn live_prompt_in_short_session_anchors_above_it() {
 #[test]
 fn first_prompt_of_a_session_hides_entirely() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    state.process_bytes(A);
-    state.process_bytes(b"~ >");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"~ >");
+    state.feed(B);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "");
     assert_eq!(grid.cursor, None);
@@ -246,9 +246,9 @@ fn blocks_disabled_leaves_the_stream_plain() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     state.set_blocks_enabled(false);
     cycle(&mut state, "P> ", "false", &[], 1);
-    state.process_bytes(A);
-    state.process_bytes(b"P> ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"P> ");
+    state.feed(B);
     let grid = state.grid_snapshot();
     let theme = ResolvedTheme::default();
     assert_eq!(grid.get(0, 0).bg, theme.background);
@@ -264,11 +264,11 @@ fn blocks_disabled_leaves_the_stream_plain() {
 fn scrolled_up_view_still_hides_live_prompt_and_keeps_offset() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     for i in 0..60 {
-        state.process_bytes(format!("line {i}\r\n").as_bytes());
+        state.feed(format!("line {i}\r\n").as_bytes());
     }
-    state.process_bytes(A);
-    state.process_bytes(b"P> ");
-    state.process_bytes(B);
+    state.feed(A);
+    state.feed(b"P> ");
+    state.feed(B);
     state.scroll_lines(10);
     let grid = state.grid_snapshot();
     assert_eq!(grid.display_offset, 10);

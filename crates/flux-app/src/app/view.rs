@@ -38,7 +38,8 @@ pub(crate) struct View {
 
 impl View {
     /// No window yet; text at the config's size, the cursor shown.
-    pub(crate) fn new(config: &FluxConfig) -> Self {
+    /// `now` is when a blinking cursor's first turn is counted from.
+    pub(crate) fn new(config: &FluxConfig, now: Instant) -> Self {
         Self {
             window: None,
             screen: Screen::default(),
@@ -46,7 +47,7 @@ impl View {
             font_size: config.font.size,
             window_hidden: false,
             cursor_on: true,
-            cursor_turns_at: config.cursor.blink.then(|| Instant::now() + CURSOR_BLINK),
+            cursor_turns_at: config.cursor.blink.then(|| now + CURSOR_BLINK),
             bar_cursor_drawn: false,
         }
     }

@@ -196,8 +196,7 @@ impl App {
                 && self.mouse.last_forwarded_cell != Some(cell)
             {
                 self.mouse.last_forwarded_cell = Some(cell);
-                self.term
-                    .forward_mouse(MOUSE_BTN_LEFT | MOUSE_DRAG_FLAG, cell, true);
+                self.forward_mouse(MOUSE_BTN_LEFT | MOUSE_DRAG_FLAG, cell, true);
             }
             return;
         }
@@ -218,7 +217,7 @@ impl App {
                 && self.mouse.last_forwarded_cell != Some(cell)
             {
                 self.mouse.last_forwarded_cell = Some(cell);
-                self.term.forward_mouse(MOUSE_BTN_HOVER, cell, true);
+                self.forward_mouse(MOUSE_BTN_HOVER, cell, true);
             }
             return;
         }
@@ -252,7 +251,7 @@ impl App {
         if self.mouse.end_pane_drag()
             && let Some(cell) = self.mouse.last_forwarded_cell.take()
         {
-            self.term.forward_mouse(MOUSE_BTN_LEFT, cell, false);
+            self.forward_mouse(MOUSE_BTN_LEFT, cell, false);
         }
     }
 
@@ -367,7 +366,7 @@ impl App {
         if self.mouse.drag() != Drag::Selecting || self.mouse.autoscroll == 0 {
             return;
         }
-        let now = Instant::now();
+        let now = self.now();
         let due = self
             .mouse
             .last_autoscroll

@@ -2,6 +2,8 @@
 //! (OSC 133) become rows and commands, clears move the view's floor,
 //! and the keyboard-mode stack is kept in bounds.
 
+use std::time::Instant;
+
 use alacritty_terminal::grid::Dimensions;
 
 use super::{LastCommand, TermEvent, TerminalState};
@@ -28,7 +30,13 @@ impl TerminalState {
 
     /// Record marker rows / apply history wipes for events the side
     /// parser just fired, with the main parser caught up to them.
-    pub(super) fn apply_stream_events(&mut self, events: &[StreamEvent], history_before: usize) {
+    /// `now` is when their bytes were read.
+    pub(super) fn apply_stream_events(
+        &mut self,
+        events: &[StreamEvent],
+        history_before: usize,
+        now: Instant,
+    ) {
         for &event in events {
             match event {
                 StreamEvent::StatusAsked => self.answer_status_question(),
@@ -51,7 +59,7 @@ impl TerminalState {
                     self.view_floor = self.screen_top();
                     self.keyboard_depth = [0; 2];
                 }
-                marker => self.apply_shell_mark(marker),
+                marker => self.apply_shell_mark(marker, now),
             }
         }
     }
@@ -70,11 +78,14 @@ impl TerminalState {
             && self.block_capture.shell_phase() != ShellPhase::Executing;
         if !at_prompt && self.status_answers_left > 0 {
             self.status_answers_left -= 1;
-            // The receiver is this struct's own field.
-            drop(
-                self.reply_tx
-                    .send(TermEvent::PtyWrite(crate::status::ANSWER.to_string())),
-            );
+            let answer = TermEvent::PtyWrite(crate::status::ANSWER.to_string());
+            // The receiver is this struct's own field, so it is there
+            // for as long as this is.
+            if self.reply_tx.send(answer).is_err() {
+                log::error!(
+                    "the terminal's own event queue is closed; the program's status question goes unanswered"
+                );
+            }
         }
     }
 
@@ -109,15 +120,16 @@ impl TerminalState {
     }
 
     /// One of the shell's marks (OSC 133) went by: a prompt began or
-    /// ended, a command's output began, a command ended.
-    fn apply_shell_mark(&mut self, mark: StreamEvent) {
+    /// ended, a command's output began, a command ended. `now` is
+    /// when: a command's start and its length are taken from it.
+    fn apply_shell_mark(&mut self, mark: StreamEvent, now: Instant) {
         self.drop_keyboard_modes_left_on(mark);
-        let began = self.note_command_start_or_end(mark);
+        let began = self.note_command_start_or_end(mark, now);
         // Row markers only mean something on the primary grid.
         if self.is_alt_screen() {
             return;
         }
-        self.mark_row(mark, began);
+        self.mark_row(mark, began, now);
     }
 
     /// The command is over (or a new prompt is up with no word that
@@ -144,13 +156,13 @@ impl TerminalState {
     /// would miss a command that started and ended inside one, or one
     /// whose end is followed at once by the next command's start. A D
     /// with no C before it (an empty prompt redrawn) is not a command.
-    fn note_command_start_or_end(&mut self, mark: StreamEvent) -> bool {
+    fn note_command_start_or_end(&mut self, mark: StreamEvent, now: Instant) -> bool {
         match mark {
             StreamEvent::PromptStart => {
                 // A prompt with no end mark before it (Ctrl-C at the
                 // prompt, a shell that sends none): the command is
                 // over.
-                self.finish_last_command(None);
+                self.finish_last_command(None, now);
                 false
             }
             StreamEvent::OutputStart => {
@@ -166,7 +178,7 @@ impl TerminalState {
                 if began {
                     self.last_command = Some(LastCommand {
                         text: String::new(),
-                        started: std::time::Instant::now(),
+                        started: now,
                         finished: None,
                     });
                 }
@@ -176,25 +188,27 @@ impl TerminalState {
                 if std::mem::take(&mut self.command_open) {
                     self.finished_commands.push(code);
                 }
-                self.finish_last_command(code);
+                self.finish_last_command(code, now);
                 false
             }
             _ => false,
         }
     }
 
-    /// The last command, if it is still running, ended now with `code`.
-    fn finish_last_command(&mut self, code: Option<i32>) {
+    /// The last command, if it is still running, ended at `now` with
+    /// `code`.
+    fn finish_last_command(&mut self, code: Option<i32>, now: Instant) {
         if let Some(last) = &mut self.last_command
             && last.finished.is_none()
         {
-            last.finished = Some((code, last.started.elapsed()));
+            last.finished = Some((code, now.saturating_duration_since(last.started)));
         }
     }
 
     /// Record the row the cursor is on as the place of `mark`. `began`
     /// says the mark started a new command, whose text is then read.
-    fn mark_row(&mut self, mark: StreamEvent, began: bool) {
+    /// `now` times the block the mark opens or closes.
+    fn mark_row(&mut self, mark: StreamEvent, began: bool, now: Instant) {
         let cursor = self.term.grid().cursor.point;
         let row = self
             .tracker
@@ -203,7 +217,7 @@ impl TerminalState {
             StreamEvent::PromptStart => self.tracker.prompt_start(row),
             StreamEvent::PromptEnd => self.tracker.prompt_end(row, cursor.column.0),
             StreamEvent::OutputStart => {
-                self.tracker.output_start(row);
+                self.tracker.output_start(row, now);
                 // Read now: once a full-screen program has the screen
                 // the echo cannot be read back.
                 if began {
@@ -213,7 +227,7 @@ impl TerminalState {
                     }
                 }
             }
-            StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code),
+            StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code, now),
             StreamEvent::ScreenCleared
             | StreamEvent::HistoryCleared
             | StreamEvent::Reset

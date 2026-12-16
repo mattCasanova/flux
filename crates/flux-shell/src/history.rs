@@ -127,18 +127,46 @@ pub fn zsh(bytes: &[u8]) -> Vec<Ran> {
     ran
 }
 
-/// zsh writes some bytes of a character outside ASCII as a marker
-/// byte (0x83) and the byte itself with one bit flipped. This puts
-/// them back.
+/// zsh hides some bytes in its history file: each is written as a
+/// marker byte (0x83) and the byte itself with one bit flipped. This
+/// puts them back.
+///
+/// The bytes it hides are the ones it uses for itself inside: NUL,
+/// the marker, and the token bytes above it, 0x83 to 0xA2 in all
+/// (zsh.h's `Meta` to `Marker`; checked against zsh 5.9, which
+/// hides exactly those of the bytes 1 to 255). So "à", 0xC3 0xA0,
+/// is on disk as 0xC3 0x83 0x80, and "é", 0xC3 0xA9, as itself.
+///
+/// A marker before a byte that would not come out as one of those,
+/// or with no byte after it, is not zsh's writing but damage. It is
+/// left out and the byte after it kept as it is (a newline above
+/// all, so that two commands do not become one), and the count of
+/// them is logged.
 fn unmetafied(bytes: &[u8]) -> Vec<u8> {
     const META: u8 = 0x83;
+    /// The last byte zsh hides (`Marker`).
+    const HIDDEN_LAST: u8 = 0xA2;
+    let hidden = |marked: u8| {
+        let byte = marked ^ 0x20;
+        (byte == 0 || (META..=HIDDEN_LAST).contains(&byte)).then_some(byte)
+    };
     let mut out = Vec::with_capacity(bytes.len());
-    let mut bytes = bytes.iter().copied();
+    let mut stray = 0_usize;
+    let mut bytes = bytes.iter().copied().peekable();
     while let Some(byte) = bytes.next() {
-        match byte {
-            META => out.extend(bytes.next().map(|next| next ^ 0x20)),
-            other => out.push(other),
+        if byte != META {
+            out.push(byte);
+        } else if let Some(byte) = bytes.peek().copied().and_then(hidden) {
+            out.push(byte);
+            bytes.next();
+        } else {
+            stray += 1;
         }
+    }
+    if stray > 0 {
+        log::warn!(
+            "zsh history: {stray} marker byte(s) (0x83) before a byte zsh does not hide, or before none; left out"
+        );
     }
     out
 }
@@ -233,17 +261,96 @@ mod tests {
         );
     }
 
+    /// What `zsh` reads from `file`, and how many stray marker
+    /// bytes the log says it left out.
+    fn zsh_and_strays(file: &[u8]) -> (Vec<Ran>, Option<String>) {
+        use crate::test_log::{at, logged};
+        let (read, log) = logged(|| zsh(file));
+        let warned = at(&log, log::Level::Warn);
+        assert!(warned.len() <= 1, "one warning for a file: {warned:?}");
+        let count = warned.first().map(|line| {
+            line.strip_prefix("zsh history: ")
+                .and_then(|rest| rest.split_once(" marker byte(s) (0x83) before a byte"))
+                .unwrap_or_else(|| panic!("not the warning expected: {line}"))
+                .0
+                .to_string()
+        });
+        (read, count)
+    }
+
+    /// The bytes zsh hides come back, and nothing is logged for them.
+    #[test]
+    fn bytes_zsh_hid_behind_its_marker_are_put_back() {
+        // "à" is 0xC3 0xA0; zsh writes the 0xA0 as 0x83 0x80.
+        let (read, strays) = zsh_and_strays(b"echo \xc3\x83\x80\n");
+        assert_eq!(read, vec![ran("echo \u{e0}", None)]);
+        assert_eq!(strays, None);
+        // "é" is 0xC3 0xA9: not hidden, and read as it is.
+        let (read, strays) = zsh_and_strays(b"echo \xc3\xa9\n");
+        assert_eq!(read, vec![ran("echo \u{e9}", None)]);
+        assert_eq!(strays, None);
+        // The ends of what is hidden: the marker itself (written
+        // 0x83 0xA3), 0xA2 (0x83 0x82) and NUL (0x83 0x20).
+        assert_eq!(
+            unmetafied(b"a\x83\xa3b\x83\x82c\x83\x20d"),
+            b"a\x83b\xa2c\x00d"
+        );
+    }
+
+    /// A marker before a byte zsh would not have hidden is damage:
+    /// it is left out, the byte after it is kept as it is, and the
+    /// log counts them.
+    #[test]
+    fn a_zsh_marker_byte_with_nothing_to_mark_is_left_out_and_logged() {
+        // Before a newline, and as the file's last byte.
+        let (read, strays) = zsh_and_strays(b"echo a\x83\necho b\n: 3:0;echo c\x83");
+        assert_eq!(
+            read,
+            vec![
+                ran("echo a", None),
+                ran("echo b", None),
+                ran("echo c", Some(3))
+            ]
+        );
+        assert_eq!(strays.as_deref(), Some("2"));
+        // Before a carriage return and its newline.
+        let (read, strays) = zsh_and_strays(b"echo a\x83\r\necho b\n");
+        assert_eq!(read, vec![ran("echo a", None), ran("echo b", None)]);
+        assert_eq!(strays.as_deref(), Some("1"));
+        // Before a letter: the letter is kept, not flipped to "A".
+        let (read, strays) = zsh_and_strays(b"echo \x83a\n");
+        assert_eq!(read, vec![ran("echo a", None)]);
+        assert_eq!(strays.as_deref(), Some("1"));
+        // As a line's first byte.
+        let (read, strays) = zsh_and_strays(b"ls\n\x83pwd\n");
+        assert_eq!(read, vec![ran("ls", None), ran("pwd", None)]);
+        assert_eq!(strays.as_deref(), Some("1"));
+    }
+
+    /// Two markers in a row: the first hides nothing (the second
+    /// would come out as 0xA3, which zsh does not hide) and is left
+    /// out; the second is read with the byte after it as usual.
+    #[test]
+    fn of_two_zsh_markers_in_a_row_the_first_is_stray() {
+        assert_eq!(unmetafied(b"a\x83\x83\x80b"), b"a\xa0b");
+        let (_, strays) = zsh_and_strays(b"a\x83\x83\x80b\n");
+        assert_eq!(strays.as_deref(), Some("1"));
+        assert_eq!(unmetafied(b"a\x83\x83b"), b"ab", "both stray");
+    }
+
     #[test]
     fn a_zsh_command_still_being_written_is_left_for_later() {
         let file = b": 1:0;ls\n: 2:0;for f in *; do\\\n";
         assert_eq!(zsh(file), vec![ran("ls", Some(1))]);
     }
 
-    /// `é` is 0xC3 0xA9; zsh writes the second byte as 0x83 0x89.
+    /// `à` is 0xC3 0xA0; zsh writes the second byte as 0x83 0x80.
+    /// (`é`, 0xC3 0xA9, it writes as it is: 0xA9 is not a byte it
+    /// hides.)
     #[test]
     fn zsh_history_outside_ascii_is_read() {
-        let file = b": 1712700000:0;echo caf\xc3\x83\x89\n";
-        assert_eq!(zsh(file), vec![ran("echo café", Some(1_712_700_000))]);
+        let file = b": 1712700000:0;echo voil\xc3\x83\x80 caf\xc3\xa9\n";
+        assert_eq!(zsh(file), vec![ran("echo voilà café", Some(1_712_700_000))]);
         // Bytes that are no text at all cost that character, not the
         // whole history.
         let broken = b"ls\necho \xff\xfe\npwd\n";
