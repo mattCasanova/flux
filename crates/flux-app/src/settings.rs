@@ -69,6 +69,7 @@ pub(crate) enum Setting {
     SidebarAnimate,
     RestoreTabs,
     ScrollbackLines,
+    ConfirmQuit,
     ConfigFile,
     Shortcuts,
     /// One color of the theme in use.
@@ -134,7 +135,11 @@ pub(crate) fn sections() -> Vec<(&'static str, Vec<Setting>)> {
         ),
         (
             "Session",
-            vec![Setting::RestoreTabs, Setting::ScrollbackLines],
+            vec![
+                Setting::RestoreTabs,
+                Setting::ScrollbackLines,
+                Setting::ConfirmQuit,
+            ],
         ),
         (
             "Files and keys",
@@ -167,6 +172,7 @@ impl Setting {
             Self::SidebarAnimate => "Slide open",
             Self::RestoreTabs => "Restore tabs",
             Self::ScrollbackLines => "Scrollback",
+            Self::ConfirmQuit => "Ask before quitting",
             Self::ConfigFile => "Settings file",
             Self::Shortcuts => "Keyboard shortcuts",
         };
@@ -196,6 +202,7 @@ impl Setting {
             Self::SidebarAnimate => "Off makes the rail jump open and closed",
             Self::RestoreTabs => "Reopen tabs and splits at launch. Starts with the next launch",
             Self::ScrollbackLines => "Lines kept per pane. Applies to new tabs and splits",
+            Self::ConfirmQuit => "While a command is running in any pane, always, or never",
             Self::ConfigFile => "Everything here is saved to it, and it has more",
             Self::Shortcuts => "Every key, on one sheet. Rebind them in the settings file",
         }
@@ -222,6 +229,7 @@ impl Setting {
             Self::SidebarAnimate => Some(("sidebar", "animate")),
             Self::RestoreTabs => Some(("session", "restore")),
             Self::ScrollbackLines => Some(("scrollback", "lines")),
+            Self::ConfirmQuit => Some(("window", "confirm_quit")),
             // A color lives in the theme's file, not the config.
             Self::ConfigFile | Self::Shortcuts | Self::Color(_) => None,
         }
@@ -268,6 +276,9 @@ impl Change {
                 // In range by construction; clamped so the cast is
                 // exact whatever built the change.
                 config.scrollback.lines = num::usize_from_i64((*v).clamp(least, most));
+            }
+            (Setting::ConfirmQuit, Value::Text(when)) => {
+                config.window.confirm_quit.clone_from(when);
             }
             // Kept in the theme's file; the config does not hold it.
             (Setting::Color(_), Value::Text(_)) => {}

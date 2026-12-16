@@ -25,6 +25,7 @@ mod mouse;
 mod notices;
 mod overlays;
 mod prompt;
+mod quit;
 mod rail;
 mod scratch;
 mod scrollback;

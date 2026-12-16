@@ -15,6 +15,7 @@ use super::App;
 use crate::mux::SplitAxis;
 
 use super::notice::short_path;
+use super::quit::is_busy;
 use super::sidebar::{tab_label, tab_name};
 
 impl App {
@@ -173,7 +174,7 @@ impl App {
         // another tab closes, and a confirmation armed for one tab must
         // never be spent on its neighbour.
         let target = ("tab", tab.id);
-        let busy = tab.root.panes().iter().any(|p| p.terminal.is_executing());
+        let busy = tab.root.panes().into_iter().any(is_busy);
         let label = tab_name(tab);
         if busy && !self.take_close_confirmation(target) {
             let what = format!("\"{label}\"");
@@ -255,11 +256,7 @@ impl App {
             return;
         }
         let focused = self.term.mux.focused_pane().map(|p| p.id);
-        let busy = self
-            .term
-            .mux
-            .focused_pane()
-            .is_some_and(|p| p.terminal.is_executing());
+        let busy = self.term.mux.focused_pane().is_some_and(is_busy);
         if let Some(id) = focused
             && busy
             && !self.take_close_confirmation(("pane", id))

@@ -256,12 +256,25 @@ fn a_click_in_a_scrolled_palette_picks_the_row_under_the_pointer() {
         shown_selected < last,
         "the list is scrolled: not all of it fits"
     );
-    // The row two above the selected one.
+    // The row two above the selected one. The click runs it, and
+    // it may be the one that opens the config file: that must not
+    // reach the desktop.
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = opened.clone();
+    t.app.desktop.open_file = std::sync::Arc::new(move |path| {
+        seen.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    });
     let wanted = results[last - 2];
     let (x, y) = t.overlay_row(shown_selected - 2);
     t.move_to(x, y);
     t.mouse_down();
     assert_eq!(t.app.overlays.palette.picked(), Some(wanted));
+    assert_eq!(
+        opened.lock().unwrap().len(),
+        usize::from(wanted == Action::OpenConfig),
+        "only the action for it opens a file"
+    );
 }
 
 /// The pointer marks the row it is over, and stops marking it when

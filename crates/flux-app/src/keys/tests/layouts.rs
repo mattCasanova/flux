@@ -53,6 +53,7 @@ fn default_layout_on_a_mac_is_the_agreed_one() {
             ("open_settings", "cmd+,"),
             ("open_config", "cmd+shift+,"),
             ("pick_theme", "cmd+shift+k"),
+            ("quit", "cmd+q"),
         ])
     );
 }
@@ -106,6 +107,7 @@ fn default_layout_on_linux_is_the_agreed_one() {
             ("open_settings", "ctrl+,"),
             ("open_config", "ctrl+alt+,"),
             ("pick_theme", "ctrl+alt+k"),
+            ("quit", "ctrl+shift+q"),
         ])
     );
 }

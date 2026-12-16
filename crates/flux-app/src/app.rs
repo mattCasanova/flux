@@ -24,6 +24,7 @@ mod mouse;
 mod notice;
 mod overlays;
 mod preferences;
+mod quit;
 mod reload;
 mod scroll;
 mod search;
@@ -121,6 +122,9 @@ pub(crate) struct App {
     /// always, in a running Flux; tests move it forward, so a rail
     /// can be seen open, or a command under way, without waiting.
     pub(crate) clock_ahead: std::time::Duration,
+    /// Set when Flux has decided to quit: the event loop ends after
+    /// the event in hand. See `quit.rs`.
+    pub(crate) quitting: bool,
 }
 
 impl App {
@@ -171,6 +175,7 @@ impl App {
             modifiers: ModifiersState::empty(),
             mouse: mouse::MouseState::default(),
             clock_ahead: std::time::Duration::ZERO,
+            quitting: false,
         }
     }
 }

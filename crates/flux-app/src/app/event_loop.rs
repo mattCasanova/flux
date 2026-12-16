@@ -120,6 +120,18 @@ impl App {
     }
 }
 
+impl App {
+    /// End the loop if Flux has decided to quit. The loop calls
+    /// `exiting` on its way out, which saves the session.
+    fn exit_if_quitting(&self, event_loop: &ActiveEventLoop) -> bool {
+        if self.quitting {
+            log::info!("Quit — closing window");
+            event_loop.exit();
+        }
+        self.quitting
+    }
+}
+
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.view.window.is_some() {
@@ -139,9 +151,8 @@ impl ApplicationHandler for App {
         event: WindowEvent,
     ) {
         match event {
-            WindowEvent::CloseRequested => {
-                event_loop.exit();
-            }
+            // The close button asks as Quit does: see `quit.rs`.
+            WindowEvent::CloseRequested => self.request_quit(),
 
             WindowEvent::Resized(size) => {
                 self.handle_resize(size.width, size.height);
@@ -201,6 +212,7 @@ impl ApplicationHandler for App {
 
             _ => {}
         }
+        self.exit_if_quitting(event_loop);
     }
 
     /// Runs after every batch of events, just before the loop sleeps.
@@ -228,6 +240,9 @@ impl ApplicationHandler for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
         // A wake-up is either shell output or a pick in the menu bar.
         self.run_menu_picks();
+        if self.exit_if_quitting(event_loop) {
+            return;
+        }
         // PTY output arrived — process and redraw
         self.process_pty_output();
         if self.term.shell_exited {

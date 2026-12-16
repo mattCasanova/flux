@@ -93,6 +93,7 @@ fn config_names_are_stable() {
         "open_settings",
         "open_config",
         "pick_theme",
+        "quit",
     ];
     for name in expected {
         assert!(Action::from_name(name).is_some(), "{name} vanished");

@@ -202,6 +202,17 @@ pub(crate) const CARET_GAP: f32 = 1.0;
 /// How dark the window behind a panel is made.
 pub(crate) const SCRIM_ALPHA: f32 = 0.45;
 
+// ---- dialog ----
+
+/// A box that asks a question: its width, the space inside its
+/// edge, the gap under its title, the gap between its buttons, and
+/// the least space kept between it and the window's edge.
+pub(crate) const DIALOG_WIDTH: f32 = 440.0;
+pub(crate) const DIALOG_PAD: f32 = 20.0;
+pub(crate) const DIALOG_GAP: f32 = 8.0;
+pub(crate) const DIALOG_BUTTON_GAP: f32 = 8.0;
+pub(crate) const DIALOG_MARGIN: f32 = 12.0;
+
 // ---- controls ----
 
 /// The height every control but the toggle shares.

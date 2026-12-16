@@ -56,8 +56,9 @@ impl App {
             Setting::BoldBright => self.retheme(false),
             Setting::InputColor => self.update_input_display(),
             Setting::CursorUnderline | Setting::CursorBlink => self.apply_cursor_look(),
-            // Read when a session is opened and when a pane is made.
-            Setting::RestoreTabs | Setting::ScrollbackLines => {}
+            // Read when a session is opened, when a pane is made, and
+            // when Flux is asked to quit.
+            Setting::RestoreTabs | Setting::ScrollbackLines | Setting::ConfirmQuit => {}
             Setting::Theme | Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => {
                 log::error!("{:?} is not a value the settings page sets", change.setting);
             }

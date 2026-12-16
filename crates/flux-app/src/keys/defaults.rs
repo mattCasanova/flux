@@ -116,6 +116,9 @@ impl DefaultChords {
             (Action::OpenConfig, format!("{sibling}+,")),
             // K for colors; `{leader}+k` is kept for clearing the pane.
             (Action::PickTheme, format!("{sibling}+k")),
+            // Cmd+Q, as every Mac app; Ctrl+Shift+Q, as GNOME
+            // Terminal and Konsole.
+            (Action::Quit, format!("{leader}+q")),
         ]
     }
 }

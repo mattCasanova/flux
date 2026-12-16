@@ -268,3 +268,37 @@ fn a_typed_color_must_be_a_hex_code() {
     );
     assert!(red.typed("ff880080").is_ok(), "eight digits, no #");
 }
+
+/// "Ask before quitting" is one of three: a press moves to the next
+/// and round again, and each lands in the config as its word.
+#[test]
+fn ask_before_quitting_steps_through_its_three_answers() {
+    let mut config = config();
+    let theme = ResolvedTheme::default();
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let Control::Choice(shown) = Setting::ConfirmQuit.control(&config, "", &theme, None) else {
+            panic!("a choice");
+        };
+        seen.push((config.window.confirm_quit.clone(), shown));
+        let Outcome::Set(change) = Setting::ConfirmQuit.pressed(RowPart::Control, &config, &theme)
+        else {
+            panic!("a press on a choice sets a value");
+        };
+        assert!(change.apply(&mut config));
+        assert_eq!(change.keys(), [("window", "confirm_quit")]);
+    }
+    let seen: Vec<(&str, &str)> = seen
+        .iter()
+        .map(|(word, shown)| (word.as_str(), shown.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("running", "While a command runs"),
+            ("always", "Always"),
+            ("never", "Never"),
+            ("running", "While a command runs"),
+        ]
+    );
+}

@@ -4,7 +4,7 @@
 use flux_renderer::{Control, RowPart};
 use flux_types::{Color, ResolvedTheme};
 
-use crate::config::FluxConfig;
+use crate::config::{ConfirmQuit, FluxConfig};
 use crate::keys::Action;
 
 use super::{Change, Outcome, Setting, Value, round2};
@@ -37,6 +37,16 @@ fn plain(value: f64) -> String {
         format!("{value:.0}")
     } else {
         format!("{value}")
+    }
+}
+
+/// The answer a press moves "ask before quitting" to: the next of
+/// the three, and round again.
+const fn next_confirm_quit(now: ConfirmQuit) -> ConfirmQuit {
+    match now {
+        ConfirmQuit::Running => ConfirmQuit::Always,
+        ConfirmQuit::Always => ConfirmQuit::Never,
+        ConfirmQuit::Never => ConfirmQuit::Running,
     }
 }
 
@@ -83,6 +93,14 @@ impl Setting {
             Self::SidebarAnimate => Control::Toggle(config.sidebar.animate),
             Self::RestoreTabs => Control::Toggle(config.session.restore),
             Self::ScrollbackLines => Control::Stepper(config.scrollback.lines.to_string()),
+            Self::ConfirmQuit => Control::Choice(
+                match config.window.confirm_quit() {
+                    ConfirmQuit::Running => "While a command runs",
+                    ConfirmQuit::Always => "Always",
+                    ConfirmQuit::Never => "Never",
+                }
+                .into(),
+            ),
             Self::ConfigFile => Control::Button("Open".into()),
             Self::Shortcuts => Control::Button("Show".into()),
         }
@@ -134,6 +152,11 @@ impl Setting {
             Self::SidebarRail => set(Value::Bool(!config.sidebar.rail)),
             Self::SidebarAnimate => set(Value::Bool(!config.sidebar.animate)),
             Self::RestoreTabs => set(Value::Bool(!config.session.restore)),
+            Self::ConfirmQuit => set(Value::Text(
+                next_confirm_quit(config.window.confirm_quit())
+                    .name()
+                    .into(),
+            )),
             Self::FontFamily => Outcome::Edit(config.font.family.clone()),
             Self::FontSize => step(f64::from(config.font.size), FONT_SIZE),
             Self::LineHeight => step(f64::from(config.font.line_height), LINE_HEIGHT),

@@ -44,6 +44,23 @@ pub(super) fn finished(code: i32) -> Vec<u8> {
     format!("\x1b]133;D;{code}\x1b\\").into_bytes()
 }
 
+/// No test reaches the real desktop. An opener a test did not stand
+/// in for refuses and says so: the real one opened the user's own
+/// config file in their editor each time a test ran `open_config`.
+fn refuse_the_real_desktop(desktop: &mut crate::app::desktop::Desktop) {
+    desktop.open_file = Arc::new(|path| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {}",
+            path.display()
+        )))
+    });
+    desktop.opener = Arc::new(|what| {
+        Err(std::io::Error::other(format!(
+            "a test asked the real desktop to open {what:?}"
+        )))
+    });
+}
+
 pub(super) struct TestApp {
     pub(super) app: App,
     pub(super) shells: Arc<Mutex<Vec<Shell>>>,
@@ -111,6 +128,7 @@ impl TestApp {
         app.view.screen = screen;
         app.configure_renderer(&mut renderer);
         app.view.renderer = Some(renderer);
+        refuse_the_real_desktop(&mut app.desktop);
 
         let shells = Arc::new(Mutex::new(Vec::new()));
         let refuse = Arc::new(Mutex::new(Refuse::Nothing));
