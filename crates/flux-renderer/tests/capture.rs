@@ -667,54 +667,35 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     assert!((rows.x - (pane.x + num::f32_from_usize(anchor_col) * cell_w)).abs() <= 1.0);
     assert!(rows.y + rows.height <= cursor_row_y);
     assert!(rows.y + rows.height > cursor_row_y - cell_h);
-    // The end of each row, past its words: the lit one and the plain.
     let sample_x = rows.x + rows.width - 8.0;
-    assert_pixel(
-        &frame,
-        sample_x,
-        rows.y + row_h * 0.5,
-        theme.ui.popup_selected_bg,
-        "selected row",
-    );
-    assert_pixel(
-        &frame,
-        sample_x,
-        rows.y + row_h * 1.5,
-        theme.ui.popup_bg,
-        "second row",
-    );
+    let (lit_y, plain_y) = (rows.y + row_h * 0.5, rows.y + row_h * 1.5);
     // Where the popup used to be drawn: the same column measured from
-    // the window's left edge. Nothing may be there now.
-    assert_pixel(
-        &frame,
-        num::f32_from_usize(anchor_col) * cell_w + cell_w * 0.5,
-        rows.y + row_h * 0.5,
-        theme.background,
-        "left pane stays clear",
-    );
-    // It is a card and no wider: nothing but its shadow beside it,
-    // and the pane's own color well clear of it.
-    assert_pixel(
-        &frame,
-        rows.x + rows.width + 120.0,
-        rows.y + row_h * 0.5,
-        theme.background,
-        "right of the card",
-    );
+    // the window's left edge.
+    let old_x = num::f32_from_usize(anchor_col) * cell_w + cell_w * 0.5;
+    for (x, y, color, what) in [
+        // The end of each row, past its words: the lit one and the plain.
+        (sample_x, lit_y, theme.ui.popup_selected_bg, "selected row"),
+        (sample_x, plain_y, theme.ui.popup_bg, "second row"),
+        // Nothing may be there now.
+        (old_x, lit_y, theme.background, "left pane stays clear"),
+        // It is a card and no wider: nothing but its shadow beside it,
+        // and the pane's own color well clear of it.
+        (
+            rows.x + rows.width + 120.0,
+            lit_y,
+            theme.background,
+            "right of the card",
+        ),
+    ] {
+        assert_pixel(&frame, x, y, color, what);
+    }
 }
 
-/// Each row carries an icon in its kind's color, the name, and the
-/// kind in words. With `FLUX_SNAPSHOT_DIR` set the frame is also
-/// saved for a look by eye.
-#[test]
-fn autocomplete_popup_rows_show_an_icon_per_kind() {
-    let Some(mut renderer) = renderer() else {
-        return;
-    };
-    let theme = ResolvedTheme::default();
-    let metrics = renderer.cell_metrics();
-    let cell_h = metrics.height;
-
+/// An input bar along the foot of the window with `cd ` typed in
+/// it. Says where the completion menu for it is anchored: the
+/// cursor's column, and the top of its row.
+fn bar_to_complete_in(renderer: &mut Renderer) -> (usize, f32) {
+    let cell_h = renderer.cell_metrics().height;
     let bar_y = num::f32_from_u32(HEIGHT) - 3.0 * cell_h;
     renderer.set_input_bars(&[InputBar {
         origin: [0.0, bar_y],
@@ -723,8 +704,12 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         cursor: Some((0, 3)),
         paint: Vec::new(),
     }]);
-    let cursor_row_y = bar_y + cell_h;
-    let anchor_col = 3 + flux_renderer::INPUT_PREFIX_COLS;
+    (3 + flux_renderer::INPUT_PREFIX_COLS, bar_y + cell_h)
+}
+
+/// Show a menu of four names, one of each kind but the last, with
+/// the second lit and a card about it.
+fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y: f32) {
     let detail = flux_renderer::MenuDetail {
         path: "plans/laravel-rust/".into(),
         facts: vec!["Directory · 12 items".into(), "Changed 2 days ago".into()],
@@ -743,6 +728,39 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         cursor_row_y,
         Some(&detail),
     );
+}
+
+/// With no card asked for none is drawn, and a hidden menu has no
+/// rows.
+fn assert_the_card_and_the_menu_go_away(
+    renderer: &mut Renderer,
+    anchor_col: usize,
+    cursor_row_y: f32,
+) {
+    renderer.set_autocomplete_popup(
+        &[("audits/".into(), PopupKind::Directory)],
+        0,
+        [0.0, num::f32_from_u32(WIDTH)],
+        anchor_col,
+        cursor_row_y,
+        None,
+    );
+    assert_eq!(renderer.autocomplete_detail_rect(), None);
+    renderer.hide_autocomplete_popup();
+    assert_eq!(renderer.autocomplete_rows(), None);
+}
+
+/// Each row carries an icon in its kind's color, the name, and the
+/// kind in words. With `FLUX_SNAPSHOT_DIR` set the frame is also
+/// saved for a look by eye.
+#[test]
+fn autocomplete_popup_rows_show_an_icon_per_kind() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let ui = ResolvedTheme::default().ui;
+    let (anchor_col, cursor_row_y) = bar_to_complete_in(&mut renderer);
+    show_a_menu_of_kinds(&mut renderer, anchor_col, cursor_row_y);
     let (rows, row_h, count) = renderer.autocomplete_rows().expect("the menu");
     let card = renderer.autocomplete_detail_rect().expect("its card");
     let frame = renderer.capture().unwrap();
@@ -752,7 +770,6 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
     }
     assert_eq!(count, 4);
 
-    let ui = theme.ui;
     // The first part of each row holds its icon, then its name.
     let lead = |row: usize| {
         [
@@ -787,18 +804,7 @@ fn autocomplete_popup_rows_show_an_icon_per_kind() {
         ui.popup_bg
     ));
 
-    // No card asked for: none drawn.
-    renderer.set_autocomplete_popup(
-        &[("audits/".into(), PopupKind::Directory)],
-        0,
-        [0.0, num::f32_from_u32(WIDTH)],
-        anchor_col,
-        cursor_row_y,
-        None,
-    );
-    assert_eq!(renderer.autocomplete_detail_rect(), None);
-    renderer.hide_autocomplete_popup();
-    assert_eq!(renderer.autocomplete_rows(), None);
+    assert_the_card_and_the_menu_go_away(&mut renderer, anchor_col, cursor_row_y);
 }
 
 /// Regression (review): in a narrow split the popup kept its full
@@ -1608,22 +1614,10 @@ fn the_search_line_starts_with_an_icon() {
     );
 }
 
-/// The row under the pointer in a palette gets a faint bar of its
-/// own; the selected row keeps the strong one; a sheet with no search
-/// line (rows for reading) gets none.
-#[test]
-fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
-    let Some(mut renderer) = renderer() else {
-        return;
-    };
-    let ui = ResolvedTheme::default().ui;
-    let faint = Color::new(
-        (ui.popup_bg.r + ui.popup_selected_bg.r) * 0.5,
-        (ui.popup_bg.g + ui.popup_selected_bg.g) * 0.5,
-        (ui.popup_bg.b + ui.popup_selected_bg.b) * 0.5,
-        1.0,
-    );
-    let rows = |query: Option<&str>| OverlayPanel {
+/// A panel of three rows: a palette with its first row selected
+/// when it has a `query`, a sheet for reading when it has none.
+fn three_rows(query: Option<&str>) -> OverlayPanel {
+    OverlayPanel {
         query: query.map(str::to_string),
         sections: vec![OverlaySection {
             heading: None,
@@ -1639,9 +1633,46 @@ fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
         columns: 1,
         clear_backdrop: true,
         ..OverlayPanel::default()
+    }
+}
+
+/// A sheet with no search line (rows for reading) gets no bar under
+/// the pointer, and a hidden overlay is no longer there to be hit.
+#[cfg(test)]
+fn assert_a_sheet_is_not_marked_and_goes_away(renderer: &mut Renderer) {
+    let ui = ResolvedTheme::default().ui;
+    renderer.set_overlay(Some(&three_rows(None)));
+    let (x, y) = renderer.overlay_row_center(2).unwrap();
+    renderer.set_overlay_hover(Some(1));
+    renderer.set_overlay_hover(Some(2));
+    let frame = renderer.capture().unwrap();
+    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "a reading row");
+
+    // Hiding the overlay forgets where it was.
+    renderer.set_overlay(None);
+    assert_eq!(
+        renderer.overlay_hit(x, y),
+        flux_renderer::OverlayHit::Outside
+    );
+}
+
+/// The row under the pointer in a palette gets a faint bar of its
+/// own; the selected row keeps the strong one; a sheet with no search
+/// line (rows for reading) gets none.
+#[test]
+fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
+    let Some(mut renderer) = renderer() else {
+        return;
     };
+    let ui = ResolvedTheme::default().ui;
+    let faint = Color::new(
+        (ui.popup_bg.r + ui.popup_selected_bg.r) * 0.5,
+        (ui.popup_bg.g + ui.popup_selected_bg.g) * 0.5,
+        (ui.popup_bg.b + ui.popup_selected_bg.b) * 0.5,
+        1.0,
+    );
     renderer.set_ui_scale(2.0);
-    renderer.set_overlay(Some(&rows(Some(""))));
+    renderer.set_overlay(Some(&three_rows(Some(""))));
     let (x, y) = renderer.overlay_row_center(2).unwrap();
     assert_eq!(
         renderer.overlay_hit(x, y),
@@ -1655,42 +1686,18 @@ fn the_row_under_the_pointer_is_marked_in_a_palette_only() {
     assert!(renderer.set_overlay_hover(Some(2)));
     assert!(!renderer.set_overlay_hover(Some(2)), "nothing changed");
     let frame = renderer.capture().unwrap();
+    let selected = ui.popup_selected_bg;
     assert_pixel(&frame, x + 100.0, y, faint, "the hovered row");
     let (_, selected_y) = renderer.overlay_row_center(0).unwrap();
-    assert_pixel(
-        &frame,
-        x + 100.0,
-        selected_y,
-        ui.popup_selected_bg,
-        "the selected row",
-    );
+    assert_pixel(&frame, x + 100.0, selected_y, selected, "the selected row");
 
     // Hovering the selected row adds nothing to it.
     renderer.set_overlay_hover(Some(0));
     let frame = renderer.capture().unwrap();
-    assert_pixel(
-        &frame,
-        x + 100.0,
-        selected_y,
-        ui.popup_selected_bg,
-        "still selected",
-    );
+    assert_pixel(&frame, x + 100.0, selected_y, selected, "still selected");
     assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "no longer hovered");
 
-    // A sheet for reading has no bar under the pointer.
-    renderer.set_overlay(Some(&rows(None)));
-    let (x, y) = renderer.overlay_row_center(2).unwrap();
-    renderer.set_overlay_hover(Some(1));
-    renderer.set_overlay_hover(Some(2));
-    let frame = renderer.capture().unwrap();
-    assert_pixel(&frame, x + 100.0, y, ui.popup_bg, "a reading row");
-
-    // Hiding the overlay forgets where it was.
-    renderer.set_overlay(None);
-    assert_eq!(
-        renderer.overlay_hit(x, y),
-        flux_renderer::OverlayHit::Outside
-    );
+    assert_a_sheet_is_not_marked_and_goes_away(&mut renderer);
 }
 
 /// An icon sits in the middle of its square, not against its left

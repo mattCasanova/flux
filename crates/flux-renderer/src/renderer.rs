@@ -21,7 +21,7 @@ use crate::core::{
     create_bind_group_layout, create_cell_pipeline, create_instance_buffer, create_quad_buffer,
     create_sampler, create_uniform_buffer,
 };
-use flux_types::{Color, num};
+use flux_types::{Color, Rect, num};
 
 /// Cell dimensions in pixels.
 #[derive(Debug, Clone, Copy)]
@@ -55,6 +55,122 @@ pub enum CursorStyle {
     Block,
     /// A bar under the character.
     Underline,
+}
+
+/// What is made once on the GPU to draw cells with.
+struct CellDrawing {
+    pipeline: wgpu::RenderPipeline,
+    bind_group: wgpu::BindGroup,
+    quad_vertex_buffer: wgpu::Buffer,
+    uniform_buffer: wgpu::Buffer,
+    /// Sized for `INITIAL_MAX_CELLS`; grows if needed.
+    instance_buffer: wgpu::Buffer,
+}
+
+impl CellDrawing {
+    fn new(gpu: &GpuContext, atlas: &atlas::GlyphAtlas) -> Self {
+        let quad_vertex_buffer = create_quad_buffer(&gpu.device);
+        let uniform_buffer = create_uniform_buffer(&gpu.device, &gpu.surface_config);
+        let sampler = create_sampler(&gpu.device);
+        let bind_group_layout = create_bind_group_layout(&gpu.device);
+        let pipeline = create_cell_pipeline(&gpu.device, gpu.format(), &bind_group_layout);
+        let bind_group = create_bind_group(
+            &gpu.device,
+            &bind_group_layout,
+            &uniform_buffer,
+            &atlas.texture_view,
+            &sampler,
+        );
+        Self {
+            pipeline,
+            bind_group,
+            quad_vertex_buffer,
+            uniform_buffer,
+            instance_buffer: create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS),
+        }
+    }
+}
+
+/// Where a line `thick` pixels wide starts in a gutter `gap` wide to
+/// lie down its middle, on whole pixels: a divider and the side of
+/// the focused pane's border there must be the same pixels.
+fn middle(gap: f32, thick: f32) -> f32 {
+    ((gap - thick) * 0.5).floor()
+}
+
+/// The span `from..to` along one axis, with each end that is at an
+/// edge of the room (`room`, as from..to) taken on to the same edge
+/// of `outer`: through the padding, as the border goes.
+fn reach(span: (f32, f32), room: (f32, f32), outer: (f32, f32)) -> (f32, f32) {
+    let (from, to) = span;
+    let from = if (from - room.0).abs() < 1.0 {
+        outer.0
+    } else {
+        from
+    };
+    let to = if (to - room.1).abs() < 1.0 {
+        outer.1
+    } else {
+        to
+    };
+    (from, to)
+}
+
+/// The divider of gutter `g`: a 1px line centered in it.
+fn divider_line(g: Rect, room: Rect, outer: Rect) -> Rect {
+    if g.width < g.height {
+        let (top, bottom) = reach(
+            (g.y, g.y + g.height),
+            (room.y, room.y + room.height),
+            (outer.y, outer.y + outer.height),
+        );
+        Rect::new(g.x + middle(g.width, 1.0), top, 1.0, bottom - top)
+    } else {
+        let (left, right) = reach(
+            (g.x, g.x + g.width),
+            (room.x, room.x + room.width),
+            (outer.x, outer.x + outer.width),
+        );
+        Rect::new(left, g.y + middle(g.height, 1.0), right - left, 1.0)
+    }
+}
+
+/// The four sides of the border round the focused pane `f`. A side
+/// next to another pane lies on the divider between them; a side at
+/// the room's edge goes to the outer edge. `sizes` are the width of
+/// a gutter and the thickness of the border.
+fn focus_border(f: Rect, sizes: (f32, f32), room: Rect, outer: Rect) -> [Rect; 4] {
+    let (gap, line) = sizes;
+    let before = gap - middle(gap, 1.0);
+    let after = middle(gap, 1.0) + line;
+    let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
+    let left = if at_edge(f.x, room.x) {
+        outer.x
+    } else {
+        f.x - before
+    };
+    let top = if at_edge(f.y, room.y) {
+        outer.y
+    } else {
+        f.y - before
+    };
+    let right = if at_edge(f.x + f.width, room.x + room.width) {
+        outer.x + outer.width
+    } else {
+        f.x + f.width + after
+    };
+    let bottom = if at_edge(f.y + f.height, room.y + room.height) {
+        outer.y + outer.height
+    } else {
+        f.y + f.height + after
+    };
+    let (wide, tall) = (right - left, bottom - top);
+    [
+        Rect::new(left, top, wide, line),
+        Rect::new(left, bottom - line, wide, line),
+        Rect::new(left, top, line, tall),
+        Rect::new(right - line, top, line, tall),
+    ]
 }
 
 /// The renderer — owns all GPU state and renders frames.
@@ -95,10 +211,10 @@ pub struct Renderer {
     /// (top of the first, height of each, how many).
     pub(crate) history_instances: Vec<CellInstance>,
     pub(crate) history_rows: Option<(f32, f32, usize)>,
-    pub(crate) history_rect: Option<flux_types::Rect>,
+    pub(crate) history_rect: Option<Rect>,
     /// The card beside a sidebar entry, and where it is.
     pub(crate) card_instances: Vec<CellInstance>,
-    pub(crate) card_rect: Option<flux_types::Rect>,
+    pub(crate) card_rect: Option<Rect>,
     /// Transient one-line notice (top-center), e.g. close confirmation.
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The text of the notice on screen, if any.
@@ -117,16 +233,16 @@ pub struct Renderer {
     pub(crate) overlay_panel: Option<crate::ui::overlay::OverlayPanel>,
     /// Where the panel is, in pixels, and where each of its rows is
     /// with the row's index: what the pointer is tested against.
-    pub(crate) overlay_rect: Option<flux_types::Rect>,
-    pub(crate) overlay_rows: Vec<(flux_types::Rect, usize)>,
+    pub(crate) overlay_rect: Option<Rect>,
+    pub(crate) overlay_rows: Vec<(Rect, usize)>,
     /// The row under the pointer, if any.
     pub(crate) overlay_hover: Option<usize>,
     /// A page shown in place of the panes (the settings screen).
     pub(crate) page_instances: Vec<CellInstance>,
     /// Where the page is, and what on it can be pressed: later
     /// entries lie over earlier ones.
-    pub(crate) page_area: Option<flux_types::Rect>,
-    pub(crate) page_hits: Vec<(flux_types::Rect, crate::ui::page::PageHit)>,
+    pub(crate) page_area: Option<Rect>,
+    pub(crate) page_hits: Vec<(Rect, crate::ui::page::PageHit)>,
     /// Custom titlebar strip + its buttons.
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// Clickable rect of the titlebar's panel-toggle button.
@@ -136,11 +252,8 @@ pub struct Renderer {
     /// The autocomplete popup or the search bar (never both). Paint
     /// order is in `rebuild_combined_buffer`.
     pub(crate) popup_instances: Vec<CellInstance>,
-    /// The completion menu's rows on screen (their box, the height
-    /// of one, how many), and the card beside it.
-    pub(crate) menu_rows: Option<(flux_types::Rect, f32, usize)>,
-    pub(crate) menu_detail_rect: Option<flux_types::Rect>,
-    pub(crate) menu_rect: Option<flux_types::Rect>,
+    /// Where the completion menu and the card beside it are.
+    pub(crate) menu: crate::ui::popup::MenuPlace,
     /// The sidebar: panel, tab entries, status dots — rebuilt by
     /// `set_sidebar`.
     pub(crate) sidebar_instances: Vec<CellInstance>,
@@ -152,15 +265,9 @@ pub struct Renderer {
     /// Optional padding tint while the viewport is scrolled into
     /// history (cooked mode) — a "not at the live tail" cue.
     pub(crate) scrolled_bg: Option<Color>,
-    /// Debounce state for Sync mode: the currently winning perimeter
-    /// color (quantized) and how many consecutive frames it has won.
-    /// A new color is only committed to the padding after a stable
-    /// streak, so partial repaints can't flicker the frame.
-    pub(crate) alt_bg_candidate: Option<[u8; 4]>,
-    pub(crate) alt_bg_streak: u32,
-    /// The committed alt-screen padding color. None = no stable
-    /// majority yet → fall back to the theme background.
-    pub(crate) alt_bg_committed: Option<Color>,
+    /// The vote on the padding's color under a full-screen program
+    /// (Sync mode).
+    pub(crate) alt_bg: crate::output::PaddingVote,
     /// Chrome palette — every UI color the renderer paints, resolved
     /// from `[theme]` + `[theme.ui]`. See `flux_types::UiColors`.
     pub(crate) ui: flux_types::UiColors,
@@ -230,21 +337,7 @@ impl Renderer {
     ) -> Result<Self> {
         let atlas =
             atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font_family, font_size, line_height)?;
-        let quad_vertex_buffer = create_quad_buffer(&gpu.device);
-        let uniform_buffer = create_uniform_buffer(&gpu.device, &gpu.surface_config);
-        let sampler = create_sampler(&gpu.device);
-        let bind_group_layout = create_bind_group_layout(&gpu.device);
-        let pipeline = create_cell_pipeline(&gpu.device, gpu.format(), &bind_group_layout);
-        let bind_group = create_bind_group(
-            &gpu.device,
-            &bind_group_layout,
-            &uniform_buffer,
-            &atlas.texture_view,
-            &sampler,
-        );
-
-        // Pre-allocate instance buffer — sized for INITIAL_MAX_CELLS, grows if needed.
-        let instance_buffer = create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS);
+        let drawing = CellDrawing::new(&gpu, &atlas);
 
         // Colors until the app installs the user's theme.
         let default_theme = flux_types::ResolvedTheme::default();
@@ -253,13 +346,13 @@ impl Renderer {
         Ok(Self {
             gpu,
             atlas,
-            pipeline,
-            bind_group,
-            quad_vertex_buffer,
-            uniform_buffer,
+            pipeline: drawing.pipeline,
+            bind_group: drawing.bind_group,
+            quad_vertex_buffer: drawing.quad_vertex_buffer,
+            uniform_buffer: drawing.uniform_buffer,
             clear_color: default_theme.background,
             effective_clear_color: default_theme.background,
-            instance_buffer,
+            instance_buffer: drawing.instance_buffer,
             instance_capacity: INITIAL_MAX_CELLS,
             lists_unsent: true,
             sent_before_sidebar: 0,
@@ -289,16 +382,12 @@ impl Renderer {
             titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
             input_instances: Vec::with_capacity(64),
             popup_instances: Vec::new(),
-            menu_rows: None,
-            menu_detail_rect: None,
-            menu_rect: None,
+            menu: crate::ui::popup::MenuPlace::new(),
             sidebar_instances: Vec::new(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
             scrolled_bg: None,
-            alt_bg_candidate: None,
-            alt_bg_streak: 0,
-            alt_bg_committed: None,
+            alt_bg: crate::output::PaddingVote::new(),
             ui_scale: 1.0,
             padding_x: 0.0,
             padding_y: 0.0,
@@ -363,101 +452,24 @@ impl Renderer {
     /// window's edge — the padding there is inside the border.
     pub fn set_pane_frames(
         &mut self,
-        gutters: &[flux_types::Rect],
-        focused: Option<flux_types::Rect>,
-        room: flux_types::Rect,
-        outer: flux_types::Rect,
+        gutters: &[Rect],
+        focused: Option<Rect>,
+        room: Rect,
+        outer: Rect,
     ) {
-        let divider = self.ui.divider;
-        let accent = self.ui.pane_accent;
-        let rect = |r: flux_types::Rect, c: Color| CellInstance {
-            position: [r.x, r.y],
-            size: [r.width, r.height],
-            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-            fg_color: [c.r, c.g, c.b, c.a],
-            bg_color: [c.r, c.g, c.b, c.a],
-            shape: [0.0; 4],
-        };
+        let solid = |r: Rect, c: Color| CellInstance::solid([r.x, r.y], [r.width, r.height], c);
         self.frame_instances.clear();
-        // Where a line `thick` pixels wide starts in a gutter `gap`
-        // wide to lie down its middle, on whole pixels: the divider
-        // and the border's side there must be the same pixels.
-        let middle = |gap: f32, thick: f32| ((gap - thick) * 0.5).floor();
-        // Where an end of a divider is at the room's edge it goes on
-        // to the outer edge, through the padding, as the border does.
-        let reach = |from: f32, to: f32, room: (f32, f32), outer: (f32, f32)| {
-            let from = if (from - room.0).abs() < 1.0 {
-                outer.0
-            } else {
-                from
-            };
-            let to = if (to - room.1).abs() < 1.0 {
-                outer.1
-            } else {
-                to
-            };
-            (from, to)
-        };
-        for g in gutters {
-            // A 1px line centered in the gutter.
-            let line = if g.width < g.height {
-                let (top, bottom) = reach(
-                    g.y,
-                    g.y + g.height,
-                    (room.y, room.y + room.height),
-                    (outer.y, outer.y + outer.height),
-                );
-                flux_types::Rect::new(g.x + middle(g.width, 1.0), top, 1.0, bottom - top)
-            } else {
-                let (left, right) = reach(
-                    g.x,
-                    g.x + g.width,
-                    (room.x, room.x + room.width),
-                    (outer.x, outer.x + outer.width),
-                );
-                flux_types::Rect::new(left, g.y + middle(g.height, 1.0), right - left, 1.0)
-            };
-            self.frame_instances.push(rect(line, divider));
+        for gutter in gutters {
+            let line = divider_line(*gutter, room, outer);
+            self.frame_instances.push(solid(line, self.ui.divider));
         }
-        if let Some(f) = focused
+        if let Some(focused) = focused
             && let Some(gutter) = gutters.first()
         {
-            // A side next to another pane lies on the divider
-            // between them; a side at the room's edge goes to the
-            // outer edge.
             let line = self.ui_scale.round().max(1.0);
             let gap = gutter.width.min(gutter.height);
-            let before = gap - middle(gap, 1.0);
-            let after = middle(gap, 1.0) + line;
-            let at_edge = |pane: f32, edge: f32| (pane - edge).abs() < 1.0;
-            let left = if at_edge(f.x, room.x) {
-                outer.x
-            } else {
-                f.x - before
-            };
-            let top = if at_edge(f.y, room.y) {
-                outer.y
-            } else {
-                f.y - before
-            };
-            let right = if at_edge(f.x + f.width, room.x + room.width) {
-                outer.x + outer.width
-            } else {
-                f.x + f.width + after
-            };
-            let bottom = if at_edge(f.y + f.height, room.y + room.height) {
-                outer.y + outer.height
-            } else {
-                f.y + f.height + after
-            };
-            let (wide, tall) = (right - left, bottom - top);
-            for side in [
-                flux_types::Rect::new(left, top, wide, line),
-                flux_types::Rect::new(left, bottom - line, wide, line),
-                flux_types::Rect::new(left, top, line, tall),
-                flux_types::Rect::new(right - line, top, line, tall),
-            ] {
-                self.frame_instances.push(rect(side, accent));
+            for side in focus_border(focused, (gap, line), room, outer) {
+                self.frame_instances.push(solid(side, self.ui.pane_accent));
             }
         }
         self.rebuild_combined_buffer();
@@ -523,7 +535,6 @@ impl Renderer {
             .collect()
     }
 
-    /// Install the resolved chrome palette.
     /// How to draw the text cursor from now on, and whether it shows.
     /// Takes effect when the panes and input bars are next drawn.
     pub const fn set_cursor(&mut self, style: CursorStyle, on: bool) {
@@ -559,9 +570,7 @@ impl Renderer {
         // settled on for the old colors: start over, or the window's
         // edge keeps the old theme's background until the program
         // next prints.
-        self.alt_bg_candidate = None;
-        self.alt_bg_streak = 0;
-        self.alt_bg_committed = None;
+        self.alt_bg = crate::output::PaddingVote::new();
     }
 
     /// Set how the padding is colored while a full-screen program has
@@ -569,9 +578,7 @@ impl Renderer {
     pub fn set_alt_bg_policy(&mut self, policy: AltBgPolicy) {
         if policy != self.alt_bg_policy {
             // Whatever the old rule had settled on no longer holds.
-            self.alt_bg_candidate = None;
-            self.alt_bg_streak = 0;
-            self.alt_bg_committed = None;
+            self.alt_bg = crate::output::PaddingVote::new();
         }
         self.alt_bg_policy = policy;
     }

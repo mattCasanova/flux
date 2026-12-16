@@ -6,8 +6,8 @@
 
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
-use crate::renderer::Renderer;
-use flux_types::{CellFlags, Color, TerminalGrid, num};
+use crate::renderer::{AltBgPolicy, CursorStyle, Renderer};
+use flux_types::{CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, num};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +76,30 @@ fn blend_over(bg: Color, tint: Color, alpha: f32) -> Color {
 /// keeps partial repaints (clear-then-redraw) from flickering the frame.
 const ALT_BG_STABLE_FRAMES: u32 = 3;
 
+/// The vote on the padding's color under a full-screen program: the
+/// perimeter color winning now (quantized), how many frames in a row
+/// it has won, and the color the padding has been given. A new color
+/// is only committed after a stable streak, so partial repaints
+/// cannot flicker the frame. Nothing committed: no stable majority
+/// yet, and the theme's background is used.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PaddingVote {
+    candidate: Option<[u8; 4]>,
+    streak: u32,
+    committed: Option<Color>,
+}
+
+impl PaddingVote {
+    /// No vote yet: the next full-screen program starts a new one.
+    pub(crate) const fn new() -> Self {
+        Self {
+            candidate: None,
+            streak: 0,
+            committed: None,
+        }
+    }
+}
+
 fn quantize(color: Color) -> [u8; 4] {
     [
         num::u8_from_f32(color.r * 255.0),
@@ -96,20 +120,22 @@ impl Renderer {
         let (winner, votes, total) = dominant_edge_bg_stats(grid);
         let key = quantize(winner);
 
-        if self.alt_bg_candidate == Some(key) {
-            self.alt_bg_streak = self.alt_bg_streak.saturating_add(1);
+        let vote = &mut self.alt_bg;
+        if vote.candidate == Some(key) {
+            vote.streak = vote.streak.saturating_add(1);
         } else {
-            self.alt_bg_candidate = Some(key);
-            self.alt_bg_streak = 1;
+            vote.candidate = Some(key);
+            vote.streak = 1;
         }
 
         let has_majority = votes * 2 > total;
-        let stable = self.alt_bg_streak >= ALT_BG_STABLE_FRAMES || self.alt_bg_committed.is_none();
+        let stable = vote.streak >= ALT_BG_STABLE_FRAMES || vote.committed.is_none();
         if has_majority && stable {
-            self.alt_bg_committed = Some(winner);
+            vote.committed = Some(winner);
         }
 
-        self.alt_bg_committed.unwrap_or(self.clear_color)
+        // No stable majority yet: the theme's background.
+        vote.committed.unwrap_or(self.clear_color)
     }
 }
 
@@ -154,6 +180,56 @@ fn dominant_edge_bg_stats(grid: &TerminalGrid) -> (Color, usize, usize) {
         )
 }
 
+/// What every row of one pane's grid is drawn with: where the pane
+/// is, the cell's size, and what does not change from cell to cell.
+struct PaneCells {
+    /// Top-left pixel of the pane's cell (0,0), and how far down its
+    /// rows are shifted (a bottom-anchored grid).
+    x: f32,
+    top: f32,
+    y_shift: f32,
+    cell_w: f32,
+    cell_h: f32,
+    baseline: f32,
+    /// Nothing may paint below this: not into the input bar, not
+    /// into a split neighbor.
+    bottom: f32,
+    /// A cell whose background is this color is not painted: it is
+    /// the window's own.
+    clear: Color,
+    /// How thick the line under underlined text is.
+    underline: f32,
+    /// The cell (col, row) a block cursor covers, if one is shown.
+    block_cursor: Option<(usize, usize)>,
+}
+
+impl PaneCells {
+    /// The top of row `row`, in pixels.
+    #[inline]
+    fn row_y(&self, row: usize) -> f32 {
+        self.top + num::f32_from_usize(row) * self.cell_h + self.y_shift
+    }
+}
+
+/// A cell's background: its own, with the tint of a search match or
+/// of the selection over it. (The flags come from the terminal's
+/// content-anchored selection, so they are already right for a
+/// scrolled view.)
+#[inline]
+fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
+    if cell.flags.contains(CellFlags::SEARCH_MATCH) {
+        if cell.flags.contains(CellFlags::SEARCH_FOCUS) {
+            blend_tint(cell.bg, ui.search_focus)
+        } else {
+            blend_tint(cell.bg, ui.search_match)
+        }
+    } else if cell.flags.contains(CellFlags::SELECTION) {
+        blend_tint(cell.bg, ui.selection)
+    } else {
+        cell.bg
+    }
+}
+
 impl Renderer {
     /// Render a terminal grid — each cell at its grid position.
     ///
@@ -174,279 +250,251 @@ impl Renderer {
     /// remembered for mouse mapping. Only the pane with
     /// `drives_clear_color` decides the window's padding color.
     pub fn set_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let pad_x = view.origin[0];
-        let pad_y = view.origin[1];
-
         let y_shift_rows = if view.bottom_anchor {
             bottom_anchor_shift(grid, self.clear_color)
         } else {
             0
         };
         self.pane_y_shift.insert(pane_id, y_shift_rows);
-        let y_shift = num::f32_from_usize(y_shift_rows) * cell_h;
-
-        // Padding / clear color policy:
-        // - Alt screen: per `alt_bg_policy` — default syncs to the
-        //   program's background (majority vote over the grid perimeter,
-        //   NOT a single-cell sample: Claude Code tints individual rows
-        //   and a corner sample flashed the padding) so vim et al fill
-        //   the window edge-to-edge. Debounced: a new winner is only
-        //   committed after a stable streak, and it must hold a true
-        //   majority of the perimeter — else the theme bg is used.
-        // - Cooked + scrolled into history: optional `scrolled_bg` tint
-        //   as a "not at the live tail" cue.
-        // - Otherwise: the user's theme background.
         if view.drives_clear_color {
-            self.effective_clear_color = if !view.bottom_anchor && grid.rows > 0 && grid.cols > 0 {
-                match self.alt_bg_policy {
-                    crate::renderer::AltBgPolicy::Sync => self.debounced_edge_bg(grid),
-                    crate::renderer::AltBgPolicy::Theme => self.clear_color,
-                    crate::renderer::AltBgPolicy::Fixed(color) => color,
-                }
-            } else {
-                // Leaving (or never on) the alt screen: reset the debounce
-                // so the next alt-screen program starts a fresh election.
-                self.alt_bg_candidate = None;
-                self.alt_bg_streak = 0;
-                self.alt_bg_committed = None;
-                if grid.display_offset > 0
-                    && let Some(scrolled) = self.scrolled_bg
-                {
-                    scrolled
-                } else {
-                    self.clear_color
-                }
-            };
+            self.effective_clear_color = self.padding_color(grid, view.bottom_anchor);
         }
+        let pane = self.pane_cells(grid, view, y_shift_rows);
 
         let mut instances = self.pane_instances.remove(&pane_id).unwrap_or_default();
         instances.clear();
-        // Cells whose bg matches the padding are skipped as an
-        // optimization — only valid for the pane that owns the padding
-        // color; every other pane paints all its cells.
-        let clear = if view.drives_clear_color {
-            self.effective_clear_color
-        } else {
-            Color::new(-1.0, -1.0, -1.0, 0.0)
-        };
-
-        // Draw the shell's cursor block first (so any underlying glyph paints on top).
-        // Uses the full cell height so the cursor matches the line grid
-        // uniformly regardless of which glyph sits under it.
-        // Nothing may paint below the pane's grid area — not into the
-        // input bar, not into a split neighbor.
-        let pane_bottom = pad_y + num::f32_from_usize(grid.rows) * cell_h;
-
-        // A blinking cursor in its off half is simply not there.
-        let show_cursor = view.show_cursor && self.cursor_on;
-        let mut late_cursor: Option<CellInstance> = None;
-        if show_cursor
-            && !grid.cursor_hidden
-            && let Some((col, row)) = grid.cursor
-            && pad_y + num::f32_from_usize(row) * cell_h + y_shift + cell_h <= pane_bottom + 0.5
-        {
-            let cursor_x = pad_x + num::f32_from_usize(col) * cell_w;
-            let cursor_y = pad_y + num::f32_from_usize(row) * cell_h + y_shift;
-            let cursor_color = self.ui.cursor;
-            let (position, size) = self.cursor_rect(cursor_x, cursor_y);
-            let cursor = CellInstance {
-                position,
-                size,
-                glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                fg_color: [
-                    cursor_color.r,
-                    cursor_color.g,
-                    cursor_color.b,
-                    cursor_color.a,
-                ],
-                bg_color: [
-                    cursor_color.r,
-                    cursor_color.g,
-                    cursor_color.b,
-                    cursor_color.a,
-                ],
-                shape: [0.0; 4],
-            };
-            // A block goes under its character, which is then drawn
-            // inverted on it. An underline goes over everything in
-            // its cell — the cell's own background, the tail of a
-            // `g` — or it would be painted out.
-            if self.cursor_style == crate::CursorStyle::Block {
-                instances.push(cursor);
-            } else {
-                late_cursor = Some(cursor);
-            }
-        }
-
+        // A block cursor goes under its character, which is then
+        // drawn inverted on it. An underline goes over everything in
+        // its cell — the cell's own background, the tail of a `g` —
+        // or it would be painted out.
+        let cursor = self.pane_cursor(grid, view, &pane);
+        let block = self.cursor_style == CursorStyle::Block;
+        instances.extend(cursor.filter(|_| block));
         for row in 0..grid.rows {
-            let row_y = pad_y + num::f32_from_usize(row) * cell_h + y_shift;
-            if row_y + cell_h > pane_bottom + 0.5 {
+            let row_y = pane.row_y(row);
+            if row_y + pane.cell_h > pane.bottom + 0.5 {
                 break; // shifted below the pane — clipped
             }
-            for col in 0..grid.cols {
-                let cell = grid.get(row, col);
-                let cell_x = pad_x + num::f32_from_usize(col) * cell_w;
-                let cell_y = row_y;
-                // Only a block covers its character, which is then
-                // drawn in the cursor's own text color.
-                let is_under_cursor = show_cursor
-                    && self.cursor_style == crate::CursorStyle::Block
-                    && !grid.cursor_hidden
-                    && grid.cursor == Some((col, row));
-
-                // Selected cells get the selection tint blended over
-                // their background — the flag comes from the terminal's
-                // content-anchored selection, so it's already correct
-                // for scrolled viewports.
-                let cell_bg = if cell.flags.contains(CellFlags::SEARCH_MATCH) {
-                    if cell.flags.contains(CellFlags::SEARCH_FOCUS) {
-                        blend_tint(cell.bg, self.ui.search_focus)
-                    } else {
-                        blend_tint(cell.bg, self.ui.search_match)
-                    }
-                } else if cell.flags.contains(CellFlags::SELECTION) {
-                    blend_tint(cell.bg, self.ui.selection)
-                } else {
-                    cell.bg
-                };
-
-                // Paint the cell's background across the whole cell rect
-                // when it differs from the effective clear color. Skip the
-                // cursor cell — the cursor block drawn earlier is already
-                // filling that cell, and overdrawing it here would erase the
-                // cursor and leave only the small inverted-color glyph rect.
-                if !is_under_cursor && !color_matches(cell_bg, clear) {
-                    instances.push(CellInstance {
-                        position: [cell_x, cell_y],
-                        size: [cell_w, cell_h],
-                        glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                        fg_color: [cell_bg.r, cell_bg.g, cell_bg.b, cell_bg.a],
-                        bg_color: [cell_bg.r, cell_bg.g, cell_bg.b, cell_bg.a],
-                        shape: [0.0; 4],
-                    });
-                }
-
-                // Underlined text (SGR 4), and links: a line under
-                // the cell, in the text's own color.
-                if cell.flags.contains(CellFlags::UNDERLINE) && !is_under_cursor {
-                    let thick = (cell_h * 0.06).round().max(1.0);
-                    let color = [cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a];
-                    instances.push(CellInstance {
-                        position: [cell_x, (cell_y + cell_h - thick * 2.0).round()],
-                        size: [cell_w, thick],
-                        glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                        fg_color: color,
-                        bg_color: color,
-                        shape: [0.0; 4],
-                    });
-                }
-                if cell.character == ' ' || cell.character == '\0' {
-                    continue;
-                }
-
-                // When a cell has no style flags, fall back to the config-
-                // level default — this is how `[font] weight` / `style` act
-                // as a terminal-wide baseline (matching iTerm's profile
-                // "default font" behavior). When the shell or an alt-screen
-                // program sets BOLD or ITALIC explicitly, those win, which
-                // lets vim/nano render a differentiated statusline against
-                // an italic-baseline welcome screen.
-                let has_flags = cell.flags.intersects(CellFlags::BOLD | CellFlags::ITALIC);
-                let style = if has_flags {
-                    GlyphStyle::from_flags(
-                        cell.flags.contains(CellFlags::BOLD),
-                        cell.flags.contains(CellFlags::ITALIC),
-                    )
-                } else {
-                    self.default_style
-                };
-
-                // When the shell cursor sits on a glyph, invert its colors so it
-                // reads against the cursor block (already pushed above).
-                let (fg, bg) = if is_under_cursor {
-                    (self.ui.cursor_text, self.ui.cursor)
-                } else {
-                    (cell.fg, cell_bg)
-                };
-                self.render_glyph(
-                    cell.character,
-                    style,
-                    cell_x,
-                    cell_y,
-                    baseline,
-                    fg,
-                    bg,
-                    &mut instances,
-                );
-            }
+            self.pane_row(grid, (row, row_y), &pane, &mut instances);
         }
-
-        instances.extend(late_cursor);
-
-        // Floating block header (#28): pinned along the pane's top
-        // edge while the block's own header rows are scrolled off.
+        instances.extend(cursor.filter(|_| !block));
         if let Some(sticky) = &grid.sticky_header {
-            let bar_bg = if sticky.failed {
-                self.ui.sticky_failed_bg
-            } else {
-                self.ui.sticky_bg
-            };
-            let fg = if sticky.failed {
-                self.ui.sticky_failed_text
-            } else {
-                self.ui.sticky_text
-            };
-            let width = num::f32_from_usize(grid.cols) * cell_w;
-            instances.push(CellInstance {
-                position: [pad_x, pad_y],
-                size: [width, cell_h],
-                glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                fg_color: [bar_bg.r, bar_bg.g, bar_bg.b, bar_bg.a],
-                bg_color: [bar_bg.r, bar_bg.g, bar_bg.b, bar_bg.a],
-                shape: [0.0; 4],
-            });
-            let marker = if sticky.running { "… " } else { "❯ " };
-            let text: String = marker.chars().chain(sticky.command.chars()).collect();
-            let baseline = self.atlas.baseline_offset;
-            let style = self.default_style;
-            for (i, ch) in text.chars().enumerate() {
-                if num::f32_from_usize(i + 1) * cell_w > width {
-                    break;
-                }
-                if ch == ' ' {
-                    continue;
-                }
-                let color = if i < marker.chars().count() {
-                    self.ui.accent
-                } else {
-                    fg
-                };
-                self.render_glyph(
-                    ch,
-                    style,
-                    pad_x + num::f32_from_usize(i) * cell_w,
-                    pad_y,
-                    baseline,
-                    color,
-                    bar_bg,
-                    &mut instances,
-                );
-            }
+            self.sticky_header(sticky, view.origin, grid.cols, &mut instances);
         }
 
         self.pane_instances.insert(pane_id, instances);
         self.set_scrollbar(pane_id, grid, view);
         self.rebuild_combined_buffer();
     }
+
+    /// The window's padding color, as the pane that decides it has
+    /// it:
+    /// - Alt screen (a grid not bottom-anchored): per `alt_bg_policy`
+    ///   — the default syncs to the program's background (a majority
+    ///   vote over the grid's perimeter, NOT a single-cell sample:
+    ///   Claude Code tints individual rows and a corner sample
+    ///   flashed the padding) so vim et al fill the window edge to
+    ///   edge. Debounced: see [`PaddingVote`].
+    /// - Cooked and scrolled into history: the optional `scrolled_bg`
+    ///   tint, as a "not at the live tail" cue.
+    /// - Otherwise: the user's theme background.
+    fn padding_color(&mut self, grid: &TerminalGrid, bottom_anchor: bool) -> Color {
+        if !bottom_anchor && grid.rows > 0 && grid.cols > 0 {
+            return match self.alt_bg_policy {
+                AltBgPolicy::Sync => self.debounced_edge_bg(grid),
+                AltBgPolicy::Theme => self.clear_color,
+                AltBgPolicy::Fixed(color) => color,
+            };
+        }
+        // Leaving (or never on) the alt screen: reset the debounce
+        // so the next alt-screen program starts a fresh election.
+        self.alt_bg = PaddingVote::new();
+        if grid.display_offset > 0
+            && let Some(scrolled) = self.scrolled_bg
+        {
+            scrolled
+        } else {
+            self.clear_color
+        }
+    }
+
+    /// What the rows of `grid` are drawn with, its rows shifted down
+    /// by `y_shift_rows`.
+    fn pane_cells(&self, grid: &TerminalGrid, view: PaneView, y_shift_rows: usize) -> PaneCells {
+        let cell_h = self.atlas.cell_height;
+        let [x, top] = view.origin;
+        let block = self.cursor_style == CursorStyle::Block;
+        // A blinking cursor in its off half is simply not there.
+        let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
+        PaneCells {
+            x,
+            top,
+            y_shift: num::f32_from_usize(y_shift_rows) * cell_h,
+            cell_w: self.atlas.cell_width,
+            cell_h,
+            baseline: self.atlas.baseline_offset,
+            bottom: top + num::f32_from_usize(grid.rows) * cell_h,
+            // Cells whose bg matches the padding are skipped as an
+            // optimization — only valid for the pane that owns the
+            // padding color; every other pane paints all its cells.
+            clear: if view.drives_clear_color {
+                self.effective_clear_color
+            } else {
+                Color::new(-1.0, -1.0, -1.0, 0.0)
+            },
+            underline: (cell_h * 0.06).round().max(1.0),
+            // Only a block covers its character.
+            block_cursor: grid.cursor.filter(|_| shown && block),
+        }
+    }
+
+    /// The shell's cursor, if it is shown and inside the pane: the
+    /// full cell height (or a bar along its foot), so it matches the
+    /// line grid whatever glyph sits under it.
+    fn pane_cursor(
+        &self,
+        grid: &TerminalGrid,
+        view: PaneView,
+        pane: &PaneCells,
+    ) -> Option<CellInstance> {
+        let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
+        let (col, row) = grid.cursor.filter(|_| shown)?;
+        let y = pane.row_y(row);
+        let inside = y + pane.cell_h <= pane.bottom + 0.5;
+        if !inside {
+            return None;
+        }
+        let x = pane.x + num::f32_from_usize(col) * pane.cell_w;
+        let (position, size) = self.cursor_rect(x, y);
+        Some(CellInstance::solid(position, size, self.ui.cursor))
+    }
+
+    /// One row of a pane's grid, its top at `at.1`: each cell's
+    /// background, the line under it if it is underlined, and its
+    /// glyph.
+    fn pane_row(
+        &mut self,
+        grid: &TerminalGrid,
+        at: (usize, f32),
+        pane: &PaneCells,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        let (row, cell_y) = at;
+        let (cell_w, cell_h) = (pane.cell_w, pane.cell_h);
+        // The column a block cursor covers on this row, if it is here.
+        let cursor_col = pane
+            .block_cursor
+            .and_then(|(col, on)| (on == row).then_some(col));
+        for col in 0..grid.cols {
+            let cell = grid.get(row, col);
+            let cell_x = pane.x + num::f32_from_usize(col) * cell_w;
+            let is_under_cursor = cursor_col == Some(col);
+            let cell_bg = tinted_bg(cell, &self.ui);
+
+            // Paint the cell's background across the whole cell rect
+            // when it differs from the effective clear color. Skip the
+            // cursor cell — the cursor block drawn earlier is already
+            // filling that cell, and overdrawing it here would erase the
+            // cursor and leave only the small inverted-color glyph rect.
+            if !is_under_cursor && !color_matches(cell_bg, pane.clear) {
+                let size = [cell_w, cell_h];
+                instances.push(CellInstance::solid([cell_x, cell_y], size, cell_bg));
+            }
+            // Underlined text (SGR 4), and links: a line under the
+            // cell, in the text's own color.
+            if cell.flags.contains(CellFlags::UNDERLINE) && !is_under_cursor {
+                let thick = pane.underline;
+                let under = [cell_x, (cell_y + cell_h - thick * 2.0).round()];
+                instances.push(CellInstance::solid(under, [cell_w, thick], cell.fg));
+            }
+            if cell.character == ' ' || cell.character == '\0' {
+                continue;
+            }
+            // When the shell cursor sits on a glyph, invert its colors so it
+            // reads against the cursor block (already pushed above).
+            let (fg, bg) = if is_under_cursor {
+                (self.ui.cursor_text, self.ui.cursor)
+            } else {
+                (cell.fg, cell_bg)
+            };
+            let style = self.cell_style(cell.flags);
+            let baseline = pane.baseline;
+            self.render_glyph(
+                cell.character,
+                style,
+                cell_x,
+                cell_y,
+                baseline,
+                fg,
+                bg,
+                instances,
+            );
+        }
+    }
+
+    /// The style a cell's glyph is drawn in. When a cell has no style
+    /// flags, fall back to the config-level default — this is how
+    /// `[font] weight` / `style` act as a terminal-wide baseline
+    /// (matching iTerm's profile "default font" behavior). When the
+    /// shell or an alt-screen program sets BOLD or ITALIC explicitly,
+    /// those win, which lets vim/nano render a differentiated
+    /// statusline against an italic-baseline welcome screen.
+    #[inline]
+    fn cell_style(&self, flags: CellFlags) -> GlyphStyle {
+        if flags.intersects(CellFlags::BOLD | CellFlags::ITALIC) {
+            GlyphStyle::from_flags(
+                flags.contains(CellFlags::BOLD),
+                flags.contains(CellFlags::ITALIC),
+            )
+        } else {
+            self.default_style
+        }
+    }
+
+    /// Floating block header (#28): pinned along the pane's top edge
+    /// (at `origin`, `cols` cells wide) while the block's own header
+    /// rows are scrolled off.
+    fn sticky_header(
+        &mut self,
+        sticky: &StickyHeader,
+        origin: [f32; 2],
+        cols: usize,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
+        let [pad_x, pad_y] = origin;
+        let (bar_bg, fg) = if sticky.failed {
+            (self.ui.sticky_failed_bg, self.ui.sticky_failed_text)
+        } else {
+            (self.ui.sticky_bg, self.ui.sticky_text)
+        };
+        let width = num::f32_from_usize(cols) * cell_w;
+        instances.push(CellInstance::solid([pad_x, pad_y], [width, cell_h], bar_bg));
+        let marker = if sticky.running { "… " } else { "❯ " };
+        let text = marker.chars().chain(sticky.command.chars());
+        let baseline = self.atlas.baseline_offset;
+        let style = self.default_style;
+        for (i, ch) in text.enumerate() {
+            if num::f32_from_usize(i + 1) * cell_w > width {
+                break;
+            }
+            if ch == ' ' {
+                continue;
+            }
+            let color = if i < marker.chars().count() {
+                self.ui.accent
+            } else {
+                fg
+            };
+            let x = pad_x + num::f32_from_usize(i) * cell_w;
+            self.render_glyph(ch, style, x, pad_y, baseline, color, bar_bg, instances);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flux_types::CellData;
 
     fn grid_with_bgs(rows: usize, cols: usize, default: Color) -> TerminalGrid {
         let mut grid = TerminalGrid::new(cols, rows);
@@ -546,7 +594,6 @@ mod tests {
 #[cfg(test)]
 mod anchor_tests {
     use super::*;
-    use flux_types::CellData;
 
     const CLEAR: Color = Color::new(0.1, 0.1, 0.2, 1.0);
 

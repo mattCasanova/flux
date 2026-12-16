@@ -92,17 +92,7 @@ impl Renderer {
             self.sent_before_sidebar = 0;
             return;
         }
-        // Lists before the sidebar's keep their place only if the
-        // buffer is the one they were written to.
-        let mut skip = if from_sidebar && total <= self.instance_capacity && !self.lists_unsent {
-            // What is painted before the sidebar must be what was
-            // last sent. Whoever changes one of those lists sends
-            // everything (or sets `lists_unsent`); a change in their
-            // total size here means someone did not.
-            debug_assert_eq!(
-                before_sidebar, self.sent_before_sidebar,
-                "a list painted before the sidebar changed without being sent"
-            );
+        let unchanged = if from_sidebar && self.sent_lists_stand(total, before_sidebar) {
             lists_before_sidebar
         } else {
             0
@@ -114,24 +104,51 @@ impl Renderer {
                 super::resources::create_instance_buffer(&self.gpu.device, self.instance_capacity);
             log::info!("Grew instance buffer to {} cells", self.instance_capacity);
         }
-
-        let mut offset: u64 = 0;
-        for slice in slices {
-            if !slice.is_empty() {
-                if skip == 0 {
-                    self.gpu.queue.write_buffer(
-                        &self.instance_buffer,
-                        offset,
-                        bytemuck::cast_slice(slice),
-                    );
-                }
-                offset += num::u64_from_usize(slice.len() * size_of::<CellInstance>());
-            }
-            skip = skip.saturating_sub(1);
-        }
+        self.write_lists(&slices, unchanged);
 
         self.instance_count = num::u32_from_usize(total);
         self.lists_unsent = false;
         self.sent_before_sidebar = before_sidebar;
+    }
+
+    /// Whether the lists painted before the sidebar's are on the GPU
+    /// as they are now, each in its place: `total` cells fit the
+    /// buffer they were written to, and none of them has changed
+    /// since. `before_sidebar` is how many cells they hold.
+    fn sent_lists_stand(&self, total: usize, before_sidebar: usize) -> bool {
+        // Lists before the sidebar's keep their place only if the
+        // buffer is the one they were written to.
+        if total > self.instance_capacity || self.lists_unsent {
+            return false;
+        }
+        // What is painted before the sidebar must be what was last
+        // sent. Whoever changes one of those lists sends everything
+        // (or sets `lists_unsent`); a change in their total size here
+        // means someone did not.
+        debug_assert_eq!(
+            before_sidebar, self.sent_before_sidebar,
+            "a list painted before the sidebar changed without being sent"
+        );
+        true
+    }
+
+    /// Write `lists` to the instance buffer one after another, but
+    /// for the first `unchanged` of them: those are there already,
+    /// and only their room is stepped over.
+    fn write_lists(&self, lists: &[&Vec<CellInstance>], unchanged: usize) {
+        let mut offset: u64 = 0;
+        for (at, list) in lists.iter().enumerate() {
+            if list.is_empty() {
+                continue;
+            }
+            if at >= unchanged {
+                self.gpu.queue.write_buffer(
+                    &self.instance_buffer,
+                    offset,
+                    bytemuck::cast_slice(list),
+                );
+            }
+            offset += num::u64_from_usize(list.len() * size_of::<CellInstance>());
+        }
     }
 }

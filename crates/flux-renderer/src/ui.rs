@@ -16,7 +16,7 @@ pub(crate) mod kit;
 mod notice;
 pub(crate) mod overlay;
 pub(crate) mod page;
-mod popup;
+pub(crate) mod popup;
 pub(crate) mod sidebar;
 mod titlebar;
 

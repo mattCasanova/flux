@@ -8,7 +8,7 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::num;
+use flux_types::{Color, num};
 
 /// Prompt prefix for line 0.
 const PROMPT: &str = "❯ ";
@@ -44,185 +44,197 @@ pub struct InputPaint {
     /// Index one past the last character painted.
     pub end: usize,
     /// `None` keeps the bar's own text color.
-    pub color: Option<flux_types::Color>,
+    pub color: Option<Color>,
     /// Draw a line under these characters.
     pub underline: bool,
+}
+
+/// How one character of a bar's text is painted: its color if it
+/// has one of its own, and whether it is underlined.
+type Painted = (Option<Color>, bool);
+
+/// The paint for each character of the whole text of `bar`. Empty
+/// for a bar that is all one color: one nobody is typing in, or one
+/// with no paint.
+fn painted(bar: &InputBar) -> Vec<Painted> {
+    let mut painted = Vec::new();
+    if bar.cursor.is_some() && !bar.paint.is_empty() {
+        painted.resize(bar.text.chars().count(), (None, false));
+        for paint in &bar.paint {
+            let end = paint.end.min(painted.len());
+            for slot in painted.iter_mut().take(end).skip(paint.start) {
+                *slot = (paint.color, paint.underline);
+            }
+        }
+    }
+    painted
+}
+
+/// One line of a bar's text, and where it is.
+struct Line<'t> {
+    /// Which line of the text it is, from 0.
+    index: usize,
+    text: &'t str,
+    /// The top of the line, in pixels.
+    y: f32,
+    /// The paint of the whole text, and where this line starts in it.
+    painted: &'t [Painted],
+    start: usize,
 }
 
 impl Renderer {
     /// Rebuild every pane's input bar.
     pub fn set_input_bars(&mut self, bars: &[InputBar]) {
-        let cell_w = self.atlas.cell_width;
-        let cell_h = self.atlas.cell_height;
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
-
         let mut instances = std::mem::take(&mut self.input_instances);
         instances.clear();
-
-        let divider_color = self.ui.input_rule;
-        let prompt_color = self.ui.input_prompt;
-        let fg_color = self.ui.input_text;
-        let dim_color = self.ui.input_dim;
-        let bg_color = self.clear_color;
-        let cursor_color = self.ui.cursor;
-
         for bar in bars {
-            let [bar_x, bar_y] = bar.origin;
-            let focused = bar.cursor.is_some();
-            let lines: Vec<&str> = bar.text.split('\n').collect();
-            let max_cols = num::usize_from_f32(bar.width / cell_w);
-
-            // Rules above and below the editor lines — the input reads
-            // as a bordered box (Claude-style).
-            let divider_thickness = 1.0;
-            let line_count = lines.len().max(1);
-            let rule = |y: f32, instances: &mut Vec<CellInstance>| {
-                instances.push(CellInstance {
-                    position: [bar_x, y - divider_thickness * 0.5],
-                    size: [bar.width.max(0.0), divider_thickness],
-                    glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                    fg_color: [
-                        divider_color.r,
-                        divider_color.g,
-                        divider_color.b,
-                        divider_color.a,
-                    ],
-                    bg_color: [
-                        divider_color.r,
-                        divider_color.g,
-                        divider_color.b,
-                        divider_color.a,
-                    ],
-                    shape: [0.0; 4],
-                });
-            };
-            rule(bar_y + cell_h * 0.5, &mut instances);
-            rule(
-                bar_y + num::f32_from_usize(1 + line_count) * cell_h + cell_h * 0.5,
-                &mut instances,
-            );
-
-            let (prompt_fg, text_fg) = if focused {
-                (prompt_color, fg_color)
-            } else {
-                (dim_color, dim_color)
-            };
-
-            // The paint for each character of the whole text.
-            let mut painted: Vec<(Option<flux_types::Color>, bool)> = Vec::new();
-            if focused && !bar.paint.is_empty() {
-                painted.resize(bar.text.chars().count(), (None, false));
-                for paint in &bar.paint {
-                    let end = paint.end.min(painted.len());
-                    for slot in painted.iter_mut().take(end).skip(paint.start) {
-                        *slot = (paint.color, paint.underline);
-                    }
-                }
-            }
-            // Where each line starts in that text.
-            let mut line_start = 0;
-
-            for (line_idx, line_text) in lines.iter().enumerate() {
-                let line_y = bar_y + num::f32_from_usize(1 + line_idx) * cell_h;
-                let prefix = if line_idx == 0 { PROMPT } else { CONTINUATION };
-
-                for (i, ch) in prefix.chars().enumerate() {
-                    if i >= max_cols {
-                        break;
-                    }
-                    let x = bar_x + num::f32_from_usize(i) * cell_w;
-                    if ch != ' ' {
-                        self.render_glyph(
-                            ch,
-                            style,
-                            x,
-                            line_y,
-                            baseline,
-                            prompt_fg,
-                            bg_color,
-                            &mut instances,
-                        );
-                    }
-                }
-
-                // Cursor block — pushed before the glyph so the glyph
-                // paints on top with inverted colors.
-                let cursor_here = bar
-                    .cursor
-                    .filter(|&(row, _)| row == line_idx && self.cursor_on);
-                let block = self.cursor_style == crate::CursorStyle::Block;
-                let mut late_cursor: Option<CellInstance> = None;
-                if let Some((_, cursor_col)) = cursor_here {
-                    let cx = bar_x + num::f32_from_usize(PREFIX_CHARS + cursor_col) * cell_w;
-                    let (position, size) = self.cursor_rect(cx, line_y);
-                    let cursor = CellInstance {
-                        position,
-                        size,
-                        glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                        fg_color: [
-                            cursor_color.r,
-                            cursor_color.g,
-                            cursor_color.b,
-                            cursor_color.a,
-                        ],
-                        bg_color: [
-                            cursor_color.r,
-                            cursor_color.g,
-                            cursor_color.b,
-                            cursor_color.a,
-                        ],
-                        shape: [0.0; 4],
-                    };
-                    // A block goes under its character; an underline
-                    // over it, or a letter's tail would cut it.
-                    if block {
-                        instances.push(cursor);
-                    } else {
-                        late_cursor = Some(cursor);
-                    }
-                }
-
-                for (i, ch) in line_text.chars().enumerate() {
-                    if PREFIX_CHARS + i >= max_cols {
-                        break;
-                    }
-                    let x = bar_x + num::f32_from_usize(PREFIX_CHARS + i) * cell_w;
-                    let (color, underline) = painted
-                        .get(line_start + i)
-                        .copied()
-                        .unwrap_or((None, false));
-                    let own = color.unwrap_or(text_fg);
-                    if underline && cursor_here.is_none_or(|(_, col)| col != i) {
-                        // A line one pixel thick under the cell's text.
-                        let c = [own.r, own.g, own.b, own.a];
-                        instances.push(CellInstance {
-                            position: [x, (line_y + cell_h - 2.0).round()],
-                            size: [cell_w, 1.0],
-                            glyph_uv: [0.0, 0.0, 0.0, 0.0],
-                            fg_color: c,
-                            bg_color: c,
-                            shape: [0.0; 4],
-                        });
-                    }
-                    if ch == ' ' {
-                        continue;
-                    }
-                    let is_under_cursor = block && cursor_here.is_some_and(|(_, col)| col == i);
-                    let (fg, bg) = if is_under_cursor {
-                        (self.ui.cursor_text, cursor_color)
-                    } else {
-                        (own, bg_color)
-                    };
-                    self.render_glyph(ch, style, x, line_y, baseline, fg, bg, &mut instances);
-                }
-                instances.extend(late_cursor);
-                // The newline is a character of the text too.
-                line_start += line_text.chars().count() + 1;
-            }
+            self.input_bar(bar, &mut instances);
         }
-
         self.input_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// One bar: a rule above and below its lines, so that it reads as
+    /// a bordered box, then each line of its text.
+    fn input_bar(&mut self, bar: &InputBar, instances: &mut Vec<CellInstance>) {
+        let cell_h = self.atlas.cell_height;
+        let [bar_x, bar_y] = bar.origin;
+        let line_count = bar.text.split('\n').count().max(1);
+        let divider_thickness = 1.0;
+        for y in [
+            bar_y + cell_h * 0.5,
+            bar_y + num::f32_from_usize(1 + line_count) * cell_h + cell_h * 0.5,
+        ] {
+            instances.push(CellInstance::solid(
+                [bar_x, y - divider_thickness * 0.5],
+                [bar.width.max(0.0), divider_thickness],
+                self.ui.input_rule,
+            ));
+        }
+
+        let painted = painted(bar);
+        // Where each line starts in the whole text.
+        let mut start = 0;
+        for (index, text) in bar.text.split('\n').enumerate() {
+            let line = Line {
+                index,
+                text,
+                y: bar_y + num::f32_from_usize(1 + index) * cell_h,
+                painted: &painted,
+                start,
+            };
+            self.input_line(bar, &line, instances);
+            // The newline is a character of the text too.
+            start += text.chars().count() + 1;
+        }
+    }
+
+    /// One line of a bar: its prompt, the cursor if it is on this
+    /// line, and its text.
+    fn input_line(&mut self, bar: &InputBar, line: &Line<'_>, instances: &mut Vec<CellInstance>) {
+        self.input_prefix(bar, line, instances);
+        let cursor_col = bar
+            .cursor
+            .filter(|&(row, _)| row == line.index && self.cursor_on)
+            .map(|(_, col)| col);
+        let block = self.cursor_style == crate::CursorStyle::Block;
+        // A block goes under its character; an underline over it, or
+        // a letter's tail would cut it.
+        let mut late_cursor: Option<CellInstance> = None;
+        if let Some(col) = cursor_col {
+            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + col) * self.atlas.cell_width;
+            let (position, size) = self.cursor_rect(x, line.y);
+            let cursor = CellInstance::solid(position, size, self.ui.cursor);
+            if block {
+                instances.push(cursor);
+            } else {
+                late_cursor = Some(cursor);
+            }
+        }
+        self.input_text(bar, line, cursor_col, instances);
+        instances.extend(late_cursor);
+    }
+
+    /// The prompt before a bar's first line, or the indent before
+    /// each line after it.
+    fn input_prefix(&mut self, bar: &InputBar, line: &Line<'_>, instances: &mut Vec<CellInstance>) {
+        let cell_w = self.atlas.cell_width;
+        let max_cols = num::usize_from_f32(bar.width / cell_w);
+        let prefix = if line.index == 0 {
+            PROMPT
+        } else {
+            CONTINUATION
+        };
+        let color = if bar.cursor.is_some() {
+            self.ui.input_prompt
+        } else {
+            self.ui.input_dim
+        };
+        for (i, ch) in prefix.chars().enumerate() {
+            if i >= max_cols {
+                break;
+            }
+            if ch != ' ' {
+                self.render_glyph(
+                    ch,
+                    self.default_style,
+                    bar.origin[0] + num::f32_from_usize(i) * cell_w,
+                    line.y,
+                    self.atlas.baseline_offset,
+                    color,
+                    self.clear_color,
+                    instances,
+                );
+            }
+        }
+    }
+
+    /// The characters of one line, each as it is painted. The one
+    /// under a block cursor (at `cursor_col`) is in the cursor's own
+    /// text color.
+    fn input_text(
+        &mut self,
+        bar: &InputBar,
+        line: &Line<'_>,
+        cursor_col: Option<usize>,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
+        let max_cols = num::usize_from_f32(bar.width / cell_w);
+        let block = self.cursor_style == crate::CursorStyle::Block;
+        let text_fg = if bar.cursor.is_some() {
+            self.ui.input_text
+        } else {
+            self.ui.input_dim
+        };
+        for (i, ch) in line.text.chars().enumerate() {
+            if PREFIX_CHARS + i >= max_cols {
+                break;
+            }
+            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + i) * cell_w;
+            // No paint for this character: the bar's own color.
+            let (color, underline) = line
+                .painted
+                .get(line.start + i)
+                .copied()
+                .unwrap_or((None, false));
+            let own = color.unwrap_or(text_fg);
+            let on_cursor = cursor_col == Some(i);
+            if underline && !on_cursor {
+                // A line one pixel thick under the cell's text.
+                let under = [x, (line.y + cell_h - 2.0).round()];
+                instances.push(CellInstance::solid(under, [cell_w, 1.0], own));
+            }
+            if ch == ' ' {
+                continue;
+            }
+            let (fg, bg) = if block && on_cursor {
+                (self.ui.cursor_text, self.ui.cursor)
+            } else {
+                (own, self.clear_color)
+            };
+            let (style, baseline) = (self.default_style, self.atlas.baseline_offset);
+            self.render_glyph(ch, style, x, line.y, baseline, fg, bg, instances);
+        }
     }
 }

@@ -14,14 +14,7 @@ const fn rgba(c: Color) -> [f32; 4] {
 
 /// A plain filled box.
 pub(crate) const fn fill(rect: Rect, color: Color) -> CellInstance {
-    CellInstance {
-        position: [rect.x, rect.y],
-        size: [rect.width, rect.height],
-        glyph_uv: [0.0; 4],
-        fg_color: rgba(color),
-        bg_color: rgba(color),
-        shape: [0.0; 4],
-    }
+    CellInstance::solid([rect.x, rect.y], [rect.width, rect.height], color)
 }
 
 /// A filled box with round corners.

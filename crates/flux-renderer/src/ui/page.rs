@@ -10,8 +10,8 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::{Control, ControlPart};
-use crate::ui::kit::{self, Canvas, Label, between, measure};
-use flux_types::{Rect, num};
+use crate::ui::kit::{self, Band, Canvas, Label, between, measure};
+use flux_types::{Color, Rect, num};
 
 /// What to show.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -74,6 +74,237 @@ pub enum PageHit {
 /// What the pointer is over, for the page to mark it.
 pub(crate) type PageHover = Option<PageHit>;
 
+/// Paints a page: what to show, where, what the pointer is over,
+/// and the list of what can be pressed, filled in as it is drawn.
+struct Painter<'a, 'c> {
+    canvas: &'a mut Canvas<'c>,
+    hits: &'a mut Vec<(Rect, PageHit)>,
+    page: &'a PageView,
+    area: Rect,
+    hover: PageHover,
+}
+
+/// The column the chosen section's rows are in: its left edge and
+/// width, and the heading over it, in pixels.
+struct Column {
+    x: f32,
+    width: f32,
+    heading_top: f32,
+    heading_size: f32,
+    /// The top of the first row, and the height of each.
+    rows_top: f32,
+    row_h: f32,
+}
+
+impl Painter<'_, '_> {
+    /// The list of sections down the left, with the line of small
+    /// print at its foot. Says where the list is.
+    fn nav(&mut self) -> Rect {
+        let ui = self.canvas.ui;
+        let area = self.area;
+        let nav_w = self
+            .canvas
+            .pt(measure::PAGE_NAV_WIDTH)
+            .round()
+            .min(area.width * 0.4);
+        let nav = Rect::new(area.x, area.y, nav_w, area.height);
+        self.canvas.fill(nav, ui.tab_bg);
+        let line = self.canvas.hairline();
+        self.canvas.fill(
+            Rect::new(nav.x + nav.width - line, nav.y, line, nav.height),
+            ui.divider,
+        );
+        for index in 0..self.page.sections.len() {
+            if !self.section(nav, index) {
+                break;
+            }
+        }
+        self.footer(nav);
+        nav
+    }
+
+    /// One section's name in the list. False, and nothing drawn,
+    /// where it would run off the foot of the page.
+    fn section(&mut self, nav: Rect, index: usize) -> bool {
+        let Some(name) = self.page.sections.get(index) else {
+            return false;
+        };
+        let canvas = &mut *self.canvas;
+        let ui = canvas.ui;
+        let nav_pad = canvas.pt(measure::PAGE_NAV_PAD).round();
+        let nav_row = canvas.pt(measure::PAGE_NAV_ROW).round();
+        let label_size = canvas.pt(measure::LABEL_PT);
+        let row = Rect::new(
+            nav.x + nav_pad,
+            nav.y + canvas.pt(measure::PAGE_NAV_TOP).round() + num::f32_from_usize(index) * nav_row,
+            (nav.width - nav_pad * 2.0).max(0.0),
+            nav_row - canvas.pt(measure::PAGE_NAV_GAP).round(),
+        );
+        if row.y + row.height > self.area.y + self.area.height {
+            return false;
+        }
+        let chosen = index == self.page.section;
+        let hovered = self.hover == Some(PageHit::Section(index));
+        canvas.tab_mark(row, chosen, hovered);
+        let (color, weight) = if chosen {
+            (ui.tab_focused_text, UiWeight::Semibold)
+        } else {
+            (ui.tab_text, UiWeight::Regular)
+        };
+        let text = canvas.text(name, label_size, weight, row.width - nav_pad * 2.0);
+        canvas.draw(
+            &text,
+            row.x + nav_pad,
+            Band::of(row).text_top(label_size),
+            color,
+        );
+        self.hits.push((row, PageHit::Section(index)));
+        true
+    }
+
+    /// The dim line at the foot of the section list.
+    fn footer(&mut self, nav: Rect) {
+        if self.page.footer.is_empty() {
+            return;
+        }
+        let canvas = &mut *self.canvas;
+        let nav_pad = canvas.pt(measure::PAGE_NAV_PAD).round();
+        let size = canvas.pt(measure::DETAIL_PT);
+        let text = canvas.text(
+            &self.page.footer,
+            size,
+            UiWeight::Regular,
+            nav.width - nav_pad * 4.0,
+        );
+        canvas.draw(
+            &text,
+            nav.x + nav_pad * 2.0,
+            nav.y + nav.height
+                - ui_line_height(size)
+                - canvas.pt(measure::PAGE_FOOTER_BOTTOM).round(),
+            canvas.ui.input_dim,
+        );
+    }
+
+    /// The heading over the rows, right of the section list `nav`.
+    /// Says where the column of rows under it is.
+    fn heading(&mut self, nav: Rect) -> Column {
+        let canvas = &mut *self.canvas;
+        let area = self.area;
+        let pad = canvas.pt(measure::PAGE_PAD).round();
+        let x = nav.x + nav.width + pad;
+        let width = (area.x + area.width - pad - x)
+            .min(canvas.pt(measure::PAGE_MAX_WIDTH))
+            .max(0.0);
+        let heading_size = canvas.pt(measure::HEADING_PT);
+        let heading_top = area.y + canvas.pt(measure::PAGE_HEADING_TOP).round();
+        let heading = canvas.text(&self.page.heading, heading_size, UiWeight::Semibold, width);
+        canvas.draw(&heading, x, heading_top, canvas.ui.input_text);
+        Column {
+            x,
+            width,
+            heading_top,
+            heading_size,
+            rows_top: heading_top
+                + ui_line_height(heading_size)
+                + canvas.pt(measure::PAGE_HEADING_GAP).round(),
+            row_h: canvas.pt(measure::PAGE_ROW).round(),
+        }
+    }
+
+    /// Row `index` of the page, the `shown`th on screen: its mark,
+    /// its control against its right edge, and its label over its
+    /// detail in what is left. `faint` is the mark's color.
+    fn row(&mut self, column: &Column, shown: usize, index: usize, faint: Color) {
+        let Some(row) = self.page.rows.get(index) else {
+            return;
+        };
+        let canvas = &mut *self.canvas;
+        let ui = canvas.ui;
+        let row_pad = canvas.pt(measure::PAGE_ROW_PAD).round();
+        let rect = Rect::new(
+            column.x - row_pad,
+            column.rows_top + num::f32_from_usize(shown) * column.row_h,
+            column.width + row_pad * 2.0,
+            column.row_h - canvas.pt(measure::PAGE_ROW_GAP).round(),
+        );
+        let focused = self.page.focus == Some(index);
+        let hovered = matches!(self.hover, Some(PageHit::Row(at, _)) if at == index);
+        if focused {
+            canvas.outlined(
+                rect,
+                canvas.pt(measure::RADIUS),
+                canvas.pt(measure::FOCUS_RING),
+                faint,
+                ui.accent,
+            );
+        } else if hovered {
+            canvas.row_mark(rect, faint);
+        }
+        self.hits.push((rect, PageHit::Row(index, RowPart::Body)));
+
+        // The control, against the row's right edge.
+        let right = rect.x + rect.width - row_pad;
+        let placed = canvas.control(&row.control, right, rect, hovered_part(self.hover, index));
+        for (part_rect, part) in placed.parts {
+            let part = match part {
+                ControlPart::Whole => RowPart::Control,
+                ControlPart::Less => RowPart::Less,
+                ControlPart::More => RowPart::More,
+            };
+            self.hits.push((part_rect, PageHit::Row(index, part)));
+        }
+
+        // Label over detail, in what is left.
+        let room = (placed.left - canvas.pt(measure::PAGE_CONTROL_GAP) - column.x).max(0.0);
+        canvas.label(
+            Label {
+                text: &row.label,
+                detail: &row.detail,
+                weight: UiWeight::Regular,
+                color: ui.input_text,
+                detail_color: ui.input_dim,
+            },
+            column.x,
+            rect,
+            room,
+        );
+    }
+
+    /// Where more rows are above or below than the `fits` on show:
+    /// say so, dimly, level with the heading.
+    fn more_rows_note(&mut self, column: &Column, fits: usize) {
+        let page = self.page;
+        let hidden_below = page.rows.len().saturating_sub(page.first_row + fits);
+        let note = match (page.first_row, hidden_below) {
+            (0, 0) => return,
+            (0, below) => format!("{below} more below"),
+            (above, 0) => format!("{above} more above"),
+            (above, below) => format!("{above} more above · {below} more below"),
+        };
+        let canvas = &mut *self.canvas;
+        let detail_size = canvas.pt(measure::DETAIL_PT);
+        let text = canvas.text(&note, detail_size, UiWeight::Regular, column.width);
+        canvas.draw(
+            &text,
+            column.x + column.width - text.width,
+            column.heading_top
+                + ((ui_line_height(column.heading_size) - ui_line_height(detail_size)) * 0.5),
+            canvas.ui.input_dim,
+        );
+    }
+}
+
+/// The part of row `index`'s control the pointer is over, if any.
+const fn hovered_part(hover: PageHover, index: usize) -> Option<ControlPart> {
+    match hover {
+        Some(PageHit::Row(at, RowPart::Control)) if at == index => Some(ControlPart::Whole),
+        Some(PageHit::Row(at, RowPart::Less)) if at == index => Some(ControlPart::Less),
+        Some(PageHit::Row(at, RowPart::More)) if at == index => Some(ControlPart::More),
+        _ => None,
+    }
+}
+
 impl Renderer {
     /// How many rows a page shows at once in `area`: what the app
     /// scrolls by.
@@ -128,184 +359,27 @@ impl Renderer {
         let ui = self.ui.clone();
         let clear = self.clear_color;
         let fits = self.page_rows_that_fit(area);
-        let mut canvas = Canvas::new(
-            &mut self.atlas,
-            &self.gpu.queue,
-            self.ui_scale,
-            &ui,
-            &mut instances,
-        );
-        let ink = ui.input_text;
-        let dim = ui.input_dim;
-        let faint = between(clear, ui.popup_selected_bg);
-
+        let mut hits = std::mem::take(&mut self.page_hits);
+        let mut canvas = self.canvas(&ui, &mut instances);
         // The page itself, over whatever the panes drew.
         canvas.fill(area, clear);
-
-        // ---- sections, down the left ----
-        let nav_w = canvas
-            .pt(measure::PAGE_NAV_WIDTH)
-            .round()
-            .min(area.width * 0.4);
-        let nav = Rect::new(area.x, area.y, nav_w, area.height);
-        canvas.fill(nav, ui.tab_bg);
-        let line = canvas.pt(measure::HAIRLINE).round().max(1.0);
-        canvas.fill(
-            Rect::new(nav.x + nav.width - line, nav.y, line, nav.height),
-            ui.divider,
-        );
-        let nav_pad = canvas.pt(measure::PAGE_NAV_PAD).round();
-        let nav_row = canvas.pt(measure::PAGE_NAV_ROW).round();
-        let label_size = canvas.pt(measure::LABEL_PT);
-        for (index, name) in page.sections.iter().enumerate() {
-            let row = Rect::new(
-                nav.x + nav_pad,
-                nav.y
-                    + canvas.pt(measure::PAGE_NAV_TOP).round()
-                    + num::f32_from_usize(index) * nav_row,
-                (nav.width - nav_pad * 2.0).max(0.0),
-                nav_row - canvas.pt(measure::PAGE_NAV_GAP).round(),
-            );
-            if row.y + row.height > area.y + area.height {
-                break;
-            }
-            let chosen = index == page.section;
-            let hovered = hover == Some(PageHit::Section(index));
-            if chosen {
-                canvas.row_mark(row, ui.tab_focused_bg);
-            } else if hovered {
-                canvas.row_mark(row, between(ui.tab_bg, ui.tab_focused_bg));
-            }
-            let (color, weight) = if chosen {
-                (ui.tab_focused_text, UiWeight::Semibold)
-            } else {
-                (ui.tab_text, UiWeight::Regular)
-            };
-            let text = canvas.text(name, label_size, weight, row.width - nav_pad * 2.0);
-            canvas.draw(
-                &text,
-                row.x + nav_pad,
-                row.y + ((row.height - ui_line_height(label_size)) * 0.5).round(),
-                color,
-            );
-            self.page_hits.push((row, PageHit::Section(index)));
+        let mut painter = Painter {
+            canvas: &mut canvas,
+            hits: &mut hits,
+            page,
+            area,
+            hover,
+        };
+        let nav = painter.nav();
+        let column = painter.heading(nav);
+        let faint = between(clear, ui.popup_selected_bg);
+        let on_show = (0..page.rows.len()).skip(page.first_row).take(fits);
+        for (shown, index) in on_show.enumerate() {
+            painter.row(&column, shown, index, faint);
         }
-        if !page.footer.is_empty() {
-            let size = canvas.pt(measure::DETAIL_PT);
-            let text = canvas.text(
-                &page.footer,
-                size,
-                UiWeight::Regular,
-                nav.width - nav_pad * 4.0,
-            );
-            canvas.draw(
-                &text,
-                nav.x + nav_pad * 2.0,
-                nav.y + nav.height
-                    - ui_line_height(size)
-                    - canvas.pt(measure::PAGE_FOOTER_BOTTOM).round(),
-                dim,
-            );
-        }
+        painter.more_rows_note(&column, fits);
 
-        // ---- the chosen section's rows ----
-        let pad = canvas.pt(measure::PAGE_PAD).round();
-        let content_x = nav.x + nav.width + pad;
-        let content_w = (area.x + area.width - pad - content_x)
-            .min(canvas.pt(measure::PAGE_MAX_WIDTH))
-            .max(0.0);
-        let heading_size = canvas.pt(measure::HEADING_PT);
-        let heading_top = area.y + canvas.pt(measure::PAGE_HEADING_TOP).round();
-        let heading = canvas.text(&page.heading, heading_size, UiWeight::Semibold, content_w);
-        canvas.draw(&heading, content_x, heading_top, ink);
-
-        let row_h = canvas.pt(measure::PAGE_ROW).round();
-        let rows_top = heading_top
-            + ui_line_height(heading_size)
-            + canvas.pt(measure::PAGE_HEADING_GAP).round();
-        let row_pad = canvas.pt(measure::PAGE_ROW_PAD).round();
-        let detail_size = canvas.pt(measure::DETAIL_PT);
-        for (shown, (index, row)) in page
-            .rows
-            .iter()
-            .enumerate()
-            .skip(page.first_row)
-            .take(fits)
-            .enumerate()
-        {
-            let rect = Rect::new(
-                content_x - row_pad,
-                rows_top + num::f32_from_usize(shown) * row_h,
-                content_w + row_pad * 2.0,
-                row_h - canvas.pt(measure::PAGE_ROW_GAP).round(),
-            );
-            let focused = page.focus == Some(index);
-            let hovered = matches!(hover, Some(PageHit::Row(at, _)) if at == index);
-            if focused {
-                canvas.outlined(
-                    rect,
-                    canvas.pt(measure::RADIUS),
-                    canvas.pt(measure::FOCUS_RING),
-                    faint,
-                    ui.accent,
-                );
-            } else if hovered {
-                canvas.row_mark(rect, faint);
-            }
-            self.page_hits
-                .push((rect, PageHit::Row(index, RowPart::Body)));
-
-            // The control, against the row's right edge.
-            let right = rect.x + rect.width - row_pad;
-            let hovered_part = match hover {
-                Some(PageHit::Row(at, RowPart::Control)) if at == index => Some(ControlPart::Whole),
-                Some(PageHit::Row(at, RowPart::Less)) if at == index => Some(ControlPart::Less),
-                Some(PageHit::Row(at, RowPart::More)) if at == index => Some(ControlPart::More),
-                _ => None,
-            };
-            let placed = canvas.control(&row.control, right, rect, hovered_part);
-            for (part_rect, part) in placed.parts {
-                let part = match part {
-                    ControlPart::Whole => RowPart::Control,
-                    ControlPart::Less => RowPart::Less,
-                    ControlPart::More => RowPart::More,
-                };
-                self.page_hits.push((part_rect, PageHit::Row(index, part)));
-            }
-            let control_left = placed.left;
-
-            // Label over detail, in what is left.
-            let room = (control_left - canvas.pt(measure::PAGE_CONTROL_GAP) - content_x).max(0.0);
-            canvas.label(
-                Label {
-                    text: &row.label,
-                    detail: &row.detail,
-                    weight: UiWeight::Regular,
-                    color: ink,
-                    detail_color: dim,
-                },
-                content_x,
-                rect,
-                room,
-            );
-        }
-        // More rows above or below than fit: say so, dimly.
-        let hidden_below = page.rows.len().saturating_sub(page.first_row + fits);
-        if page.first_row > 0 || hidden_below > 0 {
-            let note = match (page.first_row, hidden_below) {
-                (0, below) => format!("{below} more below"),
-                (above, 0) => format!("{above} more above"),
-                (above, below) => format!("{above} more above · {below} more below"),
-            };
-            let text = canvas.text(&note, detail_size, UiWeight::Regular, content_w);
-            canvas.draw(
-                &text,
-                content_x + content_w - text.width,
-                heading_top + ((ui_line_height(heading_size) - ui_line_height(detail_size)) * 0.5),
-                dim,
-            );
-        }
-
+        self.page_hits = hits;
         self.page_instances = instances;
         self.rebuild_combined_buffer();
     }

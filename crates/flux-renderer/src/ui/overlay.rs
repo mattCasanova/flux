@@ -6,10 +6,10 @@
 //! this module decides where every string goes ([`layout`], pure and
 //! tested) and paints it.
 
-use crate::atlas::{Icon, UiWeight, ui_line_height};
+use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, Canvas, between, measure};
-use flux_types::{Color, Rect, num};
+use crate::ui::kit::{self, Band, Canvas, between, cut_to_cells as fit, measure};
+use flux_types::{Color, Rect, UiColors, num};
 
 /// What to show. Rows are counted across sections for `selected`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -75,6 +75,17 @@ struct Run {
     style: Style,
 }
 
+impl Run {
+    const fn new(col: usize, row: usize, text: String, style: Style) -> Self {
+        Self {
+            col,
+            row,
+            text,
+            style,
+        }
+    }
+}
+
 /// Where everything goes, in cells relative to the panel's top-left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Layout {
@@ -120,19 +131,6 @@ const PROMPT: &str = "❯  ";
 
 fn width(text: &str) -> usize {
     text.chars().count()
-}
-
-/// `text` cut to `max` cells, ending in `…` when something was cut.
-fn fit(text: &str, max: usize) -> String {
-    if width(text) <= max {
-        return text.to_string();
-    }
-    if max == 0 {
-        return String::new();
-    }
-    let mut out: String = text.chars().take(max - 1).collect();
-    out.push('…');
-    out
 }
 
 /// One line of a column before it is given a position.
@@ -219,186 +217,446 @@ struct Attempt {
     squeezed: bool,
 }
 
-fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: usize) -> Attempt {
-    let all_rows = || panel.sections.iter().flat_map(|s| s.rows.iter());
-    let label_w = all_rows().map(|r| width(&r.label)).max().unwrap_or(0);
-    let hint_w = all_rows().map(|r| width(&r.hint)).max().unwrap_or(0);
-    let heading_w = panel
-        .sections
-        .iter()
-        .filter_map(|s| s.heading.as_deref())
-        .map(width)
-        .max()
-        .unwrap_or(0);
+/// How wide the columns are, and the box that holds them, in cells.
+struct Columns {
+    /// The width of one column of rows.
+    width: usize,
+    /// Columns are narrower than their content wants.
+    squeezed: bool,
+    /// The whole box, and the box less its padding left and right.
+    cols: usize,
+    inner: usize,
+}
 
-    // Widest a column may be so that all of them fit the window.
-    let chrome = PAD_COLS * 2 + COLUMN_GAP * (columns - 1);
-    let fit_w = max_cols.saturating_sub(chrome) / columns;
-    // The title and footer span all columns; widen the columns until
-    // they fit too, rather than cutting the one line that says how to
-    // get out.
-    let span_w = width(&panel.title).max(width(&panel.footer));
-    let span_share = span_w
-        .saturating_sub(COLUMN_GAP * (columns - 1))
-        .div_ceil(columns);
-    let wanted_w = (label_w + HINT_GAP + hint_w)
-        .max(heading_w)
-        .max(span_share)
-        .max(panel.min_column_cells)
-        .max(MIN_COLUMN);
-    let column_w = wanted_w.min(fit_w).max(1);
-    let squeezed = column_w < wanted_w;
-    let cols = (chrome + column_w * columns).min(max_cols.max(1));
-    let inner_w = cols.saturating_sub(PAD_COLS * 2);
+impl Columns {
+    /// Share `max_cols` cells out among `columns` columns of `panel`.
+    fn fit(panel: &OverlayPanel, columns: usize, max_cols: usize) -> Self {
+        let all_rows = || panel.sections.iter().flat_map(|s| s.rows.iter());
+        let label_w = all_rows().map(|r| width(&r.label)).max().unwrap_or(0);
+        let hint_w = all_rows().map(|r| width(&r.hint)).max().unwrap_or(0);
+        let heading_w = panel
+            .sections
+            .iter()
+            .filter_map(|s| s.heading.as_deref())
+            .map(width)
+            .max()
+            .unwrap_or(0);
 
-    let mut runs = Vec::new();
-    let mut selection = None;
-    let mut bars = Vec::new();
-    let mut cursor = None;
-    let mut row = PAD_ROWS;
+        // Widest a column may be so that all of them fit the window.
+        let chrome = PAD_COLS * 2 + COLUMN_GAP * (columns - 1);
+        let fit_w = max_cols.saturating_sub(chrome) / columns;
+        // The title and footer span all columns; widen the columns until
+        // they fit too, rather than cutting the one line that says how to
+        // get out.
+        let span_w = width(&panel.title).max(width(&panel.footer));
+        let span_share = span_w
+            .saturating_sub(COLUMN_GAP * (columns - 1))
+            .div_ceil(columns);
+        let wanted_w = (label_w + HINT_GAP + hint_w)
+            .max(heading_w)
+            .max(span_share)
+            .max(panel.min_column_cells)
+            .max(MIN_COLUMN);
+        let column_w = wanted_w.min(fit_w).max(1);
+        let cols = (chrome + column_w * columns).min(max_cols.max(1));
+        Self {
+            width: column_w,
+            squeezed: column_w < wanted_w,
+            cols,
+            inner: cols.saturating_sub(PAD_COLS * 2),
+        }
+    }
+}
 
-    runs.push(Run {
-        col: PAD_COLS,
-        row,
-        text: fit(&panel.title, inner_w),
-        style: Style::Title,
-    });
-    row += 2;
+/// The rows the body has: where they start, how many there are, and
+/// how wide a column of them is, in cells.
+struct Body {
+    top: usize,
+    rows: usize,
+    column_w: usize,
+}
 
-    if let Some(query) = &panel.query {
+/// What has been placed so far, before it is cut to the box.
+#[derive(Default)]
+struct Placing {
+    runs: Vec<Run>,
+    selection: Option<(usize, usize, usize)>,
+    cursor: Option<(usize, usize)>,
+    bars: Vec<(usize, usize, usize, usize)>,
+}
+
+impl Placing {
+    /// The search line on `row`: room for the icon, then the end of
+    /// `query` (that is where typing happens), then the cursor.
+    fn search_line(&mut self, query: &str, row: usize, inner_w: usize) {
         let prompt_w = width(PROMPT);
         let room = inner_w.saturating_sub(prompt_w + 1);
-        // Keep the END of a long query in view — that is where typing happens.
         let shown: String = if width(query) > room {
             let skip = width(query) - room;
             query.chars().skip(skip).collect()
         } else {
-            query.clone()
+            query.to_string()
         };
-        runs.push(Run {
-            col: PAD_COLS,
-            row,
-            text: PROMPT.to_string(),
-            style: Style::Prompt,
-        });
-        cursor = Some((PAD_COLS + prompt_w + width(&shown), row));
-        runs.push(Run {
-            col: PAD_COLS + prompt_w,
-            row,
-            text: shown,
-            style: Style::Label,
-        });
-        row += 2;
+        self.runs
+            .push(Run::new(PAD_COLS, row, PROMPT.to_string(), Style::Prompt));
+        self.cursor = Some((PAD_COLS + prompt_w + width(&shown), row));
+        self.runs
+            .push(Run::new(PAD_COLS + prompt_w, row, shown, Style::Label));
     }
 
-    let footer_rows = if panel.footer.is_empty() { 0 } else { 2 };
-    let body_top = row;
-    let body_room = max_rows.saturating_sub(body_top + footer_rows + PAD_ROWS);
-    let flowed = flow(&panel.sections, columns);
-    let body_rows = flowed
-        .iter()
-        .map(Vec::len)
-        .max()
-        .unwrap_or(0)
-        .min(body_room);
-
-    let cut = flowed.iter().any(|lines| lines.len() > body_rows);
-    for (column_index, lines) in flowed.iter().enumerate() {
-        let col = PAD_COLS + column_index * (column_w + COLUMN_GAP);
-        // A column that loses lines gives its last row to a `…`.
-        let lost_lines = lines.len() > body_rows;
+    /// One column of the body, its left edge at cell `col`. A column
+    /// that loses lines gives its last row to a `…`.
+    fn column(&mut self, lines: &[Line<'_>], col: usize, body: &Body, selected: Option<usize>) {
+        let lost_lines = lines.len() > body.rows;
         let shown = if lost_lines {
-            body_rows.saturating_sub(1)
+            body.rows.saturating_sub(1)
         } else {
-            body_rows
+            body.rows
         };
-        if lost_lines && body_rows > 0 {
-            runs.push(Run {
-                col,
-                row: body_top + body_rows - 1,
-                text: "…".into(),
-                style: Style::Dim,
-            });
+        if lost_lines && body.rows > 0 {
+            let last = body.top + body.rows - 1;
+            self.runs.push(Run::new(col, last, "…".into(), Style::Dim));
         }
         for (line_index, line) in lines.iter().take(shown).enumerate() {
-            let row = body_top + line_index;
+            let row = body.top + line_index;
             match line {
                 Line::Blank => {}
-                Line::Heading(text) => runs.push(Run {
-                    col,
-                    row,
-                    text: fit(text, column_w),
-                    style: Style::Heading,
-                }),
+                Line::Heading(text) => {
+                    let text = fit(text, body.column_w);
+                    self.runs.push(Run::new(col, row, text, Style::Heading));
+                }
                 Line::Row(index, item) => {
-                    let hint = fit(&item.hint, column_w);
-                    let hint_cells = width(&hint);
-                    let label_room = if hint_cells == 0 {
-                        column_w
-                    } else {
-                        column_w.saturating_sub(hint_cells + HINT_GAP)
-                    };
-                    // One cell of bleed on each side of the text.
-                    bars.push((*index, col - 1, row, column_w + 2));
-                    if panel.selected == Some(*index) {
-                        selection = Some((col - 1, row, column_w + 2));
+                    if selected == Some(*index) {
+                        self.selection = Some((col - 1, row, body.column_w + 2));
                     }
-                    runs.push(Run {
-                        col,
-                        row,
-                        text: fit(&item.label, label_room),
-                        style: Style::Label,
-                    });
-                    runs.push(Run {
-                        col: col + column_w - hint_cells,
-                        row,
-                        text: hint,
-                        style: Style::Hint,
-                    });
+                    self.row(*index, item, (col, row), body.column_w);
                 }
             }
         }
     }
-    row = body_top + body_rows;
+
+    /// One row at cell `at` (col, row): its bar, its label, and its
+    /// hint ending on the column's right edge.
+    fn row(&mut self, index: usize, item: &OverlayRow, at: (usize, usize), column_w: usize) {
+        let (col, row) = at;
+        let hint = fit(&item.hint, column_w);
+        let hint_cells = width(&hint);
+        let label_room = if hint_cells == 0 {
+            column_w
+        } else {
+            column_w.saturating_sub(hint_cells + HINT_GAP)
+        };
+        // One cell of bleed on each side of the text.
+        self.bars.push((index, col - 1, row, column_w + 2));
+        let label = fit(&item.label, label_room);
+        self.runs.push(Run::new(col, row, label, Style::Label));
+        let hint_col = col + column_w - hint_cells;
+        self.runs.push(Run::new(hint_col, row, hint, Style::Hint));
+    }
+
+    /// Cut everything to a box `cols` by `rows` cells: whatever the
+    /// window's size, nothing is placed outside the box.
+    fn cut_to(mut self, cols: usize, rows: usize, column_cells: usize) -> Layout {
+        for run in &mut self.runs {
+            run.text = fit(&run.text, cols.saturating_sub(run.col));
+        }
+        self.runs
+            .retain(|run| !run.text.is_empty() && run.row < rows);
+        let selection = self
+            .selection
+            .filter(|(col, row, _)| *row < rows && *col < cols)
+            .map(|(col, row, cells)| (col, row, cells.min(cols - col)));
+        let cursor = self.cursor.filter(|(col, row)| *row < rows && *col < cols);
+        let bars = self
+            .bars
+            .into_iter()
+            .filter(|(_, col, row, _)| *row < rows && *col < cols)
+            .map(|(index, col, row, cells)| (index, col, row, cells.min(cols - col)))
+            .collect();
+        Layout {
+            cols,
+            rows,
+            runs: self.runs,
+            selection,
+            cursor,
+            column_cells,
+            bars,
+        }
+    }
+}
+
+fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: usize) -> Attempt {
+    let grid = Columns::fit(panel, columns, max_cols);
+    let mut placing = Placing::default();
+    let mut row = PAD_ROWS;
+
+    let title = fit(&panel.title, grid.inner);
+    placing
+        .runs
+        .push(Run::new(PAD_COLS, row, title, Style::Title));
+    row += 2;
+
+    if let Some(query) = &panel.query {
+        placing.search_line(query, row, grid.inner);
+        row += 2;
+    }
+
+    let footer_rows = if panel.footer.is_empty() { 0 } else { 2 };
+    let body_room = max_rows.saturating_sub(row + footer_rows + PAD_ROWS);
+    let flowed = flow(&panel.sections, columns);
+    let longest = flowed.iter().map(Vec::len).max().unwrap_or(0);
+    let body = Body {
+        top: row,
+        rows: longest.min(body_room),
+        column_w: grid.width,
+    };
+    let cut = flowed.iter().any(|lines| lines.len() > body.rows);
+    for (column_index, lines) in flowed.iter().enumerate() {
+        let col = PAD_COLS + column_index * (grid.width + COLUMN_GAP);
+        placing.column(lines, col, &body, panel.selected);
+    }
+    row = body.top + body.rows;
 
     if !panel.footer.is_empty() {
         row += 1;
-        runs.push(Run {
-            col: PAD_COLS,
-            row,
-            text: fit(&panel.footer, inner_w),
-            style: Style::Dim,
-        });
+        let footer = fit(&panel.footer, grid.inner);
+        placing
+            .runs
+            .push(Run::new(PAD_COLS, row, footer, Style::Dim));
         row += 1;
     }
 
-    // Whatever the window's size, nothing is placed outside the box.
     let rows = (row + PAD_ROWS).min(max_rows.max(1));
-    for run in &mut runs {
-        run.text = fit(&run.text, cols.saturating_sub(run.col));
-    }
-    runs.retain(|run| !run.text.is_empty() && run.row < rows);
-    let selection = selection
-        .filter(|(col, row, _)| *row < rows && *col < cols)
-        .map(|(col, row, cells)| (col, row, cells.min(cols - col)));
-    let cursor = cursor.filter(|(col, row)| *row < rows && *col < cols);
-    let bars = bars
-        .into_iter()
-        .filter(|(_, col, row, _)| *row < rows && *col < cols)
-        .map(|(index, col, row, cells)| (index, col, row, cells.min(cols - col)))
-        .collect();
     Attempt {
-        layout: Layout {
-            cols,
-            rows,
-            runs,
-            selection,
-            cursor,
-            column_cells: column_w,
-            bars,
-        },
+        layout: placing.cut_to(grid.cols, rows, grid.width),
         cut,
-        squeezed,
+        squeezed: grid.squeezed,
+    }
+}
+
+/// The panel's grid on screen: where its top left corner is and how
+/// big one cell of it is, in pixels.
+#[derive(Clone, Copy)]
+struct Grid {
+    x: f32,
+    y: f32,
+    cell_w: f32,
+    cell_h: f32,
+}
+
+impl Grid {
+    /// The left edge of cell column `col`.
+    fn left(&self, col: usize) -> f32 {
+        self.x + num::f32_from_usize(col) * self.cell_w
+    }
+
+    /// Row `row`, top and height.
+    fn band(&self, row: usize) -> Band {
+        Band::new(self.y + num::f32_from_usize(row) * self.cell_h, self.cell_h)
+    }
+
+    /// The box of `cells` cells from column `col` on row `row`.
+    fn bar(&self, col: usize, row: usize, cells: usize) -> Rect {
+        Rect::new(
+            self.left(col),
+            self.band(row).top,
+            num::f32_from_usize(cells) * self.cell_w,
+            self.cell_h,
+        )
+    }
+}
+
+/// How a style of run is set: its color, its size in pixels, and
+/// its weight.
+const fn ink(ui: &UiColors, style: Style, sizes: (f32, f32)) -> (Color, f32, UiWeight) {
+    let (text_size, title_size) = sizes;
+    match style {
+        Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
+        Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
+        Style::Label => (ui.input_text, text_size, UiWeight::Regular),
+        #[expect(
+            clippy::match_same_arms,
+            reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
+        )]
+        Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
+        Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
+        Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
+    }
+}
+
+/// Paints a placed panel: its layout, its grid on screen, and the
+/// sizes its text is set at.
+struct Painter<'l> {
+    placed: &'l Layout,
+    grid: Grid,
+    /// The right edge of the text: the panel's, less its padding.
+    right_edge: f32,
+    text_size: f32,
+    title_size: f32,
+}
+
+impl<'l> Painter<'l> {
+    fn new(canvas: &Canvas<'_>, placed: &'l Layout, grid: Grid) -> Self {
+        Self {
+            placed,
+            grid,
+            right_edge: grid.left(placed.cols.saturating_sub(PAD_COLS)),
+            text_size: canvas.pt(measure::LABEL_PT),
+            title_size: canvas.pt(measure::PANEL_TITLE_PT),
+        }
+    }
+
+    /// The bars behind rows: a faint one under the pointer (`hover`,
+    /// in a panel whose rows can be picked), then the selected row's.
+    fn marks(&self, canvas: &mut Canvas<'_>, panel: &OverlayPanel, hover: Option<usize>) {
+        let ui = canvas.ui;
+        if panel.query.is_some()
+            && let Some(hover) = hover
+            && panel.selected != Some(hover)
+            && let Some(&(_, col, row, cells)) =
+                self.placed.bars.iter().find(|(index, ..)| *index == hover)
+        {
+            let faint = between(ui.popup_bg, ui.popup_selected_bg);
+            canvas.row_mark(self.grid.bar(col, row, cells), faint);
+        }
+        if let Some((col, row, cells)) = self.placed.selection {
+            canvas.row_mark(self.grid.bar(col, row, cells), ui.popup_selected_bg);
+        }
+    }
+
+    /// The search line's own field, and the text cursor just after
+    /// what has been typed.
+    fn search_field(&self, canvas: &mut Canvas<'_>) {
+        let Some((cursor_col, row)) = self.placed.cursor else {
+            return;
+        };
+        let ui = canvas.ui;
+        let band = self.grid.band(row);
+        let typed = self
+            .placed
+            .runs
+            .iter()
+            .find(|run| run.row == row && run.style == Style::Label);
+        let field_left = self.grid.left(PAD_COLS - 1);
+        let bleed = canvas.pt(measure::SEARCH_FIELD_BLEED);
+        canvas.outlined(
+            Rect::new(
+                field_left,
+                band.top - bleed,
+                self.right_edge + self.grid.cell_w - field_left,
+                band.height + bleed * 2.0,
+            ),
+            canvas.pt(measure::RADIUS),
+            canvas.pt(measure::HAIRLINE),
+            // A well to type in: sunk, not lit like a chosen row.
+            ui.tab_bg,
+            ui.divider,
+        );
+        let (left, typed_w) = match typed {
+            Some(run) => {
+                let left = self.grid.left(run.col);
+                let room = self.right_edge - left;
+                let line = canvas.text_tail(&run.text, self.text_size, UiWeight::Regular, room);
+                (left, line.width)
+            }
+            None => (self.grid.left(cursor_col), 0.0),
+        };
+        canvas.caret(left + typed_w, band);
+    }
+
+    /// Every run of text. Text is placed by its real width, known
+    /// only here: a hint ends on its column's right edge and is kept
+    /// whole while there is room; the label before it gets what is
+    /// left.
+    fn runs(&self, canvas: &mut Canvas<'_>) {
+        let mut runs = self.placed.runs.iter().peekable();
+        while let Some(run) = runs.next() {
+            let hint = if run.style == Style::Label {
+                runs.next_if(|next| next.style == Style::Hint && next.row == run.row)
+            } else {
+                None
+            };
+            self.run(canvas, run, hint);
+        }
+    }
+
+    /// One run, and the hint that ends its row if it has one.
+    fn run(&self, canvas: &mut Canvas<'_>, run: &Run, hint: Option<&Run>) {
+        let ui = canvas.ui;
+        let (fg, size, weight) = ink(ui, run.style, (self.text_size, self.title_size));
+        let left = self.grid.left(run.col);
+        let on_cursor_row = self.placed.cursor.is_some_and(|(_, row)| row == run.row);
+        // What stands on the selected row's bar is in the color
+        // made to be read there.
+        let on_bar = self.on_bar(run.row);
+        let fg = match run.style {
+            Style::Label | Style::Hint | Style::Dim if on_bar => ui.popup_selected_text,
+            _ => fg,
+        };
+        let mut room = self.right_edge - left;
+        // A heading or a row keeps to its own column, so one that
+        // is wider than its cells cannot run into the next.
+        if matches!(run.style, Style::Heading | Style::Label) && !on_cursor_row {
+            room = room.min(self.column_right(run.col) - left);
+        }
+        if let Some(hint) = hint {
+            let hint_left = self.hint(canvas, hint, left);
+            room = hint_left - canvas.pt(measure::HINT_GAP) - left;
+        }
+        if run.style == Style::Prompt {
+            let icon = canvas.pt(measure::SEARCH_ICON).round();
+            let top = self.grid.band(run.row).center(icon);
+            canvas.icon(Icon::Search, left, top, icon, ui.input_dim);
+            return;
+        }
+        // What is typed keeps its end in view: that is where the
+        // typing happens.
+        let line = if on_cursor_row && run.style == Style::Label {
+            canvas.text_tail(&run.text, size, weight, room.max(0.0))
+        } else {
+            canvas.text(&run.text, size, weight, room.max(0.0))
+        };
+        // A hint with no label before it still ends on its edge.
+        let start = if run.style == Style::Hint {
+            left + num::f32_from_usize(width(&run.text)) * self.grid.cell_w - line.width
+        } else {
+            left
+        };
+        canvas.draw(&line, start, self.grid.band(run.row).text_top(size), fg);
+    }
+
+    /// Whether `row` is the selected row, with its bar behind it.
+    fn on_bar(&self, row: usize) -> bool {
+        self.placed.selection.is_some_and(|(_, at, _)| at == row)
+    }
+
+    /// The right edge of the column of rows that cell `col` is in.
+    fn column_right(&self, col: usize) -> f32 {
+        let stride = self.placed.column_cells + COLUMN_GAP;
+        let column = col.saturating_sub(PAD_COLS) / stride.max(1);
+        self.grid
+            .left(PAD_COLS + column * stride + self.placed.column_cells)
+    }
+
+    /// Draw a row's hint, ending where its cells end and kept whole
+    /// back to `left` (its label's left edge). Says where it starts.
+    fn hint(&self, canvas: &mut Canvas<'_>, hint: &Run, left: f32) -> f32 {
+        let hint_right = self.grid.left(hint.col + width(&hint.text));
+        let line = canvas.text(
+            &hint.text,
+            self.text_size,
+            UiWeight::Regular,
+            hint_right - left,
+        );
+        let hint_left = hint_right - line.width;
+        let fg = if self.on_bar(hint.row) {
+            canvas.ui.popup_selected_text
+        } else {
+            canvas.ui.input_dim
+        };
+        let top = self.grid.band(hint.row).text_top(self.text_size);
+        canvas.draw(&line, hint_left, top, fg);
+        hint_left
     }
 }
 
@@ -500,33 +758,22 @@ impl Renderer {
             self.overlay_panel = Some(panel.clone());
         }
 
-        let (cell_w, cell_h) = self.overlay_grid();
         let window_w = num::f32_from_u32(self.gpu.surface_config.width);
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let (max_cols, max_rows) = self.overlay_max_cells();
         let placed = layout(panel, max_cols, max_rows);
-
-        let panel_w = num::f32_from_usize(placed.cols) * cell_w;
-        let panel_h = num::f32_from_usize(placed.rows) * cell_h;
-        let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
-        let free_h = (window_h - self.content_top - panel_h).max(0.0);
-        let y = if panel.query.is_some() {
-            // Pinned: results growing or shrinking must not move the box.
-            self.content_top + cell_h.min(free_h)
-        } else {
-            self.content_top + (free_h * 0.5).floor()
+        let rect = self.overlay_place(&placed, panel.query.is_some());
+        let (cell_w, cell_h) = self.overlay_grid();
+        let grid = Grid {
+            x: rect.x,
+            y: rect.y,
+            cell_w,
+            cell_h,
         };
 
         let ui = self.ui.clone();
-        let panel_bg = ui.popup_bg;
         let hover = self.overlay_hover;
-        let mut canvas = Canvas::new(
-            &mut self.atlas,
-            &self.gpu.queue,
-            self.ui_scale,
-            &ui,
-            &mut instances,
-        );
+        let mut canvas = self.canvas(&ui, &mut instances);
         // Dim everything behind (unless the panel asks not to).
         if !panel.clear_backdrop {
             canvas.fill(
@@ -534,185 +781,40 @@ impl Renderer {
                 Color::new(0.0, 0.0, 0.0, measure::SCRIM_ALPHA),
             );
         }
-        // Whole pixels: a box whose edge falls between two loses half
-        // of its border there.
-        let (y, panel_w, panel_h) = (y.round(), panel_w.round(), panel_h.round());
-        let panel_rect = Rect::new(x, y, panel_w, panel_h);
-        canvas.panel(panel_rect);
+        canvas.panel(rect);
+        let painter = Painter::new(&canvas, &placed, grid);
+        painter.marks(&mut canvas, panel, hover);
+        painter.search_field(&mut canvas);
+        painter.runs(&mut canvas);
 
-        let bar = |col: usize, row: usize, cells: usize| {
-            Rect::new(
-                x + num::f32_from_usize(col) * cell_w,
-                y + num::f32_from_usize(row) * cell_h,
-                num::f32_from_usize(cells) * cell_w,
-                cell_h,
-            )
-        };
-        self.overlay_rect = Some(panel_rect);
+        self.overlay_rect = Some(rect);
         self.overlay_rows = placed
             .bars
             .iter()
-            .map(|&(index, col, row, cells)| (bar(col, row, cells), index))
+            .map(|&(index, col, row, cells)| (grid.bar(col, row, cells), index))
             .collect();
-        // The row under the pointer, in a panel whose rows can be
-        // picked: a fainter bar than the selected row's.
-        if panel.query.is_some()
-            && let Some(hover) = hover
-            && panel.selected != Some(hover)
-            && let Some(&(_, col, row, cells)) =
-                placed.bars.iter().find(|(index, ..)| *index == hover)
-        {
-            let faint = between(panel_bg, ui.popup_selected_bg);
-            canvas.row_mark(bar(col, row, cells), faint);
-        }
-        if let Some((col, row, cells)) = placed.selection {
-            canvas.row_mark(
-                Rect::new(
-                    x + num::f32_from_usize(col) * cell_w,
-                    y + num::f32_from_usize(row) * cell_h,
-                    num::f32_from_usize(cells) * cell_w,
-                    cell_h,
-                ),
-                ui.popup_selected_bg,
-            );
-        }
-        let text_size = canvas.pt(measure::LABEL_PT);
-        let title_size = canvas.pt(measure::PANEL_TITLE_PT);
-        let right_edge = x + num::f32_from_usize(placed.cols.saturating_sub(PAD_COLS)) * cell_w;
-        let hint_gap = canvas.pt(measure::HINT_GAP);
-        let top_of = |row: usize, size: f32| {
-            y + num::f32_from_usize(row) * cell_h + ((cell_h - ui_line_height(size)) * 0.5).round()
-        };
-
-        // The search line sits in its own field, and the text cursor
-        // stands just after what has been typed.
-        if let Some((cursor_col, row)) = placed.cursor {
-            let typed = placed
-                .runs
-                .iter()
-                .find(|run| run.row == row && run.style == Style::Label);
-            let field_left = x + (num::f32_from_usize(PAD_COLS) - 1.0) * cell_w;
-            let bleed = canvas.pt(measure::SEARCH_FIELD_BLEED);
-            canvas.outlined(
-                Rect::new(
-                    field_left,
-                    y + num::f32_from_usize(row) * cell_h - bleed,
-                    right_edge + cell_w - field_left,
-                    cell_h + bleed * 2.0,
-                ),
-                canvas.pt(measure::RADIUS),
-                canvas.pt(measure::HAIRLINE),
-                // A well to type in: sunk, not lit like a chosen row.
-                ui.tab_bg,
-                ui.divider,
-            );
-            let (left, typed_w) = match typed {
-                Some(run) => {
-                    let left = x + num::f32_from_usize(run.col) * cell_w;
-                    let line = canvas.text_tail(
-                        &run.text,
-                        text_size,
-                        UiWeight::Regular,
-                        right_edge - left,
-                    );
-                    (left, line.width)
-                }
-                None => (x + num::f32_from_usize(cursor_col) * cell_w, 0.0),
-            };
-            let caret_h = (text_size * 1.25).round();
-            canvas.fill(
-                Rect::new(
-                    (left + typed_w + canvas.pt(measure::CARET_GAP)).round(),
-                    y + num::f32_from_usize(row) * cell_h + ((cell_h - caret_h) * 0.5).round(),
-                    canvas.pt(measure::CARET),
-                    caret_h,
-                ),
-                ui.cursor,
-            );
-        }
-
-        // Text is placed by its real width, known only here. A hint
-        // ends on its column's right edge and is kept whole while
-        // there is room; the label before it gets what is left.
-        let mut runs = placed.runs.iter().peekable();
-        while let Some(run) = runs.next() {
-            let (fg, size, weight) = match run.style {
-                Style::Title => (ui.input_text, title_size, UiWeight::Semibold),
-                Style::Heading => (ui.accent, text_size, UiWeight::Semibold),
-                Style::Label => (ui.input_text, text_size, UiWeight::Regular),
-                #[expect(
-                    clippy::match_same_arms,
-                    reason = "a hint and dim text are separate styles that look alike today; the table has one row for each"
-                )]
-                Style::Hint => (ui.input_dim, text_size, UiWeight::Regular),
-                Style::Dim => (ui.input_dim, text_size, UiWeight::Regular),
-                Style::Prompt => (ui.accent, text_size, UiWeight::Regular),
-            };
-            let left = x + num::f32_from_usize(run.col) * cell_w;
-            let on_cursor_row = placed.cursor.is_some_and(|(_, row)| row == run.row);
-            // What stands on the selected row's bar is in the color
-            // made to be read there.
-            let on_bar = placed.selection.is_some_and(|(_, row, _)| row == run.row);
-            let fg = match run.style {
-                Style::Label | Style::Hint | Style::Dim if on_bar => ui.popup_selected_text,
-                _ => fg,
-            };
-            let mut room = right_edge - left;
-            // A heading or a row keeps to its own column, so one that
-            // is wider than its cells cannot run into the next.
-            if matches!(run.style, Style::Heading | Style::Label) && !on_cursor_row {
-                let stride = placed.column_cells + COLUMN_GAP;
-                let column = run.col.saturating_sub(PAD_COLS) / stride.max(1);
-                let column_right =
-                    x + num::f32_from_usize(PAD_COLS + column * stride + placed.column_cells)
-                        * cell_w;
-                room = room.min(column_right - left);
-            }
-            if run.style == Style::Label
-                && let Some(hint) =
-                    runs.next_if(|next| next.style == Style::Hint && next.row == run.row)
-            {
-                let hint_right = x + num::f32_from_usize(hint.col + width(&hint.text)) * cell_w;
-                let line = canvas.text(&hint.text, text_size, UiWeight::Regular, hint_right - left);
-                let hint_left = hint_right - line.width;
-                let hint_fg = if on_bar {
-                    ui.popup_selected_text
-                } else {
-                    ui.input_dim
-                };
-                canvas.draw(&line, hint_left, top_of(hint.row, text_size), hint_fg);
-                room = hint_left - hint_gap - left;
-            }
-            if run.style == Style::Prompt {
-                let icon = canvas.pt(measure::SEARCH_ICON).round();
-                let row_top = y + num::f32_from_usize(run.row) * cell_h;
-                canvas.icon(
-                    Icon::Search,
-                    left,
-                    row_top + ((cell_h - icon) * 0.5).round(),
-                    icon,
-                    ui.input_dim,
-                );
-                continue;
-            }
-            // What is typed keeps its end in view: that is where the
-            // typing happens.
-            let line = if on_cursor_row && run.style == Style::Label {
-                canvas.text_tail(&run.text, size, weight, room.max(0.0))
-            } else {
-                canvas.text(&run.text, size, weight, room.max(0.0))
-            };
-            // A hint with no label before it still ends on its edge.
-            let start = if run.style == Style::Hint {
-                left + num::f32_from_usize(width(&run.text)) * cell_w - line.width
-            } else {
-                left
-            };
-            canvas.draw(&line, start, top_of(run.row, size), fg);
-        }
-
         self.overlay_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// Where a panel laid out as `placed` goes in the window: in the
+    /// middle, or `pinned` near the top so that results growing or
+    /// shrinking do not move it. On whole pixels: a box whose edge
+    /// falls between two loses half of its border there.
+    fn overlay_place(&self, placed: &Layout, pinned: bool) -> Rect {
+        let (cell_w, cell_h) = self.overlay_grid();
+        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
+        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
+        let panel_w = num::f32_from_usize(placed.cols) * cell_w;
+        let panel_h = num::f32_from_usize(placed.rows) * cell_h;
+        let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
+        let free_h = (window_h - self.content_top - panel_h).max(0.0);
+        let y = if pinned {
+            self.content_top + cell_h.min(free_h)
+        } else {
+            self.content_top + (free_h * 0.5).floor()
+        };
+        Rect::new(x, y.round(), panel_w.round(), panel_h.round())
     }
 }
 

@@ -56,42 +56,13 @@ pub(crate) fn rasterize_key(
 
     let gw = num::i32_from_u32(image.placement.width);
     let gh = num::i32_from_u32(image.placement.height);
-
-    let Some(alloc) = atlas.allocator.allocate(size2(gw + 2, gh + 2)) else {
-        // Said once per fill: a full atlas fails for every new glyph.
-        if !std::mem::replace(&mut atlas.full_said, true) {
-            log::error!(
-                "the glyph atlas ({ATLAS_SIZE}px) is full: glyphs not yet drawn will be missing \
-                 until the text size next changes"
-            );
-        }
-        return None;
-    };
-    let atlas_x = num::u32_from_i32(alloc.rectangle.min.x) + 1;
-    let atlas_y = num::u32_from_i32(alloc.rectangle.min.y) + 1;
-
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &atlas.texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d {
-                x: atlas_x,
-                y: atlas_y,
-                z: 0,
-            },
-            aspect: wgpu::TextureAspect::All,
-        },
+    let (atlas_x, atlas_y) = pack(&mut atlas.allocator, &mut atlas.full_said, (gw, gh))?;
+    upload(
+        queue,
+        &atlas.texture,
+        (atlas_x, atlas_y),
+        (gw, gh),
         glyph_data,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(num::u32_from_i32(gw)),
-            rows_per_image: None,
-        },
-        wgpu::Extent3d {
-            width: num::u32_from_i32(gw),
-            height: num::u32_from_i32(gh),
-            depth_or_array_layers: 1,
-        },
     );
 
     Some(GlyphRegion {
@@ -106,6 +77,64 @@ pub(crate) fn rasterize_key(
         pixel_width: num::f32_from_i32(gw),
         pixel_height: num::f32_from_i32(gh),
     })
+}
+
+/// Find room in the atlas for a glyph of `size` pixels, with a pixel
+/// of space all round it. Says where the glyph's own top-left pixel
+/// goes; `None` when the atlas is full, which is said in the log once
+/// per fill (`full_said`): a full atlas fails for every new glyph.
+fn pack(
+    allocator: &mut etagere::BucketedAtlasAllocator,
+    full_said: &mut bool,
+    size: (i32, i32),
+) -> Option<(u32, u32)> {
+    let Some(alloc) = allocator.allocate(size2(size.0 + 2, size.1 + 2)) else {
+        if !std::mem::replace(full_said, true) {
+            log::error!(
+                "the glyph atlas ({ATLAS_SIZE}px) is full: glyphs not yet drawn will be missing \
+                 until the text size next changes"
+            );
+        }
+        return None;
+    };
+    Some((
+        num::u32_from_i32(alloc.rectangle.min.x) + 1,
+        num::u32_from_i32(alloc.rectangle.min.y) + 1,
+    ))
+}
+
+/// Copy a glyph's pixels (`data`, one byte each, `size` wide and
+/// tall) into the atlas texture with its top-left corner at `at`.
+fn upload(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    at: (u32, u32),
+    size: (i32, i32),
+    data: &[u8],
+) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d {
+                x: at.0,
+                y: at.1,
+                z: 0,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        data,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(num::u32_from_i32(size.0)),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: num::u32_from_i32(size.0),
+            height: num::u32_from_i32(size.1),
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 /// Shape a single character in the given style to get its cosmic-text

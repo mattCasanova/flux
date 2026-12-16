@@ -138,6 +138,24 @@ impl CellInstance {
         },
     ];
 
+    /// A plain box of one color: no glyph, no shape.
+    #[inline]
+    pub(crate) const fn solid(
+        position: [f32; 2],
+        size: [f32; 2],
+        color: flux_types::Color,
+    ) -> Self {
+        let rgba = [color.r, color.g, color.b, color.a];
+        Self {
+            position,
+            size,
+            glyph_uv: [0.0; 4],
+            fg_color: rgba,
+            bg_color: rgba,
+            shape: [0.0; 4],
+        }
+    }
+
     pub(crate) const fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
             array_stride: bytes(size_of::<Self>()),

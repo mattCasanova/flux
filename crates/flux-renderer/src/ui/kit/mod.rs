@@ -9,18 +9,22 @@
 
 mod canvas;
 pub(crate) mod controls;
+pub(crate) mod keycap;
 pub(crate) mod measure;
+mod row;
 mod shape;
 
 pub(crate) use canvas::{Canvas, Label};
+pub(crate) use row::{Band, ListRow, centered, cut_to_cells, list_row_height};
 pub(crate) use shape::{between, contains};
 
 #[cfg(test)]
 mod tests {
     /// The screens built on the kit, by source. A new screen goes on
     /// this list.
-    const SCREENS: [(&str, &str); 6] = [
+    const SCREENS: [(&str, &str); 7] = [
         ("card.rs", include_str!("../card.rs")),
+        ("history.rs", include_str!("../history.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
         ("sidebar.rs", include_str!("../sidebar.rs")),
         ("notice.rs", include_str!("../notice.rs")),
@@ -83,6 +87,8 @@ mod tests {
         for (name, source) in [
             ("canvas.rs", include_str!("canvas.rs")),
             ("controls.rs", include_str!("controls.rs")),
+            ("keycap.rs", include_str!("keycap.rs")),
+            ("row.rs", include_str!("row.rs")),
         ] {
             for (number, line) in code(source).lines().enumerate() {
                 let bare = line
