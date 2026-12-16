@@ -12,6 +12,7 @@ impl App {
     /// (alt state, editor line count) changed — that resizes only the
     /// panes whose dimensions actually changed.
     pub(in crate::app) fn update_input_display(&mut self) {
+        self.access.mark_changed();
         if self.term.chrome_dirty() {
             self.apply_window_layout();
             self.update_display();

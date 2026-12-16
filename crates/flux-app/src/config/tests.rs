@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod accessibility;
 mod edit;
 mod shell;
 mod theme;

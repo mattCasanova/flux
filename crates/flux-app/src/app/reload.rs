@@ -50,6 +50,25 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.terminal = from.terminal.clone();
 }
 
+/// Say in the log what a save did to `[accessibility] enabled`: it is
+/// read only at launch, and nothing on screen shows it. `before` is
+/// the file as last read, `saved` as now, `running` what Flux runs
+/// with.
+fn say_accessibility_change(before: &FluxConfig, saved: &FluxConfig, running: &FluxConfig) {
+    let now = saved.accessibility.enabled;
+    if now == before.accessibility.enabled {
+        return;
+    }
+    if now == running.accessibility.enabled {
+        log::info!("config: [accessibility] enabled = {now} again, as this run has it");
+    } else {
+        log::info!(
+            "config: [accessibility] enabled = {now} takes effect at the next launch; this run keeps enabled = {}",
+            running.accessibility.enabled
+        );
+    }
+}
+
 impl super::Preferences {
     /// Whether something this save changed waits for the next
     /// launch: of what it changed, what is not a live setting.
@@ -123,8 +142,8 @@ impl App {
     /// the file now, `before` the file as last read. The settings the
     /// window can change as it runs — the ones on the settings page —
     /// take effect now. The rest (window size and title, key
-    /// bindings, font weight and style, blocks) keep the values Flux
-    /// started with until the next launch.
+    /// bindings, font weight and style, blocks, accessibility) keep
+    /// the values Flux started with until the next launch.
     ///
     /// A value Flux cannot draw with (a text size of zero, a font
     /// that is not installed) is not taken: what is in force stays,
@@ -140,6 +159,7 @@ impl App {
 
         live_settings(&mut self.prefs.config, &usable);
         let waits = self.prefs.waits_for_launch(before, &usable);
+        say_accessibility_change(before, &usable, &self.prefs.config);
         let applied = self.prefs.config != old;
 
         self.show_font_change(&old);
