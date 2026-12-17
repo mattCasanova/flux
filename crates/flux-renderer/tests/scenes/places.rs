@@ -8,6 +8,7 @@ use super::menu::{MENU_CASES, detail_cases, show_menu, show_no_menu};
 use super::overlay::{palette, sheet, sheet_sections};
 use super::page::{control_rows, page, page_area};
 use super::panes::{CURSOR_CASES, styled_grid, view};
+use super::sidebar::{SIDEBAR_CASES, look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart};
 use flux_types::{Rect, num};
@@ -55,6 +56,7 @@ fn swept(stage: Stage, at: impl Fn(f32, f32) -> String) -> String {
 pub(crate) fn places_text(camera: &Camera) -> String {
     let mut out = String::new();
     places_of_measures(&mut out, camera);
+    places_of_sidebar(&mut out, camera);
     places_of_menus(&mut out, camera);
     places_of_lists(&mut out, camera);
     places_of_pages(&mut out, camera);
@@ -68,14 +70,6 @@ fn places_of_measures(out: &mut String, camera: &Camera) {
     let renderer = camera.renderer(GlyphStyle::Regular);
     writeln!(out, "history_measures {:?}", renderer.history_measures()).unwrap();
     writeln!(out, "rail {:?}", renderer.sidebar_rail_width()).unwrap();
-    let (entry, top_pad) = (renderer.sidebar_entry_height(), renderer.sidebar_top_pad());
-    writeln!(out, "entry {entry:?} top_pad {top_pad:?}").unwrap();
-    for width in [0.0, 30.0, 96.0, 240.0, 400.5] {
-        for index in [0, 1, 7, 40] {
-            let rect = renderer.sidebar_close_rect(index, stage.px(width), stage.top());
-            writeln!(out, "close {width} {index} {rect:?}").unwrap();
-        }
-    }
     let fits: Vec<usize> = (0..200)
         .map(|n| renderer.autocomplete_fit(num::f32_from_usize(n) * 7.3 - 20.0))
         .collect();
@@ -88,6 +82,34 @@ fn places_of_measures(out: &mut String, camera: &Camera) {
         let area = Rect::new(0.0, stage.top(), 800.0, height);
         let rows = renderer.page_rows_that_fit(area);
         writeln!(out, "page_fit {height} {rows}").unwrap();
+    }
+}
+
+/// What of the sidebar's rows every point is over and where each row
+/// is, for every sidebar scene; and that a panel taken down leaves no
+/// row behind.
+fn places_of_sidebar(out: &mut String, camera: &Camera) {
+    let stage = camera.stage;
+    for case in SIDEBAR_CASES {
+        let mut renderer = camera.renderer(GlyphStyle::Regular);
+        let (width, labels, floating) = case.look;
+        let rows = tabs(case.count);
+        let shown = look(stage, width, labels, floating);
+        renderer.set_sidebar(&rows, case.focused, case.hovered, shown);
+        sidebar_places(out, &renderer, stage, case.name);
+        renderer.hide_sidebar();
+        sidebar_places(out, &renderer, stage, "gone");
+    }
+}
+
+/// What of the sidebar on `renderer` every point is over, and where
+/// a few of its rows are.
+fn sidebar_places(out: &mut String, renderer: &Renderer, stage: Stage, name: &str) {
+    let hits = swept(stage, |x, y| format!("{:?}", renderer.sidebar_hit(x, y)));
+    writeln!(out, "sidebar {name} hits {hits}").unwrap();
+    for row in [0, 1, 7, 40] {
+        let rect = renderer.sidebar_row_rect(row);
+        writeln!(out, "sidebar {name} {row} {rect:?}").unwrap();
     }
 }
 

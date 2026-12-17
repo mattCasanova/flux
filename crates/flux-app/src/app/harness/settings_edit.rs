@@ -321,7 +321,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
         .expect("a page with the interface size alone on it");
     t.click_section(section);
     let before = t.app.prefs.config.clone();
-    let entry = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
+    let entry = t.sidebar_row(0).height;
 
     let (x, y) = t.settings_part(0, flux_renderer::RowPart::More);
     for _ in 0..12 {
@@ -336,7 +336,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
         format!("{before:?}"),
         "another setting was changed"
     );
-    let grown = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
+    let grown = t.sidebar_row(0).height;
     assert!(
         (grown / entry - after.ui.font_size / 13.0).abs() < 0.03,
         "the sidebar is drawn at the new size"
@@ -347,13 +347,7 @@ fn the_interface_size_stepper_changes_nothing_else() {
         return;
     };
     started.app.new_tab();
-    let at_start = started
-        .app
-        .view
-        .renderer
-        .as_ref()
-        .unwrap()
-        .sidebar_entry_height();
+    let at_start = started.sidebar_row(0).height;
     assert!(
         (at_start / entry - 1.5).abs() < 0.03,
         "{at_start} from {entry}"

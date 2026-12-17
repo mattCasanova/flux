@@ -196,7 +196,8 @@ fn sidebar_status_dots_are_discs_and_rings() {
     assert!(!filled, "a waiting dot is a ring");
 }
 
-/// The sidebar is sized in points: everything doubles on a 2x screen.
+/// The sidebar is sized in points: everything doubles on a 2x screen,
+/// the rows and the close button the pointer finds on them alike.
 #[test]
 #[expect(
     clippy::float_cmp,
@@ -207,14 +208,33 @@ fn sidebar_entries_grow_with_the_screen_scale() {
         return;
     };
     renderer.set_ui_scale(1.0);
-    let (h1, pad1) = (renderer.sidebar_entry_height(), renderer.sidebar_top_pad());
-    let close1 = renderer.sidebar_close_rect(0, 200.0, 34.0);
+    let (row1, button1) = hovered_row(&mut renderer, 200.0);
     renderer.set_ui_scale(2.0);
-    assert_eq!(renderer.sidebar_entry_height(), h1 * 2.0);
-    assert_eq!(renderer.sidebar_top_pad(), pad1 * 2.0);
-    let close2 = renderer.sidebar_close_rect(0, 400.0, 68.0);
-    assert_eq!(close2.width, close1.width * 2.0);
-    assert_eq!(close2.x, close1.x * 2.0);
+    let (row2, button2) = hovered_row(&mut renderer, 400.0);
+    let (row1, row2) = (row1.unwrap(), row2.unwrap());
+    assert_eq!(row2.height, row1.height * 2.0);
+    assert_eq!(row2.y, row1.y * 2.0, "the space above the first row");
+    assert!(!button1.is_empty(), "a close button");
+    assert_eq!(button2.len(), button1.len() * 2, "the button's width");
+    assert_eq!(button2[0], button1[0] * 2, "its left edge");
+}
+
+/// One entry, hovered, in a panel `width` pixels wide: where its row
+/// is drawn, and each pixel across the row's middle that is its close
+/// button.
+fn hovered_row(renderer: &mut Renderer, width: f32) -> (Option<Rect>, Vec<u32>) {
+    let entries = [tab("flux", flux_renderer::TabStatus::Idle)];
+    renderer.set_sidebar(&entries, 9, Some(0), full(width));
+    let Some(row) = renderer.sidebar_row_rect(0) else {
+        return (None, Vec::new());
+    };
+    let y = row.y + row.height * 0.5;
+    let button = (0..num::u32_from_f32(width))
+        .filter(|x| {
+            renderer.sidebar_hit(num::f32_from_u32(*x), y) == flux_renderer::SidebarHit::Close(0)
+        })
+        .collect();
+    (Some(row), button)
 }
 
 /// As a rail the panel shows each tab's icon and status dot and none

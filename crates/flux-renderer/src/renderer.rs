@@ -177,6 +177,8 @@ pub struct Renderer {
     /// The sidebar: panel, tab entries, status dots — rebuilt by
     /// `set_sidebar`.
     pub(crate) sidebar_instances: Vec<CellInstance>,
+    /// Where the sidebar's rows were last drawn, for `sidebar_hit`.
+    pub(crate) sidebar_places: crate::ui::sidebar::SidebarPlaces,
     /// Height of the titlebar strip in pixels: where the search bar,
     /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
@@ -298,6 +300,7 @@ impl Renderer {
             popup_instances: Vec::new(),
             menu: crate::ui::popup::MenuPlace::new(),
             sidebar_instances: Vec::new(),
+            sidebar_places: crate::ui::sidebar::SidebarPlaces::none(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
             scrolled_bg: None,

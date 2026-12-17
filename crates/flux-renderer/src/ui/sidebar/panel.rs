@@ -1,74 +1,33 @@
 //! The sidebar's panel as it is drawn: its background and edge, and
 //! each entry's highlight, icon, status dot, words and far end.
 
+use super::layout::{Layout, Slot};
 use super::sweep::{Track, draw_sweep};
-use super::{
-    SidebarEntry, SidebarLook, close_rect, faded, sidebar_shows_close, status_mark, text_left,
-};
+use super::{SidebarEntry, SidebarLook, faded, status_mark};
 use crate::atlas::{Icon, UiWeight};
 use crate::ui::kit::{Band, Canvas, Label, Shadow, centered, measure};
 use flux_types::{Color, Point, Rect};
 
-/// The panel as it is drawn this frame: how it looks, and the sizes
-/// its entries are laid out by, in pixels.
+/// The panel as it is drawn this frame, laid out as its layout says.
 pub(super) struct Panel {
-    look: SidebarLook,
-    /// Pixels per point.
-    scale: f32,
-    window_h: f32,
-    /// The height of one entry, and the top of the first.
-    pub(super) entry_h: f32,
-    pub(super) first_top: f32,
-    /// Space between the panel's edge and an entry's highlight, and
-    /// inside the highlight left and right of its content.
-    inset: f32,
-    pad: f32,
-    icon: f32,
-    /// Where an entry's words start and where they must end.
-    text_left: f32,
-    text_right: f32,
-}
-
-/// One entry's place in the panel, and how it stands.
-#[derive(Clone, Copy)]
-pub(super) struct Slot {
-    pub(super) index: usize,
-    /// Top and height of the entry.
-    pub(super) band: Band,
-    pub(super) focused: bool,
-    pub(super) hovered: bool,
+    layout: Layout,
 }
 
 impl Panel {
-    pub(super) fn new(canvas: &Canvas<'_>, look: SidebarLook, scale: f32, window_h: f32) -> Self {
-        let (inset, pad) = (
-            canvas.px(measure::SIDEBAR_ENTRY_INSET),
-            canvas.px(measure::SIDEBAR_ENTRY_PAD),
-        );
-        Self {
-            look,
-            scale,
-            window_h,
-            entry_h: canvas.px(measure::SIDEBAR_ENTRY),
-            first_top: look.top + canvas.px(measure::SIDEBAR_TOP_PAD),
-            inset,
-            pad,
-            icon: canvas.px(measure::SIDEBAR_ICON),
-            text_left: text_left(scale),
-            text_right: look.width - inset - pad,
-        }
+    pub(super) const fn new(layout: Layout) -> Self {
+        Self { layout }
     }
 
     /// The whole panel, titlebar to window bottom.
     fn rect(&self) -> Rect {
-        let SidebarLook { width, top, .. } = self.look;
-        Rect::new(0.0, top, width, (self.window_h - top).max(0.0))
+        let SidebarLook { width, top, .. } = self.layout.look;
+        Rect::new(0.0, top, width, (self.layout.window_h - top).max(0.0))
     }
 
     /// The panel's background; over the panes it casts a shadow on
     /// them first.
     pub(super) fn background(&self, canvas: &mut Canvas<'_>) {
-        if self.look.floating {
+        if self.layout.look.floating {
             let shadow = Shadow {
                 blur: canvas.pt(measure::SIDEBAR_SHADOW_BLUR),
                 right: canvas.pt(measure::SIDEBAR_SHADOW_REACH),
@@ -85,7 +44,7 @@ impl Panel {
         let line = canvas.hairline();
         let Rect { y, height, .. } = self.rect();
         canvas.fill(
-            Rect::new(self.look.width - line, y, line, height),
+            Rect::new(self.layout.look.width - line, y, line, height),
             canvas.ui.divider,
         );
     }
@@ -97,10 +56,10 @@ impl Panel {
         // A hair of space between neighbors' highlights.
         let gap = canvas.px(measure::SIDEBAR_ENTRY_GAP);
         let highlight = Rect::new(
-            self.inset,
+            self.layout.inset,
             slot.band.top + gap,
-            (self.look.width - self.inset * 2.0).max(0.0),
-            self.entry_h - gap * 2.0,
+            (self.layout.look.width - self.layout.inset * 2.0).max(0.0),
+            self.layout.entry_h - gap * 2.0,
         );
         let bg = canvas.tab_mark(highlight, slot.focused, slot.hovered);
         let title_fg = title_color(ui, slot.focused);
@@ -109,7 +68,7 @@ impl Panel {
         }
         self.icon_and_dot(canvas, entry, slot, bg.unwrap_or(ui.tab_bg));
         // The words are worth drawing once they can be read.
-        let words = self.look.labels > 0.05;
+        let words = self.layout.look.labels > 0.05;
         if !words {
             return;
         }
@@ -124,11 +83,16 @@ impl Panel {
                 text: &entry.title,
                 detail: &entry.subtitle,
                 weight,
-                color: faded(title_fg, self.look.labels),
-                detail_color: faded(ui.input_dim, self.look.labels),
+                color: faded(title_fg, self.layout.look.labels),
+                detail_color: faded(ui.input_dim, self.layout.look.labels),
             },
-            self.text_left,
-            Rect::new(self.text_left, slot.band.top, room, self.entry_h),
+            self.layout.text_left,
+            Rect::new(
+                self.layout.text_left,
+                slot.band.top,
+                room,
+                self.layout.entry_h,
+            ),
             room,
         );
     }
@@ -137,10 +101,10 @@ impl Panel {
     fn track(&self, canvas: &Canvas<'_>, band: Band) -> Track {
         let thick = canvas.px(measure::SWEEP_THICK).max(1.0);
         let stands_off = canvas.px(measure::SWEEP_LIFT);
-        let left = self.inset + self.pad;
+        let left = self.layout.inset + self.layout.pad;
         Track {
             left,
-            length: (self.look.width - left * 2.0).max(0.0),
+            length: (self.layout.look.width - left * 2.0).max(0.0),
             // The bar's middle line: head and tail are centered on
             // it, whatever their thickness.
             mid: band.top + band.height - stands_off - thick * 0.5,
@@ -159,8 +123,8 @@ impl Panel {
         entry_bg: Color,
     ) {
         let icon_fg = title_color(canvas.ui, slot.focused);
-        let icon = self.icon;
-        let icon_x = self.inset + self.pad;
+        let icon = self.layout.icon;
+        let icon_x = self.layout.inset + self.layout.pad;
         let icon_y = slot.band.center(icon);
         canvas.icon(entry.icon, Point::new(icon_x, icon_y), icon, icon_fg);
         let Some((color, hollow)) = status_mark(canvas.ui, entry.status) else {
@@ -194,32 +158,31 @@ impl Panel {
     /// the room cannot be worked out first.)
     fn far_end_and_room(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) -> f32 {
         let ui = canvas.ui;
-        let room = self.text_right - self.text_left;
+        let room = self.layout.text_right - self.layout.text_left;
         let close_gap = canvas.pt(measure::CLOSE_GAP);
-        let button = close_rect(slot.index, self.look.width, self.look.top, self.scale);
-        if sidebar_shows_close(self.look.labels) && slot.hovered && button.width > 0.0 {
+        if let Some(button) = self.layout.close_button(slot) {
             let x = canvas.px(measure::CLOSE_ICON);
             let at = Point::new(
                 centered(button.x, button.width, x),
                 centered(button.y, button.height, x),
             );
             canvas.icon(Icon::X, at, x, ui.tab_text);
-            return button.x - close_gap - self.text_left;
+            return button.x - close_gap - self.layout.text_left;
         }
         if entry.hint.is_empty() {
             return room;
         }
         let size = canvas.pt(measure::DETAIL_PT);
         let hint = canvas.text(&entry.hint, size, UiWeight::Regular, room.max(0.0));
-        let hint_left = self.text_right - hint.width;
+        let hint_left = self.layout.text_right - hint.width;
         // A key that would crowd the words out is left off.
-        let fits = hint_left - close_gap > self.text_left + self.icon * 2.0;
+        let fits = hint_left - close_gap > self.layout.text_left + self.layout.icon * 2.0;
         if !fits {
             return room;
         }
-        let color = faded(ui.input_dim, self.look.labels);
+        let color = faded(ui.input_dim, self.layout.look.labels);
         canvas.draw(&hint, hint_left, slot.band.text_top(size), color);
-        hint_left - close_gap - self.text_left
+        hint_left - close_gap - self.layout.text_left
     }
 }
 

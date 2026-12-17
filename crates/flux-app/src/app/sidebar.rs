@@ -7,7 +7,7 @@ mod facts;
 
 pub(super) use facts::{tab_label, tab_name};
 
-use flux_renderer::TabStatus;
+use flux_renderer::{SidebarHit, TabStatus};
 use flux_types::num;
 
 use crate::keys::Action;
@@ -147,10 +147,8 @@ impl App {
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar.hover.filter(|index| *index < entries.len());
-        let placed = self.place_card(card, hovered, width);
-        self.show_sidebar_card(placed);
         let state = (
-            entries.clone(),
+            entries,
             focused,
             hovered,
             num::u32_from_f32(width),
@@ -158,24 +156,22 @@ impl App {
             num::u32_from_f32((labels * 1000.0).round()),
             floating,
         );
-        if self.sidebar.last_drawn.as_ref() == Some(&state) {
-            return;
-        }
-        self.sidebar.last_drawn = Some(state);
-        let top = self.view.titlebar_height_px();
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_sidebar(
-                &entries,
-                focused,
-                hovered,
-                flux_renderer::SidebarLook {
+        if self.sidebar.last_drawn.as_ref() != Some(&state) {
+            let top = self.view.titlebar_height_px();
+            if let Some(renderer) = &mut self.view.renderer {
+                let look = flux_renderer::SidebarLook {
                     width,
                     top,
                     labels,
                     floating,
-                },
-            );
+                };
+                renderer.set_sidebar(&state.0, focused, hovered, look);
+            }
+            self.sidebar.last_drawn = Some(state);
         }
+        // Placed by the rows as drawn, so after them.
+        let placed = self.place_card(card, hovered, width);
+        self.show_sidebar_card(placed);
     }
 
     /// The sidebar is collapsed: take it and its card off the screen.
@@ -282,11 +278,8 @@ impl App {
         width: f32,
     ) -> Option<(flux_renderer::SidebarCard, u32, u32)> {
         let (card, index) = card.zip(hovered)?;
-        let renderer = self.view.renderer.as_ref()?;
-        let top = self.view.titlebar_height_px()
-            + renderer.sidebar_top_pad()
-            + num::f32_from_usize(index) * renderer.sidebar_entry_height();
-        Some((card, num::u32_from_f32(width), num::u32_from_f32(top)))
+        let row = self.view.renderer.as_ref()?.sidebar_row_rect(index)?;
+        Some((card, num::u32_from_f32(width), num::u32_from_f32(row.y)))
     }
 
     /// Draw the next frame of the sliding bars and nothing else: the
@@ -366,30 +359,13 @@ impl App {
     }
 
     /// The tab whose close button is at this pixel, if any. Only the
-    /// hovered entry shows one, so only it can be hit.
+    /// hovered entry of a fully open panel shows one, so only it can
+    /// be hit.
     pub(in crate::app) fn tab_close_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
-        let index = self.sidebar.hover?;
-        if self.tab_at_pixel(x, y) != Some(index) {
-            return None;
+        match self.sidebar_hit(x, y) {
+            SidebarHit::Close(index) => Some(index),
+            SidebarHit::Row(_) | SidebarHit::Nothing => None,
         }
-        let now = self.now();
-        // A rail shows the button only once it is fully open; until
-        // then the entry's key is drawn there, and a click is on the
-        // entry.
-        if !flux_renderer::sidebar_shows_close(self.sidebar.rail_open(now)) {
-            return None;
-        }
-        let button = self.view.renderer.as_ref()?.sidebar_close_rect(
-            index,
-            self.sidebar_drawn_px(now),
-            self.view.titlebar_height_px(),
-        );
-        let (x, y) = (num::f32_from_f64(x), num::f32_from_f64(y));
-        let inside = x >= button.x
-            && x < button.x + button.width
-            && y >= button.y
-            && y < button.y + button.height;
-        inside.then_some(index)
     }
 
     /// True when this pixel is on the sidebar panel: a rail that is
@@ -410,24 +386,22 @@ impl App {
 
     /// Which sidebar entry a click lands on, if inside the panel.
     pub(in crate::app) fn tab_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
+        match self.sidebar_hit(x, y) {
+            SidebarHit::Row(index) | SidebarHit::Close(index) => Some(index),
+            SidebarHit::Nothing => None,
+        }
+    }
+
+    /// What of the sidebar's rows, as drawn, this pixel is over:
+    /// nothing when it is off the panel.
+    fn sidebar_hit(&self, x: f64, y: f64) -> SidebarHit {
         if !self.on_sidebar(x, y) {
-            return None;
+            return SidebarHit::Nothing;
         }
-        let renderer = self.view.renderer.as_ref()?;
-        let entry_h = f64::from(renderer.sidebar_entry_height());
-        let top_pad = f64::from(renderer.sidebar_top_pad());
-        let y = y - f64::from(self.view.titlebar_height_px()) - top_pad;
-        if y < 0.0 {
-            return None;
-        }
-        let idx = num::usize_from_f64(y / entry_h);
-        // Entries that do not fit the window are not drawn; they must
-        // not be clickable either (same test as the draw loop's).
-        let window_h = f64::from(self.view.screen.height);
-        let entry_bottom = f64::from(self.view.titlebar_height_px())
-            + top_pad
-            + num::f64_from_usize(idx + 1) * entry_h;
-        (idx < self.term.mux.tabs.len() && entry_bottom <= window_h).then_some(idx)
+        let Some(renderer) = &self.view.renderer else {
+            return SidebarHit::Nothing;
+        };
+        renderer.sidebar_hit(num::f32_from_f64(x), num::f32_from_f64(y))
     }
 
     /// Show/hide the sidebar (`toggle_sidebar`). Pane widths change; blocks

@@ -9,14 +9,18 @@
 //! words are shown, so the rail can open over the panes smoothly.
 //! Built from the kit: UI font, shapes, sizes in points.
 
+mod layout;
 mod panel;
 mod sweep;
 
 use crate::atlas::Icon;
 use crate::renderer::Renderer;
-use crate::ui::kit::{Band, measure};
+use crate::ui::kit::measure;
 use flux_types::{Color, Rect, num};
-use panel::{Panel, Slot};
+use layout::{Layout, Slot};
+use panel::Panel;
+
+pub(crate) use layout::SidebarPlaces;
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,44 +87,6 @@ pub enum TabStatus {
     NeedsYou,
 }
 
-/// Where entry `index`'s close button sits: a square in the middle
-/// of the entry's height, just inside the right end of its highlight. One
-/// function decides it for drawing and for click hit-testing, so
-/// they cannot disagree. `scale` is pixels per point.
-///
-/// A panel too narrow to hold the button beside the status dot has
-/// none: the rect is empty, so nothing is drawn and nothing is hit.
-fn close_rect(index: usize, width: f32, top: f32, scale: f32) -> Rect {
-    let entry_top = top
-        + measure::px(measure::SIDEBAR_TOP_PAD, scale)
-        + num::f32_from_usize(index) * measure::px(measure::SIDEBAR_ENTRY, scale);
-    let x = width
-        - measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
-        - measure::px(measure::SIDEBAR_ENTRY_PAD, scale) * 0.5
-        - measure::px(measure::CLOSE_BUTTON, scale);
-    let text_left = text_left(scale);
-    let size = if x < text_left {
-        0.0
-    } else {
-        measure::px(measure::CLOSE_BUTTON, scale)
-    };
-    Rect::new(
-        x.max(0.0),
-        entry_top + ((measure::px(measure::SIDEBAR_ENTRY, scale) - size) * 0.5).round(),
-        size,
-        size,
-    )
-}
-
-/// Where an entry's words start, in pixels from the panel's left
-/// edge: past the icon.
-fn text_left(scale: f32) -> f32 {
-    measure::px(measure::SIDEBAR_ENTRY_INSET, scale)
-        + measure::px(measure::SIDEBAR_ENTRY_PAD, scale)
-        + measure::px(measure::SIDEBAR_ICON, scale)
-        + measure::px(measure::SIDEBAR_ICON_GAP, scale)
-}
-
 /// `color`, shown as far as `shown` (0 to 1) says.
 fn faded(color: Color, shown: f32) -> Color {
     Color::new(color.r, color.g, color.b, color.a * shown.clamp(0.0, 1.0))
@@ -144,12 +110,18 @@ pub(crate) const fn status_mark(
     }
 }
 
-/// A panel `labels` open (0 is the rail, 1 the full panel) shows the
-/// close button on its hovered entry: only when fully open. The app
-/// asks the same question before it takes a click for the button.
-#[must_use]
-pub fn sidebar_shows_close(labels: f32) -> bool {
-    labels > 0.99
+/// What of the sidebar's rows, as last drawn, a point is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarHit {
+    /// No row: above the first, below the last drawn, or no panel
+    /// drawn at all.
+    Nothing,
+    /// The row with this index in those last drawn, off its close
+    /// button.
+    Row(usize),
+    /// The close button of the row with this index: only the hovered
+    /// row of a fully open panel shows one.
+    Close(usize),
 }
 
 impl Renderer {
@@ -160,24 +132,24 @@ impl Renderer {
             + self.px(measure::SIDEBAR_ICON)
     }
 
-    /// The clickable rect of entry `index`'s close button, for a panel
-    /// `width` wide starting at `top`. Shown only on the hovered entry.
-    pub fn sidebar_close_rect(&self, index: usize, width: f32, top: f32) -> Rect {
-        close_rect(index, width, top, self.ui_scale)
+    /// What of the sidebar's rows, as last drawn, (`x`, `y`) is over.
+    /// The rows are told apart by `y` alone, and the hit stops at the
+    /// last row drawn. Whether the point is on the panel at all is the
+    /// caller's to say: a rail on its way open takes the pointer past
+    /// what is drawn of it.
+    pub fn sidebar_hit(&self, x: f32, y: f32) -> SidebarHit {
+        self.sidebar_places.hit(x, y)
     }
 
-    /// Height of one sidebar entry in pixels.
-    pub fn sidebar_entry_height(&self) -> f32 {
-        self.px(measure::SIDEBAR_ENTRY)
-    }
-
-    /// Pixels between the titlebar and the first entry.
-    pub fn sidebar_top_pad(&self) -> f32 {
-        self.px(measure::SIDEBAR_TOP_PAD)
+    /// Where row `row` was last drawn, across the panel's width;
+    /// `None` for a row not drawn.
+    pub fn sidebar_row_rect(&self, row: usize) -> Option<Rect> {
+        self.sidebar_places.row_rect(row)
     }
 
     /// Take the sidebar off the screen.
     pub fn hide_sidebar(&mut self) {
+        self.sidebar_places = SidebarPlaces::none();
         if self.sidebar_instances.is_empty() {
             return;
         }
@@ -186,11 +158,12 @@ impl Renderer {
     }
 
     /// Rebuild the sidebar as `look` says. The panel spans from
-    /// `look.top` to the window's bottom.
+    /// `look.top` to the window's bottom; a row that would end past
+    /// the window's foot is not drawn, nor any after it.
     ///
     /// `hovered` is the entry under the pointer, if any: it gets a
     /// faint highlight and, in the full panel, a close button in
-    /// place of its key (see `sidebar_close_rect`).
+    /// place of its key (see [`Self::sidebar_hit`]).
     pub fn set_sidebar(
         &mut self,
         entries: &[SidebarEntry],
@@ -199,73 +172,35 @@ impl Renderer {
         look: SidebarLook,
     ) {
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
-        let scale = self.ui_scale;
+        let layout = Layout::new(look, self.ui_scale, window_h);
         let ui = self.ui.clone();
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
+        let mut places = SidebarPlaces::none();
         if look.width > 0.0 && !entries.is_empty() {
+            places = SidebarPlaces::of(look.width);
             let mut canvas = self.canvas(&ui, &mut instances);
-            let panel = Panel::new(&canvas, look, scale, window_h);
+            let panel = Panel::new(layout);
             panel.background(&mut canvas);
             for (index, entry) in entries.iter().enumerate() {
-                let top = panel.first_top + num::f32_from_usize(index) * panel.entry_h;
-                if top + panel.entry_h > window_h {
+                let Some(band) = layout.band(index) else {
                     break;
-                }
+                };
                 let slot = Slot {
                     index,
-                    band: Band::new(top, panel.entry_h),
+                    band,
                     focused: index == focused,
                     hovered: hovered == Some(index),
                 };
                 panel.entry(&mut canvas, entry, slot);
+                places.add(slot, layout.close_button(slot));
             }
             panel.edge(&mut canvas);
         }
 
         self.sidebar_instances = instances;
+        self.sidebar_places = places;
         self.rebuild_from_sidebar();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[expect(
-        clippy::float_cmp,
-        reason = "the layout is sums and whole multiples of these sizes, which are exact; a pixel off by any amount is the bug"
-    )]
-    fn close_button_sits_inside_the_right_end_of_its_entry() {
-        // A 480px panel below a 68px titlebar, on a 2x screen.
-        let first = close_rect(0, 480.0, 68.0, 2.0);
-        assert_eq!(first.width, 36.0);
-        assert_eq!(first.height, 36.0);
-        // Inside the highlight, which ends 12px from the panel's edge.
-        assert!(first.x + first.width < 480.0 - 12.0);
-        assert!(first.x + first.width > 480.0 - 40.0);
-        // In the middle of the entry's height.
-        assert_eq!(first.y + first.height * 0.5, 68.0 + 12.0 + 46.0);
-
-        let third = close_rect(2, 480.0, 68.0, 2.0);
-        assert_eq!(third.y, first.y + 2.0 * 92.0);
-        assert_eq!(third.x, first.x);
-    }
-
-    #[test]
-    fn close_button_is_half_the_size_on_a_plain_screen() {
-        let button = close_rect(0, 240.0, 34.0, 1.0);
-        assert_eq!((button.width, button.height), (18.0, 18.0));
-    }
-
-    #[test]
-    fn a_very_narrow_panel_has_no_close_button() {
-        let button = close_rect(0, 20.0, 0.0, 2.0);
-        assert_eq!((button.width, button.height), (0.0, 0.0));
-        assert!(button.x >= 0.0);
-        // Just wide enough for the dot's slot and the button.
-        assert!(close_rect(0, 160.0, 0.0, 2.0).width > 0.0);
     }
 }

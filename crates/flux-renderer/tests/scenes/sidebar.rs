@@ -54,17 +54,17 @@ pub(super) fn look(stage: Stage, width: f32, labels: f32, floating: bool) -> Sid
     }
 }
 
-struct SidebarCase {
-    name: &'static str,
-    count: usize,
-    focused: usize,
-    hovered: Option<usize>,
+pub(super) struct SidebarCase {
+    pub(super) name: &'static str,
+    pub(super) count: usize,
+    pub(super) focused: usize,
+    pub(super) hovered: Option<usize>,
     /// The panel's width in points, how far its words show, and
     /// whether it lies over the panes.
-    look: (f32, f32, bool),
+    pub(super) look: (f32, f32, bool),
 }
 
-const SIDEBAR_CASES: [SidebarCase; 12] = [
+pub(super) const SIDEBAR_CASES: [SidebarCase; 12] = [
     SidebarCase {
         name: "sidebar-empty",
         count: 0,
