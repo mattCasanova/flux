@@ -176,8 +176,9 @@ struct Suggested {
 
 /// Offered after the cursor, dim: under a block cursor; on a second
 /// line, cut at its own first newline, under an underline; with a
-/// wide character first, which the block covers whole.
-const SUGGESTED: [Suggested; 3] = [
+/// wide character first, which the block covers whole; cut at the
+/// bar's edge, with `…` in its last cell.
+const SUGGESTED: [Suggested; 4] = [
     Suggested {
         name: "input-suggested",
         text: "git crates/ab",
@@ -199,6 +200,15 @@ const SUGGESTED: [Suggested; 3] = [
         text: "echo ",
         cursor: (0, 5),
         rest: "\u{65e5}\u{672c}\u{8a9e} && ls",
+        painted: false,
+        how: BLOCK,
+    },
+    Suggested {
+        name: "input-suggested-cut",
+        text: "git log",
+        cursor: (0, 7),
+        rest: " --oneline --graph --decorate --all --since=2.weeks --author=nobody \
+               --format=%h%x09%an%x09%s -- crates/flux-renderer crates/flux-types",
         painted: false,
         how: BLOCK,
     },
