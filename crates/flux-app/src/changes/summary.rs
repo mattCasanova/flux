@@ -15,7 +15,9 @@ use super::calls::{Root, Side};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Changes {
     pub(crate) root: Root,
-    pub(crate) head: Head,
+    /// `None` only when git's output was cut before the branch, which
+    /// it prints first: `cut` is then set, and no file was read.
+    pub(crate) head: Option<Head>,
     /// Every file git listed, in git's order (by path).
     pub(crate) files: Vec<File>,
     pub(crate) totals: Totals,
@@ -69,7 +71,9 @@ impl Git {
         let status = self.status_with(root, &filters)?;
         let staged = self.numstat(root, Side::Staged, &filters)?;
         let tree = self.numstat(root, Side::Tree, &filters)?;
-        let head = status.head.ok_or(AskError::NoBranch)?;
+        if status.head.is_none() && !status.cut {
+            return Err(AskError::NoBranch);
+        }
         let staged_lines = by_path(&staged);
         let tree_lines = by_path(&tree);
         let files: Vec<File> = status
@@ -83,7 +87,7 @@ impl Git {
             .collect();
         Ok(Changes {
             root: root.clone(),
-            head,
+            head: status.head,
             totals: totals(&files),
             files,
             filters_off: filters

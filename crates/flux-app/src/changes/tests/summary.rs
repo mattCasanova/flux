@@ -56,7 +56,7 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
             removed: 1
         }
     );
-    assert_eq!(changes.head, Head::Branch("main".to_owned()));
+    assert_eq!(changes.head, Some(Head::Branch("main".to_owned())));
     assert!(changes.filters_off.is_empty() && !changes.cut);
 }
 
@@ -66,7 +66,7 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
     repo.write("a.txt", "a\n");
     repo.git(&["add", "a.txt"]);
     let unborn = repo.flux_git().changes(&repo.git_root()).unwrap();
-    assert_eq!(unborn.head, Head::Unborn("main".to_owned()));
+    assert_eq!(unborn.head, Some(Head::Unborn("main".to_owned())));
     assert_eq!(unborn.files[0].staged, text(1, 0));
     repo.git(&["commit", "-q", "-m", "first"]);
     repo.git(&["checkout", "-q", "--detach"]);
@@ -74,8 +74,35 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
     let detached = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(
         detached.head,
-        Head::Detached(commit.chars().take(7).collect())
+        Some(Head::Detached(commit.chars().take(7).collect()))
     );
+}
+
+/// git prints the branch first. Output cut before it is said to be
+/// cut, with no branch, and is not a status with no branch.
+#[test]
+fn a_status_cut_before_the_branch_is_said_to_be_cut() {
+    let repo = Repo::new("summary-cut-branch");
+    let hash = "0".repeat(40);
+    let script = format!(
+        r#"case " $* " in
+  *" status "*) printf '# branch.oid {hash}\000# branch.head main\000' ;;
+  *) ;;
+esac"#
+    );
+    let root = repo.git_root();
+    for cap in [5, 60] {
+        let git = repo.fake_git(&script, ROOM).most_output(cap);
+        let changes = git.changes(&root).unwrap();
+        assert_eq!(
+            (changes.head, changes.files.len(), changes.cut),
+            (None, 0, true),
+            "cut at {cap} bytes"
+        );
+    }
+    // Whole, and with no branch: that is what is said.
+    let silent = repo.fake_git("true", ROOM);
+    assert_eq!(silent.changes(&root).unwrap_err(), AskError::NoBranch);
 }
 
 /// The lines 1 to 20, one to a line, and `more` after them.

@@ -26,7 +26,9 @@ const WHAT: &str = "git status";
 /// The branch, and every file git listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    /// `None` when git gave no branch headers (`--branch` not asked).
+    /// `None` when git gave no branch headers (`--branch` not asked),
+    /// or its output was cut before they were whole: `cut` then says
+    /// so. (They come first: nothing after them was read.)
     pub head: Option<Head>,
     /// Every file git listed, in git's order (by path).
     pub entries: Vec<Entry>,
@@ -227,9 +229,12 @@ impl Branch {
         Ok(())
     }
 
-    fn head(self) -> Result<Option<Head>, &'static str> {
+    /// The head the headers name. `end` is how the output ended: one
+    /// cut before both headers were read has none.
+    fn head(self, end: End) -> Result<Option<Head>, &'static str> {
         match (self.oid, self.head) {
             (None, None) => Ok(None),
+            (Some(_), None) if end == End::Cut => Ok(None),
             (Some(oid), Some(head)) => match (oid.as_str(), head.as_str()) {
                 ("(initial)", "(detached)") => Err("a detached head with no commit"),
                 ("(initial)", _) => Ok(Some(Head::Unborn(head))),
@@ -278,7 +283,7 @@ pub fn parse(bytes: &[u8], end: End) -> Result<Status, Unread> {
         entries.push(entry.map_err(unread)?);
     }
     let head = branch
-        .head()
+        .head(end)
         .map_err(|why| Unread::new(WHAT, 0, b"# branch", why))?;
     Ok(Status {
         head,

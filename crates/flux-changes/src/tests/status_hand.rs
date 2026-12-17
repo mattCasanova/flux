@@ -228,6 +228,32 @@ fn of_output_that_was_cut_the_record_cut_in_two_is_left_out() {
     assert_eq!(cut.entries.len(), 1, "the rename lost its second path");
 }
 
+/// The headers come first: output cut before both were read has no
+/// head, and says it was cut. Whole, a lone header is refused.
+#[test]
+fn of_output_cut_before_the_branch_was_whole_the_head_is_not_known() {
+    let oid = format!("# branch.oid {HASH}\0");
+    for text in [format!("{oid}# branch.he"), oid.clone(), "# bra".to_owned()] {
+        let cut = status::parse(text.as_bytes(), End::Cut).unwrap();
+        assert_eq!(
+            cut,
+            Status {
+                head: None,
+                entries: Vec::new(),
+                cut: true
+            },
+            "{text:?}"
+        );
+    }
+    assert_eq!(
+        refused(&oid, End::Whole),
+        (
+            0,
+            "the branch without its commit, or the commit without its branch"
+        )
+    );
+}
+
 #[test]
 fn each_side_of_where_a_file_stands_is_told() {
     let both = Stands::Both {
