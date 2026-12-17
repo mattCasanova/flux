@@ -1,7 +1,8 @@
 //! The check holds after every step of long generated runs of every
 //! change there is: new tabs and groups, a close at any place, moves,
 //! the page opened and closed, every way of choosing a tab, names, and
-//! the trip through the saved file.
+//! the trip through the saved file. Each kind of step is counted, and
+//! held to a floor, so the runs cannot pass by doing nothing.
 
 use super::super::support::{mux_with_tabs, seed};
 use crate::{Layout, MuxState, Page};
@@ -99,25 +100,95 @@ fn restored(mux: &MuxState) -> Option<MuxState> {
     Some(fresh)
 }
 
+/// What the tabs looked like before or after a step, to tell what it
+/// did.
+struct Look {
+    tabs: usize,
+    on_screen: Option<u64>,
+    page_in_front: bool,
+    has_page: bool,
+}
+
+fn look(mux: &MuxState) -> Look {
+    let shown = mux.tabs.get(mux.current_tab);
+    Look {
+        tabs: mux.tabs.len(),
+        on_screen: shown.map(|tab| tab.id),
+        page_in_front: shown.is_some_and(|tab| tab.page().is_some()),
+        has_page: mux.tabs.iter().any(|tab| tab.page().is_some()),
+    }
+}
+
+/// How many steps of each kind the runs took.
+#[derive(Debug, Default)]
+struct Kinds {
+    pages_opened: usize,
+    pages_closed: usize,
+    on_screen_closed: usize,
+    background_closed: usize,
+    moves: usize,
+    group_switches: usize,
+    onto_the_page: usize,
+    restores: usize,
+}
+
+impl Kinds {
+    fn count(&mut self, what: &str, before: &Look, after: &Look, mux: &MuxState) {
+        if what == "saved and restored" {
+            self.restores += 1;
+            return;
+        }
+        self.pages_opened += usize::from(!before.has_page && after.has_page);
+        self.pages_closed += usize::from(before.has_page && !after.has_page);
+        // A shell closed: one tab fewer, and the page still there or
+        // not, as before.
+        if after.tabs < before.tabs && before.has_page == after.has_page {
+            let gone = before
+                .on_screen
+                .is_some_and(|id| mux.tabs.iter().all(|tab| tab.id != id));
+            self.on_screen_closed += usize::from(gone);
+            self.background_closed += usize::from(!gone);
+        }
+        self.moves += usize::from(what == "move: true");
+        let switch = what.starts_with("select group") || what.starts_with("cycle group");
+        self.group_switches += usize::from(switch && what.ends_with("true"));
+        let step = what.starts_with("select ") || what.starts_with("cycle tab");
+        self.onto_the_page += usize::from(step && !before.page_in_front && after.page_in_front);
+    }
+}
+
 #[test]
 fn the_check_holds_after_every_generated_step() {
     let mut dice = Dice(0x2545_f491_4f6c_dd1d);
-    let (mut most_groups, mut restores) = (0, 0);
+    let (mut most_groups, mut kinds) = (0, Kinds::default());
     for run in 0..30 {
         let mut mux = mux_with_tabs(0);
         let mut done: Vec<String> = Vec::new();
         for _ in 0..200 {
+            let before = look(&mux);
             done.push(one_step(&mut mux, &mut dice));
             if let Err(e) = mux.check_groups() {
                 let last: Vec<_> = done.iter().rev().take(6).rev().collect();
                 panic!("run {run}, step {}, after {last:?}: {e:#}", done.len());
             }
             most_groups = most_groups.max(mux.groups().len());
-            restores += usize::from(done.last().unwrap() == "saved and restored");
+            kinds.count(done.last().unwrap(), &before, &look(&mux), &mux);
         }
     }
-    // The runs went somewhere: many groups, and many trips through
-    // the file.
+    // The runs went everywhere they mean to: many groups, and many
+    // steps of each kind. About half of what this seed gives.
     assert!(most_groups >= 5, "at most {most_groups} groups");
-    assert!(restores >= 100, "{restores} restores");
+    let floors = [
+        (kinds.pages_opened, 100),
+        (kinds.pages_closed, 50),
+        (kinds.on_screen_closed, 20),
+        (kinds.background_closed, 200),
+        (kinds.moves, 100),
+        (kinds.group_switches, 200),
+        (kinds.onto_the_page, 25),
+        (kinds.restores, 100),
+    ];
+    for (taken, floor) in floors {
+        assert!(taken >= floor, "{taken} under {floor}: {kinds:?}");
+    }
 }
