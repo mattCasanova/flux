@@ -18,19 +18,39 @@ pub(in crate::app) const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(50
 /// run of clicks. The click guard's slack is never less.
 pub(super) const MULTI_CLICK_DIST_PX: f64 = 5.0;
 
+/// What a press landed on, for counting a run of clicks: a press on
+/// another thing begins a run of its own, however near and soon. So
+/// a double-click on a sidebar row, on a block's header and on a
+/// pane's text never run into one another, as a rail closes or the
+/// view scrolls between the presses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Pressed {
+    /// A tab's row of the sidebar, by the tab's id.
+    TabRow(u64),
+    /// A group's row of the sidebar, by the group's place.
+    GroupRow(usize),
+    /// The pane in front, by its id (`None`: there is none), and the
+    /// block's header pressed in it (`header_at_row`), if one was.
+    Pane(Option<u64>, Option<i64>),
+}
+
 impl super::MouseState {
-    /// Note a press at `pos`, at `now`, and which it is of a run:
-    /// the second of a double-click, the third of a triple. A press
-    /// is one of a run when it lands on the same spot within the
-    /// double-click window.
-    pub(super) fn count_click(&mut self, pos: PhysicalPosition<f64>, now: Instant) {
-        let is_repeat = self
-            .last_click_at
-            .is_some_and(|t| now.duration_since(t) < MULTI_CLICK_WINDOW)
-            && self.last_click_pos.is_some_and(|p| {
-                (p.x - pos.x).abs() < MULTI_CLICK_DIST_PX
-                    && (p.y - pos.y).abs() < MULTI_CLICK_DIST_PX
-            });
+    /// Note a press at `pos`, at `now`, on `what`, and which it is of
+    /// a run: the second of a double-click, the third of a triple. A
+    /// press is one of a run when it lands on the same spot, on the
+    /// same thing, within the double-click window.
+    pub(in crate::app) fn count_click(
+        &mut self,
+        pos: PhysicalPosition<f64>,
+        now: Instant,
+        what: Pressed,
+    ) {
+        let is_repeat = self.last_click.is_some_and(|(at, was, pressed)| {
+            now.duration_since(at) < MULTI_CLICK_WINDOW
+                && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
+                && (was.y - pos.y).abs() < MULTI_CLICK_DIST_PX
+                && pressed == what
+        });
         self.click_count = if is_repeat {
             // 4th click wraps back to a fresh single click.
             if self.click_count >= 3 {
@@ -41,8 +61,18 @@ impl super::MouseState {
         } else {
             1
         };
-        self.last_click_at = Some(now);
-        self.last_click_pos = Some(pos);
+        self.last_click = Some((now, pos, what));
+    }
+
+    /// The press last counted is a click of its own: no press after
+    /// it makes a run with it.
+    pub(in crate::app) const fn end_the_run(&mut self) {
+        self.last_click = None;
+    }
+
+    /// The press last counted is the second of a double-click.
+    pub(in crate::app) const fn second_click(&self) -> bool {
+        self.click_count == 2
     }
 }
 
@@ -206,10 +236,14 @@ impl App {
         let pos = self.mouse.last_cursor_pos;
 
         let now = self.now();
-        self.mouse.count_click(pos, now);
+        let cell = self.pixel_to_cell(pos);
+        let header = cell.and_then(|cell| self.term.terminal()?.header_at_row(cell.row));
+        let pane = self.term.mux.focused_pane().map(|pane| pane.id);
+        self.mouse
+            .count_click(pos, now, Pressed::Pane(pane, header));
         self.begin_drag(super::Drag::Selecting);
 
-        let Some(cell) = self.pixel_to_cell(pos) else {
+        let Some(cell) = cell else {
             // Click outside the output area (input bar, blank anchor
             // space) clears any existing selection.
             self.clear_selection();

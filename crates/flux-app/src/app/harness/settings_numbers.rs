@@ -237,6 +237,7 @@ fn a_number_typed_past_the_buttons_is_kept_and_stepped_back_from() {
     let Some(mut t) = TestApp::on_settings(&scratch) else {
         return;
     };
+    t.stop_clock();
     t.click_number(TEXT_SIZE);
     t.type_text("60");
     t.key(NamedKey::Enter);
@@ -331,4 +332,30 @@ fn a_move_key_on_the_settings_page_steps_the_focused_control() {
         assert!(t.app.term.settings_shown());
         assert_eq!(t.group_tabs(), tabs, "nothing moved");
     }
+}
+
+/// The settings page in front: Rename tab does nothing, as the page
+/// has no name to give. Rename group ends a number being typed as
+/// leaving the page does (a number is not taken but by Enter), and
+/// opens the field for the group of the shell behind the page: the
+/// field has the keys before the page. Fails on the page still
+/// typing, or keys that reach it.
+#[test]
+fn on_the_settings_page_rename_group_ends_a_typed_number_as_leaving_does() {
+    let scratch = Scratch::new("numbers-naming");
+    let Some(mut t) = TestApp::on_settings(&scratch) else {
+        return;
+    };
+    t.rename(Action::RenameTab);
+    assert!(!t.app.sidebar.is_naming(), "the page has no name to give");
+    t.click_number(LINE_HEIGHT);
+    t.type_text("3");
+    t.rename(Action::RenameGroup);
+    assert_eq!(t.typing(), None);
+    assert_eq!(t.number(Setting::LineHeight), "1.2", "not taken");
+    t.type_text("x");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.typing(), None, "the keys were the field's");
+    assert_eq!(t.group_names(), [Some("x".into())]);
+    assert!(t.app.term.settings_shown());
 }

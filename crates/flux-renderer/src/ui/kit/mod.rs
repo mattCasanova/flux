@@ -23,7 +23,7 @@ mod tests {
     /// The screens built on the kit, by source. A new screen goes on
     /// this list. (Not on it: the input bar and the find bar, which
     /// sit on the terminal's own grid and are drawn cell by cell.)
-    const SCREENS: [(&str, &str); 15] = [
+    const SCREENS: [(&str, &str); 16] = [
         ("card.rs", include_str!("../card.rs")),
         ("dialog.rs", include_str!("../dialog.rs")),
         ("history.rs", include_str!("../history.rs")),
@@ -32,6 +32,10 @@ mod tests {
         ("overlay/paint.rs", include_str!("../overlay/paint.rs")),
         ("sidebar.rs", include_str!("../sidebar.rs")),
         ("sidebar/panel.rs", include_str!("../sidebar/panel.rs")),
+        (
+            "sidebar/panel/name_field.rs",
+            include_str!("../sidebar/panel/name_field.rs"),
+        ),
         ("sidebar/sweep.rs", include_str!("../sidebar/sweep.rs")),
         ("notice.rs", include_str!("../notice.rs")),
         ("titlebar.rs", include_str!("../titlebar.rs")),

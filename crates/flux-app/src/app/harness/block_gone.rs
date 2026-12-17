@@ -230,3 +230,32 @@ fn never_two_popups_either_way() {
         "the find bar put away"
     );
 }
+
+/// While a name is typed in the sidebar, no block is hovered, and a
+/// press on a block's dots or a right press on a block is the naming's:
+/// it keeps the name and opens nothing. Wrong builds: the dots shown
+/// under the field; a press that opens a block's menu.
+#[test]
+fn while_a_name_is_typed_no_block_offers_a_menu() {
+    let Some(mut t) = TestApp::new() else { return };
+    ran(&mut t, 0, "echo one", &["one"]);
+    t.hover_block("echo one");
+    let (x, y) = t.dots_center();
+    t.rename(Action::RenameTab);
+    let dots_while_naming = t.dots();
+    t.type_text("api");
+    t.right_click(x, y);
+    let after_right = (t.popup_up(), t.app.sidebar.is_naming());
+    t.rename(Action::RenameTab);
+    t.move_to(x, y);
+    t.click(x, y);
+    assert_eq!(
+        (
+            dots_while_naming,
+            after_right,
+            t.popup_up(),
+            t.app.sidebar.is_naming()
+        ),
+        (None, (false, false), false, false)
+    );
+}

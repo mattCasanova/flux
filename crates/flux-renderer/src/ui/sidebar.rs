@@ -25,8 +25,8 @@ use std::ops::Range;
 
 pub(crate) use layout::SidebarPlaces;
 
-/// What the sidebar shows: its rows, top to bottom, and which of them
-/// the open group's box holds.
+/// What the sidebar shows: its rows, top to bottom, which of them
+/// the open group's box holds, and a name being typed in one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SidebarList {
     /// Every row, top to bottom. `focused` and `hovered` in
@@ -36,16 +36,47 @@ pub struct SidebarList {
     /// The rows inside the open group's box: the group's own row
     /// first, then its tabs. `None` for no box.
     pub open_box: Option<Range<usize>>,
+    /// A name being typed, in place of a row's words. `None` for none.
+    pub name_field: Option<NameField>,
+}
+
+/// A name being typed in a row, in place of its words, its key and
+/// its close button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameField {
+    /// The row it is in.
+    pub row: usize,
+    /// What has been typed.
+    pub text: String,
+    /// How many characters come before the text cursor.
+    pub caret: usize,
 }
 
 impl SidebarList {
-    /// A row for each of `entries`, and no box.
+    /// A row for each of `entries`, no box and no name being typed.
     #[must_use]
     pub fn of_tabs(entries: Vec<SidebarEntry>) -> Self {
         Self {
             rows: entries.into_iter().map(SidebarRow::Tab).collect(),
             open_box: None,
+            name_field: None,
         }
+    }
+
+    /// The name being typed, if it is in a row of the list; one in a
+    /// row past the list is the app's mistake, logged, and drawn
+    /// nowhere.
+    fn name_field_in_list(&self) -> Option<&NameField> {
+        let field = self.name_field.as_ref()?;
+        if field.row < self.rows.len() {
+            return Some(field);
+        }
+        log::error!(
+            "a name is being typed in row {} of a list of {}: no field is drawn",
+            field.row,
+            self.rows.len()
+        );
+        None
     }
 
     /// The rows the box holds, if it is one that can be drawn: the
@@ -316,6 +347,7 @@ mod tests {
         SidebarList {
             rows: vec![tab(), group.clone(), tab(), tab(), group],
             open_box,
+            name_field: None,
         }
     }
 

@@ -205,7 +205,8 @@ impl App {
     }
 
     /// Open the rail while the pointer is on the panel, close it
-    /// when it is not. Nothing to do for a full or hidden sidebar.
+    /// when it is not; hold it open while a name is typed in it.
+    /// Nothing to do for a full or hidden sidebar.
     pub(crate) fn aim_rail(&mut self) {
         if !(self.sidebar.visible && self.sidebar.as_rail) {
             return;
@@ -213,8 +214,10 @@ impl App {
         let now = self.now();
         // A drag that passes over the rail (begun in a pane, or a held
         // divider) is still that drag: it does not open the panel.
-        let on_panel =
-            !self.overlays.modal_open() && !self.mouse.in_a_drag() && self.pointer_on_sidebar();
+        let on_panel = self.sidebar.is_naming()
+            || (!self.overlays.modal_open()
+                && !self.mouse.in_a_drag()
+                && self.pointer_on_sidebar());
         if on_panel != self.sidebar.rail.opening() {
             self.sidebar
                 .rail

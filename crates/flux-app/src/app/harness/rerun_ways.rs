@@ -60,6 +60,7 @@ fn with_the_find_bar_open_nothing_is_put_back() {
 #[test]
 fn while_a_command_runs_nothing_is_put_back() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     run(&mut t, 0, "echo one");
     submit(&mut t, "sleep 9");
     t.act(Action::CommandPalette);
@@ -99,6 +100,7 @@ fn while_a_command_runs_nothing_is_put_back() {
 #[test]
 fn with_no_command_running_the_menu_says_why_it_fills_nothing() {
     let Some(mut t) = TestApp::bare() else { return };
+    t.stop_clock();
     t.plain_shells
         .store(true, std::sync::atomic::Ordering::SeqCst);
     t.app.new_tab();

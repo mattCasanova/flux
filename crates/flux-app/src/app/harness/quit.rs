@@ -111,6 +111,7 @@ fn a_second_quit_answers_quit() {
 #[test]
 fn a_quit_key_held_for_three_seconds_never_quits() {
     let Some(mut t) = TestApp::busy() else { return };
+    t.stop_clock();
     t.app.request_quit();
     t.app.clock_ahead += Duration::from_millis(375);
     for _ in 0..30 {
@@ -155,6 +156,7 @@ fn a_repeated_quit_key_event_is_dropped() {
 #[test]
 fn a_second_press_after_the_settle_answers_whatever_repeats_came() {
     let Some(mut t) = TestApp::busy() else { return };
+    t.stop_clock();
     t.app.request_quit();
     for _ in 0..5 {
         t.app.clock_ahead += Duration::from_millis(100);
@@ -205,6 +207,7 @@ fn a_close_request_ends_the_loop_or_asks() {
     );
 
     let Some(mut t) = TestApp::busy() else { return };
+    t.stop_clock();
     assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
     assert!(t.asking());
     // A double-click on the button is not a question and its answer.

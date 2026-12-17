@@ -21,6 +21,9 @@ impl App {
     pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
         if self.overlays.modal_open() {
             self.handle_overlay_wheel(delta);
+        } else if self.sidebar.is_naming() {
+            // A name is being typed: the wheel does nothing. Nothing
+            // under the field scrolls, and no program is sent it.
         } else if self.sidebar.as_rail && self.pointer_on_sidebar() {
             // A rail lies over the panes: it does not scroll, and
             // what it covers must not. (Over the full panel, which
@@ -95,21 +98,13 @@ impl App {
         button: winit::event::MouseButton,
     ) {
         let left = button == winit::event::MouseButton::Left;
+        let pressed = state == winit::event::ElementState::Pressed;
         // A press begins a gesture of its own: a release owed to one
         // cut short before it, that never came, is not its to eat.
-        if state == winit::event::ElementState::Pressed && left {
+        if pressed && left {
             self.mouse.swallow_release = false;
         }
-        // The release of a held sidebar edge, whatever has opened
-        // over the window since it was taken hold of.
-        if state == winit::event::ElementState::Released
-            && self.mouse.sidebar_drag().is_some()
-            && self.sidebar_edge_button(state, button)
-        {
-            return;
-        }
-        // The same for a held divider.
-        if state == winit::event::ElementState::Released && left && self.divider_released() {
+        if !pressed && self.released_a_held_edge(state, button) {
             return;
         }
         if self.overlays.modal_open() {
@@ -121,6 +116,12 @@ impl App {
                 winit::event::ElementState::Released => self.mouse.swallow_release = false,
             }
             return;
+        }
+        // A press while a name is typed is the naming's, wherever it
+        // lands: on its row it is the field's; anywhere else it keeps
+        // the name, and goes no further.
+        if pressed && self.sidebar.is_naming() {
+            return self.press_while_naming(left);
         }
         if self.press_on_click_guard(state, button) {
             return;
@@ -144,6 +145,20 @@ impl App {
             return;
         }
         self.handle_mouse_input(state, button);
+    }
+}
+
+impl App {
+    /// The release of a held sidebar edge or divider, whatever has
+    /// opened over the window since it was taken hold of: true when it
+    /// was one, and it has been let go.
+    fn released_a_held_edge(
+        &mut self,
+        state: winit::event::ElementState,
+        button: winit::event::MouseButton,
+    ) -> bool {
+        (self.mouse.sidebar_drag().is_some() && self.sidebar_edge_button(state, button))
+            || (button == winit::event::MouseButton::Left && self.divider_released())
     }
 }
 
@@ -176,8 +191,8 @@ impl App {
     /// One event from the window, and what the loop does after it.
     pub(crate) fn on_window_event(&mut self, event: WindowEvent) -> Loop {
         match event {
-            // The close button asks as Quit does: see `quit.rs`.
-            WindowEvent::CloseRequested => self.request_quit(),
+            // The close button is Quit: see `quit.rs`.
+            WindowEvent::CloseRequested => self.close_button(),
 
             WindowEvent::Resized(size) => {
                 self.handle_resize(size.width, size.height);

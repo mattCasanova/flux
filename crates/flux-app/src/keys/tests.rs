@@ -63,7 +63,7 @@ fn layout(mac: bool) -> Vec<(String, String)> {
     let map = Keymap::defaults_for(mac);
     Action::ALL
         .iter()
-        .map(|a| (a.info().name.to_string(), map.chord_of(*a).expect("bound")))
+        .filter_map(|a| Some((a.info().name.to_string(), map.chord_of(*a)?)))
         .collect()
 }
 

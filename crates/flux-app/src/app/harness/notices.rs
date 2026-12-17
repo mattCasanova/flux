@@ -73,6 +73,7 @@ fn a_failed_open_says_so_on_screen() {
 fn timed_notices_come_down_when_their_time_is_up() {
     use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     assert_eq!(t.app.run_timers(t.app.now()), None, "nothing pending");
 
     fake_opener(&mut t, || Ok(()));
@@ -109,6 +110,7 @@ fn timed_notices_come_down_when_their_time_is_up() {
 fn a_lapsed_close_confirmation_comes_down_by_itself() {
     use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     t.feed(0, PROMPT);
     t.feed(0, RUNNING);
     t.act(Action::ClosePane);

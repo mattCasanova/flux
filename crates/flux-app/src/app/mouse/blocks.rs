@@ -19,8 +19,9 @@ impl App {
     /// The block whose dots are to be painted: the block of an open
     /// menu hung from its dots (they stay lit, as the plus does), else
     /// the block under the pointer. None while the pointer is out of
-    /// the window, a popup or a question is up, a drag is in hand, or
-    /// the pointer is guarded (a press there does nothing).
+    /// the window, a popup or a question is up, a name is being typed,
+    /// a drag is in hand, or the pointer is guarded (a press there does
+    /// nothing).
     pub(in crate::app) fn block_under_pointer(&self) -> Option<BlockRef> {
         if let PopupState::Menu(OpenMenu {
             anchor: MenuAnchor::Dots(block),
@@ -29,7 +30,9 @@ impl App {
         {
             return Some(*block);
         }
-        let covered = !matches!(self.overlays.popup, PopupState::Hidden) || self.asking_to_quit();
+        let covered = !matches!(self.overlays.popup, PopupState::Hidden)
+            || self.asking_to_quit()
+            || self.sidebar.is_naming();
         let held = self.mouse.in_a_drag() || self.pointer_is_on_click_guard();
         if !self.mouse.in_window || covered || held {
             return None;
@@ -132,8 +135,7 @@ impl App {
         let Some(block) = self.dots_at_pixel(pos) else {
             return false;
         };
-        self.mouse.last_click_at = None;
-        self.mouse.click_count = 0;
+        self.mouse.end_the_run();
         self.mouse.swallow_release = true;
         self.open_block_menu(block, MenuAnchor::Dots(block));
         self.guard_pointer();

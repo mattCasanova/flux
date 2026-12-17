@@ -164,9 +164,10 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
     let now = Keymap::defaults_for(true);
     for action in Action::ALL {
         let name = action.info().name;
-        assert!(
+        assert_eq!(
             restored.chord_of(*action).is_some(),
-            "{name} lost its chord"
+            !NO_DEFAULT_CHORD.contains(action),
+            "{name} lost its chord, or has one it should not"
         );
         if !old.iter().any(|(n, _)| *n == name) {
             assert_eq!(restored.chord_of(*action), now.chord_of(*action), "{name}");
@@ -174,19 +175,19 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
     }
 }
 
-/// Both platform layouts, checked on any host: every action bound,
-/// and `bind` panics on a collision (which is what Linux CI hit —
+/// Both platform layouts, checked on any host: every action bound
+/// but those on `NO_DEFAULT_CHORD`, and `bind` panics on a collision (which is what Linux CI hit —
 /// ctrl+shift+c doubled as copy AND `copy_block_output`).
 #[test]
 fn defaults_have_no_collisions_on_either_platform() {
-    assert!(Keymap::defaults_for(true).all_actions_bound(), "macOS");
-    assert!(Keymap::defaults_for(false).all_actions_bound(), "Linux");
+    assert!(Keymap::defaults_for(true).binds_as_agreed(), "macOS");
+    assert!(Keymap::defaults_for(false).binds_as_agreed(), "Linux");
 }
 
 #[test]
 fn defaults_bind_every_action_and_resolve_events() {
     let map = Keymap::defaults();
-    assert!(map.all_actions_bound());
+    assert!(map.binds_as_agreed());
     let primary = mods(
         cfg!(target_os = "macos"),
         !cfg!(target_os = "macos"),

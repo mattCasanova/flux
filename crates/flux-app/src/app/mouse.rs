@@ -21,6 +21,7 @@ mod press;
 mod report;
 
 pub(super) use press::MULTI_CLICK_WINDOW;
+pub(in crate::app) use press::Pressed;
 use report::{MOUSE_BTN_HOVER, MOUSE_DRAG_FLAG};
 pub(super) use report::{MOUSE_BTN_LEFT, MOUSE_BTN_WHEEL_DOWN, MOUSE_BTN_WHEEL_UP};
 
@@ -61,8 +62,9 @@ pub(crate) enum Drag {
 /// The pointer: where it is, what the held button is dragging, and
 /// the run of clicks.
 pub(crate) struct MouseState {
-    last_click_at: Option<Instant>,
-    last_click_pos: Option<PhysicalPosition<f64>>,
+    /// When and where the last press of a run of clicks came, and what
+    /// it landed on.
+    last_click: Option<(Instant, PhysicalPosition<f64>, Pressed)>,
     click_count: u32,
     /// What the left button, if held, is dragging. Set only by
     /// `App::begin_drag`, which settles the drag it replaces.
@@ -106,8 +108,7 @@ pub(crate) struct MouseState {
 impl Default for MouseState {
     fn default() -> Self {
         Self {
-            last_click_at: None,
-            last_click_pos: None,
+            last_click: None,
             click_count: 0,
             drag: Drag::None,
             last_cursor_pos: PhysicalPosition::new(0.0, 0.0),
@@ -210,8 +211,9 @@ impl App {
         self.hover_under_pointer();
         self.aim_rail();
         // On the panel the pointer is the panel's: the program under
-        // an open rail is not told of it.
-        if !self.mouse.dragging() && self.on_sidebar(pos.x, pos.y) {
+        // an open rail is not told of it. While a name is typed no
+        // program is told of it anywhere.
+        if self.sidebar.is_naming() || (!self.mouse.dragging() && self.on_sidebar(pos.x, pos.y)) {
             return;
         }
 

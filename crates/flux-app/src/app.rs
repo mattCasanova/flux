@@ -25,6 +25,7 @@ pub(crate) mod links;
 mod menu_detail;
 mod menu_link;
 mod mouse;
+mod naming;
 mod notice;
 mod overlays;
 mod preferences;
@@ -122,6 +123,9 @@ pub(crate) struct App {
     /// Needed for clipboard shortcuts (Cmd+V / Ctrl+Shift+V) since winit's
     /// `KeyEvent` doesn't carry modifier state directly.
     pub(crate) modifiers: ModifiersState,
+    /// The key that closed a name field, still held: its repeats do
+    /// nothing until it is let go (`naming/keys.rs`).
+    spent_key: Option<winit::keyboard::Key>,
     /// The pointer: where it is, what the held button is dragging,
     /// and the run of clicks. The selection itself lives in
     /// `TerminalState` (content-anchored, survives scrolling); see
@@ -196,6 +200,7 @@ impl App {
             settings: None,
             sidebar,
             modifiers: ModifiersState::empty(),
+            spent_key: None,
             mouse: mouse::MouseState::default(),
             clock_ahead: std::time::Duration::ZERO,
             quitting: false,

@@ -2,6 +2,17 @@
 
 use super::Action;
 
+/// The actions with no default chord, on either platform: they are
+/// run from their menu, the palette, or (Rename tab, Rename group) a
+/// double-click on a sidebar row, and a person may bind them in
+/// `[keys]`. Every other action has a default chord. The owner,
+/// 2026-12-17, of the two renames: "maybe we don't need key commands
+/// for renaming stuff. Maybe you just have to rename it with the
+/// mouse." (`Cmd+I` and `Cmd+Shift+R` were an odd pair.) For the
+/// tests that hold every other action to a chord, and these to none.
+#[cfg(test)]
+pub(crate) const NO_DEFAULT_CHORD: [Action; 2] = [Action::RenameTab, Action::RenameGroup];
+
 /// The modifier the digit keys are held with, on macOS and on Linux.
 const DIGIT: (&str, &str) = ("cmd", "alt");
 

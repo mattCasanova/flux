@@ -324,7 +324,8 @@ impl App {
     /// Lay the window out again if `[window]` or `[sidebar]` changed
     /// from `old`, the sidebar shown, hidden or made a rail as the
     /// file now says. An open overlay is laid out again with it: the
-    /// plus's menu closes if there is no plus left to hang from.
+    /// plus's menu closes if there is no plus left to hang from. A
+    /// name being typed goes as `naming_after_reload` says.
     fn show_sidebar_change(&mut self, old: &FluxConfig) {
         let sidebar_switched = self.prefs.config.sidebar.visible != old.sidebar.visible
             || self.prefs.config.sidebar.rail != old.sidebar.rail;
@@ -342,6 +343,7 @@ impl App {
             self.refresh_overlay();
         }
         if sidebar_switched {
+            self.naming_after_reload(self.prefs.config.sidebar.rail && !old.sidebar.rail);
             self.aim_rail();
         }
     }

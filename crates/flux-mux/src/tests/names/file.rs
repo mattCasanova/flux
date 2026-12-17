@@ -4,7 +4,7 @@
 //! may hold, checked with the reason.
 
 use super::super::support::{mux_with_tabs, seed};
-use crate::{Layout, MuxState, SplitAxis, Tab};
+use crate::{Layout, MuxState, SplitAxis, Tab, Within};
 
 /// The mux that the file `text` restores.
 fn restored(text: &str) -> MuxState {
@@ -38,18 +38,23 @@ fn two_tabs(own: &str, two_groups: bool) -> String {
 }
 
 /// A group's name in a file is held to the same rule as a tab's: no
-/// control character, as well as not blank and not too long.
+/// control character, as well as not blank and not too long. The
+/// error has the group for its context. Fails on a group's name not
+/// checked, or a context that is only words.
 #[test]
 fn a_file_with_a_control_character_in_a_group_name_is_refused() {
     let group = "[[groups]]\nname = \"a\\u0007b\"\ntabs = 1\n";
     let text = format!("version = 2\ncurrent_tab = 0\n{group}\n{}", tab_lines(""));
-    let error = format!("{:#}", Layout::from_toml(&text).unwrap_err());
+    let refused = Layout::from_toml(&text).unwrap_err();
+    assert_eq!(refused.downcast_ref(), Some(&Within::Group(0)));
+    let error = format!("{refused:#}");
     let reason = "in group 0: the name holds the control character '\\u{7}'";
     assert!(error.contains(reason), "{error}");
 }
 
 /// Names typed with what a file may not hold (U+0085 and U+009B are
-/// control characters; so is a tab), or what is hard to write in one,
+/// control characters, and so is a tab; U+2028 and U+2029 break
+/// lines), or what is hard to write in one,
 /// are stored as `kept` has them, and those go through the file and
 /// back as they were: a name given never stops the session saving.
 #[test]
@@ -58,8 +63,8 @@ fn a_kept_name_goes_through_the_file_as_it_was_kept() {
     let typed = [
         ("a\u{85}b", "ab".to_owned()),
         ("a\u{9b}b", "ab".to_owned()),
-        ("a\u{2028}b\u{2029}", "a\u{2028}b".to_owned()),
-        ("\u{2029}c\u{2029}d", "c\u{2029}d".to_owned()),
+        ("a\u{2028}b\u{2029}", "ab".to_owned()),
+        ("\u{2029}c\u{2029}d", "cd".to_owned()),
         ("\u{a0}e\u{a0}f\u{a0}", "e\u{a0}f".to_owned()),
         ("g\th", "gh".to_owned()),
         (wide.as_str(), "界".repeat(64)),
@@ -155,9 +160,10 @@ fn a_file_from_before_names_reads_and_writes_as_it_was() {
 }
 
 /// A tab's name in a file that is blank (by any blank Unicode knows),
-/// too long (in characters, not bytes) or holds a control character
-/// (U+009B among them) makes the file a bad one, and the error names
-/// the tab: with no list of groups and with one.
+/// too long (in characters, not bytes), or holds a control character
+/// (U+009B among them) or a line or paragraph separator makes the
+/// file a bad one, and the error names the tab, in words and as its
+/// context: with no list of groups and with one.
 #[test]
 fn a_file_with_a_bad_tab_name_is_refused_with_the_reason() {
     let long = format!("name = \"{}\"\n", "é".repeat(65));
@@ -174,10 +180,20 @@ fn a_file_with_a_bad_tab_name_is_refused_with_the_reason() {
             "name = \"a\\u009Bb\"\n",
             "the name holds the control character '\\u{9b}'",
         ),
+        (
+            "name = \"a\\u2028b\"\n",
+            "the name holds the line break '\\u{2028}'",
+        ),
+        (
+            "name = \"a\\u2029b\"\n",
+            "the name holds the line break '\\u{2029}'",
+        ),
     ] {
         for two_groups in [false, true] {
             let text = two_tabs(own, two_groups);
-            let error = format!("{:#}", Layout::from_toml(&text).unwrap_err());
+            let refused = Layout::from_toml(&text).unwrap_err();
+            assert_eq!(refused.downcast_ref(), Some(&Within::Tab(1)));
+            let error = format!("{refused:#}");
             let reason = format!("in tab 1: {reason}");
             assert!(error.contains(&reason), "wanted {reason:?} in {error:?}");
         }
