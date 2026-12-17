@@ -1,0 +1,88 @@
+# Hoverboard Bright (dark text on bright pink).
+# Flux's own: the board at full strength: its true pink for the
+# ground, dark text on it, yellow and green for the chrome.
+# The cursor is the foot pad's green a step darker (#0f6b30 to
+# #0f672e), so that it is seen on the pink: 2.02 to 1 where it was
+# 1.92, and 2 is the least.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: under [ui], search_match,
+# search_focus, sticky_failed_bg, sticky_failed_text and scrolled_bg.
+name = "Hoverboard Bright"
+
+background = "#f24d70"
+foreground = "#2b0610"
+cursor     = "#0f672e"
+
+black   = "#2b0610"
+red     = "#55000f"
+green   = "#063817"
+yellow  = "#3f2c00"
+blue    = "#0a1f5c"
+magenta = "#3f0a52"
+cyan    = "#03373d"
+white   = "#fff0f3"
+
+bright_black   = "#4a101d"
+bright_red     = "#6e0016"
+bright_green   = "#0b4a22"
+bright_yellow  = "#553d00"
+bright_blue    = "#0f2c75"
+bright_magenta = "#521068"
+bright_cyan    = "#054850"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#e8436a"
+
+[ui]
+accent      = "#fbdd53"
+divider     = "#d5374a"
+cursor      = "#0f672e"
+cursor_text = "#f24d70"
+
+selection      = "#fbdd5359"
+block_selected = "#fbdd5340"
+search_match   = "#3f2c0059"
+search_focus   = "#3f2c00b3"
+
+scrollbar_thumb = "#2b061099"
+scrollbar_track = "#2b061026"
+
+tab_bg           = "#d5374a"
+tab_text         = "#3d0a16"
+tab_focused_bg   = "#fbdd53"
+tab_focused_text = "#2b0610"
+sidebar_running  = "#0f6b30"
+sidebar_finished = "#054850"
+sidebar_failed   = "#6e0016"
+sidebar_bell     = "#fbdd53"
+sidebar_blocked  = "#521068"
+
+titlebar_bg = "#f24d70"
+
+input_text = "#2b0610"
+input_dim  = "#6b1a2c"
+
+popup_bg            = "#fbdd53"
+popup_selected_bg   = "#3b9e59"
+popup_selected_text = "#ffffff"
+popup_directory     = "#0f2c75"
+popup_file          = "#2b0610"
+popup_symlink       = "#521068"
+
+sticky_bg          = "#fbdd53f5"
+sticky_failed_bg   = "#c03753f5"
+sticky_failed_text = "#f6f2f3"
+sticky_text        = "#2b0610"
+
+notice_bg   = "#fbdd53"
+notice_text = "#6e0016"
+
+pane_accent = "#fbdd53e6"
+
+input_rule   = "#d5374a"
+input_prompt = "#0f5a2a"
+
+# The window's edge while scrolled up: the foreground (#2b0610)
+# mixed 8% into the background (#f24d70).
+scrolled_bg = "#e24768"

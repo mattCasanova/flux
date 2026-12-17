@@ -12,13 +12,17 @@
 //! theme written by hand or by a program can be fixed line by line
 //! with the window open.
 
+mod built_in;
 mod parse;
 mod slot;
 
+pub(crate) use built_in::BUILT_IN;
 use parse::tidy;
 pub(crate) use parse::{Loaded, line_of, parse};
 pub(crate) use slot::Slot;
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -33,93 +37,6 @@ const LIGHT_STOCK: &str = "catppuccin-latte";
 
 /// The largest theme file read. A real one is two or three kilobytes.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-
-/// The themes built into Flux: file name (without `.toml`) and text.
-/// `resources/themes/tokyo-night-storm.toml` doubles as the commented
-/// reference for writing one.
-pub(crate) const BUILT_IN: [(&str, &str); 21] = [
-    (
-        "tokyo-night-storm",
-        include_str!("../../../resources/themes/tokyo-night-storm.toml"),
-    ),
-    (
-        "tokyo-night",
-        include_str!("../../../resources/themes/tokyo-night.toml"),
-    ),
-    (
-        "tokyo-night-day",
-        include_str!("../../../resources/themes/tokyo-night-day.toml"),
-    ),
-    (
-        "tokyo-night-neon",
-        include_str!("../../../resources/themes/tokyo-night-neon.toml"),
-    ),
-    (
-        "catppuccin-mocha",
-        include_str!("../../../resources/themes/catppuccin-mocha.toml"),
-    ),
-    (
-        "catppuccin-macchiato",
-        include_str!("../../../resources/themes/catppuccin-macchiato.toml"),
-    ),
-    (
-        "catppuccin-frappe",
-        include_str!("../../../resources/themes/catppuccin-frappe.toml"),
-    ),
-    (
-        "catppuccin-latte",
-        include_str!("../../../resources/themes/catppuccin-latte.toml"),
-    ),
-    (
-        "gruvbox-dark",
-        include_str!("../../../resources/themes/gruvbox-dark.toml"),
-    ),
-    ("nord", include_str!("../../../resources/themes/nord.toml")),
-    (
-        "dracula",
-        include_str!("../../../resources/themes/dracula.toml"),
-    ),
-    (
-        "rose-pine",
-        include_str!("../../../resources/themes/rose-pine.toml"),
-    ),
-    (
-        "everforest-dark",
-        include_str!("../../../resources/themes/everforest-dark.toml"),
-    ),
-    (
-        "kanagawa",
-        include_str!("../../../resources/themes/kanagawa.toml"),
-    ),
-    (
-        "solarized-dark",
-        include_str!("../../../resources/themes/solarized-dark.toml"),
-    ),
-    (
-        "solarized-light",
-        include_str!("../../../resources/themes/solarized-light.toml"),
-    ),
-    (
-        "one-dark",
-        include_str!("../../../resources/themes/one-dark.toml"),
-    ),
-    (
-        "ayu-mirage",
-        include_str!("../../../resources/themes/ayu-mirage.toml"),
-    ),
-    (
-        "harbor",
-        include_str!("../../../resources/themes/harbor.toml"),
-    ),
-    (
-        "lagoon",
-        include_str!("../../../resources/themes/lagoon.toml"),
-    ),
-    (
-        "outatime",
-        include_str!("../../../resources/themes/outatime.toml"),
-    ),
-];
 
 /// The sixteen numbered colors, in order, as a theme file names them.
 const ANSI_KEYS: [&str; 16] = [
@@ -203,6 +120,13 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Themes {
     dir: Option<PathBuf>,
+    /// The built-in themes whose name hides a file in `dir` that has
+    /// been said: in the log by the listing, once in a run, or on
+    /// screen by whoever asked `hidden_file`. Kept by the built-in's
+    /// name, not the file's: `hidden_file` looks for `miami.toml` where
+    /// the listing finds `Miami.toml`, one file on a disk that does not
+    /// tell letter case apart.
+    said_hidden: RefCell<BTreeSet<&'static str>>,
 }
 
 impl Themes {
@@ -213,7 +137,10 @@ impl Themes {
 
     /// The built-in themes, and the files in `dir`.
     pub(crate) const fn with_dir(dir: PathBuf) -> Self {
-        Self { dir: Some(dir) }
+        Self {
+            dir: Some(dir),
+            said_hidden: RefCell::new(BTreeSet::new()),
+        }
     }
 
     /// Load the theme called `name`: a built-in one, else
@@ -224,10 +151,7 @@ impl Themes {
         // Letter case is not told apart: on a disk that does not tell
         // it apart either, `Tokyo-Night.toml` would otherwise stand
         // in for the built-in theme.
-        if let Some((built_in, text)) = BUILT_IN
-            .iter()
-            .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
-        {
+        if let Some((built_in, text)) = built_in_named(name) {
             return parse(text, built_in).with_context(|| format!("built-in theme {built_in}"));
         }
         if !plain_name(name) {
@@ -308,11 +232,7 @@ impl Themes {
             };
             crate::config::set_in_place(table, slot.key(), hex)
         };
-        let built_in = current.and_then(|name| {
-            BUILT_IN
-                .iter()
-                .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
-        });
+        let built_in = current.and_then(built_in_named);
         // A theme of the user's own: its file, in place.
         if let (Some(name), None) = (current, built_in) {
             let file = self
@@ -384,10 +304,7 @@ impl Themes {
     /// built-in theme, for a name that cannot be a file's, and when
     /// there is no themes folder. The file need not exist.
     pub(crate) fn file_of(&self, name: &str) -> Option<PathBuf> {
-        let built_in = BUILT_IN
-            .iter()
-            .any(|(built_in, _)| built_in.eq_ignore_ascii_case(name));
-        if built_in || !plain_name(name) {
+        if built_in_named(name).is_some() || !plain_name(name) {
             return None;
         }
         Some(self.dir.as_ref()?.join(format!("{name}.toml")))
@@ -404,12 +321,7 @@ impl Themes {
         let mut own = match std::fs::read_dir(dir) {
             Ok(entries) => entries
                 .filter_map(|entry| theme_name(&entry.ok()?.path()))
-                .filter(|name| {
-                    plain_name(name)
-                        && !names
-                            .iter()
-                            .any(|built_in| built_in.eq_ignore_ascii_case(name))
-                })
+                .filter(|name| plain_name(name) && !self.hidden(dir, name))
                 .collect::<Vec<_>>(),
             Err(e) => {
                 log::warn!("could not list themes in {}: {e}", dir.display());
@@ -420,6 +332,55 @@ impl Themes {
         names.extend(own);
         names
     }
+
+    /// True when a built-in theme has `name`, so that the user's file
+    /// `<name>.toml` in `dir` is never used; the log names it (see
+    /// [`Self::say_hidden`]).
+    fn hidden(&self, dir: &Path, name: &str) -> bool {
+        let Some((built_in, _)) = built_in_named(name) else {
+            return false;
+        };
+        self.say_hidden(built_in, &dir.join(format!("{name}.toml")));
+        true
+    }
+
+    /// The name of the user's file that the built-in theme called
+    /// `name` hides (`miami.toml`): a file of the built-in's name in
+    /// the themes folder, which is not used while a built-in theme has
+    /// that name. `None` for a name no built-in theme has, with no
+    /// themes folder, or with no such file. One look for that one
+    /// file, not a listing of the folder. The caller tells the user,
+    /// so the listing does not log it again in this run.
+    pub(crate) fn hidden_file(&self, name: &str) -> Option<String> {
+        let (built_in, _) = built_in_named(name)?;
+        let file = format!("{built_in}.toml");
+        if !self.dir.as_ref()?.join(&file).is_file() {
+            return None;
+        }
+        self.said_hidden.borrow_mut().insert(built_in);
+        Some(file)
+    }
+
+    /// Warn that `file` is not used because the built-in theme
+    /// `built_in` has its name, and say how to use it: the first time
+    /// in a run for that name, and not again.
+    fn say_hidden(&self, built_in: &'static str, file: &Path) {
+        if self.said_hidden.borrow_mut().insert(built_in) {
+            log::warn!(
+                "{} is not used: the built-in theme {built_in} has its name. \
+                 Rename the file ({built_in}-own.toml, say) and name that in [theme] to use it",
+                file.display()
+            );
+        }
+    }
+}
+
+/// The built-in theme called `name`, letter case not told apart,
+/// with its file's text.
+fn built_in_named(name: &str) -> Option<&'static (&'static str, &'static str)> {
+    BUILT_IN
+        .iter()
+        .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
 }
 
 /// The theme name a file stands for, if it is a theme file.

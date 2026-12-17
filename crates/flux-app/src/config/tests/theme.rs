@@ -207,3 +207,43 @@ fn a_theme_that_is_not_there_is_reported_and_the_default_used() {
         problems[0]
     );
 }
+
+/// The user's own theme file with a built-in theme's name is not
+/// used: the built-in theme is. The screen says so at start-up and at
+/// each reload while the file is there, and not once it is renamed.
+#[test]
+fn a_users_file_a_built_in_name_hides_is_said_at_each_start_and_reload() {
+    let dir = std::env::temp_dir().join(format!("flux-hidden-theme-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("miami.toml"),
+        "background = \"#fafafa\"\nforeground = \"#111111\"\n",
+    )
+    .unwrap();
+    let themes = crate::theme::Themes::with_dir(dir.clone());
+    let config = theme_of("[theme]\nname = \"miami\"\n");
+    let built_in = crate::theme::Themes::built_in()
+        .load("miami")
+        .unwrap()
+        .theme;
+    let said = "your miami.toml is not used: a built-in theme has its name. Rename it to use it";
+    for start_or_reload in ["start", "reload"] {
+        let (theme, problems) = config.resolve_with(&themes);
+        assert_eq!(theme, built_in, "{start_or_reload}");
+        assert_eq!(problems, [said], "{start_or_reload}");
+    }
+
+    std::fs::rename(dir.join("miami.toml"), dir.join("miami-own.toml")).unwrap();
+    let (theme, problems) = config.resolve_with(&themes);
+    assert_eq!(theme, built_in);
+    assert_eq!(problems, Vec::<String>::new(), "renamed: nothing is hidden");
+    let own = theme_of("[theme]\nname = \"miami-own\"\n");
+    let (theme, problems) = own.resolve_with(&themes);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(
+        theme.background,
+        flux_types::Color::from_hex("#fafafa").unwrap()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

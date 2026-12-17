@@ -1,0 +1,90 @@
+# Bebop (dark).
+# Flux's own: after Cowboy Bebop: the title card's yellow, red and
+# blue on deep space, old-paper text; the tab in front is a yellow
+# block.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# block_selected, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, titlebar_bg, input_text,
+# input_dim, popup_bg, popup_directory, popup_file, popup_symlink,
+# notice_bg, notice_text, sticky_bg, sticky_failed_bg, sticky_text,
+# sticky_failed_text, input_rule and scrolled_bg.
+name = "Bebop"
+
+background = "#10131f"
+foreground = "#f0d890"
+cursor     = "#f2c230"
+
+black   = "#1e2233"
+red     = "#e8574a"
+green   = "#8fae5a"
+yellow  = "#f2c230"
+blue    = "#6f8fe0"
+magenta = "#c47ab6"
+cyan    = "#5fb8b0"
+white   = "#cfc6b0"
+
+bright_black   = "#5a6080"
+bright_red     = "#f58577"
+bright_green   = "#b4cf82"
+bright_yellow  = "#ffd966"
+bright_blue    = "#98b0f0"
+bright_magenta = "#dba0d0"
+bright_cyan    = "#8cd6ce"
+bright_white   = "#fff7e3"
+
+# Tint behind a finished command's prompt line.
+block_header = "#222328"
+
+[ui]
+accent      = "#f2c230"
+divider     = "#2a3047"
+cursor      = "#f2c230"
+cursor_text = "#10131f"
+
+selection      = "#6f8fe055"
+block_selected = "#6f8fe033"
+search_match   = "#f2c23059"
+search_focus   = "#f2c230b3"
+
+scrollbar_thumb = "#f0d89073"
+scrollbar_track = "#f0d8901a"
+
+tab_bg           = "#171a26"
+tab_text         = "#968963"
+tab_focused_bg   = "#f2c230"
+tab_focused_text = "#10131f"
+sidebar_running  = "#6f8fe0"
+sidebar_finished = "#8fae5a"
+sidebar_failed   = "#e8574a"
+sidebar_bell     = "#f2c230"
+sidebar_blocked  = "#c47ab6"
+
+titlebar_bg = "#10131f"
+
+input_text = "#f0d890"
+input_dim  = "#756c52"
+
+popup_bg            = "#171a26"
+popup_selected_bg   = "#3f5cb0"
+popup_selected_text = "#ffffff"
+popup_directory     = "#6f8fe0"
+popup_file          = "#f0d890"
+popup_symlink       = "#c47ab6"
+
+sticky_bg          = "#26272af5"
+sticky_failed_bg   = "#513131f5"
+sticky_failed_text = "#ef8980"
+sticky_text        = "#f0d890"
+
+notice_bg   = "#371f27"
+notice_text = "#ea685c"
+
+pane_accent = "#f2c230e6"
+
+input_rule   = "#2a3047"
+input_prompt = "#e8574a"
+
+# The window's edge while scrolled up: the foreground (#f0d890)
+# mixed 8% into the background (#10131f).
+scrolled_bg = "#222328"

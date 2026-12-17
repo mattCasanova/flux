@@ -1,0 +1,87 @@
+# DS9 Terok Nor (dark).
+# Flux's own: the Cardassian station displays, colors taken from
+# pictures of them: aqua and dusty rose on black, rust beside them;
+# the side panel is dark rose.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: under [ui], search_match,
+# search_focus, input_text, sticky_failed_bg, sticky_failed_text and
+# scrolled_bg.
+name = "DS9 Terok Nor"
+
+background = "#050606"
+foreground = "#8ff0df"
+cursor     = "#5ff5df"
+
+black   = "#161a1a"
+red     = "#e0707c"
+green   = "#35c090"
+yellow  = "#e8894a"
+blue    = "#5b8fd0"
+magenta = "#c98aa0"
+cyan    = "#2fc4c9"
+white   = "#bfe0d8"
+
+bright_black   = "#6f8782"
+bright_red     = "#f09aa3"
+bright_green   = "#6fdcb4"
+bright_yellow  = "#f2ab7c"
+bright_blue    = "#8fb4e6"
+bright_magenta = "#deb0c0"
+bright_cyan    = "#7fe0e4"
+bright_white   = "#f0fffb"
+
+# Tint behind a finished command's prompt line.
+block_header = "#0c1513"
+
+[ui]
+accent      = "#5ff5df"
+divider     = "#862c10"
+cursor      = "#5ff5df"
+cursor_text = "#050606"
+
+selection      = "#5ff5df40"
+block_selected = "#9c586055"
+search_match   = "#e8894a59"
+search_focus   = "#e8894ab3"
+
+scrollbar_thumb = "#5ff5df99"
+scrollbar_track = "#5ff5df1f"
+
+tab_bg           = "#1f1012"
+tab_text         = "#c79aa0"
+tab_focused_bg   = "#854b52"
+tab_focused_text = "#a6faee"
+sidebar_running  = "#5ff5df"
+sidebar_finished = "#35c090"
+sidebar_failed   = "#e0707c"
+sidebar_bell     = "#e8894a"
+sidebar_blocked  = "#c98aa0"
+
+titlebar_bg = "#050606"
+
+input_text = "#8ff0df"
+input_dim  = "#7fa39b"
+
+popup_bg            = "#1f1012"
+popup_selected_bg   = "#5ff5df"
+popup_selected_text = "#050606"
+popup_directory     = "#5ff5df"
+popup_file          = "#c9f2e8"
+popup_symlink       = "#e8894a"
+
+sticky_bg          = "#3a1c20f5"
+sticky_failed_bg   = "#403031f5"
+sticky_failed_text = "#e37e89"
+sticky_text        = "#c9f2e8"
+
+notice_bg   = "#862c10"
+notice_text = "#ffe1cc"
+
+pane_accent = "#5ff5dfe6"
+
+input_rule   = "#622826"
+input_prompt = "#e8894a"
+
+# The window's edge while scrolled up: the foreground (#8ff0df)
+# mixed 8% into the background (#050606).
+scrolled_bg = "#101917"

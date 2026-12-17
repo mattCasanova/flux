@@ -80,6 +80,91 @@ fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A theme file with a background no built-in theme has.
+const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+
+/// A scratch themes folder holding `files`, each a theme on `PAPER`,
+/// and the warning that names its `miami.toml`.
+fn hiding(tag: &str, files: &[&str]) -> (PathBuf, String) {
+    let dir = scratch(tag);
+    for file in files {
+        std::fs::write(dir.join(file), PAPER).unwrap();
+    }
+    let said = format!(
+        "{} is not used: the built-in theme miami has its name. \
+         Rename the file (miami-own.toml, say) and name that in [theme] to use it",
+        dir.join("miami.toml").display()
+    );
+    (dir, said)
+}
+
+/// What `work` returns, and the warnings it logged.
+fn warned<T>(work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let (out, log) = flux_testlog::logged(work);
+    let warnings = flux_testlog::at(&log, log::Level::Warn);
+    (out, warnings.into_iter().map(String::from).collect())
+}
+
+/// Whether `loaded` is the built-in theme and not a `PAPER` file.
+fn built_in_one(loaded: &Loaded) -> bool {
+    !same(loaded.theme.background, Color::from_hex("#fafafa").unwrap())
+}
+
+/// A file of the user's with a built-in theme's name is not listed
+/// and not loaded, and the log says so: once in a run, however often
+/// the folder is listed, and not again when the name is loaded.
+#[test]
+fn a_users_file_a_built_in_name_hides_is_named_once_in_the_log() {
+    let (dir, said) = hiding("listed", &["miami.toml", "mine.toml"]);
+    let themes = Themes::with_dir(dir.clone());
+
+    let (names, warnings) = warned(|| themes.names());
+    let mut want: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
+    want.push("mine".into());
+    assert_eq!(names, want, "mine is listed; miami once, the built-in one");
+    assert_eq!(warnings, [said]);
+    let (miami, warnings) = warned(|| themes.load("miami").unwrap());
+    assert!(built_in_one(&miami));
+    assert_eq!(warnings, Vec::<String>::new(), "said already");
+    assert!(!built_in_one(&themes.load("mine").unwrap()));
+
+    let (again, warnings) = warned(|| themes.names());
+    assert_eq!(again, want);
+    assert_eq!(warnings, Vec::<String>::new());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `hidden_file` finds a file of the user's that a built-in name
+/// hides, whatever the name's letter case, as often as asked: the
+/// config's theme says it at each start and reload. It logs nothing
+/// itself, and neither does loading the name; the folder's listing
+/// then does not log it either, as it has been said. A file with no
+/// built-in name, or no file, hides nothing.
+#[test]
+fn a_file_a_built_in_name_hides_is_found_without_a_word_in_the_log() {
+    let (dir, _) = hiding("loaded", &["miami.toml", "mine.toml"]);
+    let themes = Themes::with_dir(dir.clone());
+    let (miami, warnings) = warned(|| themes.load("miami").unwrap());
+    assert!(built_in_one(&miami));
+    assert_eq!(warnings, Vec::<String>::new(), "loading says nothing");
+    let (hidden, warnings) = warned(|| themes.hidden_file("miami"));
+    assert_eq!(hidden.as_deref(), Some("miami.toml"));
+    assert_eq!(warnings, Vec::<String>::new(), "the caller says it");
+    assert_eq!(themes.hidden_file("Miami").as_deref(), Some("miami.toml"));
+    assert_eq!(themes.hidden_file("mine"), None, "no built-in has its name");
+    let (names, warnings) = warned(|| themes.names());
+    assert_eq!(names.len(), BUILT_IN.len() + 1, "miami.toml is not listed");
+    assert_eq!(warnings, Vec::<String>::new(), "said already");
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let (dir, _) = hiding("unhidden", &["mine.toml"]);
+    for themes in [Themes::with_dir(dir.clone()), Themes::built_in()] {
+        assert_eq!(themes.hidden_file("miami"), None, "no file is hidden");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 // ---- setting a color ----
 
 fn scratch(name: &str) -> PathBuf {

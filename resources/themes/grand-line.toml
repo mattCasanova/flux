@@ -1,0 +1,89 @@
+# Grand Line (dark).
+# Flux's own: Harbor reworked after One Piece: deep sea, a sail-cream
+# text, the straw hat's yellow and the red vest.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# block_selected, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, titlebar_bg, input_text,
+# input_dim, popup_bg, popup_directory, popup_file, popup_symlink,
+# notice_bg, notice_text, sticky_bg, sticky_failed_bg, sticky_text,
+# sticky_failed_text, input_rule and scrolled_bg.
+name = "Grand Line"
+
+background = "#0f2238"
+foreground = "#f8dc8c"
+cursor     = "#f6c445"
+
+black   = "#1b3350"
+red     = "#f0584e"
+green   = "#6fcf7a"
+yellow  = "#f6c445"
+blue    = "#4aa3e8"
+magenta = "#e58ab8"
+cyan    = "#58d0d6"
+white   = "#d9ceb4"
+
+bright_black   = "#56789c"
+bright_red     = "#ff8a80"
+bright_green   = "#9be5a2"
+bright_yellow  = "#ffd978"
+bright_blue    = "#82c4f5"
+bright_magenta = "#f2b0d0"
+bright_cyan    = "#8ee4e8"
+bright_white   = "#fff6e0"
+
+# Tint behind a finished command's prompt line.
+block_header = "#22313f"
+
+[ui]
+accent      = "#f6c445"
+divider     = "#24405f"
+cursor      = "#f6c445"
+cursor_text = "#0f2238"
+
+selection      = "#4aa3e855"
+block_selected = "#4aa3e833"
+search_match   = "#f6c44559"
+search_focus   = "#f6c445b3"
+
+scrollbar_thumb = "#f8dc8c73"
+scrollbar_track = "#f8dc8c1a"
+
+tab_bg           = "#0b1828"
+tab_text         = "#9b926a"
+tab_focused_bg   = "#b8322b"
+tab_focused_text = "#fff6e0"
+sidebar_running  = "#4aa3e8"
+sidebar_finished = "#6fcf7a"
+sidebar_failed   = "#f0584e"
+sidebar_bell     = "#f6c445"
+sidebar_blocked  = "#e58ab8"
+
+titlebar_bg = "#0f2238"
+
+input_text = "#f8dc8c"
+input_dim  = "#78765e"
+
+popup_bg            = "#0c1c2e"
+popup_selected_bg   = "#f6c445"
+popup_selected_text = "#0f2238"
+popup_directory     = "#4aa3e8"
+popup_file          = "#f8dc8c"
+popup_symlink       = "#e58ab8"
+
+sticky_bg          = "#263540f5"
+sticky_failed_bg   = "#533c43f5"
+sticky_failed_text = "#f69b95"
+sticky_text        = "#f8dc8c"
+
+notice_bg   = "#382c3c"
+notice_text = "#f27169"
+
+pane_accent = "#f6c445e6"
+
+input_rule   = "#24405f"
+input_prompt = "#f0584e"
+
+# The window's edge while scrolled up: the foreground (#f8dc8c)
+# mixed 8% into the background (#0f2238).
+scrolled_bg = "#22313f"
