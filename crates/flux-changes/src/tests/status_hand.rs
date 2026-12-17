@@ -3,7 +3,7 @@
 
 use crate::path::GitPath;
 use crate::records::End;
-use crate::status::{self, Entry, Head, Letter, Stands, Status, Submodule};
+use crate::status::{self, Conflict, Entry, Head, Letter, Stands, Status, Submodule};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -51,6 +51,63 @@ fn the_branch_headers_give_the_head_and_others_are_passed_over() {
     assert_eq!(
         half.why,
         "the branch without its commit, or the commit without its branch"
+    );
+    let text = "# branch.oid (initial)\0# branch.head (detached)\0";
+    let nothing = status::parse(text.as_bytes(), End::Whole).unwrap_err();
+    assert_eq!(nothing.why, "a detached head with no commit");
+}
+
+/// Every letter git writes for a side of a change.
+#[test]
+fn every_change_letter_git_writes_is_read() {
+    let text = ordinary("M.", "N...", "m")
+        + &ordinary(".T", "N...", "t")
+        + &ordinary("A.", "N...", "a")
+        + &ordinary(".D", "N...", "d")
+        + &format!("2 R. N... 100644 100644 100644 {HASH} {HASH} R90 r\0from-r\0")
+        + &format!("2 C. N... 100644 100644 100644 {HASH} {HASH} C75 c\0from-c\0");
+    let stands: Vec<Stands> = read(&text)
+        .entries
+        .iter()
+        .map(|entry| entry.stands)
+        .collect();
+    assert_eq!(
+        stands,
+        [
+            Stands::Staged(Letter::Modified),
+            Stands::Changed(Letter::TypeChanged),
+            Stands::Staged(Letter::Added),
+            Stands::Changed(Letter::Deleted),
+            Stands::Staged(Letter::Renamed),
+            Stands::Staged(Letter::Copied),
+        ]
+    );
+}
+
+/// Every pair of letters git writes for a file a merge left in
+/// conflict.
+#[test]
+fn every_kind_of_conflict_is_read() {
+    let text = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"]
+        .map(|xy| format!("u {xy} N... 100644 100644 100644 100644 {HASH} {HASH} {HASH} {xy}\0"))
+        .concat();
+    let stands: Vec<Stands> = read(&text)
+        .entries
+        .iter()
+        .map(|entry| entry.stands)
+        .collect();
+    assert_eq!(
+        stands,
+        [
+            Conflict::BothDeleted,
+            Conflict::AddedByUs,
+            Conflict::DeletedByThem,
+            Conflict::AddedByThem,
+            Conflict::DeletedByUs,
+            Conflict::BothAdded,
+            Conflict::BothModified,
+        ]
+        .map(Stands::Conflicted)
     );
 }
 

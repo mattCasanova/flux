@@ -221,6 +221,26 @@ fn a_header_git_does_not_write_is_refused_and_its_line_named() {
             2,
             "a similarity over 100%",
         ),
+        (
+            "diff --git a/f b/f\nBinary files a/f and b/f are not alike\n".to_owned(),
+            2,
+            "a header line git does not write",
+        ),
+        (
+            "diff --git a/f b/f\nthe two differ\n".to_owned(),
+            2,
+            "a header line git does not write",
+        ),
+        (
+            "diff --git a/f b/f\nnew file mode 10064x\n".to_owned(),
+            2,
+            "a mode that is not octal digits",
+        ),
+        (
+            "diff --git a/f b/f\nnew file mode \n".to_owned(),
+            2,
+            "a mode that is not octal digits",
+        ),
     ]);
 }
 

@@ -5,4 +5,5 @@
 mod diff_hand;
 mod numstat;
 mod path;
+mod records;
 mod status_hand;
