@@ -1,9 +1,11 @@
-//! A generated run of opens, splits, closes, exits, zooms and focus
-//! moves over two tabs with surfaces. After every step: the focus
-//! names a leaf its tab holds, zoom names the focus or nothing, the
-//! leaves on screen lie inside the room and apart, every tab holds a
-//! shell, no id is handed out twice, and the shell in front is the one
-//! a model kept by the run names. Nothing in the run logs an error.
+//! A generated run of opens, splits, closes, exits, zooms, focus
+//! moves, divider drags and saves over two tabs with surfaces. After
+//! every step: the focus names a leaf its tab holds, zoom names the
+//! focus or nothing, the leaves on screen lie inside the room and
+//! apart, every tab holds a shell, no id is handed out twice, and the
+//! shell in front is the one a model kept by the run names (`check`).
+//! A drag and a save are judged as they are made (`held`). Nothing in
+//! the run logs an error.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +15,10 @@ use flux_types::Rect;
 use super::super::support::{Dice, mux_with_tabs, seed};
 use super::{H, V};
 use crate::{Leaf, MuxState, SplitAxis, Tab};
+use held::Hold;
+
+mod check;
+mod held;
 
 /// A room wide enough that five leaves, split a quarter off each way
 /// along one line, all keep some room.
@@ -25,33 +31,45 @@ const MOST: usize = 5;
 const SLACK: f32 = 0.01;
 
 /// What the model keeps of a tab before a step: its shells in layout
-/// order, and the focused shell, if a shell has the focus.
+/// order, the focused shell if a shell has the focus, and whether a
+/// surface has it.
 struct Before {
     shells: Vec<PaneId>,
     shell_focus: Option<PaneId>,
+    on_surface: bool,
 }
 
-/// How often the run did what it must do to prove anything.
+/// How often the run did what it must do to prove anything: each
+/// counts a step whose result `check` or the step itself judged.
 #[derive(Debug, Default)]
 struct Counts {
     /// Checks of the shell in front with a surface in focus.
     over_surface: u32,
-    /// Times the shell under the surfaces went and its heir took over.
+    /// Shells under a surface in focus that went while it kept the
+    /// focus, their heir then checked as the shell in front.
     handed_on: u32,
     /// Shells split by `split_pane` under a zoomed surface.
     split_under_zoom: u32,
-    /// Tabs closed after their last shell closed or exited.
+    /// Last shells beside a surface that closed or exited: the tab was
+    /// reported empty and still held the shell.
     emptied: u32,
+    /// Drags of a held divider that moved it.
+    dragged: u32,
+    /// Drags of a divider held beside a surface since closed: gone.
+    gone_with_surface: u32,
+    /// Saves written, read back and restored.
+    saved: u32,
 }
 
-/// The run: the mux, its dice, every leaf id handed out, and for each
-/// tab (by its id) the shell the model says a surface in focus stands
-/// over.
+/// The run: the mux, its dice, every leaf id handed out, for each tab
+/// (by its id) the shell the model says a surface in focus stands
+/// over, and the divider held, if one is.
 struct Run {
     mux: MuxState,
     dice: Dice,
     seen: HashSet<PaneId>,
     under: HashMap<u64, Option<PaneId>>,
+    held: Option<Hold>,
     counts: Counts,
 }
 
@@ -69,6 +87,7 @@ impl Run {
             dice: Dice(dice),
             seen,
             under,
+            held: None,
             counts: Counts::default(),
         }
     }
@@ -186,8 +205,9 @@ impl Run {
     /// exited: it still holds that shell. The app closes the tab; were
     /// it the last, a new one opens.
     fn emptied(&mut self, index: usize, shell: PaneId) {
-        assert_eq!(self.mux.tabs[index].root.ids(), vec![shell], "emptied");
-        self.counts.emptied += 1;
+        let tab = &self.mux.tabs[index];
+        assert_eq!(tab.root.ids(), vec![shell], "emptied");
+        self.counts.emptied += u32::from(!tab.surfaces().is_empty());
         // True when no shell is left in any tab.
         if self.mux.close_tab(index) {
             let tab = self.mux.create_tab(seed(0, 80, 24)).unwrap();
@@ -237,7 +257,7 @@ impl Run {
 
     /// One step, picked at random.
     fn step(&mut self) -> &'static str {
-        match self.dice.below(13) {
+        match self.dice.below(17) {
             0 | 1 => self.open(false),
             2 | 3 => self.open(true),
             4 => self.split(true),
@@ -245,6 +265,9 @@ impl Run {
             6 => self.close(false),
             7 => self.close(true),
             8 => self.exit(),
+            13 => self.press(),
+            14 | 15 => self.drag(),
+            16 => self.save(),
             kind => self.look(kind - 9),
         }
     }
@@ -254,6 +277,7 @@ impl Run {
         let keep = |tab: &Tab| Before {
             shells: tab.root.ids(),
             shell_focus: tab.focused_pane().map(|pane| pane.id),
+            on_surface: matches!(tab.focused_leaf(), Some(Leaf::Surface(_))),
         };
         self.mux
             .tabs
@@ -273,13 +297,15 @@ impl Run {
                 continue;
             };
             let shells = tab.root.ids();
+            let on_surface = matches!(tab.focused_leaf(), Some(Leaf::Surface(_)));
             let gone = was.shells.iter().position(|id| !shells.contains(id));
             if let Some(at) = gone.filter(|at| *under == was.shells.get(*at).copied()) {
                 let next = was.shells.get(at + 1);
                 *under = next.or_else(|| was.shells.get(at.checked_sub(1)?)).copied();
-                self.counts.handed_on += 1;
+                // Judged by `check` only while a surface has the focus.
+                self.counts.handed_on += u32::from(was.on_surface && on_surface);
             }
-            if matches!(tab.focused_leaf(), Some(Leaf::Surface(_))) && was.shell_focus.is_some() {
+            if on_surface && was.shell_focus.is_some() {
                 *under = was.shell_focus;
             }
         }
@@ -288,66 +314,9 @@ impl Run {
     }
 }
 
-/// Whether `a` and `b` share no pixel.
-fn apart(a: Rect, b: Rect) -> bool {
-    a.x + a.width <= b.x + SLACK
-        || b.x + b.width <= a.x + SLACK
-        || a.y + a.height <= b.y + SLACK
-        || b.y + b.height <= a.y + SLACK
-}
-
-/// Whether `r` lies inside `room`.
-fn inside(r: Rect, room: Rect) -> bool {
-    r.x >= room.x - SLACK
-        && r.y >= room.y - SLACK
-        && r.x + r.width <= room.x + room.width + SLACK
-        && r.y + r.height <= room.y + room.height + SLACK
-}
-
-impl Run {
-    /// What must hold of every tab after step `n`, `what`.
-    fn check(&mut self, n: usize, what: &str) {
-        let mut ids = HashSet::new();
-        for tab in &self.mux.tabs {
-            let at = format!("step {n} ({what}), tab {}", tab.id);
-            assert!(tab.root.holds(tab.focus), "{at}: the focus is no leaf");
-            let zoom = tab.zoomed;
-            assert!(zoom.is_none() || zoom == Some(tab.focus), "{at}: {zoom:?}");
-            assert!(!tab.root.ids().is_empty(), "{at}: no shell");
-            let want = match tab.focused_leaf() {
-                Some(Leaf::Surface(_)) => {
-                    self.counts.over_surface += 1;
-                    self.under.get(&tab.id).copied().flatten()
-                }
-                Some(Leaf::Shell(_)) | None => Some(tab.focus),
-            };
-            assert_eq!(tab.shell_in_front().map(|pane| pane.id), want, "{at}");
-            let rects: Vec<Rect> = tab.visible_leaves().iter().map(Leaf::viewport).collect();
-            assert!(
-                rects.iter().all(|r| inside(*r, tab.content)),
-                "{at}: {rects:?}"
-            );
-            for (i, a) in rects.iter().enumerate() {
-                assert!(
-                    rects[i + 1..].iter().all(|b| apart(*a, *b)),
-                    "{at}: {rects:?}"
-                );
-            }
-            assert!(
-                !tab.is_zoomed() || rects == [tab.content],
-                "{at}: {rects:?}"
-            );
-            for id in tab.root.leaf_ids() {
-                assert!(self.seen.contains(&id) && ids.insert(id), "{at}: id {id}");
-            }
-        }
-    }
-}
-
 /// Twenty runs of five hundred steps. The run is held to floors of
-/// what it must have done, so it cannot pass by doing nothing: checks
-/// with a surface in focus, heirs, splits under a zoomed surface, and
-/// tabs emptied.
+/// what it must have done, so it cannot pass by doing nothing: each
+/// counts a step that was judged (see [`Counts`]).
 #[test]
 fn every_step_keeps_the_tabs_whole_and_the_shell_in_front_known() {
     let mut counts = Counts::default();
@@ -360,19 +329,10 @@ fn every_step_keeps_the_tabs_whole_and_the_shell_in_front_known() {
                 run.follow(&before);
                 run.check(n, what);
             }
-            counts.over_surface += run.counts.over_surface;
-            counts.handed_on += run.counts.handed_on;
-            counts.split_under_zoom += run.counts.split_under_zoom;
-            counts.emptied += run.counts.emptied;
+            counts.add(&run.counts);
         });
         let errors = flux_testlog::at(&log, log::Level::Error);
         assert!(errors.is_empty(), "seed {seed}: {errors:?}");
     }
-    assert!(
-        counts.over_surface > 3_000
-            && counts.handed_on > 100
-            && counts.split_under_zoom > 10
-            && counts.emptied > 200,
-        "{counts:?}"
-    );
+    assert!(counts.over_floors(), "{counts:?}");
 }
