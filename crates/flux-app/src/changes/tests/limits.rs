@@ -216,7 +216,7 @@ fn recorded(repo: &Repo) -> Vec<(Vec<String>, Vec<String>)> {
 }
 
 /// The settings every call carries, written out: a line taken from
-/// `ask.rs` is a line this list still asks for.
+/// `ask/guards.rs` is a line this list still asks for.
 const SETTINGS: [&str; 9] = [
     "core.fsmonitor=false",
     "core.hooksPath=/dev/null",
