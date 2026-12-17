@@ -23,7 +23,7 @@ pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
     TITLE_SETTLE, activity,
 };
-pub use state::{GroupView, MuxState, TabsFull};
+pub use state::{GroupView, GroupsFull, MuxState, TabsFull};
 pub use tab::{Attention, Page, Tab};
 pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis, split_gutter};
 

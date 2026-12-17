@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::{LAYOUT_VERSION, Layout};
-use crate::state::{Group, MAX_TABS, MOST_NAME_CHARS};
+use crate::state::{Group, MAX_GROUPS, MAX_TABS, MOST_NAME_CHARS};
 use crate::{GroupView, MuxState, Tab};
 
 /// The format written when the shells are in more than one group or
@@ -78,6 +78,11 @@ impl Layout {
             return Ok(());
         };
         ensure!(!groups.is_empty(), "the list of groups is empty");
+        ensure!(
+            groups.len() <= MAX_GROUPS,
+            "the layout has {} groups; the most allowed is {MAX_GROUPS}",
+            groups.len()
+        );
         let mut start = 0;
         for (number, group) in groups.iter().enumerate() {
             check_group(group).with_context(|| format!("in group {number}"))?;

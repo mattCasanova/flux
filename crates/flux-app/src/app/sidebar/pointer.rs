@@ -1,25 +1,57 @@
 //! What on the sidebar the pointer is over: which row, and which
-//! tab that row is.
+//! tab or group that row is.
 
 use flux_renderer::SidebarHit;
 use flux_types::num;
+use winit::dpi::PhysicalPosition;
 
 use super::super::App;
-use super::{RowOf, drawn_panel};
+use super::drawn_panel;
+use super::groups::RowOf;
+
+/// What a row of the sidebar is, as the tabs and groups stand now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowIs {
+    /// A tab, by its place among the tabs.
+    Tab(usize),
+    /// A group, by its place among the groups.
+    Group(usize),
+}
 
 impl App {
-    /// The sidebar entry under the pointer right now, if the pointer
-    /// is over the window at all.
-    pub(in crate::app) fn tab_under_pointer(&mut self) -> Option<usize> {
+    /// The sidebar row under the pointer right now, if the pointer is
+    /// over the window at all.
+    fn row_under_pointer(&mut self) -> Option<usize> {
         if !self.mouse.in_window {
             return None;
         }
         let pointer = self.mouse.last_cursor_pos;
-        self.tab_at_pixel(pointer.x, pointer.y)
+        self.row_at_pixel(pointer.x, pointer.y)
     }
 
-    /// Track which sidebar entry the pointer is over; redraws the panel
-    /// when that changes (the hovered entry shows a close button).
+    /// Hover the row under the pointer, worked out again: the rows may
+    /// have moved under it, or it over them. What the pointer is
+    /// offered (a row lit, its close button, its card) is what a press
+    /// there would do. So it is offered nothing while a selection or a
+    /// forwarded drag runs across the sidebar, while a modal overlay
+    /// has the pointer, and where a press has just changed what lies
+    /// under a pointer that has not moved since (the click guard): a
+    /// press there does nothing. After a key, the row now under the
+    /// pointer is offered at once: a key is never the first click of
+    /// a double-click.
+    pub(in crate::app) fn hover_under_pointer(&mut self) {
+        let offers_nothing =
+            self.mouse.dragging() || self.overlays.modal_open() || self.pointer_is_on_click_guard();
+        let row = if offers_nothing {
+            None
+        } else {
+            self.row_under_pointer()
+        };
+        self.set_sidebar_hover(row);
+    }
+
+    /// Track which sidebar row the pointer is over; redraws the panel
+    /// when that changes (a hovered tab's row shows a close button).
     pub(in crate::app) fn set_sidebar_hover(&mut self, hovered: Option<usize>) {
         if self.sidebar.hover != hovered {
             self.sidebar.hover = hovered;
@@ -29,12 +61,20 @@ impl App {
     }
 
     /// The tab whose close button is at this pixel, if any. Only the
-    /// hovered entry of a fully open panel shows one, so only it can
-    /// be hit.
+    /// hovered tab's row of a fully open panel shows one, so only it
+    /// can be hit.
     pub(in crate::app) fn tab_close_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
-        match self.sidebar_hit(x, y) {
-            SidebarHit::Close(row) => self.tab_in_row(row),
-            SidebarHit::Row(_) | SidebarHit::Nothing => None,
+        let SidebarHit::Close(row) = self.sidebar_hit(x, y) else {
+            return None;
+        };
+        match self.row_is(row)? {
+            RowIs::Tab(index) => Some(index),
+            RowIs::Group(k) => {
+                log::error!(
+                    "the close button of row {row} was hit, and that row is group {k}'s, which has none"
+                );
+                None
+            }
         }
     }
 
@@ -54,11 +94,72 @@ impl App {
         self.mouse.in_window && self.on_sidebar(at.x, at.y)
     }
 
-    /// Which sidebar entry a click lands on, if inside the panel.
-    pub(in crate::app) fn tab_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
+    /// Which sidebar row this pixel is over, if inside the panel.
+    pub(in crate::app) fn row_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
-            SidebarHit::Row(row) | SidebarHit::Close(row) => self.tab_in_row(row),
+            SidebarHit::Row(row) | SidebarHit::Close(row) => Some(row),
             SidebarHit::Nothing => None,
+        }
+    }
+
+    /// A press on the sidebar panel at `pos`. On a tab's close button
+    /// it closes the tab; elsewhere on a row it does what
+    /// [`Self::press_row`] says; on the blank below the rows, nothing.
+    /// Where the pointer is guarded it does nothing at all. And where
+    /// it leaves under the still pointer something it did not expect,
+    /// it guards the pointer (see [`Self::meets_what_it_did`]): a group
+    /// brought forward puts another row there, and the second click
+    /// of a double-click must not land on it.
+    pub(in crate::app) fn press_on_sidebar(&mut self, pos: PhysicalPosition<f64>) {
+        if self.pointer_is_on_click_guard() {
+            return;
+        }
+        // Held to the tabs first, so the rows kept are the rows now.
+        let Some(row) = self.row_at_pixel(pos.x, pos.y) else {
+            return;
+        };
+        let before = self.sidebar.row_of.clone();
+        if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+            self.close_tab_at(index);
+        } else {
+            self.press_row(row);
+        }
+        if !self.meets_what_it_did(&before, row) {
+            self.guard_pointer();
+            self.hover_under_pointer();
+        }
+    }
+
+    /// Whether the pointer, still on row `row`, meets after a press
+    /// what it met before (`before`, the rows then): the same thing,
+    /// or, where the press closed that tab, the row that was below
+    /// it, slid up into its place. That one is expected: closing
+    /// several tabs in a row is a press on each in turn, as in a
+    /// browser.
+    fn meets_what_it_did(&mut self, before: &[RowOf], row: usize) -> bool {
+        let tabs = &self.term.mux.tabs;
+        let kept = |of: &&RowOf| match of {
+            RowOf::Tab(id) => tabs.iter().any(|tab| tab.id == *id),
+            RowOf::Group(_) => true,
+        };
+        let expected = before.iter().filter(kept).nth(row).copied();
+        let under = self.row_under_pointer();
+        under.and_then(|at| self.sidebar.row_of.get(at).copied()) == expected
+    }
+
+    /// A press on row `row`, off its close button: a tab's row shows
+    /// the tab, and a group's row brings the group forward, at the tab
+    /// last in front there. The open group's row does that only from
+    /// the settings page, as the group's key does; with one of its
+    /// tabs on screen it is in front already, and nothing happens.
+    fn press_row(&mut self, row: usize) {
+        // When it is neither, `row_is` has said why.
+        let Some(is) = self.row_is(row) else { return };
+        match is {
+            RowIs::Tab(index) => self.select_tab(index),
+            RowIs::Group(k)
+                if self.term.mux.open_group() == Some(k) && !self.term.settings_shown() => {}
+            RowIs::Group(k) => self.select_group(k),
         }
     }
 
@@ -81,7 +182,7 @@ impl App {
         let panel = drawn_panel(self.sidebar_drawn_px(now), self.sidebar.rail_open(now));
         let drawn = self.sidebar.last_drawn.as_ref();
         let drawn = drawn.map(|(_, _, _, width, _, shown, _)| (*width, *shown));
-        if drawn != Some(panel) || !self.rows_now().eq(self.sidebar.row_of.iter().copied()) {
+        if drawn != Some(panel) || self.rows_now() != self.sidebar.row_of {
             self.update_sidebar();
         }
         let Some(renderer) = &self.view.renderer else {
@@ -90,26 +191,43 @@ impl App {
         renderer.sidebar_hit(num::f32_from_f64(x), num::f32_from_f64(y))
     }
 
-    /// The tab that row `row` stands for, by its place among the tabs
-    /// now: the one place a row becomes a tab. Asked only after
-    /// [`Self::sidebar_hit`] has held the rows to the tabs, so a row
-    /// that stands for nothing, or for a tab that has gone, is a bug.
-    fn tab_in_row(&self, row: usize) -> Option<usize> {
+    /// What row `row` is now: the tab it stands for, by its place
+    /// among the tabs, or the group, by its place among the groups.
+    /// The one place a row becomes a tab or a group. Asked only after
+    /// [`Self::sidebar_hit`] has held the rows to the tabs and groups,
+    /// so a row that stands for nothing, or for a tab or group that
+    /// has gone, is a bug.
+    fn row_is(&self, row: usize) -> Option<RowIs> {
         let Some(of) = self.sidebar.row_of.get(row) else {
             log::error!(
-                "sidebar row {row} was hit, but {} rows are kept: no tab",
+                "sidebar row {row} was hit, but {} rows are kept: nothing",
                 self.sidebar.row_of.len()
             );
             return None;
         };
-        match *of {
+        let is = match *of {
             RowOf::Tab(id) => {
                 let index = self.term.mux.tabs.iter().position(|tab| tab.id == id);
-                if index.is_none() {
-                    log::error!("sidebar row {row} stands for tab {id}, which has gone: no tab");
-                }
-                index
+                index.map(RowIs::Tab)
             }
+            RowOf::Group(k) => (k < self.term.mux.groups().len()).then_some(RowIs::Group(k)),
+        };
+        if is.is_none() {
+            log::error!("sidebar row {row} stands for {of:?}, which has gone: nothing");
+        }
+        is
+    }
+}
+
+#[cfg(test)]
+impl App {
+    /// For tests: the tab whose row is at this pixel; `None` off the
+    /// rows, and on a group's row.
+    pub(in crate::app) fn tab_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
+        let row = self.row_at_pixel(x, y)?;
+        match self.row_is(row)? {
+            RowIs::Tab(index) => Some(index),
+            RowIs::Group(_) => None,
         }
     }
 }

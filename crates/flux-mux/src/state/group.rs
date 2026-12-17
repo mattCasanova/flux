@@ -6,9 +6,9 @@
 
 use std::ops::Range;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 
-use super::{MuxState, wrap};
+use super::{GroupsFull, MAX_GROUPS, MuxState, wrap};
 use crate::pane::NewPane;
 use crate::tab::Tab;
 
@@ -75,17 +75,6 @@ impl MuxState {
             .collect()
     }
 
-    /// Show the `n`th tab (from 0) of the open group. Past the group's
-    /// end does nothing. With a page in front it leaves the page.
-    /// Returns true if the focus changed.
-    pub fn select_in_group(&mut self, n: usize) -> bool {
-        let tab = self
-            .open_group()
-            .and_then(|group| self.range_of(group))
-            .and_then(|mut tabs| tabs.nth(n));
-        tab.is_some_and(|index| self.select_tab(index))
-    }
-
     /// Bring group `k` (from 0) forward: show its front tab. With a
     /// page in front it leaves the page. Returns true if the focus
     /// changed; false when there is no group `k` or it is already in
@@ -115,10 +104,13 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// As [`Self::create_tab`]: [`TabsFull`](crate::TabsFull) if the
-    /// most tabs are open, or the shell does not start. No group is
-    /// added then.
+    /// [`GroupsFull`] if nine groups are open, the most there may be;
+    /// then as [`Self::create_tab`]:
+    /// [`TabsFull`](crate::TabsFull) if the most tabs are open, or the
+    /// shell does not start. No group is added and no shell started
+    /// for the first two.
     pub fn create_group(&mut self, new: NewPane) -> Result<&mut Tab> {
+        ensure!(self.groups.len() < MAX_GROUPS, GroupsFull);
         self.add_shell(new, true)
     }
 

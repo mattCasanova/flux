@@ -13,21 +13,56 @@ use flux_renderer::TabStatus;
 ///
 /// Running splits in two: filled while any pane is working, hollow
 /// when every running pane has gone quiet waiting for keys.
+///
+/// Each thing the tab has says a dot, and the strongest of them, by
+/// [`strength`], is the tab's: that order is kept there alone.
 fn tab_status(activities: &[Activity], attention: Option<Attention>) -> TabStatus {
-    // A program that has stopped to ask comes before everything: it
-    // will not move until you answer.
-    if activities.contains(&Activity::Blocked) {
-        return TabStatus::NeedsYou;
-    }
-    let working = activities.contains(&Activity::Working);
-    let waiting = activities.contains(&Activity::Waiting);
-    match (attention, working, waiting) {
-        (Some(Attention::Failed), _, _) => TabStatus::Failed,
-        (Some(Attention::Bell), _, _) => TabStatus::Bell,
-        (_, true, _) => TabStatus::Running,
-        (_, false, true) => TabStatus::Waiting,
-        (Some(Attention::Finished), false, false) => TabStatus::Finished,
-        (None, false, false) => TabStatus::Idle,
+    let has = |activity| activities.contains(&activity);
+    let said = [
+        has(Activity::Blocked).then_some(TabStatus::NeedsYou),
+        has(Activity::Working).then_some(TabStatus::Running),
+        has(Activity::Waiting).then_some(TabStatus::Waiting),
+        attention.map(|attention| match attention {
+            Attention::Failed => TabStatus::Failed,
+            Attention::Bell => TabStatus::Bell,
+            Attention::Finished => TabStatus::Finished,
+        }),
+    ];
+    strongest(said.into_iter().flatten())
+}
+
+/// A tab's dot at `now`, from memory alone: no folder or branch is
+/// read.
+pub(super) fn status_of(tab: &crate::mux::Tab, now: std::time::Instant) -> TabStatus {
+    let activities: Vec<Activity> = tab.root.panes().iter().map(|p| p.activity(now)).collect();
+    tab_status(&activities, tab.attention)
+}
+
+/// The strongest of `statuses`, by [`strength`]: what a tab shows of
+/// all it has, and a closed group of all its tabs. `Idle` for none.
+pub(super) fn strongest(statuses: impl Iterator<Item = TabStatus>) -> TabStatus {
+    statuses.fold(TabStatus::Idle, |strong, status| {
+        if strength(status) > strength(strong) {
+            status
+        } else {
+            strong
+        }
+    })
+}
+
+/// How strongly a dot asks to be seen, the one order of the dots. A
+/// program that has stopped to ask comes before everything: it will
+/// not move until you answer. Then a failure, a bell, a command
+/// running, one waiting for keys, one finished.
+const fn strength(status: TabStatus) -> u8 {
+    match status {
+        TabStatus::Idle => 0,
+        TabStatus::Finished => 1,
+        TabStatus::Waiting => 2,
+        TabStatus::Running => 3,
+        TabStatus::Bell => 4,
+        TabStatus::Failed => 5,
+        TabStatus::NeedsYou => 6,
     }
 }
 
@@ -48,7 +83,6 @@ impl TabFacts {
             .focused_pane()
             .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
         let branch = cwd.as_deref().and_then(git_branch);
-        let activities: Vec<Activity> = tab.root.panes().iter().map(|p| p.activity(now)).collect();
         let program = tab
             .focused_pane()
             .filter(|p| p.terminal.is_executing())
@@ -57,7 +91,7 @@ impl TabFacts {
             cwd,
             branch,
             program,
-            status: tab_status(&activities, tab.attention),
+            status: status_of(tab, now),
         }
     }
 }

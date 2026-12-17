@@ -158,7 +158,8 @@ impl Layout {
     /// than the limits; if the current tab or a tab's focus names
     /// something that is not there; if a tab with one pane is zoomed;
     /// if a split's ratio is out of range; or if the list of groups
-    /// does not describe the tabs. The error says which.
+    /// holds more than nine groups or does not describe the tabs. The
+    /// error says which.
     pub fn validate(&self) -> Result<()> {
         self.check_version()?;
         ensure!(!self.tabs.is_empty(), "the layout has no tabs");

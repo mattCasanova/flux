@@ -2,118 +2,128 @@
 
 use super::*;
 
+/// Every action's default chord on a Mac, as agreed.
+const MAC: &[(&str, &str)] = &[
+    ("new_tab", "cmd+t"),
+    ("close_tab", "cmd+shift+w"),
+    ("next_tab", "cmd+]"),
+    ("prev_tab", "cmd+["),
+    ("new_group", "cmd+shift+t"),
+    ("next_group", "cmd+shift+]"),
+    ("prev_group", "cmd+shift+["),
+    ("move_tab_next_group", "cmd+shift+right"),
+    ("move_tab_prev_group", "cmd+shift+left"),
+    ("group_1", "cmd+1"),
+    ("group_2", "cmd+2"),
+    ("group_3", "cmd+3"),
+    ("group_4", "cmd+4"),
+    ("group_5", "cmd+5"),
+    ("group_6", "cmd+6"),
+    ("group_7", "cmd+7"),
+    ("group_8", "cmd+8"),
+    ("group_9", "cmd+9"),
+    ("split_right", "cmd+enter"),
+    ("split_down", "cmd+shift+enter"),
+    ("close_pane", "cmd+w"),
+    ("zoom_pane", "cmd+shift+m"),
+    ("focus_pane_left", "cmd+left"),
+    ("focus_pane_right", "cmd+right"),
+    ("focus_pane_up", "cmd+up"),
+    ("focus_pane_down", "cmd+down"),
+    ("prev_block", "cmd+shift+up"),
+    ("next_block", "cmd+shift+down"),
+    ("copy_block_output", "cmd+shift+c"),
+    ("clear_pane", "cmd+k"),
+    ("rerun_block", "cmd+r"),
+    ("copy", "cmd+c"),
+    ("paste", "cmd+v"),
+    ("undo", "cmd+z"),
+    ("redo", "cmd+shift+z"),
+    ("find", "cmd+f"),
+    ("scroll_line_up", "alt+up"),
+    ("scroll_line_down", "alt+down"),
+    ("scroll_page_up", "pageup"),
+    ("scroll_page_down", "pagedown"),
+    ("toggle_sidebar", "cmd+b"),
+    ("sidebar_rail", "cmd+shift+b"),
+    ("command_palette", "cmd+shift+p"),
+    ("show_shortcuts", "cmd+/"),
+    ("font_bigger", "cmd+="),
+    ("font_smaller", "cmd+-"),
+    ("font_reset", "cmd+0"),
+    ("open_settings", "cmd+,"),
+    ("open_config", "cmd+shift+,"),
+    ("pick_theme", "cmd+shift+k"),
+    ("quit", "cmd+q"),
+];
+
+/// Every action's default chord on Linux, as agreed.
+const LINUX: &[(&str, &str)] = &[
+    ("new_tab", "ctrl+shift+t"),
+    ("close_tab", "ctrl+alt+w"),
+    ("next_tab", "ctrl+pagedown"),
+    ("prev_tab", "ctrl+pageup"),
+    ("new_group", "ctrl+alt+t"),
+    ("next_group", "ctrl+alt+]"),
+    ("prev_group", "ctrl+alt+["),
+    ("move_tab_next_group", "ctrl+alt+right"),
+    ("move_tab_prev_group", "ctrl+alt+left"),
+    ("group_1", "alt+1"),
+    ("group_2", "alt+2"),
+    ("group_3", "alt+3"),
+    ("group_4", "alt+4"),
+    ("group_5", "alt+5"),
+    ("group_6", "alt+6"),
+    ("group_7", "alt+7"),
+    ("group_8", "alt+8"),
+    ("group_9", "alt+9"),
+    ("split_right", "ctrl+shift+enter"),
+    ("split_down", "ctrl+alt+enter"),
+    ("close_pane", "ctrl+shift+w"),
+    ("zoom_pane", "ctrl+alt+m"),
+    ("focus_pane_left", "ctrl+shift+left"),
+    ("focus_pane_right", "ctrl+shift+right"),
+    ("focus_pane_up", "ctrl+shift+up"),
+    ("focus_pane_down", "ctrl+shift+down"),
+    ("prev_block", "ctrl+alt+up"),
+    ("next_block", "ctrl+alt+down"),
+    ("copy_block_output", "ctrl+alt+c"),
+    ("clear_pane", "ctrl+shift+k"),
+    ("rerun_block", "ctrl+shift+r"),
+    ("copy", "ctrl+shift+c"),
+    ("paste", "ctrl+shift+v"),
+    ("undo", "ctrl+z"),
+    ("redo", "ctrl+shift+z"),
+    ("find", "ctrl+shift+f"),
+    ("scroll_line_up", "alt+up"),
+    ("scroll_line_down", "alt+down"),
+    ("scroll_page_up", "pageup"),
+    ("scroll_page_down", "pagedown"),
+    ("toggle_sidebar", "ctrl+shift+b"),
+    ("sidebar_rail", "ctrl+alt+b"),
+    ("command_palette", "ctrl+alt+p"),
+    ("show_shortcuts", "ctrl+shift+/"),
+    ("font_bigger", "ctrl+="),
+    ("font_smaller", "ctrl+-"),
+    ("font_reset", "ctrl+0"),
+    ("open_settings", "ctrl+,"),
+    ("open_config", "ctrl+alt+,"),
+    ("pick_theme", "ctrl+alt+k"),
+    ("quit", "ctrl+shift+q"),
+];
+
 /// The keymap pass, pinned: both layouts, every action. A change
 /// here is a change to muscle memory — make it on purpose, and
 /// update `resources/default-config.toml` and the README with it.
 #[test]
 fn default_layout_on_a_mac_is_the_agreed_one() {
-    assert_eq!(
-        layout(true),
-        agreed(&[
-            ("new_tab", "cmd+t"),
-            ("close_tab", "cmd+shift+w"),
-            ("next_tab", "cmd+]"),
-            ("prev_tab", "cmd+["),
-            ("tab_1", "cmd+1"),
-            ("tab_2", "cmd+2"),
-            ("tab_3", "cmd+3"),
-            ("tab_4", "cmd+4"),
-            ("tab_5", "cmd+5"),
-            ("tab_6", "cmd+6"),
-            ("tab_7", "cmd+7"),
-            ("tab_8", "cmd+8"),
-            ("tab_9", "cmd+9"),
-            ("split_right", "cmd+enter"),
-            ("split_down", "cmd+shift+enter"),
-            ("close_pane", "cmd+w"),
-            ("zoom_pane", "cmd+shift+m"),
-            ("focus_pane_left", "cmd+left"),
-            ("focus_pane_right", "cmd+right"),
-            ("focus_pane_up", "cmd+up"),
-            ("focus_pane_down", "cmd+down"),
-            ("prev_block", "cmd+shift+up"),
-            ("next_block", "cmd+shift+down"),
-            ("copy_block_output", "cmd+shift+c"),
-            ("clear_pane", "cmd+k"),
-            ("rerun_block", "cmd+r"),
-            ("copy", "cmd+c"),
-            ("paste", "cmd+v"),
-            ("undo", "cmd+z"),
-            ("redo", "cmd+shift+z"),
-            ("find", "cmd+f"),
-            ("scroll_line_up", "alt+up"),
-            ("scroll_line_down", "alt+down"),
-            ("scroll_page_up", "pageup"),
-            ("scroll_page_down", "pagedown"),
-            ("toggle_sidebar", "cmd+b"),
-            ("sidebar_rail", "cmd+shift+b"),
-            ("command_palette", "cmd+shift+p"),
-            ("show_shortcuts", "cmd+/"),
-            ("font_bigger", "cmd+="),
-            ("font_smaller", "cmd+-"),
-            ("font_reset", "cmd+0"),
-            ("open_settings", "cmd+,"),
-            ("open_config", "cmd+shift+,"),
-            ("pick_theme", "cmd+shift+k"),
-            ("quit", "cmd+q"),
-        ])
-    );
+    assert_eq!(layout(true), agreed(MAC));
 }
 
 /// As above, for Linux.
 #[test]
 fn default_layout_on_linux_is_the_agreed_one() {
-    assert_eq!(
-        layout(false),
-        agreed(&[
-            ("new_tab", "ctrl+shift+t"),
-            ("close_tab", "ctrl+alt+w"),
-            ("next_tab", "ctrl+pagedown"),
-            ("prev_tab", "ctrl+pageup"),
-            ("tab_1", "alt+1"),
-            ("tab_2", "alt+2"),
-            ("tab_3", "alt+3"),
-            ("tab_4", "alt+4"),
-            ("tab_5", "alt+5"),
-            ("tab_6", "alt+6"),
-            ("tab_7", "alt+7"),
-            ("tab_8", "alt+8"),
-            ("tab_9", "alt+9"),
-            ("split_right", "ctrl+shift+enter"),
-            ("split_down", "ctrl+alt+enter"),
-            ("close_pane", "ctrl+shift+w"),
-            ("zoom_pane", "ctrl+alt+m"),
-            ("focus_pane_left", "ctrl+shift+left"),
-            ("focus_pane_right", "ctrl+shift+right"),
-            ("focus_pane_up", "ctrl+shift+up"),
-            ("focus_pane_down", "ctrl+shift+down"),
-            ("prev_block", "ctrl+alt+up"),
-            ("next_block", "ctrl+alt+down"),
-            ("copy_block_output", "ctrl+alt+c"),
-            ("clear_pane", "ctrl+shift+k"),
-            ("rerun_block", "ctrl+shift+r"),
-            ("copy", "ctrl+shift+c"),
-            ("paste", "ctrl+shift+v"),
-            ("undo", "ctrl+z"),
-            ("redo", "ctrl+shift+z"),
-            ("find", "ctrl+shift+f"),
-            ("scroll_line_up", "alt+up"),
-            ("scroll_line_down", "alt+down"),
-            ("scroll_page_up", "pageup"),
-            ("scroll_page_down", "pagedown"),
-            ("toggle_sidebar", "ctrl+shift+b"),
-            ("sidebar_rail", "ctrl+alt+b"),
-            ("command_palette", "ctrl+alt+p"),
-            ("show_shortcuts", "ctrl+shift+/"),
-            ("font_bigger", "ctrl+="),
-            ("font_smaller", "ctrl+-"),
-            ("font_reset", "ctrl+0"),
-            ("open_settings", "ctrl+,"),
-            ("open_config", "ctrl+alt+,"),
-            ("pick_theme", "ctrl+alt+k"),
-            ("quit", "ctrl+shift+q"),
-        ])
-    );
+    assert_eq!(layout(false), agreed(LINUX));
 }
 
 /// The generated config promises ten lines that restore the
@@ -184,11 +194,12 @@ fn defaults_bind_every_action_and_resolve_events() {
         !cfg!(target_os = "macos"),
     );
     assert_eq!(press(&map, "t", primary), Some(Action::NewTab));
-    // Shift+Cmd+T is NOT new_tab — modifiers match exactly.
+    // Shift+Cmd+T is NOT new_tab — modifiers match exactly. It is
+    // the sibling chord, a new group.
     let mut plus_shift = primary;
     plus_shift |= ModifiersState::SHIFT;
     if cfg!(target_os = "macos") {
-        assert_eq!(press(&map, "t", plus_shift), None);
+        assert_eq!(press(&map, "t", plus_shift), Some(Action::NewGroup));
     }
     assert_eq!(
         map.action_for(

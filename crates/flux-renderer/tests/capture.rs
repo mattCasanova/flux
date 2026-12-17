@@ -21,6 +21,7 @@ mod capture {
     mod page;
     mod panes;
     mod pixels;
+    mod ruled;
     mod sidebar;
     mod sidebar_groups;
     mod strike;

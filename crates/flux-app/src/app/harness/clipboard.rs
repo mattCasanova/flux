@@ -6,6 +6,7 @@ use flux_terminal::clipboard::MOST_BYTES;
 use flux_testlog::logged;
 use log::Level;
 
+use super::paste_files::Broken;
 use super::scratch::{SHIPPED_CONFIG, Scratch};
 use super::test_app::{PROMPT, TestApp};
 use crate::keys::Action;
@@ -261,19 +262,6 @@ fn ten_thousand_requests_in_one_batch_cost_one_write_and_a_few_lines() {
     assert_eq!(t.copied(), ["last"], "no read touched the clipboard");
 }
 
-/// A clipboard that takes nothing.
-struct Refusing;
-
-impl crate::app::desktop::Board for Refusing {
-    fn set_text(&mut self, _: String) -> bool {
-        false
-    }
-
-    fn text(&mut self) -> Option<String> {
-        None
-    }
-}
-
 /// A write the system's clipboard did not take is not said to be on
 /// it: the log has a warning in place of the line that counts its
 /// bytes.
@@ -281,7 +269,9 @@ impl crate::app::desktop::Board for Refusing {
 fn a_write_the_clipboard_did_not_take_is_not_logged_as_made() {
     let Some(mut t) = TestApp::new() else { return };
     let id = t.focused_pane_id();
-    t.app.desktop.stand_in_clipboard(Box::new(Refusing));
+    t.app
+        .desktop
+        .stand_in_clipboard(Box::new(Broken::failing_at("text")));
     let ((), log) = logged(|| t.feed(0, &osc52("c2VjcmV0")));
     assert_eq!(
         said(&log),

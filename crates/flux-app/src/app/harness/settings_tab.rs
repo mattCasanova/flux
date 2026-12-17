@@ -230,7 +230,7 @@ fn escape_on_settings_goes_back_where_it_was_opened_from() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
     t.act(Action::NewTab);
-    t.act(Action::Tab1);
+    t.act(Action::Group1);
     assert_eq!(t.current_tab(), 0);
     t.act(Action::OpenSettings);
     assert_eq!(
@@ -275,7 +275,7 @@ fn closing_a_shell_tab_does_not_bring_settings_forward() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
     t.act(Action::OpenSettings);
-    t.act(Action::Tab2);
+    t.act(Action::Group2);
     assert_eq!(t.current_tab(), 1);
     t.act(Action::CloseTab);
     assert_eq!(t.current_tab(), 0);

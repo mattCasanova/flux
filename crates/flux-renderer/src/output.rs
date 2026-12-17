@@ -7,6 +7,8 @@
 mod anchor;
 mod cell;
 mod padding;
+mod ruled;
+mod snap;
 
 pub(crate) use padding::PaddingVote;
 
@@ -53,6 +55,9 @@ struct PaneCells {
     /// Where the line under underlined text and the line through
     /// struck text go, and how thick they are.
     lines: crate::atlas::TextLines,
+    /// How thick a light box drawing line is, in whole pixels: the
+    /// same in every cell of the pane.
+    light: u32,
     /// The cell (col, row) a block cursor starts on, if one is shown.
     block_cursor: Option<(usize, usize)>,
 }
@@ -92,22 +97,32 @@ impl PaneCells {
     }
 }
 
-/// A cell's background: its own, with the tint of a search match or
-/// of the selection over it at the tint's own alpha. (The flags come
-/// from the terminal's content-anchored selection, so they are
-/// already right for a scrolled view.)
+/// The tint laid over a cell: a search match's (the focused match's
+/// own), else the selection's, else none. (The flags come from the
+/// terminal's content-anchored selection, so they are already right
+/// for a scrolled view.)
 #[inline]
-fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
+const fn cell_tint(cell: &CellData, ui: &UiColors) -> Option<Color> {
     if cell.flags.contains(CellFlags::SEARCH_MATCH) {
         if cell.flags.contains(CellFlags::SEARCH_FOCUS) {
-            tinted(cell.bg, ui.search_focus)
+            Some(ui.search_focus)
         } else {
-            tinted(cell.bg, ui.search_match)
+            Some(ui.search_match)
         }
     } else if cell.flags.contains(CellFlags::SELECTION) {
-        tinted(cell.bg, ui.selection)
+        Some(ui.selection)
     } else {
-        cell.bg
+        None
+    }
+}
+
+/// A cell's background: its own, with its tint (see [`cell_tint`])
+/// over it at the tint's own alpha.
+#[inline]
+fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
+    match cell_tint(cell, ui) {
+        Some(tint) => tinted(cell.bg, tint),
+        None => cell.bg,
     }
 }
 
@@ -220,6 +235,7 @@ impl Renderer {
                 Color::new(-1.0, -1.0, -1.0, 0.0)
             },
             lines: self.atlas.text_lines,
+            light: snap::light_stroke(self.atlas.cell_width),
             block_cursor,
         }
     }
@@ -324,6 +340,10 @@ impl Renderer {
             if let Some(text) = at.joined {
                 let glyphs = self.joined_glyphs(text, style, [at.x, at.y], fg);
                 out.lines.extend(glyphs);
+            } else if let Some(solids) =
+                pane.ruled(character, at, self.ruled_ink(cell, at, [fg, bg]))
+            {
+                instances.extend(solids);
             } else {
                 self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
             }
@@ -345,6 +365,20 @@ impl Renderer {
         }
         if cell.flags.contains(CellFlags::STRIKE) {
             line(lines.strike_top(at.y, pane.baseline, pane.cell_h));
+        }
+    }
+
+    /// The colors a character drawn by rule is drawn in: `ink`, the
+    /// text color and the background behind it, with the cell's tint
+    /// (see [`cell_tint`]) laid over the text color as it is over the
+    /// background, so a selected or matched `█`, which covers every
+    /// pixel of its cell, shows it. Not under a block cursor, whose
+    /// colors win.
+    fn ruled_ink(&self, cell: &CellData, at: CellAt<'_>, ink: [Color; 2]) -> [Color; 2] {
+        let [text, behind] = ink;
+        match cell_tint(cell, &self.ui).filter(|_| !at.under_cursor) {
+            Some(tint) => [tinted(text, tint), behind],
+            None => ink,
         }
     }
 

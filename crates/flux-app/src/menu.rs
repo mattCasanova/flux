@@ -88,7 +88,8 @@ fn app_menu() -> MenuSpec {
     }
 }
 
-/// The Shell menu: opening and closing tabs and panes.
+/// The Shell menu: opening and closing tabs, groups and panes, and
+/// moving a tab between groups.
 fn shell_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep};
     MenuSpec {
@@ -96,8 +97,12 @@ fn shell_menu() -> MenuSpec {
         role: Role::Plain,
         entries: vec![
             Do(Action::NewTab),
+            Do(Action::NewGroup),
             Do(Action::SplitRight),
             Do(Action::SplitDown),
+            Sep,
+            Do(Action::MoveTabNextGroup),
+            Do(Action::MoveTabPrevGroup),
             Sep,
             Do(Action::ClosePane),
             Do(Action::CloseTab),
@@ -154,27 +159,35 @@ fn view_menu() -> MenuSpec {
     }
 }
 
-/// The Go menu: from tab to tab, pane to pane, block to block.
+/// The Go menu: from tab to tab, group to group, pane to pane, block
+/// to block.
 fn go_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep};
-    let tabs = Action::TABS.iter().map(|tab| Do(*tab));
+    let groups = Action::GROUPS.iter().map(|group| Do(*group));
     MenuSpec {
         title: "Go",
         role: Role::Plain,
-        entries: [Do(Action::NextTab), Do(Action::PrevTab), Sep]
-            .into_iter()
-            .chain(tabs)
-            .chain([
-                Sep,
-                Do(Action::FocusPaneLeft),
-                Do(Action::FocusPaneRight),
-                Do(Action::FocusPaneUp),
-                Do(Action::FocusPaneDown),
-                Sep,
-                Do(Action::PrevBlock),
-                Do(Action::NextBlock),
-            ])
-            .collect(),
+        entries: [
+            Do(Action::NextTab),
+            Do(Action::PrevTab),
+            Sep,
+            Do(Action::NextGroup),
+            Do(Action::PrevGroup),
+            Sep,
+        ]
+        .into_iter()
+        .chain(groups)
+        .chain([
+            Sep,
+            Do(Action::FocusPaneLeft),
+            Do(Action::FocusPaneRight),
+            Do(Action::FocusPaneUp),
+            Do(Action::FocusPaneDown),
+            Sep,
+            Do(Action::PrevBlock),
+            Do(Action::NextBlock),
+        ])
+        .collect(),
     }
 }
 
@@ -342,6 +355,19 @@ pub(crate) mod mac {
     }
 }
 
+/// Every action in the menus, menu by menu, top to bottom.
+#[cfg(test)]
+pub(crate) fn listed_actions() -> Vec<Action> {
+    menus()
+        .iter()
+        .flat_map(|menu| menu.entries.clone())
+        .filter_map(|entry| match entry {
+            Entry::Action(action) => Some(action),
+            _ => None,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,14 +376,7 @@ mod tests {
     /// does one listed twice.
     #[test]
     fn every_action_is_in_exactly_one_menu() {
-        let listed: Vec<Action> = menus()
-            .iter()
-            .flat_map(|menu| menu.entries.clone())
-            .filter_map(|entry| match entry {
-                Entry::Action(action) => Some(action),
-                _ => None,
-            })
-            .collect();
+        let listed = listed_actions();
         for action in Action::ALL {
             let times = listed.iter().filter(|listed| *listed == action).count();
             assert_eq!(times, 1, "{action:?} is in {times} menus");

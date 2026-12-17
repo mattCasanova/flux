@@ -35,6 +35,7 @@ runs is part of the gate, whether or not git knows it.
 flux-app        the window, the event loop, everything on top
 ├── flux-renderer   draws what it is handed       → flux-types
 ├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
+├── flux-changes    what git says changed, read into values
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
 ├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
@@ -44,8 +45,9 @@ flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`) builds and is tested with no window and no GPU. The
-renderer knows nothing of panes or shells. Only the app knows both.
+`flux-mux`, `flux-changes`) builds and is tested with no window and
+no GPU. The renderer knows nothing of panes or shells. Only the app
+knows both.
 
 What an accessibility client reads goes through `accesskit` and
 `accesskit_winit`, both in `flux-app` alone. One file holds the
@@ -94,7 +96,7 @@ another front end. One window package anywhere beneath it ends
 that, and it arrives through someone else's `Cargo.toml`.
 
 **Checked by** `no_gui_is_beneath_the_model`: the whole tree
-`cargo tree` prints for each of the five crates, every feature on,
+`cargo tree` prints for each of the six crates, every feature on,
 every target system, tests and build scripts counted.
 
 **Cannot see.** A GUI package under a name not on the list. The
@@ -162,12 +164,12 @@ words fails too.
 | The thing | Words looked for | Where it may be |
 |---|---|---|
 | `unsafe` | `unsafe` | `flux-terminal/src/pty.rs` (libc on the PTY), `flux-app/src/app/session.rs` (one `flock`) |
-| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time) |
+| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time), `flux-app/src/changes/ask.rs` (git, for the Changes page) |
 | Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs` |
 | The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-app/src/stopwatch.rs` |
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
 | Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
-| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs` |
+| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs`, `flux-app/src/changes/ask.rs` (the names alone, to take `GIT_*` off git) |
 | Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
 | Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |
 | Waiting on the GPU | `block_on`, `wait_indefinitely`, `PollType::Wait` | `flux-renderer/src/core/gpu.rs`, `core/render_pass.rs` |
@@ -188,7 +190,7 @@ frozen window. With one door, a review of that door is a review of
 the thing, and a test can stand in front of it.
 
 **Checked by** one test for each row (`unsafe_is_in_two_files`,
-`a_program_is_started_in_three_files`, …,
+`a_program_is_started_in_four_files`, …,
 `a_pty_is_written_to_only_by_its_pane`). Shipped code only: tests
 may write scratch files and read the clock.
 
@@ -216,18 +218,18 @@ variant of `Action` (`Action::Copy`) or of `Area` (`Area::Tabs`)
 either reads it or builds it.
 
 - *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
-  `matches!`) is for eleven functions, named with their file and
+  `matches!`) is for twelve functions, named with their file and
   with the one enum each may read.
   - `Area`, in one function: `run_action` in `app/keyboard.rs`,
     which matches on nothing but the category (`action.area()`) and
     hands each category its own. A variant of `Action` read there
     is a fault.
-  - `Action`, in ten. In `app/keyboard.rs`, the six `run_action`
+  - `Action`, in eleven. In `app/keyboard.rs`, the seven `run_action`
     hands the categories to, one for each category of the
-    `actions!` table (`run_tab_action`, `run_pane_action`,
-    `run_block_action`, `run_edit_action`, `run_scroll_action` and
-    `run_view_action`), and `undo_or_redo` (handed its two actions
-    by `run_edit_action`). Then `title` in `menu.rs` (which items
+    `actions!` table (`run_tab_action`, `run_group_action`,
+    `run_pane_action`, `run_block_action`, `run_edit_action`,
+    `run_scroll_action` and `run_view_action`), and `undo_or_redo`
+    (handed its two actions by `run_edit_action`). Then `title` in `menu.rs` (which items
     get `…`), `on_settings` in `app/settings.rs` (whether the action
     has anything to act on), and `results` in `palette.rs` (leaves
     the palette out of its own list). A variant of `Area` read in
@@ -278,7 +280,7 @@ rule does not read.
 - An action's category compared outside `run_action` through its
   info (`action.info().category == Category::Tabs`): `Category` is
   not read, as it is only the group an action is listed under.
-- A category's own action already in hand, passed to one of the six
+- A category's own action already in hand, passed to one of the seven
   category functions by a second caller. They are private to
   `app/keyboard.rs` and the modules under it, so that caller would
   be there.

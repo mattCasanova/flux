@@ -176,6 +176,17 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   `[terminal] osc52_write = false` (or the switch on the settings
   page) refuses them all. A program that asks to read the clipboard
   is always refused.
+- **Drop a file, paste a copied one.** A file dragged from the
+  Finder onto the window puts its path where you would type: into
+  the input box at the cursor, written as the shell reads it back
+  (a quote you opened is closed after it, unless you closed it
+  already), or to a running program such as Claude Code as a paste.
+  `Cmd+V` with files copied in the Finder pastes their paths the
+  same way. A name with a line break or another control character in
+  it is refused, and said; so is any name but a plain one after a
+  backtick or `$'`, which the box does not read through. A picture
+  copied alone is not pasted: `Cmd+V` says that `Ctrl+V` pastes it
+  into a program that takes pictures, as Claude Code does.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.
@@ -206,7 +217,10 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 
 | | |
 |---|---|
-| `Cmd+T` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new tab / jump / cycle tabs |
+| `Cmd+T` / `Cmd+[` `Cmd+]` | new tab / cycle the tabs of the group in front |
+| `Cmd+1–9` | jump to a group; with one group, to a tab |
+| `Cmd+Shift+T` / `Cmd+Shift+[` `Cmd+Shift+]` | new group / cycle groups |
+| `Cmd+Shift+←` / `Cmd+Shift+→` | move the tab to the previous / next group |
 | `Cmd+Enter` / `Cmd+Shift+Enter` | split right / down |
 | `Cmd+arrows` | move between panes |
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
@@ -227,12 +241,22 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 
 One leader key: `Cmd`. Add `Shift` for the sibling of an action (split
-right → split down, close pane → close tab, panes → blocks). On Linux
+right → split down, close pane → close tab, panes → blocks, tabs →
+groups). On Linux
 the leader is `Ctrl+Shift` and the sibling tier is `Ctrl+Alt`, since
-`Super` belongs to the window manager; tabs are `Alt+1–9` and
-`Ctrl+PageUp/PageDown`. The generated config lists every action, and
-has the lines that bring back the pre-0.5 layout (`Cmd+D` splits,
-`Cmd+W` closes the tab, `Cmd+↑/↓` walks blocks).
+`Super` belongs to the window manager; the digits are `Alt+1–9`, and
+tabs cycle on `Ctrl+PageUp/PageDown`. The other group keys are on the
+sibling tier: `Ctrl+Alt+T`, `Ctrl+Alt+[` `]` and `Ctrl+Alt+←/→`. Many
+Linux desktops keep `Ctrl+Alt+←/→` for workspaces and `Ctrl+Alt+T` to
+open a terminal; if yours does, rebind them under `[keys]`. The
+generated config lists every action, and has the lines that bring
+back the pre-0.5 layout (`Cmd+D` splits, `Cmd+W` closes the tab,
+`Cmd+↑/↓` walks blocks).
+
+The digits went from tabs to groups when groups came: `tab_1` to
+`tab_9` under `[keys]` are no longer actions. Flux ignores them and
+says so at launch, naming the `group_1` to `group_9` that has each
+key now. With one group the digits still pick its tabs.
 
 ## Configuration
 

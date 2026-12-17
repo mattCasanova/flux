@@ -64,6 +64,7 @@
 # is a known bug and 1 is never run. Of the 2,213 run, 2,056 are
 # noticed by a failing test, 29 by a hang, and 128 do not compile.
 #
+#   flux-changes    171 run    2 min (timed alone, later)
 #   flux-types      266 run    3 min
 #   flux-shell       88 run    1 min
 #   flux-input      472 run    5 min
@@ -73,7 +74,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The crates, smallest first.
-all_crates=(flux-types flux-shell flux-input flux-mux flux-terminal)
+all_crates=(flux-changes flux-types flux-shell flux-input flux-mux flux-terminal)
 crates=("${all_crates[@]}")
 if [ -n "${FLUX_MUTANTS_ONLY:-}" ]; then
     read -r -a crates <<<"$FLUX_MUTANTS_ONLY"
@@ -94,7 +95,7 @@ files_of() {
         globs=("$src/blocks.rs" "$src/clipboard.rs" "$src/links.rs" "$src/spans.rs"
             "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**")
         ;;
-    flux-types | flux-shell | flux-input | flux-mux)
+    flux-changes | flux-types | flux-shell | flux-input | flux-mux)
         globs=("crates/$1/src/**")
         ;;
     *)

@@ -11,7 +11,7 @@ fn tab_and_pane_actions_do_what_they_say() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
     assert_eq!((t.tabs(), t.current_tab()), (2, 1));
-    t.act(Action::Tab1);
+    t.act(Action::Group1);
     assert_eq!(t.current_tab(), 0);
     t.act(Action::NextTab);
     assert_eq!(t.current_tab(), 1);

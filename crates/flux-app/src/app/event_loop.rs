@@ -36,14 +36,17 @@ impl App {
     }
 
     pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
-        if self.mouse.sidebar_drag().is_some() {
-            // The edge of the sidebar is held: the move is its, and
-            // nothing under the pointer hears of it.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
-            if self.drag_sidebar_edge(position.x) {
-                return;
-            }
+        // Every road keeps track of the pointer: the first click after
+        // an overlay closes must land where the pointer is. Away from
+        // where a press just changed what lies under it, the pointer
+        // is guarded no longer.
+        self.mouse.last_cursor_pos = position;
+        self.mouse.in_window = true;
+        self.drop_click_guard_once_away();
+        // The edge of the sidebar is held: the move is its, and
+        // nothing under the pointer hears of it.
+        if self.mouse.sidebar_drag().is_some() && self.drag_sidebar_edge(position.x) {
+            return;
         }
         self.route_cursor_moved(position);
         self.show_pointer_shape();
@@ -51,23 +54,15 @@ impl App {
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
         if self.overlays.modal_open() {
-            // Keep tracking the pointer: the first click after the
-            // overlay closes must land where the pointer is.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
             self.handle_overlay_pointer();
         } else if self.term.settings_shown() {
             // Over the page, nothing under it is hovered; beside it,
             // the sidebar still is.
-            self.mouse.last_cursor_pos = position;
-            self.mouse.in_window = true;
-            let over_page = self.handle_settings_pointer();
-            let tab = if over_page {
-                None
+            if self.handle_settings_pointer() {
+                self.set_sidebar_hover(None);
             } else {
-                self.tab_under_pointer()
-            };
-            self.set_sidebar_hover(tab);
+                self.hover_under_pointer();
+            }
             self.aim_rail();
         } else {
             self.handle_mouse_moved(position);
@@ -207,6 +202,16 @@ impl App {
             WindowEvent::Focused(true) => self.access.mark_changed(),
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
+
+            WindowEvent::DroppedFile(path) => self.on_file_dropped(path),
+            // Nothing is lit while a file is held over the window; the
+            // log says it came, for when no drop follows.
+            WindowEvent::HoveredFile(path) => {
+                log::debug!("a file is held over the window: {}", path.display());
+            }
+            WindowEvent::HoveredFileCancelled => {
+                log::debug!("the file held over the window went away");
+            }
 
             _ => {}
         }

@@ -7,7 +7,7 @@
 use flux_terminal::state::TerminalState;
 use flux_types::num;
 
-use crate::mux::{NewPane, TabsFull};
+use crate::mux::{GroupsFull, NewPane, TabsFull};
 use flux_renderer::NoticeTone;
 use flux_terminal::SpawnSpec;
 
@@ -89,7 +89,7 @@ impl App {
     /// all, and a notice says so once it has. If nothing can be
     /// started, that is said on screen too. A full mux is not tried
     /// again in the default folder: it would refuse there as well.
-    fn open_beside_focus(
+    pub(super) fn open_beside_focus(
         &mut self,
         what: &str,
         mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
@@ -109,6 +109,7 @@ impl App {
         // A full mux started nothing, and would not in any folder.
         if let (Err(e), Some(folder)) = (&result, &usable)
             && !e.is::<TabsFull>()
+            && !e.is::<GroupsFull>()
         {
             // Debug form: the path came from terminal output and may
             // hold escape bytes that have no place in a log.
@@ -215,8 +216,7 @@ impl App {
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
         // next click (closing several tabs in a row, as in a browser).
-        let under = self.tab_under_pointer();
-        self.set_sidebar_hover(under);
+        self.hover_under_pointer();
     }
 
     /// A shell exited: drop its pane; if that empties its tab, close
@@ -405,6 +405,8 @@ impl App {
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
+        // The rows may have moved under a pointer that did not.
+        self.hover_under_pointer();
         self.update_display();
         self.update_input_display();
         self.view.request_redraw();
@@ -415,13 +417,18 @@ impl App {
 
     /// Window title follows the focused tab.
     pub(super) fn apply_focused_title(&self) {
-        let title = self
-            .term
-            .mux
-            .focused_tab()
-            .map_or_else(|| self.prefs.config.window.title.clone(), tab_label);
+        let title = self.window_title();
         if let Some(window) = &self.view.window {
             window.set_title(&title);
         }
+    }
+
+    /// The window's title: the focused tab's label, or the config's
+    /// title with no tab. The tab's group has no say in it.
+    pub(super) fn window_title(&self) -> String {
+        self.term
+            .mux
+            .focused_tab()
+            .map_or_else(|| self.prefs.config.window.title.clone(), tab_label)
     }
 }

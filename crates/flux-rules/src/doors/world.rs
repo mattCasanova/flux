@@ -101,10 +101,14 @@ pub(super) const ENV: Door = Door {
             "crates/flux-input/src/autocomplete/listing.rs",
             "`$NAME` in a path being completed is read from the environment",
         ),
+        file(
+            "crates/flux-app/src/changes/ask.rs",
+            "the names of `GIT_*` variables, each but four taken off git's environment (names only; no value is read)",
+        ),
     ],
 };
 
-/// Rule 5. The environment is read in five files.
+/// Rule 5. The environment is read in six files.
 #[test]
 fn the_environment_is_read_in_the_named_files() {
     ENV.check("the environment is read");
