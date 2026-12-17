@@ -178,3 +178,18 @@ fn a_diff_with_a_line_cut_short_is_not_whole() {
     let text = format!("{HEAD}@@ -0,0 +1 @@\n+{}\n", x(4097));
     assert!(!whole(&text, End::Whole));
 }
+
+/// git writes 80 bytes of the function a hunk is in at most. Up to
+/// the most bytes of a line are taken; past them, the header is not
+/// git's.
+#[test]
+fn a_function_s_text_past_the_most_bytes_of_a_line_is_refused() {
+    let header = |function: &str| format!("{HEAD}@@ -1 +1 @@ {function}\n-a\n+b\n");
+    let diff = diff::parse(header(&x(4096)).as_bytes(), End::Whole).unwrap();
+    assert_eq!(kept_hunks(&diff)[0].function, x(4096));
+    let refused = diff::parse(header(&x(4097)).as_bytes(), End::Whole).unwrap_err();
+    assert_eq!(
+        (refused.at, refused.why),
+        (5, "a function's text longer than git writes")
+    );
+}

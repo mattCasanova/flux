@@ -1,16 +1,12 @@
 //! Reading a diff line by line: which part and hunk a line belongs
 //! to, its numbers in each file, and which lines are kept.
 
-use super::{Body, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, header};
+use super::{Body, FileDiff, Hunk, Kind, LINE_BYTES, Line, MOST_LINES, Mode, header};
 use crate::records::End;
 
 /// The line git writes after one that ends its file with no newline
 /// (always in English: the app runs git with `LC_ALL=C`).
 const NO_NEWLINE: &[u8] = b"\\ No newline at end of file";
-
-/// The most bytes of one line kept: a minified file can be one line
-/// of megabytes.
-const LINE_BYTES: usize = 4_096;
 
 /// Where the reading is, and what it has made so far.
 #[derive(Default)]

@@ -18,6 +18,11 @@ use super::records::{self, End, Unread};
 /// and left out: a lockfile or generated code is read in an editor.
 pub const MOST_LINES: usize = 2_000;
 
+/// The most bytes of one line kept: a minified file can be one line
+/// of megabytes. A hunk's function text longer than this is refused:
+/// git writes 80 bytes of it at most.
+const LINE_BYTES: usize = 4_096;
+
 const WHAT: &str = "a diff";
 
 /// One file's diff.
@@ -116,8 +121,9 @@ pub struct Hunk {
     pub old: Span,
     /// Where it is in the new file.
     pub new: Span,
-    /// The text after the second `@@`: the line git took for the
-    /// start of the function the hunk is in. Often empty.
+    /// The text after the second `@@`: the start (80 bytes at most) of
+    /// the line git took for the start of the function the hunk is
+    /// in. Often empty.
     pub function: String,
     /// Its lines, as many as are kept (see [`MOST_LINES`]).
     pub lines: Vec<Line>,

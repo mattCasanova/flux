@@ -1,7 +1,7 @@
 //! The lines of a diff that are not lines of the file: a part's
 //! header, and a hunk's `@@` line.
 
-use super::{Body, FileChange, Mode, Part, Span};
+use super::{Body, FileChange, LINE_BYTES, Mode, Part, Span};
 use crate::records;
 
 /// A part as `diff --git` opens it, before its header says more.
@@ -94,6 +94,9 @@ pub(super) fn hunk(line: &[u8]) -> Result<(Span, Span, String), &'static str> {
         Some([b' ', text @ ..]) => text,
         Some(_) | None => return Err("text right after the closing `@@`"),
     };
+    if function.len() > LINE_BYTES {
+        return Err("a function's text longer than git writes");
+    }
     let ranges: Vec<&[u8]> = ranges.split(|b| *b == b' ').collect();
     let [old, new] = ranges.as_slice() else {
         return Err("a hunk header without two ranges");
