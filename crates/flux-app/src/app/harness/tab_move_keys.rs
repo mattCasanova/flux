@@ -124,3 +124,25 @@ fn a_press_runs_the_move_once() {
         assert_eq!(said.count(), 1, "{action:?}: {errors:?}");
     }
 }
+
+/// While a name is typed in a row of the sidebar, neither move runs,
+/// by its key or by the menu bar: the middle tab of three stays where
+/// it is, and the field keeps what was typed.
+#[test]
+fn a_name_being_typed_holds_the_tab_in_its_place() {
+    for rename in [Action::RenameTab, Action::RenameGroup] {
+        let Some(mut t) = a_draft_and_a_history(2) else {
+            return;
+        };
+        t.app.select_tab(1);
+        let before = t.arranged();
+        t.rename(rename);
+        t.type_text("api");
+        for action in [Action::MoveTabUp, Action::MoveTabDown] {
+            t.act(action);
+            t.pick_in_menu_bar(action);
+            assert_eq!(t.arranged(), before, "{action:?} in {rename:?}");
+            assert_eq!(t.field(), ("api".into(), 3), "{action:?} in {rename:?}");
+        }
+    }
+}

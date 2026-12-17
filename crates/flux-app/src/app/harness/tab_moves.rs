@@ -37,7 +37,7 @@ impl TestApp {
 
     /// The ids in the list's order, each group's places, and the tab
     /// on screen.
-    fn arranged(&self) -> (Vec<u64>, Vec<std::ops::Range<usize>>, usize) {
+    pub(super) fn arranged(&self) -> (Vec<u64>, Vec<std::ops::Range<usize>>, usize) {
         let ids = self.app.term.mux.tabs.iter().map(|tab| tab.id);
         (ids.collect(), self.group_tabs(), self.current_tab())
     }
