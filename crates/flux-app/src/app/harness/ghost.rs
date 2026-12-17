@@ -8,20 +8,33 @@ use accesskit::ActivationHandler;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::PopupState;
+use crate::config::FluxConfig;
 use crate::keys::Action;
 
 use super::scratch::Scratch;
-use super::test_app::TestApp;
+use super::test_app::{PROMPT, TestApp};
 
 impl TestApp {
     /// An app at a prompt whose history holds `commands`, oldest
     /// first.
     fn with_history(commands: &[&str]) -> Option<Self> {
-        let t = Self::new()?;
+        Self::with_history_and(commands, |_| {})
+    }
+
+    /// As [`Self::with_history`], with the shipped config changed by
+    /// `change`.
+    fn with_history_and(commands: &[&str], change: impl FnOnce(&mut FluxConfig)) -> Option<Self> {
+        let mut t = Self::bare_with(change)?;
+        t.app.new_tab();
+        t.feed(0, PROMPT);
         for command in commands {
             t.app.typing.history.append((*command).to_string());
         }
         Some(t)
+    }
+
+    fn ctrl(&mut self, letter: &str) {
+        self.chord(ModifiersState::CONTROL, Key::Character(letter.into()));
     }
 
     /// The focused input bar as last handed to the renderer: its
@@ -148,6 +161,112 @@ fn nothing_is_offered_while_the_history_is_walked() {
     assert_eq!(t.input(), "git status");
     t.key(NamedKey::Escape);
     assert_eq!(t.bar(), shown("git st", "atus"));
+}
+
+/// A key that takes what is offered.
+struct Taking {
+    name: &'static str,
+    press: fn(&mut TestApp),
+    /// The line once it has taken from ` status --short` after `git`.
+    taken: &'static str,
+}
+
+const TAKING_KEYS: [Taking; 3] = [
+    Taking {
+        name: "Right",
+        press: |t| t.key(NamedKey::ArrowRight),
+        taken: "git status --short",
+    },
+    Taking {
+        name: "End",
+        press: |t| t.key(NamedKey::End),
+        taken: "git status --short",
+    },
+    Taking {
+        name: "Alt+Right",
+        press: TestApp::alt_right,
+        taken: "git status",
+    },
+];
+
+/// `git` typed, then a search of the history that matches nothing:
+/// the box shows what was typed and the search words run together,
+/// and nothing is offered.
+fn a_failed_search(t: &mut TestApp) {
+    t.type_text("git");
+    assert_eq!(t.bar(), shown("git", " status --short"));
+    t.ctrl("r");
+    t.type_text("zzz");
+    assert_eq!(t.bar(), ("gitzzz".into(), None), "the search matched");
+}
+
+/// A key that ends a search that matched nothing puts back what was
+/// typed, and moves as it always has: what is offered for that line
+/// was not on screen when the key came, so the key takes none of it.
+/// Pressed again, now that it is shown, the key takes it.
+#[test]
+fn a_key_that_ends_a_failed_search_takes_nothing() {
+    let Some(mut t) = TestApp::with_history(&["git status --short"]) else {
+        return;
+    };
+    for Taking { name, press, taken } in TAKING_KEYS {
+        a_failed_search(&mut t);
+        press(&mut t);
+        let unseen = "took what was not on screen";
+        assert_eq!(
+            (t.input(), t.cursor()),
+            ("git".into(), 3),
+            "{name} {unseen}"
+        );
+        assert_eq!(t.bar(), shown("git", " status --short"), "{name}");
+        press(&mut t);
+        assert_eq!(t.input(), taken, "{name} pressed again");
+        t.ctrl("c");
+    }
+}
+
+/// The same for a key bound to an action that does nothing here: a
+/// move to the pane on the right, with one pane. The action ends the
+/// search before it declines, and the key, handed on to the box,
+/// takes nothing.
+#[test]
+fn a_bound_key_that_ends_a_failed_search_takes_nothing() {
+    let rebind = |config: &mut FluxConfig| {
+        let chord = "alt+right".to_string();
+        config.keys.insert("focus_pane_right".into(), chord);
+    };
+    let Some(mut t) = TestApp::with_history_and(&["git status --short"], rebind) else {
+        return;
+    };
+    a_failed_search(&mut t);
+    t.alt_right();
+    assert_eq!(
+        t.bar(),
+        shown("git", " status --short"),
+        "Alt+Right took it"
+    );
+    t.alt_right();
+    assert_eq!(t.input(), "git status", "pressed again");
+}
+
+/// A key that ends a search standing on a command leaves the command
+/// in the box and acts on it: Left moves into it, and Right moves and
+/// takes nothing that an older, longer command would offer.
+#[test]
+fn a_key_that_ends_a_search_on_a_command_only_moves() {
+    let Some(mut t) = TestApp::with_history(&["git status --short", "git status"]) else {
+        return;
+    };
+    t.type_text("git");
+    t.ctrl("r");
+    assert_eq!(t.input(), "git status", "the newest match");
+    t.key(NamedKey::ArrowLeft);
+    assert_eq!((t.input(), t.cursor()), ("git status".into(), 9));
+    t.ctrl("r");
+    assert_eq!((t.input(), t.cursor()), ("git status".into(), 10));
+    t.key(NamedKey::ArrowRight);
+    assert_eq!((t.input(), t.cursor()), ("git status".into(), 10));
+    assert_eq!(t.bar(), ("git status".into(), None));
 }
 
 /// With Tab's menu up nothing is offered, and Right, which is not the
