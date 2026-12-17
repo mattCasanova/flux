@@ -4,7 +4,8 @@
 //! command its line: keys and a paste, at a prompt or to a running
 //! command, a comment; and what costs nothing: Ctrl+C (at a prompt,
 //! once the shell marks it), keys to a full-screen program, an empty
-//! Enter. Each test names the wrong build it fails on.
+//! Enter, the line that sources the shell integration. Each test
+//! names the wrong build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -227,6 +228,22 @@ fn keys_thrown_away_or_read_by_a_program_cost_nothing() {
         ],
         true,
     );
+}
+
+/// The line that sources the integration script in a shell just
+/// started goes as Flux's own, not as the user's keys: the first
+/// command keeps its line. Wrong build: the line sent as keys
+/// (`Pane::send`), which costs that command its line.
+#[test]
+fn the_first_command_after_the_setup_line_keeps_its_line() {
+    let Some(mut t) = TestApp::bare() else { return };
+    t.app.new_tab();
+    t.app
+        .source_integration("source /flux/flux-integration.bash\n");
+    t.feed(0, PROMPT);
+    run(&mut t, 0, "echo one");
+    t.act(Action::RerunBlock);
+    assert_eq!(t.input(), "echo one");
 }
 
 /// An empty Enter sends nothing and leaves a line waiting as it

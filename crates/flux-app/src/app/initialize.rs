@@ -43,15 +43,7 @@ impl App {
         self.open_session(&crate::platform::sessions_dir(), grid)?;
 
         if let Some(source_cmd) = &source_cmd {
-            // Fallback path (bash/fish): source the script in each
-            // shell just started. Visible at startup — their invisible
-            // bootstraps (--rcfile / vendor_conf.d) are future work.
-            let now = self.now();
-            for (_, pane) in self.term.mux.all_panes_mut() {
-                if pane.send_setup(source_cmd.as_bytes(), now) {
-                    log::info!("Shell integration injected into pane {}", pane.id);
-                }
-            }
+            self.source_integration(source_cmd);
         }
 
         self.report_theme_problems();
@@ -60,6 +52,20 @@ impl App {
         self.view.request_redraw();
 
         Ok(())
+    }
+
+    /// The fallback path (bash/fish): source the integration script
+    /// in each shell just started. Visible at startup: their
+    /// invisible bootstraps (`--rcfile`, `vendor_conf.d`) are future
+    /// work. It goes as Flux's own line, not the user's keys, so it
+    /// costs the first command no line.
+    pub(super) fn source_integration(&mut self, source_cmd: &str) {
+        let now = self.now();
+        for (_, pane) in self.term.mux.all_panes_mut() {
+            if pane.send_setup(source_cmd.as_bytes(), now) {
+                log::info!("Shell integration injected into pane {}", pane.id);
+            }
+        }
     }
 
     /// Put up the menu bar. First of all: without it there is no
