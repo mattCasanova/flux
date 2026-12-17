@@ -55,4 +55,4 @@ are these thirteen, each after what its line says:
 - `grand-line.toml`: Harbor reworked after One Piece: deep sea, a sail-cream text, the straw hat's yellow and the red vest.
 - `bebop.toml`: after Cowboy Bebop: the title card's yellow, red and blue on deep space, old-paper text.
 - `matrix.toml`: green phosphor on black; every color leans green but red, kept for what failed.
-- `powershell.toml`: the blue Windows PowerShell console: near-white text on its deep blue, yellow for the accent as its commands are.
+- `powershell.toml`: the blue Windows PowerShell console: near-white text on its deep blue, yellow for the accent as its commands are. Five of its colors are from Windows Terminal's Campbell Powershell scheme, <https://github.com/microsoft/terminal> (MIT, Copyright (c) Microsoft Corporation): the background `#012456`, black `#0c0c0c` and white `#cccccc`, in the same places, and `#f9f1a5` and `#61d6d6`, in others. The rest are Flux's.

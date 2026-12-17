@@ -1,6 +1,11 @@
 # PowerShell (dark).
 # Flux's own: the blue Windows PowerShell console: near-white text on
 # its deep blue, yellow for the accent as its commands are.
+# Five of its colors are from Windows Terminal's Campbell Powershell
+# scheme (MIT License, Copyright (c) Microsoft Corporation),
+# github.com/microsoft/terminal: the background #012456, black #0c0c0c
+# and white #cccccc, in the same places, and #f9f1a5 and #61d6d6, in
+# others. The rest are Flux's.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: block_header, and under [ui]
 # divider, search_match, search_focus, scrollbar_thumb,
