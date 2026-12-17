@@ -18,12 +18,12 @@ impl Run {
     /// The prompt: the folder on a line of its own, or not; then `$ `.
     fn prompt(&mut self) {
         self.feed(A);
-        if self.two_lines {
+        if self.shell.two_lines {
             self.feed(format!("{} (main)\r\n", self.cwd).as_bytes());
         }
         self.feed(b"$ ");
         self.feed(B);
-        if self.bracketed {
+        if self.shell.bracketed {
             self.feed(b"\x1b[?2004h");
         }
     }
@@ -34,7 +34,7 @@ impl Run {
         if self.running.is_some() || !self.line.is_empty() || self.state.is_executing() {
             return;
         }
-        let clear: &[u8] = if self.two_lines {
+        let clear: &[u8] = if self.shell.two_lines {
             b"\x1b[1A\r\x1b[J"
         } else {
             b"\r\x1b[K"
@@ -96,7 +96,7 @@ impl Run {
         self.feed(b"^C\r\n");
         self.line.clear();
         self.line_mixed = false;
-        match self.flavor {
+        match self.shell.flavor {
             Flavor::Bash => {
                 self.start(None);
                 self.end(1);
@@ -112,13 +112,13 @@ impl Run {
     fn enter(&mut self) {
         let line = std::mem::take(&mut self.line);
         let mixed = std::mem::take(&mut self.line_mixed);
-        if self.bracketed {
+        if self.shell.bracketed {
             self.feed(b"\x1b[?2004l");
         }
         self.feed(b"\r\n");
         let trimmed = line.trim_start();
         if trimmed.is_empty() || trimmed.starts_with('#') {
-            match self.flavor {
+            match self.shell.flavor {
                 Flavor::Bash => {
                     self.start(None);
                     self.end(0);
@@ -195,7 +195,27 @@ impl Run {
             }
         }
         self.feed(&d(code));
+        if self.input.is_empty() && self.dice.below(3) == 0 {
+            self.prompt_due = true;
+        } else {
+            self.folder_and_prompt();
+        }
+    }
+
+    /// The folder and the prompt after an end, read apart from it: a
+    /// line may be submitted before them (only with nothing waiting
+    /// to be read, which would be the race the module head names).
+    /// The shell then reads at once.
+    pub(super) fn prompt_comes(&mut self) {
+        self.prompt_due = false;
+        if self.dice.below(2) == 0 {
+            let moved = self.state.cwd().map(PathBuf::from) != Some(PathBuf::from(&self.cwd));
+            self.counts.moved_before_folder += usize::from(moved);
+            self.counts.before_folder += 1;
+            self.submit_a_command();
+        }
         self.folder_and_prompt();
+        self.shell_reads();
     }
 
     /// A long command ends; the shell, at its prompt again, reads at

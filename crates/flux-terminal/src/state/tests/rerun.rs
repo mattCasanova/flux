@@ -357,6 +357,34 @@ fn a_key_at_the_prompt_costs_the_next_command_its_line() {
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);
 }
 
+/// Bash and zsh write a command's end and the folder after it apart:
+/// a line submitted between them runs in the new folder, and its
+/// block says so. A start before any folder is said keeps its line
+/// with none. Wrong build: the folder taken at the submit (the block
+/// says "/a").
+#[test]
+fn a_block_keeps_the_folder_the_shell_said_at_its_start() {
+    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    ran(&mut state, "pwd", &["?"]);
+    assert_eq!(state.block_to_rerun(), line("pwd"));
+    state.feed(b"\x1b]7;file://h/a\x1b\\");
+    prompt(&mut state);
+    state.submitted("cd /b");
+    state.feed(C);
+    state.feed(&d(0));
+    state.submitted("ls");
+    state.feed(b"\x1b]7;file://h/b\x1b\\");
+    prompt(&mut state);
+    state.feed(C);
+    state.feed(&d(0));
+    let folder = Some(std::path::PathBuf::from("/b"));
+    let ls = Rerun::Line {
+        line: "ls".into(),
+        folder,
+    };
+    assert_eq!(state.block_to_rerun(), ls);
+}
+
 /// The block picked out is the one run again, not the newest.
 /// (Fails a build that ignores the pick.)
 #[test]

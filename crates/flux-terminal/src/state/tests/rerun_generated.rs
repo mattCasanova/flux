@@ -6,14 +6,16 @@
 //! its line and what was not read, and the shell marks it as each
 //! does (`shell.rs`); Ctrl+L draws the screen again. Some commands
 //! are full-screen programs, which read every key. Blanks and
-//! comments start a command in bash and not in zsh or fish; `cd`
-//! moves it; prompts are of two lines or one; the same lines come
-//! again; the width changes with the scrollback full. Each command
-//! prints its own number, so its rows can be told after a change of
-//! width. At each start, and after every step, a block that keeps a
-//! line holds exactly the line the model shell ran on its rows, in
-//! the folder it ran in. Each kind of step is counted and held to a
-//! floor, so the runs cannot pass by doing little.
+//! comments start a command in bash and not in zsh or fish. `cd`
+//! moves the shell, and at times a command's end and the folder
+//! said after it come apart, with a line submitted between them.
+//! Prompts are of two lines or one; the same lines come again; the
+//! width changes with the scrollback full. Each command prints its
+//! own number, so its rows can be told after a change of width. At
+//! each start, and after every step, a block that keeps a line holds
+//! exactly the line the model shell ran on its rows, in the folder
+//! it ran in. Each kind of step is counted and held to a floor, so
+//! the runs cannot pass by doing little.
 //!
 //! Left out, by decision, as the one road to a wrong line still
 //! open: a line submitted after one command's end and before the
@@ -94,6 +96,10 @@ struct Counts {
     /// Keys and pastes a full-screen program read.
     eaten: usize,
     clears: usize,
+    /// Lines submitted between a command's end and the folder said
+    /// after it, and of those, after a `cd`.
+    before_folder: usize,
+    moved_before_folder: usize,
     starts: usize,
     /// Starts whose line was not one submit as sent.
     mixed: usize,
@@ -112,7 +118,7 @@ struct Counts {
 }
 
 impl Counts {
-    fn fields(&mut self) -> [&mut usize; 25] {
+    fn fields(&mut self) -> [&mut usize; 27] {
         [
             &mut self.submits,
             &mut self.several_raw,
@@ -128,6 +134,8 @@ impl Counts {
             &mut self.full_screen,
             &mut self.eaten,
             &mut self.clears,
+            &mut self.before_folder,
+            &mut self.moved_before_folder,
             &mut self.starts,
             &mut self.mixed,
             &mut self.long_runs,
@@ -180,19 +188,29 @@ const LINES: [&str; 10] = [
 const NOTHING: [&str; 4] = ["   ", "# note", "  # c", "\t"];
 const TYPED: [&str; 4] = ["git st", "ls", "x", "q"];
 
+/// What the model shell is, for a whole run.
+struct Shell {
+    flavor: Flavor,
+    /// Its prompt has the folder on a line of its own.
+    two_lines: bool,
+    /// It asks for pastes bracketed at its prompt.
+    bracketed: bool,
+}
+
 struct Run {
     state: TerminalState,
     dice: Dice,
-    flavor: Flavor,
-    two_lines: bool,
-    /// The shell asks for pastes bracketed at its prompt.
-    bracketed: bool,
+    shell: Shell,
     /// Written to the shell and not yet read.
     input: VecDeque<Input>,
     /// The shell's own line, as far as it has read.
     line: String,
     /// The shell's line holds more than one submit as sent.
     line_mixed: bool,
+    /// A command has ended and the shell has not yet said its folder
+    /// and drawn its prompt: bash and zsh write them apart from the
+    /// end, and Flux can read them apart.
+    prompt_due: bool,
     history: Vec<String>,
     cwd: String,
     running: Option<Running>,
@@ -208,12 +226,15 @@ impl Run {
         let mut run = Self {
             state: TerminalState::new(60, ROWS, SCROLLBACK, ResolvedTheme::default()),
             dice: Dice(seed),
-            flavor,
-            two_lines: seed % 2 == 1,
-            bracketed: !seed.is_multiple_of(5),
+            shell: Shell {
+                flavor,
+                two_lines: seed % 2 == 1,
+                bracketed: !seed.is_multiple_of(5),
+            },
             input: VecDeque::new(),
             line: String::new(),
             line_mixed: false,
+            prompt_due: false,
             history: Vec::new(),
             cwd: "/tmp".into(),
             running: None,
@@ -230,6 +251,11 @@ impl Run {
 
     /// One step, picked by the dice; then the blocks are checked.
     fn step(&mut self) {
+        if self.prompt_due {
+            self.prompt_comes();
+            self.check();
+            return;
+        }
         let box_has_keys = !self.state.is_executing();
         match (self.dice.below(24), box_has_keys) {
             (0..=5, true) => self.submit_a_command(),
@@ -327,6 +353,8 @@ fn a_block_keeps_only_the_line_the_shell_ran() {
         (total.full_screen, 80),
         (total.eaten, 65),
         (total.clears, 90),
+        (total.before_folder, 140),
+        (total.moved_before_folder, 15),
         (total.starts, 990),
         (total.mixed, 125),
         (total.long_runs, 325),

@@ -15,6 +15,7 @@
 //! and answers row queries.
 
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use flux_types::num;
@@ -168,28 +169,29 @@ impl SpanTracker {
         }
     }
 
-    /// OSC 133;C at `row`, at `now`. Without an open prompt span (integration
-    /// came alive mid-command) a header-less span starts here. Either
-    /// way the span takes the line waiting for it.
+    /// OSC 133;C at `row`, at `now`, with the shell last said to be in
+    /// `folder`. Without an open prompt span (integration came alive
+    /// mid-command) a header-less span starts here. Either way the span
+    /// takes the line waiting for it, run in `folder`.
     ///
     /// A second C while the last span is ALREADY executing is an echo
     /// of the same command start from a second shell integration
     /// emitting its own OSC 133 set (iTerm2's does — dogfood 08-23,
     /// pain #26) and is ignored; minting a span from it planted
     /// phantom blocks on output rows.
-    pub(crate) fn output_start(&mut self, row: AbsRow, now: Instant) {
+    pub(crate) fn output_start(&mut self, row: AbsRow, now: Instant, folder: Option<&Path>) {
         match self.spans.back_mut() {
             Some(last) if last.span.at_prompt() => {
                 last.span.output_start = Some(row);
                 last.span.started_at = Some(now);
-                last.ran = self.pending.take();
+                last.ran = self.pending.take(folder);
             }
             Some(last) if !last.span.is_closed() => self.pending.drop_at_a_second_start(),
             _ => {
                 let mut span = Entry::new(Span::new(row));
                 span.span.output_start = Some(row);
                 span.span.started_at = Some(now);
-                span.ran = self.pending.take();
+                span.ran = self.pending.take(folder);
                 self.spans.push_back(span);
             }
         }

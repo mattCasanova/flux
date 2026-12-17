@@ -10,10 +10,10 @@ const CTRL_C: u8 = 0x03;
 impl TerminalState {
     /// `line` has gone to the shell, every byte of it and the Enter
     /// after it. The block the shell's next `C` opens keeps it, if no
-    /// other line went first.
+    /// other line went first, with the folder the shell last said it
+    /// was in at that `C`.
     pub fn submitted(&mut self, line: &str) {
-        let folder = self.block_capture.cwd();
-        self.tracker.submitted(line, folder);
+        self.tracker.submitted(line);
     }
 
     /// A submit went in parts: several lines sent raw, which the

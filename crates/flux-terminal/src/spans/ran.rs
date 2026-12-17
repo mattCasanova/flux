@@ -4,8 +4,12 @@
 //! The pane says when a line has gone to the shell, Enter and all
 //! (`TerminalState::submitted`). The line then waits ([`Pending`])
 //! for the shell's `C`, which takes it onto the block that `C`
-//! opens ([`Ran`]). The grid's echo of a command is never read for
-//! this: it is a display string, cut short and joined with spaces.
+//! opens ([`Ran`]), with the folder the shell last said (OSC 7). The
+//! shell says its folder before the prompt it reads the line at, so
+//! that is the folder the line ran in; at the submit, the folder may
+//! not have come yet (bash and zsh write it apart from the `D` before
+//! it). The grid's echo of a command is never read for this: it is a
+//! display string, cut short and joined with spaces.
 //! A block with no line is accepted; a block with another block's
 //! line is the one thing that must not happen.
 //!
@@ -123,7 +127,7 @@ pub(crate) enum Ran {
     /// Enter, a Ctrl+C at the prompt).
     Nothing,
     /// The one line submitted for it, and the folder the shell said
-    /// it was in when the line was sent.
+    /// it was in when it started it.
     Kept {
         line: String,
         folder: Option<PathBuf>,
@@ -140,11 +144,8 @@ pub(crate) enum Pending {
     /// None waits.
     #[default]
     None,
-    /// One line, and the folder the shell was in when it was sent.
-    Line {
-        line: String,
-        folder: Option<PathBuf>,
-    },
+    /// One line.
+    Line(String),
     /// Which line the next `C` runs is not known: more than one was
     /// sent, or a blank or a comment, or a line after keys.
     Unknown,
@@ -171,11 +172,11 @@ pub enum Rerun {
     /// There is no block to run again.
     NoBlock,
     /// The line submitted for the block, and the folder the shell
-    /// said it was in then, if it had said.
+    /// said it was in when it started the line, if it had said.
     Line {
         /// The line, whole, as it was sent.
         line: String,
-        /// The shell's folder when the line was sent.
+        /// The shell's folder when it started the line.
         folder: Option<PathBuf>,
     },
     /// The block ran a command, and Flux kept no line for it.
@@ -211,31 +212,32 @@ impl Ran {
 }
 
 impl Pending {
-    /// `line` went to the shell in `folder`. It waits, to be kept,
+    /// `line` went to the shell. It waits, to be kept,
     /// only when it is a command and nothing waits before it; any
     /// other submit leaves what waits unknown. A second line is not
     /// joined to the first. A blank line or a comment runs nothing,
     /// but bash starts a command for it all the same (its prompt's
     /// own hooks), and that start must take no line: not one sent
     /// before it, nor one sent after it that the shell had not read.
-    fn submitted(&mut self, line: &str, folder: Option<PathBuf>) {
+    fn submitted(&mut self, line: &str) {
         let trimmed = line.trim_start();
         let runs_nothing = trimmed.is_empty() || trimmed.starts_with('#');
         *self = match self {
-            Self::None if !runs_nothing => Self::Line {
-                line: line.to_string(),
-                folder,
-            },
-            Self::None | Self::Line { .. } | Self::Unknown | Self::Typed => Self::Unknown,
+            Self::None if !runs_nothing => Self::Line(line.to_string()),
+            Self::None | Self::Line(_) | Self::Unknown | Self::Typed => Self::Unknown,
         };
     }
 
-    /// A `C` opened a command: what it ran. Nothing waits after,
-    /// unless keys wait that the start did not take.
-    pub(super) fn take(&mut self) -> Ran {
+    /// A `C` opened a command in `folder`, as the shell last said
+    /// it: what it ran. Nothing waits after, unless keys wait that the
+    /// start did not take.
+    pub(super) fn take(&mut self, folder: Option<&Path>) -> Ran {
         match std::mem::take(self) {
-            Self::Line { line, .. } if line.len() > KEEP_MOST => Ran::TooLong,
-            Self::Line { line, folder } => Ran::Kept { line, folder },
+            Self::Line(line) if line.len() > KEEP_MOST => Ran::TooLong,
+            Self::Line(line) => Ran::Kept {
+                line,
+                folder: folder.map(Path::to_path_buf),
+            },
             Self::Unknown | Self::None => Ran::NotKept,
             Self::Typed => {
                 *self = Self::Typed;
@@ -258,7 +260,7 @@ impl Pending {
     /// by the next start either. The shell did not read the user's
     /// input for it: what else waits is left as it was.
     pub(super) fn drop_at_a_second_start(&mut self) {
-        if matches!(self, Self::Line { .. }) {
+        if matches!(self, Self::Line(_)) {
             *self = Self::Unknown;
             log::warn!(
                 "a command's start came while one runs, with a line waiting for its start; the line is not kept"
@@ -268,10 +270,9 @@ impl Pending {
 }
 
 impl SpanTracker {
-    /// `line` went to the shell, Enter and all, with the shell in
-    /// `folder`.
-    pub(crate) fn submitted(&mut self, line: &str, folder: Option<&Path>) {
-        self.pending.submitted(line, folder.map(Path::to_path_buf));
+    /// `line` went to the shell, Enter and all.
+    pub(crate) fn submitted(&mut self, line: &str) {
+        self.pending.submitted(line);
     }
 
     /// Keys or a paste of the user's, or part of a submit, went to

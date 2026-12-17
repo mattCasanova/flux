@@ -17,10 +17,10 @@ fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
         match step.as_ref() {
             "A" => t.prompt_start(row),
             "B" => t.prompt_end(row, 2),
-            "C" => t.output_start(row, now),
+            "C" => t.output_start(row, now, None),
             "D" => t.command_end(row, Some(0), now),
             "-" => t.typed(),
-            sent => t.submitted(sent.strip_prefix('>').unwrap(), None),
+            sent => t.submitted(sent.strip_prefix('>').unwrap()),
         }
     }
 }
@@ -40,14 +40,14 @@ fn kept(line: &str) -> Ran {
 }
 
 /// The block a `C` opens keeps the line, and the folder the shell
-/// was in. A block no `C` opened ran nothing. (Fails a build that
-/// keeps nothing, or drops the folder.)
+/// was in at that `C`. A block no `C` opened ran nothing. (Fails a
+/// build that keeps nothing, or drops the folder.)
 #[test]
 fn the_block_a_start_opens_keeps_the_line_and_its_folder() {
     let mut t = SpanTracker::new();
-    play(&mut t, &["A", "B"]);
-    t.submitted("ls -la", Some(Path::new("/tmp/one")));
-    play(&mut t, &["C", "D", "A"]);
+    play(&mut t, &["A", "B", ">ls -la"]);
+    t.output_start(3, Instant::now(), Some(Path::new("/tmp/one")));
+    play(&mut t, &["D", "A"]);
     let rans: Vec<Ran> = t.entries().map(|entry| entry.ran.clone()).collect();
     let folder = Some(PathBuf::from("/tmp/one"));
     let ls = Ran::Kept {
