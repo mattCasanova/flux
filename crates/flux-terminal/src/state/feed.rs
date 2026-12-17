@@ -20,7 +20,7 @@ use std::time::Instant;
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::vte::ansi::Timeout;
 
-use super::reflow::SpanFingerprint;
+use super::reflow::{BlocksRead, FoundBy};
 use super::{HISTORY_SLACK, TermEvent, TerminalState};
 
 /// Bytes fed between history checks. Bounds the lines one step can push
@@ -114,7 +114,7 @@ impl TerminalState {
     /// left (keep what the blocks looked like), back (find them
     /// again, the history settled first, as after a resize), or as
     /// it was (the blocks read go).
-    fn screens_switched(&mut self, was_alt: bool, blocks: Option<Vec<SpanFingerprint>>) {
+    fn screens_switched(&mut self, was_alt: bool, blocks: Option<BlocksRead>) {
         match (was_alt, self.is_alt_screen()) {
             (false, true) => self.blocks_before_alt = blocks,
             (true, false) => {
@@ -166,7 +166,7 @@ impl TerminalState {
             return;
         }
         if let Some(blocks) = before {
-            self.reanchor_spans(blocks);
+            self.reanchor_spans(blocks, FoundBy::Cursor);
         } else {
             // Every request for the screen is seen at its last byte,
             // with the main screen in front, so this should not be:
@@ -175,7 +175,7 @@ impl TerminalState {
             log::error!(
                 "the width changed under a full-screen program whose start was not seen: earlier blocks are no longer marked"
             );
-            self.reanchor_spans(Vec::new());
+            self.reanchor_spans(BlocksRead::none(), FoundBy::Cursor);
         }
     }
 
@@ -267,5 +267,5 @@ impl TerminalState {
 /// screen as it was before the request, and the blocks read then.
 pub(super) struct HeldSwitch {
     was_alt: bool,
-    blocks: Option<Vec<SpanFingerprint>>,
+    blocks: Option<BlocksRead>,
 }

@@ -2,9 +2,9 @@
 //! block is fingerprinted: its header, its length in logical lines,
 //! a hash of its text, and its place, counted in logical lines from
 //! the cursor's. After it, each is put back at that count from the
-//! cursor's line, and only if it reads there as it did ([`count`]
-//! says why the count holds, and what becomes of a block that does
-//! not read so). No block is searched for by its text: a search is
+//! cursor's line, found again by the count the change keeps, and
+//! only if it reads there as it did ([`count`] says why the count
+//! holds, and what becomes of a block that does not read so). No block is searched for by its text: a search is
 //! fooled by text (a prompt of two lines starts the same in one
 //! folder; a command can print a prompt's first line), and one
 //! block found on the wrong rows pushes every later one along.
@@ -29,9 +29,39 @@ use alacritty_terminal::term::cell::Flags;
 
 use super::{Dimensions, Span, TerminalState, num};
 use crate::spans::{Entry, Ran};
-use count::{Losses, Place};
+use count::{CursorLine, Losses, Place};
 
 mod count;
+
+/// The blocks as read before a change of width, and where the
+/// cursor's logical line was among the grid's then (none when it was
+/// not found: no block has a place).
+pub(super) struct BlocksRead {
+    pub(super) blocks: Vec<SpanFingerprint>,
+    cursor: Option<CursorLine>,
+}
+
+impl BlocksRead {
+    /// No block read.
+    pub(super) const fn none() -> Self {
+        Self {
+            blocks: Vec::new(),
+            cursor: None,
+        }
+    }
+}
+
+/// How the cursor's logical line is found again after a change of
+/// width: by the count of lines the change keeps ([`count`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FoundBy {
+    /// As many lines from the grid's top as before: a wider screen.
+    Top,
+    /// As many lines from the grid's bottom as before: a narrower.
+    Bottom,
+    /// The main screen's own cursor: after a full-screen program.
+    Cursor,
+}
 
 /// What a block looks like independent of row numbers, and where it
 /// is by count: captured before a column reflow, placed after.
@@ -265,11 +295,11 @@ impl TerminalState {
         (row, left.min(self.cols))
     }
 
-    pub(super) fn capture_span_fingerprints(&self) -> Vec<SpanFingerprint> {
+    pub(super) fn capture_span_fingerprints(&self) -> BlocksRead {
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
         let bottom = num::i64_from_usize(self.rows);
-        let lines = self.line_starts();
+        let lines = self.line_starts(FoundBy::Cursor, None);
         let mut out = Vec::new();
         let mut below_screen = 0usize;
         for Entry { span, ran } in self.tracker.entries() {
@@ -322,21 +352,28 @@ impl TerminalState {
                 "{below_screen} blocks start below the screen's {bottom} rows (scrollback {history}); they are not carried through the change of width"
             );
         }
-        out
+        BlocksRead {
+            blocks: out,
+            cursor: lines.as_ref().map(count::LineStarts::cursor_line),
+        }
     }
 
     /// Put each fingerprinted block back at its count from the
-    /// cursor's line, if it reads there as it did, and rebuild the
-    /// span list at the new rows. A block not placed is dropped
-    /// whole; the block selection follows its block; what a block ran
-    /// follows it unless [`doubtful`].
-    pub(super) fn reanchor_spans(&mut self, fingerprints: Vec<SpanFingerprint>) {
+    /// cursor's line, found again as `by` says, if it reads there as
+    /// it did, and rebuild the span list at the new rows. A block not
+    /// placed is dropped whole; the block selection follows its
+    /// block; what a block ran follows it unless [`doubtful`].
+    pub(super) fn reanchor_spans(&mut self, read: BlocksRead, by: FoundBy) {
+        let BlocksRead {
+            blocks: fingerprints,
+            cursor,
+        } = read;
         let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
         let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
         let mut losses = Losses::default();
-        let Some(lines) = self.line_starts() else {
+        let Some(lines) = self.line_starts(by, cursor) else {
             // Said in `line_starts`; no block can be placed.
             self.tracker.replace_spans(new_spans);
             self.selected_block = None;

@@ -199,7 +199,7 @@ pub struct TerminalState {
     /// the screen, kept while it has it. A width change then reflows
     /// the main screen out of sight; when the program leaves, the
     /// blocks are found again by these. `None` on the main screen.
-    blocks_before_alt: Option<Vec<reflow::SpanFingerprint>>,
+    blocks_before_alt: Option<reflow::BlocksRead>,
     /// The width changed while a full-screen program had the screen.
     width_changed_under_alt: bool,
     /// A switch of screens a synchronized update holds back.
@@ -421,23 +421,38 @@ impl TerminalState {
         if cols_changed && under_alt {
             self.width_changed_under_alt = true;
         }
+        // The rows first, on their own, as alacritty does inside one
+        // change: they move no logical line, and the count a change
+        // of width keeps is a count of the width's change alone.
+        if cols_changed && rows != self.rows {
+            self.resize_grid(self.cols, rows);
+        }
         // A width change reflows the scrollback and scrambles row
         // identity — capture each block's content fingerprint first,
         // re-anchor afterwards (pain #27: blocks survive splits).
-        let fingerprints = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
-        self.cols = cols;
-        self.rows = rows;
-        let dims = TermDimensions { cols, rows };
-        self.term.resize(dims);
-        // Shrinking rows pushes lines into history — count them.
-        self.settle_history();
+        let blocks = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
+        let found_by = if cols > self.cols {
+            reflow::FoundBy::Top
+        } else {
+            reflow::FoundBy::Bottom
+        };
+        self.resize_grid(cols, rows);
         if cols_changed {
             self.view_floor = self.screen_top();
-            if let Some(fingerprints) = fingerprints {
-                self.reanchor_spans(fingerprints);
+            if let Some(blocks) = blocks {
+                self.reanchor_spans(blocks, found_by);
             }
         }
         true
+    }
+
+    /// Give alacritty's grid the size, then keep its history counted.
+    fn resize_grid(&mut self, cols: usize, rows: usize) {
+        self.cols = cols;
+        self.rows = rows;
+        self.term.resize(TermDimensions { cols, rows });
+        // Shrinking rows pushes lines into history — count them.
+        self.settle_history();
     }
 }
 

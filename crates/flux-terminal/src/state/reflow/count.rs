@@ -2,11 +2,29 @@
 //! lines from the cursor's, never searched for by its text.
 //!
 //! alacritty's reflow joins and splits rows only inside a logical
-//! line, and keeps the cursor on its cell; rows change first, and
-//! move whole lines between the screen and the scrollback. So the
-//! number of logical lines between a block's first and the cursor's
-//! is the same after the change as before, unless the oldest rows
-//! are thrown away or rows under the cursor are cut.
+//! line. So the number of logical lines between a block's first and
+//! the cursor's line is the same after the change as before, unless
+//! the oldest rows are thrown away or rows under the cursor are cut.
+//! The cursor itself is not always left on its line, so its line is
+//! found again by the count the change keeps ([`FoundBy`]):
+//!
+//! - A narrower screen keeps every logical line but those thrown
+//!   away at the top: the cursor's line is as many lines from the
+//!   grid's bottom as before. The cursor may not be: alacritty moves
+//!   it up a row for each row made under it, and stops it at the
+//!   screen's top (a program that moved it up, text under it).
+//! - A wider screen joins rows, so the history only shrinks and no
+//!   line is thrown away at the top: the cursor's line is as many
+//!   lines from the top as before. The cursor may not be: in a
+//!   wrapped line with text after it, or past the text of its row,
+//!   alacritty leaves it on a blank row of its own, and the lines
+//!   under it move down.
+//! - A change of rows moves no line: it is made first, on its own,
+//!   and the blocks read after it (`TerminalState::resize`).
+//! - After a full-screen program the width may have changed more
+//!   than once, and the main screen could not be read between: its
+//!   own cursor is taken, which sits at the start of a blank line
+//!   after the command's echo, where neither case arises.
 //!
 //! Each block captured has one outcome. One not placed is lost
 //! whole: no span, no exit code, no line, never another's rows.
@@ -30,11 +48,20 @@
 //!   The count is wrong.
 //!
 //! A block that holds the cursor's line (a running command) is
-//! hashed down to that line and no further, before and after alike:
-//! the rows under the cursor are the ones a wider screen deletes.
+//! hashed down to the line above it and no further, before and after
+//! alike: a wider screen can split the cursor's line, and deletes
+//! rows under it.
 
 use super::super::{Dimensions, TerminalState, num};
-use super::SpanFingerprint;
+use super::{FoundBy, SpanFingerprint};
+
+/// Where the cursor's logical line was among the grid's when the
+/// blocks were read: its index from the top, and how many there were.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CursorLine {
+    index: usize,
+    lines: usize,
+}
 
 /// Where each logical line of the grid starts, top to bottom, and
 /// which of them holds the cursor.
@@ -107,11 +134,26 @@ impl Losses {
     }
 }
 
+impl LineStarts {
+    /// Where the cursor's line is among them.
+    pub(super) const fn cursor_line(&self) -> CursorLine {
+        CursorLine {
+            index: self.cursor,
+            lines: self.starts.len(),
+        }
+    }
+}
+
 impl TerminalState {
     /// Where every logical line starts, from the scrollback's top row
-    /// to the screen's bottom, and which holds the cursor. None, with
-    /// an error, if the cursor's line is not among them.
-    pub(super) fn line_starts(&self) -> Option<LineStarts> {
+    /// to the screen's bottom, and which is the cursor's: found by its
+    /// cursor, or from where it was `before` by the count `by` keeps.
+    /// None, said, if it is not among them.
+    pub(super) fn line_starts(
+        &self,
+        by: FoundBy,
+        before: Option<CursorLine>,
+    ) -> Option<LineStarts> {
         let top = -num::i64_from_usize(self.term.grid().history_size());
         let bottom = num::i64_from_usize(self.rows);
         let mut starts = Vec::new();
@@ -120,13 +162,43 @@ impl TerminalState {
             starts.push(l);
             l = self.logical_line_end(l);
         }
-        let cursor_line = self.cursor_line_start(top);
-        let Ok(cursor) = starts.binary_search(&cursor_line) else {
+        let cursor = match (by, before) {
+            (FoundBy::Cursor, _) => {
+                let cursor_line = self.cursor_line_start(top);
+                let Ok(cursor) = starts.binary_search(&cursor_line) else {
+                    log::error!(
+                        "the cursor's line starts at grid line {cursor_line}, which no line read from the top starts at: no block is counted from it"
+                    );
+                    return None;
+                };
+                cursor
+            }
+            (FoundBy::Top, Some(before)) => before.index,
+            (FoundBy::Bottom, Some(before)) => {
+                let under = before.lines - before.index;
+                let Some(cursor) = starts.len().checked_sub(under) else {
+                    log::error!(
+                        "a narrower screen holds {} logical lines, fewer than the {under} from the cursor's down before it: no block is counted from it",
+                        starts.len()
+                    );
+                    return None;
+                };
+                cursor
+            }
+            (FoundBy::Top | FoundBy::Bottom, None) => {
+                log::debug!(
+                    "no line was read before the change of width (the read said why): no block is counted"
+                );
+                return None;
+            }
+        };
+        if cursor >= starts.len() {
             log::error!(
-                "the cursor's line starts at grid line {cursor_line}, which no line read from the top starts at: no block is counted from it"
+                "the cursor's line, found by {by:?}, is line {cursor} of {}: no block is counted from it",
+                starts.len()
             );
             return None;
-        };
+        }
         Some(LineStarts { starts, cursor })
     }
 
@@ -142,8 +214,8 @@ impl TerminalState {
 
     /// The place of a block that starts at grid line `start`, `total`
     /// logical lines long when it has ended: none when it starts
-    /// inside a logical line. Its text is hashed here, to the
-    /// cursor's line at most when it holds it.
+    /// inside a logical line. Its text is hashed here, to the line
+    /// above the cursor's at most when it holds it.
     pub(super) fn count_place(
         &self,
         lines: &LineStarts,
@@ -158,10 +230,10 @@ impl TerminalState {
         };
         let offset = num::i64_from_usize(lines.cursor) - num::i64_from_usize(index);
         let hashed = if offset >= 0 {
-            let to_cursor = num::usize_from_i64(offset) + 1;
+            let above_cursor = num::usize_from_i64(offset);
             Some(match total {
-                Some(total) => total.min(to_cursor),
-                None => to_cursor,
+                Some(total) => total.min(above_cursor),
+                None => above_cursor,
             })
         } else {
             total

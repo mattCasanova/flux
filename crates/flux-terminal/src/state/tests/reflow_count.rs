@@ -15,7 +15,13 @@ fn wide_prompt() -> String {
 
 /// A block: a prompt of `first` and `$ ` (or `$ ` alone), `line`
 /// submitted and echoed, `output` printed, exit `code`.
-fn block(state: &mut TerminalState, first: Option<&str>, line: &str, output: &[&str], code: i32) {
+pub(super) fn block(
+    state: &mut TerminalState,
+    first: Option<&str>,
+    line: &str,
+    output: &[&str],
+    code: i32,
+) {
     prompt(state, first);
     state.submitted(line);
     state.feed(format!("{line}\r\n").as_bytes());
@@ -27,7 +33,7 @@ fn block(state: &mut TerminalState, first: Option<&str>, line: &str, output: &[&
 }
 
 /// The waiting prompt: `first`, if given, then `$ `.
-fn prompt(state: &mut TerminalState, first: Option<&str>) {
+pub(super) fn prompt(state: &mut TerminalState, first: Option<&str>) {
     state.feed(A);
     if let Some(first) = first {
         state.feed(format!("{first}\r\n").as_bytes());
@@ -38,7 +44,7 @@ fn prompt(state: &mut TerminalState, first: Option<&str>) {
 
 /// Each block's echo row (the row its prompt ends on) and exit code,
 /// oldest first.
-fn echoes(state: &TerminalState) -> Vec<(String, Option<i32>)> {
+pub(super) fn echoes(state: &TerminalState) -> Vec<(String, Option<i32>)> {
     state
         .tracker
         .entries()
@@ -52,7 +58,7 @@ fn echoes(state: &TerminalState) -> Vec<(String, Option<i32>)> {
         .collect()
 }
 
-fn mine(echo: &str, code: i32) -> (String, Option<i32>) {
+pub(super) fn mine(echo: &str, code: i32) -> (String, Option<i32>) {
     (echo.to_string(), Some(code))
 }
 

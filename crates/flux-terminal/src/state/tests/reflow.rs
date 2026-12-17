@@ -4,6 +4,7 @@
 use log::Level;
 
 use super::*;
+use crate::state::reflow::FoundBy;
 use flux_testlog::{at, logged};
 
 /// A 10-column, 6-row screen: `ab` on line 0, 25 letters wrapped
@@ -153,9 +154,9 @@ fn a_block_not_found_after_a_reflow_is_dropped_quietly() {
     cycle(&mut state, "$ ", "gone", &["out"], 0);
     assert!(state.select_block_step(-1));
     let (blocks, log) = logged(|| state.capture_span_fingerprints());
-    assert_eq!((blocks.len(), at(&log, Level::Error).len()), (1, 0));
+    assert_eq!((blocks.blocks.len(), at(&log, Level::Error).len()), (1, 0));
     state.feed(b"\x1b[H\x1b[2J\x1b[3J");
-    let ((), log) = logged(|| state.reanchor_spans(blocks));
+    let ((), log) = logged(|| state.reanchor_spans(blocks, FoundBy::Cursor));
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert_eq!((spans_of(&state), state.selected_block), (vec![], None));
 }
@@ -176,7 +177,7 @@ fn blocks_that_start_below_the_screen_are_left_out_aloud() {
     state.tracker.replace_spans(spans.into());
     let (blocks, log) = logged(|| state.capture_span_fingerprints());
     let said = at(&log, Level::Error);
-    assert_eq!((blocks.len(), said.len()), (1, 1), "{said:?}");
+    assert_eq!((blocks.blocks.len(), said.len()), (1, 1), "{said:?}");
     assert!(
         said.iter()
             .all(|line| line.starts_with("2 blocks start below the screen's 24 rows")),
