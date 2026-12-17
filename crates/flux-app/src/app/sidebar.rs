@@ -222,7 +222,7 @@ impl App {
         let slide = self.sidebar.sweep.phase(now);
         for (row, shown) in plan.rows.iter().enumerate() {
             let drawn = match shown {
-                Shown::Tab { tab, place, .. } => {
+                Shown::Tab { tab, digit, .. } => {
                     let facts = TabFacts::of(tab, now);
                     if self.sidebar.hover == Some(row) && tab.page().is_none() {
                         rows.card = Some(tab_card(tab, &facts, now));
@@ -231,11 +231,9 @@ impl App {
                     if matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))) {
                         rows.sliding = true;
                     }
-                    SidebarRow::Tab(self.sidebar_entry(tab, *place, &facts, sweep))
+                    SidebarRow::Tab(self.sidebar_entry(tab, *digit, &facts, sweep))
                 }
-                Shown::Group { k, group, open } => {
-                    SidebarRow::Group(self.group_row(*k, group, *open, now))
-                }
+                Shown::Group(at) => SidebarRow::Group(self.group_row(at, now)),
             };
             rows.list.rows.push(drawn);
         }
@@ -260,21 +258,24 @@ impl App {
         })
     }
 
-    /// The chord `go` is bound to, short, for a row's far end ("⌘1").
-    /// Empty for a row with no key, which is usual: past the ninth, a
-    /// page, or an action unbound.
-    fn row_hint(&self, go: Option<Action>) -> String {
-        go.and_then(|go| self.prefs.keymap.chord_for(go))
+    /// The chord of digit key `digit` (from 0), short, for a row's far
+    /// end ("⌘1"). Empty for a row no digit goes to, which is usual:
+    /// past the ninth, a tab while there are groups, or a digit
+    /// unbound.
+    fn digit_hint(&self, digit: Option<usize>) -> String {
+        let action = digit.and_then(|n| Action::GROUPS.get(n));
+        action
+            .and_then(|action| self.prefs.keymap.chord_for(*action))
             .map(super::super::keys::Chord::to_symbols)
             .unwrap_or_default()
     }
 
-    /// The sidebar's entry for `tab`, at `place` in the group in front
-    /// (`None` for a page).
+    /// The sidebar's entry for `tab`, which digit key `digit` goes to,
+    /// if one does.
     fn sidebar_entry(
         &self,
         tab: &crate::mux::Tab,
-        place: Option<usize>,
+        digit: Option<usize>,
         facts: &TabFacts,
         sweep: Option<flux_renderer::Sweep>,
     ) -> flux_renderer::SidebarEntry {
@@ -290,7 +291,7 @@ impl App {
                 Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
                 None => flux_renderer::Icon::SquareTerminal,
             },
-            hint: self.row_hint(place.and_then(|place| Action::TABS.get(place).copied())),
+            hint: self.digit_hint(digit),
             sweep,
         }
     }

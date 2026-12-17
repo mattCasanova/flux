@@ -23,6 +23,7 @@ mod completion;
 mod completion_list;
 mod completion_place;
 mod config_reload;
+mod digits;
 mod ghost;
 mod group_box;
 mod group_rows;

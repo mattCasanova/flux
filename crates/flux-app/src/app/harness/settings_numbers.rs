@@ -211,7 +211,7 @@ fn the_line_height_goes_from_a_half_to_four() {
         assert_eq!(t.number(Setting::LineHeight), typed, "the end of the range");
         assert!(!t.notice(), "said: {:?}", t.notice_text());
         // The shell's pane is fitted when its tab is in front.
-        t.act(Action::Tab1);
+        t.act(Action::Group1);
         t.app.update_display();
         t.app.view.renderer.as_mut().unwrap().capture().unwrap();
         let shell = &t.app.term.mux.focused_pane().unwrap().terminal;

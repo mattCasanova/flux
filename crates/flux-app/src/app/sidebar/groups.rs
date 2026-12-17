@@ -9,6 +9,7 @@ use flux_renderer::{GroupRow, TabStatus};
 
 use super::facts::{status_of, strongest};
 use crate::app::App;
+use crate::app::groups::{Digit, digit_goes_to};
 use crate::keys::Action;
 use crate::mux::{GroupView, MuxState, Tab};
 
@@ -28,17 +29,21 @@ pub(super) enum Shown<'a> {
         /// Its place among all the tabs.
         index: usize,
         tab: &'a Tab,
-        /// Its place in the group in front, which a go-to-tab key
-        /// reaches; `None` for a page.
-        place: Option<usize>,
+        /// The digit key (from 0) that goes to it, if one does.
+        digit: Option<usize>,
     },
-    Group {
-        /// Its place among the groups.
-        k: usize,
-        group: GroupView<'a>,
-        /// It is the group in front: its row heads the box.
-        open: bool,
-    },
+    Group(GroupAt<'a>),
+}
+
+/// A group's row, as the groups stand.
+pub(super) struct GroupAt<'a> {
+    /// Its place among the groups.
+    pub(super) k: usize,
+    pub(super) group: GroupView<'a>,
+    /// It is the group in front: its row heads the box.
+    pub(super) open: bool,
+    /// The digit key (from 0) that brings it forward, if one does.
+    pub(super) digit: Option<usize>,
 }
 
 impl Shown<'_> {
@@ -46,7 +51,7 @@ impl Shown<'_> {
     pub(super) const fn row_of(&self) -> RowOf {
         match self {
             Self::Tab { tab, .. } => RowOf::Tab(tab.id),
-            Self::Group { k, .. } => RowOf::Group(*k),
+            Self::Group(at) => RowOf::Group(at.k),
         }
     }
 }
@@ -66,10 +71,13 @@ pub(super) struct Plan<'a> {
 pub(super) fn plan(mux: &MuxState) -> Plan<'_> {
     let groups = mux.groups();
     let open = mux.open_group();
-    let open_tabs = open
-        .and_then(|k| groups.get(k))
-        .map(|group| group.tabs.clone());
-    let tab_row = |index, tab| tab_row(open_tabs.as_ref(), index, tab);
+    let (count, tabs) = (groups.len(), mux.tabs.len());
+    let digit = |to| (0..Action::GROUPS.len()).find(|n| digit_goes_to(count, tabs, *n) == Some(to));
+    let tab_row = |index, tab| Shown::Tab {
+        index,
+        tab,
+        digit: digit(Digit::Tab(index)),
+    };
     if groups.len() < 2 && groups.iter().all(|group| group.name.is_none()) {
         let rows = mux.tabs.iter().enumerate();
         return Plan {
@@ -82,11 +90,12 @@ pub(super) fn plan(mux: &MuxState) -> Plan<'_> {
     for (k, group) in groups.into_iter().enumerate() {
         let (start, tabs) = (rows.len(), group.tabs.clone());
         let is_open = open == Some(k);
-        rows.push(Shown::Group {
+        rows.push(Shown::Group(GroupAt {
             k,
             group,
             open: is_open,
-        });
+            digit: digit(Digit::Group(k)),
+        }));
         if is_open {
             for index in shells(mux, tabs) {
                 rows.extend(mux.tabs.get(index).map(|tab| tab_row(index, tab)));
@@ -98,16 +107,6 @@ pub(super) fn plan(mux: &MuxState) -> Plan<'_> {
     let pages = pages.filter(|(_, tab)| tab.page().is_some());
     rows.extend(pages.map(|(index, tab)| tab_row(index, tab)));
     Plan { rows, open_box }
-}
-
-/// The row of `tab`, at `index` among the tabs, with its place in the
-/// group in front if it is a shell of that group (whose tabs are at
-/// `open_tabs`).
-fn tab_row<'a>(open_tabs: Option<&Range<usize>>, index: usize, tab: &'a Tab) -> Shown<'a> {
-    let place = open_tabs
-        .filter(|tabs| tabs.contains(&index) && tab.page().is_none())
-        .map(|tabs| index - tabs.start);
-    Shown::Tab { index, tab, place }
 }
 
 /// The places of the shells among `tabs`, a group's places. A page or
@@ -135,30 +134,24 @@ fn shells(mux: &MuxState, tabs: Range<usize>) -> impl Iterator<Item = usize> + '
 }
 
 impl App {
-    /// Group `k`'s row: its name, or "Group" and its number until it
+    /// A group's row: its name, or "Group" and its number until it
     /// has one; how many tabs it holds; for a closed group the
     /// strongest mark among its tabs (the open group's tabs show their
-    /// own); and the key that brings it forward.
-    pub(super) fn group_row(
-        &self,
-        k: usize,
-        group: &GroupView<'_>,
-        open: bool,
-        now: std::time::Instant,
-    ) -> GroupRow {
-        let name = match group.name {
+    /// own); and the digit key that brings it forward, if one does.
+    pub(super) fn group_row(&self, at: &GroupAt<'_>, now: std::time::Instant) -> GroupRow {
+        let name = match at.group.name {
             Some(name) => name.to_string(),
-            None => format!("Group {}", k + 1),
+            None => format!("Group {}", at.k + 1),
         };
         GroupRow {
             name,
-            count: group.tabs.len(),
-            mark: if open {
+            count: at.group.tabs.len(),
+            mark: if at.open {
                 TabStatus::Idle
             } else {
-                self.closed_mark(group, now)
+                self.closed_mark(&at.group, now)
             },
-            hint: self.row_hint(Action::GROUPS.get(k).copied()),
+            hint: self.digit_hint(at.digit),
         }
     }
 

@@ -5,6 +5,7 @@
 use flux_renderer::{SidebarList, SidebarRow, TabStatus};
 use flux_types::num;
 
+use crate::app::PopupState;
 use crate::keys::Action;
 
 use super::groups::two_groups;
@@ -13,7 +14,7 @@ use super::test_app::{RUNNING, TestApp, finished};
 
 impl TestApp {
     /// The sidebar's list as last drawn, and its focused row.
-    fn drawn_list(&self) -> (SidebarList, usize) {
+    pub(super) fn drawn_list(&self) -> (SidebarList, usize) {
         let (list, focused, ..) = self
             .app
             .sidebar
@@ -24,7 +25,7 @@ impl TestApp {
     }
 
     /// The short chord bound to `action`, as a row's far end shows it.
-    fn hint_of(&self, action: Action) -> String {
+    pub(super) fn hint_of(&self, action: Action) -> String {
         let chord = self.app.prefs.keymap.chord_for(action).unwrap();
         chord.to_symbols()
     }
@@ -37,7 +38,7 @@ impl TestApp {
 }
 
 /// Each row's kind, top to bottom.
-fn kinds(list: &SidebarList) -> Vec<&'static str> {
+pub(super) fn kinds(list: &SidebarList) -> Vec<&'static str> {
     let kind = |row: &SidebarRow| match row {
         SidebarRow::Tab(_) => "tab",
         SidebarRow::Group(_) => "group",
@@ -46,7 +47,7 @@ fn kinds(list: &SidebarList) -> Vec<&'static str> {
 }
 
 /// Each row's hint, top to bottom.
-fn hints(list: &SidebarList) -> Vec<String> {
+pub(super) fn hints(list: &SidebarList) -> Vec<String> {
     let hint = |row: &SidebarRow| match row {
         SidebarRow::Tab(entry) => entry.hint.clone(),
         SidebarRow::Group(group) => group.hint.clone(),
@@ -64,17 +65,17 @@ fn groups(list: &SidebarList) -> Vec<(String, usize, TabStatus)> {
 }
 
 /// A group's row shows its name ("Group 2" until it has one), its
-/// count and the key that brings it forward; a tab's row the key for
-/// its place in the open group; the settings page's row none.
+/// count and the digit key that brings it forward. With two groups
+/// the digits are the groups': no tab's row has one, nor the page's.
 #[test]
 fn each_row_shows_the_key_that_goes_to_it() {
     let Some(mut t) = two_groups() else { return };
     t.act(Action::OpenSettings);
     let (list, _) = t.drawn_list();
     let shown = if cfg!(target_os = "macos") {
-        ["⇧⌘1", "⇧⌘2", "⌘1", "⌘2", ""]
+        ["⌘1", "⌘2", "", "", ""]
     } else {
-        ["Ctrl+Alt+1", "Ctrl+Alt+2", "Alt+1", "Alt+2", ""]
+        ["Alt+1", "Alt+2", "", "", ""]
     };
     assert_eq!(hints(&list), shown);
     let idle = TabStatus::Idle;
@@ -108,6 +109,36 @@ fn a_press_on_each_kind_of_row() {
     t.click(x, y);
     assert_eq!(t.tabs(), 2);
     assert_eq!([t.tab_id(0), t.tab_id(1)], kept, "tab 1 closed");
+}
+
+/// With a shell of the open group on screen, a press on that group's
+/// row changes nothing: not the tab on screen, not its find bar.
+#[test]
+fn the_open_groups_row_does_nothing_with_its_shell_in_front() {
+    let Some(mut t) = two_groups() else { return };
+    t.app.select_tab(1);
+    t.act(Action::Find);
+    t.click_row(1);
+    assert_eq!(t.current_tab(), 1, "not the group's tab last in front");
+    assert!(matches!(t.app.overlays.popup, PopupState::Search));
+}
+
+/// With the settings page in front, a press on the open group's row
+/// leaves the page for the group's tab last in front, as the group's
+/// key does.
+#[test]
+fn the_open_groups_row_leaves_the_settings_page() {
+    let Some(mut t) = two_groups() else { return };
+    t.app.select_tab(1);
+    t.act(Action::OpenSettings);
+    assert_eq!(kinds(&t.drawn_list().0)[1], "group", "group 2's row");
+    t.click_row(1);
+    assert!(!t.app.term.settings_shown());
+    assert_eq!(t.current_tab(), 1);
+    t.act(Action::OpenSettings);
+    t.act(Action::Group2);
+    assert!(!t.app.term.settings_shown());
+    assert_eq!(t.current_tab(), 1, "the key goes to the same tab");
 }
 
 /// Two group rows above the open group's tabs move nothing by a row:
@@ -163,18 +194,18 @@ fn a_page_is_never_inside_the_box() {
 
 /// With one group, unnamed, the rows are the tabs as they always
 /// were: no group row, no box, the focused row the tab on screen's,
-/// a key on each of the first nine. The tab keys reach no page, so
-/// the settings page's row has no key. Once the one group has a name
-/// it has a row, and its tabs a box.
+/// a digit on each of the first nine, the settings page's row among
+/// them. Once the one group has a name it has a row, and its tabs a
+/// box; the digits are still the tabs', and the group's row has none.
 #[test]
 fn with_one_unnamed_group_the_rows_are_the_tabs() {
     let Some(mut t) = TestApp::new() else { return };
     for _ in 1..10 {
         t.act(Action::NewTab);
     }
-    t.act(Action::Tab3);
+    t.act(Action::Group3);
     let (list, focused) = t.drawn_list();
-    let keys = Action::TABS.map(|tab| t.hint_of(tab));
+    let keys = Action::GROUPS.map(|digit| t.hint_of(digit));
     let tenth = String::new();
     assert_eq!(
         hints(&list),
@@ -187,15 +218,14 @@ fn with_one_unnamed_group_the_rows_are_the_tabs() {
         t.act(Action::CloseTab);
     }
     t.act(Action::OpenSettings);
-    let first = t.hint_of(Action::Tab1);
-    assert_eq!(hints(&t.drawn_list().0), [first, String::new()]);
-    t.act(Action::Tab2);
-    assert_eq!(t.current_tab(), 1, "the page stays in front");
+    let [first, second] = [Action::Group1, Action::Group2].map(|digit| t.hint_of(digit));
+    assert_eq!(hints(&t.drawn_list().0), [first.clone(), second.clone()]);
     assert!(t.app.term.mux.name_group(0, Some("flux".into())));
     t.app.update_sidebar();
     let (list, _) = t.drawn_list();
     assert_eq!(kinds(&list), ["group", "tab", "tab"]);
     assert_eq!(list.open_box, Some(0..2));
+    assert_eq!(hints(&list), [String::new(), first, second]);
 }
 
 /// A closed group's row carries the strongest mark among its tabs,
@@ -226,8 +256,7 @@ fn a_closed_groups_row_carries_its_strongest_mark() {
     t.act(Action::Group2);
     t.act(Action::Group1);
     assert_eq!(marks(&t), [TabStatus::Idle, TabStatus::Failed], "not seen");
-    t.act(Action::Group2);
-    t.act(Action::Tab1);
+    t.app.select_tab(1);
     t.act(Action::Group1);
     assert_eq!(marks(&t), [TabStatus::Idle, TabStatus::Idle]);
 }

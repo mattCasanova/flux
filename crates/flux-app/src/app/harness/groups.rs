@@ -1,6 +1,6 @@
-//! Tab groups from the keys: the tab keys inside the group in front,
-//! going between groups, starting one and moving a tab to another,
-//! as each meets the find bar, the settings page and a full window.
+//! Tab groups from the keys: going between groups, starting one and
+//! moving a tab to another, as each meets the find bar, the settings
+//! page and a full window. The digit keys are in `digits`.
 
 use std::ops::Range;
 
@@ -40,22 +40,6 @@ impl TestApp {
     }
 }
 
-/// The tab keys count in the group in front: the first key is that
-/// group's first tab, and a key past its last tab does nothing.
-#[test]
-fn the_tab_keys_count_in_the_group_in_front() {
-    let Some(mut t) = two_groups() else { return };
-    t.act(Action::Tab1);
-    assert_eq!(t.current_tab(), 1, "group 2's first tab, not the list's");
-    t.act(Action::Tab2);
-    assert_eq!(t.current_tab(), 2);
-    t.act(Action::Tab3);
-    assert_eq!(t.current_tab(), 2, "group 2 has two tabs");
-    t.act(Action::Group1);
-    t.act(Action::Tab2);
-    assert_eq!(t.current_tab(), 0, "group 1 has one tab");
-}
-
 /// Going to a group shows the tab last in front there, puts the find
 /// bar away (it was the other tab's), and lays that tab's panes out
 /// in the window as it is now, though it changed size while they
@@ -63,7 +47,7 @@ fn the_tab_keys_count_in_the_group_in_front() {
 #[test]
 fn going_to_a_group_closes_the_find_bar_and_lays_its_tab_out() {
     let Some(mut t) = two_groups() else { return };
-    t.act(Action::Tab1);
+    t.app.select_tab(1);
     let before = t.focus_width();
     t.app.handle_resize(1200, 1000);
     let width = t.focus_width();
@@ -109,8 +93,7 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     t.act(Action::NewTab);
     t.act(Action::NewGroup);
     t.act(Action::NewTab);
-    t.act(Action::Group1);
-    t.act(Action::Tab1);
+    t.app.select_tab(0);
     // Group 1 in front, its first tab on screen.
     assert_eq!((t.group_tabs(), t.current_tab()), (vec![0..2, 2..4], 0));
     let moving = t.tab_id(0);

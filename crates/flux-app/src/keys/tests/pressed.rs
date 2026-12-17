@@ -17,7 +17,7 @@ fn shifted_digit_and_punctuation_chords_resolve() {
     // And any the user binds: digits and brackets under Ctrl+Shift.
     let mut overrides = HashMap::new();
     for n in 1..=9 {
-        overrides.insert(format!("tab_{n}"), format!("ctrl+shift+{n}"));
+        overrides.insert(format!("group_{n}"), format!("ctrl+shift+{n}"));
     }
     overrides.insert("prev_tab".to_string(), "ctrl+shift+[".to_string());
     overrides.insert("next_tab".to_string(), "ctrl+shift+]".to_string());
@@ -27,7 +27,7 @@ fn shifted_digit_and_punctuation_chords_resolve() {
         let n = i + 1;
         assert_eq!(
             press_shifted(&linux, typed, &n.to_string(), ctrl_shift),
-            Some(Action::TABS[i]),
+            Some(Action::GROUPS[i]),
             "ctrl+shift+{n}"
         );
     }
@@ -193,7 +193,7 @@ fn named_key_and_digit_defaults_resolve_when_pressed_on_linux() {
         Some(Action::NextTab)
     );
     assert_eq!(named(&linux, NamedKey::PageUp, ctrl), Some(Action::PrevTab));
-    assert_eq!(press(&linux, "3", alt), Some(Action::Tab3));
+    assert_eq!(press(&linux, "3", alt), Some(Action::Group3));
     assert_eq!(press(&linux, "z", ctrl), Some(Action::Undo));
     // Plain Ctrl+C is the shell's.
     assert_eq!(press(&linux, "c", ctrl), None);
@@ -286,12 +286,13 @@ fn unshifted_symbols_do_not_fall_back() {
     );
 }
 
-/// The group chords as a Mac reports them. Shift is held: winit gives
-/// the symbol as the logical key (`!`, `}`, `{`, as
+/// The group chords as a Mac reports them. The digits come with Cmd
+/// alone, and go to the groups; with Shift too they are not Flux's
+/// (macOS takes 3, 4 and 5 for screenshots). With Shift held, winit
+/// gives the symbol as the logical key (`}`, `{`, as
 /// `charactersIgnoringModifiers` keeps Shift) and the key itself as
-/// `key_without_modifiers` (`1`, `]`, `[`); a letter comes as a
-/// capital, an arrow as a named key. The same keys without Shift stay
-/// the tabs'.
+/// `key_without_modifiers` (`]`, `[`); a letter comes as a capital, an
+/// arrow as a named key. The same keys without Shift stay the tabs'.
 #[test]
 fn group_chords_resolve_as_a_mac_reports_them() {
     let mac = Keymap::defaults_for(true);
@@ -302,9 +303,9 @@ fn group_chords_resolve_as_a_mac_reports_them() {
     let symbols = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
     for (i, typed) in symbols.iter().enumerate() {
         let key = (i + 1).to_string();
-        let pressed = press_shifted(&mac, typed, &key, cmd_shift);
-        assert_eq!(pressed, Some(Action::GROUPS[i]), "cmd+shift+{key}");
-        assert_eq!(press(&mac, &key, cmd), Some(Action::TABS[i]), "cmd+{key}");
+        assert_eq!(press(&mac, &key, cmd), Some(Action::GROUPS[i]), "cmd+{key}");
+        let shifted = press_shifted(&mac, typed, &key, cmd_shift);
+        assert_eq!(shifted, None, "cmd+shift+{key}");
     }
     let shifted = |typed: &str, base: &str| press_shifted(&mac, typed, base, cmd_shift);
     assert_eq!(shifted("}", "]"), Some(Action::NextGroup));
@@ -317,14 +318,19 @@ fn group_chords_resolve_as_a_mac_reports_them() {
     assert_eq!(press(&mac, "[", cmd), Some(Action::PrevTab));
 }
 
-/// The group chords as Linux reports them: Ctrl+Alt changes no key.
+/// The group chords as Linux reports them: Alt and Ctrl+Alt change no
+/// key. The digits come with Alt; with Ctrl+Alt they are not Flux's.
 #[test]
 fn group_chords_resolve_as_linux_reports_them() {
     let linux = Keymap::defaults_for(false);
-    let ctrl_alt = mods(false, true, true, false);
+    let (alt, ctrl_alt) = (
+        mods(false, false, true, false),
+        mods(false, true, true, false),
+    );
     for (i, group) in Action::GROUPS.into_iter().enumerate() {
         let key = (i + 1).to_string();
-        assert_eq!(press(&linux, &key, ctrl_alt), Some(group), "ctrl+alt+{key}");
+        assert_eq!(press(&linux, &key, alt), Some(group), "alt+{key}");
+        assert_eq!(press(&linux, &key, ctrl_alt), None, "ctrl+alt+{key}");
     }
     assert_eq!(press(&linux, "]", ctrl_alt), Some(Action::NextGroup));
     assert_eq!(press(&linux, "[", ctrl_alt), Some(Action::PrevGroup));

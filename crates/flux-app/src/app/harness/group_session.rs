@@ -26,9 +26,8 @@ fn groups_names_and_front_tabs_come_back_at_launch() {
     t.act(Action::NewGroup);
     t.act(Action::NewTab);
     assert!(t.app.term.mux.name_group(1, Some("sites".into())));
-    t.act(Action::Tab1);
-    t.act(Action::Group1);
-    t.act(Action::Tab1);
+    t.app.select_tab(2);
+    t.app.select_tab(0);
     let saved = groups_of(&t);
     assert_eq!(
         saved,

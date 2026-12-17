@@ -27,7 +27,7 @@ mod defaults;
 mod keymap;
 
 pub(crate) use chord::{Chord, KeySpec};
-pub(crate) use keymap::Keymap;
+pub(crate) use keymap::{Keymap, retired_in};
 
 /// The group an action is listed under in the cheat sheet and the
 /// command palette.
@@ -166,20 +166,15 @@ macro_rules! actions {
 }
 
 actions! {
+    #[expect(
+        clippy::enum_variant_names,
+        reason = "each variant is named as the action it stands for (`Action::NewTab`), so an action has one name in both enums"
+    )]
     Tabs in tabs {
         NewTab          => "new_tab",           "New tab",                 Global;
         CloseTab        => "close_tab",         "Close tab",               Global;
         NextTab         => "next_tab",          "Next tab",                Global;
         PrevTab         => "prev_tab",          "Previous tab",            Global;
-        Tab1            => "tab_1",             "Go to tab 1",             Global;
-        Tab2            => "tab_2",             "Go to tab 2",             Global;
-        Tab3            => "tab_3",             "Go to tab 3",             Global;
-        Tab4            => "tab_4",             "Go to tab 4",             Global;
-        Tab5            => "tab_5",             "Go to tab 5",             Global;
-        Tab6            => "tab_6",             "Go to tab 6",             Global;
-        Tab7            => "tab_7",             "Go to tab 7",             Global;
-        Tab8            => "tab_8",             "Go to tab 8",             Global;
-        Tab9            => "tab_9",             "Go to tab 9",             Global;
     }
     Groups in groups {
         NewGroup        => "new_group",         "New group",               Global;
@@ -246,20 +241,8 @@ actions! {
 }
 
 impl Action {
-    /// The nine go-to-tab actions, in order: `TABS[0]` is tab 1.
-    pub(crate) const TABS: [Self; 9] = [
-        Self::Tab1,
-        Self::Tab2,
-        Self::Tab3,
-        Self::Tab4,
-        Self::Tab5,
-        Self::Tab6,
-        Self::Tab7,
-        Self::Tab8,
-        Self::Tab9,
-    ];
-
-    /// The nine go-to-group actions, in order: `GROUPS[0]` is group 1.
+    /// The nine digit actions, in order: `GROUPS[0]` is group 1, on
+    /// the 1 key. With one group they go to its tabs instead.
     pub(crate) const GROUPS: [Self; 9] = [
         Self::Group1,
         Self::Group2,
@@ -272,26 +255,9 @@ impl Action {
         Self::Group9,
     ];
 
-    /// For a go-to-tab action, the zero-based tab index.
-    pub(crate) fn tab_index(self) -> Option<usize> {
-        Self::TABS.iter().position(|a| *a == self)
-    }
-
     /// For a go-to-group action, the zero-based group index.
     pub(crate) fn group_index(self) -> Option<usize> {
         Self::GROUPS.iter().position(|a| *a == self)
-    }
-
-    /// For one of the nine go-to actions of a kind (tabs, groups), the
-    /// nine and its place among them, from 0. Lists show each nine as
-    /// one row, under the first.
-    pub(crate) fn one_of_nine(self) -> Option<(&'static [Self; 9], usize)> {
-        let among = |nine: &'static [Self; 9]| {
-            nine.iter()
-                .position(|a| *a == self)
-                .map(|place| (nine, place))
-        };
-        among(&Self::TABS).or_else(|| among(&Self::GROUPS))
     }
 
     /// Runs before any popup gets the key.
@@ -326,13 +292,16 @@ impl Action {
     }
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        if let Some(action) = Self::ALL.iter().copied().find(|a| a.name() == name) {
-            return Some(action);
-        }
-        // `tab_N` has always been read as a number, so `tab_01` in an
-        // existing config keeps working.
+        Self::ALL.iter().copied().find(|a| a.name() == name)
+    }
+
+    /// For a name `[keys]` took once and takes no more, the action that
+    /// has its key now: `tab_1` to `tab_9` (read as a number, as they
+    /// always were, so `tab_01` too) gave the digit keys to the groups,
+    /// `group_1` to `group_9`.
+    pub(crate) fn replacing(name: &str) -> Option<Self> {
         let n: usize = name.strip_prefix("tab_")?.parse().ok()?;
-        Self::TABS.get(n.checked_sub(1)?).copied()
+        Self::GROUPS.get(n.checked_sub(1)?).copied()
     }
 }
 

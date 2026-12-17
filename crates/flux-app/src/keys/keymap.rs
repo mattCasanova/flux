@@ -9,6 +9,28 @@ use super::Action;
 use super::chord::Chord;
 use super::defaults::DefaultChords;
 
+/// What is said of `name`, a name `[keys]` takes no more, whose key
+/// `now` has.
+fn retired(name: &str, now: Action) -> String {
+    format!(
+        "[keys] {name} is no longer an action: its key goes to {} now",
+        now.name()
+    )
+}
+
+/// What is said of each name in `overrides` that `[keys]` takes no
+/// more (`tab_1`), in the order of the names: each with the action
+/// that has its key now. They are ignored; this is for the screen.
+pub(crate) fn retired_in(overrides: &HashMap<String, String>) -> Vec<String> {
+    let mut names: Vec<&String> = overrides.keys().collect();
+    names.sort_unstable();
+    let said = names.into_iter().filter_map(|name| {
+        let now = Action::replacing(name)?;
+        Some(retired(name, now))
+    });
+    said.collect()
+}
+
 /// Chord → action lookup, built from defaults + `[keys]` overrides.
 #[derive(Debug, Clone)]
 pub(crate) struct Keymap {
@@ -85,7 +107,10 @@ impl Keymap {
         by_name.sort_unstable();
         for (name, chord_text) in by_name {
             let Some(action) = Action::from_name(name) else {
-                log::warn!("[keys] unknown action {name:?}; ignoring");
+                match Action::replacing(name) {
+                    Some(now) => log::warn!("{}; ignoring", retired(name, now)),
+                    None => log::warn!("[keys] unknown action {name:?}; ignoring"),
+                }
                 continue;
             };
             let unbind = chord_text.trim().is_empty();

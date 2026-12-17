@@ -7,7 +7,7 @@
 use flux_terminal::state::TerminalState;
 use flux_types::num;
 
-use crate::mux::{NewPane, TabsFull};
+use crate::mux::{GroupsFull, NewPane, TabsFull};
 use flux_renderer::NoticeTone;
 use flux_terminal::SpawnSpec;
 
@@ -109,6 +109,7 @@ impl App {
         // A full mux started nothing, and would not in any folder.
         if let (Err(e), Some(folder)) = (&result, &usable)
             && !e.is::<TabsFull>()
+            && !e.is::<GroupsFull>()
         {
             // Debug form: the path came from terminal output and may
             // hold escape bytes that have no place in a log.

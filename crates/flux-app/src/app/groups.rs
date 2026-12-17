@@ -4,13 +4,39 @@
 
 use super::App;
 
+/// Where a digit key goes: a tab, by its place among the tabs, or a
+/// group, by its place among the groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Digit {
+    Tab(usize),
+    Group(usize),
+}
+
+/// Where digit key `n` (from 0) goes, with `groups` groups and `tabs`
+/// tabs. With one group the digits go to the tabs, as they did before
+/// there were groups: the `n`th row of the list, the settings page
+/// among them. With more they go to the groups. Nowhere past the last.
+/// The keys and the sidebar's hints both ask here.
+pub(super) const fn digit_goes_to(groups: usize, tabs: usize, n: usize) -> Option<Digit> {
+    if groups < 2 {
+        if n < tabs { Some(Digit::Tab(n)) } else { None }
+    } else if n < groups {
+        Some(Digit::Group(n))
+    } else {
+        None
+    }
+}
+
 impl App {
-    /// Show the `n`th tab (from 0) of the group in front. Past the
-    /// group's end it does nothing.
-    pub(super) fn select_in_group(&mut self, n: usize) {
-        self.leaving_settings();
-        if self.term.mux.select_in_group(n) {
-            self.after_tab_switch();
+    /// Digit key `n` (from 0): show the tab or bring forward the group
+    /// it goes to now ([`digit_goes_to`]). Past the last it does
+    /// nothing, as a digit past the last tab always did.
+    pub(super) fn go_to_digit(&mut self, n: usize) {
+        let groups = self.term.mux.groups().len();
+        match digit_goes_to(groups, self.term.mux.tabs.len(), n) {
+            Some(Digit::Tab(index)) => self.select_tab(index),
+            Some(Digit::Group(k)) => self.select_group(k),
+            None => {}
         }
     }
 

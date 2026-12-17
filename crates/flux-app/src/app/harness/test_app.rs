@@ -12,7 +12,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::{App, KeyInput, Screen};
 use crate::config::FluxConfig;
-use crate::keys::{Action, KeySpec};
+use crate::keys::{Action, Chord, KeySpec};
 
 use super::shells::{Refuse, Shell, Shells};
 
@@ -307,16 +307,16 @@ impl TestApp {
             .chord_for(action)
             .unwrap_or_else(|| panic!("{action:?} has no chord"))
             .clone();
-        let mut mods = ModifiersState::empty();
-        mods.set(ModifiersState::SUPER, chord.cmd);
-        mods.set(ModifiersState::CONTROL, chord.ctrl);
-        mods.set(ModifiersState::ALT, chord.alt);
-        mods.set(ModifiersState::SHIFT, chord.shift);
+        self.press_chord(&chord);
+    }
+
+    /// Press `chord`, whatever it is bound to here, if anything.
+    pub(super) fn press_chord(&mut self, chord: &Chord) {
         let logical = match chord.key {
             KeySpec::Char(c) => Key::Character(c.to_string().as_str().into()),
             KeySpec::Named(named) => Key::Named(named),
         };
-        self.chord(mods, logical);
+        self.chord(chord.modifiers(), logical);
     }
 
     // ---- mouse ----

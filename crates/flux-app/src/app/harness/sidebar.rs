@@ -10,7 +10,7 @@ fn a_background_tab_is_flagged_when_its_command_fails_and_cleared_when_shown() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
     t.feed(1, PROMPT);
-    t.act(Action::Tab1);
+    t.act(Action::Group1);
 
     t.feed(1, RUNNING);
     t.feed(1, &finished(2));
@@ -18,7 +18,7 @@ fn a_background_tab_is_flagged_when_its_command_fails_and_cleared_when_shown() {
         t.app.term.mux.tabs[1].attention,
         Some(crate::mux::Attention::Failed)
     );
-    t.act(Action::Tab2);
+    t.act(Action::Group2);
     assert_eq!(t.app.term.mux.tabs[1].attention, None);
 }
 
@@ -303,7 +303,7 @@ fn sidebar_entries_say_their_kind_and_their_key() {
         .app
         .prefs
         .keymap
-        .chord_for(Action::Tab1)
+        .chord_for(Action::Group1)
         .unwrap()
         .to_symbols();
     assert_eq!(entries[0].hint, first);

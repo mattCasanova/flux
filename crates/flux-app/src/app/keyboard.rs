@@ -214,15 +214,6 @@ impl App {
             tabs::Action::CloseTab => self.close_current_tab(),
             tabs::Action::NextTab => self.cycle_tab(1),
             tabs::Action::PrevTab => self.cycle_tab(-1),
-            tabs::Action::Tab1
-            | tabs::Action::Tab2
-            | tabs::Action::Tab3
-            | tabs::Action::Tab4
-            | tabs::Action::Tab5
-            | tabs::Action::Tab6
-            | tabs::Action::Tab7
-            | tabs::Action::Tab8
-            | tabs::Action::Tab9 => self.go_to_tab(action.into()),
         }
         true
     }
@@ -230,7 +221,8 @@ impl App {
     /// Run an action of the Groups category. The step to the next or
     /// previous group and the moves decline with one group: the key is
     /// not ours, and goes on as it did before there were groups (as
-    /// moving the focus does with one pane).
+    /// moving the focus does with one pane). A digit and a new group
+    /// never decline.
     fn run_group_action(&mut self, action: groups::Action) -> bool {
         match action {
             groups::Action::NewGroup => self.new_group(),
@@ -323,22 +315,13 @@ impl App {
         true
     }
 
-    /// Show the tab a go-to-tab action names: the nth of the group in
-    /// front.
-    fn go_to_tab(&mut self, action: Action) {
-        if let Some(n) = action.tab_index() {
-            self.select_in_group(n);
-        } else {
-            log::error!("{action:?} is a go-to-tab action and names no tab");
-        }
-    }
-
-    /// Bring forward the group a go-to-group action names.
+    /// Go where the digit key of a go-to-group action goes now: with
+    /// one group, a tab.
     fn go_to_group(&mut self, action: Action) {
-        if let Some(k) = action.group_index() {
-            self.select_group(k);
+        if let Some(n) = action.group_index() {
+            self.go_to_digit(n);
         } else {
-            log::error!("{action:?} is a go-to-group action and names no group");
+            log::error!("{action:?} is a go-to-group action and names no digit");
         }
     }
 

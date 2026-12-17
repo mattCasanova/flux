@@ -81,15 +81,17 @@ impl App {
     }
 
     /// A press on row `row`, off its close button: a tab's row shows
-    /// the tab, a closed group's row brings the group forward, and the
-    /// open group's row does nothing.
+    /// the tab, and a group's row brings the group forward, at the tab
+    /// last in front there. The open group's row does that only from
+    /// the settings page, as the group's key does; with one of its
+    /// tabs on screen it is in front already, and nothing happens.
     pub(in crate::app) fn press_row(&mut self, row: usize) {
         // When it is neither, `row_is` has said why.
         let Some(is) = self.row_is(row) else { return };
         match is {
             RowIs::Tab(index) => self.select_tab(index),
-            // The open group is in front already.
-            RowIs::Group(k) if self.term.mux.open_group() == Some(k) => {}
+            RowIs::Group(k)
+                if self.term.mux.open_group() == Some(k) && !self.term.settings_shown() => {}
             RowIs::Group(k) => self.select_group(k),
         }
     }

@@ -15,7 +15,7 @@ fn cheat_sheet_lists_every_action_once_with_its_chord() {
     let sheet = cheat_sheet(&keymap());
     let rows: Vec<&OverlayRow> = sheet.sections.iter().flat_map(|s| &s.rows).collect();
     for action in Action::ALL {
-        if action.one_of_nine().is_some() {
+        if action.group_index().is_some() {
             continue;
         }
         let label = action.info().label;
@@ -25,28 +25,62 @@ fn cheat_sheet_lists_every_action_once_with_its_chord() {
             "{label}"
         );
     }
-    let tabs: Vec<_> = rows
-        .iter()
-        .filter(|r| r.label.starts_with("Go to tab"))
-        .collect();
-    assert_eq!(tabs.len(), 1);
     let cmd = if cfg!(target_os = "macos") {
         "Cmd"
     } else {
         "Super"
     };
-    assert_eq!(tabs[0].hint, format!("{cmd}+1 … {cmd}+9"));
     let groups: Vec<_> = rows
         .iter()
         .filter(|r| r.label.starts_with("Go to group"))
         .collect();
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].label, "Go to group 1–9");
-    assert_eq!(groups[0].hint, format!("{cmd}+Shift+1 … {cmd}+Shift+9"));
+    assert_eq!(groups[0].hint, format!("{cmd}+1 … {cmd}+9"));
     let split = rows.iter().find(|r| r.label == "Split right").unwrap();
     assert_eq!(split.hint, format!("{cmd}+Enter"));
     assert_eq!(sheet.columns, 2);
     assert!(sheet.query.is_none() && sheet.selected.is_none());
+}
+
+/// Every action shows in each place a user looks for its key: on the
+/// keyboard shortcuts screen, under its category, with its chord (a
+/// digit in the one row of the nine, whose ends it shows, in a run its
+/// own chord is part of); in the command palette, when its label is
+/// typed; and in one menu. The palette alone is not in the palette:
+/// it is open already.
+#[test]
+fn every_action_shows_in_the_shortcuts_the_palette_and_a_menu() {
+    let keymap = keymap();
+    let sheet = cheat_sheet(&keymap);
+    let in_menus = crate::menu::listed_actions();
+    let first = hint(&keymap, Action::Group1);
+    for action in Action::ALL {
+        let info = action.info();
+        let (label, shown) = match action.group_index() {
+            Some(n) => {
+                let own = first.replace('1', &(n + 1).to_string());
+                assert_eq!(hint(&keymap, *action), own, "{action:?}");
+                let last = hint(&keymap, Action::Group9);
+                ("Go to group 1–9".to_string(), format!("{first} … {last}"))
+            }
+            None => (info.label.to_string(), hint(&keymap, *action)),
+        };
+        assert_ne!(shown, UNBOUND, "{action:?} has no chord");
+        let heading = Some(info.category.label().to_string());
+        let section = sheet.sections.iter().find(|s| s.heading == heading);
+        let rows = &section.unwrap_or_else(|| panic!("{heading:?}")).rows;
+        let row = rows.iter().find(|row| row.label == label);
+        assert_eq!(row.map(|row| &row.hint), Some(&shown), "{action:?}");
+
+        if *action != Action::CommandPalette {
+            let mut palette = Palette::default();
+            palette.type_text(info.label);
+            assert!(palette.results().contains(action), "{action:?}");
+        }
+        let menus = in_menus.iter().filter(|listed| *listed == action).count();
+        assert_eq!(menus, 1, "{action:?} is in {menus} menus");
+    }
 }
 
 #[test]
@@ -54,7 +88,7 @@ fn cheat_sheet_follows_rebinding_and_marks_unbound_actions() {
     let overrides = std::collections::HashMap::from([
         ("find".to_string(), "ctrl+alt+f".to_string()),
         ("undo".to_string(), String::new()),
-        ("tab_1".to_string(), String::new()),
+        ("group_1".to_string(), String::new()),
     ]);
     let sheet = cheat_sheet(&keymap().with_overrides(&overrides));
     let hint_of = |label: &str| {
@@ -68,7 +102,7 @@ fn cheat_sheet_follows_rebinding_and_marks_unbound_actions() {
     };
     assert_eq!(hint_of("Find in scrollback"), "Ctrl+Alt+F");
     assert_eq!(hint_of("Undo"), UNBOUND);
-    assert_eq!(hint_of("Go to tab 1–9"), UNBOUND);
+    assert_eq!(hint_of("Go to group 1–9"), UNBOUND);
 }
 
 #[test]
@@ -124,10 +158,9 @@ fn common_queries_rank_the_obvious_action_first() {
     assert_eq!(find, 4, "after the four scroll actions: {scroll:?}");
 
     let tab = top("tab");
-    let go_to = tab.iter().position(|l| l.starts_with("Go to tab")).unwrap();
     for label in ["New tab", "Next tab", "Close tab", "Previous tab"] {
         let at = tab.iter().position(|l| *l == label).unwrap();
-        assert!(at < go_to, "{label} below Go to tab: {tab:?}");
+        assert!(at < 4, "{label} below the first four: {tab:?}");
     }
 
     assert_eq!(top("sr")[0], "Split right");
@@ -273,13 +306,12 @@ fn score_prefers_word_starts_and_runs() {
 }
 
 #[test]
-fn empty_query_lists_everything_but_the_palette_and_tabs_and_groups_2_to_9() {
+fn empty_query_lists_everything_but_the_palette_and_groups_2_to_9() {
     let all = Palette::default().results();
     assert!(!all.contains(&Action::CommandPalette));
-    assert!(all.contains(&Action::Tab1) && !all.contains(&Action::Tab2));
-    assert!(all.contains(&Action::Group1) && !all.contains(&Action::Group9));
+    assert!(all.contains(&Action::Group1) && !all.contains(&Action::Group2));
     assert!(all.contains(&Action::ShowShortcuts));
-    assert_eq!(all.len(), Action::ALL.len() - 1 - 8 - 8);
+    assert_eq!(all.len(), Action::ALL.len() - 1 - 8);
     assert_eq!(all[0], Action::NewTab, "registry order");
 }
 
@@ -301,11 +333,27 @@ fn typing_filters_ranks_and_resets_the_selection() {
     assert_eq!(palette.query, "split rzz");
 }
 
+/// "group" finds the group actions before the row of nine.
 #[test]
-fn go_to_tab_n_is_reachable_by_typing() {
+fn a_group_query_ranks_the_nine_after_the_rest() {
     let mut palette = Palette::default();
-    palette.type_text("tab 7");
-    assert_eq!(palette.picked(), Some(Action::Tab7));
+    palette.type_text("group");
+    let group = labels(&palette.results());
+    let go_to = group
+        .iter()
+        .position(|l| l.starts_with("Go to group"))
+        .unwrap();
+    for label in ["New group", "Next group", "Previous group"] {
+        let at = group.iter().position(|l| *l == label).unwrap();
+        assert!(at < go_to, "{label} below Go to group: {group:?}");
+    }
+}
+
+#[test]
+fn go_to_group_n_is_reachable_by_typing() {
+    let mut palette = Palette::default();
+    palette.type_text("group 7");
+    assert_eq!(palette.picked(), Some(Action::Group7));
 }
 
 #[test]
