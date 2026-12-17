@@ -260,8 +260,10 @@ fn a_line_never_lands_on_rows_a_block_left_at_an_earlier_change() {
 
 /// A command still running, its output wider than the screen, with
 /// no scrollback above: a wider screen wraps that output into fewer
-/// rows and leaves more blank rows under it. It keeps its line.
-/// Wrong build: blank rows hashed with the text.
+/// rows and leaves more blank rows under it. It keeps its line, and
+/// its text is read to the screen's bottom and no further. Wrong
+/// builds: blank rows hashed with the text; reading one line past
+/// the screen (an error for a line the grid does not have).
 #[test]
 fn a_running_block_keeps_its_line_as_its_output_wraps_again() {
     let mut state = TerminalState::new(30, 24, 100, ResolvedTheme::default());
@@ -270,15 +272,18 @@ fn a_running_block_keeps_its_line_as_its_output_wraps_again() {
     state.feed(b"make\r\n");
     state.feed(C);
     state.feed(format!("{}\r\n", "x".repeat(2 * WIDE)).as_bytes());
-    for cols in [120, 30, 80] {
-        state.resize(cols, 24);
-        let ran: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-        let make = Ran::Kept {
-            line: "make".into(),
-            folder: None,
-        };
-        assert_eq!(ran, [make], "at {cols} columns");
-    }
+    let ((), log) = logged(|| {
+        for cols in [120, 30, 80] {
+            state.resize(cols, 24);
+            let ran: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
+            let make = Ran::Kept {
+                line: "make".into(),
+                folder: None,
+            };
+            assert_eq!(ran, [make], "at {cols} columns");
+        }
+    });
+    assert!(at(&log, Level::Error).is_empty(), "{log:?}");
 }
 
 /// A block found on the screen's last row, the rest of its header

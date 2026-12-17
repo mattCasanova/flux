@@ -163,18 +163,21 @@ impl TerminalState {
     }
 
     /// A hash of the text of a block that starts at grid line `from`:
-    /// its `lines` logical lines when it has ended, every one to the
-    /// screen's bottom while it runs. Blank lines are left out: a
-    /// change of width keeps the text of each logical line, but not
-    /// how many blank rows lie under a running command's output.
+    /// its `lines` logical lines when it has ended (those the screen
+    /// holds), every one to the screen's bottom while it runs. Blank
+    /// lines are left out: a change of width keeps the text of each
+    /// logical line, but not how many blank rows lie under a running
+    /// command's output.
     fn text_hash(&self, from: i64, lines: Option<usize>) -> u64 {
-        let bottom = num::i64_from_usize(self.rows);
+        let end = match lines {
+            Some(lines) => self.advance_logical_lines(from, lines),
+            None => num::i64_from_usize(self.rows),
+        };
         let mut hasher = DefaultHasher::new();
         let mut text = String::new();
-        let (mut l, mut read) = (from, 0);
-        while l < bottom && lines.is_none_or(|lines| read < lines) {
+        let mut l = from;
+        while l < end {
             l = self.read_logical_line(l, &mut text);
-            read += 1;
             if !text.is_empty() {
                 text.hash(&mut hasher);
             }
