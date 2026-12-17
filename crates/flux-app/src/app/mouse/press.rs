@@ -186,10 +186,12 @@ impl App {
         };
         let right_side = self.pointer_in_right_half(pos);
 
-        // Double-click on a block HEADER does what "Re-run block"
-        // does for that block: its line into the input box, or a
-        // notice why not. Elsewhere, and while a program has the
-        // keys, double-click keeps its word-select meaning.
+        // Double-click on the HEADER of a block that ran a command
+        // does what "Re-run block" does for it: its line into the
+        // input box, or a notice why not. On a header whose block
+        // ran nothing, elsewhere, and while a program has the keys,
+        // double-click keeps its word-select meaning and shows no
+        // notice.
         if self.mouse.click_count == 2
             && !self.term.pty_owns_keyboard()
             && let Some(rerun) = self
