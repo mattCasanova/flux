@@ -89,6 +89,24 @@ fn from_two_groups_to_one_the_digits_go_back_to_the_tabs() {
     assert_eq!(t.current_tab(), 0, "the first tab");
 }
 
+/// The same when a group's only tab is moved to the other group: one
+/// group is left, the moved tab last in it and on screen, and the
+/// digits are the tabs'.
+#[test]
+fn a_move_to_one_group_gives_the_digits_back_to_the_tabs() {
+    let Some(mut t) = two_groups() else { return };
+    t.app.select_tab(0);
+    t.act(Action::MoveTabNextGroup);
+    let groups = t.group_tabs();
+    assert_eq!((groups.len(), groups.first()), (1, Some(&(0..3))));
+    assert_eq!(t.current_tab(), 2, "the moved tab");
+    let (list, _) = t.drawn_list();
+    assert_eq!(kinds(&list), ["tab", "tab", "tab"]);
+    assert_eq!(hints(&list), t.digit_hints(3));
+    t.act(Action::Group1);
+    assert_eq!(t.current_tab(), 0, "the first tab");
+}
+
 /// With nine groups a tenth is refused: no shell starts, in the
 /// folder of the shell in front or any other, the groups and the tab
 /// on screen stay as they were, and the notice says why.

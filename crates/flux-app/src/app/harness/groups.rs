@@ -103,16 +103,41 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     t.move_to(x, below);
     assert_eq!(t.app.sidebar.hover, None);
     t.act(Action::Find);
+    // A viewport no layout would give: one laid out again loses it.
+    let unlaid = flux_types::Rect::new(1.0, 2.0, 3.0, 4.0);
+    t.app.term.mux.focused_pane_mut().unwrap().viewport = unlaid;
+    let told = t.resize_count(0);
 
     t.act(Action::MoveTabNextGroup);
     assert_eq!(t.group_tabs(), [0..1, 1..4]);
     assert_eq!(t.tab_id(t.current_tab()), moving, "still on screen");
     assert!(t.find_bar_open(), "a move is not a switch");
+    let viewport = t.app.term.mux.focused_pane().unwrap().viewport;
+    assert_eq!(viewport, unlaid, "no pane laid out again");
+    assert_eq!(t.resize_count(0), told, "its shell told nothing");
     assert_eq!(t.app.sidebar.hover, Some(4), "the moved tab's row");
     let (x, y) = t.sidebar_close_shown(4).expect("its close button");
     t.click(x, y);
     assert_eq!(t.tabs(), 3);
     assert!((0..3).all(|index| t.tab_id(index) != moving), "it closed");
+}
+
+/// A tab moved out of a group it was alone in ends that group: the
+/// group it went to is in front, boxed with the tab in it.
+#[test]
+fn a_tab_moved_from_a_group_of_its_own_ends_it() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewGroup);
+    t.act(Action::NewGroup);
+    t.app.select_tab(0);
+    let moving = t.tab_id(0);
+    t.act(Action::MoveTabNextGroup);
+    assert_eq!(t.group_tabs(), [0..2, 2..3], "the first group went");
+    assert_eq!(t.app.term.mux.open_group(), Some(0));
+    assert_eq!(t.tab_id(t.current_tab()), moving);
+    assert_eq!(t.current_tab(), 1, "the end of the group it went to");
+    let (list, ..) = t.app.sidebar.last_drawn.clone().unwrap();
+    assert_eq!(list.open_box, Some(0..3), "its row and two tabs");
 }
 
 /// A move while a selection is dragged across the sidebar leaves the
