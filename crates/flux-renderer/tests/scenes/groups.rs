@@ -27,12 +27,23 @@ fn groups(rows: &[(&str, TabStatus, usize)], open: usize) -> SidebarList {
         list.rows.push(group(name, *count, *mark, &hint));
         if at == open {
             let start = list.rows.len() - 1;
-            list.rows
-                .extend(tabs(*count).into_iter().map(SidebarRow::Tab));
+            list.rows.extend(group_tabs(*count));
             list.open_box = Some(start..list.rows.len());
         }
     }
     list
+}
+
+/// `count` tabs of a group: the sidebar scenes' tabs, each with a
+/// terminal's icon. A page is never in a group, and the settings
+/// page's gear in the box would show one there.
+fn group_tabs(count: usize) -> impl Iterator<Item = SidebarRow> {
+    tabs(count).into_iter().map(|mut entry| {
+        if matches!(entry.icon, Icon::Settings) {
+            entry.icon = Icon::Terminal;
+        }
+        SidebarRow::Tab(entry)
+    })
 }
 
 /// Two groups: flux, of three tabs, and sites, of two.
