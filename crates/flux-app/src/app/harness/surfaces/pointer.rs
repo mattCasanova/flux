@@ -2,6 +2,7 @@
 //! wheel there scrolls no shell, and the divider beside it drags.
 
 use flux_mux::SplitAxis;
+use winit::dpi::PhysicalPosition;
 use winit::event::MouseScrollDelta;
 use winit::window::CursorIcon;
 
@@ -148,18 +149,27 @@ fn the_divider_beside_the_column_drags() {
     assert!(t.length(0, SplitAxis::Horizontal).1 < cols);
 }
 
+/// A block run in the shell, the column open beside it and the shell
+/// in focus, the pointer on the block's header; with where that is.
+fn on_a_block_beside_the_column() -> Option<(TestApp, PhysicalPosition<f64>)> {
+    let mut t = TestApp::new()?;
+    ran(&mut t, 0, "echo old", &["old"]);
+    t.act(Action::ShowChanges);
+    t.act(Action::FocusPaneLeft);
+    t.hover_block("echo old");
+    let at = t.app.mouse.last_cursor_pos;
+    Some((t, at))
+}
+
 /// A right press on the column does nothing, the focus included: a
 /// shell with the focus keeps it. On a block of the shell, with the
 /// column in focus, the shell takes the focus and the block's menu
 /// opens, as a right press on any shell's block does.
 #[test]
 fn a_right_press_on_the_column_does_nothing_and_on_a_block_opens_its_menu() {
-    let Some(mut t) = TestApp::new() else { return };
-    ran(&mut t, 0, "echo old", &["old"]);
-    t.act(Action::ShowChanges);
-    t.act(Action::FocusPaneLeft);
-    t.hover_block("echo old");
-    let at = t.app.mouse.last_cursor_pos;
+    let Some((mut t, at)) = on_a_block_beside_the_column() else {
+        return;
+    };
     let (x, y) = t.in_column();
     t.right_click(x, y);
     assert_eq!(t.focused(), Some(t.pane_id(0)), "the shell lost the focus");
@@ -175,15 +185,12 @@ fn a_right_press_on_the_column_does_nothing_and_on_a_block_opens_its_menu() {
 /// no dots are painted.
 #[test]
 fn the_pointer_over_the_column_hovers_no_block() {
-    let Some(mut t) = TestApp::new() else { return };
-    ran(&mut t, 0, "echo old", &["old"]);
-    t.act(Action::ShowChanges);
-    t.act(Action::FocusPaneLeft);
-    t.hover_block("echo old");
+    let Some((mut t, header)) = on_a_block_beside_the_column() else {
+        return;
+    };
     assert!(t.dots().is_some(), "the block in the shell is hovered");
-    let header = t.app.mouse.last_cursor_pos.y;
     let (x, _) = t.in_column();
-    t.move_to(x, header);
+    t.move_to(x, header.y);
     assert!(
         t.app.block_under_pointer().is_none(),
         "a block under the column"
