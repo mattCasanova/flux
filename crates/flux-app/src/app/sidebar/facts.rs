@@ -69,10 +69,11 @@ const fn strength(status: TabStatus) -> u8 {
 /// What the sidebar says of one tab, asked of the disk and the
 /// system once per draw.
 pub(super) struct TabFacts {
-    /// The focused pane's folder, and the git branch there.
+    /// The folder of the shell in front (see `Tab::shell_in_front`),
+    /// and the git branch there.
     pub(super) cwd: Option<std::path::PathBuf>,
     pub(super) branch: Option<String>,
-    /// What is in front in the focused pane, when not the shell.
+    /// What runs in front in that shell, when not the shell itself.
     pub(super) program: Option<String>,
     pub(super) status: TabStatus,
 }
@@ -80,11 +81,11 @@ pub(super) struct TabFacts {
 impl TabFacts {
     pub(super) fn of(tab: &crate::mux::Tab, now: std::time::Instant) -> Self {
         let cwd = tab
-            .focused_pane()
+            .shell_in_front()
             .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
         let branch = cwd.as_deref().and_then(git_branch);
         let program = tab
-            .focused_pane()
+            .shell_in_front()
             .filter(|p| p.terminal.is_executing())
             .and_then(crate::mux::Pane::foreground_process_name);
         Self {
@@ -213,7 +214,7 @@ pub(super) fn tab_second_line(tab: &crate::mux::Tab, facts: &TabFacts) -> String
 /// (`user@host:~`, which says nothing the folder does not) or one an
 /// earlier program left behind.
 pub(super) fn session_title(tab: &crate::mux::Tab) -> Option<String> {
-    let pane = tab.focused_pane()?;
+    let pane = tab.shell_in_front()?;
     if !pane.terminal.is_executing() {
         return None;
     }
@@ -236,7 +237,7 @@ pub(super) fn session_title(tab: &crate::mux::Tab) -> Option<String> {
 
 /// The name of the folder the tab is in; `~` for home.
 fn folder_name(tab: &crate::mux::Tab) -> String {
-    if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
+    if let Some(cwd) = tab.shell_in_front().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();
         }

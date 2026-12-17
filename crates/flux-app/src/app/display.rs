@@ -10,12 +10,32 @@ pub(super) use input_bar::bar_cursor;
 
 use super::{App, PopupState};
 
+/// How `pane` is drawn, in a tab whose focused leaf is `focus` and
+/// whose shell in front is `front`. Two questions: the focused pane
+/// alone shows the shell's cursor, and only while a program has the
+/// keys, so no shell shows one while a surface has the focus; the
+/// shell in front, which a surface with the focus stands over, gives
+/// the window's padding its color.
+pub(in crate::app) fn pane_view(
+    pane: &crate::mux::Pane,
+    focus: u64,
+    front: Option<u64>,
+) -> flux_renderer::PaneView {
+    flux_renderer::PaneView {
+        origin: [pane.viewport.x, pane.viewport.y],
+        bottom_anchor: !pane.terminal.is_alt_screen(),
+        show_cursor: pane.id == focus && pane.program_has_keys(),
+        drives_clear_color: Some(pane.id) == front,
+    }
+}
+
 impl App {
     /// Render every pane of the current tab, the dots on the block
-    /// under the pointer. The focused pane decides
-    /// the window's padding color and shows the shell cursor when the
-    /// PTY owns the keyboard (alt screen OR a running command — sudo,
-    /// ssh, REPLs); at the prompt the input bar owns cursor display.
+    /// under the pointer, and the tab's surfaces. The shell in front
+    /// decides the window's padding color; the focused pane shows the
+    /// shell cursor when the PTY owns the keyboard (alt screen OR a
+    /// running command — sudo, ssh, REPLs); at the prompt the input bar
+    /// owns cursor display.
     pub(super) fn update_display(&mut self) {
         // Which block is hovered, before the grids that paint its dots
         // are read; asked again once they are, since the rows may have
@@ -35,22 +55,11 @@ impl App {
             return;
         };
         let focus = tab.focus;
+        let front = tab.shell_in_front().map(|pane| pane.id);
         let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
         for pane in tab.visible_panes_mut() {
-            let alt = pane.terminal.is_alt_screen();
-            let is_focus = pane.id == focus;
-            let show_cursor = is_focus && pane.program_has_keys();
-            let grid = pane.terminal.grid_snapshot();
-            frames.push((
-                pane.id,
-                grid,
-                flux_renderer::PaneView {
-                    origin: [pane.viewport.x, pane.viewport.y],
-                    bottom_anchor: !alt,
-                    show_cursor,
-                    drives_clear_color: is_focus,
-                },
-            ));
+            let view = pane_view(pane, focus, front);
+            frames.push((pane.id, pane.terminal.grid_snapshot(), view));
         }
         let Some(renderer) = &mut self.view.renderer else {
             return;
@@ -58,6 +67,7 @@ impl App {
         for (id, grid, view) in &frames {
             renderer.set_pane_grid(*id, grid, *view);
         }
+        self.draw_surfaces();
     }
 
     /// Take the cursor's shape and blinking from the config: for

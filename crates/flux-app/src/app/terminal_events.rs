@@ -22,7 +22,7 @@ impl App {
         let mut focused_dirty = false;
         let mut any_title = false;
         let mut bells: Vec<usize> = Vec::new();
-        let focused_id = self.term.mux.focused_pane().map(|pane| pane.id);
+        let front_id = self.term.shell_in_front().map(|pane| pane.id);
         let current_tab = self.term.mux.current_tab;
 
         for (tab_idx, pane) in self.term.mux.all_panes_mut() {
@@ -41,7 +41,7 @@ impl App {
                     }
                     TermEvent::Title(title) => {
                         take_title(pane, title, now);
-                        if Some(pane.id) == focused_id {
+                        if Some(pane.id) == front_id {
                             any_title = true;
                         }
                     }
@@ -127,8 +127,16 @@ impl App {
     /// as the shell prints its first prompt. Password prompts and other
     /// termios-only raw-mode programs that skip alt-screen are a follow-up
     /// (tracked separately).
+    ///
+    /// With a surface in focus no pane is focused, and the shells of
+    /// the tab are watched all the same: one whose program entered or
+    /// left the alt screen is laid out again, its input bar gone or
+    /// back.
     pub(super) fn sync_raw_mode(&mut self) {
         let Some(terminal) = self.term.terminal() else {
+            if self.surface_in_focus().is_some() && self.term.chrome_dirty() {
+                self.update_input_display();
+            }
             return;
         };
         let raw = terminal.is_alt_screen();

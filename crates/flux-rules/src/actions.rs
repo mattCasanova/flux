@@ -185,12 +185,13 @@ fn renamings(file: &SourceFile, mentions: &[Mention]) -> Vec<Found> {
 
 const KEYBOARD: &str = "crates/flux-app/src/app/keyboard.rs";
 const MENU: &str = "crates/flux-app/src/menu.rs";
+const SURFACE_KEYS: &str = "crates/flux-app/src/app/surface/keys.rs";
 
 /// Where a variant may be read (and built), each with the one name it
 /// may read: `run_action` reads `Area` and no `Action`, every other
 /// reader `Action` and no `Area`. The enum's own methods in keys.rs
 /// say `Self::`, which this does not read.
-const READERS: [(Named, Known); 12] = [
+const READERS: [(Named, Known); 14] = [
     (
         Named::Area,
         function(
@@ -277,6 +278,22 @@ const READERS: [(Named, Known); 12] = [
             "crates/flux-app/src/app/settings.rs",
             "on_settings",
             "only reads the action, to say whether it has anything to act on with the settings page in front",
+        ),
+    ),
+    (
+        Named::Area,
+        function(
+            SURFACE_KEYS,
+            "on_surface",
+            "only reads the category (`action.area()`), to say whether the action has anything to act on with a surface in focus",
+        ),
+    ),
+    (
+        Named::Action,
+        function(
+            SURFACE_KEYS,
+            "on_surface",
+            "only reads the categories' own actions, in the same match as their category, to say whether the action has anything to act on with a surface in focus",
         ),
     ),
     (

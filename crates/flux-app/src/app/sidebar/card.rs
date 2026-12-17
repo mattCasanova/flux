@@ -124,13 +124,15 @@ fn program_lines(said: &flux_terminal::status::Summary) -> Vec<flux_renderer::Ca
     lines
 }
 
-/// The line for the focused pane's last command and how it went.
+/// The line for the last command of the shell in front, and how it went.
 /// None when no command has run, or its text is not known.
 fn last_command_line(
     tab: &crate::mux::Tab,
     now: std::time::Instant,
 ) -> Option<flux_renderer::CardLine> {
-    let last = tab.focused_pane().and_then(|p| p.terminal.last_command())?;
+    let last = tab
+        .shell_in_front()
+        .and_then(|p| p.terminal.last_command())?;
     // Whole seconds while it runs: the card is not a stopwatch,
     // and is redrawn only when something else changes.
     let how_it_went = match last.finished {
