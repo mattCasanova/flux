@@ -14,8 +14,9 @@ fn groups_of(t: &TestApp) -> Vec<(Option<String>, std::ops::Range<usize>, usize)
 }
 
 /// Quit with two groups, the second named, each with another tab in
-/// front than its last; launch again: the same groups, names and
-/// front tabs, the same tab on screen, and a row for each group.
+/// front than its last, and the closed one's neither its first (what
+/// a file with no front gives); launch again: the same groups, names
+/// and front tabs, the same tab on screen, and a row for each group.
 #[test]
 fn groups_names_and_front_tabs_come_back_at_launch() {
     let scratch = Scratch::new("groups");
@@ -25,14 +26,15 @@ fn groups_names_and_front_tabs_come_back_at_launch() {
     t.act(Action::NewTab);
     t.act(Action::NewGroup);
     t.act(Action::NewTab);
+    t.act(Action::NewTab);
     assert!(t.app.term.mux.name_group(1, Some("sites".into())));
-    t.app.select_tab(2);
+    t.app.select_tab(3);
     t.app.select_tab(0);
     let saved = groups_of(&t);
     assert_eq!(
         saved,
-        [(None, 0..2, 0), (Some("sites".into()), 2..4, 2)],
-        "each front is the group's first tab, not its last"
+        [(None, 0..2, 0), (Some("sites".into()), 2..5, 3)],
+        "group 1's front is its first tab, group 2's its middle one"
     );
     t.quit();
 
@@ -42,11 +44,12 @@ fn groups_names_and_front_tabs_come_back_at_launch() {
     let (list, ..) = again.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!(list.open_box, Some(0..3), "group 1's row and its tabs");
     again.act(Action::Group2);
-    assert_eq!(again.current_tab(), 2);
+    assert_eq!(again.current_tab(), 3);
 }
 
 /// Every change to the groups is saved before long, with no quit: a
-/// Flux that dies comes back with the groups as they last were.
+/// Flux that dies comes back with the groups as they last were, the
+/// closed one's front among them.
 #[test]
 fn every_change_to_the_groups_is_saved_without_a_quit() {
     let scratch = Scratch::new("groups-crash");
@@ -57,6 +60,7 @@ fn every_change_to_the_groups_is_saved_without_a_quit() {
     t.settle();
     let changes = [
         Action::NewGroup,
+        Action::NewTab,
         Action::Group1,
         Action::MoveTabNextGroup,
         Action::NextGroup,
@@ -71,6 +75,8 @@ fn every_change_to_the_groups_is_saved_without_a_quit() {
     }
     let layout = t.app.term.mux.layout().unwrap();
     let groups = groups_of(&t);
+    let closed = (groups[1].1.clone(), groups[1].2);
+    assert_eq!(closed, (2..4, 3), "the closed group's front: not its first");
     t.crash();
 
     let again = TestApp::launch(&scratch).unwrap();
