@@ -40,6 +40,9 @@ impl Group {
 }
 
 /// One group, as the sidebar and the keys see it.
+///
+/// Its places are in the flat list of tabs, good until the next change
+/// to the tabs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupView<'a> {
     /// Its name; `None` until it is given one.

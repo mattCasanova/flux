@@ -89,9 +89,17 @@ impl MuxState {
     /// Take the tab with id `id`, which stood at `index`, out of group
     /// `group`'s count (the tab has already left the list). Returns
     /// the group's front after it, or `None` when the group had no
-    /// other tab and has gone.
+    /// other tab and has gone. A group that held no tab, or is not
+    /// there, is a bug elsewhere: it is said, and `None` returned.
     fn leave_group(&mut self, group: usize, index: usize, id: u64) -> Option<u64> {
-        let left = self.groups.get(group).map(|g| g.tabs.saturating_sub(1))?;
+        let Some(held) = self.groups.get(group).map(|g| g.tabs) else {
+            log::error!("tab {id} left group {group}, which is not there");
+            return None;
+        };
+        let left = held.checked_sub(1).unwrap_or_else(|| {
+            log::error!("tab {id} left group {group}, which held no tab; the group goes");
+            0
+        });
         if left == 0 {
             self.groups.remove(group);
             return None;
@@ -118,5 +126,36 @@ impl MuxState {
                 .and_then(|before| self.groups.get(before))
         });
         neighbour.map(|group| group.front)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_testlog::{at, logged};
+    use log::Level;
+
+    use crate::MuxState;
+    use crate::state::Group;
+
+    /// A tab leaving a group that held none, or one that is not there,
+    /// is a bug elsewhere: it is said, and no group is left to hold it.
+    #[test]
+    fn a_tab_leaving_a_group_of_none_is_said() {
+        let mut mux = MuxState::new();
+        mux.groups = vec![Group::new(None, 0, 7)];
+        let (front, log) = logged(|| mux.leave_group(0, 0, 7));
+        assert_eq!(front, None);
+        assert!(mux.groups.is_empty());
+        assert_eq!(
+            at(&log, Level::Error),
+            ["tab 7 left group 0, which held no tab; the group goes"]
+        );
+
+        let (front, log) = logged(|| mux.leave_group(0, 0, 7));
+        assert_eq!(front, None);
+        assert_eq!(
+            at(&log, Level::Error),
+            ["tab 7 left group 0, which is not there"]
+        );
     }
 }
