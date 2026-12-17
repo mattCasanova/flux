@@ -874,6 +874,9 @@ dependencies = [
 [[package]]
 name = "flux-work"
 version = "0.6.0"
+dependencies = [
+ "log",
+]
 
 [[package]]
 name = "foldhash"

@@ -151,12 +151,16 @@ const THREADS: Door = Door {
             PLATFORM,
             "waits for the opener it started, so no zombie is left",
         ),
+        file(
+            "crates/flux-work/src/pool.rs",
+            "the pool's workers: a fixed few, named, joined when the pool is dropped",
+        ),
     ],
 };
 
-/// Rule 5. A thread is started in two files.
+/// Rule 5. A thread is started in three files.
 #[test]
-fn a_thread_is_started_in_two_files() {
+fn a_thread_is_started_in_three_files() {
     THREADS.check("a thread is started");
 }
 

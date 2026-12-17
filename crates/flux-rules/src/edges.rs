@@ -55,8 +55,8 @@ const ALLOWED: [Edges; 12] = [
         ships: &[],
         tests: &[],
     },
-    // Work off the main thread and the time it takes: beneath
-    // nothing of Flux's.
+    // Work off the main thread: the pool, the cancel, the stopwatch.
+    // Beneath nothing of Flux's.
     Edges {
         package: "flux-work",
         ships: &[],
@@ -268,11 +268,9 @@ fn no_gui_is_beneath_the_model() {
             let beneath = tree(package, "normal,build,dev", false);
             // Fewer than this, and cargo said less than it should.
             // The smallest crates have only a few packages beneath
-            // them (`flux-changes` has `log` alone), and `flux-work`
-            // none at all.
+            // them (`flux-changes` and `flux-work` have `log` alone).
             let least = match *package {
-                "flux-work" => 0,
-                "flux-types" | "flux-changes" => 1,
+                "flux-types" | "flux-changes" | "flux-work" => 1,
                 // `flux-changes`, `flux-work`, `flux-testlog`, `log`.
                 "flux-git" => 4,
                 _ => 6,

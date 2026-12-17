@@ -131,6 +131,12 @@ excused=(
     '1 delete ! in Running::look$'
     '2 replace \| with [&^] in Running::look$'
 
+    # flux-work, pool.rs. The waiter is told at each job's end but
+    # the last: `wait_idle` then wakes at its limit, finds no job,
+    # and answers true all the same. Only later, which no test can
+    # tell without a clock.
+    '1 replace == with != in Shared::finished$'
+
     # flux-types. At 0 both arms give 0: `fit(0, limit)` is 0.
     '3 replace < with <= in (usize_from_i64|usize_from_i32|i32_from_i64)$'
     # A surface as far from black as from white, to the last bit:
