@@ -46,6 +46,7 @@ mod quit_ends;
 mod rail;
 mod scratch;
 mod scrollback;
+mod scrolled_tint;
 mod session;
 mod settings_colors;
 mod settings_edit;
