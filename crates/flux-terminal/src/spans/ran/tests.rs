@@ -139,6 +139,22 @@ fn after_ctrl_c_at_a_prompt_the_next_command_keeps_its_line() {
     assert_eq!(rans(&bash), [Ran::NotKept, kept("ls")]);
 }
 
+/// A submit behind Ctrl+C at a prompt may still wait unread when the
+/// interrupt's start comes: bash with `histverify`, sent Ctrl+C and
+/// `!!` together, starts and ends a block for the Ctrl+C, then puts
+/// `echo one` back on its line with a new prompt and no mark. ` z`
+/// then runs `echo one z`, and keeps no line. (Fails a build where
+/// that submit makes what waits unknown, not several: " z" kept, as
+/// a live bash run of that build showed.)
+#[test]
+fn a_submit_behind_ctrl_c_at_a_prompt_outlives_its_start() {
+    let steps = [
+        &["A", "B", "^C", ">!!", "C", "D"][..],
+        &["A", "B", "A", "B", "> z", "C"],
+    ];
+    assert_eq!(rans(&steps.concat()), [Ran::NotKept, Ran::NotKept]);
+}
+
 /// The race once known: `a` and `b` sent before `a` starts, `a`
 /// ends, and `c` is sent before `b` starts. Two lines were sent
 /// before `a`'s start, so it leaves keys waiting: `b`'s block keeps
