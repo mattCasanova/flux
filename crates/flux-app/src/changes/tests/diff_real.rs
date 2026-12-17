@@ -118,6 +118,35 @@ fn a_new_file_a_deleted_one_and_one_with_no_last_newline_are_read() {
     assert_eq!((gone.added, gone.removed), (0, 2));
 }
 
+/// An untracked file named `-`, or starting with one, is read as a
+/// file: `--no-index` would read `-` as its input. A repository inside
+/// this one, which git lists as an untracked folder, has no diff here,
+/// and says so.
+#[test]
+fn an_untracked_file_named_dash_and_a_repository_inside_are_told_right() {
+    let repo = Repo::new("diff-dash");
+    repo.write("-", "dash\n");
+    repo.write("-x", "dash x\n");
+    let nested = repo.root().join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    assert!(repo.plain_git_in(&nested, &["init", "-q"]).status.success());
+    std::fs::write(nested.join("in.txt"), "in\n").unwrap();
+    for (path, text) in [("-", "dash"), ("-x", "dash x")] {
+        let diff = diff_of(&repo, path, Side::Tree);
+        assert_eq!(
+            (lines(&diff), diff.whole()),
+            (vec![('+', None, Some(1), text.to_owned())], true),
+            "{path}"
+        );
+    }
+    let entry = listed(&repo, "nested/");
+    let refused = repo
+        .flux_git()
+        .diff(&repo.git_root(), &entry, Side::Tree)
+        .unwrap_err();
+    assert_eq!(refused, AskError::OwnRepository("nested/".to_owned()));
+}
+
 #[test]
 fn a_binary_file_a_mode_and_a_link_that_was_a_file_are_read() {
     let repo = Repo::new("diff-kinds");

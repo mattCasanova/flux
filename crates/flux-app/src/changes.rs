@@ -104,6 +104,9 @@ pub(crate) enum AskError {
     NoBranch,
     /// A diff was asked of a side the file has no change on (named).
     NoSuchChange(String),
+    /// A diff was asked of a folder git lists as untracked because it
+    /// is a repository of its own (named): git does not look into it.
+    OwnRepository(String),
     /// The repository names a filter driver with `=` in its name,
     /// whose programs Flux cannot turn off; so it asks git nothing.
     OddFilter(String),
@@ -146,6 +149,10 @@ impl fmt::Display for AskError {
             Self::Unread(unread) => unread.fmt(f),
             Self::NoBranch => write!(f, "git status gave no branch"),
             Self::NoSuchChange(path) => write!(f, "{path} has no change on that side"),
+            Self::OwnRepository(path) => write!(
+                f,
+                "{path} is a repository of its own: its changes are not this one's"
+            ),
             Self::OddFilter(name) => write!(
                 f,
                 "the repository names a filter, {name:?}, that Flux cannot turn off, so it does not ask git"

@@ -265,11 +265,21 @@ fn diff_call<'a>(
     let nothing = || AskError::NoSuchChange(entry.path.shown());
     let mut call = match (entry.stands, side) {
         (Stands::Untracked | Stands::Ignored, Side::Tree) => {
+            // git lists a repository inside this one, which it does
+            // not look into, as its folder; `--no-index` would compare
+            // `/dev/null` with a folder, and print nothing.
+            if entry.path.as_bytes().ends_with(b"/") {
+                return Err(AskError::OwnRepository(entry.path.shown()));
+            }
             // 1: the files differ.
             let mut call = call("git diff --no-index", &["diff", "--no-index"], &[1]);
             call.args
                 .extend([OsString::from("--"), OsString::from("/dev/null")]);
-            call.args.push(ask::arg(entry.path.as_bytes()));
+            // `./` first: `--no-index` reads a file named `-` as its
+            // input, which is `/dev/null`, and would show it empty.
+            let mut path = OsString::from("./");
+            path.push(ask::arg(entry.path.as_bytes()));
+            call.args.push(path);
             return Ok(call);
         }
         (Stands::Conflicted(_), Side::Tree) => {

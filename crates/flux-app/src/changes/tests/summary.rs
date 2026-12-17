@@ -342,6 +342,7 @@ fn each_error_says_what_failed() {
         AskError::Unread(unread),
         AskError::NoBranch,
         AskError::NoSuchChange("a.txt".to_owned()),
+        AskError::OwnRepository("nested/".to_owned()),
     ]
     .iter()
     .map(ToString::to_string)
@@ -356,6 +357,7 @@ fn each_error_says_what_failed() {
             "git status could not be read: not a kind of record git writes (record 2: \"x y\")",
             "git status gave no branch",
             "a.txt has no change on that side",
+            "nested/ is a repository of its own: its changes are not this one's",
         ]
     );
 }
