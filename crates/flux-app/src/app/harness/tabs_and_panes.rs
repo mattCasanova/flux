@@ -213,6 +213,47 @@ fn a_tab_or_split_that_cannot_open_says_so() {
     );
 }
 
+/// At the most tabs a new tab is refused: no shell starts, the tabs
+/// stay as they were, and the notice says why. Nothing says the
+/// shell "would not start" in its folder, which was never the
+/// trouble, and the default folder is not tried. A split is not a
+/// tab: it still opens.
+#[test]
+fn a_new_tab_past_the_most_tabs_starts_nothing_and_says_why() {
+    let Some(mut t) = TestApp::new() else { return };
+    for _ in 1..64 {
+        t.app.new_tab();
+    }
+    assert_eq!(t.tabs(), 64);
+    let spawned = t.shells.lock().unwrap().len();
+    let here = std::env::temp_dir();
+    // With no folder reported, then from a shell in a folder: the
+    // way that used to try again in the default folder.
+    for folder in [None, Some(&here)] {
+        if let Some(folder) = folder {
+            t.cd(spawned - 1, folder);
+        }
+        let ((), log) = flux_testlog::logged(|| t.act(Action::NewTab));
+        assert_eq!(t.tabs(), 64);
+        assert_eq!(t.shells.lock().unwrap().len(), spawned, "no shell started");
+        assert!(
+            log.iter()
+                .all(|(_, line)| !line.contains("would not start")),
+            "{log:?}"
+        );
+        assert_eq!(
+            t.notice_text(),
+            "could not open a new tab: 64 tabs are open, the most there may be"
+        );
+    }
+    t.act(Action::SplitRight);
+    assert_eq!(
+        t.shells.lock().unwrap().len(),
+        spawned + 1,
+        "the split opened"
+    );
+}
+
 /// A long or odd folder name does not push the message off the line.
 #[test]
 fn a_path_in_a_notice_is_kept_short_and_clean() {

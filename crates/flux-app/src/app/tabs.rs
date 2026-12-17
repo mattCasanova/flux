@@ -7,7 +7,7 @@
 use flux_terminal::state::TerminalState;
 use flux_types::num;
 
-use crate::mux::NewPane;
+use crate::mux::{NewPane, TabsFull};
 use flux_renderer::NoticeTone;
 use flux_terminal::SpawnSpec;
 
@@ -55,29 +55,11 @@ impl App {
         self.pane_maker(self.term.grid_dims_for_new_pane())(spec)
     }
 
-    /// Open a new tab or split (`what` names it for messages; `open`
-    /// adds the pane to the mux) with its shell in the focused pane's
-    /// folder, as that pane's shell last reported it. With no folder
-    /// reported (no shell integration, or no pane yet) the domain
-    /// picks.
-    ///
-    /// A reported folder may be unusable: deleted, a path on another
-    /// machine reported through ssh, or closed to this user. The
-    /// shell then starts where the domain picks, sooner than not at
-    /// all, and a notice says so once it has. If nothing can be
-    /// started, that is said on screen too.
-    fn open_beside_focus(
-        &mut self,
-        what: &str,
-        mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
-    ) {
-        // Text being typed into the settings page is kept before
-        // another tab takes its place.
-        self.leaving_settings();
-        // With a page in front, the folder is that of the shell the
-        // page was opened from.
-        let reported = self
-            .term
+    /// The folder the focused pane of the shell in front last
+    /// reported. With a page in front, that of the shell the page was
+    /// opened from.
+    fn reported_folder(&self) -> Option<std::path::PathBuf> {
+        self.term
             .mux
             .front_shell_tab()
             .and_then(|index| {
@@ -92,7 +74,30 @@ impl App {
             })
             .and_then(|tab| tab.focused_pane())
             .and_then(|pane| pane.folder())
-            .map(std::path::Path::to_path_buf);
+            .map(std::path::Path::to_path_buf)
+    }
+
+    /// Open a new tab or split (`what` names it for messages; `open`
+    /// adds the pane to the mux) with its shell in the focused pane's
+    /// folder, as that pane's shell last reported it. With no folder
+    /// reported (no shell integration, or no pane yet) the domain
+    /// picks.
+    ///
+    /// A reported folder may be unusable: deleted, a path on another
+    /// machine reported through ssh, or closed to this user. The
+    /// shell then starts where the domain picks, sooner than not at
+    /// all, and a notice says so once it has. If nothing can be
+    /// started, that is said on screen too. A full mux is not tried
+    /// again in the default folder: it would refuse there as well.
+    fn open_beside_focus(
+        &mut self,
+        what: &str,
+        mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
+    ) {
+        // Text being typed into the settings page is kept before
+        // another tab takes its place.
+        self.leaving_settings();
+        let reported = self.reported_folder();
         let usable = reported.clone().filter(|folder| folder.is_dir());
 
         let new = self.new_pane(SpawnSpec {
@@ -101,7 +106,10 @@ impl App {
         });
         let mut result = open(&mut self.term.mux, new);
         let mut started_there = usable.is_some();
-        if let (Err(e), Some(folder)) = (&result, &usable) {
+        // A full mux started nothing, and would not in any folder.
+        if let (Err(e), Some(folder)) = (&result, &usable)
+            && !e.is::<TabsFull>()
+        {
             // Debug form: the path came from terminal output and may
             // hold escape bytes that have no place in a log.
             #[expect(
