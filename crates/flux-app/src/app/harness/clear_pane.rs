@@ -90,9 +90,11 @@ fn not_cleared_under(start: &[u8], end: &[u8], end_said: &str) {
     t.feed(0, start);
     assert!(t.app.term.pty_owns_keyboard());
     t.act(Action::ClearPane);
-    // A Cmd chord is never a program's. On Linux the chord is
-    // Ctrl+Shift+K, which goes to the program as every key bound to
-    // act at the prompt alone does there.
+    // Where the chord goes is checked on the Mac alone: a Cmd chord is
+    // never a program's, but on Linux the chord is Ctrl+Shift+K, which
+    // goes to the program as every key bound to act at the prompt
+    // alone does there. The action itself is checked on every
+    // platform, below.
     if cfg!(target_os = "macos") {
         assert_eq!(t.written(0), "", "the chord reached the program");
     }
@@ -120,6 +122,29 @@ fn while_a_command_runs_nothing_is_cleared() {
     let working = [&b"sleep 9\r\n"[..], RUNNING, b"working\r\n"].concat();
     let ended = [&finished(0)[..], PROMPT].concat();
     not_cleared_under(&working, &ended, "working");
+}
+
+/// The shell has printed and marked no prompt (its integration is not
+/// up yet): the box is shown, but there is no prompt to keep. Neither
+/// the chord nor the action clears anything or sends the shell
+/// anything, on any platform: at the box the chord is Flux's own.
+#[test]
+fn with_no_prompt_marked_nothing_is_cleared() {
+    let Some(mut t) = TestApp::bare() else { return };
+    t.app.new_tab();
+    let banner: Vec<String> = (0..60).map(|i| format!("banner {i}")).collect();
+    t.feed(0, format!("{}\r\n$ ", banner.join("\r\n")).as_bytes());
+    t.type_text("ls");
+    assert!(!t.app.term.pty_owns_keyboard(), "the box is shown");
+    let seen = |t: &mut TestApp| (view_text(t), view(t).history_size, t.input());
+    let before = seen(&mut t);
+    assert!(before.0.contains("banner 59") && before.1 > 0, "{before:?}");
+
+    t.act(Action::ClearPane);
+    assert!(t.app.run_action(Action::ClearPane), "taken, not handed on");
+
+    assert_eq!(t.written(0), "", "something reached the shell");
+    assert_eq!(seen(&mut t), before);
 }
 
 /// A pane whose shell Flux has no integration for, but which marks
