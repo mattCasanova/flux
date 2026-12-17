@@ -18,15 +18,31 @@ impl TerminalState {
     /// nothing (a blank Enter's). The grid's echo is never read.
     #[must_use]
     pub fn block_to_rerun_at_row(&self, row: usize) -> Option<Rerun> {
+        let Entry { ran, .. } = self.header_entry_at_row(row)?;
+        (*ran != Ran::Nothing).then(|| ran.rerun())
+    }
+
+    /// The block whose header is at viewport `row`, told by the row
+    /// of the scrollback it starts on: the same for every row of that
+    /// header, for as long as the block stays on its rows. Two presses
+    /// can so be told to be on one header. None on any other row.
+    #[must_use]
+    pub fn header_at_row(&self, row: usize) -> Option<i64> {
+        self.header_entry_at_row(row)
+            .map(|entry| entry.span.prompt_start)
+    }
+
+    /// The block whose header is at viewport `row`, the waiting
+    /// prompt's left out.
+    fn header_entry_at_row(&self, row: usize) -> Option<&Entry> {
         if !self.blocks_enabled || self.is_alt_screen() {
             return None;
         }
         let abs = self.painted_row(row);
-        let Entry { ran, .. } = self.tracker.entries().find(|entry| {
+        self.tracker.entries().find(|entry| {
             let span = &entry.span;
             !span.at_prompt() && span.prompt_start <= abs && abs < span.header_end()
-        })?;
-        (*ran != Ran::Nothing).then(|| ran.rerun())
+        })
     }
 
     /// The row of the scrollback that the last snapshot painted at

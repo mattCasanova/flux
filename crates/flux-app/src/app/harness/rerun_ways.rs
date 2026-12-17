@@ -13,6 +13,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use crate::keys::Action;
 
 use super::rerun::{run, shell_runs, submit};
+use super::shared::{fill_scrollback, offset};
 use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 
 /// The Edit menu's row and the palette's run it as the key does.
@@ -124,6 +125,62 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     t.click(x, y);
     t.click(x, y);
     assert_eq!(t.input(), "");
+}
+
+/// The middle of the header row of `line`'s block, as drawn now.
+fn header_center(t: &mut TestApp, line: &str) -> (f64, f64) {
+    let header = format!("$ {line}");
+    let row = rows(t).iter().position(|row| row.starts_with(&header));
+    t.cell_center(row.unwrap(), 2)
+}
+
+/// A triple-click on a header selects its line, as on any row. Its
+/// second press put the block's line in the box; the third takes that
+/// back, so the box is as it was. An edit made between the presses is
+/// the user's, and stays. Wrong builds: the fill left in (the box
+/// holds "echo one"); the box's last edit undone whatever it was
+/// ("echo one" in place of "echo onex").
+#[test]
+fn a_triple_click_on_a_header_selects_its_line_and_leaves_the_box() {
+    let Some(mut t) = TestApp::new() else { return };
+    run(&mut t, 0, "echo one");
+    t.type_text("draft");
+    let (x, y) = header_center(&mut t, "echo one");
+    t.click(x, y);
+    t.click(x, y);
+    assert_eq!(t.input(), "echo one", "the second press filled the box");
+    t.click(x, y);
+    assert_eq!(t.input(), "draft");
+    let terminal = t.app.term.terminal().unwrap();
+    assert_eq!(terminal.selection_text().as_deref(), Some("$ echo one\n"));
+
+    t.click(x, y);
+    t.click(x, y);
+    t.type_text("x");
+    t.click(x, y);
+    assert_eq!(t.input(), "echo onex");
+}
+
+/// A fill is taken back only by a third press on the header that
+/// made it. Scrolled up, the second press takes the view to the
+/// prompt, and the third lands on other rows: the line stays. Wrong
+/// build: the fill taken back wherever the third press lands (the
+/// box holds "draft").
+#[test]
+fn a_third_press_off_the_header_leaves_the_line() {
+    let Some(mut t) = TestApp::new() else { return };
+    run(&mut t, 0, "echo one");
+    fill_scrollback(&mut t, 0);
+    t.act(Action::PrevBlock);
+    t.act(Action::PrevBlock);
+    assert!(offset(&t) > 0, "the block is up in the history");
+    t.type_text("draft");
+    let (x, y) = header_center(&mut t, "echo one");
+    t.click(x, y);
+    t.click(x, y);
+    assert_eq!(offset(&t), 0, "the view went to the prompt");
+    t.click(x, y);
+    assert_eq!(t.input(), "echo one");
 }
 
 /// `sleep 3` submitted and started.

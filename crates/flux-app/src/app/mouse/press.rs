@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use winit::dpi::PhysicalPosition;
 
-use flux_terminal::state::SelectMode;
+use flux_terminal::state::{Rerun, SelectMode};
 use flux_types::num;
 
 use super::super::{App, PopupState};
@@ -177,20 +177,7 @@ impl App {
         };
         let right_side = self.pointer_in_right_half(pos);
 
-        // Double-click on the HEADER of a block that ran a command
-        // does what "Re-run block" does for it: its line into the
-        // input box, or a notice why not. On a header whose block
-        // ran nothing, elsewhere, and while a program has the keys,
-        // double-click keeps its word-select meaning and shows no
-        // notice.
-        if self.mouse.click_count == 2
-            && !self.term.pty_owns_keyboard()
-            && let Some(rerun) = self
-                .term
-                .terminal()
-                .and_then(|t| t.block_to_rerun_at_row(cell.row))
-        {
-            self.put_back(rerun);
+        if self.press_on_header(cell.row) {
             return;
         }
 
@@ -216,6 +203,64 @@ impl App {
         }
         self.update_display();
         self.view.request_redraw();
+    }
+
+    /// The second press of a run on the header of a block that ran a
+    /// command does what "Re-run block" does for it: its line into
+    /// the input box, or a notice why not. A third press on that
+    /// header makes the run a triple-click, which selects the line:
+    /// it takes the fill back first, while the box still holds it.
+    /// On a header whose block ran nothing, elsewhere, and while a
+    /// program has the keys, a press keeps its plain meaning and
+    /// shows no notice. True when the press was taken.
+    fn press_on_header(&mut self, row: usize) -> bool {
+        let filled = self.mouse.filled_from.take();
+        let header = self.term.terminal().and_then(|t| t.header_at_row(row));
+        match self.mouse.click_count {
+            2 if !self.term.pty_owns_keyboard() => {
+                let Some(rerun) = self
+                    .term
+                    .terminal()
+                    .and_then(|t| t.block_to_rerun_at_row(row))
+                else {
+                    return false;
+                };
+                if let (Some(header), Rerun::Line { line, .. }) = (header, &rerun) {
+                    self.mouse.filled_from = Some((header, line.clone()));
+                }
+                self.put_back(rerun);
+                true
+            }
+            3 => {
+                if let Some((at, line)) = filled
+                    && header == Some(at)
+                {
+                    self.take_back_fill(&line);
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Undo the box's last edit, the fill of `line` by a double-click,
+    /// if the box still holds that line: an edit made since is the
+    /// user's, and stays.
+    fn take_back_fill(&mut self, line: &str) {
+        if self
+            .term
+            .input_ref()
+            .is_none_or(|editor| editor.buffer() != line)
+        {
+            return;
+        }
+        self.edit_input(true, |editor| {
+            if !editor.undo() {
+                log::error!(
+                    "the box holds the line a double-click put there, with no edit to undo; it is left in"
+                );
+            }
+        });
     }
 
     /// A plain single click (no drag): select the block under the
