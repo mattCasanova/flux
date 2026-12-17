@@ -85,7 +85,7 @@ impl Layout {
         );
         let mut start = 0;
         for (number, group) in groups.iter().enumerate() {
-            check_group(group).with_context(|| format!("in group {number}"))?;
+            check_group(group).context(super::Within::Group(number))?;
             let tabs = start..start + group.tabs;
             ensure!(
                 tabs.end <= self.tabs.len(),

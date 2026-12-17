@@ -119,14 +119,21 @@ impl App {
 
     /// Whether pasted paths have nowhere to go now; why is logged.
     /// Under an overlay or the quit dialog that is all: a notice under
-    /// its scrim would be lost, or seen late. The settings page and
-    /// the find bar take the keys and cover no notice: they say it
-    /// there too.
+    /// its scrim would be lost, or seen late. A name being typed, the
+    /// settings page and the find bar take the keys and cover no
+    /// notice: they say it there too.
     fn paths_refused(&mut self) -> bool {
         if self.overlays.modal_open() {
             log::info!(
                 "files dropped or pasted under an overlay are refused: nothing behind one may change"
             );
+            return true;
+        }
+        if self.sidebar.is_naming() {
+            log::info!(
+                "files dropped or pasted while a name is typed are refused: it has the keys"
+            );
+            self.flash_notice("finish the name first".to_owned(), NoticeTone::Warning);
             return true;
         }
         let in_front = if self.term.settings_shown() {

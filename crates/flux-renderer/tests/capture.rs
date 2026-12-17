@@ -15,6 +15,7 @@ mod capture {
     mod input;
     mod lines;
     mod menu;
+    mod naming;
     mod notice;
     mod overlay;
     mod overlay_text;

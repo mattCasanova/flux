@@ -148,8 +148,17 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   While a program runs, a title it sets (an agent's session name)
   leads its entry. Hover an entry for a card with the folder in
   full, the branch, the last command and how it went. Hover a tab
-  for its close button. The plus at the top of the panel opens a
-  menu of two rows, New tab and New group, each beside its key
+  for its close button. Double-click a tab's row to name the tab,
+  or the open group's row to name the group (Rename tab and Rename
+  group in the Shell menu and the palette do the same; they have no
+  key until you bind one under `[keys]`). You type in the row: Enter
+  keeps the name, Esc drops it, and an empty name gives back the
+  default. A tab's name leads its entry and the window title, with
+  the program's title under it, and comes back at the next launch. A
+  Flux from before names cannot read a session with a tab's name in
+  it: it sets the file aside as `last.toml.bad` and starts fresh. The
+  plus at the top of the panel opens a menu of two rows, New tab and
+  New group, each beside its key
   (`Cmd+T`, `Cmd+Shift+T`). `Cmd+B` toggles the panel;
   `Cmd+Shift+B` shrinks it to a rail of icons that opens over the
   panes while the pointer is on it (`[sidebar] animate = false` for

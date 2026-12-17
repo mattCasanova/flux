@@ -12,6 +12,7 @@ use crate::ui::kit::{Band, Canvas, Label, Shadow, centered, measure};
 use flux_types::{Color, Point, Rect};
 
 mod group;
+mod name_field;
 
 /// Which rows are marked: the one in front and the one under the
 /// pointer, by their index in the list.
@@ -49,6 +50,7 @@ impl Panel {
             self.plus(canvas, square);
         }
         let in_box = list.box_rows();
+        let named = list.name_field_in_list();
         let boxed = in_box.clone().and_then(|rows| self.layout.box_around(rows));
         if let Some(outer) = boxed {
             self.open_box(canvas, outer);
@@ -65,12 +67,17 @@ impl Panel {
                 hovered: marks.hovered == Some(index),
                 boxed: boxed.filter(|_| inside),
             };
-            match row {
-                SidebarRow::Tab(entry) => {
+            match (row, named.filter(|field| field.row == index)) {
+                // In place of its words, its key and its close button.
+                (row, Some(field)) => {
+                    self.named(canvas, row, slot, field);
+                    places.add(slot, None);
+                }
+                (SidebarRow::Tab(entry), None) => {
                     self.entry(canvas, entry, slot);
                     places.add(slot, self.layout.close_button(slot));
                 }
-                SidebarRow::Group(group) => {
+                (SidebarRow::Group(group), None) => {
                     let open = in_box.as_ref().is_some_and(|rows| rows.start == index);
                     self.group(canvas, group, slot, open);
                     places.add(slot, None);

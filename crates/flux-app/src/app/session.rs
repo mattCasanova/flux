@@ -275,14 +275,19 @@ impl App {
             "could not restore the last session: {:?}",
             format!("{error:#}")
         );
-        // One line on screen: the cause, not the trail that led to it.
-        let why: String = error
-            .root_cause()
-            .to_string()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(70)
-            .collect();
+        // One line on screen: the cause, not the trail that led to it,
+        // and the tab or group it is in, counted from 1 as a person
+        // counts them (a bad name, say: which one).
+        let cause = error.root_cause().to_string();
+        let why: String = match error.downcast_ref() {
+            Some(flux_mux::Within::Tab(index)) => format!("tab {}: {cause}", index + 1),
+            Some(flux_mux::Within::Group(number)) => format!("group {}: {cause}", number + 1),
+            None => cause,
+        }
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(70)
+        .collect();
         self.flash_notice(
             format!("last session not restored (kept as last.toml.bad): {why}"),
             NoticeTone::Warning,

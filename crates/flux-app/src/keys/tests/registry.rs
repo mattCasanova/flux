@@ -116,16 +116,18 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
 }
 
 /// Every action's name in `[keys]`.
-const NAMES: [&str; 51] = [
+const NAMES: [&str; 53] = [
     "new_tab",
     "close_tab",
     "next_tab",
     "prev_tab",
+    "rename_tab",
     "new_group",
     "next_group",
     "prev_group",
     "move_tab_next_group",
     "move_tab_prev_group",
+    "rename_group",
     "group_1",
     "group_2",
     "group_3",
@@ -223,7 +225,10 @@ fn every_default_chord_round_trips_through_its_config_spelling() {
     for mac in [true, false] {
         let map = Keymap::defaults_for(mac);
         for action in Action::ALL {
-            let chord = map.chord_for(*action).expect("bound");
+            // One with no chord has nothing to spell (`binds_as_agreed`).
+            let Some(chord) = map.chord_for(*action) else {
+                continue;
+            };
             let text = chord.to_config_string();
             assert_eq!(&Chord::parse(&text).unwrap(), chord, "{text}");
         }
