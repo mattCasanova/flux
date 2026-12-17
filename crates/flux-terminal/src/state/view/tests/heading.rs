@@ -110,3 +110,58 @@ fn a_headed_block_sticks_with_its_heading_until_the_next_pushes_it_out() {
         assert_eq!(shown, wanted, "scrolled by {scrolled}");
     }
 }
+
+/// The dots of a hovered block Flux heads stand at the end of its
+/// heading's row, its top, as the menu's handle; the cell there is
+/// blank.
+#[test]
+fn a_headed_blocks_dots_are_on_its_heading_row() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    run(&mut state, "/tmp/one", "ls", "a.txt", 0);
+    state.feed(NO_PROMPT);
+    let block = state
+        .block_at_row(1)
+        .expect("the command's row is the block's");
+    state.set_hovered_block(Some(block));
+    let grid = state.grid_snapshot();
+    assert_eq!(grid.dots, Some(0), "on the heading's row");
+    assert_eq!(state.dots().map(|dots| (dots.row, dots.col)), Some((0, 39)));
+    assert_eq!(grid.get(0, 39).character, ' ');
+}
+
+/// At a prompt Flux heads, the blank row of its heading is hidden with
+/// it: the bottom of what shows is the last row of output, which runs
+/// down to the input bar. Wrong build: the blank row anchored at the
+/// bottom, a row of space over the bar.
+#[test]
+fn the_waiting_prompts_blank_row_is_hidden_with_it() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    run(&mut state, "/tmp/one", "ls", "a.txt", 0);
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let last = row_text(&grid, 2);
+    assert_eq!((grid.cursor, last.as_str()), (Some((0, 2)), "a.txt"));
+}
+
+/// Output that ended with no newline is on the row over the waiting
+/// prompt: that row shows. Wrong build: the row hidden as the
+/// prompt's blank one, the output with it.
+#[test]
+fn output_on_the_row_over_the_waiting_prompt_shows() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    state.feed(NO_PROMPT);
+    state.submitted("printf foo");
+    state.feed(b"printf foo\r\n\x1b]133;C\x1b\\foo\x1b]133;D;0\x1b\\");
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let last = row_text(&grid, 2);
+    assert_eq!((grid.cursor, last.as_str()), (Some((0, 2)), "foo"));
+}
+
+/// The text of row `row` of `grid`, trailing blanks trimmed.
+fn row_text(grid: &TerminalGrid, row: usize) -> String {
+    let text: String = (0..grid.cols)
+        .map(|col| grid.get(row, col).character)
+        .collect();
+    text.trim_end().to_string()
+}

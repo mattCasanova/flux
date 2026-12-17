@@ -30,6 +30,10 @@ pub struct Pane {
     pub input: InputEditor,
     /// Pixel rectangle this pane paints into (grid + its input bar).
     pub viewport: Rect,
+    /// How far below the viewport's top the grid starts, in pixels:
+    /// what its rows and the input bar leave over, put above them so
+    /// the output runs down to the bar. Set at layout.
+    pub grid_inset: f32,
     /// Chrome state at the last layout: (`alt_screen`, `input_lines`).
     /// Layout re-runs when either changes for this pane.
     pub chrome: (bool, usize),
@@ -150,6 +154,7 @@ impl Pane {
             terminal,
             input,
             viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
+            grid_inset: 0.0,
             chrome: (false, 1),
             last_output: None,
             last_input: None,

@@ -32,7 +32,7 @@ fn the_input_bar_paints_its_text_as_told() {
     renderer.set_input_bars(&[bar(Some((0, 0)))]);
     let frame = renderer.capture().unwrap();
     let (left, top, right, bottom) = bounds_of(&frame, red).expect("red text");
-    let second_line = 100.0 + 2.0 * cell.height;
+    let second_line = 100.0 + renderer.input_bar_measure().line_top(1);
     assert!(
         num::f32_from_u32(top) >= second_line
             && num::f32_from_u32(bottom) < second_line + cell.height,
@@ -73,9 +73,9 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
 
     let small = renderer.cell_metrics();
     let before = draw(&mut renderer);
-    // Prompt is 2 cells; the four Ms fill cells 2..6 of the row below
-    // the bar's top rule.
-    let text_y = 100.0 + small.height;
+    // Prompt is 2 cells; the four Ms fill cells 2..6 of the bar's
+    // line, under its top rule.
+    let text_y = 100.0 + renderer.input_bar_measure().line_top(0);
     let typed = Rect::new(2.0 * small.width, text_y, 4.0 * small.width, small.height);
     assert!(has_ink(&before, typed, theme.background));
 
@@ -86,7 +86,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
         "20px → 40px should about double the cell"
     );
     let after = draw(&mut renderer);
-    let text_y = 100.0 + big.height;
+    let text_y = 100.0 + renderer.input_bar_measure().line_top(0);
     // The last M now sits well right of where the small text ended.
     let last = Rect::new(5.0 * big.width, text_y, big.width, big.height);
     assert!(has_ink(&after, last, theme.background));

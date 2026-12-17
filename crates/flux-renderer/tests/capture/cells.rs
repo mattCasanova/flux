@@ -51,6 +51,7 @@ pub(super) const fn heading_look() -> flux_renderer::HeadingLook {
         time: Color::new(0.49, 0.81, 1.0, 1.0),
         failed: Color::new(0.97, 0.46, 0.56, 1.0),
         line: Color::new(0.61, 0.76, 1.0, 0.5),
+        dots: Color::new(0.75, 0.79, 0.96, 1.0),
     }
 }
 

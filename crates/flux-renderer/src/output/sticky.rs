@@ -1,18 +1,16 @@
 //! The header that sticks to a pane's top edge (#28): a block's
 //! command, drawn over the top row while the block's own header rows
-//! are scrolled off above, and the block's dots in its last cell
+//! are scrolled off above, and the block's dots at its right end
 //! while the pointer is over the block. A block Flux heads sticks as
 //! it shows: its heading over its command, on the pane's background.
 
 use flux_types::{CellFlags, Color, Heading, Point, Rect, StickyHeader, TerminalGrid, cells, num};
 
+use super::dots::draw_dots;
 use super::heading::{HeadingRow, draw_heading};
 use super::{HeadingLook, PaneCells, PaneView};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-
-/// The dots' character: as the grid shows them on a block's header.
-const DOTS: char = '⋮';
 
 /// Where a pinned heading is drawn: on `pane`, `cols` cells wide, in
 /// `look`'s colors, on the pane's own `background`; with a rule under
@@ -97,7 +95,6 @@ impl Renderer {
         }
         let right = pane.x + num::f32_from_usize(cols) * cell_w;
         let style = self.cell_style(CellFlags::BOLD);
-        let plain = self.default_style;
         let ui = self.ui.clone();
         let mut canvas = self.canvas(&ui, instances);
         let rule = canvas.hairline();
@@ -120,8 +117,7 @@ impl Renderer {
             ui.sticky_text,
         );
         if sticky.dots {
-            let dots = Point::new(right - cell_w, top);
-            canvas.mono(&DOTS.to_string(), plain, dots, ui.sticky_text);
+            draw_dots(&mut canvas, right, top, cell_h, look.dots);
         }
         if ruled {
             let under = Rect::new(pane.x, top + height - rule, right - pane.x, rule);
@@ -189,9 +185,10 @@ impl Renderer {
                 instances,
             );
         }
-        if let Some(col) = dots_col {
-            let x = pad_x + num::f32_from_usize(col) * cell_w;
-            self.render_glyph(DOTS, style, x, pad_y, baseline, fg, bar_bg, instances);
+        if dots_col.is_some() {
+            let ui = self.ui.clone();
+            let mut canvas = self.canvas(&ui, instances);
+            draw_dots(&mut canvas, pad_x + width, pad_y, cell_h, fg);
         }
     }
 }

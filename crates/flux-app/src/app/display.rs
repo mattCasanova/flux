@@ -26,7 +26,7 @@ pub(in crate::app) fn pane_view(
     edge: f32,
 ) -> flux_renderer::PaneView {
     flux_renderer::PaneView {
-        origin: [pane.viewport.x, pane.viewport.y],
+        origin: [pane.viewport.x, pane.viewport.y + pane.grid_inset],
         bottom_anchor: !pane.terminal.is_alt_screen(),
         show_cursor: pane.id == focus && pane.program_has_keys(),
         drives_clear_color: Some(pane.id) == front,
@@ -37,8 +37,8 @@ pub(in crate::app) fn pane_view(
 
 /// The colors of the blocks' headings from `theme`: the folder, branch
 /// and changes as the bottom row has them, the time cyan, a failed
-/// code red, and the line over each block the bright blue, half seen
-/// (red over a block that failed).
+/// code red, the line over each block the bright blue, half seen (red
+/// over a block that failed), and the hovered block's dots the text's.
 pub(in crate::app) const fn heading_look(
     theme: &flux_types::ResolvedTheme,
 ) -> flux_renderer::HeadingLook {
@@ -50,6 +50,7 @@ pub(in crate::app) const fn heading_look(
             let blue = theme.ansi[12];
             flux_types::Color::new(blue.r, blue.g, blue.b, 0.5)
         },
+        dots: theme.foreground,
     }
 }
 

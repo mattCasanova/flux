@@ -181,6 +181,10 @@ pub struct TerminalGrid {
     /// Floating header for the block whose output spans the viewport
     /// top (its own header rows scrolled off above). Renderer overlay.
     pub sticky_header: Option<StickyHeader>,
+    /// The row whose right end shows the hovered block's dots (its
+    /// menu), drawn as an icon; the dots on the sticky header are its
+    /// own.
+    pub dots: Option<usize>,
     /// The headings of the blocks in view, which Flux draws over
     /// their commands.
     pub headings: Vec<Heading>,
@@ -226,6 +230,7 @@ impl TerminalGrid {
             display_offset: 0,
             history_size: 0,
             sticky_header: None,
+            dots: None,
             headings: Vec::new(),
             links: Vec::new(),
             joined: std::collections::HashMap::new(),

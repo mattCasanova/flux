@@ -27,9 +27,10 @@ impl TestApp {
         let metrics = self.app.view.renderer.as_ref().unwrap().cell_metrics();
         // Find it by asking where a known cell is: walk the pane's
         // area until `pixel_to_cell` says this one.
-        let viewport = self.app.term.mux.focused_pane().unwrap().viewport;
+        let pane = self.app.term.mux.focused_pane().unwrap();
+        let viewport = pane.viewport;
         let x = f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width);
-        let mut y = f64::from(viewport.y) + f64::from(metrics.height) * 0.5;
+        let mut y = f64::from(viewport.y + pane.grid_inset) + f64::from(metrics.height) * 0.5;
         #[expect(
             clippy::while_float,
             reason = "walks down the pane a cell's height at a time; the bound is the pane's bottom edge in pixels, not a count"

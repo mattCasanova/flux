@@ -143,8 +143,8 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     let check = |t: &mut TestApp, what: &str| {
         t.app.update_input_display();
         let pane = t.app.term.mux.focused_pane().unwrap().viewport;
-        let cell = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
-        let cursor_row = pane.y + pane.height - cell * 2.0;
+        let bar = t.app.view.renderer.as_ref().unwrap().input_bar_measure();
+        let cursor_row = pane.y + pane.height - bar.height(1) + bar.line_top(0);
         let renderer = t.app.view.renderer.as_ref().unwrap();
         let (card, _, count) = match (renderer.autocomplete_rect(), renderer.autocomplete_rows()) {
             (Some(card), Some((_, row_h, count))) => (card, row_h, count),

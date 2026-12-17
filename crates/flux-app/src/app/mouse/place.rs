@@ -19,12 +19,19 @@ impl App {
         self.geometry_of(self.term.mux.focused_pane()?)
     }
 
-    /// `pane`'s geometry, as last drawn.
+    /// `pane`'s geometry, as last drawn: its viewport from the top of
+    /// its grid.
     fn geometry_of(&self, pane: &Pane) -> Option<Geometry> {
         let renderer = self.view.renderer.as_ref()?;
         let m = renderer.cell_metrics();
+        let vp = pane.viewport;
         Some((
-            pane.viewport,
+            flux_types::Rect::new(
+                vp.x,
+                vp.y + pane.grid_inset,
+                vp.width,
+                vp.height - pane.grid_inset,
+            ),
             f64::from(m.width),
             f64::from(m.height),
             renderer.pane_y_shift_rows(pane.id),

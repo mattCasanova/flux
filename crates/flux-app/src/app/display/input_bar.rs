@@ -86,7 +86,7 @@ impl App {
             .map(|pane| pane.viewport.y)
             .fold(f32::INFINITY, f32::min);
         let measures = BarMeasures {
-            cell_height: renderer.cell_metrics().height,
+            bar: renderer.input_bar_measure(),
             history_frame,
             history_row,
             panes_top,
@@ -124,10 +124,8 @@ impl App {
     ) -> BarLaidOut {
         let lines = pane.input.line_count();
         let vp = pane.viewport;
-        // The bar hugs the bottom of the pane's viewport:
-        // top rule + input lines + bottom rule.
-        let bar_h = num::f32_from_usize(2 + lines) * measures.cell_height;
-        let top_y = vp.y + vp.height - bar_h;
+        // The bar hugs the bottom of the pane's viewport.
+        let top_y = vp.y + vp.height - measures.bar.height(lines);
         // Not while the completion menu is up: it stands in the
         // same place.
         let walking = focused
@@ -264,7 +262,8 @@ pub(in crate::app) fn bar_cursor(pane: &crate::mux::Pane, focused: bool) -> Opti
 
 /// What the input bars are placed by.
 struct BarMeasures {
-    cell_height: f32,
+    /// Where a bar's parts stand.
+    bar: flux_renderer::BarMeasure,
     /// The history panel's height around its rows, and one row's.
     history_frame: f32,
     history_row: f32,
@@ -306,10 +305,11 @@ impl MenuAnchor {
     /// `top_y`.
     fn at(pane: &crate::mux::Pane, top_y: f32, measures: &BarMeasures) -> Self {
         let vp = pane.viewport;
-        let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
+        let row = |line: usize| top_y + measures.bar.line_top(line);
         let row_y = row(pane.input.cursor_line());
-        let last_row_y = row(pane.input.line_count().saturating_sub(1));
-        let under = last_row_y + measures.cell_height;
+        let last = pane.input.line_count().saturating_sub(1);
+        let last_row_y = row(last);
+        let under = row(last + 1);
         Self {
             pane_x: vp.x,
             pane_width: vp.width,

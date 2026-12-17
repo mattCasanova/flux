@@ -50,7 +50,7 @@ fn the_pointer_onto_a_block_asks_for_one_frame() {
 /// The pointer leaving the window takes the dots away, and asks for
 /// the one frame that shows it; a popup opened by key over a still
 /// pointer takes them away in the frame it asks for anyway: as many as
-/// with the pointer on a blank row. Wrong builds: dots left after the
+/// with the pointer on the blank space over the output. Wrong builds: dots left after the
 /// pointer has gone, or under the palette; a frame more for the
 /// palette.
 #[test]
@@ -59,10 +59,14 @@ fn the_dots_go_when_the_pointer_leaves_or_the_palette_opens() {
     ran(&mut t, 0, "echo one", &["one"]);
     let cols = t.app.term.terminal().unwrap().cols();
     let header = t.row_of("$ echo one");
-    let blank = header + 4;
+    let on_header = t.cell_center(header, cols - 3);
+    let pane = t.app.term.mux.focused_pane().unwrap();
+    let blank = (
+        on_header.0,
+        f64::from(pane.viewport.y + pane.grid_inset) + 1.0,
+    );
     let mut asked = Vec::new();
-    for row in [blank, header] {
-        let (x, y) = t.cell_center(row, cols - 3);
+    for (x, y) in [blank, on_header] {
         t.move_to(x, y);
         asked.push(t.frames_asked(|t| t.act(Action::CommandPalette)));
         asked.push(t.dots_row().unwrap_or(usize::MAX));

@@ -1,17 +1,14 @@
-//! Scenes of a block under the pointer: its dots (`⋮`) in the last
-//! cell of its first header row, as the terminal hands them over
-//! (after its label, which leaves two cells free; over a full row;
-//! over a wide character, made plain), on the header that sticks to
-//! the top, and the block's menu let down from them.
+//! Scenes of a block under the pointer: its dots (an icon) at the end
+//! of its first header row, as the terminal hands them over (after its
+//! label, which leaves two cells free; over a full row; over a wide
+//! character, made plain), on the header that sticks to the top, and
+//! the block's menu let down from them.
 
 use crate::scenes::overlay::section;
 use crate::scenes::panes::{cell, grid_in, sticky, view, write, write_wide};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{OverlayPanel, Renderer};
 use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid, num};
-
-/// The dots' character.
-const DOTS: char = '⋮';
 
 /// The pane's top left corner, in points.
 const ORIGIN: (f32, f32) = (8.0, 42.0);
@@ -70,18 +67,18 @@ fn block(grid: &mut TerminalGrid, row: usize, (command, label): (&str, &str), fa
     );
 }
 
-/// The dots in the last cell of `row`, a plain cell on the header's
-/// tint.
+/// The dots at the end of `row`: its last cell blank and plain on the
+/// header's tint, and the row named for the icon.
 fn dots(grid: &mut TerminalGrid, row: usize, failed: bool) {
     let col = grid.cols - 1;
-    let theme = ResolvedTheme::default();
     let plain = CellData {
-        character: DOTS,
-        fg: theme.foreground,
+        character: ' ',
         bg: header(failed).tint,
         flags: CellFlags::empty(),
+        ..cell(CellFlags::empty())
     };
     grid.set(row, col, plain);
+    grid.dots = Some(row);
 }
 
 /// A pane of two blocks, the second hovered: `failed` says how it

@@ -1,15 +1,12 @@
 //! The block under the pointer and its dots: where the pointer finds
-//! a block, what the snapshot paints for the one hovered and where it
-//! says it did, and the label of how a block ended, which leaves the
+//! a block, where the snapshot puts the dots of the one hovered (the
+//! renderer draws them as an icon) and where it says it did, and the label of how a block ended, which leaves the
 //! dots' cells free whether or not they are shown. Each test names
 //! the wrong build it fails on.
 
 use super::block_ids::block_on;
 use super::rerun::{prompt, ran};
 use super::*;
-
-/// The dots' character.
-const DOTS: char = '⋮';
 
 /// Two blocks and a prompt on a screen 30 wide: `$ ls` (rows 0, 1)
 /// and `$ pwd` (rows 2, 3), the prompt on row 4.
@@ -21,12 +18,14 @@ fn two_blocks() -> TerminalState {
     state
 }
 
-/// Every (row, col) of `grid` that holds the dots.
+/// Where `grid` has the dots: the last cell of the row it names for
+/// them, which it has blanked.
 fn dots_in(grid: &TerminalGrid) -> Vec<(usize, usize)> {
-    (0..grid.rows)
-        .flat_map(|row| (0..grid.cols).map(move |col| (row, col)))
-        .filter(|&(row, col)| grid.get(row, col).character == DOTS)
-        .collect()
+    let at = grid.dots.map(|row| (row, grid.cols - 1));
+    if let Some((row, col)) = at {
+        assert_eq!(grid.get(row, col).character, ' ', "the dots' cell is blank");
+    }
+    at.into_iter().collect()
 }
 
 /// The pointer finds a block by its header row or its output row,
@@ -51,10 +50,9 @@ fn the_pointer_finds_a_block_by_any_of_its_rows_and_none_elsewhere() {
     );
 }
 
-/// The hovered block's dots are painted in the last cell of its first
-/// header row and nowhere else, in the theme's text colour, and the
-/// snapshot says where; a change is told, the same block again is
-/// not. Wrong builds: the dots on every block; on the output row; a
+/// The hovered block's dots are in the last cell of its first header
+/// row and nowhere else, and the snapshot says where; a change is
+/// told, the same block again is not. Wrong builds: the dots on every block; on the output row; a
 /// redraw asked for no change.
 #[test]
 fn the_hovered_blocks_dots_are_in_the_last_cell_of_its_first_row() {
@@ -65,19 +63,15 @@ fn the_hovered_blocks_dots_are_in_the_last_cell_of_its_first_row() {
         state.set_hovered_block(Some(pwd)),
     ];
     let grid = state.grid_snapshot();
-    let painted = (dots_in(&grid), grid.get(2, 29).fg, state.dots());
+    let painted = (dots_in(&grid), state.dots());
     assert_eq!(state.hovered_block(), Some(pwd), "the block told is kept");
-    let theme = ResolvedTheme::default();
     let at = Dots {
         row: 2,
         col: 29,
         on_bar: false,
         block: pwd,
     };
-    assert_eq!(
-        (told, painted),
-        ([true, false], (vec![(2, 29)], theme.foreground, Some(at)))
-    );
+    assert_eq!((told, painted), ([true, false], (vec![(2, 29)], Some(at))));
     assert!(state.set_hovered_block(None));
     let grid = state.grid_snapshot();
     assert_eq!((dots_in(&grid), state.dots()), (vec![], None));
@@ -94,17 +88,17 @@ fn the_label_stays_where_it_is_when_the_dots_come() {
     let without = row(&mut state);
     state.set_hovered_block(Some(ls));
     let with = row(&mut state);
+    let dots = dots_in(&state.grid_snapshot());
     let label_end = without.chars().count();
     assert_eq!(
-        (label_end, with, without.ends_with("ms")),
-        (27, format!("{without}  {DOTS}"), true)
+        (label_end, with, dots, without.ends_with("ms")),
+        (27, without.clone(), vec![(0, 29)], true)
     );
 }
 
 /// A first row full to its last cell, a right prompt or a long
-/// command, gets the dots over that cell, in the theme's text colour
-/// whatever colour the cell had. Wrong builds: no dots where the cells
-/// are not blank; the dots in the colour of the cell under them.
+/// command, has that cell blanked for the dots. Wrong build: no dots
+/// where the cells are not blank.
 #[test]
 fn the_dots_cover_a_full_first_row() {
     let mut state = TerminalState::new(20, 10, 100, ResolvedTheme::default());
@@ -112,15 +106,18 @@ fn the_dots_cover_a_full_first_row() {
     cycle(&mut state, "\x1b[31m$ ", &line, &["z"], 0);
     prompt(&mut state);
     let id = block_on(&mut state, "$ echo");
-    let red = state.grid_snapshot().get(0, 19).fg;
+    let full = TerminalState::grid_row_text(&state.grid_snapshot(), 0);
     state.set_hovered_block(Some(id));
     let grid = state.grid_snapshot();
     let first = TerminalState::grid_row_text(&grid, 0);
-    let theme = ResolvedTheme::default();
-    assert_ne!(red, theme.foreground, "the row is in another colour");
     assert_eq!(
-        (first, grid.get(0, 19).fg),
-        (format!("$ echo {}{DOTS}", "z".repeat(12)), theme.foreground)
+        full,
+        format!("$ echo {}", "z".repeat(13)),
+        "full to its last cell"
+    );
+    assert_eq!(
+        (first, dots_in(&grid)),
+        (format!("$ echo {}", "z".repeat(12)), vec![(0, 19)])
     );
 }
 
@@ -168,7 +165,8 @@ fn the_dots_over_a_wide_character_leave_a_plain_cell() {
         [true, true],
         "the pair is built"
     );
-    assert_eq!(cells, [(' ', false), (DOTS, false)]);
+    assert_eq!(cells, [(' ', false), (' ', false)]);
+    assert_eq!(dots_in(&grid), [(0, 19)]);
 }
 
 /// A pane three columns wide shows no dots. Wrong build: dots in a

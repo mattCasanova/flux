@@ -1,16 +1,15 @@
-//! The block under the pointer, and its dots: `⋮` in the last cell of
-//! its first header row, or of the header that sticks to the top,
-//! painted by the snapshot over whatever is there. The app says which
-//! block is hovered; the snapshot paints its dots and says where.
+//! The block under the pointer, and its dots: an icon at the right end
+//! of its first header row (its heading's, when Flux heads it), or of
+//! the header that sticks to the top. The snapshot blanks the last
+//! cell there and says which row; the renderer draws the icon. The app
+//! says which block is hovered; the snapshot says where the dots are.
 
 use alacritty_terminal::grid::Dimensions;
 use flux_types::{CellData, CellFlags, TerminalGrid, num};
 
+use super::heading::header_top;
 use crate::spans::Span;
 use crate::state::{BlockId, TerminalState};
-
-/// The dots' character.
-const DOTS: char = '⋮';
 
 /// The narrowest pane that shows the dots: four columns, the two kept
 /// for them at a header's end (`decorate.rs`) and two more.
@@ -19,8 +18,9 @@ const DOTS_LEAST_COLS: usize = 4;
 /// Where the last snapshot painted a block's dots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dots {
-    /// The viewport row: the block's first header row, or 0 for the
-    /// header that sticks to the top, which is drawn over that row.
+    /// The viewport row: the block's first header row (its heading's,
+    /// when Flux heads it), or 0 for the header that sticks to the
+    /// top, which is drawn over that row.
     pub row: usize,
     /// The column: the last.
     pub col: usize,
@@ -60,11 +60,11 @@ impl TerminalState {
                 .is_some_and(|id| self.is_block(id, span.prompt_start))
     }
 
-    /// Paint the hovered block's dots on its first header row, if that
+    /// Put the hovered block's dots on its first header row, if that
     /// row is in view (`offset`: the view's offset), and say where. The
-    /// cell is made plain: no wide flag, no spacer flag, no joined mark;
-    /// when it was half of a wide character, the other half is blanked
-    /// so too.
+    /// last cell there is blanked for them and made plain: no wide
+    /// flag, no spacer flag, no joined mark; when it was half of a wide
+    /// character, the other half is blanked so too.
     pub(super) fn paint_dots(&self, grid: &mut TerminalGrid, offset: usize) -> Option<Dots> {
         let block = self.hovered_block?;
         let span = self.live_entry(block)?.span;
@@ -73,7 +73,7 @@ impl TerminalState {
         }
         let history = self.term.grid().history_size();
         let top = self.tracker.abs(history, -num::i32_from_usize(offset));
-        let row = span.prompt_start - top;
+        let row = header_top(&span) - top;
         if row < 0 || row >= num::i64_from_usize(self.rows) {
             return None;
         }
@@ -86,14 +86,8 @@ impl TerminalState {
             let half = *grid.get(row, first);
             grid.set(row, first, plain(half, ' '));
         }
-        grid.set(
-            row,
-            col,
-            CellData {
-                fg: self.theme.foreground,
-                ..plain(cell, DOTS)
-            },
-        );
+        grid.set(row, col, plain(cell, ' '));
+        grid.dots = Some(row);
         Some(Dots {
             row,
             col,
