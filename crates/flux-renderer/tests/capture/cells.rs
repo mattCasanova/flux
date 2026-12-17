@@ -3,7 +3,7 @@
 
 use super::pixels::{assert_pixel, bounds_of, close, has_color, ink_in, renderer, rgba};
 use flux_renderer::{CursorStyle, PaneView, Renderer};
-use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid, num};
+use flux_types::{CellData, CellFlags, Color, ResolvedTheme, TerminalGrid, num, tinted};
 
 pub(super) const INK: Color = Color::new(0.0, 1.0, 0.0, 1.0);
 pub(super) const PAPER: Color = Color::new(0.8, 0.2, 0.2, 1.0);
@@ -237,7 +237,9 @@ fn dim_text_is_drawn_weaker_toward_its_background() {
 }
 
 /// Dim text on a selection goes toward the selection's tint, which
-/// is what is behind it, not toward the cell's own background.
+/// is what is behind it, not toward the cell's own background. (The
+/// `█` read here is drawn by rule, so the selection is laid over its
+/// dimmed color too, as over its background.)
 #[test]
 fn dim_text_on_a_selection_goes_toward_the_tint() {
     let Some(mut renderer) = renderer() else {
@@ -259,7 +261,9 @@ fn dim_text_on_a_selection_goes_toward_the_tint() {
     let tint = Color::new(part(red), part(green), part(blue), 1.0);
     assert!(!close(rgba(tint), rgba(PAPER)), "the selection has a tint");
     let (x, y) = center(3);
-    assert_pixel(&frame, x, y, dimmed(INK, tint), "dim on the tint");
+    let selection = ResolvedTheme::default().ui.selection;
+    let want = tinted(dimmed(INK, tint), selection);
+    assert_pixel(&frame, x, y, want, "dim on the tint");
 }
 
 /// The line under a wide character runs under both its cells, and
