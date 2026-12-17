@@ -18,6 +18,7 @@ mod modes;
 mod program;
 mod prompt;
 mod reflow;
+mod reflow_count;
 mod rerun;
 mod rerun_generated;
 mod rerun_keys;

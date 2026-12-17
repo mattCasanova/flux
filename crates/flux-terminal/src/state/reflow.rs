@@ -118,7 +118,9 @@ impl TerminalState {
     }
 
     /// Text of the logical line starting at grid `line` (joined across
-    /// soft wraps, trailing blanks trimmed).
+    /// soft wraps, trailing blanks trimmed). The cell a wide character
+    /// left empty at a row's edge, when it went to the next row, is
+    /// not text: at another width it is not there, or is elsewhere.
     pub(super) fn logical_line_text(&self, line: i64) -> String {
         let mut text = String::new();
         self.read_logical_line(line, &mut text);
@@ -140,6 +142,7 @@ impl TerminalState {
             text.extend(
                 row.into_iter()
                     .take(self.cols)
+                    .filter(|cell| !cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
                     .map(|cell| cell.c)
                     .filter(|ch| *ch != '\0'),
             );
