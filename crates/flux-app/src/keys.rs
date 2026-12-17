@@ -299,7 +299,7 @@ impl Action {
     /// has its key now: `tab_1` to `tab_9` (read as a number, as they
     /// always were, so `tab_01` too) gave the digit keys to the groups,
     /// `group_1` to `group_9`.
-    pub(crate) fn replacing(name: &str) -> Option<Self> {
+    fn replacing(name: &str) -> Option<Self> {
         let n: usize = name.strip_prefix("tab_")?.parse().ok()?;
         Self::GROUPS.get(n.checked_sub(1)?).copied()
     }

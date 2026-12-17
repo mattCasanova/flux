@@ -11,7 +11,7 @@ use super::groups::RowOf;
 
 /// What a row of the sidebar is, as the tabs and groups stand now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum RowIs {
+enum RowIs {
     /// A tab, by its place among the tabs.
     Tab(usize),
     /// A group, by its place among the groups.
