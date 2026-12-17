@@ -12,5 +12,5 @@ fn a_path_is_shown_on_one_line_with_its_odd_bytes_said() {
         GitPath::new(b"caf\xe9 \xc3\xa9").shown(),
         "caf\u{fffd} \u{e9}"
     );
-    assert_eq!(GitPath::new(b"-n").as_os_str(), "-n");
+    assert_eq!(GitPath::new(b"-n\xff").as_bytes(), b"-n\xff");
 }

@@ -3,7 +3,7 @@
 
 use crate::path::GitPath;
 use crate::records::End;
-use crate::status::{self, Conflict, Entry, Head, Letter, Stands, Status, Submodule};
+use crate::status::{self, Entry, Head, Letter, Stands, Status, Submodule};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -182,17 +182,4 @@ fn each_side_of_where_a_file_stands_is_told() {
         (Some(Letter::Added), Some(Letter::Deleted))
     );
     assert_eq!(Stands::Untracked.staged(), None);
-    let letters: String = [
-        Letter::Modified,
-        Letter::TypeChanged,
-        Letter::Added,
-        Letter::Deleted,
-        Letter::Renamed,
-        Letter::Copied,
-    ]
-    .map(Letter::letter)
-    .iter()
-    .collect();
-    assert_eq!(letters, "MTADRC");
-    assert_eq!(Conflict::DeletedByUs.letters(), "DU");
 }

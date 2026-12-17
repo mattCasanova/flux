@@ -165,7 +165,6 @@ fn only_a_mode_changed() {
     let diff = read("diff --git a/run b/run\nold mode 100644\nnew mode 100755\n");
     assert_eq!(diff.parts[0].mode, Some((Mode(0o100_644), Mode(0o100_755))));
     assert_eq!(diff.parts[0].body, Body::Nothing);
-    assert_eq!(Mode(0o100_644).to_string(), "100644");
 }
 
 #[test]

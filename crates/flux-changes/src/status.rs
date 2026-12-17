@@ -124,19 +124,6 @@ pub enum Letter {
 }
 
 impl Letter {
-    /// The letter git shows for it.
-    #[must_use]
-    pub const fn letter(self) -> char {
-        match self {
-            Self::Modified => 'M',
-            Self::TypeChanged => 'T',
-            Self::Added => 'A',
-            Self::Deleted => 'D',
-            Self::Renamed => 'R',
-            Self::Copied => 'C',
-        }
-    }
-
     const fn read(byte: u8) -> Result<Option<Self>, &'static str> {
         match byte {
             b'.' => Ok(None),
@@ -171,20 +158,6 @@ pub enum Conflict {
 }
 
 impl Conflict {
-    /// git's two letters for it, as `git status --short` shows them.
-    #[must_use]
-    pub const fn letters(self) -> &'static str {
-        match self {
-            Self::BothDeleted => "DD",
-            Self::AddedByUs => "AU",
-            Self::DeletedByThem => "UD",
-            Self::AddedByThem => "UA",
-            Self::DeletedByUs => "DU",
-            Self::BothAdded => "AA",
-            Self::BothModified => "UU",
-        }
-    }
-
     fn read(xy: &[u8]) -> Result<Self, &'static str> {
         match xy {
             b"DD" => Ok(Self::BothDeleted),

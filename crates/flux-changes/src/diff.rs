@@ -12,8 +12,6 @@
 mod header;
 mod hunk;
 
-use std::fmt;
-
 use super::records::{self, End, Unread};
 
 /// How many lines of hunks are kept. Past it the lines are counted
@@ -73,12 +71,6 @@ pub enum FileChange {
 /// link, `160000` a submodule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mode(pub u32);
-
-impl fmt::Display for Mode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:06o}", self.0)
-    }
-}
 
 /// The lines of a part.
 #[derive(Clone, Debug, PartialEq, Eq)]

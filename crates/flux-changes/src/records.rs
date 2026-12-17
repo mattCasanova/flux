@@ -99,7 +99,7 @@ pub fn split<'a>(
 /// # Errors
 ///
 /// Anything but decimal digits, or a number too large to hold.
-pub fn number(digits: &[u8]) -> Result<usize, &'static str> {
+pub(crate) fn number(digits: &[u8]) -> Result<usize, &'static str> {
     if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
         return Err("a number that is not decimal digits");
     }

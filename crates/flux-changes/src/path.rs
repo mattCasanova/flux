@@ -1,8 +1,5 @@
 //! A path as git prints it.
 
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
-
 /// A file's path from the repository's root, as the bytes git gave.
 ///
 /// A file name may hold any byte but `/` and NUL, so this is not
@@ -22,12 +19,6 @@ impl GitPath {
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
-    }
-
-    /// The path as an argument for git.
-    #[must_use]
-    pub fn as_os_str(&self) -> &OsStr {
-        OsStr::from_bytes(&self.0)
     }
 
     /// The path for a person to read, on one line: bytes that are not
