@@ -58,12 +58,20 @@ pub(crate) enum Count {
 }
 
 /// The sums the top line shows. A file changed on both sides counts
-/// once in `files`, and its lines count on each side.
+/// once in `files`, and its lines count on each side. `added` and
+/// `removed` hold only the counts of lines git gave: a binary file, a
+/// file git does not count (untracked, in conflict) and a count that
+/// is `Missing` add nothing, and `left_out` says how many files that
+/// leaves out of them, whole or in part.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Totals {
     pub(crate) files: usize,
     pub(crate) added: usize,
     pub(crate) removed: usize,
+    /// Files whose lines are not all in `added` and `removed`: those
+    /// with a side binary or `Missing`, and those with no side
+    /// counted.
+    pub(crate) left_out: usize,
 }
 
 impl Git {
@@ -151,13 +159,24 @@ fn totals(files: &[File]) -> Totals {
         files: files.len(),
         ..Totals::default()
     };
-    for count in files.iter().flat_map(|file| [file.staged, file.changed]) {
-        match count {
-            Count::Lines(Lines::Text { added, removed }) => {
-                totals.added += added;
-                totals.removed += removed;
+    for file in files {
+        let mut counted = false;
+        let mut short = false;
+        for count in [file.staged, file.changed] {
+            match count {
+                Count::Lines(Lines::Text { added, removed }) => {
+                    totals.added += added;
+                    totals.removed += removed;
+                    counted = true;
+                }
+                Count::Lines(Lines::Binary) | Count::Missing => short = true,
+                // No change on this side, or one git does not count:
+                // a file with no side counted is left out below.
+                Count::Uncounted => {}
             }
-            Count::Lines(Lines::Binary) | Count::Uncounted | Count::Missing => {}
+        }
+        if short || !counted {
+            totals.left_out += 1;
         }
     }
     totals

@@ -53,7 +53,9 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
         Totals {
             files: 3,
             added: 2,
-            removed: 1
+            removed: 1,
+            // The binary file and the untracked one.
+            left_out: 2,
         }
     );
     assert_eq!(changes.head, Some(Head::Branch("main".to_owned())));
@@ -133,6 +135,30 @@ fn a_rename_in_the_tree_is_counted_as_a_rename() {
     );
 }
 
+/// A file whose lines are counted on one side and not on the other
+/// (binary there) is in the sums in part: left out.
+#[test]
+fn the_sums_say_how_many_files_they_leave_out() {
+    let repo = Repo::new("summary-left-out");
+    repo.write("half.txt", "1\n");
+    repo.write("whole.txt", "1\n");
+    repo.commit_all("first");
+    repo.write("half.txt", "1\n2\n");
+    repo.git(&["add", "half.txt"]);
+    repo.write("half.txt", b"\0binary now");
+    repo.write("whole.txt", "1\n2\n");
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    assert_eq!(
+        changes.totals,
+        Totals {
+            files: 2,
+            added: 2,
+            removed: 0,
+            left_out: 1,
+        }
+    );
+}
+
 /// A rename is staged, and the file changed again in the tree: the
 /// rename is the staged side's alone, and the tree's count is of a
 /// change to `b.txt`, which git pairs with nothing.
@@ -160,7 +186,9 @@ fn a_staged_rename_changed_again_in_the_tree_is_counted_on_each_side() {
 /// `d.txt`), with a line added to each and the moves told to git, an
 /// untracked file beside them, and the two rename limits set: past a
 /// limit of one, git pairs neither move.
-fn two_moves(name: &str, status_limit: &str, diff_limit: &str) -> Vec<(String, Count)> {
+/// Each file's count in the tree, and how many files the sums leave
+/// out.
+fn two_moves(name: &str, status_limit: &str, diff_limit: &str) -> (Vec<(String, Count)>, usize) {
     let repo = Repo::new(name);
     let moves = [("a.txt", "b.txt", ""), ("c.txt", "d.txt", "x\n")];
     for (from, _, start) in moves {
@@ -176,11 +204,12 @@ fn two_moves(name: &str, status_limit: &str, diff_limit: &str) -> Vec<(String, C
     repo.git(&["config", "status.renameLimit", status_limit]);
     repo.git(&["config", "diff.renameLimit", diff_limit]);
     let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
-    changes
+    let counts = changes
         .files
         .iter()
         .map(|file| (file.entry.path.shown(), file.changed))
-        .collect()
+        .collect();
+    (counts, changes.totals.left_out)
 }
 
 /// Where the repository's config has status pass over renames that
@@ -192,13 +221,16 @@ fn two_moves(name: &str, status_limit: &str, diff_limit: &str) -> Vec<(String, C
 fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
     assert_eq!(
         two_moves("summary-missing", "1", "1000"),
-        [
-            ("a.txt".to_owned(), Count::Missing),
-            ("b.txt".to_owned(), Count::Missing),
-            ("c.txt".to_owned(), Count::Missing),
-            ("d.txt".to_owned(), Count::Missing),
-            ("untracked.txt".to_owned(), Count::Uncounted),
-        ]
+        (
+            vec![
+                ("a.txt".to_owned(), Count::Missing),
+                ("b.txt".to_owned(), Count::Missing),
+                ("c.txt".to_owned(), Count::Missing),
+                ("d.txt".to_owned(), Count::Missing),
+                ("untracked.txt".to_owned(), Count::Uncounted),
+            ],
+            5
+        )
     );
 }
 
@@ -208,11 +240,14 @@ fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
 fn a_rename_git_listed_and_counted_as_a_new_file_is_said_to_be_missing() {
     assert_eq!(
         two_moves("summary-missing-other-way", "1000", "1"),
-        [
-            ("b.txt".to_owned(), Count::Missing),
-            ("d.txt".to_owned(), Count::Missing),
-            ("untracked.txt".to_owned(), Count::Uncounted),
-        ]
+        (
+            vec![
+                ("b.txt".to_owned(), Count::Missing),
+                ("d.txt".to_owned(), Count::Missing),
+                ("untracked.txt".to_owned(), Count::Uncounted),
+            ],
+            3
+        )
     );
 }
 
