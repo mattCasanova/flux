@@ -17,7 +17,7 @@ fn every_row(rows: &DiffRows, card: usize) -> Vec<ColumnRow> {
 
 /// The rows of `diff` made in one walk from its top, written apart
 /// from the code under test.
-fn walk(diff: &FileDiff, card: usize) -> Vec<ColumnRow> {
+pub(super) fn walk(diff: &FileDiff, card: usize) -> Vec<ColumnRow> {
     let mut rows = Vec::new();
     for part in &diff.parts {
         let Body::Hunks(hunks) = &part.body else {

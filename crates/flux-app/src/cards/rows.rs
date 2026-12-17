@@ -7,12 +7,19 @@
 //! a row that says how many. Where each run of rows starts is worked
 //! out once, when the diff comes, so a row is found without making the
 //! rows before it, and a line's text is made fit to show only when its
-//! row is asked for.
+//! row is asked for. A card's rows are its diff's, with a header
+//! above, a gap below, and its section's name above the section's
+//! first card.
 
 use flux_changes::diff::{Body, FileDiff, Hunk, Kind, Line, Span};
+use flux_changes::numstat::Lines;
 use flux_changes::status::Letter;
+use flux_git::Count;
 use flux_renderer::{ChangeMark, ColumnRow, LineKind};
 use flux_types::cells::char_cells;
+
+use super::build::{Card, CardDiff};
+use super::words;
 
 /// Tabs stop every eight cells, as in the terminal and in `git diff`.
 const TAB_STOP: usize = 8;
@@ -186,6 +193,110 @@ impl DiffRows {
             );
         }
         found
+    }
+}
+
+impl Card {
+    /// The rows of its diff it shows: none when folded or not known.
+    pub(super) const fn body_rows(&self) -> usize {
+        match self.known() {
+            Some(diff) if !self.folded => diff.rows(),
+            Some(_) | None => 0,
+        }
+    }
+
+    /// All its rows: a group row when it opens its section, its header,
+    /// its body, its gap. Never fewer than two.
+    pub(super) fn rows(&self) -> usize {
+        self.header_row() + 1 + self.body_rows() + 1
+    }
+
+    /// Which of its rows is its header: 1 after a group row, else 0.
+    pub(super) fn header_row(&self) -> usize {
+        usize::from(self.group.is_some())
+    }
+
+    /// The path in its header: `old → new` for a rename or a copy.
+    pub(super) fn path(&self) -> String {
+        match &self.entry.from {
+            Some(from) => format!("{} → {}", from.shown(), self.entry.path.shown()),
+            None => self.entry.path.shown(),
+        }
+    }
+
+    /// Lines added and removed: its diff's, or git's count before it.
+    pub(super) const fn counts(&self) -> (usize, usize) {
+        if let Some(diff) = self.known() {
+            return diff.counts();
+        }
+        match self.count {
+            Count::Lines(Lines::Text { added, removed }) => (added, removed),
+            Count::Lines(Lines::Binary) | Count::Uncounted | Count::Missing => (0, 0),
+        }
+    }
+
+    /// The word after its path: why it shows no lines, or that they
+    /// are being read.
+    pub(super) fn note(&self) -> Option<String> {
+        if let Some(diff) = self.known() {
+            return diff.note();
+        }
+        match &self.body {
+            CardDiff::Submodule => Some("submodule".to_owned()),
+            CardDiff::Failed(error) => Some(error.clone()),
+            CardDiff::NotAsked { .. } | CardDiff::Asking { .. } | CardDiff::Shown(_) => {
+                if matches!(self.count, Count::Lines(Lines::Binary)) {
+                    Some("binary".to_owned())
+                } else {
+                    (!self.folded).then(|| words::READING.to_owned())
+                }
+            }
+        }
+    }
+
+    /// Its row at `at`, from its first: its section's group row when it
+    /// opens its section, its header, its diff's rows when open, its
+    /// gap. `number` is the card's number in the view, which a row
+    /// hands back when pressed. Only this row is made.
+    pub(super) fn row(&self, at: usize, number: usize, selected: bool) -> Option<ColumnRow> {
+        let row = match (self.group, at.checked_sub(self.header_row())) {
+            (Some(count), None) => Some(ColumnRow::Group {
+                name: words::section_name(self.key.section).to_owned(),
+                count,
+            }),
+            (_, Some(0)) => Some(self.header(number, selected)),
+            (_, Some(below)) => {
+                let body = below - 1;
+                if body < self.body_rows() {
+                    self.known().and_then(|diff| diff.row(body, number))
+                } else {
+                    (body == self.body_rows()).then_some(ColumnRow::Gap)
+                }
+            }
+            (None, None) => None,
+        };
+        if row.is_none() {
+            log::error!(
+                "changes column: row {at} of the card of {} was asked, and it has {}",
+                self.path(),
+                self.rows()
+            );
+        }
+        row
+    }
+
+    fn header(&self, number: usize, selected: bool) -> ColumnRow {
+        let (added, removed) = self.counts();
+        ColumnRow::Header {
+            card: number,
+            path: self.path(),
+            mark: self.mark,
+            added,
+            removed,
+            collapsed: self.folded,
+            selected,
+            note: self.note(),
+        }
     }
 }
 

@@ -4,10 +4,13 @@
 
 mod app;
 // The changes column's model; the app shows it in the next piece.
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the changes column's model is built before the app shows it"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the changes column's model is built before the app shows it"
+    )
 )]
 mod cards;
 mod config;

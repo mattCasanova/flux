@@ -3,6 +3,8 @@
 
 use flux_git::Totals;
 
+use super::Section;
+
 /// What the column says before any answer comes.
 pub(super) const READING: &str = "reading…";
 
@@ -58,4 +60,13 @@ pub(super) fn list_note(empty: bool, filters_off: &[String], cut: bool) -> Optio
         words.push("git said more than Flux reads".to_owned());
     }
     (!words.is_empty()).then(|| words.join(" · "))
+}
+
+/// A section's name, over its first card.
+pub(super) const fn section_name(section: Section) -> &'static str {
+    match section {
+        Section::NotStaged => "Not staged",
+        Section::New => "New files",
+        Section::Staged => "Staged",
+    }
 }
