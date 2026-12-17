@@ -1,0 +1,87 @@
+# Hoverboard (dark).
+# Flux's own: the board, colors taken from a photo of it: its pink a
+# step deeper so white reads, its yellow, its lime, and the green of
+# the foot pad.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: under [ui], search_match,
+# search_focus, input_text, popup_directory, popup_file,
+# popup_symlink, sticky_failed_bg, sticky_failed_text and scrolled_bg.
+name = "Hoverboard"
+
+background = "#c42f4f"
+foreground = "#fff5f6"
+cursor     = "#5fe07f"
+
+black   = "#7a1429"
+red     = "#ffd9c2"
+green   = "#d4f26a"
+yellow  = "#fbdd53"
+blue    = "#d3e8ff"
+magenta = "#ffd3f1"
+cyan    = "#a2f7e2"
+white   = "#ffe6ea"
+
+bright_black   = "#ffb5c2"
+bright_red     = "#ffe9dc"
+bright_green   = "#e6f9a3"
+bright_yellow  = "#fdeb96"
+bright_blue    = "#e8f3ff"
+bright_magenta = "#ffe6f7"
+bright_cyan    = "#cdfbf0"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#b02843"
+
+[ui]
+accent      = "#fbdd53"
+divider     = "#f24d70"
+cursor      = "#5fe07f"
+cursor_text = "#c42f4f"
+
+selection      = "#fbdd5359"
+block_selected = "#fbdd5340"
+search_match   = "#fbdd5359"
+search_focus   = "#fbdd53b3"
+
+scrollbar_thumb = "#fbdd5399"
+scrollbar_track = "#fbdd5326"
+
+tab_bg           = "#a4233f"
+tab_text         = "#ffd3da"
+tab_focused_bg   = "#2f8a4b"
+tab_focused_text = "#fbdd53"
+sidebar_running  = "#d4f26a"
+sidebar_finished = "#a2f7e2"
+sidebar_failed   = "#4a0612"
+sidebar_bell     = "#fbdd53"
+sidebar_blocked  = "#ffd3f1"
+
+titlebar_bg = "#c42f4f"
+
+input_text = "#fff5f6"
+input_dim  = "#ffb5c2"
+
+popup_bg            = "#a4233f"
+popup_selected_bg   = "#fbdd53"
+popup_selected_text = "#c42f4f"
+popup_directory     = "#d3e8ff"
+popup_file          = "#fff5f6"
+popup_symlink       = "#ffd3f1"
+
+sticky_bg          = "#a4233ff5"
+sticky_failed_bg   = "#d66475f5"
+sticky_failed_text = "#26211d"
+sticky_text        = "#fff5f6"
+
+notice_bg   = "#7a1429"
+notice_text = "#fbdd53"
+
+pane_accent = "#fbdd53e6"
+
+input_rule   = "#f24d70"
+input_prompt = "#fbdd53"
+
+# The window's edge while scrolled up: the foreground (#fff5f6)
+# mixed 8% into the background (#c42f4f).
+scrolled_bg = "#c93f5c"

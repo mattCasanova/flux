@@ -1,0 +1,90 @@
+# Mako (dark).
+# Flux's own: Lagoon reworked after Final Fantasy VII: the reactor
+# glow on dark green, and the five materia colors (green, yellow, red,
+# blue, purple) as the text colors.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# block_selected, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, titlebar_bg, input_text,
+# input_dim, popup_bg, popup_directory, popup_file, popup_symlink,
+# notice_bg, notice_text, sticky_bg, sticky_failed_bg, sticky_text,
+# sticky_failed_text, input_rule and scrolled_bg.
+name = "Mako"
+
+background = "#0a1a1c"
+foreground = "#8ef5cf"
+cursor     = "#4dffb8"
+
+black   = "#14292b"
+red     = "#f0566a"
+green   = "#39d37a"
+yellow  = "#f2d04a"
+blue    = "#4da6ff"
+magenta = "#c77dff"
+cyan    = "#3fd8d0"
+white   = "#b5d6cc"
+
+bright_black   = "#4d7a78"
+bright_red     = "#ff8a98"
+bright_green   = "#7eea9f"
+bright_yellow  = "#ffe17d"
+bright_blue    = "#85c4ff"
+bright_magenta = "#dba8ff"
+bright_cyan    = "#7deee6"
+bright_white   = "#eafff8"
+
+# Tint behind a finished command's prompt line.
+block_header = "#152c2a"
+
+[ui]
+accent      = "#4fe39a"
+divider     = "#1d3a38"
+cursor      = "#4dffb8"
+cursor_text = "#0a1a1c"
+
+selection      = "#4fe39a40"
+block_selected = "#4da6ff33"
+search_match   = "#f2d04a59"
+search_focus   = "#f2d04ab3"
+
+scrollbar_thumb = "#8ef5cf73"
+scrollbar_track = "#8ef5cf1a"
+
+tab_bg           = "#071314"
+tab_text         = "#599d87"
+tab_focused_bg   = "#17403a"
+tab_focused_text = "#86f5bd"
+sidebar_running  = "#4da6ff"
+sidebar_finished = "#4fe39a"
+sidebar_failed   = "#f0566a"
+sidebar_bell     = "#f2d04a"
+sidebar_blocked  = "#c77dff"
+
+titlebar_bg = "#0a1a1c"
+
+input_text = "#8ef5cf"
+input_dim  = "#457d6d"
+
+popup_bg            = "#112123"
+popup_selected_bg   = "#4fe39a"
+popup_selected_text = "#0a1a1c"
+popup_directory     = "#4da6ff"
+popup_file          = "#8ef5cf"
+popup_symlink       = "#c77dff"
+
+sticky_bg          = "#17302ef5"
+sticky_failed_bg   = "#47383bf5"
+sticky_failed_text = "#f58997"
+sticky_text        = "#8ef5cf"
+
+notice_bg   = "#33252a"
+notice_text = "#f15e71"
+
+pane_accent = "#4fe39ae6"
+
+input_rule   = "#1d3a38"
+input_prompt = "#4dffb8"
+
+# The window's edge while scrolled up: the foreground (#8ef5cf)
+# mixed 8% into the background (#0a1a1c).
+scrolled_bg = "#152c2a"

@@ -1,0 +1,89 @@
+# Matrix (dark).
+# Flux's own: green phosphor on black; every color leans green but
+# red, kept for what failed.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# divider, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, tab_focused_bg, titlebar_bg,
+# input_text, input_dim, popup_bg, popup_directory, popup_file,
+# popup_symlink, notice_bg, notice_text, sticky_bg, sticky_failed_bg,
+# sticky_text, sticky_failed_text, input_rule and scrolled_bg.
+name = "Matrix"
+
+background = "#020a04"
+foreground = "#3dff74"
+cursor     = "#c9ffd0"
+
+black   = "#0c2413"
+red     = "#ff6b5e"
+green   = "#1fe04b"
+yellow  = "#d2ff4f"
+blue    = "#2fd6b0"
+magenta = "#9dffc4"
+cyan    = "#5affd2"
+white   = "#b5f5c2"
+
+bright_black   = "#3f8a53"
+bright_red     = "#ff9a90"
+bright_green   = "#6dff8f"
+bright_yellow  = "#e6ff94"
+bright_blue    = "#7cecd2"
+bright_magenta = "#c9ffe0"
+bright_cyan    = "#a3ffe6"
+bright_white   = "#eafff0"
+
+# Tint behind a finished command's prompt line.
+block_header = "#071e0d"
+
+[ui]
+accent      = "#00ff41"
+divider     = "#0f401d"
+cursor      = "#c9ffd0"
+cursor_text = "#020a04"
+
+selection      = "#00ff4140"
+block_selected = "#00ff4133"
+search_match   = "#d2ff4f59"
+search_focus   = "#d2ff4fb3"
+
+scrollbar_thumb = "#3dff7473"
+scrollbar_track = "#3dff741a"
+
+tab_bg           = "#0c140e"
+tab_text         = "#259d47"
+tab_focused_bg   = "#08230f"
+tab_focused_text = "#00ff41"
+sidebar_running  = "#1fe04b"
+sidebar_finished = "#5affd2"
+sidebar_failed   = "#ff6b5e"
+sidebar_bell     = "#d2ff4f"
+sidebar_blocked  = "#c9ffe0"
+
+titlebar_bg = "#020a04"
+
+input_text = "#3dff74"
+input_dim  = "#1d7836"
+
+popup_bg            = "#0c140e"
+popup_selected_bg   = "#00ff41"
+popup_selected_text = "#020a04"
+popup_directory     = "#2fd6b0"
+popup_file          = "#3dff74"
+popup_symlink       = "#9dffc4"
+
+sticky_bg          = "#08230ff5"
+sticky_failed_bg   = "#3e3221f5"
+sticky_failed_text = "#ff7266"
+sticky_text        = "#3dff74"
+
+notice_bg   = "#301b14"
+notice_text = "#ff6b5e"
+
+pane_accent = "#00ff41e6"
+
+input_rule   = "#0f401d"
+input_prompt = "#00ff41"
+
+# The window's edge while scrolled up: the foreground (#3dff74)
+# mixed 8% into the background (#020a04).
+scrolled_bg = "#071e0d"

@@ -1,0 +1,92 @@
+# Command Prompt (dark).
+# Colors from Windows Terminal's Campbell scheme (MIT License,
+# Copyright (c) Microsoft Corporation), github.com/microsoft/terminal:
+# the sixteen terminal colors, background and foreground, those of the
+# old Windows console. The cursor (its bright white) and the chrome
+# are Flux's.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# divider, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, tab_focused_bg, titlebar_bg,
+# input_text, input_dim, popup_bg, popup_directory, popup_file,
+# popup_symlink, notice_bg, notice_text, sticky_bg, sticky_failed_bg,
+# sticky_text, sticky_failed_text, input_rule and scrolled_bg.
+name = "Command Prompt"
+
+background = "#0c0c0c"
+foreground = "#cccccc"
+cursor     = "#f2f2f2"
+
+black   = "#0c0c0c"
+red     = "#c50f1f"
+green   = "#13a10e"
+yellow  = "#c19c00"
+blue    = "#0037da"
+magenta = "#881798"
+cyan    = "#3a96dd"
+white   = "#cccccc"
+
+bright_black   = "#767676"
+bright_red     = "#e74856"
+bright_green   = "#16c60c"
+bright_yellow  = "#f9f1a5"
+bright_blue    = "#3b78ff"
+bright_magenta = "#b4009e"
+bright_cyan    = "#61d6d6"
+bright_white   = "#f2f2f2"
+
+# Tint behind a finished command's prompt line.
+block_header = "#1b1b1b"
+
+[ui]
+accent      = "#3b78ff"
+divider     = "#363636"
+cursor      = "#f2f2f2"
+cursor_text = "#0c0c0c"
+
+selection      = "#3b78ff40"
+block_selected = "#3b78ff33"
+search_match   = "#c19c0059"
+search_focus   = "#c19c00b3"
+
+scrollbar_thumb = "#cccccc73"
+scrollbar_track = "#cccccc1a"
+
+tab_bg           = "#161616"
+tab_text         = "#7f7f7f"
+tab_focused_bg   = "#1f1f1f"
+tab_focused_text = "#f2f2f2"
+sidebar_running  = "#16c60c"
+sidebar_finished = "#61d6d6"
+sidebar_failed   = "#e74856"
+sidebar_bell     = "#f9f1a5"
+sidebar_blocked  = "#b4009e"
+
+titlebar_bg = "#0c0c0c"
+
+input_text = "#cccccc"
+input_dim  = "#626262"
+
+popup_bg            = "#161616"
+popup_selected_bg   = "#3b78ff"
+popup_selected_text = "#0c0c0c"
+popup_directory     = "#335fe1"
+popup_file          = "#cccccc"
+popup_symlink       = "#9a3aa7"
+
+sticky_bg          = "#1f1f1ff5"
+sticky_failed_bg   = "#441c1ff5"
+sticky_failed_text = "#dc6f79"
+sticky_text        = "#cccccc"
+
+notice_bg   = "#2d0d0f"
+notice_text = "#d65762"
+
+pane_accent = "#3b78ffe6"
+
+input_rule   = "#363636"
+input_prompt = "#cccccc"
+
+# The window's edge while scrolled up: the foreground (#cccccc)
+# mixed 8% into the background (#0c0c0c).
+scrolled_bg = "#1b1b1b"
