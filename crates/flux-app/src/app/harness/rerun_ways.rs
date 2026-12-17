@@ -2,9 +2,9 @@
 //! double-click on a header) and where it does nothing (the find bar
 //! open, a program running); and the input that costs the next
 //! command its line: keys and a paste, at a prompt or to a running
-//! command, a comment; and what costs nothing: Ctrl+C, keys to a
-//! full-screen program, an empty Enter. Each test names the wrong
-//! build it fails on.
+//! command, a comment; and what costs nothing: Ctrl+C (at a prompt,
+//! once the shell marks it), keys to a full-screen program, an empty
+//! Enter. Each test names the wrong build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -146,7 +146,12 @@ fn after_each(roads: &[(&str, Road)], keeps: bool) {
         t.act(Action::RerunBlock);
         if keeps {
             assert_eq!(t.input(), "atus", "{road}");
+            // Ctrl+C empties the box and goes to the shell, which
+            // marks it as zsh does.
             t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+            t.feed(0, b"^C\r\n");
+            t.feed(0, &finished(130));
+            t.feed(0, PROMPT);
         } else {
             assert_eq!(
                 (t.input(), t.notice_text()),

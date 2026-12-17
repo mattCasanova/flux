@@ -86,13 +86,14 @@ impl Run {
                 self.feed(line.as_bytes());
                 self.counts.clears += 1;
             }
+            Input::Interrupt => self.shell_interrupted(),
             Input::Enter => self.enter(),
         }
     }
 
     /// Ctrl+C at the prompt: the shell drops its line and marks it as
     /// each was seen to (the table in `spans/ran.rs`).
-    pub(super) fn shell_interrupted(&mut self) {
+    fn shell_interrupted(&mut self) {
         self.feed(b"^C\r\n");
         self.line.clear();
         self.line_mixed = false;
@@ -136,11 +137,14 @@ impl Run {
         self.counts.mixed += usize::from(mixed);
         let folder = PathBuf::from(&self.cwd);
         self.history.push(line.clone());
+        // The first word after `cd`: a blank typed into the line
+        // ends the folder's name.
         let moves_to = line
             .lines()
             .filter_map(|part| part.strip_prefix("cd "))
             .next_back()
-            .map(|to| to.trim().to_string());
+            .and_then(|to| to.split_whitespace().next())
+            .map(str::to_string);
         self.start(Some((line, folder)));
         let long = self.dice.below(3) == 0;
         let full_screen = long && self.dice.below(4) == 0;

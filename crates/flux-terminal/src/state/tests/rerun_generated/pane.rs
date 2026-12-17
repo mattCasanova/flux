@@ -33,6 +33,7 @@ impl Run {
             }
         }
         self.input.push_back(Input::Enter);
+        self.counts.behind_interrupt += usize::from(self.input.contains(&Input::Interrupt));
         if whole {
             self.state.submitted(line);
         } else {
@@ -92,7 +93,7 @@ impl Run {
             0 => {
                 self.state.keys_sent(&[CTRL_C]);
                 self.input.clear();
-                self.shell_interrupted();
+                self.input.push_back(Input::Interrupt);
             }
             1 => {
                 self.state.keys_sent(b"\x10");

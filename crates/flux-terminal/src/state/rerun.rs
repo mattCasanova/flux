@@ -27,18 +27,22 @@ impl TerminalState {
     /// The user's `keys` went to the program, as written: keys, a
     /// mouse report. On the main screen the shell's own line may now
     /// hold them, past the next Enter it reads: no block keeps a line
-    /// until the next submit. Ctrl+C alone throws that line away,
-    /// and what waited to be read with it (the terminal's interrupt
-    /// key flushes its input). A program on the alternate screen
-    /// reads its keys itself: what waits is left as it was.
+    /// until the next submit. Ctrl+C alone is the terminal's
+    /// interrupt key, which throws away what waited to be read: sent
+    /// to a running command, nothing waits after it. Sent from the
+    /// box at a prompt, the shell throws its line away too and marks
+    /// that (bash with a start and an end, zsh with an end alone),
+    /// and its marks settle what waits: until then it is unknown. A
+    /// program on the alternate screen reads its keys itself: what
+    /// waits is left as it was.
     pub fn keys_sent(&mut self, keys: &[u8]) {
         if self.is_alt_screen() {
             return;
         }
-        if keys == [CTRL_C] {
-            self.tracker.line_thrown_away();
-        } else {
-            self.tracker.typed();
+        match (keys == [CTRL_C], self.is_executing()) {
+            (true, true) => self.tracker.queue_thrown_away(),
+            (true, false) => self.tracker.interrupted_at_prompt(),
+            (false, _) => self.tracker.typed(),
         }
     }
 

@@ -3,10 +3,11 @@
 //! ready, so what it runs is that line with what was sent added:
 //! keys typed while a command ran, Enter among them, a line Ctrl+P
 //! recalled, lines sent raw that run one by one. Ctrl+C throws away
-//! its line and what was not read, and the shell marks it as each
-//! does (`shell.rs`); Ctrl+L draws the screen again. Some commands
-//! are full-screen programs, which read every key. Blanks and
-//! comments start a command in bash and not in zsh or fish. `cd`
+//! at once what was not read, and the shell's line when the shell
+//! next acts, which it marks as each does (`shell.rs`); a line may be
+//! submitted before then. Ctrl+L draws the screen again. Some
+//! commands are full-screen programs, which read every key. Blanks
+//! and comments start a command in bash and not in zsh or fish. `cd`
 //! moves the shell, and at times a command's end and the folder
 //! said after it come apart, with a line submitted between them.
 //! Prompts are of two lines or one; the same lines come again; the
@@ -20,7 +21,7 @@
 //! Left out, by decision, as the one road to a wrong line still
 //! open: a line submitted after one command's end and before the
 //! shell reads input sent before that end. The shell here reads what
-//! waits as soon as it draws its prompt, and acts on Ctrl+C at once.
+//! waits as soon as it draws its prompt.
 //! Left out as known and left: a full-screen program that quits with
 //! keys unread, and a terminal whose Ctrl+C is not its interrupt key.
 
@@ -70,6 +71,8 @@ enum Input {
     Paste(String),
     /// Enter: the shell runs its line.
     Enter,
+    /// Ctrl+C at the prompt: the shell drops its line, and marks it.
+    Interrupt,
     /// Ctrl+P: the shell's line becomes the last line it ran.
     Recall,
     /// Ctrl+L: the shell clears the screen and draws its prompt.
@@ -96,6 +99,9 @@ struct Counts {
     /// Keys and pastes a full-screen program read.
     eaten: usize,
     clears: usize,
+    /// Lines submitted after Ctrl+C at a prompt, before the shell
+    /// acted on it.
+    behind_interrupt: usize,
     /// Lines submitted between a command's end and the folder said
     /// after it, and of those, after a `cd`.
     before_folder: usize,
@@ -118,7 +124,7 @@ struct Counts {
 }
 
 impl Counts {
-    fn fields(&mut self) -> [&mut usize; 27] {
+    fn fields(&mut self) -> [&mut usize; 28] {
         [
             &mut self.submits,
             &mut self.several_raw,
@@ -134,6 +140,7 @@ impl Counts {
             &mut self.full_screen,
             &mut self.eaten,
             &mut self.clears,
+            &mut self.behind_interrupt,
             &mut self.before_folder,
             &mut self.moved_before_folder,
             &mut self.starts,
@@ -353,6 +360,7 @@ fn a_block_keeps_only_the_line_the_shell_ran() {
         (total.full_screen, 80),
         (total.eaten, 65),
         (total.clears, 90),
+        (total.behind_interrupt, 40),
         (total.before_folder, 140),
         (total.moved_before_folder, 15),
         (total.starts, 990),

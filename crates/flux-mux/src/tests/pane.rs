@@ -248,21 +248,36 @@ fn after_a_failed_submit_the_next_block_keeps_no_line() {
     }
 }
 
+/// Ctrl+C from the box at a prompt, then zsh's end for it; or sent
+/// to a running command, then that command's end.
+fn ctrl_c(pane: &mut Pane, running: bool) {
+    let now = Instant::now();
+    pane.terminal.process_bytes(PROMPT, now);
+    if running {
+        pane.terminal.process_bytes(b"\x1b]133;C\x1b\\", now);
+    }
+    assert!(pane.send(b"\x03", now));
+    pane.terminal.process_bytes(&done(130), now);
+}
+
 /// Every door for the user's input but the submit (keys, a paste,
 /// bracketed or not) may leave bytes on the shell's own line: the
-/// next block keeps no line. Ctrl+C alone throws that line away; a
+/// next block keeps no line. Ctrl+C alone throws that line away: to
+/// a running command at once, at a prompt once the shell marks it; a
 /// program on the alternate screen reads its own keys. The
 /// terminal's answers to a query, and Flux's own setup line, cost
 /// nothing. Wrong builds: a door that says nothing (send, paste); a
 /// door that does not say which keys went, or that the alternate
-/// screen is up (Ctrl+C, the alternate screen); an answer or the
-/// setup line that costs the next block its line.
+/// screen is up (both Ctrl+C doors, the alternate screen); Ctrl+C to
+/// a running command taken as at a prompt; an answer or the setup
+/// line that costs the next block its line.
 #[test]
 fn only_the_users_input_costs_the_next_block_its_line() {
     type Door = fn(&mut Pane);
-    let doors: [(&str, Door, bool); 7] = [
+    let doors: [(&str, Door, bool); 8] = [
         ("a key", |p| assert!(p.send(b"\x10", Instant::now())), false),
-        ("Ctrl+C", |p| assert!(p.send(b"\x03", Instant::now())), true),
+        ("Ctrl+C at a prompt", |p| ctrl_c(p, false), true),
+        ("Ctrl+C to a running command", |p| ctrl_c(p, true), true),
         (
             "the alternate screen",
             |p| {

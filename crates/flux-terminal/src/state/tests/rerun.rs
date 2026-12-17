@@ -276,9 +276,9 @@ fn a_lost_block_leaves_nothing_of_its_line() {
 /// terminal's interrupt key flushes its input; a program on the
 /// alternate screen reads its own. Wrong builds: `keys_sent` or
 /// `paste_sent` doing nothing (keys typed ahead, a paste); Ctrl+C
-/// like any key (keys then Ctrl+C); Ctrl+C found anywhere in the
-/// keys (Ctrl+C with more); the alternate screen not asked
-/// (`:wq` under it).
+/// like any key, or taken as at a prompt (keys then Ctrl+C); Ctrl+C
+/// found anywhere in the keys (Ctrl+C with more); the alternate
+/// screen not asked (`:wq` under it).
 #[test]
 fn keys_cost_the_next_command_its_line_unless_thrown_away() {
     type Keys = fn(&mut TerminalState);
@@ -356,6 +356,47 @@ fn a_key_at_the_prompt_costs_the_next_command_its_line() {
     state.feed(&d(0));
     prompt(&mut state);
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);
+}
+
+/// Ctrl+C from the box at a prompt: the shell throws its line away,
+/// a line Ctrl+P recalled with it, and marks that (bash with a start
+/// and an end, zsh with an end alone). A line sent before those marks
+/// is lost, never kept by bash's start; once they are in, the next
+/// line is kept. Wrong builds: Ctrl+C at a prompt letting what waits
+/// go, as it does sent to a running command (bash's `^C` block keeps
+/// "ls"); Ctrl+C at a prompt taken as any key ("pwd" is not kept).
+#[test]
+fn ctrl_c_at_a_prompt_waits_for_the_shells_marks() {
+    for bash in [true, false] {
+        let interrupted = |state: &mut TerminalState| {
+            state.feed(b"^C\r\n");
+            if bash {
+                state.feed(C);
+            }
+            state.feed(&d(130));
+            prompt(state);
+        };
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        prompt(&mut state);
+        state.keys_sent(b"\x10");
+        state.keys_sent(b"\x03");
+        state.submitted("ls");
+        interrupted(&mut state);
+        state.feed(b"ls\r\n");
+        state.feed(C);
+        state.feed(&d(0));
+        let kept_ls = state.tracker.entries().any(|e| e.ran == kept("ls"));
+        assert!(!kept_ls, "bash {bash}: {:?}", blocks(&state));
+        prompt(&mut state);
+        state.keys_sent(b"\x10");
+        state.keys_sent(b"\x03");
+        interrupted(&mut state);
+        state.submitted("pwd");
+        state.feed(b"pwd\r\n");
+        state.feed(C);
+        state.feed(&d(0));
+        assert_eq!(state.block_to_rerun(), line("pwd"), "bash {bash}");
+    }
 }
 
 /// Bash and zsh write a command's end and the folder after it apart:

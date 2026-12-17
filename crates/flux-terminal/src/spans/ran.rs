@@ -33,11 +33,15 @@
 //! added; Ctrl+P behind a line the shell has not read recalls a line
 //! the next submit is added to.) So no start takes them, and every
 //! block keeps no line until the next submit, which makes what waits
-//! unknown. Ctrl+C alone throws the shell's line away, and with it
-//! what waited to be read (the terminal's interrupt key flushes its
-//! input): then nothing waits. A program on the alternate screen
-//! reads its own keys: what waits is left as it was. An empty Enter,
-//! which the box keeps back, sends nothing and changes nothing.
+//! unknown. Ctrl+C alone is the terminal's interrupt key, which
+//! throws away what waited to be read: sent to a running command,
+//! nothing waits after it. Sent from the box at a prompt, the shell
+//! throws its line away too and marks it (the table below): what
+//! waits is unknown until those marks settle it, so a line sent
+//! before them is lost, never kept by bash's start for the Ctrl+C. A
+//! program on the alternate screen reads its own keys: what waits is
+//! left as it was. An empty Enter, which the box keeps back, sends
+//! nothing and changes nothing.
 //!
 //! The shells' marks for what is sent at an empty prompt, as a live
 //! run of bash 3.2 and zsh 5.9 with Flux's scripts and no rc files
@@ -54,12 +58,15 @@
 //! | Esc                   | nothing     | nothing                |
 //!
 //! With programs that read what is sent to them, the one known road
-//! to a wrong line is a race. `c` has to be typed and entered after
-//! Flux has applied `D(a)` and before the shell reads the queued `b`,
-//! and `b` had to be submitted before `C(a)` arrived, since keys go
-//! raw while `a` runs. Its twin in bash: a line submitted after
-//! Ctrl+C at the prompt and before the `C` bash gives for it, which
-//! that block then keeps. Each needs a line entered in the time the
+//! to a wrong line is a race: `a` submitted, `b` submitted, `a`
+//! starts and ends, `c` submitted before `b` starts; `b`'s block
+//! keeps `c`. `c` has to be typed and entered after Flux has applied
+//! `D(a)` and before the shell reads the queued `b`, and `b` had to
+//! be submitted before `C(a)` arrived, since keys go raw while `a`
+//! runs. Its twin in bash: Ctrl+C sent raw to a command that has
+//! ended, its end not yet read by Flux; bash takes it at its prompt
+//! and gives a start for it, which keeps a line submitted before
+//! that start arrives. Each needs a line entered in the time the
 //! shell takes to act on what came before it.
 //!
 //! Roads to a wrong line through a program that leaves input unread,
@@ -82,7 +89,9 @@
 //! - The command after a main-screen program you typed into and did
 //!   not end with Ctrl+C (a REPL, Claude Code left by `/exit`) keeps
 //!   no line; nor does any start before it, nor the first after a
-//!   control key from the box at a prompt.
+//!   control key other than Ctrl+C from the box at a prompt, nor a
+//!   line submitted between Ctrl+C at a prompt and the shell's marks
+//!   for it.
 //! - Bash closes a block for Ctrl+C or a comment at the prompt, with
 //!   a start and an end: it keeps no line, and running it again says
 //!   so.
@@ -95,9 +104,9 @@
 //!   after zsh's `HIST_VERIFY` or bash's `histreedit` the line is back
 //!   on the shell's own line. The line waits on, and the next command
 //!   keeps none.
-//! - In fish a comment, or a line of spaces, gives no `C` and no
-//!   `D`: what waits stays unknown, and the command after keeps no
-//!   line.
+//! - In fish a comment, a line of spaces, or Ctrl+C at the prompt
+//!   gives no `C` and no `D` (from its script, not run): what waits
+//!   stays unknown, and the command after keeps no line.
 //! - `!!` and aliases are kept as typed, not as the shell expanded
 //!   them.
 //! - A nested shell with Flux's script closes the outer command's
@@ -284,10 +293,18 @@ impl SpanTracker {
         self.pending = Pending::Typed;
     }
 
-    /// The shell's line, and all that waited to be read, was thrown
-    /// away (Ctrl+C): nothing waits.
-    pub(crate) fn line_thrown_away(&mut self) {
+    /// All that waited to be read was thrown away (Ctrl+C to a
+    /// running command): nothing waits.
+    pub(crate) fn queue_thrown_away(&mut self) {
         self.pending = Pending::None;
+    }
+
+    /// Ctrl+C at a prompt: the shell throws its line away, and its
+    /// own marks for that settle what waits (a start takes it, an
+    /// end with no start lets it go). A line sent before those marks
+    /// must not be kept by them: until then what waits is unknown.
+    pub(crate) fn interrupted_at_prompt(&mut self) {
+        self.pending = Pending::Unknown;
     }
 
     /// Every block, oldest first, with what it ran.
