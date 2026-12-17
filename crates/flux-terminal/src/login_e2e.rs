@@ -19,14 +19,14 @@ const OVERALL_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A home folder for one shell, in which each start-up file named
 /// writes its own name to the file `ran` as it is read.
-struct Home {
+pub(crate) struct Home {
     /// Held so the folder is there while the shell runs.
     _dir: tempfile::TempDir,
     home: PathBuf,
 }
 
 impl Home {
-    fn with_files(names: &[&str]) -> Self {
+    pub(crate) fn with_files(names: &[&str]) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         let home = dir.path().to_path_buf();
         let home = Self { _dir: dir, home };
@@ -48,7 +48,7 @@ impl Home {
         }
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.home
     }
 
@@ -64,7 +64,7 @@ impl Home {
 
 /// False (after saying so) where the shell is not on this machine or
 /// no PTY can be opened, as in a sandbox.
-fn can_run(shell: &str) -> bool {
+pub(crate) fn can_run(shell: &str) -> bool {
     if !Path::new(shell).exists() {
         eprintln!("SKIPPED: no {shell} here");
         return false;
@@ -74,7 +74,12 @@ fn can_run(shell: &str) -> bool {
 
 /// A pane running `shell` in `home`, a login shell or not, with
 /// `env` added to its environment.
-fn pane(shell: &str, login: bool, home: &Home, env: &[(&str, &Path)]) -> Box<dyn Pty + Send> {
+pub(crate) fn pane(
+    shell: &str,
+    login: bool,
+    home: &Home,
+    env: &[(&str, &Path)],
+) -> Box<dyn Pty + Send> {
     let mut all = vec![("HOME".to_string(), home.path().display().to_string())];
     for (key, value) in env {
         all.push(((*key).to_string(), value.display().to_string()));
@@ -91,7 +96,7 @@ fn pane(shell: &str, login: bool, home: &Home, env: &[(&str, &Path)]) -> Box<dyn
 
 /// Feed what `pty` prints to `seen` until the shell has left, or
 /// `until` says to stop. Panics after [`OVERALL_TIMEOUT`].
-fn read_until(pty: &dyn Pty, mut seen: impl FnMut(&[u8]) -> bool) {
+pub(crate) fn read_until(pty: &dyn Pty, mut seen: impl FnMut(&[u8]) -> bool) {
     let started = Instant::now();
     loop {
         assert!(

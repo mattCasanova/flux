@@ -4,7 +4,7 @@
 //! code may hold them, with what each does there. Anywhere else the
 //! word is a fault. See `docs/architecture-rules.md`, rules 3 and 5.
 
-use crate::known::{self, Found, Known, file};
+use crate::known::{self, Found, Known, file, line};
 use crate::source::SourceFile;
 
 /// A dangerous thing, the words that give it away, and where it may
@@ -282,6 +282,46 @@ fn a_pty_is_written_to_only_by_its_pane() {
         "a PTY is written to only in `Pane` (use `Pane::send` or `Pane::reply`):\n{}",
         faults.join("\n")
     );
+}
+
+const MUX_PANE: &str = "crates/flux-mux/src/pane.rs";
+
+const QUIET_DOORS: Door = Door {
+    needles: &[".send_setup(", "::send_setup(", ".reply(", "::reply("],
+    tests_too: false,
+    open: &[
+        line(
+            MUX_PANE,
+            "self.reply(bytes)",
+            "`Pane`'s own: every write goes through `reply`, after its door has said what it does",
+        ),
+        line(
+            "crates/flux-app/src/app/initialize.rs",
+            "pane.send_setup(",
+            "the integration script's `source` line, Flux's own, to each new shell at startup",
+        ),
+        line(
+            "crates/flux-app/src/app/terminal_events.rs",
+            "pane.reply(",
+            "the terminal's answers to a program's queries",
+        ),
+        line(
+            "crates/flux-app/src/changes/ask.rs",
+            "ended.reply(call)",
+            "not the pane's: a finished git call made into its reply",
+        ),
+    ],
+};
+
+/// Rule 5. The two doors that write to a pane's shell and tell the
+/// terminal nothing of the line a block keeps have one caller each:
+/// Flux's setup line at startup, and the terminal's answers. The
+/// user's bytes go through `send`, `paste` or `submit`, which say
+/// what they do to it. A call is found as a method (`pane.reply(`)
+/// or by its path (`Pane::reply(pane, …)`).
+#[test]
+fn the_quiet_doors_have_one_caller_each() {
+    QUIET_DOORS.check("`Pane::send_setup` and `Pane::reply` are called");
 }
 
 mod world;

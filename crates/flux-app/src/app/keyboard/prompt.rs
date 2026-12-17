@@ -71,7 +71,7 @@ impl App {
     /// Apply one edit to the focused pane's input box and redraw it.
     /// `refilter` re-filters an open completion menu — for edits that
     /// change the text, not ones that only move the cursor.
-    pub(super) fn edit_input(
+    pub(in crate::app) fn edit_input(
         &mut self,
         refilter: bool,
         edit: impl FnOnce(&mut flux_input::InputEditor),
@@ -151,7 +151,11 @@ impl App {
             .unwrap_or_default();
         // Empty Enter at an integrated prompt is a no-op (Warp
         // behavior) — sending \r would mint a bare header-only block
-        // for nothing.
+        // for nothing. It leaves what waits as it was: a line the
+        // shell has not read yet is still kept by its own start; one
+        // the shell put back on its own line to be looked over
+        // (bash's histverify and histreedit, zsh's HIST_VERIFY)
+        // already costs the next block its line.
         let nothing_to_run = line.is_empty()
             && self
                 .term

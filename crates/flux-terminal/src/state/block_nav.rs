@@ -1,7 +1,8 @@
 //! Blocks as things to act on: which block a row belongs to, the
 //! selected block, stepping between blocks, and their text.
 
-use super::{AbsRow, Dimensions, Scroll, Span, TerminalState, num};
+use super::{AbsRow, Dimensions, Rerun, Scroll, Span, TerminalState, num};
+use crate::spans::{Entry, Ran};
 
 /// The most of a command's echo that is read back: output written
 /// over an idle prompt can put thousands of rows between the prompt
@@ -10,21 +11,38 @@ const COMMAND_ROWS: i64 = 8;
 const COMMAND_CHARS: usize = 400;
 
 impl TerminalState {
-    /// The command text of the block whose header row is at viewport
-    /// `row` (the row as painted by the last snapshot). Reads the echo
-    /// cells — from the prompt's end column through the header's last
-    /// row — so it works for any prompt without knowing its shape.
+    /// What "Re-run block" finds for the block whose header is at
+    /// viewport `row` (the row as painted by the last snapshot), as
+    /// [`Self::block_to_rerun`] does for the block picked out. None
+    /// when the row is no block's header, or the block there ran
+    /// nothing (a blank Enter's). The grid's echo is never read.
     #[must_use]
-    pub fn block_command_at_row(&self, row: usize) -> Option<String> {
+    pub fn block_to_rerun_at_row(&self, row: usize) -> Option<Rerun> {
+        let Entry { ran, .. } = self.header_entry_at_row(row)?;
+        (*ran != Ran::Nothing).then(|| ran.rerun())
+    }
+
+    /// The block whose header is at viewport `row`, told by the row
+    /// of the scrollback it starts on: the same for every row of that
+    /// header, for as long as the block stays on its rows. Two presses
+    /// can so be told to be on one header. None on any other row.
+    #[must_use]
+    pub fn header_at_row(&self, row: usize) -> Option<i64> {
+        self.header_entry_at_row(row)
+            .map(|entry| entry.span.prompt_start)
+    }
+
+    /// The block whose header is at viewport `row`, the waiting
+    /// prompt's left out.
+    fn header_entry_at_row(&self, row: usize) -> Option<&Entry> {
         if !self.blocks_enabled || self.is_alt_screen() {
             return None;
         }
         let abs = self.painted_row(row);
-        let span = *self
-            .tracker
-            .spans()
-            .find(|s| !s.at_prompt() && s.prompt_start <= abs && abs < s.header_end())?;
-        self.command_of(&span)
+        self.tracker.entries().find(|entry| {
+            let span = &entry.span;
+            !span.at_prompt() && span.prompt_start <= abs && abs < span.header_end()
+        })
     }
 
     /// The row of the scrollback that the last snapshot painted at

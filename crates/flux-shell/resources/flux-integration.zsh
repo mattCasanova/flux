@@ -15,12 +15,26 @@ typeset -g __FLUX_INTEGRATION_LOADED=1
 
 __flux_command_finished() {
     local exit_code=$?
+    if (( __flux_setup_line )); then
+        __flux_setup_line=0
+        return
+    fi
     printf '\x1b]133;D;%d\x1b\\' "$exit_code"
 }
 
+# Flux's own setup line (`source '.../flux-integration.zsh'`, sent at
+# startup where the ZDOTDIR bootstrap could not be written) is no
+# command of the user's. Where the rc has sourced this file already,
+# the hooks are live when the shell reads it: it gets no C and no D,
+# so no block. `$3` is the full text about to run.
+typeset -gi __flux_setup_line=0
 __flux_command_start() {
-    printf '\x1b]133;C\x1b\\'
     __flux_ensure_hook_order
+    if [[ $3 == "source '"*"/flux-integration.zsh'" ]]; then
+        __flux_setup_line=1
+        return
+    fi
+    printf '\x1b]133;C\x1b\\'
 }
 
 # Re-assert hook ordering: exit-code capture must run FIRST in precmd

@@ -1,10 +1,11 @@
 //! One pane: telling working from waiting, and what reaches the
-//! shell on send, paste, submit and resize.
+//! shell on send, paste, submit and resize. What each write tells the
+//! terminal of the line a block keeps is in `kept_line.rs`.
 
 use std::time::Instant;
 
 use super::support::{RUN, done, mux_with_tabs, recording_pane, recording_pty, seed, sent};
-use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
+use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, Pane, QUIET_AFTER, activity};
 
 #[test]
 fn activity_needs_all_three_to_call_a_program_waiting() {
@@ -233,7 +234,7 @@ fn the_echo_window_and_the_sidebars_next_change_end_on_the_dot() {
 /// plain shell's pane has the keys always and never a box.
 #[test]
 fn a_pane_says_who_has_the_keys_and_whether_it_has_a_box() {
-    let asked = |pane: &crate::Pane| (pane.program_has_keys(), pane.boxless());
+    let asked = |pane: &Pane| (pane.program_has_keys(), pane.boxless());
     let (mut pane, _) = recording_pane(false);
     assert_eq!(asked(&pane), (false, false), "at rest");
     pane.terminal.process_bytes(RUN, Instant::now());

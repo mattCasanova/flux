@@ -323,7 +323,8 @@ impl TerminalState {
             // column, not on its last character.
             StreamEvent::PromptEnd => self.tracker.prompt_end(row, self.insertion_column()),
             StreamEvent::OutputStart => {
-                self.tracker.output_start(row, now);
+                self.tracker
+                    .output_start(row, now, self.block_capture.cwd());
                 // Read now: once a full-screen program has the screen
                 // the echo cannot be read back.
                 if began {

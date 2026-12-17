@@ -88,6 +88,10 @@ pub(crate) struct MouseState {
     /// pointer moves away from there, presses there pick nothing and
     /// nothing there is hovered (see `guard.rs`).
     pub(super) click_guard: Option<PhysicalPosition<f64>>,
+    /// The header (`TerminalState::header_at_row`) whose line the
+    /// second press of the run under way put in the input box, and
+    /// that line: a third press there takes it back (`press.rs`).
+    pub(super) filled_from: Option<(i64, String)>,
     /// The pointer is over the window. `last_cursor_pos` goes stale
     /// once it leaves; nothing may be hovered from it then.
     pub(super) in_window: bool,
@@ -111,6 +115,7 @@ impl Default for MouseState {
             pointer: CursorIcon::Default,
             took_row: None,
             click_guard: None,
+            filled_from: None,
             in_window: false,
             scroll_accum: 0.0,
         }

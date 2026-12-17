@@ -1,5 +1,10 @@
-//! One pane: a shell, its terminal and input editor, and what can
-//! be told of its program from outside (working, waiting, at a prompt).
+//! One pane: a shell, its terminal and input editor, and what goes to
+//! its program. What can be told of the program from outside
+//! (working, waiting, at a prompt) is in `activity.rs`.
+
+mod activity;
+
+pub use activity::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
 
 use flux_input::InputEditor;
 use flux_terminal::pty::{PtyEvent, WakeCallback};
@@ -87,23 +92,6 @@ pub struct ClipboardRefusals {
     pub unreadable: u64,
 }
 
-/// A running program counts as waiting once it has been silent this
-/// long (and is reading keys).
-///
-/// Longer than the repaint interval of
-/// the usual periodic programs (`top` 1s, `htop` 1.5s, `watch` 2s),
-/// so those read as working instead of flickering between the two.
-pub const QUIET_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// Output this soon after the user's own input is taken as the answer
-/// to it — the echo of a key, the repaint after a resize.
-pub const ECHO_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
-
-/// A program started by the shell takes a moment to become the
-/// terminal's foreground; its name is looked up again this long after
-/// output, so a silent program (`sleep`, `ssh`) is named promptly.
-pub const NAME_SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
-
 /// A title set this soon after a command starts is taken for the
 /// shell's own (its "now running: …" title), not the program's.
 pub const TITLE_SETTLE: std::time::Duration = std::time::Duration::from_millis(60);
@@ -142,46 +130,6 @@ pub struct NewPane {
     pub terminal: TerminalState,
     /// The input editor the pane starts with.
     pub input: InputEditor,
-}
-
-/// What a pane's program is doing, as far as can be told from outside.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Activity {
-    /// No command is running: the shell is at its prompt.
-    AtPrompt,
-    /// A command is running and producing output, or is not the kind
-    /// that waits on keys (a build that is merely slow stays here).
-    Working,
-    /// A command is running, has the terminal in key-reading mode,
-    /// and has been quiet for [`QUIET_AFTER`]: it is waiting for you.
-    Waiting,
-    /// The program says it has stopped for the person (OSC 7501
-    /// `blocked`): it needs you, and why is in its report.
-    Blocked,
-    /// The program is running and says it has nothing going on (its
-    /// own `idle`, `done` or `error`): an agent at its own prompt.
-    Resting,
-}
-
-/// Classify a pane. `reading_keys` is the PTY in raw mode (no line
-/// buffering or echo) — what an editor, a REPL or an agent sets, and a
-/// compiler does not. `quiet_for` is the time since the last output.
-#[must_use]
-pub fn activity(
-    executing: bool,
-    reading_keys: bool,
-    quiet_for: Option<std::time::Duration>,
-) -> Activity {
-    if !executing {
-        return Activity::AtPrompt;
-    }
-    // Never having written anything counts as quiet from the start.
-    let quiet = quiet_for.is_none_or(|quiet| quiet >= QUIET_AFTER);
-    if reading_keys && quiet {
-        Activity::Waiting
-    } else {
-        Activity::Working
-    }
 }
 
 impl Pane {
@@ -239,103 +187,39 @@ impl Pane {
     pub fn folder(&self) -> Option<&std::path::Path> {
         self.terminal.cwd().or(self.start_dir.as_deref())
     }
-
-    /// What this pane's program is doing at `now`.
-    #[must_use]
-    pub fn activity(&self, now: std::time::Instant) -> Activity {
-        let executing = self.terminal.is_executing();
-        // A program that says what it is doing is taken at its word;
-        // the guess below is for the ones that say nothing.
-        if executing && let Some(said) = self.terminal.program_status() {
-            use flux_terminal::status::State;
-            return match said.state {
-                State::Blocked => Activity::Blocked,
-                State::Working => Activity::Working,
-                State::Idle | State::Done | State::Error => Activity::Resting,
-            };
-        }
-        activity(
-            executing,
-            // Only worth a syscall when something is running.
-            executing && self.pty.is_raw_mode(),
-            self.last_output.map(|at| now.saturating_duration_since(at)),
-        )
-    }
-
-    /// A program that reported its status and then died without a
-    /// word (killed, or run by a script that carries on) leaves its
-    /// last report behind. Here it is noticed: the program in front is
-    /// no longer the one that was there while the reports came.
-    ///
-    /// Programs on the far side of `ssh` or `tmux` cannot be seen
-    /// this way: their word stands until the command here ends.
-    pub fn drop_status_of_a_program_that_left(&mut self) {
-        if self.terminal.program_status().is_none() {
-            self.said_by = None;
-            return;
-        }
-        let in_front = self.pty.foreground_process_name();
-        match (&self.said_by, in_front) {
-            // Not yet named: a program just started is not at once
-            // the terminal's foreground.
-            (None, named) => self.said_by = named,
-            (Some(spoke), Some(now)) if *spoke == now => {}
-            (Some(_), _) => {
-                self.terminal.forget_program_status();
-                self.said_by = None;
-            }
-        }
-    }
-
-    /// The program wrote something at `now`.
-    ///
-    /// It counts as activity unless it is the program answering the
-    /// user: output right after their input, from a program that was
-    /// quiet until then (a key echoed by an editor or an idle agent).
-    /// A program already at work stays at work however much is typed
-    /// at it.
-    pub fn note_output(&mut self, now: std::time::Instant) {
-        self.last_byte = Some(now);
-        let since = |at: std::time::Instant| now.saturating_duration_since(at);
-        let just_typed = self.last_input.is_some_and(|at| since(at) < ECHO_WINDOW);
-        let was_quiet = self.last_output.is_none_or(|at| since(at) >= QUIET_AFTER);
-        if !(just_typed && was_quiet) {
-            self.last_output = Some(now);
-        }
-    }
-
-    /// The next moment the sidebar's picture of this pane can change
-    /// with no event to prompt it: shortly after output, when the
-    /// program the shell just started has become the foreground and
-    /// can be named; and later, when a program that stays silent
-    /// turns from working to waiting. `None` when neither lies ahead.
-    #[must_use]
-    pub fn next_sidebar_change(&self, now: std::time::Instant) -> Option<std::time::Instant> {
-        if !self.terminal.is_executing() {
-            return None;
-        }
-        // The name follows any byte (the shell's own "command started"
-        // marker included, even when it came as the answer to Enter);
-        // quiet is counted from the last real activity.
-        let name = self.last_byte.map(|at| at + NAME_SETTLE);
-        let quiet = self.last_output.map(|at| at + QUIET_AFTER);
-        [name, quiet]
-            .into_iter()
-            .flatten()
-            .filter(|at| *at > now)
-            .min()
-    }
 }
 
 impl Pane {
-    /// Send bytes to the shell, as the user's doing at `now`. Returns
-    /// false when the write failed.
+    /// Send bytes of the user's input to the program at `now`: keys,
+    /// a mouse report. Returns false when the write failed.
+    ///
+    /// The shell's own line may hold them now, so the command the
+    /// shell next runs is not known to be any line the box sends
+    /// ([`TerminalState::keys_sent`] says which). Every door for the
+    /// user's input but [`Pane::submit`] says so, here, so no caller
+    /// can leave it out.
     ///
     /// A failed write means the PTY is gone or wedged — the keystroke
     /// is lost either way, so it is logged (with the pane and size, not
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
+    ///
+    /// [`TerminalState::keys_sent`]: flux_terminal::state::TerminalState::keys_sent
     pub fn send(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
+        self.terminal.keys_sent(bytes);
+        self.write_input(bytes, now)
+    }
+
+    /// Send the shell a line of Flux's own (the integration script's
+    /// `source`), not the user's input: no block loses its line for
+    /// it.
+    pub fn send_setup(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
+        self.write_input(bytes, now)
+    }
+
+    /// Write input at `now`, saying nothing of what the shell's next
+    /// command is: the doors above say that.
+    fn write_input(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
         self.last_input = Some(now);
         self.reply(bytes)
     }
@@ -355,7 +239,16 @@ impl Pane {
 
     /// Write bytes that are not the user's doing — the terminal's own
     /// answers to a program's queries. Same as [`Pane::send`], but
-    /// does not count as input.
+    /// does not count as input, and leaves a line waiting for the
+    /// shell's next command as it was: the program that asked reads
+    /// the answer.
+    ///
+    /// Every write goes through here. One that fails, whole or part
+    /// way, leaves what reached the shell's line unknown, whatever its
+    /// door said of it before the write
+    /// ([`TerminalState::write_failed`]).
+    ///
+    /// [`TerminalState::write_failed`]: flux_terminal::state::TerminalState::write_failed
     pub fn reply(&mut self, bytes: &[u8]) -> bool {
         match self.pty.write(bytes) {
             Ok(()) => true,
@@ -365,6 +258,7 @@ impl Pane {
                     self.id,
                     bytes.len()
                 );
+                self.terminal.write_failed();
                 false
             }
         }
@@ -379,13 +273,23 @@ impl Pane {
     /// ending in a return would be run. What is pasted is not always
     /// the user's own words: a web page can put text on the
     /// clipboard, and so can a program in a pane (OSC 52).
+    ///
+    /// It is the user's input, as [`Pane::send`] is: on the main
+    /// screen the block of the shell's next command keeps no line.
     pub fn paste(&mut self, text: &str, now: std::time::Instant) -> bool {
+        self.terminal.paste_sent();
+        self.write_paste(text, now)
+    }
+
+    /// [`Pane::paste`], saying nothing of what the shell's next
+    /// command is.
+    fn write_paste(&mut self, text: &str, now: std::time::Instant) -> bool {
         if !self.terminal.is_bracketed_paste() {
-            return self.send(text.as_bytes(), now);
+            return self.write_input(text.as_bytes(), now);
         }
-        self.send(PASTE_START.as_bytes(), now)
-            && self.send(without_paste_end(text).as_bytes(), now)
-            && self.send(PASTE_END.as_bytes(), now)
+        self.write_input(PASTE_START.as_bytes(), now)
+            && self.write_input(without_paste_end(text).as_bytes(), now)
+            && self.write_input(PASTE_END.as_bytes(), now)
     }
 
     /// Submit a command line from the input editor and accept it.
@@ -395,13 +299,35 @@ impl Pane {
     /// shatters loops into per-line parse errors. Bracketed paste
     /// loads the whole block into the shell's edit buffer; the
     /// trailing `\r` then accepts it in a single parse.
+    ///
+    /// Once the shell has had all of it, as one line, the terminal
+    /// keeps the line for the block it starts. Several lines sent raw
+    /// (the shell did not ask for pastes bracketed) run one by one,
+    /// and a paste whose end marker was taken out of it is not the
+    /// line sent; a single line with a control character in it is not
+    /// the line the shell runs (a Tab asks it to complete, an Esc
+    /// starts a key); and a submit with a failed write may have left
+    /// part of itself on the shell's line: then no block keeps a line
+    /// until the next submit.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
-        let sent = if line.contains('\n') {
-            self.paste(line, now)
+        let several = line.contains('\n');
+        let whole = if several {
+            self.terminal.is_bracketed_paste() && without_paste_end(line) == line
         } else {
-            self.send(line.as_bytes(), now)
+            !line.chars().any(char::is_control)
         };
-        sent && self.send(b"\r", now)
+        let sent = if several {
+            self.write_paste(line, now)
+        } else {
+            self.write_input(line.as_bytes(), now)
+        };
+        let accepted = sent && self.write_input(b"\r", now);
+        if accepted && whole {
+            self.terminal.submitted(line);
+        } else {
+            self.terminal.submitted_in_parts();
+        }
+        accepted
     }
 
     /// Resize the terminal grid, at `now`, and tell the shell. A

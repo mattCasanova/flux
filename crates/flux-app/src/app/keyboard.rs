@@ -162,8 +162,12 @@ impl App {
             // (When the system takes a chord for the menu, this is
             // the only way that press reaches Flux at all.)
             let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
+            let refused = self.menu_row_refused(action);
             self.route_key(&KeyInput::from_chord(&chord), Some(action));
             self.modifiers = held;
+            if refused {
+                self.say_why_the_box_is_not_filled();
+            }
         } else if !self.quit_takes(None, Some(action)) {
             // No key to stand in for: the same rules, applied here.
             if self.overlays.modal_open() {
@@ -173,9 +177,23 @@ impl App {
             // program has the keyboard they are its business.
             if !self.term.pty_owns_keyboard() || action.allowed_in_raw() {
                 self.run_action(action);
+            } else if self.menu_row_refused(action) {
+                self.say_why_the_box_is_not_filled();
             }
         }
         self.view.request_redraw();
+    }
+
+    /// Whether the menu row of `action` does nothing because a program
+    /// has the keys, nothing is in front of the panes, and the action
+    /// says so then. The row replays the action's key, which is the
+    /// program's: the row must say why it did nothing.
+    fn menu_row_refused(&self, action: Action) -> bool {
+        action.says_when_a_program_has_the_keys()
+            && !action.allowed_in_raw()
+            && self.term.pty_owns_keyboard()
+            && !self.overlays.modal_open()
+            && !self.term.settings_shown()
     }
 
     /// Perform a keymap action. Returns false when the action declined
@@ -262,14 +280,17 @@ impl App {
     /// Run an action of the Blocks category. Copying the last block's
     /// output declines when there is none. Clearing the pane takes
     /// the key even when the pane is not cleared, as the block steps
-    /// do with no block to step to: on Linux its chord falls through
-    /// to the prompt as Ctrl+K, a byte for the shell.
+    /// do with no block to step to, and as re-running a block does
+    /// with no line to put back: on Linux their chords fall through
+    /// to the prompt as Ctrl+K and Ctrl+R, bytes for the shell and
+    /// the box.
     fn run_block_action(&mut self, action: blocks::Action) -> bool {
         match action {
             blocks::Action::PrevBlock => self.step_block_selection(-1),
             blocks::Action::NextBlock => self.step_block_selection(1),
             blocks::Action::CopyBlockOutput => return self.copy_last_block_output(),
             blocks::Action::ClearPane => self.clear_pane(),
+            blocks::Action::RerunBlock => self.rerun_block(),
         }
         true
     }

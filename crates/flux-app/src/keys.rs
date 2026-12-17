@@ -207,6 +207,7 @@ actions! {
         NextBlock       => "next_block",        "Select next block",       Prompt;
         CopyBlockOutput => "copy_block_output", "Copy last block output",  Anywhere;
         ClearPane       => "clear_pane",        "Clear pane",              Prompt;
+        RerunBlock      => "rerun_block",       "Re-run block",            Prompt;
     }
     Edit in edit {
         Copy            => "copy",              "Copy",                    Anywhere;
@@ -272,6 +273,13 @@ impl Action {
             self,
             Self::ShowShortcuts | Self::CommandPalette | Self::PickTheme
         )
+    }
+
+    /// Its menu row says why it does nothing while a program has the
+    /// keys: Re-run block, whose key is then the program's (on the
+    /// Mac, a Cmd chord sends the program nothing).
+    pub(crate) const fn says_when_a_program_has_the_keys(self) -> bool {
+        matches!(self, Self::RerunBlock)
     }
 
     /// Ends Flux, so it runs from under any overlay, and answers

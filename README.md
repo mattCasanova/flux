@@ -35,8 +35,8 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   show on the header, a sticky header pins the command while its
   output scrolls. Click a block to select it, `Cmd+Shift+↑/↓` to walk
   blocks, `Cmd+C` to copy one, `Cmd+Shift+C` to copy the last output,
-  double-click a header to re-run it. Blocks survive `clear`, resizes,
-  and splits.
+  `Cmd+R` (or double-click a header) to put the line a block ran back
+  in the input box. Blocks survive `clear`, resizes, and splits.
 - **Input editor.** Multi-line editing (`Shift+Enter`), history recall,
   path autocomplete (`Tab`), undo/redo. The shell's own prompt is hidden
   while you type — the input box *is* the prompt — and reappears as the
@@ -238,6 +238,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |
 | `Cmd+K` | clear the pane: the scrollback and blocks go; the prompt and what you typed stay |
+| `Cmd+R` | re-run a block: the line it ran (the block picked out, or the last) back in the input box; Enter runs it |
 | `Cmd+Z` / `Cmd+Shift+Z` | undo / redo in the input box |
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 

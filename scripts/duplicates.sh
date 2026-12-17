@@ -52,7 +52,7 @@ min_lines=6
 # The most copied lines there may be, and the fewest. A copy's lines
 # are counted once, in the first of its two places.
 shipped_limit=0
-tests_limit=156
+tests_limit=149
 
 # Pairs let be: `<file>:<first line>-<last line>` twice, as this
 # script prints them, each with its reason above it.

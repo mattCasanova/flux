@@ -179,7 +179,7 @@ known_bugs=()
 never_run=(
     # state/reflow.rs: the loop never ends and each turn adds a
     # row of text, so memory fills until the run is cut off.
-    '1 replace \+= with \*= in TerminalState::logical_line_text$'
+    '1 replace \+= with \*= in TerminalState::read_logical_line$'
 )
 
 # Breaks that can only make a loop run for ever. Any other hang
@@ -203,6 +203,7 @@ hangs=(
     '3 replace TerminalState::logical_line_end -> i64 with (0|1|-1)$'
     '2 reflow\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'
     '1 reflow\.rs:[0-9]+:11: replace \+ with \* in TerminalState::logical_line_end$'
+    '2 reflow\.rs:[0-9]+:11: replace \+ with [-*] in TerminalState::read_logical_line$'
     # state/search.rs: the search's end is put below the screen,
     # or the walk over a match never stops.
     '2 search\.rs:[0-9]+:49: replace - with [+/] in TerminalState::search_status$'

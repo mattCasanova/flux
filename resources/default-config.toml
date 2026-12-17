@@ -273,6 +273,7 @@ enabled = true
 # next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
 # copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
 # clear_pane       = "cmd+k"           # scrollback and blocks go; prompt and typing stay. Linux: ctrl+shift+k
+# rerun_block      = "cmd+r"           # the line the block ran, back in the box; Enter runs it. Linux: ctrl+shift+r
 #
 # -- Config --
 # sidebar_rail     = "cmd+shift+b"     # sidebar as icons, or back to full. Linux: ctrl+alt+b

@@ -12,6 +12,8 @@ pub mod local_domain;
 #[cfg(test)]
 mod login_e2e;
 pub mod pty;
+#[cfg(test)]
+mod setup_line_e2e;
 mod spans;
 pub mod state;
 pub mod status;

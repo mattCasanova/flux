@@ -12,6 +12,7 @@ fn ten_blocks() -> TerminalState {
     for i in 0..10 {
         let lines: Vec<String> = (0..9).map(|n| format!("out{i} {n}")).collect();
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        state.submitted(&format!("cmd{i}"));
         cycle(&mut state, "$ ", &format!("cmd{i}"), &lines, 0);
     }
     state.feed(A);
@@ -63,11 +64,11 @@ fn a_click_selects_the_block_drawn_on_the_clicked_row() {
 /// What the three ways to reach a block by row or by step say, from
 /// `ten_blocks` scrolled up 50 rows (block 3's header is then on
 /// row 3), and where the view is left.
-type Reached = (Option<String>, bool, bool, usize, bool);
+type Reached = (Option<Rerun>, bool, bool, usize, bool);
 
 fn reach(state: &mut TerminalState) -> Reached {
     (
-        state.block_command_at_row(3),
+        state.block_to_rerun_at_row(3),
         state.select_block_at_row(3),
         state.select_block_step(1),
         state.display_offset(),
@@ -83,10 +84,11 @@ fn no_block_is_reached_with_blocks_off_or_under_a_full_screen_program() {
     let mut on = ten_blocks_scrolled(50);
     // The step moves the selection from block 3 to block 4, which
     // is in view already.
-    assert_eq!(
-        reach(&mut on),
-        (Some("cmd3".to_string()), true, true, 50, true)
-    );
+    let cmd3 = Rerun::Line {
+        line: "cmd3".to_string(),
+        folder: None,
+    };
+    assert_eq!(reach(&mut on), (Some(cmd3), true, true, 50, true));
     assert_eq!(on.selected_block, Some(40));
 
     let mut off = ten_blocks_scrolled(50);
@@ -152,4 +154,40 @@ fn the_last_output_is_the_rows_the_command_printed() {
     silent.feed(b"$ ");
     silent.feed(B);
     assert_eq!(silent.last_block_output(), None);
+}
+
+/// Each row of a header, a two-line prompt's included, names the
+/// block by the row it starts on, and an output row names none.
+/// Another block's header names that block. So two presses can be
+/// told to be on one header. Wrong builds: a header told by the row
+/// pressed (its two rows differ); an output row taken as its block's
+/// header.
+#[test]
+fn each_row_of_a_header_names_its_block() {
+    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    cycle(&mut state, "/proj\r\n$ ", "make", &["built"], 0);
+    cycle(&mut state, "$ ", "ls", &["a"], 0);
+    state.feed(A);
+    state.feed(b"$ ");
+    state.feed(B);
+    let grid = state.grid_snapshot();
+    let found: Vec<(String, Option<AbsRow>)> = (0..grid.rows)
+        .map(|row| {
+            // The row's text, less a duration drawn at its end.
+            let text = TerminalState::grid_row_text(&grid, row);
+            let text = text.split("  ").next().unwrap().to_string();
+            (text, state.header_at_row(row))
+        })
+        .filter(|(text, _)| !text.is_empty())
+        .collect();
+    let want = [
+        ("/proj", Some(0)),
+        ("$ make", Some(0)),
+        ("built", None),
+        ("$ ls", Some(3)),
+        ("a", None),
+    ];
+    let want: Vec<(String, Option<AbsRow>)> =
+        want.into_iter().map(|(t, r)| (t.into(), r)).collect();
+    assert_eq!(found, want);
 }

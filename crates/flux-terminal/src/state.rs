@@ -25,11 +25,13 @@ mod feed;
 mod marks;
 mod program;
 mod reflow;
+mod rerun;
 mod search;
 mod text;
 mod view;
 mod viewport;
 
+pub use crate::spans::Rerun;
 pub use program::KeyboardAsked;
 use search::SearchState;
 pub use text::ScreenText;

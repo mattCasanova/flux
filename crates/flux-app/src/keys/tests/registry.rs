@@ -116,7 +116,7 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
 }
 
 /// Every action's name in `[keys]`.
-const NAMES: [&str; 50] = [
+const NAMES: [&str; 51] = [
     "new_tab",
     "close_tab",
     "next_tab",
@@ -139,6 +139,7 @@ const NAMES: [&str; 50] = [
     "copy",
     "copy_block_output",
     "clear_pane",
+    "rerun_block",
     "paste",
     "undo",
     "redo",
@@ -194,6 +195,7 @@ fn scopes_match_the_shipped_routing() {
         PrevBlock,
         NextBlock,
         ClearPane,
+        RerunBlock,
     ];
     let anywhere = [Copy, CopyBlockOutput, Paste];
     for action in Action::ALL {

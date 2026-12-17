@@ -123,6 +123,7 @@ fn edit_menu() -> MenuSpec {
             Do(Action::Copy),
             Do(Action::Paste),
             Do(Action::CopyBlockOutput),
+            Do(Action::RerunBlock),
             Sep,
             Do(Action::Find),
             Sep,
