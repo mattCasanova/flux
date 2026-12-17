@@ -87,6 +87,33 @@ impl Repo {
         self.kept_in(Git::with_program(program, limit))
     }
 
+    /// Flux's git with a fake in place of `git` that writes down each
+    /// call it is handed, for [`Repo::recorded`] to read.
+    pub(super) fn recording_git(&self) -> Git {
+        let calls = self.dir.join("calls");
+        let script = format!(
+            "for a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{0}'; echo --env-- >> '{0}'; env >> '{0}'; echo --end-- >> '{0}'",
+            calls.display()
+        );
+        self.fake_git(&script, ROOM)
+    }
+
+    /// What the recording git was handed, call by call: its arguments,
+    /// and its environment as `KEY=value` lines.
+    pub(super) fn recorded(&self) -> Vec<(Vec<String>, Vec<String>)> {
+        let text = std::fs::read_to_string(self.dir.join("calls")).unwrap();
+        text.split("--end--\n")
+            .filter(|call| !call.is_empty())
+            .map(|call| {
+                let (args, env) = call.split_once("--env--\n").unwrap();
+                (
+                    args.lines().map(str::to_owned).collect(),
+                    env.lines().map(str::to_owned).collect(),
+                )
+            })
+            .collect()
+    }
+
     fn kept_in(&self, git: Git) -> Git {
         self.isolation()
             .into_iter()

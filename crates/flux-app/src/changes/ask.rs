@@ -30,7 +30,7 @@ use flux_changes::records::End;
 
 use super::AskError;
 use crate::stopwatch::Stopwatch;
-use guards::{ENV, SETTINGS, UNSET, filters_off};
+use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
 use stop::{AFTER_KILL, Process, past_limit};
 
 /// How long a call may take.
@@ -50,7 +50,8 @@ pub(crate) struct Git {
     most_output: usize,
     /// More environment, as if Flux had been started with it: tests
     /// keep the owner's config out with it, and stand in for what a
-    /// parent process hands down. [`UNSET`] and [`ENV`] still win.
+    /// parent process hands down. [`taken_off`] and [`ENV`] still
+    /// win.
     env: Vec<(OsString, OsString)>,
 }
 
@@ -82,7 +83,7 @@ impl Git {
     }
 
     /// The same, with `key` set to `value` in the environment git
-    /// inherits, before [`UNSET`] and [`ENV`] are applied.
+    /// inherits, before [`taken_off`] and [`ENV`] are applied.
     #[cfg(test)]
     pub(crate) fn env(mut self, key: impl Into<OsString>, value: impl Into<OsString>) -> Self {
         self.env.push((key.into(), value.into()));
@@ -149,6 +150,9 @@ impl Git {
         ended.reply(call)
     }
 
+    /// `call` as a command for git. Of the environment Flux was
+    /// started with (and `env`), each name [`taken_off`] takes off is
+    /// not handed to git.
     fn command(&self, call: &Call<'_>) -> Command {
         let mut command = Command::new(&self.program);
         command.arg("-C").arg(call.dir).arg("--no-pager");
@@ -158,12 +162,20 @@ impl Git {
         command.args(filters_off(call.filters_off));
         command.args(&call.args);
         command.envs(self.env.iter().map(|(key, value)| (key, value)));
-        for name in UNSET {
+        let added = self.env.iter().map(|(name, _)| name.clone());
+        let names = inherited_git_names().into_iter().chain(added);
+        for name in names.filter(|name| taken_off(name)) {
             command.env_remove(name);
         }
         command.envs(ENV.iter().copied());
         command
     }
+}
+
+/// The names that start with `GIT_` in the environment Flux was
+/// started with, and no value: the one place the changes read it.
+fn inherited_git_names() -> Vec<OsString> {
+    git_names(std::env::vars_os())
 }
 
 /// One of git's two outputs, read as it comes.

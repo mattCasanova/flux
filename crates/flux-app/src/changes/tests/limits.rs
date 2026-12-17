@@ -199,22 +199,6 @@ fn more_than_a_socket_holds_is_read_while_git_runs() {
     assert_eq!(status.entries.len(), 3000);
 }
 
-/// What a recording git was handed: its arguments, and its
-/// environment as `KEY=value` lines.
-fn recorded(repo: &Repo) -> Vec<(Vec<String>, Vec<String>)> {
-    let text = std::fs::read_to_string(repo.dir().join("calls")).unwrap();
-    text.split("--end--\n")
-        .filter(|call| !call.is_empty())
-        .map(|call| {
-            let (args, env) = call.split_once("--env--\n").unwrap();
-            (
-                args.lines().map(str::to_owned).collect(),
-                env.lines().map(str::to_owned).collect(),
-            )
-        })
-        .collect()
-}
-
 /// The settings every call carries, written out: a line taken from
 /// `ask/guards.rs` is a line this list still asks for.
 const SETTINGS: [&str; 9] = [
@@ -230,7 +214,7 @@ const SETTINGS: [&str; 9] = [
 ];
 
 /// The environment every call sets, written out.
-const ENV: [&str; 9] = [
+pub(super) const ENV: [&str; 9] = [
     "GIT_OPTIONAL_LOCKS=0",
     "GIT_TERMINAL_PROMPT=0",
     "GIT_PAGER=cat",
@@ -242,37 +226,10 @@ const ENV: [&str; 9] = [
     "GIT_TRACE2_PERF=0",
 ];
 
-/// The environment every call takes off, written out.
-const UNSET: [&str; 13] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-    "GIT_ATTR_SOURCE",
-    "GIT_TRACE",
-];
-
-/// A fake git that writes down each call it is handed.
-fn recording_git(repo: &Repo) -> Git {
-    let calls = repo.dir().join("calls");
-    let script = format!(
-        "for a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{0}'; echo --env-- >> '{0}'; env >> '{0}'; echo --end-- >> '{0}'",
-        calls.display()
-    );
-    repo.fake_git(&script, ROOM)
-}
-
 #[test]
 fn every_call_carries_the_settings_that_keep_programs_from_running() {
     let repo = Repo::new("ask-settings");
-    let git = recording_git(&repo);
+    let git = repo.recording_git();
     drop(git.root(repo.root()));
     drop(git.status(&repo.git_root()));
     let off = [OsString::from("with.dots")];
@@ -288,7 +245,7 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
     for setting in SETTINGS {
         prefix.extend(["-c".to_owned(), setting.to_owned()]);
     }
-    let calls = recorded(&repo);
+    let calls = repo.recorded();
     let commands: Vec<&str> = calls
         .iter()
         .map(|(args, _)| args[prefix.len()].as_str())
@@ -309,56 +266,6 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
         .chain(["status".to_owned()])
         .collect();
     assert_eq!(calls[3].0[prefix.len()..], filters[..]);
-}
-
-/// Each name Flux takes off, set in the environment it was started
-/// with, reaches no call of git.
-#[test]
-fn no_variable_flux_takes_off_reaches_git() {
-    let repo = Repo::new("ask-unset");
-    let git = UNSET.iter().fold(recording_git(&repo), |git, name| {
-        git.env(*name, "/flux-test/inherited")
-    });
-    drop(git.root(repo.root()));
-    drop(git.status(&repo.git_root()));
-    let calls = recorded(&repo);
-    assert_eq!(calls.len(), 3);
-    for (_, env) in &calls {
-        assert!(env.iter().any(|line| line.starts_with("HOME=")));
-        let reached: Vec<&String> = env
-            .iter()
-            .filter(|line| {
-                UNSET
-                    .iter()
-                    .any(|name| line.starts_with(&format!("{name}=")))
-            })
-            .collect();
-        assert_eq!(reached, Vec::<&String>::new());
-    }
-}
-
-/// A `GIT_DIR` handed down to Flux (as a git hook hands one to what
-/// it runs) does not send its git to that repository.
-#[test]
-fn a_git_dir_flux_was_started_with_does_not_send_git_elsewhere() {
-    let repo = Repo::new("ask-git-dir");
-    let other = repo.other_repository("other", &[("elsewhere.txt", "there\n")]);
-    repo.write("here.txt", "here\n");
-    let elsewhere = other.join(".git");
-    let shown = |git: &Git| -> Vec<String> {
-        let status = git.status(&repo.git_root()).unwrap();
-        status
-            .entries
-            .iter()
-            .map(|entry| entry.path.shown())
-            .collect()
-    };
-    let flux = repo.flux_git().env("GIT_DIR", &elsewhere);
-    assert_eq!(shown(&flux), ["here.txt"]);
-    // The trap is real: git that is handed it reads that repository.
-    let handed = format!("GIT_DIR='{}' exec git \"$@\"", elsewhere.display());
-    let leaky = repo.fake_git(&handed, ROOM);
-    assert_eq!(shown(&leaky), ["elsewhere.txt", "here.txt"]);
 }
 
 #[test]

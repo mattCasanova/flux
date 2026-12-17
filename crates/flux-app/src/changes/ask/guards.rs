@@ -3,7 +3,8 @@
 //! repository: `-c` settings, which outrank the config, and the
 //! environment set and taken off.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 
 /// `-c` settings for every call. A setting given this way outranks
 /// the repository's config.
@@ -57,24 +58,42 @@ pub(super) const ENV: &[(&str, &str)] = &[
     ("GIT_TRACE2_PERF", "0"),
 ];
 
-/// Environment taken away: each would point git at another
-/// repository or index, add settings, name a diff program, or have
-/// git write a trace of the call to a file.
-pub(super) const UNSET: &[&str] = &[
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_NAMESPACE",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
-    "GIT_EXTERNAL_DIFF",
-    "GIT_DIFF_OPTS",
-    "GIT_ATTR_SOURCE",
-    "GIT_TRACE",
+/// The names starting with `GIT_` that git is handed as Flux was
+/// started with them. Each says only where the user's own config is,
+/// or how far up to look for a repository: a user's honest setup. (The
+/// tests keep git off the owner's config with the first two.)
+pub(super) const KEPT: &[&str] = &[
+    // The user's config in another file than `~/.gitconfig`. It may
+    // say what that file may: it is the user's. The `-c` settings
+    // and `ENV` outrank it, and the filter drivers it names run, as
+    // the module's doc says.
+    "GIT_CONFIG_GLOBAL",
+    // The same for the system's config, in place of `/etc/gitconfig`.
+    "GIT_CONFIG_SYSTEM",
+    // No system config: git reads less.
+    "GIT_CONFIG_NOSYSTEM",
+    // Folders git looks for a repository no higher than: git may
+    // find none, and Flux says so; never another one.
+    "GIT_CEILING_DIRECTORIES",
 ];
+
+/// Of `env`, the names that start with `GIT_`; every value is
+/// dropped here.
+pub(super) fn git_names(env: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<OsString> {
+    env.into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| name.as_bytes().starts_with(b"GIT_"))
+        .collect()
+}
+
+/// Whether the name `name`, in the environment Flux was started with,
+/// is taken off git's: every name that starts with `GIT_` but those
+/// [`KEPT`]. Such a name may point git at another repository, add
+/// settings, allow a protocol, or have git write a trace to a file;
+/// a list of the names to take off would miss the next one git adds.
+pub(super) fn taken_off(name: &OsStr) -> bool {
+    name.as_bytes().starts_with(b"GIT_") && !KEPT.iter().any(|kept| name == *kept)
+}
 
 /// `-c` settings that give each filter driver named no programs:
 /// `filter.<name>.clean`, `.smudge` and `.process` empty, and
@@ -92,4 +111,56 @@ pub(super) fn filters_off(names: &[OsString]) -> Vec<OsString> {
         }
     }
     args
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    use std::ffi::OsString;
+
+    use super::{git_names, taken_off};
+
+    /// Only names that start with `GIT_` come out, and no value, even
+    /// one that looks like such a name.
+    #[test]
+    fn the_names_that_start_with_git_are_kept_and_no_value() {
+        let env = [
+            ("GIT_DIR", "/a/repository/.git"),
+            ("HOME", "GIT_IN_A_VALUE"),
+            ("GIT_SOMETHING_NEW", "GIT_SECRET"),
+            ("MY_GIT_DIR", "/elsewhere"),
+            ("git_dir", "/lower"),
+        ]
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        assert_eq!(git_names(env), ["GIT_DIR", "GIT_SOMETHING_NEW"]);
+    }
+
+    #[test]
+    fn every_name_that_starts_with_git_is_taken_off_but_those_kept() {
+        let off = |name: &[u8]| taken_off(OsStr::from_bytes(name));
+        for name in [
+            &b"GIT_DIR"[..],
+            b"GIT_",
+            b"GIT_SOMETHING_NEW",
+            b"GIT_CONFIG",
+            b"GIT_CONFIG_GLOBALS",
+            b"GIT_\xff",
+        ] {
+            assert!(off(name), "{}", String::from_utf8_lossy(name));
+        }
+        for name in [
+            &b"GIT_CONFIG_GLOBAL"[..],
+            b"GIT_CONFIG_SYSTEM",
+            b"GIT_CONFIG_NOSYSTEM",
+            b"GIT_CEILING_DIRECTORIES",
+            b"GIT",
+            b"git_dir",
+            b"MY_GIT_DIR",
+            b"HOME",
+        ] {
+            assert!(!off(name), "{}", String::from_utf8_lossy(name));
+        }
+    }
 }

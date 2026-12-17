@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use super::repo::{ROOM, Repo};
@@ -18,7 +18,7 @@ use crate::changes::summary::Changes;
 
 /// The command that runs the payload for `way`, which names its
 /// marker.
-fn payload(repo: &Repo, way: &str) -> String {
+pub(super) fn payload(repo: &Repo, way: &str) -> String {
     let script = repo.dir().join("payload");
     if !script.exists() {
         let marker = repo.dir().join("marker-");
@@ -33,7 +33,7 @@ fn payload(repo: &Repo, way: &str) -> String {
 }
 
 /// The ways in whose markers are there now, and the markers removed.
-fn markers_taken(repo: &Repo) -> BTreeSet<String> {
+pub(super) fn markers_taken(repo: &Repo) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for file in std::fs::read_dir(repo.dir()).unwrap() {
         let file = file.unwrap();
@@ -288,9 +288,11 @@ fn a_hook_does_not_run_even_where_flux_s_git_writes_the_index() {
     assert_eq!(markers_taken(&repo), BTreeSet::new(), "no hook ran");
 }
 
-#[test]
-fn a_partial_clone_fetches_nothing_so_runs_nothing() {
-    let repo = Repo::new("hostile-lazy");
+/// A partial clone of the repository, missing the blob of its one
+/// changed file, whose remote names the payload "uploadpack" as the
+/// program a fetch runs. git as a person runs it fetches, and the
+/// trap is shown live. The clone's folder.
+pub(super) fn partial_clone(repo: &Repo) -> PathBuf {
     repo.write("f.txt", "aaaa\n");
     repo.commit_all("one");
     repo.git(&["config", "uploadpack.allowFilter", "true"]);
@@ -314,7 +316,7 @@ fn a_partial_clone_fetches_nothing_so_runs_nothing() {
     );
     assert!(repo.plain_git_in(&clone, &["reset", "-q"]).status.success());
     std::fs::write(clone.join("f.txt"), "bbbb\n").unwrap();
-    let uploadpack = payload(&repo, "uploadpack");
+    let uploadpack = payload(repo, "uploadpack");
     assert!(
         repo.plain_git_in(&clone, &["config", "remote.origin.uploadpack", &uploadpack])
             .status
@@ -322,11 +324,17 @@ fn a_partial_clone_fetches_nothing_so_runs_nothing() {
     );
     drop(repo.plain_git_in(&clone, &["diff"]));
     assert_eq!(
-        markers_taken(&repo),
+        markers_taken(repo),
         BTreeSet::from(["uploadpack".to_owned()]),
         "the trap is live"
     );
+    clone
+}
 
+#[test]
+fn a_partial_clone_fetches_nothing_so_runs_nothing() {
+    let repo = Repo::new("hostile-lazy");
+    let clone = partial_clone(&repo);
     let git = repo.flux_git();
     let root = git.root(&clone).unwrap();
     let status = git.status(&root).unwrap();
