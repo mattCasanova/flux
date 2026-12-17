@@ -154,6 +154,7 @@ fn the_page_stays_in_front_of_every_category_it_takes() {
         Action::FocusPaneLeft,
         Action::NextBlock,
         Action::CopyBlockOutput,
+        Action::ClearPane,
         Action::Find,
         Action::ScrollLineDown,
     ] {

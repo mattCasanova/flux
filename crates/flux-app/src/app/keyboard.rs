@@ -243,12 +243,16 @@ impl App {
     }
 
     /// Run an action of the Blocks category. Copying the last block's
-    /// output declines when there is none.
+    /// output declines when there is none. Clearing the pane takes
+    /// the key even when the pane is not cleared, as the block steps
+    /// do with no block to step to: on Linux its chord falls through
+    /// to the prompt as Ctrl+K, a byte for the shell.
     fn run_block_action(&mut self, action: blocks::Action) -> bool {
         match action {
             blocks::Action::PrevBlock => self.step_block_selection(-1),
             blocks::Action::NextBlock => self.step_block_selection(1),
             blocks::Action::CopyBlockOutput => return self.copy_last_block_output(),
+            blocks::Action::ClearPane => self.clear_pane(),
         }
         true
     }

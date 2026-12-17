@@ -563,7 +563,7 @@ byte, or names each scene it changes, with the reason, in
 **Why.** Drawing code is mostly numbers, and a wrong number still
 compiles and still draws something. A refactor that moves a row by
 one pixel is found by eye, weeks later, or never. The scenes
-(`crates/flux-renderer/tests/scenes.rs`: 269 states of the
+(`crates/flux-renderer/tests/scenes.rs`: 270 states of the
 renderer's screens, each on five screens) turn that into a list of
 files that differ. It is also why the mutation tests leave drawing
 code out: the pictures hold it.

@@ -1,4 +1,5 @@
-//! Scrollback viewport control — mouse wheel and keyboard scrolling.
+//! Scrollback viewport control — mouse wheel and keyboard scrolling,
+//! the block steps, and clearing the pane.
 //!
 //! Cooked mode only: alt-screen programs (vim, less) own their own
 //! viewport and receive scroll keys directly, so raw mode never routes
@@ -139,6 +140,26 @@ impl App {
             .is_some_and(|pane| pane.terminal.select_block_step(step));
         if moved {
             self.update_display();
+            self.view.request_redraw();
+        }
+    }
+
+    /// Wipe the focused pane's scrollback and finished blocks, and
+    /// keep its prompt and what is typed in the input box
+    /// (`clear_pane`). Nothing is sent to the shell. While a program
+    /// has the pane, or no prompt is marked, nothing is cleared, and
+    /// the terminal logs why.
+    pub(super) fn clear_pane(&mut self) {
+        let Some(pane) = self.term.pane_mut() else {
+            log::warn!("clear_pane: there is no pane in front to clear");
+            return;
+        };
+        if pane.terminal.clear_to_prompt() {
+            self.update_display();
+            // An accessibility client reads the screen where a
+            // program has the keys: a plain shell's pane, cleared
+            // from the palette, has changed with no output to say so.
+            self.access.mark_changed();
             self.view.request_redraw();
         }
     }

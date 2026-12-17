@@ -225,6 +225,13 @@ impl SpanTracker {
         self.prune();
     }
 
+    /// The pane was cleared down to its live prompt (Cmd+K): every
+    /// span but the one waiting at a prompt goes. Only the last span
+    /// can be waiting; with none waiting, every span goes.
+    pub(crate) fn keep_only_live_prompt(&mut self) {
+        self.spans.retain(Span::at_prompt);
+    }
+
     /// RIS — screen and history wiped. Nothing to decorate any more.
     pub(crate) fn reset(&mut self, history_before: usize) {
         self.dropped += num::i64_from_usize(history_before);
@@ -433,6 +440,28 @@ mod tests {
         t.output_start(7, Instant::now());
         t.tracking_lost();
         assert_eq!((t.spans().count(), t.dropped()), (0, 4));
+    }
+
+    /// Cleared to the live prompt: the prompt's span alone is left.
+    /// With a command running no span waits at a prompt, and every
+    /// span goes.
+    #[test]
+    fn only_the_live_prompt_is_kept() {
+        let mut t = SpanTracker::new();
+        t.prompt_start(0);
+        t.output_start(1, Instant::now());
+        t.command_end(3, Some(0), Instant::now());
+        t.prompt_start(3);
+        t.prompt_end(4, 2);
+        t.keep_only_live_prompt();
+        let left: Vec<_> = t.spans().copied().collect();
+        assert_eq!(left.len(), 1);
+        let kept = (left[0].prompt_start, left[0].prompt_end);
+        assert_eq!(kept, (3, Some((4, 2))));
+        assert_eq!(t.live_prompt(), Some((3, 4)));
+        t.output_start(5, Instant::now());
+        t.keep_only_live_prompt();
+        assert_eq!(t.spans().count(), 0);
     }
 
     /// A closed block goes only when its last row has gone.
