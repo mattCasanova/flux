@@ -266,6 +266,26 @@ fn a_pointer_that_only_moves_draws_nothing() {
     assert!(t.app.sidebar.last_drawn != drawn, "the bar moves on");
 }
 
+/// A press on the hovered row's close button as the rail has just
+/// finished opening, with no frame since: the last frame, drawn part
+/// open, had no button, and the press still closes the row's tab, not
+/// shows it.
+#[test]
+fn a_close_press_as_the_rail_finishes_opening_closes() {
+    let Some(mut t) = with_tabs(3) else { return };
+    t.stop_clock();
+    t.act(Action::SidebarRail);
+    t.move_to(edge(&t) / 2.0, top_of(&t, 1) + ROW / 2.0);
+    assert_eq!(t.app.sidebar.hover, Some(1));
+    // A frame most of the way open, its words nearly all shown.
+    t.app.clock_ahead += std::time::Duration::from_millis(120);
+    t.app.update_sidebar();
+    t.app.clock_ahead += crate::rail::TRAVEL;
+    let full = f64::from(t.app.sidebar_drawn_px(t.app.now()));
+    let (x, y) = (full - BUTTON_IN + 1.0, top_of(&t, 1) + BUTTON_DOWN + 1.0);
+    assert_eq!(t.app.tab_close_at_pixel(x, y), Some(1));
+}
+
 /// The tabs' ids, top to bottom.
 fn ids(t: &TestApp) -> Vec<u64> {
     t.app.term.mux.tabs.iter().map(|tab| tab.id).collect()

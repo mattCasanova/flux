@@ -162,13 +162,14 @@ impl App {
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar.hover.filter(|index| *index < entries.len());
+        let (width_px, shown) = drawn_panel(width, labels);
         let state = (
             flux_renderer::SidebarList::of_tabs(entries),
             focused,
             hovered,
-            num::u32_from_f32(width),
+            width_px,
             height,
-            num::u32_from_f32((labels * 1000.0).round()),
+            shown,
             floating,
         );
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
@@ -385,6 +386,15 @@ impl App {
         self.update_input_display();
         self.view.request_redraw();
     }
+}
+
+/// The panel `width` pixels wide with its words shown `labels` of the
+/// way, as the sidebar's state keeps it: whole pixels, thousandths.
+fn drawn_panel(width: f32, labels: f32) -> (u32, u32) {
+    (
+        num::u32_from_f32(width),
+        num::u32_from_f32((labels * 1000.0).round()),
+    )
 }
 
 /// The sidebar as it is to be drawn: an entry for each tab, the

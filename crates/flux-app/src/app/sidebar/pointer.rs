@@ -5,7 +5,7 @@ use flux_renderer::SidebarHit;
 use flux_types::num;
 
 use super::super::App;
-use super::RowOf;
+use super::{RowOf, drawn_panel};
 
 impl App {
     /// The sidebar entry under the pointer right now, if the pointer
@@ -63,17 +63,25 @@ impl App {
     }
 
     /// What of the sidebar's rows this pixel is over: nothing when it
-    /// is off the panel. What the rows stand for is first held to the
-    /// tabs as they are now, and only where the two differ are the
+    /// is off the panel. Two things are first held to now, from memory
+    /// alone: what the rows stand for, against the tabs; and the
+    /// panel's width and how far its words show, which move on by
+    /// themselves while a rail opens or closes (a close button is
+    /// drawn only once it is open). Only where one differs are the
     /// rows brought up to date: so no press or hover meets the row of
-    /// a tab that has gone or moved, and a pointer that only moves
-    /// redraws nothing. (A panel that moves, or takes a new size or
-    /// scale, is drawn again at once.)
+    /// a tab that has gone or moved, or misses a close button there
+    /// now, and a pointer that only moves redraws nothing. (A panel
+    /// that moves, or takes a new size or scale, is drawn again at
+    /// once.)
     fn sidebar_hit(&mut self, x: f64, y: f64) -> SidebarHit {
         if !self.on_sidebar(x, y) {
             return SidebarHit::Nothing;
         }
-        if !self.rows_now().eq(self.sidebar.row_of.iter().copied()) {
+        let now = self.now();
+        let panel = drawn_panel(self.sidebar_drawn_px(now), self.sidebar.rail_open(now));
+        let drawn = self.sidebar.last_drawn.as_ref();
+        let drawn = drawn.map(|(_, _, _, width, _, shown, _)| (*width, *shown));
+        if drawn != Some(panel) || !self.rows_now().eq(self.sidebar.row_of.iter().copied()) {
             self.update_sidebar();
         }
         let Some(renderer) = &self.view.renderer else {
