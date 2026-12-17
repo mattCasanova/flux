@@ -199,7 +199,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 
 | | |
 |---|---|
-| `Cmd+T` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new tab / jump / cycle tabs |
+| `Cmd+T` / `Cmd+1–9` / `Cmd+[` `Cmd+]` | new tab / jump to a tab of the group in front / cycle its tabs |
+| `Cmd+Shift+T` / `Cmd+Shift+1–9` / `Cmd+Shift+[` `Cmd+Shift+]` | new group / jump to a group / cycle groups |
+| `Cmd+Shift+←` / `Cmd+Shift+→` | move the tab to the previous / next group |
 | `Cmd+Enter` / `Cmd+Shift+Enter` | split right / down |
 | `Cmd+arrows` | move between panes |
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
@@ -219,10 +221,16 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 
 One leader key: `Cmd`. Add `Shift` for the sibling of an action (split
-right → split down, close pane → close tab, panes → blocks). On Linux
+right → split down, close pane → close tab, panes → blocks, tabs →
+groups). On Linux
 the leader is `Ctrl+Shift` and the sibling tier is `Ctrl+Alt`, since
 `Super` belongs to the window manager; tabs are `Alt+1–9` and
-`Ctrl+PageUp/PageDown`. The generated config lists every action, and
+`Ctrl+PageUp/PageDown`. Groups are on the sibling tier: `Ctrl+Alt+T`,
+`Ctrl+Alt+1–9`, `Ctrl+Alt+[` `]` and `Ctrl+Alt+←/→`. Many Linux
+desktops keep `Ctrl+Alt+1–9` and `Ctrl+Alt+←/→` for workspaces and
+`Ctrl+Alt+T` to open a terminal; if yours does, rebind them under
+`[keys]`. On macOS, `Cmd+Shift+3`, `4` and `5` take screenshots before
+Flux sees them. The generated config lists every action, and
 has the lines that bring back the pre-0.5 layout (`Cmd+D` splits,
 `Cmd+W` closes the tab, `Cmd+↑/↓` walks blocks).
 

@@ -214,7 +214,7 @@ enabled = true
 # belongs to the window manager there, and plain Ctrl must reach the
 # shell). The leader with Shift (macOS) or Ctrl+Alt (Linux) is the
 # "sibling" tier — the same idea on the other axis: split right → split
-# down, close pane → close tab, panes → blocks.
+# down, close pane → close tab, panes → blocks, tabs → groups.
 #
 # Press Cmd+/ (Ctrl+Shift+/) inside Flux for this list, live.
 #
@@ -226,7 +226,19 @@ enabled = true
 # close_tab        = "cmd+shift+w"     # Linux: ctrl+alt+w
 # next_tab         = "cmd+]"           # Linux: ctrl+pagedown
 # prev_tab         = "cmd+["           # Linux: ctrl+pageup
-# tab_1            = "cmd+1"           # … through tab_9. Linux: alt+1 …
+# tab_1            = "cmd+1"           # … through tab_9, in the group in front. Linux: alt+1 …
+#
+# -- Groups --
+# new_group        = "cmd+shift+t"     # a group after this one, with a new tab. Linux: ctrl+alt+t
+# next_group       = "cmd+shift+]"     # Linux: ctrl+alt+]
+# prev_group       = "cmd+shift+["     # Linux: ctrl+alt+[
+# move_tab_next_group = "cmd+shift+right" # the tab on screen. Linux: ctrl+alt+right
+# move_tab_prev_group = "cmd+shift+left"  # Linux: ctrl+alt+left
+# group_1          = "cmd+shift+1"     # … through group_9. Linux: ctrl+alt+1 …
+# macOS takes Cmd+Shift+3, 4 and 5 for screenshots before Flux sees
+# them. Many Linux desktops keep Ctrl+Alt+1-9 and Ctrl+Alt+left and
+# right for workspaces, and Ctrl+Alt+T to open a terminal. Rebind
+# any your system takes.
 #
 # -- Panes --
 # split_right      = "cmd+enter"
