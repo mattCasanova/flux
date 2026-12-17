@@ -41,21 +41,23 @@ fn across(renderer: &Renderer, rect: Rect) -> Vec<SidebarHit> {
 }
 
 /// A group's row has no close button: hovered in the full panel, open
-/// or closed, every point of it is the row. A tab's row, hovered, has
-/// one.
+/// or closed, in front or not, every point of it is the row. A tab's
+/// row, hovered, has one.
 #[test]
 fn a_group_row_has_no_close_part() {
     let Some(mut renderer) = renderer() else {
         return;
     };
     renderer.set_ui_scale(2.0);
-    for hovered in [0, 3] {
-        renderer.set_sidebar(&two_groups(), 1, Some(hovered), full(WIDTH));
+    for (focused, hovered) in [(1, 0), (1, 3), (0, 0), (3, 3)] {
+        renderer.set_sidebar(&two_groups(), focused, Some(hovered), full(WIDTH));
         let row = renderer.sidebar_row_rect(hovered).expect("drawn");
         let hits = across(&renderer, row);
+        let stray = hits.iter().filter(|hit| **hit != SidebarHit::Row(hovered));
+        let stray: Vec<_> = stray.collect();
         assert!(
-            hits.iter().all(|hit| *hit == SidebarHit::Row(hovered)),
-            "row {hovered}: {hits:?}"
+            stray.is_empty(),
+            "row {hovered}, row {focused} in front: {stray:?}"
         );
     }
     renderer.set_sidebar(&two_groups(), 1, Some(2), full(WIDTH));
@@ -90,32 +92,43 @@ fn the_row_below_a_group_row_is_the_next() {
 }
 
 /// The open group's box keeps out of the resize strip: the app takes
-/// 3 points either side of the panel's edge for it, and in those
-/// inside the panel the box changes no pixel. Its outline is where a
-/// highlight's side is, 6 points in.
+/// 3 of the screen's points either side of the panel's edge for it,
+/// and in those inside the panel the box changes no pixel. Its
+/// outline is where a highlight's side is, 6 of the UI's points in.
+/// On a 2x screen; on it with the UI a quarter larger (2.5 pixels a
+/// point); and on a plain screen with the UI at its smallest, a 9
+/// point font where the UI is drawn for 13 (the box nearest the
+/// strip).
 #[test]
 fn the_box_keeps_out_of_the_resize_strip() {
     let Some(mut renderer) = renderer() else {
         return;
     };
-    renderer.set_ui_scale(2.0);
-    renderer.set_sidebar(&two_groups(), 9, None, full(WIDTH));
-    let boxed = renderer.capture().unwrap();
-    let plain = SidebarList {
-        open_box: None,
-        ..two_groups()
-    };
-    renderer.set_sidebar(&plain, 9, None, full(WIDTH));
-    let unboxed = renderer.capture().unwrap();
-    let rows = |row: usize| renderer.sidebar_row_rect(row).expect("drawn");
-    let (top, foot) = (rows(0).y, rows(2).y + rows(2).height);
-    let (top, foot) = (num::u32_from_f32(top), num::u32_from_f32(foot));
-    let changed = |x: u32| (top..foot).any(|y| boxed.pixel(x, y) != unboxed.pixel(x, y));
-    let edge = num::u32_from_f32(WIDTH);
-    let strip = edge - 6..edge;
-    assert!(!strip.into_iter().any(changed), "the box reaches the strip");
-    // From the box's right side to the strip, nothing either.
-    assert!(!(edge - 12..edge).any(changed));
-    assert!(changed(edge - 13), "the box's right side");
-    assert!(changed(12), "its left side");
+    // (the UI's pixels a point, the strip inside the edge in pixels,
+    // the box's side in from the edge in pixels)
+    for (scale, strip, inset) in [(2.0, 6, 12), (2.5, 6, 15), (9.0 / 13.0, 3, 4)] {
+        renderer.set_ui_scale(scale);
+        renderer.set_sidebar(&two_groups(), 9, None, full(WIDTH));
+        let boxed = renderer.capture().unwrap();
+        let plain = SidebarList {
+            open_box: None,
+            ..two_groups()
+        };
+        renderer.set_sidebar(&plain, 9, None, full(WIDTH));
+        let unboxed = renderer.capture().unwrap();
+        let rows = |row: usize| renderer.sidebar_row_rect(row).expect("drawn");
+        let (top, foot) = (rows(0).y, rows(2).y + rows(2).height);
+        let (top, foot) = (num::u32_from_f32(top), num::u32_from_f32(foot));
+        let changed = |x: u32| (top..foot).any(|y| boxed.pixel(x, y) != unboxed.pixel(x, y));
+        let edge = num::u32_from_f32(WIDTH);
+        let reaches = (edge - strip..edge).any(changed);
+        assert!(!reaches, "at {scale}: the box reaches the strip");
+        // From the box's right side to the strip, nothing either.
+        assert!(!(edge - inset..edge).any(changed), "at {scale}");
+        assert!(
+            changed(edge - inset - 1),
+            "at {scale}: the box's right side"
+        );
+        assert!(changed(inset), "at {scale}: its left side");
+    }
 }
