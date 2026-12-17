@@ -2,39 +2,22 @@
 //! command, drawn over the top row while the block's own header rows
 //! are scrolled off above, and the block's dots at its right end
 //! while the pointer is over the block. A block Flux heads sticks as
-//! it shows: its heading over its command, on the pane's background.
+//! it shows: the terminal pins its header rows in the grid, and only
+//! the rule under them is drawn here.
 
-use flux_types::{CellFlags, Color, Heading, Point, Rect, StickyHeader, TerminalGrid, cells, num};
+use flux_types::{Rect, StickyHeader, TerminalGrid, cells, num};
 
 use super::dots::draw_dots;
-use super::heading::{HeadingRow, draw_heading};
-use super::{HeadingLook, PaneCells, PaneView};
+use super::{PaneCells, PaneView};
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 
-/// Where a pinned heading is drawn: on `pane`, `cols` cells wide, in
-/// `look`'s colors, on the pane's own `background`; with a rule under
-/// it unless the next block's line is there.
-#[derive(Clone, Copy)]
-pub(super) struct StickyPlace<'a> {
-    pub pane: &'a PaneCells,
-    pub cols: usize,
-    pub look: &'a HeadingLook,
-    pub background: Color,
-    pub ruled: bool,
-}
-
-/// The first characters of `text` that fit in `room` cells.
-fn fitting(text: &str, room: usize) -> String {
-    cells::placed(text)
-        .take_while(|at| at.col + at.cells <= room)
-        .map(|at| at.character)
-        .collect()
-}
-
 impl Renderer {
     /// Draw `grid`'s sticky header, if it has one, over the top of
-    /// `pane`, drawn as `view` says.
+    /// `pane`, drawn as `view` says. A block Flux heads has its header
+    /// rows pinned in the grid, drawn as any rows are: a quiet rule
+    /// under them parts them from the output they cover, unless the
+    /// next block's heading, with a line of its own, is right there.
     pub(super) fn pinned(
         &mut self,
         grid: &TerminalGrid,
@@ -45,84 +28,26 @@ impl Renderer {
         let Some(sticky) = &grid.sticky_header else {
             return;
         };
-        let Some(heading) = &sticky.heading else {
+        if sticky.heading.is_none() {
             self.sticky_header(sticky, view.origin, grid.cols, instances);
             return;
-        };
-        // The pane's own background: the window's, where its cells
-        // are left unpainted.
-        let background = if view.drives_clear_color {
-            self.effective_clear_color
-        } else {
-            self.clear_color
-        };
-        // The next block's heading right under it has a line of its own.
+        }
         let under = sticky.rows();
-        let place = StickyPlace {
-            pane,
-            cols: grid.cols,
-            look: &view.headings,
-            background,
-            ruled: !grid.headings.iter().any(|next| next.row == under),
-        };
-        self.sticky_heading(sticky, heading, &place, instances);
-    }
-
-    /// Draw `sticky`, a block Flux heads with `heading`, over the top
-    /// rows of the pane at `place`: the heading over the command in
-    /// bold, as the block shows them, less the rows the next block's
-    /// header has pushed out; then a quiet rule under it, parting it
-    /// from the output it covers.
-    pub(super) fn sticky_heading(
-        &mut self,
-        sticky: &StickyHeader,
-        heading: &Heading,
-        place: &StickyPlace<'_>,
-        instances: &mut Vec<CellInstance>,
-    ) {
-        let StickyPlace {
-            pane,
-            cols,
-            look,
-            background,
-            ruled,
-        } = *place;
-        let (cell_w, cell_h) = (pane.cell_w, pane.cell_h);
-        let top = pane.row_y(0);
-        let height = num::f32_from_usize(sticky.rows()) * cell_h;
-        if height <= 0.0 || top + height > pane.bottom + 0.5 {
+        let bottom = pane.row_y(under);
+        if under == 0
+            || bottom > pane.bottom + 0.5
+            || grid.headings.iter().any(|next| next.row == under)
+        {
             return;
         }
-        let right = pane.x + num::f32_from_usize(cols) * cell_w;
-        let style = self.cell_style(CellFlags::BOLD);
         let ui = self.ui.clone();
         let mut canvas = self.canvas(&ui, instances);
         let rule = canvas.hairline();
-        canvas.fill(Rect::new(pane.x, top, right - pane.x, height), background);
-        if sticky.lift == 0 {
-            let row = HeadingRow {
-                x: pane.x,
-                right,
-                top,
-                height: cell_h,
-            };
-            draw_heading(&mut canvas, heading, look, row);
-        }
-        let room = cols.saturating_sub(usize::from(sticky.dots));
-        let command = Point::new(pane.x, top + height - cell_h);
-        canvas.mono(
-            &fitting(&sticky.command, room),
-            style,
-            command,
-            ui.sticky_text,
+        let right = pane.x + num::f32_from_usize(grid.cols) * pane.cell_w;
+        canvas.fill(
+            Rect::new(pane.x, bottom - rule, right - pane.x, rule),
+            ui.input_rule,
         );
-        if sticky.dots {
-            draw_dots(&mut canvas, right, top, cell_h, look.dots);
-        }
-        if ruled {
-            let under = Rect::new(pane.x, top + height - rule, right - pane.x, rule);
-            canvas.fill(under, ui.input_rule);
-        }
     }
 
     /// Draw `sticky` along the pane's top edge (at `origin`, `cols`

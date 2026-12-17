@@ -158,6 +158,34 @@ fn output_on_the_row_over_the_waiting_prompt_shows() {
     assert_eq!((grid.cursor, last.as_str()), (Some((0, 2)), "foo"));
 }
 
+/// Pinned to the top, a headed block's command row is its own cells,
+/// in the colors the shell gave them and bold, as the block shows it;
+/// its heading is on the row over it, and its rows are the grid's.
+/// Wrong build: the command drawn apart in one color.
+#[test]
+fn a_pinned_command_keeps_its_colors() {
+    let mut state = TerminalState::new(40, 8, 100, ResolvedTheme::default());
+    state.feed(NO_PROMPT);
+    state.submitted("ls");
+    let out = (0..20).map(|i| format!("line {i}")).collect::<Vec<_>>();
+    let out = out.join("\r\n");
+    state.feed(format!("\x1b[32ml\x1b[33ms\x1b[0m\r\n\x1b]133;C\x1b\\{out}\r\n").as_bytes());
+    state.feed(b"\x1b]133;D;0\x1b\\");
+    state.feed(NO_PROMPT);
+    state.scroll_lines(1000);
+    let inline = state.grid_snapshot();
+    let cells = |grid: &TerminalGrid, row: usize| [*grid.get(row, 0), *grid.get(row, 1)];
+    let command = cells(&inline, 1);
+    assert_eq!(row_text(&inline, 1), "ls", "the command, in view");
+    state.scroll_to_bottom();
+    let pinned = state.grid_snapshot();
+    let heading_rows: Vec<usize> = pinned.headings.iter().map(|heading| heading.row).collect();
+    assert!(pinned.sticky_header.is_some(), "the header is pinned");
+    assert_eq!((cells(&pinned, 1), heading_rows), (command, vec![0]));
+    assert!(command[0].flags.contains(CellFlags::BOLD));
+    assert_ne!(command[0].fg, command[1].fg, "two colors");
+}
+
 /// The text of row `row` of `grid`, trailing blanks trimmed.
 fn row_text(grid: &TerminalGrid, row: usize) -> String {
     let text: String = (0..grid.cols)

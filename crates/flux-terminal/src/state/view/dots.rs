@@ -97,10 +97,15 @@ impl TerminalState {
     }
 
     /// Where the dots are on the header that sticks to the top, when
-    /// it is shown with them.
-    pub(super) fn dots_on_bar(&self, grid: &TerminalGrid) -> Option<Dots> {
-        let shown = grid.sticky_header.as_ref()?.dots;
-        let block = self.hovered_block.filter(|_| shown)?;
+    /// it is shown with them. On a block Flux heads, whose header rows
+    /// are pinned in the grid, they are on its first row as on any
+    /// block's.
+    pub(super) fn dots_on_bar(&self, grid: &mut TerminalGrid) -> Option<Dots> {
+        let sticky = grid.sticky_header.as_ref()?;
+        let block = self.hovered_block.filter(|_| sticky.dots)?;
+        if sticky.heading.is_some() {
+            grid.dots = Some(0);
+        }
         Some(Dots {
             row: 0,
             col: self.cols.checked_sub(1)?,

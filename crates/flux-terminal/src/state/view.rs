@@ -149,8 +149,8 @@ impl TerminalState {
         self.dots = self.paint_dots(&mut grid, user_offset + self.view_bump);
         self.flag_search_matches(&mut grid, user_offset + self.view_bump);
         if self.blocks_enabled && !self.is_alt_screen() {
-            grid.sticky_header = self.sticky_header(user_offset + self.view_bump);
-            self.dots = self.dots.or_else(|| self.dots_on_bar(&grid));
+            self.pin_sticky_header(&mut grid, user_offset + self.view_bump);
+            self.dots = self.dots.or_else(|| self.dots_on_bar(&mut grid));
         }
         share_marks_of_wide_pairs(&mut grid);
 
@@ -203,28 +203,40 @@ impl TerminalState {
                 continue;
             };
             let selected = selection_range.is_some_and(|range| range.contains(cell.point));
-            let (fg, bg) = self.cell_colors(cell.cell);
             read.note(row, col, cell.cell);
-            grid.set(
-                row,
-                col,
-                CellData {
-                    character: cell.c,
-                    fg,
-                    bg,
-                    flags: cell_flags(cell.flags, selected),
-                },
-            );
-            // The code points of no width written after the cell's
-            // character: an accent, a variation selector.
-            if let Some(more) = cell.zerowidth() {
-                grid.join(row, col, more);
-            }
+            self.show_cell(&mut grid, (row, col), cell.cell, selected);
         }
 
         grid.links = links_in(&read.text, &read.runs_on, read.marked);
         underline_links(&mut grid);
         grid
+    }
+
+    /// Show the terminal's `cell` at `at` (row, column) of `grid`, as
+    /// the screen has it: its character and the code points of no
+    /// width after it (an accent, a variation selector), its colors,
+    /// its marks, and whether it is `selected`.
+    pub(super) fn show_cell(
+        &self,
+        grid: &mut TerminalGrid,
+        (row, col): (usize, usize),
+        cell: &Cell,
+        selected: bool,
+    ) {
+        let (fg, bg) = self.cell_colors(cell);
+        grid.set(
+            row,
+            col,
+            CellData {
+                character: cell.c,
+                fg,
+                bg,
+                flags: cell_flags(cell.flags, selected),
+            },
+        );
+        if let Some(more) = cell.zerowidth() {
+            grid.join(row, col, more);
+        }
     }
 
     /// Where a point of the grid shows in the viewport, as (column,

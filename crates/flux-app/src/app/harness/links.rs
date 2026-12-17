@@ -235,16 +235,18 @@ fn a_link_under_a_pinned_heading_is_not_clicked() {
         .as_ref()
         .expect("the block's header is pinned");
     assert_eq!((sticky.heading.is_some(), sticky.rows()), (true, 2));
-    let target = |row: usize| {
-        let link = grid.links.iter().find(|link| link.cells[0].0 == row);
-        link.expect("a link on the row").target.clone()
-    };
-    let (under, open) = (target(1), target(2));
+    assert!(
+        grid.links.iter().all(|link| link.cells[0].0 >= 2),
+        "no link is listed under the pinned rows: {:?}",
+        grid.links
+    );
+    let link = grid.links.iter().find(|link| link.cells[0].0 == 2);
+    let open = link.expect("a link on the row").target.clone();
     let (x, y) = t.cell_center(1, 2);
     t.cmd_click(x, y);
     assert!(
         opened.lock().unwrap().is_empty(),
-        "{under} is under the pinned command"
+        "nothing opens under the pinned command"
     );
     let (x, y) = t.cell_center(2, 2);
     t.cmd_click(x, y);
