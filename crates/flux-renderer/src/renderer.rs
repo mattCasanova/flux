@@ -177,6 +177,8 @@ pub struct Renderer {
     /// The sidebar: panel, tab entries, status dots — rebuilt by
     /// `set_sidebar`.
     pub(crate) sidebar_instances: Vec<CellInstance>,
+    /// Where the sidebar's rows were last drawn, for `sidebar_hit`.
+    pub(crate) sidebar_places: crate::ui::sidebar::SidebarPlaces,
     /// Height of the titlebar strip in pixels: where the search bar,
     /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
@@ -191,6 +193,9 @@ pub struct Renderer {
     /// Chrome palette — every UI color the renderer paints, resolved
     /// from `[theme]` + `[theme.ui]`. See `flux_types::UiColors`.
     pub(crate) ui: flux_types::UiColors,
+    /// The line round the sidebar's open group's box, worked out from
+    /// `ui` when it was set.
+    pub(crate) sidebar_box_outline: Color,
     /// How the text cursor is drawn, and whether it shows just now
     /// (a blinking cursor is off half the time).
     pub(crate) cursor_style: CursorStyle,
@@ -298,6 +303,7 @@ impl Renderer {
             popup_instances: Vec::new(),
             menu: crate::ui::popup::MenuPlace::new(),
             sidebar_instances: Vec::new(),
+            sidebar_places: crate::ui::sidebar::SidebarPlaces::none(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
             scrolled_bg: None,
@@ -305,6 +311,7 @@ impl Renderer {
             ui_scale: 1.0,
             padding_x: 0.0,
             padding_y: 0.0,
+            sidebar_box_outline: crate::ui::sidebar::box_outline(&default_theme.ui),
             ui: default_theme.ui,
             cursor_style: CursorStyle::default(),
             cursor_on: true,

@@ -3,7 +3,7 @@
 
 mod slots;
 
-use super::shade::{blend, readable, recessed, with_alpha};
+use super::shade::{blend, readable, recessed, tinted, with_alpha};
 use crate::Color;
 
 /// Every chrome color the renderer paints, resolved.
@@ -229,6 +229,42 @@ impl UiColors {
             input_prompt: accent,
         }
     }
+
+    /// The outline of the open group's box on the sidebar: the
+    /// divider, moved toward black or white the least, to a twentieth
+    /// of the way, that gives it 1.3 contrast on the sidebar
+    /// (`tab_bg`) and on the box's fill (`tab_focused_bg` laid over
+    /// the sidebar at `fill` of its strength). A divider that has that
+    /// already is the outline as it is. Worked out from the colors in
+    /// force, so it follows a theme's own; it is not a color a theme
+    /// sets.
+    ///
+    /// It is moved for the fill, then for the sidebar; the second move
+    /// can carry it back across the fill (a divider darker than both
+    /// on a dark theme), and a second time round takes it on past.
+    /// Where the two would send it opposite ways (one lighter than a
+    /// middle gray, the other darker) no move is seen on both: it is
+    /// then the end the sidebar takes, which a fill as faint as the
+    /// box's is seen on too.
+    #[must_use]
+    pub fn sidebar_box_outline(&self, fill: f32) -> Color {
+        const SEEN: f32 = 1.3;
+        let tint = self.tab_focused_bg;
+        let tint = Color::new(tint.r, tint.g, tint.b, tint.a * fill);
+        let surfaces = [tinted(self.tab_bg, tint), self.tab_bg];
+        let round = |line: Color| {
+            surfaces
+                .iter()
+                .fold(line, |line, surface| readable(line, *surface, SEEN))
+        };
+        let line = round(round(self.divider));
+        if round(line) == line {
+            return line;
+        }
+        // Asked for more than any two colors have, `readable` goes
+        // all the way.
+        readable(line, self.tab_bg, 21.0)
+    }
 }
 
 #[cfg(test)]
@@ -260,6 +296,88 @@ mod tests {
                 "the sidebar is a surface of its own"
             );
         }
+    }
+
+    fn gray(v: f32) -> Color {
+        Color::new(v, v, v, 1.0)
+    }
+
+    /// Gray chrome with this divider, sidebar and focused row.
+    fn sidebar(divider: f32, ground: f32, focused: f32) -> UiColors {
+        let ansi = [gray(0.5); 16];
+        let mut ui = UiColors::from_palette(&ansi, gray(0.9), gray(0.1), gray(0.9));
+        (ui.divider, ui.tab_bg, ui.tab_focused_bg) = (gray(divider), gray(ground), gray(focused));
+        ui
+    }
+
+    /// `line` has 1.3 contrast on each of `surfaces`.
+    fn seen(line: Color, surfaces: [Color; 2]) -> bool {
+        surfaces
+            .iter()
+            .all(|surface| contrast(line, *surface) >= 1.3)
+    }
+
+    /// The box's outline is the divider where that is seen on the
+    /// box's fill and on the sidebar. Where it is not, it is moved
+    /// toward black or white until it is seen on both, and no more
+    /// than a twentieth of the way past where it first would be: where
+    /// only the fill needs it, where the divider lies between the
+    /// two, where the sidebar is the fainter, on a light sidebar, and
+    /// where the move for the sidebar carries it back across the fill.
+    #[test]
+    fn the_boxs_outline_is_the_divider_moved_the_least_that_is_seen() {
+        let ui = sidebar(0.4, 0.1, 0.3);
+        assert_eq!(ui.sidebar_box_outline(0.25), ui.divider, "seen already");
+
+        // (divider, sidebar, focused row, the end it goes toward)
+        let cases = [
+            (0.2, 0.1, 0.5, 1.0),
+            (0.2, 0.16, 0.4, 1.0),
+            (0.2, 0.18, 0.0, 1.0),
+            (0.75, 0.85, 0.25, 0.0),
+            (0.22, 0.25, 0.65, 1.0),
+        ];
+        for (divider, ground, focused, end) in cases {
+            let ui = sidebar(divider, ground, focused);
+            let surfaces = [gray(ground + (focused - ground) * 0.25), gray(ground)];
+            assert!(!seen(ui.divider, surfaces), "{divider} is seen already");
+            let line = ui.sidebar_box_outline(0.25);
+            assert!(seen(line, surfaces), "{divider} on {ground}: {line:?}");
+            // How far toward `end` it has gone, and how far it must, to
+            // a thousandth.
+            let gone = (line.r - divider) / (end - divider);
+            let must = (1..=1000)
+                .map(|step| crate::num::f32_from_i32(step) / 1000.0)
+                .find(|far| seen(gray(divider + (end - divider) * far), surfaces))
+                .expect("white or black is seen");
+            assert!(
+                gone >= must - 0.001 && gone < must + 0.05,
+                "{divider} on {ground}: {gone}, where {must} is enough"
+            );
+        }
+    }
+
+    /// Held once to the fill and then to the sidebar, a divider darker
+    /// than both on a dark theme is carried back across the fill; it
+    /// is taken on past it. A sidebar just darker than a middle gray
+    /// under a fill just lighter would send it opposite ways, and no
+    /// move is seen on both: it is the end the sidebar takes.
+    #[test]
+    fn the_boxs_outline_is_seen_on_both_where_one_move_undoes_the_other() {
+        let ui = sidebar(0.22, 0.25, 0.65);
+        let surfaces = [gray(0.35), gray(0.25)];
+        let once = readable(readable(ui.divider, surfaces[0], 1.3), surfaces[1], 1.3);
+        assert!(contrast(once, surfaces[0]) < 1.3, "once round, back under");
+        assert!(seen(ui.sidebar_box_outline(0.25), surfaces));
+
+        let ui = sidebar(0.45, 0.44, 0.55);
+        let surfaces = [tinted(gray(0.44), with_alpha(gray(0.55), 0.25)), gray(0.44)];
+        let line = ui.sidebar_box_outline(0.25);
+        assert!(seen(line, surfaces), "{line:?}");
+        assert!(
+            line.r > 0.999 && line.g > 0.999 && line.b > 0.999,
+            "{line:?}"
+        );
     }
 
     /// A palette with soft text of its own (a blue on pale gray, as

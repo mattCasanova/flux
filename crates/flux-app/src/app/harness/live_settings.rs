@@ -217,7 +217,7 @@ fn the_ui_font_follows_the_config_and_leaves_the_terminal_alone() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let entry = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
+    let entry = |t: &TestApp| t.sidebar_row(0).height;
     let cell = |t: &TestApp| t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
     let (was, cell_was) = (entry(&t), cell(&t));
     let save = |t: &mut TestApp, text: String| {

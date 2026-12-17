@@ -132,6 +132,14 @@ pub(crate) const SIDEBAR_SHADOW_REACH: f32 = 4.0;
 pub(crate) const SIDEBAR_SHADOW_ALPHA: f32 = 0.4;
 /// The gap between two entries' highlights.
 pub(crate) const SIDEBAR_ENTRY_GAP: f32 = 1.0;
+/// How far the open group's box pulls in the highlights inside it,
+/// and so how much rounder its corners are than theirs.
+pub(crate) const SIDEBAR_BOX_PULL: f32 = 2.0;
+/// How strongly the open group's box is filled with the focused
+/// color: a tint, well under a hovered row's.
+pub(crate) const SIDEBAR_BOX_FILL: f32 = 0.25;
+/// The space between a group's name, its count and its key.
+pub(crate) const SIDEBAR_GROUP_GAP: f32 = 6.0;
 /// The bar along the foot of a working entry: how thick it is, how
 /// far it stands off the entry's foot, and how much of the entry's
 /// width the sliding piece takes.

@@ -116,7 +116,8 @@ fn the_rail_jumps_when_motion_is_off() {
         "the config's rail is the starting state"
     );
     let rail = t.app.sidebar_width_px();
-    let (_, y) = t.sidebar_entry(0);
+    // No tab yet, so no entry: anywhere on the panel.
+    let y = f64::from(t.app.view.titlebar_height_px()) + 50.0;
     t.move_to(f64::from(rail) * 0.5, y);
     let now = t.app.now();
     assert_eq!(
@@ -343,27 +344,24 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     let rail = f64::from(t.app.sidebar_width_px());
     let (_, y) = t.sidebar_entry(0);
     t.move_to(rail * 0.5, y);
-    let button_at = |t: &TestApp| {
-        let rect = t.app.view.renderer.as_ref().unwrap().sidebar_close_rect(
-            0,
-            t.app.sidebar_drawn_px(t.app.now()),
-            t.app.view.titlebar_height_px(),
-        );
-        (
-            f64::from(rect.x + rect.width * 0.5),
-            f64::from(rect.y + rect.height * 0.5),
-        )
-    };
 
-    // A fifth of the way through its travel.
+    // A fifth of the way through its travel, and a frame drawn there:
+    // no point of the entry is its close button, so a press where one
+    // would sit is a press on the entry.
     t.app.clock_ahead += crate::rail::TRAVEL / 5;
-    let (x, y) = button_at(&t);
+    t.app.update_sidebar();
+    assert_eq!(
+        t.sidebar_close_shown(0),
+        None,
+        "a button drawn on the way open"
+    );
+    let x = f64::from(t.app.sidebar_drawn_px(t.app.now())) - 20.0;
     t.move_to(x, y);
     assert_eq!(t.app.sidebar.hover, Some(0));
     assert_eq!(t.app.tab_close_at_pixel(x, y), None, "a button not drawn");
 
     t.settle_rail();
-    let (x, y) = button_at(&t);
+    let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
     assert_eq!(t.app.tab_close_at_pixel(x, y), Some(0));
     t.mouse_down();

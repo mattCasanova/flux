@@ -1,7 +1,7 @@
 //! Scenes of the sidebar: full, as a rail, and with its working bars.
 
 use crate::stage::{Camera, Stage};
-use flux_renderer::{Icon, SidebarEntry, SidebarLook, Sweep, TabStatus};
+use flux_renderer::{Icon, SidebarEntry, SidebarList, SidebarLook, Sweep, TabStatus};
 
 const STATUSES: [TabStatus; 7] = [
     TabStatus::Idle,
@@ -54,17 +54,17 @@ pub(super) fn look(stage: Stage, width: f32, labels: f32, floating: bool) -> Sid
     }
 }
 
-struct SidebarCase {
-    name: &'static str,
-    count: usize,
-    focused: usize,
-    hovered: Option<usize>,
+pub(super) struct SidebarCase {
+    pub(super) name: &'static str,
+    pub(super) count: usize,
+    pub(super) focused: usize,
+    pub(super) hovered: Option<usize>,
     /// The panel's width in points, how far its words show, and
     /// whether it lies over the panes.
-    look: (f32, f32, bool),
+    pub(super) look: (f32, f32, bool),
 }
 
-const SIDEBAR_CASES: [SidebarCase; 12] = [
+pub(super) const SIDEBAR_CASES: [SidebarCase; 12] = [
     SidebarCase {
         name: "sidebar-empty",
         count: 0,
@@ -156,7 +156,7 @@ pub(crate) fn sidebar_scenes(camera: &mut Camera) {
         camera.shot(case.name, |renderer, stage| {
             let (width, labels, floating) = case.look;
             renderer.set_sidebar(
-                &tabs(case.count),
+                &SidebarList::of_tabs(tabs(case.count)),
                 case.focused,
                 case.hovered,
                 look(stage, width, labels, floating),
@@ -180,7 +180,7 @@ pub(crate) fn sidebar_rail_scenes(camera: &mut Camera) {
                 labels,
                 floating,
             };
-            renderer.set_sidebar(&tabs(7), 1, Some(2), rail);
+            renderer.set_sidebar(&SidebarList::of_tabs(tabs(7)), 1, Some(2), rail);
         });
     }
 }
@@ -210,7 +210,8 @@ pub(crate) fn sidebar_sweep_scenes(camera: &mut Camera) {
             for (entry, sweep) in entries.iter_mut().zip(SWEEPS) {
                 entry.sweep = Some(sweep);
             }
-            renderer.set_sidebar(&entries, 4, Some(1), look(stage, width, 1.0, false));
+            let rows = SidebarList::of_tabs(entries);
+            renderer.set_sidebar(&rows, 4, Some(1), look(stage, width, 1.0, false));
         });
     }
 }

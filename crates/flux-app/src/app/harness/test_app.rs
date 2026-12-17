@@ -341,29 +341,47 @@ impl TestApp {
         self.mouse_up();
     }
 
-    /// The middle of sidebar entry `index`.
+    /// The middle of sidebar entry `index`, as drawn.
     pub(super) fn sidebar_entry(&self, index: usize) -> (f64, f64) {
-        let renderer = self.app.view.renderer.as_ref().unwrap();
-        let entry_h = f64::from(renderer.sidebar_entry_height());
-        let top =
-            f64::from(self.app.view.titlebar_height_px()) + f64::from(renderer.sidebar_top_pad());
+        let row = self.sidebar_row(index);
         (
             f64::from(self.app.sidebar_width_px()) * 0.5,
-            top + (num::f64_from_usize(index) + 0.5) * entry_h,
+            f64::from(row.y + row.height * 0.5),
         )
     }
 
-    /// The middle of sidebar entry `index`'s close button.
-    pub(super) fn sidebar_close(&self, index: usize) -> (f64, f64) {
-        let rect = self.app.view.renderer.as_ref().unwrap().sidebar_close_rect(
-            index,
-            self.app.sidebar_width_px(),
-            self.app.view.titlebar_height_px(),
-        );
-        (
-            f64::from(rect.x + rect.width * 0.5),
-            f64::from(rect.y + rect.height * 0.5),
-        )
+    /// Where sidebar entry `index` is drawn.
+    pub(super) fn sidebar_row(&self, index: usize) -> flux_types::Rect {
+        let renderer = self.app.view.renderer.as_ref().unwrap();
+        renderer
+            .sidebar_row_rect(index)
+            .unwrap_or_else(|| panic!("sidebar entry {index} is not drawn"))
+    }
+
+    /// The middle of sidebar entry `index`'s close button. The pointer
+    /// goes to the entry first: only the hovered entry shows one.
+    pub(super) fn sidebar_close(&mut self, index: usize) -> (f64, f64) {
+        let (x, y) = self.sidebar_entry(index);
+        self.move_to(x, y);
+        self.sidebar_close_shown(index)
+            .unwrap_or_else(|| panic!("sidebar entry {index} shows no close button"))
+    }
+
+    /// The middle of sidebar entry `index`'s close button, if it is
+    /// drawn: found by asking the renderer, a pixel at a time along
+    /// the entry's middle, where its close button is.
+    pub(super) fn sidebar_close_shown(&self, index: usize) -> Option<(f64, f64)> {
+        let (_, y) = self.sidebar_entry(index);
+        let renderer = self.app.view.renderer.as_ref().unwrap();
+        let on = |x: u32| {
+            let hit = renderer.sidebar_hit(num::f32_from_u32(x), num::f32_from_f64(y));
+            hit == flux_renderer::SidebarHit::Close(index)
+        };
+        let first = (0..self.app.view.screen.width).find(|x| on(*x))?;
+        let end = (first..self.app.view.screen.width)
+            .find(|x| !on(*x))
+            .unwrap();
+        Some((f64::from(first + end) * 0.5, y))
     }
 
     /// Somewhere in the middle of the focused pane's output.
