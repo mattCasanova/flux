@@ -32,13 +32,25 @@ pub(crate) struct Changes {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct File {
     pub(crate) entry: Entry,
-    /// What is staged, in lines; `None` when nothing is staged, and
-    /// for a file in conflict.
-    pub(crate) staged: Option<Lines>,
-    /// What is changed in the tree and not staged, in lines; `None`
-    /// when nothing is, and for a file git does not track or one in
-    /// conflict (git counts neither).
-    pub(crate) changed: Option<Lines>,
+    /// What is staged, in lines.
+    pub(crate) staged: Count,
+    /// What is changed in the tree and not staged, in lines.
+    pub(crate) changed: Count,
+}
+
+/// The lines one side of a file gained and lost, as far as Flux knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Count {
+    /// git's count.
+    Lines(Lines),
+    /// Nothing to count: no change on this side, or one git does not
+    /// count (a file it does not track, a file in conflict).
+    Uncounted,
+    /// git listed a change on this side and gave no count for it: the
+    /// tree changed between the two questions, or the repository's
+    /// config has the two find renames differently
+    /// (`status.renameLimit` and `diff.renameLimit`).
+    Missing,
 }
 
 /// The sums the top line shows. A file changed on both sides counts
@@ -64,8 +76,8 @@ impl Git {
             .entries
             .into_iter()
             .map(|entry| File {
-                staged: lines_of(&staged_lines, &entry, entry.stands.staged().is_some()),
-                changed: lines_of(&tree_lines, &entry, entry.stands.changed().is_some()),
+                staged: count_of(&staged_lines, &entry, entry.stands.staged().is_some()),
+                changed: count_of(&tree_lines, &entry, entry.stands.changed().is_some()),
                 entry,
             })
             .collect();
@@ -91,20 +103,20 @@ fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, Lines> {
         .collect()
 }
 
-/// The count for `entry`, when it has a change on that side.
-fn lines_of(counts: &HashMap<&GitPath, Lines>, entry: &Entry, has_side: bool) -> Option<Lines> {
+/// The count for `entry` on a side, which `has_side` says it has a
+/// change on.
+fn count_of(counts: &HashMap<&GitPath, Lines>, entry: &Entry, has_side: bool) -> Count {
     if !has_side {
-        return None;
+        return Count::Uncounted;
     }
-    let found = counts.get(&entry.path).copied();
-    if found.is_none() {
-        // The tree changed between the two questions.
+    let Some(lines) = counts.get(&entry.path) else {
         log::debug!(
             "changes: git counted no lines for {}, which it listed",
             entry.path.shown()
         );
-    }
-    found
+        return Count::Missing;
+    };
+    Count::Lines(*lines)
 }
 
 fn totals(files: &[File]) -> Totals {
@@ -112,17 +124,13 @@ fn totals(files: &[File]) -> Totals {
         files: files.len(),
         ..Totals::default()
     };
-    for lines in files
-        .iter()
-        .flat_map(|file| [file.staged, file.changed])
-        .flatten()
-    {
-        match lines {
-            Lines::Text { added, removed } => {
+    for count in files.iter().flat_map(|file| [file.staged, file.changed]) {
+        match count {
+            Count::Lines(Lines::Text { added, removed }) => {
                 totals.added += added;
                 totals.removed += removed;
             }
-            Lines::Binary => {}
+            Count::Lines(Lines::Binary) | Count::Uncounted | Count::Missing => {}
         }
     }
     totals

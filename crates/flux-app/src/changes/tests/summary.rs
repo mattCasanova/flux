@@ -9,10 +9,10 @@ use flux_changes::status::Head;
 
 use super::repo::Repo;
 use crate::changes::AskError;
-use crate::changes::summary::Totals;
+use crate::changes::summary::{Count, Totals};
 
-const fn text(added: usize, removed: usize) -> Lines {
-    Lines::Text { added, removed }
+const fn text(added: usize, removed: usize) -> Count {
+    Count::Lines(Lines::Text { added, removed })
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
 
     let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(changes.root.path(), repo.root());
-    let counted: Vec<(String, Option<Lines>, Option<Lines>)> = changes
+    let counted: Vec<(String, Count, Count)> = changes
         .files
         .iter()
         .map(|file| (file.entry.path.shown(), file.staged, file.changed))
@@ -37,9 +37,13 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
     assert_eq!(
         counted,
         vec![
-            ("both.txt".to_owned(), Some(text(2, 0)), Some(text(0, 1))),
-            ("staged.bin".to_owned(), Some(Lines::Binary), None),
-            ("new.txt".to_owned(), None, None),
+            ("both.txt".to_owned(), text(2, 0), text(0, 1)),
+            (
+                "staged.bin".to_owned(),
+                Count::Lines(Lines::Binary),
+                Count::Uncounted
+            ),
+            ("new.txt".to_owned(), Count::Uncounted, Count::Uncounted),
         ]
     );
     assert_eq!(
@@ -61,7 +65,7 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
     repo.git(&["add", "a.txt"]);
     let unborn = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(unborn.head, Head::Unborn("main".to_owned()));
-    assert_eq!(unborn.files[0].staged, Some(text(1, 0)));
+    assert_eq!(unborn.files[0].staged, text(1, 0));
     repo.git(&["commit", "-q", "-m", "first"]);
     repo.git(&["checkout", "-q", "--detach"]);
     let commit = String::from_utf8(repo.git(&["rev-parse", "HEAD"])).unwrap();
@@ -96,11 +100,45 @@ fn a_rename_in_the_tree_is_counted_as_a_rename() {
     let from = file.entry.from.as_ref().map(GitPath::shown);
     assert_eq!(
         (file.entry.path.shown(), from, file.changed),
-        (
-            "b.txt".to_owned(),
-            Some("a.txt".to_owned()),
-            Some(text(1, 0))
-        )
+        ("b.txt".to_owned(), Some("a.txt".to_owned()), text(1, 0))
+    );
+}
+
+/// Where the repository's config has status pass over renames that
+/// the count finds, status lists the file moved away, and the count
+/// has no row for it: its count is missing, not "nothing to count".
+#[test]
+fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
+    let repo = Repo::new("summary-missing");
+    // Two files moved: past a limit of one, status pairs none.
+    let moves = [("a.txt", "b.txt", ""), ("c.txt", "d.txt", "x\n")];
+    for (from, _, start) in moves {
+        repo.write(from, format!("{start}{}", twenty_lines("")));
+    }
+    repo.commit_all("first");
+    for (from, to, start) in moves {
+        std::fs::remove_file(repo.root().join(from)).unwrap();
+        repo.write(to, format!("{start}{}", twenty_lines("21\n")));
+        repo.git(&["add", "-N", to]);
+    }
+    repo.write("untracked.txt", "new\n");
+    repo.git(&["config", "status.renameLimit", "1"]);
+    repo.git(&["config", "diff.renameLimit", "1000"]);
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    let counted: Vec<(String, Count)> = changes
+        .files
+        .iter()
+        .map(|file| (file.entry.path.shown(), file.changed))
+        .collect();
+    assert_eq!(
+        counted,
+        [
+            ("a.txt".to_owned(), Count::Missing),
+            ("b.txt".to_owned(), text(1, 0)),
+            ("c.txt".to_owned(), Count::Missing),
+            ("d.txt".to_owned(), text(1, 0)),
+            ("untracked.txt".to_owned(), Count::Uncounted),
+        ]
     );
 }
 
