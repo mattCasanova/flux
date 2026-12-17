@@ -751,6 +751,8 @@ dependencies = [
  "arboard",
  "dirs",
  "flexi_logger",
+ "flux-changes",
+ "flux-git",
  "flux-input",
  "flux-mux",
  "flux-renderer",
