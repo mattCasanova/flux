@@ -112,6 +112,14 @@ impl ThemeConfig {
                         .into_iter()
                         .map(|problem| format!("theme {name}: {problem}")),
                 );
+                // A built-in name wins over the user's file of that
+                // name, which is then neither used nor followed: said
+                // at each start and reload while it is so.
+                if let Some(file) = themes.hidden_file(name) {
+                    problems.push(format!(
+                        "your {file} is not used: a built-in theme has its name. Rename it to use it"
+                    ));
+                }
                 loaded.theme
             }
             Err(e) => {

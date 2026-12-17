@@ -135,28 +135,32 @@ fn a_users_file_a_built_in_name_hides_is_named_once_in_the_log() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Loading a built-in theme by its name, as at start-up, names a file
-/// of the user's that the name hides: once in a run, and the folder's
-/// listing does not say it again. With no such file, nothing is said.
+/// `hidden_file` finds a file of the user's that a built-in name
+/// hides, whatever the name's letter case, as often as asked: the
+/// config's theme says it at each start and reload. It logs nothing
+/// itself, and neither does loading the name; the folder's listing
+/// then does not log it either, as it has been said. A file with no
+/// built-in name, or no file, hides nothing.
 #[test]
-fn loading_a_built_in_name_names_the_file_it_hides_once() {
-    let (dir, said) = hiding("loaded", &["miami.toml"]);
+fn a_file_a_built_in_name_hides_is_found_without_a_word_in_the_log() {
+    let (dir, _) = hiding("loaded", &["miami.toml", "mine.toml"]);
     let themes = Themes::with_dir(dir.clone());
     let (miami, warnings) = warned(|| themes.load("miami").unwrap());
     assert!(built_in_one(&miami));
-    assert_eq!(warnings, [said]);
-    let (_, warnings) = warned(|| themes.load("Miami").unwrap());
-    assert_eq!(warnings, Vec::<String>::new(), "once in a run");
+    assert_eq!(warnings, Vec::<String>::new(), "loading says nothing");
+    let (hidden, warnings) = warned(|| themes.hidden_file("miami"));
+    assert_eq!(hidden.as_deref(), Some("miami.toml"));
+    assert_eq!(warnings, Vec::<String>::new(), "the caller says it");
+    assert_eq!(themes.hidden_file("Miami").as_deref(), Some("miami.toml"));
+    assert_eq!(themes.hidden_file("mine"), None, "no built-in has its name");
     let (names, warnings) = warned(|| themes.names());
-    assert_eq!(names.len(), BUILT_IN.len(), "the file is not listed");
+    assert_eq!(names.len(), BUILT_IN.len() + 1, "miami.toml is not listed");
     assert_eq!(warnings, Vec::<String>::new(), "said already");
     std::fs::remove_dir_all(&dir).unwrap();
 
     let (dir, _) = hiding("unhidden", &["mine.toml"]);
     for themes in [Themes::with_dir(dir.clone()), Themes::built_in()] {
-        let (miami, warnings) = warned(|| themes.load("miami").unwrap());
-        assert!(built_in_one(&miami));
-        assert_eq!(warnings, Vec::<String>::new(), "no file is hidden");
+        assert_eq!(themes.hidden_file("miami"), None, "no file is hidden");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
