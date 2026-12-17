@@ -269,18 +269,88 @@ fn a_lost_block_leaves_nothing_of_its_line() {
     assert_eq!(blocks(&state), [("$ two".to_string(), kept("two"))]);
 }
 
-/// A line followed by input that is no line (a control key) is kept
-/// by no block: here one bash dropped, then the start bash gives for
-/// Ctrl+O. Wrong build: `next_start_unknown` doing nothing (the block
-/// keeps "!nosuch").
+/// Which of the user's keys, sent while `sleep 3` runs, cost the
+/// command after it its line. Keys on the main screen may sit on
+/// the shell's line; Ctrl+C alone throws them away, as the
+/// terminal's interrupt key flushes its input; a program on the
+/// alternate screen reads its own. Wrong builds: `keys_sent` or
+/// `paste_sent` doing nothing (keys typed ahead, a paste); Ctrl+C
+/// like any key (keys then Ctrl+C); Ctrl+C found anywhere in the
+/// keys (Ctrl+C with more); the alternate screen not asked
+/// (`:wq` under it).
 #[test]
-fn a_line_let_go_is_kept_by_no_block() {
+fn keys_cost_the_next_command_its_line_unless_thrown_away() {
+    type Keys = fn(&mut TerminalState);
+    let roads: [(&str, Keys, Rerun); 6] = [
+        (
+            "keys typed ahead",
+            |s| s.keys_sent(b"git st"),
+            Rerun::NotKept,
+        ),
+        ("a paste", TerminalState::paste_sent, Rerun::NotKept),
+        (
+            "keys then Ctrl+C",
+            |s| {
+                s.keys_sent(b"git st");
+                s.keys_sent(b"\x03");
+            },
+            line("ls"),
+        ),
+        (
+            "Ctrl+C then a key",
+            |s| {
+                s.keys_sent(b"\x03");
+                s.keys_sent(b"x");
+            },
+            Rerun::NotKept,
+        ),
+        (
+            "Ctrl+C with more",
+            |s| s.keys_sent(b"\x03x"),
+            Rerun::NotKept,
+        ),
+        (
+            ":wq under the alternate screen",
+            |s| {
+                s.feed(b"\x1b[?1049h");
+                s.keys_sent(b":wq\r");
+                s.paste_sent();
+                s.feed(b"\x1b[?1049l");
+            },
+            line("ls"),
+        ),
+    ];
+    for (road, keys, want) in roads {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        prompt(&mut state);
+        state.submitted("sleep 3");
+        state.feed(C);
+        keys(&mut state);
+        state.feed(&d(0));
+        ran(&mut state, "ls", &[]);
+        assert_eq!(state.block_to_rerun(), want, "{road}");
+    }
+}
+
+/// A key from the box at a prompt (Ctrl+P recalls a line the submit
+/// is added to) costs the next command its line, and so does one
+/// after a line bash dropped (`!nosuch`; Ctrl+O then starts a
+/// command). Wrong build: `keys_sent` doing nothing (the blocks keep
+/// "two" and "!nosuch").
+#[test]
+fn a_key_at_the_prompt_costs_the_next_command_its_line() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    prompt(&mut state);
+    state.keys_sent(b"\x10");
+    state.submitted("two");
+    state.feed(C);
+    assert_eq!(state.tracker.entries().last().unwrap().ran, Ran::NotKept);
+    state.feed(&d(0));
     prompt(&mut state);
     state.submitted("!nosuch");
     state.feed(b"!nosuch\r\nevent not found\r\n");
     prompt(&mut state);
-    state.next_start_unknown();
+    state.keys_sent(b"\x0f");
     state.feed(C);
     state.feed(&d(0));
     prompt(&mut state);

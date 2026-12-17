@@ -1,24 +1,28 @@
 //! Long generated runs of a model shell and what the pane sends it.
 //! The shell has a line of its own and reads its input when it is
 //! ready, so what it runs is that line with what was sent added:
-//! keys typed while a command ran, a line Ctrl+P recalled, lines sent
-//! raw that run one by one. Blanks and comments start a command in
-//! bash and not in zsh or fish; `cd` moves it; prompts are of two
-//! lines or one; the same lines come again; the width changes with
-//! the scrollback full. Each command prints its own number, so its
-//! rows can be told after a change of width. At each start, and
-//! after every step, a block that keeps a line holds exactly the
-//! line the model shell ran on its rows, in the folder it ran in.
-//! Each kind of step is counted and held to a floor, so the runs
-//! cannot pass by doing little.
+//! keys typed while a command ran, Enter among them, a line Ctrl+P
+//! recalled, lines sent raw that run one by one. Ctrl+C throws away
+//! its line and what was not read, and the shell marks it as each
+//! does (`shell.rs`); Ctrl+L draws the screen again. Some commands
+//! are full-screen programs, which read every key. Blanks and
+//! comments start a command in bash and not in zsh or fish; `cd`
+//! moves it; prompts are of two lines or one; the same lines come
+//! again; the width changes with the scrollback full. Each command
+//! prints its own number, so its rows can be told after a change of
+//! width. At each start, and after every step, a block that keeps a
+//! line holds exactly the line the model shell ran on its rows, in
+//! the folder it ran in. Each kind of step is counted and held to a
+//! floor, so the runs cannot pass by doing little.
 //!
-//! Left out, as roads to a wrong line still open: a key from the box
-//! sent behind a line the shell has not read, and keys typed after
-//! an Enter typed ahead (each outlives the start before it; see
-//! `box_key` and `typed_to_program`); and a line sent between one
-//! command's end and the start of a line queued before it (the shell
-//! here reads what waits as soon as it draws its prompt).
+//! Left out, by decision, as the one road to a wrong line still
+//! open: a line submitted after one command's end and before the
+//! shell reads input sent before that end. The shell here reads what
+//! waits as soon as it draws its prompt, and acts on Ctrl+C at once.
+//! Left out as known and left: a full-screen program that quits with
+//! keys unread, and a terminal whose Ctrl+C is not its interrupt key.
 
+mod pane;
 mod shell;
 
 use std::collections::VecDeque;
@@ -64,10 +68,10 @@ enum Input {
     Paste(String),
     /// Enter: the shell runs its line.
     Enter,
-    /// Ctrl+C at the prompt: the shell drops its line.
-    Interrupt,
     /// Ctrl+P: the shell's line becomes the last line it ran.
     Recall,
+    /// Ctrl+L: the shell clears the screen and draws its prompt.
+    ClearScreen,
 }
 
 /// How often each kind of step was taken, and what the blocks kept.
@@ -78,11 +82,18 @@ struct Counts {
     several_whole: usize,
     blanks: usize,
     dropped: usize,
-    empty_enters: usize,
     box_keys: usize,
+    /// Box keys sent behind input the shell had not read.
+    keys_behind: usize,
     typed_ahead: usize,
+    /// Keys typed after an Enter typed ahead.
+    past_enter: usize,
     pastes: usize,
     interrupted: usize,
+    full_screen: usize,
+    /// Keys and pastes a full-screen program read.
+    eaten: usize,
+    clears: usize,
     starts: usize,
     /// Starts whose line was not one submit as sent.
     mixed: usize,
@@ -101,18 +112,22 @@ struct Counts {
 }
 
 impl Counts {
-    fn fields(&mut self) -> [&mut usize; 21] {
+    fn fields(&mut self) -> [&mut usize; 25] {
         [
             &mut self.submits,
             &mut self.several_raw,
             &mut self.several_whole,
             &mut self.blanks,
             &mut self.dropped,
-            &mut self.empty_enters,
             &mut self.box_keys,
+            &mut self.keys_behind,
             &mut self.typed_ahead,
+            &mut self.past_enter,
             &mut self.pastes,
             &mut self.interrupted,
+            &mut self.full_screen,
+            &mut self.eaten,
+            &mut self.clears,
             &mut self.starts,
             &mut self.mixed,
             &mut self.long_runs,
@@ -139,6 +154,9 @@ struct Running {
     /// It reads its input, as `cat` or an editor does: what is typed
     /// goes to it and not to the shell.
     eats: bool,
+    /// It is a full-screen program, on the alternate screen: it
+    /// reads every key at once.
+    full_screen: bool,
     /// The folder it moves the shell to when it ends (`cd`).
     moves_to: Option<String>,
 }
@@ -218,8 +236,7 @@ impl Run {
             (6, true) => self.submit_several(),
             (7, true) => self.submit_nothing(),
             (8, true) if self.dice.below(2) == 0 => self.submit_dropped(),
-            (9, true) if self.dice.below(2) == 0 => self.empty_enter(),
-            (10, true) => self.box_key(),
+            (9 | 10, true) if self.dice.below(2) == 0 => self.box_key(),
             (0 | 1, false) => self.type_ahead(),
             (2, false) => self.paste_to_program(),
             (3, false) if self.dice.below(2) == 0 => self.interrupt_program(),
@@ -232,168 +249,22 @@ impl Run {
         self.check();
     }
 
-    /// Whether the person sends more now: mostly once the shell has
-    /// read what came before, at times before.
-    fn may_send(&mut self) -> bool {
-        self.input.is_empty() || (self.input.len() < 4 && self.dice.below(5) == 0)
-    }
-
-    /// The box submits `line`, as `Pane::submit` does: one line, or
-    /// several in one paste the shell takes whole, is kept; several
-    /// sent raw are not.
-    fn submit(&mut self, line: &str) {
-        let several = line.contains('\n');
-        let whole = !several || self.state.is_bracketed_paste();
-        if several && whole {
-            self.input.push_back(Input::Paste(line.into()));
-        } else {
-            for (index, part) in line.split('\n').enumerate() {
-                if index > 0 {
-                    self.input.push_back(Input::Enter);
-                }
-                self.input.push_back(Input::Text(part.into()));
-            }
-        }
-        self.input.push_back(Input::Enter);
-        if whole {
-            self.state.submitted(line);
-        } else {
-            self.state.next_start_unknown();
-        }
-    }
-
-    fn submit_a_command(&mut self) {
-        if !self.may_send() {
-            return;
-        }
-        let line = if self.dice.below(8) == 0 {
-            format!("echo{}", " y".repeat(10 + self.dice.below(40)))
-        } else {
-            self.dice.pick(&LINES).to_string()
-        };
-        self.submit(&line);
-        self.counts.submits += 1;
-    }
-
-    fn submit_several(&mut self) {
-        if !self.may_send() {
-            return;
-        }
-        let line = format!("{}\n{}", self.dice.pick(&LINES), self.dice.pick(&LINES));
-        if self.state.is_bracketed_paste() {
-            self.counts.several_whole += 1;
-        } else {
-            self.counts.several_raw += 1;
-        }
-        self.submit(&line);
-    }
-
-    fn submit_nothing(&mut self) {
-        if !self.may_send() {
-            return;
-        }
-        let text = self.dice.pick(&NOTHING);
-        self.submit(text);
-        self.counts.blanks += 1;
-    }
-
-    /// A line the shell drops with no mark (bash's `!nosuch`).
-    fn submit_dropped(&mut self) {
-        if !self.may_send() {
-            return;
-        }
-        self.submit("!nosuch");
-        self.counts.dropped += 1;
-    }
-
-    /// Enter on an empty box at a prompt with marks: nothing is sent,
-    /// and nothing changes.
-    fn empty_enter(&mut self) {
-        self.counts.empty_enters += 1;
-    }
-
-    /// A control key from the box at a prompt (`Pane::send`): Ctrl+C
-    /// or Ctrl+P. Sent only with nothing unread before it: a key
-    /// behind a line the shell has not read outlives that line's
-    /// start, an open road (see the module head).
-    fn box_key(&mut self) {
-        if !self.input.is_empty() {
-            return;
-        }
-        self.state.next_start_unknown();
-        let key = if self.dice.below(2) == 0 {
-            Input::Interrupt
-        } else {
-            Input::Recall
-        };
-        self.input.push_back(key);
-        self.counts.box_keys += 1;
-    }
-
-    /// A few letters typed or pasted to a running command
-    /// (`Pane::send`, `Pane::paste`, which go raw: the shell turned
-    /// bracketed pastes off to run it). Not after an Enter typed
-    /// ahead, whose start would leave them on the shell's line for
-    /// the next command, an open road (see the module head). Whether
-    /// they went.
-    fn typed_to_program(&mut self) -> bool {
-        if self.input.contains(&Input::Enter) {
-            return false;
-        }
-        self.state.next_start_unknown();
-        self.input
-            .push_back(Input::Text(self.dice.pick(&TYPED).into()));
-        true
-    }
-
-    /// Keys typed while a command runs, at times with an Enter.
-    fn type_ahead(&mut self) {
-        if self.typed_to_program() {
-            if self.dice.below(3) == 0 {
-                self.input.push_back(Input::Enter);
-            }
-            self.counts.typed_ahead += 1;
-        }
-    }
-
-    fn paste_to_program(&mut self) {
-        if self.typed_to_program() {
-            self.counts.pastes += 1;
-        }
-    }
-
-    /// Ctrl+C to a running command (`Pane::send`): the signal ends it
-    /// and throws away what was typed and not read.
-    fn interrupt_program(&mut self) {
-        if self.running.is_none() {
-            return;
-        }
-        self.state.next_start_unknown();
-        self.input.clear();
-        self.feed(b"^C\r\n");
-        self.end(130);
-        self.counts.interrupted += 1;
-    }
-
-    /// A new width. At a prompt with nothing on its line the shell
-    /// mostly draws the prompt again; when it does not, the next
-    /// command starts with no prompt.
-    fn change_width(&mut self) {
-        let cols = 20 + self.dice.below(80);
-        let full = self.state.term.grid().history_size() >= SCROLLBACK;
-        self.counts.cut += usize::from(full && cols < self.state.cols);
-        self.state.resize(cols, ROWS);
-        if self.dice.below(4) != 0 {
-            self.redraw();
-        }
-        self.counts.widths += 1;
+    /// A full-screen program runs.
+    fn full_screen(&self) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|running| running.full_screen)
     }
 
     /// A block that keeps a line holds the line the shell ran on its
     /// rows, in the folder it ran in. Its rows are told by the first
     /// number printed on them; a block whose first row has left the
-    /// scrollback is not read.
+    /// scrollback is not read, nor are the blocks while the alternate
+    /// screen hides them.
     fn check(&mut self) {
+        if self.state.is_alt_screen() {
+            return;
+        }
         let history = self.state.term.grid().history_size();
         let top = -num::i64_from_usize(history);
         let bottom = num::i64_from_usize(ROWS);
@@ -442,27 +313,31 @@ fn a_block_keeps_only_the_line_the_shell_ran() {
         total.add(&mut run.counts);
     }
     let floors = [
-        (total.submits, 720),
-        (total.several_raw, 25),
-        (total.several_whole, 100),
-        (total.blanks, 120),
-        (total.dropped, 70),
-        (total.empty_enters, 170),
-        (total.box_keys, 85),
-        (total.typed_ahead, 95),
-        (total.pastes, 50),
-        (total.interrupted, 25),
-        (total.starts, 930),
-        (total.mixed, 85),
-        (total.long_runs, 320),
-        (total.redraws, 730),
-        (total.widths, 770),
-        (total.cut, 300),
-        (total.floods, 500),
-        (total.kept, 310),
-        (total.not_kept, 620),
-        (total.headerless, 90),
-        (total.checked, 11000),
+        (total.submits, 850),
+        (total.several_raw, 30),
+        (total.several_whole, 115),
+        (total.blanks, 135),
+        (total.dropped, 75),
+        (total.box_keys, 365),
+        (total.keys_behind, 250),
+        (total.typed_ahead, 120),
+        (total.past_enter, 40),
+        (total.pastes, 63),
+        (total.interrupted, 24),
+        (total.full_screen, 80),
+        (total.eaten, 65),
+        (total.clears, 90),
+        (total.starts, 990),
+        (total.mixed, 125),
+        (total.long_runs, 325),
+        (total.redraws, 780),
+        (total.widths, 830),
+        (total.cut, 285),
+        (total.floods, 510),
+        (total.kept, 320),
+        (total.not_kept, 670),
+        (total.headerless, 113),
+        (total.checked, 13500),
     ];
     for (count, floor) in floors {
         assert!(count >= floor, "{total:?}");

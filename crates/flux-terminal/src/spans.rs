@@ -222,7 +222,7 @@ impl SpanTracker {
                 .started_at
                 .map(|started| now.saturating_duration_since(started));
             if *ran == Ran::Nothing {
-                self.pending = Pending::None;
+                self.pending.end_with_no_start();
             }
         }
     }

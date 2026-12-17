@@ -250,15 +250,29 @@ fn after_a_failed_submit_the_next_block_keeps_no_line() {
 
 /// Every door for the user's input but the submit (keys, a paste,
 /// bracketed or not) may leave bytes on the shell's own line: the
-/// next block keeps no line. The terminal's answers to a query, and
-/// Flux's own setup line, do not. Wrong builds: a door that says
-/// nothing (send, paste); an answer or the setup line that costs
-/// the next block its line.
+/// next block keeps no line. Ctrl+C alone throws that line away; a
+/// program on the alternate screen reads its own keys. The
+/// terminal's answers to a query, and Flux's own setup line, cost
+/// nothing. Wrong builds: a door that says nothing (send, paste); a
+/// door that does not say which keys went, or that the alternate
+/// screen is up (Ctrl+C, the alternate screen); an answer or the
+/// setup line that costs the next block its line.
 #[test]
 fn only_the_users_input_costs_the_next_block_its_line() {
     type Door = fn(&mut Pane);
-    let doors: [(&str, Door, bool); 5] = [
+    let doors: [(&str, Door, bool); 7] = [
         ("a key", |p| assert!(p.send(b"\x10", Instant::now())), false),
+        ("Ctrl+C", |p| assert!(p.send(b"\x03", Instant::now())), true),
+        (
+            "the alternate screen",
+            |p| {
+                p.terminal.process_bytes(b"\x1b[?1049h", Instant::now());
+                assert!(p.send(b":q\r", Instant::now()));
+                assert!(p.paste("git st", Instant::now()));
+                p.terminal.process_bytes(b"\x1b[?1049l", Instant::now());
+            },
+            true,
+        ),
         (
             "a paste",
             |p| assert!(p.paste("git st", Instant::now())),

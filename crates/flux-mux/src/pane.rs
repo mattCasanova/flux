@@ -332,19 +332,19 @@ impl Pane {
     /// a mouse report. Returns false when the write failed.
     ///
     /// The shell's own line may hold them now, so the command the
-    /// shell next runs is not known to be any line the box sends:
-    /// its block keeps no line ([`TerminalState::next_start_unknown`]).
-    /// Every door for the user's input but [`Pane::submit`] says so,
-    /// here, so no caller can leave it out.
+    /// shell next runs is not known to be any line the box sends
+    /// ([`TerminalState::keys_sent`] says which). Every door for the
+    /// user's input but [`Pane::submit`] says so, here, so no caller
+    /// can leave it out.
     ///
     /// A failed write means the PTY is gone or wedged — the keystroke
     /// is lost either way, so it is logged (with the pane and size, not
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
     ///
-    /// [`TerminalState::next_start_unknown`]: flux_terminal::state::TerminalState::next_start_unknown
+    /// [`TerminalState::keys_sent`]: flux_terminal::state::TerminalState::keys_sent
     pub fn send(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
-        self.terminal.next_start_unknown();
+        self.terminal.keys_sent(bytes);
         self.write_input(bytes, now)
     }
 
@@ -404,10 +404,10 @@ impl Pane {
     /// the user's own words: a web page can put text on the
     /// clipboard, and so can a program in a pane (OSC 52).
     ///
-    /// It is the user's input, as [`Pane::send`] is: the block of the
-    /// shell's next command keeps no line.
+    /// It is the user's input, as [`Pane::send`] is: on the main
+    /// screen the block of the shell's next command keeps no line.
     pub fn paste(&mut self, text: &str, now: std::time::Instant) -> bool {
-        self.terminal.next_start_unknown();
+        self.terminal.paste_sent();
         self.write_paste(text, now)
     }
 
@@ -434,8 +434,8 @@ impl Pane {
     /// keeps the line for the block it starts. Several lines sent raw
     /// (the shell did not ask for pastes bracketed) run one by one,
     /// and a submit with a failed write may have left part of itself
-    /// on the shell's line: then the shell's next command is not
-    /// known, and its block keeps no line.
+    /// on the shell's line: then no block keeps a line until the next
+    /// submit.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
         let several = line.contains('\n');
         let whole = !several || self.terminal.is_bracketed_paste();
@@ -448,7 +448,7 @@ impl Pane {
         if accepted && whole {
             self.terminal.submitted(line);
         } else {
-            self.terminal.next_start_unknown();
+            self.terminal.submitted_in_parts();
         }
         accepted
     }

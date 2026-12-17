@@ -2,8 +2,9 @@
 //! double-click on a header) and where it does nothing (the find bar
 //! open, a program running); and the input that costs the next
 //! command its line: keys and a paste, at a prompt or to a running
-//! command, a comment; and an empty Enter, which costs nothing. Each
-//! test names the wrong build it fails on.
+//! command, a comment; and what costs nothing: Ctrl+C, keys to a
+//! full-screen program, an empty Enter. Each test names the wrong
+//! build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -124,52 +125,103 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     assert_eq!(t.input(), "");
 }
 
-/// Input that is no line submitted may sit on the shell's own line,
-/// so the next command keeps no line and the one after keeps its
-/// own: a Ctrl+C from the box at a prompt, keys typed while a command
-/// runs (`git st` while `sleep 3` runs, then `atus` submitted: the
-/// shell runs `git status`), a paste to a running command. Wrong
-/// builds: a door that lets what waits go, rule f before (the next
-/// block keeps "atus"); keys typed to a program that say nothing.
-#[test]
-fn input_that_is_no_line_costs_the_next_command_its_line() {
-    type Road = fn(&mut TestApp);
-    let roads: [(&str, Road); 3] = [
-        ("Ctrl+C at a prompt", |t| {
-            t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
-            t.feed(0, b"^C\r\n");
-        }),
-        ("keys typed to a command", |t| {
-            submit(t, "sleep 3");
-            t.feed(0, b"sleep 3\r\n");
-            t.feed(0, RUNNING);
-            t.type_text("git st");
-            t.feed(0, &finished(0));
-        }),
-        ("a paste to a command", |t| {
-            submit(t, "sleep 3");
-            t.feed(0, b"sleep 3\r\n");
-            t.feed(0, RUNNING);
-            t.app.desktop.set_clipboard_text("git st".into());
-            t.act(Action::Paste);
-            t.feed(0, &finished(0));
-        }),
-    ];
+/// `sleep 3` submitted and started.
+fn sleep_runs(t: &mut TestApp) {
+    submit(t, "sleep 3");
+    t.feed(0, b"sleep 3\r\n");
+    t.feed(0, RUNNING);
+}
+
+type Road = fn(&mut TestApp);
+
+/// After each road, in a new app, `atus` is submitted and run: its
+/// block keeps it or not, as `keeps` says; `echo two` after it keeps
+/// its own.
+fn after_each(roads: &[(&str, Road)], keeps: bool) {
     for (road, take) in roads {
         let Some(mut t) = TestApp::new() else { return };
         take(&mut t);
         t.feed(0, PROMPT);
         run(&mut t, 0, "atus");
         t.act(Action::RerunBlock);
-        assert_eq!(
-            (t.input(), t.notice_text()),
-            (String::new(), "Flux kept no line for that command".into()),
-            "{road}"
-        );
+        if keeps {
+            assert_eq!(t.input(), "atus", "{road}");
+            t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+        } else {
+            assert_eq!(
+                (t.input(), t.notice_text()),
+                (String::new(), "Flux kept no line for that command".into()),
+                "{road}"
+            );
+        }
         run(&mut t, 0, "echo two");
         t.act(Action::RerunBlock);
         assert_eq!(t.input(), "echo two", "{road}");
     }
+}
+
+/// Input that is no line submitted may sit on the shell's own line,
+/// so the next command keeps no line and the one after keeps its
+/// own: Ctrl+P from the box at a prompt (it recalls a line the
+/// submit is added to), keys typed while a command runs (`git st`
+/// while `sleep 3` runs, then `atus` submitted: the shell runs `git
+/// status`), a paste to a running command. Wrong builds: a door
+/// that lets what waits go, rule f before (the next block keeps
+/// "atus"); keys typed to a program that say nothing.
+#[test]
+fn input_that_is_no_line_costs_the_next_command_its_line() {
+    after_each(
+        &[
+            ("Ctrl+P at a prompt", |t| {
+                t.chord(ModifiersState::CONTROL, Key::Character("p".into()));
+            }),
+            ("keys typed to a command", |t| {
+                sleep_runs(t);
+                t.type_text("git st");
+                t.feed(0, &finished(0));
+            }),
+            ("a paste to a command", |t| {
+                sleep_runs(t);
+                t.app.desktop.set_clipboard_text("git st".into());
+                t.act(Action::Paste);
+                t.feed(0, &finished(0));
+            }),
+        ],
+        false,
+    );
+}
+
+/// Ctrl+C throws what was typed away, at a prompt or after keys
+/// typed to a command; a full-screen program reads its own keys:
+/// then the next command keeps its line. Wrong builds: Ctrl+C taken
+/// as any key; the alternate screen not asked.
+#[test]
+fn keys_thrown_away_or_read_by_a_program_cost_nothing() {
+    after_each(
+        &[
+            ("Ctrl+C at a prompt", |t| {
+                t.type_text("git st");
+                t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+                t.feed(0, b"^C\r\n");
+                t.feed(0, &finished(130));
+            }),
+            ("keys typed to a command, then Ctrl+C", |t| {
+                sleep_runs(t);
+                t.type_text("git st");
+                t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+                t.feed(0, &finished(130));
+            }),
+            ("keys to a full-screen program", |t| {
+                sleep_runs(t);
+                t.feed(0, b"\x1b[?1049h");
+                t.type_text(":q");
+                t.key(NamedKey::Enter);
+                t.feed(0, b"\x1b[?1049l");
+                t.feed(0, &finished(0));
+            }),
+        ],
+        true,
+    );
 }
 
 /// An empty Enter sends nothing and leaves a line waiting as it
@@ -209,7 +261,6 @@ fn an_empty_enter_leaves_what_waits_as_it_was() {
 /// that says nothing; a comment that leaves the line waiting.
 #[test]
 fn a_start_after_a_dropped_line_keeps_none() {
-    type Road = fn(&mut TestApp);
     let roads: [(&str, Road); 3] = [
         ("Ctrl+O", |t| {
             t.chord(ModifiersState::CONTROL, Key::Character("o".into()));

@@ -9,8 +9,8 @@ use log::Level;
 use super::*;
 
 /// Plays `steps` into `t`, a row apart: `A`, `B`, `C` and `D` are
-/// the shell's marks, `-` is input that is no line submitted (a key,
-/// a paste), and `>text` is `text` submitted.
+/// the shell's marks, `-` is keys or a paste of the user's on the
+/// main screen, and `>text` is `text` submitted.
 fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
     let now = Instant::now();
     for (row, step) in (0..).zip(steps) {
@@ -19,7 +19,7 @@ fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
             "B" => t.prompt_end(row, 2),
             "C" => t.output_start(row, now),
             "D" => t.command_end(row, Some(0), now),
-            "-" => t.next_start_unknown(),
+            "-" => t.typed(),
             sent => t.submitted(sent.strip_prefix('>').unwrap(), None),
         }
     }
@@ -168,7 +168,10 @@ fn a_line_the_shell_dropped_costs_the_next_its_line() {
 
 /// A `C` while a command runs opens nothing, and the line waiting
 /// goes with a word in the log; with none waiting, nothing is said.
-/// (Fails a build that leaves the line for the next block.)
+/// Keys typed to the command stay unknown through it: the shell read
+/// none of them for it. (Fails a build that leaves the line for the
+/// next block; and one where that start lets what waits go, as
+/// before: the last block would keep "x".)
 #[test]
 fn a_start_while_a_command_runs_lets_the_line_go() {
     let steps = ["A", "B", ">one", "C", ">two", "C", "D", "A", "B", "C"];
@@ -178,6 +181,8 @@ fn a_start_while_a_command_runs_lets_the_line_go() {
     let (ran, log) = logged(|| rans(&["A", "B", ">one", "C", "C"]));
     assert_eq!(ran, [kept("one")]);
     assert_eq!(log, []);
+    let typed = ["A", "B", ">one", "C", "-", "C", "D", "A", "B", ">x", "C"];
+    assert_eq!(rans(&typed), [kept("one"), Ran::NotKept]);
 }
 
 /// A `C` with no prompt before it starts a block of its own, which
@@ -204,6 +209,40 @@ fn input_that_is_no_line_costs_the_next_command_its_line() {
     assert_eq!(rans(&at_the_prompt), [Ran::NotKept, kept("three")]);
     let with_a_line = ["A", "B", ">one", "-", ">two", "C"];
     assert_eq!(rans(&with_a_line), [Ran::NotKept]);
+}
+
+/// Keys may sit on the shell's line past the next Enter it reads:
+/// typed ahead past an Enter (`ls⏎git st` while `sleep` runs: the
+/// shell runs `ls`, then `git st` and `atus` as one line); Ctrl+P
+/// behind a line the shell has not read (it recalls a line the next
+/// submit is added to); keys behind a blank that zsh ends with no
+/// start. No start takes them: each block keeps no line until the
+/// next submit has started, and the one after keeps its own. Wrong
+/// builds: a start that takes them, as before ("atus", "echo hi"
+/// kept); an end with no start that lets them go ("ls" kept).
+#[test]
+fn keys_outlive_the_starts_before_the_next_submit() {
+    let past_an_enter = [
+        "A", "B", ">sleep", "C", "-", "D", "A", "B", "C", "D", "A", "B", ">atus", "C", "D", "A",
+        "B", ">pwd", "C",
+    ];
+    let ran = [kept("sleep"), Ran::NotKept, Ran::NotKept, kept("pwd")];
+    assert_eq!(rans(&past_an_enter), ran);
+    let behind_a_line = [
+        "A",
+        "B",
+        ">git status",
+        "-",
+        "C",
+        "D",
+        "A",
+        "B",
+        ">echo hi",
+        "C",
+    ];
+    assert_eq!(rans(&behind_a_line), [Ran::NotKept, Ran::NotKept]);
+    let behind_a_blank = ["A", "B", ">  ", "-", "D", "A", "B", ">ls", "C"];
+    assert_eq!(rans(&behind_a_blank), [Ran::Nothing, Ran::NotKept]);
 }
 
 /// A line of [`KEEP_MOST`] bytes is kept; one byte more is not, and

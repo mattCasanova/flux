@@ -4,6 +4,9 @@
 use super::{Rerun, TerminalState};
 use crate::spans::Ran;
 
+/// The byte Ctrl+C sends: the terminal's interrupt key.
+const CTRL_C: u8 = 0x03;
+
 impl TerminalState {
     /// `line` has gone to the shell, every byte of it and the Enter
     /// after it. The block the shell's next `C` opens keeps it, if no
@@ -13,12 +16,38 @@ impl TerminalState {
         self.tracker.submitted(line, folder);
     }
 
-    /// Input went to the shell that is not one whole line Flux
-    /// keeps (keys, a paste, a mouse report, lines sent raw): the
-    /// shell's next command is not known, and the block it opens
-    /// keeps no line.
-    pub fn next_start_unknown(&mut self) {
-        self.tracker.next_start_unknown();
+    /// A submit went in parts: several lines sent raw, which the
+    /// shell runs one by one, or a write that failed part way. What
+    /// is left may sit on the shell's line, and the blocks keep no
+    /// line until the next submit.
+    pub fn submitted_in_parts(&mut self) {
+        self.tracker.typed();
+    }
+
+    /// The user's `keys` went to the program, as written: keys, a
+    /// mouse report. On the main screen the shell's own line may now
+    /// hold them, past the next Enter it reads: no block keeps a line
+    /// until the next submit. Ctrl+C alone throws that line away,
+    /// and what waited to be read with it (the terminal's interrupt
+    /// key flushes its input). A program on the alternate screen
+    /// reads its keys itself: what waits is left as it was.
+    pub fn keys_sent(&mut self, keys: &[u8]) {
+        if self.is_alt_screen() {
+            return;
+        }
+        if keys == [CTRL_C] {
+            self.tracker.line_thrown_away();
+        } else {
+            self.tracker.typed();
+        }
+    }
+
+    /// The user pasted to the program: [`TerminalState::keys_sent`]
+    /// for keys that are never Ctrl+C alone.
+    pub fn paste_sent(&mut self) {
+        if !self.is_alt_screen() {
+            self.tracker.typed();
+        }
     }
 
     /// What "Re-run block" finds: the line of the block picked out,

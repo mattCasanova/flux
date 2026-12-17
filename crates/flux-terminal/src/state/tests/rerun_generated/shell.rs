@@ -79,20 +79,30 @@ impl Run {
                     self.line_mixed = true;
                 }
             }
-            Input::Interrupt => {
-                self.feed(b"^C\r\n");
-                self.line.clear();
-                self.line_mixed = false;
-                match self.flavor {
-                    Flavor::Bash => {
-                        self.start(None);
-                        self.end(1);
-                    }
-                    Flavor::Zsh => self.end(130),
-                    Flavor::Fish => self.prompt(),
-                }
+            Input::ClearScreen => {
+                self.feed(b"\x1b[H\x1b[2J");
+                self.prompt();
+                let line = self.line.clone();
+                self.feed(line.as_bytes());
+                self.counts.clears += 1;
             }
             Input::Enter => self.enter(),
+        }
+    }
+
+    /// Ctrl+C at the prompt: the shell drops its line and marks it as
+    /// each was seen to (the table in `spans/ran.rs`).
+    pub(super) fn shell_interrupted(&mut self) {
+        self.feed(b"^C\r\n");
+        self.line.clear();
+        self.line_mixed = false;
+        match self.flavor {
+            Flavor::Bash => {
+                self.start(None);
+                self.end(1);
+            }
+            Flavor::Zsh => self.end(130),
+            Flavor::Fish => self.prompt(),
         }
     }
 
@@ -132,9 +142,19 @@ impl Run {
             .next_back()
             .map(|to| to.trim().to_string());
         self.start(Some((line, folder)));
-        let eats = self.dice.below(2) == 0;
-        self.running = Some(Running { eats, moves_to });
-        if self.dice.below(3) == 0 {
+        let long = self.dice.below(3) == 0;
+        let full_screen = long && self.dice.below(4) == 0;
+        if full_screen {
+            self.feed(b"\x1b[?1049h");
+            self.counts.full_screen += 1;
+        }
+        let eats = full_screen || self.dice.below(2) == 0;
+        self.running = Some(Running {
+            eats,
+            full_screen,
+            moves_to,
+        });
+        if long {
             self.counts.long_runs += 1;
         } else {
             self.end(0);
@@ -166,11 +186,13 @@ impl Run {
     /// The command ends with `code`: `D`, the folder (moved, for a
     /// `cd`), a new prompt.
     pub(super) fn end(&mut self, code: i32) {
-        if let Some(Running {
-            moves_to: Some(to), ..
-        }) = self.running.take()
-        {
-            self.cwd = to;
+        if let Some(running) = self.running.take() {
+            if running.full_screen {
+                self.feed(b"\x1b[?1049l");
+            }
+            if let Some(to) = running.moves_to {
+                self.cwd = to;
+            }
         }
         self.feed(&d(code));
         self.folder_and_prompt();
