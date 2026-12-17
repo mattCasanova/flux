@@ -751,7 +751,6 @@ dependencies = [
  "arboard",
  "dirs",
  "flexi_logger",
- "flux-changes",
  "flux-input",
  "flux-mux",
  "flux-renderer",
@@ -759,6 +758,7 @@ dependencies = [
  "flux-terminal",
  "flux-testlog",
  "flux-types",
+ "flux-work",
  "libc",
  "log",
  "muda",
@@ -772,6 +772,16 @@ dependencies = [
 name = "flux-changes"
 version = "0.6.0"
 dependencies = [
+ "log",
+]
+
+[[package]]
+name = "flux-git"
+version = "0.6.0"
+dependencies = [
+ "flux-changes",
+ "flux-testlog",
+ "flux-work",
  "log",
 ]
 
@@ -859,6 +869,13 @@ dependencies = [
  "flux-testlog",
  "log",
  "unicode-width",
+]
+
+[[package]]
+name = "flux-work"
+version = "0.6.0"
+dependencies = [
+ "log",
 ]
 
 [[package]]

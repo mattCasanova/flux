@@ -3,17 +3,6 @@
 //! "Where we're going, we don't need Electron."
 
 mod app;
-// What git says has changed, for the Changes page. Unix only: git's
-// output is read through Unix sockets, and paths are bytes.
-#[cfg(unix)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the model of the Changes page; the page that calls it lands next"
-    )
-)]
-mod changes;
 mod config;
 mod input_color;
 mod key_bytes;
@@ -34,7 +23,6 @@ mod palette;
 mod platform;
 mod rail;
 mod settings;
-mod stopwatch;
 mod theme;
 mod theme_picker;
 mod watch;

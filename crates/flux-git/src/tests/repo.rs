@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::changes::ask::Git;
-use crate::changes::calls::Root;
+use crate::ask::Git;
+use crate::calls::Root;
 
 /// The time limit of each git a test runs where the limit is not
 /// what it tests: room for a machine busy with other builds, where

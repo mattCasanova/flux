@@ -12,9 +12,10 @@
 //! the repository's filter drivers.
 //!
 //! Every call waits for git, up to its time limit, so the page makes
-//! them from a worker thread: `Git::root` once for a tab's folder,
-//! then `Git::changes` and `Git::diff`, which take only the `Root`
-//! that `Git::root` returns.
+//! none itself: it asks the [`Hub`], which runs each on a worker of a
+//! `flux_work::Pool` and keeps the answers. `Git::root` once for a
+//! tab's folder, then `Git::changes` and `Git::diff`, which take only
+//! the `Root` that `Git::root` returns.
 //!
 //! Known, and left as they are:
 //!
@@ -26,8 +27,11 @@
 //!   `Changes::filters_off` names the drivers, for the page to say so.
 //! - Stopping git does not stop a filter program git has started. A
 //!   git the kill cannot end within a second is left running.
-//! - A call that has started cannot be cancelled; it runs to its end
-//!   or its time limit.
+//! - A call is cancelled through the `Cancel` it was given
+//!   (`Git::cancelled_by`): one not started starts no git, and a git
+//!   that runs is killed within a tick of the cancel, then reaped. A
+//!   git that has ended by then keeps its answer. A `Git` given no
+//!   `Cancel` runs to its end or its time limit.
 //! - A `core.worktree` that names a folder above the one asked, even
 //!   `/`, is taken as the root, and status lists that whole tree, as
 //!   far as the time and byte limits let it.
@@ -68,10 +72,17 @@
 //!   a process started with `GIT_DIR`. Its one read of the real
 //!   environment is a line in `plain_git_in`, and `scripts/gate.sh`,
 //!   which the hooks run, takes `GIT_DIR` and the rest off first.
+#![cfg(unix)]
 
 pub(crate) mod ask;
 pub(crate) mod calls;
+mod hub;
 pub(crate) mod summary;
+
+pub use ask::Git;
+pub use calls::{Root, Side};
+pub use hub::{Hub, News, RootIs, Ticket};
+pub use summary::{Changes, Count, File, Totals};
 
 use std::fmt;
 use std::path::PathBuf;
@@ -81,22 +92,38 @@ use flux_changes::records::Unread;
 
 /// Why git could not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum AskError {
+pub enum AskError {
     /// The folder is in no git repository.
     NotARepository(PathBuf),
     /// git gave as the folder's root a work tree that does not hold
     /// it: the repository's `core.worktree` names another folder.
-    RootElsewhere { folder: PathBuf, root: PathBuf },
+    RootElsewhere {
+        /// The folder asked about.
+        folder: PathBuf,
+        /// The work tree git gave for it.
+        root: PathBuf,
+    },
     /// No program could be started by that name: git is not
     /// installed, or not where it was looked for.
     NoGit(PathBuf),
     /// git could not be started, or what it printed not read, for
     /// another reason.
-    Broken { what: &'static str, error: String },
+    Broken {
+        /// The call: `git status`.
+        what: &'static str,
+        /// What went wrong.
+        error: String,
+    },
     /// git ran past its time limit and was stopped.
-    TimedOut { what: &'static str, limit: Duration },
+    TimedOut {
+        /// The call: `git status`.
+        what: &'static str,
+        /// The time limit it ran past.
+        limit: Duration,
+    },
     /// git ended with an exit code that is not an answer.
     Failed {
+        /// The call: `git status`.
         what: &'static str,
         /// `None` when a signal ended it.
         code: Option<i32>,
@@ -115,6 +142,9 @@ pub(crate) enum AskError {
     /// The repository names a filter driver with `=` in its name,
     /// whose programs Flux cannot turn off; so it asks git nothing.
     OddFilter(String),
+    /// The answer was no longer wanted: git was stopped, or not
+    /// started.
+    Cancelled,
 }
 
 impl fmt::Display for AskError {
@@ -162,6 +192,7 @@ impl fmt::Display for AskError {
                 f,
                 "the repository names a filter, {name:?}, that Flux cannot turn off, so it does not ask git"
             ),
+            Self::Cancelled => write!(f, "the answer was no longer wanted, so git was stopped"),
         }
     }
 }

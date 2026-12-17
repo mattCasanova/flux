@@ -4,6 +4,7 @@
 mod diff_real;
 mod environment;
 mod hostile;
+mod hub;
 mod limits;
 mod repo;
 mod status_real;

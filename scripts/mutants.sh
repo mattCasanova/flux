@@ -64,7 +64,9 @@
 # is a known bug and 1 is never run. Of the 2,213 run, 2,056 are
 # noticed by a failing test, 29 by a hang, and 128 do not compile.
 #
+#   flux-work        31 run    1 min (timed alone, later)
 #   flux-changes    171 run    2 min (timed alone, later)
+#   flux-git        119 run   16 min (timed alone, later; its tests run git)
 #   flux-types      266 run    3 min
 #   flux-shell       88 run    1 min
 #   flux-input      472 run    5 min
@@ -74,7 +76,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The crates, smallest first.
-all_crates=(flux-changes flux-types flux-shell flux-input flux-mux flux-terminal)
+all_crates=(flux-work flux-changes flux-git flux-types flux-shell flux-input flux-mux flux-terminal)
 crates=("${all_crates[@]}")
 if [ -n "${FLUX_MUTANTS_ONLY:-}" ]; then
     read -r -a crates <<<"$FLUX_MUTANTS_ONLY"
@@ -95,7 +97,7 @@ files_of() {
         globs=("$src/blocks.rs" "$src/clipboard.rs" "$src/links.rs" "$src/spans.rs"
             "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**")
         ;;
-    flux-changes | flux-types | flux-shell | flux-input | flux-mux)
+    flux-work | flux-changes | flux-git | flux-types | flux-shell | flux-input | flux-mux)
         globs=("crates/$1/src/**")
         ;;
     *)
@@ -120,6 +122,23 @@ files_of() {
 # Breaks that change nothing a test could see, each with its
 # reason above it.
 excused=(
+    # flux-work. Whether the stopwatch has run longer than its limit
+    # or exactly as long: no test can stop a real clock on the
+    # limit, to the nanosecond, to tell the two apart.
+    '1 replace > with >= in Stopwatch::past$'
+
+    # flux-git, ask.rs. Whether anything came only says whether to
+    # sleep a tick before the next look at git: a look more or less
+    # changes no answer, only how often the processor is woken.
+    '1 delete ! in Running::look$'
+    '2 replace \| with [&^] in Running::look$'
+
+    # flux-work, pool.rs. The waiter is told at each job's end but
+    # the last: `wait_idle` then wakes at its limit, finds no job,
+    # and answers true all the same. Only later, which no test can
+    # tell without a clock.
+    '1 replace == with != in Shared::finished$'
+
     # flux-types. At 0 both arms give 0: `fit(0, limit)` is 0.
     '3 replace < with <= in (usize_from_i64|usize_from_i32|i32_from_i64)$'
     # A surface as far from black as from white, to the last bit:

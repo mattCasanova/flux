@@ -4,8 +4,8 @@ use flux_changes::diff::{Body, FileChange, FileDiff, Kind, MOST_LINES, Mode};
 use flux_changes::status::Entry;
 
 use super::repo::Repo;
-use crate::changes::AskError;
-use crate::changes::calls::Side;
+use crate::AskError;
+use crate::calls::Side;
 
 /// The entry `git status` gave for `path`.
 fn listed(repo: &Repo, path: &str) -> Entry {
@@ -199,6 +199,22 @@ fn a_staged_rename_is_shown_once_from_its_old_path() {
         "{diff:?}"
     );
     assert_eq!((diff.added, diff.removed), (1, 1));
+}
+
+/// A staged copy, which status lists when the config asks git to find
+/// copies, is shown as a copy of its source, not as a new file.
+#[test]
+fn a_staged_copy_is_shown_as_a_copy() {
+    let repo = Repo::new("diff-copy");
+    let body = numbered((1..=20).map(|n| format!("line {n}")));
+    repo.write("old.txt", &body);
+    repo.commit_all("first");
+    repo.git(&["config", "status.renames", "copies"]);
+    repo.write("old.txt", body.replace("line 1\n", "line one\n"));
+    repo.write("new.txt", &body);
+    repo.git(&["add", "-A"]);
+    let diff = diff_of(&repo, "new.txt", Side::Staged);
+    assert_eq!(diff.parts[0].file, FileChange::Copied, "{diff:?}");
 }
 
 #[test]

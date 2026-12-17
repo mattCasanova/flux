@@ -5,7 +5,7 @@
 //! for writing keeps it open until that child starts its own program,
 //! and Linux will not run a file open for writing ("Text file busy").
 //! So a test writes a program from a child that has ended
-//! (`write_program` in `flux-app/src/changes/tests/repo.rs`), and no
+//! (`write_program` in `flux-git/src/tests/repo.rs`), and no
 //! code of Flux's, shipped or test, sets an execute bit itself, but on
 //! the lines named here.
 
@@ -20,7 +20,7 @@ const SETTERS: [&str; 4] = ["from_mode(", "set_mode(", ".mode(", "::mode("];
 /// The lines that set an execute bit on something nothing runs.
 const OPEN: [Known; 2] = [
     line(
-        "crates/flux-app/src/changes/tests/diff_real.rs",
+        "crates/flux-git/src/tests/diff_real.rs",
         "set_mode(&mut permissions, 0o755)",
         "git reads the mode for its diff; nothing runs the file",
     ),
@@ -94,7 +94,7 @@ fn no_program_is_made_in_flux_s_own_process() {
     assert!(
         faults.is_empty(),
         "a file is given an execute bit in Flux's own process; write a program from a child \
-         (`write_program` in `flux-app/src/changes/tests/repo.rs`), or name the line in \
+         (`write_program` in `flux-git/src/tests/repo.rs`), or name the line in \
          `doors/programs.rs` if nothing runs it:\n{}",
         faults.join("\n")
     );

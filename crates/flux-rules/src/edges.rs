@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 10] = [
+const ALLOWED: [Edges; 12] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -55,6 +55,20 @@ const ALLOWED: [Edges; 10] = [
         ships: &[],
         tests: &[],
     },
+    // Work off the main thread: the pool, the cancel, the stopwatch.
+    // Beneath nothing of Flux's.
+    Edges {
+        package: "flux-work",
+        ships: &[],
+        tests: &[],
+    },
+    // Everything that asks git, off the main thread: the parsers and
+    // the pool beneath it.
+    Edges {
+        package: "flux-git",
+        ships: &["flux-changes", "flux-work"],
+        tests: &["flux-testlog"],
+    },
     Edges {
         package: "flux-renderer",
         ships: &["flux-types"],
@@ -69,6 +83,8 @@ const ALLOWED: [Edges; 10] = [
             "flux-terminal",
             "flux-mux",
             "flux-changes",
+            "flux-work",
+            "flux-git",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -91,13 +107,15 @@ const ALLOWED: [Edges; 10] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 6] = [
+const MODEL: [&str; 8] = [
     "flux-types",
     "flux-shell",
     "flux-input",
     "flux-terminal",
     "flux-mux",
     "flux-changes",
+    "flux-work",
+    "flux-git",
 ];
 
 /// What may not be beneath a model crate, direct or not: any
@@ -249,10 +267,12 @@ fn no_gui_is_beneath_the_model() {
         .flat_map(|package| {
             let beneath = tree(package, "normal,build,dev", false);
             // Fewer than this, and cargo said less than it should.
-            // The two smallest crates have only a few packages
-            // beneath them (`flux-changes` has `log` alone).
+            // The smallest crates have only a few packages beneath
+            // them (`flux-changes` and `flux-work` have `log` alone).
             let least = match *package {
-                "flux-types" | "flux-changes" => 1,
+                "flux-types" | "flux-changes" | "flux-work" => 1,
+                // `flux-changes`, `flux-work`, `flux-testlog`, `log`.
+                "flux-git" => 4,
                 _ => 6,
             };
             assert!(

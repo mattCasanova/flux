@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use super::repo::{ROOM, Repo, write_program};
-use crate::changes::AskError;
-use crate::changes::ask::Git;
-use crate::changes::calls::{Root, Side};
-use crate::changes::summary::Changes;
+use crate::AskError;
+use crate::ask::Git;
+use crate::calls::{Root, Side};
+use crate::summary::Changes;
 
 /// The command that runs the payload for `way`, which names its
 /// marker.

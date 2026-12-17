@@ -123,7 +123,7 @@ const COMMAND: Door = Door {
             "starts the pane's shell on its PTY (`portable_pty::CommandBuilder`)",
         ),
         file(
-            "crates/flux-app/src/changes/ask.rs",
+            "crates/flux-git/src/ask.rs",
             "asks git what changed, for the Changes page: reads only, with a time limit and the repository's own programs turned off",
         ),
     ],
@@ -151,12 +151,16 @@ const THREADS: Door = Door {
             PLATFORM,
             "waits for the opener it started, so no zombie is left",
         ),
+        file(
+            "crates/flux-work/src/pool.rs",
+            "the pool's workers: a fixed few, named, joined when the pool is dropped",
+        ),
     ],
 };
 
-/// Rule 5. A thread is started in two files.
+/// Rule 5. A thread is started in three files.
 #[test]
-fn a_thread_is_started_in_two_files() {
+fn a_thread_is_started_in_three_files() {
     THREADS.check("a thread is started");
 }
 
@@ -177,7 +181,7 @@ const CLOCK: Door = Door {
             "`App::now`, the one clock, which tests move",
         ),
         file(
-            "crates/flux-app/src/stopwatch.rs",
+            "crates/flux-work/src/stopwatch.rs",
             "times one piece of work for the log, or for a time limit on a program Flux waits on",
         ),
     ],
@@ -306,7 +310,7 @@ const QUIET_DOORS: Door = Door {
             "the terminal's answers to a program's queries",
         ),
         line(
-            "crates/flux-app/src/changes/ask.rs",
+            "crates/flux-git/src/ask.rs",
             "ended.reply(call)",
             "not the pane's: a finished git call made into its reply",
         ),

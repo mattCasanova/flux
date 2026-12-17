@@ -4,8 +4,9 @@
 use std::io;
 use std::time::Duration;
 
+use flux_work::Stopwatch;
+
 use super::{TICK, Waited};
-use crate::stopwatch::Stopwatch;
 
 /// How long git may take to end once killed. A killed process ends at
 /// once, unless the system holds it in a call that cannot be cut short
@@ -50,6 +51,13 @@ pub(super) fn past_limit(stopped: Result<(), Waited>) -> Waited {
     Waited::TimedOut
 }
 
+/// git's answer was no longer wanted and Flux stopped it: `stopped`
+/// is how that went. It is a cancel either way.
+pub(super) fn cancelled(stopped: Result<(), Waited>) -> Waited {
+    logged(stopped, "was no longer wanted");
+    Waited::Cancelled
+}
+
 /// git printed past the cap and Flux stopped it: `stopped` is how that
 /// went. What was read stands, cut, either way: it is git's output up
 /// to the cap, which is whole as far as it goes (a reader leaves out
@@ -64,7 +72,7 @@ pub(super) fn past_cap(stopped: Result<(), Waited>) {
 /// up was logged where it gave up.
 fn logged(stopped: Result<(), Waited>, what: &str) {
     match stopped {
-        Ok(()) | Err(Waited::TimedOut) => {}
+        Ok(()) | Err(Waited::TimedOut | Waited::Cancelled) => {}
         Err(Waited::Broken(error)) => {
             log::warn!("git {what} and could not be stopped: {error}");
         }

@@ -36,6 +36,8 @@ flux-app        the window, the event loop, everything on top
 ├── flux-renderer   draws what it is handed       → flux-types
 ├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
 ├── flux-changes    what git says changed, read into values
+├── flux-git        asks git what changed, off the main thread → flux-changes, flux-work
+├── flux-work       work off the main thread: the pool, the cancel, the stopwatch
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
 ├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
@@ -45,7 +47,7 @@ flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-changes`) builds and is tested with no window and
+`flux-mux`, `flux-changes`, `flux-work`, `flux-git`) builds and is tested with no window and
 no GPU. The renderer knows nothing of panes or shells. Only the app
 knows both.
 
@@ -73,10 +75,10 @@ feature on (so an optional dependency counts) and for every target
 system, once for shipped code and build scripts and once with tests.
 A crate that is not in the table fails, so a new crate has to be
 placed. Two kinds of edge are for tests only: `flux-terminal` uses
-`flux-shell` to run a real zsh, and the five crates whose tests
-read the log (`flux-types`, `flux-shell`, `flux-input`,
-`flux-terminal`, `flux-app`) use `flux-testlog`, which no crate
-ships.
+`flux-shell` to run a real zsh, and the crates whose tests read
+the log (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
+`flux-mux`, `flux-git`, `flux-app`) use `flux-testlog`, which no
+crate ships.
 
 **Cannot see.** What a crate does with a dependency it is allowed.
 A Flux crate reached through a package from outside (none depends
@@ -164,12 +166,12 @@ words fails too.
 | The thing | Words looked for | Where it may be |
 |---|---|---|
 | `unsafe` | `unsafe` | `flux-terminal/src/pty.rs` (libc on the PTY), `flux-app/src/app/session.rs` (one `flock`) |
-| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time), `flux-app/src/changes/ask.rs` (git, for the Changes page) |
-| Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs` |
-| The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-app/src/stopwatch.rs` |
+| Starting a program | `process::Command`, `Command::new`, `CommandBuilder`, `process::{`, `process::*`, `process as`, `Command as` | `flux-terminal/src/pty.rs` (the pane's shell, through `portable_pty`), `flux-app/src/platform.rs` (the system's opener), `flux-app/build.rs` (git, at build time), `flux-git/src/ask.rs` (git, for the Changes page) |
+| Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs`, `flux-work/src/pool.rs` (the pool's workers) |
+| The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-work/src/stopwatch.rs` |
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
 | Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
-| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs`, `flux-app/src/changes/ask.rs` (the names alone, to take `GIT_*` off git) |
+| Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs`, `flux-git/src/ask.rs` (the names alone, to take `GIT_*` off git) |
 | Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
 | Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |
 | Waiting on the GPU | `block_on`, `wait_indefinitely`, `PollType::Wait` | `flux-renderer/src/core/gpu.rs`, `core/render_pass.rs` |
@@ -196,9 +198,9 @@ one, or whose mode is not a number the rule can read, is a fault. A
 test that wrote a program and ran it failed on Linux, now and then,
 with "Text file busy": a child another test started while the file
 was open for writing still had it open. A test writes a program with
-`write_program` (`flux-app/src/changes/tests/repo.rs`), from a child
+`write_program` (`flux-git/src/tests/repo.rs`), from a child
 that has ended when it returns. Two lines are let be by name, for
-files nothing runs: a mode git reads (`changes/tests/diff_real.rs`)
+files nothing runs: a mode git reads (`flux-git/src/tests/diff_real.rs`)
 and a folder's (`app/menu_detail.rs`).
 
 **Why.** Each of these is where a program hurts itself or its user:
