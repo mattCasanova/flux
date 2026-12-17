@@ -18,7 +18,7 @@ fn clicking_a_sidebar_tab_switches_to_it() {
     let (x, y) = t.sidebar_entry(0);
     t.click(x, y);
     assert_eq!(t.current_tab(), 0);
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
     assert!(!t.app.mouse.swallow_release, "the release was consumed");
 }
 
@@ -99,7 +99,7 @@ fn the_sidebar_close_button_closes_that_tab_without_showing_it() {
     // Hover tab 0, then click its close button.
     let (x, y) = t.sidebar_close(0);
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
     t.mouse_down();
     t.mouse_up();
     assert_eq!(t.tabs(), 2);
@@ -110,7 +110,7 @@ fn the_sidebar_close_button_closes_that_tab_without_showing_it() {
     );
     // The pointer has not moved: the tab now under it is hovered, so
     // a second click closes that one too.
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
     t.mouse_down();
     t.mouse_up();
     assert_eq!(t.tabs(), 1);
@@ -180,13 +180,13 @@ fn the_pointer_leaving_the_window_clears_the_hover() {
     let Some(mut t) = TestApp::new() else { return };
     let (x, y) = t.sidebar_entry(0);
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
     t.app.on_cursor_left();
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
     // Closing an overlay must not re-hover from the stale position.
     t.act(Action::ShowShortcuts);
     t.key(NamedKey::Escape);
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
 }
 
 #[test]

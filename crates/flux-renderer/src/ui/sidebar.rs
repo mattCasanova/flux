@@ -1,7 +1,9 @@
 //! Sidebar — the left tab panel. Each entry is an icon with a status
 //! dot on its corner, then a title over a dim second line (branch ·
 //! folder), then the key that goes to it. The focused entry gets a
-//! rounded highlight and accent text.
+//! rounded highlight and accent text. Over the entries, in a band of
+//! its own, a plus button sits above the icons: the app hangs a menu
+//! from it.
 //!
 //! The panel has two widths. Full shows all of that. As a rail it is
 //! only as wide as the icons, and the same entries are drawn with
@@ -135,6 +137,9 @@ pub struct SidebarLook {
     /// The panel lies over the panes (the rail, opened): it casts a
     /// shadow on them.
     pub floating: bool,
+    /// The plus is drawn lit: the pointer is on it, or its menu is
+    /// open.
+    pub plus_lit: bool,
 }
 
 /// The one thing worth knowing about a tab at a glance.
@@ -194,12 +199,14 @@ pub(crate) const fn status_mark(
     }
 }
 
-/// What of the sidebar's rows, as last drawn, a point is over.
+/// What of the sidebar, as last drawn, a point is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarHit {
-    /// No row: above the first, below the last drawn, or no panel
-    /// drawn at all.
+    /// No row: above the first, below the last drawn, beside the
+    /// plus, or no panel drawn at all.
     Nothing,
+    /// The plus button over the rows.
+    Plus,
     /// The row with this index in those last drawn, off its close
     /// button.
     Row(usize),
@@ -216,13 +223,20 @@ impl Renderer {
             + self.px(measure::SIDEBAR_ICON)
     }
 
-    /// What of the sidebar's rows, as last drawn, (`x`, `y`) is over.
-    /// The rows are told apart by `y` alone, and the hit stops at the
-    /// last row drawn. Whether the point is on the panel at all is the
-    /// caller's to say: a rail on its way open takes the pointer past
-    /// what is drawn of it.
+    /// What of the sidebar, as last drawn, (`x`, `y`) is over. The
+    /// plus is hit inside its square; the rows are told apart by `y`
+    /// alone, and the hit stops at the last row drawn. Whether the
+    /// point is on the panel at all is the caller's to say: a rail on
+    /// its way open takes the pointer past what is drawn of it.
     pub fn sidebar_hit(&self, x: f32, y: f32) -> SidebarHit {
         self.sidebar_places.hit(x, y)
+    }
+
+    /// Where the plus button was last drawn; `None` when it was not
+    /// (no rows, no panel, or no room for it). The app hangs the
+    /// plus's menu from it.
+    pub const fn sidebar_plus_rect(&self) -> Option<Rect> {
+        self.sidebar_places.plus()
     }
 
     /// Where row `row` was last drawn, across the panel's width;

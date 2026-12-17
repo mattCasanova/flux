@@ -14,7 +14,7 @@ const TAKES_THE_MOUSE: &[u8] = b"\x1b[?1049h\x1b[?1002h\x1b[?1006h";
 impl TestApp {
     /// An app whose one pane runs a program that took the mouse,
     /// with a few lines on its screen.
-    fn with_a_mouse_program() -> Option<Self> {
+    pub(super) fn with_a_mouse_program() -> Option<Self> {
         let mut t = Self::new()?;
         t.feed(0, RUNNING);
         t.feed(0, TAKES_THE_MOUSE);

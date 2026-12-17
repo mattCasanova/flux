@@ -118,7 +118,7 @@ fn opening_an_overlay_closes_the_search_bar() {
 
 impl TestApp {
     /// The middle of row `index` of the overlay on screen.
-    fn overlay_row(&self, index: usize) -> (f64, f64) {
+    pub(super) fn overlay_row(&self, index: usize) -> (f64, f64) {
         let (x, y) = self
             .app
             .view
@@ -301,6 +301,29 @@ fn the_pointer_marks_the_palette_row_it_is_over() {
     assert_eq!(t.hovered_row(), None);
 }
 
+impl TestApp {
+    /// Its clock held still, click "Change theme" in the palette: the
+    /// picker opens with one of its rows under the pointer. Where the
+    /// pointer is.
+    fn picker_opened_by_a_click(&mut self) -> (f64, f64) {
+        self.stop_clock();
+        self.act(Action::CommandPalette);
+        self.type_text("e");
+        let row = self
+            .app
+            .overlays
+            .palette
+            .results()
+            .iter()
+            .position(|action| *action == Action::PickTheme)
+            .expect("\"e\" matches Change theme");
+        let (x, y) = self.overlay_row(row);
+        self.click(x, y);
+        assert!(self.picker_open(), "the first click opened the picker");
+        (x, y)
+    }
+}
+
 /// Double-clicking "Change theme" in the palette opens the picker and
 /// stops there: the second click does not keep whichever theme the
 /// picker put under the pointer. Once the pointer moves, clicks count.
@@ -311,19 +334,7 @@ fn a_double_click_on_change_theme_does_not_also_pick_a_theme() {
         return;
     };
     let before = TestApp::config_text(&scratch);
-    t.act(Action::CommandPalette);
-    t.type_text("e");
-    let row = t
-        .app
-        .overlays
-        .palette
-        .results()
-        .iter()
-        .position(|action| *action == Action::PickTheme)
-        .expect("\"e\" matches Change theme");
-    let (x, y) = t.overlay_row(row);
-    t.click(x, y);
-    assert!(t.picker_open(), "the first click opened the picker");
+    let (x, y) = t.picker_opened_by_a_click();
     t.click(x, y);
     assert!(t.picker_open(), "the second click did nothing");
     assert_eq!(TestApp::config_text(&scratch), before);
@@ -351,4 +362,22 @@ fn a_right_click_on_a_palette_row_runs_nothing() {
     assert!(!t.app.mouse.swallow_release, "the release was consumed");
     t.right_click(2.0, f64::from(t.app.view.screen.height) - 2.0);
     assert!(!t.overlay());
+}
+
+/// Once a double-click's time has passed, a press on the picker's
+/// row under a pointer that never moved (no move comes to drop the
+/// aged guard) is a new click: it keeps that theme. Fails on an
+/// overlay's rows that ask a guard with no age.
+#[test]
+fn past_a_double_click_a_press_on_the_picker_under_a_still_pointer_picks() {
+    let scratch = Scratch::new("picker-past-double-click");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    let before = TestApp::config_text(&scratch);
+    t.picker_opened_by_a_click();
+    t.past_a_double_click();
+    t.press_here();
+    assert!(!t.picker_open(), "the click picked");
+    assert_ne!(TestApp::config_text(&scratch), before, "and kept the theme");
 }

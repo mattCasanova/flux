@@ -39,6 +39,7 @@ fn sheet() -> OverlayPanel {
         footer: "Esc to close".into(),
         min_column_cells: 0,
         clear_backdrop: false,
+        menu_at: None,
     }
 }
 
@@ -98,6 +99,7 @@ fn palette_has_a_search_line_cursor_and_selection() {
         footer: String::new(),
         min_column_cells: 0,
         clear_backdrop: false,
+        menu_at: None,
     };
     let placed = layout(&palette, 200, 60);
     let query = run(&placed, "spl");
@@ -190,7 +192,7 @@ fn nothing_is_ever_placed_outside_the_box() {
     palette.columns = 1;
     palette.query = Some("a long query to overflow small boxes".into());
     palette.selected = Some(2);
-    for panel in [sheet(), palette, OverlayPanel::default()] {
+    for panel in [sheet(), palette, OverlayPanel::default(), menu()] {
         for columns in 0..=3 {
             let panel = OverlayPanel {
                 columns,
@@ -251,6 +253,68 @@ fn the_box_widens_for_its_footer_and_for_a_requested_minimum() {
     assert_eq!(layout(&panel, 200, 60).cols, 70 + PAD_COLS * 2);
     // The window still wins.
     assert_eq!(layout(&panel, 50, 60).cols, 50);
+}
+
+/// The plus's menu: two rows, one picked, hung from a point.
+fn menu() -> OverlayPanel {
+    OverlayPanel {
+        sections: vec![OverlaySection {
+            heading: None,
+            rows: vec![row("New tab", "Cmd+T"), row("New group", "Cmd+Shift+T")],
+        }],
+        selected: Some(0),
+        columns: 1,
+        clear_backdrop: true,
+        menu_at: Some((30, 80)),
+        ..OverlayPanel::default()
+    }
+}
+
+#[test]
+fn a_menu_has_no_title_lines_and_is_as_wide_as_its_rows() {
+    let placed = layout(&menu(), 200, 60);
+    // Padding, two rows, padding.
+    assert_eq!(placed.rows, PAD_ROWS * 2 + 2);
+    assert_eq!(run(&placed, "New tab").row, PAD_ROWS);
+    assert_eq!(run(&placed, "New group").row, PAD_ROWS + 1);
+    // Its widest row, not MIN_COLUMN.
+    let widest = width("New group") + HINT_GAP + width("Cmd+Shift+T");
+    assert!(widest < MIN_COLUMN);
+    assert_eq!(placed.cols, PAD_COLS * 2 + widest);
+    assert_eq!(placed.selection, Some((PAD_COLS - 1, PAD_ROWS, widest + 2)));
+}
+
+#[test]
+fn the_same_rows_not_hung_from_a_point_are_laid_out_as_ever() {
+    let panel = OverlayPanel {
+        menu_at: None,
+        ..menu()
+    };
+    let placed = layout(&panel, 200, 60);
+    // An empty title still takes its two lines, and the floor holds.
+    assert_eq!(run(&placed, "New tab").row, PAD_ROWS + 2);
+    assert_eq!(placed.rows, PAD_ROWS * 2 + 4);
+    assert_eq!(placed.cols, PAD_COLS * 2 + MIN_COLUMN);
+}
+
+#[test]
+fn a_menu_keeps_one_column_in_a_short_window() {
+    let widest = width("New group") + HINT_GAP + width("Cmd+Shift+T");
+    // Just tall enough: the two rows, one above the other.
+    let fits = layout(&menu(), 200, 4);
+    let (a, b) = (run(&fits, "New tab"), run(&fits, "New group"));
+    assert_eq!((a.col, a.row + 1), (b.col, b.row));
+    // One line short: cut, and still one column as wide as its rows.
+    let cut = layout(&menu(), 200, 3);
+    assert_eq!(cut.cols, PAD_COLS * 2 + widest, "{cut:#?}");
+    run(&cut, "…");
+    // A sheet cut the same way is widened into more columns.
+    let sheet_like = OverlayPanel {
+        menu_at: None,
+        ..menu()
+    };
+    let reflowed = layout(&sheet_like, 200, 5);
+    assert!(reflowed.cols > PAD_COLS * 2 + MIN_COLUMN, "{reflowed:#?}");
 }
 
 #[test]

@@ -6,8 +6,8 @@ use flux_types::num;
 use winit::dpi::PhysicalPosition;
 
 use super::super::App;
-use super::drawn_panel;
 use super::groups::RowOf;
+use super::{Hover, drawn_panel};
 
 /// What a row of the sidebar is, as the tabs and groups stand now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,19 +43,32 @@ impl App {
         let offers_nothing = self.mouse.in_a_drag()
             || self.overlays.modal_open()
             || self.pointer_is_on_click_guard();
-        let row = if offers_nothing {
+        let hover = if offers_nothing || !self.mouse.in_window {
             None
         } else {
-            self.row_under_pointer()
+            let at = self.mouse.last_cursor_pos;
+            match self.sidebar_hit(at.x, at.y) {
+                SidebarHit::Row(row) | SidebarHit::Close(row) => Some(Hover::Row(row)),
+                SidebarHit::Plus => Some(Hover::Plus),
+                SidebarHit::Nothing => None,
+            }
         };
-        self.set_sidebar_hover(row);
+        self.set_sidebar_pointer(hover);
     }
 
     /// Track which sidebar row the pointer is over; redraws the panel
     /// when that changes (a hovered tab's row shows a close button).
     pub(in crate::app) fn set_sidebar_hover(&mut self, hovered: Option<usize>) {
-        if self.sidebar.hover != hovered {
-            self.sidebar.hover = hovered;
+        self.set_sidebar_pointer(hovered.map(Hover::Row));
+    }
+
+    /// Track what of the sidebar the pointer is over: a row, the plus
+    /// or neither. Redraws the panel when that changes: a hovered
+    /// tab's row shows a close button, and the plus under the pointer
+    /// is lit.
+    fn set_sidebar_pointer(&mut self, hover: Option<Hover>) {
+        if self.sidebar.hover != hover {
+            self.sidebar.hover = hover;
             self.update_sidebar();
             self.view.request_redraw();
         }
@@ -95,25 +108,36 @@ impl App {
         self.mouse.in_window && self.on_sidebar(at.x, at.y)
     }
 
+    /// Whether this pixel is on the plus over the rows.
+    pub(in crate::app) fn plus_at_pixel(&mut self, x: f64, y: f64) -> bool {
+        self.sidebar_hit(x, y) == SidebarHit::Plus
+    }
+
     /// Which sidebar row this pixel is over, if inside the panel.
     pub(in crate::app) fn row_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
             SidebarHit::Row(row) | SidebarHit::Close(row) => Some(row),
-            SidebarHit::Nothing => None,
+            SidebarHit::Plus | SidebarHit::Nothing => None,
         }
     }
 
-    /// A press on the sidebar panel at `pos`. On a tab's close button
-    /// it closes the tab; elsewhere on a row it does what
-    /// [`Self::press_row`] says; on the blank below the rows, nothing.
-    /// Where the pointer is guarded it does nothing at all. And where
-    /// it leaves under the still pointer something it did not expect,
-    /// it guards the pointer (see [`Self::meets_what_it_did`]): a group
-    /// brought forward puts another row there, and the second click
-    /// of a double-click must not land on it.
+    /// A press on the sidebar panel at `pos`. On the plus it opens
+    /// the plus's menu; on a tab's close button it closes the tab;
+    /// elsewhere on a row it does what [`Self::press_row`] says; on the
+    /// blank below the rows, nothing. (Where the pointer is guarded no
+    /// press comes here: `App::on_mouse_button` takes it first.) And
+    /// where it leaves under the still pointer something it did not
+    /// expect, it guards the pointer (see [`Self::meets_what_it_did`]):
+    /// a group brought forward puts another row there, and the second
+    /// click of a double-click must not land on it.
     pub(in crate::app) fn press_on_sidebar(&mut self, pos: PhysicalPosition<f64>) {
-        if self.pointer_is_on_click_guard() {
-            return;
+        if self.plus_at_pixel(pos.x, pos.y) {
+            self.open_plus_menu();
+            // The menu now hangs under the pointer: the second click
+            // of a double-click must pick nothing from it. (A second
+            // press on the plus still closes it: that is asked before
+            // the guard.)
+            return self.guard_pointer();
         }
         // Held to the tabs first, so the rows kept are the rows now.
         let Some(row) = self.row_at_pixel(pos.x, pos.y) else {
@@ -182,7 +206,7 @@ impl App {
         let now = self.now();
         let panel = drawn_panel(self.sidebar_drawn_px(now), self.sidebar.rail_open(now));
         let drawn = self.sidebar.last_drawn.as_ref();
-        let drawn = drawn.map(|(_, _, _, width, _, shown, _)| (*width, *shown));
+        let drawn = drawn.map(|(_, _, _, width, _, shown, ..)| (*width, *shown));
         if drawn != Some(panel) || self.rows_now() != self.sidebar.row_of {
             self.update_sidebar();
         }

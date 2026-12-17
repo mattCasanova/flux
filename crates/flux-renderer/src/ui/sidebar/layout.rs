@@ -1,7 +1,7 @@
 //! Where the sidebar's rows are: the sizes the panel is laid out by,
-//! each row's band, its close button, and, once the rows are drawn,
-//! what of them a point is over. The draw and the hit both go by
-//! this, so they cannot disagree.
+//! the plus button over the rows, each row's band, its close button,
+//! and, once the panel is drawn, what of it a point is over. The draw
+//! and the hit both go by this, so they cannot disagree.
 
 use super::{SidebarHit, SidebarLook};
 use crate::ui::kit::{Band, contains, measure};
@@ -14,6 +14,12 @@ use std::ops::Range;
 pub(super) struct Layout {
     pub(super) look: SidebarLook,
     pub(super) window_h: f32,
+    /// The band over the first row, and the plus button in it: `None`
+    /// when the panel is too narrow for the button or the window too
+    /// short for the band. With no button there is no band: the rows
+    /// start at its top.
+    head: Band,
+    plus: Option<Rect>,
     /// The height of one row, and the top of the first.
     pub(super) entry_h: f32,
     pub(super) first_top: f32,
@@ -54,11 +60,17 @@ impl Layout {
             px(measure::SIDEBAR_ENTRY_PAD),
         );
         let icon = px(measure::SIDEBAR_ICON);
-        Self {
+        let head = Band::new(
+            look.top + px(measure::SIDEBAR_TOP_PAD),
+            px(measure::SIDEBAR_HEAD),
+        );
+        let mut layout = Self {
             look,
             window_h,
+            head,
+            plus: None,
             entry_h: px(measure::SIDEBAR_ENTRY),
-            first_top: look.top + px(measure::SIDEBAR_TOP_PAD),
+            first_top: head.top,
             inset,
             pad,
             gap: px(measure::SIDEBAR_ENTRY_GAP),
@@ -67,7 +79,27 @@ impl Layout {
             text_left: inset + pad + icon + px(measure::SIDEBAR_ICON_GAP),
             text_right: look.width - inset - pad,
             button: px(measure::CLOSE_BUTTON),
+        };
+        layout.plus = layout.plus_square(px(measure::SIDEBAR_PLUS));
+        if layout.plus.is_some() {
+            layout.first_top = head.top + head.height;
         }
+        layout
+    }
+
+    /// The plus button, `side` pixels square: over the icons' column,
+    /// its middle on theirs, so it stays put as a rail opens; in the
+    /// middle of the band's height. `None` when its right edge is past
+    /// the panel's, or the band ends below the window's foot.
+    fn plus_square(&self, side: f32) -> Option<Rect> {
+        let x = self.inset + self.pad - ((side - self.icon) * 0.5).round();
+        let fits = x + side <= self.look.width && self.head.top + self.head.height <= self.window_h;
+        fits.then_some(Rect::new(x, self.head.center(side), side, side))
+    }
+
+    /// The plus button, where there is room for it.
+    pub(super) const fn plus_button(&self) -> Option<Rect> {
+        self.plus
     }
 
     /// Where row `index` lies down the panel; `None` when it would end
@@ -151,33 +183,37 @@ impl Layout {
     }
 }
 
-/// What was last drawn of the panel's rows: each row's band, top to
-/// bottom, how wide the panel was, and the close button where one is
-/// drawn.
+/// What was last drawn of the panel: the plus button if it was drawn,
+/// each row's band, top to bottom, how wide the panel was, and the
+/// close button where one is drawn.
 #[derive(Debug)]
 pub(crate) struct SidebarPlaces {
     width: f32,
+    plus: Option<Rect>,
     rows: Vec<Band>,
     close: Option<(usize, Rect)>,
 }
 
 impl SidebarPlaces {
-    /// No panel drawn.
+    /// No panel drawn: no plus and no rows to hit.
     pub(crate) const fn none() -> Self {
+        Self::of(0.0, None)
+    }
+
+    /// The places of a panel `width` pixels wide with the plus button
+    /// `plus`, its rows to come.
+    pub(super) const fn of(width: f32, plus: Option<Rect>) -> Self {
         Self {
-            width: 0.0,
+            width,
+            plus,
             rows: Vec::new(),
             close: None,
         }
     }
 
-    /// The places of a panel `width` pixels wide, its rows to come.
-    pub(super) const fn of(width: f32) -> Self {
-        Self {
-            width,
-            rows: Vec::new(),
-            close: None,
-        }
+    /// Where the plus button was drawn, if it was.
+    pub(super) const fn plus(&self) -> Option<Rect> {
+        self.plus
     }
 
     /// Note a row as it is drawn, in `slot`, with its close button
@@ -189,10 +225,13 @@ impl SidebarPlaces {
         }
     }
 
-    /// What of the rows (`x`, `y`) is over. Rows are told apart by `y`
-    /// alone: whether the point is on the panel at all is the
-    /// caller's to say.
+    /// What of the panel (`x`, `y`) is over: the plus inside its
+    /// square, then the rows, told apart by `y` alone. Whether the
+    /// point is on the panel at all is the caller's to say.
     pub(super) fn hit(&self, x: f32, y: f32) -> SidebarHit {
+        if self.plus.is_some_and(|plus| contains(&plus, x, y)) {
+            return SidebarHit::Plus;
+        }
         let Some(row) = self
             .rows
             .iter()
@@ -217,193 +256,4 @@ impl SidebarPlaces {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The full panel, `width` pixels wide, under a titlebar `top`
-    /// pixels tall, in a 1000 px window.
-    fn layout(width: f32, top: f32, scale: f32) -> Layout {
-        let look = SidebarLook {
-            width,
-            top,
-            labels: 1.0,
-            floating: false,
-        };
-        Layout::new(look, scale, 1000.0)
-    }
-
-    fn hovered(layout: &Layout, index: usize) -> Slot {
-        Slot {
-            index,
-            band: layout.band(index).unwrap(),
-            focused: false,
-            hovered: true,
-            boxed: None,
-        }
-    }
-
-    #[test]
-    fn close_button_sits_inside_the_right_end_of_its_entry() {
-        // A 480px panel below a 68px titlebar, on a 2x screen.
-        let panel = layout(480.0, 68.0, 2.0);
-        let first = panel.close_button(hovered(&panel, 0)).unwrap();
-        // Inside the highlight, which ends 12px from the panel's edge.
-        assert!(first.x + first.width < 480.0 - 12.0);
-        assert!(first.x + first.width > 480.0 - 40.0);
-        // In the middle of the entry's height: 68 + 12 + 46 = 126.
-        assert_eq!(first, Rect::new(422.0, 126.0 - 18.0, 36.0, 36.0));
-        let third = panel.close_button(hovered(&panel, 2)).unwrap();
-        assert_eq!(third, Rect::new(422.0, first.y + 2.0 * 92.0, 36.0, 36.0));
-    }
-
-    #[test]
-    fn close_button_is_half_the_size_on_a_plain_screen() {
-        let panel = layout(240.0, 34.0, 1.0);
-        let button = panel.close_button(hovered(&panel, 0)).unwrap();
-        assert_eq!((button.width, button.height), (18.0, 18.0));
-    }
-
-    #[test]
-    fn a_very_narrow_panel_has_no_close_button() {
-        let panel = layout(20.0, 0.0, 2.0);
-        assert_eq!(panel.close_button(hovered(&panel, 0)), None);
-        let button = panel.close_rect(panel.band(0).unwrap());
-        assert!(button.x >= 0.0);
-        // Just wide enough for the dot's slot and the button.
-        let wide = layout(160.0, 0.0, 2.0);
-        assert!(wide.close_button(hovered(&wide, 0)).is_some());
-    }
-
-    #[test]
-    fn only_the_hovered_row_of_a_fully_open_panel_shows_its_button() {
-        let panel = layout(480.0, 0.0, 2.0);
-        let mut slot = hovered(&panel, 1);
-        slot.hovered = false;
-        assert_eq!(panel.close_button(slot), None);
-        let mut opening = panel;
-        opening.look.labels = 0.99;
-        assert_eq!(opening.close_button(hovered(&opening, 1)), None);
-    }
-
-    #[test]
-    fn a_row_that_would_end_past_the_windows_foot_has_no_band() {
-        // 12px under the top, 92px rows, a 1000px window: ten fit.
-        let panel = layout(480.0, 0.0, 2.0);
-        assert_eq!(panel.band(9), Some(Band::new(840.0, 92.0)));
-        assert_eq!(panel.band(10), None);
-    }
-
-    /// The places of `rows` rows of `panel`, with `hovered` hovered.
-    fn drawn(panel: &Layout, rows: usize, hovered: Option<usize>) -> SidebarPlaces {
-        let mut places = SidebarPlaces::of(panel.look.width);
-        for index in 0..rows {
-            let Some(band) = panel.band(index) else { break };
-            let slot = Slot {
-                index,
-                band,
-                focused: false,
-                hovered: hovered == Some(index),
-                boxed: None,
-            };
-            places.add(slot, panel.close_button(slot));
-        }
-        places
-    }
-
-    #[test]
-    fn a_point_is_over_the_row_whose_band_holds_it() {
-        let panel = layout(480.0, 0.0, 2.0);
-        let places = drawn(&panel, 3, None);
-        assert_eq!(
-            places.hit(5.0, 11.5),
-            SidebarHit::Nothing,
-            "above the first"
-        );
-        assert_eq!(places.hit(5.0, 12.0), SidebarHit::Row(0));
-        assert_eq!(places.hit(5.0, 103.5), SidebarHit::Row(0));
-        assert_eq!(places.hit(5.0, 104.0), SidebarHit::Row(1));
-        assert_eq!(places.hit(5.0, 287.5), SidebarHit::Row(2));
-        assert_eq!(
-            places.hit(5.0, 288.0),
-            SidebarHit::Nothing,
-            "below the last"
-        );
-        // Across, any point: the caller says whether it is on the panel.
-        assert_eq!(places.hit(900.0, 104.0), SidebarHit::Row(1));
-        let rect = places.row_rect(1).unwrap();
-        assert_eq!(rect, Rect::new(0.0, 104.0, 480.0, 92.0));
-        assert_eq!(places.row_rect(3), None);
-    }
-
-    #[test]
-    fn the_close_button_is_hit_only_on_the_row_that_shows_it() {
-        let panel = layout(480.0, 0.0, 2.0);
-        let places = drawn(&panel, 3, Some(1));
-        let button = panel.close_button(hovered(&panel, 1)).unwrap();
-        let (x, y) = (button.x, button.y);
-        assert_eq!(places.hit(x, y), SidebarHit::Close(1));
-        assert_eq!(places.hit(x - 0.5, y), SidebarHit::Row(1));
-        assert_eq!(places.hit(x + button.width, y), SidebarHit::Row(1));
-        assert_eq!(
-            places.hit(x, y + 92.0),
-            SidebarHit::Row(2),
-            "row 2 shows none"
-        );
-        assert_eq!(drawn(&panel, 3, None).hit(x, y), SidebarHit::Row(1));
-    }
-
-    #[test]
-    fn rows_past_the_windows_foot_are_not_hit() {
-        let panel = layout(480.0, 0.0, 2.0);
-        // Row 9 ends at 932; row 10 would end at 1024.
-        let places = drawn(&panel, 40, Some(12));
-        assert_eq!(places.hit(5.0, 931.5), SidebarHit::Row(9));
-        assert_eq!(places.hit(5.0, 932.0), SidebarHit::Nothing);
-        assert_eq!(places.close, None, "the hovered row is not drawn");
-        assert_eq!(places.row_rect(10), None);
-        assert_eq!(SidebarPlaces::none().hit(5.0, 50.0), SidebarHit::Nothing);
-    }
-
-    /// Row `index`'s slot, inside `boxed` if given.
-    fn plain(layout: &Layout, index: usize, boxed: Option<Rect>) -> Slot {
-        Slot {
-            hovered: false,
-            boxed,
-            ..hovered(layout, index)
-        }
-    }
-
-    #[test]
-    fn with_no_box_a_highlight_is_where_it_always_was() {
-        // 12 px in at each side, 2 px off the band above and below.
-        let panel = layout(480.0, 68.0, 2.0);
-        let row = plain(&panel, 1, None);
-        assert_eq!(
-            panel.highlight(row),
-            Rect::new(12.0, 172.0 + 2.0, 456.0, 88.0)
-        );
-    }
-
-    #[test]
-    fn the_box_holds_its_rows_highlights_pulled_in() {
-        // Rows 0 to 2 start at 12, 104 and 196; the box is their
-        // highlights together, and pulls each in 4 px (2 pt) from its
-        // sides, top and foot.
-        let panel = layout(480.0, 0.0, 2.0);
-        let outer = panel.box_around(0..3).unwrap();
-        assert_eq!(outer, Rect::new(12.0, 14.0, 456.0, 3.0 * 92.0 - 4.0));
-        let at = |index| panel.highlight(plain(&panel, index, Some(outer)));
-        assert_eq!(at(0), Rect::new(16.0, 18.0, 448.0, 84.0), "the group's row");
-        assert_eq!(at(1), Rect::new(16.0, 106.0, 448.0, 88.0), "a row between");
-        assert_eq!(at(2), Rect::new(16.0, 198.0, 448.0, 84.0), "the last row");
-    }
-
-    #[test]
-    fn the_box_ends_at_the_last_row_drawn() {
-        // Row 9 ends at 932, the last to fit the 1000 px window.
-        let panel = layout(480.0, 0.0, 2.0);
-        let outer = panel.box_around(5..20).unwrap();
-        assert_eq!(num::u32_from_f32(outer.y + outer.height), 930);
-        assert_eq!(panel.box_around(10..12), None, "none of its rows drawn");
-    }
-}
+mod tests;

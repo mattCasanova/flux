@@ -59,6 +59,7 @@ fn the_boxs_outline_is_seen_on_every_built_in_theme() {
         top,
         labels: 1.0,
         floating: false,
+        plus_lit: false,
     };
     let mut faint = Vec::new();
     for (name, _) in crate::theme::BUILT_IN {

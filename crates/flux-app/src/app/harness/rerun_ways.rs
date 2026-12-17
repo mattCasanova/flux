@@ -178,7 +178,7 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
 }
 
 /// The middle of the header row of `line`'s block, as drawn now.
-fn header_center(t: &mut TestApp, line: &str) -> (f64, f64) {
+pub(super) fn header_center(t: &mut TestApp, line: &str) -> (f64, f64) {
     let header = format!("$ {line}");
     let row = rows(t).iter().position(|row| row.starts_with(&header));
     t.cell_center(row.unwrap(), 2)

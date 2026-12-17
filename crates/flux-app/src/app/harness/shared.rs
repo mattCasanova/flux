@@ -169,6 +169,12 @@ impl TestApp {
         self.app.clock_stopped = Some(std::time::Instant::now());
     }
 
+    /// Run the clock on by as long as a double-click may take: a
+    /// click guard set before is aged now.
+    pub(super) fn past_a_double_click(&mut self) {
+        self.app.clock_ahead += crate::app::mouse::MULTI_CLICK_WINDOW;
+    }
+
     /// Run the clock on until a title counts as the running
     /// program's own, not the shell's word that a command has
     /// started.

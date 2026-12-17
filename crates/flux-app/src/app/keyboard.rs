@@ -95,7 +95,10 @@ impl App {
         // Popup intercept — exhaustive match, no wildcard.
         match &self.overlays.popup {
             PopupState::Hidden => {}
-            PopupState::Shortcuts | PopupState::Palette | PopupState::Themes => {
+            PopupState::Shortcuts
+            | PopupState::Palette
+            | PopupState::PlusMenu
+            | PopupState::Themes => {
                 // Modal overlays return before the popup intercept.
                 // Nothing may happen behind one, so the key is dropped.
                 log::error!("a key reached the popup intercept with a modal overlay open");

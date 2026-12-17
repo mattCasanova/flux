@@ -130,8 +130,9 @@ const MAX_COLUMNS: usize = 4;
 pub(super) fn layout(panel: &OverlayPanel, max_cols: usize, max_rows: usize) -> Layout {
     let first = panel.columns.max(1);
     let mut best = layout_with(panel, first, max_cols, max_rows);
-    // The palette is a list under a search line: it scrolls instead.
-    if panel.query.is_some() {
+    // A list to pick from keeps its one column, so Up and Down go
+    // up and down it: the palette scrolls instead, and a menu is cut.
+    if panel.picks() {
         return best.layout;
     }
     for columns in first + 1..=MAX_COLUMNS {
@@ -190,11 +191,18 @@ impl Columns {
         let span_share = span_w
             .saturating_sub(COLUMN_GAP * (columns - 1))
             .div_ceil(columns);
+        // A menu is as wide as its rows: it hangs from a point and
+        // does not have to read as a panel of its own.
+        let least = if panel.menu_at.is_none() {
+            MIN_COLUMN
+        } else {
+            0
+        };
         let wanted_w = (label_w + HINT_GAP + hint_w)
             .max(heading_w)
             .max(span_share)
             .max(panel.min_column_cells)
-            .max(MIN_COLUMN);
+            .max(least);
         let column_w = wanted_w.min(fit_w).max(1);
         let cols = (chrome + column_w * columns).min(max_cols.max(1));
         Self {
@@ -328,11 +336,15 @@ fn layout_with(panel: &OverlayPanel, columns: usize, max_cols: usize, max_rows: 
     let mut placing = Placing::default();
     let mut row = PAD_ROWS;
 
-    let title = cut_to_cells(&panel.title, grid.inner);
-    placing
-        .runs
-        .push(Run::new(PAD_COLS, row, title, Style::Title));
-    row += 2;
+    // A menu has no title line. (An empty title alone is not a menu:
+    // a sheet keeps its lines.)
+    if panel.menu_at.is_none() {
+        let title = cut_to_cells(&panel.title, grid.inner);
+        placing
+            .runs
+            .push(Run::new(PAD_COLS, row, title, Style::Title));
+        row += 2;
+    }
 
     if let Some(query) = &panel.query {
         placing.search_line(query, row, grid.inner);

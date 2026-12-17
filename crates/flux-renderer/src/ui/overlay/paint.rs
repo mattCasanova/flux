@@ -88,7 +88,7 @@ impl<'l> Painter<'l> {
         hover: Option<usize>,
     ) {
         let ui = canvas.ui;
-        if panel.query.is_some()
+        if panel.picks()
             && let Some(hover) = hover
             && panel.selected != Some(hover)
             && let Some(&(_, col, row, cells)) =
