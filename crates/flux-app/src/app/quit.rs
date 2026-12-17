@@ -2,10 +2,11 @@
 //! quit that would end it, and the answers.
 //!
 //! Every way of asking Flux to quit that Flux sees ends in
-//! [`App::request_quit`]: the Quit action (its key, the menu bar, the
-//! palette) and the window's close button. With nothing to ask about
-//! it quits at once. Otherwise a dialog names what is running, and
-//! until it is answered every key and click is the dialog's.
+//! [`App::request_quit`]: the Quit action, by its key, the menu bar,
+//! the palette or the window's close button, which runs it. With
+//! nothing to ask about it quits at once. Otherwise a dialog names
+//! what is running, and until it is answered every key and click is
+//! the dialog's.
 //!
 //! What Flux does not see is not asked about: a signal, and the
 //! system ending the app at logout or shutdown.
@@ -315,11 +316,21 @@ impl App {
     /// How to ask for Quit: its key as people read it, or failing a
     /// key, its name.
     fn quit_key(&self) -> String {
-        let quit = Action::ALL.iter().copied().find(|action| action.is_quit());
-        match quit.and_then(|quit| self.prefs.keymap.chord_for(quit)) {
+        match quit_action().and_then(|quit| self.prefs.keymap.chord_for(quit)) {
             Some(chord) => format!("press {}", chord.to_label()),
             None => "pick Quit".to_string(),
         }
+    }
+
+    /// The window's close button: the Quit action, by the road its key
+    /// and its menu row take (`run_action`), so a name being typed is
+    /// dropped first; then Flux quits or asks.
+    pub(crate) fn close_button(&mut self) {
+        let Some(quit) = quit_action() else {
+            log::error!("no action quits: the close button asks as Quit does");
+            return self.request_quit();
+        };
+        self.run_action(quit);
     }
 
     /// A command may have started or ended (shells have had their
@@ -421,4 +432,9 @@ impl App {
     pub(crate) fn quit_question(&self) -> Option<&Dialog> {
         self.overlays.quit_ask.as_ref().map(|ask| &ask.dialog)
     }
+}
+
+/// The Quit action, found by asking each action whether it quits.
+fn quit_action() -> Option<Action> {
+    Action::ALL.iter().copied().find(|action| action.is_quit())
 }

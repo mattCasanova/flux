@@ -97,7 +97,7 @@ impl TabFacts {
 }
 
 /// The dim second line: the foreground program, then the branch.
-pub(super) fn tab_subtitle(program: Option<&str>, branch: Option<&str>) -> String {
+fn tab_subtitle(program: Option<&str>, branch: Option<&str>) -> String {
     match (program, branch) {
         (Some(program), Some(branch)) => format!("{program} · {branch}"),
         (Some(only), None) | (None, Some(only)) => only.to_string(),
@@ -175,14 +175,34 @@ pub(in crate::app) fn tab_label(tab: &crate::mux::Tab) -> String {
     }
 }
 
+/// What a tab is called, in its row, the window title, a close's
+/// question and the quit list: the name the person gave it; else the
+/// title its program gave; else its folder. A page has its own.
 pub(in crate::app) fn tab_name(tab: &crate::mux::Tab) -> String {
     match tab.page() {
         Some(crate::mux::Page::Settings) => return "Settings".to_string(),
         None => {}
     }
+    if let Some(name) = tab.name() {
+        return name.to_string();
+    }
     match session_title(tab) {
         Some(title) => title,
         None => folder_name(tab),
+    }
+}
+
+/// The dim second line of a tab's row. It begins with what the first
+/// line would have said had it not taken it: with a name there, the
+/// program's title, else the folder; with the program's title there,
+/// the folder; with the folder there, the program in front. Then the
+/// branch.
+pub(super) fn tab_second_line(tab: &crate::mux::Tab, facts: &TabFacts) -> String {
+    let branch = facts.branch.as_deref();
+    match (tab.name(), session_title(tab)) {
+        (Some(_), Some(title)) => tab_subtitle(Some(&title), branch),
+        (Some(_), None) | (None, Some(_)) => tab_subtitle(Some(&folder_name(tab)), branch),
+        (None, None) => tab_subtitle(facts.program.as_deref(), branch),
     }
 }
 
@@ -214,7 +234,7 @@ pub(super) fn session_title(tab: &crate::mux::Tab) -> Option<String> {
 }
 
 /// The name of the folder the tab is in; `~` for home.
-pub(super) fn folder_name(tab: &crate::mux::Tab) -> String {
+fn folder_name(tab: &crate::mux::Tab) -> String {
     if let Some(cwd) = tab.focused_pane().and_then(|p| p.terminal.cwd()) {
         if dirs::home_dir().is_some_and(|home| home == cwd) {
             return "~".to_string();

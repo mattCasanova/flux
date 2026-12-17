@@ -88,8 +88,8 @@ fn app_menu() -> MenuSpec {
     }
 }
 
-/// The Shell menu: opening and closing tabs, groups and panes, and
-/// moving a tab up and down the list.
+/// The Shell menu: opening and closing tabs, groups and panes, naming
+/// a tab or a group, and moving a tab up and down the list.
 fn shell_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep};
     MenuSpec {
@@ -100,6 +100,9 @@ fn shell_menu() -> MenuSpec {
             Do(Action::NewGroup),
             Do(Action::SplitRight),
             Do(Action::SplitDown),
+            Sep,
+            Do(Action::RenameTab),
+            Do(Action::RenameGroup),
             Sep,
             Do(Action::MoveTabUp),
             Do(Action::MoveTabDown),

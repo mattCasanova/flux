@@ -5,6 +5,7 @@ mod card;
 mod edge;
 mod facts;
 mod groups;
+mod named_row;
 mod pointer;
 
 pub(super) use facts::{tab_label, tab_name};
@@ -14,7 +15,7 @@ use flux_types::num;
 
 use crate::keys::Action;
 use card::tab_card;
-use facts::{TabFacts, folder_name, session_title, tab_subtitle};
+use facts::{TabFacts, tab_second_line};
 use groups::{Plan, RowOf, Shown};
 
 use super::App;
@@ -76,6 +77,8 @@ pub(crate) struct Sidebar {
     /// The card on show beside the hovered entry, and where: what
     /// was last handed to the renderer.
     pub(crate) last_card: Option<(flux_renderer::SidebarCard, u32, u32)>,
+    /// A name being typed in a row, if one is (`naming.rs`).
+    pub(in crate::app) naming: Option<super::naming::Naming>,
 }
 
 impl Sidebar {
@@ -100,6 +103,7 @@ impl Sidebar {
             wakeup: None,
             hover: None,
             last_card: None,
+            naming: None,
         }
     }
 
@@ -125,6 +129,11 @@ impl Sidebar {
     #[cfg(test)]
     pub(super) const fn offers_nothing(&self) -> bool {
         self.hover.is_none()
+    }
+
+    /// A name is being typed in a row: the field has the keys.
+    pub(in crate::app) const fn is_naming(&self) -> bool {
+        self.naming.is_some()
     }
 
     /// How far the rail is open at `now`, from 0 to 1. A full panel
@@ -167,6 +176,7 @@ impl App {
     /// [`Self::update_sidebar`] as of `now`: where a rail on its way
     /// open or closed has got to by then.
     pub(crate) fn update_sidebar_at(&mut self, now: std::time::Instant) {
+        self.drop_naming_of_what_is_gone();
         let height = self.view.screen.height;
         if !self.sidebar.visible {
             self.draw_sidebar_hidden(height);
@@ -175,7 +185,7 @@ impl App {
         let width = self.sidebar_drawn_px(now);
         let labels = self.sidebar.rail_open(now);
         let floating = self.sidebar.as_rail && labels > 0.0;
-        let plan = groups::plan(&self.term.mux);
+        let plan = groups::plan(&self.term.mux, self.names_a_group());
         let SidebarRows {
             list,
             card,
@@ -194,6 +204,7 @@ impl App {
             .filter(|row| *row < list.rows.len());
         let (width_px, shown) = drawn_panel(width, labels);
         let plus_lit = self.plus_lit();
+        let field_row = list.name_field.as_ref().map(|field| field.row);
         let state = (
             list, focused, hovered, width_px, height, shown, floating, plus_lit,
         );
@@ -215,6 +226,7 @@ impl App {
         // Placed by the rows as drawn, so after them.
         let placed = self.place_card(card, hovered, width);
         self.show_sidebar_card(placed);
+        self.drop_naming_out_of_sight(field_row);
     }
 
     /// The sidebar is collapsed: take it and its card off the screen.
@@ -244,7 +256,7 @@ impl App {
     /// are now. Taken from memory alone: no shell or folder is asked
     /// anything.
     fn rows_now(&self) -> Vec<RowOf> {
-        let plan = groups::plan(&self.term.mux);
+        let plan = groups::plan(&self.term.mux, self.names_a_group());
         plan.rows.iter().map(Shown::row_of).collect()
     }
 
@@ -255,6 +267,7 @@ impl App {
             list: flux_renderer::SidebarList {
                 rows: Vec::with_capacity(plan.rows.len()),
                 open_box: plan.open_box.clone(),
+                name_field: self.name_field(plan),
             },
             card: None,
             sliding: false,
@@ -322,11 +335,7 @@ impl App {
     ) -> flux_renderer::SidebarEntry {
         flux_renderer::SidebarEntry {
             title: tab_label(tab),
-            subtitle: match session_title(tab) {
-                // The title has the top line: the folder moves down.
-                Some(_) => tab_subtitle(Some(&folder_name(tab)), facts.branch.as_deref()),
-                None => tab_subtitle(facts.program.as_deref(), facts.branch.as_deref()),
-            },
+            subtitle: tab_second_line(tab, facts),
             status: facts.status,
             icon: match tab.page() {
                 Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,

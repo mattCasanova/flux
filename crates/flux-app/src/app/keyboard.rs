@@ -2,13 +2,17 @@
 //!
 //! `handle_keyboard` is the top-level entry point. Order of operations:
 //!
-//! 1. Drop key releases (only Pressed events do anything).
-//! 2. **Global actions** from the keymap (tabs, find) — they must work
+//! 1. Drop key releases (only Pressed events do anything), and the
+//!    repeats of a key spent closing a name field (`key_is_spent`).
+//! 2. **What is in front of the panes** takes the key first:
+//!    quitting, a modal overlay, a name being typed in the sidebar,
+//!    the settings page (`key_taken_in_front`).
+//! 3. **Global actions** from the keymap (tabs, find) — they must work
 //!    while a popup or vim owns the keyboard.
-//! 3. **Popup intercept** — autocomplete / search bar get the key.
-//! 4. Remaining keymap actions (clipboard everywhere; scroll / undo /
+//! 4. **Popup intercept** — autocomplete / search bar get the key.
+//! 5. Remaining keymap actions (clipboard everywhere; scroll / undo /
 //!    block hops only when the editor owns the keyboard).
-//! 5. Branch to `handle_keyboard_raw` (PTY-first) or
+//! 6. Branch to `handle_keyboard_raw` (PTY-first) or
 //!    `handle_keyboard_cooked` (editor-first).
 //!
 //! Chords live in `crate::keys` (defaults + `[keys]` overrides); this
@@ -44,6 +48,9 @@ const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
 
 impl App {
     pub(crate) fn handle_keyboard(&mut self, event: &KeyInput) {
+        if self.key_is_spent(event) {
+            return;
+        }
         self.wake_cursor();
         let action =
             self.prefs
@@ -61,27 +68,7 @@ impl App {
     /// Send a key press, and the action its chord is bound to, where
     /// they belong. Order of operations in the module docs.
     fn route_key(&mut self, event: &KeyInput, action: Option<Action>) {
-        // Quitting comes first: its action runs from under anything,
-        // and its question takes every key while it is up.
-        if self.quit_takes(Some(event), action) {
-            return;
-        }
-        // A modal overlay sees every key first, global shortcuts
-        // included — nothing may happen behind it.
-        if self.overlays.modal_open() {
-            self.handle_overlay_key(event, action);
-            return;
-        }
-
-        // The settings page takes the keyboard from the panes under
-        // it: global chords still run, everything else is the page's,
-        // and so is a global chord that declined (a group key with
-        // nowhere to go), as it was before that chord was bound.
-        if self.term.settings_shown() {
-            let taken = action.is_some_and(|action| action.is_global() && self.run_action(action));
-            if !taken {
-                self.handle_settings_key(event);
-            }
+        if self.key_taken_in_front(event, action) {
             return;
         }
 
@@ -144,6 +131,41 @@ impl App {
         self.handle_keyboard_cooked(event, in_search);
     }
 
+    /// A key that what is in front of the panes takes, whatever it is:
+    /// quitting's, a modal overlay's, a name being typed, the settings
+    /// page's. True when it was taken.
+    fn key_taken_in_front(&mut self, event: &KeyInput, action: Option<Action>) -> bool {
+        // Quitting comes first: its action runs from under anything,
+        // and its question takes every key while it is up.
+        if self.quit_takes(Some(event), action) {
+            return true;
+        }
+        // A modal overlay sees every key first, global shortcuts
+        // included — nothing may happen behind it.
+        if self.overlays.modal_open() {
+            self.handle_overlay_key(event, action);
+            return true;
+        }
+        // A name being typed in the sidebar has every key, before the
+        // settings page and the global chords.
+        if self.sidebar.is_naming() {
+            self.key_in_name_field(event, action);
+            return true;
+        }
+        // The settings page takes the keyboard from the panes under
+        // it: global chords still run, everything else is the page's,
+        // and so is a global chord that declined (a group key with
+        // nowhere to go), as it was before that chord was bound.
+        if self.term.settings_shown() {
+            let taken = action.is_some_and(|action| action.is_global() && self.run_action(action));
+            if !taken {
+                self.handle_settings_key(event);
+            }
+            return true;
+        }
+        false
+    }
+
     /// Run what was picked in the menu bar since the last look.
     pub(crate) fn run_menu_picks(&mut self) {
         for action in self.menu.picked() {
@@ -196,6 +218,7 @@ impl App {
             && !action.allowed_in_raw()
             && self.term.pty_owns_keyboard()
             && !self.overlays.modal_open()
+            && !self.sidebar.is_naming()
             && !self.term.settings_shown()
     }
 
@@ -206,6 +229,12 @@ impl App {
     /// handed the action as its category's own: the compiler asks
     /// that function, and no other, for an arm for a new action.
     pub(super) fn run_action(&mut self, action: Action) -> bool {
+        // While a name is being typed no action runs, however it was
+        // asked for, but a paste into it and Quit: the one door for
+        // those that come with no key.
+        if self.sidebar.is_naming() && self.action_while_naming(action) {
+            return true;
+        }
         // With the settings page in front there is no pane and no
         // prompt: what acts on those does nothing, however it was
         // asked for (key, palette or menu).
@@ -235,6 +264,7 @@ impl App {
             tabs::Action::CloseTab => self.close_current_tab(),
             tabs::Action::NextTab => self.cycle_tab(1),
             tabs::Action::PrevTab => self.cycle_tab(-1),
+            tabs::Action::RenameTab => self.rename_tab(),
         }
         true
     }
@@ -252,6 +282,7 @@ impl App {
             groups::Action::PrevGroup => return self.cycle_group(-1),
             groups::Action::MoveTabUp => return self.move_tab(-1),
             groups::Action::MoveTabDown => return self.move_tab(1),
+            groups::Action::RenameGroup => self.rename_group(),
             groups::Action::Group1
             | groups::Action::Group2
             | groups::Action::Group3

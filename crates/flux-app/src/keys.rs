@@ -27,6 +27,8 @@ mod defaults;
 mod keymap;
 
 pub(crate) use chord::{Chord, KeySpec};
+#[cfg(test)]
+pub(crate) use defaults::NO_DEFAULT_CHORD;
 pub(crate) use keymap::{Keymap, retired_in};
 
 /// The group an action is listed under in the cheat sheet and the
@@ -175,6 +177,7 @@ actions! {
         CloseTab        => "close_tab",         "Close tab",               Global;
         NextTab         => "next_tab",          "Next tab",                Global;
         PrevTab         => "prev_tab",          "Previous tab",            Global;
+        RenameTab       => "rename_tab",        "Rename tab",              Global;
     }
     Groups in groups {
         NewGroup        => "new_group",         "New group",               Global;
@@ -182,6 +185,7 @@ actions! {
         PrevGroup       => "prev_group",        "Previous group",          Global;
         MoveTabUp       => "move_tab_up",       "Move tab up",             Global;
         MoveTabDown     => "move_tab_down",     "Move tab down",           Global;
+        RenameGroup     => "rename_group",      "Rename group",            Global;
         Group1          => "group_1",           "Go to group 1",           Global;
         Group2          => "group_2",           "Go to group 2",           Global;
         Group3          => "group_3",           "Go to group 3",           Global;
@@ -289,6 +293,12 @@ impl Action {
     /// the question quitting asks.
     pub(crate) const fn is_quit(self) -> bool {
         matches!(self, Self::Quit)
+    }
+
+    /// Goes into a name being typed: the one action a name field
+    /// takes.
+    pub(crate) const fn pastes(self) -> bool {
+        matches!(self, Self::Paste)
     }
 
     /// May fire while the PTY owns the keyboard (alt screen / running

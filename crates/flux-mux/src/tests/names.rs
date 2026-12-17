@@ -91,6 +91,19 @@ fn control_characters_typed_are_dropped() {
     }
 }
 
+/// The line and paragraph separators (U+2028, U+2029) break a line
+/// as a newline does, though they are not control characters: typed
+/// or pasted, they are dropped as a newline is. Fails on a name that
+/// holds a line break.
+#[test]
+fn line_and_paragraph_separators_typed_are_dropped() {
+    for kept in BOTH {
+        assert_eq!(kept("a\u{2028}b\u{2029}c").as_deref(), Some("abc"));
+        assert_eq!(kept("\u{2029} web \u{2028}").as_deref(), Some("web"));
+        assert_eq!(kept("\u{2028}\u{2029}"), None);
+    }
+}
+
 /// A page, and a place past the end, take no name, nor take one away:
 /// the names the shells already hold are as they were.
 #[test]

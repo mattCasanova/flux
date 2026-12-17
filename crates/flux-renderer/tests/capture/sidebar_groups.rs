@@ -28,6 +28,7 @@ fn two_groups() -> SidebarList {
             group("sites"),
         ],
         open_box: Some(0..3),
+        name_field: None,
     }
 }
 

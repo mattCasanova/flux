@@ -1,6 +1,7 @@
 //! Tests of the cheat sheet, the palette and how a query is scored.
 
 use super::*;
+use crate::keys::NO_DEFAULT_CHORD;
 
 fn keymap() -> Keymap {
     Keymap::defaults_for(true)
@@ -48,7 +49,10 @@ fn cheat_sheet_lists_every_action_once_with_its_chord() {
 /// digit in the one row of the nine, whose ends it shows, in a run its
 /// own chord is part of); in the command palette, when its label is
 /// typed; and in one menu. The palette alone is not in the palette:
-/// it is open already.
+/// it is open already. The actions on `NO_DEFAULT_CHORD` (the owner's
+/// word, 2026-12-17: rename with the mouse) show as unbound; every
+/// other has a chord, and one of those with a chord fails too, so the
+/// list cannot go stale.
 #[test]
 fn every_action_shows_in_the_shortcuts_the_palette_and_a_menu() {
     let keymap = keymap();
@@ -66,7 +70,11 @@ fn every_action_shows_in_the_shortcuts_the_palette_and_a_menu() {
             }
             None => (info.label.to_string(), hint(&keymap, *action)),
         };
-        assert_ne!(shown, UNBOUND, "{action:?} has no chord");
+        assert_eq!(
+            shown == UNBOUND,
+            NO_DEFAULT_CHORD.contains(action),
+            "{action:?}: no chord, or one where none is agreed"
+        );
         let heading = Some(info.category.label().to_string());
         let section = sheet.sections.iter().find(|s| s.heading == heading);
         let rows = &section.unwrap_or_else(|| panic!("{heading:?}")).rows;
@@ -158,9 +166,16 @@ fn common_queries_rank_the_obvious_action_first() {
     assert_eq!(find, 4, "after the four scroll actions: {scroll:?}");
 
     let tab = top("tab");
-    for label in ["New tab", "Next tab", "Close tab", "Previous tab"] {
+    let tabs = [
+        "New tab",
+        "Next tab",
+        "Close tab",
+        "Previous tab",
+        "Rename tab",
+    ];
+    for label in tabs {
         let at = tab.iter().position(|l| *l == label).unwrap();
-        assert!(at < 4, "{label} below the first four: {tab:?}");
+        assert!(at < tabs.len(), "{label} below the tab actions: {tab:?}");
     }
 
     assert_eq!(top("sr")[0], "Split right");

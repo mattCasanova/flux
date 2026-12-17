@@ -20,7 +20,7 @@ fn group(name: &str, count: usize, mark: TabStatus, hint: &str) -> SidebarRow {
 /// `groups` in turn, as (name, mark, its tabs). The group at `open`
 /// heads the box, with its tabs under it; each other group is its row
 /// alone. Each group's key is its place.
-fn groups(rows: &[(&str, TabStatus, usize)], open: usize) -> SidebarList {
+pub(super) fn groups(rows: &[(&str, TabStatus, usize)], open: usize) -> SidebarList {
     let mut list = SidebarList::of_tabs(Vec::new());
     for (at, (name, mark, count)) in rows.iter().enumerate() {
         let hint = format!("⇧⌘{}", at + 1);
@@ -47,7 +47,7 @@ fn group_tabs(count: usize) -> impl Iterator<Item = SidebarRow> {
 }
 
 /// Two groups: flux, of three tabs, and sites, of two.
-const TWO: [(&str, TabStatus, usize); 2] = [
+pub(super) const TWO: [(&str, TabStatus, usize); 2] = [
     ("flux", TabStatus::Running, 3),
     ("sites", TabStatus::Idle, 2),
 ];

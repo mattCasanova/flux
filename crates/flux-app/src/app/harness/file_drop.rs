@@ -291,3 +291,18 @@ fn a_drop_puts_the_completion_menu_away_and_enter_runs_the_line() {
     t.key(NamedKey::Enter);
     assert_eq!(t.written(0), format!("cat al{PHOTO_TYPED}\r"));
 }
+
+/// While a name is typed a drop is refused, and a notice says to
+/// finish the name first; the field is as it was, and the prompt and
+/// the shell get nothing. Fails on a path typed into the field or the
+/// box.
+#[test]
+fn a_drop_while_a_name_is_typed_is_refused_with_a_notice() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.rename(Action::RenameTab);
+    t.type_text("api");
+    t.drop_file(PHOTO);
+    assert_eq!(t.notice_text(), "finish the name first");
+    assert_eq!(t.field(), ("api".into(), 3));
+    assert_eq!((t.input(), t.written(0)), (String::new(), String::new()));
+}

@@ -65,10 +65,11 @@ pub(super) struct Plan<'a> {
 
 /// The sidebar's rows for the tabs and groups of `mux`. With one group
 /// and no name (or none), a row for each tab in order, as before there
-/// were groups. Otherwise a row for each group, the open group's tabs
-/// after its row and with it in its box, then the pages, after every
-/// group and outside the box.
-pub(super) fn plan(mux: &MuxState) -> Plan<'_> {
+/// were groups, unless `group_rows`: then, as otherwise, a row for
+/// each group, the open group's tabs after its row and with it in its
+/// box, then the pages, after every group and outside the box. (A
+/// group being named has its row, named or not.)
+pub(super) fn plan(mux: &MuxState, group_rows: bool) -> Plan<'_> {
     let groups = mux.groups();
     let open = mux.open_group();
     let (count, tabs) = (groups.len(), mux.tabs.len());
@@ -78,7 +79,7 @@ pub(super) fn plan(mux: &MuxState) -> Plan<'_> {
         tab,
         digit: digit(Digit::Tab(index)),
     };
-    if groups.len() < 2 && groups.iter().all(|group| group.name.is_none()) {
+    if !group_rows && groups.len() < 2 && groups.iter().all(|group| group.name.is_none()) {
         let rows = mux.tabs.iter().enumerate();
         return Plan {
             rows: rows.map(|(index, tab)| tab_row(index, tab)).collect(),
