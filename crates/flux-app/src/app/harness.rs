@@ -12,6 +12,7 @@
 //! renderer's pixel tests.
 
 mod access;
+mod actions;
 mod blocks;
 mod camera;
 mod cards;
