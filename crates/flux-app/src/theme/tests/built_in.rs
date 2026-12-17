@@ -201,8 +201,17 @@ fn built_in_themes_set_every_color() {
             assert!(table.contains_key(key), "{name} does not set `{key}`");
         }
         let ui = table["ui"].as_table().unwrap();
+        // A key left out is worked out when the theme loads: the
+        // message gives that value, so the fix is one line to paste.
+        let drawn = Themes::built_in().load(name).unwrap().theme.ui;
         for key in UiColors::NAMES {
-            assert!(ui.contains_key(key), "{name} does not set [ui] `{key}`");
+            let worked_out = drawn.get_by_name(key).unwrap().to_hex();
+            assert!(
+                ui.contains_key(key),
+                "{name} does not set [ui] `{key}`. Its palette works out \
+                 `{key} = \"{worked_out}\"`: add that under [ui], or a color chosen \
+                 for it. A port names a mix Flux made in its first lines (NOTICE.md)."
+            );
         }
     }
 }
@@ -267,11 +276,13 @@ fn built_in_scrolled_tints_are_seen_and_quiet() {
             let apart = flux_types::contrast(tint, ground);
             assert!(
                 (SCROLLED_FLOOR..=SCROLLED_CEILING).contains(&apart),
-                "{name}: its {whose} tint is {apart:.3}"
+                "{name}: its {whose} `scrolled_bg` is {apart:.3} on its background, \
+                 outside {SCROLLED_FLOOR}..={SCROLLED_CEILING}"
             );
             assert!(
                 apart < selection,
-                "{name}: {whose} {apart:.3}, selection {selection:.3}"
+                "{name}: its {whose} `scrolled_bg` is {apart:.3} on its background, \
+                 as strong as its selection ({selection:.3})"
             );
         }
     }
