@@ -193,6 +193,9 @@ pub struct Renderer {
     /// Chrome palette — every UI color the renderer paints, resolved
     /// from `[theme]` + `[theme.ui]`. See `flux_types::UiColors`.
     pub(crate) ui: flux_types::UiColors,
+    /// The line round the sidebar's open group's box, worked out from
+    /// `ui` when it was set.
+    pub(crate) sidebar_box_outline: Color,
     /// How the text cursor is drawn, and whether it shows just now
     /// (a blinking cursor is off half the time).
     pub(crate) cursor_style: CursorStyle,
@@ -308,6 +311,7 @@ impl Renderer {
             ui_scale: 1.0,
             padding_x: 0.0,
             padding_y: 0.0,
+            sidebar_box_outline: crate::ui::sidebar::box_outline(&default_theme.ui),
             ui: default_theme.ui,
             cursor_style: CursorStyle::default(),
             cursor_on: true,

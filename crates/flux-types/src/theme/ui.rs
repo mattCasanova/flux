@@ -3,7 +3,7 @@
 
 mod slots;
 
-use super::shade::{blend, readable, recessed, with_alpha};
+use super::shade::{blend, readable, recessed, tinted, with_alpha};
 use crate::Color;
 
 /// Every chrome color the renderer paints, resolved.
@@ -229,6 +229,21 @@ impl UiColors {
             input_prompt: accent,
         }
     }
+
+    /// The line round the sidebar's open group's box, whose `fill` is
+    /// laid over the sidebar (`tab_bg`): the divider, moved toward
+    /// black or white the least, to a twentieth of the way, that gives
+    /// it 1.3 contrast on the fill and on the sidebar. Moved for the
+    /// fill, then on for the sidebar if it must be. A divider that has
+    /// that already is the line as it is. Worked out from the colors
+    /// in force, so it follows a theme's own; it is not a color a
+    /// theme sets.
+    #[must_use]
+    pub fn box_outline(&self, fill: Color) -> Color {
+        const SEEN: f32 = 1.3;
+        let on_fill = readable(self.divider, tinted(self.tab_bg, fill), SEEN);
+        readable(on_fill, self.tab_bg, SEEN)
+    }
 }
 
 #[cfg(test)]
@@ -258,6 +273,52 @@ mod tests {
             assert!(
                 apart(ui.tab_bg, background) > 0.01,
                 "the sidebar is a surface of its own"
+            );
+        }
+    }
+
+    /// The box's line is the divider where that is seen on the box's
+    /// fill and on the sidebar. Where it is not, it is moved toward
+    /// black or white until it is seen on both, and no more than a
+    /// twentieth of the way past where it first would be: on a dark
+    /// sidebar, on a light one, where only the fill needs it, and
+    /// where the sidebar is the fainter of the two.
+    #[test]
+    fn the_boxs_line_is_the_divider_moved_the_least_that_is_seen() {
+        let gray = |v: f32| Color::new(v, v, v, 1.0);
+        let ansi = [gray(0.5); 16];
+        let mut ui = UiColors::from_palette(&ansi, gray(0.9), gray(0.1), gray(0.9));
+        let seen = |line: Color, surfaces: [Color; 2]| {
+            surfaces
+                .iter()
+                .all(|surface| contrast(line, *surface) >= 1.3)
+        };
+        (ui.tab_bg, ui.divider) = (gray(0.1), gray(0.4));
+        let fill = with_alpha(gray(0.3), 0.25);
+        assert_eq!(ui.box_outline(fill), ui.divider, "seen already");
+
+        let cases = [
+            (0.2, 0.1, with_alpha(gray(0.3), 0.25), 1.0),
+            (0.75, 0.85, with_alpha(gray(0.7), 0.25), 0.0),
+            (0.2, 0.16, with_alpha(gray(0.24), 0.25), 1.0),
+            (0.2, 0.18, with_alpha(gray(0.0), 0.25), 1.0),
+        ];
+        for (divider, ground, fill, end) in cases {
+            (ui.divider, ui.tab_bg) = (gray(divider), gray(ground));
+            let surfaces = [tinted(ui.tab_bg, fill), ui.tab_bg];
+            assert!(!seen(ui.divider, surfaces), "{divider} is seen already");
+            // How far toward `end` the line has gone, and how far it
+            // must, to a thousandth.
+            let line = ui.box_outline(fill);
+            assert!(seen(line, surfaces), "{divider} on {ground}: {line:?}");
+            let gone = (line.r - divider) / (end - divider);
+            let must = (1..=1000)
+                .map(|step| crate::num::f32_from_i32(step) / 1000.0)
+                .find(|far| seen(gray(divider + (end - divider) * far), surfaces))
+                .expect("white or black is seen");
+            assert!(
+                gone >= must - 0.001 && gone < must + 0.05,
+                "{divider} on {ground}: {gone}, where {must} is enough"
             );
         }
     }

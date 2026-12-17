@@ -9,8 +9,9 @@ use super::scratch::built_in;
 use super::test_app::TestApp;
 
 /// The least contrast between the outline and either ground beside
-/// it. The panel's own edge is a line of the same color on the same
-/// ground, and in the light themes, the lowest, it is 1.49 and seen.
+/// it. The panel's own edge, the divider on the same ground, is 1.49
+/// in the light themes and seen. (Where the divider is fainter than
+/// this, the outline is the divider moved until it is not.)
 const SEEN: f32 = 1.3;
 
 /// An open group of two tabs, then a closed group.

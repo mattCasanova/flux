@@ -164,6 +164,17 @@ fn faded(color: Color, shown: f32) -> Color {
     Color::new(color.r, color.g, color.b, color.a * shown.clamp(0.0, 1.0))
 }
 
+/// The open group's box's fill: the focused row's color, faint.
+fn box_fill(ui: &flux_types::UiColors) -> Color {
+    faded(ui.tab_focused_bg, measure::SIDEBAR_BOX_FILL)
+}
+
+/// The line round the open group's box, in the colors `ui`: worked
+/// out once, when the colors are handed over.
+pub(crate) fn box_outline(ui: &flux_types::UiColors) -> Color {
+    ui.box_outline(box_fill(ui))
+}
+
 /// The dot for a status: its color, and whether it is drawn hollow.
 /// Filled = something is happening or happened; hollow = running,
 /// but waiting on you; none = idle.
@@ -247,12 +258,13 @@ impl Renderer {
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let layout = Layout::new(look, self.ui_scale, window_h);
         let ui = self.ui.clone();
+        let outline = self.sidebar_box_outline;
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
         let places = if look.width > 0.0 && !list.rows.is_empty() {
             let mut canvas = self.canvas(&ui, &mut instances);
-            Panel::new(layout).draw(&mut canvas, list, Marks { focused, hovered })
+            Panel::new(layout, outline).draw(&mut canvas, list, Marks { focused, hovered })
         } else {
             SidebarPlaces::none()
         };

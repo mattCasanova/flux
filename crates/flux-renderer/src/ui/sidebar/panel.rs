@@ -4,7 +4,9 @@
 
 use super::layout::{Layout, SidebarPlaces, Slot};
 use super::sweep::{Track, draw_sweep};
-use super::{SidebarEntry, SidebarList, SidebarLook, SidebarRow, TabStatus, faded, status_mark};
+use super::{
+    SidebarEntry, SidebarList, SidebarLook, SidebarRow, TabStatus, box_fill, faded, status_mark,
+};
 use crate::atlas::{Icon, UiWeight};
 use crate::ui::kit::{Band, Canvas, Label, Shadow, centered, measure};
 use flux_types::{Color, Point, Rect};
@@ -19,14 +21,16 @@ pub(super) struct Marks {
     pub(super) hovered: Option<usize>,
 }
 
-/// The panel as it is drawn this frame, laid out as its layout says.
+/// The panel as it is drawn this frame, laid out as its layout says,
+/// the open group's box lined in `outline`.
 pub(super) struct Panel {
     layout: Layout,
+    outline: Color,
 }
 
 impl Panel {
-    pub(super) const fn new(layout: Layout) -> Self {
-        Self { layout }
+    pub(super) const fn new(layout: Layout, outline: Color) -> Self {
+        Self { layout, outline }
     }
 
     /// The whole panel: its background, the open group's box, each
@@ -79,9 +83,8 @@ impl Panel {
     fn open_box(&self, canvas: &mut Canvas<'_>, outer: Rect) {
         let ui = canvas.ui;
         let radius = canvas.pt(measure::RADIUS) + self.layout.pull;
-        let fill = faded(ui.tab_focused_bg, measure::SIDEBAR_BOX_FILL);
-        let line = canvas.thin_outline(ui.divider);
-        canvas.outlined(outer, radius, fill, line);
+        let line = canvas.thin_outline(self.outline);
+        canvas.outlined(outer, radius, box_fill(ui), line);
     }
 
     /// The whole panel, titlebar to window bottom.
