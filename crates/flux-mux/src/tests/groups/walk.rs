@@ -92,6 +92,27 @@ fn the_ring_takes_in_the_page_after_the_open_group() {
     assert_eq!(seen, [7, 5, 6]);
 }
 
+/// A step onto the page from a shell, by a click or by next,
+/// remembers that shell, as opening the page does: the open group is
+/// the one stepped from, and the check holds.
+#[test]
+fn a_step_onto_the_page_remembers_the_shell_it_left() {
+    let mut mux = second_group_open();
+    mux.open_page(Page::Settings);
+    assert_eq!(mux.shell_behind(), Some(2), "opened from group 1");
+    assert!(mux.select_group(2));
+    assert!(mux.select_tab(7), "a click on the page");
+    assert_eq!((mux.open_group(), mux.shell_behind()), (Some(2), Some(6)));
+    mux.check_groups().unwrap();
+
+    // By next, from group 0's last shell.
+    assert!(mux.select_tab(1));
+    assert!(mux.cycle_tab(1));
+    assert_eq!(mux.current_tab, 7);
+    assert_eq!((mux.open_group(), mux.shell_behind()), (Some(0), Some(1)));
+    mux.check_groups().unwrap();
+}
+
 /// From a page every walk leaves it: the nth tab of the group behind
 /// it, and the groups counted from that group.
 #[test]

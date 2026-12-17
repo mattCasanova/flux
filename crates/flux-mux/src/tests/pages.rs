@@ -77,6 +77,25 @@ fn a_page_remembers_the_shell_behind_it() {
     assert_eq!(mux.current_tab, 1);
 }
 
+/// A click onto the page remembers the shell it left, as opening the
+/// page does, and closing the page goes back there. (This changed: the
+/// page used to keep the shell it was opened from. The shell behind
+/// the page now names the open group, which should be the one the
+/// person was in.)
+#[test]
+fn a_click_onto_the_page_remembers_the_shell_it_left() {
+    // [A, B, Settings], opened from B; go to A, click the page, close
+    // it: A, where it was B.
+    let mut mux = mux_with_tabs(2);
+    assert_eq!(mux.current_tab, 1);
+    mux.open_page(Page::Settings);
+    assert!(mux.select_tab(0));
+    assert!(mux.select_tab(2));
+    assert_eq!(mux.shell_behind(), Some(0));
+    assert!(!mux.close_tab(2));
+    assert_eq!(mux.current_tab, 0);
+}
+
 /// A page has no panes: nothing to focus, lay out, split or zoom,
 /// and "close the focused pane" means close its tab.
 #[test]

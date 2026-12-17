@@ -106,7 +106,7 @@ fn a_bad_list_of_groups_is_refused_with_the_reason() {
         (file(2, &named("")), "the name is blank"),
         (file(2, &named(" \t ")), "the name is blank"),
         (
-            file(2, &named(&"x".repeat(65))),
+            file(2, &named(&"é".repeat(65))),
             "the name is 65 characters",
         ),
     ] {
@@ -119,7 +119,8 @@ fn a_bad_list_of_groups_is_refused_with_the_reason() {
 }
 
 /// What may be in the list loads: a front on a group that is not the
-/// open one, a front of 0 written out, and the longest name.
+/// open one, a front of 0 written out, and the longest name, counted
+/// in characters, not bytes.
 #[test]
 fn a_good_list_of_groups_loads() {
     let tab = "[[tabs]]\nfocus = 0\n[tabs.root]\nkind = \"pane\"\n";
@@ -135,7 +136,7 @@ fn a_good_list_of_groups_loads() {
     assert!(mux.select_group(1));
     assert_eq!(mux.current_tab, 2, "group 1's second tab");
 
-    let named = format!("[[groups]]\nname = \"{}\"\ntabs = 2\n", "x".repeat(64));
+    let named = format!("[[groups]]\nname = \"{}\"\ntabs = 2\n", "é".repeat(64));
     Layout::from_toml(&file(2, &named)).unwrap();
 }
 
