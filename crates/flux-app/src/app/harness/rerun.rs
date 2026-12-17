@@ -165,15 +165,23 @@ fn with_no_line_the_draft_stays_and_a_notice_says_why() {
 }
 
 /// A line that ran in another folder says where, and sends nothing:
-/// the last two names of a longer path, a short one whole. The same
-/// folder, a trailing slash apart, says nothing. Wrong builds:
-/// comparing the paths as text; no notice; the whole long path.
+/// the last two names of a longer path, a short one whole, either
+/// cut in the middle when long, with no control character (a folder
+/// the shell said with `%0A` in it). The same folder, a trailing
+/// slash apart, says nothing. Wrong builds: comparing the paths as
+/// text; no notice; the whole long path; long names left whole; the
+/// newline left in.
 #[test]
 fn a_line_from_another_folder_says_where_it_ran() {
+    let (a, b) = ("a".repeat(100), "b".repeat(100));
+    let long = format!("/flux-test/{a}/{b}");
+    let cut = format!("ran in …/{}…{}", "a".repeat(22), "b".repeat(24));
     let cases = [
         // (where it ran, where the shell is now, what is said)
         ("/flux-test/a/b/c", "/flux-test/x", Some("ran in …/b/c")),
         ("/flux-test/a", "/flux-test/x", Some("ran in /flux-test/a")),
+        (&long, "/flux-test/x", Some(&cut)),
+        ("/flux-test/a%0Ab/c", "/flux-test/x", Some("ran in …/ab/c")),
         ("/flux-test/a/b", "/flux-test/a/b/", None),
         ("/flux-test/a/b", "/flux-test/a/b", None),
     ];

@@ -67,7 +67,9 @@ impl App {
 /// The folder a line ran in, as a notice shows it, when it is not
 /// the folder the shell is in now. Both must be known; a trailing
 /// slash makes no difference. Of a path of more than two names only
-/// the last two are shown.
+/// the last two are shown, fit for one line as every path in a
+/// notice is ([`super::notice::short_path`]: no control character,
+/// a long one cut in the middle).
 fn elsewhere(then: Option<&Path>, now: Option<&Path>) -> Option<String> {
     let (Some(then), Some(now)) = (then, now) else {
         return None;
@@ -89,5 +91,5 @@ fn elsewhere(then: Option<&Path>, now: Option<&Path>) -> Option<String> {
         [_, .., before, last] => format!("…/{}/{}", before.display(), last.display()),
         _ => then.display().to_string(),
     };
-    Some(shown.chars().filter(|c| !c.is_control()).collect())
+    Some(super::notice::short_path(Path::new(&shown)))
 }
