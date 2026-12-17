@@ -49,3 +49,25 @@ fn a_path_that_could_leave_the_root_is_refused() {
         assert_eq!(GitPath::new(bytes).unwrap().as_bytes(), bytes);
     }
 }
+
+/// A character that turns the direction text runs in is written as
+/// its escape, so a name cannot read as another.
+#[test]
+fn a_character_that_turns_text_is_shown_as_its_escape() {
+    let name = "invoice\u{202e}txt.exe";
+    assert_eq!(
+        GitPath::new(name.as_bytes()).unwrap().shown(),
+        "invoice\\u{202e}txt.exe"
+    );
+    let turns = [
+        0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068,
+        0x2069,
+    ];
+    for code in turns {
+        let c = char::from_u32(code).unwrap();
+        let shown = GitPath::new(format!("a{c}b").as_bytes()).unwrap().shown();
+        assert_eq!(shown, format!("a\\u{{{code:x}}}b"));
+    }
+    // Text that only runs right to left is its own: shown as it is.
+    assert_eq!(GitPath::new("שלום".as_bytes()).unwrap().shown(), "שלום");
+}
