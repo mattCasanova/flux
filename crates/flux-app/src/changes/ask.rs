@@ -80,6 +80,13 @@ const ENV: &[(&str, &str)] = &[
     ("GIT_LITERAL_PATHSPECS", "1"),
     // git's messages in English, so "not a git repository" is known.
     ("LC_ALL", "C"),
+    // No trace2 file is written. The system's or the user's config
+    // may name one (`trace2.eventTarget` and the like), `-c` cannot
+    // turn it off, and taking these away leaves the config's in force:
+    // `0` turns it off.
+    ("GIT_TRACE2", "0"),
+    ("GIT_TRACE2_EVENT", "0"),
+    ("GIT_TRACE2_PERF", "0"),
 ];
 
 /// Environment taken away: each would point git at another
@@ -99,9 +106,6 @@ const UNSET: &[&str] = &[
     "GIT_DIFF_OPTS",
     "GIT_ATTR_SOURCE",
     "GIT_TRACE",
-    "GIT_TRACE2",
-    "GIT_TRACE2_EVENT",
-    "GIT_TRACE2_PERF",
 ];
 
 /// Which git to run, and how long and how much to wait for it.

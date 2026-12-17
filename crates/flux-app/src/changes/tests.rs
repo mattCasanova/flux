@@ -2,6 +2,7 @@
 //! of their own in a scratch folder (`repo.rs`).
 
 mod diff_real;
+mod environment;
 mod hostile;
 mod limits;
 mod repo;

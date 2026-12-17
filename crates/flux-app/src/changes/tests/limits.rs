@@ -230,17 +230,20 @@ const SETTINGS: [&str; 9] = [
 ];
 
 /// The environment every call sets, written out.
-const ENV: [&str; 6] = [
+const ENV: [&str; 9] = [
     "GIT_OPTIONAL_LOCKS=0",
     "GIT_TERMINAL_PROMPT=0",
     "GIT_PAGER=cat",
     "GIT_NO_LAZY_FETCH=1",
     "GIT_LITERAL_PATHSPECS=1",
     "LC_ALL=C",
+    "GIT_TRACE2=0",
+    "GIT_TRACE2_EVENT=0",
+    "GIT_TRACE2_PERF=0",
 ];
 
 /// The environment every call takes off, written out.
-const UNSET: [&str; 16] = [
+const UNSET: [&str; 13] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -254,9 +257,6 @@ const UNSET: [&str; 16] = [
     "GIT_DIFF_OPTS",
     "GIT_ATTR_SOURCE",
     "GIT_TRACE",
-    "GIT_TRACE2",
-    "GIT_TRACE2_EVENT",
-    "GIT_TRACE2_PERF",
 ];
 
 /// A fake git that writes down each call it is handed.
