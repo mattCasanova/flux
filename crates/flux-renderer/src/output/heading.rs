@@ -1,10 +1,11 @@
-//! The headings Flux draws over blocks' commands ([`Heading`]): the
-//! folder, the branch, the changes, how it ended and the time, each in
-//! its color from the theme, in the terminal's family, upright, at the
-//! UI's size. The terminal's line spacing, weight and slant do not
-//! reach them; a part past the pane's right edge is left off.
+//! The headings Flux draws over blocks' commands ([`Heading`]): a thin
+//! line over each, where its block starts, then the folder, the
+//! branch, the changes, how it ended and the time, each in its color
+//! from the theme, in the terminal's family, upright, at the UI's
+//! size. The terminal's line spacing, weight and slant do not reach
+//! them; a part past the pane's right edge is left off.
 
-use flux_types::{Color, Heading, TerminalGrid};
+use flux_types::{Color, Heading, Rect, TerminalGrid};
 
 use super::PaneCells;
 use crate::atlas::ui_line_height;
@@ -20,8 +21,11 @@ pub struct HeadingLook {
     pub chips: FooterLook,
     /// How long the command took.
     pub time: Color,
-    /// The code a failed command ended with.
+    /// The code a failed command ended with, and the line over its
+    /// block.
     pub failed: Color,
+    /// The line over a block that did not fail.
+    pub line: Color,
 }
 
 /// What `heading` shows, part by part, each part's runs in their
@@ -65,11 +69,18 @@ impl Renderer {
         let gap = measure::px(measure::FOOTER_GAP, self.ui_scale);
         let right = pane.x + flux_types::num::f32_from_usize(grid.cols) * pane.cell_w;
         let mut canvas = self.canvas(&ui, instances);
+        let thick = canvas.hairline();
         for heading in &grid.headings {
             let top = pane.row_y(heading.row);
             if top + pane.cell_h > pane.bottom + 0.5 {
                 continue;
             }
+            let line = if heading.failed.is_some() {
+                look.failed
+            } else {
+                look.line
+            };
+            canvas.fill(Rect::new(pane.x, top.round(), right - pane.x, thick), line);
             let y = (top + (pane.cell_h - line_h) / 2.0).round();
             let mut x = pane.x;
             'parts: for part in parts(heading, look) {

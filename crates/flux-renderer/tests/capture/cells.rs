@@ -50,8 +50,12 @@ pub(super) const fn heading_look() -> flux_renderer::HeadingLook {
         chips: super::footer::look(),
         time: Color::new(0.49, 0.81, 1.0, 1.0),
         failed: Color::new(0.97, 0.46, 0.56, 1.0),
+        line: Color::new(0.61, 0.76, 1.0, 0.5),
     }
 }
+
+/// No room past a pane's text: a scroll bar hugs its last column.
+pub(super) const NO_ROOM: f32 = 0.0;
 
 pub(super) const fn view(show_cursor: bool) -> PaneView {
     PaneView {
@@ -60,6 +64,7 @@ pub(super) const fn view(show_cursor: bool) -> PaneView {
         show_cursor,
         drives_clear_color: false,
         headings: heading_look(),
+        edge: NO_ROOM,
     }
 }
 

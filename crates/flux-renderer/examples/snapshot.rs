@@ -187,7 +187,9 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
                     },
                     time: theme.ansi[6],
                     failed: theme.ansi[1],
+                    line: theme.ansi[12],
                 },
+                edge: pane.x + pane.width,
             },
         );
         bars.push(InputBar {

@@ -18,6 +18,7 @@ mod capture {
     mod font;
     mod footer;
     mod frame;
+    mod heading;
     mod input;
     mod lines;
     mod menu;
@@ -29,6 +30,7 @@ mod capture {
     mod panes;
     mod pixels;
     mod ruled;
+    mod scrollbar;
     mod sidebar;
     mod sidebar_groups;
     mod strike;

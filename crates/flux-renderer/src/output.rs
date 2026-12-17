@@ -36,6 +36,10 @@ pub struct PaneView {
     pub drives_clear_color: bool,
     /// The colors of its blocks' headings.
     pub headings: HeadingLook,
+    /// The right edge of the pane's share of the window, padding and
+    /// all: the window's edge, or the divider on its right. Its scroll
+    /// bar runs down it.
+    pub edge: f32,
 }
 
 /// What every row of one pane's grid is drawn with: where the pane
