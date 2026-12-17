@@ -132,11 +132,18 @@ impl App {
     /// With a surface in focus no pane is focused, and the shells of
     /// the tab are watched all the same: one whose program entered or
     /// left the alt screen is laid out again, its input bar gone or
-    /// back.
+    /// back. The flag follows the shell under the surface meanwhile,
+    /// so the shell the focus goes to next is not taken to have
+    /// changed screens, and its selection stays.
     pub(super) fn sync_raw_mode(&mut self) {
         let Some(terminal) = self.term.terminal() else {
-            if self.surface_in_focus().is_some() && self.term.chrome_dirty() {
-                self.update_input_display();
+            if self.surface_in_focus().is_some() {
+                if let Some(shell) = self.term.shell_in_front() {
+                    self.term.was_raw_mode = shell.terminal.is_alt_screen();
+                }
+                if self.term.chrome_dirty() {
+                    self.update_input_display();
+                }
             }
             return;
         };
