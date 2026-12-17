@@ -5,6 +5,7 @@ use flux_renderer::SidebarHit;
 use flux_types::num;
 
 use super::super::App;
+use super::RowOf;
 
 impl App {
     /// The sidebar entry under the pointer right now, if the pointer
@@ -32,7 +33,7 @@ impl App {
     /// be hit.
     pub(in crate::app) fn tab_close_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
-            SidebarHit::Close(index) => Some(index),
+            SidebarHit::Close(row) => self.tab_in_row(row),
             SidebarHit::Row(_) | SidebarHit::Nothing => None,
         }
     }
@@ -56,24 +57,51 @@ impl App {
     /// Which sidebar entry a click lands on, if inside the panel.
     pub(in crate::app) fn tab_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
-            SidebarHit::Row(index) | SidebarHit::Close(index) => Some(index),
+            SidebarHit::Row(row) | SidebarHit::Close(row) => self.tab_in_row(row),
             SidebarHit::Nothing => None,
         }
     }
 
     /// What of the sidebar's rows this pixel is over: nothing when it
-    /// is off the panel. The rows are first brought up to date (which
-    /// draws nothing when nothing changed), so no press or hover meets
-    /// the rows of a tab that has gone, or of a panel that has moved,
-    /// since they were last drawn.
+    /// is off the panel. What the rows stand for is first held to the
+    /// tabs as they are now, and only where the two differ are the
+    /// rows brought up to date: so no press or hover meets the row of
+    /// a tab that has gone or moved, and a pointer that only moves
+    /// redraws nothing. (A panel that moves, or takes a new size or
+    /// scale, is drawn again at once.)
     fn sidebar_hit(&mut self, x: f64, y: f64) -> SidebarHit {
         if !self.on_sidebar(x, y) {
             return SidebarHit::Nothing;
         }
-        self.update_sidebar();
+        if !self.rows_now().eq(self.sidebar.row_of.iter().copied()) {
+            self.update_sidebar();
+        }
         let Some(renderer) = &self.view.renderer else {
             return SidebarHit::Nothing;
         };
         renderer.sidebar_hit(num::f32_from_f64(x), num::f32_from_f64(y))
+    }
+
+    /// The tab that row `row` stands for, by its place among the tabs
+    /// now: the one place a row becomes a tab. Asked only after
+    /// [`Self::sidebar_hit`] has held the rows to the tabs, so a row
+    /// that stands for nothing, or for a tab that has gone, is a bug.
+    fn tab_in_row(&self, row: usize) -> Option<usize> {
+        let Some(of) = self.sidebar.row_of.get(row) else {
+            log::error!(
+                "sidebar row {row} was hit, but {} rows are kept: no tab",
+                self.sidebar.row_of.len()
+            );
+            return None;
+        };
+        match *of {
+            RowOf::Tab(id) => {
+                let index = self.term.mux.tabs.iter().position(|tab| tab.id == id);
+                if index.is_none() {
+                    log::error!("sidebar row {row} stands for tab {id}, which has gone: no tab");
+                }
+                index
+            }
+        }
     }
 }

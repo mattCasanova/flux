@@ -10,7 +10,7 @@ use flux_types::num;
 
 use crate::keys::Action;
 
-use super::test_app::TestApp;
+use super::test_app::{RUNNING, TestApp};
 
 /// A row's height, in pixels.
 const ROW: f64 = 92.0;
@@ -212,6 +212,58 @@ fn a_press_in_the_strip_beside_a_row_takes_the_edge() {
     assert_eq!(t.current_tab(), 1, "no tab shown");
     t.click(inmost - 1.0, y);
     assert_eq!(t.current_tab(), 0, "beside the strip: the row's");
+}
+
+/// Tabs that go or trade places by a road that draws nothing: a
+/// press meets the tab now in the row, not the one the row was last
+/// drawn for. What each row stands for is held to the tabs before the
+/// press is read.
+#[test]
+fn a_press_after_the_tabs_change_unseen_meets_the_tab_now_there() {
+    let Some(mut t) = with_tabs(4) else { return };
+    let middle = |t: &TestApp, row: usize| top_of(t, row) + ROW / 2.0;
+    assert!(!t.app.term.mux.close_tab(1), "a tab left");
+    for row in 0..3 {
+        let y = middle(&t, row);
+        assert_eq!(t.app.tab_at_pixel(100.0, y), Some(row), "row {row}");
+    }
+    let gone = middle(&t, 3);
+    assert_eq!(t.app.tab_at_pixel(100.0, gone), None, "the last row went");
+    // As many rows as before, in another order.
+    t.app.term.mux.tabs.swap(0, 2);
+    for row in 0..3 {
+        let y = middle(&t, row);
+        assert_eq!(t.app.tab_at_pixel(100.0, y), Some(row), "row {row}");
+    }
+}
+
+/// With the tabs as they were, a pointer moving over the rows draws
+/// nothing, though a bar slides that a fresh look at the tabs would
+/// move on: what was last drawn stands. (Every road to the renderer's
+/// rows replaces or changes `last_drawn`.)
+#[test]
+fn a_pointer_that_only_moves_draws_nothing() {
+    let Some(mut t) = with_tabs(3) else { return };
+    t.stop_clock();
+    t.feed(1, RUNNING);
+    let sweep = t.drawn_entries()[1].sweep;
+    assert!(
+        matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))),
+        "{sweep:?}"
+    );
+    let drawn = t.app.sidebar.last_drawn.clone();
+    for row in 0..3 {
+        t.app.clock_ahead += std::time::Duration::from_millis(40);
+        let (x, y) = button_of(&t, row);
+        assert_eq!(t.app.tab_at_pixel(x, y), Some(row), "row {row}");
+        assert_eq!(t.app.tab_close_at_pixel(x, y), None, "not hovered");
+    }
+    assert!(
+        t.app.sidebar.last_drawn == drawn,
+        "a pointer drew the panel"
+    );
+    t.app.update_sidebar();
+    assert!(t.app.sidebar.last_drawn != drawn, "the bar moves on");
 }
 
 /// The tabs' ids, top to bottom.

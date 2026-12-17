@@ -49,6 +49,9 @@ pub(crate) struct Sidebar {
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_drawn: Option<SidebarState>,
+    /// What each row stands for, top to bottom, as the rows were last
+    /// brought up to date: how a row that is pressed becomes a tab.
+    row_of: Vec<RowOf>,
     /// When the event loop must wake by itself to refresh the sidebar
     /// (a program's name settling, or it going quiet).
     pub(crate) wakeup: Option<std::time::Instant>,
@@ -77,6 +80,7 @@ impl Sidebar {
                 from: now,
             },
             last_drawn: None,
+            row_of: Vec::new(),
             wakeup: None,
             hover: None,
             last_card: None,
@@ -88,6 +92,7 @@ impl Sidebar {
     /// at the next update.
     pub(in crate::app) fn forget(&mut self) {
         self.last_drawn = None;
+        self.row_of.clear();
         self.last_card = None;
     }
 
@@ -96,6 +101,14 @@ impl Sidebar {
     pub(crate) fn rail_open(&self, now: std::time::Instant) -> f32 {
         if self.as_rail { self.rail.at(now) } else { 1.0 }
     }
+}
+
+/// What a row of the sidebar stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowOf {
+    /// A tab's row, by the tab's id.
+    Tab(u64),
+    // The next piece adds a group's row here.
 }
 
 /// The sliding bar on working tabs' entries: whether one is on
@@ -171,6 +184,9 @@ impl App {
             }
             self.sidebar.last_drawn = Some(state);
         }
+        // Even when nothing was drawn: two tabs whose rows look alike
+        // can trade places, or one go as another like it comes.
+        self.sidebar.row_of = self.rows_now().collect();
         // Placed by the rows as drawn, so after them.
         let placed = self.place_card(card, hovered, width);
         self.show_sidebar_card(placed);
@@ -184,12 +200,19 @@ impl App {
         self.sidebar.sweep.sliding = false;
         let none = flux_renderer::SidebarList::of_tabs(Vec::new());
         let state = (none, 0, None, 0, height, 0, false);
+        self.sidebar.row_of.clear();
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             self.sidebar.last_drawn = Some(state);
             if let Some(renderer) = &mut self.view.renderer {
                 renderer.hide_sidebar();
             }
         }
+    }
+
+    /// What each row stands for, top to bottom, as the tabs are now.
+    /// Taken from memory alone: no shell or folder is asked anything.
+    fn rows_now(&self) -> impl Iterator<Item = RowOf> + '_ {
+        self.term.mux.tabs.iter().map(|tab| RowOf::Tab(tab.id))
     }
 
     /// An entry for every tab, and the card for the hovered one.
