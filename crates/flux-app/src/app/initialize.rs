@@ -59,7 +59,10 @@ impl App {
     /// in each shell just started. Visible at startup: their
     /// invisible bootstraps (`--rcfile`, `vendor_conf.d`) are future
     /// work. It goes as Flux's own line, not the user's keys, so it
-    /// costs the first command no line.
+    /// costs the first command no line. Where the rc has sourced the
+    /// script already, the shell reads this line with the hooks live:
+    /// the scripts give it no start and no end, so no block takes a
+    /// line sent before it is read.
     pub(super) fn source_integration(&mut self, source_cmd: &str) {
         let now = self.now();
         for (_, pane) in self.term.mux.all_panes_mut() {

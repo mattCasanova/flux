@@ -325,6 +325,29 @@ fn the_first_command_after_the_setup_line_keeps_its_line() {
     assert_eq!(t.input(), "echo one");
 }
 
+/// A command sent before the shell has read the setup line, where
+/// the rc has sourced the script already: the hooks are live, and
+/// the scripts give that line no start and no end, only a new prompt
+/// (`setup_line_e2e` runs them). The command keeps its line. Wrong
+/// builds: the setup line sent as keys; a new prompt that lets a
+/// waiting line go. (The scripts as they were gave the setup line a
+/// start, which took "ls": that test fails them.)
+#[test]
+fn a_command_sent_before_the_setup_line_is_read_keeps_its_line() {
+    let Some(mut t) = TestApp::bare() else { return };
+    t.app.new_tab();
+    let setup = "source '/flux/flux-integration.bash'";
+    t.app.source_integration(&format!("{setup}\n"));
+    submit(&mut t, "ls");
+    t.feed(0, &finished(0));
+    t.feed(0, PROMPT);
+    t.feed(0, format!("{setup}\r\n").as_bytes());
+    t.feed(0, PROMPT);
+    shell_runs(&mut t, 0, "ls");
+    t.act(Action::RerunBlock);
+    assert_eq!(t.input(), "ls");
+}
+
 /// An empty Enter sends nothing and leaves a line waiting as it
 /// was: one the shell has not read yet is kept by its own start, and
 /// one the shell put back on its own line to be looked over (zsh's

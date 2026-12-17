@@ -12,6 +12,10 @@ __FLUX_INTEGRATION_LOADED=1
 
 __flux_command_finished() {
     local exit_code=$?
+    if [ "${__flux_setup_line:-}" = 1 ]; then
+        __flux_setup_line=0
+        return "$exit_code"
+    fi
     printf '\x1b]133;D;%d\x1b\\' "$exit_code"
     return "$exit_code"
 }
@@ -55,11 +59,24 @@ __flux_wrap_ps1() {
 # __flux_at_prompt flag is set as the LAST step of PROMPT_COMMAND and
 # consumed by the first DEBUG fire after it: exactly one C per
 # submitted command line.
+#
+# Flux's own setup line (`source '.../flux-integration.bash'`, sent
+# at startup) is no command of the user's. Where the rc has sourced
+# this file already, the hooks are live when the shell reads it: it
+# gets no C and no D, so no block, as when they are not. A command
+# typed before it is read then keeps its line in Flux.
 __flux_at_prompt=0
+__flux_setup_line=0
 __flux_preexec() {
     [ "$__flux_at_prompt" != 1 ] && return 0
     [ -n "${COMP_LINE:-}" ] && return 0     # readline completion, not a command
     __flux_at_prompt=0
+    case $BASH_COMMAND in
+        "source '"*"/flux-integration.bash'")
+            __flux_setup_line=1
+            return 0
+            ;;
+    esac
     printf '\x1b]133;C\x1b\\'
 }
 trap '__flux_preexec' DEBUG
