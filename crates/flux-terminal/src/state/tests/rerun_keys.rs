@@ -169,3 +169,35 @@ fn ctrl_c_at_a_prompt_waits_for_the_shells_marks() {
         assert_eq!(state.block_to_rerun(), line("pwd"), "bash {bash}");
     }
 }
+
+/// A submit sent in parts, or a write that failed part way, may
+/// leave keys on the shell's line: the next command runs with them
+/// in front and keeps no line; the one after keeps its own. A failed
+/// write on the alternate screen counts too, since the program may
+/// quit and leave what it did not read to the shell. Wrong builds:
+/// `submitted_in_parts` or `write_failed` doing nothing, or the
+/// latter asking the alternate screen ("ls" kept).
+#[test]
+fn a_submit_in_parts_or_a_failed_write_costs_the_next_command_its_line() {
+    type Door = fn(&mut TerminalState);
+    let roads: [(&str, Door); 3] = [
+        ("in parts", TerminalState::submitted_in_parts),
+        ("a failed write", TerminalState::write_failed),
+        ("a failed write under the alternate screen", |s| {
+            s.feed(b"\x1b[?1049h");
+            s.write_failed();
+            s.feed(b"\x1b[?1049l");
+        }),
+    ];
+    for (road, door) in roads {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        prompt(&mut state);
+        door(&mut state);
+        state.submitted("ls");
+        state.feed(C);
+        state.feed(&d(0));
+        assert_eq!(state.block_to_rerun(), Rerun::NotKept, "{road}");
+        ran(&mut state, "pwd", &[]);
+        assert_eq!(state.block_to_rerun(), line("pwd"), "{road}");
+    }
+}
