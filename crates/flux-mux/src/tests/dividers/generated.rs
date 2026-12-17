@@ -80,7 +80,7 @@ fn length(side: &PaneNode, axis: SplitAxis) -> f32 {
 /// the model's own.
 fn needs(node: &PaneNode, axis: SplitAxis) -> f32 {
     match node {
-        PaneNode::Leaf(_) => floor(axis),
+        PaneNode::Leaf(_) | PaneNode::Surface(_) => floor(axis),
         PaneNode::Page(page) => panic!("a page in a generated tree: {page:?}"),
         PaneNode::Split {
             axis: own,

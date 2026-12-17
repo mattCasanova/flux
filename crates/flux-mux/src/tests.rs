@@ -11,5 +11,6 @@ mod pane;
 mod program;
 mod splits;
 mod support;
+mod surfaces;
 mod tabs;
 mod zoom;

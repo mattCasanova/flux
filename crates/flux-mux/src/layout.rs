@@ -103,26 +103,35 @@ pub enum NodeLayout {
 }
 
 impl NodeLayout {
-    /// The picture of `node`. `None` if a page is anywhere in it: a
-    /// page is not part of a saved layout, and there is no pane to
-    /// write in its place.
-    fn of(node: &PaneNode) -> Option<Self> {
+    /// The picture of `node`, its shells alone. A surface is written as
+    /// nothing, and a split with nothing for one side as its other side
+    /// alone: the shells keep their ratios among themselves, and the
+    /// room a surface had goes back to them. `Ok(None)` for a node that
+    /// holds no shell. The page, as the error, if one is anywhere in
+    /// it: a page is not part of a saved layout, and there is no pane
+    /// to write in its place.
+    fn of(node: &PaneNode) -> Result<Option<Self>, crate::Page> {
         match node {
-            PaneNode::Leaf(pane) => Some(Self::Pane {
+            PaneNode::Leaf(pane) => Ok(Some(Self::Pane {
                 cwd: pane.folder().map(Path::to_path_buf),
-            }),
+            })),
+            PaneNode::Surface(_) => Ok(None),
             PaneNode::Split {
                 axis,
                 ratio,
                 first,
                 second,
-            } => Some(Self::Split {
-                axis: *axis,
-                ratio: *ratio,
-                first: Box::new(Self::of(first)?),
-                second: Box::new(Self::of(second)?),
+            } => Ok(match (Self::of(first)?, Self::of(second)?) {
+                (Some(first), Some(second)) => Some(Self::Split {
+                    axis: *axis,
+                    ratio: *ratio,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                }),
+                (Some(side), None) | (None, Some(side)) => Some(side),
+                (None, None) => None,
             }),
-            PaneNode::Page(_) => None,
+            PaneNode::Page(page) => Err(*page),
         }
     }
 
@@ -151,6 +160,45 @@ impl NodeLayout {
             second.check_ratios()?;
         }
         Ok(())
+    }
+}
+
+impl TabLayout {
+    /// The picture of shell tab `tab`. `None`, and said so, when it
+    /// has no true picture (a page among its panes, or no shell at
+    /// all): it is left out sooner than written down wrong.
+    fn of(tab: &Tab) -> Option<Self> {
+        let root = match NodeLayout::of(&tab.root) {
+            Ok(Some(root)) => root,
+            Ok(None) => {
+                log::error!(
+                    "tab {} holds no shell; it is left out of the saved layout",
+                    tab.id
+                );
+                return None;
+            }
+            Err(page) => {
+                log::error!(
+                    "tab {} has the {page:?} page among its panes; it is left out of the saved layout",
+                    tab.id
+                );
+                return None;
+            }
+        };
+        let ids = tab.root.ids();
+        let number = |id: PaneId| ids.iter().position(|other| *other == id);
+        Some(Self {
+            // A tab's focus is always one of its panes; were it not,
+            // say so and fall back to the first, which is at least a
+            // pane that exists.
+            focus: number(tab.focus).unwrap_or_else(|| {
+                log::error!("tab {} focuses a pane it does not hold", tab.id);
+                0
+            }),
+            zoomed: tab.is_zoomed(),
+            name: tab.name.clone(),
+            root,
+        })
     }
 }
 
@@ -276,30 +324,7 @@ impl MuxState {
             .iter()
             .enumerate()
             .filter(|(_, tab)| tab.page().is_none())
-            .filter_map(|(index, tab)| {
-                let Some(root) = NodeLayout::of(&tab.root) else {
-                    log::error!(
-                        "tab {} has a page among its panes; it is left out of the saved layout",
-                        tab.id
-                    );
-                    return None;
-                };
-                let ids = tab.root.ids();
-                let number = |id: PaneId| ids.iter().position(|other| *other == id);
-                let tab = TabLayout {
-                    // A tab's focus is always one of its panes; were it
-                    // not, say so and fall back to the first, which is
-                    // at least a pane that exists.
-                    focus: number(tab.focus).unwrap_or_else(|| {
-                        log::error!("tab {} focuses a pane it does not hold", tab.id);
-                        0
-                    }),
-                    zoomed: tab.is_zoomed(),
-                    name: tab.name.clone(),
-                    root,
-                };
-                Some((index, tab))
-            })
+            .filter_map(|(index, tab)| Some((index, TabLayout::of(tab)?)))
             .unzip();
         if tabs.is_empty() {
             return None;

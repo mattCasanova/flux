@@ -61,7 +61,7 @@ const STACK_AND_SIDE: &Splits = &[(0, H), (0, V)];
 /// first side, its first side before its second.
 fn ratios(node: &PaneNode) -> Vec<f32> {
     match node {
-        PaneNode::Leaf(_) | PaneNode::Page(_) => Vec::new(),
+        PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Page(_) => Vec::new(),
         PaneNode::Split {
             ratio,
             first,

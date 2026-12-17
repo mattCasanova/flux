@@ -56,7 +56,7 @@ impl Tab {
     pub const fn page(&self) -> Option<Page> {
         match self.root {
             PaneNode::Page(page) => Some(page),
-            PaneNode::Leaf(_) | PaneNode::Split { .. } => None,
+            PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Split { .. } => None,
         }
     }
 
