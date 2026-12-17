@@ -11,7 +11,7 @@ impl TestApp {
     /// A Flux started with its session kept in `scratch`, up to and
     /// including its first frame: the call `initialize` makes once
     /// the renderer stands, then what a drawn frame does.
-    fn launch(scratch: &Scratch) -> Option<Self> {
+    pub(super) fn launch(scratch: &Scratch) -> Option<Self> {
         let mut t = Self::launch_undrawn(scratch)?;
         t.app.term.confirm_restore();
         Some(t)
@@ -26,20 +26,20 @@ impl TestApp {
 
     /// Let a second pass with nothing happening: a pending save of
     /// the session comes due and is written.
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         let later = self.app.now() + crate::app::session::SAVE_DELAY;
         self.app.run_timers(later);
         assert!(self.app.term.session_save_due.is_none());
     }
 
     /// Quit: what the event loop's `exiting` does.
-    fn quit(mut self) {
+    pub(super) fn quit(mut self) {
         self.app.close_session();
     }
 
     /// Die without a goodbye. Nothing is saved; the kernel drops the
     /// lock, as it does for a killed process.
-    fn crash(self) {
+    pub(super) fn crash(self) {
         drop(self);
     }
 

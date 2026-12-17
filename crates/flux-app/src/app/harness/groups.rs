@@ -1,0 +1,207 @@
+//! Tab groups from the keys: the tab keys inside the group in front,
+//! going between groups, starting one and moving a tab to another,
+//! as each meets the find bar, the settings page and a full window.
+
+use std::ops::Range;
+
+use crate::app::PopupState;
+use crate::keys::Action;
+
+use super::scratch::Scratch;
+use super::test_app::{PROMPT, TestApp};
+
+/// Group 1 holding tab 0; group 2, in front, holding tabs 1 and 2,
+/// the last on screen. Tab `n`'s shell is shell `n`.
+pub(super) fn two_groups() -> Option<TestApp> {
+    let mut t = TestApp::new()?;
+    t.act(Action::NewGroup);
+    t.feed(1, PROMPT);
+    t.act(Action::NewTab);
+    t.feed(2, PROMPT);
+    assert_eq!(t.group_tabs(), [0..1, 1..3]);
+    assert_eq!(t.current_tab(), 2);
+    Some(t)
+}
+
+impl TestApp {
+    /// Each group's tabs, as places in the list of tabs.
+    pub(super) fn group_tabs(&self) -> Vec<Range<usize>> {
+        let groups = self.app.term.mux.groups();
+        groups.into_iter().map(|group| group.tabs).collect()
+    }
+
+    /// The id of the tab at `index`.
+    pub(super) fn tab_id(&self, index: usize) -> u64 {
+        self.app.term.mux.tabs[index].id
+    }
+
+    fn find_bar_open(&self) -> bool {
+        matches!(self.app.overlays.popup, PopupState::Search)
+    }
+}
+
+/// The tab keys count in the group in front: the first key is that
+/// group's first tab, and a key past its last tab does nothing.
+#[test]
+fn the_tab_keys_count_in_the_group_in_front() {
+    let Some(mut t) = two_groups() else { return };
+    t.act(Action::Tab1);
+    assert_eq!(t.current_tab(), 1, "group 2's first tab, not the list's");
+    t.act(Action::Tab2);
+    assert_eq!(t.current_tab(), 2);
+    t.act(Action::Tab3);
+    assert_eq!(t.current_tab(), 2, "group 2 has two tabs");
+    t.act(Action::Group1);
+    t.act(Action::Tab2);
+    assert_eq!(t.current_tab(), 0, "group 1 has one tab");
+}
+
+/// Going to a group shows the tab last in front there, puts the find
+/// bar away (it was the other tab's), and lays that tab's panes out
+/// in the window as it is now, though it changed size while they
+/// were not shown.
+#[test]
+fn going_to_a_group_closes_the_find_bar_and_lays_its_tab_out() {
+    let Some(mut t) = two_groups() else { return };
+    t.act(Action::Tab1);
+    let before = t.focus_width();
+    t.app.handle_resize(1200, 1000);
+    let width = t.focus_width();
+    assert!(width < before - 100.0, "{before} to {width}");
+    let told = t.resize_count(0);
+    t.act(Action::Find);
+    assert!(t.find_bar_open());
+
+    t.act(Action::Group1);
+    assert_eq!(t.current_tab(), 0);
+    assert!(!t.find_bar_open());
+    assert!((t.focus_width() - width).abs() < 0.5, "laid out afresh");
+    assert!(t.resize_count(0) > told, "its shell was told its new size");
+    t.act(Action::Group2);
+    assert_eq!(t.current_tab(), 1, "the tab last in front there");
+    t.act(Action::NextGroup);
+    assert_eq!(t.current_tab(), 0, "round from the last to the first");
+    t.act(Action::PrevGroup);
+    assert_eq!(t.current_tab(), 1);
+}
+
+/// A new group comes after the one in front, with a tab of its own,
+/// on screen; the find bar goes with the tab it was for.
+#[test]
+fn a_new_group_follows_the_one_in_front() {
+    let Some(mut t) = two_groups() else { return };
+    t.act(Action::Group1);
+    t.act(Action::Find);
+    t.act(Action::NewGroup);
+    assert_eq!(t.group_tabs(), [0..1, 1..2, 2..4]);
+    assert_eq!(t.current_tab(), 1);
+    assert_eq!(t.shells.lock().unwrap().len(), 4, "one shell started");
+    assert!(!t.find_bar_open());
+}
+
+/// Moving the tab on screen to another group leaves it on screen with
+/// its find bar open. The rows moved under a pointer that did not:
+/// the one under it now is the moved tab's, and its close button is
+/// the one that shows, and closes that tab.
+#[test]
+fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::NewGroup);
+    t.act(Action::NewTab);
+    t.act(Action::Group1);
+    t.act(Action::Tab1);
+    // Group 1 in front, its first tab on screen.
+    assert_eq!((t.group_tabs(), t.current_tab()), (vec![0..2, 2..4], 0));
+    let moving = t.tab_id(0);
+    // Below the last of four rows: no row is there yet.
+    let (x, y) = t.sidebar_entry(3);
+    let below = y + f64::from(t.sidebar_row(3).height);
+    t.move_to(x, below);
+    assert_eq!(t.app.sidebar.hover, None);
+    t.act(Action::Find);
+
+    t.act(Action::MoveTabNextGroup);
+    assert_eq!(t.group_tabs(), [0..1, 1..4]);
+    assert_eq!(t.tab_id(t.current_tab()), moving, "still on screen");
+    assert!(t.find_bar_open(), "a move is not a switch");
+    assert_eq!(t.app.sidebar.hover, Some(4), "the moved tab's row");
+    let (x, y) = t.sidebar_close_shown(4).expect("its close button");
+    t.click(x, y);
+    assert_eq!(t.tabs(), 3);
+    assert!((0..3).all(|index| t.tab_id(index) != moving), "it closed");
+}
+
+/// With the settings page in front, a move has no tab to move: the
+/// key is taken and nothing changes. Every other group key leaves the
+/// page for a shell of the group it brings forward, or of the new one.
+#[test]
+fn the_group_keys_on_the_settings_page() {
+    let Some(mut t) = two_groups() else { return };
+    t.act(Action::OpenSettings);
+    for action in [Action::MoveTabNextGroup, Action::MoveTabPrevGroup] {
+        assert!(t.app.run_action(action), "{action:?} is taken");
+        t.act(action);
+        assert!(t.app.term.settings_shown(), "{action:?} left the page");
+        assert_eq!(t.group_tabs(), [0..1, 1..3], "{action:?} moved a tab");
+    }
+    // Behind the page is group 2's: the step goes round to group 1,
+    // and from there back.
+    let steps = [
+        (Action::Group1, 0),
+        (Action::NextGroup, 2),
+        (Action::PrevGroup, 0),
+        (Action::Group2, 2),
+    ];
+    for (action, shown) in steps {
+        t.act(Action::OpenSettings);
+        t.act(action);
+        assert!(
+            !t.app.term.settings_shown(),
+            "{action:?} stayed on the page"
+        );
+        assert_eq!(t.current_tab(), shown, "{action:?}");
+    }
+    t.act(Action::OpenSettings);
+    t.act(Action::NewGroup);
+    assert!(!t.app.term.settings_shown());
+    assert_eq!(t.group_tabs(), [0..1, 1..3, 3..4]);
+    assert_eq!(t.current_tab(), 3);
+}
+
+/// At the most tabs, neither a new tab nor a new group starts a
+/// shell; the groups stay as they were, and the notice says why.
+#[test]
+fn at_the_most_tabs_neither_key_starts_a_shell() {
+    let Some(mut t) = two_groups() else { return };
+    for _ in 3..64 {
+        t.app.new_tab();
+    }
+    assert_eq!(t.tabs(), 64);
+    let spawned = t.shells.lock().unwrap().len();
+    for (action, what) in [(Action::NewTab, "tab"), (Action::NewGroup, "group")] {
+        t.act(action);
+        assert_eq!(t.shells.lock().unwrap().len(), spawned, "{action:?}");
+        assert_eq!(t.group_tabs(), [0..1, 1..64], "{action:?}");
+        assert_eq!(
+            t.notice_text(),
+            format!("could not open a new {what}: 64 tabs are open, the most there may be")
+        );
+    }
+}
+
+/// The window's title is the tab on screen's, as it was before there
+/// were groups, and a group's name does not join it.
+#[test]
+fn the_window_title_is_the_tabs_alone() {
+    let scratch = Scratch::new("group-title");
+    let Some(mut t) = TestApp::new() else { return };
+    t.cd(0, &scratch.folder("build"));
+    assert_eq!(t.app.window_title(), "build");
+    t.act(Action::NewGroup);
+    t.cd(1, &scratch.folder("deploy"));
+    assert!(t.app.term.mux.name_group(1, Some("sites".into())));
+    assert_eq!(t.app.window_title(), "deploy");
+    t.act(Action::Group1);
+    assert_eq!(t.app.window_title(), "build");
+}

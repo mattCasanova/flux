@@ -415,13 +415,18 @@ impl App {
 
     /// Window title follows the focused tab.
     pub(super) fn apply_focused_title(&self) {
-        let title = self
-            .term
-            .mux
-            .focused_tab()
-            .map_or_else(|| self.prefs.config.window.title.clone(), tab_label);
+        let title = self.window_title();
         if let Some(window) = &self.view.window {
             window.set_title(&title);
         }
+    }
+
+    /// The window's title: the focused tab's label, or the config's
+    /// title with no tab. The tab's group has no say in it.
+    pub(super) fn window_title(&self) -> String {
+        self.term
+            .mux
+            .focused_tab()
+            .map_or_else(|| self.prefs.config.window.title.clone(), tab_label)
     }
 }
