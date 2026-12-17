@@ -45,7 +45,8 @@ const ALLOWED: [Edges; 9] = [
     Edges {
         package: "flux-mux",
         ships: &["flux-types", "flux-terminal", "flux-input"],
-        tests: &[],
+        // The check of the tab groups logs what fails; a test reads it.
+        tests: &["flux-testlog"],
     },
     Edges {
         package: "flux-renderer",

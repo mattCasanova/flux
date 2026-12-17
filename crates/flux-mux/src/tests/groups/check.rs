@@ -1,6 +1,6 @@
 //! The check the groups are held to: each clause refuses the state
 //! that breaks it, by name. The states are made by hand, as no
-//! mutator makes them.
+//! mutator makes them. A change that finds them broken logs why.
 
 use super::super::support::mux_with_tabs;
 use super::grouped;
@@ -83,4 +83,21 @@ fn the_open_groups_front_is_the_tab_in_front() {
         &mux,
         "the open group 0's front is tab Some(0), and tab Some(1) is in front",
     );
+}
+
+#[test]
+fn a_change_that_finds_the_groups_broken_says_so() {
+    let mut mux = grouped(&[2]);
+    mux.tabs.pop();
+    let (named, log) = flux_testlog::logged(|| mux.name_group(0, Some("work".into())));
+    assert!(named);
+    assert_eq!(
+        flux_testlog::at(&log, log::Level::Error),
+        ["the tab groups do not hold: the groups hold 2 tabs and there are 1 shells"]
+    );
+
+    // Whole groups log nothing.
+    let mut mux = grouped(&[2]);
+    let (_, log) = flux_testlog::logged(|| mux.name_group(0, Some("work".into())));
+    assert!(log.is_empty(), "{log:?}");
 }
