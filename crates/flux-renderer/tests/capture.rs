@@ -9,6 +9,8 @@
 /// The tests, a file for each thing drawn; `pixels` is what they share.
 mod capture {
     mod cells;
+    mod changes;
+    mod changes_drawn;
     mod emoji;
     mod font;
     mod frame;

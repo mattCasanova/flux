@@ -87,21 +87,25 @@ impl Renderer {
         self.pane_y_shift.get(&pane_id).copied().unwrap_or(0)
     }
 
-    /// Forget every pane (tab switch): the new tab's panes repaint from
-    /// scratch and nothing from the old tab lingers.
+    /// Forget every pane and every changes column (tab switch): the
+    /// new tab's panes repaint from scratch and nothing from the old
+    /// tab lingers, its hits included.
     pub fn clear_panes(&mut self) {
         self.pane_instances.clear();
         self.pane_y_shift.clear();
         self.pane_scrollbars.clear();
+        self.changes.clear();
         self.frame_instances.clear();
         self.rebuild_combined_buffer();
     }
 
-    /// Forget a pane that closed.
+    /// Forget a pane that closed, and the changes column of a surface
+    /// of that id.
     pub fn remove_pane(&mut self, pane_id: u64) {
         self.pane_instances.remove(&pane_id);
         self.pane_y_shift.remove(&pane_id);
         self.pane_scrollbars.remove(&pane_id);
+        self.changes.remove(&pane_id);
         self.rebuild_combined_buffer();
     }
 
