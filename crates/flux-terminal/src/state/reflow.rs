@@ -6,9 +6,21 @@
 //! folder, and the oldest header can leave the scrollback as the
 //! lines grow taller. Where the block lands stands; what it ran goes
 //! with it only when the place found is certainly its own (see
-//! [`SpanFingerprint::ran`]).
+//! [`SpanFingerprint::ran`]). A block put on the wrong rows leaves
+//! its own rows with no block, and no fingerprint speaks for them
+//! at the next change: so the place is checked by the block's whole
+//! text, not by its header alone. The text is hashed just before
+//! the reflow and checked just after it, never kept across output.
+//!
+//! Still open: rows with no block whose first lines are, line for
+//! line, a block's whole text while they ran something else (a
+//! command that prints a block as it was drawn). The cost: the same
+//! command with other output, found one place off, keeps nothing;
+//! and every kept block's text is read twice at each change of width
+//! (about 3 ms more for a full scrollback of 10,000 lines).
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use alacritty_terminal::term::cell::Flags;
 
@@ -35,11 +47,16 @@ pub(super) struct SpanFingerprint {
     /// This block held the block-selection highlight.
     selected: bool,
     /// What the block ran. It goes where the block is found only
-    /// when the place is certainly the block's: its whole header is
-    /// there, and no other block in the change has that header and
-    /// ran something else. In any doubt the block keeps no line
-    /// (`NotKept`): a line on the wrong block is worse than none.
+    /// when the place is certainly the block's: its whole text is
+    /// there ([`SpanFingerprint::text`]), and no other block in the
+    /// change has its header and ran something else. In any doubt
+    /// the block keeps no line (`NotKept`): a line on the wrong block
+    /// is worse than none.
     ran: Ran,
+    /// For a block with something to carry, a hash of its text
+    /// ([`TerminalState::text_hash`]). `Nothing` is carried too: it
+    /// says which block "Re-run block" passes over.
+    text: Option<u64>,
 }
 
 /// For each fingerprint, whether another has the same whole header
@@ -100,8 +117,17 @@ impl TerminalState {
     /// Text of the logical line starting at grid `line` (joined across
     /// soft wraps, trailing blanks trimmed).
     pub(super) fn logical_line_text(&self, line: i64) -> String {
-        let bottom = num::i64_from_usize(self.rows);
         let mut text = String::new();
+        self.read_logical_line(line, &mut text);
+        text
+    }
+
+    /// [`Self::logical_line_text`] into `text`, which is emptied
+    /// first: a caller that reads many lines needs one buffer. The
+    /// grid line one past the end of the line read.
+    fn read_logical_line(&self, line: i64, text: &mut String) -> i64 {
+        let bottom = num::i64_from_usize(self.rows);
+        text.clear();
         let mut l = line;
         loop {
             let Some(row) = self.grid_row(l) else {
@@ -119,7 +145,8 @@ impl TerminalState {
             }
             l += 1;
         }
-        text.trim_end().to_string()
+        text.truncate(text.trim_end().len());
+        l + 1
     }
 
     /// The text of up to `n` logical lines from grid `line`, fewer
@@ -133,6 +160,26 @@ impl TerminalState {
             l = self.logical_line_end(l);
         }
         lines
+    }
+
+    /// A hash of the text of a block that starts at grid line `from`:
+    /// its `lines` logical lines when it has ended, every one to the
+    /// screen's bottom while it runs. Blank lines are left out: a
+    /// change of width keeps the text of each logical line, but not
+    /// how many blank rows lie under a running command's output.
+    fn text_hash(&self, from: i64, lines: Option<usize>) -> u64 {
+        let bottom = num::i64_from_usize(self.rows);
+        let mut hasher = DefaultHasher::new();
+        let mut text = String::new();
+        let (mut l, mut read) = (from, 0);
+        while l < bottom && lines.is_none_or(|lines| read < lines) {
+            l = self.read_logical_line(l, &mut text);
+            read += 1;
+            if !text.is_empty() {
+                text.hash(&mut hasher);
+            }
+        }
+        hasher.finish()
     }
 
     /// Grid line one past the end of the logical line starting at `line`.
@@ -242,6 +289,7 @@ impl TerminalState {
                     .min(num::i64_from_usize(self.rows));
                 self.count_logical_lines(start, end_line).max(1)
             });
+            let text = (*ran != Ran::NotKept).then(|| self.text_hash(start, total_lines));
             let echo = span
                 .prompt_end
                 .map(|(row, col)| self.echo_place(start, self.tracker.line(history, row), col));
@@ -254,6 +302,7 @@ impl TerminalState {
                 duration: span.duration,
                 selected: self.selected_block == Some(span.prompt_start),
                 ran: ran.clone(),
+                text,
             });
         }
         if below_screen > 0 {
@@ -309,7 +358,11 @@ impl TerminalState {
                 selected = Some(prompt_start);
             }
             search_from = end_line.unwrap_or(after_header);
-            let certain = !doubtful && self.logical_lines(start, fp.header.len()) == fp.header;
+            let certain = !doubtful
+                && self.logical_lines(start, fp.header.len()) == fp.header
+                && fp
+                    .text
+                    .is_some_and(|text| self.text_hash(start, fp.total_lines) == text);
             let ran = if certain { fp.ran } else { Ran::NotKept };
             new_spans.push(Entry { span, ran });
         }

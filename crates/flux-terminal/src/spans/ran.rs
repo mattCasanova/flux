@@ -103,10 +103,13 @@
 //! - A nested shell with Flux's script closes the outer command's
 //!   block at its first `D`; one without never closes it. `clear`
 //!   can take its own block with it. A change of width under the
-//!   alternate screen can lose a block. A block whose header reads
-//!   as a line of an open block's output can be found there after a
-//!   change of width, as its exit code can. In each, the line goes
-//!   with the block.
+//!   alternate screen can lose a block. In each, the line goes with
+//!   the block.
+//! - A block whose header reads as a line of an open block's output
+//!   can be found there after a change of width, as its exit code
+//!   can, and a block found one place off lands on its neighbour's
+//!   rows. It keeps its line only where the rows found hold its
+//!   whole text as it was (`state/reflow.rs`).
 //! - A folder over `ssh` reads as the same path here (OSC 7 keeps
 //!   the path and drops the host).
 

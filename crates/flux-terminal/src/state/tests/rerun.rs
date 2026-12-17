@@ -154,10 +154,11 @@ fn each_block_keeps_its_own_line_through_changes_of_width() {
 
 /// A block opened under one still running, whose first row reads as
 /// a row of the running block's output, is found on that row after a
-/// change of width (as its exit code is). Pinned, as known and left:
-/// its line goes with it, on the row it was found on.
+/// change of width (as its exit code is). Its line does not go with
+/// it: the text there is the running block's. Wrong build: a place
+/// taken as certain by the header alone (keeps "ls" there).
 #[test]
-fn a_block_found_on_a_running_blocks_output_keeps_its_own_line() {
+fn a_block_found_on_a_running_blocks_output_keeps_no_line() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     prompt(&mut state);
     state.submitted("make");
@@ -175,7 +176,7 @@ fn a_block_found_on_a_running_blocks_output_keeps_its_own_line() {
         })
         .collect();
     let make = ("$ make".to_string(), kept("make"), None);
-    let ls = ("$ ls".to_string(), kept("ls"), Some(0));
+    let ls = ("$ ls".to_string(), Ran::NotKept, Some(0));
     assert_eq!(found, [make, ls]);
     let ls_row = state.tracker.entries().nth(1).unwrap().span.prompt_start;
     assert_eq!(
