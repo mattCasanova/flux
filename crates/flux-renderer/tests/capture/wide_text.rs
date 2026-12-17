@@ -31,6 +31,7 @@ fn bar_frame(renderer: &mut Renderer, text: &str, cursor: Option<(usize, usize)>
         text: text.into(),
         cursor,
         paint: Vec::new(),
+        suggestion: None,
     }]);
     renderer.capture().unwrap()
 }

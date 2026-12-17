@@ -187,6 +187,7 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
             text: typed.into(),
             cursor: focused.then_some((0, typed.chars().count())),
             paint: Vec::new(),
+            suggestion: None,
         });
     }
     bars

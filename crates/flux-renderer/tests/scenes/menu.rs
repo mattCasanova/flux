@@ -200,6 +200,7 @@ fn menus_below(camera: &mut Camera) {
             text: typed.into(),
             cursor: Some((0, typed.chars().count())),
             paint: Vec::new(),
+            suggestion: None,
         }]);
         let about = detail(
             "plans/audits/",

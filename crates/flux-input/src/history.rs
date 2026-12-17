@@ -43,6 +43,7 @@
 mod entry;
 mod merge;
 mod store;
+mod suggestion;
 
 use std::collections::HashSet;
 use std::fs::OpenOptions;
