@@ -2,6 +2,7 @@
 //! has none. What it shows, and a press on it, are in `chips`.
 
 mod chips;
+mod folder;
 
 use crate::keys::Action;
 

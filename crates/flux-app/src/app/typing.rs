@@ -23,6 +23,9 @@ pub(crate) struct Typing {
     pub(crate) shell_history: Option<flux_shell::history::HistoryFile>,
     /// The completion menu's candidates and which is picked.
     pub(crate) autocomplete: Autocomplete,
+    /// The completion menu was opened by the folder in the strip: a
+    /// pick runs the `cd` it fills in, and Escape takes the `cd` away.
+    pub(crate) cd_on_pick: bool,
     /// Which of the completion menu's candidates is its first row:
     /// the menu shows only as many as fit above the cursor.
     pub(crate) menu_first: usize,
@@ -58,6 +61,7 @@ impl Typing {
             history,
             shell_history: None,
             autocomplete: Autocomplete::default(),
+            cd_on_pick: false,
             menu_first: 0,
             menu_detail: None,
             history_shown: Vec::new(),
