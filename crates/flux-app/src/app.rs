@@ -53,7 +53,7 @@ use crate::config::FluxConfig;
 pub(crate) use desktop::Desktop;
 pub(crate) use input::{KeyInput, Screen};
 pub(crate) use menu_link::MenuBarLink;
-pub(crate) use overlays::{Overlays, PopupState};
+pub(crate) use overlays::{MenuAnchor, OpenMenu, Overlays, PopupState};
 pub(crate) use preferences::Preferences;
 pub(crate) use sidebar::Sidebar;
 pub(crate) use terminals::Terminals;

@@ -237,7 +237,13 @@ impl App {
     /// The plus is lit: the pointer is on it, or its menu is open.
     const fn plus_lit(&self) -> bool {
         matches!(self.sidebar.hover, Some(Hover::Plus))
-            || matches!(self.overlays.popup, super::PopupState::PlusMenu)
+            || matches!(
+                &self.overlays.popup,
+                super::PopupState::Menu(super::OpenMenu {
+                    anchor: super::MenuAnchor::Plus,
+                    ..
+                })
+            )
     }
 
     /// What each row stands for, top to bottom, as the tabs and groups

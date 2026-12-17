@@ -1,5 +1,5 @@
-//! What the shortcut cheat sheet, the command palette and the
-//! sidebar plus's menu show.
+//! What the shortcut cheat sheet, the command palette and the menus
+//! hung from a thing (the sidebar plus's among them) show.
 //!
 //! Pure functions from the action registry and the live keymap to an
 //! [`OverlayPanel`]; the renderer draws it, `app/overlays.rs` handles
@@ -10,9 +10,11 @@ use flux_types::num;
 
 use crate::keys::{Action, Category, Keymap};
 
+mod menu;
 mod plus_menu;
 
-pub(crate) use plus_menu::PlusMenu;
+pub(crate) use menu::{Menu, MenuCommand};
+pub(crate) use plus_menu::plus_menu;
 
 /// Shown where an action has no chord bound.
 const UNBOUND: &str = "—";

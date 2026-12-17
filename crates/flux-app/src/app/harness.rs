@@ -42,6 +42,7 @@ mod history_panel;
 mod links;
 mod live_settings;
 mod menu_bar;
+mod menus;
 mod missing_font;
 mod mouse;
 mod mouse_reports;

@@ -11,9 +11,6 @@ pub(crate) struct Overlays {
     pub(crate) popup: PopupState,
     /// Command palette state: the query and the picked result.
     pub(crate) palette: crate::palette::Palette,
-    /// The menu under the sidebar's plus: where it hangs, the row
-    /// picked.
-    pub(crate) plus_menu: crate::palette::PlusMenu,
     /// Theme picker state: the list, the query, the highlight.
     pub(crate) theme_picker: crate::theme_picker::ThemePicker,
     /// The theme, and the faults found in it, from before the picker
@@ -31,8 +28,8 @@ pub(crate) struct Overlays {
 }
 
 impl Overlays {
-    /// True while the cheat sheet, the palette, the plus's menu, the
-    /// theme picker or the question asked before quitting is up.
+    /// True while the cheat sheet, the palette, a menu, the theme
+    /// picker or the question asked before quitting is up.
     pub(crate) const fn modal_open(&self) -> bool {
         let asking = match &self.quit_ask {
             Some(ask) => ask.is_dialog(),
@@ -43,7 +40,7 @@ impl Overlays {
                 self.popup,
                 PopupState::Shortcuts
                     | PopupState::Palette
-                    | PopupState::PlusMenu
+                    | PopupState::Menu(_)
                     | PopupState::Themes
             )
     }
@@ -55,7 +52,6 @@ impl Default for Overlays {
         Self {
             popup: PopupState::Hidden,
             palette: crate::palette::Palette::default(),
-            plus_menu: crate::palette::PlusMenu::default(),
             theme_picker: crate::theme_picker::ThemePicker::default(),
             theme_before_pick: None,
             theme_faults_unsaid: false,
@@ -77,9 +73,9 @@ pub(crate) enum PopupState {
     Shortcuts,
     /// Command palette is open. Modal; data lives in `Overlays::palette`.
     Palette,
-    /// The menu under the sidebar's plus is open. Modal; data lives
-    /// in `Overlays::plus_menu`.
-    PlusMenu,
+    /// A menu hung from a thing is open (the plus's, a block's): its
+    /// rows and its anchor. Modal.
+    Menu(super::menu::OpenMenu),
     /// Theme picker is open. Modal; data lives in `Overlays::theme_picker`.
     /// The highlighted theme is on show in the window behind it.
     Themes,
