@@ -1,7 +1,7 @@
-//! Walking the tabs with groups: the nth tab, the ring of next and
-//! previous, the groups themselves, and a click. Each with the open
-//! group away from the start of the list, where a flat index and a
-//! place in the group differ.
+//! Walking the tabs with groups: the ring of next and previous, the
+//! groups themselves, and a click. Each with the open group away from
+//! the start of the list, where a flat index and a place in the group
+//! differ.
 
 use super::{grouped, on_screen, shape};
 use crate::{MuxState, Page};
@@ -12,29 +12,6 @@ fn second_group_open() -> MuxState {
     assert!(mux.select_tab(2));
     assert_eq!(mux.open_group(), Some(1));
     mux
-}
-
-/// Tab n is the nth shell of the open group, not of the list; past
-/// the group's end nothing happens.
-#[test]
-fn the_nth_tab_is_counted_in_the_open_group() {
-    let mut mux = second_group_open();
-    assert!(mux.select_in_group(2));
-    assert_eq!(mux.current_tab, 4);
-    assert!(mux.select_in_group(0));
-    assert_eq!(mux.current_tab, 2);
-    assert!(!mux.select_in_group(0), "already in front");
-    assert!(!mux.select_in_group(3), "past the group's end");
-    assert_eq!(mux.current_tab, 2);
-
-    // Again in the last group, which starts at 5.
-    assert!(mux.select_group(2));
-    assert!(mux.select_in_group(0));
-    assert_eq!(mux.current_tab, 5);
-    assert!(mux.select_in_group(1));
-    assert_eq!(mux.current_tab, 6);
-    assert!(!mux.select_in_group(2));
-    assert_eq!(mux.open_group(), Some(2));
 }
 
 /// Next and previous go round the open group's shells and never
@@ -113,16 +90,11 @@ fn a_step_onto_the_page_remembers_the_shell_it_left() {
     mux.check_groups().unwrap();
 }
 
-/// From a page every walk leaves it: the nth tab of the group behind
-/// it, and the groups counted from that group.
+/// From a page every walk of the groups leaves it, counted from the
+/// group behind it.
 #[test]
 fn a_step_from_a_page_leaves_it() {
     let mut mux = second_group_open();
-    mux.select_tab(3);
-    mux.open_page(Page::Settings);
-    assert!(mux.select_in_group(0));
-    assert_eq!(mux.current_tab, 2, "group 1's first");
-
     mux.open_page(Page::Settings);
     assert!(mux.select_group(1), "the group behind the page");
     assert_eq!(mux.current_tab, 2, "its front, as last shown");
@@ -133,12 +105,6 @@ fn a_step_from_a_page_leaves_it() {
     mux.open_page(Page::Settings);
     assert!(mux.cycle_group(-1));
     assert_eq!((mux.open_group(), mux.current_tab), (Some(1), 2));
-
-    // Again from the last group, which starts at 5.
-    mux.select_tab(5);
-    mux.open_page(Page::Settings);
-    assert!(mux.select_in_group(1));
-    assert_eq!(mux.current_tab, 6);
 }
 
 /// Going to a group shows the tab last in front there, and the

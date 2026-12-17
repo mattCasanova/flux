@@ -61,7 +61,7 @@ impl Start {
 
 /// Every change that must end by running the check. A new one goes
 /// here.
-fn changes() -> [Change; 12] {
+fn changes() -> [Change; 11] {
     [
         ("create_tab", Start::Grouped, |mux| {
             mux.create_tab(seed(0, 80, 24)).is_ok()
@@ -74,9 +74,6 @@ fn changes() -> [Change; 12] {
             mux.current_tab == 5
         }),
         ("select_tab", Start::Grouped, |mux| mux.select_tab(3)),
-        ("select_in_group", Start::Grouped, |mux| {
-            mux.select_in_group(0)
-        }),
         ("select_group", Start::Grouped, |mux| mux.select_group(1)),
         ("cycle_group", Start::Grouped, |mux| mux.cycle_group(-1)),
         ("cycle_tab", Start::Grouped, |mux| mux.cycle_tab(1)),

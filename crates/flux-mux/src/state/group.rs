@@ -75,17 +75,6 @@ impl MuxState {
             .collect()
     }
 
-    /// Show the `n`th tab (from 0) of the open group. Past the group's
-    /// end does nothing. With a page in front it leaves the page.
-    /// Returns true if the focus changed.
-    pub fn select_in_group(&mut self, n: usize) -> bool {
-        let tab = self
-            .open_group()
-            .and_then(|group| self.range_of(group))
-            .and_then(|mut tabs| tabs.nth(n));
-        tab.is_some_and(|index| self.select_tab(index))
-    }
-
     /// Bring group `k` (from 0) forward: show its front tab. With a
     /// page in front it leaves the page. Returns true if the focus
     /// changed; false when there is no group `k` or it is already in
