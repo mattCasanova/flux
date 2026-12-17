@@ -24,6 +24,7 @@ mod completion_list;
 mod completion_place;
 mod config_reload;
 mod ghost;
+mod group_box;
 mod history;
 mod history_panel;
 mod links;

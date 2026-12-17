@@ -47,17 +47,21 @@ impl SidebarList {
     }
 
     /// The rows the box holds, if it is one that can be drawn: the
-    /// one place that says which group is open. A box that does not
-    /// start on a group's row, or holds no row of the list, is the
-    /// app's mistake: it is logged, and no box is drawn.
+    /// one place that says which group is open. The box must lie
+    /// inside the list, start on a group's row and hold only tabs'
+    /// rows after it; any other is the app's mistake, logged, and
+    /// drawn with no box.
     fn box_rows(&self) -> Option<Range<usize>> {
         let rows = self.open_box.clone()?;
-        let heads = matches!(self.rows.get(rows.start), Some(SidebarRow::Group(_)));
-        if heads && !rows.is_empty() && rows.end <= self.rows.len() {
+        let whole = self.rows.get(rows.clone()).is_some_and(|held| {
+            matches!(held, [SidebarRow::Group(_), tabs @ ..]
+                if tabs.iter().all(|row| matches!(row, SidebarRow::Tab(_))))
+        });
+        if whole {
             return Some(rows);
         }
         log::error!(
-            "the sidebar's box holds rows {rows:?} of {}: it must start on a group's row and end in the list. Drawn with no box",
+            "the sidebar's box holds rows {rows:?} of {}: it must lie in the list, start on a group's row and hold only tabs' rows after it. Drawn with no box",
             self.rows.len()
         );
         None
@@ -263,7 +267,8 @@ impl Renderer {
 mod tests {
     use super::*;
 
-    /// A group's row and two tabs' rows, with `open_box` for its box.
+    /// A tab's row, a group's row, two tabs' rows and another group's
+    /// row, with `open_box` for its box.
     fn list(open_box: Option<Range<usize>>) -> SidebarList {
         let tab = || {
             SidebarRow::Tab(SidebarEntry {
@@ -282,7 +287,7 @@ mod tests {
             hint: String::new(),
         });
         SidebarList {
-            rows: vec![tab(), group, tab(), tab()],
+            rows: vec![tab(), group.clone(), tab(), tab(), group],
             open_box,
         }
     }
@@ -297,8 +302,10 @@ mod tests {
             None,
             "it starts on a tab's row"
         );
-        assert_eq!(list(Some(1..5)).box_rows(), None, "it runs past the list");
-        assert_eq!(list(Some(4..5)).box_rows(), None, "it starts past the list");
+        assert_eq!(list(Some(1..5)).box_rows(), None, "it holds a second group");
+        assert_eq!(list(Some(4..5)).box_rows(), Some(4..5), "the last group");
+        assert_eq!(list(Some(4..6)).box_rows(), None, "it runs past the list");
+        assert_eq!(list(Some(5..6)).box_rows(), None, "it starts past the list");
         assert_eq!(list(Some(1..1)).box_rows(), None, "it holds no row");
     }
 }

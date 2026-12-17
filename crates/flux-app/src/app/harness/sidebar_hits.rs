@@ -213,3 +213,62 @@ fn a_press_in_the_strip_beside_a_row_takes_the_edge() {
     t.click(inmost - 1.0, y);
     assert_eq!(t.current_tab(), 0, "beside the strip: the row's");
 }
+
+/// The tabs' ids, top to bottom.
+fn ids(t: &TestApp) -> Vec<u64> {
+    t.app.term.mux.tabs.iter().map(|tab| tab.id).collect()
+}
+
+/// A shell exits in a background tab and its tab goes; then comes a
+/// press where the pointer already was, with no move and no frame
+/// between. Each press meets the tab drawn there now: on a row, the
+/// tab that moved up into it; on a close button, the tab whose row it
+/// is; where a row no longer is, nothing.
+#[test]
+fn after_a_shell_exits_a_press_meets_the_tab_now_there() {
+    let Some(mut t) = with_tabs(5) else { return };
+    // The tabs' ids; tab n's shell is shell n.
+    let id = ids(&t);
+    // On row 2 (tab 2), tab 1's shell exits: tab 3 moves up under the
+    // pointer.
+    t.move_to(100.0, top_of(&t, 2) + ROW / 2.0);
+    t.exit(1);
+    assert_eq!(ids(&t), [id[0], id[2], id[3], id[4]]);
+    t.mouse_down();
+    t.mouse_up();
+    let shown = t.app.term.mux.tabs[t.current_tab()].id;
+    assert_eq!(shown, id[3], "the row's tab now");
+    // On row 1's close button (tab 2), tab 4's shell exits below it.
+    let (x, y) = button_of(&t, 1);
+    t.move_to(x, y);
+    t.exit(4);
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(ids(&t), [id[0], id[3]], "tab 2 closed, as its button said");
+    // On row 1's close button (tab 3), tab 0's shell exits: the row
+    // the pointer was over is gone, and a press closes nothing.
+    let (x, y) = button_of(&t, 1);
+    t.move_to(x, y);
+    t.exit(0);
+    assert_eq!(ids(&t), [id[3]]);
+    t.mouse_down();
+    t.mouse_up();
+    assert_eq!(ids(&t), [id[3]], "nothing closed");
+}
+
+/// A resize that leaves the hovered row below the window's foot
+/// leaves it undrawn, and takes its card down. (Master placed the card
+/// level with where the row would have been, below the foot.)
+#[test]
+fn a_rows_card_goes_when_a_resize_leaves_the_row_undrawn() {
+    let Some(mut t) = with_tabs(11) else { return };
+    t.move_to(100.0, top_of(&t, 9) + ROW / 2.0);
+    let (_, _, top) = t.app.sidebar.last_card.clone().expect("a card");
+    assert_eq!(i64::from(top), num::i64_from_f64(top_of(&t, 9)));
+    t.app.handle_resize(1600, 950);
+    assert_eq!(t.app.sidebar.hover, Some(9), "the pointer did not move");
+    assert!(
+        t.app.sidebar.last_card.is_none(),
+        "a card for a row not drawn"
+    );
+}
