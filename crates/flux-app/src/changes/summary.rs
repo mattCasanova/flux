@@ -1,11 +1,11 @@
 //! A repository's changes as the page shows them: its root, its
 //! branch, each file with the lines it gained and lost, and the sums.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use flux_changes::numstat::{self, Lines, Stat};
 use flux_changes::path::GitPath;
-use flux_changes::status::{Entry, Head, Letter};
+use flux_changes::status::{Entry, Head, Letter, Stands};
 
 use super::AskError;
 use super::ask::Git;
@@ -46,7 +46,8 @@ pub(crate) enum Count {
     /// git's count.
     Lines(Lines),
     /// Nothing to count: no change on this side, or one git does not
-    /// count (a file it does not track, a file in conflict).
+    /// count (a file it does not track, a file in conflict: its
+    /// `stands` tells the two apart).
     Uncounted,
     /// git listed a change on this side and gave no count for it, or
     /// a count of another change: one that pairs the file with another
@@ -84,8 +85,14 @@ impl Git {
         if status.head.is_none() && !status.cut {
             return Err(AskError::NoBranch);
         }
-        let staged_lines = by_path(&staged);
-        let tree_lines = by_path(&tree);
+        let conflicted: HashSet<GitPath> = status
+            .entries
+            .iter()
+            .filter(|entry| matches!(entry.stands, Stands::Conflicted(_)))
+            .map(|entry| entry.path.clone())
+            .collect();
+        let staged_lines = by_path(&staged, &conflicted);
+        let tree_lines = by_path(&tree, &conflicted);
         let files: Vec<File> = status
             .entries
             .into_iter()
@@ -109,11 +116,20 @@ impl Git {
     }
 }
 
-/// Each path's count. git gives one row a path; a second is logged,
-/// and the first kept.
-fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, &Stat> {
+/// Each path's count. git gives one row a path, but for a file in
+/// conflict, which is in `conflicted`: in the tree it gives two (the
+/// unmerged pair as `0 0`, then the tree against its side). Such a
+/// file has no count, so its rows are passed over. A second row for
+/// any other path is logged, and the first kept.
+fn by_path<'a>(
+    stats: &'a numstat::Stats,
+    conflicted: &HashSet<GitPath>,
+) -> HashMap<&'a GitPath, &'a Stat> {
     let mut counts = HashMap::new();
     for stat in &stats.stats {
+        if conflicted.contains(&stat.path) {
+            continue;
+        }
         if counts.contains_key(&stat.path) {
             log::warn!(
                 "changes: git counted {} twice; the first count is kept",

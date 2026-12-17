@@ -251,6 +251,48 @@ fn a_rename_git_listed_and_counted_as_a_new_file_is_said_to_be_missing() {
     );
 }
 
+/// Mid-merge, git counts a file in conflict twice in the tree (the
+/// unmerged pair as `0 0`, then the tree against its side): it has
+/// no count, and nothing is logged. A file the merge staged cleanly
+/// is counted.
+#[test]
+fn a_file_in_conflict_has_no_count_and_its_two_rows_are_not_a_fault() {
+    let repo = Repo::new("summary-conflict");
+    repo.write("f.txt", "1\n2\n3\n");
+    repo.write("h.txt", "1\n");
+    repo.commit_all("base");
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    repo.write("f.txt", "1\nother\n3\n");
+    repo.write("h.txt", "1\n2\n");
+    repo.commit_all("other");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write("f.txt", "1\nmain\n3\n");
+    repo.commit_all("main");
+    let merged = repo.plain_git_in(repo.root(), &["merge", "-q", "other"]);
+    assert!(!merged.status.success(), "the merge stops in conflict");
+    let (changes, logged) =
+        flux_testlog::logged(|| repo.flux_git().changes(&repo.git_root()).unwrap());
+    let counted: Vec<(String, Count, Count)> = changes
+        .files
+        .iter()
+        .map(|file| (file.entry.path.shown(), file.staged, file.changed))
+        .collect();
+    assert_eq!(
+        counted,
+        [
+            ("h.txt".to_owned(), text(1, 0), Count::Uncounted),
+            ("f.txt".to_owned(), Count::Uncounted, Count::Uncounted),
+        ]
+    );
+    assert_eq!(changes.totals.left_out, 1);
+    let warned: Vec<&String> = logged
+        .iter()
+        .filter(|(level, _)| *level == Level::Warn)
+        .map(|(_, line)| line)
+        .collect();
+    assert_eq!(warned, Vec::<&String>::new());
+}
+
 /// git counts each path once. A second row for one is logged, and
 /// the first count is kept.
 #[test]
