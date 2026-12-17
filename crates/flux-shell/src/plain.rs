@@ -49,8 +49,4 @@ impl Shell for Plain {
     fn rc_files(&self) -> Vec<PathBuf> {
         vec![]
     }
-
-    fn spawn_args(&self) -> Vec<String> {
-        vec![]
-    }
 }

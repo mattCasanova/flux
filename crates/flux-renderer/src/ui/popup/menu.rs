@@ -2,7 +2,7 @@
 //! the card goes, and its rows.
 
 use crate::atlas::{GlyphStyle, UiLine, UiWeight};
-use crate::ui::completion::{CompletionMenu, PopupKind};
+use crate::ui::completion::{CompletionMenu, MenuSide, PopupKind};
 use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, measure};
 use flux_types::{Color, Rect, UiColors, num};
 
@@ -75,10 +75,60 @@ fn menu_left(cursor_x: f32, width: f32, pane_x: f32, pane_w: f32, margin: f32) -
         .round()
 }
 
+/// The card's top edge: just clear of the cursor's row (whose top is
+/// `row_y`) on the side asked for. Above, it is not pushed off the
+/// top of the window.
+fn menu_top(side: MenuSide, row_y: f32, cell_h: f32, height: f32, margin: f32) -> f32 {
+    match side {
+        MenuSide::Above => (row_y - margin - height).max(margin),
+        MenuSide::Below => row_y + cell_h + margin,
+    }
+    .round()
+}
+
+/// Each row's kind in words, shaped at `size`; and after it, for a
+/// menu of one row out of many, how far down the list it is
+/// (`in_row`).
+fn row_labels(
+    canvas: &mut Canvas<'_>,
+    asked: &CompletionMenu<'_>,
+    in_row: Option<(usize, usize)>,
+    size: f32,
+) -> Vec<UiLine> {
+    asked
+        .candidates
+        .iter()
+        .map(|(_, kind)| {
+            let label = match in_row {
+                Some((at, of)) => format!("{} · {at} of {of}", kind.label()),
+                None => kind.label().to_string(),
+            };
+            canvas.text(&label, size, UiWeight::Regular, f32::MAX)
+        })
+        .collect()
+}
+
+/// The line under the rows of a list longer than the menu: the lit
+/// entry's place and how many there are ("14 of 30"), in no more
+/// than `room` pixels.
+fn count_line(
+    canvas: &mut Canvas<'_>,
+    count: Option<(usize, usize)>,
+    size: f32,
+    room: f32,
+) -> Option<UiLine> {
+    let (at, of) = count?;
+    Some(canvas.text(&format!("{at} of {of}"), size, UiWeight::Regular, room))
+}
+
 /// The menu, placed: its card, how a row's width is shared out, and
 /// the sizes it is drawn at, in pixels.
 pub(super) struct Menu {
     pub(super) rect: Rect,
+    /// The side of the cursor's row it stands on.
+    pub(super) side: MenuSide,
+    /// The top and bottom its card stays between.
+    pub(super) band: (f32, f32),
     columns: MenuColumns,
     /// The space inside the card's edge, and inside each end of a row.
     pub(super) pad: f32,
@@ -93,6 +143,9 @@ pub(super) struct Menu {
     label_size: f32,
     /// Each row's kind in words, shaped.
     labels: Vec<UiLine>,
+    /// How far down a longer list the rows are ("14 of 30"), shaped:
+    /// a line under the rows, as tall as one.
+    count: Option<UiLine>,
 }
 
 impl Menu {
@@ -111,11 +164,10 @@ impl Menu {
         let label_gap = canvas.px(measure::MENU_LABEL_GAP);
         let margin = canvas.px(measure::MENU_MARGIN);
         let label_size = canvas.pt(measure::LABEL_PT);
-        let labels: Vec<_> = asked
-            .candidates
-            .iter()
-            .map(|(_, kind)| canvas.text(kind.label(), label_size, UiWeight::Regular, f32::MAX))
-            .collect();
+        // A menu of one row has no room for a line under it: what
+        // it would say there goes after the row's kind.
+        let in_row = asked.count.filter(|_| asked.candidates.len() == 1);
+        let labels = row_labels(canvas, asked, in_row, label_size);
         let label_w = labels.iter().map(|line| line.width).fold(0.0, f32::max);
         let longest = asked
             .candidates
@@ -130,7 +182,11 @@ impl Menu {
         };
         let least = canvas.pt(measure::MENU_LEAST);
         let columns = menu_columns(longest, row, least, asked.pane_w - margin * 2.0)?;
-        let height = pad * 2.0 + row_h * num::f32_from_usize(asked.candidates.len());
+        let count_room = columns.width - (pad + row_pad) * 2.0;
+        let under = asked.count.filter(|_| in_row.is_none());
+        let count = count_line(canvas, under, label_size, count_room);
+        let lines = asked.candidates.len() + usize::from(count.is_some());
+        let height = pad * 2.0 + row_h * num::f32_from_usize(lines);
         let left = menu_left(
             asked.pane_x + num::f32_from_usize(asked.col) * cell_w,
             columns.width,
@@ -140,9 +196,12 @@ impl Menu {
         );
         // It stands just clear of the cursor's row, and is not
         // pushed off the top of the window.
-        let top = (asked.row_y - margin - height).max(margin).round();
+        let (_, cell_h) = canvas.cell();
+        let top = menu_top(asked.side, asked.row_y, cell_h, height, margin);
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
+            side: asked.side,
+            band: asked.band,
             columns,
             pad,
             row_pad,
@@ -153,6 +212,7 @@ impl Menu {
             margin,
             label_size,
             labels,
+            count,
         })
     }
 
@@ -173,7 +233,8 @@ impl Menu {
         (rows, self.row_h, count)
     }
 
-    /// Draw the card and every row; `selected` is the lit one.
+    /// Draw the card, every row (`selected` is the lit one), and
+    /// under them the count, if the list is longer than the rows.
     pub(super) fn draw(
         &self,
         canvas: &mut Canvas<'_>,
@@ -190,6 +251,18 @@ impl Menu {
                 lit: index == selected,
             };
             self.draw_row(canvas, &entry, label, style);
+        }
+        if let Some(count) = &self.count {
+            let band = Band::new(
+                self.rows_top() + num::f32_from_usize(candidates.len()) * self.row_h,
+                self.row_h,
+            );
+            canvas.draw(
+                count,
+                self.rect.x + self.pad + self.row_pad,
+                band.text_top(self.label_size),
+                canvas.ui.input_dim,
+            );
         }
     }
 
@@ -364,6 +437,19 @@ mod tests {
         assert_eq!(menu_left(50.0, 200.0, 100.0, 600.0, 4.0), 104.0);
         // Wider than its pane's room: at the pane's left, not left of it.
         assert_eq!(menu_left(300.0, 900.0, 100.0, 600.0, 4.0), 104.0);
+    }
+
+    /// Compared as whole pixels: a top is rounded to one.
+    #[test]
+    fn the_menu_stands_clear_of_the_cursor_s_row_on_the_side_asked() {
+        // The cursor's row from 300 to 320, a menu 100 tall, a
+        // margin of 4.
+        let top = |side, row_y| num::usize_from_f32(menu_top(side, row_y, 20.0, 100.0, 4.0));
+        assert_eq!(top(MenuSide::Above, 300.0), 196, "ends 4 above the row");
+        assert_eq!(top(MenuSide::Below, 300.0), 324, "starts 4 below it");
+        // Above with too little room: at the top, not off it.
+        assert_eq!(top(MenuSide::Above, 60.0), 4);
+        assert_eq!(top(MenuSide::Below, 0.0), 24);
     }
 
     #[test]

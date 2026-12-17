@@ -43,15 +43,26 @@ pub enum PaneNode {
     },
 }
 
-/// Gap between split panes, in pixels. A divider line is drawn down
+/// Gap between split panes, in points. A divider line is drawn down
 /// its middle, and so is the border of the pane in focus: half the
 /// gap is the room between that line and each pane's text.
 pub const SPLIT_GUTTER: f32 = 14.0;
 
+/// The gap between split panes in pixels, on a screen with `scale`
+/// pixels to a point (2 on a Retina screen).
+///
+/// It is [`SPLIT_GUTTER`] points, to the nearest whole pixel, so it
+/// grows with the screen's scale as the window's padding does. The
+/// model has no window: whoever lays a tab out says the scale.
+#[must_use]
+pub fn split_gutter(scale: f32) -> f32 {
+    (SPLIT_GUTTER * scale).round()
+}
+
 impl PaneNode {
     /// Assign a viewport to every leaf by walking the tree over
-    /// `available`. Split children are separated by `SPLIT_GUTTER`.
-    pub fn layout(&mut self, available: Rect) {
+    /// `available`. Split children are separated by `gutter` pixels.
+    pub fn layout(&mut self, available: Rect, gutter: f32) {
         match self {
             Self::Leaf(pane) => pane.viewport = available,
             Self::Page(_) => {}
@@ -61,16 +72,17 @@ impl PaneNode {
                 first,
                 second,
             } => {
-                let (a, b) = split_rect(available, *axis, *ratio);
-                first.layout(a);
-                second.layout(b);
+                let (a, b) = split_rect(available, *axis, *ratio, gutter);
+                first.layout(a, gutter);
+                second.layout(b, gutter);
             }
         }
     }
 
     /// Divider line rectangles between split children (for drawing),
-    /// in the same coordinates as the last `layout`.
-    pub fn dividers(&self, available: Rect, out: &mut Vec<Rect>) {
+    /// in the same coordinates, and with the same `gutter`, as the
+    /// last `layout`.
+    pub fn dividers(&self, available: Rect, gutter: f32, out: &mut Vec<Rect>) {
         if let Self::Split {
             axis,
             ratio,
@@ -78,7 +90,7 @@ impl PaneNode {
             second,
         } = self
         {
-            let (a, b) = split_rect(available, *axis, *ratio);
+            let (a, b) = split_rect(available, *axis, *ratio, gutter);
             out.push(match axis {
                 SplitAxis::Horizontal => {
                     Rect::new(a.x + a.width, a.y, b.x - (a.x + a.width), a.height)
@@ -87,8 +99,8 @@ impl PaneNode {
                     Rect::new(a.x, a.y + a.height, a.width, b.y - (a.y + a.height))
                 }
             });
-            first.dividers(a, out);
-            second.dividers(b, out);
+            first.dividers(a, gutter, out);
+            second.dividers(b, gutter, out);
         }
     }
 
@@ -210,9 +222,8 @@ impl PaneNode {
     }
 }
 
-/// Split `r` along `axis` at `ratio`, leaving `SPLIT_GUTTER` between.
-fn split_rect(r: Rect, axis: SplitAxis, ratio: f32) -> (Rect, Rect) {
-    let g = SPLIT_GUTTER;
+/// Split `r` along `axis` at `ratio`, leaving `g` pixels between.
+fn split_rect(r: Rect, axis: SplitAxis, ratio: f32, g: f32) -> (Rect, Rect) {
     match axis {
         SplitAxis::Horizontal => {
             let w = ((r.width - g) * ratio).max(0.0);

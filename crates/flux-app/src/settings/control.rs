@@ -265,6 +265,7 @@ impl Setting {
             | Self::ScrollbackLines => self.number_control(config, typing),
             Self::BoldBright => Control::Toggle(config.theme.bold_is_bright.unwrap_or(true)),
             Self::InputColor => Control::Toggle(config.input.color),
+            Self::CompletionHidden => Control::Toggle(config.completion.show_hidden),
             Self::CursorUnderline => Control::Toggle(config.cursor.style == "underline"),
             Self::CursorBlink => Control::Toggle(config.cursor.blink),
             Self::SidebarVisible => Control::Toggle(config.sidebar.visible),
@@ -310,6 +311,7 @@ impl Setting {
             Self::Shortcuts => Outcome::Run(Action::ShowShortcuts),
             Self::BoldBright => set(Value::Bool(!config.theme.bold_is_bright.unwrap_or(true))),
             Self::InputColor => set(Value::Bool(!config.input.color)),
+            Self::CompletionHidden => set(Value::Bool(!config.completion.show_hidden)),
             Self::CursorUnderline => set(Value::Text(
                 if config.cursor.style == "underline" {
                     "block"

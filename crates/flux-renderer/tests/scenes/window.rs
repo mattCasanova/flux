@@ -4,11 +4,12 @@ use super::card::full_card;
 use super::history::{history_rows, key_hints};
 use super::input::painted;
 use super::menu::{candidates, detail};
-use super::panes::{styled_grid, view};
+use super::panes::{grid_in, styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
-    CompletionMenu, HistoryPanel, INPUT_PREFIX_COLS, InputBar, NoticeTone, Renderer, TabStatus,
+    CompletionMenu, GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone,
+    Renderer, TabStatus,
 };
 use flux_types::Rect;
 
@@ -68,6 +69,47 @@ pub(crate) fn window_scenes(camera: &mut Camera) {
         renderer.set_pane_frames(&[], Some(room), room, room);
     });
     camera.shot("window-everything", everything);
+    camera.shot("window-pane-cleared-to-its-prompt", cleared_to_its_prompt);
+    font_not_installed(camera);
+}
+
+/// One pane cleared to its prompt (Cmd+K): an empty view, anchored
+/// on the row above the prompt it hides, over the input bar with what
+/// was typed still in it.
+fn cleared_to_its_prompt(renderer: &mut Renderer, stage: Stage) {
+    let (room, outer, _) = stage.pane_room();
+    renderer.set_pane_frames(&[], Some(room), room, outer);
+    // The room less the bar, in points: 900 by 640, less the
+    // titlebar, the padding and the bar.
+    let mut grid = grid_in(renderer, stage, (884.0, 528.0));
+    grid.cursor = Some((0, grid.rows - 2));
+    renderer.set_pane_grid(1, &grid, view([room.x, room.y], true, false));
+    let typed = "git status";
+    renderer.set_input_bars(&[InputBar {
+        origin: [room.x, stage.window().1 - stage.px(70.0)],
+        width: room.width,
+        text: typed.into(),
+        cursor: Some((0, typed.chars().count())),
+        paint: Vec::new(),
+        suggestion: None,
+    }]);
+}
+
+/// A window whose terminal font is not installed, as it is at
+/// launch: the text in the monospace font used in its place, and
+/// the notice that says so.
+fn font_not_installed(camera: &mut Camera) {
+    let stage = camera.stage;
+    let mut renderer = camera.renderer_in("NoSuchFontXyz", GlyphStyle::Regular);
+    let grid = styled_grid(&renderer, stage);
+    let origin = [stage.px(8.0), stage.px(42.0)];
+    renderer.set_pane_grid(1, &grid, view(origin, false, false));
+    let used = renderer.terminal_family().to_string();
+    renderer.set_notice(
+        &format!("config: no font named \"NoSuchFontXyz\" is installed; using {used}"),
+        NoticeTone::Warning,
+    );
+    camera.snap("window-font-not-installed", &renderer);
 }
 
 /// Every layer at once, each over the ones painted before it.
@@ -89,6 +131,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         text: typed.into(),
         cursor: Some((0, typed.chars().count())),
         paint: painted(),
+        suggestion: None,
     }]);
     renderer.set_autocomplete_popup(&CompletionMenu {
         candidates: &candidates(4),
@@ -97,6 +140,9 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         pane_w: width - stage.px(468.0),
         col: typed.chars().count() + INPUT_PREFIX_COLS,
         row_y: bar_y + renderer.cell_metrics().height,
+        side: MenuSide::Above,
+        count: None,
+        band: (0.0, f32::MAX),
         detail: Some(&detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],

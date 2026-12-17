@@ -36,7 +36,7 @@ pub(crate) const EMPTY_CATCH_ALLS: usize = 11;
 pub(crate) const UNWRAP_ORS: usize = 51;
 
 /// `.map_or(…)` and `.map_or_else(…)` calls.
-pub(crate) const MAP_ORS: usize = 40;
+pub(crate) const MAP_ORS: usize = 34;
 
 /// `let _name = …` bindings: a value held and never read. There
 /// are none; one that must be (a guard held to the end of a block)

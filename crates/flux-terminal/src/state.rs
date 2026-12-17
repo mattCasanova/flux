@@ -20,16 +20,19 @@ use crate::blocks::BlockCapture;
 use crate::spans::{AbsRow, Span, SpanTracker};
 
 mod block_nav;
+mod clear;
 mod feed;
 mod marks;
 mod program;
 mod reflow;
 mod search;
+mod text;
 mod view;
 mod viewport;
 
 pub use program::KeyboardAsked;
 use search::SearchState;
+pub use text::ScreenText;
 pub use viewport::SelectMode;
 
 /// Extra history rows allocated above the configured scrollback.
@@ -187,7 +190,8 @@ pub struct TerminalState {
     /// Oldest absolute row the snapshot may pull into view to fill
     /// blank rows. Advances on screen clears so a cleared screen stays
     /// cleared (except for the block that cleared it — see
-    /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, and resets.
+    /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, resets, and the
+    /// pane's own clear, which sets it at the live prompt.
     view_floor: AbsRow,
     /// What each block looked like when a full-screen program took
     /// the screen, kept while it has it. A width change then reflows
@@ -324,6 +328,16 @@ impl TerminalState {
     #[must_use]
     pub const fn blocks_enabled(&self) -> bool {
         self.blocks_enabled
+    }
+
+    /// The column the next character written goes in, on the
+    /// cursor's row: the cursor's own, or one past the last column
+    /// when a character has just filled the row. alacritty then
+    /// leaves the cursor on the last column with that cell written
+    /// (`input_needs_wrap`), and what comes next goes to the next row.
+    fn insertion_column(&self) -> usize {
+        let cursor = &self.term.grid().cursor;
+        cursor.point.column.0 + usize::from(cursor.input_needs_wrap)
     }
 
     /// The grid's row at `line` (0 is the top of the screen, lines

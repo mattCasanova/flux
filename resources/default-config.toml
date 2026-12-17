@@ -54,11 +54,27 @@ confirm_quit = "running"
 # changing it never changes how Flux behaves.
 #
 # Built in:
-#   tokyo-night-storm   (the default)
+#   tokyo-night-storm     (the default)
 #   tokyo-night
-#   tokyo-night-day     (light)
+#   tokyo-night-day       (light)
+#   tokyo-night-neon
 #   catppuccin-mocha
-#   catppuccin-latte    (light)
+#   catppuccin-macchiato
+#   catppuccin-frappe
+#   catppuccin-latte      (light)
+#   gruvbox-dark
+#   nord
+#   dracula
+#   rose-pine
+#   everforest-dark
+#   kanagawa
+#   solarized-dark
+#   solarized-light       (light)
+#   one-dark
+#   ayu-mirage
+#   harbor
+#   lagoon
+#   outatime
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
 # and name it here. Only `background` and `foreground` are required;
@@ -135,12 +151,32 @@ font_family = ""
 # the theme's own red, green, yellow, magenta and cyan.
 color = true
 
+[completion]
+# What Tab offers after a command that takes a path. Names that start
+# with a dot (.git, .zshrc) are offered with the rest, after them.
+# Set to false to leave them out until you type the dot: `ls .` and
+# Tab always offers them.
+show_hidden = true
+
 [terminal]
 # Let a program in a pane put text on the system clipboard (OSC 52).
 # It is how vim, tmux and others copy from the far side of ssh. Each
 # write is noted in the log, by its size and never its text. false
 # refuses them. No program is ever let read the clipboard.
 osc52_write = true
+
+[shell]
+# Start each pane's shell as a login shell. A login shell reads its
+# login files: zsh reads ~/.zprofile and ~/.zlogin, bash reads
+# ~/.bash_profile, others read ~/.profile. (bash then reads ~/.bashrc
+# only if ~/.bash_profile says to, as in any Mac terminal.)
+#   "auto"   on macOS, where Terminal.app and iTerm2 do the same and
+#            ~/.zprofile is where Homebrew puts itself on the PATH;
+#            not on Linux, where the session read them at login
+#   true     always
+#   false    never
+# Takes effect in the next Flux you start.
+login = "auto"
 
 [scrollback]
 # Scrollback capacity in lines. 0 disables history entirely.
@@ -157,6 +193,14 @@ lines = 10000
 # prompt), tints each completed command's prompt + command rows as a
 # header, and marks failures in red with the exit code. Set to false
 # for the classic stream with the shell prompt visible.
+enabled = true
+
+[accessibility]
+# Let accessibility clients (macOS) read the text you type into: the
+# input box at a prompt, the screen while a program has the keys. A
+# dictation app reads it to see that its text landed. macOS asks you
+# before any app may read it. false offers it to none.
+# Takes effect in the next Flux you start.
 enabled = true
 
 [keys]
@@ -195,6 +239,7 @@ enabled = true
 # prev_block       = "cmd+shift+up"    # Linux: ctrl+alt+up
 # next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
 # copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
+# clear_pane       = "cmd+k"           # scrollback and blocks go; prompt and typing stay. Linux: ctrl+shift+k
 #
 # -- Config --
 # sidebar_rail     = "cmd+shift+b"     # sidebar as icons, or back to full. Linux: ctrl+alt+b

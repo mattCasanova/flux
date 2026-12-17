@@ -14,10 +14,12 @@ use std::path::Path;
 use crate::platform;
 
 mod edit;
+mod shell;
 mod theme;
 mod usable;
 
 pub(crate) use edit::{edit_toml_file, set_in_place, set_theme_name, set_values};
+pub(crate) use shell::ShellConfig;
 pub(crate) use theme::ThemeConfig;
 
 /// The default config file — compiled in from resources/default-config.toml.
@@ -83,6 +85,9 @@ pub(crate) struct FluxConfig {
     /// `[input]` — the box commands are typed in.
     #[serde(default)]
     pub input: InputConfig,
+    /// `[completion]` — what Tab offers in the input box.
+    #[serde(default)]
+    pub completion: CompletionConfig,
     /// `[cursor]` — the text cursor's shape, and whether it blinks.
     #[serde(default)]
     pub cursor: CursorConfig,
@@ -93,6 +98,12 @@ pub(crate) struct FluxConfig {
     /// `[terminal]` — what a program in a pane may ask of Flux.
     #[serde(default)]
     pub terminal: TerminalConfig,
+    /// `[shell]` — how a pane's shell is started.
+    #[serde(default)]
+    pub shell: ShellConfig,
+    /// `[accessibility]` — what accessibility clients may read.
+    #[serde(default)]
+    pub accessibility: AccessibilityConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]
@@ -207,6 +218,20 @@ impl Default for InputConfig {
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct CompletionConfig {
+    /// Offer names that start with a dot when no dot is typed. With
+    /// a dot typed they are always offered.
+    #[serde(default = "default_true")]
+    pub show_hidden: bool,
+}
+
+impl Default for CompletionConfig {
+    fn default() -> Self {
+        Self { show_hidden: true }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub(crate) struct TerminalConfig {
     /// A program in a pane may put text on the system clipboard
     /// (OSC 52). No program may read the clipboard, whatever this
@@ -218,6 +243,20 @@ pub(crate) struct TerminalConfig {
 impl Default for TerminalConfig {
     fn default() -> Self {
         Self { osc52_write: true }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct AccessibilityConfig {
+    /// Offer the window to accessibility clients (macOS): the text
+    /// typed into, which a dictation app reads. Read at launch.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl Default for AccessibilityConfig {
+    fn default() -> Self {
+        Self { enabled: true }
     }
 }
 

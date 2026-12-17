@@ -50,7 +50,14 @@ impl App {
                 }
             }
             let allowed = self.prefs.config.terminal.osc52_write;
-            super::clipboard::programs_asked(pane, clipboard_asks, allowed, &mut self.desktop);
+            super::clipboard::programs_asked(pane, clipboard_asks, allowed, &mut self.desktop, now);
+        }
+        // A shell that has ended has no later moment for a clipboard
+        // write of its pane that waits: it is carried out now.
+        for (_, pane) in self.term.mux.all_panes_mut() {
+            if news.exited_panes.contains(&pane.id) {
+                super::clipboard::last_write_of_a_pane_that_ended(pane, &mut self.desktop);
+            }
         }
         // Sidebar news: bells and finished commands in background tabs.
         for tab_idx in bells {
@@ -84,6 +91,8 @@ impl App {
     /// `typed_stale`: a new folder or new names, which what is typed
     /// in the input bar is painted by.
     fn redraw_after_output(&mut self, typed_stale: bool) {
+        let now = self.now();
+        self.access.mark_output(now);
         // Raw-mode state can change on any PTY output (vim enters alt
         // screen on launch, fzf flips termios, etc.). Re-check before
         // rendering the next frame.

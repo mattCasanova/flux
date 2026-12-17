@@ -120,6 +120,8 @@ fn edit_menu() -> MenuSpec {
             Do(Action::CopyBlockOutput),
             Sep,
             Do(Action::Find),
+            Sep,
+            Do(Action::ClearPane),
         ],
     }
 }

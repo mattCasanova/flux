@@ -6,6 +6,7 @@
 
 mod lines;
 mod recall;
+mod suggest;
 
 use crate::history::CommandHistory;
 
@@ -221,6 +222,12 @@ impl InputEditor {
             Some(_) if text.chars().count() == 1 => EditKind::TypeWord,
             _ => EditKind::Other, // paste, newline, multi-char
         };
+        self.insert_as(kind, text);
+    }
+
+    /// Insert `text` at the cursor as an edit of `kind`: how it joins
+    /// the undo step before it.
+    fn insert_as(&mut self, kind: EditKind, text: &str) {
         self.settle_cursor();
         self.record(kind);
         self.leave_recall();

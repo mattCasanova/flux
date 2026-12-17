@@ -37,7 +37,7 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 /// The themes built into Flux: file name (without `.toml`) and text.
 /// `resources/themes/tokyo-night-storm.toml` doubles as the commented
 /// reference for writing one.
-pub(crate) const BUILT_IN: [(&str, &str); 8] = [
+pub(crate) const BUILT_IN: [(&str, &str); 21] = [
     (
         "tokyo-night-storm",
         include_str!("../../../resources/themes/tokyo-night-storm.toml"),
@@ -69,6 +69,55 @@ pub(crate) const BUILT_IN: [(&str, &str); 8] = [
     (
         "catppuccin-latte",
         include_str!("../../../resources/themes/catppuccin-latte.toml"),
+    ),
+    (
+        "gruvbox-dark",
+        include_str!("../../../resources/themes/gruvbox-dark.toml"),
+    ),
+    ("nord", include_str!("../../../resources/themes/nord.toml")),
+    (
+        "dracula",
+        include_str!("../../../resources/themes/dracula.toml"),
+    ),
+    (
+        "rose-pine",
+        include_str!("../../../resources/themes/rose-pine.toml"),
+    ),
+    (
+        "everforest-dark",
+        include_str!("../../../resources/themes/everforest-dark.toml"),
+    ),
+    (
+        "kanagawa",
+        include_str!("../../../resources/themes/kanagawa.toml"),
+    ),
+    (
+        "solarized-dark",
+        include_str!("../../../resources/themes/solarized-dark.toml"),
+    ),
+    (
+        "solarized-light",
+        include_str!("../../../resources/themes/solarized-light.toml"),
+    ),
+    (
+        "one-dark",
+        include_str!("../../../resources/themes/one-dark.toml"),
+    ),
+    (
+        "ayu-mirage",
+        include_str!("../../../resources/themes/ayu-mirage.toml"),
+    ),
+    (
+        "harbor",
+        include_str!("../../../resources/themes/harbor.toml"),
+    ),
+    (
+        "lagoon",
+        include_str!("../../../resources/themes/lagoon.toml"),
+    ),
+    (
+        "outatime",
+        include_str!("../../../resources/themes/outatime.toml"),
     ),
 ];
 

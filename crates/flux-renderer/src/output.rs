@@ -15,7 +15,9 @@ use crate::core::{CellInstance, color_matches};
 use crate::renderer::{CursorStyle, Renderer};
 use anchor::bottom_anchor_shift;
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
-use flux_types::{CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, num};
+use flux_types::{
+    CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, cells, num, tinted,
+};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
@@ -29,21 +31,6 @@ pub struct PaneView {
     /// This pane decides the window padding color (alt-screen sync,
     /// scrolled tint). Exactly one pane per frame should.
     pub drives_clear_color: bool,
-}
-
-/// Blend a configurable tint over a cell's background — the tint's
-/// own alpha channel is the blend strength; result is opaque.
-fn blend_tint(bg: Color, tint: Color) -> Color {
-    blend_over(bg, tint, tint.a)
-}
-
-fn blend_over(bg: Color, tint: Color, alpha: f32) -> Color {
-    Color::new(
-        tint.r * alpha + bg.r * (1.0 - alpha),
-        tint.g * alpha + bg.g * (1.0 - alpha),
-        tint.b * alpha + bg.b * (1.0 - alpha),
-        1.0,
-    )
 }
 
 /// What every row of one pane's grid is drawn with: where the pane
@@ -63,16 +50,27 @@ struct PaneCells {
     /// A cell whose background is this color is not painted: it is
     /// the window's own.
     clear: Color,
-    /// How thick the line under underlined text is.
-    underline: f32,
+    /// Where the line under underlined text and the line through
+    /// struck text go, and how thick they are.
+    lines: crate::atlas::TextLines,
     /// The cell (col, row) a block cursor starts on, if one is shown.
     block_cursor: Option<(usize, usize)>,
+}
+
+/// Where a row of a pane is drawn to: its cells, and what goes over
+/// all of them: the lines under and through its text, and the glyphs
+/// of a cell of several code points, which may be wider than their
+/// cell (a sign asked for as an emoji) and would be cut by the next
+/// cell's background.
+struct RowOut<'a> {
+    cells: &'a mut Vec<CellInstance>,
+    lines: Vec<CellInstance>,
 }
 
 /// Where one character of a row is drawn: its top-left pixel, how
 /// many cells it covers, and whether a block cursor is under it.
 #[derive(Clone, Copy)]
-struct CellAt {
+struct CellAt<'a> {
     x: f32,
     y: f32,
     span: usize,
@@ -81,6 +79,9 @@ struct CellAt {
     /// cell (its second half was erased), so its glyph runs on over
     /// this one and has to be painted out.
     after_cut_wide: bool,
+    /// All the cell's code points, when it holds more than its one
+    /// character: they are shaped and drawn together.
+    joined: Option<&'a str>,
 }
 
 impl PaneCells {
@@ -92,19 +93,19 @@ impl PaneCells {
 }
 
 /// A cell's background: its own, with the tint of a search match or
-/// of the selection over it. (The flags come from the terminal's
-/// content-anchored selection, so they are already right for a
-/// scrolled view.)
+/// of the selection over it at the tint's own alpha. (The flags come
+/// from the terminal's content-anchored selection, so they are
+/// already right for a scrolled view.)
 #[inline]
 fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
     if cell.flags.contains(CellFlags::SEARCH_MATCH) {
         if cell.flags.contains(CellFlags::SEARCH_FOCUS) {
-            blend_tint(cell.bg, ui.search_focus)
+            tinted(cell.bg, ui.search_focus)
         } else {
-            blend_tint(cell.bg, ui.search_match)
+            tinted(cell.bg, ui.search_match)
         }
     } else if cell.flags.contains(CellFlags::SELECTION) {
-        blend_tint(cell.bg, ui.selection)
+        tinted(cell.bg, ui.selection)
     } else {
         cell.bg
     }
@@ -154,6 +155,7 @@ impl Renderer {
 
         let mut instances = self.pane_instances.remove(&pane_id).unwrap_or_default();
         instances.clear();
+        let mut lines = Vec::new();
         // A block cursor goes under its character, which is then
         // drawn inverted on it. An underline goes over everything in
         // its cell — the cell's own background, the tail of a `g` —
@@ -168,7 +170,16 @@ impl Renderer {
             if row_y + pane.cell_h > pane.bottom + 0.5 {
                 break; // shifted below the pane — clipped
             }
-            self.pane_row(grid, row, &pane, &mut instances);
+            let mut out = RowOut {
+                cells: &mut instances,
+                lines: std::mem::take(&mut lines),
+            };
+            self.pane_row(grid, row, &pane, &mut out);
+            lines = out.lines;
+            // Over every cell of the row: a glyph's box is painted
+            // with its background and would cut a line drawn first,
+            // or a glyph that runs on from the cell before.
+            instances.append(&mut lines);
         }
         instances.extend(cursor.filter(|_| !block));
         if let Some(sticky) = &grid.sticky_header {
@@ -208,7 +219,7 @@ impl Renderer {
             } else {
                 Color::new(-1.0, -1.0, -1.0, 0.0)
             },
-            underline: (cell_h * 0.06).round().max(1.0),
+            lines: self.atlas.text_lines,
             block_cursor,
         }
     }
@@ -244,7 +255,7 @@ impl Renderer {
         grid: &TerminalGrid,
         row: usize,
         pane: &PaneCells,
-        instances: &mut Vec<CellInstance>,
+        out: &mut RowOut<'_>,
     ) {
         let y = pane.row_y(row);
         // The column a block cursor starts in on this row, if it is here.
@@ -260,22 +271,25 @@ impl Renderer {
                 span: cells_wide(grid, row, col),
                 under_cursor: cursor_col == Some(col),
                 after_cut_wide,
+                joined: grid.joined_at(row, col),
             };
-            self.pane_cell(grid.get(row, col), at, pane, instances);
+            self.pane_cell(grid.get(row, col), at, pane, out);
             after_cut_wide = cut_wide(grid, row, col);
             col += at.span;
         }
     }
 
-    /// One character of a pane's grid: its background, the line
-    /// under it if it is underlined, and its glyph.
+    /// One character of a pane's grid: its background and its glyph,
+    /// and, kept for the end of the row, the line under it if it is
+    /// underlined and the line through it if it is struck.
     fn pane_cell(
         &mut self,
         cell: &CellData,
-        at: CellAt,
+        at: CellAt<'_>,
         pane: &PaneCells,
-        instances: &mut Vec<CellInstance>,
+        out: &mut RowOut<'_>,
     ) {
+        let instances = &mut *out.cells;
         let width = pane.cell_w * num::f32_from_usize(at.span);
         let cell_bg = tinted_bg(cell, &self.ui);
         // Paint the background across the whole cell rect when it
@@ -303,22 +317,35 @@ impl Renderer {
         } else {
             (text_color(cell, cell_bg), cell_bg)
         };
-        // Hidden text (SGR 8) shows its background and nothing else.
-        let hidden = cell.flags.contains(CellFlags::HIDDEN);
-        // Underlined text (SGR 4), and links: a line under the cell,
-        // in the text's own color.
-        if cell.flags.contains(CellFlags::UNDERLINE) && !at.under_cursor && !hidden {
-            let thick = pane.underline;
-            let under = [at.x, (at.y + pane.cell_h - thick * 2.0).round()];
-            instances.push(CellInstance::solid(under, [width, thick], fg));
+        if shows_text(cell) {
+            let style = self.cell_style(cell.flags);
+            let baseline = pane.baseline;
+            let character = cell.character;
+            if let Some(text) = at.joined {
+                let glyphs = self.joined_glyphs(text, style, [at.x, at.y], fg);
+                out.lines.extend(glyphs);
+            } else {
+                self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
+            }
         }
-        if !shows_text(cell) {
+        // Hidden text (SGR 8) shows its background and nothing else.
+        if cell.flags.contains(CellFlags::HIDDEN) {
             return;
         }
-        let style = self.cell_style(cell.flags);
-        let baseline = pane.baseline;
-        let character = cell.character;
-        self.render_glyph(character, style, at.x, at.y, baseline, fg, bg, instances);
+        // Underlined text (SGR 4), links, and struck text (SGR 9): a
+        // line in the text's own color (the cursor's text color under
+        // a block cursor), placed from the baseline.
+        let lines = pane.lines;
+        let mut line = |top: f32| {
+            let size = [width, lines.thick];
+            out.lines.push(CellInstance::solid([at.x, top], size, fg));
+        };
+        if cell.flags.contains(CellFlags::UNDERLINE) {
+            line(lines.underline_top(at.y, pane.baseline, pane.cell_h));
+        }
+        if cell.flags.contains(CellFlags::STRIKE) {
+            line(lines.strike_top(at.y, pane.baseline, pane.cell_h));
+        }
     }
 
     /// The style a cell's glyph is drawn in. When a cell has no style
@@ -360,23 +387,35 @@ impl Renderer {
         let width = num::f32_from_usize(cols) * cell_w;
         instances.push(CellInstance::solid([pad_x, pad_y], [width, cell_h], bar_bg));
         let marker = if sticky.running { "… " } else { "❯ " };
-        let text = marker.chars().chain(sticky.command.chars());
+        let marker_chars = marker.chars().count();
+        let text = format!("{marker}{}", sticky.command);
         let baseline = self.atlas.baseline_offset;
         let style = self.default_style;
-        for (i, ch) in text.enumerate() {
-            if num::f32_from_usize(i + 1) * cell_w > width {
+        // A character stands after the cells of those before it: a
+        // wide one takes two, as it does in the grid below.
+        for at in cells::placed(&text) {
+            if at.col + at.cells > cols {
                 break;
             }
-            if ch == ' ' {
+            if at.character == ' ' {
                 continue;
             }
-            let color = if i < marker.chars().count() {
+            let color = if at.index < marker_chars {
                 self.ui.accent
             } else {
                 fg
             };
-            let x = pad_x + num::f32_from_usize(i) * cell_w;
-            self.render_glyph(ch, style, x, pad_y, baseline, color, bar_bg, instances);
+            let x = pad_x + num::f32_from_usize(at.col) * cell_w;
+            self.render_glyph(
+                at.character,
+                style,
+                x,
+                pad_y,
+                baseline,
+                color,
+                bar_bg,
+                instances,
+            );
         }
     }
 }

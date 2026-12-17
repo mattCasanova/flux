@@ -10,20 +10,22 @@
 //! nodes are splits with an axis and a ratio. Viewports are computed
 //! by walking the tree over the content rectangle.
 
+mod clipboard;
 pub mod layout;
 mod pane;
 mod state;
 mod tab;
 mod tree;
 
+pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
 pub use layout::{Layout, NodeLayout, TabLayout};
 pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
     TITLE_SETTLE, activity,
 };
-pub use state::MuxState;
+pub use state::{GroupView, MuxState, TabsFull};
 pub use tab::{Attention, Page, Tab};
-pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis};
+pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis, split_gutter};
 
 #[cfg(test)]
 mod tests;

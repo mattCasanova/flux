@@ -2,7 +2,7 @@
 //! each one that cannot.
 
 use anyhow::{Context, Result, bail};
-use flux_types::{Color, ResolvedTheme, UiColors};
+use flux_types::{Color, ResolvedTheme, UiColors, is_light};
 
 use super::{ANSI_KEYS, BUILT_IN, LIGHT_STOCK};
 
@@ -182,8 +182,7 @@ pub(super) fn tidy(text: &str, most: usize) -> String {
 /// The sixteen colors of the built-in theme that suits `background`:
 /// the default dark theme's, or the light one's.
 fn stock_colors(background: Color) -> [Color; 16] {
-    let light = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b > 0.5;
-    if !light {
+    if !is_light(background) {
         return ResolvedTheme::default().ansi;
     }
     light_stock_colors().unwrap_or_else(|e| {

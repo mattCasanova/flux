@@ -169,7 +169,6 @@ mod tests {
         shell.integration_script().is_empty()
             && shell.injection_method().is_none()
             && shell.rc_files().is_empty()
-            && shell.spawn_args().is_empty()
             && shell.history().path() == Path::new("")
     }
 

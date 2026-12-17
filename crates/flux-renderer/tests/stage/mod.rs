@@ -94,7 +94,8 @@ impl Stage {
 
     /// The room the panes share and the space it sits in (under the
     /// titlebar, the window's padding inside it), and the gap between
-    /// two panes.
+    /// two panes: 14 points, as the app lays panes out (`flux-mux`'s
+    /// `SPLIT_GUTTER`), so twice the pixels on a 2x screen.
     pub(crate) fn pane_room(self) -> (Rect, Rect, f32) {
         let (width, height) = self.window();
         let pad = self.px(8.0);
@@ -105,7 +106,7 @@ impl Stage {
             height - self.top() - pad * 2.0,
         );
         let outer = Rect::new(0.0, self.top(), width, height - self.top());
-        (room, outer, self.px(9.0))
+        (room, outer, self.px(14.0))
     }
 }
 

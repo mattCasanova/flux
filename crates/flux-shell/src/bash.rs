@@ -40,8 +40,4 @@ impl Shell for Bash {
     fn rc_files(&self) -> Vec<PathBuf> {
         crate::in_home(&[".bash_profile", ".bashrc"])
     }
-
-    fn spawn_args(&self) -> Vec<String> {
-        vec!["--login".into()]
-    }
 }

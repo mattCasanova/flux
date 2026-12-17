@@ -5,6 +5,7 @@
 //! selection's text out of the grid snapshot. A program in a pane
 //! may copy too (OSC 52), if the config lets it; none may paste.
 
+use flux_mux::ClipboardWrite;
 use flux_terminal::clipboard::{ClipboardAsk, MOST_BYTES};
 
 use super::{App, Desktop};
@@ -26,13 +27,17 @@ fn worth_saying(count: &mut u64) -> Option<String> {
 }
 
 /// The programs in `pane` asked these things of the clipboard (OSC
-/// 52) in one batch of output, oldest first. `allowed` is
-/// `[terminal] osc52_write`.
+/// 52) in one batch of output, read at `now`, oldest first.
+/// `allowed` is `[terminal] osc52_write`.
 ///
-/// Of the writes that are let through, the last is carried out,
-/// through `desktop` as every copy is: the ones before it would
-/// have been replaced at once. It is noted in the log by its size:
-/// the text itself may be private and is never logged.
+/// Of the writes that are let through, only the last counts: the
+/// ones before it would have been replaced at once. It is carried
+/// out here if the pane has written nothing for a window of time
+/// (`flux_mux::CLIPBOARD_WINDOW`); inside the window it waits, in
+/// place of any write already waiting, for [`App::run_timers`] to
+/// carry it out when the window ends. So a program that writes
+/// without end, a read at a time, costs one write a window, and its
+/// last write is never lost.
 ///
 /// With writes off, every write is refused; one that could not be
 /// read has its own warning all the same. A read is refused
@@ -45,6 +50,7 @@ pub(super) fn programs_asked(
     asks: Vec<ClipboardAsk>,
     allowed: bool,
     desktop: &mut Desktop,
+    now: std::time::Instant,
 ) {
     let mut writes = 0usize;
     let mut last = None;
@@ -57,7 +63,47 @@ pub(super) fn programs_asked(
     let Some(text) = last else {
         return;
     };
-    let (id, bytes) = (pane.id, text.len());
+    if let Some(write) = pane.clipboard_writes.wrote(text, writes, now) {
+        carry_out(pane.id, write, desktop);
+    }
+}
+
+/// Carry out the write of `pane` that waited, if its window has
+/// ended by `now`. When the timers are to look again: the end of
+/// the window of a write still waiting.
+///
+/// Writes switched off since it was asked for: it is refused, as a
+/// write asked for now would be.
+pub(super) fn write_that_waited(
+    pane: &mut crate::mux::Pane,
+    allowed: bool,
+    desktop: &mut Desktop,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    if let Some(write) = pane.clipboard_writes.due(now) {
+        match text_to_write(pane, ClipboardAsk::Write(write.text), allowed) {
+            Some(text) => carry_out(pane.id, ClipboardWrite { text, ..write }, desktop),
+            None => log::debug!("pane {}: the write that waited is dropped", pane.id),
+        }
+    }
+    pane.clipboard_writes.deadline()
+}
+
+/// The shell of `pane` has ended: the write that waited is carried
+/// out now, for the pane has no later moment.
+pub(super) fn last_write_of_a_pane_that_ended(pane: &mut crate::mux::Pane, desktop: &mut Desktop) {
+    if let Some(write) = pane.clipboard_writes.take_waiting() {
+        carry_out(pane.id, write, desktop);
+    }
+}
+
+/// Put `write`, asked for by a program in pane `id`, on the
+/// clipboard, through `desktop` as every copy is. It is noted in
+/// the log by its size, and by how many writes it replaced: the
+/// text itself may be private and is never logged.
+fn carry_out(id: u64, write: ClipboardWrite, desktop: &mut Desktop) {
+    let ClipboardWrite { text, writes } = write;
+    let bytes = text.len();
     // Said once the clipboard has the text, not before.
     if !desktop.set_clipboard_text(text) {
         log::warn!(
@@ -69,7 +115,7 @@ pub(super) fn programs_asked(
         log::info!("pane {id}: a program put {bytes} bytes on the clipboard (OSC 52)");
     } else {
         log::info!(
-            "pane {id}: a program put {bytes} bytes on the clipboard (OSC 52): the last of {writes} writes in one batch of output, in place of the {} before it",
+            "pane {id}: a program put {bytes} bytes on the clipboard (OSC 52): the last of {writes} writes, in place of the {} before it",
             writes - 1
         );
     }
@@ -174,6 +220,22 @@ impl App {
         }
 
         self.view.request_redraw();
+    }
+
+    /// Carry out every pane's clipboard write whose window has ended
+    /// by `now`. When to look again, if a write still waits.
+    pub(super) fn carry_out_clipboard_writes(
+        &mut self,
+        now: std::time::Instant,
+    ) -> Option<std::time::Instant> {
+        let allowed = self.prefs.config.terminal.osc52_write;
+        let desktop = &mut self.desktop;
+        self.term
+            .mux
+            .all_panes_mut()
+            .into_iter()
+            .filter_map(|(_, pane)| write_that_waited(pane, allowed, desktop, now))
+            .min()
     }
 
     /// Copy the most recent finished block's output — no selection

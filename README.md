@@ -46,14 +46,19 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   on lit. Up and Down move, Enter runs it, Esc puts back what you
   were typing; a click on a row takes it. `Ctrl+R` searches: type a
   few words, in any order, and the list narrows to commands that
-  hold them. The history is your shell's own (its history file is
-  read, never written), with what you ran in Flux, shared by every
-  pane. A command typed with a space before it is not kept.
+  hold them. As you type, the rest of the newest command that starts
+  with what you typed shows dim after the cursor: Right or End takes
+  it, Alt+Right takes its next word. The history is your shell's own
+  (its history file is read, never written), with what you ran in
+  Flux, shared by every pane. A command typed with a space before it
+  is not kept.
 - **A completion menu that says what things are.** `Tab` lists the
   folders and files that fit, each with an icon and its kind; a card
   beside the list gives the path, the size or how many items, when
   it last changed, and its permissions. Enter or a click fills the
-  name in.
+  name in. A long list scrolls, under the arrows, `Tab` and the
+  wheel. Names that start with a dot come last; `[completion]
+  show_hidden = false` leaves them out until you type the dot.
 - **An interface font of its own.** Flux's own screens (sidebar,
   settings, menus, panels) are set apart from the terminal's text:
   `[ui] font_size` (or Settings) grows and shrinks all of them
@@ -76,11 +81,16 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   `❯` of the input box have theme colors of their own (`input_rule`,
   `input_prompt`).
 - **Themes.** A theme is a file of colors and nothing else, so
-  changing it never changes how Flux behaves. Five are built in:
-  Tokyo Night (Storm, Night, Day, and Neon: Storm with purple text
-  and hot pink accents) and Catppuccin (Mocha, Macchiato, Frappé, Latte: the official
-  palette, chrome included). Pick
-  one with `Cmd+Shift+K` (or "Change theme" in the command palette):
+  changing it never changes how Flux behaves. Twenty-one are built
+  in: Tokyo Night (Storm, Night, Day, and Neon: Storm with purple
+  text and hot pink accents), Catppuccin (Mocha, Macchiato, Frappé,
+  Latte), Gruvbox Dark, Nord, Dracula, Rosé Pine, Everforest Dark,
+  Kanagawa, Solarized (Dark and Light), One Dark, Ayu Mirage, and
+  Flux's own Harbor (a calm blue), Lagoon (an ocean green) and
+  Outatime (the 1980s). The others take their colors from the
+  projects they are named for, chrome included; where Flux changed
+  one so that it can be seen, the theme's file says which. Pick one
+  with `Cmd+Shift+K` (or "Change theme" in the command palette):
   each theme shows in the live window as you move through the list.
   Enter keeps it and writes `[theme] name` in your config, comments
   untouched; Esc puts the old one back. To make
@@ -153,7 +163,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 - **Programs can copy, never paste.** A program in a pane may put
   text on the clipboard (OSC 52), which is how vim and tmux copy
   from the far side of ssh. Each write is noted in the log by its
-  size, never its text, and one over 1 MiB is refused.
+  size, never its text, and one over 1 MiB is refused. A program
+  that writes over and over is held to one write every tenth of a
+  second for its pane; the last one is always kept.
   `[terminal] osc52_write = false` (or the switch on the settings
   page) refuses them all. A program that asks to read the clipboard
   is always refused.
@@ -166,9 +178,22 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   terminal: no input box, no blocks, every key straight to the
   shell. With `SHELL` unset or naming nothing that is there, Flux
   runs `/bin/zsh`, or `/bin/sh` where there is no zsh.
+  On macOS every shell is a login shell, as in Terminal.app and
+  iTerm2, so zsh reads `~/.zprofile` (where Homebrew sets the
+  `PATH`) and bash reads `~/.bash_profile`; on Linux it is not, as
+  in GNOME Terminal. `[shell] login` (`"auto"`, `true` or `false`)
+  says otherwise.
 - **Everything themed from one file** — the terminal palette and every
   chrome color (sidebar, input box, titlebar, popups, tints), plus every
   keyboard shortcut, in `~/.config/flux/config.toml`.
+- **Accessibility clients** (macOS): Flux tells them the text you
+  type into, as Terminal.app does. At a prompt that is the input
+  box; while a program has the keys, the text on screen; the caret
+  in both. A dictation app reads it to see that its text landed.
+  macOS asks you before any app may read it, Flux reads nothing
+  until one asks, and it does nothing a client asks of it.
+  `[accessibility] enabled = false` offers it to none, from the
+  next launch.
 
 ## Shortcuts (macOS defaults; all rebindable under `[keys]`)
 
@@ -189,6 +214,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |
+| `Cmd+K` | clear the pane: the scrollback and blocks go; the prompt and what you typed stay |
 | `Cmd+Z` / `Cmd+Shift+Z` | undo / redo in the input box |
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 

@@ -21,8 +21,10 @@ fn split_lays_out_side_by_side_and_focuses_the_new_pane() {
     assert_eq!(mux.focused_pane().unwrap().id, new, "new pane takes focus");
 
     let tab = mux.focused_tab_mut().unwrap();
-    tab.root
-        .layout(Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0));
+    tab.root.layout(
+        Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0),
+        SPLIT_GUTTER,
+    );
     let a = tab.root.find(first).unwrap().viewport;
     let b = tab.root.find(new).unwrap().viewport;
     assert_eq!(a.x, 0.0);
@@ -33,6 +35,7 @@ fn split_lays_out_side_by_side_and_focuses_the_new_pane() {
     let mut dividers = Vec::new();
     tab.root.dividers(
         Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0),
+        SPLIT_GUTTER,
         &mut dividers,
     );
     assert_eq!(dividers.len(), 1);
@@ -49,12 +52,10 @@ fn nested_split_and_directional_focus() {
     // The right pane is split in two: c below b.
     let (mut mux, [a, b, c]) = three_panes();
     let tab = mux.focused_tab_mut().unwrap();
-    tab.root.layout(Rect::new(
-        0.0,
-        0.0,
-        200.0 + SPLIT_GUTTER,
-        100.0 + SPLIT_GUTTER,
-    ));
+    tab.root.layout(
+        Rect::new(0.0, 0.0, 200.0 + SPLIT_GUTTER, 100.0 + SPLIT_GUTTER),
+        SPLIT_GUTTER,
+    );
     assert_eq!(tab.root.ids(), vec![a, b, c]);
     let vb = tab.root.find(b).unwrap().viewport;
     let vc = tab.root.find(c).unwrap().viewport;

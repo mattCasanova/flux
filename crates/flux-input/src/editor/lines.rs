@@ -8,10 +8,12 @@
 //! handling. Nothing in R5 calls them — they're pure additive data-
 //! model scaffolding.
 //!
-//! Column math uses `.chars().count()`, which is right for Latin text
-//! and wrong for wide-character CJK (a CJK glyph is one `char` but
-//! two cells). Text shaping in #20 will fix that; for now all of
-//! multi-line editing treats columns as character counts.
+//! Up and down keep the cursor's cell, as the input box draws it: a
+//! wide character (CJK, an emoji) is one `char` and two cells
+//! (`flux_types::cells`). `cursor_col_in_line` is still a count of
+//! characters: what the box is handed, and it works out the cells.
+
+use flux_types::cells;
 
 use super::InputEditor;
 
@@ -61,8 +63,9 @@ impl InputEditor {
         self.insert_str("\n");
     }
 
-    /// Move the cursor up one line, preserving the column where
-    /// possible (clamped to the length of the target line).
+    /// Move the cursor up one line, keeping its cell where possible
+    /// (the end of a shorter line; before a wide character whose
+    /// middle the cell is).
     /// Returns `false` if already on line 0.
     pub fn move_up(&mut self) -> bool {
         self.break_group();
@@ -72,25 +75,19 @@ impl InputEditor {
         let Some((above, current_line)) = self.before_cursor().rsplit_once('\n') else {
             return false; // already on the first line
         };
-        let col = current_line.chars().count();
+        let cell = cells::str_cells(current_line);
         let prev_line = above.rsplit_once('\n').map_or(above, |(_, line)| line);
         let prev_line_start = above.len() - prev_line.len();
-
-        // Walk `col` chars into the previous line, or stop at its end.
-        let target_offset = prev_line
-            .char_indices()
-            .nth(col)
-            .map_or(prev_line.len(), |(i, _)| i);
-        self.cursor = prev_line_start + target_offset;
+        self.cursor = prev_line_start + bytes_to_cell(prev_line, cell);
         true
     }
 
-    /// Move the cursor down one line, preserving the column where
-    /// possible (clamped to the length of the target line).
+    /// Move the cursor down one line, keeping its cell as
+    /// [`Self::move_up`] does.
     /// Returns `false` if already on the last line.
     pub fn move_down(&mut self) -> bool {
         self.break_group();
-        let col = self.current_line().chars().count();
+        let cell = cells::str_cells(self.current_line());
 
         // Next line starts right after the next '\n' from the cursor.
         let (before, after) = self.at_cursor();
@@ -102,11 +99,7 @@ impl InputEditor {
         // Next line ends at the following '\n' or the buffer end.
         let next_line = below.split_once('\n').map_or(below, |(line, _)| line);
 
-        let target_offset = next_line
-            .char_indices()
-            .nth(col)
-            .map_or(next_line.len(), |(i, _)| i);
-        self.cursor = next_line_start + target_offset;
+        self.cursor = next_line_start + bytes_to_cell(next_line, cell);
         true
     }
 
@@ -121,4 +114,14 @@ impl InputEditor {
     fn current_line_start(&self) -> usize {
         self.before_cursor().len() - self.current_line().len()
     }
+}
+
+/// How many bytes of `line` come before cell `cell`: those of the
+/// characters that end at or before it. All of `line` when it is
+/// not that wide.
+fn bytes_to_cell(line: &str, cell: usize) -> usize {
+    let fit = cells::chars_that_fit(line, cell);
+    line.char_indices()
+        .nth(fit)
+        .map_or(line.len(), |(at, _)| at)
 }

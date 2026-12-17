@@ -68,7 +68,7 @@ const MIN_COLUMN: usize = 40;
 const PROMPT: &str = "❯  ";
 
 pub(super) fn width(text: &str) -> usize {
-    text.chars().count()
+    flux_types::cells::str_cells(text)
 }
 
 /// One line of a column before it is given a position.

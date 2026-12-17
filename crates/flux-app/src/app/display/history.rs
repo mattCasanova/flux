@@ -37,6 +37,7 @@ pub(super) fn history_panel(
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
+    let title = counted(title, stood_on, shown, places.len());
     let on_screen = || places.iter().skip(first).take(shown).copied();
     let rows = on_screen()
         .map(|index| flux_renderer::HistoryRow {
@@ -59,6 +60,20 @@ pub(super) fn history_panel(
         },
         on_screen().collect(),
     ))
+}
+
+/// `title` with how far back the walk is, when there are more
+/// commands than the `shown` rows: "HISTORY · 3 of 120", the newest
+/// being 1, or only how many there are while none is stood on. As
+/// the completion menu says it under its rows.
+pub(super) fn counted(title: String, stood_on: Option<usize>, shown: usize, all: usize) -> String {
+    if all <= shown {
+        return title;
+    }
+    match stood_on {
+        Some(at) => format!("{title} · {} of {all}", all.saturating_sub(at)),
+        None => format!("{title} · {all}"),
+    }
 }
 
 /// The commands on offer, as places in the history, and the panel's

@@ -255,14 +255,15 @@ fn numpad_digits_do_not_trigger_navigation_chords() {
 #[test]
 fn letters_never_fall_back_to_the_unmodified_key() {
     let map = Keymap::defaults_for(true);
-    // Physical K: QWERTY "k" with Cmd, Dvorak "t" without.
+    // Physical K: QWERTY "k" with Cmd, Dvorak "t" without. Cmd+K's
+    // action, not Cmd+T's.
     assert_eq!(
         map.action_for(
             &Key::Character("k".into()),
             &Key::Character("t".into()),
             mods(true, false, false, false)
         ),
-        None
+        Some(Action::ClearPane)
     );
     // Same with Shift held: "I" typed, Dvorak "c" underneath.
     assert_eq!(

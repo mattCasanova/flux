@@ -46,6 +46,27 @@ fn tabs_list_matches_the_registry_names() {
     assert_eq!(tab_rows, Action::TABS.len());
 }
 
+/// `run_action` hands each action on as its category's own, to the
+/// one function that runs that category. `area` puts every action
+/// under the category the table lists it in, and the category's own
+/// action turns back into the same action: none is handed on as
+/// another, and none twice.
+#[test]
+fn each_action_is_handed_on_as_itself_under_its_own_category() {
+    for action in Action::ALL {
+        let (category, back) = match action.area() {
+            Area::Tabs(own) => (Category::Tabs, Action::from(own)),
+            Area::Panes(own) => (Category::Panes, Action::from(own)),
+            Area::Blocks(own) => (Category::Blocks, Action::from(own)),
+            Area::Edit(own) => (Category::Edit, Action::from(own)),
+            Area::Scroll(own) => (Category::Scroll, Action::from(own)),
+            Area::View(own) => (Category::View, Action::from(own)),
+        };
+        assert_eq!(category, action.info().category, "{action:?}");
+        assert_eq!(back, *action, "{action:?}");
+    }
+}
+
 /// The names users already have in `[keys]` must keep working.
 #[test]
 fn config_names_are_stable() {
@@ -66,6 +87,7 @@ fn config_names_are_stable() {
         "find",
         "copy",
         "copy_block_output",
+        "clear_pane",
         "paste",
         "undo",
         "redo",
@@ -115,6 +137,7 @@ fn scopes_match_the_shipped_routing() {
         ScrollPageDown,
         PrevBlock,
         NextBlock,
+        ClearPane,
     ];
     let anywhere = [Copy, CopyBlockOutput, Paste];
     for action in Action::ALL {

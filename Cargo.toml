@@ -20,6 +20,10 @@ etagere = "0.2"
 
 # Terminal
 alacritty_terminal = "0.26"
+# How many cells wide a character is. The version alacritty_terminal
+# places characters in the grid by, so that Flux's own text (the
+# input box, the sticky header) lines up with it.
+unicode-width = "0.2"
 
 # PTY
 portable-pty = "0.9"

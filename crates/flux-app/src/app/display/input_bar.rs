@@ -12,6 +12,7 @@ impl App {
     /// (alt state, editor line count) changed — that resizes only the
     /// panes whose dimensions actually changed.
     pub(in crate::app) fn update_input_display(&mut self) {
+        self.access.mark_changed();
         if self.term.chrome_dirty() {
             self.apply_window_layout();
             self.update_display();
@@ -33,7 +34,12 @@ impl App {
             self.typing.painted_line = newly_painted;
         }
         self.note_bar_cursor(&bars);
-        let menu_room = anchor.as_ref().map_or(0.0, |at| at.room);
+        // No pane in focus at a prompt: no room, and a menu left up
+        // from before is taken down.
+        let menu_room = match &anchor {
+            Some(at) => at.room,
+            None => super::MenuRoom::default(),
+        };
         let menu = self.menu_shown(menu_room);
         let Some(renderer) = &mut self.view.renderer else {
             return;
@@ -49,7 +55,14 @@ impl App {
                 pane_x: at.pane_x,
                 pane_w: at.pane_width,
                 col: at.col + flux_renderer::INPUT_PREFIX_COLS,
-                row_y: at.row_y,
+                // Above the cursor's row; below the last line typed.
+                row_y: match menu.side {
+                    flux_renderer::MenuSide::Above => at.row_y,
+                    flux_renderer::MenuSide::Below => at.last_row_y,
+                },
+                side: menu.side,
+                count: menu.count,
+                band: menu.band,
                 detail: menu.detail.as_ref(),
             });
         } else if !matches!(self.overlays.popup, PopupState::Search) {
@@ -77,6 +90,7 @@ impl App {
             history_frame,
             history_row,
             panes_top,
+            window_bottom: num::f32_from_u32(self.view.screen.height),
         };
         let mut laid = BarsLaidOut {
             bars: Vec::new(),
@@ -92,6 +106,9 @@ impl App {
             if focused {
                 laid.focused_only = one.focused_only;
             }
+        }
+        if let Some(at) = &mut laid.focused_only.anchor {
+            at.room.clear.1 = clear_bottom(at, &laid.bars);
         }
         Some(laid)
     }
@@ -127,17 +144,7 @@ impl App {
                 )
             })
             .flatten();
-        let anchor = focused.then(|| {
-            let row_y =
-                top_y + measures.cell_height * num::f32_from_usize(1 + pane.input.cursor_line());
-            MenuAnchor {
-                pane_x: vp.x,
-                pane_width: vp.width,
-                row_y,
-                room: row_y - measures.panes_top,
-                col: pane.input.cursor_col_in_line(),
-            }
-        });
+        let anchor = focused.then(|| MenuAnchor::at(pane, top_y, measures));
         let text = pane.input.buffer().to_string();
         // Colored only where it is being typed.
         let painted = if focused && self.prefs.config.input.color && !text.is_empty() {
@@ -145,12 +152,19 @@ impl App {
         } else {
             LinePaint::default()
         };
+        let cursor = bar_cursor(pane, focused);
+        // Beside the text, never in it: the paint, the cursor, Enter
+        // and undo know only what was typed.
+        let suggestion = cursor
+            .filter(|_| self.may_suggest())
+            .and_then(|_| pane.input.suggestion());
         let bar = flux_renderer::InputBar {
             origin: [vp.x, top_y],
             width: vp.width,
             text,
-            cursor: bar_cursor(pane, focused),
+            cursor,
             paint: painted.paint,
+            suggestion,
         };
         let focused_only = FocusedOnly {
             history,
@@ -217,13 +231,25 @@ impl App {
         self.view.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {
-            self.typing.input_paint = bars
-                .iter()
-                .find(|bar| bar.cursor.is_some())
-                .map(|bar| bar.paint.clone())
-                .unwrap_or_default();
+            let focused = bars.iter().find(|bar| bar.cursor.is_some());
+            self.typing.input_paint = focused.map(|bar| bar.paint.clone()).unwrap_or_default();
+            self.typing.input_bar = focused.cloned();
         }
     }
+}
+
+/// How far down a menu under the focused pane's bar may reach and
+/// lie over no line being typed elsewhere: to the top of the nearest
+/// input bar under it that is in its way, or as far as it could
+/// before (the bottom of the window).
+fn clear_bottom(at: &MenuAnchor, bars: &[flux_renderer::InputBar]) -> f32 {
+    bars.iter()
+        .filter(|bar| {
+            let [x, top] = bar.origin;
+            top >= at.room.under && x < at.pane_x + at.pane_width && x + bar.width > at.pane_x
+        })
+        .map(|bar| bar.origin[1])
+        .fold(at.room.clear.1, f32::min)
 }
 
 /// Where the cursor goes in `pane`'s input bar, if it has one: only
@@ -244,6 +270,8 @@ struct BarMeasures {
     history_row: f32,
     /// Where the panes begin, under the title bar.
     panes_top: f32,
+    /// Where the window ends.
+    window_bottom: f32,
 }
 
 impl BarMeasures {
@@ -263,12 +291,41 @@ impl BarMeasures {
 struct MenuAnchor {
     pane_x: f32,
     pane_width: f32,
-    /// The top of the cursor's row.
+    /// The top of the cursor's row: a menu above ends over it.
     row_y: f32,
-    /// The height between the top of the panes and the cursor's row.
-    room: f32,
-    /// The cursor's column in its line.
+    /// The top of the last line being typed: a menu below starts
+    /// under it, so that no line of the command is covered.
+    last_row_y: f32,
+    room: super::MenuRoom,
+    /// The cell the cursor is in, from the start of its line.
     col: usize,
+}
+
+impl MenuAnchor {
+    /// Where the menu hangs from `pane`'s input bar, whose top is at
+    /// `top_y`.
+    fn at(pane: &crate::mux::Pane, top_y: f32, measures: &BarMeasures) -> Self {
+        let vp = pane.viewport;
+        let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
+        let row_y = row(pane.input.cursor_line());
+        let last_row_y = row(pane.input.line_count().saturating_sub(1));
+        let under = last_row_y + measures.cell_height;
+        Self {
+            pane_x: vp.x,
+            pane_width: vp.width,
+            row_y,
+            last_row_y,
+            room: super::MenuRoom {
+                row_y,
+                under,
+                pane: (vp.y, vp.y + vp.height),
+                // Narrowed once every pane's bar is laid out.
+                clear: (vp.y, measures.window_bottom),
+                window: (measures.panes_top, measures.window_bottom),
+            },
+            col: cursor_cell(&pane.input),
+        }
+    }
 }
 
 /// The colors of the line being typed.
@@ -315,6 +372,21 @@ struct BarsLaidOut {
     focused_only: FocusedOnly,
 }
 
+/// The cell the cursor is in, counted from the start of its line: a
+/// wide character before it is two. The menu is hung from here.
+fn cursor_cell(input: &flux_input::InputEditor) -> usize {
+    let line = input.buffer().split('\n').nth(input.cursor_line());
+    let Some(line) = line else {
+        log::error!(
+            "the cursor is on line {} of an input of {} lines; the menu hangs from its first cell",
+            input.cursor_line(),
+            input.line_count()
+        );
+        return 0;
+    };
+    flux_types::cells::cells_before(line, input.cursor_col_in_line())
+}
+
 /// How many characters of `text` come before byte `at` (the cursor).
 fn chars_before(text: &str, at: usize) -> usize {
     let end = at.min(text.len());
@@ -325,4 +397,28 @@ fn chars_before(text: &str, at: usize) -> usize {
         },
         |before| before.chars().count(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cursor_cell;
+
+    /// The menu hangs from the cell the cursor is in, on the
+    /// cursor's own line: a wide character before it counts two.
+    /// (It was counted one, so the menu hung to the left of the
+    /// cursor after CJK text.)
+    #[test]
+    fn the_menu_hangs_from_the_cursors_cell() {
+        let mut input = flux_input::InputEditor::new();
+        input.insert_str("a long first line\n\u{65e5}\u{672c}x");
+        assert_eq!(cursor_cell(&input), 5, "after two wide and one plain");
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            input.move_left();
+            seen.push(cursor_cell(&input));
+        }
+        assert_eq!(seen, [4, 2, 0]);
+        assert!(input.move_up());
+        assert_eq!(cursor_cell(&input), 0, "the first line's first cell");
+    }
 }

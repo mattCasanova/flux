@@ -11,18 +11,27 @@
 //! `FLUX_REQUIRE_GPU=1` turns that into a failure, as for the
 //! renderer's pixel tests.
 
+mod access;
+mod actions;
 mod blocks;
 mod camera;
 mod cards;
+mod clear_pane;
 mod clipboard;
+mod clipboard_flood;
 mod completion;
+mod completion_list;
+mod completion_place;
 mod config_reload;
+mod ghost;
 mod history;
 mod history_panel;
 mod links;
 mod live_settings;
 mod menu_bar;
+mod missing_font;
 mod mouse;
+mod mouse_reports;
 mod notices;
 mod overlays;
 mod plain_shell;

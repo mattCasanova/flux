@@ -64,6 +64,8 @@ impl DefaultChords {
             (Action::PrevBlock, format!("{sibling}+up")),
             (Action::NextBlock, format!("{sibling}+down")),
             (Action::CopyBlockOutput, format!("{sibling}+c")),
+            // K for clear, as in the Mac's own terminals.
+            (Action::ClearPane, format!("{leader}+k")),
         ]
     }
 
@@ -114,7 +116,7 @@ impl DefaultChords {
             // The file behind the settings screen, for what the screen
             // does not show.
             (Action::OpenConfig, format!("{sibling}+,")),
-            // K for colors; `{leader}+k` is kept for clearing the pane.
+            // K for colors; `{leader}+k` clears the pane.
             (Action::PickTheme, format!("{sibling}+k")),
             // Cmd+Q, as every Mac app; Ctrl+Shift+Q, as GNOME
             // Terminal and Konsole.

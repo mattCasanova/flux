@@ -25,6 +25,9 @@ impl App {
             // A rail lies over the panes: it does not scroll, and
             // what it covers must not. (Over the full panel, which
             // covers nothing, the wheel scrolls the pane as before.)
+        } else if self.handle_menu_wheel(delta) {
+            // The completion menu's list scrolled, not the pane
+            // under it.
         } else if self.term.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
         } else {
@@ -196,6 +199,8 @@ impl App {
             // The button's release may go to whatever took the
             // keyboard: a held sidebar edge is let go here.
             WindowEvent::Focused(false) => self.end_sidebar_drag(),
+            // What an accessibility client reads is sent again.
+            WindowEvent::Focused(true) => self.access.mark_changed(),
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 
@@ -249,6 +254,9 @@ impl ApplicationHandler for App {
         _window_id: WindowId,
         event: WindowEvent,
     ) {
+        if let Some(window) = &self.view.window {
+            self.access.process_event(window, &event);
+        }
         self.on_window_event(event).obey(event_loop);
     }
 

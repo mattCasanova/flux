@@ -9,6 +9,8 @@ pub mod clipboard;
 pub mod domain;
 pub mod links;
 pub mod local_domain;
+#[cfg(test)]
+mod login_e2e;
 pub mod pty;
 mod spans;
 pub mod state;

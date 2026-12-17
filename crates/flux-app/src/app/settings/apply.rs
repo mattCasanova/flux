@@ -58,11 +58,13 @@ impl App {
             Setting::CursorUnderline | Setting::CursorBlink => self.apply_cursor_look(),
             // Read when it is needed: when a session is opened, when
             // a pane is made, when a program asks to write the
-            // clipboard, when Flux is asked to quit.
+            // clipboard, when Flux is asked to quit, each time Tab
+            // asks for completion.
             Setting::RestoreTabs
             | Setting::ScrollbackLines
             | Setting::ClipboardWrite
-            | Setting::ConfirmQuit => {}
+            | Setting::ConfirmQuit
+            | Setting::CompletionHidden => {}
             Setting::Theme | Setting::ConfigFile | Setting::Shortcuts | Setting::Color(_) => {
                 log::error!("{:?} is not a value the settings page sets", change.setting);
             }

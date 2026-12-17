@@ -31,7 +31,9 @@ const ALLOWED: [Edges; 9] = [
     },
     Edges {
         package: "flux-input",
-        ships: &[],
+        // For how many cells wide a character is: the editor keeps
+        // the cursor's cell when it moves up or down a line.
+        ships: &["flux-types"],
         tests: &["flux-testlog"],
     },
     Edges {
@@ -43,7 +45,8 @@ const ALLOWED: [Edges; 9] = [
     Edges {
         package: "flux-mux",
         ships: &["flux-types", "flux-terminal", "flux-input"],
-        tests: &[],
+        // The check of the tab groups logs what fails; a test reads it.
+        tests: &["flux-testlog"],
     },
     Edges {
         package: "flux-renderer",
@@ -90,7 +93,7 @@ const MODEL: [&str; 5] = [
 
 /// What may not be beneath a model crate, direct or not: any
 /// package whose name starts with one of these.
-const GUI: [&str; 12] = [
+const GUI: [&str; 13] = [
     "winit",
     "wgpu",
     "naga",
@@ -101,6 +104,7 @@ const GUI: [&str; 12] = [
     "raw-window-handle",
     "objc2-app-kit",
     "objc2-metal",
+    "accesskit",
     "flux-renderer",
     "flux-app",
 ];

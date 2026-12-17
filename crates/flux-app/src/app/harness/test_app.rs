@@ -126,7 +126,7 @@ impl TestApp {
             scale: 2.0,
         };
         let font = flux_renderer::TerminalFont {
-            family: "Menlo",
+            family: &config.font.family,
             size: config.font.size * screen.scale,
             line_height: config.font.line_height,
         };
@@ -148,6 +148,8 @@ impl TestApp {
         app.view.screen = screen;
         app.configure_renderer(&mut renderer);
         app.view.renderer = Some(renderer);
+        // As at launch, once the renderer stands.
+        app.say_missing_terminal_family();
 
         let shells = Arc::new(Mutex::new(Vec::new()));
         let refuse = Arc::new(Mutex::new(Refuse::Nothing));

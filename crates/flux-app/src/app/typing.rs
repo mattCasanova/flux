@@ -36,12 +36,19 @@ pub(crate) struct Typing {
     /// is painted when it changes, not each time the box is redrawn
     /// (a blinking cursor redraws it twice a second).
     pub(crate) painted_line: Option<(PaintedFor, Vec<flux_renderer::InputPaint>)>,
+    /// Panes whose shell has not said which folder it is in, and for
+    /// which the log has said so: it says it once.
+    pub(crate) folder_unknown_said: HashSet<flux_terminal::PaneId>,
     /// Folders where looking for files as the command line is typed
     /// has been slow (a mount that hangs): not looked in again.
     pub(crate) slow_folders: HashSet<PathBuf>,
     /// How the focused input box was last painted, for tests to read.
     #[cfg(test)]
     pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
+    /// The focused input bar as last handed to the renderer, for
+    /// tests to read.
+    #[cfg(test)]
+    pub(crate) input_bar: Option<flux_renderer::InputBar>,
 }
 
 impl Typing {
@@ -55,9 +62,12 @@ impl Typing {
             menu_detail: None,
             history_shown: Vec::new(),
             painted_line: None,
+            folder_unknown_said: HashSet::new(),
             slow_folders: HashSet::new(),
             #[cfg(test)]
             input_paint: Vec::new(),
+            #[cfg(test)]
+            input_bar: None,
         }
     }
 

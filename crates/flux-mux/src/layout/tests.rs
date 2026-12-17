@@ -125,6 +125,7 @@ fn busy_layout() -> Layout {
     Layout {
         version: LAYOUT_VERSION,
         current_tab: 1,
+        groups: None,
         tabs: vec![
             TabLayout {
                 focus: 0,
@@ -215,6 +216,7 @@ cwd = \"/d\"
     let bare = Layout {
         version: LAYOUT_VERSION,
         current_tab: 0,
+        groups: None,
         tabs: vec![TabLayout {
             focus: 0,
             zoomed: false,
@@ -417,6 +419,7 @@ fn the_limits_are_inclusive_and_hold_at_save_time() {
     let mut layout = Layout {
         version: LAYOUT_VERSION,
         current_tab: 0,
+        groups: None,
         tabs: vec![one.clone(); MAX_TABS],
     };
     layout.validate().expect("64 tabs are allowed");

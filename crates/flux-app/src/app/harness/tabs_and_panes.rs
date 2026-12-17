@@ -213,6 +213,47 @@ fn a_tab_or_split_that_cannot_open_says_so() {
     );
 }
 
+/// At the most tabs a new tab is refused: no shell starts, the tabs
+/// stay as they were, and the notice says why. Nothing says the
+/// shell "would not start" in its folder, which was never the
+/// trouble, and the default folder is not tried. A split is not a
+/// tab: it still opens.
+#[test]
+fn a_new_tab_past_the_most_tabs_starts_nothing_and_says_why() {
+    let Some(mut t) = TestApp::new() else { return };
+    for _ in 1..64 {
+        t.app.new_tab();
+    }
+    assert_eq!(t.tabs(), 64);
+    let spawned = t.shells.lock().unwrap().len();
+    let here = std::env::temp_dir();
+    // With no folder reported, then from a shell in a folder: the
+    // way that used to try again in the default folder.
+    for folder in [None, Some(&here)] {
+        if let Some(folder) = folder {
+            t.cd(spawned - 1, folder);
+        }
+        let ((), log) = flux_testlog::logged(|| t.act(Action::NewTab));
+        assert_eq!(t.tabs(), 64);
+        assert_eq!(t.shells.lock().unwrap().len(), spawned, "no shell started");
+        assert!(
+            log.iter()
+                .all(|(_, line)| !line.contains("would not start")),
+            "{log:?}"
+        );
+        assert_eq!(
+            t.notice_text(),
+            "could not open a new tab: 64 tabs are open, the most there may be"
+        );
+    }
+    t.act(Action::SplitRight);
+    assert_eq!(
+        t.shells.lock().unwrap().len(),
+        spawned + 1,
+        "the split opened"
+    );
+}
+
 /// A long or odd folder name does not push the message off the line.
 #[test]
 fn a_path_in_a_notice_is_kept_short_and_clean() {
@@ -228,4 +269,36 @@ fn a_path_in_a_notice_is_kept_short_and_clean() {
         "{short}"
     );
     assert!(short.contains('…'));
+}
+
+/// The gap between two panes is 14 points: 28 pixels on the 2x
+/// screen these tests run on, and 14 once the window is on a 1x
+/// screen. (It was 14 pixels on both.) The divider fills the gap,
+/// and the second pane starts where it ends.
+#[test]
+fn the_gap_between_panes_goes_with_the_screens_scale() {
+    let Some(mut t) = TestApp::new() else {
+        return;
+    };
+    t.act(Action::SplitRight);
+    let gap = |t: &TestApp| {
+        let tab = t.app.term.mux.focused_tab().unwrap();
+        let divider = tab.dividers()[0];
+        let panes = tab.visible_panes();
+        let (left, right) = (panes[0].viewport, panes[1].viewport);
+        assert!(
+            (divider.x - (left.x + left.width)).abs() < 0.01,
+            "{divider:?}"
+        );
+        assert!(
+            (right.x - (divider.x + divider.width)).abs() < 0.01,
+            "{right:?}"
+        );
+        divider.width
+    };
+    assert!((t.app.view.screen.scale - 2.0).abs() < 0.01, "a 2x screen");
+    assert!((gap(&t) - 28.0).abs() < 0.01, "at 2x: {}", gap(&t));
+    t.app.view.screen.scale = 1.0;
+    t.app.apply_window_layout();
+    assert!((gap(&t) - 14.0).abs() < 0.01, "at 1x: {}", gap(&t));
 }

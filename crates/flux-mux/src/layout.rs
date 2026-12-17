@@ -1,6 +1,6 @@
-//! A saveable picture of the tabs: which splits, which pane has
-//! focus, and the folder each shell was in. Plain data with no live
-//! shell in it, so it can be written to a file and read back.
+//! A saveable picture of the tabs: their groups, splits and focus,
+//! and the folder each shell was in. Plain data with no live shell in
+//! it, so it can be written to a file and read back.
 //!
 //! [`MuxState::layout`] takes the picture; [`MuxState::restore`]
 //! rebuilds tabs from one, starting a fresh shell for each pane. What
@@ -11,21 +11,27 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
+use crate::state::{Group, MAX_TABS};
 use crate::{MuxState, NewPane, Pane, PaneNode, SplitAxis, Tab};
 use flux_terminal::PaneId;
 use flux_types::Rect;
+use groups::{GROUPS_VERSION, GroupLayout};
 
-/// The format written today. A file with any other number is refused:
+mod groups;
+
+/// The format of a file with no groups: the shells in one group with
+/// no name.
+///
+/// It is the file as it was before groups, byte for byte. With groups
+/// it is 2 (`GROUPS_VERSION`). A file with any other number is refused:
 /// guessing at a newer format could open the wrong thing.
 pub const LAYOUT_VERSION: u32 = 1;
 
-/// Most tabs a layout may hold. A file is read from disk and each
-/// pane starts a process, so a bad file must not be able to start
-/// more than [`MAX_PANES`] of them.
-pub const MAX_TABS: usize = 64;
 /// Most panes one tab may hold.
 pub const MAX_PANES_PER_TAB: usize = 32;
-/// Most panes a whole layout may hold.
+/// Most panes a whole layout may hold. A file is read from disk and
+/// each pane starts a process, so a bad file must not be able to start
+/// more than this; nor more tabs than the mux holds (`MAX_TABS`).
 pub const MAX_PANES: usize = 128;
 /// The smallest and largest share a split may give its first child.
 /// Outside this a pane is too thin to see or to reach.
@@ -33,15 +39,19 @@ pub const RATIO_RANGE: std::ops::RangeInclusive<f32> = 0.05..=0.95;
 /// Largest layout file read, in bytes. A real one is a few kilobytes.
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 
-/// Every tab, and which one was on screen.
+/// Every tab, which one was on screen, and the groups they are in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
-    /// The format's number: [`LAYOUT_VERSION`] when written, and the
-    /// only one read.
+    /// The format's number: [`LAYOUT_VERSION`], or 2 when there is a
+    /// list of groups.
     pub version: u32,
     /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
+    /// The groups, in order, each taking its count of `tabs` in turn.
+    /// Absent for one group with no name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<GroupLayout>>,
     /// The tabs, in order.
     pub tabs: Vec<TabLayout>,
 }
@@ -143,17 +153,14 @@ impl Layout {
     ///
     /// # Errors
     ///
-    /// If the version is not the one this Flux reads; if there are no
-    /// tabs, or more tabs or panes than the limits; if the current
-    /// tab or a tab's focus names something that is not there; if a
-    /// tab with one pane is zoomed; or if a split's ratio is out of
-    /// range. The error says which.
+    /// If the version is not one this Flux reads, or does not go with
+    /// the list of groups; if there are no tabs, or more tabs or panes
+    /// than the limits; if the current tab or a tab's focus names
+    /// something that is not there; if a tab with one pane is zoomed;
+    /// if a split's ratio is out of range; or if the list of groups
+    /// does not describe the tabs. The error says which.
     pub fn validate(&self) -> Result<()> {
-        ensure!(
-            self.version == LAYOUT_VERSION,
-            "layout version {} is not one this Flux reads (it reads {LAYOUT_VERSION})",
-            self.version
-        );
+        self.check_version()?;
         ensure!(!self.tabs.is_empty(), "the layout has no tabs");
         ensure!(
             self.tabs.len() <= MAX_TABS,
@@ -190,7 +197,7 @@ impl Layout {
                 .check_ratios()
                 .with_context(|| format!("in tab {index}"))?;
         }
-        Ok(())
+        self.check_groups()
     }
 
     /// The layout as the text of a TOML file. Checked first, so that
@@ -292,9 +299,15 @@ impl MuxState {
                 log::error!("the tab in front is not among the tabs with shells");
                 0
             });
+        let groups = groups::written(self, &shells);
         Some(Layout {
-            version: LAYOUT_VERSION,
+            version: if groups.is_some() {
+                GROUPS_VERSION
+            } else {
+                LAYOUT_VERSION
+            },
             current_tab,
+            groups,
             tabs,
         })
     }
@@ -334,21 +347,38 @@ impl MuxState {
         // Ids are handed out as panes start; they are only kept if
         // every tab is built.
         let (pane_ids, tab_ids) = (self.next_pane_id, self.next_tab_id);
-        let mut tabs = Vec::with_capacity(layout.tabs.len());
         let mut moved = 0;
-        for (index, tab) in layout.tabs.iter().enumerate() {
-            match self.build_tab(tab, &mut make, &mut moved) {
-                Ok(tab) => tabs.push(tab),
-                Err(e) => {
-                    self.next_pane_id = pane_ids;
-                    self.next_tab_id = tab_ids;
-                    return Err(e.context(format!("could not restore tab {index}")));
-                }
+        match self.build_tabs(layout, &mut make, &mut moved) {
+            Ok((tabs, groups)) => {
+                self.tabs = tabs;
+                self.current_tab = layout.current_tab;
+                self.set_groups(groups);
+                Ok(moved)
+            }
+            Err(e) => {
+                self.next_pane_id = pane_ids;
+                self.next_tab_id = tab_ids;
+                Err(e)
             }
         }
-        self.tabs = tabs;
-        self.current_tab = layout.current_tab;
-        Ok(moved)
+    }
+
+    /// Every tab `layout` describes, and the groups they are in.
+    fn build_tabs(
+        &mut self,
+        layout: &Layout,
+        make: &mut impl FnMut(Option<&Path>) -> NewPane,
+        moved: &mut usize,
+    ) -> Result<(Vec<Tab>, Vec<Group>)> {
+        let mut tabs = Vec::with_capacity(layout.tabs.len());
+        for (index, tab) in layout.tabs.iter().enumerate() {
+            let tab = self
+                .build_tab(tab, make, moved)
+                .with_context(|| format!("could not restore tab {index}"))?;
+            tabs.push(tab);
+        }
+        let groups = layout.groups_over(&tabs)?;
+        Ok((tabs, groups))
     }
 
     fn build_tab(
@@ -371,6 +401,7 @@ impl MuxState {
             attention: None,
             zoomed: layout.zoomed.then_some(focus),
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         };
         self.next_tab_id += 1;
         Ok(tab)

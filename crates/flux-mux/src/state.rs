@@ -1,8 +1,9 @@
-//! The whole mux: every tab, which one is in front, and the domains
-//! panes start in. Opening, closing and choosing tabs, splitting and
-//! closing panes, and flagging background tabs.
+//! The whole mux: every tab, which one is in front, the groups the
+//! shells are in, and the domains panes start in. Opening, closing
+//! and choosing tabs, splitting and closing panes, and flagging
+//! background tabs.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 
 use flux_terminal::{Domain, PaneId};
 use flux_types::Rect;
@@ -10,7 +11,34 @@ use flux_types::num;
 
 use crate::pane::{NewPane, Pane};
 use crate::tab::{Attention, Page, Tab};
-use crate::tree::{PaneNode, SplitAxis, split_at};
+use crate::tree::PaneNode;
+
+pub use group::GroupView;
+pub(crate) use group::{Group, MOST_NAME_CHARS};
+
+mod group;
+mod panes;
+
+/// Most shells the mux holds at once. A saved layout is held to the
+/// same number: each of its panes starts a process when it is read.
+pub(crate) const MAX_TABS: usize = 64;
+
+/// A new tab or group refused: 64 shells are open.
+///
+/// No shell was started. [`MuxState::create_tab`] and
+/// [`MuxState::create_group`] return it inside their error exactly
+/// then, so a caller tells it from a shell that would not start by
+/// type, `error.is::<TabsFull>()`, not by the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabsFull;
+
+impl std::fmt::Display for TabsFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{MAX_TABS} tabs are open, the most there may be")
+    }
+}
+
+impl std::error::Error for TabsFull {}
 
 /// All tabs, the focus, and the domains panes can spawn in.
 pub struct MuxState {
@@ -18,10 +46,15 @@ pub struct MuxState {
     pub tabs: Vec<Tab>,
     /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
-    /// The shell tab that was in front when a page was opened: where
-    /// leaving the page goes back to. A tab's id, so it holds while
-    /// other tabs come and go.
+    /// The shell tab that was in front when the page in front was
+    /// reached: where leaving the page goes back to. A tab's id, so it
+    /// holds while other tabs come and go. Set only while a page is in
+    /// front; a shell coming in front clears it.
     behind_page: Option<u64>,
+    /// The groups the shells are in, in the order of the flat list:
+    /// the shells of group 0, then of group 1, and so on, then the
+    /// pages. Empty exactly when no shell is left.
+    groups: Vec<Group>,
     domains: Vec<Box<dyn Domain>>,
     pub(crate) next_pane_id: PaneId,
     pub(crate) next_tab_id: u64,
@@ -41,6 +74,7 @@ impl MuxState {
             tabs: Vec::new(),
             current_tab: 0,
             behind_page: None,
+            groups: Vec::new(),
             domains: Vec::new(),
             next_pane_id: 0,
             next_tab_id: 0,
@@ -76,13 +110,12 @@ impl MuxState {
         Ok(pane)
     }
 
-    /// Start `new` and wrap it in a new tab, which takes focus.
-    ///
-    /// # Errors
-    ///
-    /// If `new` names a domain this mux does not have, or that domain
-    /// cannot start the pane. No tab is added then.
-    pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
+    /// A new tab around a shell started from `new`, not yet in the
+    /// list. Refused, with no shell started, when [`MAX_TABS`] shells
+    /// are open.
+    fn shell_tab(&mut self, new: NewPane) -> Result<Tab> {
+        let shells = self.tabs.iter().filter(|tab| tab.page().is_none()).count();
+        ensure!(shells < MAX_TABS, TabsFull);
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
             id: self.next_tab_id,
@@ -91,29 +124,44 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
+            gutter: crate::split_gutter(1.0),
         };
         self.next_tab_id += 1;
-        self.tabs.push(tab);
-        self.current_tab = self.tabs.len() - 1;
-        self.tabs
-            .last_mut()
-            .context("the tab just added is not there")
+        Ok(tab)
+    }
+
+    /// Start `new` in a new tab at the end of the open group, and put
+    /// it on screen. With no shell left the tab makes group 0, before
+    /// the pages.
+    ///
+    /// # Errors
+    ///
+    /// [`TabsFull`] if 64 shells are open; otherwise if `new` names a
+    /// domain this mux does not have, or if that domain cannot start
+    /// the pane. No tab is added then.
+    pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
+        self.add_shell(new, false)
     }
 
     /// Show `page`: go to the tab that already shows it, or open one
-    /// at the end. Either way that tab is the one in front.
+    /// at the end. Either way that tab is the one in front, and the
+    /// shell it was opened from is remembered behind it.
     pub fn open_page(&mut self, page: Page) {
-        // Remember the shell this was opened from. Opening the page
-        // again while on a page keeps the first answer.
-        if let Some(tab) = self.focused_tab().filter(|tab| tab.page().is_none()) {
-            self.behind_page = Some(tab.id);
-        }
-        if let Some(index) = self.tabs.iter().position(|tab| tab.page() == Some(page)) {
-            self.current_tab = index;
-            self.mark_current_seen();
-            return;
-        }
-        self.tabs.push(Tab {
+        let open = self.tabs.iter().position(|tab| tab.page() == Some(page));
+        let index = if let Some(index) = open {
+            index
+        } else {
+            let tab = self.page_tab(page);
+            self.tabs.push(tab);
+            self.tabs.len() - 1
+        };
+        self.show(index);
+        self.hold_groups();
+    }
+
+    /// A new tab showing `page`, not yet in the list.
+    fn page_tab(&mut self, page: Page) -> Tab {
+        let tab = Tab {
             id: self.next_tab_id,
             // A page has no pane to focus; this id is never a pane's.
             focus: PaneId::MAX,
@@ -121,9 +169,10 @@ impl MuxState {
             attention: None,
             zoomed: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
-        });
+            gutter: crate::split_gutter(1.0),
+        };
         self.next_tab_id += 1;
-        self.current_tab = self.tabs.len() - 1;
+        tab
     }
 
     /// The shell tab to fall back on when a page is in front: the one
@@ -158,115 +207,6 @@ impl MuxState {
     #[must_use]
     pub fn no_shells_left(&self) -> bool {
         self.tabs.iter().all(|tab| tab.page().is_some())
-    }
-
-    /// Split the focused pane of the current tab along `axis`; the new
-    /// shell goes right/below and takes focus. Returns the new pane id.
-    ///
-    /// # Errors
-    ///
-    /// If there is no tab in front or it shows a page, so there is no
-    /// pane to split; if the tab's focus is not one of its panes (a
-    /// bug elsewhere, logged here); or if the new pane does not start
-    /// (see [`Self::create_tab`]). The tab is left as it was: its
-    /// zoom stands, and where the split is refused no shell is
-    /// started.
-    pub fn split_focused(&mut self, axis: SplitAxis, new: NewPane) -> Result<PaneId> {
-        anyhow::ensure!(
-            self.focused_tab().is_some_and(|tab| tab.page().is_none()),
-            "the tab in front has no pane to split"
-        );
-        let target = self
-            .focused_tab()
-            .map(|t| t.focus)
-            .context("no focused pane to split")?;
-        // Asked before a shell is started or the zoom ended: a split
-        // that cannot be made must cost nothing.
-        if !self
-            .focused_tab()
-            .is_some_and(|tab| tab.root.contains(target))
-        {
-            log::error!(
-                "the tab in front focuses pane {target}, which it does not hold; nothing is split and no shell is started"
-            );
-            anyhow::bail!("the focused pane {target} is not in its tab");
-        }
-        let pane = self.spawn_pane(new)?;
-        let new_id = pane.id;
-        let tab = self.tabs.get_mut(self.current_tab).context("no tab")?;
-        // The new pane must be seen, so a split ends zoom.
-        tab.unzoom();
-        split_at(&mut tab.root, target, axis, pane)?;
-        tab.focus = new_id;
-        Ok(new_id)
-    }
-
-    /// Close the focused pane of the current tab. Returns true when the
-    /// tab is now empty (caller closes the tab instead).
-    pub fn close_focused_pane(&mut self) -> bool {
-        let Some(tab) = self.tabs.get_mut(self.current_tab) else {
-            return false;
-        };
-        let focus = tab.focus;
-        if matches!(tab.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
-            return true;
-        }
-        let Some(neighbor) = tab.root.neighbor_of(focus) else {
-            // The focus names a pane the tab does not hold (logged
-            // above): there is nothing to close. Put the focus back
-            // on a pane that is there.
-            if let Some(first) = tab.root.ids().first() {
-                tab.focus = *first;
-            }
-            return false;
-        };
-        // The zoomed pane is the focused one, and it is going away.
-        tab.unzoom();
-        if tab.root.remove_leaf(focus).is_none() {
-            log::error!("pane {focus} is in its tab but could not be removed; it stays open");
-            return false;
-        }
-        tab.focus = neighbor;
-        false
-    }
-
-    /// Remove the pane with `pane_id` from whichever tab holds it (its
-    /// shell exited). Returns `Some(tab_index)` when that removal
-    /// emptied the tab (caller closes it), `None` otherwise.
-    pub fn remove_pane_anywhere(&mut self, pane_id: PaneId) -> Option<usize> {
-        let (tab_idx, tab) = self
-            .tabs
-            .iter_mut()
-            .enumerate()
-            .find(|(_, t)| t.root.contains(pane_id))?;
-        if matches!(&tab.root, PaneNode::Leaf(p) if p.id == pane_id) {
-            return Some(tab_idx);
-        }
-        let neighbor = tab.root.neighbor_of(pane_id);
-        // A hidden pane's shell exiting leaves zoom alone; the zoomed
-        // pane's own exit ends it.
-        if tab.zoomed == Some(pane_id) {
-            tab.unzoom();
-        }
-        if tab.root.remove_leaf(pane_id).is_none() {
-            log::error!("pane {pane_id} is in a tab but could not be removed; it stays open");
-            return None;
-        }
-        if matches!(tab.root, PaneNode::Leaf(_)) {
-            // The last hidden pane is gone: nothing left to zoom over.
-            tab.unzoom();
-        }
-        if tab.focus == pane_id {
-            // Without a neighbor (logged where it was looked for) the
-            // first pane left stands in: one that exists.
-            match neighbor.or_else(|| tab.root.ids().first().copied()) {
-                Some(next) => tab.focus = next,
-                None => log::error!(
-                    "pane {pane_id} had the focus and left no pane to take it; the tab has no focus"
-                ),
-            }
-        }
-        None
     }
 
     /// The focused pane of the tab on screen, if there is one.
@@ -306,82 +246,90 @@ impl MuxState {
         out
     }
 
-    /// Focus tab `index` (0-based). Out of range is a no-op. Returns
-    /// true if the focus changed.
+    /// Focus tab `index` (0-based), in any group: it becomes its
+    /// group's front, and its group the open one. Out of range is a
+    /// no-op. Returns true if the focus changed.
     pub fn select_tab(&mut self, index: usize) -> bool {
-        if index < self.tabs.len() && index != self.current_tab {
-            self.current_tab = index;
-            self.mark_current_seen();
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Focus the next/previous tab, wrapping. `step` is +1 or -1.
-    pub fn cycle_tab(&mut self, step: i32) -> bool {
-        let n = self.tabs.len();
-        if n < 2 {
+        if index >= self.tabs.len() || index == self.current_tab {
             return false;
         }
-        // Round the ring of tabs, either way.
-        let (at, count) = (
-            num::i64_from_usize(self.current_tab),
-            num::i64_from_usize(n),
-        );
-        self.current_tab = num::usize_from_i64((at + i64::from(step)).rem_euclid(count));
-        self.mark_current_seen();
+        self.show(index);
+        self.hold_groups();
         true
     }
 
-    /// Remove tab `index`. Focus moves to the tab that took its slot
-    /// (or the new last tab). Returns true when no shell remains in
-    /// any tab (see [`Self::no_shells_left`]).
+    /// Focus the next or previous tab, wrapping: round the ring of
+    /// the open group's shells and then the pages. It never enters
+    /// another group. `step` is +1 or -1. Returns true if the focus
+    /// changed.
+    pub fn cycle_tab(&mut self, step: i32) -> bool {
+        let shells = self.open_group().and_then(|group| self.range_of(group));
+        let pages = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, tab)| tab.page().is_some())
+            .map(|(index, _)| index);
+        let ring: Vec<usize> = shells.into_iter().flatten().chain(pages).collect();
+        if ring.len() < 2 {
+            return false;
+        }
+        let Some(at) = ring.iter().position(|index| *index == self.current_tab) else {
+            log::error!(
+                "tab {} is in front, and it is neither a page nor in the open group; nothing is cycled",
+                self.current_tab
+            );
+            return false;
+        };
+        let Some(next) = ring.get(wrap(at, step, ring.len())).copied() else {
+            log::error!("a step round a ring of {} tabs fell off it", ring.len());
+            return false;
+        };
+        self.show(next);
+        self.hold_groups();
+        true
+    }
+
+    /// Remove tab `index`. A page in front goes back to the shell
+    /// behind it. A shell's group keeps its front: the shell that took
+    /// the closed one's slot, else the group's new last; a group left
+    /// with no tab goes, and the next group's front (the previous
+    /// group's, for the last group) comes in front if it was on
+    /// screen. Returns true when no shell remains in any tab (see
+    /// [`Self::no_shells_left`]).
     pub fn close_tab(&mut self, index: usize) -> bool {
-        if index < self.tabs.len() {
-            let closed = self.tabs.remove(index);
-            let was_in_front = index == self.current_tab;
-            match index.cmp(&self.current_tab) {
-                std::cmp::Ordering::Less => self.current_tab -= 1,
-                _ => {
-                    self.current_tab = self.current_tab.min(self.tabs.len().saturating_sub(1));
-                }
-            }
-            // A page closing goes back to the shell it was opened
-            // from. A shell tab closing must not bring a page to the
-            // front uninvited: the next tab in front is a shell, if
-            // one is left.
-            if was_in_front {
-                let landed_on_page = self
-                    .tabs
-                    .get(self.current_tab)
-                    .is_some_and(|tab| tab.page().is_some());
-                let shell = if closed.page().is_some() {
-                    self.shell_behind()
-                } else if landed_on_page {
-                    self.shell_before_current()
-                } else {
-                    None
-                };
-                if let Some(shell) = shell {
-                    self.current_tab = shell;
-                }
+        if let Some(tab) = self.tabs.get(index) {
+            if tab.page().is_some() {
+                self.close_page(index);
+            } else {
+                self.close_shell(index);
             }
             // Closing a tab can put a different one on screen.
             self.mark_current_seen();
+            self.hold_groups();
         }
         self.no_shells_left()
     }
 
-    /// The shell tab before the one in front, else the first there
-    /// is.
-    fn shell_before_current(&self) -> Option<usize> {
-        let shell = |tab: &Tab| tab.page().is_none();
-        self.tabs
-            .iter()
-            .take(self.current_tab)
-            .rposition(shell)
-            .or_else(|| self.tabs.iter().position(shell))
+    /// Remove the page at `index`. In front, it goes back to the shell
+    /// it was opened from: no group changes.
+    fn close_page(&mut self, index: usize) {
+        let was_in_front = index == self.current_tab;
+        self.tabs.remove(index);
+        self.step_over_removed(index);
+        if was_in_front && let Some(shell) = self.shell_behind() {
+            self.show(shell);
+        }
+    }
+
+    /// The tab at `index` has left the list: keep `current_tab` on the
+    /// tab it named, or, when that was the one removed, in range.
+    fn step_over_removed(&mut self, index: usize) {
+        if index < self.current_tab {
+            self.current_tab -= 1;
+        } else {
+            self.current_tab = self.current_tab.min(self.tabs.len().saturating_sub(1));
+        }
     }
 
     /// The tab on screen has been seen: whatever it was flagging is
@@ -444,6 +392,14 @@ impl MuxState {
             tab.note(Attention::Bell);
         }
     }
+}
+
+/// The place `step` places on from `at`, round a ring of `count`.
+/// `count` is never 0: a caller with nothing to step round says so
+/// first.
+fn wrap(at: usize, step: i32, count: usize) -> usize {
+    let (at, count) = (num::i64_from_usize(at), num::i64_from_usize(count));
+    num::usize_from_i64((at + i64::from(step)).rem_euclid(count))
 }
 
 impl std::fmt::Debug for MuxState {

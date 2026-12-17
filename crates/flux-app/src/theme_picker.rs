@@ -6,7 +6,7 @@
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::ResolvedTheme;
 
-use crate::palette::{moved, score};
+use crate::palette::{moved, rank};
 use crate::theme::Themes;
 
 /// One theme on the list.
@@ -90,20 +90,21 @@ impl ThemePicker {
         self.selected = kept.unwrap_or_else(|| self.selected.min(last));
     }
 
-    /// The themes matching what was typed, best first; all of them,
+    /// The themes matching what was typed (as the palette matches:
+    /// [`rank`]), best first; all of them,
     /// in list order, with nothing typed.
     pub(crate) fn results(&self) -> Vec<&Entry> {
         if self.query.trim().is_empty() {
             return self.entries.iter().collect();
         }
-        let mut scored: Vec<(i32, usize, &Entry)> = self
+        let mut scored: Vec<((bool, i32), usize, &Entry)> = self
             .entries
             .iter()
             .enumerate()
             .filter_map(|(order, entry)| {
                 // Either name will do: "latte", or "catppuccin-l".
-                let best = score(&self.query, &entry.title).max(score(&self.query, &entry.name));
-                best.map(|score| (score, order, entry))
+                let best = rank(&self.query, &entry.title).max(rank(&self.query, &entry.name));
+                best.map(|rank| (rank, order, entry))
             })
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -291,6 +292,32 @@ mod tests {
         assert_eq!(panel.footer, "No matching theme · Esc closes");
     }
 
+    /// The words typed may come in any order, as in the palette; a
+    /// theme with them in the order typed comes first.
+    #[test]
+    fn the_words_typed_match_in_any_order() {
+        let found = |query: &str| {
+            let mut picker = picker(Some("tokyo-night-storm"));
+            picker.type_text(query);
+            let titles: Vec<String> = picker
+                .results()
+                .iter()
+                .map(|entry| entry.title.clone())
+                .collect();
+            titles
+        };
+        assert_eq!(found("storm tokyo"), ["Tokyo Night Storm"]);
+        assert_eq!(found("latte catppuccin"), ["Catppuccin Latte"]);
+        assert_eq!(found("day night"), ["Tokyo Night Day"]);
+        assert_eq!(found("storm zzz"), [""; 0]);
+        // In order first: "Tokyo Night" has `night to` only as words
+        // out of order, "Tokyo Night Storm" has it in order
+        // (nighT stOrm).
+        let both = found("night to");
+        assert_eq!(both[0], "Tokyo Night Storm");
+        assert!(both.contains(&"Tokyo Night".to_string()), "{both:?}");
+    }
+
     #[test]
     fn the_highlight_stops_at_both_ends_and_the_list_scrolls_with_it() {
         let mut picker = picker(Some("tokyo-night-storm"));
@@ -300,7 +327,8 @@ mod tests {
         assert_eq!(picker.selected, crate::theme::BUILT_IN.len() - 1);
         let panel = picker.panel(2);
         assert_eq!(panel.sections[0].rows.len(), 2);
-        assert_eq!(panel.sections[0].rows[1].label, "Catppuccin Latte");
+        let last = &picker.entries.last().unwrap().title;
+        assert_eq!(&panel.sections[0].rows[1].label, last);
         assert_eq!(panel.selected, Some(1));
     }
 
@@ -319,7 +347,7 @@ mod tests {
         assert_eq!(picker.picked().unwrap().title, "Paper");
         assert_eq!(picker.entries.len(), crate::theme::BUILT_IN.len() + 1);
         assert_eq!(picker.unusable.len(), 1, "broken.toml is not offered");
-        let panel = picker.panel(10);
+        let panel = picker.panel(picker.entries.len());
         assert_eq!(
             panel.sections[0].rows[crate::theme::BUILT_IN.len()].hint,
             "in use · yours"

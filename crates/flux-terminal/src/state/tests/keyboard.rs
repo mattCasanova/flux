@@ -213,3 +213,37 @@ fn a_mark_under_a_full_screen_program_leaves_both_screens_modes_on() {
         ((true, [1, 1]), (true, [1, 1]), (false, [0, 1]))
     );
 }
+
+/// A full reset (`ESC c`) forgets the keyboard a command started
+/// with: the reset is what the keyboard is now, and the command's
+/// end, or the next prompt, puts nothing from before it back.
+#[test]
+fn a_full_reset_forgets_the_keyboard_the_command_started_with() {
+    const RIS: &[u8] = b"\x1bc";
+    let (prompt, end) = (prompt(), d(0));
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, RIS, &end]),
+        [(0, 0), (5, 0), (5, 0), (0, 0), (0, 0)],
+        "set, then the command ended"
+    );
+    assert_eq!(
+        keyboard_after(&[b"\x1b[>5u", C, PUSH_3, RIS, A]),
+        [(5, 1), (5, 1), (3, 2), (0, 0), (0, 0)],
+        "pushed, then a prompt with no end said"
+    );
+    // The command after the reset is remembered as any other.
+    assert_eq!(
+        keyboard_after(&[&prompt, SET_5, C, RIS, &end, C, SET_1, &end]),
+        [
+            (0, 0),
+            (5, 0),
+            (5, 0),
+            (0, 0),
+            (0, 0),
+            (0, 0),
+            (1, 0),
+            (0, 0)
+        ],
+        "the next command"
+    );
+}

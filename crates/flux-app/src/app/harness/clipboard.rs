@@ -13,13 +13,13 @@ use crate::settings::{Change, Setting, Value};
 
 /// `OSC 52 ; c ; body BEL`: put `body`, text in base64, on the
 /// clipboard.
-fn osc52(body: &str) -> Vec<u8> {
+pub(super) fn osc52(body: &str) -> Vec<u8> {
     format!("\x1b]52;c;{body}\x07").into_bytes()
 }
 
 /// What the log says of the clipboard at info or louder, each line
 /// with its level.
-fn said(log: &[(Level, String)]) -> Vec<(Level, String)> {
+pub(super) fn said(log: &[(Level, String)]) -> Vec<(Level, String)> {
     log.iter()
         .filter(|(level, line)| *level <= Level::Info && line.contains("clipboard"))
         .cloned()
@@ -36,7 +36,7 @@ impl TestApp {
         Some(t)
     }
 
-    fn focused_pane_id(&self) -> u64 {
+    pub(super) fn focused_pane_id(&self) -> u64 {
         self.app.term.mux.focused_pane().unwrap().id
     }
 }
@@ -52,6 +52,9 @@ fn a_program_puts_text_on_the_clipboard_and_the_log_has_its_size_not_its_text() 
     let sent = t.written(0);
     let ((), log) = logged(|| {
         t.feed(0, &osc52("c2VjcmV0"));
+        // (A window of time later: one just behind the first would
+        // wait. See `clipboard_flood.rs`.)
+        t.app.clock_ahead += flux_mux::CLIPBOARD_WINDOW;
         t.feed(0, b"\x1b]52;p;w6k=\x1b\\");
     });
     assert_eq!(t.copied(), ["secret", "é"]);
@@ -139,6 +142,7 @@ fn the_setting_is_taken_at_once_from_the_settings_page_and_from_a_saved_config()
     std::fs::write(&config, SHIPPED_CONFIG).unwrap();
     t.look();
     assert_eq!(t.notice_text(), "config applied");
+    t.app.clock_ahead += flux_mux::CLIPBOARD_WINDOW;
     t.feed(0, &osc52("dGhyZWU="));
     assert_eq!(t.copied(), ["one", "three"]);
 }
@@ -241,7 +245,7 @@ fn ten_thousand_requests_in_one_batch_cost_one_write_and_a_few_lines() {
         [(
             Level::Info,
             format!(
-                "pane {id}: a program put 4 bytes on the clipboard (OSC 52): the last of 10000 writes in one batch of output, in place of the 9999 before it"
+                "pane {id}: a program put 4 bytes on the clipboard (OSC 52): the last of 10000 writes, in place of the 9999 before it"
             )
         )]
     );

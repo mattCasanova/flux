@@ -16,6 +16,7 @@ fn bar(
         text: text.into(),
         cursor,
         paint,
+        suggestion: None,
     }
 }
 
@@ -40,6 +41,8 @@ pub(super) fn painted() -> Vec<InputPaint> {
 }
 
 const TYPED: &str = "git crates/ab/ghost-text and more";
+/// A command with wide characters in it: each takes two cells.
+const WIDE: &str = "echo \u{65e5}\u{672c}\u{8a9e} && ls";
 const LINES: &str = "for f in *.rs\ndo\n  wc -l $f # 日本語\ndone";
 
 struct InputCase {
@@ -57,7 +60,7 @@ struct InputCase {
 const BLOCK: (CursorStyle, bool) = (CursorStyle::Block, true);
 const UNDERLINE: (CursorStyle, bool) = (CursorStyle::Underline, true);
 
-const INPUT_CASES: [InputCase; 12] = [
+const INPUT_CASES: [InputCase; 14] = [
     InputCase {
         name: "input-empty",
         text: ("", 1),
@@ -129,6 +132,20 @@ const INPUT_CASES: [InputCase; 12] = [
         how: UNDERLINE,
     },
     InputCase {
+        name: "input-wide-cursor-on-a-wide-character",
+        text: (WIDE, 1),
+        cursor: Some((0, 6)),
+        painted: true,
+        how: BLOCK,
+    },
+    InputCase {
+        name: "input-wide-cursor-after",
+        text: (WIDE, 1),
+        cursor: Some((0, 9)),
+        painted: false,
+        how: UNDERLINE,
+    },
+    InputCase {
         name: "input-long",
         text: ("x", 300),
         cursor: Some((0, 300)),
@@ -144,6 +161,59 @@ const INPUT_CASES: [InputCase; 12] = [
     },
 ];
 
+/// A bar with the rest of a past command offered after its cursor.
+struct Suggested {
+    name: &'static str,
+    text: &'static str,
+    /// At the end of the text.
+    cursor: (usize, usize),
+    rest: &'static str,
+    /// Whether the text has paint of its own (it never reaches the
+    /// rest).
+    painted: bool,
+    how: (CursorStyle, bool),
+}
+
+/// Offered after the cursor, dim: under a block cursor; on a second
+/// line, cut at its own first newline, under an underline; with a
+/// wide character first, which the block covers whole; cut at the
+/// bar's edge, with `…` in its last cell.
+const SUGGESTED: [Suggested; 4] = [
+    Suggested {
+        name: "input-suggested",
+        text: "git crates/ab",
+        cursor: (0, 13),
+        rest: "/ghost-text and more",
+        painted: true,
+        how: BLOCK,
+    },
+    Suggested {
+        name: "input-suggested-lines",
+        text: "for f in *.rs\ndo wc -l $",
+        cursor: (1, 10),
+        rest: "f\ndone",
+        painted: false,
+        how: UNDERLINE,
+    },
+    Suggested {
+        name: "input-suggested-wide",
+        text: "echo ",
+        cursor: (0, 5),
+        rest: "\u{65e5}\u{672c}\u{8a9e} && ls",
+        painted: false,
+        how: BLOCK,
+    },
+    Suggested {
+        name: "input-suggested-cut",
+        text: "git log",
+        cursor: (0, 7),
+        rest: " --oneline --graph --decorate --all --since=2.weeks --author=nobody \
+               --format=%h%x09%an%x09%s -- crates/flux-renderer crates/flux-types",
+        painted: false,
+        how: BLOCK,
+    },
+];
+
 pub(crate) fn input_bar_scenes(camera: &mut Camera) {
     for case in INPUT_CASES {
         camera.shot(case.name, |renderer, stage| {
@@ -151,6 +221,15 @@ pub(crate) fn input_bar_scenes(camera: &mut Camera) {
             let paint = if case.painted { painted() } else { Vec::new() };
             renderer.set_cursor(case.how.0, case.how.1);
             renderer.set_input_bars(&[bar(stage, &text, case.cursor, paint)]);
+        });
+    }
+    for case in SUGGESTED {
+        camera.shot(case.name, |renderer, stage| {
+            let paint = if case.painted { painted() } else { Vec::new() };
+            let mut bar = bar(stage, case.text, Some(case.cursor), paint);
+            bar.suggestion = Some(case.rest.into());
+            renderer.set_cursor(case.how.0, case.how.1);
+            renderer.set_input_bars(&[bar]);
         });
     }
     camera.shot("input-two-bars", |renderer, stage| {
