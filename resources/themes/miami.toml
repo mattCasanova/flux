@@ -1,0 +1,89 @@
+# Miami (dark).
+# Flux's own: dusk over the beach: a plum and magenta sky, hot pink
+# for the accent, a yellow sun, palm green, sky blue and pool aqua.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# divider, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, tab_focused_bg, titlebar_bg,
+# input_text, input_dim, popup_bg, popup_directory, popup_file,
+# popup_symlink, notice_bg, notice_text, sticky_bg, sticky_failed_bg,
+# sticky_text, sticky_failed_text, input_rule and scrolled_bg.
+name = "Miami"
+
+background = "#2b0b33"
+foreground = "#ffe6f4"
+cursor     = "#ffe14d"
+
+black   = "#451650"
+red     = "#ff6170"
+green   = "#3de08a"
+yellow  = "#ffe14d"
+blue    = "#55c2ff"
+magenta = "#d98bff"
+cyan    = "#2ee8d8"
+white   = "#ecd3ee"
+
+bright_black   = "#9a6aa8"
+bright_red     = "#ff929c"
+bright_green   = "#83f0b5"
+bright_yellow  = "#ffec8a"
+bright_blue    = "#97d9ff"
+bright_magenta = "#e8b5ff"
+bright_cyan    = "#86f3ea"
+bright_white   = "#fff7fc"
+
+# Tint behind a finished command's prompt line.
+block_header = "#3c1d42"
+
+[ui]
+accent      = "#ff4fb8"
+divider     = "#5a3b5d"
+cursor      = "#ffe14d"
+cursor_text = "#2b0b33"
+
+selection      = "#ff4fb840"
+block_selected = "#ff4fb833"
+search_match   = "#ffe14d59"
+search_focus   = "#ffe14db3"
+
+scrollbar_thumb = "#ffe6f473"
+scrollbar_track = "#ffe6f41a"
+
+tab_bg           = "#1f0825"
+tab_text         = "#aa8ea7"
+tab_focused_bg   = "#402146"
+tab_focused_text = "#ff4fb8"
+sidebar_running  = "#3de08a"
+sidebar_finished = "#2ee8d8"
+sidebar_failed   = "#ff6170"
+sidebar_bell     = "#ffe14d"
+sidebar_blocked  = "#d98bff"
+
+titlebar_bg = "#2b0b33"
+
+input_text = "#ffe6f4"
+input_dim  = "#8a6e8a"
+
+popup_bg            = "#311239"
+popup_selected_bg   = "#ff4fb8"
+popup_selected_text = "#2b0b33"
+popup_directory     = "#55c2ff"
+popup_file          = "#ffe6f4"
+popup_symlink       = "#d98bff"
+
+sticky_bg          = "#402146f5"
+sticky_failed_bg   = "#6a2f4ff5"
+sticky_failed_text = "#ff909b"
+sticky_text        = "#ffe6f4"
+
+notice_bg   = "#511a3e"
+notice_text = "#ff6170"
+
+pane_accent = "#ff4fb8e6"
+
+input_rule   = "#5a3b5d"
+input_prompt = "#ff4fb8"
+
+# The window's edge while scrolled up: the foreground (#ffe6f4)
+# mixed 8% into the background (#2b0b33).
+scrolled_bg = "#3c1d42"
