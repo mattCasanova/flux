@@ -127,6 +127,10 @@ impl TestApp {
             "../../../../../resources/default-config.toml"
         ))
         .expect("the shipped default config parses");
+        // No strip in a test app, so no older test's grid changes:
+        // `harness/footer.rs` turns it on. A test that hands over a
+        // whole config of its own (one an app follows) has what it says.
+        config.footer.show = false;
         change(&mut config);
         let screen = Screen {
             width: 1600,

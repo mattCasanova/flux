@@ -14,6 +14,7 @@ mod desktop;
 mod display;
 mod event_loop;
 mod file_drop;
+mod footer;
 mod git;
 mod groups;
 #[cfg(test)]

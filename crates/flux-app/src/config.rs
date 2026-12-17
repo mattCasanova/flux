@@ -14,12 +14,14 @@ use std::path::Path;
 use crate::platform;
 
 mod edit;
+mod footer;
 mod scrollback;
 mod shell;
 mod theme;
 mod usable;
 
 pub(crate) use edit::{edit_toml_file, set_in_place, set_theme_name, set_values};
+pub(crate) use footer::FooterConfig;
 pub(crate) use scrollback::ScrollbackConfig;
 pub(crate) use shell::ShellConfig;
 pub(crate) use theme::ThemeConfig;
@@ -106,6 +108,9 @@ pub(crate) struct FluxConfig {
     /// `[accessibility]` — what accessibility clients may read.
     #[serde(default)]
     pub accessibility: AccessibilityConfig,
+    /// `[footer]` — the strip along the foot of each tab of panes.
+    #[serde(default)]
+    pub footer: FooterConfig,
     /// `[keys]` — action name → chord string overrides (F15). See
     /// `keys.rs` for names and syntax; unset actions keep defaults.
     #[serde(default)]

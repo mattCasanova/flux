@@ -215,6 +215,13 @@ lines = 10000
 # for the classic stream with the shell prompt visible.
 enabled = true
 
+[footer]
+# A strip along the foot of each tab of panes: the shell's folder, its
+# git branch, and how many files it changed and by how many lines. A
+# click on the count shows the changes. false gives the room back to
+# the panes.
+show = true
+
 [accessibility]
 # Let accessibility clients (macOS) read the text you type into: the
 # input box at a prompt, the screen while a program has the keys. A
