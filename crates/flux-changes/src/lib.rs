@@ -1,6 +1,6 @@
 //! What git says has changed in a repository, read into values: the
 //! files `git status` lists, a file's diff, the lines each file
-//! gained and lost.
+//! gained and lost, and the repository's filter drivers.
 //!
 //! Each parser is a pure function from the bytes git printed to a
 //! value, or to an error that names the record it could not read.
@@ -9,6 +9,7 @@
 //! (`flux-app/src/changes`).
 
 pub mod diff;
+pub mod filters;
 pub mod numstat;
 pub mod path;
 pub mod records;

@@ -8,7 +8,8 @@
 //! `calls.rs` says what each call asks; `summary.rs` puts the
 //! answers together. The crate `flux-changes` turns git's output
 //! into values, each a pure function from bytes: `status` the list,
-//! `diff` a file's diff, `numstat` the counts of lines.
+//! `diff` a file's diff, `numstat` the counts of lines, `filters`
+//! the repository's filter drivers.
 //!
 //! Every call waits for git, up to its time limit, so the page makes
 //! them from a worker thread: `Git::root` once for a tab's folder,

@@ -8,10 +8,10 @@
 //! `git diff-index`, neither of which writes.
 
 use std::ffi::OsString;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use flux_changes::diff::{self, FileDiff};
+use flux_changes::filters;
 use flux_changes::numstat::{self, Stats};
 use flux_changes::records::{self, Unread};
 use flux_changes::status::{self, Entry, Letter, Stands, Status};
@@ -152,10 +152,12 @@ impl Git {
                 "more filter drivers than Flux reads",
             )));
         }
-        let names = filters_of(&reply.out, reply.end).map_err(AskError::Unread)?;
-        match names.iter().find(|name| name.as_bytes().contains(&b'=')) {
-            Some(name) => Err(AskError::OddFilter(name.to_string_lossy().into_owned())),
-            None => Ok(names),
+        let names = filters::parse(&reply.out, reply.end).map_err(AskError::Unread)?;
+        match names.iter().find(|name| name.contains(&b'=')) {
+            Some(name) => Err(AskError::OddFilter(
+                String::from_utf8_lossy(name).into_owned(),
+            )),
+            None => Ok(names.iter().map(|name| ask::arg(name)).collect()),
         }
     }
 
@@ -292,35 +294,4 @@ fn diff_call<'a>(
     };
     call.args.extend(paths(entry));
     Ok(call)
-}
-
-/// The filter drivers named by settings from neither the user's
-/// config nor the system's, from what `git config --show-scope
-/// --name-only -z` printed: a scope and a key, each ending with NUL.
-pub(super) fn filters_of(bytes: &[u8], end: records::End) -> Result<Vec<OsString>, Unread> {
-    const WHAT: &str = "git config";
-    let fields = records::split(bytes, 0, end, WHAT)?;
-    let mut names = std::collections::BTreeSet::new();
-    for (at, pair) in fields.chunks(2).enumerate() {
-        let unread = |why| Unread::new(WHAT, at + 1, pair.concat().as_slice(), why);
-        let [scope, key] = pair else {
-            return Err(unread("a scope with no key after it"));
-        };
-        if matches!(*scope, b"system" | b"global") {
-            continue;
-        }
-        // `filter.<name>.<key>`: the name is all between the first
-        // dot and the last, and may hold dots.
-        let name = key
-            .strip_prefix(b"filter.")
-            .and_then(|rest| {
-                rest.iter()
-                    .rposition(|b| *b == b'.')
-                    .map(|dot| rest.split_at(dot).0)
-            })
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| unread("a key that is not `filter.<name>.<key>`"))?;
-        names.insert(ask::arg(name));
-    }
-    Ok(names.into_iter().collect())
 }

@@ -67,7 +67,7 @@ impl fmt::Display for Unread {
 /// # Errors
 ///
 /// Of whole output, a last record with no end, named by `what`.
-pub fn split<'a>(
+pub(crate) fn split<'a>(
     bytes: &'a [u8],
     end_of_record: u8,
     end: End,

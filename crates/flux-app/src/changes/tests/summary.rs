@@ -1,16 +1,13 @@
-//! The summary of a repository's changes, from real repositories; the
-//! config's filter drivers, written by hand.
+//! The summary of a repository's changes, from real repositories.
 
-use std::ffi::OsString;
 use std::time::Duration;
 
 use flux_changes::numstat::Lines;
-use flux_changes::records::{End, Unread};
+use flux_changes::records::Unread;
 use flux_changes::status::Head;
 
 use super::repo::Repo;
 use crate::changes::AskError;
-use crate::changes::calls::filters_of;
 use crate::changes::summary::Totals;
 
 const fn text(added: usize, removed: usize) -> Lines {
@@ -72,19 +69,6 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
         detached.head,
         Head::Detached(commit.chars().take(7).collect())
     );
-}
-
-#[test]
-fn only_the_repository_s_own_filter_drivers_are_named() {
-    let listed = b"global\0filter.lfs.clean\0system\0filter.sys.process\0local\0filter.lfs.clean\0\
-                   local\0filter.with.dots.smudge\0worktree\0filter.tree.process\0local\0filter.lfs.required\0";
-    let names = filters_of(listed, End::Whole).unwrap();
-    assert_eq!(names, ["lfs", "tree", "with.dots"].map(OsString::from));
-    assert_eq!(filters_of(b"", End::Whole).unwrap(), Vec::<OsString>::new());
-    let odd = filters_of(b"local\0", End::Whole).unwrap_err();
-    assert_eq!(odd.why, "a scope with no key after it");
-    let bad = filters_of(b"local\0filter.clean\0", End::Whole).unwrap_err();
-    assert_eq!(bad.why, "a key that is not `filter.<name>.<key>`");
 }
 
 #[test]
