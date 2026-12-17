@@ -1,5 +1,6 @@
 //! Where Flux stops keeping what git gave: the most lines of a diff,
-//! and the end of output that was cut. What is not kept is said.
+//! the end of output that was cut, the most bytes of a line. What is
+//! not kept is said.
 
 use crate::diff::{self, Body, FileDiff, Hunk, MOST_LINES};
 use crate::records::End;
@@ -72,4 +73,68 @@ fn a_hunk_past_the_most_lines_that_was_cut_counts_what_was_to_come() {
     text.push_str(&"+x\n".repeat(MOST_LINES));
     text.push_str("@@ -10,5 +2001,5 @@\n y\n");
     assert_eq!(kept(&text, End::Cut), (vec![(MOST_LINES, false)], 5));
+}
+
+/// One added line of `bytes`, as kept: its text, whether it is cut,
+/// whether it is lossy, and whether it ended with a carriage return.
+fn one_line(bytes: &[u8]) -> (String, bool, bool, bool) {
+    let text = [format!("{HEAD}@@ -0,0 +1 @@\n+").as_bytes(), bytes, b"\n"].concat();
+    let diff = diff::parse(&text, End::Whole).unwrap();
+    let line = &kept_hunks(&diff)[0].lines[0];
+    (line.text.clone(), line.cut, line.lossy, line.crlf)
+}
+
+fn x(count: usize) -> String {
+    "x".repeat(count)
+}
+
+#[test]
+fn a_line_is_kept_to_4096_bytes_and_cut_past_them() {
+    let whole = (x(4096), false, false, false);
+    assert_eq!(one_line(x(4096).as_bytes()), whole);
+    let cut = (x(4096), true, false, false);
+    assert_eq!(one_line(x(4097).as_bytes()), cut);
+    let windows = format!("{}\r", x(5000));
+    assert_eq!(one_line(windows.as_bytes()), (x(4096), true, false, true));
+}
+
+#[test]
+fn a_cut_inside_a_character_backs_off_to_its_start() {
+    // Two bytes, three and four: the 4,097th byte is each byte of the
+    // character but its first, in turn.
+    for c in ["é", "€", "😀"] {
+        for back in 1..c.len() {
+            let line = format!("{}{c}tail", x(4096 - back));
+            assert_eq!(
+                one_line(line.as_bytes()),
+                (x(4096 - back), true, false, false),
+                "{c} begun {back} back"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_character_whole_at_the_cut_is_kept() {
+    // `é` ends at the 4,096th byte; a byte that would go on with a
+    // character, but goes on with none, comes next.
+    let line = [format!("{}é", x(4094)).as_bytes(), &[0x80], b"tail"].concat();
+    assert_eq!(
+        one_line(&line),
+        (format!("{}é", x(4094)), true, false, false)
+    );
+}
+
+#[test]
+fn bytes_that_are_not_text_are_cut_where_they_lie() {
+    let fffd = |count| char::REPLACEMENT_CHARACTER.to_string().repeat(count);
+    // No character starts near the cut, or none for 96 bytes before.
+    assert_eq!(one_line(&[0x80; 5000]), (fffd(4096), true, true, false));
+    let line = [x(4000).as_bytes(), &[0x80; 1000]].concat();
+    let kept = format!("{}{}", x(4000), fffd(96));
+    assert_eq!(one_line(&line), (kept, true, true, false));
+    // One that does, but is whole: the stray byte after it is shown.
+    let line = [x(4095).as_bytes(), &[0x80; 5]].concat();
+    let kept = format!("{}{}", x(4095), fffd(1));
+    assert_eq!(one_line(&line), (kept, true, true, false));
 }

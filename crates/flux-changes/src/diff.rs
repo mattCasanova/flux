@@ -99,7 +99,8 @@ pub struct Hunk {
     pub lines: Vec<Line>,
     /// It holds fewer lines than git gave it: the most lines were kept
     /// before its end, or git's output was cut inside it. Draw its
-    /// `lines`, never as many as its spans count.
+    /// `lines`, never as many as its spans count. It is for showing
+    /// only: never make it into a patch for git.
     pub cut: bool,
 }
 
@@ -115,6 +116,10 @@ pub struct Span {
 
 /// One line of a hunk.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag says one way the shown line differs from git's bytes or its file's end, and any may hold with the others"
+)]
 pub struct Line {
     /// Which file it is in.
     pub kind: Kind,
@@ -131,6 +136,10 @@ pub struct Line {
     pub crlf: bool,
     /// The file ends after it with no newline.
     pub no_newline: bool,
+    /// It was longer than 4,096 bytes, and `text` is its start, cut
+    /// where a character starts. Its text is for showing only: never
+    /// hand it back to git.
+    pub cut: bool,
 }
 
 /// Which file a line is in.

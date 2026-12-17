@@ -8,6 +8,10 @@ use crate::records::End;
 /// (always in English: the app runs git with `LC_ALL=C`).
 const NO_NEWLINE: &[u8] = b"\\ No newline at end of file";
 
+/// The most bytes of one line kept: a minified file can be one line
+/// of megabytes.
+const LINE_BYTES: usize = 4_096;
+
 /// Where the reading is, and what it has made so far.
 #[derive(Default)]
 pub(super) struct Reader {
@@ -243,12 +247,13 @@ fn last_hunk(diff: &mut FileDiff) -> Option<&mut Hunk> {
 }
 
 /// A line kept: its bytes as text, a carriage return at the end
-/// taken off and said.
+/// taken off and said, and cut short if it is long.
 fn made(kind: Kind, old: Option<usize>, new: Option<usize>, bytes: &[u8]) -> Line {
     let (bytes, crlf) = match bytes.strip_suffix(b"\r") {
         Some(bytes) => (bytes, true),
         None => (bytes, false),
     };
+    let (bytes, cut) = shortened(bytes);
     let (text, lossy) = match String::from_utf8(bytes.to_vec()) {
         Ok(text) => (text, false),
         Err(not_text) => (
@@ -264,5 +269,37 @@ fn made(kind: Kind, old: Option<usize>, new: Option<usize>, bytes: &[u8]) -> Lin
         lossy,
         crlf,
         no_newline: false,
+        cut,
     }
+}
+
+/// At most [`LINE_BYTES`] of `bytes`, with no character cut in two,
+/// and whether they were cut.
+fn shortened(bytes: &[u8]) -> (&[u8], bool) {
+    if bytes.len() <= LINE_BYTES {
+        return (bytes, false);
+    }
+    let kept = bytes.split_at(LINE_BYTES).0;
+    (kept.split_at(whole(kept)).0, true)
+}
+
+/// How many bytes of `kept` hold whole characters: all of them, but
+/// for a character whose end the cut left out.
+fn whole(kept: &[u8]) -> usize {
+    // The last byte that is not `10xx_xxxx`, which goes on with a
+    // character begun before it. A character is four bytes at most,
+    // so it starts three back at most.
+    let start = (kept.len().saturating_sub(3)..kept.len())
+        .rev()
+        .find(|at| kept.get(*at).is_some_and(|byte| byte & 0xC0 != 0x80));
+    let Some(start) = start else {
+        // No character starts there: the bytes are not UTF-8.
+        return kept.len();
+    };
+    // An error with no length: the bytes end inside the character
+    // begun at `start`. Any other error is of bytes that are not
+    // UTF-8, which are shown, as whole characters are.
+    let cut_inside =
+        std::str::from_utf8(kept.split_at(start).1).is_err_and(|error| error.error_len().is_none());
+    if cut_inside { start } else { kept.len() }
 }
