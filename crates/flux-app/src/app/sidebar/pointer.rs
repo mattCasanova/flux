@@ -6,6 +6,7 @@ use flux_types::num;
 use winit::dpi::PhysicalPosition;
 
 use super::super::App;
+use super::super::mouse::Pressed;
 use super::groups::RowOf;
 use super::{Hover, drawn_panel};
 
@@ -34,7 +35,8 @@ impl App {
     /// offered (a row lit, its close button, its card) is what a press
     /// there would do. So it is offered nothing while a selection or a
     /// forwarded drag runs across the sidebar, while a modal overlay
-    /// has the pointer, and where a press has just changed what lies
+    /// has the pointer, while a name is typed in a row (a press keeps
+    /// it before it does anything), and where a press has just changed what lies
     /// under a pointer that has not moved since (the click guard): a
     /// press there does nothing. After a key, the row now under the
     /// pointer is offered at once: a key is never the first click of
@@ -42,6 +44,7 @@ impl App {
     pub(in crate::app) fn hover_under_pointer(&mut self) {
         let offers_nothing = self.mouse.in_a_drag()
             || self.overlays.modal_open()
+            || self.sidebar.is_naming()
             || self.pointer_is_on_click_guard();
         let hover = if offers_nothing || !self.mouse.in_window {
             None
@@ -144,8 +147,13 @@ impl App {
             return;
         };
         let before = self.sidebar.row_of.clone();
+        self.count_click_on_row(pos, row);
+        // The close button comes before a double-click: two presses
+        // on it are two closes.
         if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
             self.close_tab_at(index);
+        } else if self.mouse.second_click() {
+            self.name_row(row);
         } else {
             self.press_row(row);
         }
@@ -172,6 +180,32 @@ impl App {
         under.and_then(|at| self.sidebar.row_of.get(at).copied()) == expected
     }
 
+    /// Note a press at `pos` on row `row`, by what the row stands for:
+    /// a press on another row begins a run of clicks of its own.
+    fn count_click_on_row(&mut self, pos: PhysicalPosition<f64>, row: usize) {
+        let Some(of) = self.sidebar.row_of.get(row).copied() else {
+            // `row_is` says so when the press is acted on.
+            return;
+        };
+        let pressed = match of {
+            RowOf::Tab(id) => Pressed::TabRow(id),
+            RowOf::Group(k) => Pressed::GroupRow(k),
+        };
+        let now = self.now();
+        self.mouse.count_click(pos, now, pressed);
+    }
+
+    /// The second press of a double-click on row `row`: name the tab
+    /// or the group it stands for. A page's row has no name to give.
+    fn name_row(&mut self, row: usize) {
+        // When it is neither, `row_is` has said why.
+        let Some(is) = self.row_is(row) else { return };
+        match is {
+            RowIs::Tab(index) => self.name_tab_at(index),
+            RowIs::Group(k) => self.name_group_at(k),
+        }
+    }
+
     /// A press on row `row`, off its close button: a tab's row shows
     /// the tab, and a group's row brings the group forward, at the tab
     /// last in front there. The open group's row does that only from
@@ -184,7 +218,13 @@ impl App {
             RowIs::Tab(index) => self.select_tab(index),
             RowIs::Group(k)
                 if self.term.mux.open_group() == Some(k) && !self.term.settings_shown() => {}
-            RowIs::Group(k) => self.select_group(k),
+            RowIs::Group(k) => {
+                self.select_group(k);
+                // A group brought forward is a click of its own: one
+                // double-click never brings a group forward and names
+                // it, where its row stays put and no guard is set.
+                self.mouse.end_the_run();
+            }
         }
     }
 

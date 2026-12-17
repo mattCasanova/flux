@@ -121,6 +121,10 @@ pub struct Renderer {
     pub(crate) pane_y_shift: std::collections::HashMap<u64, usize>,
     /// Per-pane scrollbar instances.
     pub(crate) pane_scrollbars: std::collections::HashMap<u64, Vec<CellInstance>>,
+    /// The changes column of each surface that shows one, by the
+    /// surface's id: its cells and what on it can be pressed. Painted
+    /// in the order of the ids, over the panes and under their frames.
+    pub(crate) changes: crate::ui::changes::Columns,
     /// Split dividers + focused-pane accent, rebuilt by `set_pane_frames`.
     pub(crate) frame_instances: Vec<CellInstance>,
     /// The history panel above an input bar, and where its rows are
@@ -277,6 +281,7 @@ impl Renderer {
             pane_instances: std::collections::HashMap::new(),
             pane_y_shift: std::collections::HashMap::new(),
             pane_scrollbars: std::collections::HashMap::new(),
+            changes: crate::ui::changes::Columns::default(),
             frame_instances: Vec::new(),
             history_instances: Vec::new(),
             history_rows: None,
@@ -418,9 +423,10 @@ impl Renderer {
 
     /// Every glyph placed so far may be stale: send nothing of them
     /// until the caller has drawn its text again.
-    const fn forget_glyphs(&mut self) {
+    fn forget_glyphs(&mut self) {
         self.instance_count = 0;
         self.lists_unsent = true;
+        self.changes.forget_glyphs();
     }
 
     /// Whether a font of this family is installed (or compiled in).

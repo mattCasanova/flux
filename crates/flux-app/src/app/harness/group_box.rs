@@ -37,6 +37,7 @@ fn two_groups() -> SidebarList {
     SidebarList {
         rows: vec![group("flux"), tab(), tab(), group("sites")],
         open_box: Some(0..3),
+        name_field: None,
     }
 }
 

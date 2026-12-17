@@ -35,7 +35,7 @@ impl TestApp {
     /// As [`Self::with_a_mouse_program`], with the left button just
     /// gone down in the pane: the press was sent to the program.
     /// With it, the press as the program was told of it.
-    fn with_a_press_sent() -> Option<(Self, String)> {
+    pub(super) fn with_a_press_sent() -> Option<(Self, String)> {
         let mut t = Self::with_a_mouse_program()?;
         let (x, y) = t.in_pane();
         let (col, row) = t.reported_cell(x, y);

@@ -148,6 +148,7 @@ fn zoom_belongs_to_its_tab() {
 #[test]
 fn a_close_confirmation_gives_way_to_the_zoom_notice_again() {
     let Some(mut t) = split_app() else { return };
+    t.stop_clock();
     t.feed(1, PROMPT);
     t.feed(1, RUNNING);
     t.act(Action::ZoomPane);

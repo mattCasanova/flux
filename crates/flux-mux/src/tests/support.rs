@@ -156,16 +156,23 @@ pub(super) fn seed(domain_id: DomainId, cols: u16, rows: u16) -> NewPane {
 }
 
 pub(super) fn mux_with_tabs(n: usize) -> MuxState {
+    counted_mux(n).0
+}
+
+/// A mux of `n` tabs of one shell, as [`mux_with_tabs`] makes, and
+/// how many shells its one domain has been asked to start.
+pub(super) fn counted_mux(n: usize) -> (MuxState, Arc<AtomicU16>) {
+    let spawned = Arc::new(AtomicU16::new(0));
     let mut mux = MuxState::new();
     mux.add_domain(Box::new(FakeDomain {
         id: 0,
-        spawned: Arc::new(AtomicU16::new(0)),
+        spawned: spawned.clone(),
         specs: Arc::default(),
     }));
     for _ in 0..n {
         mux.create_tab(seed(0, 80, 24)).unwrap();
     }
-    mux
+    (mux, spawned)
 }
 
 pub(super) const RUN: &[u8] = b"\x1b]133;A\x1b\\\x1b]133;B\x1b\\\x1b]133;C\x1b\\";

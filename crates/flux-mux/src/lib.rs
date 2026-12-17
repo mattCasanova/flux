@@ -6,9 +6,10 @@
 //!
 //! The App owns a `MuxState`; every keystroke, PTY read, and render
 //! goes through the focused pane of the current tab. A tab holds a
-//! binary tree of panes (`WezTerm`'s shape): leaves are shells, inner
-//! nodes are splits with an axis and a ratio. Viewports are computed
-//! by walking the tree over the content rectangle.
+//! binary tree of panes (`WezTerm`'s shape): leaves are shells or
+//! surfaces (a rect Flux draws into, with no shell), inner nodes are
+//! splits with an axis and a ratio. Viewports are computed by walking
+//! the tree over the content rectangle.
 
 mod clipboard;
 mod divider;
@@ -21,15 +22,15 @@ mod tree;
 
 pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
 pub use divider::{Divider, DividerMove, PaneFloor};
-pub use layout::{Layout, NodeLayout, TabLayout};
-pub use name::MOST_NAME_CHARS;
+pub use layout::{Layout, NodeLayout, TabLayout, Within};
+pub use name::{MOST_NAME_CHARS, may_be_in_a_name};
 pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
     TITLE_SETTLE, activity,
 };
 pub use state::{GroupView, GroupsFull, MuxState, TabsFull};
 pub use tab::{Attention, Page, Tab};
-pub use tree::{PaneNode, SPLIT_GUTTER, SplitAxis, split_gutter};
+pub use tree::{Leaf, PaneNode, SPLIT_GUTTER, SplitAxis, Surface, split_gutter};
 
 #[cfg(test)]
 mod tests;

@@ -278,6 +278,7 @@ fn dragging_over_output_selects_text() {
 #[test]
 fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     // Output from top to bottom, so that a block is under any point.
     fill_scrollback(&mut t, 0);
     for command in ["git pull", "cargo build", "ls -la"] {

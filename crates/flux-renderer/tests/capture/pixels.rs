@@ -19,11 +19,19 @@ pub(super) const fn menlo(size: f32) -> TerminalFont<'static> {
 
 #[cfg(test)]
 pub(super) fn renderer() -> Option<Renderer> {
-    match Renderer::new_headless(WIDTH, HEIGHT, menlo(20.0), GlyphStyle::Regular) {
+    renderer_at(menlo(20.0), 1.0)
+}
+
+/// A window of the usual size with `font` for the terminal, on a
+/// screen of `scale` pixels to the point.
+#[cfg(test)]
+pub(super) fn renderer_at(font: TerminalFont<'_>, scale: f32) -> Option<Renderer> {
+    match Renderer::new_headless(WIDTH, HEIGHT, font, GlyphStyle::Regular) {
         Ok(mut renderer) => {
             let theme = ResolvedTheme::default();
             renderer.set_clear_color(theme.background);
             renderer.set_ui_theme(theme.ui);
+            renderer.set_ui_scale(scale);
             Some(renderer)
         }
         Err(e) => {

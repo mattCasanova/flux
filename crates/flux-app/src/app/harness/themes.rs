@@ -84,6 +84,7 @@ fn a_theme_notice_waits_behind_a_session_notice() {
     let Some(mut t) = TestApp::themed("tokio-night") else {
         return;
     };
+    t.stop_clock();
     t.app.flash_notice(
         "another Flux is running".into(),
         flux_renderer::NoticeTone::Info,

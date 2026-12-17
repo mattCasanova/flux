@@ -145,6 +145,9 @@ pub(crate) const SIDEBAR_BOX_PULL: f32 = 2.0;
 pub(crate) const SIDEBAR_BOX_FILL: f32 = 0.25;
 /// The space between a group's name, its count and its key.
 pub(crate) const SIDEBAR_GROUP_GAP: f32 = 6.0;
+/// The least width of the field a row's name is typed in: in a
+/// narrower panel it reaches out over the panes.
+pub(crate) const NAME_FIELD_LEAST: f32 = 140.0;
 /// The bar along the foot of a working entry: how thick it is, how
 /// far it stands off the entry's foot, and how much of the entry's
 /// width the sliding piece takes.
@@ -261,3 +264,39 @@ pub(crate) const SWATCH: f32 = 22.0;
 pub(crate) const SWATCH_RADIUS: f32 = 5.0;
 pub(crate) const SWATCH_GAP: f32 = 10.0;
 pub(crate) const HEX_FIELD_WIDTH: f32 = 96.0;
+
+// ---- changes column ----
+
+/// The strip at the top of the changes column: tall enough for its
+/// title over a line of note.
+pub(crate) const CHANGES_TITLE_ROW: f32 = 40.0;
+/// Space between the column's edges and its cards, and inside each
+/// end of a card.
+pub(crate) const CHANGES_PAD: f32 = 10.0;
+pub(crate) const CHANGES_CARD_PAD: f32 = 6.0;
+/// The gap between the parts of a card's header, and between its
+/// two buttons.
+pub(crate) const CHANGES_GAP: f32 = 6.0;
+pub(crate) const CHANGES_BUTTON_GAP: f32 = 2.0;
+/// The corner of the mark behind a header's button or chevron under
+/// the pointer, and how strongly the words' color shows in it.
+pub(crate) const CHANGES_BUTTON_RADIUS: f32 = 4.0;
+pub(crate) const CHANGES_HOVER_WASH: f32 = 0.18;
+/// The icon on a header's chevron and buttons. A row shorter than
+/// this has a smaller one.
+pub(crate) const CHANGES_ICON: f32 = 12.0;
+/// The scrollbar: how wide it is, and the least height of its thumb.
+pub(crate) const CHANGES_SCROLLBAR: f32 = 4.0;
+pub(crate) const CHANGES_THUMB_LEAST: f32 = 16.0;
+/// The icon over the note of a column with no rows.
+pub(crate) const CHANGES_EMPTY_ICON: f32 = 24.0;
+/// The fewest cells of a line's text kept beside the words that say
+/// it has no newline: with less room, the words are left off.
+pub(crate) const CHANGES_LEAST_TEXT: usize = 8;
+/// The fewest cells of a header's note worth showing.
+pub(crate) const CHANGES_LEAST_NOTE: usize = 4;
+/// The fewest digits a column of line numbers is wide.
+pub(crate) const CHANGES_LEAST_DIGITS: usize = 3;
+/// The most digits a column of line numbers is wide: as many as the
+/// largest number there is, on a 64-bit machine.
+pub(crate) const CHANGES_MOST_DIGITS: usize = 20;
