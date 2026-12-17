@@ -51,6 +51,7 @@ fn the_sidebar_becomes_a_rail_and_the_panes_take_the_room() {
 )]
 fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     t.act(Action::NewTab);
     t.act(Action::SidebarRail);
     let rail = t.app.sidebar_width_px();
@@ -245,6 +246,7 @@ fn a_forwarded_drag_let_go_on_the_rail_ends_and_opens_it() {
 #[test]
 fn a_pointer_ahead_of_the_opening_rail_keeps_it_open() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     t.act(Action::SidebarRail);
     let rail = f64::from(t.app.sidebar_width_px());
     let full = f64::from(t.app.prefs.config.sidebar.width * t.app.view.screen.scale);
@@ -339,6 +341,7 @@ fn an_overlay_or_the_pointer_leaving_closes_the_rail() {
 #[test]
 fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     t.act(Action::NewTab);
     t.act(Action::SidebarRail);
     let rail = f64::from(t.app.sidebar_width_px());
