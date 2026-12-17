@@ -395,13 +395,21 @@ impl Pane {
     /// shatters loops into per-line parse errors. Bracketed paste
     /// loads the whole block into the shell's edit buffer; the
     /// trailing `\r` then accepts it in a single parse.
+    ///
+    /// Once the shell has had all of it, the terminal keeps the line
+    /// for the block it starts; a submit with a failed write is not
+    /// kept.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
         let sent = if line.contains('\n') {
             self.paste(line, now)
         } else {
             self.send(line.as_bytes(), now)
         };
-        sent && self.send(b"\r", now)
+        let accepted = sent && self.send(b"\r", now);
+        if accepted {
+            self.terminal.submitted(line);
+        }
+        accepted
     }
 
     /// Resize the terminal grid, at `now`, and tell the shell. A

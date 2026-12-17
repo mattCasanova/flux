@@ -1,8 +1,8 @@
 //! Fakes and builders the mux tests share: a PTY and a domain that
 //! start nothing, panes and muxes made from them, and shell markers.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 
@@ -37,7 +37,7 @@ pub(super) struct FakeDomain {
     pub(super) id: DomainId,
     pub(super) spawned: Arc<AtomicU16>,
     /// Every spec it was asked to start, in order.
-    pub(super) specs: Arc<std::sync::Mutex<Vec<SpawnSpec>>>,
+    pub(super) specs: Arc<Mutex<Vec<SpawnSpec>>>,
 }
 
 impl Domain for FakeDomain {
@@ -63,17 +63,32 @@ impl Domain for FakeDomain {
     }
 }
 
+/// Which writes a [`RecordingPty`] fails, as a closed PTY does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Refuse {
+    Nothing,
+    Every,
+    /// A lone `\r` only: a submit's line goes, its Enter does not.
+    Enter,
+}
+
+/// What a [`RecordingPty`] was sent, for the test to read.
+pub(super) type Written = Arc<Mutex<Vec<u8>>>;
+
 /// A PTY whose writes land in a shared buffer the test can read,
-/// or fail on demand.
+/// or fail as the test says.
 struct RecordingPty {
-    written: Arc<std::sync::Mutex<Vec<u8>>>,
-    fail: bool,
+    written: Written,
+    refuse: Arc<Mutex<Refuse>>,
 }
 
 impl Pty for RecordingPty {
     fn write(&mut self, data: &[u8]) -> Result<()> {
-        if self.fail {
-            anyhow::bail!("pty closed");
+        let refuse = *self.refuse.lock().unwrap();
+        match refuse {
+            Refuse::Every => anyhow::bail!("pty closed"),
+            Refuse::Enter if data == b"\r" => anyhow::bail!("pty closed"),
+            Refuse::Enter | Refuse::Nothing => {}
         }
         self.written.lock().unwrap().extend_from_slice(data);
         Ok(())
@@ -82,32 +97,40 @@ impl Pty for RecordingPty {
         Vec::new()
     }
     fn resize(&mut self, _cols: u16, _rows: u16) -> Result<()> {
-        if self.fail {
+        if *self.refuse.lock().unwrap() == Refuse::Every {
             anyhow::bail!("pty closed");
         }
         Ok(())
     }
 }
 
-pub(super) fn recording_pane(fail: bool) -> (Pane, Arc<std::sync::Mutex<Vec<u8>>>) {
-    let written = Arc::new(std::sync::Mutex::new(Vec::new()));
+pub(super) fn recording_pane(fail: bool) -> (Pane, Written) {
+    let (pane, written, _) = refusing_pane(if fail { Refuse::Every } else { Refuse::Nothing });
+    (pane, written)
+}
+
+/// A pane whose PTY fails the writes `refuse` names, and what says
+/// so, for the test to change.
+pub(super) fn refusing_pane(refuse: Refuse) -> (Pane, Written, Arc<Mutex<Refuse>>) {
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let refuse = Arc::new(Mutex::new(refuse));
     let pty = Box::new(RecordingPty {
         written: written.clone(),
-        fail,
+        refuse: refuse.clone(),
     });
     let pane = Pane::new(7, 0, pty, term(), InputEditor::new());
-    (pane, written)
+    (pane, written, refuse)
 }
 
 /// A PTY that takes what is written to it and says nothing.
 pub(super) fn recording_pty() -> Box<dyn Pty + Send> {
     Box::new(RecordingPty {
         written: Arc::default(),
-        fail: false,
+        refuse: Arc::new(Mutex::new(Refuse::Nothing)),
     })
 }
 
-pub(super) fn sent(written: &Arc<std::sync::Mutex<Vec<u8>>>) -> String {
+pub(super) fn sent(written: &Written) -> String {
     String::from_utf8(written.lock().unwrap().clone()).unwrap()
 }
 

@@ -3,7 +3,11 @@
 
 use std::time::Instant;
 
-use super::support::{RUN, done, mux_with_tabs, recording_pane, recording_pty, seed, sent};
+use flux_terminal::state::Rerun;
+
+use super::support::{
+    RUN, Refuse, done, mux_with_tabs, recording_pane, recording_pty, refusing_pane, seed, sent,
+};
 use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
 
 #[test]
@@ -205,6 +209,31 @@ fn a_dead_pty_reports_failure_instead_of_panicking() {
     pane.resize_grid(100, 30, Instant::now());
     assert_eq!(pane.terminal.cols(), 100, "grid still resizes");
     assert!(written.lock().unwrap().is_empty());
+}
+
+/// The terminal keeps a submitted line for the block it starts only
+/// when the shell had all of it, Enter too. A submit with a failed
+/// write leaves what waited as it was, so the next submit's line is
+/// kept alone.
+#[test]
+fn a_line_is_kept_only_when_every_write_went() {
+    for refused in [Refuse::Every, Refuse::Enter] {
+        let (mut pane, _, refuse) = refusing_pane(refused);
+        let now = Instant::now();
+        pane.terminal
+            .process_bytes(b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\", now);
+        assert!(!pane.submit("bad", now));
+        *refuse.lock().unwrap() = Refuse::Nothing;
+        assert!(pane.submit("good", now));
+        pane.terminal
+            .process_bytes(b"good\r\n\x1b]133;C\x1b\\", now);
+        pane.terminal.process_bytes(&done(0), now);
+        let good = Rerun::Line {
+            line: "good".to_string(),
+            folder: None,
+        };
+        assert_eq!(pane.terminal.block_to_rerun(), good, "{refused:?}");
+    }
 }
 
 /// The windows end on the dot: output exactly `ECHO_WINDOW` after a
