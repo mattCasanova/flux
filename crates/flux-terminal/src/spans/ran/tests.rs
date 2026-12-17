@@ -113,6 +113,19 @@ fn an_end_with_no_start_costs_the_next_command_its_line() {
     assert_eq!(rans(&nosuch), [Ran::Nothing, Ran::NotKept]);
 }
 
+/// A plain line waiting at an end with no start: the end does not
+/// say the line is gone. Zsh with `hist_verify` and its own
+/// `histchars` (`@@` for `!!`, which Flux does not know) expands the
+/// line, ends the prompt with no start, and puts `echo one` back:
+/// `x` then runs `echo onex`. So the command after keeps no line.
+/// (Fails a build where that end lets a waiting line go: "x" kept,
+/// as a live zsh run of that build showed.)
+#[test]
+fn a_plain_line_waiting_at_an_end_with_no_start_is_not_kept() {
+    let steps = ["A", "B", ">make", "D", "A", "B", ">x", "C"];
+    assert_eq!(rans(&steps), [Ran::Nothing, Ran::NotKept]);
+}
+
 /// Ctrl+C at a prompt: zsh ends the prompt with no start, which lets
 /// go what the interrupt left, and bash starts and ends a block for
 /// it, which keeps none; either way the command after keeps its line.
