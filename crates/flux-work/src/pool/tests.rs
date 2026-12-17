@@ -3,7 +3,7 @@
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::Duration;
 
 use super::{Pool, Wake, said};
@@ -138,32 +138,58 @@ fn a_job_that_panics_is_answered_and_its_worker_lives() {
     assert_eq!((got, count(&wakes)), (vec!["lost", "second"], 2));
 }
 
-/// One worker: dropping the pool sets the running job's `Cancel`,
-/// waits for it to return, and drops the job queued behind it unrun.
-#[test]
-fn dropping_the_pool_cancels_the_running_job_and_drops_the_queued() {
-    let (pool, _wakes) = pool(1);
-    let (to, answers) = mpsc::channel();
-    let (started_tx, started) = mpsc::channel();
-    pool.run(&Cancel::default(), &to, "lost", move |cancel| {
-        started_tx.send(()).unwrap();
+/// A job that says it started, waits for its `Cancel`, says whether
+/// it saw it, then waits for `go` before it returns.
+fn waits_for_its_cancel(
+    started: Sender<()>,
+    saw: Sender<bool>,
+    go: Receiver<()>,
+) -> impl FnOnce(&Cancel) -> &'static str + Send + 'static {
+    move |cancel: &Cancel| {
+        started.send(()).unwrap();
         let watch = Stopwatch::start();
         while !cancel.is_cancelled() && !watch.past(ROOM) {
             std::thread::yield_now();
         }
-        if cancel.is_cancelled() {
-            "cancelled"
-        } else {
-            "never cancelled"
-        }
-    });
+        saw.send(cancel.is_cancelled()).unwrap();
+        go.recv_timeout(ROOM).unwrap();
+        "cancelled"
+    }
+}
+
+/// One worker: dropping the pool sets the running job's `Cancel`,
+/// waits for the job to return (it is held on `go`), and drops the
+/// job queued behind it unrun. The drop runs on a thread of its own,
+/// so the test can see it has not returned.
+#[test]
+fn dropping_the_pool_cancels_the_running_job_and_drops_the_queued() {
+    let (pool, _wakes) = pool(1);
+    let (to, answers) = mpsc::channel();
+    let ((started_tx, started), (saw_tx, saw)) = (mpsc::channel(), mpsc::channel());
+    let (go, go_rx) = mpsc::channel();
+    let job = waits_for_its_cancel(started_tx, saw_tx, go_rx);
+    pool.run(&Cancel::default(), &to, "lost", job);
     let (ran, did_run) = mpsc::channel();
     pool.run(&Cancel::default(), &to, "lost", move |_| {
         ran.send(()).unwrap();
         "queued"
     });
     started.recv_timeout(ROOM).unwrap();
-    drop(pool);
+    let (dropped_tx, dropped) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        drop(pool);
+        dropped_tx.send(()).unwrap();
+    });
+    assert!(saw.recv_timeout(ROOM).unwrap(), "the job was not cancelled");
+    let held = dropped.recv_timeout(Duration::from_millis(100));
+    assert_eq!(
+        held,
+        Err(RecvTimeoutError::Timeout),
+        "the drop did not wait"
+    );
+    go.send(()).unwrap();
+    dropped.recv_timeout(ROOM).unwrap();
+    closer.join().unwrap();
     let got: Vec<&str> = answers.try_iter().collect();
     assert_eq!(got, ["cancelled"]);
     assert_eq!(

@@ -3,6 +3,16 @@
 //! "Where we're going, we don't need Electron."
 
 mod app;
+// The changes column's model; the app shows it in the next piece.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        unused_imports,
+        reason = "the changes column's model is built before the app shows it"
+    )
+)]
+mod cards;
 mod config;
 mod input_color;
 mod key_bytes;
