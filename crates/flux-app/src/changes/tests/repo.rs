@@ -8,10 +8,10 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::changes::ask::Git;
@@ -82,8 +82,7 @@ impl Repo {
     /// of the owner's either.
     pub(super) fn fake_git(&self, script: &str, limit: Duration) -> Git {
         let program = self.dir.join("fake-git");
-        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&program, &format!("#!/bin/sh\n{script}\n"));
         self.kept_in(Git::with_program(program, limit))
     }
 
@@ -209,6 +208,36 @@ impl Drop for Repo {
     fn drop(&mut self) {
         drop(std::fs::remove_dir_all(&self.dir));
     }
+}
+
+/// Write `text` to `path` as a program (mode 755), from a child: a
+/// `sh` that writes the file, sets its mode and ends.
+///
+/// Not `std::fs::write` here. The tests run on many threads, and a
+/// child another test starts while this process has the file open for
+/// writing keeps it open until that child starts its own program; run
+/// the file in that moment and Linux refuses it ("Text file busy").
+/// Here only the child has the file open for writing, and it has
+/// ended when this returns. (`/bin/sh` itself was not just written.)
+pub(super) fn write_program(path: &Path, text: &str) {
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let sent = writer.stdin.take().unwrap().write_all(text.as_bytes());
+    let output = writer.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "writing the program {}: {}: {}",
+        path.display(),
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    sent.unwrap();
 }
 
 /// A git hook's variables never reach the harness's git: each `GIT_*`

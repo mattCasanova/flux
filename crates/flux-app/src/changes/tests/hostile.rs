@@ -6,11 +6,10 @@
 //! Then Flux asks all it asks, and no marker may appear.
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::repo::{ROOM, Repo};
+use super::repo::{ROOM, Repo, write_program};
 use crate::changes::AskError;
 use crate::changes::ask::Git;
 use crate::changes::calls::{Root, Side};
@@ -26,8 +25,7 @@ pub(super) fn payload(repo: &Repo, way: &str) -> String {
             "#!/bin/sh\necho \"$*\" >> '{}'\"$1\"\nexit 0\n",
             marker.display()
         );
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&script, &text);
     }
     format!("{} {way}", script.display())
 }
@@ -146,12 +144,10 @@ fn set_the_traps(repo: &Repo) {
 fn set_the_hook(repo: &Repo) {
     let hook = repo.root().join(".git/hooks/post-index-change");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(
+    write_program(
         &hook,
-        format!("#!/bin/sh\n{} hook\n", payload(repo, "hook")),
-    )
-    .unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        &format!("#!/bin/sh\n{} hook\n", payload(repo, "hook")),
+    );
 }
 
 /// Run git as a person's prompt would, and see every trap go off.
