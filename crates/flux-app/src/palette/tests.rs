@@ -131,9 +131,33 @@ fn cheat_sheet_groups_follow_category_order_and_end_with_fixed_keys() {
             "Edit",
             "Scroll",
             "View",
-            "Input box"
+            "Input box",
+            "Changes column"
         ]
     );
+}
+
+/// Each of the column's keys is on the sheet, in the row of what it
+/// does, and each thing it does has one row.
+#[test]
+fn every_column_key_is_in_the_shortcuts_screen() {
+    let sheet = cheat_sheet(&keymap());
+    let column = sheet
+        .sections
+        .iter()
+        .find(|s| s.heading.as_deref() == Some("Changes column"))
+        .unwrap();
+    for (key, _, what) in COLUMN_KEYS {
+        let rows: Vec<_> = column.rows.iter().filter(|r| r.label == *what).collect();
+        assert_eq!(rows.len(), 1, "{what}");
+        assert!(
+            rows[0].hint.split(" / ").any(|shown| shown == *key),
+            "{key} is not in {:?}",
+            rows[0].hint
+        );
+    }
+    let next = column.rows.iter().find(|r| r.label == "Next file").unwrap();
+    assert_eq!(next.hint, "j / Down");
 }
 
 #[test]

@@ -23,6 +23,7 @@ mod autocomplete;
 mod prompt;
 
 use super::{App, KeyInput, PopupState};
+use crate::cards::ColumnKey;
 use crate::keys::{Action, Area, blocks, edit, groups, panes, scroll, tabs, view};
 
 /// A key that only changes what other keys mean.
@@ -165,13 +166,17 @@ impl App {
             return true;
         }
         // A surface with the focus has every key: its action runs (the
-        // gate in `run_action` drops what has nothing to act on), and
-        // the rest, a declined action included, reach no shell. The
-        // helpers answer none then; this guards against a later change
-        // that points them at a shell.
-        if self.surface_in_focus().is_some() {
-            if let Some(action) = action {
-                self.run_action(action);
+        // gate in `run_action` drops what has nothing to act on), a key
+        // that is no action goes to the column, and nothing, a declined
+        // action included, reaches a shell. The helpers answer none
+        // then; this guards against a later change that points them at
+        // a shell.
+        if let Some(id) = self.surface_in_focus() {
+            match action {
+                Some(action) => {
+                    self.run_action(action);
+                }
+                None => self.key_on_column(id, &event.logical),
             }
             return true;
         }
@@ -365,6 +370,17 @@ impl App {
 
     /// Run an action of the Scroll category. It never declines.
     fn run_scroll_action(&mut self, action: scroll::Action) -> bool {
+        // With a surface in focus the surface scrolls, and no shell.
+        if let Some(id) = self.surface_in_focus() {
+            let key = match action {
+                scroll::Action::ScrollLineUp => ColumnKey::LineUp,
+                scroll::Action::ScrollLineDown => ColumnKey::LineDown,
+                scroll::Action::ScrollPageUp => ColumnKey::PageUp,
+                scroll::Action::ScrollPageDown => ColumnKey::PageDown,
+            };
+            self.key_column(id, key);
+            return true;
+        }
         match action {
             scroll::Action::ScrollLineUp => self.scroll_terminal(1),
             scroll::Action::ScrollLineDown => self.scroll_terminal(-1),

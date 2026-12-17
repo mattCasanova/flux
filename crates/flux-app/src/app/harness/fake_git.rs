@@ -7,7 +7,8 @@
 //! `.fake-git` folder: that folder is the root, and its `status` file
 //! is what `git status` prints. The filter drivers are none, and each
 //! side's counts (`git diff --numstat`) are empty unless a canned
-//! `numstat-staged` or `numstat-tree` is there.
+//! `numstat-staged` or `numstat-tree` is there. A file's diff is its
+//! canned `patch-NAME`, by the file's name, or nothing.
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -53,8 +54,19 @@ case "$1" in
     rev-parse) printf '%s\n' "$top" ;;
     config) exit 1 ;;
     status) cat "$canned/status" ;;
-    diff) [ -e "$canned/numstat-staged" ] && cat "$canned/numstat-staged"; exit 0 ;;
-    diff-files) [ -e "$canned/numstat-tree" ] && cat "$canned/numstat-tree"; exit 0 ;;
+    diff|diff-files|diff-index)
+        case " $* " in
+            *" --numstat "*)
+                if [ "$1" = diff ]; then side=staged; else side=tree; fi
+                [ -e "$canned/numstat-$side" ] && cat "$canned/numstat-$side"
+                exit 0 ;;
+        esac
+        for last; do :; done
+        patch="$canned/patch-$(basename "$last")"
+        [ -e "$patch" ] && cat "$patch"
+        # `--no-index` says the files differ by its status.
+        case " $* " in *" --no-index "*) exit 1 ;; esac
+        exit 0 ;;
     *) echo "fatal: the fake git has no answer for $1" >&2; exit 2 ;;
 esac
 "#;
@@ -106,6 +118,16 @@ impl FakeGit {
             folder.starts_with(self.scratch.dir()),
             "outside the scratch folder"
         );
+    }
+
+    /// What a diff of the file named `name` in the repository at
+    /// `root` prints.
+    pub(super) fn patch(&self, root: &Path, name: &str, text: &str) {
+        assert!(
+            root.starts_with(self.scratch.dir()),
+            "outside the scratch folder"
+        );
+        std::fs::write(root.join(".fake-git").join(format!("patch-{name}")), text).unwrap();
     }
 
     /// Hold every call from now on until [`Self::let_go`].

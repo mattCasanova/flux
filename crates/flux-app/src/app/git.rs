@@ -25,13 +25,15 @@ use super::App;
 pub(crate) struct GitWork {
     /// Its drop cancels every job it gave the pool, then lets go of the
     /// pool, whose drop joins the workers: it holds the last handle.
-    hub: Hub,
+    pub(in crate::app) hub: Hub,
     /// A test's handle on the pool, to wait until git has answered.
     #[cfg(test)]
     pool: Arc<Pool>,
     /// The tab in front, its shell's folder, and whether a surface had
     /// the focus, when git was last asked for them.
     front: Option<Front>,
+    /// The number the next ask of a diff goes by.
+    next_who: u64,
 }
 
 /// What git was last asked for in front.
@@ -50,7 +52,15 @@ impl GitWork {
             pool: Arc::clone(&pool),
             hub: Hub::new(git, pool),
             front: None,
+            next_who: 0,
         }
+    }
+
+    /// A number no ask of a diff has gone by.
+    pub(in crate::app) const fn new_who(&mut self) -> u64 {
+        let who = self.next_who;
+        self.next_who += 1;
+        who
     }
 
     /// Wait up to `limit` until no question is queued or running.
@@ -151,25 +161,28 @@ impl App {
     }
 
     /// Take what git has said since the last look. A folder whose root
-    /// came has its repository asked; the strip shows what came. True
-    /// when anything came.
+    /// came has its repository asked; a diff goes to the column that
+    /// asked it; the strip and the columns show what came. True when
+    /// anything came.
     pub(super) fn take_git_news(&mut self) -> bool {
         let news = self.git.hub.take();
-        for item in &news {
-            match item {
-                News::FolderRead(folder) => self.folder_read(folder),
-                News::ChangesAre(root) => {
-                    log::debug!("git: the changes of {} came", root.path().display());
-                }
-                News::DiffIs { who, .. } => {
-                    log::error!("git: a diff came for {who}, and nothing in the app asks for one");
-                }
-            }
-        }
         if news.is_empty() {
             return false;
         }
+        let mut fresh = Vec::new();
+        for item in news {
+            match item {
+                News::FolderRead(folder) => self.folder_read(&folder),
+                News::ChangesAre(root) => {
+                    log::debug!("git: the changes of {} came", root.path().display());
+                    fresh.push(root);
+                }
+                News::DiffIs { who, result, .. } => self.diff_came(who, result),
+            }
+        }
+        self.columns_read_again(&fresh);
         self.draw_footer();
+        self.draw_surfaces();
         self.view.request_redraw();
         true
     }

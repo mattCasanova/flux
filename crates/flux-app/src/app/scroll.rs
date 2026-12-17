@@ -14,17 +14,18 @@ use winit::event::MouseScrollDelta;
 use super::App;
 
 impl App {
-    pub(super) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
+    /// The whole lines the wheel moved, up more than 0; `None` while
+    /// it has moved less than one. Both delta kinds accumulate
+    /// fractionally: trackpads emit many sub-line pixel deltas, and
+    /// some mice report half-line ticks. Whole lines are consumed; the
+    /// remainder carries to the next event so slow scrolling still
+    /// moves. The one road for a shell and the changes column.
+    pub(super) fn wheel_lines(&mut self, delta: MouseScrollDelta) -> Option<i32> {
         let cell_h = self
             .view
             .renderer
             .as_ref()
             .map_or(16.0, |r| r.cell_metrics().height);
-
-        // Both delta kinds accumulate fractionally: trackpads emit many
-        // sub-line pixel deltas, and some mice report half-line ticks.
-        // Whole lines are consumed; the remainder carries to the next
-        // event so slow scrolling still moves.
         let lines = match delta {
             MouseScrollDelta::LineDelta(_, y) => y,
             MouseScrollDelta::PixelDelta(pos) => num::f32_from_f64(pos.y) / cell_h,
@@ -32,10 +33,16 @@ impl App {
         self.mouse.scroll_accum += lines;
         let whole = self.mouse.scroll_accum.trunc();
         if whole == 0.0 {
-            return;
+            return None;
         }
         self.mouse.scroll_accum -= whole;
-        let n = num::i32_from_f32(whole);
+        Some(num::i32_from_f32(whole))
+    }
+
+    pub(super) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
+        let Some(n) = self.wheel_lines(delta) else {
+            return;
+        };
 
         if self.term.raw_mode() {
             // Alt screen has no scrollback. The standard behaviors:

@@ -21,6 +21,7 @@ mod block_press;
 mod blocks;
 mod camera;
 mod cards;
+mod changes_column;
 mod clear_pane;
 mod clipboard;
 mod clipboard_flood;

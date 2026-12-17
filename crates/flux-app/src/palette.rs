@@ -8,6 +8,7 @@
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::num;
 
+use crate::cards::COLUMN_KEYS;
 use crate::keys::{Action, Category, Keymap};
 
 mod block_menu;
@@ -102,6 +103,10 @@ pub(crate) fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
             })
             .collect(),
     });
+    sections.push(OverlaySection {
+        heading: Some("Changes column".into()),
+        rows: column_rows(),
+    });
 
     let palette = hint(keymap, Action::CommandPalette);
     OverlayPanel {
@@ -115,6 +120,25 @@ pub(crate) fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
         clear_backdrop: false,
         menu_at: None,
     }
+}
+
+/// The changes column's own keys, one row for each thing they do, its
+/// keys joined: "j / Down".
+fn column_rows() -> Vec<OverlayRow> {
+    let mut rows: Vec<OverlayRow> = Vec::new();
+    for (key, _, what) in COLUMN_KEYS {
+        match rows.iter_mut().find(|row| row.label == *what) {
+            Some(row) => {
+                row.hint.push_str(" / ");
+                row.hint.push_str(key);
+            }
+            None => rows.push(OverlayRow {
+                label: (*what).into(),
+                hint: (*key).into(),
+            }),
+        }
+    }
+    rows
 }
 
 /// How well `query` matches `label`, higher is better; `None` when it

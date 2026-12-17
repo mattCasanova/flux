@@ -31,7 +31,7 @@ use flux_renderer::ChangesView;
 use build::Card;
 use rows::FEWEST_DIGITS;
 
-pub(crate) use words::{changes_chip, plus_minus};
+pub(crate) use words::changes_chip;
 
 /// The changes column of one surface: its cards, what it says, where
 /// it is scrolled to, and the view last made of it.

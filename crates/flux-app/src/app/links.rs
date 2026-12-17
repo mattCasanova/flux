@@ -138,7 +138,7 @@ impl App {
 
     /// Hand `what` to the desktop, and say at the window's top what
     /// is being opened.
-    fn open_and_say(&mut self, what: &Open) {
+    pub(in crate::app) fn open_and_say(&mut self, what: &Open) {
         // Where it leads, host first: a long address must not push
         // the part that matters out of the notice.
         let shown = match what {
