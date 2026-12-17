@@ -102,15 +102,16 @@ fn a_git_stopped_at_its_limit_is_killed_and_reaped() {
     assert!(is_gone(&pid));
 }
 
-/// A call whose `Cancel` is set before it starts runs no git.
+/// A call whose `Cancel` is set before it starts runs no git: it
+/// does not even look for the program, which is not there.
 #[test]
 fn a_cancelled_call_starts_no_git() {
     let repo = Repo::new("ask-cancelled-first");
     let cancel = Cancel::default();
     cancel.cancel();
-    let git = repo.recording_git().cancelled_by(cancel);
+    let missing = PathBuf::from("/nonexistent/flux-test/git");
+    let git = Git::with_program(missing, ROOM).cancelled_by(cancel);
     assert_eq!(git.root(repo.root()).unwrap_err(), AskError::Cancelled);
-    assert!(!repo.dir().join("calls").exists(), "git was started");
 }
 
 /// A git whose `Cancel` is set while it runs is killed and reaped at

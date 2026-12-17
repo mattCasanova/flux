@@ -66,7 +66,7 @@
 #
 #   flux-work        31 run    1 min (timed alone, later)
 #   flux-changes    171 run    2 min (timed alone, later)
-#   flux-git        119 run   14 min (timed alone, later; its tests run git)
+#   flux-git        119 run   16 min (timed alone, later; its tests run git)
 #   flux-types      266 run    3 min
 #   flux-shell       88 run    1 min
 #   flux-input      472 run    5 min

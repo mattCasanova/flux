@@ -302,10 +302,12 @@ fn a_repeating_error_is_warned_of_once() {
     let plain = scratch(&repo, "plain");
     std::fs::create_dir_all(&plain).unwrap();
     let mut setup = Setup::new(then_git(&repo, fails));
-    let ((), log) = flux_testlog::logged(|| {
+    let ((), first) = flux_testlog::logged(|| {
         setup.hub.root_of(&plain);
         setup.hub.refresh(&root);
         setup.settle();
+    });
+    let ((), again) = flux_testlog::logged(|| {
         setup.hub.refresh(&root);
         setup.settle();
     });
@@ -313,7 +315,8 @@ fn a_repeating_error_is_warned_of_once() {
         "git, for {}: git status failed (exit code 128): fatal: test",
         root.path().display()
     );
-    assert_eq!(flux_testlog::at(&log, Level::Warn), [line.as_str()]);
+    assert_eq!(flux_testlog::at(&first, Level::Warn), [line.as_str()]);
+    assert_eq!(flux_testlog::at(&again, Level::Warn), [""; 0]);
 }
 
 #[test]
