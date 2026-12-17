@@ -15,7 +15,7 @@
 //! Left out, as roads to a wrong line still open: a key from the box
 //! sent behind a line the shell has not read, and keys typed after
 //! an Enter typed ahead (each outlives the start before it; see
-//! `box_key` and `may_type_ahead`); and a line sent between one
+//! `box_key` and `typed_to_program`); and a line sent between one
 //! command's end and the start of a line queued before it (the shell
 //! here reads what waits as soon as it draws its prompt).
 
@@ -316,7 +316,7 @@ impl Run {
     /// A control key from the box at a prompt (`Pane::send`): Ctrl+C
     /// or Ctrl+P. Sent only with nothing unread before it: a key
     /// behind a line the shell has not read outlives that line's
-    /// start, an open road (H1, sent to the lead).
+    /// start, an open road (see the module head).
     fn box_key(&mut self) {
         if !self.input.is_empty() {
             return;
@@ -331,39 +331,36 @@ impl Run {
         self.counts.box_keys += 1;
     }
 
-    /// Whether more may be typed to a running command: not after an
-    /// Enter typed ahead, whose start would leave the rest on the
-    /// shell's line for the next command, an open road (H1, sent to
-    /// the lead).
-    fn may_type_ahead(&self) -> bool {
-        !self.input.contains(&Input::Enter)
+    /// A few letters typed or pasted to a running command
+    /// (`Pane::send`, `Pane::paste`, which go raw: the shell turned
+    /// bracketed pastes off to run it). Not after an Enter typed
+    /// ahead, whose start would leave them on the shell's line for
+    /// the next command, an open road (see the module head). Whether
+    /// they went.
+    fn typed_to_program(&mut self) -> bool {
+        if self.input.contains(&Input::Enter) {
+            return false;
+        }
+        self.state.next_start_unknown();
+        self.input
+            .push_back(Input::Text(self.dice.pick(&TYPED).into()));
+        true
     }
 
-    /// Keys typed while a command runs (`Pane::send`): a few letters,
-    /// at times with an Enter.
+    /// Keys typed while a command runs, at times with an Enter.
     fn type_ahead(&mut self) {
-        if !self.may_type_ahead() {
-            return;
+        if self.typed_to_program() {
+            if self.dice.below(3) == 0 {
+                self.input.push_back(Input::Enter);
+            }
+            self.counts.typed_ahead += 1;
         }
-        self.state.next_start_unknown();
-        self.input
-            .push_back(Input::Text(self.dice.pick(&TYPED).into()));
-        if self.dice.below(3) == 0 {
-            self.input.push_back(Input::Enter);
-        }
-        self.counts.typed_ahead += 1;
     }
 
-    /// A paste while a command runs (`Pane::paste`): the shell turned
-    /// bracketed pastes off to run it, so it goes raw.
     fn paste_to_program(&mut self) {
-        if !self.may_type_ahead() {
-            return;
+        if self.typed_to_program() {
+            self.counts.pastes += 1;
         }
-        self.state.next_start_unknown();
-        self.input
-            .push_back(Input::Text(self.dice.pick(&TYPED).into()));
-        self.counts.pastes += 1;
     }
 
     /// Ctrl+C to a running command (`Pane::send`): the signal ends it
