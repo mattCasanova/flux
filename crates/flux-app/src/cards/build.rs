@@ -7,7 +7,7 @@
 //! answer is shown stale and asked once more. No ask's number is let
 //! go without being handed back for the app to forget.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use flux_changes::diff::FileDiff;
 use flux_changes::path::GitPath;
@@ -173,7 +173,15 @@ impl Card {
 /// section's first card counts its section.
 fn cards_of(files: &[File]) -> Vec<Card> {
     let (mut not_staged, mut new, mut staged) = (Vec::new(), Vec::new(), Vec::new());
+    let mut keys = HashSet::new();
     for card in files.iter().flat_map(file_cards) {
+        if !keys.insert(card.key.clone()) {
+            log::error!(
+                "changes column: git listed {} twice on one side: the first is kept",
+                card.key.path.shown()
+            );
+            continue;
+        }
         match card.key.section {
             Section::NotStaged => not_staged.push(card),
             Section::New => new.push(card),
@@ -260,7 +268,24 @@ fn heirs(old: &[Card], fresh: &[Card]) -> Vec<Heir> {
             by_from.entry(from).or_insert(at);
         }
     }
-    let moved = |path: &GitPath| by_path.get(path).or_else(|| by_from.get(path)).copied();
+    // The same path in another section is the same file staged or
+    // unstaged; a card renamed from the path is the file renamed. A new
+    // file at the old path is not the old file: the rename wins over it.
+    let moved = |path: &GitPath| {
+        let renamed = by_from.get(path).copied();
+        match by_path.get(path).copied() {
+            Some(at)
+                if renamed.is_some()
+                    && fresh
+                        .get(at)
+                        .is_some_and(|card| card.key.section == Section::New) =>
+            {
+                renamed
+            }
+            Some(at) => Some(at),
+            None => renamed,
+        }
+    };
     old.iter()
         .map(
             |card| match (by_key.get(&card.key), moved(&card.key.path)) {
@@ -284,7 +309,7 @@ fn place_after(heir: Option<Heir>, old_at: usize, cards: usize) -> Option<usize>
 /// Where the top of the view goes in the new list: the same row of
 /// its card when the card is kept; the header of the card it moved
 /// to; else the top of the card now at its index, or of the last.
-fn anchor_after(anchor: Anchor, heirs: &[Heir], fresh: &[Card]) -> Anchor {
+fn anchor_after(anchor: Anchor, heirs: &[Heir], old: &[Card], fresh: &[Card]) -> Anchor {
     let heir = heirs.get(anchor.card).copied();
     let Some(card) = place_after(heir, anchor.card, fresh.len()) else {
         return Anchor::default();
@@ -296,10 +321,22 @@ fn anchor_after(anchor: Anchor, heirs: &[Heir], fresh: &[Card]) -> Anchor {
         );
         return Anchor::default();
     };
-    let into = match heir {
-        Some(Heir::Same(_)) => anchor.into,
-        Some(Heir::Moved(_)) => heir_card.header_row(),
-        Some(Heir::Gone) | None => 0,
+    let into = match (heir, old.get(anchor.card)) {
+        // Counted from the header, which a group row comes before or
+        // leaves: the same row of the card stays at the top.
+        (Some(Heir::Same(_)), Some(was)) => {
+            (anchor.into + heir_card.header_row()).saturating_sub(was.header_row())
+        }
+        (Some(Heir::Same(_)), None) => {
+            log::error!(
+                "changes column: the top stood on card {}, of {}",
+                anchor.card,
+                old.len()
+            );
+            0
+        }
+        (Some(Heir::Moved(_)), _) => heir_card.header_row(),
+        (Some(Heir::Gone) | None, _) => 0,
     };
     Anchor { card, into }
 }
@@ -339,7 +376,7 @@ impl Column {
             // The first list: its first card.
             None => (!fresh.is_empty()).then_some(0),
         };
-        self.anchor = anchor_after(self.anchor, &heirs, &fresh);
+        self.anchor = anchor_after(self.anchor, &heirs, &old, &fresh);
         self.heading = Some(Heading {
             title: words::title(&list.totals),
             note: words::list_note(fresh.is_empty(), list.filters_off, list.cut),
@@ -381,8 +418,18 @@ impl Column {
 
     /// The diff for `card` has been asked under `who`. A card that is
     /// gone, or not waiting to be asked, cannot take it: that is a
-    /// bug, logged, and `who` is handed back by the next `wants`.
+    /// bug, logged, and `who` is handed back by the next `wants`. A
+    /// number the column holds already is a bug too, logged and
+    /// refused; it is not handed back, as the ask that holds it still
+    /// waits on it.
     pub(crate) fn asked(&mut self, card: &CardKey, who: u64) {
+        if self.whos().contains(&who) {
+            log::error!(
+                "changes column: ask {who} was made for {}, and the column holds that number already: refused",
+                card.path.shown()
+            );
+            return;
+        }
         let found = self.cards.iter_mut().find(|found| found.key == *card);
         if let Some(found) = found
             && let CardDiff::NotAsked { stale } = &mut found.body

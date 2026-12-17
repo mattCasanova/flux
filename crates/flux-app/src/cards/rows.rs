@@ -301,10 +301,11 @@ impl Card {
 }
 
 /// The first line of the new file a hunk shows. A hunk with no lines
-/// there stands after its `start`.
+/// there stands after its `start`. Numbers stop at the largest, as
+/// git's never reach it.
 const fn first_line(new: Span) -> usize {
     if new.count == 0 {
-        new.start + 1
+        new.start.saturating_add(1)
     } else {
         new.start
     }
@@ -313,9 +314,9 @@ const fn first_line(new: Span) -> usize {
 /// The first line of the new file after a hunk.
 const fn line_after(new: Span) -> usize {
     if new.count == 0 {
-        new.start + 1
+        new.start.saturating_add(1)
     } else {
-        new.start + new.count
+        new.start.saturating_add(new.count)
     }
 }
 
@@ -341,15 +342,20 @@ fn hunk_text(hunk: &Hunk) -> String {
     }
 }
 
-/// A line of a hunk as the row at `at` of card `card`.
+/// A line of a hunk as the row at `at` of card `card`. A line git
+/// printed longer than Flux keeps ends in ` …`.
 fn line_row(line: &Line, card: usize, at: usize) -> ColumnRow {
+    let mut text = shown(&line.text);
+    if line.cut {
+        text.push_str(" …");
+    }
     ColumnRow::Line {
         card,
         row: at,
         kind: kind_of(line.kind),
         old: line.old,
         new: line.new,
-        text: shown(&line.text),
+        text,
         no_newline: line.no_newline,
     }
 }

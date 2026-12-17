@@ -3,7 +3,7 @@
 //! asks of git.
 
 use flux_changes::status::{Letter, Stands};
-use flux_renderer::ColumnRow;
+use flux_renderer::{ChangeMark, ColumnRow};
 
 use super::{answer_all, changed, column_of, file, headers, key, keyed_rows, listed, path, small};
 use crate::cards::build::CardDiff;
@@ -286,4 +286,74 @@ fn a_shorter_diff_keeps_the_top_in_its_card() {
     // a has six rows now: its last, the gap, is at the top.
     assert_eq!(column.view(3).scroll_row, 5);
     assert_eq!(keyed_rows(&mut column, 3)[0], (None, ColumnRow::Gap));
+}
+
+/// The key and the kind of the top row with `fits` rows.
+fn top_of(
+    column: &mut crate::cards::Column,
+    fits: usize,
+) -> (Option<crate::cards::CardKey>, ColumnRow) {
+    keyed_rows(column, fits)[0].clone()
+}
+
+#[test]
+fn a_rebuild_keeps_the_top_when_its_card_gains_or_loses_its_group_row() {
+    let both = [changed("a"), changed("b")];
+    let alone = [changed("b")];
+    let b = Some(key(Section::NotStaged, "b"));
+    let mut column = column_of(&both);
+    answer_all(&mut column, 1_000, 1, |_| small(3));
+    column.wheel(7, 2); // b's header
+    for files in [&alone[..], &both[..], &alone[..]] {
+        column.listed(listed(files));
+        let top = top_of(&mut column, 2);
+        assert_eq!(top.0, b, "{} files", files.len());
+        assert!(matches!(top.1, ColumnRow::Header { .. }), "{top:?}");
+    }
+    column.listed(listed(&both));
+    column.wheel(3, 2); // b's second line
+    let line = top_of(&mut column, 2);
+    assert!(matches!(line.1, ColumnRow::Line { .. }), "{line:?}");
+    for files in [&alone[..], &both[..]] {
+        column.listed(listed(files));
+        assert_eq!(top_of(&mut column, 2), line, "{} files", files.len());
+    }
+}
+
+#[test]
+fn a_rename_wins_over_a_new_file_at_the_old_path() {
+    let mut column = column_of(&[changed("old.txt")]);
+    column.key(ColumnKey::Toggle, 8); // folded, and selected
+    let mut renamed = file("new.txt", Stands::Staged(Letter::Renamed));
+    renamed.entry.from = Some(path("old.txt"));
+    column.listed(listed(&[file("old.txt", Stands::Untracked), renamed]));
+    let staged = key(Section::Staged, "new.txt");
+    assert_eq!(column.cards[column.selected.unwrap()].key, staged);
+    let folded: Vec<bool> = column.cards.iter().map(|card| card.folded).collect();
+    assert_eq!(folded, [false, true]);
+}
+
+#[test]
+fn an_ask_number_a_card_holds_is_refused() {
+    let mut column = column_of(&[changed("a"), changed("b")]);
+    column.asked(&key(Section::NotStaged, "a"), 1);
+    let ((), log) = flux_testlog::logged(|| column.asked(&key(Section::NotStaged, "b"), 1));
+    assert_eq!(flux_testlog::at(&log, log::Level::Error).len(), 1);
+    assert!(matches!(
+        column.cards[1].body,
+        CardDiff::NotAsked { stale: None }
+    ));
+    assert_eq!(column.whos(), [1]);
+    assert_eq!(column.wants(10).forget, Vec::<u64>::new());
+    assert!(column.diff_is(1, Ok(small(1))));
+    assert!(matches!(column.cards[0].body, CardDiff::Shown(_)));
+}
+
+#[test]
+fn two_files_of_one_key_keep_the_first() {
+    let files = [changed("a"), file("a", Stands::Changed(Letter::Deleted))];
+    let (column, log) = flux_testlog::logged(|| column_of(&files));
+    assert_eq!(flux_testlog::at(&log, log::Level::Error).len(), 1);
+    let marks: Vec<ChangeMark> = column.cards.iter().map(|card| card.mark).collect();
+    assert_eq!(marks, [ChangeMark::Modified]);
 }

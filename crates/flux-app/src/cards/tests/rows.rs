@@ -49,7 +49,11 @@ pub(super) fn walk(diff: &FileDiff, card: usize) -> Vec<ColumnRow> {
                     kind,
                     old: line.old,
                     new: line.new,
-                    text: line.text.clone(),
+                    text: if line.cut {
+                        format!("{} …", shown(&line.text))
+                    } else {
+                        shown(&line.text)
+                    },
                     no_newline: line.no_newline,
                 });
             }
@@ -242,4 +246,29 @@ fn a_diff_gives_its_counts() {
         hunk((9, 2), (12, 0)),
     ]));
     assert_eq!(rows.counts(), (3, 2));
+}
+
+#[test]
+fn a_line_cut_short_says_so() {
+    let mut long = hunk((1, 2), (1, 2));
+    long.lines[0].cut = true;
+    long.lines[1].text = "a\tb".to_owned();
+    let texts: Vec<String> = every_row(&DiffRows::new(hunks_diff(vec![long])), 0)
+        .into_iter()
+        .filter_map(|row| match row {
+            ColumnRow::Line { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, ["same …", "a       b"]);
+}
+
+#[test]
+fn a_hunk_at_the_last_line_number_does_not_wrap() {
+    let rows = DiffRows::new(hunks_diff(vec![
+        hunk((1, 1), (usize::MAX, 1)),
+        hunk((2, 1), (usize::MAX, 0)),
+    ]));
+    assert_eq!(folds(&rows), [usize::MAX - 1]);
+    assert_eq!(rows.rows(), 1 + 2 + 2);
 }
