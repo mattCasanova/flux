@@ -5,10 +5,9 @@
 //! every surface, by its id.
 
 use super::{ChangesHit, ChangesLook, ChangesView};
-use crate::atlas::GlyphStyle;
 use crate::core::CellInstance;
-use crate::ui::kit::contains;
-use flux_types::{Color, Rect, UiColors};
+use crate::ui::kit::{Screen, contains};
+use flux_types::Rect;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The column of each surface that shows one, by the surface's id;
@@ -81,20 +80,6 @@ impl Columns {
     pub(super) const fn sent(&self) -> u64 {
         self.sent
     }
-}
-
-/// What of the screen a column is drawn from, beside its view: when
-/// one of these changes, so may every pixel of it.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Screen {
-    pub(super) ui: UiColors,
-    pub(super) scale: f32,
-    /// What the column is drawn on.
-    pub(super) ground: Color,
-    /// The style the terminal's font is set in, and its cell.
-    pub(super) style: GlyphStyle,
-    pub(super) cell: (f32, f32),
-    pub(super) ui_family: Option<String>,
 }
 
 /// What a column is asked to show, borrowed from the caller.

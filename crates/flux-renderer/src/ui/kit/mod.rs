@@ -12,11 +12,15 @@ pub(crate) mod controls;
 pub(crate) mod keycap;
 pub(crate) mod measure;
 mod row;
+mod screen;
 mod shape;
 
 pub(crate) use canvas::{Canvas, Label, inked};
-pub(crate) use row::{Band, ListRow, Span, centered, cut_to_cells, list_row_height};
-pub(crate) use shape::{Outline, Shadow, between, contains};
+pub(crate) use row::{
+    Band, ListRow, Span, centered, cut_start_to_cells, cut_to_cells, least_of_path, list_row_height,
+};
+pub(crate) use screen::Screen;
+pub(crate) use shape::{Outline, Shadow, between, contains, has_room};
 
 #[cfg(test)]
 mod tests {

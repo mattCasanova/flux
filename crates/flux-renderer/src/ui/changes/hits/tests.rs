@@ -1,6 +1,7 @@
 use super::*;
+use crate::atlas::GlyphStyle;
 use crate::ui::changes::ColumnRow;
-use flux_types::ResolvedTheme;
+use flux_types::{Color, ResolvedTheme};
 
 const RECT: Rect = Rect::new(100.0, 50.0, 300.0, 200.0);
 

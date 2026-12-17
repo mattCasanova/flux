@@ -237,6 +237,14 @@ impl<'a> Canvas<'a> {
         );
     }
 
+    /// The faint mark behind a small thing to press under the
+    /// pointer: the `words` color it is drawn with, washed thin, so it
+    /// shows on any band.
+    pub(crate) fn wash(&mut self, rect: Rect, words: Color) {
+        let thin = Color::new(words.r, words.g, words.b, measure::HOVER_WASH);
+        self.rounded(rect, self.pt(measure::WASH_RADIUS), thin);
+    }
+
     /// The mark behind a row: `color`, with the row radius.
     pub(crate) fn row_mark(&mut self, rect: Rect, color: Color) {
         self.rounded(rect, self.pt(measure::RADIUS), color);

@@ -25,6 +25,10 @@ pub(crate) const RING: f32 = 1.5;
 pub(crate) const PANEL_SHADOW_BLUR: f32 = 28.0;
 pub(crate) const PANEL_SHADOW_DROP: f32 = 10.0;
 pub(crate) const PANEL_SHADOW_ALPHA: f32 = 0.5;
+/// The faint mark behind a small thing to press under the pointer:
+/// its corner, and how strongly the words' color shows in it.
+pub(crate) const WASH_RADIUS: f32 = 4.0;
+pub(crate) const HOVER_WASH: f32 = 0.18;
 
 // ---- card ----
 
@@ -278,10 +282,6 @@ pub(crate) const CHANGES_CARD_PAD: f32 = 6.0;
 /// two buttons.
 pub(crate) const CHANGES_GAP: f32 = 6.0;
 pub(crate) const CHANGES_BUTTON_GAP: f32 = 2.0;
-/// The corner of the mark behind a header's button or chevron under
-/// the pointer, and how strongly the words' color shows in it.
-pub(crate) const CHANGES_BUTTON_RADIUS: f32 = 4.0;
-pub(crate) const CHANGES_HOVER_WASH: f32 = 0.18;
 /// The icon on a header's chevron and buttons. A row shorter than
 /// this has a smaller one.
 pub(crate) const CHANGES_ICON: f32 = 12.0;
