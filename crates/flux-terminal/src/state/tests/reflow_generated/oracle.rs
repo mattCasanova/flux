@@ -36,6 +36,8 @@ pub(super) struct Seen {
 pub(super) struct Before {
     blocks: BTreeMap<usize, Seen>,
     gone: usize,
+    /// The text of the cursor's logical line.
+    cursor_line: String,
 }
 
 /// What a change is, for which losses it allows.
@@ -180,6 +182,17 @@ fn inside<'a>(lines: &'a [(i64, String)], rows: &std::ops::Range<i64>) -> Vec<&'
         .collect()
 }
 
+/// The text of the logical line the cursor is on: its row, and the
+/// rows above that run on into it.
+fn cursor_line(state: &TerminalState) -> String {
+    let top = -num::i64_from_usize(state.term.grid().history_size());
+    let mut line = i64::from(state.term.grid().cursor.point.line.0);
+    while line > top && state.row_wraps(line - 1) {
+        line -= 1;
+    }
+    state.logical_line_text(line)
+}
+
 /// The blocks with a span now, as the checks read them.
 pub(super) fn record(
     state: &TerminalState,
@@ -192,6 +205,7 @@ pub(super) fn record(
     let mut before = Before {
         blocks: BTreeMap::new(),
         gone: 0,
+        cursor_line: cursor_line(state),
     };
     for entry in state.tracker.entries() {
         let Some(tag) = identity(entry, running) else {
@@ -269,12 +283,12 @@ pub(super) fn check(
             check_placed(state, &lines, (tag, seen, entry, &rows), context, tally);
         }
     }
+    // A wider screen that leaves the cursor a row of its own splits
+    // its line, and no count under it can be checked: only then may a
+    // whole block under the cursor go unplaced.
+    let split = context.change == Change::Wider && cursor_line(state) != before.cursor_line;
     for (tag, seen) in &before.blocks {
-        if placed.contains(tag)
-            || seen.mid
-            || (context.change == Change::Wider && seen.below)
-            || !whole(&lines, seen)
-        {
+        if placed.contains(tag) || seen.mid || (split && seen.below) || !whole(&lines, seen) {
             continue;
         }
         tally.whole += 1;

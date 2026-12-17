@@ -92,8 +92,7 @@ impl TerminalState {
                     // from before is to be found again.
                     self.tracker.reset(history_before);
                     self.blocks_before_alt = None;
-                    self.width_changed_under_alt = false;
-                    self.held_switch = None;
+                    self.width_under_alt = super::reflow::WidthUnderAProgram::Kept;
                     self.view_floor = self.screen_top();
                     self.keyboard_depth = [0; 2];
                     // The keyboard a running command started with is

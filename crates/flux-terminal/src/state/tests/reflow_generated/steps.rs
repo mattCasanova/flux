@@ -20,8 +20,9 @@ impl Run {
         self.end(tag);
     }
 
-    /// A full-screen program: its start mark apart from the switch or
-    /// in its read, the size changed under it once or twice, its end
+    /// A full-screen program: started after a newline or on its
+    /// command's line, its start mark apart from the switch or in its
+    /// read, the size changed under it once or twice, its end
     /// and the next prompt apart from the switch back or in its read,
     /// now and then a DECRC after it.
     pub(super) fn full_screen(&mut self) {
@@ -30,7 +31,15 @@ impl Run {
         let tag = self.tag;
         let line = format!("c{tag}");
         self.state.submitted(&line);
-        self.feed(format!("{line}\r\n").as_bytes());
+        // Started from the line editor, the cursor is left just after
+        // the command, on its line; its output starts on the next.
+        let on_its_line = self.dice.below(4) == 0;
+        if on_its_line {
+            self.feed(line.as_bytes());
+            self.count("program started on its command's line");
+        } else {
+            self.feed(format!("{line}\r\n").as_bytes());
+        }
         self.ran.push(line);
         self.running = Some(tag);
         let before = self.read();
@@ -52,8 +61,13 @@ impl Run {
             assert!(resized);
             self.tally.errors(&log);
         }
-        let token = format!("t{tag}!\r\n");
-        if self.dice.below(2) == 0 {
+        let newline = if on_its_line { "\r\n" } else { "" };
+        let token = format!("{newline}t{tag}!\r\n");
+        // Output read with the leave can push a block placed by it out
+        // of the history, which the checks cannot tell from a block
+        // lost unnamed: the newline after a command's line is read
+        // apart.
+        if !on_its_line && self.dice.below(2) == 0 {
             let leave = [
                 LEAVE,
                 token.as_bytes(),

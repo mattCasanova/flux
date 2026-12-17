@@ -29,7 +29,7 @@ use super::*;
 use flux_testlog::{at, logged};
 use oracle::{Before, Change, Context, Tally};
 
-const WIDTHS: [usize; 7] = [14, 20, 31, 45, 80, 120, 160];
+const WIDTHS: [usize; 9] = [2, 3, 14, 20, 31, 45, 80, 120, 160];
 const HEIGHTS: [usize; 4] = [5, 8, 12, 24];
 const ENTER: &[u8] = b"\x1b[?1049h";
 const LEAVE: &[u8] = b"\x1b[?1049l";
@@ -55,7 +55,9 @@ struct Run {
 impl Run {
     fn new(seed: u64) -> Self {
         let mut dice = Dice(seed);
-        let cols = dice.pick(&WIDTHS);
+        // A run starts at a width its prompt fits; 2 and 3 columns
+        // come as changes.
+        let cols = dice.pick(&WIDTHS[2..]);
         let rows = dice.pick(&HEIGHTS);
         let scrollback = dice.pick(&[0, 3, 10, 40, 200]);
         let two_lines = dice.below(2) == 0;
@@ -151,7 +153,7 @@ impl Run {
         let len = self.dice.pick(&[
             0,
             3,
-            cols - 5,
+            cols.saturating_sub(5),
             cols - 1,
             cols,
             cols + 1,
@@ -201,13 +203,17 @@ impl Run {
 
 impl Run {
     /// A change of width, wider or narrower as asked, of rows too one
-    /// time in four; then the checks. Nothing when no width is left
+    /// time in four, to 2 or 3 columns now and then; then the checks. Nothing when no width is left
     /// that way.
     fn change(&mut self, wider: Option<bool>) {
         let cols = self.state.cols;
+        // 2 and 3 columns one change in four: a run held there long
+        // places too few blocks to tell anything by.
+        let tiny_too = self.dice.below(4) == 0;
         let widths: Vec<usize> = WIDTHS
             .into_iter()
             .filter(|&to| to != cols && wider.is_none_or(|wider| (to > cols) == wider))
+            .filter(|&to| tiny_too || to > 3)
             .collect();
         if widths.is_empty() {
             return;
@@ -290,6 +296,7 @@ fn every_block_keeps_its_rows_or_is_lost_by_a_named_outcome() {
         ("several changes in a row", 400),
         ("program started in one read", 250),
         ("program left in one read", 250),
+        ("program started on its command's line", 150),
         ("DECRC after a program", 100),
         ("prompt drawn again", 40),
         ("waiting to wrap", 500),

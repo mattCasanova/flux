@@ -3,8 +3,11 @@
 //! code and line, or is lost alone. Each test names the wrong build
 //! it fails on.
 
+use log::Level;
+
 use super::*;
 use crate::spans::Ran;
+use flux_testlog::{at, logged};
 
 /// A prompt's first line of 29 letters and a wide character: at 30
 /// columns the character does not fit the row's last cell, and goes
@@ -185,7 +188,7 @@ fn a_block_after_zshs_mark_costs_no_other_block_its_place() {
         );
     }
     prompt(&mut state, PROJ);
-    let ((), log) = flux_testlog::logged(|| {
+    let ((), log) = logged(|| {
         assert!(state.resize(60, 20));
     });
     let found = echoes(&state);
@@ -200,7 +203,91 @@ fn a_block_after_zshs_mark_costs_no_other_block_its_place() {
         assert!(found.contains(must), "{found:?}");
     }
     if !found.contains(&own[1]) {
-        let losses = flux_testlog::at(&log, log::Level::Debug).join("\n");
+        let losses = at(&log, Level::Debug).join("\n");
         assert!(losses.contains("no offset 1,"), "{losses}");
     }
+}
+
+/// Each block's first line, as a grid line, and its exit code.
+fn starts(state: &TerminalState) -> Vec<(i64, Option<i32>)> {
+    let history = state.term.grid().history_size();
+    state
+        .tracker
+        .entries()
+        .map(|entry| {
+            (
+                state.tracker.line(history, entry.span.prompt_start),
+                entry.span.exit_code,
+            )
+        })
+        .collect()
+}
+
+/// Grok's G1, with the cursor on the screen's top row: `cat` printed
+/// a line of three rows at 20 columns, and under it two `m`s of one
+/// header and one output ran, with their own codes. A program moves
+/// the cursor onto that line's second row, text after it. A wider
+/// screen splits the line there (alacritty leaves the cursor a row of
+/// its own), so each line under it is further down than its count
+/// from the top. Each code stays on its own block's rows or is lost
+/// with it. Wrong build: places under the split taken as counted (the
+/// second `m`'s code on the first's rows).
+#[test]
+fn two_blocks_of_one_text_under_a_split_line_never_swap() {
+    let mut state = TerminalState::new(20, 9, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    let ys = "y".repeat(50);
+    block(&mut state, None, "cat", &["first", &ys, "z1"], 2);
+    block(&mut state, None, "m", &["o"], 3);
+    block(&mut state, None, "m", &["o"], 4);
+    prompt(&mut state, None);
+    state.submitted("top");
+    state.feed(b"top\r\n");
+    state.feed(C);
+    state.feed(b"\x1b[1;11H");
+    let own = [(3, Some(3)), (5, Some(4))];
+    assert_eq!(starts(&state)[2..4], own);
+    assert!(state.resize(80, 9));
+    for (row, code) in starts(&state) {
+        if let Some(&(own_row, _)) = own.iter().find(|(_, own_code)| *own_code == code) {
+            assert_eq!(row, own_row, "code {code:?}");
+        }
+    }
+}
+
+/// Found by widths of 2 and 3 in the generated run: fewer rows, made
+/// first in a change of width, cut the rows under the cursor through
+/// `make`'s header, whose first prompt line wraps over three rows. Its
+/// start is on the grid, its prompt's end not: it is lost as past the
+/// grid, and nothing reads the rows that are gone. Wrong build: its
+/// header read past the grid's foot (an error for each row read).
+#[test]
+fn a_header_cut_by_fewer_rows_is_past_the_grid() {
+    let mut state = TerminalState::new(20, 12, 100, ResolvedTheme::default());
+    block(&mut state, None, "ls", &[], 0);
+    let first = "p".repeat(50);
+    block(&mut state, Some(&first), "make", &["out"], 1);
+    prompt(&mut state, None);
+    state.feed(b"top\r\n");
+    state.feed(C);
+    state.feed(b"\x1b[2;1H");
+    let (resized, log) = logged(|| state.resize(30, 3));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert!(
+        at(&log, Level::Debug)
+            .iter()
+            .any(|line| line.contains("past the grid 2,")),
+        "{log:?}"
+    );
+    // A header that ends at the grid's foot is whole, and is read.
+    let mut state = TerminalState::new(20, 12, 100, ResolvedTheme::default());
+    block(&mut state, None, "ls", &[], 0);
+    block(&mut state, None, "pwd", &["/p"], 2);
+    prompt(&mut state, None);
+    state.feed(b"top\r\n");
+    state.feed(C);
+    state.feed(b"\x1b[2;1H");
+    assert!(state.resize(30, 2));
+    assert_eq!(echoes(&state), [mine("$ ls", 0), mine("$ pwd", 2)]);
 }

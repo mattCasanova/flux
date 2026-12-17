@@ -31,17 +31,19 @@
 //!   lines from the top as before, until the history is settled back
 //!   to its cap. It is found so before the settle and kept as a count
 //!   from the bottom, which the settle does not move. The cursor may
-//!   not be on it: in a wrapped line with text after it, or past the
-//!   text of its row, alacritty leaves it on a blank row of its own,
-//!   and the lines under it move down.
+//!   not be on it: on the screen's top row in a wrapped line, text
+//!   after it, alacritty leaves it on a blank row of its own, and the
+//!   lines under it move down by as many as the split makes. Then no
+//!   block under the cursor's line is placed: each is cut below the
+//!   cursor, for a count that may land on another block of the same
+//!   text cannot be checked by it.
 //! - A change of rows joins and splits no line: it is made first, on
 //!   its own and with no settle, as alacritty makes it inside one
 //!   call, and the blocks are read after it
 //!   (`TerminalState::change_width`).
 //! - After a full-screen program the width may have changed more
-//!   than once, and the main screen could not be read between: its
-//!   own cursor is taken, which sits at the start of a blank line
-//!   after the command's echo, where neither case arises.
+//!   than once, and the main screen could not be read between
+//!   ([`super::program`] says which count holds then).
 //!
 //! Each block captured has one outcome. One not placed is lost
 //! whole: no span, no exit code, no line, never another's rows.
@@ -61,10 +63,12 @@
 //!   it does not read as it did there: the head rows of that wrapped
 //!   line were thrown away, the tail left.
 //! - **Cut below the cursor** (debug): its count is the cursor's
-//!   line or under it and it does not read as it did there, or it
+//!   line on the grid or under it and it does not read as it did
+//!   there, or it
 //!   holds the cursor's line and its rows from there down do not: a
 //!   wider screen can split the cursor's line and delete rows at the
-//!   grid's foot under the cursor (alacritty's `grow_columns`).
+//!   grid's foot under the cursor (alacritty's `grow_columns`). After
+//!   such a split, every block under the cursor's line.
 //! - **Mismatch** (error): it does not read as it did anywhere else.
 //!   The count is wrong.
 //!
@@ -98,6 +102,9 @@ pub(super) struct CursorLine {
 pub(super) struct LineStarts {
     starts: Vec<i64>,
     cursor: i64,
+    /// The counts under the cursor's line hold: not when a wider
+    /// screen split it.
+    under_the_cursor: bool,
 }
 
 /// A block's place by count, with what it must read as there.
@@ -173,6 +180,12 @@ impl Losses {
 }
 
 impl LineStarts {
+    /// No block under the cursor's line is placed: that line was
+    /// split, and every line under it is further down than its count.
+    pub(super) const fn refuse_under_the_cursor(&mut self) {
+        self.under_the_cursor = false;
+    }
+
     /// Where the cursor's line is among them.
     pub(super) fn cursor_line(&self) -> CursorLine {
         CursorLine {
@@ -250,7 +263,24 @@ impl TerminalState {
             );
             return None;
         }
-        Some(LineStarts { starts, cursor })
+        Some(LineStarts {
+            starts,
+            cursor,
+            under_the_cursor: true,
+        })
+    }
+
+    /// Whether the cursor has left its line as `lines` counts it: a
+    /// wider screen that cannot move the cursor's row up into the
+    /// scrollback leaves the cursor a row of its own, which splits its
+    /// line (alacritty's `grow_columns`).
+    pub(super) fn cursor_left_its_line(&self, lines: &LineStarts) -> bool {
+        let top = -num::i64_from_usize(self.term.grid().history_size());
+        let own = lines
+            .starts
+            .binary_search(&self.cursor_line_start(top))
+            .map(num::i64_from_usize);
+        own != Ok(lines.cursor)
     }
 
     /// The grid line the cursor's logical line starts on: its row,
@@ -311,6 +341,9 @@ impl TerminalState {
         let Some(place) = &fp.place else {
             return Err(Lost::NoOffset);
         };
+        if place.offset.is_negative() && !lines.under_the_cursor {
+            return Err(Lost::CutBelowTheCursor);
+        }
         let index = lines.cursor - place.offset;
         if index < 0 {
             return Err(Lost::PastTheGrid);
@@ -326,9 +359,12 @@ impl TerminalState {
                 _ => Ok(start),
             };
         }
+        // With the cursor's line above the grid, no line on it was
+        // split or cut by the change: a block that does not read as it
+        // did is counted wrong.
         if index == 0 {
             Err(Lost::CutAtTheTop)
-        } else if index >= lines.cursor {
+        } else if (0..=index).contains(&lines.cursor) {
             Err(Lost::CutBelowTheCursor)
         } else {
             log::error!(

@@ -5,14 +5,14 @@
 
 use super::*;
 
-const ENTER: &[u8] = b"\x1b[?1049h";
-const LEAVE: &[u8] = b"\x1b[?1049l";
+pub(super) const ENTER: &[u8] = b"\x1b[?1049h";
+pub(super) const LEAVE: &[u8] = b"\x1b[?1049l";
 const SYNC_START: &[u8] = b"\x1b[?2026h";
 const SYNC_END: &[u8] = b"\x1b[?2026l";
 
 /// Each block's first row, exit code, and whether it waits at its
 /// prompt, oldest first.
-fn blocks(state: &TerminalState) -> Vec<(String, Option<i32>, bool)> {
+pub(super) fn blocks(state: &TerminalState) -> Vec<(String, Option<i32>, bool)> {
     state
         .tracker()
         .spans()
@@ -26,7 +26,7 @@ fn blocks(state: &TerminalState) -> Vec<(String, Option<i32>, bool)> {
 /// `make` ran (exit 1), its output a line that the narrower screen
 /// below wraps, so the blocks after it move down a row; and `vim`
 /// was submitted, its echo shown.
-fn before_vim() -> TerminalState {
+pub(super) fn before_vim() -> TerminalState {
     let mut state = TerminalState::new(80, 10, 100, ResolvedTheme::default());
     let built = format!("built {}", "x".repeat(60));
     cycle(&mut state, "$ ", "make", &[&built], 1);
@@ -87,10 +87,11 @@ fn marks_in_the_same_read_as_a_switch_of_screens_are_kept() {
     }
 }
 
-/// Inside a synchronized update the screen does not move at the
-/// request's last byte, but when the update ends: the blocks read at
-/// the request are kept until then. Wrong build: what was read
-/// dropped when the screen did not move at that byte (the blocks are
+/// Inside a synchronized update the screen would move only when the
+/// update ends: the update is ended at the request, the blocks read
+/// and kept as the screen moves, and the update begun again. Wrong
+/// build: the switch left to the update's end, and what was read
+/// dropped as the screen did not move at that byte (the blocks are
 /// lost when `vim` leaves).
 #[test]
 fn a_switch_to_the_program_held_by_a_synchronized_update_is_kept() {
@@ -102,11 +103,12 @@ fn a_switch_to_the_program_held_by_a_synchronized_update_is_kept() {
     }
 }
 
-/// The way back inside a synchronized update: the blocks are found
-/// again when the update ends, before the marks that follow it, in
-/// the same read or a later one. Wrong build: the wish to find them
-/// again dropped when the screen did not move at that byte (they
-/// stay on the rows they had before the change of width).
+/// The way back inside a synchronized update: the update is ended at
+/// the request and the blocks found again there, before the marks
+/// that follow it, in the same read or a later one. Wrong build: the
+/// switch left to the update's end, and the wish to find them again
+/// dropped as the screen did not move at that byte (they stay on the
+/// rows they had before the change of width).
 #[test]
 fn a_switch_back_held_by_a_synchronized_update_finds_the_blocks() {
     let back = [SYNC_START, LEAVE, SYNC_END].concat();
@@ -158,12 +160,13 @@ fn a_header_pushed_out_under_a_program_loses_its_block_whole() {
     assert_eq!(blocks(&state), want);
 }
 
-/// The way back held by a synchronized update, and a request for the
+/// The way back inside a synchronized update, and a request for the
 /// screen again right after the update, in the same read: the blocks
 /// are found again at the first before they are read for the second,
-/// and found again after it. Wrong build: the held switch acted on
-/// only at the next marks or the step's end (the second reads the
-/// blocks on the rows they had before the first change of width).
+/// and found again after it. Wrong build: a switch held to the
+/// update's end and acted on only at the next marks or the step's
+/// end (the second reads the blocks on the rows they had before the
+/// first change of width).
 #[test]
 fn a_held_switch_back_is_acted_on_before_the_next_request() {
     let mut state = vim_with(&[C, ENTER], &[]);

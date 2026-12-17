@@ -33,14 +33,19 @@ use crate::spans::{Entry, Ran};
 use count::{CursorLine, Losses, Lost, Place};
 
 mod count;
+mod program;
+
+pub(super) use program::WidthUnderAProgram;
 
 /// The blocks as read before a change of width, where the cursor's
 /// logical line was among the grid's then (none when it was not
-/// found: no block has a place), and the blocks the read itself lost.
+/// found: no block has a place), and the blocks the read itself lost;
+/// after a wider screen, whether it split the cursor's line.
 pub(super) struct BlocksRead {
     pub(super) blocks: Vec<SpanFingerprint>,
     cursor: Option<CursorLine>,
     losses: Losses,
+    cursor_line_split: bool,
 }
 
 impl BlocksRead {
@@ -50,6 +55,7 @@ impl BlocksRead {
             blocks: Vec::new(),
             cursor: None,
             losses: Losses::default(),
+            cursor_line_split: false,
         }
     }
 }
@@ -246,6 +252,22 @@ impl TerminalState {
         count
     }
 
+    /// How many logical lines a block's `part` from grid `start` to
+    /// `end` holds: one at least. A part that ends where it starts
+    /// (output on the prompt's line, as a program run from the line
+    /// editor leaves it) is read as that one line, and that is said.
+    fn lines_of_part(&self, start: i64, end: i64, part: &str) -> usize {
+        match self.count_logical_lines(start, end) {
+            0 => {
+                log::debug!(
+                    "a block's {part} ends where it starts, at grid line {start}: it is read as that one line"
+                );
+                1
+            }
+            lines => lines,
+        }
+    }
+
     /// Grid line after skipping `n` logical lines from `line`.
     pub(super) fn advance_logical_lines(&self, line: i64, n: usize) -> i64 {
         let bottom = num::i64_from_usize(self.rows);
@@ -305,7 +327,6 @@ impl TerminalState {
         self.clear_stray_wraps();
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
-        let bottom = num::i64_from_usize(self.rows);
         let lines = self.line_starts(FoundBy::Cursor, None);
         let mut out = Vec::new();
         let mut losses = Losses::default();
@@ -313,26 +334,19 @@ impl TerminalState {
             if span.at_prompt() {
                 continue; // zle re-marks the live prompt on SIGWINCH
             }
-            // A header pruned from the scrollback, or rows cut under
-            // the cursor by fewer rows (made first in this change):
-            // nothing of the block's head is left to read.
             let start = self.tracker.line(history, span.prompt_start);
-            if !(top..bottom).contains(&start) {
-                losses.add(Lost::PastTheGrid);
-                continue;
-            }
-            if self.logical_line_text(start).is_empty() {
-                losses.add(Lost::Erased);
-                continue;
-            }
             let header_end = self.tracker.line(history, span.header_end());
-            let header_lines = self.count_logical_lines(start, header_end).max(1);
+            if let Some(lost) = self.unread(start, header_end, top) {
+                losses.add(lost);
+                continue;
+            }
+            let header_lines = self.lines_of_part(start, header_end, "header");
             let total_lines = span.end.map(|end| {
                 let end_line = self
                     .tracker
                     .line(history, end)
                     .min(num::i64_from_usize(self.rows));
-                self.count_logical_lines(start, end_line).max(1)
+                self.lines_of_part(start, end_line, "whole")
             });
             let place = lines
                 .as_ref()
@@ -356,6 +370,23 @@ impl TerminalState {
             blocks: out,
             cursor: lines.as_ref().map(count::LineStarts::cursor_line),
             losses,
+            cursor_line_split: false,
+        }
+    }
+
+    /// Why a block that starts at grid line `start`, its header ending
+    /// before `header_end`, cannot be read before a change of width, if
+    /// it cannot: its header pruned from the scrollback, or cut with the
+    /// rows under the cursor by fewer rows (made first in this change);
+    /// or its first line blank.
+    fn unread(&self, start: i64, header_end: i64, top: i64) -> Option<Lost> {
+        let bottom = num::i64_from_usize(self.rows);
+        if !(top..bottom).contains(&start) || header_end > bottom {
+            Some(Lost::PastTheGrid)
+        } else if self.logical_line_text(start).is_empty() {
+            Some(Lost::Erased)
+        } else {
+            None
         }
     }
 
@@ -377,14 +408,29 @@ impl TerminalState {
         let mut read = self.capture_span_fingerprints();
         self.set_size(cols, rows);
         if by == FoundBy::Top {
-            read.cursor = read
-                .cursor
-                .and_then(|before| self.line_starts(FoundBy::Top, Some(before)))
-                .map(|lines| lines.cursor_line());
+            self.count_from_the_top(&mut read);
         }
         self.settle_history();
         self.view_floor = self.screen_top();
         self.reanchor_spans(read, FoundBy::Bottom);
+    }
+
+    /// After a wider screen, before its history is settled: the
+    /// cursor's line found as many lines from the top as `read` saw
+    /// it, and kept as a count from the bottom, which the settling
+    /// does not move; and whether the cursor has left it, splitting
+    /// it ([`count`]).
+    fn count_from_the_top(&self, read: &mut BlocksRead) {
+        let lines = read
+            .cursor
+            .and_then(|before| self.line_starts(FoundBy::Top, Some(before)));
+        read.cursor_line_split = lines
+            .as_ref()
+            .is_some_and(|lines| self.cursor_left_its_line(lines));
+        if read.cursor_line_split {
+            log::debug!("a wider screen split the cursor's line: no block under it is placed");
+        }
+        read.cursor = lines.map(|lines| lines.cursor_line());
     }
 
     /// Put each fingerprinted block back at its count from the
@@ -397,12 +443,13 @@ impl TerminalState {
             blocks: fingerprints,
             cursor,
             mut losses,
+            cursor_line_split,
         } = read;
         let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
         let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
-        let Some(lines) = self.line_starts(by, cursor) else {
+        let Some(mut lines) = self.line_starts(by, cursor) else {
             // Said in `line_starts`; no block can be placed.
             for _ in &fingerprints {
                 losses.add(Lost::NoOffset);
@@ -412,6 +459,9 @@ impl TerminalState {
             self.selected_block = None;
             return;
         };
+        if cursor_line_split {
+            lines.refuse_under_the_cursor();
+        }
         for (fp, doubtful) in fingerprints.into_iter().zip(doubtful) {
             let start = match self.place_of(&fp, &lines) {
                 Ok(start) => start,

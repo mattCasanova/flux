@@ -201,10 +201,9 @@ pub struct TerminalState {
     /// the main screen out of sight; when the program leaves, the
     /// blocks are found again by these. `None` on the main screen.
     blocks_before_alt: Option<reflow::BlocksRead>,
-    /// The width changed while a full-screen program had the screen.
-    width_changed_under_alt: bool,
-    /// A switch of screens a synchronized update holds back.
-    held_switch: Option<feed::HeldSwitch>,
+    /// How the width changed while a full-screen program had the
+    /// screen.
+    width_under_alt: reflow::WidthUnderAProgram,
     /// Master switch for the semantic stream (prompt hiding + span
     /// decoration). Off = classic stream.
     blocks_enabled: bool,
@@ -298,8 +297,7 @@ impl TerminalState {
             view_bump: 0,
             view_floor: 0,
             blocks_before_alt: None,
-            width_changed_under_alt: false,
-            held_switch: None,
+            width_under_alt: reflow::WidthUnderAProgram::Kept,
             blocks_enabled: true,
             search: None,
             selected_block: None,
@@ -418,16 +416,14 @@ impl TerminalState {
         // Under a full-screen program the grid in front is its own,
         // not the one the blocks are on: they are found again when
         // it leaves (`find_blocks_after_alt`).
-        match (cols.cmp(&self.cols), self.is_alt_screen()) {
-            (Ordering::Greater, false) => self.change_width(cols, rows, reflow::FoundBy::Top),
-            (Ordering::Less, false) => self.change_width(cols, rows, reflow::FoundBy::Bottom),
-            (Ordering::Greater | Ordering::Less, true) => {
-                self.width_changed_under_alt = true;
-                self.set_size(cols, rows);
-                self.settle_history();
-                self.view_floor = self.screen_top();
-            }
-            (Ordering::Equal, _) => {
+        if self.is_alt_screen() {
+            self.resize_under_a_program(cols, rows);
+            return true;
+        }
+        match cols.cmp(&self.cols) {
+            Ordering::Greater => self.change_width(cols, rows, reflow::FoundBy::Top),
+            Ordering::Less => self.change_width(cols, rows, reflow::FoundBy::Bottom),
+            Ordering::Equal => {
                 self.set_size(cols, rows);
                 // Shrinking rows pushes lines into history — count them.
                 self.settle_history();

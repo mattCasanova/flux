@@ -8,20 +8,23 @@
 //! the request on it and none after; and they are found again as the
 //! main screen comes back, before a later byte (a command's end, the
 //! next prompt) reaches it. Inside a synchronized update (mode 2026)
-//! alacritty holds the bytes, and the screen does not move at that
-//! byte: the blocks read there, or the wish to find them again, are
-//! held, and acted on once the update is seen to be over (before the
-//! next marks or request, or at the end of the step). That is no
-//! more precise than the update lets it be: the blocks are read
-//! before the update's own bytes reach the main screen.
+//! alacritty holds the bytes until the update ends, and the screen
+//! would not move at that byte: the update is ended at the request,
+//! with every byte before it shown, the switch made and acted on, and
+//! the update begun again for the bytes after it. A program's frame is
+//! then shown in two parts only if the renderer draws between them.
 
 use std::time::Instant;
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::vte::ansi::Timeout;
 
-use super::reflow::{BlocksRead, FoundBy};
+use super::reflow::BlocksRead;
 use super::{HISTORY_SLACK, TermEvent, TerminalState};
+
+/// What begins a synchronized update (mode 2026) again, after one
+/// was ended at a switch of screens.
+const BEGIN_SYNCHRONIZED_UPDATE: &[u8] = b"\x1b[?2026h";
 
 /// Bytes fed between history checks. Bounds the lines one step can push
 /// (one per LF in real output) so it stays under `HISTORY_SLACK`.
@@ -78,7 +81,6 @@ impl TerminalState {
         for step in bytes.chunks(FEED_STEP) {
             self.feed_step(step, now);
             self.settle_history();
-            self.act_on_a_held_switch();
         }
         self.pass_on_clipboard_asks();
     }
@@ -87,7 +89,9 @@ impl TerminalState {
     /// the request's last byte; `unfed` is what the main parser has
     /// not yet had before it. The main parser is fed up to that byte,
     /// the blocks are read while the main screen is in front, and the
-    /// byte is fed alone; then what alacritty did decides.
+    /// byte is fed alone; then what alacritty did decides. A
+    /// synchronized update holding the bytes is ended first, so that
+    /// they and the switch reach the screen now, and begun again after.
     fn switch_screens(&mut self, unfed: &[u8], through: &[u8]) {
         self.parser.advance(&mut self.term, unfed);
         let Some((last, before)) = through.split_last() else {
@@ -97,42 +101,30 @@ impl TerminalState {
             return;
         };
         self.parser.advance(&mut self.term, before);
-        // An update that held an earlier switch may have ended here.
-        self.act_on_a_held_switch();
+        let synchronized = self.in_synchronized_update();
+        if synchronized {
+            self.parser.stop_sync(&mut self.term);
+        }
         let was_alt = self.is_alt_screen();
         let blocks = (!was_alt).then(|| self.capture_span_fingerprints());
         self.parser
             .advance(&mut self.term, std::slice::from_ref(last));
-        if self.in_synchronized_update() {
-            self.held_switch = Some(HeldSwitch { was_alt, blocks });
-        } else {
-            self.screens_switched(was_alt, blocks);
+        self.screens_switched(was_alt, blocks);
+        if synchronized {
+            self.parser
+                .advance(&mut self.term, BEGIN_SYNCHRONIZED_UPDATE);
         }
     }
 
     /// Acted on as the screen is seen after a request to switch:
-    /// left (keep what the blocks looked like), back (find them
-    /// again, the history settled first, as after a resize), or as
+    /// left (keep what the blocks looked like), back (settle the
+    /// history and find them again, `find_blocks_after_alt`), or as
     /// it was (the blocks read go).
     fn screens_switched(&mut self, was_alt: bool, blocks: Option<BlocksRead>) {
         match (was_alt, self.is_alt_screen()) {
             (false, true) => self.blocks_before_alt = blocks,
-            (true, false) => {
-                self.settle_history();
-                self.find_blocks_after_alt();
-            }
+            (true, false) => self.find_blocks_after_alt(),
             (false, false) | (true, true) => {}
-        }
-    }
-
-    /// A switch held by a synchronized update, acted on once the
-    /// update is over.
-    fn act_on_a_held_switch(&mut self) {
-        if self.in_synchronized_update() {
-            return;
-        }
-        if let Some(HeldSwitch { was_alt, blocks }) = self.held_switch.take() {
-            self.screens_switched(was_alt, blocks);
         }
     }
 
@@ -153,29 +145,6 @@ impl TerminalState {
                     "the terminal's own event queue is closed; a program's request of the clipboard is lost"
                 );
             }
-        }
-    }
-
-    /// A full-screen program has given the screen back. If the width
-    /// changed while it had it, the main screen was reflowed and the
-    /// blocks' rows are no longer theirs: find each again by what it
-    /// looked like before.
-    fn find_blocks_after_alt(&mut self) {
-        let before = self.blocks_before_alt.take();
-        if !std::mem::take(&mut self.width_changed_under_alt) {
-            return;
-        }
-        if let Some(blocks) = before {
-            self.reanchor_spans(blocks, FoundBy::Cursor);
-        } else {
-            // Every request for the screen is seen at its last byte,
-            // with the main screen in front, so this should not be:
-            // nothing says what the blocks looked like. Their rows are
-            // wrong now; marks on wrong rows are worse than none.
-            log::error!(
-                "the width changed under a full-screen program whose start was not seen: earlier blocks are no longer marked"
-            );
-            self.reanchor_spans(BlocksRead::none(), FoundBy::Cursor);
         }
     }
 
@@ -216,11 +185,8 @@ impl TerminalState {
                 // "Before" state = the main parser caught up to the run
                 // start; the run itself holds at most one control
                 // sequence and it sits at the run's head, so nothing in
-                // the run precedes it. A synchronized update that held a
-                // switch of screens may have ended in `unfed`: the switch
-                // is acted on before these marks.
+                // the run precedes it.
                 self.parser.advance(&mut self.term, unfed);
-                self.act_on_a_held_switch();
                 let history_before = self.tracked_history();
                 self.parser.advance(&mut self.term, run);
                 main_start = end;
@@ -261,11 +227,4 @@ impl TerminalState {
         }
         self.last_history = self.term.grid().history_size();
     }
-}
-
-/// A switch of screens alacritty held in a synchronized update: the
-/// screen as it was before the request, and the blocks read then.
-pub(super) struct HeldSwitch {
-    was_alt: bool,
-    blocks: Option<BlocksRead>,
 }

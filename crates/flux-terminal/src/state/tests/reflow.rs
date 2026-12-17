@@ -302,3 +302,57 @@ fn the_cell_a_wide_character_leaves_empty_is_not_counted_through_a_reflow() {
         );
     }
 }
+
+/// Grok's G5: the cursor's line counted above the grid (more lines
+/// under it when read than the grid holds now), and blocks on the
+/// grid that do not read there as they did: the count is wrong, and
+/// each is said at error as a mismatch, not passed over as cut below
+/// the cursor. The read is made by hand and the rows then cut, as no
+/// change of width leaves such a count. Wrong build: every on-grid
+/// line taken as under the cursor's.
+#[test]
+fn a_wrong_count_under_a_cursor_line_above_the_grid_is_a_mismatch() {
+    let mut state = TerminalState::new(80, 20, 0, ResolvedTheme::default());
+    for (code, cmd) in ["a", "b", "c", "d", "e", "f", "g", "h"].iter().enumerate() {
+        cycle(
+            &mut state,
+            "$ ",
+            cmd,
+            &[&format!("{cmd} out")],
+            i32::try_from(code).unwrap(),
+        );
+    }
+    state.feed(b"\x1b[1;1H");
+    let read = state.capture_span_fingerprints();
+    assert!(state.resize(80, 10));
+    let ((), log) = logged(|| state.reanchor_spans(read, FoundBy::Bottom));
+    let wrong = at(&log, Level::Error)
+        .iter()
+        .filter(|line| line.contains("the count is wrong"))
+        .count();
+    assert_eq!(wrong, 2, "{log:?}");
+    assert!(
+        at(&log, Level::Debug)
+            .iter()
+            .any(|line| line.contains("cut below the cursor 0, mismatch 2")),
+        "{log:?}"
+    );
+}
+
+/// Output that starts on its prompt's line (a program run from the
+/// line editor, no newline before it), and a block that ends on that
+/// line too: each part is read as the one line it starts on, and that
+/// is said. Wrong build: a count of no lines made one with no word.
+#[test]
+fn a_part_that_ends_where_it_starts_is_read_as_one_line_and_said() {
+    let mut state = TerminalState::new(20, 6, 100, ResolvedTheme::default());
+    state.feed(&[A, b"$ ", B, b"x", C, &d(0)].concat());
+    state.feed(b"\r\n");
+    let (resized, log) = logged(|| state.resize(30, 6));
+    assert!(resized);
+    let said = at(&log, Level::Debug)
+        .into_iter()
+        .filter(|line| line.contains("ends where it starts"))
+        .count();
+    assert_eq!(said, 2, "{log:?}");
+}
