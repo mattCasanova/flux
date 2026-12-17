@@ -13,8 +13,8 @@ use crate::pane::{NewPane, Pane};
 use crate::tab::{Attention, Page, Tab};
 use crate::tree::PaneNode;
 
-pub(crate) use group::Group;
 pub use group::GroupView;
+pub(crate) use group::{Group, MOST_NAME_CHARS};
 
 mod group;
 mod panes;

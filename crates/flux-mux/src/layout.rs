@@ -1,6 +1,6 @@
-//! A saveable picture of the tabs: which splits, which pane has
-//! focus, and the folder each shell was in. Plain data with no live
-//! shell in it, so it can be written to a file and read back.
+//! A saveable picture of the tabs: their groups, splits and focus,
+//! and the folder each shell was in. Plain data with no live shell in
+//! it, so it can be written to a file and read back.
 //!
 //! [`MuxState::layout`] takes the picture; [`MuxState::restore`]
 //! rebuilds tabs from one, starting a fresh shell for each pane. What
@@ -15,8 +15,15 @@ use crate::state::{Group, MAX_TABS};
 use crate::{MuxState, NewPane, Pane, PaneNode, SplitAxis, Tab};
 use flux_terminal::PaneId;
 use flux_types::Rect;
+use groups::{GROUPS_VERSION, GroupLayout};
 
-/// The format written today. A file with any other number is refused:
+mod groups;
+
+/// The format of a file with no groups: the shells in one group with
+/// no name.
+///
+/// It is the file as it was before groups, byte for byte. With groups
+/// it is 2 (`GROUPS_VERSION`). A file with any other number is refused:
 /// guessing at a newer format could open the wrong thing.
 pub const LAYOUT_VERSION: u32 = 1;
 
@@ -32,15 +39,19 @@ pub const RATIO_RANGE: std::ops::RangeInclusive<f32> = 0.05..=0.95;
 /// Largest layout file read, in bytes. A real one is a few kilobytes.
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 
-/// Every tab, and which one was on screen.
+/// Every tab, which one was on screen, and the groups they are in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
-    /// The format's number: [`LAYOUT_VERSION`] when written, and the
-    /// only one read.
+    /// The format's number: [`LAYOUT_VERSION`], or 2 when there is a
+    /// list of groups.
     pub version: u32,
     /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
+    /// The groups, in order, each taking its count of `tabs` in turn.
+    /// Absent for one group with no name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<GroupLayout>>,
     /// The tabs, in order.
     pub tabs: Vec<TabLayout>,
 }
@@ -142,17 +153,14 @@ impl Layout {
     ///
     /// # Errors
     ///
-    /// If the version is not the one this Flux reads; if there are no
-    /// tabs, or more tabs or panes than the limits; if the current
-    /// tab or a tab's focus names something that is not there; if a
-    /// tab with one pane is zoomed; or if a split's ratio is out of
-    /// range. The error says which.
+    /// If the version is not one this Flux reads, or does not go with
+    /// the list of groups; if there are no tabs, or more tabs or panes
+    /// than the limits; if the current tab or a tab's focus names
+    /// something that is not there; if a tab with one pane is zoomed;
+    /// if a split's ratio is out of range; or if the list of groups
+    /// does not describe the tabs. The error says which.
     pub fn validate(&self) -> Result<()> {
-        ensure!(
-            self.version == LAYOUT_VERSION,
-            "layout version {} is not one this Flux reads (it reads {LAYOUT_VERSION})",
-            self.version
-        );
+        self.check_version()?;
         ensure!(!self.tabs.is_empty(), "the layout has no tabs");
         ensure!(
             self.tabs.len() <= MAX_TABS,
@@ -189,7 +197,7 @@ impl Layout {
                 .check_ratios()
                 .with_context(|| format!("in tab {index}"))?;
         }
-        Ok(())
+        self.check_groups()
     }
 
     /// The layout as the text of a TOML file. Checked first, so that
@@ -291,9 +299,15 @@ impl MuxState {
                 log::error!("the tab in front is not among the tabs with shells");
                 0
             });
+        let groups = groups::written(self, &shells);
         Some(Layout {
-            version: LAYOUT_VERSION,
+            version: if groups.is_some() {
+                GROUPS_VERSION
+            } else {
+                LAYOUT_VERSION
+            },
             current_tab,
+            groups,
             tabs,
         })
     }
@@ -349,8 +363,7 @@ impl MuxState {
         }
     }
 
-    /// Every tab `layout` describes, and the group they are in: one,
-    /// with the tab on screen in front.
+    /// Every tab `layout` describes, and the groups they are in.
     fn build_tabs(
         &mut self,
         layout: &Layout,
@@ -364,12 +377,8 @@ impl MuxState {
                 .with_context(|| format!("could not restore tab {index}"))?;
             tabs.push(tab);
         }
-        let front = tabs
-            .get(layout.current_tab)
-            .map(|tab| tab.id)
-            .with_context(|| format!("tab {} is not among the tabs built", layout.current_tab))?;
-        let group = Group::new(None, tabs.len(), front);
-        Ok((tabs, vec![group]))
+        let groups = layout.groups_over(&tabs)?;
+        Ok((tabs, groups))
     }
 
     fn build_tab(

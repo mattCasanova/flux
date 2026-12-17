@@ -7,6 +7,7 @@ use crate::MuxState;
 
 mod check;
 mod close;
+mod file;
 mod generated;
 mod moving;
 mod walk;
