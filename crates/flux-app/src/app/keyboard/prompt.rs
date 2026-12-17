@@ -151,22 +151,17 @@ impl App {
             .unwrap_or_default();
         // Empty Enter at an integrated prompt is a no-op (Warp
         // behavior) — sending \r would mint a bare header-only block
-        // for nothing.
+        // for nothing. It leaves a line waiting for its start as it
+        // was: the shell may not have read it yet, or may hold it on
+        // its own line (bash's histreedit, zsh's HIST_VERIFY).
         let nothing_to_run = line.is_empty()
             && self
                 .term
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::integration_active);
         let now = self.now();
-        if let Some(pane) = self.term.pane_mut() {
-            if nothing_to_run {
-                // Nothing goes to the shell, but a line sent before
-                // may not have reached it yet: the next start keeps
-                // no line, whichever it runs.
-                pane.terminal.next_start_unknown();
-            } else {
-                pane.submit(&line, now);
-            }
+        if !nothing_to_run && let Some(pane) = self.term.pane_mut() {
+            pane.submit(&line, now);
         }
         self.update_input_display();
         self.view.request_redraw();

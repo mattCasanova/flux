@@ -2,8 +2,8 @@
 //! double-click on a header) and where it does nothing (the find bar
 //! open, a program running); and the input that costs the next
 //! command its line: keys and a paste, at a prompt or to a running
-//! command, an empty Enter, a comment. Each test names the wrong
-//! build it fails on.
+//! command, a comment; and an empty Enter, which costs nothing. Each
+//! test names the wrong build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -172,23 +172,51 @@ fn input_that_is_no_line_costs_the_next_command_its_line() {
     }
 }
 
+/// An empty Enter sends nothing and leaves a line waiting as it
+/// was: one the shell has not read yet is kept by its own start, and
+/// one the shell put back on its own line to be looked over (zsh's
+/// `HIST_VERIFY` after `!!`) is kept by no later block. Wrong builds:
+/// an empty Enter that makes what waits unknown, as before ("make"
+/// is not kept); one that lets the line go (the block that ran
+/// "makex" keeps "x").
+#[test]
+fn an_empty_enter_leaves_what_waits_as_it_was() {
+    let Some(mut t) = TestApp::new() else { return };
+    submit(&mut t, "make");
+    t.key(NamedKey::Enter);
+    shell_runs(&mut t, 0, "make");
+    t.act(Action::RerunBlock);
+    assert_eq!(t.input(), "make");
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+
+    submit(&mut t, "!!");
+    t.feed(0, b"!!\r\n");
+    t.feed(0, PROMPT);
+    t.feed(0, b"make");
+    t.key(NamedKey::Enter);
+    run(&mut t, 0, "x");
+    t.act(Action::RerunBlock);
+    assert_eq!(
+        (t.input(), t.notice_text()),
+        (String::new(), "Flux kept no line for that command".into())
+    );
+}
+
 /// After a line the shell dropped (bash's `!nosuch` draws its prompt
 /// again, with no start and no end), a start that follows a key the
-/// box sends (bash runs a command for Ctrl+O and Ctrl+J), an empty
-/// Enter or a comment keeps no line, and never "!nosuch". Wrong
-/// builds: a control key that says nothing; an empty Enter that
-/// says nothing; a comment that leaves the line waiting.
+/// box sends (bash runs a command for Ctrl+O and Ctrl+J) or a comment
+/// keeps no line, and never "!nosuch". Wrong builds: a control key
+/// that says nothing; a comment that leaves the line waiting.
 #[test]
 fn a_start_after_a_dropped_line_keeps_none() {
     type Road = fn(&mut TestApp);
-    let roads: [(&str, Road); 4] = [
+    let roads: [(&str, Road); 3] = [
         ("Ctrl+O", |t| {
             t.chord(ModifiersState::CONTROL, Key::Character("o".into()));
         }),
         ("Ctrl+J", |t| {
             t.chord(ModifiersState::CONTROL, Key::Character("j".into()));
         }),
-        ("an empty Enter", |t| t.key(NamedKey::Enter)),
         ("a comment", |t| submit(t, "# note")),
     ];
     for (road, take) in roads {

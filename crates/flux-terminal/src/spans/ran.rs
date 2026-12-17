@@ -23,7 +23,9 @@
 //! (`git st` typed while `sleep` runs, `atus` submitted after; or
 //! Ctrl+P recalling a line the submit is added to). The pane says so
 //! at each door it writes the user's input through. An empty Enter,
-//! which the box keeps back, does too. A block with no line is
+//! which the box keeps back, sends nothing and changes nothing (zsh's
+//! `HIST_VERIFY` may hold the line waiting on the shell's own line,
+//! and the shell may not have read it yet). A block with no line is
 //! accepted; a block with another block's line is the one thing
 //! that must not happen.
 //!

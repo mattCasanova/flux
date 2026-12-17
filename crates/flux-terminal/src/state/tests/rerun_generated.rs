@@ -307,9 +307,8 @@ impl Run {
     }
 
     /// Enter on an empty box at a prompt with marks: nothing is sent,
-    /// and what waits becomes unknown.
+    /// and nothing changes.
     fn empty_enter(&mut self) {
-        self.state.next_start_unknown();
         self.counts.empty_enters += 1;
     }
 
