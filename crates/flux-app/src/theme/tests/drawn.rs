@@ -17,6 +17,8 @@ use flux_types::{contrast, dimmed, is_light, tinted};
 
 use super::*;
 
+mod unheld;
+
 /// The least contrast for a thing to be seen at all: the cursor on
 /// the background, the character inside it, dim text. WCAG asks 3 of
 /// the outline of a control; Catppuccin Latte's own cursor is 2.34
@@ -44,6 +46,33 @@ fn ground(theme: &ResolvedTheme) -> &'static [usize] {
     }
 }
 
+/// The sixteen but the `ground`, each with its index and key: those
+/// that must be told from the background.
+fn off_ground(theme: &ResolvedTheme) -> impl Iterator<Item = (usize, &'static str)> {
+    let ground = ground(theme);
+    ANSI_KEYS
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(move |(index, _)| !ground.contains(index))
+}
+
+/// The cursor block as drawn: its color laid over the background, as
+/// the cell under it is not painted.
+fn drawn_cursor(theme: &ResolvedTheme) -> Color {
+    tinted(theme.background, theme.ui.cursor)
+}
+
+/// The selection as drawn: its tint laid over the background.
+fn drawn_selection(theme: &ResolvedTheme) -> Color {
+    tinted(theme.background, theme.ui.selection)
+}
+
+/// Dim text in `text` as drawn on the background.
+fn drawn_dim(theme: &ResolvedTheme, text: Color) -> Color {
+    dimmed(text, theme.background)
+}
+
 /// A line naming `what` when `text` on `surface` is under `least`.
 fn short(what: &str, text: Color, surface: Color, least: f32) -> Option<String> {
     let contrast = contrast(text, surface);
@@ -53,7 +82,7 @@ fn short(what: &str, text: Color, surface: Color, least: f32) -> Option<String> 
 /// The cursor on the background, and its character on the cursor,
 /// each as drawn: a see-through color laid over what is under it.
 fn cursor_unseen(theme: &ResolvedTheme) -> Vec<String> {
-    let block = tinted(theme.background, theme.ui.cursor);
+    let block = drawn_cursor(theme);
     let character = tinted(block, theme.ui.cursor_text);
     let on_background = "the cursor on the background";
     [
@@ -68,13 +97,13 @@ fn cursor_unseen(theme: &ResolvedTheme) -> Vec<String> {
 /// Text in the foreground color on the selection laid over the
 /// background, as drawn.
 fn selection_unread(theme: &ResolvedTheme) -> Option<String> {
-    let under = tinted(theme.background, theme.ui.selection);
+    let under = drawn_selection(theme);
     short("selected text", theme.foreground, under, READABLE)
 }
 
 /// Dim text in the foreground color on the background, as drawn.
 fn dim_unseen(theme: &ResolvedTheme) -> Option<String> {
-    let text = dimmed(theme.foreground, theme.background);
+    let text = drawn_dim(theme, theme.foreground);
     short("dim text", text, theme.background, VISIBLE)
 }
 
@@ -94,14 +123,10 @@ fn colors_unseen(theme: &ResolvedTheme) -> Vec<String> {
             }
         }
     }
-    let on_background = ANSI_KEYS
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !ground.contains(index))
-        .filter_map(|(index, key)| {
-            let what = format!("{key} on the background");
-            short(&what, theme.ansi(index), theme.background, APART)
-        });
+    let on_background = off_ground(theme).filter_map(|(index, key)| {
+        let what = format!("{key} on the background");
+        short(&what, theme.ansi(index), theme.background, APART)
+    });
     faults.extend(on_background);
     faults
 }
