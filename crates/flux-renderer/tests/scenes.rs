@@ -38,6 +38,8 @@ mod scenes {
     pub(crate) mod blocks;
     pub(crate) mod card;
     pub(crate) mod cells;
+    pub(crate) mod changes;
+    pub(crate) mod changes_views;
     pub(crate) mod dialog;
     pub(crate) mod frames;
     pub(crate) mod groups;
@@ -63,6 +65,7 @@ use std::path::PathBuf;
 use scenes::blocks::block_dots_scenes;
 use scenes::card::card_scenes;
 use scenes::cells::pane_cell_scenes;
+use scenes::changes::changes_scenes;
 use scenes::dialog::dialog_scenes;
 use scenes::frames::{four_pane_scenes, frame_scenes};
 use scenes::groups::group_scenes;
@@ -90,7 +93,7 @@ type Group = (&'static str, fn(&mut Camera));
 
 /// Every group of scenes. A new screen, or a new state of one, goes
 /// on this list.
-const GROUPS: [Group; 35] = [
+const GROUPS: [Group; 36] = [
     ("sidebar", sidebar_scenes),
     ("sidebar rail", sidebar_rail_scenes),
     ("sidebar plus", sidebar_plus_scenes),
@@ -129,12 +132,13 @@ const GROUPS: [Group; 35] = [
     ("pane frames, four panes", four_pane_scenes),
     ("blocks under the pointer", block_dots_scenes),
     ("window", window_scenes),
+    ("changes column", changes_scenes),
 ];
 
 /// How many pictures [`GROUPS`] takes on one stage. A scene added or
 /// taken away changes this number by hand: a list that lost scenes
 /// by accident does not pass.
-const SCENES_PER_STAGE: usize = 296;
+const SCENES_PER_STAGE: usize = 312;
 
 /// With `FLUX_SCENES_DIR` set, write every scene on every stage into
 /// that folder. The stages are drawn side by side, each on a thread
