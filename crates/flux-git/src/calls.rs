@@ -50,7 +50,7 @@ pub enum Side {
 /// The root of a repository's work tree. Only [`Git::root`] makes
 /// one, so every other call is run where git said the work tree is,
 /// and that holds the folder it was asked from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Root(PathBuf);
 
 impl Root {
@@ -82,7 +82,7 @@ impl Git {
     ///
     /// The folder is in no repository, its root does not hold it, or
     /// git could not answer: see [`AskError`].
-    pub fn root(&self, folder: &Path) -> Result<Root, AskError> {
+    pub(crate) fn root(&self, folder: &Path) -> Result<Root, AskError> {
         let root = self.top_level(folder)?;
         // git gives the root with links resolved: so is the folder,
         // to compare.
@@ -174,7 +174,8 @@ impl Git {
     ///
     /// git could not answer, or said what Flux does not read: see
     /// [`AskError`].
-    pub fn status(&self, root: &Root) -> Result<Status, AskError> {
+    #[cfg(test)]
+    pub(crate) fn status(&self, root: &Root) -> Result<Status, AskError> {
         let filters = self.repository_filters(root)?;
         self.status_with(root, &filters)
     }
@@ -244,7 +245,12 @@ impl Git {
     ///
     /// `entry` has no change on `side`, git could not answer, or said
     /// what Flux does not read: see [`AskError`].
-    pub fn diff(&self, root: &Root, entry: &Entry, side: Side) -> Result<FileDiff, AskError> {
+    pub(crate) fn diff(
+        &self,
+        root: &Root,
+        entry: &Entry,
+        side: Side,
+    ) -> Result<FileDiff, AskError> {
         let filters = self.repository_filters(root)?;
         let call = diff_call(entry, side, root.path(), &filters)?;
         let reply = self.ask(&call)?;

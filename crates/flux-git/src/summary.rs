@@ -90,7 +90,7 @@ impl Git {
     ///
     /// Any of its four calls failed, or git gave no branch: see
     /// [`AskError`].
-    pub fn changes(&self, root: &Root) -> Result<Changes, AskError> {
+    pub(crate) fn changes(&self, root: &Root) -> Result<Changes, AskError> {
         let filters = self.repository_filters(root)?;
         let status = self.status_with(root, &filters)?;
         let staged = self.numstat(root, Side::Staged, &filters)?;

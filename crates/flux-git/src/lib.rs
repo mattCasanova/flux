@@ -12,9 +12,10 @@
 //! the repository's filter drivers.
 //!
 //! Every call waits for git, up to its time limit, so the page makes
-//! them from a worker thread: `Git::root` once for a tab's folder,
-//! then `Git::changes` and `Git::diff`, which take only the `Root`
-//! that `Git::root` returns.
+//! none itself: it asks the [`Hub`], which runs each on a worker of a
+//! `flux_work::Pool` and keeps the answers. `Git::root` once for a
+//! tab's folder, then `Git::changes` and `Git::diff`, which take only
+//! the `Root` that `Git::root` returns.
 //!
 //! Known, and left as they are:
 //!
@@ -75,10 +76,12 @@
 
 pub(crate) mod ask;
 pub(crate) mod calls;
+mod hub;
 pub(crate) mod summary;
 
 pub use ask::Git;
 pub use calls::{Root, Side};
+pub use hub::{Hub, News, RootIs, Ticket};
 pub use summary::{Changes, Count, File, Totals};
 
 use std::fmt;

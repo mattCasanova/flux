@@ -85,7 +85,7 @@ impl Git {
     /// The same, stopped when `cancel` is set: a call not yet started
     /// starts no git, and a git that runs is killed within a tick.
     #[must_use]
-    pub fn cancelled_by(self, cancel: Cancel) -> Self {
+    pub(crate) fn cancelled_by(self, cancel: Cancel) -> Self {
         Self {
             cancel: Some(cancel),
             ..self

@@ -64,7 +64,9 @@
 # is a known bug and 1 is never run. Of the 2,213 run, 2,056 are
 # noticed by a failing test, 29 by a hang, and 128 do not compile.
 #
+#   flux-work        31 run    1 min (timed alone, later)
 #   flux-changes    171 run    2 min (timed alone, later)
+#   flux-git        119 run   14 min (timed alone, later; its tests run git)
 #   flux-types      266 run    3 min
 #   flux-shell       88 run    1 min
 #   flux-input      472 run    5 min
