@@ -47,7 +47,7 @@ pub enum Side {
     Tree,
 }
 
-/// The root of a repository's work tree. Only [`Git::root`] makes
+/// The root of a repository's work tree. Only `Git::root` makes
 /// one, so every other call is run where git said the work tree is,
 /// and that holds the folder it was asked from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
