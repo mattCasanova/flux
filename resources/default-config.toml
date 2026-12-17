@@ -226,7 +226,6 @@ enabled = true
 # close_tab        = "cmd+shift+w"     # Linux: ctrl+alt+w
 # next_tab         = "cmd+]"           # Linux: ctrl+pagedown
 # prev_tab         = "cmd+["           # Linux: ctrl+pageup
-# tab_1            = "cmd+1"           # … through tab_9, in the group in front. Linux: alt+1 …
 #
 # -- Groups --
 # new_group        = "cmd+shift+t"     # a group after this one, with a new tab. Linux: ctrl+alt+t
@@ -234,11 +233,13 @@ enabled = true
 # prev_group       = "cmd+shift+["     # Linux: ctrl+alt+[
 # move_tab_next_group = "cmd+shift+right" # the tab on screen. Linux: ctrl+alt+right
 # move_tab_prev_group = "cmd+shift+left"  # Linux: ctrl+alt+left
-# group_1          = "cmd+shift+1"     # … through group_9. Linux: ctrl+alt+1 …
-# macOS takes Cmd+Shift+3, 4 and 5 for screenshots before Flux sees
-# them. Many Linux desktops keep Ctrl+Alt+1-9 and Ctrl+Alt+left and
-# right for workspaces, and Ctrl+Alt+T to open a terminal. Rebind
-# any your system takes.
+# group_1          = "cmd+1"           # … through group_9; with one group, its tabs. Linux: alt+1 …
+# Many Linux desktops keep Ctrl+Alt+left and right for workspaces,
+# and Ctrl+Alt+T to open a terminal. Rebind any your system takes.
+#
+# The digits went from tabs to groups when groups came: tab_1 to
+# tab_9 are no longer actions. Flux ignores a tab_N line and says so
+# at launch; give its chord to group_N.
 #
 # -- Panes --
 # split_right      = "cmd+enter"
