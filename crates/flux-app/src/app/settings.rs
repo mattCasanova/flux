@@ -184,13 +184,14 @@ pub(super) fn on_settings(action: Action) -> OnSettings {
         | Action::FocusPaneUp
         | Action::FocusPaneDown
         | Action::Find
-        | Action::ClearPane
-        // A move takes the tab on screen, and a page is in no group.
-        | Action::MoveTabNextGroup
-        | Action::MoveTabPrevGroup => OnSettings::HasNothingToActOn,
+        | Action::ClearPane => OnSettings::HasNothingToActOn,
         // Each leaves the page for a shell of the group it brings
-        // forward, or of the new one.
+        // forward, or of the new one. A step with one group, and a
+        // move (a page is in no group), declines, and the key goes on
+        // to the page.
         Action::NewGroup
+        | Action::MoveTabNextGroup
+        | Action::MoveTabPrevGroup
         | Action::NextGroup
         | Action::PrevGroup
         | Action::Group1

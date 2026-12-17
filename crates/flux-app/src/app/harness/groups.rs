@@ -115,15 +115,16 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     assert!((0..3).all(|index| t.tab_id(index) != moving), "it closed");
 }
 
-/// With the settings page in front, a move has no tab to move: the
-/// key is taken and nothing changes. Every other group key leaves the
-/// page for a shell of the group it brings forward, or of the new one.
+/// With the settings page in front, a move has no tab to move: it
+/// declines (the page has the key) and nothing changes. Every other
+/// group key leaves the page for a shell of the group it brings
+/// forward, or of the new one.
 #[test]
 fn the_group_keys_on_the_settings_page() {
     let Some(mut t) = two_groups() else { return };
     t.act(Action::OpenSettings);
     for action in [Action::MoveTabNextGroup, Action::MoveTabPrevGroup] {
-        assert!(t.app.run_action(action), "{action:?} is taken");
+        assert!(!t.app.run_action(action), "{action:?} declines");
         t.act(action);
         assert!(t.app.term.settings_shown(), "{action:?} left the page");
         assert_eq!(t.group_tabs(), [0..1, 1..3], "{action:?} moved a tab");

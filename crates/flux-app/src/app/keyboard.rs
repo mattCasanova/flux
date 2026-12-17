@@ -74,13 +74,13 @@ impl App {
         }
 
         // The settings page takes the keyboard from the panes under
-        // it: global chords still run, everything else is the page's.
+        // it: global chords still run, everything else is the page's,
+        // and so is a global chord that declined (a group key with
+        // nowhere to go), as it was before that chord was bound.
         if self.term.settings_shown() {
-            match action {
-                Some(action) if action.is_global() => {
-                    self.run_action(action);
-                }
-                _ => self.handle_settings_key(event),
+            let taken = action.is_some_and(|action| action.is_global() && self.run_action(action));
+            if !taken {
+                self.handle_settings_key(event);
             }
             return;
         }

@@ -50,12 +50,20 @@ impl App {
     }
 
     /// Bring the next (`step` 1) or previous (-1) group forward. False,
-    /// with nothing done, when there is one group.
+    /// with nothing done, when there is one group: the key is not
+    /// ours, so the settings page is not left, and keeps a number
+    /// being typed (leaving would drop it).
     pub(super) fn cycle_group(&mut self, step: i32) -> bool {
+        let groups = self.term.mux.groups().len();
+        if groups < 2 {
+            return false;
+        }
         self.leaving_settings();
         let moved = self.term.mux.cycle_group(step);
         if moved {
             self.after_tab_switch();
+        } else {
+            log::error!("a step of {step} among {groups} groups brought none forward");
         }
         moved
     }
