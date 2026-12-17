@@ -38,6 +38,25 @@
 //!   and later). They cover one hole, and the test of it holds them
 //!   together; that each is there is held by the test of the
 //!   settings every call carries.
+//! - Two guards keep an external diff program from running
+//!   (`--no-ext-diff` on each diff, `diff.external=` on every call).
+//!   The test of that trap passes with either; that each is there is
+//!   held on its own: the first by the `diff.<driver>.command` trap,
+//!   which only it stops, the second by the test of the settings.
+//! - A bare repository, which `safe.bareRepository=explicit` refuses,
+//!   is `Failed` with git's own line ("cannot use bare repository"),
+//!   not `NotARepository`: it is a repository, and the line says why
+//!   git will not use it. It has no work tree, so no changes either
+//!   way.
+//! - `core.autocrlf`, `core.eol` and `diff.algorithm` are still the
+//!   repository's. They change the line ends a hunk shows, or which
+//!   lines it pairs, as in the user's own `git diff`; they run no
+//!   program and write nothing.
+//! - The test harness's own check that its git takes `GIT_*` off is
+//!   of the command it builds from a list of names, not of a run in
+//!   a process started with `GIT_DIR`. Its one read of the real
+//!   environment is a line in `plain_git_in`, and `scripts/gate.sh`,
+//!   which the hooks run, takes `GIT_DIR` and the rest off first.
 
 pub(crate) mod ask;
 pub(crate) mod calls;
