@@ -13,6 +13,18 @@
 //! them from a worker thread: `Git::root` once for a tab's folder,
 //! then `Git::changes` and `Git::diff`, which take only the `Root`
 //! that `Git::root` returns.
+//!
+//! Known, and left as they are:
+//!
+//! - A filter driver named only in the user's own config or the
+//!   system's runs, as it does for the user's own `git status`. Only
+//!   the repository's own drivers are turned off.
+//! - A file one of those drivers handles may show as changed when it
+//!   is not, and its diff shows the file as it is on disk:
+//!   `Changes::filters_off` names the drivers, for the page to say so.
+//! - Stopping git does not stop a filter program git has started.
+//! - A call that has started cannot be cancelled; it runs to its end
+//!   or its time limit.
 
 pub(crate) mod ask;
 pub(crate) mod calls;
