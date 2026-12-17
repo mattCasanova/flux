@@ -226,10 +226,11 @@ fn after_each(roads: &[(&str, Road)], keeps: bool) {
 /// submit is added to), keys typed while a command runs (`git st`
 /// while `sleep 3` runs, then `atus` submitted: the shell runs `git
 /// status`), a paste to a running command, a file dropped on one
-/// (its path is pasted). Wrong builds: a door that lets what waits
-/// go, rule f before (the next block keeps "atus"); keys typed to a
-/// program that say nothing; a drop that reaches the program by a
-/// door that says nothing.
+/// (its path is pasted), a mouse report sent on the main screen.
+/// Wrong builds: a door that lets what waits go, rule f before (the
+/// next block keeps "atus"); keys typed to a program that say
+/// nothing; a drop, or a mouse report, written by a door that says
+/// nothing.
 #[test]
 fn input_that_is_no_line_costs_the_next_command_its_line() {
     after_each(
@@ -251,6 +252,23 @@ fn input_that_is_no_line_costs_the_next_command_its_line() {
             ("a file dropped on a command", |t| {
                 sleep_runs(t);
                 t.drop_file(PHOTO);
+                t.feed(0, &finished(0));
+            }),
+            ("a mouse report to a command", |t| {
+                sleep_runs(t);
+                // Reports go to a program on the alternate screen; one
+                // reaches the main screen only as a drag begun there,
+                // carried on after the program left it.
+                t.feed(0, b"\x1b[?1049h\x1b[?1002h\x1b[?1006h");
+                let (x, y) = t.in_pane();
+                t.move_to(x, y);
+                t.mouse_down();
+                t.feed(0, b"\x1b[?1049l");
+                let (x, y) = header_center(t, "sleep 3");
+                let reported = t.sent_by(|t| t.move_to(x, y));
+                assert!(reported.starts_with("\x1b[<32;"), "{reported:?}");
+                t.mouse_up();
+                t.feed(0, b"\x1b[?1002l\x1b[?1006l");
                 t.feed(0, &finished(0));
             }),
         ],
