@@ -3,6 +3,7 @@
 //! Feeds PTY bytes through the vte parser into Term, then converts
 //! the grid to a `TerminalGrid` for the renderer.
 
+use std::cmp::Ordering;
 use std::sync::mpsc;
 
 use alacritty_terminal::event::{Event, EventListener};
@@ -204,9 +205,10 @@ pub struct TerminalState {
     /// the screen, kept while it has it. A width change then reflows
     /// the main screen out of sight; when the program leaves, the
     /// blocks are found again by these. `None` on the main screen.
-    blocks_before_alt: Option<Vec<reflow::SpanFingerprint>>,
-    /// The width changed while a full-screen program had the screen.
-    width_changed_under_alt: bool,
+    blocks_before_alt: Option<reflow::BlocksRead>,
+    /// How the width changed while a full-screen program had the
+    /// screen.
+    width_under_alt: reflow::WidthUnderAProgram,
     /// Master switch for the semantic stream (prompt hiding + span
     /// decoration). Off = classic stream.
     blocks_enabled: bool,
@@ -305,7 +307,7 @@ impl TerminalState {
             view_bump: 0,
             view_floor: 0,
             blocks_before_alt: None,
-            width_changed_under_alt: false,
+            width_under_alt: reflow::WidthUnderAProgram::Kept,
             blocks_enabled: true,
             search: None,
             selected_block: None,
@@ -406,12 +408,13 @@ impl TerminalState {
         events
     }
 
-    /// Resize the terminal grid. A column change reflows history, which
-    /// no row identity survives (alacritty drops its selection for the
-    /// same reason) — spans are cleared and the live prompt re-marks on
-    /// zle's redraw. A row-only change moves lines between screen and
-    /// history without creating or destroying content rows, so absolute
-    /// rows stay valid (regression-tested below).
+    /// Resize the terminal grid. A change of width reflows the
+    /// history, which no row identity survives: each block is read
+    /// before it and put back after it by its count of lines
+    /// (`state/reflow.rs`); the live prompt is not carried, as zle
+    /// draws it again. A change of rows alone moves lines between screen and
+    /// history, so absolute rows stay valid (regression-tested
+    /// below).
     ///
     /// False, and nothing changed, for a size with no columns or no
     /// rows: a terminal has at least one cell.
@@ -422,31 +425,31 @@ impl TerminalState {
             log::error!("a terminal cannot be {cols} by {rows}; its size is left as it was");
             return false;
         }
-        let cols_changed = cols != self.cols;
         // Under a full-screen program the grid in front is its own,
         // not the one the blocks are on: they are found again when
         // it leaves (`find_blocks_after_alt`).
-        let under_alt = self.is_alt_screen();
-        if cols_changed && under_alt {
-            self.width_changed_under_alt = true;
+        if self.is_alt_screen() {
+            self.resize_under_a_program(cols, rows);
+            return true;
         }
-        // A width change reflows the scrollback and scrambles row
-        // identity — capture each block's content fingerprint first,
-        // re-anchor afterwards (pain #27: blocks survive splits).
-        let fingerprints = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
-        self.cols = cols;
-        self.rows = rows;
-        let dims = TermDimensions { cols, rows };
-        self.term.resize(dims);
-        // Shrinking rows pushes lines into history — count them.
-        self.settle_history();
-        if cols_changed {
-            self.view_floor = self.screen_top();
-            if let Some(fingerprints) = fingerprints {
-                self.reanchor_spans(fingerprints);
+        match cols.cmp(&self.cols) {
+            Ordering::Greater => self.change_width(cols, rows, reflow::FoundBy::Top),
+            Ordering::Less => self.change_width(cols, rows, reflow::FoundBy::Bottom),
+            Ordering::Equal => {
+                self.set_size(cols, rows);
+                // Shrinking rows pushes lines into history — count them.
+                self.settle_history();
             }
         }
         true
+    }
+
+    /// Give alacritty's grid the size; the history is the caller's to
+    /// settle.
+    fn set_size(&mut self, cols: usize, rows: usize) {
+        self.cols = cols;
+        self.rows = rows;
+        self.term.resize(TermDimensions { cols, rows });
     }
 }
 
