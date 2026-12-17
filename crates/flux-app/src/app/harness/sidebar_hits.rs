@@ -1,0 +1,159 @@
+//! Where a press on the sidebar lands: on each row, on each row's
+//! close button, and at the edges between them. The places are
+//! written out in pixels for the test app's 2x screen, so they hold
+//! whatever code works them out: a row is 92 px tall, the first
+//! starts 12 px under the titlebar, and the close button is a 36 px
+//! square whose left edge is 58 px in from the panel's right edge
+//! and whose top is 28 px under its row's.
+
+use flux_types::num;
+
+use crate::keys::Action;
+
+use super::test_app::TestApp;
+
+/// A row's height, in pixels.
+const ROW: f64 = 92.0;
+/// From the titlebar's foot to the first row's top.
+const FIRST: f64 = 12.0;
+/// The close button: its side, how far its left edge is in from the
+/// panel's right edge, and how far its top is under its row's.
+const BUTTON: f64 = 36.0;
+const BUTTON_IN: f64 = 58.0;
+const BUTTON_DOWN: f64 = 28.0;
+
+/// The top of row `row`, in pixels from the window's top.
+fn top_of(t: &TestApp, row: usize) -> f64 {
+    f64::from(t.app.view.titlebar_height_px()) + FIRST + ROW * num::f64_from_usize(row)
+}
+
+/// The panel's right edge.
+fn edge(t: &TestApp) -> f64 {
+    f64::from(t.app.sidebar_width_px())
+}
+
+/// The middle of row `row`'s close button.
+fn button_of(t: &TestApp, row: usize) -> (f64, f64) {
+    (
+        edge(t) - BUTTON_IN + BUTTON / 2.0,
+        top_of(t, row) + BUTTON_DOWN + BUTTON / 2.0,
+    )
+}
+
+/// The test app with `count` tabs in all, the last on screen.
+fn with_tabs(count: usize) -> Option<TestApp> {
+    let mut t = TestApp::new()?;
+    for _ in 1..count {
+        t.act(Action::NewTab);
+    }
+    assert_eq!((t.tabs(), t.current_tab()), (count, count - 1));
+    Some(t)
+}
+
+/// A press in the middle of each row shows its tab. A row that would
+/// end past the window's foot is not drawn, and a press on the part
+/// of it that would show is on the panel's blank.
+#[test]
+fn a_press_on_each_row_shows_its_tab() {
+    let Some(mut t) = with_tabs(11) else { return };
+    // Ten rows fit the 1000 px window, with or without a titlebar.
+    assert!(top_of(&t, 9) + ROW <= 1000.0 && top_of(&t, 10) + ROW > 1000.0);
+    for row in (0..10).rev() {
+        t.click(100.0, top_of(&t, row) + ROW / 2.0);
+        assert_eq!(t.current_tab(), row, "row {row}");
+        assert_eq!(t.app.sidebar.hover, Some(row));
+    }
+    // A shorter window: the tenth row would end below its foot.
+    t.app.handle_resize(1600, 950);
+    assert!(top_of(&t, 9) + 20.0 < 950.0 && top_of(&t, 9) + ROW > 950.0);
+    t.click(100.0, top_of(&t, 9) + 20.0);
+    assert_eq!(t.current_tab(), 0, "a row not drawn was pressed");
+    assert_eq!(t.app.sidebar.hover, None);
+    t.click(100.0, top_of(&t, 8) + ROW / 2.0);
+    assert_eq!(t.current_tab(), 8, "the last row drawn");
+}
+
+/// A row begins on its first pixel and ends before the next row's;
+/// there is no row above the first or below the last. Across, a row
+/// is the panel's width and no more.
+#[test]
+fn a_row_runs_from_its_first_pixel_to_the_next_rows() {
+    let Some(t) = with_tabs(3) else { return };
+    let at = |y: f64| t.app.tab_at_pixel(100.0, y);
+    assert_eq!(at(top_of(&t, 0) - 0.5), None, "above the first row");
+    for row in 0..3 {
+        assert_eq!(at(top_of(&t, row)), Some(row), "row {row}'s first pixel");
+        assert_eq!(at(top_of(&t, row) + ROW - 0.5), Some(row), "its last");
+    }
+    assert_eq!(at(top_of(&t, 3)), None, "below the last row");
+    let y = top_of(&t, 1) + 1.0;
+    assert_eq!(t.app.tab_at_pixel(0.0, y), Some(1), "the panel's left edge");
+    assert_eq!(t.app.tab_at_pixel(edge(&t) - 0.5, y), Some(1));
+    assert_eq!(t.app.tab_at_pixel(edge(&t), y), None, "past its right");
+    assert_eq!(t.app.tab_at_pixel(-0.5, y), None, "before its left");
+}
+
+/// Each row's close button is where it was, and only the hovered
+/// row's can be pressed. Its edges: in on its first pixel, out half
+/// a pixel before it and on the pixel after its last.
+#[test]
+fn each_rows_close_button_is_where_it_was() {
+    let Some(mut t) = with_tabs(4) else { return };
+    let close = |t: &TestApp, x: f64, y: f64| t.app.tab_close_at_pixel(x, y);
+    for row in 0..4 {
+        let (x, y) = button_of(&t, row);
+        t.move_to(x, y);
+        assert_eq!(t.app.sidebar.hover, Some(row));
+        let (left, top) = (x - BUTTON / 2.0, y - BUTTON / 2.0);
+        assert_eq!(close(&t, left, top), Some(row), "row {row}'s first pixel");
+        let last = (left + BUTTON - 0.5, top + BUTTON - 0.5);
+        assert_eq!(close(&t, last.0, last.1), Some(row), "its last");
+        assert_eq!(close(&t, left - 0.5, top), None, "left of it");
+        assert_eq!(close(&t, left, top - 0.5), None, "above it");
+        assert_eq!(close(&t, left + BUTTON, top), None, "right of it");
+        assert_eq!(close(&t, left, top + BUTTON), None, "below it");
+        let other = button_of(&t, (row + 1) % 4);
+        assert_eq!(close(&t, other.0, other.1), None, "a row not hovered");
+    }
+}
+
+/// A press on the hovered row's close button closes that tab and
+/// leaves the one on screen; a press just beside it shows the row's
+/// tab.
+#[test]
+fn a_press_on_a_close_button_closes_that_tab() {
+    let Some(mut t) = with_tabs(4) else { return };
+    let (x, y) = button_of(&t, 1);
+    t.click(x, y);
+    assert_eq!((t.tabs(), t.current_tab()), (3, 2), "tab 1 closed");
+    t.click(x - BUTTON / 2.0 - 1.0, y);
+    assert_eq!((t.tabs(), t.current_tab()), (3, 1), "beside it: shown");
+}
+
+/// The card stands beside the panel, level with the row it is for.
+#[test]
+fn the_card_is_level_with_its_row() {
+    let Some(mut t) = with_tabs(3) else { return };
+    for row in 0..3 {
+        t.move_to(100.0, top_of(&t, row) + ROW / 2.0);
+        let (_, left, top) = t.app.sidebar.last_card.clone().expect("a card");
+        // Whole pixels, so compared as whole numbers.
+        let whole = num::i64_from_f64;
+        assert_eq!(i64::from(left), whole(edge(&t)), "row {row}");
+        assert_eq!(i64::from(top), whole(top_of(&t, row)), "row {row}");
+    }
+}
+
+/// The rail, opened, has its rows where the full panel has them.
+#[test]
+fn an_open_rails_rows_are_the_panels() {
+    let Some(mut t) = with_tabs(3) else { return };
+    let (_, full, _) = t.open_rail();
+    for row in 0..3 {
+        let y = top_of(&t, row) + ROW / 2.0;
+        assert_eq!(t.app.tab_at_pixel(full - 1.0, y), Some(row), "row {row}");
+    }
+    let (x, y) = (full - BUTTON_IN + 1.0, top_of(&t, 2) + BUTTON_DOWN + 1.0);
+    t.move_to(x, y);
+    assert_eq!(t.app.tab_close_at_pixel(x, y), Some(2));
+}

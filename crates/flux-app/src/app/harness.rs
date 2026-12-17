@@ -49,6 +49,7 @@ mod settings_tab;
 mod shared;
 mod shells;
 mod sidebar;
+mod sidebar_hits;
 mod sidebar_resize;
 mod tabs_and_panes;
 mod test_app;
