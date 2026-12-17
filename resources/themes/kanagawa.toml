@@ -1,0 +1,85 @@
+# Kanagawa (the Wave variant).
+# Colors from kanagawa.nvim by Tommaso Laurenzi (MIT License,
+# Copyright (c) 2021 Tommaso Laurenzi), github.com/rebelot/kanagawa.nvim:
+# the sixteen terminal colors and selection from its Alacritty file
+# (extras/alacritty/kanagawa_wave.toml), the cursor from its Ghostty
+# file, the rest from its named colors (lua/kanagawa/colors.lua) used
+# as the theme uses them (sumiInk0 for side panels, sumiInk4 and 5 for
+# what is raised, waveBlue1 and 2 for the popup menu, winterRed
+# behind errors, crystalBlue for the accent).
+# Rewritten into Flux's theme format; no color changed.
+name = "Kanagawa"
+
+background = "#1f1f28"
+foreground = "#dcd7ba"
+cursor     = "#c8c093"
+
+black   = "#090618"
+red     = "#c34043"
+green   = "#76946a"
+yellow  = "#c0a36e"
+blue    = "#7e9cd8"
+magenta = "#957fb8"
+cyan    = "#6a9589"
+white   = "#c8c093"
+
+bright_black   = "#727169"
+bright_red     = "#e82424"
+bright_green   = "#98bb6c"
+bright_yellow  = "#e6c384"
+bright_blue    = "#7fb4ca"
+bright_magenta = "#938aa9"
+bright_cyan    = "#7aa89f"
+bright_white   = "#dcd7ba"
+
+# Tint behind a finished command's prompt line.
+block_header = "#2a2a37"
+
+[ui]
+accent  = "#7e9cd8"
+divider = "#54546d"
+cursor      = "#c8c093"
+cursor_text = "#1f1f28"
+
+selection      = "#2d4f67"
+block_selected = "#7e9cd833"
+search_match   = "#e6c38459"
+search_focus   = "#ffa066a6"
+
+scrollbar_thumb = "#7271698c"
+scrollbar_track = "#7271691a"
+
+tab_bg           = "#16161d"
+tab_text         = "#938aa9"
+tab_focused_bg   = "#363646"
+tab_focused_text = "#7e9cd8"
+sidebar_running  = "#98bb6c"
+sidebar_finished = "#7e9cd8"
+sidebar_failed   = "#e82424"
+sidebar_bell     = "#e6c384"
+sidebar_blocked  = "#957fb8"
+
+titlebar_bg = "#1f1f28"
+
+input_text = "#dcd7ba"
+input_dim  = "#727169"
+
+popup_bg          = "#223249"
+popup_selected_bg = "#2d4f67"
+popup_selected_text = "#dcd7ba"
+popup_directory   = "#7e9cd8"
+popup_file        = "#dcd7ba"
+popup_symlink     = "#957fb8"
+
+sticky_bg   = "#2a2a37f5"
+sticky_failed_bg   = "#43242bf5"
+sticky_failed_text = "#dcd7ba"
+sticky_text = "#dcd7ba"
+
+notice_bg   = "#43242b"
+notice_text = "#ff5d62"
+
+pane_accent = "#7e9cd8e6"
+
+input_rule   = "#54546d"
+input_prompt = "#7e9cd8"
