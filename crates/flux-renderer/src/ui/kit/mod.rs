@@ -24,7 +24,7 @@ mod tests {
     /// this list. (Not on it: the input bar and the find bar, which
     /// sit on the terminal's own grid and are drawn cell by cell; and
     /// `changes/hits.rs`, which keeps a column's cells and draws none.)
-    const SCREENS: [(&str, &str); 20] = [
+    const SCREENS: [(&str, &str); 21] = [
         ("card.rs", include_str!("../card.rs")),
         ("changes.rs", include_str!("../changes.rs")),
         ("changes/header.rs", include_str!("../changes/header.rs")),
@@ -38,6 +38,10 @@ mod tests {
         ("overlay/paint.rs", include_str!("../overlay/paint.rs")),
         ("sidebar.rs", include_str!("../sidebar.rs")),
         ("sidebar/panel.rs", include_str!("../sidebar/panel.rs")),
+        (
+            "sidebar/panel/name_field.rs",
+            include_str!("../sidebar/panel/name_field.rs"),
+        ),
         ("sidebar/sweep.rs", include_str!("../sidebar/sweep.rs")),
         ("notice.rs", include_str!("../notice.rs")),
         ("titlebar.rs", include_str!("../titlebar.rs")),

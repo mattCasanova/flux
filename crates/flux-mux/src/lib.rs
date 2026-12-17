@@ -21,8 +21,8 @@ mod tree;
 
 pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
 pub use divider::{Divider, DividerMove, PaneFloor};
-pub use layout::{Layout, NodeLayout, TabLayout};
-pub use name::MOST_NAME_CHARS;
+pub use layout::{Layout, NodeLayout, TabLayout, Within};
+pub use name::{MOST_NAME_CHARS, may_be_in_a_name};
 pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
     TITLE_SETTLE, activity,

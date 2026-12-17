@@ -145,6 +145,9 @@ pub(crate) const SIDEBAR_BOX_PULL: f32 = 2.0;
 pub(crate) const SIDEBAR_BOX_FILL: f32 = 0.25;
 /// The space between a group's name, its count and its key.
 pub(crate) const SIDEBAR_GROUP_GAP: f32 = 6.0;
+/// The least width of the field a row's name is typed in: in a
+/// narrower panel it reaches out over the panes.
+pub(crate) const NAME_FIELD_LEAST: f32 = 140.0;
 /// The bar along the foot of a working entry: how thick it is, how
 /// far it stands off the entry's foot, and how much of the entry's
 /// width the sliding piece takes.

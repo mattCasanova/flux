@@ -209,8 +209,15 @@ impl Keymap {
         self.chord_for(action).map(Chord::to_label)
     }
 
+    /// Every action has a chord but those on [`NO_DEFAULT_CHORD`],
+    /// which have none.
+    ///
+    /// [`NO_DEFAULT_CHORD`]: super::NO_DEFAULT_CHORD
     #[cfg(test)]
-    pub(super) fn all_actions_bound(&self) -> bool {
-        Action::ALL.iter().all(|a| self.chord_of(*a).is_some())
+    pub(super) fn binds_as_agreed(&self) -> bool {
+        let unbound = super::NO_DEFAULT_CHORD;
+        Action::ALL
+            .iter()
+            .all(|a| self.chord_of(*a).is_some() != unbound.contains(a))
     }
 }
