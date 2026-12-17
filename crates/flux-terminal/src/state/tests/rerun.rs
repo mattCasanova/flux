@@ -269,8 +269,6 @@ fn a_lost_block_leaves_nothing_of_its_line() {
     assert_eq!(blocks(&state), [("$ two".to_string(), kept("two"))]);
 }
 
-/// The block picked out is the one run again, not the newest.
-/// (Fails a build that ignores the pick.)
 /// A line followed by input that is no line (a control key) is kept
 /// by no block: here one bash dropped, then the start bash gives for
 /// Ctrl+O. Wrong build: `next_start_unknown` doing nothing (the block
@@ -289,6 +287,8 @@ fn a_line_let_go_is_kept_by_no_block() {
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);
 }
 
+/// The block picked out is the one run again, not the newest.
+/// (Fails a build that ignores the pick.)
 #[test]
 fn the_block_picked_out_is_run_again() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());

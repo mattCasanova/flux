@@ -1,5 +1,14 @@
 //! Carrying blocks through a width change: fingerprint each block by
 //! its logical lines before the reflow, find it again after.
+//!
+//! A block is found again by its header's first line, and that can
+//! be another block's: a prompt of two lines starts the same in one
+//! folder, and the oldest header can leave the scrollback as the
+//! lines grow taller. Where the block lands stands; what it ran goes
+//! with it only when the place found is certainly its own (see
+//! [`SpanFingerprint::ran`]).
+
+use std::collections::HashMap;
 
 use alacritty_terminal::term::cell::Flags;
 
@@ -12,10 +21,9 @@ use crate::spans::{Entry, Ran};
 /// changes, so header text + logical-line counts identify a block on
 /// both sides of the resize.
 pub(super) struct SpanFingerprint {
-    /// Trimmed text of the header's first logical line.
-    header_text: String,
-    /// Logical lines in the header region (multi-line prompts).
-    header_lines: usize,
+    /// Trimmed text of each logical line of the header (prompt and
+    /// echo); the first is never empty.
+    header: Vec<String>,
     /// Logical lines in the whole block (closed spans only).
     total_lines: Option<usize>,
     /// Where the prompt ends and the command echo begins: see
@@ -26,8 +34,34 @@ pub(super) struct SpanFingerprint {
     duration: Option<std::time::Duration>,
     /// This block held the block-selection highlight.
     selected: bool,
-    /// What the block ran: it goes where the block goes.
+    /// What the block ran. It goes where the block is found only
+    /// when the place is certainly the block's: its whole header is
+    /// there, and no other block in the change has that header and
+    /// ran something else. In any doubt the block keeps no line
+    /// (`NotKept`): a line on the wrong block is worse than none.
     ran: Ran,
+}
+
+/// For each fingerprint, whether another has the same whole header
+/// and ran something else: then which of them a place found is
+/// cannot say which ran what.
+fn doubtful(fingerprints: &[SpanFingerprint]) -> Vec<bool> {
+    let mut seen: HashMap<&[String], (&Ran, bool)> = HashMap::new();
+    for fp in fingerprints {
+        seen.entry(&fp.header)
+            .and_modify(|(ran, mixed)| *mixed |= **ran != fp.ran)
+            .or_insert((&fp.ran, false));
+    }
+    fingerprints
+        .iter()
+        .map(|fp| {
+            let Some((_, mixed)) = seen.get(fp.header.as_slice()) else {
+                log::error!("a block's header was not counted; its line is not kept");
+                return true;
+            };
+            *mixed
+        })
+        .collect()
 }
 
 impl TerminalState {
@@ -86,6 +120,19 @@ impl TerminalState {
             l += 1;
         }
         text.trim_end().to_string()
+    }
+
+    /// The text of up to `n` logical lines from grid `line`, fewer
+    /// where the screen ends first.
+    fn logical_lines(&self, line: i64, n: usize) -> Vec<String> {
+        let bottom = num::i64_from_usize(self.rows);
+        let mut lines = Vec::with_capacity(n);
+        let mut l = line;
+        while lines.len() < n && l < bottom {
+            lines.push(self.logical_line_text(l));
+            l = self.logical_line_end(l);
+        }
+        lines
     }
 
     /// Grid line one past the end of the logical line starting at `line`.
@@ -183,11 +230,11 @@ impl TerminalState {
                 below_screen += 1;
                 continue;
             }
-            let header_text = self.logical_line_text(start);
-            if header_text.is_empty() {
+            if self.logical_line_text(start).is_empty() {
                 continue;
             }
             let header_end = self.tracker.line(history, span.header_end());
+            let header_lines = self.count_logical_lines(start, header_end).max(1);
             let total_lines = span.end.map(|end| {
                 let end_line = self
                     .tracker
@@ -199,8 +246,7 @@ impl TerminalState {
                 .prompt_end
                 .map(|(row, col)| self.echo_place(start, self.tracker.line(history, row), col));
             out.push(SpanFingerprint {
-                header_text,
-                header_lines: self.count_logical_lines(start, header_end).max(1),
+                header: self.logical_lines(start, header_lines),
                 total_lines,
                 echo,
                 exit_code: span.exit_code,
@@ -221,26 +267,28 @@ impl TerminalState {
     /// Walk the reflowed buffer top-to-bottom re-locating each
     /// fingerprinted header in order, and rebuild the span list at the
     /// new rows. Unfound blocks (pruned) are dropped; the block
-    /// selection follows its block.
+    /// selection follows its block; what a block ran follows it only
+    /// to a place certainly its own.
     pub(super) fn reanchor_spans(&mut self, fingerprints: Vec<SpanFingerprint>) {
+        let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
         let bottom = num::i64_from_usize(self.rows);
         let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
         let mut search_from = top;
-        for fp in fingerprints {
+        for (fp, doubtful) in fingerprints.into_iter().zip(doubtful) {
             let mut found = None;
             let mut l = search_from;
             while l < bottom {
-                if self.logical_line_text(l) == fp.header_text {
+                if fp.header.first() == Some(&self.logical_line_text(l)) {
                     found = Some(l);
                     break;
                 }
                 l = self.logical_line_end(l);
             }
             let Some(start) = found else { continue };
-            let after_header = self.advance_logical_lines(start, fp.header_lines);
+            let after_header = self.advance_logical_lines(start, fp.header.len());
             let end_line = fp.total_lines.map(|n| self.advance_logical_lines(start, n));
             let prompt_start = self.tracker.abs(history, num::i32_from_i64(start));
             let prompt_end = fp.echo.map(|(lines_before, cells)| {
@@ -261,7 +309,9 @@ impl TerminalState {
                 selected = Some(prompt_start);
             }
             search_from = end_line.unwrap_or(after_header);
-            new_spans.push(Entry { span, ran: fp.ran });
+            let certain = !doubtful && self.logical_lines(start, fp.header.len()) == fp.header;
+            let ran = if certain { fp.ran } else { Ran::NotKept };
+            new_spans.push(Entry { span, ran });
         }
         self.tracker.replace_spans(new_spans);
         self.selected_block = selected;

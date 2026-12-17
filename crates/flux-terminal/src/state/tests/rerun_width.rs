@@ -1,0 +1,130 @@
+//! What each block ran, through a change of width that cuts the
+//! oldest header off the top of the scrollback, when headers repeat:
+//! a block found on another's rows keeps no line, never that one's.
+//! Each test names the wrong build it fails on.
+
+use std::path::PathBuf;
+
+use super::*;
+use crate::spans::Ran;
+
+/// Output wider than a narrow screen: three rows at 30 columns.
+const WIDE: usize = 70;
+
+/// A block run in `folder`, its prompt of two lines (the folder,
+/// then `$ `) or of one, `line` submitted and echoed, and two wide
+/// rows of output tagged with `tag`.
+fn block(state: &mut TerminalState, folder: &str, two_lines: bool, line: &str, tag: usize) {
+    state.feed(format!("\x1b]7;file://host{folder}\x1b\\").as_bytes());
+    state.feed(A);
+    if two_lines {
+        state.feed(format!("{folder} (main)\r\n").as_bytes());
+    }
+    state.feed(b"$ ");
+    state.feed(B);
+    state.submitted(line);
+    state.feed(format!("{line}\r\n").as_bytes());
+    state.feed(C);
+    let wide = "x".repeat(WIDE);
+    state.feed(format!("out {tag} {wide}\r\nout {tag} {wide}\r\n").as_bytes());
+    state.feed(&d(0));
+}
+
+/// The waiting prompt.
+fn waiting(state: &mut TerminalState, folder: &str, two_lines: bool) {
+    state.feed(A);
+    if two_lines {
+        state.feed(format!("{folder} (main)\r\n").as_bytes());
+    }
+    state.feed(b"$ ");
+    state.feed(B);
+}
+
+/// `blocks` run (folder, line), each with its index as its tag, then
+/// the screen narrowed to 30 columns: the oldest header leaves the
+/// scrollback. Every block's tag (read off its first output row, if
+/// it has one) and what it ran.
+fn narrowed(two_lines: bool, blocks: &[(&str, &str)]) -> Vec<(Option<usize>, Ran)> {
+    let mut state = TerminalState::new(80, 10, 10, ResolvedTheme::default());
+    for (tag, (folder, line)) in blocks.iter().enumerate() {
+        block(&mut state, folder, two_lines, line, tag);
+    }
+    waiting(&mut state, "/proj", two_lines);
+    let before = state.tracker.entries().count();
+    assert_eq!(before, blocks.len() + 1, "every block is there");
+    state.resize(30, 10);
+    let history = state.term.grid().history_size();
+    // A row under the screen has no text to read.
+    let on_screen = |row: &AbsRow| state.tracker.line(history, *row) < 10;
+    state
+        .tracker
+        .entries()
+        .map(|entry| {
+            let text = entry
+                .span
+                .output_start
+                .filter(on_screen)
+                .map(|row| state.debug_row_text_abs(row));
+            let tag =
+                text.and_then(|text| text.strip_prefix("out ")?.split(' ').next()?.parse().ok());
+            (tag, entry.ran.clone())
+        })
+        .collect()
+}
+
+/// No block keeps a line, or a folder, other than its own: a block
+/// that keeps one is on the rows of the block that ran it.
+fn never_wrong(found: &[(Option<usize>, Ran)], blocks: &[(&str, &str)]) {
+    for (tag, ran) in found {
+        let Ran::Kept { line, folder } = ran else {
+            continue;
+        };
+        let own = tag.and_then(|tag| blocks.get(tag));
+        let kept = (folder.clone(), line.as_str());
+        let want = own.map(|(folder, line)| (Some(PathBuf::from(folder)), *line));
+        assert_eq!(Some(kept), want, "{found:?}");
+    }
+}
+
+/// A prompt of two lines starts the same in one folder: with the
+/// oldest header cut off, the first block's fingerprint finds the
+/// second's rows. No block keeps another's line. Wrong build: what
+/// a block ran carried to the place its first header line is found
+/// (block 2 keeps "make", block 3 "pwd").
+#[test]
+fn a_two_line_prompt_cut_at_the_top_gives_no_block_anothers_line() {
+    let blocks = [("/proj", "make"), ("/proj", "pwd"), ("/proj", "ls")];
+    let found = narrowed(true, &blocks);
+    assert!(found.len() >= 2, "{found:?}");
+    never_wrong(&found, &blocks);
+}
+
+/// `ls` in /a and in /b read the same: with the oldest cut off, the
+/// block found on /b's rows must not say it ran in /a. Each block's
+/// whole header is found, but two blocks with that header ran in two
+/// folders, so neither keeps its line. Wrong builds: what a block ran
+/// carried by its first line (a false "ran in /a"); by its whole
+/// header alone, with no look at the others.
+#[test]
+fn the_same_line_in_two_folders_gives_no_false_folder() {
+    let blocks = [("/a", "ls"), ("/b", "ls"), ("/b", "pwd")];
+    let found = narrowed(false, &blocks);
+    assert!(found.len() >= 2, "{found:?}");
+    never_wrong(&found, &blocks);
+}
+
+/// Three `ls` in one folder: the blocks are found one place down,
+/// and each still ran `ls` there, so the lines are kept. Wrong build:
+/// a line dropped whenever another block has the same header.
+#[test]
+fn the_same_line_in_one_folder_is_kept() {
+    let blocks = [("/proj", "ls"), ("/proj", "ls"), ("/proj", "ls")];
+    let found = narrowed(false, &blocks);
+    never_wrong(&found, &blocks);
+    let ls = Ran::Kept {
+        line: "ls".into(),
+        folder: Some(PathBuf::from("/proj")),
+    };
+    let kept = found.iter().filter(|(_, ran)| *ran == ls).count();
+    assert_eq!(kept, 2, "{found:?}");
+}
