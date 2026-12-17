@@ -157,6 +157,43 @@ fn an_end_that_closes_no_empty_block_leaves_the_line() {
     assert_eq!(rans(&steps), [kept("one"), kept("two")]);
 }
 
+/// A line the shell may expand history in is not the line it runs:
+/// it keeps none. A `!` before a blank, `=`, `(` or the line's end
+/// expands nothing. (Fails a build that keeps every line: `!!` kept;
+/// or that takes every `!` for one: `[ ! -f x ]` not kept.)
+#[test]
+fn a_line_that_may_expand_history_is_not_kept() {
+    for line in [
+        "!!",
+        "!$",
+        "!-2",
+        "echo !!",
+        "^a^b",
+        " ^a^b",
+        "ls !x",
+        "echo 'hi!x'",
+    ] {
+        assert!(expands_history(line), "{line:?}");
+        assert_eq!(
+            rans(&["A", &format!(">{line}"), "C"]),
+            [Ran::NotKept],
+            "{line:?}"
+        );
+    }
+    for line in [
+        "[ ! -f x ]",
+        "a != b",
+        "echo hi!",
+        "!(x)",
+        "ls",
+        "x ^ y",
+        "!\tx",
+    ] {
+        assert!(!expands_history(line), "{line:?}");
+    }
+    assert_eq!(rans(&["A", ">a != b", "C"]), [kept("a != b")]);
+}
+
 /// A blank line or a comment keeps no line, and leaves what waits
 /// unknown until a start or an end settles it. Bash starts and ends
 /// a command for it: that block keeps none, and the command after

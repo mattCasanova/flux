@@ -125,8 +125,9 @@
 //! - In fish a comment, a line of spaces, or Ctrl+C at the prompt
 //!   gives no `C` and no `D` (from its script, not run): what waits
 //!   stays unknown, and the command after keeps no line.
-//! - `!!` and aliases are kept as typed, not as the shell expanded
-//!   them.
+//! - Aliases are kept as typed, not as the shell expanded them. A
+//!   line that may expand history (`!!`, `^a^b`) keeps none, in
+//!   every shell, quoted or not ([`expands_history`]).
 //! - A nested shell with Flux's script closes the outer command's
 //!   block at its first `D`; one without never closes it. `clear`
 //!   can take its own block with it. A change of width under the
@@ -252,20 +253,49 @@ impl Ran {
     }
 }
 
+/// Whether the shell may expand history in `line`, so run another
+/// line than the one sent: it starts with `^` (`^old^new`), or holds
+/// a `!` followed by anything but a blank, `=`, `(` or the line's end
+/// (`!!`, `!$`, `!-2`, `echo !!`). Zsh and bash with `HIST_VERIFY` or
+/// `histverify` put the expanded line back to be looked over, too.
+///
+/// Read alike for every shell, and with no regard to quotes: the
+/// cost is a line kept for none of `echo 'hi!x'`, `echo \!x`, or any
+/// line with such a `!` in fish, which expands no history.
+fn expands_history(line: &str) -> bool {
+    if line.trim_start().starts_with('^') {
+        return true;
+    }
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '!'
+            && chars
+                .peek()
+                .is_some_and(|next| !matches!(next, ' ' | '\t' | '=' | '('))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 impl Pending {
-    /// `line` went to the shell. It waits, to be kept,
-    /// only when it is a command and nothing waits before it; any
-    /// other submit leaves what waits unknown, and one behind
+    /// `line` went to the shell. It waits, to be kept, only when it
+    /// is a command the shell runs as sent and nothing waits before
+    /// it; any other submit leaves what waits unknown, and one behind
     /// another, or behind Ctrl+C at a prompt, leaves several waiting.
-    /// A second line is not joined to the first. A blank line or a comment runs nothing,
-    /// but bash starts a command for it all the same (its prompt's
-    /// own hooks), and that start must take no line: not one sent
-    /// before it, nor one sent after it that the shell had not read.
+    /// A second line is not joined to the first. A blank line or a
+    /// comment runs nothing, but bash starts a command for it all the
+    /// same (its prompt's own hooks), and that start must take no
+    /// line: not one sent before it, nor one sent after it that the
+    /// shell had not read. A line that may expand history is not run
+    /// as sent ([`expands_history`]).
     fn submitted(&mut self, line: &str) {
         let trimmed = line.trim_start();
         let runs_nothing = trimmed.is_empty() || trimmed.starts_with('#');
+        let as_sent = !runs_nothing && !expands_history(line);
         *self = match self {
-            Self::None if !runs_nothing => Self::Line(line.to_string()),
+            Self::None if as_sent => Self::Line(line.to_string()),
             Self::None | Self::Typed => Self::Unknown,
             Self::Line(_) | Self::Unknown | Self::Interrupted | Self::Several => Self::Several,
         };
