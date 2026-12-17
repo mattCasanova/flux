@@ -63,11 +63,12 @@ impl App {
         for tab_idx in bells {
             self.term.mux.note_bell(tab_idx);
         }
-        say_ended(&self.term.mux.track_activity());
+        let ended = self.term.mux.track_activity();
 
         for pane_id in news.exited_panes {
             self.close_tab_with_pane(pane_id);
         }
+        self.ask_git_after_output(&ended, &news.moved);
 
         if any_title {
             self.apply_focused_title();
@@ -159,18 +160,13 @@ impl App {
     }
 }
 
-/// The panes whose command ended in the batch, said at debug.
-fn say_ended(ended: &[u64]) {
-    if !ended.is_empty() {
-        log::debug!("a command ended in panes {ended:?}");
-    }
-}
-
 /// What reading the PTYs turned up, for the window to act on once
 /// every pane has been read.
 #[derive(Default)]
 struct PtyNews {
     exited_panes: Vec<u64>,
+    /// The panes whose shell reported a new folder.
+    moved: Vec<u64>,
     /// A shell reported a new folder: the saved layout is stale.
     folder_changed: bool,
     /// A shell said anew what it can run: what is typed may be
@@ -187,7 +183,10 @@ fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews, now: std::time::
             PtyEvent::Output(bytes) => {
                 let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
                 pane.terminal.process_bytes(&bytes, now);
-                news.folder_changed |= pane.terminal.cwd() != folder.as_deref();
+                if pane.terminal.cwd() != folder.as_deref() {
+                    news.folder_changed = true;
+                    news.moved.push(pane.id);
+                }
                 news.names_changed |= pane.terminal.take_shell_names_changed();
                 pane.note_output(now);
                 dirty = true;

@@ -430,6 +430,7 @@ impl App {
         // The tabs may have changed: keep the saved layout current.
         let now = self.now();
         self.term.session_changed(now);
+        self.ask_git_if_front_moved();
     }
 
     /// Window title follows the focused tab.

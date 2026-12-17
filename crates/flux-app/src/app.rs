@@ -14,6 +14,7 @@ mod desktop;
 mod display;
 mod event_loop;
 mod file_drop;
+mod git;
 mod groups;
 #[cfg(test)]
 mod harness;
@@ -54,6 +55,7 @@ use flux_input::CommandHistory;
 use crate::config::FluxConfig;
 
 pub(crate) use desktop::Desktop;
+pub(crate) use git::GitWork;
 pub(crate) use input::{KeyInput, Screen};
 pub(crate) use menu_link::MenuBarLink;
 pub(crate) use overlays::{MenuAnchor, OpenMenu, Overlays, PopupState};
@@ -101,6 +103,10 @@ pub(crate) struct App {
     /// What the notice near the top of the window says: a question
     /// being asked, a passing message, and those waiting their turn.
     pub(crate) notices: crate::notices::Notices,
+    /// What git has said of the shells' repositories, and the work
+    /// that asks it. Before the window and the panes: its drop cancels
+    /// every git it runs, then joins the pool's workers.
+    pub(crate) git: GitWork,
     /// The window and what is drawn in it.
     pub(crate) view: View,
     /// The tabs and panes, their shells, and the saved session.
@@ -178,11 +184,12 @@ impl App {
 
     /// A Flux with no window and no panes yet. `wake` wakes the
     /// event loop from another thread; every pane's editor gets a
-    /// handle on `history`.
+    /// handle on `history`; `git` asks the shells' repositories.
     pub(crate) fn new(
         config: FluxConfig,
         wake: Arc<dyn Fn() + Send + Sync>,
         history: CommandHistory,
+        git: GitWork,
     ) -> Self {
         let prefs = Preferences::new(config);
         // The moment Flux starts, read here because there is no
@@ -197,6 +204,7 @@ impl App {
             menu: MenuBarLink::default(),
             access,
             notices: crate::notices::Notices::default(),
+            git,
             view,
             term: Terminals::new(wake),
             typing: Typing::new(history),

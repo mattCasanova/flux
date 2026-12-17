@@ -152,7 +152,8 @@ impl TestApp {
             }
         };
 
-        let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100));
+        let git = super::fake_git::git_work(super::fake_git::no_git());
+        let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100), git);
         app.view.screen = screen;
         app.configure_renderer(&mut renderer);
         app.view.renderer = Some(renderer);

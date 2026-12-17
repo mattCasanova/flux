@@ -140,6 +140,7 @@ impl App {
             Ok(id) => {
                 self.surfaces.shows.insert(id, Shows::Changes(reading()));
                 self.focus_left_shell(from);
+                self.ask_git_for_a_person();
                 self.after_tab_switch();
             }
             Err(e) => {
