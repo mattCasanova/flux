@@ -359,23 +359,24 @@ impl TerminalState {
         }
     }
 
-    /// A change of width on the main screen. The rows first, on their
-    /// own, as alacritty makes them inside one call (and two calls
-    /// leave the terminal as one does): they move no logical line,
-    /// so the count the width's change keeps is all there is to
-    /// follow. Then the blocks are read, the width changed, and the
-    /// history settled once, as after one call. On a wider screen the
-    /// cursor's line is found from the top before that settling,
-    /// which throws lines away there, and kept as a count from the
-    /// bottom, which it cannot move.
-    pub(super) fn change_width(&mut self, cols: usize, rows: usize) {
+    /// A change of width on the main screen, whose count of lines is
+    /// kept as `by` says: from the top when wider, from the bottom
+    /// when narrower. The rows first, on their own, as alacritty
+    /// makes them inside one call (and two calls leave the terminal
+    /// as one does): they move no logical line, so the count the
+    /// width's change keeps is all there is to follow. Then the
+    /// blocks are read, the width changed, and the history settled
+    /// once, as after one call. On a wider screen the cursor's line
+    /// is found from the top before that settling, which throws
+    /// lines away there, and kept as a count from the bottom, which
+    /// it cannot move.
+    pub(super) fn change_width(&mut self, cols: usize, rows: usize, by: FoundBy) {
         if rows != self.rows {
             self.set_size(self.cols, rows);
         }
         let mut read = self.capture_span_fingerprints();
-        let wider = cols > self.cols;
         self.set_size(cols, rows);
-        if wider {
+        if by == FoundBy::Top {
             read.cursor = read
                 .cursor
                 .and_then(|before| self.line_starts(FoundBy::Top, Some(before)))

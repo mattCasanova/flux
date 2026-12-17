@@ -60,11 +60,11 @@
 //! - **Cut at the top** (debug): its count is the grid's top line and
 //!   it does not read as it did there: the head rows of that wrapped
 //!   line were thrown away, the tail left.
-//! - **Cut below the cursor** (debug): its count is under the
-//!   cursor's line and it does not read as it did, or it holds the
-//!   cursor's line and its rows from there down do not: a wider
-//!   screen can split the cursor's line and delete rows at the grid's
-//!   foot under the cursor (alacritty's `grow_columns`).
+//! - **Cut below the cursor** (debug): its count is the cursor's
+//!   line or under it and it does not read as it did there, or it
+//!   holds the cursor's line and its rows from there down do not: a
+//!   wider screen can split the cursor's line and delete rows at the
+//!   grid's foot under the cursor (alacritty's `grow_columns`).
 //! - **Mismatch** (error): it does not read as it did anywhere else.
 //!   The count is wrong.
 //!
@@ -75,6 +75,8 @@
 //! has ended (a program moved the cursor up into it) is hashed whole
 //! as well, for its end is counted too: it is cut below the cursor
 //! unless the whole reads as it did.
+
+use std::cmp::Ordering;
 
 use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::Flags;
@@ -186,21 +188,21 @@ impl TerminalState {
     /// row's last, where only alacritty's reflow leaves them (the
     /// module's head says why they must go).
     pub(super) fn clear_stray_wraps(&mut self) {
-        let stray = Flags::WRAPLINE | Flags::LEADING_WIDE_CHAR_SPACER;
+        const STRAY: Flags = Flags::WRAPLINE.union(Flags::LEADING_WIDE_CHAR_SPACER);
         let top = -num::i64_from_usize(self.term.grid().history_size());
         let short_of_last = self.cols.saturating_sub(1);
         let mut cleared = 0usize;
         for line in top..num::i64_from_usize(self.rows) {
             let row = &mut self.term.grid_mut()[Line(num::i32_from_i64(line))];
             for cell in row.into_iter().take(short_of_last) {
-                if cell.flags.intersects(stray) {
-                    cell.flags.remove(stray);
+                if cell.flags.intersects(STRAY) {
+                    cell.flags.remove(STRAY);
                     cleared += 1;
                 }
             }
         }
         if cleared > 0 {
-            log::debug!("took the wrap marks off {cleared} cells short of their row's last");
+            log::debug!("wrap marks taken off cells short of their row's last: {cleared}");
         }
     }
 
@@ -214,13 +216,11 @@ impl TerminalState {
         before: Option<CursorLine>,
     ) -> Option<LineStarts> {
         let top = -num::i64_from_usize(self.term.grid().history_size());
-        let bottom = num::i64_from_usize(self.rows);
-        let mut starts = Vec::new();
-        let mut l = top;
-        while l < bottom {
-            starts.push(l);
-            l = self.logical_line_end(l);
-        }
+        // A line starts on the grid's top row, and on every row the
+        // row above does not wrap onto.
+        let starts: Vec<i64> = (top..num::i64_from_usize(self.rows))
+            .filter(|&l| l == top || !self.row_wraps(l - 1))
+            .collect();
         let cursor = match (by, before) {
             (FoundBy::Cursor, _) => {
                 let cursor_line = self.cursor_line_start(top);
@@ -281,18 +281,22 @@ impl TerminalState {
             return None;
         };
         let offset = lines.cursor - num::i64_from_usize(index);
-        let hashed = if offset >= 0 {
+        let (hashed, whole) = if offset >= 0 {
             let above_cursor = num::usize_from_i64(offset);
-            Some(match total {
-                Some(total) => total.min(above_cursor),
-                None => above_cursor,
-            })
+            match total.map(|total| (total, total.cmp(&above_cursor))) {
+                // Ended, and holding the cursor's line.
+                Some((total, Ordering::Greater)) => (
+                    Some(above_cursor),
+                    Some((total, self.text_hash(start, Some(total)))),
+                ),
+                // Ended above the cursor's line.
+                Some((total, Ordering::Less | Ordering::Equal)) => (Some(total), None),
+                // Running: to the line above the cursor's.
+                None => (Some(above_cursor), None),
+            }
         } else {
-            total
+            (total, None)
         };
-        let whole = total
-            .filter(|&total| hashed < Some(total))
-            .map(|total| (total, self.text_hash(start, Some(total))));
         Some(Place {
             offset,
             hashed,
@@ -324,7 +328,7 @@ impl TerminalState {
         }
         if index == 0 {
             Err(Lost::CutAtTheTop)
-        } else if index > lines.cursor {
+        } else if index >= lines.cursor {
             Err(Lost::CutBelowTheCursor)
         } else {
             log::error!(

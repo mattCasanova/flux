@@ -3,6 +3,7 @@
 //! Feeds PTY bytes through the vte parser into Term, then converts
 //! the grid to a `TerminalGrid` for the renderer.
 
+use std::cmp::Ordering;
 use std::sync::mpsc;
 
 use alacritty_terminal::event::{Event, EventListener};
@@ -414,22 +415,22 @@ impl TerminalState {
             log::error!("a terminal cannot be {cols} by {rows}; its size is left as it was");
             return false;
         }
-        let cols_changed = cols != self.cols;
         // Under a full-screen program the grid in front is its own,
         // not the one the blocks are on: they are found again when
         // it leaves (`find_blocks_after_alt`).
-        let under_alt = self.is_alt_screen();
-        if cols_changed && under_alt {
-            self.width_changed_under_alt = true;
-        }
-        if cols_changed && !under_alt {
-            self.change_width(cols, rows);
-        } else {
-            self.set_size(cols, rows);
-            // Shrinking rows pushes lines into history — count them.
-            self.settle_history();
-            if cols_changed {
+        match (cols.cmp(&self.cols), self.is_alt_screen()) {
+            (Ordering::Greater, false) => self.change_width(cols, rows, reflow::FoundBy::Top),
+            (Ordering::Less, false) => self.change_width(cols, rows, reflow::FoundBy::Bottom),
+            (Ordering::Greater | Ordering::Less, true) => {
+                self.width_changed_under_alt = true;
+                self.set_size(cols, rows);
+                self.settle_history();
                 self.view_floor = self.screen_top();
+            }
+            (Ordering::Equal, _) => {
+                self.set_size(cols, rows);
+                // Shrinking rows pushes lines into history — count them.
+                self.settle_history();
             }
         }
         true

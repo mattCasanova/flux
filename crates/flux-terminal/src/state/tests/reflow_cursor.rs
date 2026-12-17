@@ -157,6 +157,30 @@ fn losses(log: &[(Level, String)]) -> String {
     at(log, Level::Debug).join("\n")
 }
 
+/// The debug lines that say stray marks were taken off the grid.
+fn marks_taken_off(log: &[(Level, String)]) -> Vec<&str> {
+    at(log, Level::Debug)
+        .into_iter()
+        .filter(|line| line.starts_with("wrap marks taken off"))
+        .collect()
+}
+
+/// After a change that kept every block: no stray mark was left but
+/// the one counted, nothing is logged at error, and no loss is said.
+fn one_mark_taken_off_and_nothing_lost(before: &[(Level, String)], log: &[(Level, String)]) {
+    assert_eq!(marks_taken_off(before), Vec::<&str>::new());
+    assert_eq!(
+        marks_taken_off(log),
+        ["wrap marks taken off cells short of their row's last: 1"]
+    );
+    assert_eq!(at(log, Level::Error), Vec::<&str>::new());
+    assert!(
+        !losses(log).contains("a change of width lost"),
+        "{}",
+        losses(log)
+    );
+}
+
 /// Grok's G700 run: four columns, four rows, a finished `h` gone to
 /// the scrollback, the cursor in column 0 of a wrapped continuation
 /// (`abcd` / `efXY`) over a wrapped header (`1234` / `5678`), and a
@@ -321,14 +345,15 @@ fn a_wrap_mark_short_of_a_rows_end_joins_no_lines() {
     run(&mut state, "prog");
     state.feed(format!("{}\r\n\x1b[4;1H", "x".repeat(50)).as_bytes());
     assert!(state.resize(30, 4));
-    assert!(state.resize(20, 4));
+    let (resized, before) = logged(|| state.resize(20, 4));
+    assert!(resized);
     state.feed(b"\x1b[9B\r\n");
     state.feed(&d(5));
     block(&mut state, None, "pwd", &["out 2"], 2);
     prompt(&mut state, None);
     let (resized, log) = logged(|| state.resize(8, 4));
     assert!(resized);
-    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    one_mark_taken_off_and_nothing_lost(&before, &log);
     let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
     assert_eq!(echoes(&state), want);
 }
@@ -352,14 +377,15 @@ fn a_wide_characters_spacer_short_of_a_rows_end_joins_no_lines() {
     state.feed(format!("{line}\r\n\x1b[2A").as_bytes());
     let rows = usize::try_from(state.term.grid().cursor.point.line.0 + 1).expect("on the screen");
     assert!(state.resize(14, rows));
-    assert!(state.resize(120, rows));
+    let (resized, before) = logged(|| state.resize(120, rows));
+    assert!(resized);
     state.feed(b"\x1b[9B\r\n");
     state.feed(&d(5));
     block(&mut state, None, "pwd", &["out 2"], 2);
     prompt(&mut state, None);
     let (resized, log) = logged(|| state.resize(14, rows));
     assert!(resized);
-    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    one_mark_taken_off_and_nothing_lost(&before, &log);
     let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
     assert_eq!(echoes(&state), want);
 }
@@ -394,6 +420,37 @@ fn blocks_under_a_line_split_by_a_wider_screen_are_lost_not_moved() {
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert!(
         losses(&log).contains("cut below the cursor 3,"),
+        "{}",
+        losses(&log)
+    );
+    assert_eq!(echoes(&state), [mine("$ make", 1)]);
+}
+
+/// A running command's echo wraps over three rows at 20 columns, and
+/// the program moves the cursor up onto the echo's second row, the
+/// screen's top, text after it. A wider screen splits the line at the
+/// cursor: the block starts on the cursor's line and no longer reads
+/// there as it did. It is lost as cut below the cursor, not as a
+/// wrong count, and `make` above keeps its place. Wrong build: a block
+/// counted to the cursor's line not taken as cut there (an error
+/// logged).
+#[test]
+fn a_block_whose_first_line_the_cursor_splits_is_cut_quietly() {
+    let mut state = TerminalState::new(20, 6, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    prompt(&mut state, None);
+    run(&mut state, &"c".repeat(49));
+    state.feed(b"o0\r\no1\r\no2\r\n\x1b[1;11H");
+    assert_eq!(
+        state.row_text(0),
+        "c".repeat(20),
+        "the cursor on the echo's second row"
+    );
+    let (resized, log) = logged(|| state.resize(80, 6));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert!(
+        losses(&log).contains("cut below the cursor 1,"),
         "{}",
         losses(&log)
     );

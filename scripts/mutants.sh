@@ -198,11 +198,15 @@ hangs=(
     '1 feed\.rs:[0-9]+:53: replace \+ with \* in run_end$'
     '2 feed\.rs:[0-9]+:23: replace \+ with [-*] in run_end$'
     '1 feed\.rs:[0-9]+:17: replace < with <= in TerminalState::feed_step$'
+    '2 feed\.rs:[0-9]+:19: replace \+= with (-=|\*=) in TerminalState::feed_step$'
     # state/reflow.rs: a line that ends before it starts.
     '3 replace TerminalState::logical_line_end -> i64 with (0|1|-1)$'
     '2 reflow\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'
     '1 reflow\.rs:[0-9]+:11: replace \+ with \* in TerminalState::logical_line_end$'
     '2 reflow\.rs:[0-9]+:11: replace \+ with [-*] in TerminalState::read_logical_line$'
+    # state/reflow/count.rs: the walk up to the start of the
+    # cursor's line never leaves its row.
+    '1 count\.rs:[0-9]+:15: replace -= with /= in TerminalState::cursor_line_start$'
     # state/search.rs: the search's end is put below the screen,
     # or the walk over a match never stops.
     '2 search\.rs:[0-9]+:49: replace - with [+/] in TerminalState::search_status$'
