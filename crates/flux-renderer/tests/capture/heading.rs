@@ -59,11 +59,11 @@ fn a_line_runs_over_each_heading_red_over_a_failed_block() {
 const RULE: Color = Color::new(1.0, 1.0, 0.0, 1.0);
 
 /// A pane of [`paper_grid`] whose block Flux heads is pinned to its
-/// top, pushed up `lift` rows, with the next block's heading on
-/// `next`; drawn, and where its rows start, its cells' width, and
-/// the pane's own background.
+/// top (its rows put in the grid by the terminal), pushed up `lift`
+/// rows, with the next block's heading on `next`; drawn, and where
+/// its rows start and its cells' width.
 #[cfg(test)]
-fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32, Color)> {
+fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32)> {
     let mut renderer = renderer()?;
     let mut ui = ResolvedTheme::default().ui;
     ui.input_rule = RULE;
@@ -87,47 +87,35 @@ fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32, Color)> 
     });
     renderer.set_pane_grid(1, &grid, lined());
     let frame = renderer.capture().unwrap();
-    Some((
-        frame,
-        metrics.height,
-        metrics.width,
-        ResolvedTheme::default().background,
-    ))
+    Some((frame, metrics.height, metrics.width))
 }
 
-/// Pinned whole, the heading and the command cover the top two rows
-/// on the pane's own background, the line over the heading and a rule
-/// under the command; the rows under it are as they were.
+/// Pinned whole, the heading and the command are the grid's top two
+/// rows, drawn as any rows are, with a rule under them; the rows under
+/// it are as they were. Wrong builds: the pinned rows painted over;
+/// no rule.
 #[test]
-fn a_pinned_heading_covers_two_rows_between_its_line_and_a_rule() {
-    let Some((frame, cell_h, cell_w, background)) = pinned(0, None) else {
+fn a_pinned_heading_has_a_rule_under_its_rows() {
+    let Some((frame, cell_h, cell_w)) = pinned(0, None) else {
         return;
     };
     let x = 9.5 * cell_w;
-    assert_pixel(&frame, x, 0.5, LINE, "the line over the heading");
-    assert_pixel(&frame, x, cell_h * 0.5, background, "over the first row");
-    assert_pixel(&frame, x, cell_h * 1.5, background, "over the second row");
+    assert_pixel(&frame, x, cell_h * 0.5, PAPER, "the first row, the grid's");
+    assert_pixel(&frame, x, cell_h * 1.5, PAPER, "the second row, the grid's");
     assert_pixel(&frame, x, cell_h * 2.0 - 0.5, RULE, "the rule under it");
     assert_pixel(&frame, x, cell_h * 2.5, PAPER, "the third row as it was");
 }
 
 /// Pushed up a row by the next block's heading under it, only the
-/// command is left, with no line over it; the next heading's line
-/// stands for the rule.
+/// command is left; the next heading's line stands for the rule.
+/// Wrong build: a rule drawn over the next heading's line.
 #[test]
-fn the_next_heading_pushes_a_pinned_one_out_a_row_at_a_time() {
-    let Some((frame, cell_h, cell_w, background)) = pinned(1, Some(1)) else {
+fn the_next_heading_under_a_pinned_one_stands_for_its_rule() {
+    let Some((frame, cell_h, cell_w)) = pinned(1, Some(1)) else {
         return;
     };
     let x = 9.5 * cell_w;
-    assert_pixel(&frame, x, 0.5, background, "no line: the heading is out");
-    assert_pixel(
-        &frame,
-        x,
-        cell_h - 0.5,
-        background,
-        "no rule over the next line",
-    );
+    assert_pixel(&frame, x, cell_h - 0.5, PAPER, "no rule over the next line");
     assert_pixel(&frame, x, cell_h + 0.5, LINE, "the next block's line");
     assert_pixel(&frame, x, cell_h * 1.5, PAPER, "the next heading's row");
 }

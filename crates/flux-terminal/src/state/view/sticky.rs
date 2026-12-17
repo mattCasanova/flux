@@ -1,11 +1,13 @@
 //! The header that sticks to the top of the view (#28): the header of
 //! the block the view's top row is in, once it is scrolled off above.
-//! A block Flux heads sticks as it shows: its heading over its
-//! command; the next block's header, coming up under it, pushes it
-//! out a row at a time.
+//! A block Flux heads sticks as it shows: its own header rows, its
+//! heading over its command, are put over the top rows of the view,
+//! where they are drawn as they are in the block; the next block's
+//! header, coming up under it, pushes them out a row at a time.
 
 use alacritty_terminal::grid::Dimensions;
-use flux_types::{StickyHeader, num};
+use alacritty_terminal::index::Column;
+use flux_types::{Heading, StickyHeader, TerminalGrid, num};
 
 use super::heading::{header_top, heading, heads_itself};
 use crate::spans::{AbsRow, Span};
@@ -28,9 +30,63 @@ fn sticks_at(span: &Span, top: AbsRow) -> bool {
 }
 
 impl TerminalState {
+    /// Pin the header of the block at the top of `grid`, the view
+    /// scrolled `offset` rows into history, and say so in it. A block
+    /// Flux heads has its header rows put over the view's top rows.
+    pub(super) fn pin_sticky_header(&self, grid: &mut TerminalGrid, offset: usize) {
+        let Some((sticky, span)) = self.stuck_block(offset) else {
+            return;
+        };
+        if sticky.heading.is_some() {
+            self.pin_header_rows(grid, &span, &sticky);
+        }
+        grid.sticky_header = Some(sticky);
+    }
+
+    /// Put `span`'s header rows that `sticky` shows over the top rows
+    /// of `grid`, as the block shows them: copied, then decorated as
+    /// its header is in view, its heading on the first when it is
+    /// there. The headings and links of the rows they cover go.
+    fn pin_header_rows(&self, grid: &mut TerminalGrid, span: &Span, sticky: &StickyHeader) {
+        let rows = sticky.rows();
+        let from = header_top(span) + num::i64_from_usize(sticky.lift);
+        let history = self.term.grid().history_size();
+        for row in 0..rows {
+            let abs = from + num::i64_from_usize(row);
+            let Some(cells) = self.grid_row(self.tracker.line(history, abs)) else {
+                log::error!("a pinned header's row {abs} has left the grid; it is not pinned");
+                return;
+            };
+            for col in 0..self.cols {
+                self.show_cell(grid, (row, col), &cells[Column(col)], false);
+            }
+        }
+        let shown_to = span.header_end().min(from + num::i64_from_usize(rows));
+        self.decorate_header(grid, span, from, shown_to);
+        grid.headings.retain(|heading| heading.row >= rows);
+        if let Some(heading) = sticky.heading.as_ref().filter(|_| sticky.lift == 0) {
+            grid.headings.insert(
+                0,
+                Heading {
+                    row: 0,
+                    ..heading.clone()
+                },
+            );
+        }
+        grid.links
+            .retain(|link| link.cells.iter().all(|&(row, _)| row >= rows));
+    }
+
     /// The header to pin along the pane's top edge, with the view
     /// scrolled `offset` rows into history.
+    #[cfg(test)]
     pub(super) fn sticky_header(&self, offset: usize) -> Option<StickyHeader> {
+        self.stuck_block(offset).map(|(sticky, _)| sticky)
+    }
+
+    /// The header to pin along the pane's top edge, with the view
+    /// scrolled `offset` rows into history, and its block's span.
+    fn stuck_block(&self, offset: usize) -> Option<(StickyHeader, Span)> {
         let history = self.term.grid().history_size();
         let top = self.tracker.abs(history, -num::i32_from_usize(offset));
         let mut entries = self
@@ -53,14 +109,15 @@ impl TerminalState {
             Some(near) => num::usize_from_i64((HEADED_ROWS - near).max(0)),
             None => 0,
         };
-        Some(StickyHeader {
+        let sticky = StickyHeader {
             command,
             failed: span.exit_code.is_some_and(|code| code != 0),
             running: !span.is_closed(),
             dots: self.dots_on(&span),
             heading,
             lift,
-        })
+        };
+        Some((sticky, span))
     }
 
     /// The command of `span`'s header, as its rows show it, the rows
