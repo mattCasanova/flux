@@ -81,11 +81,16 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   `❯` of the input box have theme colors of their own (`input_rule`,
   `input_prompt`).
 - **Themes.** A theme is a file of colors and nothing else, so
-  changing it never changes how Flux behaves. Five are built in:
-  Tokyo Night (Storm, Night, Day, and Neon: Storm with purple text
-  and hot pink accents) and Catppuccin (Mocha, Macchiato, Frappé, Latte: the official
-  palette, chrome included). Pick
-  one with `Cmd+Shift+K` (or "Change theme" in the command palette):
+  changing it never changes how Flux behaves. Twenty-one are built
+  in: Tokyo Night (Storm, Night, Day, and Neon: Storm with purple
+  text and hot pink accents), Catppuccin (Mocha, Macchiato, Frappé,
+  Latte), Gruvbox Dark, Nord, Dracula, Rosé Pine, Everforest Dark,
+  Kanagawa, Solarized (Dark and Light), One Dark, Ayu Mirage, and
+  Flux's own Harbor (a calm blue), Lagoon (an ocean green) and
+  Outatime (the 1980s). The others take their colors from the
+  projects they are named for, chrome included; where Flux changed
+  one so that it can be seen, the theme's file says which. Pick one
+  with `Cmd+Shift+K` (or "Change theme" in the command palette):
   each theme shows in the live window as you move through the list.
   Enter keeps it and writes `[theme] name` in your config, comments
   untouched; Esc puts the old one back. To make
