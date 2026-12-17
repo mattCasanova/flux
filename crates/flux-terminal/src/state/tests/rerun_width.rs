@@ -1,7 +1,7 @@
 //! What each block ran, through a change of width that cuts the
 //! oldest header off the top of the scrollback, when headers repeat:
-//! a block found on another's rows keeps no line, never that one's.
-//! Each test names the wrong build it fails on.
+//! each block keeps its own rows and line, or is lost; it never has
+//! another's. Each test names the wrong build it fails on.
 
 use std::path::{Path, PathBuf};
 
@@ -99,10 +99,10 @@ fn never_wrong(found: &[(Option<usize>, Ran)], blocks: &[(&str, &str)]) {
 }
 
 /// A prompt of two lines starts the same in one folder: with the
-/// oldest header cut off, the first block's fingerprint finds the
-/// second's rows. No block keeps another's line. Wrong build: what
-/// a block ran carried to the place its first header line is found
-/// (block 2 keeps "make", block 3 "pwd").
+/// oldest header cut off, a search by the first line finds the
+/// second block's rows for the first. No block keeps another's line.
+/// Wrong build: what a block ran carried to the place its first
+/// header line is found (block 2 keeps "make", block 3 "pwd").
 #[test]
 fn a_two_line_prompt_cut_at_the_top_gives_no_block_anothers_line() {
     let blocks = [("/proj", "make"), ("/proj", "pwd"), ("/proj", "ls")];
@@ -127,10 +127,11 @@ fn the_same_line_in_two_folders_gives_no_false_folder() {
 }
 
 /// `ls` in /a and in /b that printed the same: with the oldest cut
-/// off, /a's block is found on /b's rows, on text the same as its
-/// own. Only the look at the others stops a false "ran in /a" there.
-/// Wrong build: no look at the others (the block on /b's rows keeps
-/// "ls" in /a).
+/// off, a search would find /a's block on /b's rows, on text the
+/// same as its own. The count loses /a's block; the look at the
+/// others still refuses /b's line, as two blocks with that header
+/// ran in two folders. Wrong build: no look at the others, with
+/// master's search (the block on /b's rows keeps "ls" in /a).
 #[test]
 fn the_same_text_in_two_folders_gives_no_false_folder() {
     let blocks = [("/a", "ls"), ("/b", "ls"), ("/b", "pwd")];
@@ -140,11 +141,10 @@ fn the_same_text_in_two_folders_gives_no_false_folder() {
     assert!(!found.iter().any(|(_, ran)| in_a(ran)), "{found:?}");
 }
 
-/// Three `ls` in one folder, the same text each time: the blocks are
-/// found one place down, each on text the same as its own, so the
-/// lines are kept. Wrong builds: a line dropped whenever another
-/// block has the same header; every block's text read to the
-/// screen's bottom.
+/// Three `ls` in one folder, the same text each time: with the
+/// oldest cut off, the two left are on their own rows and keep their
+/// lines. Wrong builds: a line dropped whenever another block has
+/// the same header; every block's text read to the screen's bottom.
 #[test]
 fn the_same_block_in_one_folder_is_kept() {
     let blocks = [("/proj", "ls"), ("/proj", "ls"), ("/proj", "ls")];
@@ -154,19 +154,19 @@ fn the_same_block_in_one_folder_is_kept() {
     assert_eq!(kept, 2, "{found:?}");
 }
 
-/// Three `ls` in one folder that printed three things: found one
-/// place down, no block is on its own text, so none keeps its line.
-/// Lost, as the price of the check that stops a wrong one (see
-/// [`a_block_found_on_rows_another_left_keeps_no_line`]). Wrong
-/// build: a place taken as certain by the header alone (two keep
-/// "ls").
+/// Three `ls` in one folder that printed three things, the oldest
+/// header cut off: the two left are each on their own text, and keep
+/// their lines. Wrong build: master's search (each found one place
+/// down, on another's text, keeping none).
 #[test]
-fn the_same_line_found_on_other_text_is_not_kept() {
+fn the_same_line_on_other_text_keeps_its_own_place() {
     let blocks = [("/proj", "ls"), ("/proj", "ls"), ("/proj", "ls")];
     let found = narrowed(false, &blocks);
-    assert!(found.len() >= 2, "{found:?}");
-    let kept = found.iter().filter(|(_, ran)| *ran == ls_in_proj()).count();
-    assert_eq!(kept, 0, "{found:?}");
+    assert_eq!(
+        found,
+        [(Some(1), ls_in_proj()), (Some(2), ls_in_proj())],
+        "{found:?}"
+    );
 }
 
 fn ls_in_proj() -> Ran {
@@ -222,32 +222,45 @@ fn ls_l() -> Ran {
     }
 }
 
-/// Under two redrawn prompts the paste is found on their rows by its
-/// first line, which leaves its own rows with no block; `ls -l`'s
-/// block is found there next, its whole header on them. It keeps no
-/// line: the text there is the paste's. Wrong build: a place taken as
-/// certain by the header alone (the paste's rows keep "ls -l").
-#[test]
-fn a_block_found_on_rows_another_left_keeps_no_line() {
-    let mut state = under_redrawn_prompts(2, 24, 100);
-    state.resize(60, 24);
-    assert_eq!(kept_on(&state, "git status"), Some(Ran::NotKept));
+fn paste() -> Ran {
+    Ran::Kept {
+        line: "ls -l\ngit status".into(),
+        folder: Some(PathBuf::from("/b")),
+    }
 }
 
-/// The road the generated runs found, over two changes of width. At
-/// the first, the paste is found on the one redrawn prompt's rows
-/// and keeps no line, its own rows left with no block; `ls -l` is
-/// found on its own rows, and keeps its line. Output then pushes the
-/// redrawn prompt out of the scrollback. At the second, `ls -l`'s
-/// block is found first on the paste's rows, its whole header there:
-/// it keeps no line. Wrong build: a place taken as certain by the
-/// header alone (the paste's rows keep "ls -l").
+/// Under two redrawn prompts (rows of no block that read as a
+/// prompt) the paste and `ls -l` each keep their own rows and lines:
+/// the count passes over rows of no block. Wrong build: master's
+/// search (the paste found on the redrawn prompts' rows, `ls -l` on
+/// the paste's, its output starting at "git status").
 #[test]
-fn a_line_never_lands_on_rows_a_block_left_at_an_earlier_change() {
+fn rows_of_no_block_above_move_no_block() {
+    let mut state = under_redrawn_prompts(2, 24, 100);
+    state.resize(60, 24);
+    assert_eq!(kept_on(&state, "git status"), None);
+    assert_eq!(kept_on(&state, "out 5"), Some(paste()));
+    assert_eq!(kept_on(&state, "out 6"), Some(ls_l()));
+}
+
+/// The road the generated runs found under master's search, over two
+/// changes of width: a redrawn prompt above, then output that pushes
+/// it out of the scrollback between the changes. After each, every
+/// block left is on its own rows with its own line. The shell marks
+/// its waiting prompt again after the first change, as zsh does.
+/// Wrong build: master's search (at the first change the paste is
+/// found on the redrawn prompt's rows; at the second `ls -l` on the
+/// paste's).
+#[test]
+fn every_block_keeps_its_rows_over_two_changes_of_width() {
     let mut state = under_redrawn_prompts(1, 11, 2);
     state.resize(60, 11);
     assert_eq!(kept_on(&state, "git status"), None, "the paste's rows");
+    assert_eq!(kept_on(&state, "out 5"), Some(paste()));
     assert_eq!(kept_on(&state, "out 6"), Some(ls_l()));
+    // zsh draws its prompt again: up to its first line, marked.
+    state.feed(b"\r\x1b[A");
+    waiting(&mut state, "/b", true);
     state.submitted("z");
     state.feed(b"z\r\n");
     state.feed(C);
@@ -255,7 +268,13 @@ fn a_line_never_lands_on_rows_a_block_left_at_an_earlier_change() {
     state.feed(&d(0));
     waiting(&mut state, "/b", true);
     state.resize(50, 11);
-    assert_eq!(kept_on(&state, "git status"), Some(Ran::NotKept));
+    assert_eq!(kept_on(&state, "git status"), None, "the paste's rows");
+    assert_eq!(kept_on(&state, "out 6"), Some(ls_l()));
+    let z = Ran::Kept {
+        line: "z".into(),
+        folder: Some(PathBuf::from("/b")),
+    };
+    assert_eq!(kept_on(&state, "out 7"), Some(z));
 }
 
 /// A command still running, its output wider than the screen, with
@@ -286,13 +305,15 @@ fn a_running_block_keeps_its_line_as_its_output_wraps_again() {
     assert!(at(&log, Level::Error).is_empty(), "{log:?}");
 }
 
-/// A block found on the screen's last row, the rest of its header
-/// not drawn yet (the shell had printed its prompt's first line when
-/// the width changed): it is not certain, and nothing is read past
-/// the screen for it. Wrong build: reading one row too far (an
-/// error for a row the grid does not have).
+/// The live prompt half drawn on the screen's last row (the shell
+/// had printed its first line when the width changed): no block is
+/// put there, the blocks above keep their own rows and lines, and
+/// nothing is read past the screen. Wrong builds: master's search
+/// (each block found one header down, the newest on the last row,
+/// keeping no line); reading one row too far (an error for a row the
+/// grid does not have).
 #[test]
-fn a_header_on_the_last_row_is_read_no_further() {
+fn a_half_drawn_prompt_on_the_last_row_takes_no_block() {
     let blocks = [("/proj", "make"), ("/proj", "pwd"), ("/proj", "ls")];
     let mut state = TerminalState::new(80, 10, 10, ResolvedTheme::default());
     for (tag, (folder, line)) in blocks.iter().enumerate() {
@@ -300,11 +321,24 @@ fn a_header_on_the_last_row_is_read_no_further() {
     }
     state.feed(A);
     state.feed(b"/proj (main)");
-    let (found, log) = logged(|| {
-        state.resize(30, 10);
-        let ran: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-        ran
-    });
+    let (resized, log) = logged(|| state.resize(30, 10));
+    assert!(resized);
     assert!(at(&log, Level::Error).is_empty(), "{log:?}");
-    assert_eq!(found.last(), Some(&Ran::NotKept), "{found:?}");
+    let history = state.term.grid().history_size();
+    let found: Vec<(String, Ran, i64)> = state
+        .tracker
+        .entries()
+        .map(|e| {
+            let echo = state.debug_row_text_abs(e.span.prompt_start + 1);
+            let row = state.tracker.line(history, e.span.prompt_start);
+            (echo, e.ran.clone(), row)
+        })
+        .collect();
+    let own = |line: &str| Ran::Kept {
+        line: line.into(),
+        folder: Some(PathBuf::from("/proj")),
+    };
+    let echoes: Vec<(&str, &Ran)> = found.iter().map(|(e, r, _)| (e.as_str(), r)).collect();
+    assert_eq!(echoes, [("$ pwd", &own("pwd")), ("$ ls", &own("ls"))]);
+    assert!(found.iter().all(|(_, _, row)| *row < 9), "{found:?}");
 }

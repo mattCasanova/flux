@@ -2,7 +2,7 @@
 //! scrolling, clears, resets and a second integration do to them.
 
 use super::*;
-use crate::state::feed::{asks_for_alt_screen, run_end};
+use crate::state::feed::run_end;
 
 /// R3 smoke test — prove that `process_bytes` feeds BOTH parsers
 /// (main alacritty + side `BlockCapture`) without panicking, and
@@ -219,19 +219,4 @@ fn alt_screen_ignores_markers_and_hiding() {
     assert!(!state.is_alt_screen());
     state.feed(&d(0));
     assert!(state.tracker().spans().next().unwrap().is_closed());
-}
-
-#[test]
-fn a_request_for_the_alternate_screen_is_seen_in_the_bytes() {
-    assert!(asks_for_alt_screen(b"\x1b[?1049h"));
-    assert!(asks_for_alt_screen(b"text\x1b[?25l\x1b[?2004;1049h more"));
-    assert!(asks_for_alt_screen(b"\x1b[?47h"));
-    assert!(asks_for_alt_screen(b"\x1b[?1047h"));
-    assert!(!asks_for_alt_screen(b"\x1b[?1049l"), "that gives it back");
-    assert!(!asks_for_alt_screen(b"\x1b[?2004h\x1b[?25h"));
-    assert!(!asks_for_alt_screen(b"\x1b[1049h"), "not a private mode");
-    assert!(!asks_for_alt_screen(b"\x1b[?10490h"));
-    assert!(!asks_for_alt_screen(b"\x1b[?1049"), "cut short");
-    assert!(!asks_for_alt_screen(b""));
-    assert!(!asks_for_alt_screen(b"\x1b[?"));
 }

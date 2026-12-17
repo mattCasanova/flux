@@ -4,6 +4,7 @@
 use log::Level;
 
 use super::*;
+use crate::state::reflow::FoundBy;
 use flux_testlog::{at, logged};
 
 /// A 10-column, 6-row screen: `ab` on line 0, 25 letters wrapped
@@ -153,35 +154,39 @@ fn a_block_not_found_after_a_reflow_is_dropped_quietly() {
     cycle(&mut state, "$ ", "gone", &["out"], 0);
     assert!(state.select_block_step(-1));
     let (blocks, log) = logged(|| state.capture_span_fingerprints());
-    assert_eq!((blocks.len(), at(&log, Level::Error).len()), (1, 0));
+    assert_eq!((blocks.blocks.len(), at(&log, Level::Error).len()), (1, 0));
     state.feed(b"\x1b[H\x1b[2J\x1b[3J");
-    let ((), log) = logged(|| state.reanchor_spans(blocks));
+    let ((), log) = logged(|| state.reanchor_spans(blocks, FoundBy::Cursor));
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert_eq!((spans_of(&state), state.selected_block), (vec![], None));
 }
 
-/// A block said to start under the screen has no row to be read
-/// from: it is left out, and the log says how many were.
+/// Fewer rows, made first in a change of width too, cut the rows
+/// under a cursor a program moved up: the blocks that started there
+/// have nothing left to carry. They are lost past the grid, quietly;
+/// those above are placed. Wrong build: the cut blocks logged at
+/// error, as a state that should not come.
 #[test]
-fn blocks_that_start_below_the_screen_are_left_out_aloud() {
+fn blocks_cut_with_the_rows_under_the_cursor_are_left_out_quietly() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    cycle(&mut state, "$ ", "real", &["out"], 0);
-    let real = spans_of(&state)[0];
-    let below = |row| Span {
-        prompt_start: row,
-        output_start: Some(row + 1),
-        ..real
-    };
-    let spans = [real, below(24), below(30)].map(crate::spans::Entry::new);
-    state.tracker.replace_spans(spans.into());
-    let (blocks, log) = logged(|| state.capture_span_fingerprints());
-    let said = at(&log, Level::Error);
-    assert_eq!((blocks.len(), said.len()), (1, 1), "{said:?}");
+    for (code, command) in (0..).zip(["one", "two", "three", "four"]) {
+        cycle(&mut state, "$ ", command, &["out"], code);
+    }
+    state.feed(&[A, b"$ ", B, b"prog\r\n", C, b"\x1b[3;1H"].concat());
+    let (resized, log) = logged(|| state.resize(40, 4));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    let said = at(&log, Level::Debug);
     assert!(
         said.iter()
-            .all(|line| line.starts_with("2 blocks start below the screen's 24 rows")),
+            .any(|line| line.contains("lost 3 blocks: past the grid 3,")),
         "{said:?}"
     );
+    let codes: Vec<_> = spans_of(&state)
+        .iter()
+        .map(|span| (span.prompt_start, span.exit_code))
+        .collect();
+    assert_eq!(codes, [(0, Some(0)), (2, Some(1))]);
 }
 
 /// A prompt of two lines with a hard newline between them: the first
@@ -296,4 +301,58 @@ fn the_cell_a_wide_character_leaves_empty_is_not_counted_through_a_reflow() {
             "at {cols} columns"
         );
     }
+}
+
+/// Grok's G5: the cursor's line counted above the grid (more lines
+/// under it when read than the grid holds now), and blocks on the
+/// grid that do not read there as they did: the count is wrong, and
+/// each is said at error as a mismatch, not passed over as cut below
+/// the cursor. The read is made by hand and the rows then cut, as no
+/// change of width leaves such a count. Wrong build: every on-grid
+/// line taken as under the cursor's.
+#[test]
+fn a_wrong_count_under_a_cursor_line_above_the_grid_is_a_mismatch() {
+    let mut state = TerminalState::new(80, 20, 0, ResolvedTheme::default());
+    for (code, cmd) in ["a", "b", "c", "d", "e", "f", "g", "h"].iter().enumerate() {
+        cycle(
+            &mut state,
+            "$ ",
+            cmd,
+            &[&format!("{cmd} out")],
+            i32::try_from(code).unwrap(),
+        );
+    }
+    state.feed(b"\x1b[1;1H");
+    let read = state.capture_span_fingerprints();
+    assert!(state.resize(80, 10));
+    let ((), log) = logged(|| state.reanchor_spans(read, FoundBy::Bottom));
+    let wrong = at(&log, Level::Error)
+        .iter()
+        .filter(|line| line.contains("the count is wrong"))
+        .count();
+    assert_eq!(wrong, 2, "{log:?}");
+    assert!(
+        at(&log, Level::Debug)
+            .iter()
+            .any(|line| line.contains("cut below the cursor 0, mismatch 2")),
+        "{log:?}"
+    );
+}
+
+/// Output that starts on its prompt's line (a program run from the
+/// line editor, no newline before it), and a block that ends on that
+/// line too: each part is read as the one line it starts on, and that
+/// is said. Wrong build: a count of no lines made one with no word.
+#[test]
+fn a_part_that_ends_where_it_starts_is_read_as_one_line_and_said() {
+    let mut state = TerminalState::new(20, 6, 100, ResolvedTheme::default());
+    state.feed(&[A, b"$ ", B, b"x", C, &d(0)].concat());
+    state.feed(b"\r\n");
+    let (resized, log) = logged(|| state.resize(30, 6));
+    assert!(resized);
+    let said = at(&log, Level::Debug)
+        .into_iter()
+        .filter(|line| line.contains("ends where it starts"))
+        .count();
+    assert_eq!(said, 2, "{log:?}");
 }

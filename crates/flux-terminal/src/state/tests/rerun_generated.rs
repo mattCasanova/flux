@@ -31,27 +31,9 @@ mod shell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use super::dice::Dice;
 use super::*;
 use crate::spans::Ran;
-
-/// A small generator of its own (a linear congruential one): the
-/// same numbers on every run, so a failure can be run again.
-struct Dice(u64);
-
-impl Dice {
-    /// A number below `n`, which is not 0.
-    fn below(&mut self, n: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from((self.0 >> 33) % u64::try_from(n).unwrap()).unwrap()
-    }
-
-    fn pick<T: Copy>(&mut self, from: &[T]) -> T {
-        from[self.below(from.len())]
-    }
-}
 
 /// Which shell the model is, for what it marks of a blank line and a
 /// Ctrl+C at its prompt.
