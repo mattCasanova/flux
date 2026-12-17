@@ -3,6 +3,7 @@
 mod attention;
 mod geometry;
 mod groups;
+mod kept_line;
 mod pages;
 mod pane;
 mod program;
