@@ -16,8 +16,11 @@
 //! line, a block's whole text while they ran something else (a
 //! command that prints a block as it was drawn). The cost: the same
 //! command with other output, found one place off, keeps nothing;
-//! and every kept block's text is read twice at each change of width
-//! (about 3 ms more for a full scrollback of 10,000 lines).
+//! and every kept block's text is read twice at each change of
+//! width. On a full scrollback of 10,000 lines (920 blocks, a release
+//! build, 80 to 120 columns), the fingerprints and the finding take
+//! 4.9 ms with the hash and 1.8 ms without; the whole change of
+//! width, 6.7 ms and 3.5 ms.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
