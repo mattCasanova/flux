@@ -2,6 +2,7 @@
 
 mod attention;
 mod geometry;
+mod groups;
 mod pages;
 mod pane;
 mod program;
