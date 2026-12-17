@@ -70,6 +70,14 @@ pub(crate) struct CellDrawing {
 }
 
 impl CellDrawing {
+    /// The glyph atlas for `font`, and what cells are drawn with on
+    /// it, made on `gpu`.
+    fn with_atlas(gpu: &GpuContext, font: TerminalFont<'_>) -> Result<(atlas::GlyphAtlas, Self)> {
+        let atlas = atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font)?;
+        let drawing = Self::new(gpu, &atlas);
+        Ok((atlas, drawing))
+    }
+
     fn new(gpu: &GpuContext, atlas: &atlas::GlyphAtlas) -> Self {
         let quad_vertex_buffer = create_quad_buffer(&gpu.device);
         let uniform_buffer = create_uniform_buffer(&gpu.device, &gpu.surface_config);
@@ -127,6 +135,9 @@ pub struct Renderer {
     pub(crate) changes: crate::ui::changes::Columns,
     /// Split dividers + focused-pane accent, rebuilt by `set_pane_frames`.
     pub(crate) frame_instances: Vec<CellInstance>,
+    /// The footer strip along the foot of a tab: its cells and its
+    /// chips. Painted over the frames.
+    pub(crate) footer: crate::ui::footer::Footer,
     /// The history panel above an input bar, and where its rows are
     /// (top of the first, height of each, how many).
     pub(crate) history_instances: Vec<CellInstance>,
@@ -258,8 +269,7 @@ impl Renderer {
         font: TerminalFont<'_>,
         default_style: GlyphStyle,
     ) -> Result<Self> {
-        let atlas = atlas::GlyphAtlas::new(&gpu.device, &gpu.queue, font)?;
-        let drawing = CellDrawing::new(&gpu, &atlas);
+        let (atlas, drawing) = CellDrawing::with_atlas(&gpu, font)?;
         let instance_buffer = create_instance_buffer(&gpu.device, INITIAL_MAX_CELLS);
 
         // Colors until the app installs the user's theme.
@@ -283,6 +293,7 @@ impl Renderer {
             pane_scrollbars: std::collections::HashMap::new(),
             changes: crate::ui::changes::Columns::default(),
             frame_instances: Vec::new(),
+            footer: crate::ui::footer::Footer::default(),
             history_instances: Vec::new(),
             history_rows: None,
             history_rect: None,
@@ -427,6 +438,7 @@ impl Renderer {
         self.instance_count = 0;
         self.lists_unsent = true;
         self.changes.forget_glyphs();
+        self.footer.forget_glyphs();
     }
 
     /// Whether a font of this family is installed (or compiled in).

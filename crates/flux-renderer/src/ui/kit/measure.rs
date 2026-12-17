@@ -300,3 +300,18 @@ pub(crate) const CHANGES_LEAST_DIGITS: usize = 3;
 /// The most digits a column of line numbers is wide: as many as the
 /// largest number there is, on a 64-bit machine.
 pub(crate) const CHANGES_MOST_DIGITS: usize = 20;
+
+// ---- footer strip ----
+
+/// The space in from each end of the strip, and between two chips.
+pub(crate) const FOOTER_PAD: f32 = 8.0;
+pub(crate) const FOOTER_GAP: f32 = 4.0;
+/// The space inside each end of a chip, its icon, and the gap
+/// between the icon and the words.
+pub(crate) const FOOTER_CHIP_PAD: f32 = 6.0;
+pub(crate) const FOOTER_ICON: f32 = 12.0;
+pub(crate) const FOOTER_ICON_GAP: f32 = 5.0;
+/// The space between a chip's box and the strip's top and foot.
+pub(crate) const FOOTER_INSET: f32 = 2.0;
+/// The fewest cells a chip is cut to: shorter, it is left off.
+pub(crate) const FOOTER_LEAST_TEXT: usize = 4;

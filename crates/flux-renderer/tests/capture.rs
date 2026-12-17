@@ -16,6 +16,7 @@ mod capture {
     mod changes_steady;
     mod emoji;
     mod font;
+    mod footer;
     mod frame;
     mod input;
     mod lines;

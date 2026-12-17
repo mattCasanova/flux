@@ -6,7 +6,7 @@
 
 use super::{ChangesHit, ChangesLook, ChangesView};
 use crate::core::CellInstance;
-use crate::ui::kit::{Screen, contains};
+use crate::ui::kit::{Screen, Sends, contains};
 use flux_types::Rect;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct Columns {
     drawn: BTreeMap<u64, Drawn>,
     squeezed: BTreeSet<u64>,
-    sent: u64,
+    sent: Sends,
 }
 
 impl Columns {
@@ -74,11 +74,11 @@ impl Columns {
 
     /// Note that a column sent the lists to the GPU again.
     pub(super) const fn count_sent(&mut self) {
-        self.sent = self.sent.wrapping_add(1);
+        self.sent.count();
     }
 
     pub(super) const fn sent(&self) -> u64 {
-        self.sent
+        self.sent.total()
     }
 }
 
