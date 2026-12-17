@@ -85,22 +85,13 @@ impl MuxState {
             );
             return false;
         };
-        if up {
-            // The group before now ends on the tab, so `from` starts
-            // one place on: its first slot, the tab's, is held by the
-            // tab after it.
-            self.join(to, id);
-            self.leave_group(from, index + 1, id);
-        } else {
-            // Nothing takes the last slot: `from`'s new last is the
-            // tab before. If `from` goes, the group beyond moves up.
-            let to = if self.leave_group(from, index, id).is_none() {
-                from
-            } else {
-                to
-            };
-            self.join(to, id);
-        }
+        // Once the tab has joined `to`, the groups count its slot
+        // there. Up, `from` starts one place on, and its first slot is
+        // held by the tab after; down, nothing holds `from`'s last
+        // slot, and its new last is the tab before.
+        self.join(to, id);
+        let slot = if up { index + 1 } else { index };
+        self.leave_group(from, slot, id);
         true
     }
 
@@ -157,7 +148,8 @@ impl MuxState {
     /// Take the tab with id `id` out of group `group`'s count. `index`
     /// is where the slot it leaves stands now, as the groups count the
     /// list: closed, the place it left; stepped up into the group
-    /// before, the group's first place, one on from the tab. If the
+    /// before, the group's first place, one on from the tab; stepped
+    /// down, the tab's own place, past the group's new end. If the
     /// tab was the front, the shell at `index` takes over, or the
     /// group's new last when `index` is past its end. Returns the
     /// group's front after it, or `None` when the group had no other

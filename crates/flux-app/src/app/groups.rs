@@ -81,17 +81,23 @@ impl App {
     /// on screen: its panes, its find bar and its layout are left as
     /// they are. The sidebar is drawn again, the row under the pointer
     /// looked for again (the rows moved under it; none while a drag
-    /// runs), and the session is saved. False, with nothing done, at
-    /// either end of the list or with a page in front.
+    /// runs), and the session is saved. At either end of the list
+    /// nothing is done, and the key is still taken: it is one a person
+    /// holds to send a tab to the top, and at a prompt its arrow would
+    /// walk the history. False only with no shell on screen (a page in
+    /// front, whose own Up and Down then get the key).
     pub(super) fn move_tab(&mut self, step: i32) -> bool {
-        if !self.term.mux.step_tab(step) {
+        let mux = &mut self.term.mux;
+        if mux.focused_tab().is_none_or(|tab| tab.page().is_some()) {
             return false;
         }
-        self.update_sidebar();
-        self.hover_under_pointer();
-        self.view.request_redraw();
-        let now = self.now();
-        self.term.session_changed(now);
+        if mux.step_tab(step) {
+            self.update_sidebar();
+            self.hover_under_pointer();
+            self.view.request_redraw();
+            let now = self.now();
+            self.term.session_changed(now);
+        }
         true
     }
 }

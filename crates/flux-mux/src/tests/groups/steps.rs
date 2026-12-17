@@ -30,13 +30,24 @@ fn plain(mux: &MuxState) -> Vec<Plain> {
 }
 
 /// All a step may change: each group's name, places and front, the
-/// ids in order, and the tab on screen.
-type Whole = (Vec<(Option<String>, Range<usize>, usize)>, Vec<u64>, usize);
+/// ids in order, the tab on screen, and the shell a page in front
+/// goes back to.
+type Whole = (
+    Vec<(Option<String>, Range<usize>, usize)>,
+    Vec<u64>,
+    usize,
+    Option<usize>,
+);
 
 fn whole(mux: &MuxState) -> Whole {
     let views = mux.groups().into_iter();
     let groups = views.map(|g| (g.name.map(str::to_owned), g.tabs, g.front));
-    (groups.collect(), ids(mux), mux.current_tab)
+    (
+        groups.collect(),
+        ids(mux),
+        mux.current_tab,
+        mux.shell_behind(),
+    )
 }
 
 /// Inside a group of three, the middle tab goes up, down twice and up:
@@ -178,9 +189,13 @@ fn a_step_with_nowhere_to_go_changes_nothing() {
     refused(&mut one, -1, "one group: its first tab, up");
 
     // The page sits after the last shell; down from that shell is the
-    // list's end still, and with the page in front nothing moves.
+    // list's end still, and with the page in front nothing moves, nor
+    // is the shell it goes back to forgotten (the second, where the
+    // last is what a page with none remembered goes back to).
     let mut mux = grouped(&[2, 2]);
+    mux.select_tab(1);
     mux.open_page(Page::Settings);
+    assert_eq!(mux.shell_behind(), Some(1));
     refused(&mut mux, 1, "the page in front, down");
     refused(&mut mux, -1, "the page in front, up");
     mux.select_tab(3);

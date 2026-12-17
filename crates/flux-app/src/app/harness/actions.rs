@@ -14,7 +14,7 @@ use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 /// At a fresh prompt (one pane in one tab, nothing selected, no
 /// command run) these have nothing to act on and say so. Every other
 /// action takes the key.
-const DECLINED: [Action; 10] = [
+const DECLINED: [Action; 8] = [
     Action::FocusPaneLeft,
     Action::FocusPaneRight,
     Action::FocusPaneUp,
@@ -23,8 +23,6 @@ const DECLINED: [Action; 10] = [
     Action::Copy,
     Action::NextGroup,
     Action::PrevGroup,
-    Action::MoveTabUp,
-    Action::MoveTabDown,
 ];
 
 #[test]

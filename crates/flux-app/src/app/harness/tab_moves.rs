@@ -6,6 +6,7 @@ use flux_renderer::{SidebarList, SidebarRow};
 use winit::keyboard::NamedKey;
 
 use crate::keys::Action;
+use crate::menu::Entry;
 
 use super::groups::two_groups;
 use super::scratch::Scratch;
@@ -13,7 +14,7 @@ use super::test_app::TestApp;
 
 /// How an action is asked for.
 #[derive(Debug, Clone, Copy)]
-enum Way {
+pub(super) enum Way {
     Key,
     Palette,
     Menu,
@@ -21,7 +22,7 @@ enum Way {
 
 impl TestApp {
     /// Run `action` the way `way` asks for it.
-    fn ask(&mut self, action: Action, way: Way) {
+    pub(super) fn ask(&mut self, action: Action, way: Way) {
         match way {
             Way::Key => self.act(action),
             Way::Palette => {
@@ -105,6 +106,35 @@ fn with_one_tab_a_move_does_nothing_and_saves_nothing() {
             assert!(!due, "{action:?} by {way:?} is to be saved");
         }
     }
+}
+
+/// Each move is found by the words of its own label: "Move tab up"
+/// takes the tab up the list, "Move tab down" down. (Asked for by
+/// `action.info().label`, a pair of swapped labels would not show.)
+#[test]
+fn each_move_is_named_for_the_way_it_goes() {
+    let Some(mut t) = four_tabs(None) else { return };
+    for (words, to) in [("Move tab up", 2), ("Move tab down", 3)] {
+        t.act(Action::CommandPalette);
+        t.type_text(words);
+        t.key(NamedKey::Enter);
+        assert_eq!(t.current_tab(), to, "{words}");
+    }
+}
+
+/// The Shell menu lists the move up, then the move down beneath it.
+#[test]
+fn the_shell_menu_lists_up_above_down() {
+    let menus = crate::menu::menus();
+    let shell = menus.iter().find(|menu| menu.title == "Shell");
+    let entries = &shell.expect("a Shell menu").entries;
+    let at = |action| {
+        entries
+            .iter()
+            .position(|entry| *entry == Entry::Action(action))
+    };
+    let up = at(Action::MoveTabUp).expect("the move up is in the Shell menu");
+    assert_eq!(at(Action::MoveTabDown), Some(up + 1));
 }
 
 /// Each row's words, top to bottom: a tab's title, a group's name.

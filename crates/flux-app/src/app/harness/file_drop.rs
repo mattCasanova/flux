@@ -31,7 +31,7 @@ impl TestApp {
     }
 
     /// Run `command` at the prompt of shell 0, to its end.
-    fn ran(&mut self, command: &str) {
+    pub(super) fn ran(&mut self, command: &str) {
         self.type_text(command);
         self.key(NamedKey::Enter);
         self.feed(0, RUNNING);

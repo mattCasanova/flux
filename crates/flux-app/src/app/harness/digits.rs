@@ -147,14 +147,14 @@ struct Seen {
 }
 
 /// What `chord` does with one group, at a prompt with text typed and
-/// the cursor two back, and then to a running program. In an app
-/// whose `[keys]` unbind the actions `unbound`.
+/// the cursor two back, and then to a running program. In the Linux
+/// layout, with the actions `unbound` given no chord.
 fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
-    let mut t = TestApp::bare_with(|config| {
-        let names = unbound.iter().map(|action| action.name().to_string());
-        config.keys.extend(names.map(|name| (name, String::new())));
-    })?;
-    t.app.new_tab();
+    let mut t = TestApp::new()?;
+    let names = unbound
+        .iter()
+        .map(|action| (action.name().to_string(), String::new()));
+    t.app.prefs.keymap = Keymap::defaults_for(false).with_overrides(&names.collect());
     t.feed(0, PROMPT);
     t.type_text("echo hi");
     t.key(NamedKey::ArrowLeft);
@@ -173,22 +173,19 @@ fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
     })
 }
 
-/// With one group the keys that step to another group, and with one
-/// tab the moves up and down, have nothing to do, and are not taken:
-/// each goes on to the prompt or the program just as it would with
-/// nothing bound to it. (On macOS a Cmd chord nothing takes does
-/// nothing anywhere, so there only the moves, whose arrows the input
-/// box reads, show it here; that the steps are not taken is held by
-/// `at_a_fresh_prompt_only_what_has_nothing_to_act_on_declines`.)
+/// With one group the keys that step to another group have nothing
+/// to do, and are not taken: in the Linux layout each Ctrl+Alt chord
+/// goes on to the prompt or the program just as it would with nothing
+/// bound to it. (On macOS a Cmd chord nothing takes does nothing
+/// anywhere, so that layout could show nothing here; that the steps
+/// are not taken there is held by
+/// `at_a_fresh_prompt_only_what_has_nothing_to_act_on_declines`. The
+/// moves up and down take their key even with nowhere to go: see
+/// `tab_move_keys`.)
 #[test]
-fn with_one_group_the_step_and_move_keys_go_on_as_before() {
-    let declining = [
-        Action::NextGroup,
-        Action::PrevGroup,
-        Action::MoveTabUp,
-        Action::MoveTabDown,
-    ];
-    let defaults = Keymap::defaults();
+fn with_one_group_the_step_keys_go_on_as_before() {
+    let declining = [Action::NextGroup, Action::PrevGroup];
+    let defaults = Keymap::defaults_for(false);
     for action in declining {
         let chord = defaults.chord_for(action).unwrap();
         let Some(now) = seen_after(chord, &[]) else {
