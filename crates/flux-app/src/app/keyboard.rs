@@ -6,7 +6,8 @@
 //!    repeats of a key spent closing a name field (`key_is_spent`).
 //! 2. **What is in front of the panes** takes the key first:
 //!    quitting, a modal overlay, a name being typed in the sidebar,
-//!    the settings page (`key_taken_in_front`).
+//!    the settings page, a surface with the focus
+//!    (`key_taken_in_front`).
 //! 3. **Global actions** from the keymap (tabs, find) — they must work
 //!    while a popup or vim owns the keyboard.
 //! 4. **Popup intercept** — autocomplete / search bar get the key.
@@ -163,6 +164,17 @@ impl App {
             }
             return true;
         }
+        // A surface with the focus has every key: its action runs (the
+        // gate in `run_action` drops what has nothing to act on), and
+        // the rest, a declined action included, reach no shell. The
+        // helpers answer none then; this guards against a later change
+        // that points them at a shell.
+        if self.surface_in_focus().is_some() {
+            if let Some(action) = action {
+                self.run_action(action);
+            }
+            return true;
+        }
         false
     }
 
@@ -242,6 +254,15 @@ impl App {
             && matches!(
                 super::settings::on_settings(action),
                 super::settings::OnSettings::HasNothingToActOn
+            )
+        {
+            return true;
+        }
+        // With a surface in focus, the same for what acts on a shell.
+        if self.surface_in_focus().is_some()
+            && matches!(
+                super::surface::on_surface(action),
+                super::surface::OnSurface::HasNothingToActOn
             )
         {
             return true;
@@ -358,6 +379,7 @@ impl App {
         match action {
             view::Action::ToggleSidebar => self.toggle_sidebar(),
             view::Action::SidebarRail => self.toggle_sidebar_rail(),
+            view::Action::ShowChanges => self.show_changes(),
             view::Action::CommandPalette => self.toggle_palette(),
             view::Action::ShowShortcuts => self.toggle_shortcuts(),
             view::Action::FontBigger => self.step_font_size(1),

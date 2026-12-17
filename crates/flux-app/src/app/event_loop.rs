@@ -33,6 +33,9 @@ impl App {
             // under it.
         } else if self.term.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
+        } else if self.wheel_on_surface() {
+            // Over a surface the wheel is the surface's: no shell
+            // scrolls, whichever has the focus.
         } else {
             self.handle_mouse_wheel(delta);
         }

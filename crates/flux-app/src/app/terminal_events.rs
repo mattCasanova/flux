@@ -127,8 +127,16 @@ impl App {
     /// as the shell prints its first prompt. Password prompts and other
     /// termios-only raw-mode programs that skip alt-screen are a follow-up
     /// (tracked separately).
+    ///
+    /// With a surface in focus no pane is focused, and the shells of
+    /// the tab are watched all the same: one whose program entered or
+    /// left the alt screen is laid out again, its input bar gone or
+    /// back.
     pub(super) fn sync_raw_mode(&mut self) {
         let Some(terminal) = self.term.terminal() else {
+            if self.surface_in_focus().is_some() && self.term.chrome_dirty() {
+                self.update_input_display();
+            }
             return;
         };
         let raw = terminal.is_alt_screen();

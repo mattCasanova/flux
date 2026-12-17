@@ -77,6 +77,7 @@ mod sidebar;
 mod sidebar_hits;
 mod sidebar_resize;
 mod still_pointer;
+mod surfaces;
 mod tab_move_keys;
 mod tab_moves;
 mod tabs_and_panes;
