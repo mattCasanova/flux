@@ -27,11 +27,11 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use flux_changes::records::End;
-use flux_work::Stopwatch;
+use flux_work::{Cancel, Stopwatch};
 
 use super::AskError;
 use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
-use stop::{AFTER_KILL, Process, past_cap, past_limit};
+use stop::{AFTER_KILL, Process, cancelled, past_cap, past_limit};
 
 /// How long a call may take. A very big repository can pass it on
 /// every call (see "Known, and left" in `lib.rs`): the page then
@@ -57,6 +57,9 @@ pub struct Git {
     /// parent process hands down. [`taken_off`] and [`ENV`] still
     /// win.
     env: Vec<(OsString, OsString)>,
+    /// Set when the answer is no longer wanted: git is then not
+    /// started, or is stopped. `None`: nothing can stop it early.
+    cancel: Option<Cancel>,
 }
 
 impl Default for Git {
@@ -75,7 +78,23 @@ impl Git {
             limit,
             most_output: MOST_OUTPUT,
             env: Vec::new(),
+            cancel: None,
         }
+    }
+
+    /// The same, stopped when `cancel` is set: a call not yet started
+    /// starts no git, and a git that runs is killed within a tick.
+    #[must_use]
+    pub fn cancelled_by(self, cancel: Cancel) -> Self {
+        Self {
+            cancel: Some(cancel),
+            ..self
+        }
+    }
+
+    /// Whether the answer is no longer wanted.
+    fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(Cancel::is_cancelled)
     }
 
     /// The same, reading at most `most` bytes of what git prints.
@@ -120,6 +139,9 @@ pub(super) struct Reply {
 impl Git {
     /// Run `call`, wait for it, and read what it printed.
     pub(super) fn ask(&self, call: &Call<'_>) -> Result<Reply, AskError> {
+        if self.is_cancelled() {
+            return Err(AskError::Cancelled);
+        }
         let broken = |error: io::Error| AskError::Broken {
             what: call.what,
             error: error.to_string(),
@@ -145,13 +167,17 @@ impl Git {
             out: Stream::new(out, self.most_output),
             err: Stream::new(err, MOST_ERRORS),
         };
-        let ended = running.wait(self.limit).map_err(|waited| match waited {
-            Waited::TimedOut => AskError::TimedOut {
-                what: call.what,
-                limit: self.limit,
-            },
-            Waited::Broken(error) => broken(error),
-        })?;
+        let ended =
+            running
+                .wait(self.limit, self.cancel.as_ref())
+                .map_err(|waited| match waited {
+                    Waited::TimedOut => AskError::TimedOut {
+                        what: call.what,
+                        limit: self.limit,
+                    },
+                    Waited::Cancelled => AskError::Cancelled,
+                    Waited::Broken(error) => broken(error),
+                })?;
         ended.reply(call)
     }
 
@@ -251,6 +277,8 @@ enum Look {
 #[derive(Debug)]
 enum Waited {
     TimedOut,
+    /// Its `Cancel` was set.
+    Cancelled,
     Broken(io::Error),
 }
 
@@ -269,10 +297,11 @@ struct Ended {
 }
 
 impl Running {
-    /// Read both outputs until git ends, prints more than is read, or
-    /// runs past `limit`. git is stopped in the last two cases, and
-    /// when its output cannot be read.
-    fn wait(mut self, limit: Duration) -> Result<Ended, Waited> {
+    /// Read both outputs until git ends, prints more than is read,
+    /// runs past `limit` or `cancel` is set. git is stopped in the last
+    /// three cases, and when its output cannot be read. A git that has
+    /// ended by the time the cancel is seen keeps its answer.
+    fn wait(mut self, limit: Duration, cancel: Option<&Cancel>) -> Result<Ended, Waited> {
         let watch = Stopwatch::start();
         loop {
             match self.look() {
@@ -295,6 +324,9 @@ impl Running {
             }
             if watch.past(limit) {
                 return Err(past_limit(self.stop()));
+            }
+            if cancel.is_some_and(Cancel::is_cancelled) {
+                return Err(cancelled(self.stop()));
             }
         }
     }

@@ -5,6 +5,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use flux_work::Cancel;
+
 use super::repo::{ROOM, Repo};
 use crate::AskError;
 use crate::ask::{Call, Git};
@@ -97,6 +99,46 @@ fn a_git_stopped_at_its_limit_is_killed_and_reaped() {
     let (git, pid) = sleeping_git(&repo, Duration::from_secs(3));
     let error = git.root(repo.root()).unwrap_err();
     assert!(matches!(error, AskError::TimedOut { .. }), "{error:?}");
+    assert!(is_gone(&pid));
+}
+
+/// A call whose `Cancel` is set before it starts runs no git.
+#[test]
+fn a_cancelled_call_starts_no_git() {
+    let repo = Repo::new("ask-cancelled-first");
+    let cancel = Cancel::default();
+    cancel.cancel();
+    let git = repo.recording_git().cancelled_by(cancel);
+    assert_eq!(git.root(repo.root()).unwrap_err(), AskError::Cancelled);
+    assert!(!repo.dir().join("calls").exists(), "git was started");
+}
+
+/// A git whose `Cancel` is set while it runs is killed and reaped at
+/// the cancel: not left to sleep its thirty seconds, nor given its
+/// time limit.
+#[test]
+fn a_git_cancelled_while_it_runs_is_stopped() {
+    let repo = Repo::new("ask-cancelled-running");
+    let (git, pid) = sleeping_git(&repo, ROOM);
+    let cancel = Cancel::default();
+    let git = git.cancelled_by(cancel.clone());
+    let started = pid.clone();
+    let canceller = std::thread::spawn(move || {
+        let began = Instant::now();
+        while !started.exists() && began.elapsed() < ROOM {
+            std::thread::yield_now();
+        }
+        cancel.cancel();
+    });
+    let began = Instant::now();
+    let error = git.root(repo.root()).unwrap_err();
+    canceller.join().unwrap();
+    assert_eq!(error, AskError::Cancelled);
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
     assert!(is_gone(&pid));
 }
 

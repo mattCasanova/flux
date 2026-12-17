@@ -26,8 +26,11 @@
 //!   `Changes::filters_off` names the drivers, for the page to say so.
 //! - Stopping git does not stop a filter program git has started. A
 //!   git the kill cannot end within a second is left running.
-//! - A call that has started cannot be cancelled; it runs to its end
-//!   or its time limit.
+//! - A call is cancelled through the `Cancel` it was given
+//!   (`Git::cancelled_by`): one not started starts no git, and a git
+//!   that runs is killed within a tick of the cancel, then reaped. A
+//!   git that has ended by then keeps its answer. A `Git` given no
+//!   `Cancel` runs to its end or its time limit.
 //! - A `core.worktree` that names a folder above the one asked, even
 //!   `/`, is taken as the root, and status lists that whole tree, as
 //!   far as the time and byte limits let it.
@@ -136,6 +139,9 @@ pub enum AskError {
     /// The repository names a filter driver with `=` in its name,
     /// whose programs Flux cannot turn off; so it asks git nothing.
     OddFilter(String),
+    /// The answer was no longer wanted: git was stopped, or not
+    /// started.
+    Cancelled,
 }
 
 impl fmt::Display for AskError {
@@ -183,6 +189,7 @@ impl fmt::Display for AskError {
                 f,
                 "the repository names a filter, {name:?}, that Flux cannot turn off, so it does not ask git"
             ),
+            Self::Cancelled => write!(f, "the answer was no longer wanted, so git was stopped"),
         }
     }
 }
