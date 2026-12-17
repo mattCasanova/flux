@@ -18,6 +18,7 @@ pub use capture::Frame;
 pub use output::PaneView;
 pub use renderer::{AltBgPolicy, CellMetrics, CursorStyle, Renderer};
 pub use ui::card::{CardLine, CardTone, SidebarCard};
+pub use ui::changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRow, LineKind};
 pub use ui::dialog::{Dialog, DialogHit};
 pub use ui::history::{HistoryPanel, HistoryRow, KeyHint};
 pub use ui::input_bar::{InputBar, InputPaint, PREFIX_CHARS as INPUT_PREFIX_COLS};
