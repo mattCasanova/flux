@@ -85,15 +85,17 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   in: Tokyo Night (Storm, Night, Day, and Neon: Storm with purple
   text and hot pink accents), Catppuccin (Mocha, Macchiato, Frappé,
   Latte), Gruvbox Dark, Nord, Dracula, Rosé Pine, Everforest Dark,
-  Kanagawa, Solarized (Dark and Light), One Dark, Ayu Mirage, and
-  Flux's own: Harbor (a calm blue), Lagoon (an ocean green),
-  Outatime (the 1980s), Miami and Miami Sunset, Hoverboard and
-  Hoverboard Bright, DeLorean, DS9 (with DS9 LCARS and DS9 Terok
-  Nor), Mako, Grand Line, Bebop, Matrix, Command Prompt and
-  PowerShell. The others take their colors from the projects they
-  are named for, chrome included. Where Flux changed a color so that
-  it can be seen, the theme's file says which. Pick one
-  with `Cmd+Shift+K` (or "Change theme" in the command palette):
+  Kanagawa, Solarized (Dark and Light), One Dark, Ayu Mirage,
+  Command Prompt (Windows Terminal's Campbell colors), and Flux's
+  own: Harbor (a calm blue), Lagoon (an ocean green), Outatime (the
+  1980s), Miami and Miami Sunset, Hoverboard and Hoverboard Bright,
+  DeLorean, DS9 (with DS9 LCARS and DS9 Terok Nor), Mako, Grand
+  Line, Bebop, Matrix and PowerShell. The others take their colors,
+  chrome included, from the projects they are named for; Command
+  Prompt takes only its sixteen colors, background and text from
+  Campbell, and its chrome is Flux's. Where Flux changed a color so
+  that it can be seen, the theme's file says which. Pick one with
+  `Cmd+Shift+K` (or "Change theme" in the command palette):
   each theme shows in the live window as you move through the list.
   Enter keeps it and writes `[theme] name` in your config, comments
   untouched; Esc puts the old one back. To make

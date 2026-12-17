@@ -1,7 +1,9 @@
 # Command Prompt (dark).
-# Flux's own: the old Windows console: light gray on black, with its
-# sixteen plain colors (those of Campbell, Windows Terminal's default
-# scheme).
+# Colors from Windows Terminal's Campbell scheme (MIT License,
+# Copyright (c) Microsoft Corporation), github.com/microsoft/terminal:
+# the sixteen terminal colors, background and foreground, those of the
+# old Windows console. The cursor (its bright white) and the chrome
+# are Flux's.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: block_header, and under [ui]
 # divider, search_match, search_focus, scrollbar_thumb,
