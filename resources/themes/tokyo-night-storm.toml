@@ -3,7 +3,8 @@
 # This file is also the reference for writing your own: it sets every
 # key a theme can have. Copy it to ~/.config/flux/themes/<name>.toml,
 # change the colors, and put  name = "<name>"  under [theme] in
-# config.toml.
+# config.toml. Pick a <name> no built-in theme has: a built-in name
+# always means the built-in theme, and a file of that name is not used.
 #
 # A theme holds colors and nothing else. Only `background` and
 # `foreground` are required; leave any other key out and Flux works

@@ -1,0 +1,94 @@
+# PowerShell (dark).
+# Flux's own: the blue Windows PowerShell console: near-white text on
+# its deep blue, yellow for the accent as its commands are.
+# Five of its colors are from Windows Terminal's Campbell Powershell
+# scheme (MIT License, Copyright (c) Microsoft Corporation),
+# github.com/microsoft/terminal: the background #012456, black #0c0c0c
+# and white #cccccc, in the same places, and #f9f1a5 and #61d6d6, in
+# others. The rest are Flux's.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and under [ui]
+# divider, search_match, search_focus, scrollbar_thumb,
+# scrollbar_track, tab_bg, tab_text, tab_focused_bg, titlebar_bg,
+# input_text, input_dim, popup_bg, popup_directory, popup_file,
+# popup_symlink, notice_bg, notice_text, sticky_bg, sticky_failed_bg,
+# sticky_text, sticky_failed_text, input_rule and scrolled_bg.
+name = "PowerShell"
+
+background = "#012456"
+foreground = "#eeedf0"
+cursor     = "#f9f1a5"
+
+black   = "#0c0c0c"
+red     = "#ff6b76"
+green   = "#3fd63a"
+yellow  = "#f9f1a5"
+blue    = "#6fa8ff"
+magenta = "#d78fe6"
+cyan    = "#61d6d6"
+white   = "#cccccc"
+
+bright_black   = "#8a9bb8"
+bright_red     = "#ff9aa2"
+bright_green   = "#7be877"
+bright_yellow  = "#fdf8cf"
+bright_blue    = "#a3c6ff"
+bright_magenta = "#e8b8f2"
+bright_cyan    = "#9be8e8"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#143462"
+
+[ui]
+accent      = "#f9f1a5"
+divider     = "#355078"
+cursor      = "#f9f1a5"
+cursor_text = "#012456"
+
+selection      = "#f9f1a540"
+block_selected = "#f9f1a533"
+search_match   = "#f9f1a559"
+search_focus   = "#f9f1a5b3"
+
+scrollbar_thumb = "#eeedf073"
+scrollbar_track = "#eeedf01a"
+
+tab_bg           = "#011a3e"
+tab_text         = "#8f9db2"
+tab_focused_bg   = "#193865"
+tab_focused_text = "#f9f1a5"
+sidebar_running  = "#3fd63a"
+sidebar_finished = "#61d6d6"
+sidebar_failed   = "#ff6b76"
+sidebar_bell     = "#f9f1a5"
+sidebar_blocked  = "#d78fe6"
+
+titlebar_bg = "#012456"
+
+input_text = "#eeedf0"
+input_dim  = "#6c7e9b"
+
+popup_bg            = "#011e47"
+popup_selected_bg   = "#f9f1a5"
+popup_selected_text = "#012456"
+popup_directory     = "#6fa8ff"
+popup_file          = "#eeedf0"
+popup_symlink       = "#d78fe6"
+
+sticky_bg          = "#193865f5"
+sticky_failed_bg   = "#4b4369f5"
+sticky_failed_text = "#ff9fa6"
+sticky_text        = "#eeedf0"
+
+notice_bg   = "#2f315c"
+notice_text = "#ff727d"
+
+pane_accent = "#f9f1a5e6"
+
+input_rule   = "#355078"
+input_prompt = "#eeedf0"
+
+# The window's edge while scrolled up: the foreground (#eeedf0)
+# mixed 8% into the background (#012456).
+scrolled_bg = "#143462"

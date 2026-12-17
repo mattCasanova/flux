@@ -75,10 +75,26 @@ confirm_quit = "running"
 #   harbor
 #   lagoon
 #   outatime
+#   miami
+#   miami-sunset
+#   hoverboard
+#   hoverboard-bright
+#   delorean
+#   ds9
+#   ds9-lcars
+#   ds9-terok-nor
+#   mako
+#   grand-line
+#   bebop
+#   matrix
+#   command-prompt
+#   powershell
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
-# and name it here. Only `background` and `foreground` are required;
-# Flux works the rest out. The built-in themes are in the Flux
+# and name it here. Give it a name no built-in theme has: a built-in
+# name always means the built-in theme, and a file of that name is
+# not used. Only `background` and `foreground` are required; Flux
+# works the rest out. The built-in themes are in the Flux
 # repository under resources/themes/, and tokyo-night-storm.toml there
 # sets and explains every key a theme can have: copy it to start.
 # Change the name below, or a color in your own theme file, and save:
