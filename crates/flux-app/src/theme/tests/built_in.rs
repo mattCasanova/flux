@@ -259,8 +259,9 @@ const SCROLLED_FLOOR: f32 = 1.09;
 const SCROLLED_CEILING: f32 = 1.3;
 
 /// Each built-in theme's tint while scrolled up, its own and the one
-/// worked out from its palette, can be told from its background and
-/// is fainter than the ceiling and than its own selection as drawn.
+/// worked out from its palette, is its background moved toward its
+/// text: far enough to be told from the background, and fainter than
+/// the ceiling and than its own selection as drawn.
 #[test]
 fn built_in_scrolled_tints_are_seen_and_quiet() {
     for (name, _) in BUILT_IN {
@@ -283,6 +284,13 @@ fn built_in_scrolled_tints_are_seen_and_quiet() {
                 apart < selection,
                 "{name}: its {whose} `scrolled_bg` is {apart:.3} on its background, \
                  as strong as its selection ({selection:.3})"
+            );
+            // Contrast does not say which way it moved: nearer the
+            // text than the background is, it moved toward it.
+            let text = theme.foreground;
+            assert!(
+                flux_types::contrast(tint, text) < flux_types::contrast(ground, text),
+                "{name}: its {whose} `scrolled_bg` moved away from its text"
             );
         }
     }

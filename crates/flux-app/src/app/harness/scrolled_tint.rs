@@ -20,6 +20,15 @@ fn with_history(scratch: &Scratch, line: &str) -> Option<TestApp> {
 }
 
 impl TestApp {
+    /// The window's edge as drawn now, which is also what the next
+    /// frame draws: a tint set and not yet drawn fails here.
+    fn edge(&mut self) -> [u8; 4] {
+        let now = self.edge_color();
+        self.app.update_display();
+        assert_eq!(self.edge_color(), now, "the next frame draws another edge");
+        now
+    }
+
     /// Scroll a page up into history, and say that the view is there.
     fn scroll_up(&mut self) {
         self.act(Action::ScrollPageUp);
@@ -37,7 +46,8 @@ impl TestApp {
 
 /// With "theme", the edge is the background at the live tail and the
 /// theme's own tint scrolled up. The picker's preview, Esc and Enter
-/// each bring the tint of the theme they put on show.
+/// each bring the tint of the theme they put on show, and a theme
+/// with no tint of its own has one worked out.
 #[test]
 fn the_themes_tint_follows_the_theme_on_show() {
     let scratch = Scratch::new("scrolled-theme");
@@ -45,25 +55,33 @@ fn the_themes_tint_follows_the_theme_on_show() {
         return;
     };
     let storm = built_in("tokyo-night-storm");
-    assert_eq!(t.edge_color(), rgb(storm.background), "at the live tail");
+    assert_eq!(t.edge(), rgb(storm.background), "at the live tail");
     t.scroll_up();
     assert_ne!(rgb(storm.ui.scrolled_bg), rgb(storm.background));
-    assert_eq!(t.edge_color(), rgb(storm.ui.scrolled_bg));
+    assert_eq!(t.edge(), rgb(storm.ui.scrolled_bg));
 
     t.preview_next_theme();
     let night = built_in("tokyo-night");
     assert_eq!(t.app.prefs.theme, night);
     assert_ne!(rgb(night.ui.scrolled_bg), rgb(storm.ui.scrolled_bg));
-    assert_eq!(t.edge_color(), rgb(night.ui.scrolled_bg), "the preview");
+    assert_eq!(t.edge(), rgb(night.ui.scrolled_bg), "the preview");
     t.key(NamedKey::Escape);
-    assert_eq!(t.edge_color(), rgb(storm.ui.scrolled_bg), "put back");
+    assert_eq!(t.edge(), rgb(storm.ui.scrolled_bg), "put back");
 
     t.act(Action::PickTheme);
     t.type_text("latte");
     t.key(NamedKey::Enter);
     let latte = built_in("catppuccin-latte");
     assert_eq!(t.app.prefs.theme, latte);
-    assert_eq!(t.edge_color(), rgb(latte.ui.scrolled_bg), "the one kept");
+    assert_eq!(t.edge(), rgb(latte.ui.scrolled_bg), "the one kept");
+
+    // #fafafa with 8% of #111111: 250 less 233 × 0.08 is 231.
+    scratch.paper();
+    t.act(Action::PickTheme);
+    t.type_text("paper");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.prefs.config.theme.name.as_deref(), Some("paper"));
+    assert_eq!(t.edge(), [231, 231, 231, 255], "worked out");
     assert!(offset(&t) > 0, "still scrolled up");
 }
 
@@ -76,36 +94,39 @@ fn a_fixed_tint_stays_whatever_the_theme() {
         return;
     };
     let fixed = [0x12, 0x34, 0x56, 255];
+    let storm = rgb(built_in("tokyo-night-storm").background);
+    assert_eq!(t.edge(), storm, "at the live tail");
     t.scroll_up();
-    assert_eq!(t.edge_color(), fixed);
+    assert_eq!(t.edge(), fixed);
 
     t.preview_next_theme();
     assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
-    assert_eq!(t.edge_color(), fixed, "the preview");
+    assert_eq!(t.edge(), fixed, "the preview");
     t.key(NamedKey::Enter);
     assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
-    assert_eq!(t.edge_color(), fixed, "the one kept");
+    assert_eq!(t.edge(), fixed, "the one kept");
 }
 
 /// With the key left out the edge is the theme's background, scrolled
-/// up or not, before a theme change and after.
+/// up or not, before a theme change, during the preview and after.
 #[test]
 fn without_the_key_the_edge_is_never_tinted() {
     let scratch = Scratch::new("scrolled-none");
     let Some(mut t) = with_history(&scratch, "# scrolled_background = \"theme\"") else {
         return;
     };
+    let storm = rgb(built_in("tokyo-night-storm").background);
+    assert_eq!(t.edge(), storm, "at the live tail");
     t.scroll_up();
-    assert_eq!(
-        t.edge_color(),
-        rgb(built_in("tokyo-night-storm").background)
-    );
+    assert_eq!(t.edge(), storm, "scrolled up");
 
     t.preview_next_theme();
-    t.key(NamedKey::Enter);
     let night = built_in("tokyo-night");
     assert_eq!(t.app.prefs.theme, night);
-    assert_eq!(t.edge_color(), rgb(night.background));
+    assert_eq!(t.edge(), rgb(night.background), "the preview");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.prefs.theme, night);
+    assert_eq!(t.edge(), rgb(night.background), "the one kept");
 }
 
 /// A save that changes only `scrolled_background` is taken at once,
@@ -121,7 +142,7 @@ fn a_saved_scrolled_background_is_taken_at_once() {
     };
     t.scroll_up();
     let storm = built_in("tokyo-night-storm");
-    assert_eq!(t.edge_color(), rgb(storm.background));
+    assert_eq!(t.edge(), rgb(storm.background));
     for (line, edge) in [
         ("scrolled_background = \"theme\"", rgb(storm.ui.scrolled_bg)),
         ("scrolled_background = \"#123456\"", [0x12, 0x34, 0x56, 255]),
@@ -130,7 +151,7 @@ fn a_saved_scrolled_background_is_taken_at_once() {
         let saved = shipped_config_with(none, line);
         std::fs::write(scratch.dir().join("config.toml"), saved).unwrap();
         t.look();
-        assert_eq!(t.edge_color(), edge, "{line}");
+        assert_eq!(t.edge(), edge, "{line}");
         assert_eq!(t.notice_text(), "config applied", "{line}");
         assert_eq!(t.app.notices.waiting(), Vec::<&str>::new(), "{line}");
         assert!(offset(&t) > 0, "still scrolled up");
@@ -173,7 +194,7 @@ fn a_bad_value_is_warned_of_once_for_each_value() {
     });
     assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
     assert_eq!(tint_warnings(&log), Vec::<&str>::new(), "six themes shown");
-    assert_eq!(t.edge_color(), rgb(built_in("tokyo-night").background));
+    assert_eq!(t.edge(), rgb(built_in("tokyo-night").background));
 
     let saved = shipped_config_with(
         "# scrolled_background = \"theme\"\n",
