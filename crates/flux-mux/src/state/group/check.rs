@@ -9,6 +9,18 @@ impl MuxState {
     /// Every clause the groups and the flat list must hold together.
     /// The error names the first that does not.
     ///
+    /// It runs at the end of each change to the list of tabs, the tab
+    /// in front or the groups, which today are: `create_tab`,
+    /// `create_group`, `open_page`, `select_tab` (and so
+    /// `select_in_group`, `select_group` and `cycle_group`, which go
+    /// through it), `cycle_tab`, `close_tab`, `move_tab`, `name_group`
+    /// and a restore. Each ends with `hold_groups`, which logs the
+    /// clause that fails; a new one must end with it too. A change
+    /// inside a tab (its panes, focus, zoom or activity) leaves the
+    /// list and the groups as they were, so it does not run the check.
+    /// `tabs` and `current_tab` are public fields: a write to them from
+    /// outside the mux is checked by nothing.
+    ///
     /// # Errors
     ///
     /// If there are groups and no shell, or shells and no group; if a
