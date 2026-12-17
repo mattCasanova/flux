@@ -78,11 +78,7 @@ pub(super) fn rest_of_word(after: &str, style: Quote) -> &str {
 /// typed on; unless the user had closed it already.
 pub(super) fn written(name: &str, folder: bool, context: Context) -> String {
     let style = context.style();
-    let mark = match style {
-        Quote::None => "",
-        Quote::Single => "'",
-        Quote::Double => "\"",
-    };
+    let mark = mark(style);
     let mut out = String::new();
     if context.at_name == Quote::None {
         out.push_str(mark);
@@ -98,6 +94,90 @@ pub(super) fn written(name: &str, folder: bool, context: Context) -> String {
         out.push_str(mark);
     }
     out
+}
+
+/// Why a path is not typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The name is not text, or holds a line break, a tab, an escape
+    /// or another control character: each is a key to a shell or a
+    /// program, and would act where it was meant to be read.
+    Name,
+    /// The name is not plain, and the line before the cursor holds a
+    /// backtick or `$'`, which the line is not read through: the
+    /// quote open at the cursor is not known.
+    Line,
+}
+
+/// The text that types `path` at the cursor, between `before` and
+/// `after`: one word the shell reads back as that path.
+///
+/// Escaped where no quote is open, and a space after it. In the
+/// quote open at the cursor, written as that quote needs, then
+/// closed and a space; but if `after` closes the quote, with neither,
+/// so the cursor stays before the user's own mark. A quote that holds
+/// a word already is closed and opened again first, to keep the two
+/// apart. Nothing that was typed is replaced.
+///
+/// After a backtick or `$'` anywhere in `before`, only a plain name is
+/// typed, as it is.
+///
+/// # Errors
+///
+/// Why the path cannot be typed (there).
+pub fn path_as_typed(before: &str, after: &str, path: &std::path::Path) -> Result<String, Refusal> {
+    let name = super::listing::typeable(path.as_os_str()).ok_or(Refusal::Name)?;
+    if before.contains('`') || before.contains("$'") {
+        // The scan does not follow either, so its quote is not
+        // trusted; a plain name is itself wherever it stands.
+        return if name.chars().all(is_plain) {
+            Ok(format!("{name} "))
+        } else {
+            Err(Refusal::Line)
+        };
+    }
+    let open = super::words::quote_at_end(before);
+    if open != Quote::None && !rest_of_word(after, open).is_empty() {
+        return Ok(in_closed_quote(before, &name, open));
+    }
+    let context = Context {
+        at_name: open,
+        at_cursor: open,
+    };
+    let mut text = written(&name, false, context);
+    text.push(' ');
+    Ok(text)
+}
+
+/// `name` written in the quote `open` at the end of `before`, which
+/// a mark after the cursor closes: with no closing mark of its own.
+/// If the quote holds anything already, it is closed, and opened
+/// again after a space.
+fn in_closed_quote(before: &str, name: &str, open: Quote) -> String {
+    let mark = mark(open);
+    // Empty: the mark that opened it is the last thing typed.
+    let empty = before
+        .strip_suffix(mark)
+        .is_some_and(|rest| super::words::quote_at_end(rest) == Quote::None);
+    let mut text = String::new();
+    if !empty {
+        text.push_str(mark);
+        text.push(' ');
+        text.push_str(mark);
+    }
+    for c in name.chars() {
+        encode(&mut text, c, open);
+    }
+    text
+}
+
+/// The mark that opens and closes `style`.
+const fn mark(style: Quote) -> &'static str {
+    match style {
+        Quote::None => "",
+        Quote::Single => "'",
+        Quote::Double => "\"",
+    }
 }
 
 /// Write `c` so that it is read as itself inside `style`.

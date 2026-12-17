@@ -114,25 +114,7 @@ const WRAPPERS: &[(&str, &[&str])] = &[
 /// `$(…)` or a backtick pair in it (its words are lost track of
 /// until the next command starts).
 pub(super) fn at_cursor(before: &str) -> Option<Found> {
-    let mut scan = Scan::default();
-    let mut chars = before.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        match scan.quote {
-            Quote::Single if c == '\'' => scan.quote = Quote::None,
-            Quote::Single => scan.push(at, Part::Char(c)),
-            Quote::Double => scan.in_double(at, c, &mut chars),
-            Quote::None => scan.unquoted(at, c, &mut chars),
-        }
-        // A slash was read: the word is cut where the next
-        // character starts.
-        if std::mem::take(&mut scan.slash_read) {
-            let end = match chars.peek() {
-                Some((next_at, _)) => *next_at,
-                None => before.len(),
-            };
-            scan.cut_at(end);
-        }
-    }
+    let scan = Scan::of(before);
     if scan.lost {
         return None;
     }
@@ -146,6 +128,14 @@ pub(super) fn at_cursor(before: &str) -> Option<Found> {
         word,
         open: scan.quote,
     })
+}
+
+/// The quote open at the end of `before`, the line up to the cursor.
+/// Known also where [`at_cursor`] names no word: in an assignment
+/// (`FILE="`), after a `$(…)` has closed (`echo "$(date)" "`), and
+/// before the command's name (`sudo "`).
+pub(super) fn quote_at_end(before: &str) -> Quote {
+    Scan::of(before).quote
 }
 
 /// The command `words` run: the first that is not an assignment
@@ -211,6 +201,30 @@ struct Scan {
 }
 
 impl Scan {
+    /// Read the whole of `before`.
+    fn of(before: &str) -> Self {
+        let mut scan = Self::default();
+        let mut chars = before.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            match scan.quote {
+                Quote::Single if c == '\'' => scan.quote = Quote::None,
+                Quote::Single => scan.push(at, Part::Char(c)),
+                Quote::Double => scan.in_double(at, c, &mut chars),
+                Quote::None => scan.unquoted(at, c, &mut chars),
+            }
+            // A slash was read: the word is cut where the next
+            // character starts.
+            if std::mem::take(&mut scan.slash_read) {
+                let end = match chars.peek() {
+                    Some((next_at, _)) => *next_at,
+                    None => before.len(),
+                };
+                scan.cut_at(end);
+            }
+        }
+        scan
+    }
+
     /// A character outside quotes. A `#` is a character like any
     /// other: whether it starts a comment at a prompt differs from
     /// shell to shell, and one written back is escaped.

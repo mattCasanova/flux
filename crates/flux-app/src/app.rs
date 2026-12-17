@@ -12,6 +12,7 @@ mod clipboard;
 mod desktop;
 mod display;
 mod event_loop;
+mod file_drop;
 mod groups;
 #[cfg(test)]
 mod harness;

@@ -8,6 +8,7 @@ use super::*;
 mod choice;
 mod command;
 mod cursor;
+mod dropped;
 mod folders;
 mod hidden;
 mod listing;

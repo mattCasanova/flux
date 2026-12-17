@@ -1,14 +1,24 @@
 //! System clipboard integration — copy and paste.
 //!
 //! Paste routes into the editor (cooked) or the PTY with
-//! bracketed-paste markers (raw). Copy pulls the active mouse
+//! bracketed-paste markers (raw). Files copied in the Finder paste as
+//! their paths, typed as a drop of them is (`file_drop.rs`), and a
+//! picture alone gets a notice. Copy pulls the active mouse
 //! selection's text out of the grid snapshot. A program in a pane
 //! may copy too (OSC 52), if the config lets it; none may paste.
 
 use flux_mux::ClipboardWrite;
+use flux_renderer::NoticeTone;
 use flux_terminal::clipboard::{ClipboardAsk, MOST_BYTES};
 
+use super::desktop::Failed;
 use super::{App, Desktop};
+
+/// What Cmd+V says when the clipboard holds a picture and no text:
+/// Flux pastes no picture, and a program that takes them (Claude
+/// Code) reads the clipboard itself when Ctrl+V reaches it.
+const PICTURE_ONLY: &str =
+    "the clipboard holds a picture: Ctrl+V pastes it into a program that takes pictures";
 
 /// The log says the first refusal of a kind in a pane, and then
 /// every one that is a multiple of this.
@@ -186,27 +196,60 @@ impl App {
         true
     }
 
-    /// Read the system clipboard and route the text into the editor (when
-    /// the editor owns the keyboard) or the PTY (alt-screen programs and
-    /// executing commands). On the PTY path we wrap the payload in the
-    /// bracketed-paste markers when the child program has enabled that
-    /// mode, so vim et al can distinguish a paste from typed input.
+    /// Paste what the system clipboard holds, in this order: the
+    /// paths of files copied in the Finder, typed as a drop of them
+    /// is (`paste_paths`); else its text; else, for a picture alone,
+    /// a notice that says which key pastes one; else nothing.
+    ///
+    /// Files come before text: the text of a copied file is only its
+    /// name. The picture is asked for last: the system's clipboard reads
+    /// one whole to say it is there.
+    ///
+    /// A read that fails has said why; the board is asked nothing more
+    /// for this press, so a board that will not open says it once.
     pub(super) fn handle_paste(&mut self) {
-        let text = match self.desktop.clipboard_text() {
-            Some(t) if !t.is_empty() => t,
-            _ => return,
+        let files = match self.desktop.clipboard_files() {
+            Ok(files) => files,
+            Err(Failed) => return,
         };
+        if let Some(files) = files.filter(|f| !f.is_empty()) {
+            return self.paste_paths(&files);
+        }
+        let text = match self.desktop.clipboard_text() {
+            Ok(text) => text,
+            Err(Failed) => return,
+        };
+        if let Some(text) = text.filter(|t| !t.is_empty()) {
+            // Into the box, a line break is `\n`, as Shift+Enter
+            // types it.
+            let text = if self.term.pty_owns_keyboard() {
+                text
+            } else {
+                text.replace("\r\n", "\n").replace('\r', "\n")
+            };
+            return self.paste_text(&text);
+        }
+        if self.desktop.clipboard_has_picture() {
+            log::info!("the clipboard holds a picture and no text: nothing is pasted");
+            return self.flash_notice(PICTURE_ONLY.to_string(), NoticeTone::Info);
+        }
+        log::debug!("the clipboard holds nothing to paste");
+    }
 
+    /// `text` arrives as a paste. A program with the keys gets it as
+    /// one, in the bracketed-paste marks if it asked for them, so vim
+    /// and the like tell it from typing. At the prompt it goes into
+    /// the box at the cursor as it is, one edit that one undo takes
+    /// back.
+    pub(super) fn paste_text(&mut self, text: &str) {
         if self.term.pty_owns_keyboard() {
             let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
-                pane.paste(&text, now);
+                pane.paste(text, now);
             }
         } else {
-            // Multi-line paste: normalize \r\n to \n, strip trailing \r.
-            let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
             if let Some(editor) = self.term.input_mut() {
-                editor.insert_str(&normalized);
+                editor.insert_str(text);
             }
             // As typing does: the block that was picked out (and
             // copied from, often) is let go.

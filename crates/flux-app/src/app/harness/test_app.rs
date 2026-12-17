@@ -83,8 +83,16 @@ impl crate::app::desktop::Board for Recorded {
         true
     }
 
-    fn text(&mut self) -> Option<String> {
-        self.0.lock().unwrap().last().cloned()
+    fn text(&mut self) -> crate::app::desktop::Read<String> {
+        Ok(self.0.lock().unwrap().last().cloned())
+    }
+
+    fn files(&mut self) -> crate::app::desktop::Read<Vec<std::path::PathBuf>> {
+        Ok(None)
+    }
+
+    fn has_picture(&mut self) -> bool {
+        false
     }
 }
 

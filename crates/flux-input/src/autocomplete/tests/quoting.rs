@@ -191,6 +191,19 @@ fn read_by_shells(args: &[String], scratch: &Path) -> Vec<(&'static str, Vec<Str
         .collect()
 }
 
+/// Each shell reads `lines`, written as arguments, as `wanted`: one
+/// word each. It runs in a scratch folder of its own, which a line
+/// written wrongly could make a file in; none may.
+#[cfg(unix)]
+pub(super) fn every_shell_reads(lines: &[String], wanted: &[String]) {
+    let scratch = tempfile::tempdir().unwrap();
+    for (shell, read) in read_by_shells(lines, scratch.path()) {
+        assert_eq!(read, wanted, "{shell} read: {lines:?}");
+    }
+    let left: Vec<_> = fs::read_dir(scratch.path()).unwrap().collect();
+    assert!(left.is_empty(), "a line made a file: {left:?}");
+}
+
 /// A name of one to six characters, most of them ones a shell acts
 /// on, from the generator's next numbers.
 #[cfg(unix)]
@@ -284,12 +297,7 @@ fn sh_reads_a_completed_name_as_that_name() {
             }
         }
         cases += lines.len();
-        let scratch = tempfile::tempdir().unwrap();
-        for (shell, read) in read_by_shells(&lines, scratch.path()) {
-            assert_eq!(read, wanted, "{shell} read: {lines:?}");
-        }
-        let left: Vec<_> = fs::read_dir(scratch.path()).unwrap().collect();
-        assert!(left.is_empty(), "a line made a file: {left:?}");
+        every_shell_reads(&lines, &wanted);
     }
     assert!(cases >= 20_000, "{cases} cases");
 }

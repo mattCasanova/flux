@@ -19,7 +19,7 @@ impl TestApp {
     }
 
     /// What `press` sends to shell 0.
-    fn sent_by(&mut self, press: impl FnOnce(&mut Self)) -> String {
+    pub(super) fn sent_by(&mut self, press: impl FnOnce(&mut Self)) -> String {
         let before = self.written(0).len();
         press(self);
         self.written(0).split_off(before)

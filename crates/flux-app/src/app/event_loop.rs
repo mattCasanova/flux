@@ -203,6 +203,16 @@ impl App {
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 
+            WindowEvent::DroppedFile(path) => self.on_file_dropped(path),
+            // Nothing is lit while a file is held over the window; the
+            // log says it came, for when no drop follows.
+            WindowEvent::HoveredFile(path) => {
+                log::debug!("a file is held over the window: {}", path.display());
+            }
+            WindowEvent::HoveredFileCancelled => {
+                log::debug!("the file held over the window went away");
+            }
+
             _ => {}
         }
         self.carry_on_or_exit()

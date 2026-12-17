@@ -15,6 +15,7 @@ use std::io;
 use std::path::Path;
 
 use listing::{Vars, from_env, list_directory};
+pub use quoting::{Refusal, path_as_typed};
 use typed::Offer;
 
 /// Commands that take path arguments — autocomplete triggers after

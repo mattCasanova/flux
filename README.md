@@ -176,6 +176,17 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   `[terminal] osc52_write = false` (or the switch on the settings
   page) refuses them all. A program that asks to read the clipboard
   is always refused.
+- **Drop a file, paste a copied one.** A file dragged from the
+  Finder onto the window puts its path where you would type: into
+  the input box at the cursor, written as the shell reads it back
+  (a quote you opened is closed after it, unless you closed it
+  already), or to a running program such as Claude Code as a paste.
+  `Cmd+V` with files copied in the Finder pastes their paths the
+  same way. A name with a line break or another control character in
+  it is refused, and said; so is any name but a plain one after a
+  backtick or `$'`, which the box does not read through. A picture
+  copied alone is not pasted: `Cmd+V` says that `Ctrl+V` pastes it
+  into a program that takes pictures, as Claude Code does.
 - **Find in scrollback** (`Cmd+F`), mouse selection across scrollback,
   a scrollbar while scrolled, full-screen programs (vim, less, htop,
   Claude Code) with mouse forwarding.
