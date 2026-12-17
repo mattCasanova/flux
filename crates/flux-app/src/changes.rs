@@ -41,6 +41,11 @@
 //!   `GIT_NO_LAZY_FETCH` out to stand for an older git, and hold the
 //!   first against a repository that allows `file`; that each is
 //!   there is held by the test of the settings every call carries.
+//! - With the file-system monitor and the untracked cache off, and
+//!   every untracked file listed (`--untracked-files=all`), a very
+//!   big repository can pass the five-second limit on every call:
+//!   the page gets `AskError::TimedOut`, never an empty list (the
+//!   doc of `ask::LIMIT` says how to show it).
 //! - It was run against git 2.54 alone (Apple Git-157). On a git
 //!   older than 2.44 a partial clone is held by `GIT_ALLOW_PROTOCOL`
 //!   alone.

@@ -33,7 +33,11 @@ use crate::stopwatch::Stopwatch;
 use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
 use stop::{AFTER_KILL, Process, past_cap, past_limit};
 
-/// How long a call may take.
+/// How long a call may take. A very big repository can pass it on
+/// every call (see "Known, and left" in `changes.rs`): the page then
+/// gets [`AskError::TimedOut`], never an empty list, and must show it
+/// as the repository being too big or too slow to list, with the
+/// numbers the error holds: the call, and this limit.
 const LIMIT: Duration = Duration::from_secs(5);
 /// How much of git's output is read; the rest is cut.
 const MOST_OUTPUT: usize = 8 * 1024 * 1024;
