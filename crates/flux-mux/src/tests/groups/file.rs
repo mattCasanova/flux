@@ -150,6 +150,30 @@ fn a_good_list_of_groups_loads() {
     Layout::from_toml(&file(2, &named)).unwrap();
 }
 
+/// Nine groups of one tab load; ten are refused with the reason, as
+/// a file with too many tabs is.
+#[test]
+fn a_file_with_more_than_nine_groups_is_refused() {
+    let tab = "[[tabs]]\nfocus = 0\n[tabs.root]\nkind = \"pane\"\n";
+    let one = "[[groups]]\ntabs = 1\n";
+    let text = |count: usize| {
+        format!(
+            "version = 2\ncurrent_tab = 0\n{}{}",
+            one.repeat(count),
+            tab.repeat(count)
+        )
+    };
+    let mut mux = mux_with_tabs(0);
+    mux.restore(&Layout::from_toml(&text(9)).unwrap(), |_| seed(0, 80, 24))
+        .unwrap();
+    assert_eq!(mux.groups().len(), 9);
+    let error = format!("{:#}", Layout::from_toml(&text(10)).unwrap_err());
+    assert!(
+        error.contains("the layout has 10 groups; the most allowed is 9"),
+        "{error}"
+    );
+}
+
 /// A tab that cannot be pictured (a page among its panes, which
 /// should never be) is left out of the file, and its group's count
 /// with it; a group with nothing left in the picture is left out.

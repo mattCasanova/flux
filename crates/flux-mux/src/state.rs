@@ -40,6 +40,26 @@ impl std::fmt::Display for TabsFull {
 
 impl std::error::Error for TabsFull {}
 
+/// Most groups the mux holds at once: one for each digit key. A saved
+/// layout is held to the same number.
+pub(crate) const MAX_GROUPS: usize = 9;
+
+/// A new group refused: nine groups are open.
+///
+/// No shell was started. [`MuxState::create_group`] returns it inside
+/// its error exactly then, so a caller tells it from a shell that
+/// would not start by type, `error.is::<GroupsFull>()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupsFull;
+
+impl std::fmt::Display for GroupsFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{MAX_GROUPS} groups are open, the most there may be")
+    }
+}
+
+impl std::error::Error for GroupsFull {}
+
 /// All tabs, the focus, and the domains panes can spawn in.
 pub struct MuxState {
     /// Every tab, in sidebar order.

@@ -6,9 +6,9 @@
 
 use std::ops::Range;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 
-use super::{MuxState, wrap};
+use super::{GroupsFull, MAX_GROUPS, MuxState, wrap};
 use crate::pane::NewPane;
 use crate::tab::Tab;
 
@@ -115,10 +115,13 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// As [`Self::create_tab`]: [`TabsFull`](crate::TabsFull) if the
-    /// most tabs are open, or the shell does not start. No group is
-    /// added then.
+    /// [`GroupsFull`](crate::GroupsFull) if nine groups are open
+    /// ([`MAX_GROUPS`]); then as [`Self::create_tab`]:
+    /// [`TabsFull`](crate::TabsFull) if the most tabs are open, or the
+    /// shell does not start. No group is added and no shell started
+    /// for the first two.
     pub fn create_group(&mut self, new: NewPane) -> Result<&mut Tab> {
+        ensure!(self.groups.len() < MAX_GROUPS, GroupsFull);
         self.add_shell(new, true)
     }
 

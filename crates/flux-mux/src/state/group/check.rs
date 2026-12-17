@@ -23,8 +23,8 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// If there are groups and no shell, or shells and no group; if a
-    /// group holds no tab; if the groups hold more or fewer tabs than
+    /// If there are groups and no shell, or shells and no group; if
+    /// there are more than nine groups; if a group holds no tab; if the groups hold more or fewer tabs than
     /// there are shells; if a page sits before a shell; if a group's
     /// front is not one of its own tabs; or if the open group's front
     /// is not the tab in front (with a page in front, the shell behind
@@ -36,6 +36,12 @@ impl MuxState {
             self.groups.is_empty() == (shells == 0),
             "there are {} groups and {shells} shells",
             self.groups.len()
+        );
+        ensure!(
+            self.groups.len() <= super::MAX_GROUPS,
+            "there are {} groups; the most is {}",
+            self.groups.len(),
+            super::MAX_GROUPS
         );
         if let Some(empty) = self.groups.iter().position(|group| group.tabs == 0) {
             bail!("group {empty} holds no tab");

@@ -3,8 +3,8 @@
 
 use super::super::support::{RUN, done, feed, seed};
 use super::{grouped, on_screen, shape};
-use crate::state::MAX_TABS;
-use crate::{Attention, Page, TabsFull};
+use crate::state::{MAX_GROUPS, MAX_TABS};
+use crate::{Attention, GroupsFull, Page, TabsFull};
 
 /// The tab on screen moves to the end of the next group and stays on
 /// screen, at its new place. Its old group's front is the shell that
@@ -107,6 +107,28 @@ fn the_most_tabs_hold_across_groups() {
     mux.close_tab(0);
     let gone = mux.create_tab(seed(99, 80, 24)).unwrap_err();
     assert!(!gone.is::<TabsFull>(), "{gone:#}");
+}
+
+/// A tenth group is refused, and nothing is added or started. The
+/// refusal is a [`GroupsFull`]. A new tab still goes into the open
+/// group, and once a group has gone a new one may come.
+#[test]
+fn the_most_groups_are_nine() {
+    let mut mux = grouped(&[1; MAX_GROUPS]);
+    let before = (shape(&mux), mux.current_tab, mux.next_pane_id);
+    let error = mux.create_group(seed(0, 80, 24)).unwrap_err();
+    assert!(error.is::<GroupsFull>(), "{error:#}");
+    assert_eq!(
+        error.to_string(),
+        "9 groups are open, the most there may be"
+    );
+    assert_eq!((shape(&mux), mux.current_tab, mux.next_pane_id), before);
+
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    assert_eq!(mux.groups().len(), MAX_GROUPS);
+    mux.close_tab(0);
+    mux.create_group(seed(0, 80, 24)).unwrap();
+    assert_eq!(mux.groups().len(), MAX_GROUPS);
 }
 
 /// A name is kept, cut to 64 characters; an empty name or one of
