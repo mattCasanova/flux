@@ -170,9 +170,10 @@ fn box_fill(ui: &flux_types::UiColors) -> Color {
 }
 
 /// The line round the open group's box, in the colors `ui`: worked
-/// out once, when the colors are handed over.
+/// out once, when the colors are handed over. Its fill is
+/// [`box_fill`]'s.
 pub(crate) fn box_outline(ui: &flux_types::UiColors) -> Color {
-    ui.box_outline(box_fill(ui))
+    ui.sidebar_box_outline(measure::SIDEBAR_BOX_FILL)
 }
 
 /// The dot for a status: its color, and whether it is drawn hollow.
