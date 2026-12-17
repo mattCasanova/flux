@@ -1,6 +1,8 @@
 # Outatime (dark).
 # Flux's own, after the 1980s: a near-black purple night, hot pink for
 # the accent, cyan and an amber cursor.
+# A tab that needs you has a violet dot, to be told at a glance from
+# a failed one's red.
 name = "Outatime"
 
 background = "#140c1e"
@@ -50,7 +52,7 @@ sidebar_running  = "#45e89a"
 sidebar_finished = "#2de2e6"
 sidebar_failed   = "#ff5468"
 sidebar_bell     = "#ffb02e"
-sidebar_blocked  = "#ff3d9a"
+sidebar_blocked  = "#b967ff"
 
 titlebar_bg = "#140c1e"
 
