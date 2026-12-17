@@ -425,3 +425,49 @@ fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
         "git was not asked to look inside it"
     );
 }
+
+/// A submodule with a new commit is listed, and its diff asked; it is
+/// dirty inside too, with a filter of its own on the changed file.
+/// The diff does not look inside, so the filter does not run.
+#[test]
+fn a_submodule_s_diff_does_not_look_inside_so_its_own_filter_is_not_run() {
+    let repo = Repo::new("hostile-submodule-diff");
+    let inner = repo.other_repository(
+        "inner",
+        &[
+            (".gitattributes", "f.txt filter=inner_drv\n"),
+            ("f.txt", "aaaa\n"),
+        ],
+    );
+    repo.git(&["submodule", "add", "-q", inner.to_str().unwrap(), "sub"]);
+    repo.commit_all("with a submodule");
+    let sub = repo.root().join("sub");
+    let in_sub = |args: &[&str]| assert!(repo.plain_git_in(&sub, args).status.success());
+    in_sub(&["commit", "-q", "--allow-empty", "-m", "two"]);
+    in_sub(&[
+        "config",
+        "filter.inner_drv.clean",
+        &payload(&repo, "submodule"),
+    ]);
+    std::fs::write(sub.join("f.txt"), "bbbb\n").unwrap();
+    drop(repo.plain_git_in(repo.root(), &["diff", "--submodule=short", "--", "sub"]));
+    assert_eq!(
+        markers_taken(&repo),
+        BTreeSet::from(["submodule".to_owned()]),
+        "the trap is live"
+    );
+
+    let (changes, failed) = ask_everything(&repo, &repo.git_root());
+    assert_eq!(failed, []);
+    let listed: Vec<String> = changes
+        .files
+        .iter()
+        .map(|file| file.entry.path.shown())
+        .collect();
+    assert_eq!(listed, ["sub"], "its diff was asked");
+    assert_eq!(
+        markers_taken(&repo),
+        BTreeSet::new(),
+        "Flux ran nothing in the submodule"
+    );
+}
