@@ -4,8 +4,9 @@
 use flux_types::num;
 
 use crate::app::PopupState;
+use crate::config::FluxConfig;
 
-use super::test_app::TestApp;
+use super::test_app::{PROMPT, TestApp};
 
 /// A folder for one test's session, removed when dropped.
 pub(super) struct Scratch(std::path::PathBuf);
@@ -75,8 +76,17 @@ impl TestApp {
     /// An app following a config file in `scratch`, which holds the
     /// shipped config, with `scratch` as its themes folder too.
     pub(super) fn watching(scratch: &Scratch) -> Option<Self> {
-        let mut t = Self::new()?;
-        std::fs::write(scratch.dir().join("config.toml"), SHIPPED_CONFIG).unwrap();
+        Self::watching_config(scratch, SHIPPED_CONFIG)
+    }
+
+    /// As [`Self::watching`], with `text` as the config: the file in
+    /// `scratch`, and what the app starts with.
+    pub(super) fn watching_config(scratch: &Scratch, text: &str) -> Option<Self> {
+        let config = FluxConfig::from_str_for_test(text).unwrap();
+        let mut t = Self::bare_with(|start| *start = config)?;
+        t.app.new_tab();
+        t.feed(0, PROMPT);
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
         t.app
             .prefs
             .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
