@@ -11,9 +11,11 @@ mod heading;
 mod joined;
 pub mod num;
 mod selection;
+mod sticky;
 mod theme;
 pub use heading::Heading;
 pub use selection::CellPos;
+pub use sticky::StickyHeader;
 pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, is_light, tinted};
 
 /// Platform-agnostic RGBA color.
@@ -148,21 +150,6 @@ impl Default for CellData {
             flags: CellFlags::empty(),
         }
     }
-}
-
-/// The floating block header (#28): shown along the pane's top edge
-/// while the block's own header rows are scrolled off above.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StickyHeader {
-    /// The block's command line, as the header shows it. Never empty.
-    pub command: String,
-    /// The command exited nonzero.
-    pub failed: bool,
-    /// Block still executing (no exit yet).
-    pub running: bool,
-    /// The pointer is over the block: its dots (`⋮`) are drawn in the
-    /// bar's last cell.
-    pub dots: bool,
 }
 
 /// A grid of cells — the renderer's input.

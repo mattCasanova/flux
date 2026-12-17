@@ -45,6 +45,8 @@ fn header_frame(renderer: &mut Renderer, command: &str) -> Frame {
         failed: false,
         running: false,
         dots: false,
+        heading: None,
+        lift: 0,
     });
     renderer.set_pane_grid(1, &grid, view(false));
     renderer.capture().unwrap()

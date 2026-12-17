@@ -11,6 +11,7 @@ mod decorate;
 mod dots;
 mod heading;
 mod links;
+mod sticky;
 mod wide;
 
 pub(super) use decorate::format_duration;

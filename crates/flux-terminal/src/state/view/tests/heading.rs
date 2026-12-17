@@ -69,3 +69,44 @@ fn a_block_whose_shell_drew_a_prompt_has_no_heading() {
     state.feed(b"ls\r\n\x1b]133;C\x1b\\a.txt\r\n\x1b]133;D;0\x1b\\");
     assert_eq!(state.grid_snapshot().headings, []);
 }
+
+/// Two blocks Flux heads, of eight rows of output each, on a screen of
+/// six rows. A block's header sticks once its heading is scrolled off,
+/// the heading over the command, and the next block's heading pushes
+/// it out a row at a time as it comes up under it.
+#[test]
+fn a_headed_block_sticks_with_its_heading_until_the_next_pushes_it_out() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    let out = |name: &str| {
+        (0..8)
+            .map(|i| format!("{name}{i}"))
+            .collect::<Vec<_>>()
+            .join("\r\n")
+    };
+    run(&mut state, "/tmp/one", "seq", &out("a"), 0);
+    run(&mut state, "/tmp/two", "false", &out("b"), 1);
+    state.feed(NO_PROMPT);
+    // Rows: one's heading 0, its command 1, its output 2-9; two's
+    // heading 10, command 11, output 12-19; the prompt's heading 20.
+    // Sixteen are history: scrolled by `n`, the top row is 16 - n.
+    // (scrolled by, (command, folder, failed, lift) stuck)
+    let cases = [
+        (16, None),
+        (15, Some(("seq", Some("/tmp/one"), None, 0))),
+        (8, Some(("seq", Some("/tmp/one"), None, 0))),
+        (7, Some(("seq", Some("/tmp/one"), None, 1))),
+        (6, None),
+        (5, Some(("false", Some("/tmp/two"), Some(1), 0))),
+        (0, Some(("false", Some("/tmp/two"), Some(1), 0))),
+    ];
+    for (scrolled, wanted) in cases {
+        let stuck = state.sticky_header(scrolled);
+        let shown = stuck.as_ref().map(|sticky| {
+            let heading = sticky.heading.as_ref().expect("stuck with its heading");
+            assert!(heading.time.is_some(), "{scrolled}: with its time");
+            let folder = heading.folder.as_deref();
+            (sticky.command.as_str(), folder, heading.failed, sticky.lift)
+        });
+        assert_eq!(shown, wanted, "scrolled by {scrolled}");
+    }
+}
