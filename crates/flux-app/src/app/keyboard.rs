@@ -162,8 +162,12 @@ impl App {
             // (When the system takes a chord for the menu, this is
             // the only way that press reaches Flux at all.)
             let held = std::mem::replace(&mut self.modifiers, chord.modifiers());
+            let refused = self.menu_row_refused(action);
             self.route_key(&KeyInput::from_chord(&chord), Some(action));
             self.modifiers = held;
+            if refused {
+                self.say_a_command_is_running();
+            }
         } else if !self.quit_takes(None, Some(action)) {
             // No key to stand in for: the same rules, applied here.
             if self.overlays.modal_open() {
@@ -173,9 +177,23 @@ impl App {
             // program has the keyboard they are its business.
             if !self.term.pty_owns_keyboard() || action.allowed_in_raw() {
                 self.run_action(action);
+            } else if self.menu_row_refused(action) {
+                self.say_a_command_is_running();
             }
         }
         self.view.request_redraw();
+    }
+
+    /// Whether the menu row of `action` does nothing because a program
+    /// has the keys, nothing is in front of the panes, and the action
+    /// says so then. The row replays the action's key, which is the
+    /// program's: the row must say why it did nothing.
+    fn menu_row_refused(&self, action: Action) -> bool {
+        action.says_when_a_program_has_the_keys()
+            && !action.allowed_in_raw()
+            && self.term.pty_owns_keyboard()
+            && !self.overlays.modal_open()
+            && !self.term.settings_shown()
     }
 
     /// Perform a keymap action. Returns false when the action declined

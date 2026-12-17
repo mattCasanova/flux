@@ -275,6 +275,13 @@ impl Action {
         )
     }
 
+    /// Its menu row says why it does nothing while a program has the
+    /// keys: Re-run block, whose key is then the program's (on the
+    /// Mac, a Cmd chord sends the program nothing).
+    pub(crate) const fn says_when_a_program_has_the_keys(self) -> bool {
+        matches!(self, Self::RerunBlock)
+    }
+
     /// Ends Flux, so it runs from under any overlay, and answers
     /// the question quitting asks.
     pub(crate) const fn is_quit(self) -> bool {

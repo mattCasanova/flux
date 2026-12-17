@@ -15,18 +15,23 @@ use super::App;
 impl App {
     /// The action: the line of the block picked out, or with none
     /// picked, of the newest block that ran and ended. Its scope
-    /// keeps it away while a program has the keys; should it come
-    /// then all the same, it does nothing.
+    /// keeps its key away while a program has the keys; from the
+    /// menu or the palette then, it says a command is running and
+    /// fills nothing.
     pub(super) fn rerun_block(&mut self) {
         if self.term.pty_owns_keyboard() {
-            log::warn!("re-run block came while a program has the keys; the box is not filled");
-            return;
+            return self.say_a_command_is_running();
         }
         let Some(rerun) = self.term.terminal().map(TerminalState::block_to_rerun) else {
             log::error!("re-run block came with no pane to take a block from");
             return;
         };
         self.put_back(rerun);
+    }
+
+    /// Why Re-run block fills nothing now.
+    pub(super) fn say_a_command_is_running(&mut self) {
+        self.flash_notice("a command is running".to_string(), NoticeTone::Info);
     }
 
     /// What a block to run again holds, acted on: its line into the

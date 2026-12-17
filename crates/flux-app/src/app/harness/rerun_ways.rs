@@ -7,7 +7,6 @@
 //! Enter, the line that sources the shell integration. Each test
 //! names the wrong build it fails on.
 
-use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::keys::Action;
@@ -50,22 +49,46 @@ fn with_the_find_bar_open_nothing_is_put_back() {
     assert_eq!(t.input(), "draft");
 }
 
-/// While a command runs the box is not there to fill: the action
-/// says so in the log and does nothing, and takes the key all the
-/// same (on Linux a key let go would reach the program as Ctrl+R).
-/// Wrong build: filling the hidden box.
+/// While a command runs the box is not there to fill. The palette
+/// offers the action no more, but one opened before the command
+/// started still does: its row says a command is running and sends
+/// nothing. The key bound to the action is the program's: on the Mac
+/// a Cmd chord sends it nothing; on Linux Ctrl+Shift+R reaches it as
+/// Ctrl+R. The menu row replays that key, and says a command is
+/// running. Wrong builds: filling the hidden box; the key taken from
+/// the program; the palette's row or the menu's saying nothing.
 #[test]
 fn while_a_command_runs_nothing_is_put_back() {
     let Some(mut t) = TestApp::new() else { return };
     run(&mut t, 0, "echo one");
     submit(&mut t, "sleep 9");
+    t.act(Action::CommandPalette);
     t.feed(0, b"sleep 9\r\n");
     t.feed(0, RUNNING);
-    let (took, log) = flux_testlog::logged(|| t.app.run_action(Action::RerunBlock));
-    assert!(took);
-    assert_eq!(t.input(), "");
-    let warned = flux_testlog::at(&log, Level::Warn);
-    assert_eq!(warned.len(), 1, "{log:?}");
+    let before = t.written(0);
+    t.type_text("re-run block");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.input(), "", "the palette");
+    assert_eq!(t.notice_text(), "a command is running", "the palette");
+    assert_eq!(t.written(0), before, "the palette");
+
+    let key = if cfg!(target_os = "macos") {
+        ""
+    } else {
+        "\x12"
+    };
+    t.act(Action::RerunBlock);
+    assert_eq!(t.input(), "", "the key");
+    assert_eq!(t.written(0), format!("{before}{key}"), "the key");
+
+    t.app.clock_ahead += std::time::Duration::from_secs(10);
+    t.app.run_timers(t.app.now());
+    assert!(!t.notice(), "the palette's notice is gone");
+    let before = t.written(0);
+    t.app.run_menu_action(Action::RerunBlock, t.app.now());
+    assert_eq!(t.input(), "", "the menu");
+    assert_eq!(t.notice_text(), "a command is running", "the menu");
+    assert_eq!(t.written(0), format!("{before}{key}"), "the menu");
 }
 
 /// The rows of the focused pane's view, as text.
