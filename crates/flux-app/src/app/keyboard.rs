@@ -18,7 +18,7 @@ mod autocomplete;
 mod prompt;
 
 use super::{App, KeyInput, PopupState};
-use crate::keys::Action;
+use crate::keys::{Action, Area, blocks, edit, panes, scroll, tabs, view};
 
 /// A key that only changes what other keys mean.
 const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
@@ -176,6 +176,10 @@ impl App {
 
     /// Perform a keymap action. Returns false when the action declined
     /// the key (Copy with nothing selected) so it falls through.
+    ///
+    /// Each category of actions is run by a function of its own,
+    /// handed the action as its category's own: the compiler asks
+    /// that function, and no other, for an arm for a new action.
     pub(super) fn run_action(&mut self, action: Action) -> bool {
         // With the settings page in front there is no pane and no
         // prompt: what acts on those does nothing, however it was
@@ -188,50 +192,100 @@ impl App {
         {
             return true;
         }
+        match action.area() {
+            Area::Tabs(action) => self.run_tab_action(action),
+            Area::Panes(action) => self.run_pane_action(action),
+            Area::Blocks(action) => self.run_block_action(action),
+            Area::Edit(action) => self.run_edit_action(action),
+            Area::Scroll(action) => self.run_scroll_action(action),
+            Area::View(action) => self.run_view_action(action),
+        }
+    }
+
+    /// Run an action of the Tabs category. It never declines.
+    fn run_tab_action(&mut self, action: tabs::Action) -> bool {
         match action {
-            Action::NewTab => self.new_tab(),
-            Action::CloseTab => self.close_current_tab(),
-            Action::NextTab => self.cycle_tab(1),
-            Action::PrevTab => self.cycle_tab(-1),
-            Action::Tab1
-            | Action::Tab2
-            | Action::Tab3
-            | Action::Tab4
-            | Action::Tab5
-            | Action::Tab6
-            | Action::Tab7
-            | Action::Tab8
-            | Action::Tab9 => self.go_to_tab(action),
-            Action::Find => self.toggle_search(),
-            Action::Copy => return self.handle_copy(),
-            Action::CopyBlockOutput => return self.copy_last_block_output(),
-            Action::Paste => self.handle_paste(),
-            Action::Undo | Action::Redo => self.undo_or_redo(action),
-            Action::ScrollLineUp => self.scroll_terminal(1),
-            Action::ScrollLineDown => self.scroll_terminal(-1),
-            Action::ScrollPageUp => self.scroll_page(true),
-            Action::ScrollPageDown => self.scroll_page(false),
-            Action::PrevBlock => self.step_block_selection(-1),
-            Action::NextBlock => self.step_block_selection(1),
-            Action::SplitRight => self.split_focused(crate::mux::SplitAxis::Horizontal),
-            Action::SplitDown => self.split_focused(crate::mux::SplitAxis::Vertical),
-            Action::ClosePane => self.close_focused_pane(),
-            Action::ZoomPane => self.toggle_pane_zoom(),
-            Action::FocusPaneLeft => return self.focus_pane_direction(-1, 0),
-            Action::FocusPaneRight => return self.focus_pane_direction(1, 0),
-            Action::FocusPaneUp => return self.focus_pane_direction(0, -1),
-            Action::FocusPaneDown => return self.focus_pane_direction(0, 1),
-            Action::ToggleSidebar => self.toggle_sidebar(),
-            Action::SidebarRail => self.toggle_sidebar_rail(),
-            Action::CommandPalette => self.toggle_palette(),
-            Action::ShowShortcuts => self.toggle_shortcuts(),
-            Action::FontBigger => self.step_font_size(1),
-            Action::FontSmaller => self.step_font_size(-1),
-            Action::FontReset => self.set_font_size(self.prefs.config.font.size),
-            Action::OpenSettings => self.open_settings(),
-            Action::OpenConfig => self.open_config_file(),
-            Action::PickTheme => self.toggle_theme_picker(),
-            Action::Quit => self.request_quit(),
+            tabs::Action::NewTab => self.new_tab(),
+            tabs::Action::CloseTab => self.close_current_tab(),
+            tabs::Action::NextTab => self.cycle_tab(1),
+            tabs::Action::PrevTab => self.cycle_tab(-1),
+            tabs::Action::Tab1
+            | tabs::Action::Tab2
+            | tabs::Action::Tab3
+            | tabs::Action::Tab4
+            | tabs::Action::Tab5
+            | tabs::Action::Tab6
+            | tabs::Action::Tab7
+            | tabs::Action::Tab8
+            | tabs::Action::Tab9 => self.go_to_tab(action.into()),
+        }
+        true
+    }
+
+    /// Run an action of the Panes category. Moving the focus declines
+    /// when the tab has one pane.
+    fn run_pane_action(&mut self, action: panes::Action) -> bool {
+        match action {
+            panes::Action::SplitRight => self.split_focused(crate::mux::SplitAxis::Horizontal),
+            panes::Action::SplitDown => self.split_focused(crate::mux::SplitAxis::Vertical),
+            panes::Action::ClosePane => self.close_focused_pane(),
+            panes::Action::ZoomPane => self.toggle_pane_zoom(),
+            panes::Action::FocusPaneLeft => return self.focus_pane_direction(-1, 0),
+            panes::Action::FocusPaneRight => return self.focus_pane_direction(1, 0),
+            panes::Action::FocusPaneUp => return self.focus_pane_direction(0, -1),
+            panes::Action::FocusPaneDown => return self.focus_pane_direction(0, 1),
+        }
+        true
+    }
+
+    /// Run an action of the Blocks category. Copying the last block's
+    /// output declines when there is none.
+    fn run_block_action(&mut self, action: blocks::Action) -> bool {
+        match action {
+            blocks::Action::PrevBlock => self.step_block_selection(-1),
+            blocks::Action::NextBlock => self.step_block_selection(1),
+            blocks::Action::CopyBlockOutput => return self.copy_last_block_output(),
+        }
+        true
+    }
+
+    /// Run an action of the Edit category. Copy declines with nothing
+    /// selected.
+    fn run_edit_action(&mut self, action: edit::Action) -> bool {
+        match action {
+            edit::Action::Copy => return self.handle_copy(),
+            edit::Action::Paste => self.handle_paste(),
+            edit::Action::Undo | edit::Action::Redo => self.undo_or_redo(action.into()),
+            edit::Action::Find => self.toggle_search(),
+        }
+        true
+    }
+
+    /// Run an action of the Scroll category. It never declines.
+    fn run_scroll_action(&mut self, action: scroll::Action) -> bool {
+        match action {
+            scroll::Action::ScrollLineUp => self.scroll_terminal(1),
+            scroll::Action::ScrollLineDown => self.scroll_terminal(-1),
+            scroll::Action::ScrollPageUp => self.scroll_page(true),
+            scroll::Action::ScrollPageDown => self.scroll_page(false),
+        }
+        true
+    }
+
+    /// Run an action of the View category. It never declines.
+    fn run_view_action(&mut self, action: view::Action) -> bool {
+        match action {
+            view::Action::ToggleSidebar => self.toggle_sidebar(),
+            view::Action::SidebarRail => self.toggle_sidebar_rail(),
+            view::Action::CommandPalette => self.toggle_palette(),
+            view::Action::ShowShortcuts => self.toggle_shortcuts(),
+            view::Action::FontBigger => self.step_font_size(1),
+            view::Action::FontSmaller => self.step_font_size(-1),
+            view::Action::FontReset => self.set_font_size(self.prefs.config.font.size),
+            view::Action::OpenSettings => self.open_settings(),
+            view::Action::OpenConfig => self.open_config_file(),
+            view::Action::PickTheme => self.toggle_theme_picker(),
+            view::Action::Quit => self.request_quit(),
         }
         true
     }
