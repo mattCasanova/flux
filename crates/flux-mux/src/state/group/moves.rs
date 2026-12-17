@@ -13,7 +13,8 @@ impl MuxState {
     /// group beyond that edge as its front: the boundary moves past
     /// it. Either way it stays on screen. Returns false, and does
     /// nothing, at either end of the list, with a page or no tab in
-    /// front, or for any other `step`, which is said.
+    /// front, or for any other `step` or a shell in no group, which
+    /// are bugs elsewhere and said.
     pub fn step_tab(&mut self, step: i32) -> bool {
         let up = match step {
             -1 => true,
@@ -24,10 +25,19 @@ impl MuxState {
             }
         };
         let index = self.current_tab;
+        let Some(id) = self
+            .tabs
+            .get(index)
+            .filter(|tab| tab.page().is_none())
+            .map(|tab| tab.id)
+        else {
+            return false;
+        };
         let Some((group, tabs)) = self
             .group_at(index)
             .and_then(|group| Some((group, self.range_of(group)?)))
         else {
+            log::error!("shell tab {id} is in no group; it does not move");
             return false;
         };
         // A shell is on screen, so none is remembered behind a page;

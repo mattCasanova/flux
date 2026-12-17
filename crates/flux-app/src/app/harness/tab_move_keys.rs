@@ -4,6 +4,8 @@
 //! running program never see them. Only the settings page, which is
 //! no tab to move, gets them.
 
+use flux_testlog::{at, logged};
+use log::Level;
 use winit::keyboard::{Key, ModifiersState};
 
 use crate::keys::{Action, Keymap};
@@ -101,4 +103,24 @@ fn a_running_program_is_sent_nothing_by_a_move() {
     assert_eq!(t.current_tab(), 0, "moved: now the first");
     t.act(Action::MoveTabUp);
     assert_eq!(t.written(1).split_off(before), "", "sent to the program");
+}
+
+/// One press runs the move once: with nowhere to go it is not run
+/// again as the key goes on. Seen through a shell the groups do not
+/// cover, whose every step is said.
+#[test]
+fn a_press_runs_the_move_once() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    // The shell and the page change places: the shell is past the
+    // group's one slot.
+    let mux = &mut t.app.term.mux;
+    mux.tabs.swap(0, 1);
+    mux.current_tab = 1;
+    for action in [Action::MoveTabUp, Action::MoveTabDown] {
+        let ((), log) = logged(|| t.act(action));
+        let errors = at(&log, Level::Error);
+        let said = errors.iter().filter(|line| line.contains("is in no group"));
+        assert_eq!(said.count(), 1, "{action:?}: {errors:?}");
+    }
 }

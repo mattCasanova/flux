@@ -191,23 +191,50 @@ fn a_step_with_nowhere_to_go_changes_nothing() {
     // The page sits after the last shell; down from that shell is the
     // list's end still, and with the page in front nothing moves, nor
     // is the shell it goes back to forgotten (the second, where the
-    // last is what a page with none remembered goes back to).
+    // last is what a page with none remembered goes back to). None of
+    // it is a bug, so none of it is said.
     let mut mux = grouped(&[2, 2]);
     mux.select_tab(1);
     mux.open_page(Page::Settings);
     assert_eq!(mux.shell_behind(), Some(1));
-    refused(&mut mux, 1, "the page in front, down");
-    refused(&mut mux, -1, "the page in front, up");
-    mux.select_tab(3);
-    refused(&mut mux, 1, "the last shell, down to the page");
-
-    refused(&mut mux_with_tabs(0), 1, "no tab");
+    let ((), log) = logged(|| {
+        refused(&mut mux, 1, "the page in front, down");
+        refused(&mut mux, -1, "the page in front, up");
+        mux.select_tab(3);
+        refused(&mut mux, 1, "the last shell, down to the page");
+        refused(&mut mux_with_tabs(0), 1, "no tab");
+    });
+    assert!(at(&log, Level::Error).is_empty(), "{log:?}");
 
     for step in [0, 2, -2] {
         let mut mux = grouped(&[2, 2]);
         let ((), log) = logged(|| refused(&mut mux, step, "a step of more than one"));
         let said = format!("a tab was to move {step} places; it moves one, up or down");
         assert_eq!(at(&log, Level::Error), [said.as_str()]);
+    }
+}
+
+/// A shell the groups do not cover is a bug elsewhere: a step from it
+/// is refused, and said each time.
+#[test]
+fn a_step_from_a_shell_in_no_group_is_refused_and_said() {
+    // The second shell and the page change places, the counts as they
+    // were: the page stands in the group's slots, the shell past them.
+    let mut mux = grouped(&[2]);
+    mux.select_tab(1);
+    mux.open_page(Page::Settings);
+    mux.tabs.swap(1, 2);
+    mux.current_tab = 2;
+    let said = format!(
+        "shell tab {} is in no group; it does not move",
+        mux.tabs[2].id
+    );
+    for step in [-1, 1] {
+        let before = whole(&mux);
+        let (moved, log) = logged(|| mux.step_tab(step));
+        assert!(!moved, "{step}");
+        assert_eq!(whole(&mux), before, "{step}");
+        assert_eq!(at(&log, Level::Error), [said.as_str()], "{step}");
     }
 }
 
