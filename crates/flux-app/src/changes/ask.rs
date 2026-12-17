@@ -15,6 +15,7 @@
 //! Flux waits for it to end.
 
 mod guards;
+mod stop;
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read};
@@ -30,6 +31,7 @@ use flux_changes::records::End;
 use super::AskError;
 use crate::stopwatch::Stopwatch;
 use guards::{ENV, SETTINGS, UNSET, filters_off};
+use stop::{AFTER_KILL, Process, past_limit};
 
 /// How long a call may take.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -215,8 +217,8 @@ impl Stream {
 enum Look {
     Running,
     Ended(ExitStatus),
-    /// Flux stopped it for printing more than is read.
-    Stopped,
+    /// It printed more than is read.
+    Over,
 }
 
 /// Why a wait ended without git ending.
@@ -224,16 +226,6 @@ enum Look {
 enum Waited {
     TimedOut,
     Broken(io::Error),
-}
-
-/// git ran past its time limit, and Flux tried to stop it: `stopped`
-/// is how that went. It is a timeout either way; a kill that failed
-/// is logged, as git may still be running.
-fn past_limit(stopped: io::Result<()>) -> Waited {
-    if let Err(error) = stopped {
-        log::warn!("git ran past its time limit and could not be stopped: {error}");
-    }
-    Waited::TimedOut
 }
 
 struct Running {
@@ -259,12 +251,15 @@ impl Running {
         loop {
             match self.look() {
                 Ok(Look::Ended(status)) => return Ok(self.ended(Some(status))),
-                Ok(Look::Stopped) => return Ok(self.ended(None)),
+                Ok(Look::Over) => {
+                    self.stop()?;
+                    return Ok(self.ended(None));
+                }
                 Ok(Look::Running) => {}
                 Err(error) => {
                     if let Err(stopping) = self.stop() {
                         log::warn!(
-                            "git: its output could not be read ({error}), and it could not be stopped: {stopping}"
+                            "git: its output could not be read ({error}), and it could not be stopped: {stopping:?}"
                         );
                     }
                     return Err(Waited::Broken(error));
@@ -280,8 +275,7 @@ impl Running {
     fn look(&mut self) -> io::Result<Look> {
         let came = self.out.drain()? | self.err.drain()?;
         if self.out.over {
-            self.stop()?;
-            return Ok(Look::Stopped);
+            return Ok(Look::Over);
         }
         if let Some(status) = self.child.try_wait()? {
             // What it wrote before it ended is all there to read.
@@ -295,11 +289,10 @@ impl Running {
         Ok(Look::Running)
     }
 
-    /// Kill git, and wait for it so no zombie is left.
-    fn stop(&mut self) -> io::Result<()> {
-        self.child.kill()?;
-        self.child.wait()?;
-        Ok(())
+    /// Kill git, and reap it so no zombie is left, waiting
+    /// [`AFTER_KILL`] at most.
+    fn stop(&mut self) -> Result<(), Waited> {
+        stop::stop(&mut self.child, AFTER_KILL)
     }
 
     fn ended(self, status: Option<ExitStatus>) -> Ended {
@@ -308,6 +301,16 @@ impl Running {
             out: self.out,
             err: self.err,
         }
+    }
+}
+
+impl Process for Child {
+    fn kill(&mut self) -> io::Result<()> {
+        Self::kill(self)
+    }
+
+    fn ended(&mut self) -> io::Result<bool> {
+        Ok(self.try_wait()?.is_some())
     }
 }
 
@@ -354,32 +357,4 @@ fn first_line(bytes: &[u8]) -> String {
 /// A path as an argument.
 pub(super) fn arg(path: &[u8]) -> OsString {
     OsStr::from_bytes(path).to_os_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use log::Level;
-
-    use super::{Waited, past_limit};
-
-    #[test]
-    fn a_kill_that_fails_past_the_limit_is_still_a_timeout_and_is_logged() {
-        let failed = std::io::Error::other("no such process");
-        let (waited, log) = flux_testlog::logged(|| past_limit(Err(failed)));
-        let Waited::TimedOut = waited else {
-            panic!("{waited:?}")
-        };
-        assert_eq!(
-            log,
-            [(
-                Level::Warn,
-                "git ran past its time limit and could not be stopped: no such process".to_owned()
-            )]
-        );
-        let (waited, log) = flux_testlog::logged(|| past_limit(Ok(())));
-        let Waited::TimedOut = waited else {
-            panic!("{waited:?}")
-        };
-        assert_eq!(log, []);
-    }
 }
