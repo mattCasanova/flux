@@ -270,6 +270,16 @@ fn a_hunk_git_does_not_write_is_refused_and_its_line_named() {
             5,
             "`\\` outside a hunk",
         ),
+        (
+            format!("{HEAD}@@ -1,2 +1,2 @@\n-a\n\\ hello\n+b\n c\n"),
+            7,
+            "a `\\` line that is not `\\ No newline at end of file`",
+        ),
+        (
+            format!("{HEAD}@@ -1 +1 @@\n-a\n+b\n\\ No newline\n"),
+            8,
+            "a `\\` line that is not `\\ No newline at end of file`",
+        ),
     ]);
 }
 

@@ -4,6 +4,10 @@
 use super::{Body, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, header};
 use crate::changes::records::End;
 
+/// The line git writes after one that ends its file with no newline
+/// (always in English: `ask.rs` sets `LC_ALL=C`).
+const NO_NEWLINE: &[u8] = b"\\ No newline at end of file";
+
 /// Where the reading is, and what it has made so far.
 #[derive(Default)]
 pub(super) struct Reader {
@@ -79,7 +83,7 @@ impl Reader {
         } else if line.starts_with(b"@@ ") {
             self.open_hunk(line)
         } else if line.starts_with(b"\\") {
-            self.mark()
+            self.mark(line)
         } else if self.hunk.is_none() {
             let part = self
                 .diff
@@ -153,7 +157,7 @@ impl Reader {
             Some((b' ', bytes)) => (Kind::Context, bytes),
             Some((b'-', bytes)) => (Kind::Removed, bytes),
             Some((b'+', bytes)) => (Kind::Added, bytes),
-            Some((b'\\', _)) => return self.mark(),
+            Some((b'\\', _)) => return self.mark(line),
             // `diff.suppressBlankEmpty` leaves out the space before
             // an empty line around the change.
             None => (Kind::Context, &[][..]),
@@ -179,8 +183,12 @@ impl Reader {
     }
 
     /// `\ No newline at end of file`: the line before it ends the
-    /// file it is in with no newline.
-    fn mark(&mut self) -> Result<(), &'static str> {
+    /// file it is in with no newline. Any other line that starts with
+    /// `\` is not git's.
+    fn mark(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        if line != NO_NEWLINE {
+            return Err("a `\\` line that is not `\\ No newline at end of file`");
+        }
         let place = self.hunk.as_ref().ok_or("`\\` outside a hunk")?;
         match place.last {
             None => Err("`\\` before any line of its hunk"),
