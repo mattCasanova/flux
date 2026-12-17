@@ -208,10 +208,10 @@ impl App {
             return;
         }
         let now = self.now();
-        // A drag that began in a pane and passes over the rail is
-        // still that drag: it does not open the panel.
+        // A drag that passes over the rail (begun in a pane, or a held
+        // divider) is still that drag: it does not open the panel.
         let on_panel =
-            !self.overlays.modal_open() && !self.mouse.dragging() && self.pointer_on_sidebar();
+            !self.overlays.modal_open() && !self.mouse.in_a_drag() && self.pointer_on_sidebar();
         if on_panel != self.sidebar.rail.opening() {
             self.sidebar
                 .rail

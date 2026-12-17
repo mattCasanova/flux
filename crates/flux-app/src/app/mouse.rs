@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+mod divider;
 mod guard;
 mod menu;
 mod place;
@@ -28,6 +29,7 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton};
 
 use flux_types::CellPos;
+use winit::window::CursorIcon;
 
 use super::App;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
@@ -49,6 +51,9 @@ pub(crate) enum Drag {
         /// The width it had when taken hold of.
         began_at: f32,
     },
+    /// A divider between two split panes is held, to give one more
+    /// room and the other less.
+    Divider(flux_mux::Divider),
 }
 
 /// The pointer: where it is, what the held button is dragging, and
@@ -72,9 +77,8 @@ pub(crate) struct MouseState {
     /// that follows it must be too, or it would act as a click on
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
-    /// The pointer is drawn as the two-way arrow of a divider that
-    /// can be dragged.
-    pub(super) resize_pointer: bool,
+    /// The shape the pointer was last drawn in.
+    pub(super) pointer: CursorIcon,
     /// When and where a press last took a row of the completion menu
     /// or the history panel (or landed on either).
     pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
@@ -108,7 +112,7 @@ impl Default for MouseState {
             last_autoscroll: None,
             last_forwarded_cell: None,
             swallow_release: false,
-            resize_pointer: false,
+            pointer: CursorIcon::Default,
             took_row: None,
             click_guard: None,
             filled_from: None,
@@ -123,6 +127,18 @@ impl MouseState {
     /// selection, or one forwarded to the program there.
     pub(crate) const fn dragging(&self) -> bool {
         matches!(self.drag, Drag::Selecting | Drag::Forwarding)
+    }
+
+    /// The left button is held on a drag of any kind: begun in a
+    /// pane, or on the sidebar's edge, or on a divider. While it is,
+    /// the pointer lights no row of the sidebar and opens no rail.
+    pub(crate) const fn in_a_drag(&self) -> bool {
+        match self.drag {
+            Drag::None => false,
+            Drag::Selecting | Drag::Forwarding | Drag::SidebarEdge { .. } | Drag::Divider(_) => {
+                true
+            }
+        }
     }
 
     /// What the left button, if held, is dragging.
@@ -143,7 +159,7 @@ impl MouseState {
     pub(crate) const fn sidebar_drag(&self) -> Option<f32> {
         match self.drag {
             Drag::SidebarEdge { began_at } => Some(began_at),
-            Drag::None | Drag::Selecting | Drag::Forwarding => None,
+            Drag::None | Drag::Selecting | Drag::Forwarding | Drag::Divider(_) => None,
         }
     }
 
@@ -168,10 +184,23 @@ impl App {
     /// it was dragged to is written to the config. A selection just
     /// stops where it was; the text stays selected. A drag being
     /// forwarded stops being forwarded, and the program is sent
-    /// nothing for it here.
+    /// nothing for it here. A held divider is just let go: its ratio
+    /// was kept as it moved, and the pointer is drawn again for what
+    /// it is over now.
     pub(in crate::app) fn begin_drag(&mut self, new: Drag) {
         self.end_sidebar_drag();
+        let was_divider = self.mouse.divider_drag().is_some();
         self.mouse.drag = new;
+        if was_divider {
+            self.show_pointer_shape();
+        }
+    }
+
+    /// The window lost the keyboard, and the button's release may go
+    /// with it: a held sidebar edge or divider is let go.
+    pub(super) fn let_go_of_edges(&mut self) {
+        self.end_sidebar_drag();
+        self.cut_divider_drag_short();
     }
 
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
@@ -260,7 +289,10 @@ impl App {
         }
         if matches!(state, ElementState::Pressed) {
             let pos = self.mouse.last_cursor_pos;
-            if self.press_on_chrome(pos) || self.press_before_the_pane(pos) {
+            if self.press_on_chrome(pos)
+                || self.press_before_the_pane(pos)
+                || self.press_on_divider()
+            {
                 return;
             }
         }
@@ -317,25 +349,36 @@ impl App {
     }
 
     /// Draw the pointer as what it is over: a two-way arrow on the
-    /// sidebar's edge (and for as long as it is dragged), the usual
-    /// arrow elsewhere.
+    /// sidebar's edge or a divider (and for as long as either is
+    /// dragged), the usual arrow elsewhere.
     pub(super) fn show_pointer_shape(&mut self) {
+        let shape = self.pointer_shape();
+        if shape != self.mouse.pointer {
+            self.mouse.pointer = shape;
+            if let Some(window) = &self.view.window {
+                window.set_cursor(shape);
+            }
+        }
+    }
+
+    /// The shape the pointer is to be drawn in: the first that fits
+    /// of the sidebar's edge (held, or under the pointer), a divider
+    /// (held, or under the pointer), and the arrow.
+    fn pointer_shape(&self) -> CursorIcon {
         let at = self.mouse.last_cursor_pos;
-        // Not while text is being selected: that drag may cross the
-        // edge, and is not about to take hold of it.
+        // Not while text is being selected or a divider is held: that
+        // drag may cross the edge, and is not about to take hold of it.
         let resize = self.mouse.sidebar_drag().is_some()
-            || (self.mouse.in_window
+            || (self.mouse.divider_drag().is_none()
+                && self.mouse.in_window
                 && self.mouse.drag() != Drag::Selecting
                 && self.on_sidebar_edge(at.x, at.y));
-        if resize != self.mouse.resize_pointer {
-            self.mouse.resize_pointer = resize;
-            if let Some(window) = &self.view.window {
-                window.set_cursor(if resize {
-                    winit::window::CursorIcon::ColResize
-                } else {
-                    winit::window::CursorIcon::Default
-                });
-            }
+        if resize {
+            CursorIcon::ColResize
+        } else if let Some(axis) = self.divider_pointer() {
+            divider::pointer_for(axis)
+        } else {
+            CursorIcon::Default
         }
     }
 

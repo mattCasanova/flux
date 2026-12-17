@@ -1,6 +1,8 @@
 //! Dragging the sidebar's edge to resize it.
 
+use winit::event::WindowEvent;
 use winit::keyboard::NamedKey;
+use winit::window::CursorIcon;
 
 use crate::keys::Action;
 
@@ -56,9 +58,9 @@ impl BeforeTheDrag {
 /// Near the edge the pointer is the two-way arrow; away, not.
 fn the_pointer_near_the_edge_is_the_two_way_arrow(t: &mut TestApp, edge: f64) {
     t.move_to(edge + 60.0, 400.0);
-    assert!(!t.app.mouse.resize_pointer);
+    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
     t.move_to(edge + 2.0, 400.0);
-    assert!(t.app.mouse.resize_pointer);
+    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
 }
 
 /// A press and release with no move between changes nothing and
@@ -116,7 +118,7 @@ fn a_drag_resizes_as_it_moves_and_saves_when_let_go(
     assert_eq!(t.written(0), before.sent);
     // Let go away from the edge, the pointer is the arrow again.
     t.move_to(before.edge + 400.0, 400.0);
-    assert!(!t.app.mouse.resize_pointer);
+    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
 }
 
 /// It stops at the narrowest and the widest the settings allow.
@@ -157,7 +159,7 @@ fn an_overlay_opening_ends_the_drag(t: &mut TestApp, scratch: &Scratch) {
     t.key(NamedKey::Escape);
     t.move_to(900.0, 400.0);
     assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
-    assert!(!t.app.mouse.resize_pointer);
+    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
 }
 
 /// Hiding the sidebar mid-drag ends it too.
@@ -187,7 +189,7 @@ fn a_rail_has_no_edge_to_drag(t: &mut TestApp) {
     t.settle_rail();
     let rail = f64::from(t.app.sidebar_width_px());
     t.move_to(rail, 400.0);
-    assert!(!t.app.mouse.resize_pointer);
+    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
     t.mouse_down();
     t.move_to(rail + 100.0, 400.0);
     t.mouse_up();
@@ -207,15 +209,8 @@ fn a_press_elsewhere_lets_go_of_a_held_edge_and_saves_the_width() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let edge = f64::from(t.app.sidebar_width_px());
-    t.move_to(edge, 400.0);
-    t.mouse_down();
-    t.move_to(5_000.0, 400.0);
+    held_at_the_widest(&mut t, &scratch);
     assert_eq!(t.app.prefs.config.sidebar.width, 480.0);
-    assert!(
-        !TestApp::config_text(&scratch).contains("width = 480"),
-        "written only when let go"
-    );
     // No release. The next press is far from the edge.
     t.mouse_down();
     assert_eq!(t.app.mouse.sidebar_drag(), None);
@@ -228,4 +223,58 @@ fn a_press_elsewhere_lets_go_of_a_held_edge_and_saves_the_width() {
     t.move_to(3_000.0, 300.0);
     assert_eq!(t.app.prefs.config.sidebar.width, 480.0);
     assert!(!t.app.mouse.dragging());
+}
+
+/// Take hold of the sidebar's edge and drag it past the widest, with
+/// no release: the width is not yet written.
+fn held_at_the_widest(t: &mut TestApp, scratch: &Scratch) {
+    let edge = f64::from(t.app.sidebar_width_px());
+    t.move_to(edge, 400.0);
+    t.mouse_down();
+    t.move_to(5_000.0, 400.0);
+    assert!(t.app.mouse.sidebar_drag().is_some());
+    assert!(
+        !TestApp::config_text(scratch).contains("width = 480"),
+        "written only when let go"
+    );
+}
+
+/// The window loses the keyboard with the edge held, and the release
+/// may go with it: the edge is let go then, and the width it was
+/// dragged to (the widest) is in the config. A later move resizes
+/// nothing.
+#[test]
+fn losing_the_window_lets_go_of_a_held_edge() {
+    let scratch = Scratch::new("sidebar-drag-focus-lost");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    held_at_the_widest(&mut t, &scratch);
+    t.app.on_window_event(WindowEvent::Focused(false));
+    assert_eq!(t.app.mouse.sidebar_drag(), None);
+    assert!(TestApp::config_text(&scratch).contains("width = 480"));
+    let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();
+    t.move_to(600.0, 400.0);
+    assert_eq!(t.app.term.mux.focused_pane().unwrap().terminal.cols(), cols);
+}
+
+/// The edge held and dragged in over the rows, a key changes what is
+/// under the still pointer (here the next tab): no row lights.
+#[test]
+fn a_key_under_a_held_edge_lights_no_row() {
+    let scratch = Scratch::new("sidebar-drag-key");
+    let Some(mut t) = TestApp::watching(&scratch) else {
+        return;
+    };
+    t.act(Action::NewTab);
+    t.act(Action::PrevTab);
+    let edge = f64::from(t.app.sidebar_width_px());
+    let (_, row_y) = t.sidebar_entry(0);
+    t.move_to(edge, row_y);
+    t.mouse_down();
+    t.move_to(60.0, row_y);
+    assert!(t.app.mouse.sidebar_drag().is_some() && t.app.on_sidebar(60.0, row_y));
+    t.act(Action::NextTab);
+    assert_eq!(t.app.sidebar.hover, None);
+    t.mouse_up();
 }

@@ -91,14 +91,7 @@ impl PaneNode {
         } = self
         {
             let (a, b) = split_rect(available, *axis, *ratio, gutter);
-            out.push(match axis {
-                SplitAxis::Horizontal => {
-                    Rect::new(a.x + a.width, a.y, b.x - (a.x + a.width), a.height)
-                }
-                SplitAxis::Vertical => {
-                    Rect::new(a.x, a.y + a.height, a.width, b.y - (a.y + a.height))
-                }
-            });
+            out.push(gap_between(a, b, *axis));
             first.dividers(a, gutter, out);
             second.dividers(b, gutter, out);
         }
@@ -222,8 +215,17 @@ impl PaneNode {
     }
 }
 
+/// The gap between `a` and `b`, the two halves of a split along
+/// `axis`: the strip from the far edge of `a` to the near edge of `b`.
+pub(crate) fn gap_between(a: Rect, b: Rect, axis: SplitAxis) -> Rect {
+    match axis {
+        SplitAxis::Horizontal => Rect::new(a.x + a.width, a.y, b.x - (a.x + a.width), a.height),
+        SplitAxis::Vertical => Rect::new(a.x, a.y + a.height, a.width, b.y - (a.y + a.height)),
+    }
+}
+
 /// Split `r` along `axis` at `ratio`, leaving `g` pixels between.
-fn split_rect(r: Rect, axis: SplitAxis, ratio: f32, g: f32) -> (Rect, Rect) {
+pub(crate) fn split_rect(r: Rect, axis: SplitAxis, ratio: f32, g: f32) -> (Rect, Rect) {
     match axis {
         SplitAxis::Horizontal => {
             let w = ((r.width - g) * ratio).max(0.0);

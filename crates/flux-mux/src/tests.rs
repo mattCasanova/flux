@@ -1,6 +1,7 @@
 //! Tests of the tab and pane model, by what they test.
 
 mod attention;
+mod dividers;
 mod geometry;
 mod groups;
 mod kept_line;

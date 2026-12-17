@@ -4,27 +4,8 @@
 //! the trip through the saved file. Each kind of step is counted, and
 //! held to a floor, so the runs cannot pass by doing nothing.
 
-use super::super::support::{mux_with_tabs, seed};
+use super::super::support::{Dice, mux_with_tabs, seed};
 use crate::{Layout, MuxState, Page};
-
-/// A small generator of its own (xorshift): the same numbers on every
-/// run, so a failure can be run again.
-struct Dice(u64);
-
-impl Dice {
-    /// A number below `n`, which is not 0.
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(n).unwrap()).unwrap()
-    }
-
-    /// Forward or back.
-    fn step(&mut self) -> i32 {
-        if self.below(2) == 0 { 1 } else { -1 }
-    }
-}
 
 /// One change, picked by `dice`; what it was, for a failure's report.
 fn one_step(mux: &mut MuxState, dice: &mut Dice) -> String {

@@ -40,8 +40,9 @@ impl App {
     /// pointer is offered at once: a key is never the first click of
     /// a double-click.
     pub(in crate::app) fn hover_under_pointer(&mut self) {
-        let offers_nothing =
-            self.mouse.dragging() || self.overlays.modal_open() || self.pointer_is_on_click_guard();
+        let offers_nothing = self.mouse.in_a_drag()
+            || self.overlays.modal_open()
+            || self.pointer_is_on_click_guard();
         let row = if offers_nothing {
             None
         } else {

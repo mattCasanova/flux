@@ -107,38 +107,69 @@ impl App {
         false
     }
 
+    /// Whether (`x`, `y`) is on the completion menu, the card beside
+    /// it, or the history panel: a press there is theirs, and nothing
+    /// under them hears of it.
+    pub(super) fn on_menu_or_history(&self, x: f32, y: f32) -> bool {
+        self.on_completion_menu(x, y) || self.on_history_panel(x, y)
+    }
+
+    /// Whether (`x`, `y`) is on the completion menu: a row of it, the
+    /// rest of it, or the card beside it.
+    fn on_completion_menu(&self, x: f32, y: f32) -> bool {
+        let Some(renderer) = &self.view.renderer else {
+            return false;
+        };
+        matches!(self.overlays.popup, PopupState::Autocomplete)
+            && (renderer.autocomplete_row_at(x, y).is_some()
+                || renderer
+                    .autocomplete_rect()
+                    .is_some_and(|r| inside(r, x, y))
+                || renderer
+                    .autocomplete_detail_rect()
+                    .is_some_and(|r| inside(r, x, y)))
+    }
+
+    /// Whether (`x`, `y`) is on the history panel.
+    fn on_history_panel(&self, x: f32, y: f32) -> bool {
+        self.view.renderer.as_ref().is_some_and(|renderer| {
+            renderer
+                .history_panel_rect()
+                .is_some_and(|r| inside(r, x, y))
+        })
+    }
+
     /// A press on the completion menu or the history panel: on a
     /// row, it takes that row (the name is filled in; the command is
     /// put in the input box to edit or run). Anywhere else on either
     /// it does nothing, and is not a click on the pane underneath.
     /// False if the press was on neither.
     fn click_on_menu_or_history(&mut self, x: f32, y: f32) -> bool {
-        let Some(renderer) = &self.view.renderer else {
-            return false;
-        };
-        let inside = |rect: flux_types::Rect| {
-            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
-        };
-        if matches!(self.overlays.popup, PopupState::Autocomplete) {
-            if let Some(row) = renderer.autocomplete_row_at(x, y) {
+        if self.on_completion_menu(x, y) {
+            let row = self
+                .view
+                .renderer
+                .as_ref()
+                .and_then(|renderer| renderer.autocomplete_row_at(x, y));
+            if let Some(row) = row {
                 let index = self.typing.menu_first + row;
                 if self.typing.autocomplete.select(index) {
                     self.commit_autocomplete_selection();
                 } else {
                     log::error!("the completion menu drew row {index}, which it does not have");
                 }
-                return true;
             }
-            let on_menu = renderer.autocomplete_rect().is_some_and(inside)
-                || renderer.autocomplete_detail_rect().is_some_and(inside);
-            if on_menu {
-                return true;
-            }
+            return true;
         }
-        if !renderer.history_panel_rect().is_some_and(inside) {
+        if !self.on_history_panel(x, y) {
             return false;
         }
-        let row = renderer.history_rows().and_then(|(top, row_h, count)| {
+        let rows = self
+            .view
+            .renderer
+            .as_ref()
+            .and_then(flux_renderer::Renderer::history_rows);
+        let row = rows.and_then(|(top, row_h, count)| {
             let row = ((y - top) / row_h).floor();
             (y >= top && num::usize_from_f32(row) < count).then_some(num::usize_from_f32(row))
         });
@@ -301,4 +332,10 @@ impl App {
             self.view.request_redraw();
         }
     }
+}
+
+/// Whether `rect` holds (`x`, `y`): its first pixel is in it, and the
+/// first pixel past it is not.
+fn inside(rect: flux_types::Rect, x: f32, y: f32) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
 }

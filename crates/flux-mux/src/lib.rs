@@ -11,6 +11,7 @@
 //! by walking the tree over the content rectangle.
 
 mod clipboard;
+mod divider;
 pub mod layout;
 mod name;
 mod pane;
@@ -19,6 +20,7 @@ mod tab;
 mod tree;
 
 pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
+pub use divider::{Divider, DividerMove, PaneFloor};
 pub use layout::{Layout, NodeLayout, TabLayout};
 pub use name::MOST_NAME_CHARS;
 pub use pane::{

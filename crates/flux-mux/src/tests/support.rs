@@ -180,3 +180,23 @@ pub(super) fn feed(mux: &mut MuxState, tab: usize, bytes: &[u8]) {
         .process_bytes(bytes, std::time::Instant::now());
     mux.track_activity();
 }
+
+/// A small generator for the generated tests (xorshift): the same
+/// numbers on every run from the same seed, so a failure can be run
+/// again.
+pub(super) struct Dice(pub(super) u64);
+
+impl Dice {
+    /// A number below `n`, which is not 0.
+    pub(super) fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % u64::try_from(n).unwrap()).unwrap()
+    }
+
+    /// Forward or back.
+    pub(super) fn step(&mut self) -> i32 {
+        if self.below(2) == 0 { 1 } else { -1 }
+    }
+}

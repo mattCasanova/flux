@@ -74,7 +74,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   is saved to `[sidebar] width` when you let go.
 - **Tabs and splits.** `Cmd+T` tabs, `Cmd+Enter` / `Cmd+Shift+Enter` splits,
   each pane a self-contained terminal with its own input box. A new
-  tab or split opens in the folder of the pane you were in.
+  tab or split opens in the folder of the pane you were in. Drag the
+  gap between two panes to resize them; the split is kept with the
+  session.
 - **The pane in focus** has a border all the way round, in the
   theme's `pane_accent`. The cursor is a block or an underline and
   can blink (`[cursor] style`, `blink`, or Settings); the lines and
