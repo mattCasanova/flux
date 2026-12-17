@@ -7,7 +7,13 @@ use super::is_modifier;
 impl App {
     /// Cooked-mode key handling — keystrokes go through the Flux input editor,
     /// Enter submits the composed line, `Ctrl+<letter>` bypasses the editor.
-    pub(super) fn handle_keyboard_cooked(&mut self, event: &KeyInput) {
+    ///
+    /// `in_search`: a search of the history was on when the key came.
+    /// Past the search, the key has ended it (here, or before as an
+    /// action), and it takes nothing offered after the cursor: the box
+    /// showed the search, so what is offered was not on screen.
+    pub(super) fn handle_keyboard_cooked(&mut self, event: &KeyInput, in_search: bool) {
+        use flux_input::InputEditor;
         use winit::keyboard::{Key, NamedKey};
 
         // A search of the history has the keys first.
@@ -21,7 +27,7 @@ impl App {
                 self.dismiss_popup();
             }
             self.take_in_shell_history();
-            self.edit_input(false, flux_input::InputEditor::search_start);
+            self.edit_input(false, InputEditor::search_start);
             return;
         }
 
@@ -44,15 +50,11 @@ impl App {
             NamedKey::ArrowLeft => self.edit_input(false, |editor| {
                 editor.move_left();
             }),
-            NamedKey::ArrowRight => self.edit_input(false, |editor| {
-                editor.move_right();
-            }),
+            NamedKey::ArrowRight => self.take_or_move(in_search, true, InputEditor::move_right),
             NamedKey::Home => self.edit_input(false, |editor| {
                 editor.home_line();
             }),
-            NamedKey::End => self.edit_input(false, |editor| {
-                editor.end_line();
-            }),
+            NamedKey::End => self.take_or_move(in_search, false, InputEditor::end_line),
             NamedKey::ArrowUp => self.arrow_up_at_prompt(),
             NamedKey::ArrowDown => self.arrow_down_at_prompt(),
             NamedKey::Escape => {
@@ -82,6 +84,45 @@ impl App {
             self.maybe_update_autocomplete();
         }
         self.view.request_redraw();
+    }
+
+    /// Whether the input box may offer the rest of a past command
+    /// after its cursor: not while the completion menu is up. Right
+    /// and End are not the menu's keys and fall through to the box,
+    /// where they would take what the menu hides. What is drawn and
+    /// what the keys take both ask here.
+    pub(in crate::app) const fn may_suggest(&self) -> bool {
+        !matches!(self.overlays.popup, PopupState::Autocomplete)
+    }
+
+    /// Right and End at the prompt. Bare, each takes the whole of what
+    /// the box offers after its cursor, the rest of a past command;
+    /// with Alt, Right (`alt_takes_word`) takes its next word. With
+    /// nothing offered, or any other modifier held, the key moves as
+    /// it always has: `step`. So it does when it ended a search of the
+    /// history (`ended_search`): what is offered was not on screen.
+    fn take_or_move(
+        &mut self,
+        ended_search: bool,
+        alt_takes_word: bool,
+        step: fn(&mut flux_input::InputEditor),
+    ) {
+        use flux_input::InputEditor;
+        let held = self.modifiers;
+        let take: Option<fn(&mut InputEditor) -> bool> = if ended_search || !self.may_suggest() {
+            None
+        } else if held.is_empty() {
+            Some(InputEditor::take_suggestion)
+        } else if alt_takes_word && held == winit::keyboard::ModifiersState::ALT {
+            Some(InputEditor::take_suggested_word)
+        } else {
+            None
+        };
+        self.edit_input(false, |editor| {
+            if !take.is_some_and(|take| take(editor)) {
+                step(editor);
+            }
+        });
     }
 
     /// Enter at the prompt: Shift+Enter adds a line, Enter submits.
@@ -144,7 +185,8 @@ impl App {
     /// what matches, Esc gives it up. True if the search took the
     /// key; any other key ends the search with the command stood on
     /// left in the box, and is then handled as usual — so Enter runs
-    /// it, and Left starts editing it.
+    /// it, and Left starts editing it — but for taking what is
+    /// offered after the cursor (see [`Self::handle_keyboard_cooked`]).
     fn key_in_history_search(&mut self, event: &KeyInput) -> bool {
         use winit::keyboard::{Key, NamedKey};
         let typed = event.text.as_deref().filter(|text| {

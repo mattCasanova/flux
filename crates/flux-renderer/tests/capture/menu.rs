@@ -25,6 +25,7 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
         text: "cd s".into(),
         cursor: Some((0, 4)),
         paint: Vec::new(),
+        suggestion: None,
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
@@ -88,6 +89,7 @@ fn bar_to_complete_in(renderer: &mut Renderer) -> (usize, f32) {
         text: "cd ".into(),
         cursor: Some((0, 3)),
         paint: Vec::new(),
+        suggestion: None,
     }]);
     (3 + flux_renderer::INPUT_PREFIX_COLS, bar_y + cell_h)
 }
@@ -226,6 +228,7 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
         text: "cd ".into(),
         cursor: Some((0, 3)),
         paint: Vec::new(),
+        suggestion: None,
     }]);
     let cursor_row_y = bar_y + cell_h;
     let name = "a-directory-with-a-very-long-name-indeed/";

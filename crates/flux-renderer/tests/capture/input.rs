@@ -27,6 +27,7 @@ fn the_input_bar_paints_its_text_as_told() {
             color: Some(red),
             underline: false,
         }],
+        suggestion: None,
     };
     renderer.set_input_bars(&[bar(Some((0, 0)))]);
     let frame = renderer.capture().unwrap();
@@ -65,6 +66,7 @@ fn text_is_redrawn_at_the_new_size_after_a_font_rebuild() {
             text: "MMMM".into(),
             cursor: None,
             paint: Vec::new(),
+            suggestion: None,
         }]);
         renderer.capture().unwrap()
     };

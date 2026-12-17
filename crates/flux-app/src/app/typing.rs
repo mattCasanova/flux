@@ -45,6 +45,10 @@ pub(crate) struct Typing {
     /// How the focused input box was last painted, for tests to read.
     #[cfg(test)]
     pub(crate) input_paint: Vec<flux_renderer::InputPaint>,
+    /// The focused input bar as last handed to the renderer, for
+    /// tests to read.
+    #[cfg(test)]
+    pub(crate) input_bar: Option<flux_renderer::InputBar>,
 }
 
 impl Typing {
@@ -62,6 +66,8 @@ impl Typing {
             slow_folders: HashSet::new(),
             #[cfg(test)]
             input_paint: Vec::new(),
+            #[cfg(test)]
+            input_bar: None,
         }
     }
 

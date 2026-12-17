@@ -35,6 +35,14 @@ pub struct InputBar {
     /// Colors for parts of `text`, by character position (newlines
     /// counted). Empty for one plain color.
     pub paint: Vec<InputPaint>,
+    /// The rest of a past command, offered after the cursor: drawn
+    /// dim from the end of the cursor's line, a block cursor on its
+    /// first character. Not part of `text`, so not painted. As much of
+    /// its first line as fits in the bar is drawn, and `…` after that
+    /// when it is not all (the bar does not grow for it). Drawn only
+    /// with a cursor; the app gives one only with the cursor at the
+    /// end of the text.
+    pub suggestion: Option<String>,
 }
 
 /// How to draw characters `start..end` of an input bar's text.
@@ -72,13 +80,46 @@ fn painted(bar: &InputBar) -> Vec<Painted> {
 }
 
 /// How many cells the cursor covers on character `col` of `text`:
-/// that character's, and one at the end of the line or on a
-/// character of no width.
-fn cursor_cells(text: &str, col: usize) -> usize {
-    match text.chars().nth(col) {
-        Some(under) => cells::char_cells(under).max(1),
+/// that character's; at the end of the line, the first of `after`
+/// (what is offered there); one where there is no character, or on
+/// one of no width. No more than `left`, the cells from the cursor
+/// to the bar's edge, while there are any: a wide character on the
+/// last column does not take the block past the edge.
+fn cursor_cells(text: &str, col: usize, after: &str, left: usize) -> usize {
+    let under = if col == text.chars().count() {
+        after.chars().next()
+    } else {
+        text.chars().nth(col)
+    };
+    let cells = match under {
+        Some(under) => cells::char_cells(under),
         None => 1,
+    };
+    cells.min(left).max(1)
+}
+
+/// What `bar` offers after its cursor, as drawn on line `index` in
+/// `room`, the cells left after the line's text: as much of the
+/// first line of its suggestion as fits, and `…` after it, in a cell
+/// of the room, when that is not all of the suggestion. Empty on a
+/// line the cursor is not on, with nothing offered, and with no room.
+fn offered_on(bar: &InputBar, index: usize, room: usize) -> String {
+    let on_line = bar.cursor.is_some_and(|(row, _)| row == index);
+    let Some(rest) = bar.suggestion.as_deref().filter(|_| on_line) else {
+        return String::new();
+    };
+    let (first, goes_on) = match rest.split_once('\n') {
+        Some((first, _)) => (first, true),
+        None => (rest, false),
+    };
+    if !goes_on && cells::str_cells(first) <= room {
+        return first.to_owned();
     }
+    let Some(before_mark) = room.checked_sub(1) else {
+        return String::new();
+    };
+    let shown = cells::chars_that_fit(first, before_mark);
+    first.chars().take(shown).chain(['…']).collect()
 }
 
 /// One line of a bar's text, and where it is.
@@ -86,6 +127,10 @@ struct Line<'t> {
     /// Which line of the text it is, from 0.
     index: usize,
     text: &'t str,
+    /// The cells between the prompt and the text: none for a line of
+    /// the text; for what is offered after the cursor, those of the
+    /// line it follows.
+    from: usize,
     /// The top of the line, in pixels.
     y: f32,
     /// The paint of the whole text, and where this line starts in it.
@@ -130,6 +175,7 @@ impl Renderer {
             let line = Line {
                 index,
                 text,
+                from: 0,
                 y: bar_y + num::f32_from_usize(1 + index) * cell_h,
                 painted: &painted,
                 start,
@@ -141,13 +187,13 @@ impl Renderer {
     }
 
     /// One line of a bar: its prompt, the cursor if it is on this
-    /// line, and its text.
+    /// line, its text, and what is offered after the cursor.
     fn input_line(&mut self, bar: &InputBar, line: &Line<'_>, instances: &mut Vec<CellInstance>) {
         self.input_prefix(bar, line, instances);
-        let cursor_col = bar
-            .cursor
-            .filter(|&(row, _)| row == line.index && self.cursor_on)
-            .map(|(_, col)| col);
+        let cursor_col = self.cursor_col_on(bar, line);
+        let cols = self.bar_cols(bar);
+        let room = cols.saturating_sub(PREFIX_CHARS + cells::str_cells(line.text));
+        let offered = offered_on(bar, line.index, room);
         let block = self.cursor_style == crate::CursorStyle::Block;
         // A block goes under its character; an underline over it, or
         // a letter's tail would cut it.
@@ -156,7 +202,8 @@ impl Renderer {
             let before = PREFIX_CHARS + cells::cells_before(line.text, col);
             let x = bar.origin[0] + num::f32_from_usize(before) * self.atlas.cell_width;
             let (position, [width, height]) = self.cursor_rect(x, line.y);
-            let span = num::f32_from_usize(cursor_cells(line.text, col));
+            let left = cols.saturating_sub(before);
+            let span = num::f32_from_usize(cursor_cells(line.text, col, &offered, left));
             let cursor = CellInstance::solid(position, [width * span, height], self.ui.cursor);
             if block {
                 instances.push(cursor);
@@ -165,14 +212,58 @@ impl Renderer {
             }
         }
         self.input_text(bar, line, cursor_col, instances);
+        self.input_offered(bar, line, &offered, instances);
         instances.extend(late_cursor);
+    }
+
+    /// How many whole cells wide `bar` is, the prompt's included.
+    fn bar_cols(&self, bar: &InputBar) -> usize {
+        num::usize_from_f32(bar.width / self.atlas.cell_width)
+    }
+
+    /// The column of the cursor on `line`: `None` when it is on
+    /// another line, or in the off half of a blink.
+    fn cursor_col_on(&self, bar: &InputBar, line: &Line<'_>) -> Option<usize> {
+        bar.cursor
+            .filter(|&(row, _)| row == line.index && self.cursor_on)
+            .map(|(_, col)| col)
+    }
+
+    /// What is offered after the cursor (`offered`, from
+    /// [`offered_on`]), dim, from where the text of `line` ends. A
+    /// block cursor at the end of the line is on its first character.
+    fn input_offered(
+        &mut self,
+        bar: &InputBar,
+        line: &Line<'_>,
+        offered: &str,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        if offered.is_empty() {
+            return;
+        }
+        let dim = vec![(Some(self.ui.input_dim), false); offered.chars().count()];
+        let after = Line {
+            index: line.index,
+            text: offered,
+            from: cells::str_cells(line.text),
+            y: line.y,
+            painted: &dim,
+            start: 0,
+        };
+        let at_end = line.text.chars().count();
+        let on_first = self
+            .cursor_col_on(bar, line)
+            .filter(|&col| col == at_end)
+            .map(|_| 0);
+        self.input_text(bar, &after, on_first, instances);
     }
 
     /// The prompt before a bar's first line, or the indent before
     /// each line after it.
     fn input_prefix(&mut self, bar: &InputBar, line: &Line<'_>, instances: &mut Vec<CellInstance>) {
         let cell_w = self.atlas.cell_width;
-        let max_cols = num::usize_from_f32(bar.width / cell_w);
+        let max_cols = self.bar_cols(bar);
         let prefix = if line.index == 0 {
             PROMPT
         } else {
@@ -213,7 +304,7 @@ impl Renderer {
         instances: &mut Vec<CellInstance>,
     ) {
         let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
-        let max_cols = num::usize_from_f32(bar.width / cell_w);
+        let max_cols = self.bar_cols(bar);
         let block = self.cursor_style == crate::CursorStyle::Block;
         let (lines, baseline) = (self.atlas.text_lines, self.atlas.baseline_offset);
         let mut under = Vec::new();
@@ -225,11 +316,12 @@ impl Renderer {
         // A character stands after the cells of those before it: a
         // wide one takes two, as it does in the grid above.
         for at in cells::placed(line.text) {
-            if PREFIX_CHARS + at.col + at.cells > max_cols {
+            let col = PREFIX_CHARS + line.from + at.col;
+            if col + at.cells > max_cols {
                 break;
             }
             let (i, ch) = (at.index, at.character);
-            let x = bar.origin[0] + num::f32_from_usize(PREFIX_CHARS + at.col) * cell_w;
+            let x = bar.origin[0] + num::f32_from_usize(col) * cell_w;
             // No paint for this character: the bar's own color.
             let (color, underline) = line
                 .painted
@@ -258,5 +350,83 @@ impl Renderer {
             self.render_glyph(ch, style, x, line.y, baseline, fg, bg, instances);
         }
         instances.append(&mut under);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A bar with `rest` offered after its cursor, on line 0.
+    fn offering(rest: &str) -> InputBar {
+        InputBar {
+            origin: [0.0, 0.0],
+            width: 100.0,
+            text: String::new(),
+            cursor: Some((0, 0)),
+            paint: Vec::new(),
+            suggestion: Some(rest.into()),
+        }
+    }
+
+    /// What is offered is drawn whole when it fits and goes on past no
+    /// newline. Otherwise as much as fits is drawn, with `…` in the
+    /// cell after it: cut at the bar's edge as at a newline, and with
+    /// a wide character that would end past the room left out.
+    #[test]
+    fn what_is_offered_is_cut_with_a_mark_where_it_does_not_fit() {
+        let cases = [
+            ("status", 6, "status"),
+            ("status", 9, "status"),
+            ("status", 5, "stat…"),
+            ("status", 1, "…"),
+            ("status", 0, ""),
+            ("f\ndone", 9, "f…"),
+            ("f\ndone", 2, "f…"),
+            ("fi\ndone", 2, "f…"),
+            ("\u{65e5}\u{672c}", 4, "\u{65e5}\u{672c}"),
+            ("\u{65e5}\u{672c}", 3, "\u{65e5}…"),
+            ("\u{65e5}\u{672c}", 2, "…"),
+        ];
+        for (rest, room, drawn) in cases {
+            assert_eq!(
+                offered_on(&offering(rest), 0, room),
+                drawn,
+                "{rest:?} in {room}"
+            );
+        }
+    }
+
+    /// Nothing is offered on a line the cursor is not on, nor with no
+    /// cursor at all.
+    #[test]
+    fn what_is_offered_is_only_on_the_cursor_line() {
+        let mut bar = offering("status");
+        assert_eq!(offered_on(&bar, 1, 9), "");
+        bar.cursor = None;
+        assert_eq!(offered_on(&bar, 0, 9), "");
+    }
+
+    /// The cursor covers its character's cells, or at the end of the
+    /// line those of the first character offered; one with none, or
+    /// on a character of no width. Never past the bar's edge while
+    /// any cell is left before it.
+    #[test]
+    fn the_cursor_covers_its_character_inside_the_bar() {
+        let text = "a\u{65e5}e\u{301}";
+        let cases = [
+            ((text, 0, ""), 9, 1),
+            ((text, 1, ""), 9, 2),
+            ((text, 1, ""), 1, 1),
+            ((text, 3, ""), 9, 1),
+            ((text, 4, ""), 9, 1),
+            ((text, 4, "\u{672c}"), 9, 2),
+            ((text, 4, "\u{672c}"), 1, 1),
+            ((text, 4, "\u{672c}"), 0, 1),
+        ];
+        for ((text, col, after), left, covered) in cases {
+            let what = format!("{col} of {text:?} then {after:?}, {left} left");
+            assert_eq!(cursor_cells(text, col, after, left), covered, "{what}");
+        }
     }
 }

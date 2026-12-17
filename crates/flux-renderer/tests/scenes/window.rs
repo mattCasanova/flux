@@ -91,6 +91,7 @@ fn cleared_to_its_prompt(renderer: &mut Renderer, stage: Stage) {
         text: typed.into(),
         cursor: Some((0, typed.chars().count())),
         paint: Vec::new(),
+        suggestion: None,
     }]);
 }
 
@@ -130,6 +131,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         text: typed.into(),
         cursor: Some((0, typed.chars().count())),
         paint: painted(),
+        suggestion: None,
     }]);
     renderer.set_autocomplete_popup(&CompletionMenu {
         candidates: &candidates(4),
