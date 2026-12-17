@@ -176,6 +176,8 @@ pub(super) fn sticky(command: &str, failed: bool, running: bool) -> StickyHeader
         failed,
         running,
         dots: false,
+        heading: None,
+        lift: 0,
     }
 }
 

@@ -3,8 +3,8 @@
 
 use super::cells::{PAPER, heading_look, paper_grid, view};
 use super::pixels::{assert_pixel, renderer};
-use flux_renderer::PaneView;
-use flux_types::{Color, Heading, num};
+use flux_renderer::{Frame, PaneView};
+use flux_types::{Color, Heading, ResolvedTheme, StickyHeader, num};
 
 const LINE: Color = Color::new(0.0, 0.5, 1.0, 1.0);
 const FAILED: Color = Color::new(1.0, 0.0, 1.0, 1.0);
@@ -53,4 +53,81 @@ fn a_line_runs_over_each_heading_red_over_a_failed_block() {
         assert_pixel(&frame, x, top + 0.5, over, what);
         assert_pixel(&frame, x, top + 3.5, PAPER, "a thin line");
     }
+}
+
+/// The input box's rules: under a pinned heading too.
+const RULE: Color = Color::new(1.0, 1.0, 0.0, 1.0);
+
+/// A pane of [`paper_grid`] whose block Flux heads is pinned to its
+/// top, pushed up `lift` rows, with the next block's heading on
+/// `next`; drawn, and where its rows start, its cells' width, and
+/// the pane's own background.
+#[cfg(test)]
+fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32, Color)> {
+    let mut renderer = renderer()?;
+    let mut ui = ResolvedTheme::default().ui;
+    ui.input_rule = RULE;
+    renderer.set_ui_theme(ui);
+    let metrics = renderer.cell_metrics();
+    let mut grid = paper_grid();
+    grid.headings = next
+        .map(|row| Heading {
+            row,
+            ..Heading::default()
+        })
+        .into_iter()
+        .collect();
+    grid.sticky_header = Some(StickyHeader {
+        command: "ls".into(),
+        failed: false,
+        running: false,
+        dots: false,
+        heading: Some(Heading::default()),
+        lift,
+    });
+    renderer.set_pane_grid(1, &grid, lined());
+    let frame = renderer.capture().unwrap();
+    Some((
+        frame,
+        metrics.height,
+        metrics.width,
+        ResolvedTheme::default().background,
+    ))
+}
+
+/// Pinned whole, the heading and the command cover the top two rows
+/// on the pane's own background, the line over the heading and a rule
+/// under the command; the rows under it are as they were.
+#[test]
+fn a_pinned_heading_covers_two_rows_between_its_line_and_a_rule() {
+    let Some((frame, cell_h, cell_w, background)) = pinned(0, None) else {
+        return;
+    };
+    let x = 9.5 * cell_w;
+    assert_pixel(&frame, x, 0.5, LINE, "the line over the heading");
+    assert_pixel(&frame, x, cell_h * 0.5, background, "over the first row");
+    assert_pixel(&frame, x, cell_h * 1.5, background, "over the second row");
+    assert_pixel(&frame, x, cell_h * 2.0 - 0.5, RULE, "the rule under it");
+    assert_pixel(&frame, x, cell_h * 2.5, PAPER, "the third row as it was");
+}
+
+/// Pushed up a row by the next block's heading under it, only the
+/// command is left, with no line over it; the next heading's line
+/// stands for the rule.
+#[test]
+fn the_next_heading_pushes_a_pinned_one_out_a_row_at_a_time() {
+    let Some((frame, cell_h, cell_w, background)) = pinned(1, Some(1)) else {
+        return;
+    };
+    let x = 9.5 * cell_w;
+    assert_pixel(&frame, x, 0.5, background, "no line: the heading is out");
+    assert_pixel(
+        &frame,
+        x,
+        cell_h - 0.5,
+        background,
+        "no rule over the next line",
+    );
+    assert_pixel(&frame, x, cell_h + 0.5, LINE, "the next block's line");
+    assert_pixel(&frame, x, cell_h * 1.5, PAPER, "the next heading's row");
 }

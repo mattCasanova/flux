@@ -104,9 +104,13 @@ impl App {
         };
         let folder = pane.folder().map(Path::to_path_buf);
         let grid = pane.terminal.grid_snapshot();
-        // The pinned command line covers the top row: what is under
-        // it is not on show, and is not clicked.
-        if grid.sticky_header.is_some() && cell.row == 0 {
+        // The pinned header covers the top rows: what is under it is
+        // not on show, and is not clicked.
+        if grid
+            .sticky_header
+            .as_ref()
+            .is_some_and(|sticky| cell.row < sticky.rows())
+        {
             return false;
         }
         let what = if let Some(link) = grid.link_at(cell.row, cell.col) {

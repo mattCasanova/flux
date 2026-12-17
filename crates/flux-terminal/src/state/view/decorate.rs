@@ -1,6 +1,5 @@
 //! What the blocks add to a snapshot: the header's tint, the bold
-//! echo, the outcome's label, the selection's tint, and the header
-//! that sticks to the top.
+//! echo, the outcome's label and the selection's tint.
 
 use alacritty_terminal::grid::Dimensions;
 use flux_types::{CellFlags, TerminalGrid, num, tinted};
@@ -191,43 +190,5 @@ impl TerminalState {
             }
             grid.set(row, start_col + i, cell);
         }
-    }
-
-    /// The floating header (#28): when the viewport's top row sits
-    /// inside a block's OUTPUT (its header rows scrolled off above),
-    /// return that block's command so the renderer can pin it along
-    /// the pane's top edge.
-    pub(super) fn sticky_header(&self, offset: usize) -> Option<flux_types::StickyHeader> {
-        let history = self.term.grid().history_size();
-        let top = self.tracker.abs(history, -num::i32_from_usize(offset));
-        let span = *self.tracker.spans().find(|s| {
-            !s.at_prompt()
-                && s.prompt_start < top
-                && s.header_end() <= top
-                && s.end.is_none_or(|end| top < end)
-        })?;
-        let (echo_row, echo_col) = span.prompt_end?;
-        let mut command = String::new();
-        for r in echo_row..span.header_end() {
-            let line = self.tracker.line(history, r);
-            if line < -(num::i64_from_usize(history)) {
-                return None; // header rows already pruned from scrollback
-            }
-            // The grid has no row under the screen; asking it for
-            // one would end the program.
-            let Some(grid_row) = self.grid_row(line) else {
-                log::error!("a block header's row {r} is below the screen; no sticky header");
-                return None;
-            };
-            let from = if r == echo_row { echo_col } else { 0 };
-            command.push_str(&self.copied_cells(grid_row, from));
-        }
-        let command = command.trim().to_string();
-        (!command.is_empty()).then(|| flux_types::StickyHeader {
-            command,
-            failed: span.exit_code.is_some_and(|code| code != 0),
-            running: !span.is_closed(),
-            dots: self.dots_on(&span),
-        })
     }
 }

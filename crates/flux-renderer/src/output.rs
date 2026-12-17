@@ -205,9 +205,7 @@ impl Renderer {
         }
         instances.extend(cursor.filter(|_| !block));
         self.headings(grid, &pane, &view.headings, &mut instances);
-        if let Some(sticky) = &grid.sticky_header {
-            self.sticky_header(sticky, view.origin, grid.cols, &mut instances);
-        }
+        self.pinned(grid, &pane, &view, &mut instances);
 
         self.pane_instances.insert(pane_id, instances);
         self.set_scrollbar(pane_id, grid, view);

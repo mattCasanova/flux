@@ -42,7 +42,7 @@ impl TerminalState {
 
 /// What `entry`'s heading on grid row `row` says: the folder it ran
 /// in, if known, how long it took and how it failed.
-fn heading(entry: &Entry, row: usize) -> Heading {
+pub(super) fn heading(entry: &Entry, row: usize) -> Heading {
     let folder = match &entry.ran {
         Ran::Kept {
             folder: Some(folder),

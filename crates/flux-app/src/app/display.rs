@@ -53,13 +53,17 @@ pub(in crate::app) const fn heading_look(
     }
 }
 
-/// `grid`'s headings as shown: each folder from the home folder as `~`.
+/// `grid`'s headings as shown, the pinned one's too: each folder from
+/// the home folder as `~`.
 fn show_headings(grid: &mut flux_types::TerminalGrid) {
-    for heading in &mut grid.headings {
+    let pinned = grid
+        .sticky_header
+        .iter_mut()
+        .filter_map(|sticky| sticky.heading.as_mut());
+    for heading in grid.headings.iter_mut().chain(pinned) {
         if let Some(folder) = heading.folder.take() {
-            heading.folder = Some(super::sidebar::folder_in_full(std::path::Path::new(
-                &folder,
-            )));
+            let full = super::sidebar::folder_in_full(std::path::Path::new(&folder));
+            heading.folder = Some(full);
         }
     }
 }

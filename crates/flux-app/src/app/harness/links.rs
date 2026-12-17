@@ -199,3 +199,53 @@ fn a_marked_link_opens_where_it_leads_or_not_at_all() {
     t.cmd_click(x, y);
     assert_ne!(t.written(0), sent, "the program did not get its click");
 }
+
+/// What a shell set up by Flux prints for a prompt: a blank row for
+/// the heading, then the marks with nothing between.
+const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
+
+/// A block Flux heads, scrolled into its output, has its heading and
+/// command pinned over the top two rows: a link on either is under
+/// them, and a Cmd+click there opens nothing; the row under them is
+/// clicked as ever.
+#[test]
+fn a_link_under_a_pinned_heading_is_not_clicked() {
+    use crate::app::links::Open;
+    let Some(mut t) = TestApp::bare() else { return };
+    t.app.new_tab();
+    let opened = t.catch_opens();
+    t.feed(0, NO_PROMPT);
+    t.type_text("links");
+    t.key(winit::keyboard::NamedKey::Enter);
+    let lines: String = (0..80)
+        .map(|i| format!("https://example.com/{i}\r\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    t.feed(
+        0,
+        format!("links\r\n\x1b]133;C\x1b\\{lines}\x1b]133;D;0\x1b\\").as_bytes(),
+    );
+    t.feed(0, NO_PROMPT);
+    t.app.scroll_terminal(20);
+    t.app.update_display();
+    let grid = t.app.term.pane_mut().unwrap().terminal.grid_snapshot();
+    let sticky = grid
+        .sticky_header
+        .as_ref()
+        .expect("the block's header is pinned");
+    assert_eq!((sticky.heading.is_some(), sticky.rows()), (true, 2));
+    let target = |row: usize| {
+        let link = grid.links.iter().find(|link| link.cells[0].0 == row);
+        link.expect("a link on the row").target.clone()
+    };
+    let (under, open) = (target(1), target(2));
+    let (x, y) = t.cell_center(1, 2);
+    t.cmd_click(x, y);
+    assert!(
+        opened.lock().unwrap().is_empty(),
+        "{under} is under the pinned command"
+    );
+    let (x, y) = t.cell_center(2, 2);
+    t.cmd_click(x, y);
+    assert_eq!(opened.lock().unwrap().as_slice(), [Open::Url(open)]);
+}
