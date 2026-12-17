@@ -289,6 +289,17 @@ fn only_the_users_input_costs_the_next_block_its_line() {
     }
 }
 
+/// Flux's own setup line reaches the shell as it is, and a failed
+/// write says so. Wrong build: a setup line that is not sent.
+#[test]
+fn the_setup_line_reaches_the_shell() {
+    let (mut pane, written) = recording_pane(false);
+    assert!(pane.send_setup(b"source x\r", Instant::now()));
+    assert_eq!(sent(&written), "source x\r");
+    let (mut pane, _) = recording_pane(true);
+    assert!(!pane.send_setup(b"source x\r", Instant::now()));
+}
+
 /// Several lines go as one only in a paste the shell asked to have
 /// bracketed: then the block keeps them whole. Sent raw they run one
 /// by one, and the first block must not keep both. Wrong build: no

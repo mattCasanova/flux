@@ -5,6 +5,9 @@
 
 use std::path::PathBuf;
 
+use flux_testlog::{at, logged};
+use log::Level;
+
 use super::*;
 use crate::spans::Ran;
 
@@ -127,4 +130,27 @@ fn the_same_line_in_one_folder_is_kept() {
     };
     let kept = found.iter().filter(|(_, ran)| *ran == ls).count();
     assert_eq!(kept, 2, "{found:?}");
+}
+
+/// A block found on the screen's last row, the rest of its header
+/// not drawn yet (the shell had printed its prompt's first line when
+/// the width changed): it is not certain, and nothing is read past
+/// the screen for it. Wrong build: reading one row too far (an
+/// error for a row the grid does not have).
+#[test]
+fn a_header_on_the_last_row_is_read_no_further() {
+    let blocks = [("/proj", "make"), ("/proj", "pwd"), ("/proj", "ls")];
+    let mut state = TerminalState::new(80, 10, 10, ResolvedTheme::default());
+    for (tag, (folder, line)) in blocks.iter().enumerate() {
+        block(&mut state, folder, true, line, tag);
+    }
+    state.feed(A);
+    state.feed(b"/proj (main)");
+    let (found, log) = logged(|| {
+        state.resize(30, 10);
+        let ran: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
+        ran
+    });
+    assert!(at(&log, Level::Error).is_empty(), "{log:?}");
+    assert_eq!(found.last(), Some(&Ran::NotKept), "{found:?}");
 }
