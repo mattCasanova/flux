@@ -130,3 +130,20 @@ fn removing_a_pane_leaves_the_surface_where_it_was() {
         ]
     );
 }
+
+/// Asked to split a leaf the tree does not hold, where the way down
+/// ends at a surface: nothing is split, the error names the id, and
+/// the bug is logged.
+#[test]
+fn splitting_a_leaf_the_tree_does_not_hold_splits_no_surface() {
+    let (mut mux, [a, b]) = shells_then_surface();
+    let tab = &mut mux.tabs[0];
+    let ask = (SplitAxis::Horizontal, 0.5);
+    let (split, log) =
+        flux_testlog::logged(|| crate::tree::split_leaf(&mut tab.root, 999, ask, surface(60)));
+    let error = split.unwrap_err();
+    assert!(error.to_string().contains("999"), "{error}");
+    assert_eq!(tab.root.leaf_ids(), vec![a, b, SURFACE]);
+    let errors = flux_testlog::at(&log, log::Level::Error);
+    assert!(errors.len() == 1 && errors[0].contains("999"), "{log:?}");
+}
