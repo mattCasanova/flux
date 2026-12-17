@@ -23,6 +23,23 @@ mod panes;
 /// same number: each of its panes starts a process when it is read.
 pub(crate) const MAX_TABS: usize = 64;
 
+/// A new tab or group refused: 64 shells are open.
+///
+/// No shell was started. [`MuxState::create_tab`] and
+/// [`MuxState::create_group`] return it inside their error exactly
+/// then, so a caller tells it from a shell that would not start by
+/// type, `error.is::<TabsFull>()`, not by the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabsFull;
+
+impl std::fmt::Display for TabsFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{MAX_TABS} tabs are open, the most there may be")
+    }
+}
+
+impl std::error::Error for TabsFull {}
+
 /// All tabs, the focus, and the domains panes can spawn in.
 pub struct MuxState {
     /// Every tab, in sidebar order.
@@ -97,10 +114,7 @@ impl MuxState {
     /// are open.
     fn shell_tab(&mut self, new: NewPane) -> Result<Tab> {
         let shells = self.tabs.iter().filter(|tab| tab.page().is_none()).count();
-        ensure!(
-            shells < MAX_TABS,
-            "{MAX_TABS} tabs are open, the most there may be"
-        );
+        ensure!(shells < MAX_TABS, TabsFull);
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
             id: self.next_tab_id,
@@ -121,9 +135,9 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// If 64 shells (`MAX_TABS`) are open, if `new` names a domain
-    /// this mux does not have, or if that domain cannot start the
-    /// pane. No tab is added then.
+    /// [`TabsFull`] if 64 shells are open; otherwise if `new` names a
+    /// domain this mux does not have, or if that domain cannot start
+    /// the pane. No tab is added then.
     pub fn create_tab(&mut self, new: NewPane) -> Result<&mut Tab> {
         self.add_shell(new, false)
     }

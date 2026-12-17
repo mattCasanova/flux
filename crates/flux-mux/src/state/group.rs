@@ -112,8 +112,9 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// As [`Self::create_tab`]: the most tabs are open, or the shell
-    /// does not start. No group is added then.
+    /// As [`Self::create_tab`]: [`TabsFull`](crate::TabsFull) if the
+    /// most tabs are open, or the shell does not start. No group is
+    /// added then.
     pub fn create_group(&mut self, new: NewPane) -> Result<&mut Tab> {
         self.add_shell(new, true)
     }

@@ -4,7 +4,7 @@
 use super::super::support::{RUN, done, feed, seed};
 use super::{grouped, on_screen, shape};
 use crate::state::MAX_TABS;
-use crate::{Attention, Page};
+use crate::{Attention, Page, TabsFull};
 
 /// The tab on screen moves to the end of the next group and stays on
 /// screen, at its new place. Its old group's front is the shell that
@@ -84,7 +84,8 @@ fn a_new_group_comes_after_the_open_one() {
 }
 
 /// The 65th shell is refused by a new tab and a new group alike,
-/// across groups, and nothing is added or started.
+/// across groups, and nothing is added or started. The refusal is a
+/// [`TabsFull`], which a shell that would not start is not.
 #[test]
 fn the_most_tabs_hold_across_groups() {
     let mut mux = grouped(&[MAX_TABS - 24, 24]);
@@ -92,7 +93,8 @@ fn the_most_tabs_hold_across_groups() {
     let tab = mux.create_tab(seed(0, 80, 24)).unwrap_err();
     let group = mux.create_group(seed(0, 80, 24)).unwrap_err();
     for error in [tab, group] {
-        assert!(error.to_string().contains("64 tabs"), "{error}");
+        assert!(error.is::<TabsFull>(), "{error:#}");
+        assert_eq!(error.to_string(), "64 tabs are open, the most there may be");
     }
     assert_eq!((shape(&mux), mux.current_tab, mux.next_pane_id), before);
 
@@ -100,6 +102,11 @@ fn the_most_tabs_hold_across_groups() {
     mux.open_page(Page::Settings);
     mux.close_tab(0);
     mux.create_tab(seed(0, 80, 24)).unwrap();
+
+    // With room for one more, a domain that is not there.
+    mux.close_tab(0);
+    let gone = mux.create_tab(seed(99, 80, 24)).unwrap_err();
+    assert!(!gone.is::<TabsFull>(), "{gone:#}");
 }
 
 /// A name is kept, cut to 64 characters; an empty name or one of
