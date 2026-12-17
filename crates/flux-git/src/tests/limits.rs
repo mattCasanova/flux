@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::repo::{ROOM, Repo};
-use crate::changes::AskError;
-use crate::changes::ask::{Call, Git};
-use crate::changes::calls::Side;
+use crate::AskError;
+use crate::ask::{Call, Git};
+use crate::calls::Side;
 use flux_changes::records::End;
 
 /// A call of nothing in particular, for a fake git that ignores it.

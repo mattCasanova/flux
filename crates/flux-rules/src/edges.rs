@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 11] = [
+const ALLOWED: [Edges; 12] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -62,6 +62,13 @@ const ALLOWED: [Edges; 11] = [
         ships: &[],
         tests: &[],
     },
+    // Everything that asks git, off the main thread: the parsers and
+    // the pool beneath it.
+    Edges {
+        package: "flux-git",
+        ships: &["flux-changes", "flux-work"],
+        tests: &["flux-testlog"],
+    },
     Edges {
         package: "flux-renderer",
         ships: &["flux-types"],
@@ -77,6 +84,7 @@ const ALLOWED: [Edges; 11] = [
             "flux-mux",
             "flux-changes",
             "flux-work",
+            "flux-git",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -99,7 +107,7 @@ const ALLOWED: [Edges; 11] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 7] = [
+const MODEL: [&str; 8] = [
     "flux-types",
     "flux-shell",
     "flux-input",
@@ -107,6 +115,7 @@ const MODEL: [&str; 7] = [
     "flux-mux",
     "flux-changes",
     "flux-work",
+    "flux-git",
 ];
 
 /// What may not be beneath a model crate, direct or not: any
@@ -264,6 +273,8 @@ fn no_gui_is_beneath_the_model() {
             let least = match *package {
                 "flux-work" => 0,
                 "flux-types" | "flux-changes" => 1,
+                // `flux-changes`, `flux-work`, `flux-testlog`, `log`.
+                "flux-git" => 4,
                 _ => 6,
             };
             assert!(

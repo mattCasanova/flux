@@ -34,7 +34,7 @@ use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
 use stop::{AFTER_KILL, Process, past_cap, past_limit};
 
 /// How long a call may take. A very big repository can pass it on
-/// every call (see "Known, and left" in `changes.rs`): the page then
+/// every call (see "Known, and left" in `lib.rs`): the page then
 /// gets [`AskError::TimedOut`], never an empty list, and must show it
 /// as the repository being too big or too slow to list, with the
 /// numbers the error holds: the call, and this limit.
@@ -48,7 +48,7 @@ const TICK: Duration = Duration::from_millis(1);
 
 /// Which git to run, and how long and how much to wait for it.
 #[derive(Clone, Debug)]
-pub(crate) struct Git {
+pub struct Git {
     program: PathBuf,
     limit: Duration,
     most_output: usize,
@@ -68,7 +68,8 @@ impl Default for Git {
 
 impl Git {
     /// `program` in place of `git`, with `limit` a call.
-    pub(crate) const fn with_program(program: PathBuf, limit: Duration) -> Self {
+    #[must_use]
+    pub const fn with_program(program: PathBuf, limit: Duration) -> Self {
         Self {
             program,
             limit,

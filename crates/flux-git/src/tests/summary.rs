@@ -10,8 +10,8 @@ use flux_changes::status::Head;
 use log::Level;
 
 use super::repo::{ROOM, Repo};
-use crate::changes::AskError;
-use crate::changes::summary::{Changes, Count, Totals};
+use crate::AskError;
+use crate::summary::{Changes, Count, Totals};
 
 const fn text(added: usize, removed: usize) -> Count {
     Count::Lines(Lines::Text { added, removed })

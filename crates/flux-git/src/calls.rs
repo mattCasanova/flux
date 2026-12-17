@@ -38,7 +38,7 @@ const DIFF: &[&str] = &[
 
 /// Which change of a file to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     /// What is staged: the index against `HEAD`.
     Staged,
     /// What is in the tree and not staged: the tree against the
@@ -51,10 +51,12 @@ pub(crate) enum Side {
 /// one, so every other call is run where git said the work tree is,
 /// and that holds the folder it was asked from.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Root(PathBuf);
+pub struct Root(PathBuf);
 
 impl Root {
-    pub(crate) fn path(&self) -> &Path {
+    /// The root's folder.
+    #[must_use]
+    pub fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -75,7 +77,12 @@ impl Git {
     /// The root of the repository `folder` is in. A root that does not
     /// hold `folder` (a repository whose `core.worktree` names another
     /// folder) is refused: git would list and show that folder's files.
-    pub(crate) fn root(&self, folder: &Path) -> Result<Root, AskError> {
+    ///
+    /// # Errors
+    ///
+    /// The folder is in no repository, its root does not hold it, or
+    /// git could not answer: see [`AskError`].
+    pub fn root(&self, folder: &Path) -> Result<Root, AskError> {
         let root = self.top_level(folder)?;
         // git gives the root with links resolved: so is the folder,
         // to compare.
@@ -162,7 +169,12 @@ impl Git {
     }
 
     /// What `git status` lists, the branch with it.
-    pub(crate) fn status(&self, root: &Root) -> Result<Status, AskError> {
+    ///
+    /// # Errors
+    ///
+    /// git could not answer, or said what Flux does not read: see
+    /// [`AskError`].
+    pub fn status(&self, root: &Root) -> Result<Status, AskError> {
         let filters = self.repository_filters(root)?;
         self.status_with(root, &filters)
     }
@@ -227,12 +239,12 @@ impl Git {
     /// The diff of `entry` on `side`. A side the file has nothing on
     /// (`Staged` for a file with nothing staged) is an error: the
     /// page asked for a row it does not show.
-    pub(crate) fn diff(
-        &self,
-        root: &Root,
-        entry: &Entry,
-        side: Side,
-    ) -> Result<FileDiff, AskError> {
+    ///
+    /// # Errors
+    ///
+    /// `entry` has no change on `side`, git could not answer, or said
+    /// what Flux does not read: see [`AskError`].
+    pub fn diff(&self, root: &Root, entry: &Entry, side: Side) -> Result<FileDiff, AskError> {
         let filters = self.repository_filters(root)?;
         let call = diff_call(entry, side, root.path(), &filters)?;
         let reply = self.ask(&call)?;

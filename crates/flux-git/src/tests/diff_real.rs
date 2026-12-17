@@ -4,8 +4,8 @@ use flux_changes::diff::{Body, FileChange, FileDiff, Kind, MOST_LINES, Mode};
 use flux_changes::status::Entry;
 
 use super::repo::Repo;
-use crate::changes::AskError;
-use crate::changes::calls::Side;
+use crate::AskError;
+use crate::calls::Side;
 
 /// The entry `git status` gave for `path`.
 fn listed(repo: &Repo, path: &str) -> Entry {

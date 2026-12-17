@@ -68,10 +68,15 @@
 //!   a process started with `GIT_DIR`. Its one read of the real
 //!   environment is a line in `plain_git_in`, and `scripts/gate.sh`,
 //!   which the hooks run, takes `GIT_DIR` and the rest off first.
+#![cfg(unix)]
 
 pub(crate) mod ask;
 pub(crate) mod calls;
 pub(crate) mod summary;
+
+pub use ask::Git;
+pub use calls::{Root, Side};
+pub use summary::{Changes, Count, File, Totals};
 
 use std::fmt;
 use std::path::PathBuf;
@@ -81,22 +86,38 @@ use flux_changes::records::Unread;
 
 /// Why git could not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum AskError {
+pub enum AskError {
     /// The folder is in no git repository.
     NotARepository(PathBuf),
     /// git gave as the folder's root a work tree that does not hold
     /// it: the repository's `core.worktree` names another folder.
-    RootElsewhere { folder: PathBuf, root: PathBuf },
+    RootElsewhere {
+        /// The folder asked about.
+        folder: PathBuf,
+        /// The work tree git gave for it.
+        root: PathBuf,
+    },
     /// No program could be started by that name: git is not
     /// installed, or not where it was looked for.
     NoGit(PathBuf),
     /// git could not be started, or what it printed not read, for
     /// another reason.
-    Broken { what: &'static str, error: String },
+    Broken {
+        /// The call: `git status`.
+        what: &'static str,
+        /// What went wrong.
+        error: String,
+    },
     /// git ran past its time limit and was stopped.
-    TimedOut { what: &'static str, limit: Duration },
+    TimedOut {
+        /// The call: `git status`.
+        what: &'static str,
+        /// The time limit it ran past.
+        limit: Duration,
+    },
     /// git ended with an exit code that is not an answer.
     Failed {
+        /// The call: `git status`.
         what: &'static str,
         /// `None` when a signal ended it.
         code: Option<i32>,

@@ -751,7 +751,6 @@ dependencies = [
  "arboard",
  "dirs",
  "flexi_logger",
- "flux-changes",
  "flux-input",
  "flux-mux",
  "flux-renderer",
@@ -773,6 +772,16 @@ dependencies = [
 name = "flux-changes"
 version = "0.6.0"
 dependencies = [
+ "log",
+]
+
+[[package]]
+name = "flux-git"
+version = "0.6.0"
+dependencies = [
+ "flux-changes",
+ "flux-testlog",
+ "flux-work",
  "log",
 ]
 

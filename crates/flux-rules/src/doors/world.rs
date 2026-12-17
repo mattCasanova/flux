@@ -102,7 +102,7 @@ pub(super) const ENV: Door = Door {
             "`$NAME` in a path being completed is read from the environment",
         ),
         file(
-            "crates/flux-app/src/changes/ask.rs",
+            "crates/flux-git/src/ask.rs",
             "the names of `GIT_*` variables, each but four taken off git's environment (names only; no value is read)",
         ),
     ],

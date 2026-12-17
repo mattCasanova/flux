@@ -5,8 +5,7 @@
 //! Each parser is a pure function from the bytes git printed to a
 //! value, or to an error that names the record it could not read.
 //! Nothing here starts a program, reads the clock or opens a file:
-//! the app asks git and hands over what it printed
-//! (`flux-app/src/changes`).
+//! `flux-git` asks git and hands over what it printed.
 
 pub mod diff;
 pub mod filters;

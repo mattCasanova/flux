@@ -12,9 +12,9 @@ use std::process::Command;
 use super::hostile::{markers_taken, partial_clone, payload};
 use super::limits::ENV;
 use super::repo::{ROOM, Repo};
-use crate::changes::ask::Git;
-use crate::changes::calls::Side;
-use crate::changes::summary::Changes;
+use crate::ask::Git;
+use crate::calls::Side;
+use crate::summary::Changes;
 
 /// A repository with one changed file, for the calls to read.
 fn one_change(name: &str) -> Repo {

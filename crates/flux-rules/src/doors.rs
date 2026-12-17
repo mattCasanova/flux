@@ -123,7 +123,7 @@ const COMMAND: Door = Door {
             "starts the pane's shell on its PTY (`portable_pty::CommandBuilder`)",
         ),
         file(
-            "crates/flux-app/src/changes/ask.rs",
+            "crates/flux-git/src/ask.rs",
             "asks git what changed, for the Changes page: reads only, with a time limit and the repository's own programs turned off",
         ),
     ],
@@ -306,7 +306,7 @@ const QUIET_DOORS: Door = Door {
             "the terminal's answers to a program's queries",
         ),
         line(
-            "crates/flux-app/src/changes/ask.rs",
+            "crates/flux-git/src/ask.rs",
             "ended.reply(call)",
             "not the pane's: a finished git call made into its reply",
         ),

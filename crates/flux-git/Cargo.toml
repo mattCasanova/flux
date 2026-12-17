@@ -1,0 +1,17 @@
+[package]
+name = "flux-git"
+description = "What git says has changed, for Flux: git asked in a repository, with a time limit and its programs turned off"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flux-changes = { workspace = true }
+flux-work = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
+
+[lints]
+workspace = true

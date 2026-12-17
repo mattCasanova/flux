@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [flux-work, flux-changes, flux-types, flux-shell, flux-input, flux-mux, flux-terminal]
+        crate: [flux-work, flux-changes, flux-git, flux-types, flux-shell, flux-input, flux-mux, flux-terminal]
     # The crates covered have no window or GPU in them, and their
     # unix parts build here. Linux runners are the cheapest.
     runs-on: ubuntu-24.04
