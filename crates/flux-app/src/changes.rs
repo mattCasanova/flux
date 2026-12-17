@@ -24,9 +24,20 @@
 //! - A file one of those drivers handles may show as changed when it
 //!   is not, and its diff shows the file as it is on disk:
 //!   `Changes::filters_off` names the drivers, for the page to say so.
-//! - Stopping git does not stop a filter program git has started.
+//! - Stopping git does not stop a filter program git has started. A
+//!   git the kill cannot end within a second is left running.
 //! - A call that has started cannot be cancelled; it runs to its end
 //!   or its time limit.
+//! - A `core.worktree` that names a folder above the one asked, even
+//!   `/`, is taken as the root, and status lists that whole tree, as
+//!   far as the time and byte limits let it.
+//! - A `Root` is a path, and is not checked again when it is used: a
+//!   folder replaced at that path later is read as it is then.
+//! - Two guards keep a partial clone from fetching
+//!   (`protocol.allow=never`, and `GIT_NO_LAZY_FETCH=1` on git 2.44
+//!   and later). They cover one hole, and the test of it holds them
+//!   together; that each is there is held by the test of the
+//!   settings every call carries.
 
 pub(crate) mod ask;
 pub(crate) mod calls;
