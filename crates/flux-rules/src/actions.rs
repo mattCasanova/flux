@@ -190,7 +190,7 @@ const MENU: &str = "crates/flux-app/src/menu.rs";
 /// may read: `run_action` reads `Area` and no `Action`, every other
 /// reader `Action` and no `Area`. The enum's own methods in keys.rs
 /// say `Self::`, which this does not read.
-const READERS: [(Named, Known); 11] = [
+const READERS: [(Named, Known); 12] = [
     (
         Named::Area,
         function(
@@ -205,6 +205,14 @@ const READERS: [(Named, Known); 11] = [
             KEYBOARD,
             "run_tab_action",
             "handed the Tabs actions by `App::run_action`, the one place an action is acted on",
+        ),
+    ),
+    (
+        Named::Action,
+        function(
+            KEYBOARD,
+            "run_group_action",
+            "handed the Groups actions by `App::run_action`, the one place an action is acted on",
         ),
     ),
     (

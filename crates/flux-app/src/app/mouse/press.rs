@@ -44,7 +44,7 @@ impl super::MouseState {
 
 impl App {
     /// A press on the sidebar or its toggle: switch or close a tab,
-    /// show or hide the panel. Checked first, in every mode (the
+    /// bring a group forward, show or hide the panel. Checked first, in every mode (the
     /// panel sits outside the grid, so nothing below cares). True
     /// when the press was taken. Chrome clicks are whole clicks:
     /// their release must not land on the pane as a click of its
@@ -60,9 +60,9 @@ impl App {
             self.close_tab_at(index);
             return true;
         }
-        if let Some(index) = self.tab_at_pixel(pos.x, pos.y) {
+        if let Some(row) = self.row_at_pixel(pos.x, pos.y) {
             self.mouse.swallow_release = true;
-            self.select_tab(index);
+            self.press_row(row);
             return true;
         }
         // The blank of the panel is still the panel: the press

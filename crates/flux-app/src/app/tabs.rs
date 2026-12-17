@@ -89,7 +89,7 @@ impl App {
     /// all, and a notice says so once it has. If nothing can be
     /// started, that is said on screen too. A full mux is not tried
     /// again in the default folder: it would refuse there as well.
-    fn open_beside_focus(
+    pub(super) fn open_beside_focus(
         &mut self,
         what: &str,
         mut open: impl FnMut(&mut crate::mux::MuxState, NewPane) -> anyhow::Result<()>,
@@ -215,7 +215,7 @@ impl App {
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
         // next click (closing several tabs in a row, as in a browser).
-        let under = self.tab_under_pointer();
+        let under = self.row_under_pointer();
         self.set_sidebar_hover(under);
     }
 

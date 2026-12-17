@@ -34,6 +34,7 @@ pub(crate) use keymap::Keymap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Category {
     Tabs,
+    Groups,
     Panes,
     Blocks,
     Edit,
@@ -46,6 +47,7 @@ impl Category {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Tabs => "Tabs",
+            Self::Groups => "Groups",
             Self::Panes => "Panes",
             Self::Blocks => "Blocks",
             Self::Edit => "Edit",
@@ -179,6 +181,22 @@ actions! {
         Tab8            => "tab_8",             "Go to tab 8",             Global;
         Tab9            => "tab_9",             "Go to tab 9",             Global;
     }
+    Groups in groups {
+        NewGroup        => "new_group",         "New group",               Global;
+        NextGroup       => "next_group",        "Next group",              Global;
+        PrevGroup       => "prev_group",        "Previous group",          Global;
+        MoveTabNextGroup => "move_tab_next_group", "Move tab to next group", Global;
+        MoveTabPrevGroup => "move_tab_prev_group", "Move tab to previous group", Global;
+        Group1          => "group_1",           "Go to group 1",           Global;
+        Group2          => "group_2",           "Go to group 2",           Global;
+        Group3          => "group_3",           "Go to group 3",           Global;
+        Group4          => "group_4",           "Go to group 4",           Global;
+        Group5          => "group_5",           "Go to group 5",           Global;
+        Group6          => "group_6",           "Go to group 6",           Global;
+        Group7          => "group_7",           "Go to group 7",           Global;
+        Group8          => "group_8",           "Go to group 8",           Global;
+        Group9          => "group_9",           "Go to group 9",           Global;
+    }
     Panes in panes {
         SplitRight      => "split_right",       "Split right",             Global;
         SplitDown       => "split_down",        "Split down",              Global;
@@ -241,9 +259,39 @@ impl Action {
         Self::Tab9,
     ];
 
+    /// The nine go-to-group actions, in order: `GROUPS[0]` is group 1.
+    pub(crate) const GROUPS: [Self; 9] = [
+        Self::Group1,
+        Self::Group2,
+        Self::Group3,
+        Self::Group4,
+        Self::Group5,
+        Self::Group6,
+        Self::Group7,
+        Self::Group8,
+        Self::Group9,
+    ];
+
     /// For a go-to-tab action, the zero-based tab index.
     pub(crate) fn tab_index(self) -> Option<usize> {
         Self::TABS.iter().position(|a| *a == self)
+    }
+
+    /// For a go-to-group action, the zero-based group index.
+    pub(crate) fn group_index(self) -> Option<usize> {
+        Self::GROUPS.iter().position(|a| *a == self)
+    }
+
+    /// For one of the nine go-to actions of a kind (tabs, groups), the
+    /// nine and its place among them, from 0. Lists show each nine as
+    /// one row, under the first.
+    pub(crate) fn one_of_nine(self) -> Option<(&'static [Self; 9], usize)> {
+        let among = |nine: &'static [Self; 9]| {
+            nine.iter()
+                .position(|a| *a == self)
+                .map(|place| (nine, place))
+        };
+        among(&Self::TABS).or_else(|| among(&Self::GROUPS))
     }
 
     /// Runs before any popup gets the key.

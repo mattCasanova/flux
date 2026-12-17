@@ -31,6 +31,40 @@ fn tab_status(activities: &[Activity], attention: Option<Attention>) -> TabStatu
     }
 }
 
+/// A tab's dot at `now`, from memory alone: no folder or branch is
+/// read.
+pub(super) fn status_of(tab: &crate::mux::Tab, now: std::time::Instant) -> TabStatus {
+    let activities: Vec<Activity> = tab.root.panes().iter().map(|p| p.activity(now)).collect();
+    tab_status(&activities, tab.attention)
+}
+
+/// The strongest of `statuses`, by the order [`tab_status`] picks
+/// among them for one tab; `Idle` for none.
+pub(super) fn strongest(statuses: impl Iterator<Item = TabStatus>) -> TabStatus {
+    statuses.fold(TabStatus::Idle, |strong, status| {
+        if strength(status) > strength(strong) {
+            status
+        } else {
+            strong
+        }
+    })
+}
+
+/// How strongly a dot asks to be seen: what [`tab_status`] puts first
+/// is the strongest. A program waiting on an answer, then a failure,
+/// a bell, a command running, one waiting for keys, one finished.
+const fn strength(status: TabStatus) -> u8 {
+    match status {
+        TabStatus::Idle => 0,
+        TabStatus::Finished => 1,
+        TabStatus::Waiting => 2,
+        TabStatus::Running => 3,
+        TabStatus::Bell => 4,
+        TabStatus::Failed => 5,
+        TabStatus::NeedsYou => 6,
+    }
+}
+
 /// What the sidebar says of one tab, asked of the disk and the
 /// system once per draw.
 pub(super) struct TabFacts {
@@ -48,7 +82,6 @@ impl TabFacts {
             .focused_pane()
             .and_then(|p| p.terminal.cwd().map(std::path::Path::to_path_buf));
         let branch = cwd.as_deref().and_then(git_branch);
-        let activities: Vec<Activity> = tab.root.panes().iter().map(|p| p.activity(now)).collect();
         let program = tab
             .focused_pane()
             .filter(|p| p.terminal.is_executing())
@@ -57,7 +90,7 @@ impl TabFacts {
             cwd,
             branch,
             program,
-            status: tab_status(&activities, tab.attention),
+            status: status_of(tab, now),
         }
     }
 }

@@ -216,18 +216,18 @@ variant of `Action` (`Action::Copy`) or of `Area` (`Area::Tabs`)
 either reads it or builds it.
 
 - *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
-  `matches!`) is for eleven functions, named with their file and
+  `matches!`) is for twelve functions, named with their file and
   with the one enum each may read.
   - `Area`, in one function: `run_action` in `app/keyboard.rs`,
     which matches on nothing but the category (`action.area()`) and
     hands each category its own. A variant of `Action` read there
     is a fault.
-  - `Action`, in ten. In `app/keyboard.rs`, the six `run_action`
+  - `Action`, in eleven. In `app/keyboard.rs`, the seven `run_action`
     hands the categories to, one for each category of the
-    `actions!` table (`run_tab_action`, `run_pane_action`,
-    `run_block_action`, `run_edit_action`, `run_scroll_action` and
-    `run_view_action`), and `undo_or_redo` (handed its two actions
-    by `run_edit_action`). Then `title` in `menu.rs` (which items
+    `actions!` table (`run_tab_action`, `run_group_action`,
+    `run_pane_action`, `run_block_action`, `run_edit_action`,
+    `run_scroll_action` and `run_view_action`), and `undo_or_redo`
+    (handed its two actions by `run_edit_action`). Then `title` in `menu.rs` (which items
     get `…`), `on_settings` in `app/settings.rs` (whether the action
     has anything to act on), and `results` in `palette.rs` (leaves
     the palette out of its own list). A variant of `Area` read in
@@ -278,7 +278,7 @@ rule does not read.
 - An action's category compared outside `run_action` through its
   info (`action.info().category == Category::Tabs`): `Category` is
   not read, as it is only the group an action is listed under.
-- A category's own action already in hand, passed to one of the six
+- A category's own action already in hand, passed to one of the seven
   category functions by a second caller. They are private to
   `app/keyboard.rs` and the modules under it, so that caller would
   be there.

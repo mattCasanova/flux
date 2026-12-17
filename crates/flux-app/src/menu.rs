@@ -88,7 +88,8 @@ fn app_menu() -> MenuSpec {
     }
 }
 
-/// The Shell menu: opening and closing tabs and panes.
+/// The Shell menu: opening and closing tabs, groups and panes, and
+/// moving a tab between groups.
 fn shell_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep};
     MenuSpec {
@@ -96,8 +97,12 @@ fn shell_menu() -> MenuSpec {
         role: Role::Plain,
         entries: vec![
             Do(Action::NewTab),
+            Do(Action::NewGroup),
             Do(Action::SplitRight),
             Do(Action::SplitDown),
+            Sep,
+            Do(Action::MoveTabNextGroup),
+            Do(Action::MoveTabPrevGroup),
             Sep,
             Do(Action::ClosePane),
             Do(Action::CloseTab),
@@ -153,16 +158,20 @@ fn view_menu() -> MenuSpec {
     }
 }
 
-/// The Go menu: from tab to tab, pane to pane, block to block.
+/// The Go menu: from tab to tab, group to group, pane to pane, block
+/// to block.
 fn go_menu() -> MenuSpec {
     use Entry::{Action as Do, Separator as Sep};
     let tabs = Action::TABS.iter().map(|tab| Do(*tab));
+    let groups = Action::GROUPS.iter().map(|group| Do(*group));
     MenuSpec {
         title: "Go",
         role: Role::Plain,
         entries: [Do(Action::NextTab), Do(Action::PrevTab), Sep]
             .into_iter()
             .chain(tabs)
+            .chain([Sep, Do(Action::NextGroup), Do(Action::PrevGroup), Sep])
+            .chain(groups)
             .chain([
                 Sep,
                 Do(Action::FocusPaneLeft),

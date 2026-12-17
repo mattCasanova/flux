@@ -172,12 +172,12 @@ impl App {
         self.mouse.in_window = true;
 
         // Sidebar hover (not while dragging a selection across it).
-        let over_tab = if self.mouse.dragging() {
+        let over_row = if self.mouse.dragging() {
             None
         } else {
-            self.tab_at_pixel(pos.x, pos.y)
+            self.row_at_pixel(pos.x, pos.y)
         };
-        self.set_sidebar_hover(over_tab);
+        self.set_sidebar_hover(over_row);
         self.aim_rail();
         // On the panel the pointer is the panel's: the program under
         // an open rail is not told of it.

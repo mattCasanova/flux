@@ -47,6 +47,26 @@ impl DefaultChords {
         chords
     }
 
+    /// Groups take the sibling tier, Cmd+Shift / Ctrl+Alt, with the
+    /// keys tabs use. Written with the key as it is without Shift
+    /// (`1`, `]`): on macOS, where Shift is held, the key reports its
+    /// symbol (`!`, `}`), and the keymap then looks up the key without
+    /// Shift (`Keymap::action_for`).
+    pub(super) fn groups(&self) -> Vec<(Action, String)> {
+        let Self { sibling, .. } = *self;
+        let mut chords = vec![
+            (Action::NewGroup, format!("{sibling}+t")),
+            (Action::NextGroup, format!("{sibling}+]")),
+            (Action::PrevGroup, format!("{sibling}+[")),
+            (Action::MoveTabNextGroup, format!("{sibling}+right")),
+            (Action::MoveTabPrevGroup, format!("{sibling}+left")),
+        ];
+        for (i, group) in Action::GROUPS.into_iter().enumerate() {
+            chords.push((group, format!("{sibling}+{}", i + 1)));
+        }
+        chords
+    }
+
     pub(super) fn panes_and_blocks(&self) -> Vec<(Action, String)> {
         let Self {
             leader, sibling, ..

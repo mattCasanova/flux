@@ -18,7 +18,7 @@ mod autocomplete;
 mod prompt;
 
 use super::{App, KeyInput, PopupState};
-use crate::keys::{Action, Area, blocks, edit, panes, scroll, tabs, view};
+use crate::keys::{Action, Area, blocks, edit, groups, panes, scroll, tabs, view};
 
 /// A key that only changes what other keys mean.
 const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
@@ -198,6 +198,7 @@ impl App {
         }
         match action.area() {
             Area::Tabs(action) => self.run_tab_action(action),
+            Area::Groups(action) => self.run_group_action(action),
             Area::Panes(action) => self.run_pane_action(action),
             Area::Blocks(action) => self.run_block_action(action),
             Area::Edit(action) => self.run_edit_action(action),
@@ -222,6 +223,30 @@ impl App {
             | tabs::Action::Tab7
             | tabs::Action::Tab8
             | tabs::Action::Tab9 => self.go_to_tab(action.into()),
+        }
+        true
+    }
+
+    /// Run an action of the Groups category. The step to the next or
+    /// previous group and the moves decline with one group: the key is
+    /// not ours, and goes on as it did before there were groups (as
+    /// moving the focus does with one pane).
+    fn run_group_action(&mut self, action: groups::Action) -> bool {
+        match action {
+            groups::Action::NewGroup => self.new_group(),
+            groups::Action::NextGroup => return self.cycle_group(1),
+            groups::Action::PrevGroup => return self.cycle_group(-1),
+            groups::Action::MoveTabNextGroup => return self.move_tab_to_group(1),
+            groups::Action::MoveTabPrevGroup => return self.move_tab_to_group(-1),
+            groups::Action::Group1
+            | groups::Action::Group2
+            | groups::Action::Group3
+            | groups::Action::Group4
+            | groups::Action::Group5
+            | groups::Action::Group6
+            | groups::Action::Group7
+            | groups::Action::Group8
+            | groups::Action::Group9 => self.go_to_group(action.into()),
         }
         true
     }
@@ -298,12 +323,22 @@ impl App {
         true
     }
 
-    /// Switch to the tab a go-to-tab action names.
+    /// Show the tab a go-to-tab action names: the nth of the group in
+    /// front.
     fn go_to_tab(&mut self, action: Action) {
-        if let Some(index) = action.tab_index() {
-            self.select_tab(index);
+        if let Some(n) = action.tab_index() {
+            self.select_in_group(n);
         } else {
             log::error!("{action:?} is a go-to-tab action and names no tab");
+        }
+    }
+
+    /// Bring forward the group a go-to-group action names.
+    fn go_to_group(&mut self, action: Action) {
+        if let Some(k) = action.group_index() {
+            self.select_group(k);
+        } else {
+            log::error!("{action:?} is a go-to-group action and names no group");
         }
     }
 

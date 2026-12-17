@@ -11,16 +11,20 @@ use crate::keys::Action;
 
 use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 
-/// At a fresh prompt (one pane, nothing selected, no command run)
-/// these have nothing to act on and say so. Every other action
-/// takes the key.
-const DECLINED: [Action; 6] = [
+/// At a fresh prompt (one pane in one group, nothing selected, no
+/// command run) these have nothing to act on and say so. Every other
+/// action takes the key.
+const DECLINED: [Action; 10] = [
     Action::FocusPaneLeft,
     Action::FocusPaneRight,
     Action::FocusPaneUp,
     Action::FocusPaneDown,
     Action::CopyBlockOutput,
     Action::Copy,
+    Action::NextGroup,
+    Action::PrevGroup,
+    Action::MoveTabNextGroup,
+    Action::MoveTabPrevGroup,
 ];
 
 #[test]

@@ -339,7 +339,7 @@ impl App {
         }
         self.mouse.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
-        let under = self.tab_under_pointer();
+        let under = self.row_under_pointer();
         self.set_sidebar_hover(under);
         self.aim_rail();
         if let Some(renderer) = &mut self.view.renderer {

@@ -15,7 +15,7 @@ fn cheat_sheet_lists_every_action_once_with_its_chord() {
     let sheet = cheat_sheet(&keymap());
     let rows: Vec<&OverlayRow> = sheet.sections.iter().flat_map(|s| &s.rows).collect();
     for action in Action::ALL {
-        if action.tab_index().is_some() {
+        if action.one_of_nine().is_some() {
             continue;
         }
         let label = action.info().label;
@@ -36,6 +36,13 @@ fn cheat_sheet_lists_every_action_once_with_its_chord() {
         "Super"
     };
     assert_eq!(tabs[0].hint, format!("{cmd}+1 … {cmd}+9"));
+    let groups: Vec<_> = rows
+        .iter()
+        .filter(|r| r.label.starts_with("Go to group"))
+        .collect();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].label, "Go to group 1–9");
+    assert_eq!(groups[0].hint, format!("{cmd}+Shift+1 … {cmd}+Shift+9"));
     let split = rows.iter().find(|r| r.label == "Split right").unwrap();
     assert_eq!(split.hint, format!("{cmd}+Enter"));
     assert_eq!(sheet.columns, 2);
@@ -76,6 +83,7 @@ fn cheat_sheet_groups_follow_category_order_and_end_with_fixed_keys() {
         headings,
         [
             "Tabs",
+            "Groups",
             "Panes",
             "Blocks",
             "Edit",
@@ -161,10 +169,12 @@ fn the_words_of_a_query_match_in_any_order() {
 fn a_query_in_order_ranks_ahead_of_one_out_of_order() {
     let mut palette = Palette::default();
     palette.type_text("tab next");
-    // In order: "Go to TAB 1" has no `next` after it, but "Select
-    // NEXT block" has no `tab` before it either; only the words in
-    // any order find "Next tab".
-    assert_eq!(labels(&palette.results())[0], "Next tab");
+    // In order: "Move TAB to NEXT group". "Go to TAB 1" has no `next`
+    // after it, and "Select NEXT block" no `tab` before it; only the
+    // words in any order find "Next tab", and it comes after.
+    let found = labels(&palette.results());
+    assert_eq!(found[0], "Move tab to next group");
+    assert_eq!(found[1], "Next tab");
 
     let in_order = rank("pane b", "Focus pane below").unwrap();
     let out_of_order = rank("pane b", "Bigger pane").unwrap();
@@ -263,12 +273,13 @@ fn score_prefers_word_starts_and_runs() {
 }
 
 #[test]
-fn empty_query_lists_everything_but_the_palette_and_tabs_2_to_9() {
+fn empty_query_lists_everything_but_the_palette_and_tabs_and_groups_2_to_9() {
     let all = Palette::default().results();
     assert!(!all.contains(&Action::CommandPalette));
     assert!(all.contains(&Action::Tab1) && !all.contains(&Action::Tab2));
+    assert!(all.contains(&Action::Group1) && !all.contains(&Action::Group9));
     assert!(all.contains(&Action::ShowShortcuts));
-    assert_eq!(all.len(), Action::ALL.len() - 1 - 8);
+    assert_eq!(all.len(), Action::ALL.len() - 1 - 8 - 8);
     assert_eq!(all[0], Action::NewTab, "registry order");
 }
 

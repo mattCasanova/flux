@@ -62,6 +62,7 @@ impl Keymap {
         };
         let groups = [
             keys.tabs(),
+            keys.groups(),
             keys.panes_and_blocks(),
             keys.edit_and_scroll(),
             keys.view(),

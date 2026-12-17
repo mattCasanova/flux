@@ -285,3 +285,51 @@ fn unshifted_symbols_do_not_fall_back() {
         None
     );
 }
+
+/// The group chords as a Mac reports them. Shift is held: winit gives
+/// the symbol as the logical key (`!`, `}`, `{`, as
+/// `charactersIgnoringModifiers` keeps Shift) and the key itself as
+/// `key_without_modifiers` (`1`, `]`, `[`); a letter comes as a
+/// capital, an arrow as a named key. The same keys without Shift stay
+/// the tabs'.
+#[test]
+fn group_chords_resolve_as_a_mac_reports_them() {
+    let mac = Keymap::defaults_for(true);
+    let (cmd, cmd_shift) = (
+        mods(true, false, false, false),
+        mods(true, false, false, true),
+    );
+    let symbols = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
+    for (i, typed) in symbols.iter().enumerate() {
+        let key = (i + 1).to_string();
+        let pressed = press_shifted(&mac, typed, &key, cmd_shift);
+        assert_eq!(pressed, Some(Action::GROUPS[i]), "cmd+shift+{key}");
+        assert_eq!(press(&mac, &key, cmd), Some(Action::TABS[i]), "cmd+{key}");
+    }
+    let shifted = |typed: &str, base: &str| press_shifted(&mac, typed, base, cmd_shift);
+    assert_eq!(shifted("}", "]"), Some(Action::NextGroup));
+    assert_eq!(shifted("{", "["), Some(Action::PrevGroup));
+    assert_eq!(shifted("T", "t"), Some(Action::NewGroup));
+    let arrow = |key| press_named(&mac, key, cmd_shift);
+    assert_eq!(arrow(NamedKey::ArrowRight), Some(Action::MoveTabNextGroup));
+    assert_eq!(arrow(NamedKey::ArrowLeft), Some(Action::MoveTabPrevGroup));
+    assert_eq!(press(&mac, "]", cmd), Some(Action::NextTab));
+    assert_eq!(press(&mac, "[", cmd), Some(Action::PrevTab));
+}
+
+/// The group chords as Linux reports them: Ctrl+Alt changes no key.
+#[test]
+fn group_chords_resolve_as_linux_reports_them() {
+    let linux = Keymap::defaults_for(false);
+    let ctrl_alt = mods(false, true, true, false);
+    for (i, group) in Action::GROUPS.into_iter().enumerate() {
+        let key = (i + 1).to_string();
+        assert_eq!(press(&linux, &key, ctrl_alt), Some(group), "ctrl+alt+{key}");
+    }
+    assert_eq!(press(&linux, "]", ctrl_alt), Some(Action::NextGroup));
+    assert_eq!(press(&linux, "[", ctrl_alt), Some(Action::PrevGroup));
+    assert_eq!(press(&linux, "t", ctrl_alt), Some(Action::NewGroup));
+    let arrow = |key| press_named(&linux, key, ctrl_alt);
+    assert_eq!(arrow(NamedKey::ArrowRight), Some(Action::MoveTabNextGroup));
+    assert_eq!(arrow(NamedKey::ArrowLeft), Some(Action::MoveTabPrevGroup));
+}

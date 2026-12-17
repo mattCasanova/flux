@@ -62,12 +62,12 @@ impl App {
             self.mouse.last_cursor_pos = position;
             self.mouse.in_window = true;
             let over_page = self.handle_settings_pointer();
-            let tab = if over_page {
+            let row = if over_page {
                 None
             } else {
-                self.tab_under_pointer()
+                self.row_under_pointer()
             };
-            self.set_sidebar_hover(tab);
+            self.set_sidebar_hover(row);
             self.aim_rail();
         } else {
             self.handle_mouse_moved(position);

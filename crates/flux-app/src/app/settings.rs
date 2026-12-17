@@ -184,7 +184,24 @@ pub(super) fn on_settings(action: Action) -> OnSettings {
         | Action::FocusPaneUp
         | Action::FocusPaneDown
         | Action::Find
-        | Action::ClearPane => OnSettings::HasNothingToActOn,
+        | Action::ClearPane
+        // A move takes the tab on screen, and a page is in no group.
+        | Action::MoveTabNextGroup
+        | Action::MoveTabPrevGroup => OnSettings::HasNothingToActOn,
+        // Each leaves the page for a shell of the group it brings
+        // forward, or of the new one.
+        Action::NewGroup
+        | Action::NextGroup
+        | Action::PrevGroup
+        | Action::Group1
+        | Action::Group2
+        | Action::Group3
+        | Action::Group4
+        | Action::Group5
+        | Action::Group6
+        | Action::Group7
+        | Action::Group8
+        | Action::Group9 => OnSettings::Runs,
         // Paste, undo, scrolling, block hops: the prompt's own.
         other if !other.is_global() => OnSettings::HasNothingToActOn,
         _ => OnSettings::Runs,

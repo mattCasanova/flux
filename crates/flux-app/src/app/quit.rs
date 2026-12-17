@@ -249,7 +249,7 @@ impl App {
     fn cancel_quit(&mut self) {
         self.take_question_down();
         // The pointer may be on the sidebar.
-        let under = self.tab_under_pointer();
+        let under = self.row_under_pointer();
         self.set_sidebar_hover(under);
         self.aim_rail();
         self.view.request_redraw();
@@ -308,7 +308,7 @@ impl App {
         self.notices.ask(QUIT_QUESTION, text, now);
         self.refresh_notice();
         // No longer modal: the pointer may be on the sidebar.
-        let under = self.tab_under_pointer();
+        let under = self.row_under_pointer();
         self.set_sidebar_hover(under);
         self.aim_rail();
     }
