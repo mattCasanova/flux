@@ -185,6 +185,7 @@ fn asking_to_quit_drops_an_armed_close_warning() {
 #[test]
 fn a_window_too_small_for_the_dialog_asks_in_a_notice() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     t.feed(0, RUNNING);
     t.app.handle_resize(700, 150);
     t.act(Action::Quit);
