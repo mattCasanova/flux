@@ -17,7 +17,6 @@ fn counts_of_lines_are_read_text_binary_and_renamed() {
         vec![
             Stat {
                 path: GitPath::new(b"a b.txt"),
-                from: None,
                 lines: Lines::Text {
                     added: 3,
                     removed: 1
@@ -25,12 +24,10 @@ fn counts_of_lines_are_read_text_binary_and_renamed() {
             },
             Stat {
                 path: GitPath::new(b"image.png"),
-                from: None,
                 lines: Lines::Binary,
             },
             Stat {
                 path: GitPath::new(b"new"),
-                from: Some(GitPath::new(b"old")),
                 lines: Lines::Text {
                     added: 0,
                     removed: 0
