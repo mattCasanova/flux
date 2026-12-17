@@ -1,6 +1,8 @@
 # Harbor (dark).
 # Flux's own: a calm blue, deep water under a grey-blue sky, with a
 # warm sand cursor for the harbor light.
+# Green and cyan, and their brights, are kept 30 or more apart
+# (CIE76), so that ls shows a program and a link in two colors.
 name = "Harbor"
 
 background = "#172230"
@@ -9,7 +11,7 @@ cursor     = "#e6c88a"
 
 black   = "#223247"
 red     = "#e8848a"
-green   = "#8ccaa0"
+green   = "#95c691"
 yellow  = "#e6c88a"
 blue    = "#6fb3e8"
 magenta = "#b8a2e0"
@@ -18,7 +20,7 @@ white   = "#aebccb"
 
 bright_black   = "#4b6380"
 bright_red     = "#f3a0a5"
-bright_green   = "#a9dcb9"
+bright_green   = "#aee3aa"
 bright_yellow  = "#f0d9a8"
 bright_blue    = "#93c8f2"
 bright_magenta = "#cdbcec"
@@ -46,7 +48,7 @@ tab_bg           = "#111a26"
 tab_text         = "#95a7ba"
 tab_focused_bg   = "#1e2c3d"
 tab_focused_text = "#6fb3e8"
-sidebar_running  = "#8ccaa0"
+sidebar_running  = "#95c691"
 sidebar_finished = "#6fb3e8"
 sidebar_failed   = "#e8848a"
 sidebar_bell     = "#e6c88a"

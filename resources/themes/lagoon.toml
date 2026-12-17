@@ -1,6 +1,8 @@
 # Lagoon (dark).
 # Flux's own: an ocean green, the deep teal of still water with
 # seafoam for the accent and coral for what went wrong.
+# Green and cyan, and their brights, are kept 30 or more apart
+# (CIE76), so that ls shows a program and a link in two colors.
 name = "Lagoon"
 
 background = "#0e2826"
@@ -9,7 +11,7 @@ cursor     = "#8ae2d3"
 
 black   = "#183a35"
 red     = "#f08a7e"
-green   = "#7fd49a"
+green   = "#69d586"
 yellow  = "#e8cf86"
 blue    = "#6db9dc"
 magenta = "#d898c8"
@@ -18,7 +20,7 @@ white   = "#a9c9be"
 
 bright_black   = "#46706a"
 bright_red     = "#f6a89e"
-bright_green   = "#a0e2b4"
+bright_green   = "#8beea4"
 bright_yellow  = "#f2dea8"
 bright_blue    = "#94cdea"
 bright_magenta = "#e6b6da"
@@ -46,7 +48,7 @@ tab_bg           = "#0a1e1c"
 tab_text         = "#9cbfb2"
 tab_focused_bg   = "#163632"
 tab_focused_text = "#5fd4c0"
-sidebar_running  = "#7fd49a"
+sidebar_running  = "#69d586"
 sidebar_finished = "#6db9dc"
 sidebar_failed   = "#f08a7e"
 sidebar_bell     = "#e8cf86"
