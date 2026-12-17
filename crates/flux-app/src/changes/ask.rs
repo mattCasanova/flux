@@ -301,9 +301,20 @@ enum Look {
 }
 
 /// Why a wait ended without git ending.
+#[derive(Debug)]
 enum Waited {
     TimedOut,
     Broken(io::Error),
+}
+
+/// git ran past its time limit, and Flux tried to stop it: `stopped`
+/// is how that went. It is a timeout either way; a kill that failed
+/// is logged, as git may still be running.
+fn past_limit(stopped: io::Result<()>) -> Waited {
+    if let Err(error) = stopped {
+        log::warn!("git ran past its time limit and could not be stopped: {error}");
+    }
+    Waited::TimedOut
 }
 
 struct Running {
@@ -341,8 +352,7 @@ impl Running {
                 }
             }
             if watch.past(limit) {
-                self.stop().map_err(Waited::Broken)?;
-                return Err(Waited::TimedOut);
+                return Err(past_limit(self.stop()));
             }
         }
     }
@@ -425,4 +435,32 @@ fn first_line(bytes: &[u8]) -> String {
 /// A path as an argument.
 pub(super) fn arg(path: &[u8]) -> OsString {
     OsStr::from_bytes(path).to_os_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use log::Level;
+
+    use super::{Waited, past_limit};
+
+    #[test]
+    fn a_kill_that_fails_past_the_limit_is_still_a_timeout_and_is_logged() {
+        let failed = std::io::Error::other("no such process");
+        let (waited, log) = flux_testlog::logged(|| past_limit(Err(failed)));
+        let Waited::TimedOut = waited else {
+            panic!("{waited:?}")
+        };
+        assert_eq!(
+            log,
+            [(
+                Level::Warn,
+                "git ran past its time limit and could not be stopped: no such process".to_owned()
+            )]
+        );
+        let (waited, log) = flux_testlog::logged(|| past_limit(Ok(())));
+        let Waited::TimedOut = waited else {
+            panic!("{waited:?}")
+        };
+        assert_eq!(log, []);
+    }
 }
