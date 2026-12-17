@@ -190,8 +190,8 @@ impl SpanTracker {
         self.pending.submitted(line, folder.map(Path::to_path_buf));
     }
 
-    /// No line waits for a `C` any more: the shell was told to drop
-    /// what it had (Ctrl+C), or ran nothing.
+    /// No line waits for a `C` any more: the box sent the shell a key
+    /// since (Ctrl+C, or another control key).
     pub(crate) fn forget_submitted(&mut self) {
         self.pending = Pending::None;
     }

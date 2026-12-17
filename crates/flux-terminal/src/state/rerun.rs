@@ -13,8 +13,8 @@ impl TerminalState {
         self.tracker.submitted(line, folder);
     }
 
-    /// The shell was told to drop what it had (Ctrl+C from the input
-    /// box): no line waits for its `C` any more.
+    /// The input box sent the shell a key (Ctrl+C, or another control
+    /// key): no line waits for its `C` any more.
     pub fn forget_submitted(&mut self) {
         self.tracker.forget_submitted();
     }
