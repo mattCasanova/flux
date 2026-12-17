@@ -75,7 +75,7 @@ fn a_tab_moved_to_another_group_keeps_its_surface_and_shell() {
     let id = mux.open_surface_at_edge(0.25).unwrap();
     mux.create_group(seed(0, 80, 24)).unwrap();
     assert!(mux.select_tab(0));
-    assert!(mux.move_tab(1));
+    assert!(mux.step_tab(1));
     let tab = mux.focused_tab().unwrap();
     assert_eq!(tab.root.leaf_ids(), vec![ids[0], ids[1], id]);
     assert!(surface_focused(tab, id));

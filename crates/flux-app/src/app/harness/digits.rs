@@ -89,22 +89,22 @@ fn from_two_groups_to_one_the_digits_go_back_to_the_tabs() {
     assert_eq!(t.current_tab(), 0, "the first tab");
 }
 
-/// The same when a group's only tab is moved to the other group: one
-/// group is left, the moved tab last in it and on screen, and the
+/// The same when a group's only tab is moved into the other group:
+/// one group is left, the moved tab first in it and on screen, and the
 /// digits are the tabs'.
 #[test]
 fn a_move_to_one_group_gives_the_digits_back_to_the_tabs() {
     let Some(mut t) = two_groups() else { return };
     t.app.select_tab(0);
-    t.act(Action::MoveTabNextGroup);
+    t.act(Action::MoveTabDown);
     let groups = t.group_tabs();
     assert_eq!((groups.len(), groups.first()), (1, Some(&(0..3))));
-    assert_eq!(t.current_tab(), 2, "the moved tab");
+    assert_eq!(t.current_tab(), 0, "the moved tab");
     let (list, _) = t.drawn_list();
     assert_eq!(kinds(&list), ["tab", "tab", "tab"]);
     assert_eq!(hints(&list), t.digit_hints(3));
-    t.act(Action::Group1);
-    assert_eq!(t.current_tab(), 0, "the first tab");
+    t.act(Action::Group3);
+    assert_eq!(t.current_tab(), 2, "the third tab");
 }
 
 /// With nine groups a tenth is refused: no shell starts, in the
@@ -147,14 +147,14 @@ struct Seen {
 }
 
 /// What `chord` does with one group, at a prompt with text typed and
-/// the cursor two back, and then to a running program. In an app
-/// whose `[keys]` unbind the actions `unbound`.
+/// the cursor two back, and then to a running program. In the Linux
+/// layout, with the actions `unbound` given no chord.
 fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
-    let mut t = TestApp::bare_with(|config| {
-        let names = unbound.iter().map(|action| action.name().to_string());
-        config.keys.extend(names.map(|name| (name, String::new())));
-    })?;
-    t.app.new_tab();
+    let mut t = TestApp::new()?;
+    let names = unbound
+        .iter()
+        .map(|action| (action.name().to_string(), String::new()));
+    t.app.prefs.keymap = Keymap::defaults_for(false).with_overrides(&names.collect());
     t.feed(0, PROMPT);
     t.type_text("echo hi");
     t.key(NamedKey::ArrowLeft);
@@ -173,22 +173,19 @@ fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
     })
 }
 
-/// With one group, the keys that step to another group or move a tab
-/// to one have nothing to do, and are not taken: each goes on to the
-/// prompt or the program just as it did before there were groups,
-/// when nothing was bound to it. (On macOS a Cmd chord nothing takes
-/// does nothing anywhere, so there only the moves, whose arrows the
-/// input box reads, show it here; that the steps are not taken is
-/// held by `at_a_fresh_prompt_only_what_has_nothing_to_act_on_declines`.)
+/// With one group the keys that step to another group have nothing
+/// to do, and are not taken: in the Linux layout each Ctrl+Alt chord
+/// goes on to the prompt or the program just as it would with nothing
+/// bound to it. (On macOS a Cmd chord nothing takes does nothing
+/// anywhere, so that layout could show nothing here; that the steps
+/// are not taken there is held by
+/// `at_a_fresh_prompt_only_what_has_nothing_to_act_on_declines`. The
+/// moves up and down take their key even with nowhere to go: see
+/// `tab_move_keys`.)
 #[test]
-fn with_one_group_the_step_and_move_keys_go_on_as_before() {
-    let declining = [
-        Action::NextGroup,
-        Action::PrevGroup,
-        Action::MoveTabNextGroup,
-        Action::MoveTabPrevGroup,
-    ];
-    let defaults = Keymap::defaults();
+fn with_one_group_the_step_keys_go_on_as_before() {
+    let declining = [Action::NextGroup, Action::PrevGroup];
+    let defaults = Keymap::defaults_for(false);
     for action in declining {
         let chord = defaults.chord_for(action).unwrap();
         let Some(now) = seen_after(chord, &[]) else {

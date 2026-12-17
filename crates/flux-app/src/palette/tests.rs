@@ -216,13 +216,12 @@ fn the_words_of_a_query_match_in_any_order() {
 #[test]
 fn a_query_in_order_ranks_ahead_of_one_out_of_order() {
     let mut palette = Palette::default();
-    palette.type_text("tab next");
-    // In order: "Move TAB to NEXT group". "Go to TAB 1" has no `next`
-    // after it, and "Select NEXT block" no `tab` before it; only the
-    // words in any order find "Next tab", and it comes after.
+    palette.type_text("tab n");
+    // In order: "Move TAB dowN", the one label with an `n` after
+    // `tab`. Only the words in any order find "New tab" and "Next
+    // tab", and they come after.
     let found = labels(&palette.results());
-    assert_eq!(found[0], "Move tab to next group");
-    assert_eq!(found[1], "Next tab");
+    assert_eq!(found[..3], ["Move tab down", "New tab", "Next tab"]);
 
     let in_order = rank("pane b", "Focus pane below").unwrap();
     let out_of_order = rank("pane b", "Bigger pane").unwrap();

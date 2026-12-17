@@ -61,11 +61,13 @@ fn every_change_to_the_groups_is_saved_without_a_quit() {
     let changes = [
         Action::NewGroup,
         Action::NewTab,
+        Action::MoveTabUp,
         Action::Group1,
-        Action::MoveTabNextGroup,
+        Action::MoveTabDown,
         Action::NextGroup,
         Action::PrevGroup,
-        Action::MoveTabPrevGroup,
+        Action::MoveTabDown,
+        Action::Group1,
     ];
     for change in changes {
         t.act(change);
@@ -76,7 +78,7 @@ fn every_change_to_the_groups_is_saved_without_a_quit() {
     let layout = t.app.term.mux.layout().unwrap();
     let groups = groups_of(&t);
     let closed = (groups[1].1.clone(), groups[1].2);
-    assert_eq!(closed, (2..4, 3), "the closed group's front: not its first");
+    assert_eq!(closed, (1..4, 2), "the closed group's front: not its first");
     t.crash();
 
     let again = TestApp::launch(&scratch).unwrap();
@@ -101,7 +103,7 @@ fn a_second_flux_saves_none_of_its_groups() {
     let changes = [
         Action::NewGroup,
         Action::NewTab,
-        Action::MoveTabNextGroup,
+        Action::MoveTabUp,
         Action::Group1,
     ];
     for change in changes {

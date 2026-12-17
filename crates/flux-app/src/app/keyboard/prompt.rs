@@ -236,7 +236,9 @@ impl App {
 
     /// Up: recall the previous command, unless the cursor is on a
     /// lower line of a multi-line edit — then it moves up a line.
-    /// (Up with a leader is a keymap action and never gets here.)
+    /// Up with a leader gets here too when no action took it: none is
+    /// bound to it, or its action declined, as a pane focus move does
+    /// with one pane. (A move up the list takes its key.)
     fn arrow_up_at_prompt(&mut self) {
         if self.arrow_moves_block_selection(-1) {
             return;

@@ -183,8 +183,8 @@ actions! {
         NewGroup        => "new_group",         "New group",               Global;
         NextGroup       => "next_group",        "Next group",              Global;
         PrevGroup       => "prev_group",        "Previous group",          Global;
-        MoveTabNextGroup => "move_tab_next_group", "Move tab to next group", Global;
-        MoveTabPrevGroup => "move_tab_prev_group", "Move tab to previous group", Global;
+        MoveTabUp       => "move_tab_up",       "Move tab up",             Global;
+        MoveTabDown     => "move_tab_down",     "Move tab down",           Global;
         RenameGroup     => "rename_group",      "Rename group",            Global;
         Group1          => "group_1",           "Go to group 1",           Global;
         Group2          => "group_2",           "Go to group 2",           Global;

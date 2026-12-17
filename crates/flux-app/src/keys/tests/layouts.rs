@@ -11,8 +11,8 @@ const MAC: &[(&str, &str)] = &[
     ("new_group", "cmd+shift+t"),
     ("next_group", "cmd+shift+]"),
     ("prev_group", "cmd+shift+["),
-    ("move_tab_next_group", "cmd+shift+right"),
-    ("move_tab_prev_group", "cmd+shift+left"),
+    ("move_tab_up", "cmd+alt+up"),
+    ("move_tab_down", "cmd+alt+down"),
     ("group_1", "cmd+1"),
     ("group_2", "cmd+2"),
     ("group_3", "cmd+3"),
@@ -66,8 +66,8 @@ const LINUX: &[(&str, &str)] = &[
     ("new_group", "ctrl+alt+t"),
     ("next_group", "ctrl+alt+]"),
     ("prev_group", "ctrl+alt+["),
-    ("move_tab_next_group", "ctrl+alt+right"),
-    ("move_tab_prev_group", "ctrl+alt+left"),
+    ("move_tab_up", "ctrl+shift+pageup"),
+    ("move_tab_down", "ctrl+shift+pagedown"),
     ("group_1", "alt+1"),
     ("group_2", "alt+2"),
     ("group_3", "alt+3"),
@@ -126,21 +126,54 @@ fn default_layout_on_linux_is_the_agreed_one() {
     assert_eq!(layout(false), agreed(LINUX));
 }
 
-/// The generated config promises ten lines that restore the
+/// The shipped config's `[keys]` table, cut where the restore block
+/// starts: the commented defaults above, the restore lines below.
+fn documented_and_restore_lines() -> (&'static str, &'static str) {
+    let config = include_str!("../../../../../resources/default-config.toml");
+    let (_, keys) = config.split_once("\n[keys]\n").expect("a [keys] table");
+    keys.split_once("# Liked the pre-0.5 layout?")
+        .expect("restore block is in the default config")
+}
+
+/// Each commented `# name = "chord"  # note` line of `text`: the
+/// name, the chord, and the note (empty when there is none).
+fn commented_lines(text: &str) -> impl Iterator<Item = (&str, &str, &str)> {
+    text.lines().filter_map(|line| {
+        let (name, rest) = line.strip_prefix("# ")?.split_once(" = ")?;
+        let (chord, note) = rest.split_once(" # ").unwrap_or((rest, ""));
+        Some((name.trim(), chord.trim().trim_matches('"'), note))
+    })
+}
+
+/// The commented default lines for the moves up and down show the
+/// chords each platform has: the macOS chord, and the Linux one in
+/// the line's note.
+#[test]
+fn the_config_shows_each_move_with_the_chords_it_has() {
+    let (documented, _) = documented_and_restore_lines();
+    for action in [Action::MoveTabUp, Action::MoveTabDown] {
+        let name = action.info().name;
+        let mut lines = commented_lines(documented).filter(|(line, ..)| *line == name);
+        let (_, mac, note) = lines.next().expect(name);
+        assert!(lines.next().is_none(), "{name} is shown twice");
+        let linux = note.split_once("Linux: ").map(|(_, chord)| chord.trim());
+        let has = |mac| Keymap::defaults_for(mac).chord_of(action);
+        assert_eq!(has(true).as_deref(), Some(mac), "{name}");
+        assert_eq!(has(false).as_deref(), linux, "{name} on Linux");
+    }
+}
+
+/// The generated config promises twelve lines that restore the
 /// pre-0.5 macOS layout. Read them out of the file itself and hold
-/// it to that.
+/// it to that. Two of them give the moves up and down the list the
+/// chords the old block keys leave free, as the panes take theirs.
 #[test]
 fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
-    let config = include_str!("../../../../../resources/default-config.toml");
-    let (_, tail) = config
-        .split_once("# Liked the pre-0.5 layout?")
-        .expect("restore block is in the default config");
-    let overrides: HashMap<String, String> = tail
-        .lines()
-        .filter_map(|line| line.strip_prefix("# ")?.split_once(" = "))
-        .map(|(name, chord)| (name.to_string(), chord.trim_matches('"').to_string()))
+    let (_, tail) = documented_and_restore_lines();
+    let overrides: HashMap<String, String> = commented_lines(tail)
+        .map(|(name, chord, _)| (name.to_string(), chord.to_string()))
         .collect();
-    assert_eq!(overrides.len(), 10, "{overrides:?}");
+    assert_eq!(overrides.len(), 12, "{overrides:?}");
 
     let restored = Keymap::defaults_for(true).with_overrides(&overrides);
     let old = [
@@ -154,6 +187,8 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
         ("focus_pane_down", "cmd+alt+down"),
         ("prev_block", "cmd+up"),
         ("next_block", "cmd+down"),
+        ("move_tab_up", "cmd+shift+up"),
+        ("move_tab_down", "cmd+shift+down"),
     ];
     for (name, chord) in old {
         let action = Action::from_name(name).unwrap();
