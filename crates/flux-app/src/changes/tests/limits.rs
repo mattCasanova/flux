@@ -36,12 +36,10 @@ fn a_git_that_hangs_is_stopped_at_its_time_limit() {
             limit
         }
     );
-    // Killed and waited for, not left to sleep its thirty seconds.
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        started.elapsed()
-    );
+    // Given its whole limit, then killed and waited for, not left to
+    // sleep its thirty seconds.
+    let took = started.elapsed();
+    assert!(took >= limit && took < Duration::from_secs(5), "{took:?}");
 }
 
 #[test]
