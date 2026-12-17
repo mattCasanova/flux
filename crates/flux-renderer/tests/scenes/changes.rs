@@ -1,11 +1,13 @@
 //! Scenes of the changes column: cards open and folded, the selected
 //! and the hovered card with their buttons, each note, the three
-//! groups, a path and a line too long, a wide character, the empty
-//! state, a narrow column, a scrolled one, two at once, and one
-//! beside a pane under its frames.
+//! groups, a path and a line too long, a wide character, numbers too
+//! long for their columns, the empty state, a narrow column and a
+//! very narrow one, a scrolled one, two at once, and one beside a
+//! pane under its frames.
 
 use super::changes_views::{
-    beside_rows, groups_view, long_view, notes_view, scrolled_view, two_cards, with_selected,
+    beside_rows, groups_view, long_view, notes_view, numbers_view, scrolled_view, two_cards,
+    with_selected,
 };
 use super::panes::{grid_in, view, write};
 use crate::stage::{Camera, Stage};
@@ -52,7 +54,7 @@ fn show(renderer: &mut Renderer, stage: Stage, view: &ChangesView, hover: Change
 type Case = (&'static str, fn() -> ChangesView, ChangesHit);
 
 pub(crate) fn changes_scenes(camera: &mut Camera) {
-    let cases: [Case; 9] = [
+    let cases: [Case; 11] = [
         ("changes-two-cards", two_cards, ChangesHit::Outside),
         (
             "changes-selected",
@@ -62,10 +64,12 @@ pub(crate) fn changes_scenes(camera: &mut Camera) {
         ("changes-hovered-open", two_cards, ChangesHit::Open(0)),
         ("changes-hovered-copy", two_cards, ChangesHit::CopyPath(1)),
         ("changes-hovered-chevron", two_cards, ChangesHit::Chevron(1)),
+        ("changes-hovered-hunk", two_cards, ChangesHit::Hunk(1)),
         ("changes-notes", notes_view, ChangesHit::Line(9, 9)),
         ("changes-groups", groups_view, ChangesHit::Outside),
         ("changes-too-long", long_view, ChangesHit::Header(1)),
         ("changes-scrolled", scrolled_view, ChangesHit::Outside),
+        ("changes-numbers", numbers_view, ChangesHit::Outside),
     ];
     for (name, made, hover) in cases {
         camera.shot(name, |renderer, stage| {
@@ -80,7 +84,12 @@ pub(crate) fn changes_scenes(camera: &mut Camera) {
         };
         show(renderer, stage, &empty, ChangesHit::Outside);
     });
-    camera.shot("changes-narrow", narrow);
+    camera.shot("changes-narrow", |renderer, stage| {
+        narrow(renderer, stage, 30.0);
+    });
+    camera.shot("changes-very-narrow", |renderer, stage| {
+        narrow(renderer, stage, 16.0);
+    });
     camera.shot("changes-two-surfaces", |renderer, stage| {
         two_surfaces(renderer, stage);
     });
@@ -88,11 +97,11 @@ pub(crate) fn changes_scenes(camera: &mut Camera) {
     write_places(camera);
 }
 
-/// The two cards, the second selected, in a column 30 cells wide.
-fn narrow(renderer: &mut Renderer, stage: Stage) {
+/// The two cards, the second selected, in a column `cells` cells wide.
+fn narrow(renderer: &mut Renderer, stage: Stage, cells: f32) {
     let cell = renderer.cell_metrics();
     let place = column(stage);
-    let rect = Rect::new(place.x, place.y, (cell.width * 30.0).round(), place.height);
+    let rect = Rect::new(place.x, place.y, (cell.width * cells).round(), place.height);
     let view = with_selected(two_cards(), 1);
     renderer.set_surface_changes(7, Some(&view), rect, look(ChangesHit::Outside));
 }

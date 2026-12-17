@@ -22,7 +22,9 @@ use flux_types::{Color, Rect};
 use layout::Layout;
 use paint::Painter;
 
-pub(crate) use hits::Drawn;
+use hits::{Asked, Drawn, Screen};
+
+pub(crate) use hits::Columns;
 
 /// What the column shows, made by the app.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -42,6 +44,12 @@ pub struct ChangesView {
     /// How many rows are scrolled off the top. With `content_rows`,
     /// where the scrollbar's thumb is.
     pub scroll_row: usize,
+    /// How many digits each column of line numbers is wide: the most
+    /// any line of the whole diff needs, rows off screen too, so the
+    /// text does not move as the column scrolls. No fewer than three
+    /// are shown. A number with more is cut from its left after a
+    /// `…`; the columns are never widened for it.
+    pub digits: usize,
 }
 
 /// One row of the column. `card` is the app's number for a file's
@@ -77,7 +85,8 @@ pub enum ColumnRow {
         /// buttons, as the card under the pointer does.
         selected: bool,
         /// A word on the card's diff: "reading…", "binary", "too
-        /// large", an error. Shown dim beside the counts.
+        /// large", an error. Shown dim after the path, in the room
+        /// the path and the rest of the header leave.
         note: Option<String>,
     },
     /// A hunk's first line (`@@ -1,4 +1,5 @@ fn main`).
@@ -171,6 +180,12 @@ pub enum ChangesHit {
     CopyPath(usize),
     /// A line of a card's diff: the card, and the line's `row`.
     Line(usize, usize),
+    /// A hunk's first line in a card.
+    Hunk(usize),
+    /// A stretch of a card's diff that did not change.
+    Fold(usize),
+    /// The row that says how many lines a card leaves out.
+    More(usize),
 }
 
 /// The colors of a column's diff, resolved by the app from the theme,
@@ -190,21 +205,42 @@ pub struct ChangesLook {
     /// A hunk's first line.
     pub hunk: Color,
     /// What the pointer is over, as [`Renderer::changes_hit`] last
-    /// said. Its card shows its buttons, and a button or a chevron
-    /// under it is lit.
+    /// said. Its card, if it is on one, shows its buttons, and a
+    /// button or a chevron under it is lit.
     pub hover: ChangesHit,
+}
+
+/// Whether a column can be drawn in `rect`: it is somewhere, and has
+/// some width and some height.
+fn has_room(rect: Rect) -> bool {
+    [rect.x, rect.y, rect.width, rect.height]
+        .iter()
+        .all(|edge| edge.is_finite())
+        && rect.width > 0.0
+        && rect.height > 0.0
+}
+
+/// Says that the column `whose` was handed `rect`, which has no
+/// room: a caller's mistake, which the column will not draw.
+fn no_room(whose: &str, rect: Rect) {
+    log::error!("{whose} was handed {rect:?}, which has no room: nothing is drawn");
 }
 
 impl Renderer {
     /// How many rows of the column fit in `rect`: no more are drawn.
+    /// None in a rect with no room.
     pub fn changes_rows_that_fit(&self, rect: Rect) -> usize {
+        if !has_room(rect) {
+            no_room("a changes column asked how many rows fit", rect);
+            return 0;
+        }
         self.changes_layout(rect).fits
     }
 
     /// What of the column of surface `id`, as last drawn, the point
     /// (`x`, `y`) is over.
     pub fn changes_hit(&self, id: u64, x: f32, y: f32) -> ChangesHit {
-        match self.changes.get(&id) {
+        match self.changes.get(id) {
             Some(drawn) => drawn.hit(x, y),
             None => ChangesHit::Outside,
         }
@@ -212,7 +248,10 @@ impl Renderer {
 
     /// Draw `view` in `rect` as the column of surface `id`, or take
     /// that column down with `None`. Painted over the panes, under
-    /// their frames.
+    /// their frames. A rect with no width or height, or not a number,
+    /// is a mistake: it is logged, and the column is taken down. Set
+    /// as it was last time, on a screen that has not changed, the
+    /// column is left as it is and nothing is sent again.
     pub fn set_surface_changes(
         &mut self,
         id: u64,
@@ -220,37 +259,75 @@ impl Renderer {
         rect: Rect,
         look: ChangesLook,
     ) {
-        let Some(view) = view else {
-            if self.changes.remove(&id).is_some() {
-                self.rebuild_combined_buffer();
+        let view = match view {
+            Some(view) if has_room(rect) => view,
+            shown => {
+                if shown.is_some() {
+                    no_room(&format!("the changes column of surface {id}"), rect);
+                }
+                if self.changes.remove(id).is_some() {
+                    self.send_changes();
+                }
+                return;
             }
-            return;
         };
+        let screen = self.changes_screen();
+        let asked = Asked {
+            view,
+            rect,
+            look,
+            screen: &screen,
+        };
+        if self
+            .changes
+            .get(id)
+            .is_some_and(|drawn| drawn.is_of(&asked))
+        {
+            return;
+        }
         let layout = self.changes_layout(rect);
-        let ui = self.ui.clone();
-        let (ground, style) = (self.clear_color, self.default_style);
-        let mut instances = match self.changes.remove(&id) {
+        let mut instances = match self.changes.remove(id) {
             Some(old) => old.instances,
             None => Vec::new(),
         };
         instances.clear();
         let mut hits = Vec::new();
-        let mut canvas = self.canvas(&ui, &mut instances);
-        Painter::new(&mut canvas, &layout, look, &mut hits, (style, ground)).draw(view);
-        self.changes.insert(
-            id,
-            Drawn {
-                instances,
-                rect,
-                hits,
-            },
-        );
-        self.rebuild_combined_buffer();
+        let mut canvas = self.canvas(&screen.ui, &mut instances);
+        let fonts = (screen.style, screen.ground);
+        Painter::new(&mut canvas, &layout, look, &mut hits, fonts).draw(view);
+        let drawn = Drawn::new(instances, hits, rect, asked.owned());
+        self.changes.insert(id, drawn);
+        self.send_changes();
     }
 
     /// Where the parts of a column in `rect` go on this screen.
     fn changes_layout(&self, rect: Rect) -> Layout {
         let cell = (self.atlas.cell_width, self.atlas.cell_height);
         Layout::new(rect, self.ui_scale, cell)
+    }
+
+    /// What of the screen a column is drawn from, beside its view.
+    fn changes_screen(&self) -> Screen {
+        Screen {
+            ui: self.ui.clone(),
+            scale: self.ui_scale,
+            ground: self.clear_color,
+            style: self.default_style,
+            cell: (self.atlas.cell_width, self.atlas.cell_height),
+            ui_family: self.atlas.ui_family.clone(),
+        }
+    }
+
+    /// Send the lists to the GPU again for a column that changed.
+    fn send_changes(&mut self) {
+        self.changes.count_sent();
+        self.rebuild_combined_buffer();
+    }
+
+    /// How many times a column has sent the lists to the GPU again.
+    /// For tests: a column set as it was sends nothing.
+    #[doc(hidden)]
+    pub const fn changes_sent(&self) -> u64 {
+        self.changes.sent()
     }
 }

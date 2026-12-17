@@ -105,7 +105,7 @@ impl Renderer {
         self.pane_instances.remove(&pane_id);
         self.pane_y_shift.remove(&pane_id);
         self.pane_scrollbars.remove(&pane_id);
-        self.changes.remove(&pane_id);
+        self.changes.remove(pane_id);
         self.rebuild_combined_buffer();
     }
 

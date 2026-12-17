@@ -96,6 +96,7 @@ pub(super) fn view(rows: Vec<ColumnRow>) -> ChangesView {
         content_rows: rows.len(),
         rows,
         scroll_row: 0,
+        digits: 3,
     }
 }
 

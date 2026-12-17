@@ -11,6 +11,9 @@ mod capture {
     mod cells;
     mod changes;
     mod changes_drawn;
+    mod changes_order;
+    mod changes_room;
+    mod changes_steady;
     mod emoji;
     mod font;
     mod frame;

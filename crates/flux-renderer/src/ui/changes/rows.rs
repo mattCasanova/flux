@@ -2,13 +2,14 @@
 //! and inside a card a hunk's first line, a line of the diff with its
 //! numbers, a stretch that did not change, and the lines left out.
 
+use super::header::cut_start_to_cells;
 use super::layout::Gutter;
 use super::paint::Painter;
 use super::{ChangesHit, LineKind};
-use crate::atlas::UiWeight;
+use crate::atlas::{UiWeight, ui_line_height};
 use crate::ui::kit::{Band, cut_to_cells, measure};
-use flux_types::Rect;
 use flux_types::cells::str_cells;
+use flux_types::{Color, Rect};
 
 /// A line of a diff as the view gives it.
 pub(super) struct LineRow<'r> {
@@ -22,7 +23,7 @@ pub(super) struct LineRow<'r> {
 }
 
 /// What is said of a stretch that did not change, `hidden` lines long.
-fn fold_words(hidden: usize) -> String {
+pub(super) fn fold_words(hidden: usize) -> String {
     if hidden == 1 {
         "1 unchanged line".to_string()
     } else {
@@ -31,7 +32,7 @@ fn fold_words(hidden: usize) -> String {
 }
 
 /// What is said of the `left_out` lines a card does not show.
-fn more_words(left_out: usize) -> String {
+pub(super) fn more_words(left_out: usize) -> String {
     if left_out == 1 {
         "1 more line not shown".to_string()
     } else {
@@ -52,32 +53,61 @@ impl Painter<'_, '_> {
         row
     }
 
-    /// `words` in the small UI size, dim, from `x`, in the middle of
-    /// `band`, cut to end before `right`.
-    fn small_words(&mut self, words: &str, x: f32, right: f32, band: Band) {
-        let size = self.canvas.pt(measure::DETAIL_PT);
-        let line = self
-            .canvas
-            .text(words, size, UiWeight::Regular, (right - x).max(0.0));
-        let dim = self.canvas.ui.input_dim;
-        self.canvas.draw(&line, x, band.text_top(size), dim);
+    /// Whether words in the small UI size fit in `band`'s height: if
+    /// not, they are set in the terminal's font, which does.
+    fn small_fits(&self, band: Band) -> bool {
+        ui_line_height(self.canvas.pt(measure::DETAIL_PT)) <= band.height
+    }
+
+    /// How wide `text` is drawn in `band` by [`Self::words`] when it
+    /// has room.
+    fn words_width(&mut self, text: &str, band: Band) -> f32 {
+        if self.small_fits(band) {
+            let size = self.canvas.pt(measure::DETAIL_PT);
+            let line = self
+                .canvas
+                .text(text, size, UiWeight::Regular, f32::INFINITY);
+            return line.width;
+        }
+        self.layout.cells_wide(str_cells(text))
+    }
+
+    /// `text` from `x`, cut to end before `right`, in the middle of
+    /// `band`: in the small UI size when its line fits the band, else
+    /// in the terminal's font. Says how wide it was drawn.
+    fn words(
+        &mut self,
+        text: &str,
+        (x, right): (f32, f32),
+        band: Band,
+        (weight, color): (UiWeight, Color),
+    ) -> f32 {
+        if self.small_fits(band) {
+            let size = self.canvas.pt(measure::DETAIL_PT);
+            let line = self.canvas.text(text, size, weight, (right - x).max(0.0));
+            self.canvas.draw(&line, x, band.text_top(size), color);
+            return line.width;
+        }
+        let cut = cut_to_cells(text, self.layout.cells_in(right - x));
+        self.mono(&cut, x, band.top, color);
+        self.layout.cells_wide(str_cells(&cut))
     }
 
     /// A group's name, and how many cards it holds, on the ground.
     pub(super) fn group(&mut self, name: &str, count: usize, band: Band) {
-        let size = self.canvas.pt(measure::DETAIL_PT);
         let card = self.layout.card;
-        let room = (card.to - card.from).max(0.0);
-        let line = self.canvas.text(name, size, UiWeight::Semibold, room);
-        let ink = self.canvas.ui.tab_text;
-        self.canvas.draw(&line, card.from, band.text_top(size), ink);
-        let after = card.from + line.width + self.layout.gap;
-        self.small_words(&count.to_string(), after, card.to, band);
+        let ui = self.canvas.ui;
+        let title = (UiWeight::Semibold, ui.tab_text);
+        let width = self.words(name, (card.from, card.to), band, title);
+        let after = card.from + width + self.layout.gap;
+        let count_words = (UiWeight::Regular, ui.input_dim);
+        self.words(&count.to_string(), (after, card.to), band, count_words);
     }
 
-    /// A hunk's first line, in the hunk's color, cut at the card's end.
-    pub(super) fn hunk(&mut self, text: &str, band: Band) {
-        self.card_ground(band);
+    /// A hunk's first line in card `card`, in the hunk's color, cut at
+    /// the card's end.
+    pub(super) fn hunk(&mut self, card: usize, text: &str, band: Band) {
+        let row = self.card_ground(band);
         let inner = self.layout.inner;
         let cells = self.layout.cells_in(inner.to - inner.from);
         self.mono(
@@ -86,6 +116,7 @@ impl Painter<'_, '_> {
             band.top,
             self.look.hunk,
         );
+        self.hit(row, ChangesHit::Hunk(card));
     }
 
     /// A line of the diff: its band, its numbers, its sign, its text
@@ -104,62 +135,71 @@ impl Painter<'_, '_> {
                 ("\u{2212}", self.look.removed)
             }
         };
-        let dim = self.canvas.ui.input_dim;
-        let (old, new) = line.numbers;
-        if let Some(number) = old {
-            self.mono(&number.to_string(), gutter.old_x(number), band.top, dim);
+        self.numbers(line.numbers, band, gutter);
+        let (at, end) = gutter.sign();
+        if end <= self.layout.inner.to {
+            self.mono(sign, at, band.top, sign_color);
         }
-        if let Some(number) = new {
-            self.mono(&number.to_string(), gutter.new_x(number), band.top, dim);
-        }
-        self.mono(sign, gutter.sign_x(), band.top, sign_color);
         self.line_text(line, band, gutter.text_x());
         let (card, at) = line.at;
         self.hit(row, ChangesHit::Line(card, at));
     }
 
+    /// A line's numbers in the old and the new file, each set to the
+    /// right of its column and cut from its left when it has more
+    /// digits than the column.
+    fn numbers(&mut self, (old, new): (Option<usize>, Option<usize>), band: Band, gutter: Gutter) {
+        if let Some(number) = old {
+            let shown = cut_start_to_cells(&number.to_string(), gutter.digits);
+            self.number(&shown, gutter.old_number(str_cells(&shown)), band);
+        }
+        if let Some(number) = new {
+            let shown = cut_start_to_cells(&number.to_string(), gutter.digits);
+            self.number(&shown, gutter.new_number(str_cells(&shown)), band);
+        }
+    }
+
+    /// A number as `shown`, from `at` in a column that ends at `end`:
+    /// left off when the column does not end inside the card.
+    fn number(&mut self, shown: &str, (at, end): (f32, f32), band: Band) {
+        if end <= self.layout.inner.to {
+            let dim = self.canvas.ui.input_dim;
+            self.mono(shown, at, band.top, dim);
+        }
+    }
+
     /// A line's text from `x`, and after it the no-newline mark if
-    /// the line has one and there is room for it beside some text.
+    /// the line has one and there is room for the mark, beside some
+    /// of the text.
     fn line_text(&mut self, line: &LineRow<'_>, band: Band, x: f32) {
         let right = self.layout.inner.to;
-        let room = self.layout.cells_in(right - x);
         let ink = self.canvas.ui.input_text;
-        if !line.no_newline {
-            self.mono(&cut_to_cells(line.text, room), x, band.top, ink);
-            return;
+        if line.no_newline {
+            let free = right - x - self.layout.gap - self.words_width(NO_NEWLINE, band);
+            let wanted = str_cells(line.text);
+            let beside = self.layout.cells_in(free);
+            if free >= 0.0 && beside >= wanted.min(measure::CHANGES_LEAST_PATH) {
+                let text = cut_to_cells(line.text, wanted.min(beside));
+                self.mono(&text, x, band.top, ink);
+                let after = x + self.layout.cells_wide(str_cells(&text)) + self.layout.gap;
+                let dim = (UiWeight::Regular, self.canvas.ui.input_dim);
+                self.words(NO_NEWLINE, (after, right), band, dim);
+                return;
+            }
         }
-        let size = self.canvas.pt(measure::DETAIL_PT);
-        let mark = self
-            .canvas
-            .text(NO_NEWLINE, size, UiWeight::Regular, f32::INFINITY);
-        let beside = self
-            .layout
-            .cells_in(right - x - self.layout.gap - mark.width);
-        let wanted = str_cells(line.text);
-        let fits = beside >= wanted.min(measure::CHANGES_LEAST_PATH);
-        let cells = if fits { wanted.min(beside) } else { room };
-        let text = cut_to_cells(line.text, cells);
-        self.mono(&text, x, band.top, ink);
-        if fits {
-            let after = x + self.layout.cells_wide(str_cells(&text)) + self.layout.gap;
-            let dim = self.canvas.ui.input_dim;
-            self.canvas.draw(&mark, after, band.text_top(size), dim);
-        }
+        let room = self.layout.cells_in(right - x);
+        self.mono(&cut_to_cells(line.text, room), x, band.top, ink);
     }
 
-    /// A stretch of lines that did not change, said in words where a
-    /// line's text would be.
-    pub(super) fn fold(&mut self, hidden: usize, band: Band, gutter: Gutter) {
-        self.card_ground(band);
+    /// A row of card `card` said in `words` where a line's text would
+    /// be: a stretch that did not change, or the lines left out. It
+    /// answers `hit`.
+    pub(super) fn card_words(&mut self, hit: ChangesHit, words: &str, band: Band, gutter: Gutter) {
+        let row = self.card_ground(band);
         let right = self.layout.inner.to;
-        self.small_words(&fold_words(hidden), gutter.text_x(), right, band);
-    }
-
-    /// How many lines the card leaves out, where a line's text would be.
-    pub(super) fn more(&mut self, left_out: usize, band: Band, gutter: Gutter) {
-        self.card_ground(band);
-        let right = self.layout.inner.to;
-        self.small_words(&more_words(left_out), gutter.text_x(), right, band);
+        let dim = (UiWeight::Regular, self.canvas.ui.input_dim);
+        self.words(words, (gutter.text_x(), right), band, dim);
+        self.hit(row, hit);
     }
 }
 

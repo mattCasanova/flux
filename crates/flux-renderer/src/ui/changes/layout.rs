@@ -2,7 +2,8 @@
 //! a card's sides, the parts of a header, the columns of a line's
 //! numbers, and the scrollbar. Numbers only, worked out from the
 //! rect, the screen's scale and the terminal's cell, so the draw and
-//! its hits go by the same ones.
+//! its hits go by the same ones. Every place is inside the rect: a
+//! part with no room has no place, and is not drawn.
 
 use crate::ui::kit::{Band, Span, centered, measure};
 use flux_types::{Rect, num};
@@ -32,14 +33,15 @@ pub(super) struct Layout {
     thumb_least: f32,
 }
 
-/// What a header has to show: its path, note and counts, each in
-/// cells (0 for none), and whether its buttons are asked for.
+/// What a header has to show, each in cells (0 for none): its path,
+/// the least of the path it keeps while it can (its file's name),
+/// its note and its counts.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct HeaderWants {
     pub(super) path: usize,
+    pub(super) name: usize,
     pub(super) note: usize,
     pub(super) counts: usize,
-    pub(super) buttons: bool,
 }
 
 /// Where a header's parts go. A part with no room is `None`.
@@ -47,33 +49,64 @@ pub(super) struct HeaderWants {
 pub(super) struct HeaderPlace {
     /// The whole row, across the card.
     pub(super) row: Rect,
-    pub(super) chevron: Rect,
-    pub(super) mark_x: f32,
+    pub(super) chevron: Option<Rect>,
+    pub(super) mark_x: Option<f32>,
     /// Where the path starts, and the cells it is cut to.
     pub(super) path_x: f32,
     pub(super) path_cells: usize,
     /// Where the note starts, and the cells it is cut to.
     pub(super) note: Option<(f32, usize)>,
     pub(super) counts_x: Option<f32>,
-    /// The copy-path button, then the Open button.
+    /// The copy-path button, then the Open button. Their room is kept
+    /// on every header that has it, shown or not, so the pointer
+    /// coming onto a card moves nothing on it.
     pub(super) buttons: Option<(Rect, Rect)>,
 }
 
+/// The parts of a header that give up their room when it is short,
+/// in the order they do so. The path is not one: it has what they
+/// leave, and keeps its file's name while any of them is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Note,
+    Buttons,
+    Counts,
+    Mark,
+    Chevron,
+}
+
+impl Part {
+    /// Every part, first to give up its room to last.
+    const ALL: [Self; 5] = [
+        Self::Note,
+        Self::Buttons,
+        Self::Counts,
+        Self::Mark,
+        Self::Chevron,
+    ];
+}
+
+/// The parts a header keeps: those from `first` on, in the order of
+/// [`Part`]. `None`: it keeps none of them.
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    first: Option<Part>,
+}
+
+impl Kept {
+    fn keeps(self, part: Part) -> bool {
+        self.first.is_some_and(|first| part >= first)
+    }
+}
+
 /// The columns of a diff line: its old and new numbers, each `digits`
-/// cells wide and set to their right, its sign, then its text.
+/// cells wide and set to their right, its sign, then its text. Each
+/// is drawn only if it ends inside the card.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Gutter {
     pub(super) digits: usize,
     x: f32,
     cell_w: f32,
-}
-
-/// How many decimal digits `n` is written with.
-pub(super) fn digits(n: usize) -> usize {
-    match n.checked_ilog10() {
-        Some(log) => num::usize_from_u32(log) + 1,
-        None => 1,
-    }
 }
 
 impl Gutter {
@@ -82,23 +115,41 @@ impl Gutter {
         self.x + num::f32_from_usize(cells) * self.cell_w
     }
 
-    /// Where `number` starts in the old file's column.
-    pub(super) fn old_x(&self, number: usize) -> f32 {
-        self.at(self.digits.saturating_sub(digits(number)))
+    /// Where a number `cells` wide starts in the old file's column,
+    /// and where that column ends.
+    pub(super) fn old_number(&self, cells: usize) -> (f32, f32) {
+        (
+            self.at(self.digits.saturating_sub(cells)),
+            self.at(self.digits),
+        )
     }
 
-    /// Where `number` starts in the new file's column.
-    pub(super) fn new_x(&self, number: usize) -> f32 {
-        self.at(self.digits + 1 + self.digits.saturating_sub(digits(number)))
+    /// Where a number `cells` wide starts in the new file's column,
+    /// and where that column ends.
+    pub(super) fn new_number(&self, cells: usize) -> (f32, f32) {
+        let from = self.digits + 1;
+        (
+            self.at(from + self.digits.saturating_sub(cells)),
+            self.at(from + self.digits),
+        )
     }
 
-    pub(super) fn sign_x(&self) -> f32 {
-        self.at(self.digits * 2 + 2)
+    /// Where the sign starts, and where it ends.
+    pub(super) fn sign(&self) -> (f32, f32) {
+        let from = self.digits * 2 + 2;
+        (self.at(from), self.at(from + 1))
     }
 
     pub(super) fn text_x(&self) -> f32 {
         self.at(self.digits * 2 + 4)
     }
+}
+
+/// `span` with `pad` off each end, inside it: none of it, at its end,
+/// when it is no wider than the two pads.
+fn inset(span: Span, pad: f32) -> Span {
+    let from = (span.from + pad).min(span.to);
+    Span::new(from, (span.to - pad).max(from))
 }
 
 impl Layout {
@@ -115,14 +166,9 @@ impl Layout {
         } else {
             0
         };
-        let pad = px(measure::CHANGES_PAD);
         let right = rect.x + rect.width;
-        let card = Span::new(rect.x + pad, (right - pad).max(rect.x + pad));
-        let card_pad = px(measure::CHANGES_CARD_PAD);
-        let inner = Span::new(
-            card.from + card_pad,
-            (card.to - card_pad).max(card.from + card_pad),
-        );
+        let card = inset(Span::new(rect.x, right), px(measure::CHANGES_PAD));
+        let inner = inset(card, px(measure::CHANGES_CARD_PAD));
         Self {
             rect,
             title,
@@ -189,77 +235,109 @@ impl Layout {
         }
     }
 
-    /// Where a header in `band` puts what it `wants`. From the left: the
-    /// chevron, the mark, the path. From the right: the counts, the
-    /// buttons, the note. The path keeps its least cells
-    /// ([`measure::CHANGES_LEAST_PATH`]): the buttons, then the counts,
-    /// are left off before it gives them up, and the note is cut.
+    /// Where a header in `band` puts what it `wants`. From the left:
+    /// the chevron, the mark, the path, the note. From the right: the
+    /// counts, then the buttons. The path has the room the others
+    /// leave, cut from its start, and the note what the whole path
+    /// leaves. A part is kept only while the path keeps its file's
+    /// name beside it; when the row is too short for that, parts give
+    /// up their room in this order, first to last: the note (cut,
+    /// then left off), the buttons, the counts, the mark, the
+    /// chevron. Past all of them, the name is cut too.
     pub(super) fn header(&self, band: Band, wants: HeaderWants) -> HeaderPlace {
         let side = band.height;
-        let chevron = Rect::new(self.inner.from, band.top, side, side);
-        let mark_x = chevron.x + side + self.gap;
-        let path_x = mark_x + self.cells_wide(2);
-        let least = path_x + self.cells_wide(wants.path.min(measure::CHANGES_LEAST_PATH));
-        let buttons_w = side * 2.0 + self.button_gap + self.gap;
-        let counts_w = self.cells_wide(wants.counts) + self.gap;
-        let buttons = wants.buttons && least + buttons_w <= self.inner.to;
-        let taken = if buttons { buttons_w } else { 0.0 };
-        let counts = wants.counts > 0 && least + taken + counts_w <= self.inner.to;
-        let mut edge = self.inner.to;
-        let mut counts_x = None;
-        if counts {
-            counts_x = Some(edge - self.cells_wide(wants.counts));
-            edge -= counts_w;
+        let room = self.inner.to - self.inner.from;
+        let first = Part::ALL.into_iter().find(|first| {
+            let kept = Kept {
+                first: Some(*first),
+            };
+            self.header_needs(side, kept, wants) <= room
+        });
+        let kept = Kept { first };
+        let mut left = self.inner.from;
+        let chevron = kept
+            .keeps(Part::Chevron)
+            .then(|| Rect::new(left, band.top, side, side));
+        if chevron.is_some() {
+            left += side + self.gap;
         }
-        let mut pair = None;
-        if buttons {
+        let mark_x = kept.keeps(Part::Mark).then_some(left);
+        if mark_x.is_some() {
+            left += self.cells_wide(2);
+        }
+        let mut edge = self.inner.to;
+        let counts_x = (kept.keeps(Part::Counts) && wants.counts > 0)
+            .then(|| edge - self.cells_wide(wants.counts));
+        if let Some(x) = counts_x {
+            edge = x - self.gap;
+        }
+        let buttons = kept.keeps(Part::Buttons).then(|| {
             let open = Rect::new(edge - side, band.top, side, side);
             let copy = Rect::new(open.x - self.button_gap - side, band.top, side, side);
-            pair = Some((copy, open));
+            (copy, open)
+        });
+        if let Some((copy, _)) = buttons {
             edge = copy.x - self.gap;
         }
-        let (path_cells, note) = self.path_and_note(path_x, edge, wants);
+        let path_cells = wants.path.min(self.cells_in(edge - left));
+        let note = (kept.keeps(Part::Note) && wants.note > 0)
+            .then(|| self.note(left + self.cells_wide(path_cells), edge, wants));
         HeaderPlace {
             row: self.card_row(band),
             chevron,
             mark_x,
-            path_x,
+            path_x: left,
             path_cells,
-            note,
+            note: note.flatten(),
             counts_x,
-            buttons: pair,
+            buttons,
         }
     }
 
-    /// The cells the path is cut to, and where the note goes, in the
-    /// room from `path_x` to `edge`: the note, a cell clear of the
-    /// path and set against `edge`, takes what the path's least
-    /// cells leave, and is left off when that is too few.
-    fn path_and_note(
-        &self,
-        path_x: f32,
-        edge: f32,
-        wants: HeaderWants,
-    ) -> (usize, Option<(f32, usize)>) {
-        let room = self.cells_in(edge - path_x);
-        let keep = wants.path.min(measure::CHANGES_LEAST_PATH);
-        let note_cells = wants.note.min(room.saturating_sub(keep + 1));
-        let shown = wants.note > 0 && note_cells >= wants.note.min(measure::CHANGES_LEAST_NOTE);
-        if !shown {
-            return (wants.path.min(room), None);
+    /// The width the `kept` parts of a header take, with the gaps
+    /// between them, its buttons squares `side` on a side.
+    fn header_needs(&self, side: f32, kept: Kept, wants: HeaderWants) -> f32 {
+        // The path at its least, its file's name; with the note, all
+        // of it, as the note has only what the whole path leaves.
+        let mut cells = if kept.keeps(Part::Note) && wants.note > 0 {
+            wants.path + 1 + wants.note.min(measure::CHANGES_LEAST_NOTE)
+        } else {
+            wants.name
+        };
+        let mut width = 0.0;
+        if kept.keeps(Part::Chevron) {
+            width += side + self.gap;
         }
-        let note_x = edge - self.cells_wide(note_cells);
-        let path_room = room.saturating_sub(note_cells + 1);
-        (wants.path.min(path_room), Some((note_x, note_cells)))
+        if kept.keeps(Part::Mark) {
+            cells += 2;
+        }
+        if kept.keeps(Part::Buttons) {
+            width += side * 2.0 + self.button_gap + self.gap;
+        }
+        if kept.keeps(Part::Counts) && wants.counts > 0 {
+            cells += wants.counts;
+            width += self.gap;
+        }
+        width + self.cells_wide(cells)
     }
 
-    /// The scrollbar's track and thumb, against the column's right
-    /// edge beside the rows: only when there are more rows than fit.
+    /// Where the note goes, and the cells it is cut to, in the room
+    /// from the path's end, `after`, to `edge`: a cell clear of the
+    /// path and set against `edge`, if its least cells fit.
+    fn note(&self, after: f32, edge: f32, wants: HeaderWants) -> Option<(f32, usize)> {
+        let room = self.cells_in(edge - after).saturating_sub(1);
+        let cells = wants.note.min(room);
+        (cells > 0 && cells >= wants.note.min(measure::CHANGES_LEAST_NOTE))
+            .then(|| (edge - self.cells_wide(cells), cells))
+    }
+
+    /// The scrollbar's track and thumb, in the pad beside the rows:
+    /// only when there are more rows than fit, and the pad has room.
     pub(super) fn scrollbar(&self, content_rows: usize, scroll_row: usize) -> Option<(Rect, Rect)> {
-        if content_rows <= self.fits || self.fits == 0 {
+        let right = self.rect.x + self.rect.width;
+        if content_rows <= self.fits || self.fits == 0 || right - self.card.to < self.bar {
             return None;
         }
-        let right = self.rect.x + self.rect.width;
         let x = centered(self.card.to, right - self.card.to, self.bar);
         let track_h = num::f32_from_usize(self.fits) * self.row_h;
         let shown = num::f32_from_usize(self.fits) / num::f32_from_usize(content_rows);

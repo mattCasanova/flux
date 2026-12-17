@@ -3,8 +3,8 @@
 //! is in `header` and `rows`.
 
 use super::header::HeaderRow;
-use super::layout::{Gutter, Layout, digits};
-use super::rows::LineRow;
+use super::layout::{Gutter, Layout};
+use super::rows::{LineRow, fold_words, more_words};
 use super::{ChangesHit, ChangesLook, ChangesView, ColumnRow};
 use crate::atlas::{GlyphStyle, Icon, UiWeight, ui_line_height};
 use crate::ui::kit::{Band, Canvas, Label, centered, measure};
@@ -48,7 +48,8 @@ impl Painter<'_, '_> {
     pub(super) fn draw(mut self, view: &ChangesView) {
         self.canvas.fill(self.layout.rect, self.ground);
         self.title(view);
-        let gutter = self.layout.gutter(gutter_digits(&view.rows));
+        let digits = view.digits.max(measure::CHANGES_LEAST_DIGITS);
+        let gutter = self.layout.gutter(digits);
         for (index, row) in view.rows.iter().enumerate() {
             let Some(band) = self.layout.band(index) else {
                 break;
@@ -100,9 +101,7 @@ impl Painter<'_, '_> {
                 },
                 band,
             ),
-            // A hunk's line, a fold and the lines left out are the
-            // card's to draw, with nothing on them to press.
-            ColumnRow::Hunk { text, .. } => self.hunk(text, band),
+            ColumnRow::Hunk { card, text } => self.hunk(*card, text, band),
             ColumnRow::Line {
                 card,
                 row,
@@ -122,8 +121,14 @@ impl Painter<'_, '_> {
                 band,
                 gutter,
             ),
-            ColumnRow::Fold { hidden, .. } => self.fold(*hidden, band, gutter),
-            ColumnRow::More { left_out, .. } => self.more(*left_out, band, gutter),
+            ColumnRow::Fold { card, hidden } => {
+                let words = fold_words(*hidden);
+                self.card_words(ChangesHit::Fold(*card), &words, band, gutter);
+            }
+            ColumnRow::More { card, left_out } => {
+                let words = more_words(*left_out);
+                self.card_words(ChangesHit::More(*card), &words, band, gutter);
+            }
         }
     }
 
@@ -156,7 +161,8 @@ impl Painter<'_, '_> {
     }
 
     /// A column with no rows: the note, under an icon, in the middle
-    /// of the room under the strip, if there is room for both.
+    /// of the room under the strip, if there is room for both. The
+    /// icon is left off when the card's width does not hold it.
     fn empty(&mut self, note: Option<&str>) {
         let Some(note) = note else {
             return;
@@ -172,9 +178,11 @@ impl Painter<'_, '_> {
         }
         let top = centered(self.layout.body_top, body_h, whole);
         let dim = self.canvas.ui.input_dim;
-        let at = Point::new(centered(rect.x, rect.width, icon), top);
-        self.canvas.icon(Icon::GitBranch, at, icon, dim);
         let room = self.layout.card.to - self.layout.card.from;
+        if icon <= room {
+            let at = Point::new(centered(rect.x, rect.width, icon), top);
+            self.canvas.icon(Icon::GitBranch, at, icon, dim);
+        }
         let words = self
             .canvas
             .text(note, size, UiWeight::Regular, room.max(0.0));
@@ -190,54 +198,5 @@ impl Painter<'_, '_> {
         let ui = self.canvas.ui;
         self.canvas.fill(track, ui.scrollbar_track);
         self.canvas.rounded(thumb, thumb.width, ui.scrollbar_thumb);
-    }
-}
-
-/// How many digits the columns of line numbers are wide: enough for
-/// the largest number on screen, and no fewer than the least.
-fn gutter_digits(rows: &[ColumnRow]) -> usize {
-    rows.iter()
-        .filter_map(|row| {
-            if let ColumnRow::Line { old, new, .. } = row {
-                (*old).max(*new).map(digits)
-            } else {
-                None
-            }
-        })
-        .fold(measure::CHANGES_LEAST_DIGITS, usize::max)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::changes::LineKind;
-
-    fn line(old: Option<usize>, new: Option<usize>) -> ColumnRow {
-        ColumnRow::Line {
-            card: 0,
-            row: 0,
-            kind: LineKind::Context,
-            old,
-            new,
-            text: String::new(),
-            no_newline: false,
-        }
-    }
-
-    #[test]
-    fn the_numbers_are_as_wide_as_the_largest_on_screen() {
-        assert_eq!(gutter_digits(&[]), measure::CHANGES_LEAST_DIGITS);
-        assert_eq!(gutter_digits(&[line(Some(9), Some(10))]), 3, "the least");
-        let rows = [
-            line(Some(12_345), None),
-            ColumnRow::Gap,
-            line(None, Some(7)),
-        ];
-        assert_eq!(gutter_digits(&rows), 5, "an old number");
-        assert_eq!(
-            gutter_digits(&[line(Some(1), Some(123_456))]),
-            6,
-            "a new one"
-        );
     }
 }

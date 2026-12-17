@@ -68,7 +68,7 @@ impl Renderer {
                 slices.push(bar);
             }
         }
-        for column in self.changes.values() {
+        for column in self.changes.drawn() {
             slices.push(&column.instances);
         }
         slices.push(&self.frame_instances);

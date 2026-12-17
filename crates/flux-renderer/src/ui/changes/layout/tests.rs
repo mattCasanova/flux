@@ -9,12 +9,12 @@ fn layout(width: f32) -> Layout {
     Layout::new(Rect::new(100.0, 50.0, width, 300.0), 1.0, (10.0, 20.0))
 }
 
-const fn wants(path: usize, note: usize, counts: usize, buttons: bool) -> HeaderWants {
+const fn wants(path: usize, name: usize, note: usize, counts: usize) -> HeaderWants {
     HeaderWants {
         path,
+        name,
         note,
         counts,
-        buttons,
     }
 }
 
@@ -53,112 +53,124 @@ fn the_strip_and_pads_scale_with_the_screen() {
 }
 
 #[test]
+fn a_card_and_its_inside_stay_in_the_rect() {
+    for (width, card, inner) in [
+        (400.0, Span::new(110.0, 490.0), Span::new(116.0, 484.0)),
+        (30.0, Span::new(110.0, 120.0), Span::new(116.0, 116.0)),
+        (15.0, Span::new(110.0, 110.0), Span::new(110.0, 110.0)),
+        (5.0, Span::new(105.0, 105.0), Span::new(105.0, 105.0)),
+    ] {
+        let column = layout(width);
+        assert_eq!((column.card, column.inner), (card, inner), "{width} wide");
+    }
+}
+
+#[test]
 fn a_header_sets_its_parts_from_both_ends() {
     let column = layout(400.0);
     let band = column.band(0).unwrap();
-    let place = column.header(band, wants(30, 0, 6, false));
+    let place = column.header(band, wants(20, 8, 0, 6));
     assert_eq!(place.row, Rect::new(110.0, 90.0, 380.0, 20.0));
-    assert_eq!(place.chevron, Rect::new(116.0, 90.0, 20.0, 20.0));
+    assert_eq!(place.chevron, Some(Rect::new(116.0, 90.0, 20.0, 20.0)));
     assert_eq!(
         (place.mark_x, place.path_x),
-        (142.0, 162.0),
+        (Some(142.0), 162.0),
         "a gap after the chevron and after the mark"
     );
     assert_eq!(place.counts_x, Some(424.0), "against the right end");
-    assert_eq!(place.buttons, None, "not asked for");
-    assert_eq!(place.note, None);
-    assert_eq!(place.path_cells, 25, "up to the gap before the counts");
+    assert_eq!(
+        place.buttons,
+        Some((
+            Rect::new(376.0, 90.0, 20.0, 20.0),
+            Rect::new(398.0, 90.0, 20.0, 20.0)
+        )),
+        "left of the counts, copy then Open"
+    );
+    assert_eq!((place.note, place.path_cells), (None, 20));
 }
 
 #[test]
-fn buttons_sit_left_of_the_counts_and_the_note_left_of_them() {
+fn a_note_has_what_the_whole_path_leaves() {
     let column = layout(400.0);
-    let band = column.band(2).unwrap();
-    let place = column.header(band, wants(30, 9, 6, true));
-    assert_eq!(place.counts_x, Some(424.0));
-    let (copy, open) = place.buttons.unwrap();
-    assert_eq!(open, Rect::new(398.0, 130.0, 20.0, 20.0));
-    assert_eq!(copy, Rect::new(376.0, 130.0, 20.0, 20.0));
-    assert_eq!(place.note, Some((280.0, 9)), "against the copy button");
-    assert_eq!(place.path_cells, 10, "what the note leaves, less a cell");
-}
-
-#[test]
-fn a_short_path_is_not_cut_and_leaves_the_note_whole() {
-    let column = layout(400.0);
-    let place = column.header(column.band(0).unwrap(), wants(5, 9, 0, false));
-    assert_eq!(place.path_cells, 5);
-    assert_eq!(place.note, Some((484.0 - 90.0, 9)));
-}
-
-#[test]
-fn a_narrow_header_gives_up_the_note_the_counts_then_the_buttons() {
-    // 30 cells of column: everything fits but the note is cut.
-    let narrow = layout(300.0);
-    let place = narrow.header(narrow.band(0).unwrap(), wants(30, 12, 6, true));
-    assert!(place.buttons.is_some());
-    assert_eq!(place.counts_x, Some(324.0));
-    // Room from 162 to 270 is 10 cells: the path keeps 8, a cell
-    // between, and 1 left is under the least of a note.
-    assert_eq!(place.note, None);
+    let place = column.header(column.band(2).unwrap(), wants(10, 8, 30, 6));
     assert_eq!(place.path_cells, 10);
+    // From the path's end at 262 to the copy button's gap at 370:
+    // ten cells, less one between.
+    assert_eq!(place.note, Some((280.0, 9)), "against the copy button");
 
-    // Room for the buttons but not the counts beside them.
-    let tighter = layout(240.0);
-    let place = tighter.header(tighter.band(0).unwrap(), wants(30, 0, 6, true));
-    assert!(place.buttons.is_some());
-    assert_eq!(place.counts_x, None);
-    let place = tighter.header(tighter.band(0).unwrap(), wants(30, 0, 6, false));
-    assert_eq!(
-        place.counts_x,
-        Some(264.0),
-        "the counts, with no buttons asked"
-    );
-
-    // Room for neither: the path has the row.
-    let tightest = layout(200.0);
-    let place = tightest.header(tightest.band(0).unwrap(), wants(30, 4, 6, true));
-    assert_eq!(
-        (place.buttons, place.counts_x, place.note),
-        (None, None, None)
-    );
-    assert_eq!(place.path_cells, 12);
+    // A path of 38 cells and a long note: the note is left off before
+    // a letter of the path is given up, and has what the path leaves.
+    let short = layout(600.0);
+    let place = short.header(short.band(0).unwrap(), wants(38, 11, 50, 6));
+    assert_eq!((place.path_cells, place.note), (38, None));
+    let wide = layout(700.0);
+    let place = wide.header(wide.band(0).unwrap(), wants(38, 11, 50, 6));
+    assert_eq!((place.path_cells, place.note), (38, Some((560.0, 11))));
 }
 
+/// As a header narrows, its path is cut down to its file's name
+/// before any part is given up; then they go in this order: the note,
+/// the buttons, the counts, the mark, the chevron; then the name is
+/// cut too.
 #[test]
-fn a_header_too_narrow_for_its_path_has_none() {
-    let column = layout(40.0);
-    let place = column.header(column.band(0).unwrap(), wants(30, 4, 6, true));
-    assert_eq!(place.path_cells, 0);
-    assert_eq!(
-        (place.buttons, place.counts_x, place.note),
-        (None, None, None)
-    );
+fn a_narrow_header_gives_up_its_parts_in_one_order() {
+    // Path 30 cells, its name 8, a note of 12, counts of 6. The
+    // inside of a header is 32 px less than the column.
+    for (width, (chevron, mark, counts, buttons, note), path) in [
+        (542.0, (true, true, true, true, true), 30),
+        (541.0, (true, true, true, true, false), 30),
+        (400.0, (true, true, true, true, false), 20),
+        (272.0, (true, true, true, true, false), 8),
+        (271.0, (true, true, true, false, false), 12),
+        (224.0, (true, true, true, false, false), 8),
+        (223.0, (true, true, false, false, false), 14),
+        (158.0, (true, true, false, false, false), 8),
+        (157.0, (true, false, false, false, false), 9),
+        (138.0, (true, false, false, false, false), 8),
+        (137.0, (false, false, false, false, false), 10),
+        (112.0, (false, false, false, false, false), 8),
+        (111.0, (false, false, false, false, false), 7),
+        (40.0, (false, false, false, false, false), 0),
+        (5.0, (false, false, false, false, false), 0),
+    ] {
+        let column = layout(width);
+        let place = column.header(column.band(0).unwrap(), wants(30, 8, 12, 6));
+        let shown = (
+            place.chevron.is_some(),
+            place.mark_x.is_some(),
+            place.counts_x.is_some(),
+            place.buttons.is_some(),
+            place.note.is_some(),
+        );
+        assert_eq!(
+            (shown, place.path_cells),
+            ((chevron, mark, counts, buttons, note), path),
+            "{width} wide"
+        );
+        let end = place.path_x + column.cells_wide(place.path_cells);
+        assert!(
+            end <= column.inner.to,
+            "{width} wide: the path ends at {end}"
+        );
+    }
 }
 
 #[test]
 fn a_lines_numbers_are_set_to_the_right_of_their_columns() {
     let gutter = layout(400.0).gutter(3);
     assert_eq!(
-        (gutter.old_x(7), gutter.old_x(123), gutter.old_x(4567)),
-        (136.0, 116.0, 116.0),
-        "old numbers end at 146; one too wide starts at the column's start"
+        (gutter.old_number(1), gutter.old_number(3)),
+        ((136.0, 146.0), (116.0, 146.0)),
+        "the old column ends at 146"
     );
     assert_eq!(
-        (gutter.new_x(7), gutter.new_x(45)),
-        (176.0, 166.0),
-        "new numbers end at 186, a cell after the old"
+        gutter.new_number(2),
+        (166.0, 186.0),
+        "the new column ends at 186, a cell after the old"
     );
-    assert_eq!((gutter.sign_x(), gutter.text_x()), (196.0, 216.0));
+    assert_eq!((gutter.sign(), gutter.text_x()), ((196.0, 206.0), 216.0));
     let wide = layout(400.0).gutter(5);
-    assert_eq!((wide.sign_x(), wide.text_x()), (236.0, 256.0));
-}
-
-#[test]
-fn a_number_has_as_many_digits_as_it_is_written_with() {
-    for (n, want) in [(0, 1), (9, 1), (10, 2), (99, 2), (100, 3), (12_345, 5)] {
-        assert_eq!(digits(n), want, "{n}");
-    }
+    assert_eq!((wide.sign(), wide.text_x()), ((236.0, 246.0), 256.0));
 }
 
 #[test]
@@ -183,6 +195,11 @@ fn the_scrollbars_thumb_says_where_the_rows_are() {
             ..thumb
         }
     );
+    // The bar is drawn in the pad by the rows only when it fits there.
+    assert_eq!(layout(13.0).scrollbar(100, 0), None, "a pad of 3 px");
+    let narrow = Layout::new(Rect::new(100.0, 50.0, 14.0, 300.0), 1.0, (10.0, 20.0));
+    let (track, _) = narrow.scrollbar(100, 0).unwrap();
+    assert_eq!(track, Rect::new(110.0, 90.0, 4.0, 260.0), "a pad of 4 px");
 }
 
 #[test]

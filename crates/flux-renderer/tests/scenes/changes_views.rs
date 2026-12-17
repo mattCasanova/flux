@@ -177,6 +177,7 @@ pub(super) fn two_cards() -> ChangesView {
         content_rows: rows.len(),
         rows,
         scroll_row: 0,
+        digits: 2,
     }
 }
 
@@ -216,6 +217,7 @@ pub(super) fn notes_view() -> ChangesView {
         content_rows: rows.len(),
         rows,
         scroll_row: 0,
+        digits: 2,
     }
 }
 
@@ -246,6 +248,7 @@ pub(super) fn groups_view() -> ChangesView {
         content_rows: rows.len(),
         rows,
         scroll_row: 0,
+        digits: 2,
     }
 }
 
@@ -297,8 +300,39 @@ pub(super) fn long_view() -> ChangesView {
         content_rows: rows.len(),
         rows,
         scroll_row: 0,
+        digits: 2,
     }
 }
+
+/// Numbers past 9999 in columns the view says are four digits wide:
+/// 10000 and the largest number there is, each cut from its left.
+pub(super) fn numbers_view() -> ChangesView {
+    let mut rows = vec![
+        header(0, "src/big.rs", ChangeMark::Modified, (3, 1), false),
+        ColumnRow::Hunk {
+            card: 0,
+            text: "@@ -9998,3 +9998,5 @@".into(),
+        },
+    ];
+    rows.extend(lines(0, &BIG_NUMBERS));
+    ChangesView {
+        title: "1 file · +3 \u{2212}1".into(),
+        note: None,
+        content_rows: rows.len(),
+        rows,
+        scroll_row: 0,
+        digits: 4,
+    }
+}
+
+/// The lines of [`numbers_view`].
+const BIG_NUMBERS: [Said; 5] = [
+    (1, LineKind::Context, both(9_998, 9_998), "let a = 1;"),
+    (2, LineKind::Removed, old(9_999), "let b = 2;"),
+    (3, LineKind::Added, new(9_999), "let b = 3;"),
+    (4, LineKind::Added, new(10_000), "let c = 4;"),
+    (5, LineKind::Added, new(usize::MAX), "let d = 5;"),
+];
 
 /// Scrolled down into the second card: its header is off the top,
 /// and the scrollbar shows where the rows are.
@@ -317,6 +351,7 @@ pub(super) fn scrolled_view() -> ChangesView {
         rows: all.into_iter().skip(scroll_row).collect(),
         content_rows,
         scroll_row,
+        digits: 2,
     }
 }
 
