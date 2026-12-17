@@ -9,6 +9,7 @@ impl App {
     /// reads — and return
     /// when to wake next, if anything is still pending.
     pub(crate) fn run_timers(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
+        self.sweep_surfaces();
         if self.sidebar.wakeup.is_some_and(|at| now >= at) {
             self.sidebar.wakeup = None;
             self.update_sidebar();

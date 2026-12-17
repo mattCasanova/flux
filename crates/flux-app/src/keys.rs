@@ -233,6 +233,7 @@ actions! {
     View in view {
         ToggleSidebar   => "toggle_sidebar",    "Toggle sidebar",          Global;
         SidebarRail     => "sidebar_rail",      "Shrink sidebar to icons", Global;
+        ShowChanges     => "show_changes",      "Show changes",            Global;
         CommandPalette  => "command_palette",   "Command palette",         Global;
         ShowShortcuts   => "show_shortcuts",    "Keyboard shortcuts",      Global;
         FontBigger      => "font_bigger",       "Bigger text",             Global;
