@@ -2,9 +2,12 @@
 //! git run there as the test's hands. Neither the owner's config nor
 //! any folder above the test's own is read: the environment points
 //! git's config at nothing, its home at the folder, and stops its
-//! search for a repository at the folder.
+//! search for a repository at the folder. No `GIT_*` variable the
+//! test inherits reaches that git, so a hook's `GIT_DIR` cannot
+//! point it at a real repository.
 
-use std::ffi::OsStr;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -76,7 +79,30 @@ impl Repo {
     /// git as a person would run it, with no setting of Flux's: in
     /// `folder`, given `args`. Its output, whether or not it worked.
     pub(super) fn plain_git_in(&self, folder: &Path, args: &[&str]) -> std::process::Output {
-        Command::new("git")
+        let inherited = std::env::vars_os().map(|(name, _)| name);
+        self.plain_git_command(folder, args, inherited)
+            .output()
+            .unwrap()
+    }
+
+    /// That git, built and not run. Each `GIT_*` name in `inherited`
+    /// (the test's own environment) is taken off first. A git hook
+    /// sets `GIT_DIR` and `GIT_INDEX_FILE` to the repository that ran
+    /// it, and the hooks run these tests: left on, they would turn
+    /// this git's `init`, `add` and `commit` on that repository.
+    fn plain_git_command(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        inherited: impl IntoIterator<Item = OsString>,
+    ) -> Command {
+        let mut command = Command::new("git");
+        for name in inherited {
+            if name.as_bytes().starts_with(b"GIT_") {
+                command.env_remove(name);
+            }
+        }
+        command
             .args([
                 "-c",
                 "user.name=Flux Test",
@@ -86,9 +112,8 @@ impl Repo {
             .args(["-c", "protocol.file.allow=always"])
             .args(args)
             .current_dir(folder)
-            .envs(self.isolation())
-            .output()
-            .unwrap()
+            .envs(self.isolation());
+        command
     }
 
     /// git, as a person would run it, in the repository; it must work.
@@ -121,4 +146,43 @@ impl Drop for Repo {
     fn drop(&mut self) {
         drop(std::fs::remove_dir_all(&self.dir));
     }
+}
+
+/// A git hook's variables never reach the harness's git: each `GIT_*`
+/// the test inherits is taken off, and only the five that keep git to
+/// the scratch folder are set. What is not git's is left as it was.
+#[test]
+fn no_inherited_git_variable_reaches_the_harness_git() {
+    let repo = Repo::new("harness-env");
+    let inherited = [
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_CONFIG_GLOBAL",
+        "PATH",
+        "HOME",
+    ]
+    .map(OsString::from);
+    let command = repo.plain_git_command(repo.root(), &["status"], inherited);
+    let built: BTreeMap<&OsStr, Option<&OsStr>> = command.get_envs().collect();
+    let dir = repo.dir().as_os_str();
+    let xdg = repo.dir().join("xdg");
+    let expected: BTreeMap<&OsStr, Option<&OsStr>> = [
+        ("GIT_DIR", None),
+        ("GIT_INDEX_FILE", None),
+        ("GIT_PREFIX", None),
+        ("GIT_WORK_TREE", None),
+        ("GIT_COMMON_DIR", None),
+        ("GIT_CONFIG_GLOBAL", Some(OsStr::new("/dev/null"))),
+        ("GIT_CONFIG_SYSTEM", Some(OsStr::new("/dev/null"))),
+        ("GIT_CEILING_DIRECTORIES", Some(dir)),
+        ("HOME", Some(dir)),
+        ("XDG_CONFIG_HOME", Some(xdg.as_os_str())),
+    ]
+    .into_iter()
+    .map(|(name, value)| (OsStr::new(name), value))
+    .collect();
+    assert_eq!(built, expected);
 }
