@@ -66,54 +66,69 @@ fn labelled(cols: usize, before: &str, span: &Span) -> (Vec<String>, usize) {
     (rows_of(&grid), at(&log, Level::Error).len())
 }
 
-/// The label sits at the right edge of the header's first row with
-/// one blank cell after it, if all of that space is blank and the
-/// row is in view; a command that went well and was not timed has
-/// none.
+/// The label sits at the right end of the header's first row, one
+/// blank cell after it and then the two cells kept for the dots, if
+/// all of that space and the cell before the label are blank and none
+/// is half of a wide character (told by the flag: the second half of
+/// one reads as a blank), and the row is in view; a command that went
+/// well and was not timed has none. A pane too narrow for the label
+/// and those three cells has none.
 #[test]
 fn the_label_of_how_a_block_ended_is_at_the_right_edge_where_there_is_room() {
-    // (columns, the block's first row, that row's text, exit code,
-    //  milliseconds, the row's text after)
+    // (columns, the block's first row, the column of that row's text
+    //  and the text, exit code, milliseconds, the row's text after)
     let cases = [
-        (20, 3, "$ ls", Some(3), Some(1_500), "$ ls     ✘ 3 · 1.5s"),
-        (20, 3, "$ ls", Some(3), None, "$ ls            ✘ 3"),
-        (20, 3, "$ ls", Some(0), Some(1_500), "$ ls           1.5s"),
-        (20, 3, "$ ls", Some(0), None, "$ ls"),
-        (20, 3, "$ ls", None, None, "$ ls"),
-        (20, 5, "", Some(0), Some(1_500), "               1.5s"),
-        (20, 6, "", Some(0), Some(7), "                7ms"),
         (
             20,
             3,
-            "              x",
+            (0, "$ ls"),
+            Some(3),
+            Some(1_500),
+            "$ ls   ✘ 3 · 1.5s",
+        ),
+        (20, 3, (0, "$ ls"), Some(3), None, "$ ls          ✘ 3"),
+        (
+            20,
+            3,
+            (0, "$ ls"),
             Some(0),
             Some(1_500),
-            "              x1.5s",
+            "$ ls         1.5s",
+        ),
+        (20, 3, (0, "$ ls"), Some(0), None, "$ ls"),
+        (20, 3, (0, "$ ls"), None, None, "$ ls"),
+        (20, 5, (0, ""), Some(0), Some(1_500), "             1.5s"),
+        (20, 6, (0, ""), Some(0), Some(7), "              7ms"),
+        (20, 3, (11, "x"), Some(0), Some(1_500), "           x 1.5s"),
+        (20, 3, (12, "x"), Some(0), Some(1_500), "            x"),
+        (20, 3, (14, "x"), Some(0), Some(1_500), "              x"),
+        (20, 3, (17, "x"), Some(0), Some(1_500), "                 x"),
+        (
+            20,
+            3,
+            (18, "x"),
+            Some(0),
+            Some(1_500),
+            "                  x",
         ),
         (
             20,
             3,
-            "               x",
+            (19, "x"),
             Some(0),
             Some(1_500),
-            "               x",
-        ),
-        (
-            20,
-            3,
             "                   x",
-            Some(0),
-            Some(1_500),
-            "                   x",
         ),
-        (5, 3, "", Some(0), Some(1_500), "1.5s"),
-        (4, 3, "", Some(0), Some(1_500), ""),
+        (20, 3, (11, "日"), Some(0), Some(1_500), "           日"),
+        (7, 3, (0, ""), Some(0), Some(1_500), "1.5s"),
+        (6, 3, (0, ""), Some(0), Some(1_500), ""),
     ];
-    for (cols, start, before, exit, millis, after) in cases {
+    for (cols, start, (col, text), exit, millis, after) in cases {
         let mut wanted = vec![String::new(); 4];
         wanted[num::usize_from_i64(start - TOP)] = after.to_string();
+        let before = format!("{:col$}{text}", "");
         assert_eq!(
-            labelled(cols, before, &block(start, 1, exit, millis)),
+            labelled(cols, &before, &block(start, 1, exit, millis)),
             (wanted, 0),
             "{cols} {start} {before:?} {exit:?} {millis:?}"
         );
@@ -150,7 +165,7 @@ fn the_failed_label_is_red_and_bold_and_a_duration_alone_is_dim() {
     };
     let mut seen = Vec::new();
     // (exit code, the label's first column, its length)
-    for (exit, first, length) in [(2, 9, 10), (0, 15, 4)] {
+    for (exit, first, length) in [(2, 7, 10), (0, 13, 4)] {
         let state = blank_screen(20);
         let mut grid = state.snapshot_viewport();
         grid.set(0, first - 1, own);

@@ -2,12 +2,11 @@
 //! and inside a card a hunk's first line, a line of the diff with its
 //! numbers, a stretch that did not change, and the lines left out.
 
-use super::header::cut_start_to_cells;
 use super::layout::Gutter;
 use super::paint::Painter;
 use super::{ChangesHit, LineKind};
 use crate::atlas::{UiWeight, ui_line_height};
-use crate::ui::kit::{Band, cut_to_cells, measure};
+use crate::ui::kit::{Band, cut_start_to_cells, cut_to_cells, measure};
 use flux_types::cells::str_cells;
 use flux_types::{Color, Rect};
 

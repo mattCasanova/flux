@@ -8,6 +8,7 @@
 //! are `pub(crate)` so those methods can borrow two parts at once.
 
 mod access;
+mod block_menu;
 mod clipboard;
 mod desktop;
 mod display;
@@ -36,6 +37,7 @@ mod search;
 mod session;
 mod settings;
 mod sidebar;
+mod surface;
 mod tabs;
 mod terminal_events;
 mod terminals;
@@ -54,7 +56,7 @@ use crate::config::FluxConfig;
 pub(crate) use desktop::Desktop;
 pub(crate) use input::{KeyInput, Screen};
 pub(crate) use menu_link::MenuBarLink;
-pub(crate) use overlays::{Overlays, PopupState};
+pub(crate) use overlays::{MenuAnchor, OpenMenu, Overlays, PopupState};
 pub(crate) use preferences::Preferences;
 pub(crate) use sidebar::Sidebar;
 pub(crate) use terminals::Terminals;
@@ -115,6 +117,10 @@ pub(crate) struct App {
     /// Where the settings page is (section, row, typing), for as
     /// long as its tab is open. The tab itself is one of the mux's.
     pub(crate) settings: Option<crate::settings::SettingsState>,
+    /// What each surface (a leaf that is not a shell, such as the
+    /// changes column) shows. Where each is, and which has the focus,
+    /// is the mux's.
+    pub(crate) surfaces: surface::Surfaces,
     /// The sidebar: shown or not, panel or rail, and what was last
     /// drawn of it.
     pub(crate) sidebar: Sidebar,
@@ -197,6 +203,7 @@ impl App {
             desktop: Desktop::new(),
             overlays: Overlays::default(),
             settings: None,
+            surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: ModifiersState::empty(),
             spent_key: None,

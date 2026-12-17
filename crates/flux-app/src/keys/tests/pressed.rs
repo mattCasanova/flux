@@ -293,6 +293,8 @@ fn unshifted_symbols_do_not_fall_back() {
 /// `charactersIgnoringModifiers` keeps Shift) and the key itself as
 /// `key_without_modifiers` (`]`, `[`); a letter comes as a capital, an
 /// arrow as a named key. The same keys without Shift stay the tabs'.
+/// The moves up and down are Cmd+Alt with Up and Down; Cmd+Shift with
+/// Left and Right, theirs once, is no one's now.
 #[test]
 fn group_chords_resolve_as_a_mac_reports_them() {
     let mac = Keymap::defaults_for(true);
@@ -311,15 +313,25 @@ fn group_chords_resolve_as_a_mac_reports_them() {
     assert_eq!(shifted("}", "]"), Some(Action::NextGroup));
     assert_eq!(shifted("{", "["), Some(Action::PrevGroup));
     assert_eq!(shifted("T", "t"), Some(Action::NewGroup));
-    let arrow = |key| press_named(&mac, key, cmd_shift);
-    assert_eq!(arrow(NamedKey::ArrowRight), Some(Action::MoveTabNextGroup));
-    assert_eq!(arrow(NamedKey::ArrowLeft), Some(Action::MoveTabPrevGroup));
+    let cmd_alt = mods(true, false, true, false);
+    let moves = [
+        (NamedKey::ArrowUp, Action::MoveTabUp),
+        (NamedKey::ArrowDown, Action::MoveTabDown),
+    ];
+    for (key, action) in moves {
+        assert_eq!(press_named(&mac, key, cmd_alt), Some(action), "{key:?}");
+    }
+    for side in [NamedKey::ArrowLeft, NamedKey::ArrowRight] {
+        assert_eq!(press_named(&mac, side, cmd_shift), None, "{side:?}");
+    }
     assert_eq!(press(&mac, "]", cmd), Some(Action::NextTab));
     assert_eq!(press(&mac, "[", cmd), Some(Action::PrevTab));
 }
 
 /// The group chords as Linux reports them: Alt and Ctrl+Alt change no
 /// key. The digits come with Alt; with Ctrl+Alt they are not Flux's.
+/// The moves up and down are Ctrl+Shift with Page Up and Page Down;
+/// Ctrl+Alt with Left and Right, theirs once, is no one's now.
 #[test]
 fn group_chords_resolve_as_linux_reports_them() {
     let linux = Keymap::defaults_for(false);
@@ -335,7 +347,37 @@ fn group_chords_resolve_as_linux_reports_them() {
     assert_eq!(press(&linux, "]", ctrl_alt), Some(Action::NextGroup));
     assert_eq!(press(&linux, "[", ctrl_alt), Some(Action::PrevGroup));
     assert_eq!(press(&linux, "t", ctrl_alt), Some(Action::NewGroup));
-    let arrow = |key| press_named(&linux, key, ctrl_alt);
-    assert_eq!(arrow(NamedKey::ArrowRight), Some(Action::MoveTabNextGroup));
-    assert_eq!(arrow(NamedKey::ArrowLeft), Some(Action::MoveTabPrevGroup));
+    let ctrl_shift = mods(false, true, false, true);
+    let moves = [
+        (NamedKey::PageUp, Action::MoveTabUp),
+        (NamedKey::PageDown, Action::MoveTabDown),
+    ];
+    for (key, action) in moves {
+        assert_eq!(
+            press_named(&linux, key, ctrl_shift),
+            Some(action),
+            "{key:?}"
+        );
+    }
+    for side in [NamedKey::ArrowLeft, NamedKey::ArrowRight] {
+        assert_eq!(press_named(&linux, side, ctrl_alt), None, "{side:?}");
+    }
+}
+
+/// Each move has one chord on each platform, and that chord runs it
+/// and nothing else.
+#[test]
+fn each_move_is_bound_once_on_each_platform() {
+    let platforms = [
+        (true, "cmd+alt+up", "cmd+alt+down"),
+        (false, "ctrl+shift+pageup", "ctrl+shift+pagedown"),
+    ];
+    for (mac, up, down) in platforms {
+        let map = Keymap::defaults_for(mac);
+        for (action, chord) in [(Action::MoveTabUp, up), (Action::MoveTabDown, down)] {
+            let bound = map.bindings.iter().filter(|(_, bound)| **bound == action);
+            let chords: Vec<String> = bound.map(|(chord, _)| chord.to_config_string()).collect();
+            assert_eq!(chords, [chord], "{action:?}, macOS {mac}");
+        }
+    }
 }

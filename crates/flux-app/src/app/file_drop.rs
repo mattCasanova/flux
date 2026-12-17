@@ -120,8 +120,8 @@ impl App {
     /// Whether pasted paths have nowhere to go now; why is logged.
     /// Under an overlay or the quit dialog that is all: a notice under
     /// its scrim would be lost, or seen late. A name being typed, the
-    /// settings page and the find bar take the keys and cover no
-    /// notice: they say it there too.
+    /// settings page, the find bar and a surface with the focus take
+    /// the keys and cover no notice: they say it there too.
     fn paths_refused(&mut self) -> bool {
         if self.overlays.modal_open() {
             log::info!(
@@ -140,6 +140,8 @@ impl App {
             "the settings page"
         } else if matches!(self.overlays.popup, PopupState::Search) {
             "the find bar"
+        } else if self.surface_in_focus().is_some() {
+            "the changes column"
         } else {
             return false;
         };

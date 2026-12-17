@@ -8,10 +8,12 @@ use super::{
 
 mod colors;
 mod decorate;
+mod dots;
 mod links;
 mod wide;
 
 pub(super) use decorate::format_duration;
+pub use dots::Dots;
 use links::{links_in, underline_links};
 use wide::share_marks_of_wide_pairs;
 
@@ -142,9 +144,11 @@ impl TerminalState {
                 self.blank_hidden_prompt(&mut grid, hidden, offset, user_offset == 0);
             }
         }
+        self.dots = self.paint_dots(&mut grid, user_offset + self.view_bump);
         self.flag_search_matches(&mut grid, user_offset + self.view_bump);
         if self.blocks_enabled && !self.is_alt_screen() {
             grid.sticky_header = self.sticky_header(user_offset + self.view_bump);
+            self.dots = self.dots.or_else(|| self.dots_on_bar(&grid));
         }
         share_marks_of_wide_pairs(&mut grid);
 

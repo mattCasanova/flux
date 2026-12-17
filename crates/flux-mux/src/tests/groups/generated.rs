@@ -1,7 +1,8 @@
 //! The check holds after every step of long generated runs of every
-//! change there is: new tabs and groups, a close at any place, moves,
-//! the page opened and closed, every way of choosing a tab, names, and
-//! the trip through the saved file. Each kind of step is counted, and
+//! change there is: new tabs and groups, a close at any place, the
+//! tab on screen moved up or down, the page opened and closed, every
+//! way of choosing a tab, names, and the trip through the saved file.
+//! Each kind of step is counted, and
 //! held to a floor, so the runs cannot pass by doing nothing.
 
 use super::super::support::{Dice, mux_with_tabs, seed};
@@ -17,7 +18,7 @@ fn one_step(mux: &mut MuxState, dice: &mut Dice) -> String {
             let at = dice.below(tabs + 1);
             format!("close {at}: {}", mux.close_tab(at))
         }
-        6 => format!("move: {}", mux.move_tab(dice.step())),
+        6 => step(mux, dice.step()),
         7 => {
             mux.open_page(Page::Settings);
             "open the page".into()
@@ -48,6 +49,20 @@ fn one_step(mux: &mut MuxState, dice: &mut Dice) -> String {
             None => "nothing to save".into(),
         },
     }
+}
+
+/// The tab on screen one place up or down: the same tabs are there
+/// after, and the same one on screen.
+fn step(mux: &mut MuxState, step: i32) -> String {
+    let tabs = |mux: &MuxState| {
+        let mut ids: Vec<u64> = mux.tabs.iter().map(|tab| tab.id).collect();
+        ids.sort_unstable();
+        (ids, mux.focused_tab().map(|tab| tab.id))
+    };
+    let before = tabs(mux);
+    let moved = mux.step_tab(step);
+    assert_eq!(tabs(mux), before, "a step of {step}: {moved}");
+    format!("step: {moved}")
 }
 
 fn name(dice: &mut Dice) -> Option<String> {
@@ -103,7 +118,7 @@ struct Kinds {
     pages_closed: usize,
     on_screen_closed: usize,
     background_closed: usize,
-    moves: usize,
+    steps: usize,
     group_switches: usize,
     onto_the_page: usize,
     restores: usize,
@@ -126,7 +141,7 @@ impl Kinds {
             self.on_screen_closed += usize::from(gone);
             self.background_closed += usize::from(!gone);
         }
-        self.moves += usize::from(what == "move: true");
+        self.steps += usize::from(what == "step: true");
         let switch = what.starts_with("select group") || what.starts_with("cycle group");
         self.group_switches += usize::from(switch && what.ends_with("true"));
         let step = what.starts_with("select ") || what.starts_with("cycle tab");
@@ -160,7 +175,7 @@ fn the_check_holds_after_every_generated_step() {
         (kinds.pages_closed, 50),
         (kinds.on_screen_closed, 20),
         (kinds.background_closed, 200),
-        (kinds.moves, 100),
+        (kinds.steps, 100),
         (kinds.group_switches, 200),
         (kinds.onto_the_page, 25),
         (kinds.restores, 100),

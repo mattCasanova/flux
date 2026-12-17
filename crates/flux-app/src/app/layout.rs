@@ -44,6 +44,7 @@ impl App {
         // editor lines) occupies the BOTTOM of its viewport unless an
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
+        let mut resized = Vec::new();
         if let Some(tab) = self.term.mux.focused_tab_mut() {
             tab.layout(content, screen.scale);
             for pane in tab.visible_panes_mut() {
@@ -60,9 +61,11 @@ impl App {
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
                     pane.resize_grid(cols, rows, now);
+                    resized.push(pane.id);
                 }
             }
         }
+        self.close_block_menu_on(&resized);
         self.update_pane_frames();
 
         // The panel spans the window height — rebuild on layout so a
@@ -244,11 +247,7 @@ impl App {
     /// Push split dividers + focused accent to the renderer.
     pub(super) fn update_pane_frames(&mut self) {
         let (gutters, focused, bounds) = match self.term.mux.focused_tab() {
-            Some(tab) => (
-                tab.dividers(),
-                tab.focused_pane().map(|p| p.viewport),
-                tab.content(),
-            ),
+            Some(tab) => (tab.dividers(), focus_frame(tab), tab.content()),
             None => (Vec::new(), None, flux_types::Rect::new(0.0, 0.0, 0.0, 0.0)),
         };
         // The window's padding is inside the border: at the edge of
@@ -407,6 +406,12 @@ fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
 
 fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_vertical * scale_factor
+}
+
+/// Where the focus ring of `tab` goes: around its focused leaf, pane
+/// or surface. None on a page.
+pub(super) fn focus_frame(tab: &crate::mux::Tab) -> Option<flux_types::Rect> {
+    tab.focused_leaf().map(|leaf| leaf.viewport())
 }
 
 #[cfg(test)]

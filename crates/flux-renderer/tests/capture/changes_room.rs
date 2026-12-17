@@ -172,7 +172,7 @@ fn along(from: f32, size: f32, most: u32) -> std::ops::Range<u32> {
 
 /// The bytes of pixel (`x`, `y`) in `frame`.
 #[cfg(test)]
-fn pixel(frame: &Frame, x: u32, y: u32) -> &[u8] {
+pub(super) fn pixel(frame: &Frame, x: u32, y: u32) -> &[u8] {
     let at = usize::try_from((y * WIDTH + x) * 4).unwrap();
     &frame.rgba[at..at + 4]
 }
@@ -180,7 +180,7 @@ fn pixel(frame: &Frame, x: u32, y: u32) -> &[u8] {
 /// The pixels of `frame` outside `rect` that are not those of `bare`:
 /// how many rows hold one, and the first such row.
 #[cfg(test)]
-fn outside_changed(frame: &Frame, bare: &Frame, rect: Rect) -> (usize, Option<u32>) {
+pub(super) fn outside_changed(frame: &Frame, bare: &Frame, rect: Rect) -> (usize, Option<u32>) {
     let (xs, ys) = (
         along(rect.x, rect.width, WIDTH),
         along(rect.y, rect.height, HEIGHT),
@@ -209,7 +209,7 @@ fn outside_changed(frame: &Frame, bare: &Frame, rect: Rect) -> (usize, Option<u3
 }
 
 /// The pixels inside `rect`, row by row.
-fn pixels_in(rect: Rect) -> impl Iterator<Item = (u32, u32)> {
+pub(super) fn pixels_in(rect: Rect) -> impl Iterator<Item = (u32, u32)> {
     let xs = along(rect.x, rect.width, WIDTH);
     let ys = along(rect.y, rect.height, HEIGHT);
     ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))

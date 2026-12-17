@@ -233,12 +233,13 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+T` / `Cmd+[` `Cmd+]` | new tab / cycle the tabs of the group in front |
 | `Cmd+1–9` | jump to a group; with one group, to a tab |
 | `Cmd+Shift+T` / `Cmd+Shift+[` `Cmd+Shift+]` | new group / cycle groups |
-| `Cmd+Shift+←` / `Cmd+Shift+→` | move the tab to the previous / next group |
+| `Cmd+Alt+↑` / `Cmd+Alt+↓` | move the tab up / down the list: past its neighbour, or from its group's edge into the group beside it |
 | `Cmd+Enter` / `Cmd+Shift+Enter` | split right / down |
 | `Cmd+arrows` | move between panes |
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
 | `Cmd+Q` | quit; asks first while a command is running in any pane (`[window] confirm_quit`) |
 | `Cmd+Shift+M` | zoom: show the focused pane alone, the others keep running; again to restore |
+| `Cmd+Shift+D` | show changes: the changes column opens at the tab's right edge with the focus; again from a shell to focus it, again to close it |
 | `Cmd+B` / `Cmd+Shift+B` | toggle sidebar / shrink it to icons |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |
@@ -258,13 +259,13 @@ right → split down, close pane → close tab, panes → blocks, tabs →
 groups). On Linux
 the leader is `Ctrl+Shift` and the sibling tier is `Ctrl+Alt`, since
 `Super` belongs to the window manager; the digits are `Alt+1–9`, and
-tabs cycle on `Ctrl+PageUp/PageDown`. The other group keys are on the
-sibling tier: `Ctrl+Alt+T`, `Ctrl+Alt+[` `]` and `Ctrl+Alt+←/→`. Many
-Linux desktops keep `Ctrl+Alt+←/→` for workspaces and `Ctrl+Alt+T` to
-open a terminal; if yours does, rebind them under `[keys]`. The
-generated config lists every action, and has the lines that bring
-back the pre-0.5 layout (`Cmd+D` splits, `Cmd+W` closes the tab,
-`Cmd+↑/↓` walks blocks).
+tabs cycle on `Ctrl+PageUp/PageDown` and move up and down the list on
+`Ctrl+Shift+PageUp/PageDown`. The other group keys are on the sibling
+tier: `Ctrl+Alt+T` and `Ctrl+Alt+[` `]`. Many Linux desktops keep
+`Ctrl+Alt+T` to open a terminal; if yours does, rebind it under
+`[keys]`. The generated config lists every action, and has the lines
+that bring back the pre-0.5 layout (`Cmd+D` splits, `Cmd+W` closes
+the tab, `Cmd+↑/↓` walks blocks, `Cmd+Shift+↑/↓` moves the tab).
 
 The digits went from tabs to groups when groups came: `tab_1` to
 `tab_9` under `[keys]` are no longer actions. Flux ignores them and

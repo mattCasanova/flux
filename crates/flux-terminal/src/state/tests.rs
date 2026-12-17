@@ -4,7 +4,9 @@
 
 use super::*;
 
+mod block_ids;
 mod block_nav;
+mod block_text;
 mod blocks;
 mod cells;
 mod clear_to_prompt;
@@ -13,6 +15,7 @@ mod clipboard;
 mod commands;
 mod dice;
 mod feed;
+mod hover;
 mod keyboard;
 mod marks;
 mod modes;

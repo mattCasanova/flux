@@ -1,65 +1,10 @@
-//! Making groups, moving a tab between them, naming them, and the
-//! most tabs there may be.
+//! Making groups, naming them, and the most tabs there may be. A tab
+//! moved up or down the list is in `steps.rs`.
 
 use super::super::support::{RUN, done, feed, seed};
 use super::{grouped, on_screen, shape};
 use crate::state::{MAX_GROUPS, MAX_TABS};
 use crate::{Attention, GroupsFull, Page, TabsFull};
-
-/// The tab on screen moves to the end of the next group and stays on
-/// screen, at its new place. Its old group's front is the shell that
-/// took its slot (A B C, B moved: C).
-#[test]
-fn a_moved_tab_stays_on_screen_in_its_new_group() {
-    let mut mux = grouped(&[3, 2]);
-    mux.select_tab(1);
-    assert!(mux.move_tab(1));
-    assert_eq!(on_screen(&mux), 1);
-    assert_eq!(mux.current_tab, 4);
-    assert_eq!(shape(&mux), [(vec![0, 2], 2), (vec![3, 4, 1], 1)]);
-    assert_eq!(mux.open_group(), Some(1));
-
-    // Back the other way: to the end of group 0. Group 1's front is
-    // its new last, 4, as nothing took the moved tab's slot.
-    assert!(mux.move_tab(-1));
-    assert_eq!((on_screen(&mux), mux.current_tab), (1, 2));
-    assert_eq!(shape(&mux), [(vec![0, 2, 1], 1), (vec![3, 4], 4)]);
-    mux.check_groups().unwrap();
-
-    // The first tab of a group, back to the group just before it:
-    // it goes at that group's end, after its last tab.
-    assert!(mux.select_tab(3));
-    assert!(mux.move_tab(-1));
-    assert_eq!(shape(&mux), [(vec![0, 2, 1, 3], 3), (vec![4], 4)]);
-    assert_eq!(mux.current_tab, 3);
-}
-
-/// Moves wrap round the groups; a group left with no tab goes; with
-/// one group or a page in front there is nothing to do.
-#[test]
-fn a_move_wraps_and_an_emptied_group_goes() {
-    let mut mux = grouped(&[1, 2, 1]);
-    mux.select_tab(0);
-    assert!(mux.move_tab(-1), "from the first group to the last");
-    assert_eq!(shape(&mux), [(vec![1, 2], 2), (vec![3, 0], 0)]);
-    assert_eq!((on_screen(&mux), mux.current_tab), (0, 3));
-    assert!(mux.move_tab(1), "from the last group to the first");
-    assert_eq!(shape(&mux), [(vec![1, 2, 0], 0), (vec![3], 3)]);
-    assert_eq!((on_screen(&mux), mux.current_tab), (0, 2));
-
-    let mut one = grouped(&[3]);
-    let before = (shape(&one), one.current_tab);
-    assert!(!one.move_tab(1));
-    assert!(!one.move_tab(-1));
-    assert_eq!((shape(&one), one.current_tab), before);
-
-    let mut mux = grouped(&[2, 2]);
-    mux.open_page(Page::Settings);
-    let before = shape(&mux);
-    assert!(!mux.move_tab(1), "a page is not a shell to move");
-    assert_eq!(shape(&mux), before);
-    assert_eq!(mux.focused_tab().unwrap().page(), Some(Page::Settings));
-}
 
 /// A new group comes right after the open one, not at the end, with
 /// one new shell that takes the screen; from a page too.

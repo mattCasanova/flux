@@ -50,13 +50,16 @@ fn the_go_to_tab_names_are_replaced_by_the_groups() {
 /// A `[keys]` that still binds `tab_2`, or unbinds `tab_1`, changes
 /// nothing (`group_1` keeps its key), and the log says why, naming the
 /// action that has the key now; the same is gathered for the screen.
-/// A name that never was is only unknown.
+/// A name that never was is only unknown, and so are the names the
+/// moves up and down had before, which no release read.
 #[test]
 fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
     let overrides = HashMap::from([
         ("tab_1".to_string(), String::new()),
         ("tab_2".to_string(), "ctrl+2".to_string()),
         ("nope".to_string(), "ctrl+3".to_string()),
+        ("move_tab_next_group".to_string(), "ctrl+alt+n".to_string()),
+        ("move_tab_prev_group".to_string(), String::new()),
     ]);
     let (map, log) = flux_testlog::logged(|| Keymap::defaults().with_overrides(&overrides));
     let said =
@@ -64,6 +67,8 @@ fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
     assert_eq!(
         flux_testlog::at(&log, log::Level::Warn),
         [
+            "[keys] unknown action \"move_tab_next_group\"; ignoring".to_string(),
+            "[keys] unknown action \"move_tab_prev_group\"; ignoring".to_string(),
             "[keys] unknown action \"nope\"; ignoring".to_string(),
             format!("{}; ignoring", said(1)),
             format!("{}; ignoring", said(2)),
@@ -116,7 +121,7 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
 }
 
 /// Every action's name in `[keys]`.
-const NAMES: [&str; 53] = [
+const NAMES: [&str; 54] = [
     "new_tab",
     "close_tab",
     "next_tab",
@@ -125,8 +130,8 @@ const NAMES: [&str; 53] = [
     "new_group",
     "next_group",
     "prev_group",
-    "move_tab_next_group",
-    "move_tab_prev_group",
+    "move_tab_up",
+    "move_tab_down",
     "rename_group",
     "group_1",
     "group_2",
@@ -161,6 +166,7 @@ const NAMES: [&str; 53] = [
     "focus_pane_down",
     "toggle_sidebar",
     "sidebar_rail",
+    "show_changes",
     "command_palette",
     "show_shortcuts",
     "font_bigger",
@@ -171,6 +177,18 @@ const NAMES: [&str; 53] = [
     "pick_theme",
     "quit",
 ];
+
+/// Show changes is the sibling tier's D on each platform, and that
+/// chord runs it: no other action has it.
+#[test]
+fn show_changes_is_bound_once_on_each_platform() {
+    for (mac, chord) in [(true, "cmd+shift+d"), (false, "ctrl+alt+d")] {
+        let map = Keymap::defaults_for(mac);
+        assert_eq!(map.chord_of(Action::ShowChanges).as_deref(), Some(chord));
+        let held = mods(mac, !mac, !mac, mac);
+        assert_eq!(press(&map, "d", held), Some(Action::ShowChanges), "{chord}");
+    }
+}
 
 /// The names users already have in `[keys]` must keep working.
 #[test]

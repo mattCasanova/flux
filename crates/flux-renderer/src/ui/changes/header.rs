@@ -9,8 +9,10 @@ use super::layout::{HeaderPlace, HeaderWants};
 use super::paint::Painter;
 use super::{ChangeMark, ChangesHit, ChangesLook};
 use crate::atlas::Icon;
-use crate::ui::kit::{Band, Outline, between, centered, cut_to_cells, measure};
-use flux_types::cells::{char_cells, str_cells};
+use crate::ui::kit::{
+    Band, Outline, between, centered, cut_start_to_cells, cut_to_cells, least_of_path, measure,
+};
+use flux_types::cells::str_cells;
 use flux_types::{Color, Point, Rect};
 
 /// A header row as the view gives it.
@@ -43,55 +45,6 @@ const fn mark_letter(mark: ChangeMark, look: &ChangesLook) -> (&'static str, Col
 /// both are 0.
 fn counts_words((added, removed): (usize, usize)) -> Option<(String, String)> {
     (added > 0 || removed > 0).then(|| (format!("+{added}"), format!("\u{2212}{removed}")))
-}
-
-/// The cells a path keeps while it can: its last part, the file's
-/// own name, whole, after the `…` that says the rest was cut. All of
-/// it when it is no longer than that.
-pub(super) fn least_of_path(path: &str) -> usize {
-    let bare = path.trim_end_matches('/');
-    let name = match bare.rsplit_once('/') {
-        Some((_, name)) => name,
-        None => bare,
-    };
-    // A `/` after the name, as git ends a folder's, goes with it.
-    let name_cells = str_cells(name) + path.len().saturating_sub(bare.len());
-    let whole = str_cells(path);
-    if name_cells < whole {
-        (name_cells + 1).min(whole)
-    } else {
-        whole
-    }
-}
-
-/// `text` in at most `cells` cells, its start given up for a `…`
-/// when it is too long, so a path keeps its file's name. A wide
-/// character is kept whole or not at all.
-pub(super) fn cut_start_to_cells(text: &str, cells: usize) -> String {
-    if str_cells(text) <= cells {
-        return text.to_string();
-    }
-    if cells == 0 {
-        return String::new();
-    }
-    let mut kept = Vec::new();
-    let mut used = 0;
-    for character in text.chars().rev() {
-        let wide = char_cells(character);
-        if used + wide > cells - 1 {
-            break;
-        }
-        used += wide;
-        kept.push(character);
-    }
-    // A mark that joins the character before it goes with it.
-    while kept
-        .last()
-        .is_some_and(|character| char_cells(*character) == 0)
-    {
-        kept.pop();
-    }
-    std::iter::once('…').chain(kept.into_iter().rev()).collect()
 }
 
 impl Painter<'_, '_> {
@@ -161,14 +114,6 @@ impl Painter<'_, '_> {
         ui.input_text
     }
 
-    /// The faint mark behind a chevron or a button under the pointer:
-    /// the `words` color, washed thin, so it shows on any band.
-    fn wash(&mut self, rect: Rect, words: Color) {
-        let thin = Color::new(words.r, words.g, words.b, measure::CHANGES_HOVER_WASH);
-        let radius = self.canvas.pt(measure::CHANGES_BUTTON_RADIUS);
-        self.canvas.rounded(rect, radius, thin);
-    }
-
     /// `icon` in the middle of `rect`, in the header's `words` color.
     fn centered_icon(&mut self, icon: Icon, rect: Rect, words: Color) {
         let side = self.layout.icon;
@@ -184,7 +129,7 @@ impl Painter<'_, '_> {
     fn chevron(&mut self, rect: Rect, header: &HeaderRow<'_>, words: Color) {
         let hit = ChangesHit::Chevron(header.card);
         if self.look.hover == hit {
-            self.wash(rect, words);
+            self.canvas.wash(rect, words);
         }
         let icon = if header.collapsed {
             Icon::ChevronRight
@@ -219,7 +164,7 @@ impl Painter<'_, '_> {
     /// marked while the pointer is on it.
     fn button(&mut self, rect: Rect, icon: Icon, hit: ChangesHit, words: Color) {
         if self.look.hover == hit {
-            self.wash(rect, words);
+            self.canvas.wash(rect, words);
         }
         self.centered_icon(icon, rect, words);
         self.hit(rect, hit);
@@ -229,50 +174,6 @@ impl Painter<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_path_too_long_keeps_its_end() {
-        for (path, cells, want) in [
-            ("src/main.rs", 20, "src/main.rs"),
-            ("src/main.rs", 11, "src/main.rs"),
-            ("src/main.rs", 10, "…c/main.rs"),
-            ("src/ui/changes/rows.rs", 12, "…ges/rows.rs"),
-            ("src/main.rs", 1, "…"),
-            ("src/main.rs", 0, ""),
-            ("", 0, ""),
-            // A wide character is two cells, kept whole or not at all.
-            ("docs/\u{65e5}\u{672c}.md", 8, "…\u{65e5}\u{672c}.md"),
-            ("docs/\u{65e5}\u{672c}.md", 7, "…\u{672c}.md"),
-            ("docs/\u{65e5}\u{672c}.md", 6, "…\u{672c}.md"),
-            ("docs/\u{65e5}\u{672c}.md", 5, "….md"),
-            // A joining accent is not kept without its letter.
-            ("cafe\u{301}", 1, "…"),
-            ("cafe\u{301}", 2, "…e\u{301}"),
-            ("cafe\u{301}", 3, "…fe\u{301}"),
-        ] {
-            assert_eq!(cut_start_to_cells(path, cells), want, "{path:?} in {cells}");
-        }
-    }
-
-    #[test]
-    fn a_path_keeps_its_files_name() {
-        for (path, least) in [
-            ("src/main.rs", 8),
-            ("main.rs", 7),
-            ("a/b.rs", 5),
-            ("crates/flux-renderer/src/ui/changes.rs", 11),
-            ("docs/", 5),
-            ("old/docs/", 6),
-            ("/", 1),
-            ("", 0),
-            ("docs/\u{65e5}\u{672c}.md", 8),
-        ] {
-            assert_eq!(least_of_path(path), least, "{path:?}");
-            let kept = cut_start_to_cells(path, least);
-            let name = path.trim_end_matches('/').rsplit('/').next().unwrap();
-            assert!(kept.contains(name), "{path:?} keeps {name:?}: {kept:?}");
-        }
-    }
 
     #[test]
     fn counts_are_shown_unless_both_are_none() {

@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::changes::ColumnRow;
-use flux_types::ResolvedTheme;
+use flux_types::Color;
 
 const RECT: Rect = Rect::new(100.0, 50.0, 300.0, 200.0);
 
@@ -18,14 +18,7 @@ fn look(hover: ChangesHit) -> ChangesLook {
 }
 
 fn screen() -> Screen {
-    Screen {
-        ui: ResolvedTheme::default().ui,
-        scale: 1.0,
-        ground: Color::new(0.0, 0.0, 0.0, 1.0),
-        style: GlyphStyle::Regular,
-        cell: (10.0, 20.0),
-        ui_family: None,
-    }
+    Screen::plain()
 }
 
 fn view() -> ChangesView {

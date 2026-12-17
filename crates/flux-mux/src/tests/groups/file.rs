@@ -7,7 +7,7 @@ use super::{grouped, on_screen, shape};
 use crate::{Layout, MuxState, Page, PaneNode, SplitAxis};
 
 /// `mux` through the file's text and into a new mux.
-fn through_the_file(mux: &MuxState) -> (String, MuxState) {
+pub(super) fn through_the_file(mux: &MuxState) -> (String, MuxState) {
     let text = mux.layout().unwrap().to_toml().unwrap();
     let mut back = mux_with_tabs(0);
     back.restore(&Layout::from_toml(&text).unwrap(), |_| seed(0, 80, 24))

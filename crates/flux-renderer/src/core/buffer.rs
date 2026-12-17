@@ -53,7 +53,7 @@ impl Renderer {
 
     fn upload_lists(&mut self, from_sidebar: bool) {
         // Paint order: panes → scrollbars → changes columns → frames
-        // → input → page → popup → history → sidebar → titlebar →
+        // → footer → input → page → popup → history → sidebar → titlebar →
         // card → notice → overlay → dialog. (The
         // popup — find bar, completions — belongs to a pane, and a
         // rail that is open lies over the panes.)
@@ -72,6 +72,7 @@ impl Renderer {
             slices.push(&column.instances);
         }
         slices.push(&self.frame_instances);
+        slices.push(&self.footer.instances);
         slices.push(&self.input_instances);
         slices.push(&self.page_instances);
         slices.push(&self.popup_instances);

@@ -6,7 +6,8 @@
 //!    repeats of a key spent closing a name field (`key_is_spent`).
 //! 2. **What is in front of the panes** takes the key first:
 //!    quitting, a modal overlay, a name being typed in the sidebar,
-//!    the settings page (`key_taken_in_front`).
+//!    the settings page, a surface with the focus
+//!    (`key_taken_in_front`).
 //! 3. **Global actions** from the keymap (tabs, find) — they must work
 //!    while a popup or vim owns the keyboard.
 //! 4. **Popup intercept** — autocomplete / search bar get the key.
@@ -84,7 +85,7 @@ impl App {
             PopupState::Hidden => {}
             PopupState::Shortcuts
             | PopupState::Palette
-            | PopupState::PlusMenu
+            | PopupState::Menu(_)
             | PopupState::Themes => {
                 // Modal overlays return before the popup intercept.
                 // Nothing may happen behind one, so the key is dropped.
@@ -160,6 +161,17 @@ impl App {
             let taken = action.is_some_and(|action| action.is_global() && self.run_action(action));
             if !taken {
                 self.handle_settings_key(event);
+            }
+            return true;
+        }
+        // A surface with the focus has every key: its action runs (the
+        // gate in `run_action` drops what has nothing to act on), and
+        // the rest, a declined action included, reach no shell. The
+        // helpers answer none then; this guards against a later change
+        // that points them at a shell.
+        if self.surface_in_focus().is_some() {
+            if let Some(action) = action {
+                self.run_action(action);
             }
             return true;
         }
@@ -246,6 +258,15 @@ impl App {
         {
             return true;
         }
+        // With a surface in focus, the same for what acts on a shell.
+        if self.surface_in_focus().is_some()
+            && matches!(
+                super::surface::on_surface(action),
+                super::surface::OnSurface::HasNothingToActOn
+            )
+        {
+            return true;
+        }
         match action.area() {
             Area::Tabs(action) => self.run_tab_action(action),
             Area::Groups(action) => self.run_group_action(action),
@@ -270,17 +291,18 @@ impl App {
     }
 
     /// Run an action of the Groups category. The step to the next or
-    /// previous group and the moves decline with one group: the key is
-    /// not ours, and goes on as it did before there were groups (as
-    /// moving the focus does with one pane). A digit and a new group
-    /// never decline.
+    /// previous group declines with one group: the key is not ours,
+    /// and goes on as it did before it was bound (as moving the focus
+    /// does with one pane). A move up or down declines only with a
+    /// page in front; with nowhere to go it still takes the key, as
+    /// the block steps do. A digit and a new group never decline.
     fn run_group_action(&mut self, action: groups::Action) -> bool {
         match action {
             groups::Action::NewGroup => self.new_group(),
             groups::Action::NextGroup => return self.cycle_group(1),
             groups::Action::PrevGroup => return self.cycle_group(-1),
-            groups::Action::MoveTabNextGroup => return self.move_tab_to_group(1),
-            groups::Action::MoveTabPrevGroup => return self.move_tab_to_group(-1),
+            groups::Action::MoveTabUp => return self.move_tab(-1),
+            groups::Action::MoveTabDown => return self.move_tab(1),
             groups::Action::RenameGroup => self.rename_group(),
             groups::Action::Group1
             | groups::Action::Group2
@@ -357,6 +379,7 @@ impl App {
         match action {
             view::Action::ToggleSidebar => self.toggle_sidebar(),
             view::Action::SidebarRail => self.toggle_sidebar_rail(),
+            view::Action::ShowChanges => self.show_changes(),
             view::Action::CommandPalette => self.toggle_palette(),
             view::Action::ShowShortcuts => self.toggle_shortcuts(),
             view::Action::FontBigger => self.step_font_size(1),

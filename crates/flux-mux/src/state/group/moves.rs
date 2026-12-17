@@ -1,50 +1,119 @@
-//! A shell leaving its group: closed, or moved to another group.
-//! Both keep the group's front by one rule: the shell that took the
-//! leaver's slot, if it is in the same group, else the group's new
-//! last; and a group left with no tab goes.
+//! The tab on screen moved one place up or down the list, and a shell
+//! leaving its group: closed, or stepped over its group's edge into
+//! the group beside it. Both keep the group's front by one rule: the
+//! shell that took the leaver's slot, if it is in the same group,
+//! else the group's new last; and a group left with no tab goes.
 
-use super::{MuxState, wrap};
+use super::MuxState;
 
 impl MuxState {
-    /// Move the tab on screen to the end of the next (`step` 1) or
-    /// previous (-1) group, wrapping. It stays on screen, so that
-    /// group becomes the open one, and its front. Returns false, and
-    /// does nothing, with one group, or with a page in front (there is
-    /// no shell on screen to move).
-    pub fn move_tab(&mut self, step: i32) -> bool {
-        let index = self.current_tab;
-        let Some(from) = self.group_at(index) else {
-            return false;
+    /// Move the tab on screen one place up (`step` -1) or down (1) the
+    /// list. Inside its group it changes places with its neighbour. At
+    /// its group's edge the list stays as it is, and the tab joins the
+    /// group beyond that edge as its front: the boundary moves past
+    /// it. Either way it stays on screen. Returns false, and does
+    /// nothing, at either end of the list, with a page or no tab in
+    /// front, or for any other `step` or a shell in no group, which
+    /// are bugs elsewhere and said.
+    pub fn step_tab(&mut self, step: i32) -> bool {
+        let up = match step {
+            -1 => true,
+            1 => false,
+            _ => {
+                log::error!("a tab was to move {step} places; it moves one, up or down");
+                return false;
+            }
         };
-        // With one group, the next is the same one.
-        let to = wrap(from, step, self.groups.len());
-        let Some(end) = self
-            .range_of(to)
-            .filter(|_| to != from)
-            .map(|dest| dest.end)
+        let index = self.current_tab;
+        let Some(id) = self
+            .tabs
+            .get(index)
+            .filter(|tab| tab.page().is_none())
+            .map(|tab| tab.id)
         else {
             return false;
         };
-        // A destination further down the list ends one place higher
-        // once the tab has left, and moves up one group if the tab's
-        // own group goes.
-        let below = index < end;
-        let at = if below { end - 1 } else { end };
-        let tab = self.tabs.remove(index);
-        let id = tab.id;
-        let source_went = self.leave_group(from, index, id).is_none();
-        self.tabs.insert(at, tab);
-        let to = if source_went && below { to - 1 } else { to };
+        let Some((group, tabs)) = self
+            .group_at(index)
+            .and_then(|group| Some((group, self.range_of(group)?)))
+        else {
+            log::error!("shell tab {id} is in no group; it does not move");
+            return false;
+        };
+        // A shell is on screen, so none is remembered behind a page;
+        // were one, it is held by its id, which a move leaves as it is.
+        let beside = if up {
+            index.checked_sub(1)
+        } else {
+            Some(index + 1)
+        };
+        let moved = match beside.filter(|place| tabs.contains(place)) {
+            Some(place) => self.trade_places(index, place),
+            None => self.hop(group, index, up),
+        };
+        if moved {
+            self.hold_groups();
+        }
+        moved
+    }
+
+    /// The tab on screen, at `index`, and the tab at `place` beside it
+    /// change places, and it stays on screen. Counts and fronts do not
+    /// change: a front is an id. False when either is not there, which
+    /// is a bug elsewhere and is said.
+    fn trade_places(&mut self, index: usize, place: usize) -> bool {
+        let first = index.min(place);
+        let Some(pair) = self.tabs.get_mut(first..=first + 1) else {
+            log::error!(
+                "tabs {index} and {place} were to change places, and there are {} tabs",
+                self.tabs.len()
+            );
+            return false;
+        };
+        pair.reverse();
+        self.current_tab = place;
+        true
+    }
+
+    /// The tab at `index`, the first (`up`) or last tab of group
+    /// `from`, joins the group beyond that edge, as its front. The list
+    /// stays as it is: only the boundary between the two groups moves.
+    /// False, with nothing done, when there is no group beyond.
+    fn hop(&mut self, from: usize, index: usize, up: bool) -> bool {
+        let to = if up {
+            from.checked_sub(1)
+        } else {
+            Some(from + 1)
+        };
+        let Some(to) = to.filter(|to| *to < self.groups.len()) else {
+            return false;
+        };
+        let Some(id) = self.tabs.get(index).map(|tab| tab.id) else {
+            log::error!(
+                "tab {index} was to join group {to}, and there are {} tabs",
+                self.tabs.len()
+            );
+            return false;
+        };
+        // Once the tab has joined `to`, the groups count its slot
+        // there. Up, `from` starts one place on, and its first slot is
+        // held by the tab after; down, nothing holds `from`'s last
+        // slot, and its new last is the tab before.
+        self.join(to, id);
+        let slot = if up { index + 1 } else { index };
+        self.leave_group(from, slot, id);
+        true
+    }
+
+    /// Tab `id`, beside group `to`, joins it as its front.
+    fn join(&mut self, to: usize, id: u64) {
         match self.groups.get_mut(to) {
             Some(group) => {
                 group.tabs += 1;
                 group.front = id;
             }
-            None => log::error!("tab {id} moved to group {to}, which is not there"),
+            None => log::error!("tab {id} was to join group {to}, which is not there"),
         }
-        self.current_tab = at;
-        self.hold_groups();
-        true
     }
 
     /// Remove the shell at `index` from the list and from its group.
@@ -86,11 +155,16 @@ impl MuxState {
         }
     }
 
-    /// Take the tab with id `id`, which stood at `index`, out of group
-    /// `group`'s count (the tab has already left the list). Returns
-    /// the group's front after it, or `None` when the group had no
-    /// other tab and has gone. A group that held no tab, or is not
-    /// there, is a bug elsewhere: it is said, and `None` returned.
+    /// Take the tab with id `id` out of group `group`'s count. `index`
+    /// is where the slot it leaves stands now, as the groups count the
+    /// list: closed, the place it left; stepped up into the group
+    /// before, the group's first place, one on from the tab; stepped
+    /// down, the tab's own place, past the group's new end. If the
+    /// tab was the front, the shell at `index` takes over, or the
+    /// group's new last when `index` is past its end. Returns the
+    /// group's front after it, or `None` when the group had no other
+    /// tab and has gone. A group that held no tab, or is not there,
+    /// is a bug elsewhere: it is said, and `None` returned.
     fn leave_group(&mut self, group: usize, index: usize, id: u64) -> Option<u64> {
         let Some(held) = self.groups.get(group).map(|g| g.tabs) else {
             log::error!("tab {id} left group {group}, which is not there");

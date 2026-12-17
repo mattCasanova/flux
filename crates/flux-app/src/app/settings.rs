@@ -185,16 +185,17 @@ pub(super) fn on_settings(action: Action) -> OnSettings {
         | Action::FocusPaneDown
         | Action::Find
         | Action::ClearPane
-        | Action::RenameTab => OnSettings::HasNothingToActOn,
+        | Action::RenameTab
+        | Action::ShowChanges => OnSettings::HasNothingToActOn,
         // Each leaves the page for a shell of the group it brings
         // forward, or of the new one. A step with one group, and a
-        // move (a page is in no group), declines, and the key goes on
-        // to the page. A rename names the group of the shell behind
-        // the page, in the sidebar.
+        // move (the page is not a tab to move), declines, and the key
+        // goes on to the page. A rename names the group of the shell
+        // behind the page, in the sidebar.
         Action::NewGroup
         | Action::RenameGroup
-        | Action::MoveTabNextGroup
-        | Action::MoveTabPrevGroup
+        | Action::MoveTabUp
+        | Action::MoveTabDown
         | Action::NextGroup
         | Action::PrevGroup
         | Action::Group1

@@ -36,7 +36,7 @@ fn picked_over_a_pane() -> Option<(TestApp, (f64, f64))> {
     assert_eq!(t.tabs(), 2);
     // The premise.
     assert!(!t.app.on_sidebar(x, y));
-    let pane = t.app.term.pane_at_pixel(PhysicalPosition::new(x, y));
+    let pane = t.app.term.leaf_at_pixel(PhysicalPosition::new(x, y));
     assert_eq!(pane, t.app.term.mux.focused_pane().map(|pane| pane.id));
     fill_scrollback(&mut t, 1);
     Some((t, (x, y)))
