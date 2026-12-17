@@ -114,12 +114,22 @@ impl Terminals {
         })
     }
 
-    /// Grid dimensions a new pane should get — same math as
-    /// `apply_window_layout`, evaluated for the current window.
+    /// Grid dimensions a new pane should get: those of the shell in
+    /// front, until the layout gives it its own; 80x24 with no tab yet.
     pub(crate) fn grid_dims_for_new_pane(&self) -> (usize, usize) {
-        self.mux.focused_pane().map_or((80, 24), |pane| {
+        self.shell_in_front().map_or((80, 24), |pane| {
             (pane.terminal.cols(), pane.terminal.rows())
         })
+    }
+
+    /// The shell the tab in front's work goes to: its focused pane, or,
+    /// while a surface has the focus, the shell under it (see
+    /// `Tab::shell_in_front`). For names, folders and sizes only: keys,
+    /// paste and the wheel go to the focused pane, never to this.
+    pub(crate) fn shell_in_front(&self) -> Option<&Pane> {
+        self.mux
+            .focused_tab()
+            .and_then(crate::mux::Tab::shell_in_front)
     }
 
     /// True when keystrokes belong to the PTY rather than the Flux

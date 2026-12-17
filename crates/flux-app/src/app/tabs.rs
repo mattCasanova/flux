@@ -55,9 +55,9 @@ impl App {
         self.pane_maker(self.term.grid_dims_for_new_pane())(spec)
     }
 
-    /// The folder the focused pane of the shell in front last
-    /// reported. With a page in front, that of the shell the page was
-    /// opened from.
+    /// The folder the shell in front of the front shell tab last
+    /// reported (see `Tab::shell_in_front`). With a page in front, that
+    /// of the shell the page was opened from.
     fn reported_folder(&self) -> Option<std::path::PathBuf> {
         self.term
             .mux
@@ -72,7 +72,7 @@ impl App {
                 }
                 tab
             })
-            .and_then(|tab| tab.focused_pane())
+            .and_then(|tab| tab.shell_in_front())
             .and_then(|pane| pane.folder())
             .map(std::path::Path::to_path_buf)
     }

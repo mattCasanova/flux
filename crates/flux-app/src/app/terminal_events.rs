@@ -22,7 +22,7 @@ impl App {
         let mut focused_dirty = false;
         let mut any_title = false;
         let mut bells: Vec<usize> = Vec::new();
-        let focused_id = self.term.mux.focused_pane().map(|pane| pane.id);
+        let front_id = self.term.shell_in_front().map(|pane| pane.id);
         let current_tab = self.term.mux.current_tab;
 
         for (tab_idx, pane) in self.term.mux.all_panes_mut() {
@@ -41,7 +41,7 @@ impl App {
                     }
                     TermEvent::Title(title) => {
                         take_title(pane, title, now);
-                        if Some(pane.id) == focused_id {
+                        if Some(pane.id) == front_id {
                             any_title = true;
                         }
                     }

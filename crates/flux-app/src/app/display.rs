@@ -20,6 +20,9 @@ impl App {
             return;
         };
         let focus = tab.focus;
+        // The window's padding takes the color of the shell in front,
+        // which a surface with the focus stands over.
+        let front = tab.shell_in_front().map(|pane| pane.id);
         let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
         for pane in tab.visible_panes_mut() {
             let alt = pane.terminal.is_alt_screen();
@@ -33,7 +36,7 @@ impl App {
                     origin: [pane.viewport.x, pane.viewport.y],
                     bottom_anchor: !alt,
                     show_cursor,
-                    drives_clear_color: is_focus,
+                    drives_clear_color: Some(pane.id) == front,
                 },
             ));
         }
