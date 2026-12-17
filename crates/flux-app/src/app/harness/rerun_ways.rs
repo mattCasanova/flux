@@ -91,6 +91,32 @@ fn while_a_command_runs_nothing_is_put_back() {
     assert_eq!(t.written(0), format!("{before}{key}"), "the menu");
 }
 
+/// Where what is typed goes to the program and no command runs, the
+/// menu row says why it fills nothing, truly: a plain shell has no
+/// block to run again; one that marks its own prompts has blocks and
+/// no input box. Wrong build: "a command is running" wherever the
+/// program has the keys.
+#[test]
+fn with_no_command_running_the_menu_says_why_it_fills_nothing() {
+    let Some(mut t) = TestApp::bare() else { return };
+    t.plain_shells
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    t.app.new_tab();
+    t.feed(0, b"$ ");
+    t.app.run_menu_action(Action::RerunBlock, t.app.now());
+    assert_eq!(t.notice_text(), "no block to run again", "a plain shell");
+
+    for bytes in [PROMPT, b"ls\r\n", RUNNING, &finished(0), PROMPT] {
+        t.feed(0, bytes);
+    }
+    t.app.clock_ahead += std::time::Duration::from_secs(10);
+    t.app.run_timers(t.app.now());
+    assert!(!t.notice(), "the first notice is gone");
+    t.app.run_menu_action(Action::RerunBlock, t.app.now());
+    assert_eq!(t.input(), "");
+    assert_eq!(t.notice_text(), "this pane has no input box", "own marks");
+}
+
 /// The rows of the focused pane's view, as text.
 fn rows(t: &mut TestApp) -> Vec<String> {
     let grid = t.app.term.pane_mut().unwrap().terminal.grid_snapshot();

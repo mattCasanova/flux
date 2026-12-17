@@ -16,11 +16,10 @@ impl App {
     /// The action: the line of the block picked out, or with none
     /// picked, of the newest block that ran and ended. Its scope
     /// keeps its key away while a program has the keys; from the
-    /// menu or the palette then, it says a command is running and
-    /// fills nothing.
+    /// menu or the palette then, it fills nothing and says why.
     pub(super) fn rerun_block(&mut self) {
         if self.term.pty_owns_keyboard() {
-            return self.say_a_command_is_running();
+            return self.say_why_the_box_is_not_filled();
         }
         let Some(rerun) = self.term.terminal().map(TerminalState::block_to_rerun) else {
             log::error!("re-run block came with no pane to take a block from");
@@ -29,9 +28,24 @@ impl App {
         self.put_back(rerun);
     }
 
-    /// Why Re-run block fills nothing now.
-    pub(super) fn say_a_command_is_running(&mut self) {
-        self.flash_notice("a command is running".to_string(), NoticeTone::Info);
+    /// Why Re-run block fills nothing while what is typed goes to
+    /// the program: a command is running; the pane has no block to
+    /// run again (a plain shell); or it has blocks and no input box
+    /// to fill (a shell that marks its own prompts, a full-screen
+    /// program outside a block).
+    pub(super) fn say_why_the_box_is_not_filled(&mut self) {
+        let Some(terminal) = self.term.terminal() else {
+            log::error!("re-run block came with no pane to take a block from");
+            return;
+        };
+        let why = if terminal.is_executing() {
+            "a command is running"
+        } else if terminal.block_to_rerun() == Rerun::NoBlock {
+            "no block to run again"
+        } else {
+            "this pane has no input box"
+        };
+        self.flash_notice(why.to_string(), NoticeTone::Info);
     }
 
     /// What a block to run again holds, acted on: its line into the

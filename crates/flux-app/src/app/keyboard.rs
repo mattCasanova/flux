@@ -166,7 +166,7 @@ impl App {
             self.route_key(&KeyInput::from_chord(&chord), Some(action));
             self.modifiers = held;
             if refused {
-                self.say_a_command_is_running();
+                self.say_why_the_box_is_not_filled();
             }
         } else if !self.quit_takes(None, Some(action)) {
             // No key to stand in for: the same rules, applied here.
@@ -178,7 +178,7 @@ impl App {
             if !self.term.pty_owns_keyboard() || action.allowed_in_raw() {
                 self.run_action(action);
             } else if self.menu_row_refused(action) {
-                self.say_a_command_is_running();
+                self.say_why_the_box_is_not_filled();
             }
         }
         self.view.request_redraw();
