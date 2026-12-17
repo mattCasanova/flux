@@ -221,39 +221,52 @@ fn ids(t: &TestApp) -> Vec<u64> {
 
 /// A shell exits in a background tab and its tab goes; then comes a
 /// press where the pointer already was, with no move and no frame
-/// between. Each press meets the tab drawn there now: on a row, the
-/// tab that moved up into it; on a close button, the tab whose row it
-/// is; where a row no longer is, nothing.
+/// between. Each press meets the tab whose row is there now: on a
+/// row, the tab that moved up into it; on a close button whose row a
+/// tab above it left, the tab that moved up into that row; on a close
+/// button with nothing gone above, its own tab; where a row no longer
+/// is, nothing.
+///
+/// The second of those is master's behaviour, kept, not a choice made
+/// here: a press closes the tab in that row now, which may not be the
+/// tab the last frame on screen showed there.
 #[test]
 fn after_a_shell_exits_a_press_meets_the_tab_now_there() {
-    let Some(mut t) = with_tabs(5) else { return };
+    let Some(mut t) = with_tabs(7) else { return };
     // The tabs' ids; tab n's shell is shell n.
     let id = ids(&t);
-    // On row 2 (tab 2), tab 1's shell exits: tab 3 moves up under the
-    // pointer.
+    let press = |t: &mut TestApp| {
+        t.mouse_down();
+        t.mouse_up();
+    };
+    // On row 2 (tab 2), tab 1's shell exits: tab 3 moves up into it.
     t.move_to(100.0, top_of(&t, 2) + ROW / 2.0);
     t.exit(1);
-    assert_eq!(ids(&t), [id[0], id[2], id[3], id[4]]);
-    t.mouse_down();
-    t.mouse_up();
+    assert_eq!(ids(&t), [id[0], id[2], id[3], id[4], id[5], id[6]]);
+    press(&mut t);
     let shown = t.app.term.mux.tabs[t.current_tab()].id;
     assert_eq!(shown, id[3], "the row's tab now");
-    // On row 1's close button (tab 2), tab 4's shell exits below it.
-    let (x, y) = button_of(&t, 1);
-    t.move_to(x, y);
-    t.exit(4);
-    t.mouse_down();
-    t.mouse_up();
-    assert_eq!(ids(&t), [id[0], id[3]], "tab 2 closed, as its button said");
-    // On row 1's close button (tab 3), tab 0's shell exits: the row
-    // the pointer was over is gone, and a press closes nothing.
+    // On row 1's close button (tab 2), tab 0's shell exits above it:
+    // tab 3 moves up into row 1, and it is tab 3 that closes.
     let (x, y) = button_of(&t, 1);
     t.move_to(x, y);
     t.exit(0);
-    assert_eq!(ids(&t), [id[3]]);
-    t.mouse_down();
-    t.mouse_up();
-    assert_eq!(ids(&t), [id[3]], "nothing closed");
+    press(&mut t);
+    assert_eq!(ids(&t), [id[2], id[4], id[5], id[6]], "row 1's tab now");
+    // On row 0's close button (tab 2), tab 6's shell exits below it.
+    let (x, y) = button_of(&t, 0);
+    t.move_to(x, y);
+    t.exit(6);
+    press(&mut t);
+    assert_eq!(ids(&t), [id[4], id[5]], "tab 2 closed, as its button said");
+    // On row 1's close button (tab 5), tab 4's shell exits: the row
+    // the pointer was over is gone, and a press closes nothing.
+    let (x, y) = button_of(&t, 1);
+    t.move_to(x, y);
+    t.exit(4);
+    assert_eq!(ids(&t), [id[5]]);
+    press(&mut t);
+    assert_eq!(ids(&t), [id[5]], "nothing closed");
 }
 
 /// A resize that leaves the hovered row below the window's foot

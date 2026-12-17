@@ -44,7 +44,8 @@ fn color([r, g, b, _]: [u8; 4]) -> Color {
     Color::new(channel(r), channel(g), channel(b), 1.0)
 }
 
-/// On the test app's 2x screen the box's left side is 12 px in (a
+/// Every built-in theme, as many as there are. On the test app's 2x
+/// screen the box's left side is 12 px in (a
 /// highlight's inset, 6 pt) and its outline 2 px wide. Down the
 /// middle of a row in the box that is not marked: the sidebar's
 /// ground at 10 px, the outline at 13, the box's fill at 15.
@@ -58,6 +59,7 @@ fn the_boxs_outline_is_seen_on_every_built_in_theme() {
         labels: 1.0,
         floating: false,
     };
+    let mut faint = Vec::new();
     for (name, _) in crate::theme::BUILT_IN {
         let theme = built_in(name);
         let renderer = t.app.view.renderer.as_mut().unwrap();
@@ -70,9 +72,11 @@ fn the_boxs_outline_is_seen_on_every_built_in_theme() {
         let (ground, outline, fill) = (at(10), at(13), at(15));
         let outside = contrast(outline, ground);
         let inside = contrast(outline, fill);
-        assert!(
-            outside >= SEEN && inside >= SEEN,
-            "{name}: the outline is {outside:.2} on the ground, {inside:.2} on the fill"
-        );
+        if outside < SEEN || inside < SEEN {
+            faint.push(format!(
+                "{name}: {outside:.2} on the ground, {inside:.2} on the fill"
+            ));
+        }
     }
+    assert!(faint.is_empty(), "outlines under {SEEN}: {faint:#?}");
 }
