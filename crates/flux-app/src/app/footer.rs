@@ -22,12 +22,17 @@ mod folder;
 /// no strip.
 const LEAST_PANE_ROWS: f32 = 2.0;
 
+/// The fewest columns of cells the strip spans, as wide as the panes
+/// beside the sidebar: in a window dragged narrower, there is none.
+const LEAST_COLUMNS: f32 = 2.0;
+
 impl App {
     /// Where the strip is: from the sidebar's edge to the window's
     /// right, a row of the UI tall, at the window's foot. A rail lies
     /// over it, as over the panes. `None` when there is no strip: it
     /// is turned off, no tab or the settings page is in front, there
-    /// is no renderer, or the panes would keep under two rows of cells.
+    /// is no renderer, the panes would keep under two rows of cells,
+    /// or the window beside the sidebar is under two columns wide.
     pub(super) fn footer_rect(&self) -> Option<Rect> {
         if !self.prefs.config.footer.show
             || self.term.mux.focused_tab().is_none()
@@ -45,7 +50,10 @@ impl App {
             return None;
         }
         let x = self.sidebar_width_px();
-        let width = (num::f32_from_u32(screen.width) - x).max(0.0);
+        let width = num::f32_from_u32(screen.width) - x;
+        if width < renderer.cell_metrics().width * LEAST_COLUMNS {
+            return None;
+        }
         Some(Rect::new(x, window_h - height, width, height))
     }
 

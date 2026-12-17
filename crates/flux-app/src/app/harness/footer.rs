@@ -133,3 +133,21 @@ fn a_short_window_has_no_strip() {
     t.app.handle_resize(1600, tall);
     assert!(t.app.footer_rect().is_some(), "{tall} pixels tall");
 }
+
+/// A window dragged as narrow as the sidebar, or narrower, has no
+/// strip (so the renderer is handed none, not a strip with no room);
+/// wide again, it has one.
+#[test]
+fn a_narrow_window_has_no_strip() {
+    let Some(mut t) = with_strip() else { return };
+    let height = t.app.view.screen.height;
+    let sidebar = t.app.sidebar_width_px();
+    let cell_w = t.app.view.renderer.as_ref().unwrap().cell_metrics().width;
+    for width in [sidebar, sidebar + cell_w * 1.5, sidebar / 2.0] {
+        let narrow = flux_types::num::u32_from_f32(width.floor());
+        t.app.handle_resize(narrow, height);
+        assert_eq!(t.app.footer_rect(), None, "{narrow} pixels wide");
+    }
+    t.app.handle_resize(1600, height);
+    assert!(t.app.footer_rect().is_some(), "wide again");
+}
