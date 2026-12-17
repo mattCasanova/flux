@@ -1,9 +1,9 @@
 //! `git status` output written by hand: the records real repositories
 //! seldom give, and the ones git never writes, which are errors.
 
-use crate::changes::path::GitPath;
-use crate::changes::records::End;
-use crate::changes::status::{self, Conflict, Entry, Head, Letter, Stands, Status, Submodule};
+use crate::path::GitPath;
+use crate::records::End;
+use crate::status::{self, Conflict, Entry, Head, Letter, Stands, Status, Submodule};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 

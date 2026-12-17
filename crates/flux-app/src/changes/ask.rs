@@ -23,8 +23,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
+use flux_changes::records::End;
+
 use super::AskError;
-use super::records::End;
 use crate::stopwatch::Stopwatch;
 
 /// How long a call may take.

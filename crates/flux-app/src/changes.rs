@@ -5,9 +5,10 @@
 //! read the repository itself, and it asks nothing that writes.
 //! `ask.rs` is the one place `git` is started, with the settings
 //! that keep a repository's config from running a program;
-//! `calls.rs` says what each call asks. The rest turn git's output
-//! into values, each a pure function from bytes: `status.rs` the
-//! list, `diff.rs` a file's diff, `numstat.rs` the counts of lines.
+//! `calls.rs` says what each call asks; `summary.rs` puts the
+//! answers together. The crate `flux-changes` turns git's output
+//! into values, each a pure function from bytes: `status` the list,
+//! `diff` a file's diff, `numstat` the counts of lines.
 //!
 //! Every call waits for git, up to its time limit, so the page makes
 //! them from a worker thread: `Git::root` once for a tab's folder,
@@ -28,18 +29,13 @@
 
 pub(crate) mod ask;
 pub(crate) mod calls;
-pub(crate) mod diff;
-pub(crate) mod numstat;
-pub(crate) mod path;
-pub(crate) mod records;
-pub(crate) mod status;
 pub(crate) mod summary;
 
 use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use records::Unread;
+use flux_changes::records::Unread;
 
 /// Why git could not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]

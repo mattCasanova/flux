@@ -1,10 +1,8 @@
 //! Diffs written by hand: the edges real repositories seldom give,
 //! and what git never writes, which is refused.
 
-use crate::changes::diff::{
-    self, Body, FileChange, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, Span,
-};
-use crate::changes::records::End;
+use crate::diff::{self, Body, FileChange, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, Span};
+use crate::records::End;
 
 const HEAD: &str = "diff --git a/f b/f\nindex 1111111..2222222 100644\n--- a/f\n+++ b/f\n";
 

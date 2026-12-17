@@ -1,0 +1,12 @@
+[package]
+name = "flux-changes"
+description = "What git says has changed, read into values for Flux: no process, no clock, no file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+log = { workspace = true }
+
+[lints]
+workspace = true

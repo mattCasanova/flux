@@ -2,9 +2,10 @@
 
 use std::os::unix::ffi::OsStrExt;
 
+use flux_changes::path::GitPath;
+use flux_changes::status::{Conflict, Entry, Head, Letter, Stands, Submodule};
+
 use super::repo::Repo;
-use crate::changes::path::GitPath;
-use crate::changes::status::{Conflict, Entry, Head, Letter, Stands, Submodule};
 
 fn entry(path: &[u8], stands: Stands) -> Entry {
     Entry {

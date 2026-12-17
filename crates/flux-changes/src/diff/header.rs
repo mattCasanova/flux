@@ -2,7 +2,7 @@
 //! header, and a hunk's `@@` line.
 
 use super::{Body, FileChange, Mode, Part, Span};
-use crate::changes::records;
+use crate::records;
 
 /// A part as `diff --git` opens it, before its header says more.
 pub(super) const fn opened() -> Part {

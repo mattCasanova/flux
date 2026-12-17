@@ -25,17 +25,18 @@ const WHAT: &str = "git status";
 
 /// The branch, and every file git listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Status {
+pub struct Status {
     /// `None` when git gave no branch headers (`--branch` not asked).
-    pub(crate) head: Option<Head>,
-    pub(crate) entries: Vec<Entry>,
+    pub head: Option<Head>,
+    /// Every file git listed, in git's order (by path).
+    pub entries: Vec<Entry>,
     /// git printed more than Flux reads: some files are missing.
-    pub(crate) cut: bool,
+    pub cut: bool,
 }
 
 /// What is checked out.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Head {
+pub enum Head {
     /// A branch with at least one commit.
     Branch(String),
     /// A branch with no commit yet.
@@ -47,32 +48,45 @@ pub(crate) enum Head {
 
 /// One file git listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Entry {
+pub struct Entry {
     /// Its path now.
-    pub(crate) path: GitPath,
+    pub path: GitPath,
     /// The path it had before it was renamed or copied.
-    pub(crate) from: Option<GitPath>,
-    pub(crate) stands: Stands,
+    pub from: Option<GitPath>,
+    /// What changed of it, on which side.
+    pub stands: Stands,
     /// What git says of it when it is a submodule.
-    pub(crate) submodule: Option<Submodule>,
+    pub submodule: Option<Submodule>,
 }
 
 /// Where a file stands: what is staged of it, what is changed in the
 /// tree and not staged, or both; or that git does not track it, or
 /// that a merge left it in conflict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stands {
+pub enum Stands {
+    /// A change is staged, and nothing more is changed in the tree.
     Staged(Letter),
+    /// A change is in the tree, and nothing is staged.
     Changed(Letter),
-    Both { staged: Letter, changed: Letter },
+    /// A change is staged, and another is in the tree.
+    Both {
+        /// What is staged.
+        staged: Letter,
+        /// What is changed in the tree besides.
+        changed: Letter,
+    },
+    /// git does not track it.
     Untracked,
+    /// git is told to pass it over.
     Ignored,
+    /// A merge left it in conflict.
     Conflicted(Conflict),
 }
 
 impl Stands {
     /// What is staged, if anything.
-    pub(crate) const fn staged(self) -> Option<Letter> {
+    #[must_use]
+    pub const fn staged(self) -> Option<Letter> {
         match self {
             Self::Staged(letter) | Self::Both { staged: letter, .. } => Some(letter),
             Self::Changed(_) | Self::Untracked | Self::Ignored | Self::Conflicted(_) => None,
@@ -80,7 +94,8 @@ impl Stands {
     }
 
     /// What is changed in the tree and not staged, if anything.
-    pub(crate) const fn changed(self) -> Option<Letter> {
+    #[must_use]
+    pub const fn changed(self) -> Option<Letter> {
         match self {
             Self::Changed(letter)
             | Self::Both {
@@ -93,19 +108,25 @@ impl Stands {
 
 /// What happened to a file, on one side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Letter {
+pub enum Letter {
+    /// Its lines changed (`M`).
     Modified,
-    /// A file became a link, or a link a file.
+    /// A file became a link, or a link a file (`T`).
     TypeChanged,
+    /// It is new (`A`).
     Added,
+    /// It is gone (`D`).
     Deleted,
+    /// It has a new path (`R`).
     Renamed,
+    /// It is a copy of another file (`C`).
     Copied,
 }
 
 impl Letter {
     /// The letter git shows for it.
-    pub(crate) const fn letter(self) -> char {
+    #[must_use]
+    pub const fn letter(self) -> char {
         match self {
             Self::Modified => 'M',
             Self::TypeChanged => 'T',
@@ -132,19 +153,27 @@ impl Letter {
 
 /// How a merge left a file in conflict, as git's two letters say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Conflict {
+pub enum Conflict {
+    /// Deleted on both sides (`DD`).
     BothDeleted,
+    /// Added on our side only (`AU`).
     AddedByUs,
+    /// Deleted on their side, changed on ours (`UD`).
     DeletedByThem,
+    /// Added on their side only (`UA`).
     AddedByThem,
+    /// Deleted on our side, changed on theirs (`DU`).
     DeletedByUs,
+    /// Added on both sides (`AA`).
     BothAdded,
+    /// Changed on both sides (`UU`).
     BothModified,
 }
 
 impl Conflict {
     /// git's two letters for it, as `git status --short` shows them.
-    pub(crate) const fn letters(self) -> &'static str {
+    #[must_use]
+    pub const fn letters(self) -> &'static str {
         match self {
             Self::BothDeleted => "DD",
             Self::AddedByUs => "AU",
@@ -174,13 +203,13 @@ impl Conflict {
 /// (as Flux asks) git does not look inside one, and only the first
 /// can be true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Submodule {
+pub struct Submodule {
     /// It has another commit checked out than the one recorded.
-    pub(crate) commit_changed: bool,
+    pub commit_changed: bool,
     /// Files it tracks are changed.
-    pub(crate) tracked_changes: bool,
+    pub tracked_changes: bool,
     /// It holds files it does not track.
-    pub(crate) untracked_files: bool,
+    pub untracked_files: bool,
 }
 
 impl Submodule {
@@ -241,10 +270,13 @@ impl Branch {
     }
 }
 
-/// Read what `git status --porcelain=v2 -z` printed. A record Flux
-/// does not understand is an error that names it; none is passed
-/// over but the headers git says to pass over.
-pub(crate) fn parse(bytes: &[u8], end: End) -> Result<Status, Unread> {
+/// Read what `git status --porcelain=v2 -z` printed. No record is
+/// passed over but the headers git says to pass over.
+///
+/// # Errors
+///
+/// A record Flux does not understand, which the error names.
+pub fn parse(bytes: &[u8], end: End) -> Result<Status, Unread> {
     let mut records = records::split(bytes, 0, end, WHAT)?
         .into_iter()
         .enumerate()

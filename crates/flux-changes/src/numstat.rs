@@ -12,35 +12,44 @@ const WHAT: &str = "a count of lines";
 
 /// Every file's count.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Stats {
-    pub(crate) stats: Vec<Stat>,
+pub struct Stats {
+    /// One for each file git counted, in git's order.
+    pub stats: Vec<Stat>,
     /// git printed more than Flux reads: some files are missing.
-    pub(crate) cut: bool,
+    pub cut: bool,
 }
 
 /// One file's count.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Stat {
-    pub(crate) path: GitPath,
+pub struct Stat {
+    /// Its path now.
+    pub path: GitPath,
     /// The path it had before, for a rename or a copy.
-    pub(crate) from: Option<GitPath>,
-    pub(crate) lines: Lines,
+    pub from: Option<GitPath>,
+    /// Its lines gained and lost.
+    pub lines: Lines,
 }
 
 /// What changed in a file, in lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Lines {
+pub enum Lines {
+    /// A text file: the lines it gained and the lines it lost.
     Text {
+        /// Lines gained.
         added: usize,
+        /// Lines lost.
         removed: usize,
     },
     /// git does not count the lines of a binary file.
     Binary,
 }
 
-/// Read what `git diff --numstat -z` printed. A record Flux does not
-/// understand is an error that names it.
-pub(crate) fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
+/// Read what `git diff --numstat -z` printed.
+///
+/// # Errors
+///
+/// A record Flux does not understand, which the error names.
+pub fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
     let mut records = records::split(bytes, 0, end, WHAT)?
         .into_iter()
         .enumerate()

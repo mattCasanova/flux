@@ -1,16 +1,16 @@
 //! The summary of a repository's changes, from real repositories; the
-//! counts of lines and the config's filter drivers, written by hand.
+//! config's filter drivers, written by hand.
 
 use std::ffi::OsString;
 use std::time::Duration;
 
+use flux_changes::numstat::Lines;
+use flux_changes::records::{End, Unread};
+use flux_changes::status::Head;
+
 use super::repo::Repo;
 use crate::changes::AskError;
 use crate::changes::calls::filters_of;
-use crate::changes::numstat::{self, Lines, Stat};
-use crate::changes::path::GitPath;
-use crate::changes::records::{End, Unread};
-use crate::changes::status::Head;
 use crate::changes::summary::Totals;
 
 const fn text(added: usize, removed: usize) -> Lines {
@@ -75,64 +75,6 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
 }
 
 #[test]
-fn counts_of_lines_are_read_text_binary_and_renamed() {
-    let stats = numstat::parse(
-        b"3\t1\ta b.txt\0-\t-\timage.png\x000\t0\t\0old\0new\0",
-        End::Whole,
-    )
-    .unwrap();
-    assert_eq!(
-        stats.stats,
-        vec![
-            Stat {
-                path: GitPath::new(b"a b.txt"),
-                from: None,
-                lines: Lines::Text {
-                    added: 3,
-                    removed: 1
-                },
-            },
-            Stat {
-                path: GitPath::new(b"image.png"),
-                from: None,
-                lines: Lines::Binary,
-            },
-            Stat {
-                path: GitPath::new(b"new"),
-                from: Some(GitPath::new(b"old")),
-                lines: Lines::Text {
-                    added: 0,
-                    removed: 0
-                },
-            },
-        ]
-    );
-    let cut = numstat::parse(b"1\t1\tkept\0", End::Cut).unwrap();
-    assert_eq!((cut.stats.len(), cut.cut), (1, true));
-    let cut_rename = numstat::parse(b"1\t1\tkept\x001\t1\t\0old\0", End::Cut).unwrap();
-    assert_eq!(cut_rename.stats.len(), 1);
-}
-
-#[test]
-fn a_count_git_does_not_write_is_refused() {
-    let cases: [(&[u8], usize, &str); 5] = [
-        (b"3\t1\0", 1, "not two counts and a path"),
-        (b"x\t1\tf\0", 1, "a number that is not decimal digits"),
-        (
-            b"99999999999999999999999\t1\tf\0",
-            1,
-            "a number too large to hold",
-        ),
-        (b"1\t1\t\0old\0", 1, "a rename without both its paths"),
-        (b"1\t1\t\0\0new\0", 1, "a rename without both its paths"),
-    ];
-    for (bytes, at, why) in cases {
-        let unread = numstat::parse(bytes, End::Whole).unwrap_err();
-        assert_eq!((unread.at, unread.why), (at, why), "{bytes:?}");
-    }
-}
-
-#[test]
 fn only_the_repository_s_own_filter_drivers_are_named() {
     let listed = b"global\0filter.lfs.clean\0system\0filter.sys.process\0local\0filter.lfs.clean\0\
                    local\0filter.with.dots.smudge\0worktree\0filter.tree.process\0local\0filter.lfs.required\0";
@@ -143,19 +85,6 @@ fn only_the_repository_s_own_filter_drivers_are_named() {
     assert_eq!(odd.why, "a scope with no key after it");
     let bad = filters_of(b"local\0filter.clean\0", End::Whole).unwrap_err();
     assert_eq!(bad.why, "a key that is not `filter.<name>.<key>`");
-}
-
-#[test]
-fn a_path_is_shown_on_one_line_with_its_odd_bytes_said() {
-    assert_eq!(
-        GitPath::new(b"new\nline\t\x1b.txt").shown(),
-        "new\\nline\\t\\u{1b}.txt"
-    );
-    assert_eq!(
-        GitPath::new(b"caf\xe9 \xc3\xa9").shown(),
-        "caf\u{fffd} \u{e9}"
-    );
-    assert_eq!(GitPath::new(b"-n").as_os_str(), "-n");
 }
 
 #[test]

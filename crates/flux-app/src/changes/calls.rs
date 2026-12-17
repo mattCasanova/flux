@@ -11,12 +11,13 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+use flux_changes::diff::{self, FileDiff};
+use flux_changes::numstat::{self, Stats};
+use flux_changes::records::{self, Unread};
+use flux_changes::status::{self, Entry, Letter, Stands, Status};
+
 use super::AskError;
 use super::ask::{self, Call, Git};
-use super::diff::{self, FileDiff};
-use super::numstat::{self, Stats};
-use super::records::{self, Unread};
-use super::status::{self, Entry, Letter, Stands, Status};
 
 /// Options for every diff: one plain unified form whatever the
 /// repository's config says, and no program run to make it.

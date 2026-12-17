@@ -1,0 +1,8 @@
+//! The parsers' tests: git's output written by hand, with the edges
+//! real repositories seldom give and what git never writes. The
+//! tests that read real git are the app's.
+
+mod diff_hand;
+mod numstat;
+mod path;
+mod status_hand;

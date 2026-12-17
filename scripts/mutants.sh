@@ -73,7 +73,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The crates, smallest first.
-all_crates=(flux-types flux-shell flux-input flux-mux flux-terminal)
+all_crates=(flux-changes flux-types flux-shell flux-input flux-mux flux-terminal)
 crates=("${all_crates[@]}")
 if [ -n "${FLUX_MUTANTS_ONLY:-}" ]; then
     read -r -a crates <<<"$FLUX_MUTANTS_ONLY"
@@ -94,7 +94,7 @@ files_of() {
         globs=("$src/blocks.rs" "$src/clipboard.rs" "$src/links.rs" "$src/spans.rs"
             "$src/status.rs" "$src/status/**" "$src/state.rs" "$src/state/**")
         ;;
-    flux-types | flux-shell | flux-input | flux-mux)
+    flux-changes | flux-types | flux-shell | flux-input | flux-mux)
         globs=("crates/$1/src/**")
         ;;
     *)

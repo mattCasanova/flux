@@ -16,6 +16,7 @@ flux-terminal = { workspace = true }
 flux-shell = { workspace = true }
 flux-input = { workspace = true }
 flux-mux = { workspace = true }
+flux-changes = { workspace = true }
 winit = { workspace = true }
 log = { workspace = true }
 flexi_logger = { workspace = true }

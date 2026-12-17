@@ -4,31 +4,36 @@
 use std::fmt;
 
 /// How git's output ended: whole, or cut where Flux stopped reading
-/// it (`ask.rs` reads so much and no more).
+/// it (the app reads so much and no more).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum End {
+pub enum End {
+    /// All of it was read.
     Whole,
+    /// It was cut: what came after was not read.
     Cut,
 }
 
 /// Output of git's that Flux could not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Unread {
+pub struct Unread {
     /// What was being read: `git status`, a diff, a count of lines.
-    pub(crate) what: &'static str,
+    pub what: &'static str,
     /// Which record (or line) it was, from 1.
-    pub(crate) at: usize,
-    /// The record as text, cut to [`SHOWN`] characters.
-    pub(crate) record: String,
+    pub at: usize,
+    /// The record as text, cut short (`SHOWN` characters at most).
+    pub record: String,
     /// What was wrong with it.
-    pub(crate) why: &'static str,
+    pub why: &'static str,
 }
 
 /// How much of a record an error shows.
 const SHOWN: usize = 120;
 
 impl Unread {
-    pub(crate) fn new(what: &'static str, at: usize, record: &[u8], why: &'static str) -> Self {
+    /// Record `at` of what was read as `what`, which is wrong for the
+    /// reason `why`. The record is kept as text, cut short.
+    #[must_use]
+    pub fn new(what: &'static str, at: usize, record: &[u8], why: &'static str) -> Self {
         let record = String::from_utf8_lossy(record)
             .chars()
             .take(SHOWN)
@@ -52,12 +57,16 @@ impl fmt::Display for Unread {
     }
 }
 
-/// The records of `bytes`, each of which ends with `end_of_record`
-/// (a NUL for output written with `-z`, a newline for a diff), that
-/// byte left off. Of output that was cut, the last record, which has
-/// lost its end, is left out. Of whole output, a last record with no
-/// end is an error, named by `what`.
-pub(crate) fn split<'a>(
+/// The records of `bytes`, each of which ends with `end_of_record`.
+///
+/// The end is a NUL for output written with `-z`, a newline for a
+/// diff, and that byte is left off. Of output that was cut, the last
+/// record, which has lost its end, is left out.
+///
+/// # Errors
+///
+/// Of whole output, a last record with no end, named by `what`.
+pub fn split<'a>(
     bytes: &'a [u8],
     end_of_record: u8,
     end: End,
@@ -86,7 +95,11 @@ pub(crate) fn split<'a>(
 }
 
 /// A number written in decimal digits, nothing else.
-pub(crate) fn number(digits: &[u8]) -> Result<usize, &'static str> {
+///
+/// # Errors
+///
+/// Anything but decimal digits, or a number too large to hold.
+pub fn number(digits: &[u8]) -> Result<usize, &'static str> {
     if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
         return Err("a number that is not decimal digits");
     }

@@ -9,7 +9,7 @@ use super::repo::Repo;
 use crate::changes::AskError;
 use crate::changes::ask::{Call, Git};
 use crate::changes::calls::Side;
-use crate::changes::records::End;
+use flux_changes::records::End;
 
 /// A call of nothing in particular, for a fake git that ignores it.
 fn any_call(dir: &std::path::Path) -> Call<'_> {

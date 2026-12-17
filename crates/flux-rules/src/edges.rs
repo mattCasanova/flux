@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 9] = [
+const ALLOWED: [Edges; 10] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -48,6 +48,13 @@ const ALLOWED: [Edges; 9] = [
         // The check of the tab groups logs what fails; a test reads it.
         tests: &["flux-testlog"],
     },
+    // What git says changed, read into values: the parsers alone,
+    // beneath nothing of Flux's.
+    Edges {
+        package: "flux-changes",
+        ships: &[],
+        tests: &[],
+    },
     Edges {
         package: "flux-renderer",
         ships: &["flux-types"],
@@ -61,6 +68,7 @@ const ALLOWED: [Edges; 9] = [
             "flux-input",
             "flux-terminal",
             "flux-mux",
+            "flux-changes",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -83,12 +91,13 @@ const ALLOWED: [Edges; 9] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 5] = [
+const MODEL: [&str; 6] = [
     "flux-types",
     "flux-shell",
     "flux-input",
     "flux-terminal",
     "flux-mux",
+    "flux-changes",
 ];
 
 /// What may not be beneath a model crate, direct or not: any
@@ -239,8 +248,15 @@ fn no_gui_is_beneath_the_model() {
         .iter()
         .flat_map(|package| {
             let beneath = tree(package, "normal,build,dev", false);
+            // Fewer than this, and cargo said less than it should.
+            // The two smallest crates have only a few packages
+            // beneath them (`flux-changes` has `log` alone).
+            let least = match *package {
+                "flux-types" | "flux-changes" => 1,
+                _ => 6,
+            };
             assert!(
-                package == &"flux-types" || beneath.len() > 5,
+                beneath.len() >= least,
                 "cargo tree -p {package} named only {} packages",
                 beneath.len()
             );

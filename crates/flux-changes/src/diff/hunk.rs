@@ -2,10 +2,10 @@
 //! to, its numbers in each file, and which lines are kept.
 
 use super::{Body, FileDiff, Hunk, Kind, Line, MOST_LINES, Mode, header};
-use crate::changes::records::End;
+use crate::records::End;
 
 /// The line git writes after one that ends its file with no newline
-/// (always in English: `ask.rs` sets `LC_ALL=C`).
+/// (always in English: the app runs git with `LC_ALL=C`).
 const NO_NEWLINE: &[u8] = b"\\ No newline at end of file";
 
 /// Where the reading is, and what it has made so far.

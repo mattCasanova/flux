@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
+use flux_changes::numstat::{self, Lines, Stat};
+use flux_changes::path::GitPath;
+use flux_changes::status::{Entry, Head};
+
 use super::AskError;
 use super::ask::Git;
 use super::calls::{Root, Side};
-use super::numstat::{self, Lines, Stat};
-use super::path::GitPath;
-use super::status::{Entry, Head};
 
 /// What has changed in one repository.
 #[derive(Clone, Debug, PartialEq, Eq)]

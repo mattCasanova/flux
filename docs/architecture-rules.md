@@ -35,6 +35,7 @@ runs is part of the gate, whether or not git knows it.
 flux-app        the window, the event loop, everything on top
 ├── flux-renderer   draws what it is handed       → flux-types
 ├── flux-mux        tabs and panes                → flux-types, flux-terminal, flux-input
+├── flux-changes    what git says changed, read into values
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
 ├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
@@ -44,8 +45,9 @@ flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`) builds and is tested with no window and no GPU. The
-renderer knows nothing of panes or shells. Only the app knows both.
+`flux-mux`, `flux-changes`) builds and is tested with no window and
+no GPU. The renderer knows nothing of panes or shells. Only the app
+knows both.
 
 What an accessibility client reads goes through `accesskit` and
 `accesskit_winit`, both in `flux-app` alone. One file holds the
@@ -94,7 +96,7 @@ another front end. One window package anywhere beneath it ends
 that, and it arrives through someone else's `Cargo.toml`.
 
 **Checked by** `no_gui_is_beneath_the_model`: the whole tree
-`cargo tree` prints for each of the five crates, every feature on,
+`cargo tree` prints for each of the six crates, every feature on,
 every target system, tests and build scripts counted.
 
 **Cannot see.** A GUI package under a name not on the list. The

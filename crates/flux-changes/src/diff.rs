@@ -18,57 +18,61 @@ use super::records::{self, End, Unread};
 
 /// How many lines of hunks are kept. Past it the lines are counted
 /// and left out: a lockfile or generated code is read in an editor.
-pub(crate) const MOST_LINES: usize = 2_000;
+pub const MOST_LINES: usize = 2_000;
 
 const WHAT: &str = "a diff";
 
 /// One file's diff.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct FileDiff {
+pub struct FileDiff {
     /// One for each `diff --git` git printed: none when nothing
     /// changed, two when a file became a link or a link a file (git
     /// prints the one removed and the other added).
-    pub(crate) parts: Vec<Part>,
+    pub parts: Vec<Part>,
     /// Lines added, in all the hunks git printed, kept or not.
-    pub(crate) added: usize,
+    pub added: usize,
     /// Lines removed, in all the hunks git printed, kept or not.
-    pub(crate) removed: usize,
+    pub removed: usize,
     /// Lines of hunks past [`MOST_LINES`], counted and not kept.
-    pub(crate) left_out: usize,
+    pub left_out: usize,
     /// git printed more than Flux reads: what is here is its start,
     /// and the counts are of that start.
-    pub(crate) cut: bool,
+    pub cut: bool,
 }
 
 /// What git printed under one `diff --git`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Part {
-    pub(crate) file: FileChange,
+pub struct Part {
+    /// What happened to the file as a whole.
+    pub file: FileChange,
     /// The mode before and after, when it changed.
-    pub(crate) mode: Option<(Mode, Mode)>,
+    pub mode: Option<(Mode, Mode)>,
     /// How alike the two files are, in percent, for a rename or a
     /// copy.
-    pub(crate) similarity: Option<usize>,
-    pub(crate) body: Body,
+    pub similarity: Option<usize>,
+    /// Its lines, or why there are none.
+    pub body: Body,
 }
 
 /// What happened to the file as a whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FileChange {
+pub enum FileChange {
     /// Its lines, its mode, or both.
     Changed,
     /// It is new, with this mode.
     Added(Mode),
     /// It is gone; it had this mode.
     Deleted(Mode),
+    /// It has a new path (`rename from`, `rename to`).
     Renamed,
+    /// It is a copy of another (`copy from`, `copy to`).
     Copied,
 }
 
 /// A file's mode: `100644` a file, `100755` a program, `120000` a
 /// link, `160000` a submodule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Mode(pub(crate) u32);
+pub struct Mode(pub u32);
 
 impl fmt::Display for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -78,56 +82,62 @@ impl fmt::Display for Mode {
 
 /// The lines of a part.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Body {
+pub enum Body {
     /// No lines: only the mode changed, or the file is empty.
     Nothing,
     /// git does not show the lines of a binary file.
     Binary,
+    /// Its hunks, in order.
     Hunks(Vec<Hunk>),
 }
 
 /// A run of changed lines with the lines around them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Hunk {
-    pub(crate) old: Span,
-    pub(crate) new: Span,
+pub struct Hunk {
+    /// Where it is in the old file.
+    pub old: Span,
+    /// Where it is in the new file.
+    pub new: Span,
     /// The text after the second `@@`: the line git took for the
     /// start of the function the hunk is in. Often empty.
-    pub(crate) function: String,
+    pub function: String,
     /// Its lines, as many as are kept (see [`MOST_LINES`]).
-    pub(crate) lines: Vec<Line>,
+    pub lines: Vec<Line>,
 }
 
 /// Where a hunk is in one file: its first line and how many lines.
 /// A hunk with no lines on a side starts after the line `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Span {
-    pub(crate) start: usize,
-    pub(crate) count: usize,
+pub struct Span {
+    /// Its first line's number, from 1.
+    pub start: usize,
+    /// How many lines it has in that file.
+    pub count: usize,
 }
 
 /// One line of a hunk.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Line {
-    pub(crate) kind: Kind,
+pub struct Line {
+    /// Which file it is in.
+    pub kind: Kind,
     /// Its number in the old file, if it is there.
-    pub(crate) old: Option<usize>,
+    pub old: Option<usize>,
     /// Its number in the new file, if it is there.
-    pub(crate) new: Option<usize>,
+    pub new: Option<usize>,
     /// The line, without its mark, its newline or a carriage return
     /// before the newline.
-    pub(crate) text: String,
+    pub text: String,
     /// Some bytes were not UTF-8 and show as U+FFFD.
-    pub(crate) lossy: bool,
+    pub lossy: bool,
     /// It ended with a carriage return, which `text` leaves out.
-    pub(crate) crlf: bool,
+    pub crlf: bool,
     /// The file ends after it with no newline.
-    pub(crate) no_newline: bool,
+    pub no_newline: bool,
 }
 
 /// Which file a line is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// Both: a line around the change.
     Context,
     /// The new only.
@@ -136,9 +146,12 @@ pub(crate) enum Kind {
     Removed,
 }
 
-/// Read one file's diff. A line Flux does not understand is an error
-/// that names it.
-pub(crate) fn parse(bytes: &[u8], end: End) -> Result<FileDiff, Unread> {
+/// Read one file's diff.
+///
+/// # Errors
+///
+/// A line Flux does not understand, which the error names.
+pub fn parse(bytes: &[u8], end: End) -> Result<FileDiff, Unread> {
     let mut reader = hunk::Reader::default();
     let lines = records::split(bytes, b'\n', end, WHAT)?;
     for (at, line) in lines.iter().enumerate() {
