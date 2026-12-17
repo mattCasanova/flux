@@ -13,9 +13,6 @@
 # header, its error red (#ff6666) mixed 25% into the panel (#282e3b),
 # giving #5e3c46; behind the notice, error red mixed 18% into the
 # background (#1f2430), giving #47303a.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#cbc9c1) mixed 8% into the
-# background (#1f2430), giving #2d313c.
 name = "Ayu Mirage"
 
 background = "#1f2430"
@@ -91,5 +88,3 @@ pane_accent = "#ffcc66e6"
 
 input_rule   = "#383e4c"
 input_prompt = "#ffcc66"
-
-scrolled_bg = "#2d313c"

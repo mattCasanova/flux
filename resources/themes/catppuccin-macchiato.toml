@@ -5,9 +5,6 @@
 # the rest, used as the Catppuccin style guide gives them roles
 # (mantle for side panels, surfaces for what is raised, mauve for the
 # accent). The license text is beside this file.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#cad3f5) mixed 8% into the
-# background (#24273a), giving #313549.
 name = "Catppuccin Macchiato"
 
 background = "#24273a"
@@ -83,5 +80,3 @@ pane_accent = "#c6a0f6e6"
 
 input_rule   = "#494d64"
 input_prompt = "#c6a0f6"
-
-scrolled_bg = "#313549"

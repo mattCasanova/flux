@@ -124,16 +124,13 @@ fn vote_is_forgotten(film: &mut Film<'_>) {
     film.program(&green);
 }
 
-/// The shell scrolled into history with and without a tint, an
-/// empty grid, and panes taken away.
+/// The shell scrolled into history, an empty grid, and panes taken
+/// away.
 fn vote_under_the_shell(film: &mut Film<'_>) {
     let stage = film.camera.stage;
     let mut scrolled = filled(&film.renderer, stage, RED);
     scrolled.display_offset = 5;
     scrolled.history_size = 50;
-    film.shell(&scrolled);
-    film.renderer
-        .set_scrolled_background(Some(Color::new(0.2, 0.2, 0.0, 1.0)));
     film.shell(&scrolled);
     film.program(&TerminalGrid::new(0, 0));
     film.renderer.remove_pane(2);

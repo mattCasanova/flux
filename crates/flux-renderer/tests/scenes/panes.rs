@@ -367,7 +367,6 @@ pub(crate) fn pane_padding_scenes(camera: &mut Camera) {
     ] {
         camera.shot(name, |renderer, stage| {
             renderer.set_alt_bg_policy(policy);
-            renderer.set_scrolled_background(Some(Color::new(0.1, 0.1, 0.2, 1.0)));
             let mut grid = program_grid(renderer, stage);
             grid.display_offset = offset;
             grid.history_size = 200;

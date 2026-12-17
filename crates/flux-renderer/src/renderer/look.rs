@@ -110,10 +110,4 @@ impl Renderer {
     pub(crate) fn px(&self, points: f32) -> f32 {
         crate::ui::kit::measure::px(points, self.ui_scale)
     }
-
-    /// Set the padding tint shown while the view is scrolled up into
-    /// history. `None` keeps the plain background.
-    pub const fn set_scrolled_background(&mut self, color: Option<Color>) {
-        self.scrolled_bg = color;
-    }
 }

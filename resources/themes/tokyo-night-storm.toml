@@ -112,9 +112,3 @@ pane_accent = "#7aa2f7e6"
 # The input box: the lines above and below it, and its ❯.
 input_rule   = "#4d5473"
 input_prompt = "#7aa2f7"
-
-# The window's edge while the view is scrolled up into history,
-# when config.toml asks for the theme's tint ([scrollback]
-# scrolled_background = "theme"). (Leave it out of a theme of your
-# own and Flux takes the background 8% toward the foreground.)
-scrolled_bg = "#30354a"

@@ -12,9 +12,6 @@
 # header, red (#ff5555) mixed 25% into BGLight (#343746), giving
 # #673e4a; behind the notice, red mixed 8% into the background
 # (#282a36), giving #392d38.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#f8f8f2) mixed 8% into the
-# background (#282a36), giving #393a45.
 name = "Dracula"
 
 background = "#282a36"
@@ -90,5 +87,3 @@ pane_accent = "#bd93f9e6"
 
 input_rule   = "#44475a"
 input_prompt = "#bd93f9"
-
-scrolled_bg = "#393a45"

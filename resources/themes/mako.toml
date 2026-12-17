@@ -8,7 +8,7 @@
 # scrollbar_track, tab_bg, tab_text, titlebar_bg, input_text,
 # input_dim, popup_bg, popup_directory, popup_file, popup_symlink,
 # notice_bg, notice_text, sticky_bg, sticky_failed_bg, sticky_text,
-# sticky_failed_text, input_rule and scrolled_bg.
+# sticky_failed_text and input_rule.
 name = "Mako"
 
 background = "#0a1a1c"
@@ -84,7 +84,3 @@ pane_accent = "#4fe39ae6"
 
 input_rule   = "#1d3a38"
 input_prompt = "#4dffb8"
-
-# The window's edge while scrolled up: the foreground (#8ef5cf)
-# mixed 8% into the background (#0a1a1c).
-scrolled_bg = "#152c2a"

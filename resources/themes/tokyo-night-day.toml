@@ -3,9 +3,6 @@
 # github.com/folke/tokyonight.nvim, after Tokyo Night by Enkia (MIT).
 # Changed for Flux: rewritten from that project's Alacritty file into
 # Flux's theme format. License texts are beside this file.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#3760bf) mixed 8% into the
-# background (#e1e2e7), giving #d3d8e4.
 name = "Tokyo Night Day"
 
 background = "#e1e2e7"
@@ -83,5 +80,3 @@ pane_accent = "#2e7de9e6"
 
 input_rule   = "#a8aecb"
 input_prompt = "#2e7de9"
-
-scrolled_bg = "#d3d8e4"

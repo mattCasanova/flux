@@ -3,7 +3,7 @@
 # and blue-violet panels; the tab in front is a solid orange panel.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: under [ui], search_match,
-# search_focus, input_text and scrolled_bg.
+# search_focus and input_text.
 name = "DS9 LCARS"
 
 background = "#000000"
@@ -79,7 +79,3 @@ pane_accent = "#9999ffe6"
 
 input_rule   = "#664d66"
 input_prompt = "#ff9900"
-
-# The window's edge while scrolled up: the foreground (#ffb84d)
-# mixed 8% into the background (#000000).
-scrolled_bg = "#140f06"

@@ -9,9 +9,6 @@
 # header, red (#fb4934) mixed 25% into bg1 (#3c3836), giving
 # #6c3c36; behind the notice, red mixed 6% into bg0 (#282828),
 # giving #352a29.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#ebdbb2) mixed 8% into the
-# background (#282828), giving #383633.
 name = "Gruvbox Dark"
 
 background = "#282828"
@@ -87,5 +84,3 @@ pane_accent = "#8ec07ce6"
 
 input_rule   = "#504945"
 input_prompt = "#8ec07c"
-
-scrolled_bg = "#383633"

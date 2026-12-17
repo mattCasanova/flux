@@ -32,9 +32,7 @@ drawn see-through (the selection, search, the scrollbar) at the
 source's strength where it gives one, else at Flux's. Where a source
 has no color for the ground of the failed header or of the notice,
 that ground is a mix Flux made of the source's red and one of its
-backgrounds. No source has a color for the window's edge while the
-view is scrolled up (`scrolled_bg`): in every theme it is a mix Flux
-made, the source's foreground mixed 8% into its background. A
+backgrounds. A
 theme's first lines name each such mix, with its two
 colors and their shares; each color the source gives see-through that
 Flux lays over a surface to draw it solid; and each color Flux changed
