@@ -10,7 +10,8 @@ use super::{EditKind, InputEditor};
 
 impl InputEditor {
     /// The rest of the newest command in the history that starts with
-    /// the whole line and is longer than it, to show after the cursor.
+    /// the whole line and goes on from a whole character after it, to
+    /// show after the cursor.
     ///
     /// `None` with nothing typed, with the cursor anywhere but at the
     /// end of the line, and while the history is walked or searched:

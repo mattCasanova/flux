@@ -47,6 +47,44 @@ fn nothing_typed_and_the_same_command_are_offered_nothing() {
     assert_eq!(of(&[]).suggestion_for("git"), None);
 }
 
+/// A command whose rest would start with a character of no width
+/// goes on from inside the last character typed, not after it: a
+/// combining accent, a joiner, a variation selector. It is passed
+/// over for an older command that goes on from a whole character.
+#[test]
+fn a_rest_that_starts_inside_a_character_is_passed_over() {
+    let cases = [
+        ("cafe", "cafe\u{301} noir"),
+        ("echo \u{1f468}", "echo \u{1f468}\u{200d}\u{1f469}"),
+        ("echo \u{2764}", "echo \u{2764}\u{fe0f}"),
+    ];
+    for (typed, joined) in cases {
+        let older = format!("{typed} plain");
+        assert_eq!(of(&[joined]).suggestion_for(typed), None, "{joined:?}");
+        let history = of(&[&older, joined]);
+        assert_eq!(
+            history.suggestion_for(typed).as_deref(),
+            Some(" plain"),
+            "{joined:?}"
+        );
+    }
+}
+
+/// A rest that starts with a wide character is offered: the
+/// character is whole, two cells wide.
+#[test]
+fn a_rest_that_starts_with_a_wide_character_is_offered() {
+    let history = of(&["echo \u{65e5}\u{672c}\u{8a9e}"]);
+    assert_eq!(
+        history.suggestion_for("echo ").as_deref(),
+        Some("\u{65e5}\u{672c}\u{8a9e}")
+    );
+    assert_eq!(
+        history.suggestion_for("echo \u{65e5}").as_deref(),
+        Some("\u{672c}\u{8a9e}")
+    );
+}
+
 /// A newer command that is the same as what is typed is passed over
 /// for an older one that goes on: only a longer command has a rest.
 #[test]
