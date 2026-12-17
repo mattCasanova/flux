@@ -169,3 +169,24 @@ fn a_right_press_on_the_column_does_nothing_and_on_a_block_opens_its_menu() {
     assert_eq!(t.focused(), Some(t.pane_id(0)));
     assert_eq!(t.block_menu(), Some("point"));
 }
+
+/// The pointer over the column, level with a block's header in the
+/// shell beside it, hovers no block: no block is under the pointer and
+/// no dots are painted.
+#[test]
+fn the_pointer_over_the_column_hovers_no_block() {
+    let Some(mut t) = TestApp::new() else { return };
+    ran(&mut t, 0, "echo old", &["old"]);
+    t.act(Action::ShowChanges);
+    t.act(Action::FocusPaneLeft);
+    t.hover_block("echo old");
+    assert!(t.dots().is_some(), "the block in the shell is hovered");
+    let header = t.app.mouse.last_cursor_pos.y;
+    let (x, _) = t.in_column();
+    t.move_to(x, header);
+    assert!(
+        t.app.block_under_pointer().is_none(),
+        "a block under the column"
+    );
+    assert_eq!(t.dots(), None);
+}
