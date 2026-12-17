@@ -62,6 +62,19 @@ confirm_quit = "running"
 #   catppuccin-macchiato
 #   catppuccin-frappe
 #   catppuccin-latte      (light)
+#   gruvbox-dark
+#   nord
+#   dracula
+#   rose-pine
+#   everforest-dark
+#   kanagawa
+#   solarized-dark
+#   solarized-light       (light)
+#   one-dark
+#   ayu-mirage
+#   harbor
+#   lagoon
+#   outatime
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
 # and name it here. Only `background` and `foreground` are required;

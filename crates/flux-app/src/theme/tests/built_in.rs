@@ -14,6 +14,59 @@ fn every_built_in_theme_is_clean() {
     assert!(themes.names().contains(&DEFAULT_THEME.to_string()));
 }
 
+/// No two built-in themes share a name, in any letter case, or a
+/// file. `load` takes the first theme of a name, so a second would
+/// never be read; two names on one file are one theme listed twice.
+#[test]
+fn no_two_built_in_themes_share_a_name_or_a_file() {
+    for (first, (name, text)) in BUILT_IN.iter().enumerate() {
+        for (other, other_text) in BUILT_IN.iter().skip(first + 1) {
+            assert!(!name.eq_ignore_ascii_case(other), "{name} and {other}");
+            assert!(text != other_text, "{name} and {other} are one file");
+        }
+    }
+}
+
+/// Each built-in theme's name is its own file's title made plain, so
+/// that a name cannot point at another theme's file.
+#[test]
+fn each_built_in_name_is_its_title_made_plain() {
+    for (name, text) in BUILT_IN {
+        let title = parse(text, "").unwrap().title;
+        assert_eq!(plain(&title), name, "the file named {name} is {title:?}");
+    }
+}
+
+/// A title as a file name: lower case, a space as `-`, and an
+/// accented letter as its plain one ("Rosé Pine" is `rose-pine`).
+/// Any other letter stays, and so fails against a plain name.
+fn plain(title: &str) -> String {
+    title
+        .to_lowercase()
+        .chars()
+        .map(|letter| match letter {
+            ' ' => '-',
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            other => other,
+        })
+        .collect()
+}
+
+#[test]
+fn a_title_is_made_plain_as_a_file_name() {
+    assert_eq!(plain("Rosé Pine"), "rose-pine");
+    assert_eq!(plain("Catppuccin Frappé"), "catppuccin-frappe");
+    assert_eq!(plain("Tokyo Night Storm"), "tokyo-night-storm");
+    assert_eq!(plain("Ñandú Über"), "nandu-uber");
+}
+
 /// The config Flux writes on first run names every built-in theme,
 /// in the picker's order, and marks the default.
 #[test]
