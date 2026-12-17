@@ -53,6 +53,7 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
         show_cursor,
         drives_clear_color: false,
         headings: super::cells::heading_look(),
+        edge: super::cells::NO_ROOM,
     };
     let center = |col: f32, row: f32| ((col + 0.5) * metrics.width, (row + 0.5) * metrics.height);
 
@@ -112,6 +113,7 @@ fn underlined_text_has_a_line_under_it() {
             show_cursor: false,
             drives_clear_color: false,
             headings: super::cells::heading_look(),
+            edge: super::cells::NO_ROOM,
         },
     );
     let frame = renderer.capture().unwrap();
@@ -170,6 +172,7 @@ fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
         show_cursor: true,
         drives_clear_color: false,
         headings: super::cells::heading_look(),
+        edge: super::cells::NO_ROOM,
     };
     let mut shown = |style, on| {
         renderer.set_cursor(style, on);

@@ -1,7 +1,8 @@
 //! Scrollbar overlay — `set_scrollbar`.
 //!
-//! A thin thumb (plus a faint track) along the right edge of the output
-//! area, shown only while the viewport is scrolled into history. Thumb
+//! A thin thumb (plus a faint track) down the right edge of the pane's
+//! share of the window, past its padding, shown only while the viewport
+//! is scrolled into history. Thumb
 //! height is the visible fraction of history+screen; its position maps
 //! `display_offset` onto the track (top = oldest, bottom = live tail).
 //! Rebuilt from `set_pane_grid`, so it always agrees with what's painted.
@@ -25,11 +26,12 @@ impl Renderer {
             let area_y = view.origin[1];
             let area_h = num::f32_from_usize(grid.rows) * cell_h;
 
-            // Right edge of the pane's grid; the bar sits just past the
-            // last column (in the padding for a full-width pane, in the
-            // split gutter otherwise).
+            // At the pane's edge, past its padding (at the window's
+            // edge, or by the divider of a split), as far off the edge
+            // as it is wide; never over the pane's last column.
             let width = (self.padding_x * 0.3).clamp(2.0, 5.0);
-            let x = view.origin[0] + num::f32_from_usize(grid.cols) * cell_w + 1.0;
+            let text_end = view.origin[0] + num::f32_from_usize(grid.cols) * cell_w;
+            let x = (view.edge - 2.0 * width).max(text_end).round();
 
             let total = num::f32_from_usize(grid.history_size + grid.rows);
             let min_thumb = cell_h.max(12.0);

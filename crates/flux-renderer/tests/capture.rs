@@ -30,6 +30,7 @@ mod capture {
     mod panes;
     mod pixels;
     mod ruled;
+    mod scrollbar;
     mod sidebar;
     mod sidebar_groups;
     mod strike;

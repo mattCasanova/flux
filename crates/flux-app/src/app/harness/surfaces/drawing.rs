@@ -89,6 +89,7 @@ fn no_shell_shows_a_cursor_while_the_column_has_the_focus() {
             tab.focus,
             front,
             crate::app::display::heading_look(&t.app.prefs.theme),
+            0.0,
         );
         (view.show_cursor, view.drives_clear_color)
     };

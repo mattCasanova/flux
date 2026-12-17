@@ -152,6 +152,9 @@ pub(super) const HEADINGS: flux_renderer::HeadingLook = flux_renderer::HeadingLo
     line: Color::new(0.61, 0.76, 1.0, 0.5),
 };
 
+/// No room past a pane's text: a scroll bar hugs its last column.
+pub(super) const NO_ROOM: f32 = 0.0;
+
 pub(super) const fn view(
     stage_origin: [f32; 2],
     bottom_anchor: bool,
@@ -163,6 +166,7 @@ pub(super) const fn view(
         show_cursor,
         drives_clear_color: false,
         headings: HEADINGS,
+        edge: NO_ROOM,
     }
 }
 
@@ -371,6 +375,7 @@ pub(crate) fn pane_padding_scenes(camera: &mut Camera) {
                 show_cursor: true,
                 drives_clear_color: true,
                 headings: HEADINGS,
+                edge: num::f32_from_u32(stage.width),
             };
             renderer.set_pane_grid(1, &grid, pane);
         });

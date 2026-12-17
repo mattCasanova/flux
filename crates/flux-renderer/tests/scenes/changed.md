@@ -172,3 +172,5 @@ macOS job is.
 - places@*.txt: the sidebar's rows start 28 pt lower, under the plus button's band; the sweep of its hits now meets the plus, each sidebar scene says where its plus is, and two menus let down from a point are swept with the overlays
 - footer-*@*.png: each chip is a box with round corners in its own colors, its words upright at the UI's size, the terminal's line spacing kept out
 - footer-*@*.png: more room above and below each chip's words, so the chips breathe
+- pane-scrolled*@*.png: the scroll bar runs down the window's edge, past the padding, not against the text
+- vote-2?@*.png: the scroll bar of a pane with no room past its text sits against its last column, a pixel to the left

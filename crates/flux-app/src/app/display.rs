@@ -3,9 +3,11 @@
 //! "tell the GPU what to show" surface; the rendering code itself lives
 //! entirely in `flux-renderer`.
 
+mod edge;
 mod history;
 mod input_bar;
 
+use edge::pane_edge;
 pub(super) use input_bar::bar_cursor;
 
 use super::{App, PopupState};
@@ -21,6 +23,7 @@ pub(in crate::app) fn pane_view(
     focus: u64,
     front: Option<u64>,
     headings: flux_renderer::HeadingLook,
+    edge: f32,
 ) -> flux_renderer::PaneView {
     flux_renderer::PaneView {
         origin: [pane.viewport.x, pane.viewport.y],
@@ -28,6 +31,7 @@ pub(in crate::app) fn pane_view(
         show_cursor: pane.id == focus && pane.program_has_keys(),
         drives_clear_color: Some(pane.id) == front,
         headings,
+        edge,
     }
 }
 
@@ -89,9 +93,12 @@ impl App {
         let focus = tab.focus;
         let front = tab.shell_in_front().map(|pane| pane.id);
         let look = heading_look(&self.prefs.theme);
+        let (room, gutters) = (tab.content(), tab.dividers());
+        let window = flux_types::num::f32_from_u32(self.view.screen.width);
         let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
         for pane in tab.visible_panes_mut() {
-            let view = pane_view(pane, focus, front, look);
+            let edge = pane_edge(pane.viewport, room, &gutters, window);
+            let view = pane_view(pane, focus, front, look, edge);
             let mut grid = pane.terminal.grid_snapshot();
             show_headings(&mut grid);
             frames.push((pane.id, grid, view));
