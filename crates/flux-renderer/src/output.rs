@@ -6,6 +6,7 @@
 
 mod anchor;
 mod cell;
+mod dots;
 mod heading;
 mod padding;
 mod ruled;
@@ -205,6 +206,7 @@ impl Renderer {
         }
         instances.extend(cursor.filter(|_| !block));
         self.headings(grid, &pane, &view.headings, &mut instances);
+        self.block_dots(grid, &pane, &view.headings, &mut instances);
         self.pinned(grid, &pane, &view, &mut instances);
 
         self.pane_instances.insert(pane_id, instances);

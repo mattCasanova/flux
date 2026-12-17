@@ -63,8 +63,18 @@ fn a_plain_shells_pane_has_no_input_box() {
     let Some(t) = TestApp::with_plain_shell() else {
         return;
     };
-    // The box is a rule, a line and a rule.
-    assert_eq!(t.rows(), marked.rows() + 3);
+    // The box's height is the grid's in the plain shell's pane.
+    let renderer = t.app.view.renderer.as_ref().unwrap();
+    let (cell, box_h) = (
+        renderer.cell_metrics().height,
+        renderer.input_bar_measure().height(1),
+    );
+    let height = t.app.term.mux.focused_pane().unwrap().viewport.height;
+    let rows = |room: f32| flux_types::num::usize_from_f32(room / cell);
+    assert_eq!(
+        (t.rows(), marked.rows()),
+        (rows(height), rows(height - box_h))
+    );
     let pane = t.app.term.mux.focused_pane().unwrap();
     assert!(pane.plain && pane.boxless());
     assert_eq!(crate::app::display::bar_cursor(pane, true), None);

@@ -26,6 +26,8 @@ pub struct HeadingLook {
     pub failed: Color,
     /// The line over a block that did not fail.
     pub line: Color,
+    /// The hovered block's dots, its menu's handle.
+    pub dots: Color,
 }
 
 /// What `heading` shows, part by part, each part's runs in their

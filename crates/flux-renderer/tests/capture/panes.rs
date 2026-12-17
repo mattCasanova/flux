@@ -203,6 +203,7 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
     ui.cursor = cursor;
     renderer.set_ui_theme(ui);
     let cell = renderer.cell_metrics();
+    let line_top = 100.0 + renderer.input_bar_measure().line_top(0);
     let mut draw = |style, on| {
         renderer.set_cursor(style, on);
         renderer.set_input_bars(&[InputBar {
@@ -216,7 +217,7 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, cursor).map(|(_, top, _, bottom)| (top, bottom - top + 1))
     };
-    let line_y = num::u32_from_f32(100.0 + cell.height);
+    let line_y = num::u32_from_f32(line_top);
     let (top, tall) = draw(flux_renderer::CursorStyle::Block, true).expect("a block");
     assert_eq!(top, line_y);
     assert!(
@@ -230,7 +231,7 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
         "a thin bar: {tall}"
     );
     assert!(
-        num::f32_from_u32(top + tall) >= 100.0 + 2.0 * cell.height - 1.0,
+        num::f32_from_u32(top + tall) >= line_top + cell.height - 1.0,
         "at the cell's foot: {top}+{tall}"
     );
 

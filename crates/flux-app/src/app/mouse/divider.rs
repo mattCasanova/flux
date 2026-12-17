@@ -11,9 +11,9 @@ use super::Drag;
 
 /// The fewest columns a drag leaves a pane.
 const LEAST_PANE_COLS: usize = 20;
-/// The fewest rows: the input box at one line (three rows) and two
-/// of output.
-const LEAST_PANE_ROWS: usize = 5;
+/// The fewest rows of output a drag leaves a pane, over its input box
+/// at one line.
+const LEAST_OUTPUT_ROWS: usize = 2;
 
 /// The pointer's shape on a divider of a split along `axis`.
 pub(super) const fn pointer_for(axis: SplitAxis) -> CursorIcon {
@@ -84,7 +84,8 @@ impl App {
         // which the layout would round down to 19.
         let floor = PaneFloor {
             width: (num::f32_from_usize(LEAST_PANE_COLS) + 0.5) * cell.width,
-            height: (num::f32_from_usize(LEAST_PANE_ROWS) + 0.5) * cell.height,
+            height: renderer.input_bar_measure().height(1)
+                + (num::f32_from_usize(LEAST_OUTPUT_ROWS) + 0.5) * cell.height,
         };
         let Some(tab) = self.term.mux.focused_tab_mut() else {
             log::error!("a divider is held with no tab in front; the drag ends");

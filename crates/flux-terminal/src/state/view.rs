@@ -256,7 +256,7 @@ impl TerminalState {
         }
         let history = self.term.grid().history_size();
         let rows = num::i64_from_usize(self.rows);
-        let hidden = self.tracker.live_prompt().map(|(start, end)| {
+        let hidden = self.hidden_prompt().map(|(start, end)| {
             (
                 self.tracker.line(history, start),
                 self.tracker.line(history, end),

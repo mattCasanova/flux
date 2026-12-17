@@ -66,10 +66,24 @@ impl TestApp {
             .map(|index| self.pane_place(index))
             .find(|(pane, _)| *pane == id)
             .expect("the pane is in the tab in front");
+        let inset = self
+            .app
+            .term
+            .mux
+            .focused_tab()
+            .unwrap()
+            .root
+            .panes()
+            .into_iter()
+            .find(|pane| pane.id == id)
+            .expect("the pane is in the tab in front")
+            .grid_inset;
         let x = f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width);
         let rows = num::usize_from_f32(viewport.height / metrics.height);
         let y = (0..rows)
-            .map(|i| f64::from(viewport.y + (num::f32_from_usize(i) + 0.5) * metrics.height))
+            .map(|i| {
+                f64::from(viewport.y + inset + (num::f32_from_usize(i) + 0.5) * metrics.height)
+            })
             .find(|&y| {
                 let at = winit::dpi::PhysicalPosition::new(x, y);
                 self.app
@@ -102,10 +116,11 @@ impl TestApp {
             return self.cell_center(row, col);
         }
         let metrics = self.app.view.renderer.as_ref().unwrap().cell_metrics();
-        let viewport = self.app.term.mux.focused_pane().unwrap().viewport;
+        let pane = self.app.term.mux.focused_pane().unwrap();
+        let viewport = pane.viewport;
         (
             f64::from(viewport.x + (num::f32_from_usize(col) + 0.5) * metrics.width),
-            f64::from(viewport.y + metrics.height * 0.5),
+            f64::from(viewport.y + pane.grid_inset + metrics.height * 0.5),
         )
     }
 

@@ -2,7 +2,7 @@
 //! the top of each heading's row, red over a block that failed.
 
 use super::cells::{PAPER, heading_look, paper_grid, view};
-use super::pixels::{assert_pixel, renderer};
+use super::pixels::{assert_pixel, bounds_of, close, menlo, renderer, renderer_at, rgba};
 use flux_renderer::{Frame, PaneView};
 use flux_types::{Color, Heading, ResolvedTheme, StickyHeader, num};
 
@@ -130,4 +130,44 @@ fn the_next_heading_pushes_a_pinned_one_out_a_row_at_a_time() {
     );
     assert_pixel(&frame, x, cell_h + 0.5, LINE, "the next block's line");
     assert_pixel(&frame, x, cell_h * 1.5, PAPER, "the next heading's row");
+}
+
+/// The hovered block's dots.
+const DOTS: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+
+/// The hovered block's dots are an icon at the end of the row the grid
+/// names, on a screen of two pixels to the point: three round dots one
+/// over another, upright, all in that row, standing 6 points in from
+/// the block's right edge, whatever the cell under them.
+#[test]
+fn a_blocks_dots_are_three_upright_dots_in_from_its_edge() {
+    let Some(mut renderer) = renderer_at(menlo(40.0), 2.0) else {
+        return;
+    };
+    let metrics = renderer.cell_metrics();
+    let mut grid = paper_grid();
+    grid.dots = Some(1);
+    let mut view = lined();
+    view.headings.dots = DOTS;
+    renderer.set_pane_grid(1, &grid, view);
+    let frame = renderer.capture().unwrap();
+    let bounds = bounds_of(&frame, DOTS).expect("the dots");
+    let [x0, y0, x1, y1] = <[u32; 4]>::from(bounds).map(num::f32_from_u32);
+    let right = 10.0 * metrics.width;
+    let inset = right - (x1 + 1.0);
+    assert!(
+        (11.0..=13.0).contains(&inset),
+        "12 px in from the edge: {inset}"
+    );
+    assert!(x1 - x0 < 6.0, "one dot wide: {x0} to {x1}");
+    let row = (metrics.height, 2.0 * metrics.height);
+    assert!(y0 > row.0 && y1 < row.1, "in row 1 ({row:?}): {y0} to {y1}");
+    // Down the middle of the dots: three runs of their color, upright
+    // (one over another, the middle one centred between the others).
+    let middle = num::u32_from_f32(f32::midpoint(x0, x1));
+    let on: Vec<bool> = (num::u32_from_f32(y0)..=num::u32_from_f32(y1))
+        .map(|y| close(frame.pixel(middle, y), rgba(DOTS)))
+        .collect();
+    let runs = on.windows(2).filter(|pair| pair[1] && !pair[0]).count() + usize::from(on[0]);
+    assert_eq!(runs, 3, "three dots: {on:?}");
 }

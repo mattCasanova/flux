@@ -4,11 +4,60 @@
 //! with breathing room before the window edge. `❯ ` prompt prefix
 //! (`  ` continuation indent for multi-line); the focused pane's bar
 //! carries the block cursor, unfocused bars draw dim. Alt-screen panes
-//! have no bar (their pane's `chrome_rows` is 0).
+//! have no bar. The rules and the room around the lines are the UI's
+//! measures ([`BarMeasure`]); only the lines go by the terminal's.
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
+use crate::ui::kit::measure;
 use flux_types::{Color, cells, num};
+
+/// Between the output and the bar's top rule, in points: the output
+/// runs down to the bar.
+const BAR_GAP: f32 = 1.0;
+
+/// Between a rule and the bar's lines, in points.
+const BAR_PAD: f32 = 8.0;
+
+/// Where the parts of an input bar stand, in pixels down from its top:
+/// a gap under the output, the top rule, room, the lines a terminal
+/// cell high each, room, and the bottom rule at its foot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BarMeasure {
+    /// The top rule's top.
+    top_rule: f32,
+    /// How thick a rule is: a whole number of pixels.
+    rule: f32,
+    /// Between a rule and the lines.
+    pad: f32,
+    /// A line's height: the terminal's cell.
+    line: f32,
+}
+
+impl BarMeasure {
+    /// The top of the top rule: the gap over it.
+    #[must_use]
+    pub const fn top_rule(&self) -> f32 {
+        self.top_rule
+    }
+
+    /// The top of line `index`.
+    #[must_use]
+    pub fn line_top(&self, index: usize) -> f32 {
+        self.top_rule + self.rule + self.pad + num::f32_from_usize(index) * self.line
+    }
+
+    /// The height of a bar of `lines` lines, its bottom rule's foot.
+    #[must_use]
+    pub fn height(&self, lines: usize) -> f32 {
+        self.line_top(lines) + self.pad + self.rule
+    }
+
+    /// The tops of the rules of a bar of `lines` lines.
+    fn rules(&self, lines: usize) -> [f32; 2] {
+        [self.top_rule, self.height(lines) - self.rule]
+    }
+}
 
 /// Prompt prefix for line 0.
 const PROMPT: &str = "❯ ";
@@ -22,7 +71,7 @@ pub const PREFIX_CHARS: usize = 2;
 /// One pane's input bar, positioned by the app's layout.
 #[derive(Debug, Clone)]
 pub struct InputBar {
-    /// Top-left pixel of the bar (divider row).
+    /// Top-left pixel of the bar: the gap over its top rule.
     pub origin: [f32; 2],
     /// Bar width in pixels (the pane's width).
     pub width: f32,
@@ -150,20 +199,28 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
+    /// Where the parts of an input bar stand on this screen.
+    #[must_use]
+    pub fn input_bar_measure(&self) -> BarMeasure {
+        let px = |points| measure::px(points, self.ui_scale);
+        BarMeasure {
+            top_rule: px(BAR_GAP),
+            rule: px(measure::HAIRLINE).max(1.0),
+            pad: px(BAR_PAD),
+            line: self.atlas.cell_height,
+        }
+    }
+
     /// One bar: a rule above and below its lines, so that it reads as
     /// a bordered box, then each line of its text.
     fn input_bar(&mut self, bar: &InputBar, instances: &mut Vec<CellInstance>) {
-        let cell_h = self.atlas.cell_height;
+        let at = self.input_bar_measure();
         let [bar_x, bar_y] = bar.origin;
         let line_count = bar.text.split('\n').count().max(1);
-        let divider_thickness = 1.0;
-        for y in [
-            bar_y + cell_h * 0.5,
-            bar_y + num::f32_from_usize(1 + line_count) * cell_h + cell_h * 0.5,
-        ] {
+        for y in at.rules(line_count) {
             instances.push(CellInstance::solid(
-                [bar_x, y - divider_thickness * 0.5],
-                [bar.width.max(0.0), divider_thickness],
+                [bar_x, bar_y + y],
+                [bar.width.max(0.0), at.rule],
                 self.ui.input_rule,
             ));
         }
@@ -176,7 +233,7 @@ impl Renderer {
                 index,
                 text,
                 from: 0,
-                y: bar_y + num::f32_from_usize(1 + index) * cell_h,
+                y: bar_y + at.line_top(index),
                 painted: &painted,
                 start,
             };

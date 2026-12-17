@@ -44,8 +44,7 @@ impl App {
         }
         let content =
             flux_types::Rect::new(sidebar_w + pad_x, titlebar_h + pad_y, usable_w, usable_h);
-        let cell_w = metrics.width;
-        let cell_h = metrics.height;
+        let bar = renderer.input_bar_measure();
 
         // Lay the pane tree out over the content rect. Each pane is a
         // self-contained mini terminal: its own input bar (divider +
@@ -56,19 +55,7 @@ impl App {
         if let Some(tab) = self.term.mux.focused_tab_mut() {
             tab.layout(content, screen.scale);
             for pane in tab.visible_panes_mut() {
-                let boxless = pane.boxless();
-                // Top rule + input lines + bottom rule (Claude-style box).
-                let chrome_rows = if boxless {
-                    0
-                } else {
-                    2 + pane.input.line_count()
-                };
-                pane.chrome = (boxless, pane.input.line_count());
-                let cols = num::usize_from_f32(pane.viewport.width / cell_w).max(1);
-                let total_rows = num::usize_from_f32(pane.viewport.height / cell_h).max(1);
-                let rows = total_rows.saturating_sub(chrome_rows).max(1);
-                if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
-                    pane.resize_grid(cols, rows, now);
+                if fit_grid(pane, (metrics.width, metrics.height), &bar, now) {
                     resized.push(pane.id);
                 }
             }
@@ -431,6 +418,39 @@ pub(super) fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -
 /// or surface. None on a page.
 pub(super) fn focus_frame(tab: &crate::mux::Tab) -> Option<flux_types::Rect> {
     tab.focused_leaf().map(|leaf| leaf.viewport())
+}
+
+/// Fit `pane`'s grid to its viewport, cells `cell` (width, height)
+/// big, over its input bar laid out by `bar` (none while a program has
+/// the whole pane). What whole rows leave over goes above them, so the
+/// output runs down to the bar; with no bar, the grid keeps the top.
+/// True when the grid was resized.
+fn fit_grid(
+    pane: &mut crate::mux::Pane,
+    (cell_w, cell_h): (f32, f32),
+    bar: &flux_renderer::BarMeasure,
+    now: std::time::Instant,
+) -> bool {
+    let boxless = pane.boxless();
+    let bar_h = if boxless {
+        0.0
+    } else {
+        bar.height(pane.input.line_count())
+    };
+    pane.chrome = (boxless, pane.input.line_count());
+    let cols = num::usize_from_f32(pane.viewport.width / cell_w).max(1);
+    let room = (pane.viewport.height - bar_h).max(0.0);
+    let rows = num::usize_from_f32(room / cell_h).max(1);
+    pane.grid_inset = if boxless {
+        0.0
+    } else {
+        (room - num::f32_from_usize(rows) * cell_h).max(0.0)
+    };
+    let resized = pane.terminal.cols() != cols || pane.terminal.rows() != rows;
+    if resized {
+        pane.resize_grid(cols, rows, now);
+    }
+    resized
 }
 
 #[cfg(test)]

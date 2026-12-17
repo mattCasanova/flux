@@ -52,7 +52,7 @@ fn the_history_panel_is_cut_to_the_room_there_is() {
     reason = "the value checked is a setting as stored or a size laid out in whole pixels; close is not what is promised"
 )]
 fn the_panel_over_the_top_pane_is_cut_to_fit(t: &mut TestApp, panes_top: f32) {
-    let cell = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
+    let bar = t.app.view.renderer.as_ref().unwrap().input_bar_measure();
     let pane = t.app.term.mux.focused_pane().unwrap().viewport;
     assert_eq!(pane.y, panes_top);
     t.key(NamedKey::ArrowUp);
@@ -67,7 +67,7 @@ fn the_panel_over_the_top_pane_is_cut_to_fit(t: &mut TestApp, panes_top: f32) {
     );
     // It ends where the input bar begins, and one more row would
     // not have fitted.
-    let bar_top = pane.y + pane.height - cell * 3.0;
+    let bar_top = pane.y + pane.height - bar.height(1);
     assert!((panel.y + panel.height - bar_top).abs() < 1.0);
     let (_, row_h) = t.app.view.renderer.as_ref().unwrap().history_measures();
     assert!(panel.y - row_h < panes_top, "room was left unused");

@@ -176,3 +176,7 @@ macOS job is.
 - vote-2?@*.png: the scroll bar of a pane with no room past its text sits against its last column, a pixel to the left
 - pane-scrolled*@*.png: no tint at the window's edge while scrolled up; the theme's background stays
 - vote-2?@*.png: the padding film loses its tinted frame, so each frame after it comes one sooner
+- block-dots*@*.png: the dots are an upright icon of three round dots, a few points in from the block's edge, not the terminal font's character
+- input-*@*.png: the input box is sized in the UI's points, its top line a point under the output and eight points of room round its lines, not half a terminal row
+- menu-below-bar@*.png: the input box is sized in the UI's points, so the menu under it hangs higher
+- window-*@*.png: the input box is sized in the UI's points, and the output runs down to it

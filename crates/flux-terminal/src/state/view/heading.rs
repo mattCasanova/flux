@@ -3,6 +3,8 @@
 //! where it starts. Flux says on that blank row where the command ran
 //! and how it went; the renderer draws it as UI.
 
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::Line;
 use flux_types::{Heading, num};
 
 use super::decorate::format_duration;
@@ -23,6 +25,35 @@ pub(super) fn header_top(span: &Span) -> AbsRow {
 }
 
 impl TerminalState {
+    /// The live prompt's rows `(start, end)`, hidden while it waits:
+    /// with the blank row of its heading above it when Flux heads it,
+    /// so the output runs down to the input bar. A heading row with
+    /// something on it (output that ended with no newline, under a
+    /// shell that does not move past it) is output, and shows.
+    pub(super) fn hidden_prompt(&self) -> Option<(AbsRow, AbsRow)> {
+        let (start, end) = self.tracker.live_prompt()?;
+        let headed = self.tracker.spans().next_back().is_some_and(heads_itself);
+        let top = if headed && self.row_is_blank(start - 1) {
+            start - 1
+        } else {
+            start
+        };
+        Some((top, end))
+    }
+
+    /// Whether absolute row `row` holds nothing but blanks.
+    fn row_is_blank(&self, row: AbsRow) -> bool {
+        let grid = self.term.grid();
+        let line = self.tracker.line(grid.history_size(), row);
+        let in_grid = -num::i64_from_usize(grid.history_size())..num::i64_from_usize(self.rows);
+        if !in_grid.contains(&line) {
+            return false;
+        }
+        grid[Line(num::i32_from_i64(line))]
+            .into_iter()
+            .all(|cell| matches!(cell.c, ' ' | '\0'))
+    }
+
     /// The headings of the blocks whose heading row is in the view,
     /// which starts at absolute row `lo`. The live prompt has none.
     pub(super) fn headings(&self, lo: AbsRow) -> Vec<Heading> {
