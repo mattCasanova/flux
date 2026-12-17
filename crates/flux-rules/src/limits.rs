@@ -33,7 +33,7 @@ pub(crate) const EMPTY_CATCH_ALLS: usize = 11;
 
 /// `.unwrap_or(…)` calls: a set value where an error or a `None`
 /// was.
-pub(crate) const UNWRAP_ORS: usize = 51;
+pub(crate) const UNWRAP_ORS: usize = 50;
 
 /// `.map_or(…)` and `.map_or_else(…)` calls.
 pub(crate) const MAP_ORS: usize = 34;

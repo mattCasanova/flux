@@ -93,3 +93,106 @@ fn a_wide_character_carried_over_an_edge_keeps_its_line() {
     };
     assert_eq!(kept, [make]);
 }
+
+/// The two-line prompt of the tests below.
+const PROJ: Option<&str> = Some("/proj (main)");
+
+/// Two output rows of 70 letters: three rows each at 30 columns.
+fn wide_rows(tag: usize) -> [String; 2] {
+    let wide = "x".repeat(70);
+    [format!("out {tag} {wide}"), format!("out {tag} {wide}")]
+}
+
+/// `make`, `pwd` and `ls` under a prompt of two lines that starts the
+/// same each time, exit codes 1 to 3, then a waiting prompt, on 80 by
+/// 10 with a scrollback of 10. Narrowed to 30, `make`'s header leaves
+/// the top: it alone is lost, and each other block keeps its own echo
+/// and exit code. Wrong build: master's search (`[("$ pwd", 1), ("$
+/// ls", 2), ("$", 3)]`: each found one header down).
+#[test]
+fn a_header_cut_off_the_top_costs_only_its_own_block() {
+    let mut state = TerminalState::new(80, 10, 10, ResolvedTheme::default());
+    for (tag, line) in ["make", "pwd", "ls"].into_iter().enumerate() {
+        let rows = wide_rows(tag);
+        let code = i32::try_from(tag).unwrap() + 1;
+        block(&mut state, PROJ, line, &[&rows[0], &rows[1]], code);
+    }
+    prompt(&mut state, PROJ);
+    state.resize(30, 10);
+    assert_eq!(echoes(&state), [mine("$ pwd", 2), mine("$ ls", 3)]);
+}
+
+/// A running command prints its prompt's first line (`cat` of a log,
+/// a nested shell): no block is found on that printed line, and each
+/// keeps its own. The pair of the test above: that one fails a search
+/// from the top, this one a search from the bottom. Wrong build: the
+/// search run newest first (`[("$ pwd", 1), ("$ cat log", 2)]` and a
+/// block on `logged`).
+#[test]
+fn a_prompt_line_printed_by_a_running_command_moves_no_block() {
+    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    for (tag, line) in ["make", "pwd"].into_iter().enumerate() {
+        let rows = wide_rows(tag);
+        let code = i32::try_from(tag).unwrap() + 1;
+        block(&mut state, PROJ, line, &[&rows[0], &rows[1]], code);
+    }
+    prompt(&mut state, PROJ);
+    state.submitted("cat log");
+    state.feed(b"cat log\r\n");
+    state.feed(C);
+    state.feed(b"/proj (main)\r\nlogged\r\n");
+    state.resize(30, 24);
+    let running = ("$ cat log".to_string(), None);
+    assert_eq!(
+        echoes(&state),
+        [mine("$ make", 1), mine("$ pwd", 2), running]
+    );
+}
+
+/// zsh's mark after output with no final newline (`%`, spaces to the
+/// edge, a carriage return) puts the next prompt inside a logical
+/// line: that block has no count, and is lost alone at a change of
+/// width (or, once kept by a cell offset, placed on its own rows).
+/// Every block that starts on a line keeps its own echo and exit
+/// code. Wrong build: master's search (`make` lost and each later
+/// block showing the code of the one before).
+#[test]
+fn a_block_after_zshs_mark_costs_no_other_block_its_place() {
+    let mut state = TerminalState::new(40, 20, 100, ResolvedTheme::default());
+    prompt(&mut state, PROJ);
+    state.submitted("curl api");
+    state.feed(b"curl api\r\n");
+    state.feed(C);
+    state.feed(b"{\"ok\":true}");
+    state.feed(format!("%{}\r", " ".repeat(39)).as_bytes());
+    state.feed(&d(1));
+    for (tag, line) in ["make", "pwd", "ls"].into_iter().enumerate() {
+        let out = format!("out {tag}");
+        block(
+            &mut state,
+            PROJ,
+            line,
+            &[&out],
+            i32::try_from(tag).unwrap() + 2,
+        );
+    }
+    prompt(&mut state, PROJ);
+    let ((), log) = flux_testlog::logged(|| {
+        assert!(state.resize(60, 20));
+    });
+    let found = echoes(&state);
+    let own = [
+        mine("$ curl api", 1),
+        mine("$ make", 2),
+        mine("$ pwd", 3),
+        mine("$ ls", 4),
+    ];
+    assert!(found.iter().all(|block| own.contains(block)), "{found:?}");
+    for must in [&own[0], &own[2], &own[3]] {
+        assert!(found.contains(must), "{found:?}");
+    }
+    if !found.contains(&own[1]) {
+        let losses = flux_testlog::at(&log, log::Level::Debug).join("\n");
+        assert!(losses.contains("no offset 1,"), "{losses}");
+    }
+}

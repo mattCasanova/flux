@@ -1,26 +1,26 @@
-//! Carrying blocks through a width change: fingerprint each block by
-//! its logical lines before the reflow, find it again after.
+//! Carrying blocks through a change of width. Before the reflow each
+//! block is fingerprinted: its header, its length in logical lines,
+//! a hash of its text, and its place, counted in logical lines from
+//! the cursor's. After it, each is put back at that count from the
+//! cursor's line, and only if it reads there as it did ([`count`]
+//! says why the count holds, and what becomes of a block that does
+//! not read so). No block is searched for by its text: a search is
+//! fooled by text (a prompt of two lines starts the same in one
+//! folder; a command can print a prompt's first line), and one
+//! block found on the wrong rows pushes every later one along.
 //!
-//! A block is found again by its header's first line, and that can
-//! be another block's: a prompt of two lines starts the same in one
-//! folder, and the oldest header can leave the scrollback as the
-//! lines grow taller. Where the block lands stands; what it ran goes
-//! with it only when the place found is certainly its own (see
-//! [`SpanFingerprint::ran`]). A block put on the wrong rows leaves
-//! its own rows with no block, and no fingerprint speaks for them
-//! at the next change: so the place is checked by the block's whole
-//! text, not by its header alone. The text is hashed just before
-//! the reflow and checked just after it, never kept across output.
+//! A block placed keeps its exit code, duration and selection; one
+//! not placed is lost whole, never put on other rows. It keeps its
+//! line too, unless another block in the change has its whole header
+//! and ran something else ([`doubtful`]). The text is hashed just
+//! before the reflow and checked just after it, never kept across
+//! output.
 //!
-//! Still open: rows with no block whose first lines are, line for
-//! line, a block's whole text while they ran something else (a
-//! command that prints a block as it was drawn). The cost: the same
-//! command with other output, found one place off, keeps nothing;
-//! and every kept block's text is read twice at each change of
+//! The cost: every block's text is read twice at each change of
 //! width. On a full scrollback of 10,000 lines (920 blocks, a release
-//! build, 80 to 120 columns), the fingerprints and the finding take
-//! 4.9 ms with the hash and 1.8 ms without; the whole change of
-//! width, 6.7 ms and 3.5 ms.
+//! build), the fingerprints and the placing take 4.9 ms from 80 to
+//! 120 columns and 5.9 ms back; the whole change of width, 6.4 ms and
+//! 7.6 ms.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,12 +29,14 @@ use alacritty_terminal::term::cell::Flags;
 
 use super::{Dimensions, Span, TerminalState, num};
 use crate::spans::{Entry, Ran};
+use count::{Losses, Place};
 
-/// What a block looks like independent of row numbers — captured
-/// before a column reflow, re-located after. Reflow preserves LOGICAL
-/// lines (text between hard newlines) exactly; only the wrapping
-/// changes, so header text + logical-line counts identify a block on
-/// both sides of the resize.
+mod count;
+
+/// What a block looks like independent of row numbers, and where it
+/// is by count: captured before a column reflow, placed after.
+/// Reflow keeps each logical line's text (but for a wide character's
+/// spacer, which the read passes over); only the wrapping changes.
 pub(super) struct SpanFingerprint {
     /// Trimmed text of each logical line of the header (prompt and
     /// echo); the first is never empty.
@@ -49,17 +51,15 @@ pub(super) struct SpanFingerprint {
     duration: Option<std::time::Duration>,
     /// This block held the block-selection highlight.
     selected: bool,
-    /// What the block ran. It goes where the block is found only
-    /// when the place is certainly the block's: its whole text is
-    /// there ([`SpanFingerprint::text`]), and no other block in the
-    /// change has its header and ran something else. In any doubt
-    /// the block keeps no line (`NotKept`): a line on the wrong block
-    /// is worse than none.
-    ran: Ran,
-    /// For a block with something to carry, a hash of its text
-    /// ([`TerminalState::text_hash`]). `Nothing` is carried too: it
+    /// What the block ran, kept where it is placed unless another
+    /// block in the change has its header and ran something else.
+    /// In that doubt it keeps no line (`NotKept`): a line on the
+    /// wrong block is worse than none. `Nothing` is carried too: it
     /// says which block "Re-run block" passes over.
-    text: Option<u64>,
+    ran: Ran,
+    /// Its place by count, and the text it must read as there; none
+    /// when it started inside a logical line.
+    place: Option<Place>,
 }
 
 /// For each fingerprint, whether another has the same whole header
@@ -269,6 +269,7 @@ impl TerminalState {
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
         let bottom = num::i64_from_usize(self.rows);
+        let lines = self.line_starts();
         let mut out = Vec::new();
         let mut below_screen = 0usize;
         for Entry { span, ran } in self.tracker.entries() {
@@ -298,7 +299,9 @@ impl TerminalState {
                     .min(num::i64_from_usize(self.rows));
                 self.count_logical_lines(start, end_line).max(1)
             });
-            let text = (*ran != Ran::NotKept).then(|| self.text_hash(start, total_lines));
+            let place = lines
+                .as_ref()
+                .and_then(|lines| self.count_place(lines, start, total_lines));
             let echo = span
                 .prompt_end
                 .map(|(row, col)| self.echo_place(start, self.tracker.line(history, row), col));
@@ -311,7 +314,7 @@ impl TerminalState {
                 duration: span.duration,
                 selected: self.selected_block == Some(span.prompt_start),
                 ran: ran.clone(),
-                text,
+                place,
             });
         }
         if below_screen > 0 {
@@ -322,30 +325,31 @@ impl TerminalState {
         out
     }
 
-    /// Walk the reflowed buffer top-to-bottom re-locating each
-    /// fingerprinted header in order, and rebuild the span list at the
-    /// new rows. Unfound blocks (pruned) are dropped; the block
-    /// selection follows its block; what a block ran follows it only
-    /// to a place certainly its own.
+    /// Put each fingerprinted block back at its count from the
+    /// cursor's line, if it reads there as it did, and rebuild the
+    /// span list at the new rows. A block not placed is dropped
+    /// whole; the block selection follows its block; what a block ran
+    /// follows it unless [`doubtful`].
     pub(super) fn reanchor_spans(&mut self, fingerprints: Vec<SpanFingerprint>) {
         let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
-        let top = -(num::i64_from_usize(history));
-        let bottom = num::i64_from_usize(self.rows);
         let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
-        let mut search_from = top;
+        let mut losses = Losses::default();
+        let Some(lines) = self.line_starts() else {
+            // Said in `line_starts`; no block can be placed.
+            self.tracker.replace_spans(new_spans);
+            self.selected_block = None;
+            return;
+        };
         for (fp, doubtful) in fingerprints.into_iter().zip(doubtful) {
-            let mut found = None;
-            let mut l = search_from;
-            while l < bottom {
-                if fp.header.first() == Some(&self.logical_line_text(l)) {
-                    found = Some(l);
-                    break;
+            let start = match self.place_of(&fp, &lines) {
+                Ok(start) => start,
+                Err(lost) => {
+                    losses.add(lost);
+                    continue;
                 }
-                l = self.logical_line_end(l);
-            }
-            let Some(start) = found else { continue };
+            };
             let after_header = self.advance_logical_lines(start, fp.header.len());
             let end_line = fp.total_lines.map(|n| self.advance_logical_lines(start, n));
             let prompt_start = self.tracker.abs(history, num::i32_from_i64(start));
@@ -366,15 +370,10 @@ impl TerminalState {
             if fp.selected {
                 selected = Some(prompt_start);
             }
-            search_from = end_line.unwrap_or(after_header);
-            let certain = !doubtful
-                && self.logical_lines(start, fp.header.len()) == fp.header
-                && fp
-                    .text
-                    .is_some_and(|text| self.text_hash(start, fp.total_lines) == text);
-            let ran = if certain { fp.ran } else { Ran::NotKept };
+            let ran = if doubtful { Ran::NotKept } else { fp.ran };
             new_spans.push(Entry { span, ran });
         }
+        losses.log();
         self.tracker.replace_spans(new_spans);
         self.selected_block = selected;
     }
