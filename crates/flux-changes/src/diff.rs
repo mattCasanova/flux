@@ -36,8 +36,21 @@ pub struct FileDiff {
     /// were still to come. Never 0 when a hunk is [`Hunk::cut`].
     pub left_out: usize,
     /// git printed more than Flux reads: what is here is its start,
-    /// and the counts are of that start.
+    /// and the counts are of that start. Nothing after the last line
+    /// kept is known, its `\ No newline at end of file` included: its
+    /// `no_newline` of false then says nothing.
     pub cut: bool,
+}
+
+impl FileDiff {
+    /// Whether Flux holds all git gave: its output not cut, no line of
+    /// a hunk left out, no hunk left out (one that opened past
+    /// [`MOST_LINES`] is counted in `left_out` and nowhere else), and
+    /// no line cut short. The page asks this, and not each flag.
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        !self.cut && self.left_out == 0 && !self.parts.iter().any(Part::has_a_cut_line)
+    }
 }
 
 /// What git printed under one `diff --git`.
@@ -52,6 +65,17 @@ pub struct Part {
     pub similarity: Option<usize>,
     /// Its lines, or why there are none.
     pub body: Body,
+}
+
+impl Part {
+    fn has_a_cut_line(&self) -> bool {
+        match &self.body {
+            Body::Hunks(hunks) => hunks
+                .iter()
+                .any(|hunk| hunk.lines.iter().any(|line| line.cut)),
+            Body::Nothing | Body::Binary => false,
+        }
+    }
 }
 
 /// What happened to the file as a whole.

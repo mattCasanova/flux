@@ -138,3 +138,43 @@ fn bytes_that_are_not_text_are_cut_where_they_lie() {
     let kept = format!("{}{}", x(4095), fffd(1));
     assert_eq!(one_line(&line), (kept, true, true, false));
 }
+
+/// The one question the page asks of a diff.
+fn whole(text: &str, end: End) -> bool {
+    diff::parse(text.as_bytes(), end).unwrap().whole()
+}
+
+#[test]
+fn a_diff_with_all_git_gave_is_whole() {
+    let text = format!("{HEAD}@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n");
+    assert!(whole(&text, End::Whole));
+    assert!(whole("", End::Whole));
+}
+
+/// git's output was cut after a hunk's last line, inside the
+/// no-newline mark: no hunk is cut and nothing is left out, but the
+/// diff is not whole, and `no_newline` says nothing.
+#[test]
+fn a_diff_cut_after_its_last_line_is_not_whole() {
+    let text = format!("{HEAD}@@ -1 +1 @@\n-a\n+b\n\\ No new");
+    let diff = diff::parse(text.as_bytes(), End::Cut).unwrap();
+    assert_eq!(kept(&text, End::Cut), (vec![(2, false)], 0));
+    assert!(!diff.whole());
+}
+
+/// A hunk that opened past the most lines is in no hunk's flag, only
+/// in `left_out`: the diff is not whole.
+#[test]
+fn a_diff_missing_a_hunk_past_the_most_lines_is_not_whole() {
+    let mut text = format!("{HEAD}@@ -0,0 +1,{MOST_LINES} @@\n");
+    text.push_str(&"+x\n".repeat(MOST_LINES));
+    text.push_str("@@ -10 +2001 @@\n-y\n+z\n");
+    assert_eq!(kept(&text, End::Whole), (vec![(MOST_LINES, false)], 2));
+    assert!(!whole(&text, End::Whole));
+}
+
+#[test]
+fn a_diff_with_a_line_cut_short_is_not_whole() {
+    let text = format!("{HEAD}@@ -0,0 +1 @@\n+{}\n", x(4097));
+    assert!(!whole(&text, End::Whole));
+}
