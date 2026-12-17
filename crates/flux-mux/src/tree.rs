@@ -1,6 +1,7 @@
-//! The pane tree of one tab: leaves are shells, inner nodes are
-//! splits. Laying it out, finding panes in it, splitting and removing
-//! leaves.
+//! The pane tree of one tab: leaves are shells (panes) or surfaces,
+//! inner nodes are splits. Laying it out, finding panes in it,
+//! splitting and removing leaves. The surface and the walks over
+//! leaves of both kinds are in `leaves`.
 
 use anyhow::Result;
 
@@ -12,6 +13,11 @@ use flux_types::Rect;
 use crate::pane::Pane;
 use crate::tab::Page;
 
+use leaves::hole;
+pub use leaves::{Leaf, Surface};
+
+mod leaves;
+
 /// Which way a split divides its space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,12 +28,15 @@ pub enum SplitAxis {
     Vertical,
 }
 
-/// The pane tree: leaves are shells, inner nodes split their space
-/// between two children at `ratio` (first child's share, 0..1).
+/// The pane tree: leaves are shells or surfaces, inner nodes split
+/// their space between two children at `ratio` (first child's share,
+/// 0..1).
 #[derive(Debug)]
 pub enum PaneNode {
-    /// One pane.
+    /// One pane: a shell.
     Leaf(Box<Pane>),
+    /// One surface: a leaf with no shell, which Flux draws into.
+    Surface(Surface),
     /// No panes at all: the tab shows one of Flux's own pages.
     Page(Page),
     /// Two sub-trees sharing this node's space.
@@ -65,6 +74,7 @@ impl PaneNode {
     pub fn layout(&mut self, available: Rect, gutter: f32) {
         match self {
             Self::Leaf(pane) => pane.viewport = available,
+            Self::Surface(surface) => surface.viewport = available,
             Self::Page(_) => {}
             Self::Split {
                 axis,
@@ -115,7 +125,7 @@ impl PaneNode {
     fn collect<'a>(&'a self, out: &mut Vec<&'a Pane>) {
         match self {
             Self::Leaf(pane) => out.push(&**pane),
-            Self::Page(_) => {}
+            Self::Surface(_) | Self::Page(_) => {}
             Self::Split { first, second, .. } => {
                 first.collect(out);
                 second.collect(out);
@@ -126,7 +136,7 @@ impl PaneNode {
     fn collect_mut<'a>(&'a mut self, out: &mut Vec<&'a mut Pane>) {
         match self {
             Self::Leaf(pane) => out.push(&mut **pane),
-            Self::Page(_) => {}
+            Self::Surface(_) | Self::Page(_) => {}
             Self::Split { first, second, .. } => {
                 first.collect_mut(out);
                 second.collect_mut(out);
@@ -175,36 +185,42 @@ impl PaneNode {
         self.find(id).is_some()
     }
 
-    /// Remove leaf `id`; its sibling takes the parent's place. Returns
-    /// the removed pane, or None if `id` is the root leaf (a tab can't
-    /// be emptied this way) or not present.
-    pub fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
-        match self {
-            Self::Leaf(_) | Self::Page(_) => None,
-            Self::Split { first, second, .. } => {
-                let (removed, keep) = if let Some(pane) = first.take_if_leaf(id) {
-                    (pane, second)
-                } else if let Some(pane) = second.take_if_leaf(id) {
-                    (pane, first)
-                } else {
-                    return first.remove_leaf(id).or_else(|| second.remove_leaf(id));
-                };
-                let keep = std::mem::replace(keep, Box::new(Self::Leaf(Box::new(dummy_pane()))));
-                *self = *keep;
-                Some(*removed)
+    /// Remove pane `id`; its sibling takes the parent's place. Returns
+    /// the removed pane, or None if `id` is the whole tree or not in
+    /// it. Not public: it would take a tab's last shell from beside
+    /// its surfaces, leaving a tab nothing can close. The mux asks
+    /// whether a pane is the last shell before it calls this.
+    pub(crate) fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
+        self.remove_where(&|node| match node {
+            Self::Leaf(pane) if pane.id == id => {
+                Some(*std::mem::replace(pane, Box::new(dummy_pane())))
             }
-        }
+            Self::Leaf(_) | Self::Surface(_) | Self::Page(_) | Self::Split { .. } => None,
+        })
     }
 
-    /// If this node is the leaf holding pane `id`, take the pane out,
-    /// leaving a placeholder for the caller to drop.
-    fn take_if_leaf(&mut self, id: PaneId) -> Option<Box<Pane>> {
-        match self {
-            Self::Leaf(pane) if pane.id == id => {
-                Some(std::mem::replace(pane, Box::new(dummy_pane())))
-            }
-            Self::Leaf(_) | Self::Split { .. } | Self::Page(_) => None,
-        }
+    /// Take out the first child, in layout order, that `take` takes
+    /// something from; its sibling takes the parent's place. `take`
+    /// says whether a node is the leaf wanted and, when it is, moves
+    /// out what it holds. The one walk behind removing a pane and
+    /// removing a surface. None if no child below a split is taken: a
+    /// tree that is one leaf cannot be emptied this way.
+    fn remove_where<T>(&mut self, take: &impl Fn(&mut Self) -> Option<T>) -> Option<T> {
+        let Self::Split { first, second, .. } = self else {
+            return None;
+        };
+        let (removed, keep) = if let Some(taken) = take(first) {
+            (taken, second)
+        } else if let Some(taken) = take(second) {
+            (taken, first)
+        } else {
+            return first
+                .remove_where(take)
+                .or_else(|| second.remove_where(take));
+        };
+        let keep = std::mem::replace(keep, Box::new(hole()));
+        *self = *keep;
+        Some(removed)
     }
 
     /// Ids of all panes, in layout order (left→right, top→bottom
@@ -267,52 +283,72 @@ fn dummy_pane() -> Pane {
     )
 }
 
-/// Split the leaf `target` inside `node`, directing the new pane down
-/// the child that actually holds the target (so the move-only pane is
-/// never lost). The target becomes the first child (left or top) of
-/// the new split, `new_pane` the second.
-///
-/// An error, with the tree left as it was, if the way to the target
-/// ends anywhere but at its leaf: at another pane (the target is not
-/// in the tree) or at a page (a page has no panes to split). The new
-/// pane is dropped then, and its shell with it.
+/// Split the leaf `target` inside `node` in half, the target first
+/// (left or top), `new_pane` second. See [`split_leaf`].
 pub(crate) fn split_at(
     node: &mut PaneNode,
     target: PaneId,
     axis: SplitAxis,
     new_pane: Pane,
 ) -> Result<()> {
+    split_leaf(
+        node,
+        target,
+        (axis, 0.5),
+        PaneNode::Leaf(Box::new(new_pane)),
+    )
+}
+
+/// Split the leaf `target` (a pane or a surface) inside `node` along
+/// `axis` at `ratio`, given as `(axis, ratio)`, directing the new
+/// leaf down the child that actually holds the target (so the
+/// move-only pane is never lost). The target becomes the first child
+/// (left or top) of the new split, `new` the second.
+///
+/// An error, with the tree left as it was, if the way to the target
+/// ends anywhere but at its leaf: at another leaf (the target is not
+/// in the tree) or at a page (a page has no panes to split). The new
+/// leaf is dropped then, and a new pane's shell with it.
+pub(crate) fn split_leaf(
+    node: &mut PaneNode,
+    target: PaneId,
+    (axis, ratio): (SplitAxis, f32),
+    new: PaneNode,
+) -> Result<()> {
     match node {
-        PaneNode::Leaf(pane) if pane.id == target => {
-            let old = std::mem::replace(node, PaneNode::Leaf(Box::new(dummy_pane())));
-            *node = PaneNode::Split {
-                axis,
-                ratio: 0.5,
-                first: Box::new(old),
-                second: Box::new(PaneNode::Leaf(Box::new(new_pane))),
-            };
-            Ok(())
-        }
+        PaneNode::Leaf(pane) if pane.id == target => {}
+        PaneNode::Surface(surface) if surface.id == target => {}
         // Every caller takes the target from the tree it then hands
         // over, so this is a bug if it is ever reached.
-        PaneNode::Leaf(pane) => {
-            let found = pane.id;
+        PaneNode::Leaf(_) | PaneNode::Surface(_) => {
+            let found = node.leaf_ids();
             log::error!(
-                "pane {target} was to be split, but the way to it ends at pane {found}; nothing is split"
+                "leaf {target} was to be split, but the way to it ends at leaf {found:?}; nothing is split"
             );
-            anyhow::bail!("asked to split pane {target}, which is not in the tab")
+            anyhow::bail!("asked to split leaf {target}, which is not in the tab")
         }
         PaneNode::Split { first, second, .. } => {
-            if first.contains(target) {
-                split_at(first, target, axis, new_pane)
-            } else {
-                split_at(second, target, axis, new_pane)
-            }
+            let side = if first.holds(target) { first } else { second };
+            return split_leaf(side, target, (axis, ratio), new);
         }
-        // `split_focused` refuses a page tab before a shell is made
-        // for it, so this is a bug if it is ever reached.
+        // Every caller refuses a page tab before a shell is made for
+        // it, so this is a bug if it is ever reached.
         PaneNode::Page(page) => {
             anyhow::bail!("asked to split the {page:?} page, which has no panes")
         }
     }
+    put_beside(node, (axis, ratio), new);
+    Ok(())
+}
+
+/// Make `node` the first side (left or top) of a new split along
+/// `axis` at `ratio`, given as `(axis, ratio)`, and `new` the second.
+pub(crate) fn put_beside(node: &mut PaneNode, (axis, ratio): (SplitAxis, f32), new: PaneNode) {
+    let old = std::mem::replace(node, hole());
+    *node = PaneNode::Split {
+        axis,
+        ratio,
+        first: Box::new(old),
+        second: Box::new(new),
+    };
 }

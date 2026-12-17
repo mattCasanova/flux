@@ -18,6 +18,7 @@ pub use group::GroupView;
 
 mod group;
 mod panes;
+mod surfaces;
 
 /// Most shells the mux holds at once. A saved layout is held to the
 /// same number: each of its panes starts a process when it is read.
@@ -144,6 +145,7 @@ impl MuxState {
             root: PaneNode::Leaf(Box::new(pane)),
             attention: None,
             zoomed: None,
+            shell_under: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
             gutter: crate::split_gutter(1.0),
         };
@@ -190,6 +192,7 @@ impl MuxState {
             root: PaneNode::Page(page),
             attention: None,
             zoomed: None,
+            shell_under: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
             gutter: crate::split_gutter(1.0),
         };

@@ -27,7 +27,7 @@ fn hash_of(text: &str) -> u64 {
 /// What `at` says at points all over the window (every four points
 /// of layout each way), as a hash and a count of the changes along
 /// the rows.
-fn swept(stage: Stage, at: impl Fn(f32, f32) -> String) -> String {
+pub(super) fn swept(stage: Stage, at: impl Fn(f32, f32) -> String) -> String {
     let (width, height) = stage.window();
     let step = stage.px(4.0);
     let along = |end: f32| {
