@@ -61,7 +61,7 @@ fn a_program_with_the_mouse_never_hears_of_a_divider_drag() {
         assert!(
             t.app
                 .term
-                .pane_at_pixel(t.app.mouse.last_cursor_pos)
+                .leaf_at_pixel(t.app.mouse.last_cursor_pos)
                 .is_some()
         );
         t.mouse_up();

@@ -124,12 +124,14 @@ impl App {
             self.mouse.took_row = Some((now, pos));
             return true;
         }
+        // A press on a surface focuses it, and is its own, whole.
+        if self.press_on_surface(pos) {
+            return true;
+        }
         // Clicking another pane focuses it; the click continues as a
         // click in that pane.
-        if let Some(id) = self.term.pane_at_pixel(pos)
-            && self.term.mux.focused_pane().map(|p| p.id) != Some(id)
-        {
-            self.focus_pane(id);
+        if let Some(id) = self.term.leaf_at_pixel(pos) {
+            self.focus_leaf(id);
         }
         // A block's dots, whatever keys are held: its menu, and no
         // click on the header (`blocks.rs`).

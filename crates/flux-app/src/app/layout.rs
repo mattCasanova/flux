@@ -247,11 +247,7 @@ impl App {
     /// Push split dividers + focused accent to the renderer.
     pub(super) fn update_pane_frames(&mut self) {
         let (gutters, focused, bounds) = match self.term.mux.focused_tab() {
-            Some(tab) => (
-                tab.dividers(),
-                tab.focused_pane().map(|p| p.viewport),
-                tab.content(),
-            ),
+            Some(tab) => (tab.dividers(), focus_frame(tab), tab.content()),
             None => (Vec::new(), None, flux_types::Rect::new(0.0, 0.0, 0.0, 0.0)),
         };
         // The window's padding is inside the border: at the edge of
@@ -410,6 +406,12 @@ fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
 
 fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_vertical * scale_factor
+}
+
+/// Where the focus ring of `tab` goes: around its focused leaf, pane
+/// or surface. None on a page.
+pub(super) fn focus_frame(tab: &crate::mux::Tab) -> Option<flux_types::Rect> {
+    tab.focused_leaf().map(|leaf| leaf.viewport())
 }
 
 #[cfg(test)]

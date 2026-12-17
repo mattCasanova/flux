@@ -239,6 +239,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+W` / `Cmd+Shift+W` | close the pane (or the tab, if it is the last pane) / close the whole tab |
 | `Cmd+Q` | quit; asks first while a command is running in any pane (`[window] confirm_quit`) |
 | `Cmd+Shift+M` | zoom: show the focused pane alone, the others keep running; again to restore |
+| `Cmd+Shift+D` | show changes: the changes column opens at the tab's right edge with the focus; again from a shell to focus it, again to close it |
 | `Cmd+B` / `Cmd+Shift+B` | toggle sidebar / shrink it to icons |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | bigger / smaller / reset text size |
 | `Cmd+/` | show every shortcut (reflects your rebinds) |

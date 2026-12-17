@@ -53,7 +53,7 @@ impl App {
         if off {
             return None;
         }
-        let pane = self.term.pane_at_pixel(pos)?;
+        let pane = self.term.leaf_at_pixel(pos)?;
         let terminal = self.shown_terminal(pane)?;
         if terminal.wants_mouse_reporting() {
             return None;
@@ -155,7 +155,7 @@ impl App {
             return;
         };
         if self.term.mux.focused_pane().map(|pane| pane.id) != Some(block.pane) {
-            self.focus_pane(block.pane);
+            self.focus_leaf(block.pane);
         }
         let at = (
             num::u32_from_f32(num::f32_from_f64(pos.x)),

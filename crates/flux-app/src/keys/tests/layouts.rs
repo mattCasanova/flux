@@ -46,6 +46,7 @@ const MAC: &[(&str, &str)] = &[
     ("scroll_page_down", "pagedown"),
     ("toggle_sidebar", "cmd+b"),
     ("sidebar_rail", "cmd+shift+b"),
+    ("show_changes", "cmd+shift+d"),
     ("command_palette", "cmd+shift+p"),
     ("show_shortcuts", "cmd+/"),
     ("font_bigger", "cmd+="),
@@ -101,6 +102,7 @@ const LINUX: &[(&str, &str)] = &[
     ("scroll_page_down", "pagedown"),
     ("toggle_sidebar", "ctrl+shift+b"),
     ("sidebar_rail", "ctrl+alt+b"),
+    ("show_changes", "ctrl+alt+d"),
     ("command_palette", "ctrl+alt+p"),
     ("show_shortcuts", "ctrl+shift+/"),
     ("font_bigger", "ctrl+="),
@@ -163,17 +165,19 @@ fn the_config_shows_each_move_with_the_chords_it_has() {
     }
 }
 
-/// The generated config promises twelve lines that restore the
+/// The generated config promises thirteen lines that restore the
 /// pre-0.5 macOS layout. Read them out of the file itself and hold
 /// it to that. Two of them give the moves up and down the list the
-/// chords the old block keys leave free, as the panes take theirs.
+/// chords the old block keys leave free, as the panes take theirs;
+/// one gives Show changes the chord split down leaves free, as split
+/// down takes its Cmd+Shift+D.
 #[test]
 fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
     let (_, tail) = documented_and_restore_lines();
     let overrides: HashMap<String, String> = commented_lines(tail)
         .map(|(name, chord, _)| (name.to_string(), chord.to_string()))
         .collect();
-    assert_eq!(overrides.len(), 12, "{overrides:?}");
+    assert_eq!(overrides.len(), 13, "{overrides:?}");
 
     let restored = Keymap::defaults_for(true).with_overrides(&overrides);
     let old = [
@@ -189,6 +193,7 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
         ("next_block", "cmd+down"),
         ("move_tab_up", "cmd+shift+up"),
         ("move_tab_down", "cmd+shift+down"),
+        ("show_changes", "cmd+shift+enter"),
     ];
     for (name, chord) in old {
         let action = Action::from_name(name).unwrap();

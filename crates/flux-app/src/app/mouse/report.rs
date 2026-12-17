@@ -1,10 +1,13 @@
 //! Mouse reports for a program that asked for them: the xterm button
 //! codes and the two ways of writing a report.
 
+use flux_terminal::PaneId;
 use flux_types::CellPos;
 use flux_types::num;
+use std::time::Instant;
 
 use super::super::App;
+use crate::mux::Pane;
 
 /// xterm mouse protocol button codes.
 pub(in crate::app) const MOUSE_BTN_LEFT: u8 = 0;
@@ -48,22 +51,39 @@ fn encode_legacy(button: u8, cell: CellPos, pressed: bool) -> Option<Vec<u8>> {
 
 impl App {
     /// Encode one mouse event in the program's requested protocol and
-    /// write it to the PTY.
+    /// write it to the focused pane's PTY.
     pub(in crate::app) fn forward_mouse(&mut self, button: u8, cell: CellPos, pressed: bool) {
-        let sgr = self
-            .term
-            .terminal()
-            .is_some_and(flux_terminal::state::TerminalState::sgr_mouse);
-        let bytes = if sgr {
-            Some(encode_sgr(button, cell, pressed))
-        } else {
-            encode_legacy(button, cell, pressed)
+        let now = self.now();
+        if let Some(pane) = self.term.pane_mut() {
+            send_report(pane, (button, cell, pressed), now);
+        }
+    }
+
+    /// The focus has left shell `id` for a surface. A press forwarded
+    /// to its program gets the release it is owed, as
+    /// `end_mouse_drag` sends it, but by the shell's id: the focused
+    /// pane is not that shell any more.
+    pub(in crate::app) fn end_mouse_drag_of(&mut self, id: PaneId) {
+        if !self.mouse.end_pane_drag() {
+            return;
+        }
+        let Some(cell) = self.mouse.last_forwarded_cell.take() else {
+            log::error!(
+                "a press was sent to shell {id} and no cell was noted for it; its release is not sent"
+            );
+            return;
         };
         let now = self.now();
-        if let Some(bytes) = bytes
-            && let Some(pane) = self.term.pane_mut()
+        match self
+            .term
+            .mux
+            .focused_tab_mut()
+            .and_then(|tab| tab.root.find_mut(id))
         {
-            pane.send(&bytes, now);
+            Some(pane) => send_report(pane, (MOUSE_BTN_LEFT, cell, false), now),
+            None => log::error!(
+                "shell {id} was sent a press and is not in the tab in front; its release is not sent"
+            ),
         }
     }
 
@@ -96,6 +116,20 @@ impl App {
         }
         // The drag is over: the pointer may be on the rail.
         self.aim_rail();
+    }
+}
+
+/// Send `pane`'s program one mouse event, `(button, cell, pressed)`,
+/// in the protocol it asked for. Nothing where the old protocol cannot
+/// name the cell.
+fn send_report(pane: &mut Pane, (button, cell, pressed): (u8, CellPos, bool), now: Instant) {
+    let bytes = if pane.terminal.sgr_mouse() {
+        Some(encode_sgr(button, cell, pressed))
+    } else {
+        encode_legacy(button, cell, pressed)
+    };
+    if let Some(bytes) = bytes {
+        pane.send(&bytes, now);
     }
 }
 

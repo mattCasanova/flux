@@ -145,6 +145,8 @@ impl DefaultChords {
         vec![
             (Action::ToggleSidebar, format!("{leader}+b")),
             (Action::SidebarRail, format!("{sibling}+b")),
+            // D for diff: the changes column at the tab's right edge.
+            (Action::ShowChanges, format!("{sibling}+d")),
             (Action::CommandPalette, format!("{sibling}+p")),
             (Action::ShowShortcuts, format!("{leader}+/")),
             // `=` is the unshifted `+` key; the shifted spelling is

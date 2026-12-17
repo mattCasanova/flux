@@ -147,6 +147,7 @@ fn view_menu() -> MenuSpec {
             Do(Action::ToggleSidebar),
             Do(Action::SidebarRail),
             Do(Action::ZoomPane),
+            Do(Action::ShowChanges),
             Sep,
             Do(Action::FontBigger),
             Do(Action::FontSmaller),

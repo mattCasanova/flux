@@ -121,7 +121,7 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
 }
 
 /// Every action's name in `[keys]`.
-const NAMES: [&str; 53] = [
+const NAMES: [&str; 54] = [
     "new_tab",
     "close_tab",
     "next_tab",
@@ -166,6 +166,7 @@ const NAMES: [&str; 53] = [
     "focus_pane_down",
     "toggle_sidebar",
     "sidebar_rail",
+    "show_changes",
     "command_palette",
     "show_shortcuts",
     "font_bigger",
@@ -176,6 +177,18 @@ const NAMES: [&str; 53] = [
     "pick_theme",
     "quit",
 ];
+
+/// Show changes is the sibling tier's D on each platform, and that
+/// chord runs it: no other action has it.
+#[test]
+fn show_changes_is_bound_once_on_each_platform() {
+    for (mac, chord) in [(true, "cmd+shift+d"), (false, "ctrl+alt+d")] {
+        let map = Keymap::defaults_for(mac);
+        assert_eq!(map.chord_of(Action::ShowChanges).as_deref(), Some(chord));
+        let held = mods(mac, !mac, !mac, mac);
+        assert_eq!(press(&map, "d", held), Some(Action::ShowChanges), "{chord}");
+    }
+}
 
 /// The names users already have in `[keys]` must keep working.
 #[test]

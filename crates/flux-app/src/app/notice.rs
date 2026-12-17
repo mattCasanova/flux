@@ -24,7 +24,7 @@ impl App {
             .term
             .mux
             .focused_tab()
-            .map_or(0, flux_mux::Tab::hidden_panes);
+            .map_or(0, flux_mux::Tab::hidden_leaves);
         (hidden > 0).then(|| {
             let panes = if hidden == 1 { "pane" } else { "panes" };
             (

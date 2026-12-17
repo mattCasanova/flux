@@ -174,7 +174,7 @@ impl App {
     /// keys, say why not, as it does.
     fn run_block_again(&mut self, block: BlockRef) {
         if self.term.mux.focused_pane().map(|pane| pane.id) != Some(block.pane) {
-            self.focus_pane(block.pane);
+            self.focus_leaf(block.pane);
         }
         let Some(terminal) = self.shown_terminal(block.pane) else {
             return self.flash_notice(GONE.into(), NoticeTone::Info);

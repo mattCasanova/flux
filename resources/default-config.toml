@@ -268,6 +268,7 @@ enabled = true
 # split_down       = "cmd+shift+enter" # Linux: ctrl+alt+enter
 # close_pane       = "cmd+w"           # closes the tab when it is the last pane
 # zoom_pane        = "cmd+shift+m"     # show one pane alone; again to restore. Linux: ctrl+alt+m
+# show_changes     = "cmd+shift+d"     # the changes column at the right edge: open, focus, close. Linux: ctrl+alt+d
 # focus_pane_left  = "cmd+left"        # …_right, _up, _down
 #
 # -- Blocks --
@@ -305,9 +306,10 @@ enabled = true
 # font_smaller     = "cmd+-"           # Linux: ctrl+-
 # font_reset       = "cmd+0"           # Linux: ctrl+0. Back to [font] size
 #
-# Liked the pre-0.5 layout? On macOS these twelve lines bring it back —
-# paste all of them (two pairs swap chords with each other, and the
-# moves up and down the list give Cmd+Alt+Up and Down to the panes).
+# Liked the pre-0.5 layout? On macOS these thirteen lines bring it back —
+# paste all of them (two pairs swap chords with each other, the moves
+# up and down the list give Cmd+Alt+Up and Down to the panes, and
+# show_changes gives Cmd+Shift+D to split_down).
 # They are macOS-only: on Linux "cmd" is Super, which the window
 # manager owns.
 # split_right = "cmd+d"
@@ -322,3 +324,4 @@ enabled = true
 # next_block = "cmd+down"
 # move_tab_up = "cmd+shift+up"
 # move_tab_down = "cmd+shift+down"
+# show_changes = "cmd+shift+enter"

@@ -4,6 +4,7 @@
 //! that reach these functions are in `crate::keys` (press Cmd+/ for
 //! the live list).
 
+use anyhow::Context as _;
 use flux_terminal::state::TerminalState;
 use flux_types::num;
 
@@ -55,9 +56,9 @@ impl App {
         self.pane_maker(self.term.grid_dims_for_new_pane())(spec)
     }
 
-    /// The folder the focused pane of the shell in front last
-    /// reported. With a page in front, that of the shell the page was
-    /// opened from.
+    /// The folder the shell in front of the front shell tab last
+    /// reported (see `Tab::shell_in_front`). With a page in front, that
+    /// of the shell the page was opened from.
     fn reported_folder(&self) -> Option<std::path::PathBuf> {
         self.term
             .mux
@@ -72,7 +73,7 @@ impl App {
                 }
                 tab
             })
-            .and_then(|tab| tab.focused_pane())
+            .and_then(|tab| tab.shell_in_front())
             .and_then(|pane| pane.folder())
             .map(std::path::Path::to_path_buf)
     }
@@ -244,15 +245,25 @@ impl App {
 
     // ---- splits ----
 
-    /// Split the focused pane; the new shell goes right (Horizontal)
+    /// Split the shell in front: the focused pane, or the shell under
+    /// a surface with the focus. The new shell goes right (Horizontal)
     /// or below (Vertical) and takes focus.
     pub(super) fn split_focused(&mut self, axis: SplitAxis) {
-        self.open_beside_focus("split", |mux, new| mux.split_focused(axis, new).map(|_| ()));
+        let target = self.term.shell_in_front().map(|pane| pane.id);
+        self.open_beside_focus("split", |mux, new| {
+            let target = target.context("no shell is in front to split")?;
+            mux.split_pane(target, axis, new).map(|_| ())
+        });
     }
 
     /// Close the focused pane; closing a tab's last pane closes the tab.
     /// Same two-press confirmation as tabs when a command is running.
     pub(super) fn close_focused_pane(&mut self) {
+        // A surface closes alone, whatever runs in the shells: it asks
+        // nothing.
+        if let Some(id) = self.surface_in_focus() {
+            return self.close_surface(id);
+        }
         // A tab's only pane IS the tab: close it as one, with one
         // confirmation. Asking for the pane and then for the tab made
         // each press cancel the other's confirmation, so a lone pane
@@ -301,7 +312,7 @@ impl App {
 
     /// Focus the pane in direction (dx, dy) from the focused one.
     ///
-    /// Returns false when the tab has a single pane: there is nowhere
+    /// Returns false when the tab has a single leaf: there is nowhere
     /// to go, so the key is not ours and falls through (at the prompt
     /// the arrow moves the cursor, as it did before panes took the
     /// leader+arrows chords). With splits the key is always consumed,
@@ -311,29 +322,29 @@ impl App {
         let Some(tab) = self.term.mux.focused_tab_mut() else {
             return false;
         };
-        if tab.root.panes().len() < 2 {
+        if tab.root.leaves().len() < 2 {
             return false;
         }
         // Toward an edge focus stays put, but the key still ends zoom:
         // either change needs the new layout drawn.
         let was_zoomed = tab.is_zoomed();
+        let from = tab.focused_pane().map(|pane| pane.id);
         if tab.focus_direction(dx, dy) || was_zoomed {
+            self.focus_left_shell(from);
             self.after_tab_switch();
         }
         true
     }
 
-    /// Focus pane `id` in the current tab (mouse click).
-    pub(super) fn focus_pane(&mut self, id: u64) {
-        if let Some(tab) = self.term.mux.focused_tab_mut()
-            && tab.root.contains(id)
-            && tab.focus != id
-        {
-            // Only visible panes can be clicked, so this is a no-op
-            // today; it keeps "the zoomed pane is the focused one" true
-            // whoever calls this next.
-            tab.unzoom();
-            tab.focus = id;
+    /// Give leaf `id` of the current tab, pane or surface, the focus
+    /// (mouse click), by the mux's one road: it ends a zoom on another
+    /// leaf and notes the shell under a surface. Nothing when `id` has
+    /// the focus already or is not in the tab.
+    pub(super) fn focus_leaf(&mut self, id: u64) {
+        let focused = self.term.mux.focused_tab().map(|tab| tab.focus);
+        let from = self.term.mux.focused_pane().map(|pane| pane.id);
+        if focused != Some(id) && self.term.mux.focus_leaf(id) {
+            self.focus_left_shell(from);
             self.after_tab_switch();
         }
     }
@@ -380,6 +391,12 @@ impl App {
         // The search bar is per-pane state; don't carry it across.
         if matches!(self.overlays.popup, super::PopupState::Search) {
             self.close_search();
+        }
+        // Nor the completion menu, to a surface that types nothing.
+        if matches!(self.overlays.popup, super::PopupState::Autocomplete)
+            && self.surface_in_focus().is_some()
+        {
+            self.dismiss_popup();
         }
         // "This pane" in a close warning means the focused pane. This
         // runs for more than tab switches (zoom, another pane's shell
