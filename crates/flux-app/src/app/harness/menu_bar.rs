@@ -105,6 +105,7 @@ fn a_menu_pick_of_an_unbound_action_still_runs() {
 fn a_chord_delivered_as_key_and_menu_pick_runs_once() {
     use std::time::Duration;
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     let tabs = t.tabs();
 
     // Key first, then the menu pick of the same press.

@@ -194,6 +194,7 @@ fn a_second_flux_never_touches_the_firsts_session() {
     };
 
     let mut second = TestApp::launch(&scratch).unwrap();
+    second.stop_clock();
     assert!(second.app.term.session.is_none(), "the first one owns it");
     assert_eq!(second.tabs(), 1, "a plain tab, not a copy of the first");
     assert_eq!(
@@ -417,6 +418,7 @@ fn a_failed_save_is_said_once_and_keeps_the_last_good_layout() {
     let Some((mut t, _)) = busy_session(&scratch) else {
         return;
     };
+    t.stop_clock();
     let saved = scratch.saved();
     // A folder where the partial file must go: the write fails.
     std::fs::create_dir(scratch.dir().join("last.toml.partial")).unwrap();

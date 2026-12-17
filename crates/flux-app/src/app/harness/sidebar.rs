@@ -185,6 +185,7 @@ fn a_status_report_with_no_command_running_moves_no_dot() {
 #[test]
 fn a_working_tab_has_a_bar_that_slides_or_fills() {
     let Some(mut t) = TestApp::new() else { return };
+    t.stop_clock();
     assert_eq!(first_sweep(&t), None, "idle");
     assert!(!t.app.sidebar.sweep.sliding);
 

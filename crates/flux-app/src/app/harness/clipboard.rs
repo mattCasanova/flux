@@ -129,6 +129,7 @@ fn the_setting_is_taken_at_once_from_the_settings_page_and_from_a_saved_config()
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
+    t.stop_clock();
     let config = scratch.dir().join("config.toml");
     t.feed(0, &osc52("b25l"));
     t.app.apply_setting(&Change {
