@@ -1,6 +1,6 @@
 //! The check the groups are held to: each clause refuses the state
 //! that breaks it, by name. The states are made by hand, as no
-//! mutator makes them. A change that finds them broken logs why.
+//! mutator makes them.
 
 use super::super::support::mux_with_tabs;
 use super::grouped;
@@ -101,21 +101,4 @@ fn the_shell_behind_a_page_is_there_while_a_page_is_in_front() {
         &mux,
         "tab 0 is remembered behind a page, and no page is in front",
     );
-}
-
-#[test]
-fn a_change_that_finds_the_groups_broken_says_so() {
-    let mut mux = grouped(&[2]);
-    mux.tabs.pop();
-    let (named, log) = flux_testlog::logged(|| mux.name_group(0, Some("work".into())));
-    assert!(named);
-    assert_eq!(
-        flux_testlog::at(&log, log::Level::Error),
-        ["the tab groups do not hold: the groups hold 2 tabs and there are 1 shells"]
-    );
-
-    // Whole groups log nothing.
-    let mut mux = grouped(&[2]);
-    let (_, log) = flux_testlog::logged(|| mux.name_group(0, Some("work".into())));
-    assert!(log.is_empty(), "{log:?}");
 }

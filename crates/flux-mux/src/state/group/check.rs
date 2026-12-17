@@ -10,14 +10,14 @@ impl MuxState {
     /// The error names the first that does not.
     ///
     /// It runs at the end of each change to the list of tabs, the tab
-    /// in front or the groups, which today are: `create_tab`,
-    /// `create_group`, `open_page`, `select_tab` (and so
-    /// `select_in_group`, `select_group` and `cycle_group`, which go
-    /// through it), `cycle_tab`, `close_tab`, `move_tab`, `name_group`
-    /// and a restore. Each ends with `hold_groups`, which logs the
-    /// clause that fails; a new one must end with it too. A change
-    /// inside a tab (its panes, focus, zoom or activity) leaves the
-    /// list and the groups as they were, so it does not run the check.
+    /// in front or the groups: each ends with `hold_groups`, which
+    /// logs the clause that fails. Those changes are listed in
+    /// `changes()` in `tests/groups/held.rs`, which makes each on broken
+    /// groups and sees the error logged; a new one is added there. A
+    /// change inside a tab (its panes, focus, zoom or activity) leaves
+    /// the list and the groups as they were and does not run the
+    /// check; it is listed there too, in `INSIDE_A_TAB`. A public
+    /// `&mut self` method on the mux in neither list fails a test.
     /// `tabs` and `current_tab` are public fields: a write to them from
     /// outside the mux is checked by nothing.
     ///
