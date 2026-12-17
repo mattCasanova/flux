@@ -31,8 +31,8 @@ pub struct PaneView {
     pub bottom_anchor: bool,
     /// Draw the shell's cursor block.
     pub show_cursor: bool,
-    /// This pane decides the window padding color (alt-screen sync,
-    /// scrolled tint). Exactly one pane per frame should.
+    /// This pane decides the window padding color (alt-screen sync).
+    /// Exactly one pane per frame should.
     pub drives_clear_color: bool,
     /// The colors of its blocks' headings.
     pub headings: HeadingLook,

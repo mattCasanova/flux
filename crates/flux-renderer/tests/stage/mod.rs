@@ -152,7 +152,6 @@ pub(crate) fn distinct(mut ui: UiColors) -> UiColors {
         &mut ui.pane_accent,
         &mut ui.input_rule,
         &mut ui.input_prompt,
-        &mut ui.scrolled_bg,
     ];
     for (at, color) in all.into_iter().enumerate() {
         let n = num::f32_from_usize(at + 1);

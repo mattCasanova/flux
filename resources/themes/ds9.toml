@@ -6,8 +6,7 @@
 # search_match, search_focus, scrollbar_thumb, scrollbar_track,
 # tab_bg, tab_text, titlebar_bg, input_text, input_dim, popup_bg,
 # popup_directory, popup_file, popup_symlink, notice_bg, notice_text,
-# sticky_bg, sticky_failed_bg, sticky_text, sticky_failed_text and
-# scrolled_bg.
+# sticky_bg, sticky_failed_bg, sticky_text and sticky_failed_text.
 name = "DS9"
 
 background = "#13100e"
@@ -83,7 +82,3 @@ pane_accent = "#2c7fb8e6"
 
 input_rule   = "#4a2326"
 input_prompt = "#e5484d"
-
-# The window's edge while scrolled up: the foreground (#e8c874)
-# mixed 8% into the background (#13100e).
-scrolled_bg = "#241f16"

@@ -174,3 +174,5 @@ macOS job is.
 - footer-*@*.png: more room above and below each chip's words, so the chips breathe
 - pane-scrolled*@*.png: the scroll bar runs down the window's edge, past the padding, not against the text
 - vote-2?@*.png: the scroll bar of a pane with no room past its text sits against its last column, a pixel to the left
+- pane-scrolled*@*.png: no tint at the window's edge while scrolled up; the theme's background stays
+- vote-2?@*.png: the padding film loses its tinted frame, so each frame after it comes one sooner

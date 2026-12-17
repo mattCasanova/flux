@@ -131,12 +131,10 @@ impl Camera {
     }
 
     /// `theme-<name>-scrolled`: a built-in theme scrolled up a page
-    /// into history, with `[scrollback] scrolled_background =
-    /// "theme"`: the window's edge in the theme's own tint.
+    /// into history, its scroll bar on show.
     fn shoot_scrolled(&self, name: &str) {
         let mut t = TestApp::bare_with(|config| {
             config.theme.name = Some(name.into());
-            config.scrollback.scrolled_background = Some("theme".into());
         })
         .expect("a GPU is required");
         t.app.new_tab();

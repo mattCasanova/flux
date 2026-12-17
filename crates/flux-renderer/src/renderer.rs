@@ -199,9 +199,6 @@ pub struct Renderer {
     pub(crate) content_top: f32,
     /// Padding behavior under alt-screen programs. See [`AltBgPolicy`].
     pub(crate) alt_bg_policy: AltBgPolicy,
-    /// Optional padding tint while the viewport is scrolled into
-    /// history (cooked mode) — a "not at the live tail" cue.
-    pub(crate) scrolled_bg: Option<Color>,
     /// The vote on the padding's color under a full-screen program
     /// (Sync mode).
     pub(crate) alt_bg: crate::output::PaddingVote,
@@ -322,7 +319,6 @@ impl Renderer {
             sidebar_places: crate::ui::sidebar::SidebarPlaces::none(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
-            scrolled_bg: None,
             alt_bg: crate::output::PaddingVote::new(),
             ui_scale: 1.0,
             padding_x: 0.0,

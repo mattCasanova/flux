@@ -12,9 +12,6 @@
 # Solarized's red is too dark to read on its own tint.
 # Made for Flux, as Solarized has no color for it: behind a failed
 # header, red mixed 25% into base02 (#073642), giving #3c353d.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#839496) mixed 8% into the
-# background (#002b36), giving #0a333e.
 name = "Solarized Dark"
 
 background = "#002b36"
@@ -90,5 +87,3 @@ pane_accent = "#268bd2e6"
 
 input_rule   = "#586e75"
 input_prompt = "#268bd2"
-
-scrolled_bg = "#0a333e"

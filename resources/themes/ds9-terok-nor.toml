@@ -4,8 +4,7 @@
 # the side panel is dark rose.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: under [ui], search_match,
-# search_focus, input_text, sticky_failed_bg, sticky_failed_text and
-# scrolled_bg.
+# search_focus, input_text, sticky_failed_bg and sticky_failed_text.
 name = "DS9 Terok Nor"
 
 background = "#050606"
@@ -81,7 +80,3 @@ pane_accent = "#5ff5dfe6"
 
 input_rule   = "#622826"
 input_prompt = "#e8894a"
-
-# The window's edge while scrolled up: the foreground (#8ff0df)
-# mixed 8% into the background (#050606).
-scrolled_bg = "#101917"

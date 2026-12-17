@@ -1,6 +1,6 @@
-//! The color of the window's padding: the theme's, a scrolled view's
-//! tint, or, under a full-screen program, the color most of the
-//! grid's edge has, voted on frame by frame.
+//! The color of the window's padding: the theme's, or, under a
+//! full-screen program, the color most of the grid's edge has, voted
+//! on frame by frame.
 
 use crate::renderer::{AltBgPolicy, Renderer};
 use flux_types::{Color, TerminalGrid, num};
@@ -51,9 +51,7 @@ impl Renderer {
     ///   Claude Code tints individual rows and a corner sample
     ///   flashed the padding) so vim et al fill the window edge to
     ///   edge. Debounced: see [`PaddingVote`].
-    /// - Cooked and scrolled into history: the optional `scrolled_bg`
-    ///   tint, as a "not at the live tail" cue.
-    /// - Otherwise: the user's theme background.
+    /// - Otherwise: the user's theme background, scrolled up or not.
     pub(super) fn padding_color(&mut self, grid: &TerminalGrid, bottom_anchor: bool) -> Color {
         if !bottom_anchor && grid.rows > 0 && grid.cols > 0 {
             return match self.alt_bg_policy {
@@ -65,13 +63,7 @@ impl Renderer {
         // Leaving (or never on) the alt screen: reset the debounce
         // so the next alt-screen program starts a fresh election.
         self.alt_bg = PaddingVote::new();
-        if grid.display_offset > 0
-            && let Some(scrolled) = self.scrolled_bg
-        {
-            scrolled
-        } else {
-            self.clear_color
-        }
+        self.clear_color
     }
 
     /// Debounced perimeter-majority background for alt-screen padding.

@@ -13,9 +13,6 @@
 # Made for Flux, as Solarized has no color for it: behind a failed
 # header, red (#dc322f) mixed 25% into base2 (#eee8d5), giving
 # #eabaac.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#657b83) mixed 8% into the
-# background (#fdf6e3), giving #f1ecdb.
 name = "Solarized Light"
 
 background = "#fdf6e3"
@@ -91,5 +88,3 @@ pane_accent = "#268bd2e6"
 
 input_rule   = "#93a1a1"
 input_prompt = "#268bd2"
-
-scrolled_bg = "#f1ecdb"

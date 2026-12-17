@@ -14,9 +14,6 @@
 # bright_white #dacfb7), so that bright text can be told from normal.
 # Made for Flux, as Everforest has no color for it: behind the
 # notice, red (#e67e80) mixed 8% into bg0 (#2d353b), giving #3c3b41.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#d3c6aa) mixed 8% into the
-# background (#2d353b), giving #3a4144.
 name = "Everforest Dark"
 
 background = "#2d353b"
@@ -92,5 +89,3 @@ pane_accent = "#a7c080e6"
 
 input_rule   = "#475258"
 input_prompt = "#a7c080"
-
-scrolled_bg = "#3a4144"

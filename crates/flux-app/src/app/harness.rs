@@ -76,7 +76,6 @@ mod rerun;
 mod rerun_ways;
 mod scratch;
 mod scrollback;
-mod scrolled_tint;
 mod session;
 mod settings_colors;
 mod settings_edit;

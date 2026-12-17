@@ -17,9 +17,6 @@
 # red is too dark to read on its own tint.
 # Made for Flux, as Nord has no color for it: behind a failed header,
 # nord11 mixed 25% into nord1 (#3b4252), giving #5c4a58.
-# Made for Flux, as the source has no color for it: the window's
-# edge while scrolled up, the foreground (#d8dee9) mixed 8% into the
-# background (#2e3440), giving #3c424e.
 name = "Nord"
 
 background = "#2e3440"
@@ -95,5 +92,3 @@ pane_accent = "#88c0d0e6"
 
 input_rule   = "#434c5e"
 input_prompt = "#88c0d0"
-
-scrolled_bg = "#3c424e"
