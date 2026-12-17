@@ -38,9 +38,18 @@ impl App {
             log::error!("re-run block came with no pane to take a block from");
             return;
         };
-        let why = if terminal.is_executing() {
+        let running = terminal.is_executing();
+        let rerun = terminal.block_to_rerun();
+        self.say_why_not_filled(running, &rerun);
+    }
+
+    /// Why a block's line, `rerun`, fills no box while a program has
+    /// the keys, `running` saying whether a command runs: for the
+    /// block picked out, or the block a menu is of.
+    pub(super) fn say_why_not_filled(&mut self, running: bool, rerun: &Rerun) {
+        let why = if running {
             "a command is running"
-        } else if terminal.block_to_rerun() == Rerun::NoBlock {
+        } else if *rerun == Rerun::NoBlock {
             "no block to run again"
         } else {
             "this pane has no input box"

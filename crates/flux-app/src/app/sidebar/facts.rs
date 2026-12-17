@@ -131,8 +131,9 @@ fn git_file(file: &std::path::Path) -> Option<String> {
 }
 
 /// Current git branch for `cwd` (walking up; worktree `.git` files
-/// followed). None outside a repository.
-fn git_branch(cwd: &std::path::Path) -> Option<String> {
+/// followed). None outside a repository. The sidebar's, and a block's
+/// menu reads its folder's by it.
+pub(in crate::app) fn git_branch(cwd: &std::path::Path) -> Option<String> {
     let mut dir = Some(cwd);
     while let Some(d) = dir {
         let dot_git = d.join(".git");

@@ -20,6 +20,8 @@ use crate::blocks::BlockCapture;
 use crate::spans::{AbsRow, Span, SpanTracker};
 
 mod block_nav;
+mod block_ref;
+mod block_text;
 mod clear;
 mod feed;
 mod marks;
@@ -32,9 +34,12 @@ mod view;
 mod viewport;
 
 pub use crate::spans::Rerun;
+pub use block_ref::{BlockId, BlockRef};
+pub use block_text::{BlockPart, BlockText, Offers};
 pub use program::KeyboardAsked;
 use search::SearchState;
 pub use text::ScreenText;
+pub use view::Dots;
 pub use viewport::SelectMode;
 
 /// Extra history rows allocated above the configured scrollback.
@@ -218,6 +223,11 @@ pub struct TerminalState {
     /// Selected block (click / block-step keys), identified by its span's
     /// `prompt_start` so it survives scrolling. Highlighted whole.
     selected_block: Option<AbsRow>,
+    /// The block under the pointer, as the app last said: its dots are
+    /// painted (`view/dots.rs`).
+    hovered_block: Option<BlockId>,
+    /// Where the last snapshot painted the dots.
+    dots: Option<Dots>,
     /// Resolved color palette for named/indexed ANSI colors.
     theme: ResolvedTheme,
     event_rx: mpsc::Receiver<TermEvent>,
@@ -299,6 +309,8 @@ impl TerminalState {
             blocks_enabled: true,
             search: None,
             selected_block: None,
+            hovered_block: None,
+            dots: None,
             command_open: false,
             finished_commands: Vec::new(),
             last_command: None,

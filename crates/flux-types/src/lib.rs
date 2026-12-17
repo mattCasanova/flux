@@ -158,6 +158,9 @@ pub struct StickyHeader {
     pub failed: bool,
     /// Block still executing (no exit yet).
     pub running: bool,
+    /// The pointer is over the block: its dots (`⋮`) are drawn in the
+    /// bar's last cell.
+    pub dots: bool,
 }
 
 /// A grid of cells — the renderer's input.

@@ -11,11 +11,26 @@ pub(super) use input_bar::bar_cursor;
 use super::{App, PopupState};
 
 impl App {
-    /// Render every pane of the current tab. The focused pane decides
+    /// Render every pane of the current tab, the dots on the block
+    /// under the pointer. The focused pane decides
     /// the window's padding color and shows the shell cursor when the
     /// PTY owns the keyboard (alt screen OR a running command — sudo,
     /// ssh, REPLs); at the prompt the input bar owns cursor display.
     pub(super) fn update_display(&mut self) {
+        // Which block is hovered, before the grids that paint its dots
+        // are read; asked again once they are, since the rows may have
+        // moved under the pointer (a scroll moves the bottom anchor).
+        self.show_block_hover();
+        self.read_panes();
+        if self.block_under_pointer() != self.block_hover_shown() {
+            self.show_block_hover();
+            self.read_panes();
+        }
+        self.hold_block_menu();
+    }
+
+    /// Hand the renderer a snapshot of each pane on screen.
+    fn read_panes(&mut self) {
         let Some(tab) = self.term.mux.focused_tab_mut() else {
             return;
         };

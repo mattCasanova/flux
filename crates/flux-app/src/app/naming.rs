@@ -156,6 +156,7 @@ impl App {
         }
         self.aim_rail();
         self.hover_under_pointer();
+        self.correct_block_hover();
         self.update_sidebar();
         self.view.request_redraw();
     }
@@ -201,6 +202,7 @@ impl App {
         self.aim_rail();
         self.update_sidebar();
         self.hover_under_pointer();
+        self.correct_block_hover();
         self.view.request_redraw();
     }
 

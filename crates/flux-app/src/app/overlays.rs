@@ -1,7 +1,8 @@
 //! The modal overlays: the shortcut cheat sheet, the command palette,
-//! the menu under the sidebar's plus and the theme picker. Content
-//! comes from `crate::palette` and `crate::theme_picker` (pure); this
-//! file opens and closes them and routes keys while one is up.
+//! the menus hung from a thing (`menu.rs`) and the theme picker.
+//! Content comes from `crate::palette` and `crate::theme_picker`
+//! (pure); this file opens and closes them and routes keys while one
+//! is up.
 //!
 //! All are modal: while one is open it sees every key first — global
 //! shortcuts included — so nothing happens behind it.
@@ -10,9 +11,11 @@
 //! That is a preview only: the config is not touched until Enter, and
 //! leaving any other way puts back the theme that was there.
 
+mod menu;
 mod plus_menu;
 mod state;
 
+pub(crate) use menu::{MenuAnchor, OpenMenu};
 pub(crate) use state::{Overlays, PopupState};
 
 use flux_renderer::{NoticeTone, OverlayHit};
@@ -37,7 +40,7 @@ impl App {
             }
             PopupState::Shortcuts
             | PopupState::Palette
-            | PopupState::PlusMenu
+            | PopupState::Menu(_)
             | PopupState::Themes => {
                 self.close_overlay();
             }
@@ -208,36 +211,28 @@ impl App {
         }
     }
 
-    /// The mouse while an overlay is open. A left press on a row of
-    /// the palette, the plus's menu or the theme picker picks it, as
-    /// Enter would. A press elsewhere on their panel does nothing; one
-    /// outside it closes the overlay, and so does a left press on the
-    /// plus while its menu is open. Either way the press and its
-    /// release go no further: nothing reaches the panes, the sidebar
-    /// or a running program.
+    /// The mouse while an overlay is open. A press while a menu is open
+    /// is the menu's (`menu.rs`). A left press on a row of the palette
+    /// or the theme picker picks it, as Enter would. A press elsewhere
+    /// on their panel does nothing; one outside it closes the overlay.
+    /// Either way the press and its release go no further: nothing
+    /// reaches the panes, the sidebar or a running program.
     pub(super) fn handle_overlay_mouse_press(&mut self, button: winit::event::MouseButton) {
         self.mouse.swallow_release = true;
         if self.asking_to_quit() {
             return self.press_quit_dialog(button);
         }
-        if self.plus_closes_its_menu(button) {
-            return;
+        if matches!(self.overlays.popup, PopupState::Menu(_)) {
+            return self.press_on_menu(button);
         }
         // The shortcut sheet has nothing to pick: any press puts it
         // away, as it always has.
         if matches!(self.overlays.popup, PopupState::Shortcuts) {
             return self.close_overlay();
         }
-        let row = match self.overlay_under_pointer() {
-            OverlayHit::Outside => return self.close_overlay(),
-            OverlayHit::Panel => return,
-            OverlayHit::Row(row) => row,
-        };
-        // Only the left button picks. And not the second click of a
-        // double-click on the row that opened this overlay.
-        if button != winit::event::MouseButton::Left || self.pointer_is_on_click_guard() {
+        let Some(row) = self.row_to_pick(button) else {
             return;
-        }
+        };
         // Rows are counted from the first one shown; the lists count
         // from their own start. The selected row is known both ways.
         let shown_selected = self
@@ -263,7 +258,6 @@ impl App {
                     self.guard_pointer();
                 }
             }
-            PopupState::PlusMenu => self.pick_from_plus_menu(row, true),
             PopupState::Themes => {
                 let first = match shown_selected {
                     Some(shown) => self.overlays.theme_picker.selected.saturating_sub(shown),
@@ -274,12 +268,30 @@ impl App {
                 self.keep_picked_theme();
             }
             PopupState::Shortcuts
+            | PopupState::Menu(_)
             | PopupState::Hidden
             | PopupState::Autocomplete
             | PopupState::Search => {
                 log::error!("a row was clicked in an overlay that has none to pick");
             }
         }
+    }
+
+    /// The row of the open overlay this press picks, if any. Off the
+    /// panel the overlay closes; on the panel but no row, nothing. Only
+    /// the left button picks, and not the second click of a
+    /// double-click on what opened the overlay.
+    fn row_to_pick(&mut self, button: winit::event::MouseButton) -> Option<usize> {
+        let row = match self.overlay_under_pointer() {
+            OverlayHit::Outside => {
+                self.close_overlay();
+                return None;
+            }
+            OverlayHit::Panel => return None,
+            OverlayHit::Row(row) => row,
+        };
+        (button == winit::event::MouseButton::Left && !self.pointer_is_on_click_guard())
+            .then_some(row)
     }
 
     pub(super) fn handle_overlay_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
@@ -331,8 +343,10 @@ impl App {
         }
         self.mouse.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile. And
-        // the plus, lit for its menu, may be left lit for nothing.
+        // the plus, lit for its menu, may be left lit for nothing; a
+        // block's dots likewise.
         self.hover_under_pointer();
+        self.correct_block_hover();
         self.update_sidebar();
         self.aim_rail();
         if let Some(renderer) = &mut self.view.renderer {
@@ -347,36 +361,34 @@ impl App {
     /// called after a resize, since the panel is laid out per window.
     pub(super) fn refresh_overlay(&mut self) {
         self.refresh_quit_dialog();
-        let Some(renderer) = &mut self.view.renderer else {
+        let Some(renderer) = &self.view.renderer else {
             return;
         };
-        match self.overlays.popup {
-            PopupState::Shortcuts => {
-                renderer.set_overlay(Some(&crate::palette::cheat_sheet(&self.prefs.keymap)));
-            }
+        let panel = match &self.overlays.popup {
+            PopupState::Shortcuts => crate::palette::cheat_sheet(&self.prefs.keymap),
             PopupState::Palette => {
                 let capacity = renderer.overlay_body_capacity(true, true);
-                renderer.set_overlay(Some(
-                    &self.overlays.palette.panel(&self.prefs.keymap, capacity),
-                ));
+                self.overlays.palette.panel(&self.prefs.keymap, capacity)
             }
-            PopupState::PlusMenu => {
-                // Hung from the plus as drawn now: its place moves with
-                // the scale. With no plus drawn, nothing holds it up.
-                let Some(foot) = plus_menu::foot_of_plus(renderer) else {
-                    return self.close_overlay();
-                };
-                let panel = self.overlays.plus_menu.panel(&self.prefs.keymap, foot);
-                renderer.set_overlay(Some(&panel));
-            }
+            // Hung from its anchor as it is now: the plus's place moves
+            // with the scale. With nothing to hang from, it closes.
+            PopupState::Menu(open) => match self.menu_panel(open) {
+                Some(panel) => panel,
+                None => return self.close_overlay(),
+            },
             PopupState::Themes => {
                 let capacity = renderer.overlay_body_capacity(true, true);
-                renderer.set_overlay(Some(&self.overlays.theme_picker.panel(capacity)));
+                self.overlays.theme_picker.panel(capacity)
             }
             PopupState::Hidden | PopupState::Autocomplete | PopupState::Search => return,
+        };
+        if let Some(renderer) = &mut self.view.renderer {
+            renderer.set_overlay(Some(&panel));
         }
-        // The rows may have moved under a pointer that did not.
+        // The rows may have moved under a pointer that did not. A
+        // popup just opened covers the dots.
         self.handle_overlay_pointer();
+        self.correct_block_hover();
         self.view.request_redraw();
     }
 
@@ -398,8 +410,8 @@ impl App {
         let themes = match self.overlays.popup {
             PopupState::Palette => false,
             PopupState::Themes => true,
-            // The menu has no query: its keys never reach the lists'.
-            PopupState::PlusMenu => return self.key_in_plus_menu(event),
+            // A menu has no query: its keys never reach the lists'.
+            PopupState::Menu(_) => return self.key_in_menu(event),
             // The cheat sheet has nothing to type into, and the rest
             // are not modal: their keys never come here.
             PopupState::Shortcuts

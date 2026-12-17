@@ -1,4 +1,4 @@
-//! From a pixel to the pane and the cell under it.
+//! From a pixel to the pane and the cell under it, and back.
 
 use winit::dpi::PhysicalPosition;
 
@@ -6,13 +6,22 @@ use flux_types::CellPos;
 use flux_types::num;
 
 use super::super::App;
+use crate::mux::Pane;
+
+/// A pane's viewport, cell width and height, bottom-anchor shift in
+/// rows, and grid columns and rows: everything pixel→cell mapping
+/// needs.
+type Geometry = (flux_types::Rect, f64, f64, usize, usize, usize);
 
 impl App {
-    /// The focused pane's viewport, cell metrics, and bottom-anchor
-    /// shift — everything pixel→cell mapping needs.
-    fn focused_pane_geometry(&self) -> Option<(flux_types::Rect, f64, f64, usize, usize, usize)> {
+    /// The focused pane's geometry.
+    fn focused_pane_geometry(&self) -> Option<Geometry> {
+        self.geometry_of(self.term.mux.focused_pane()?)
+    }
+
+    /// `pane`'s geometry, as last drawn.
+    fn geometry_of(&self, pane: &Pane) -> Option<Geometry> {
         let renderer = self.view.renderer.as_ref()?;
-        let pane = self.term.mux.focused_pane()?;
         let m = renderer.cell_metrics();
         Some((
             pane.viewport,
@@ -24,30 +33,51 @@ impl App {
         ))
     }
 
+    /// The geometry of pane `id`, when it is on screen in the tab in
+    /// front.
+    fn shown_geometry(&self, id: u64) -> Option<Geometry> {
+        let tab = self.term.mux.focused_tab()?;
+        let pane = tab.visible_panes().into_iter().find(|pane| pane.id == id)?;
+        self.geometry_of(pane)
+    }
+
     /// Map a physical pixel position to a cell of the FOCUSED pane's
     /// grid. Returns `None` outside that pane (padding, other panes,
     /// bottom-anchor blank space above the output, the input bar).
     pub(in crate::app) fn pixel_to_cell(&self, pos: PhysicalPosition<f64>) -> Option<CellPos> {
-        let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = self.focused_pane_geometry()?;
+        cell_at(self.focused_pane_geometry()?, pos)
+    }
 
-        let x = pos.x - f64::from(vp.x);
-        let y = pos.y - f64::from(vp.y);
-        if x < 0.0 || y < 0.0 || x >= f64::from(vp.width) || y >= f64::from(vp.height) {
+    /// As [`Self::pixel_to_cell`], for pane `id`, on screen in the tab
+    /// in front.
+    pub(in crate::app) fn pixel_to_cell_in(
+        &self,
+        id: u64,
+        pos: PhysicalPosition<f64>,
+    ) -> Option<CellPos> {
+        cell_at(self.shown_geometry(id)?, pos)
+    }
+
+    /// The pixels of the cell at `at` of pane `id`'s grid, as drawn;
+    /// with `on_bar`, the cell of that column on the header that
+    /// sticks to the pane's top edge, drawn there whatever the shift.
+    pub(in crate::app) fn cell_rect_in(
+        &self,
+        id: u64,
+        at: CellPos,
+        on_bar: bool,
+    ) -> Option<flux_types::Rect> {
+        let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = self.shown_geometry(id)?;
+        if at.col >= cols || at.row >= rows {
             return None;
         }
-
-        let col = num::usize_from_f64(x / cell_w);
-        let visual_row = num::usize_from_f64(y / cell_h);
-
-        // Undo the bottom-anchor shift: visual row N shows grid row
-        // N - y_shift_rows. Clicks in the blank space above the output
-        // have no grid cell.
-        let row = visual_row.checked_sub(y_shift_rows)?;
-
-        if row >= rows || col >= cols {
-            return None;
-        }
-        Some(CellPos { col, row })
+        let row = if on_bar { 0 } else { at.row + y_shift_rows };
+        Some(flux_types::Rect::new(
+            vp.x + num::f32_from_f64(num::f64_from_usize(at.col) * cell_w),
+            vp.y + num::f32_from_f64(num::f64_from_usize(row) * cell_h),
+            num::f32_from_f64(cell_w),
+            num::f32_from_f64(cell_h),
+        ))
     }
 
     /// Like `pixel_to_cell`, but clamps to the nearest edge cell so a
@@ -78,4 +108,29 @@ impl App {
     pub(super) fn pointer_in_right_half(&self, pos: PhysicalPosition<f64>) -> bool {
         self.pixel_to_cell_clamped(pos).1
     }
+}
+
+/// The cell at `pos` of a pane of `geometry`. None outside its grid
+/// (padding, other panes, the bottom-anchor blank above the output,
+/// the input bar).
+fn cell_at(geometry: Geometry, pos: PhysicalPosition<f64>) -> Option<CellPos> {
+    let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = geometry;
+    let x = pos.x - f64::from(vp.x);
+    let y = pos.y - f64::from(vp.y);
+    if x < 0.0 || y < 0.0 || x >= f64::from(vp.width) || y >= f64::from(vp.height) {
+        return None;
+    }
+
+    let col = num::usize_from_f64(x / cell_w);
+    let visual_row = num::usize_from_f64(y / cell_h);
+
+    // Undo the bottom-anchor shift: visual row N shows grid row
+    // N - y_shift_rows. Clicks in the blank space above the output
+    // have no grid cell.
+    let row = visual_row.checked_sub(y_shift_rows)?;
+
+    if row >= rows || col >= cols {
+        return None;
+    }
+    Some(CellPos { col, row })
 }

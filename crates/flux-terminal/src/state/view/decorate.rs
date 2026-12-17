@@ -28,6 +28,10 @@ pub(in crate::state) fn format_duration(d: std::time::Duration) -> String {
     }
 }
 
+/// How many cells at the right end of a block's first header row are
+/// kept for its dots: a blank, then the dots in the last.
+const KEPT_FOR_DOTS: usize = 2;
+
 /// True for a block whose command ended with a code other than 0.
 fn failed(span: &Span) -> bool {
     span.exit_code.is_some_and(|code| code != 0)
@@ -130,8 +134,12 @@ impl TerminalState {
     }
 
     /// Write `✘ code · duration` (failed) or a dim duration
-    /// (succeeded) at the right edge of the first header row, only if
-    /// that space is blank (a right prompt lives there otherwise).
+    /// (succeeded) at the right end of the first header row: a blank
+    /// after it, then the cells kept for the dots ([`KEPT_FOR_DOTS`]),
+    /// in the same place whether or not they are shown. Only where
+    /// those cells, the label's and the one before it are all blank
+    /// and none is half of a wide character (a right prompt or a long
+    /// command lives there otherwise), and in a pane wide enough.
     fn label_outcome(&self, grid: &mut TerminalGrid, span: &Span, lo: AbsRow) {
         let rows = num::i64_from_usize(self.rows);
         if span.prompt_start < lo || span.prompt_start >= lo + rows {
@@ -146,12 +154,20 @@ impl TerminalState {
             (false, None) => return,
         };
         let row = num::usize_from_i64(span.prompt_start - lo);
-        let width = label.chars().count() + 1;
-        if width > self.cols {
+        let Some(start_col) = label
+            .chars()
+            .count()
+            .checked_add(1 + KEPT_FOR_DOTS)
+            .and_then(|width| self.cols.checked_sub(width))
+        else {
             return;
-        }
-        let start_col = self.cols - width;
-        let blank = (start_col..self.cols).all(|col| grid.get(row, col).character == ' ');
+        };
+        let blank = (start_col.saturating_sub(1)..self.cols).all(|col| {
+            let cell = grid.get(row, col);
+            let half = cell.flags.contains(CellFlags::WIDE_CHAR)
+                || cell.flags.contains(CellFlags::WIDE_SPACER);
+            cell.character == ' ' && !half
+        });
         if !blank {
             return;
         }
@@ -198,20 +214,14 @@ impl TerminalState {
                 return None;
             };
             let from = if r == echo_row { echo_col } else { 0 };
-            command.extend(
-                grid_row
-                    .into_iter()
-                    .take(self.cols)
-                    .skip(from)
-                    .map(|cell| cell.c)
-                    .filter(|ch| *ch != '\0'),
-            );
+            command.push_str(&self.copied_cells(grid_row, from));
         }
         let command = command.trim().to_string();
         (!command.is_empty()).then(|| flux_types::StickyHeader {
             command,
             failed: span.exit_code.is_some_and(|code| code != 0),
             running: !span.is_closed(),
+            dots: self.dots_on(&span),
         })
     }
 }
