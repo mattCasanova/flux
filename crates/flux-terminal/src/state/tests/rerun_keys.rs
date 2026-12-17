@@ -95,36 +95,28 @@ fn a_key_at_the_prompt_costs_the_next_command_its_line() {
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);
 }
 
-/// Ctrl+L alone from the box at a prompt has the shell draw its
-/// prompt again, its line as it was (`A B`): a line sent before it
-/// is still kept by its start. Not so Ctrl+L to a running command,
-/// which may read it, nor Ctrl+L with more, Esc or Ctrl+D: those may
-/// sit on the shell's line. Wrong builds: Ctrl+L as any key ("ls" not
-/// kept); Ctrl+L left alone wherever it goes, or found anywhere in
-/// the keys ("pwd" kept).
+/// Ctrl+L from the box at a prompt is a key like any other: most
+/// shells clear the screen for it, but bash in vi insert mode puts it
+/// on the line, and ran `^Lecho n1` for the next submit. So the
+/// command after it keeps no line, and a line waiting when it is sent
+/// becomes keys that wait: its own start keeps none, nor does the
+/// next command's. Wrong builds: Ctrl+L at a prompt leaving what
+/// waits ("echo n1" and "ls" kept); Ctrl+L making it unknown ("pwd"
+/// kept).
 #[test]
-fn ctrl_l_at_a_prompt_leaves_a_line_waiting() {
+fn ctrl_l_at_a_prompt_costs_the_next_command_its_line() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    prompt(&mut state);
+    state.keys_sent(b"\x0c");
+    ran(&mut state, "echo n1", &[]);
+    assert_eq!(state.block_to_rerun(), Rerun::NotKept);
     prompt(&mut state);
     state.submitted("ls");
     state.keys_sent(b"\x0c");
     prompt(&mut state);
     state.feed(C);
     state.feed(&d(0));
-    assert_eq!(state.block_to_rerun(), line("ls"));
-    for keys in [&b"\x0cx"[..], b"\x1b", b"\x04"] {
-        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-        prompt(&mut state);
-        state.keys_sent(keys);
-        ran(&mut state, "pwd", &[]);
-        assert_eq!(state.block_to_rerun(), Rerun::NotKept, "{keys:?}");
-    }
-    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-    prompt(&mut state);
-    state.submitted("cat");
-    state.feed(C);
-    state.keys_sent(b"\x0c");
-    state.feed(&d(0));
+    assert_eq!(state.block_to_rerun(), Rerun::NotKept);
     ran(&mut state, "pwd", &[]);
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);
 }

@@ -110,7 +110,10 @@
 //!   no line; nor does any start before it, nor the first after a
 //!   control key other than Ctrl+C from the box at a prompt, nor a
 //!   line submitted between Ctrl+C at a prompt and the shell's marks
-//!   for it.
+//!   for it. Ctrl+L is such a key: most shells clear the screen for
+//!   it, but a key is the shell's to read, and bash in vi insert mode
+//!   puts it on the line as text, so the command after it keeps no
+//!   line.
 //! - Bash closes a block for Ctrl+C or a comment at the prompt, with
 //!   a start and an end: it keeps no line, and running it again says
 //!   so.
