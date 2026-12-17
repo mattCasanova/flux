@@ -44,16 +44,31 @@ pub(super) fn stop(process: &mut impl Process, room: Duration) -> Result<(), Wai
 }
 
 /// git ran past its time limit and Flux stopped it: `stopped` is how
-/// that went. It is a timeout either way. A stop that broke is logged
-/// here; one that gave up was logged where it gave up.
+/// that went. It is a timeout either way.
 pub(super) fn past_limit(stopped: Result<(), Waited>) -> Waited {
+    logged(stopped, "ran past its time limit");
+    Waited::TimedOut
+}
+
+/// git printed past the cap and Flux stopped it: `stopped` is how that
+/// went. What was read stands, cut, either way: it is git's output up
+/// to the cap, which is whole as far as it goes (a reader leaves out
+/// the record the cap cut in two), and Flux reads no more of it. A
+/// git the kill did not end within [`AFTER_KILL`] does not make the
+/// call a timeout: its time limit is not what ended it.
+pub(super) fn past_cap(stopped: Result<(), Waited>) {
+    logged(stopped, "printed past the cap");
+}
+
+/// Log a stop that broke, git having done `what` first. One that gave
+/// up was logged where it gave up.
+fn logged(stopped: Result<(), Waited>, what: &str) {
     match stopped {
         Ok(()) | Err(Waited::TimedOut) => {}
         Err(Waited::Broken(error)) => {
-            log::warn!("git ran past its time limit and could not be stopped: {error}");
+            log::warn!("git {what} and could not be stopped: {error}");
         }
     }
-    Waited::TimedOut
 }
 
 #[cfg(test)]
@@ -63,7 +78,7 @@ mod tests {
 
     use log::Level;
 
-    use super::{Process, Waited, past_limit, stop};
+    use super::{Process, Waited, past_cap, past_limit, stop};
 
     /// A process whose kill fails with `kill_fails`, and which ends at
     /// the look after `ends_after` looks, or cannot be looked at.
@@ -158,6 +173,22 @@ mod tests {
             panic!("{stopped:?}")
         };
         assert_eq!(error.to_string(), "no child");
+    }
+
+    /// The call is a cut whatever the stop gave (`past_cap` returns
+    /// nothing to make it else); a stop that broke is logged.
+    #[test]
+    fn past_the_cap_a_stop_that_broke_is_logged() {
+        let broken = Err(Waited::Broken(io::Error::other("no child")));
+        let ((), log) = flux_testlog::logged(|| past_cap(broken));
+        assert_eq!(
+            warned(&log),
+            ["git printed past the cap and could not be stopped: no child"]
+        );
+        for stopped in [Ok(()), Err(Waited::TimedOut)] {
+            let ((), log) = flux_testlog::logged(|| past_cap(stopped));
+            assert_eq!(log, []);
+        }
     }
 
     #[test]

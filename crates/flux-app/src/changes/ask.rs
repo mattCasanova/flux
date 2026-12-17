@@ -31,7 +31,7 @@ use flux_changes::records::End;
 use super::AskError;
 use crate::stopwatch::Stopwatch;
 use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
-use stop::{AFTER_KILL, Process, past_limit};
+use stop::{AFTER_KILL, Process, past_cap, past_limit};
 
 /// How long a call may take.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -264,7 +264,9 @@ impl Running {
             match self.look() {
                 Ok(Look::Ended(status)) => return Ok(self.ended(Some(status))),
                 Ok(Look::Over) => {
-                    self.stop()?;
+                    // The cap ended the call: what was read stands,
+                    // cut, however the stop went.
+                    past_cap(self.stop());
                     return Ok(self.ended(None));
                 }
                 Ok(Look::Running) => {}
