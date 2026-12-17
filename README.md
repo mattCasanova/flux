@@ -206,6 +206,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |
+| `Cmd+K` | clear the pane: the scrollback and blocks go; the prompt and what you typed stay |
 | `Cmd+Z` / `Cmd+Shift+Z` | undo / redo in the input box |
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 

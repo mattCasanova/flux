@@ -83,8 +83,7 @@ impl TerminalState {
                 StreamEvent::ScreenCleared => self.screen_cleared(),
                 StreamEvent::HistoryCleared => {
                     if !self.is_alt_screen() {
-                        self.tracker.history_cleared(history_before);
-                        self.view_floor = self.screen_top();
+                        self.history_gone(history_before);
                     }
                 }
                 StreamEvent::Reset => {

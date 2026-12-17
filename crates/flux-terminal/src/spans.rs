@@ -225,6 +225,17 @@ impl SpanTracker {
         self.prune();
     }
 
+    /// The pane was cleared down to its live prompt (Cmd+K): every
+    /// span but the prompt's goes, and the row the prompt starts on
+    /// is returned. `None`, with nothing gone, when the shell is not
+    /// waiting at a prompt.
+    pub(crate) fn keep_only_live_prompt(&mut self) -> Option<AbsRow> {
+        let live = *self.spans.back().filter(|span| span.at_prompt())?;
+        self.spans.clear();
+        self.spans.push_back(live);
+        Some(live.prompt_start)
+    }
+
     /// RIS — screen and history wiped. Nothing to decorate any more.
     pub(crate) fn reset(&mut self, history_before: usize) {
         self.dropped += num::i64_from_usize(history_before);
@@ -433,6 +444,32 @@ mod tests {
         t.output_start(7, Instant::now());
         t.tracking_lost();
         assert_eq!((t.spans().count(), t.dropped()), (0, 4));
+    }
+
+    /// Cleared to the live prompt: the prompt's span alone is left,
+    /// and its first row is said. With a command running there is no
+    /// prompt to keep, and nothing goes.
+    #[test]
+    fn only_the_live_prompt_is_kept_and_only_when_there_is_one() {
+        let mut t = SpanTracker::new();
+        t.prompt_start(0);
+        t.output_start(1, Instant::now());
+        t.command_end(3, Some(0), Instant::now());
+        t.prompt_start(3);
+        t.output_start(4, Instant::now());
+        assert_eq!(t.keep_only_live_prompt(), None);
+        assert_eq!(t.spans().count(), 2, "nothing went");
+        t.command_end(6, Some(1), Instant::now());
+        t.prompt_start(6);
+        t.prompt_end(7, 2);
+        assert_eq!(t.keep_only_live_prompt(), Some(6));
+        let left: Vec<_> = t.spans().copied().collect();
+        assert_eq!(left.len(), 1);
+        assert_eq!(
+            (left[0].prompt_start, left[0].prompt_end),
+            (6, Some((7, 2)))
+        );
+        assert_eq!(t.live_prompt(), Some((6, 7)));
     }
 
     /// A closed block goes only when its last row has gone.

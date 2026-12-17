@@ -16,6 +16,7 @@ mod actions;
 mod blocks;
 mod camera;
 mod cards;
+mod clear_pane;
 mod clipboard;
 mod clipboard_flood;
 mod completion;

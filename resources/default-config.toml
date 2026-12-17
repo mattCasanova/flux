@@ -223,6 +223,7 @@ enabled = true
 # prev_block       = "cmd+shift+up"    # Linux: ctrl+alt+up
 # next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
 # copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
+# clear_pane       = "cmd+k"           # scrollback and blocks go; prompt and typing stay. Linux: ctrl+shift+k
 #
 # -- Config --
 # sidebar_rail     = "cmd+shift+b"     # sidebar as icons, or back to full. Linux: ctrl+alt+b
