@@ -38,7 +38,7 @@ const TICK: Duration = Duration::from_millis(1);
 
 /// `-c` settings for every call. A setting given this way outranks
 /// the repository's config.
-pub(super) const SETTINGS: &[&str] = &[
+const SETTINGS: &[&str] = &[
     // The file-system monitor is a program the config names, and
     // status and diff start it.
     "core.fsmonitor=false",
@@ -64,7 +64,7 @@ pub(super) const SETTINGS: &[&str] = &[
 ];
 
 /// Environment set for every call.
-pub(super) const ENV: &[(&str, &str)] = &[
+const ENV: &[(&str, &str)] = &[
     // No lock is taken for a refresh of the index that is only a
     // help: the user's own git in a pane is not refused for it.
     ("GIT_OPTIONAL_LOCKS", "0"),
@@ -83,7 +83,7 @@ pub(super) const ENV: &[(&str, &str)] = &[
 
 /// Environment taken away: each would point git at another
 /// repository or index, add settings, or name a diff program.
-pub(super) const UNSET: &[&str] = &[
+const UNSET: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -104,8 +104,9 @@ pub(crate) struct Git {
     program: PathBuf,
     limit: Duration,
     most_output: usize,
-    /// More environment, set last: tests keep the owner's config out
-    /// with it.
+    /// More environment, as if Flux had been started with it: tests
+    /// keep the owner's config out with it, and stand in for what a
+    /// parent process hands down. [`UNSET`] and [`ENV`] still win.
     env: Vec<(OsString, OsString)>,
 }
 
@@ -136,7 +137,8 @@ impl Git {
         }
     }
 
-    /// The same, with `key` set to `value` in git's environment.
+    /// The same, with `key` set to `value` in the environment git
+    /// inherits, before [`UNSET`] and [`ENV`] are applied.
     #[cfg(test)]
     pub(crate) fn env(mut self, key: impl Into<OsString>, value: impl Into<OsString>) -> Self {
         self.env.push((key.into(), value.into()));
@@ -211,11 +213,11 @@ impl Git {
         }
         command.args(filters_off(call.filters_off));
         command.args(&call.args);
+        command.envs(self.env.iter().map(|(key, value)| (key, value)));
         for name in UNSET {
             command.env_remove(name);
         }
         command.envs(ENV.iter().copied());
-        command.envs(self.env.iter().map(|(key, value)| (key, value)));
         command
     }
 }

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::repo::Repo;
 use crate::changes::AskError;
-use crate::changes::ask::{self, Call, Git};
+use crate::changes::ask::{Call, Git};
 use crate::changes::calls::Side;
 use crate::changes::records::End;
 
@@ -172,15 +172,60 @@ fn recorded(repo: &Repo) -> Vec<(Vec<String>, Vec<String>)> {
         .collect()
 }
 
-#[test]
-fn every_call_carries_the_settings_that_keep_programs_from_running() {
-    let repo = Repo::new("ask-settings");
+/// The settings every call carries, written out: a line taken from
+/// `ask.rs` is a line this list still asks for.
+const SETTINGS: [&str; 9] = [
+    "core.fsmonitor=false",
+    "core.hooksPath=/dev/null",
+    "diff.external=",
+    "core.untrackedCache=false",
+    "protocol.allow=never",
+    "safe.bareRepository=explicit",
+    "core.quotepath=false",
+    "core.pager=cat",
+    "diff.suppressBlankEmpty=false",
+];
+
+/// The environment every call sets, written out.
+const ENV: [&str; 6] = [
+    "GIT_OPTIONAL_LOCKS=0",
+    "GIT_TERMINAL_PROMPT=0",
+    "GIT_PAGER=cat",
+    "GIT_NO_LAZY_FETCH=1",
+    "GIT_LITERAL_PATHSPECS=1",
+    "LC_ALL=C",
+];
+
+/// The environment every call takes off, written out.
+const UNSET: [&str; 12] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_DIFF_OPTS",
+    "GIT_ATTR_SOURCE",
+];
+
+/// A fake git that writes down each call it is handed.
+fn recording_git(repo: &Repo) -> Git {
     let calls = repo.dir().join("calls");
     let script = format!(
         "for a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{0}'; echo --env-- >> '{0}'; env >> '{0}'; echo --end-- >> '{0}'",
         calls.display()
     );
-    let git = repo.fake_git(&script, Duration::from_secs(5));
+    repo.fake_git(&script, Duration::from_secs(5))
+}
+
+#[test]
+fn every_call_carries_the_settings_that_keep_programs_from_running() {
+    let repo = Repo::new("ask-settings");
+    let git = recording_git(&repo);
     drop(git.root(repo.root()));
     drop(git.status(repo.root()));
     let off = [OsString::from("with.dots")];
@@ -193,8 +238,8 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
         repo.root().display().to_string(),
         "--no-pager".to_owned(),
     ];
-    for setting in ask::SETTINGS {
-        prefix.extend(["-c".to_owned(), (*setting).to_owned()]);
+    for setting in SETTINGS {
+        prefix.extend(["-c".to_owned(), setting.to_owned()]);
     }
     let calls = recorded(&repo);
     let commands: Vec<&str> = calls
@@ -204,8 +249,11 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
     assert_eq!(commands, ["rev-parse", "config", "status", "-c"]);
     for (args, env) in &calls {
         assert_eq!(args[..prefix.len()], prefix[..]);
-        for (key, value) in ask::ENV {
-            assert!(env.contains(&format!("{key}={value}")), "{key} in {env:?}");
+        for setting in ENV {
+            assert!(
+                env.iter().any(|line| line == setting),
+                "{setting} in {env:?}"
+            );
         }
     }
     let filters: Vec<String> = ["clean=", "smudge=", "process=", "required=false"]
@@ -214,6 +262,54 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
         .chain(["status".to_owned()])
         .collect();
     assert_eq!(calls[3].0[prefix.len()..], filters[..]);
+}
+
+/// Each name Flux takes off, set in the environment it was started
+/// with, reaches no call of git.
+#[test]
+fn no_variable_flux_takes_off_reaches_git() {
+    let repo = Repo::new("ask-unset");
+    let git = UNSET.iter().fold(recording_git(&repo), |git, name| {
+        git.env(*name, "/flux-test/inherited")
+    });
+    drop(git.root(repo.root()));
+    drop(git.status(repo.root()));
+    let calls = recorded(&repo);
+    assert_eq!(calls.len(), 3);
+    for (_, env) in &calls {
+        assert!(env.iter().any(|line| line.starts_with("HOME=")), "{env:?}");
+        for name in UNSET {
+            let given = format!("{name}=");
+            assert!(
+                !env.iter().any(|line| line.starts_with(&given)),
+                "{name} in {env:?}"
+            );
+        }
+    }
+}
+
+/// A `GIT_DIR` handed down to Flux (as a git hook hands one to what
+/// it runs) does not send its git to that repository.
+#[test]
+fn a_git_dir_flux_was_started_with_does_not_send_git_elsewhere() {
+    let repo = Repo::new("ask-git-dir");
+    let other = repo.other_repository("other", &[("elsewhere.txt", "there\n")]);
+    repo.write("here.txt", "here\n");
+    let elsewhere = other.join(".git");
+    let shown = |git: &Git| -> Vec<String> {
+        let status = git.status(repo.root()).unwrap();
+        status
+            .entries
+            .iter()
+            .map(|entry| entry.path.shown())
+            .collect()
+    };
+    let flux = repo.flux_git().env("GIT_DIR", &elsewhere);
+    assert_eq!(shown(&flux), ["here.txt"]);
+    // The trap is real: git that is handed it reads that repository.
+    let handed = format!("GIT_DIR='{}' exec git \"$@\"", elsewhere.display());
+    let leaky = repo.fake_git(&handed, Duration::from_secs(5));
+    assert_eq!(shown(&leaky), ["elsewhere.txt", "here.txt"]);
 }
 
 #[test]

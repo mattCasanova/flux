@@ -154,14 +154,7 @@ fn each_kind_of_conflict_a_merge_leaves_is_read() {
 #[test]
 fn a_submodule_with_another_commit_is_read_and_its_inside_is_not_looked_at() {
     let repo = Repo::new("status-submodule");
-    let inner = repo.dir().join("inner");
-    std::fs::create_dir_all(&inner).unwrap();
-    for args in [
-        &["init", "-q", "-b", "main"][..],
-        &["commit", "-q", "--allow-empty", "-m", "one"],
-    ] {
-        assert!(repo.plain_git_in(&inner, args).status.success());
-    }
+    let inner = repo.other_repository("inner", &[]);
     repo.write("file.txt", "file\n");
     repo.git(&["submodule", "add", "-q", inner.to_str().unwrap(), "sub"]);
     repo.commit_all("with a submodule");

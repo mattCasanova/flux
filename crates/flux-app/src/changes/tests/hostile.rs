@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use super::repo::Repo;
 use crate::changes::AskError;
+use crate::changes::ask::Git;
 use crate::changes::calls::Side;
 use crate::changes::summary::Changes;
 
@@ -49,7 +50,13 @@ fn markers_taken(repo: &Repo) -> BTreeSet<String> {
 /// again to know whether it changed. An hour back: a time after the
 /// index's own would leave git unsure, and it would write nothing.
 fn touch(file: &Path) {
-    let earlier = SystemTime::now() - Duration::from_secs(3600);
+    touch_back(file, 1);
+}
+
+/// The same, `hours` back: two calls a different number of hours
+/// back give the file two different times.
+fn touch_back(file: &Path, hours: u64) {
+    let earlier = SystemTime::now() - Duration::from_secs(3600 * hours);
     std::fs::File::options()
         .write(true)
         .open(file)
@@ -132,6 +139,11 @@ fn set_the_traps(repo: &Repo) {
     for (key, way) in config {
         repo.git(&["config", key, &payload(repo, way)]);
     }
+    set_the_hook(repo);
+}
+
+/// A `post-index-change` hook that runs the payload for "hook".
+fn set_the_hook(repo: &Repo) {
     let hook = repo.root().join(".git/hooks/post-index-change");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     std::fs::write(
@@ -230,6 +242,53 @@ fn no_program_a_repository_names_is_run_by_what_flux_asks() {
     assert!(index == after, "the index is as it was");
 }
 
+/// Flux's own git with guards taken out by a script between them:
+/// `GIT_OPTIONAL_LOCKS` always, and `core.hooksPath=/dev/null` too
+/// when `hooks_too`. The rest of each call is Flux's.
+fn flux_git_without_locks(repo: &Repo, hooks_too: bool) -> Git {
+    let hooks = if hooks_too {
+        "core.hooksPath=/dev/null) a=flux.test.dropped=hooks ;;"
+    } else {
+        ""
+    };
+    let script = format!(
+        "for a do\n  shift\n  case \"$a\" in {hooks} *) ;; esac\n  set -- \"$@\" \"$a\"\ndone\nunset GIT_OPTIONAL_LOCKS\nexec git \"$@\""
+    );
+    // Its time limit is not what is tested: room for a busy machine.
+    repo.fake_git(&script, Duration::from_secs(30))
+}
+
+/// Where Flux's own `git status` does write the index (were optional
+/// locks allowed), the repository's hook still does not run.
+#[test]
+fn a_hook_does_not_run_even_where_flux_s_git_writes_the_index() {
+    let repo = Repo::new("hostile-hook");
+    repo.write("f.txt", "aaaa\n");
+    repo.commit_all("one");
+    set_the_hook(&repo);
+    let index = || std::fs::read(repo.root().join(".git/index")).unwrap();
+    let file = repo.root().join("f.txt");
+
+    // Both guards out: Flux's status rewrites the index, and git runs
+    // the hook. The trap is live for a call Flux makes.
+    touch_back(&file, 1);
+    let before = index();
+    flux_git_without_locks(&repo, true)
+        .status(repo.root())
+        .unwrap();
+    assert!(before != index(), "git rewrote the index");
+    assert_eq!(markers_taken(&repo), BTreeSet::from(["hook".to_owned()]));
+
+    // `core.hooksPath=/dev/null` alone keeps it from running.
+    touch_back(&file, 2);
+    let before = index();
+    flux_git_without_locks(&repo, false)
+        .status(repo.root())
+        .unwrap();
+    assert!(before != index(), "git rewrote the index");
+    assert_eq!(markers_taken(&repo), BTreeSet::new(), "no hook ran");
+}
+
 #[test]
 fn a_partial_clone_fetches_nothing_so_runs_nothing() {
     let repo = Repo::new("hostile-lazy");
@@ -296,17 +355,13 @@ fn a_partial_clone_fetches_nothing_so_runs_nothing() {
 #[test]
 fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
     let repo = Repo::new("hostile-submodule");
-    let inner = repo.dir().join("inner");
-    std::fs::create_dir_all(&inner).unwrap();
-    std::fs::write(inner.join(".gitattributes"), "f.txt filter=inner_drv\n").unwrap();
-    std::fs::write(inner.join("f.txt"), "aaaa\n").unwrap();
-    for args in [
-        &["init", "-q", "-b", "main"][..],
-        &["add", "-A"],
-        &["commit", "-q", "-m", "one"],
-    ] {
-        assert!(repo.plain_git_in(&inner, args).status.success());
-    }
+    let inner = repo.other_repository(
+        "inner",
+        &[
+            (".gitattributes", "f.txt filter=inner_drv\n"),
+            ("f.txt", "aaaa\n"),
+        ],
+    );
     repo.git(&["submodule", "add", "-q", inner.to_str().unwrap(), "sub"]);
     repo.commit_all("with a submodule");
     let sub = repo.root().join("sub");

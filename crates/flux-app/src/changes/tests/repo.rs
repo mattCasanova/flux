@@ -63,17 +63,23 @@ impl Repo {
 
     /// Flux's git, kept to the scratch folder.
     pub(super) fn flux_git(&self) -> Git {
-        self.isolation()
-            .into_iter()
-            .fold(Git::default(), |git, (key, value)| git.env(key, value))
+        self.kept_in(Git::default())
     }
 
-    /// Flux's git with another program in place of `git`.
+    /// Flux's git with another program in place of `git`, kept to the
+    /// scratch folder: a script that runs the real git reads no config
+    /// of the owner's either.
     pub(super) fn fake_git(&self, script: &str, limit: Duration) -> Git {
         let program = self.dir.join("fake-git");
         std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        Git::with_program(program, limit)
+        self.kept_in(Git::with_program(program, limit))
+    }
+
+    fn kept_in(&self, git: Git) -> Git {
+        self.isolation()
+            .into_iter()
+            .fold(git, |git, (key, value)| git.env(key, value))
     }
 
     /// git as a person would run it, with no setting of Flux's: in
@@ -133,6 +139,25 @@ impl Repo {
         let file = self.root.join(OsStr::from_bytes(path.as_ref()));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, bytes).unwrap();
+    }
+
+    /// Another repository, `name` in the scratch folder, holding
+    /// `files` (each a path and its text) in one commit. Where it is.
+    pub(super) fn other_repository(&self, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let other = self.dir.join(name);
+        std::fs::create_dir_all(&other).unwrap();
+        for (path, text) in files {
+            std::fs::write(other.join(path), text).unwrap();
+        }
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &["add", "-A"],
+            &["commit", "-q", "--allow-empty", "-m", "one"],
+        ] {
+            let output = self.plain_git_in(&other, args);
+            assert!(output.status.success(), "git {args:?}: {output:?}");
+        }
+        other
     }
 
     /// Stage everything and commit it.
