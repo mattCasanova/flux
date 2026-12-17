@@ -177,6 +177,17 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
                 bottom_anchor: true,
                 show_cursor: false,
                 drives_clear_color: focused,
+                headings: flux_renderer::HeadingLook {
+                    chips: flux_renderer::FooterLook {
+                        folder: theme.ansi[4],
+                        branch: theme.foreground,
+                        count: theme.ansi[5],
+                        added: theme.ansi[2],
+                        removed: theme.ansi[1],
+                    },
+                    time: theme.ansi[6],
+                    failed: theme.ansi[1],
+                },
             },
         );
         bars.push(InputBar {

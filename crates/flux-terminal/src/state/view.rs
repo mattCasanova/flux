@@ -9,6 +9,7 @@ use super::{
 mod colors;
 mod decorate;
 mod dots;
+mod heading;
 mod links;
 mod wide;
 

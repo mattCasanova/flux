@@ -100,6 +100,7 @@ pub(super) const fn driving(origin: [f32; 2], bottom_anchor: bool) -> PaneView {
         bottom_anchor,
         show_cursor: true,
         drives_clear_color: true,
+        headings: super::panes::HEADINGS,
     }
 }
 
@@ -136,6 +137,7 @@ pub(crate) fn cursor_on_cell_scenes(camera: &mut Camera) {
                     bottom_anchor: drives,
                     show_cursor: true,
                     drives_clear_color: drives,
+                    headings: super::panes::HEADINGS,
                 };
                 renderer.set_pane_grid(1, &grid, pane);
             });

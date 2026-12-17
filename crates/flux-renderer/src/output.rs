@@ -6,11 +6,13 @@
 
 mod anchor;
 mod cell;
+mod heading;
 mod padding;
 mod ruled;
 mod snap;
 mod sticky;
 
+pub use heading::HeadingLook;
 pub(crate) use padding::PaddingVote;
 
 use crate::atlas::GlyphStyle;
@@ -32,6 +34,8 @@ pub struct PaneView {
     /// This pane decides the window padding color (alt-screen sync,
     /// scrolled tint). Exactly one pane per frame should.
     pub drives_clear_color: bool,
+    /// The colors of its blocks' headings.
+    pub headings: HeadingLook,
 }
 
 /// What every row of one pane's grid is drawn with: where the pane
@@ -196,6 +200,7 @@ impl Renderer {
             instances.append(&mut lines);
         }
         instances.extend(cursor.filter(|_| !block));
+        self.headings(grid, &pane, &view.headings, &mut instances);
         if let Some(sticky) = &grid.sticky_header {
             self.sticky_header(sticky, view.origin, grid.cols, &mut instances);
         }

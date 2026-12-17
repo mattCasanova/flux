@@ -1,0 +1,64 @@
+//! Blocks whose shell drew no prompt are headed by Flux: the blank row
+//! over the command says the folder it ran in, how long it took and
+//! how it failed. A block whose shell drew a prompt has no heading.
+
+use super::*;
+
+/// What the shell sends for a prompt it does not draw: a blank row,
+/// then the marks with nothing between.
+const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
+
+/// A shell in `folder` that runs `line`, prints `out`, and ends with
+/// `code`, at a prompt it does not draw.
+fn run(state: &mut TerminalState, folder: &str, line: &str, out: &str, code: i32) {
+    state.feed(format!("\x1b]7;file://localhost{folder}\x1b\\").as_bytes());
+    state.feed(NO_PROMPT);
+    state.submitted(line);
+    state.feed(format!("{line}\r\n\x1b]133;C\x1b\\{out}\r\n").as_bytes());
+    state.feed(format!("\x1b]133;D;{code}\x1b\\").as_bytes());
+}
+
+#[test]
+fn a_block_with_no_prompt_is_headed_on_the_row_over_its_command() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    run(&mut state, "/tmp/one", "ls", "a.txt", 0);
+    run(&mut state, "/tmp/two", "false", "", 1);
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let headings: Vec<(usize, Option<&str>, Option<i32>, bool)> = grid
+        .headings
+        .iter()
+        .map(|heading| {
+            let shown = (heading.row, heading.folder.as_deref(), heading.failed);
+            (shown.0, shown.1, shown.2, heading.time.is_some())
+        })
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            (0, Some("/tmp/one"), None, true),
+            (3, Some("/tmp/two"), Some(1), true)
+        ],
+        "the live prompt has none"
+    );
+    for heading in &grid.headings {
+        let row: String = (0..grid.cols)
+            .map(|col| grid.get(heading.row, col).character)
+            .collect();
+        assert_eq!(
+            row.trim(),
+            "",
+            "row {} is blank under its heading",
+            heading.row
+        );
+    }
+}
+
+#[test]
+fn a_block_whose_shell_drew_a_prompt_has_no_heading() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    state.feed(b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\");
+    state.submitted("ls");
+    state.feed(b"ls\r\n\x1b]133;C\x1b\\a.txt\r\n\x1b]133;D;0\x1b\\");
+    assert_eq!(state.grid_snapshot().headings, []);
+}

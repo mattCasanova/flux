@@ -137,6 +137,20 @@ pub(super) fn styled_grid(renderer: &Renderer, stage: Stage) -> TerminalGrid {
     grid
 }
 
+/// The headings' colors: the bottom row's in the default theme, the
+/// time cyan, a failure red.
+pub(super) const HEADINGS: flux_renderer::HeadingLook = flux_renderer::HeadingLook {
+    chips: flux_renderer::FooterLook {
+        folder: Color::new(0.48, 0.64, 0.97, 1.0),
+        branch: Color::new(0.75, 0.79, 0.96, 1.0),
+        count: Color::new(0.73, 0.6, 0.97, 1.0),
+        added: Color::new(0.45, 0.85, 0.75, 1.0),
+        removed: Color::new(0.97, 0.46, 0.56, 1.0),
+    },
+    time: Color::new(0.49, 0.81, 1.0, 1.0),
+    failed: Color::new(0.97, 0.46, 0.56, 1.0),
+};
+
 pub(super) const fn view(
     stage_origin: [f32; 2],
     bottom_anchor: bool,
@@ -147,6 +161,7 @@ pub(super) const fn view(
         bottom_anchor,
         show_cursor,
         drives_clear_color: false,
+        headings: HEADINGS,
     }
 }
 
@@ -354,6 +369,7 @@ pub(crate) fn pane_padding_scenes(camera: &mut Camera) {
                 bottom_anchor,
                 show_cursor: true,
                 drives_clear_color: true,
+                headings: HEADINGS,
             };
             renderer.set_pane_grid(1, &grid, pane);
         });

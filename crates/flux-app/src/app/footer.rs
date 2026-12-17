@@ -180,7 +180,7 @@ fn show_changes_action() -> Option<Action> {
 /// The chips' colors from `theme`'s palette: the folder blue, the
 /// branch in the text's color, the count magenta, and lines added
 /// and removed green and red, as the changes column has them.
-const fn footer_look(theme: &ResolvedTheme) -> FooterLook {
+pub(in crate::app) const fn footer_look(theme: &ResolvedTheme) -> FooterLook {
     FooterLook {
         folder: theme.ansi[4],
         branch: theme.foreground,

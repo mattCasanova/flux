@@ -24,8 +24,8 @@ struct Zsh {
     child: Box<dyn portable_pty::Child + Send + Sync>,
     writer: Box<dyn Write + Send>,
     output: mpsc::Receiver<Vec<u8>>,
-    /// Held so the PTY stays open while the shell runs.
-    _master: Box<dyn portable_pty::MasterPty + Send>,
+    /// The PTY's side the terminal holds: resized as a window is.
+    master: Box<dyn portable_pty::MasterPty + Send>,
     /// Held so the shell's home is there while it runs.
     _dir: tempfile::TempDir,
 }
@@ -85,7 +85,7 @@ fn spawn_zsh() -> Option<Zsh> {
         child,
         writer,
         output: read_in_background(reader),
-        _master: pair.master,
+        master: pair.master,
         _dir: dir,
     })
 }
@@ -110,9 +110,41 @@ fn read_in_background(mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<Vec<u8
     rx
 }
 
+impl Zsh {
+    /// Give the terminal and the PTY `cols` columns, as a window
+    /// dragged to that width does.
+    fn resize(&self, state: &mut TerminalState, cols: u16) {
+        assert!(state.resize(usize::from(cols), 24));
+        let size = PtySize {
+            rows: 24,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        self.master.resize(size).expect("resize the PTY");
+    }
+
+    /// Feed `state` what the shell sends for `wait`.
+    fn take_for(&self, state: &mut TerminalState, wait: Duration) {
+        let until = Instant::now() + wait;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match self.output.recv_timeout(left) {
+                Ok(bytes) => state.process_bytes(&bytes, Instant::now()),
+                Err(_) => return,
+            }
+        }
+    }
+}
+
 /// Runs `commands` one prompt at a time and returns the terminal state
 /// after the shell exits.
 fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
+    drive_zsh_resized(commands, &[])
+}
+
+/// The same, the window dragged through `widths` at each prompt
+/// before its command is sent, and the shell's redraws taken.
+fn drive_zsh_resized(commands: &[&str], widths: &[u16]) -> Option<TerminalState> {
     if !std::path::Path::new(ZSH).exists() {
         eprintln!("no {ZSH}; skipping");
         return None;
@@ -137,6 +169,12 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
                 if !at_prompt {
                     sent_for_this_prompt = false;
                 } else if !sent_for_this_prompt && let Some(cmd) = pending.next() {
+                    for &cols in widths {
+                        zsh.resize(&mut state, cols);
+                    }
+                    if !widths.is_empty() {
+                        zsh.take_for(&mut state, Duration::from_millis(300));
+                    }
                     zsh.writer.write_all(format!("{cmd}\r").as_bytes()).unwrap();
                     zsh.writer.flush().unwrap();
                     sent_for_this_prompt = true;
@@ -184,9 +222,10 @@ fn real_zsh_session_yields_spans_rows_and_exit_codes() {
     );
     assert_eq!(state.debug_row_text_abs(out_start), "x");
     assert_eq!(state.debug_row_text_abs(out_start + 1), "y");
-    // Prompt end sits after `% ` (col 2) on the header row.
-    assert_eq!(t.prompt_end.map(|(r, _)| r), Some(t.prompt_start));
-    assert_eq!(t.prompt_end.map(|(_, c)| c), Some(2));
+    // The shell draws no prompt, Flux heads the block: the prompt ends
+    // where it starts, and the row over it is blank, for the heading.
+    assert_eq!(t.prompt_end, Some((t.prompt_start, 0)));
+    assert_eq!(state.debug_row_text_abs(t.prompt_start - 1), "");
     // Each header is exactly one row: C fired on the row after the echo.
     assert_eq!(t.output_start, Some(t.prompt_start + 1));
 }
@@ -236,4 +275,38 @@ fn real_zsh_notices_a_new_program_and_a_swapped_alias() {
     let names = state.shell_names().expect("zsh said what it can run");
     assert!(names.contains("fluxnewtool"), "the new program is missing");
     assert!(names.contains("fluxtwo") && !names.contains("fluxone"));
+}
+
+/// A window dragged narrow and wide again at each prompt: every block
+/// is kept with its output, its header holds its command alone, and
+/// the row over it is blank. The shell draws no prompt, so its
+/// redraws leave nothing behind.
+#[test]
+fn real_zsh_resized_at_each_prompt_keeps_every_block_and_its_output() {
+    let Some(state) = drive_zsh_resized(
+        &["printf 'x\\ny\\n'", "true", "printf 'z\\n'"],
+        &[20, 5, 60, 80],
+    ) else {
+        return;
+    };
+    let spans = state.debug_spans();
+    let closed: Vec<_> = spans.iter().filter(|s| s.is_closed()).collect();
+    assert_eq!(closed.len(), 3, "three blocks kept: {spans:?}");
+    for (span, command, output) in [
+        (closed[0], "printf 'x\\ny\\n'", &["x", "y"][..]),
+        (closed[1], "true", &[][..]),
+        (closed[2], "printf 'z\\n'", &["z"][..]),
+    ] {
+        assert_eq!(state.debug_row_text_abs(span.prompt_start), command);
+        assert_eq!(
+            state.debug_row_text_abs(span.prompt_start - 1),
+            "",
+            "{command}: the row over it"
+        );
+        let first = span.prompt_start + 1;
+        let rows: Vec<String> = (first..span.end.unwrap())
+            .map(|row| state.debug_row_text_abs(row))
+            .collect();
+        assert_eq!(rows, output, "{command}: its output");
+    }
 }

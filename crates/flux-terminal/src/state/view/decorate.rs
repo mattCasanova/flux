@@ -5,6 +5,7 @@
 use alacritty_terminal::grid::Dimensions;
 use flux_types::{CellFlags, TerminalGrid, num, tinted};
 
+use super::heading::{header_top, heads_itself};
 use crate::spans::{AbsRow, Span};
 use crate::state::TerminalState;
 
@@ -51,11 +52,12 @@ impl TerminalState {
                 continue; // the live prompt is hidden, not decorated
             }
             let header_end = span.header_end();
-            if header_end <= lo || span.prompt_start >= hi {
+            if header_end <= lo || header_top(span) >= hi {
                 continue;
             }
             self.decorate_header(grid, span, lo, header_end);
         }
+        grid.headings = self.headings(lo);
 
         // Selected-block highlight: tint EVERY visible row of the
         // selected block (header + output) with the accent-derived
@@ -67,7 +69,7 @@ impl TerminalState {
             // is one the view has.
             let last = self.tracker.effective_end(&span).unwrap_or(hi).min(hi);
             let tint = self.theme.ui.block_selected;
-            for abs in span.prompt_start.max(lo)..last {
+            for abs in header_top(&span).max(lo)..last {
                 let row = num::usize_from_i64(abs - lo);
                 for col in 0..self.cols {
                     let mut cell = *grid.get(row, col);
@@ -91,7 +93,10 @@ impl TerminalState {
         let hi = header_end.min(lo + num::i64_from_usize(self.rows));
         self.tint_header(grid, span, lo, hi);
         self.embolden_echo(grid, span, lo, hi);
-        self.label_outcome(grid, span, lo);
+        // A block Flux heads says how it ended in its heading.
+        if !heads_itself(span) {
+            self.label_outcome(grid, span, lo);
+        }
     }
 
     /// Give the header rows in view (up to `hi`) the block's tint,
@@ -103,7 +108,7 @@ impl TerminalState {
             self.theme.block_header
         };
         let default_bg = self.theme.background;
-        for abs in span.prompt_start.max(lo)..hi {
+        for abs in header_top(span).max(lo)..hi {
             let row = num::usize_from_i64(abs - lo);
             for col in 0..self.cols {
                 let cell = grid.get(row, col);
