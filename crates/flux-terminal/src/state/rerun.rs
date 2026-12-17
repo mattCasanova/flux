@@ -7,6 +7,10 @@ use crate::spans::Ran;
 /// The byte Ctrl+C sends: the terminal's interrupt key.
 const CTRL_C: u8 = 0x03;
 
+/// The byte Ctrl+L sends: at a prompt, the shell clears the screen
+/// and draws its prompt again.
+const CTRL_L: u8 = 0x0c;
+
 impl TerminalState {
     /// `line` has gone to the shell, every byte of it and the Enter
     /// after it. The block the shell's next `C` opens keeps it, if no
@@ -43,17 +47,19 @@ impl TerminalState {
     /// box at a prompt, the shell throws its line away too and marks
     /// that (bash with a start and an end, zsh with an end alone),
     /// and its marks settle what waits: until then it is the
-    /// interrupt's. A
-    /// program on the alternate screen reads its keys itself: what
-    /// waits is left as it was.
+    /// interrupt's. Ctrl+L alone from the box at a prompt has the
+    /// shell draw its prompt again, its line as it was, and puts
+    /// nothing on it: what waits is left as it was. So it is for a
+    /// program on the alternate screen, which reads its keys itself.
     pub fn keys_sent(&mut self, keys: &[u8]) {
         if self.is_alt_screen() {
             return;
         }
-        match (keys == [CTRL_C], self.is_executing()) {
-            (true, true) => self.tracker.queue_thrown_away(),
-            (true, false) => self.tracker.interrupted_at_prompt(),
-            (false, _) => self.tracker.typed(),
+        match (keys, self.is_executing()) {
+            ([CTRL_C], true) => self.tracker.queue_thrown_away(),
+            ([CTRL_C], false) => self.tracker.interrupted_at_prompt(),
+            ([CTRL_L], false) => {}
+            _ => self.tracker.typed(),
         }
     }
 
