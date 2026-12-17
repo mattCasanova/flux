@@ -38,25 +38,33 @@ impl SelectMode {
 
 impl TerminalState {
     /// Scroll the display by `lines` (positive = up into history,
-    /// negative = down towards the live tail). Alacritty clamps at
-    /// both ends, so overshooting is a no-op.
+    /// negative = down towards the live tail). Overshooting either end
+    /// is a no-op.
     pub fn scroll_lines(&mut self, lines: i32) {
-        self.term.scroll_display(Scroll::Delta(lines));
+        self.scroll_view(Scroll::Delta(lines));
     }
 
     /// Scroll one screen up into history.
     pub fn scroll_page_up(&mut self) {
-        self.term.scroll_display(Scroll::PageUp);
+        self.scroll_view(Scroll::PageUp);
     }
 
     /// Scroll one screen down, toward the live tail.
     pub fn scroll_page_down(&mut self) {
-        self.term.scroll_display(Scroll::PageDown);
+        self.scroll_view(Scroll::PageDown);
     }
 
     /// Scroll back down to the live tail.
     pub fn scroll_to_bottom(&mut self) {
-        self.term.scroll_display(Scroll::Bottom);
+        self.scroll_view(Scroll::Bottom);
+    }
+
+    /// The one road a scroll takes: no further up than the view can
+    /// go, which is short of the history's top when the tail shows
+    /// some of it already.
+    pub(super) fn scroll_view(&mut self, scroll: Scroll) {
+        self.term.scroll_display(scroll);
+        self.keep_in_reach();
     }
 
     /// Current history offset in lines. 0 = tailing live output;

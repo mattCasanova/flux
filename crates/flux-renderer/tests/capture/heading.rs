@@ -4,7 +4,7 @@
 use super::cells::{PAPER, heading_look, paper_grid, view};
 use super::pixels::{assert_pixel, bounds_of, close, menlo, renderer, renderer_at, rgba};
 use flux_renderer::{Frame, PaneView};
-use flux_types::{Color, Heading, ResolvedTheme, StickyHeader, num};
+use flux_types::{Color, Gap, Heading, ResolvedTheme, StickyHeader, num};
 
 const LINE: Color = Color::new(0.0, 0.5, 1.0, 1.0);
 const FAILED: Color = Color::new(1.0, 0.0, 1.0, 1.0);
@@ -60,16 +60,17 @@ const RULE: Color = Color::new(1.0, 1.0, 0.0, 1.0);
 
 /// A pane of [`paper_grid`] whose block Flux heads is pinned to its
 /// top (its rows put in the grid by the terminal), pushed up `lift`
-/// rows, with the next block's heading on `next`; drawn, and where
-/// its rows start and its cells' width.
+/// rows, with the next block's heading on `next` and the band `gap`;
+/// drawn, and where its rows start and its cells' width.
 #[cfg(test)]
-fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32)> {
+fn pinned(lift: usize, next: Option<usize>, gap: Gap) -> Option<(Frame, f32, f32)> {
     let mut renderer = renderer()?;
     let mut ui = ResolvedTheme::default().ui;
     ui.input_rule = RULE;
     renderer.set_ui_theme(ui);
     let metrics = renderer.cell_metrics();
     let mut grid = paper_grid();
+    grid.gap = gap;
     grid.headings = next
         .map(|row| Heading {
             row,
@@ -96,7 +97,7 @@ fn pinned(lift: usize, next: Option<usize>) -> Option<(Frame, f32, f32)> {
 /// no rule.
 #[test]
 fn a_pinned_heading_has_a_rule_under_its_rows() {
-    let Some((frame, cell_h, cell_w)) = pinned(0, None) else {
+    let Some((frame, cell_h, cell_w)) = pinned(0, None, Gap::NONE) else {
         return;
     };
     let x = 9.5 * cell_w;
@@ -111,13 +112,36 @@ fn a_pinned_heading_has_a_rule_under_its_rows() {
 /// Wrong build: a rule drawn over the next heading's line.
 #[test]
 fn the_next_heading_under_a_pinned_one_stands_for_its_rule() {
-    let Some((frame, cell_h, cell_w)) = pinned(1, Some(1)) else {
+    let Some((frame, cell_h, cell_w)) = pinned(1, Some(1), Gap::NONE) else {
         return;
     };
     let x = 9.5 * cell_w;
     assert_pixel(&frame, x, cell_h - 0.5, PAPER, "no rule over the next line");
     assert_pixel(&frame, x, cell_h + 0.5, LINE, "the next block's line");
     assert_pixel(&frame, x, cell_h * 1.5, PAPER, "the next heading's row");
+}
+
+/// Pushed up a row by the band under it, only the command is left,
+/// with the rule at its foot; the next heading, after the band, has
+/// its line there. Wrong builds: the rule at the band's foot; none,
+/// the next heading taken to be against it.
+#[test]
+fn a_pinned_command_over_the_band_has_its_rule_at_its_foot() {
+    let gap = Gap { at: 1, rows: 2 };
+    let Some((frame, cell_h, cell_w)) = pinned(1, Some(1), gap) else {
+        return;
+    };
+    let x = 9.5 * cell_w;
+    let band = ResolvedTheme::default().background;
+    assert_pixel(&frame, x, cell_h - 0.5, RULE, "the rule under the command");
+    assert_pixel(
+        &frame,
+        x,
+        cell_h * 3.0 - 0.5,
+        band,
+        "none at the band's foot",
+    );
+    assert_pixel(&frame, x, cell_h * 3.0 + 0.5, LINE, "the next block's line");
 }
 
 /// The hovered block's dots.

@@ -17,7 +17,8 @@ impl Renderer {
     /// `pane`, drawn as `view` says. A block Flux heads has its header
     /// rows pinned in the grid, drawn as any rows are: a quiet rule
     /// under them parts them from the output they cover, unless the
-    /// next block's heading, with a line of its own, is right there.
+    /// next block's heading, with a line of its own, is right against
+    /// them.
     pub(super) fn pinned(
         &mut self,
         grid: &TerminalGrid,
@@ -33,11 +34,15 @@ impl Renderer {
             return;
         }
         let under = sticky.rows();
-        let bottom = pane.row_y(under);
-        if under == 0
-            || bottom > pane.bottom + 0.5
-            || grid.headings.iter().any(|next| next.row == under)
-        {
+        if under == 0 {
+            return;
+        }
+        // The foot of the last pinned row; the band may come after it,
+        // and then the next row is not against it.
+        let bottom = pane.row_y(under - 1) + pane.cell_h;
+        let next_heading_against = grid.headings.iter().any(|next| next.row == under)
+            && (pane.row_y(under) - bottom).abs() < 0.5;
+        if bottom > pane.bottom + 0.5 || next_heading_against {
             return;
         }
         let ui = self.ui.clone();

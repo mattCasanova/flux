@@ -151,7 +151,7 @@ impl TerminalState {
         let keep_from = self.tracker.spans().last().and_then(|span| {
             let executing = span.output_start.is_some() && !span.is_closed();
             let output_rows = screen_top - span.header_end();
-            (executing && output_rows <= CLEAR_KEEP_OUTPUT_ROWS).then_some(span.prompt_start)
+            (executing && output_rows <= CLEAR_KEEP_OUTPUT_ROWS).then(|| span.header_top())
         });
         self.view_floor = keep_from.unwrap_or(screen_top);
     }

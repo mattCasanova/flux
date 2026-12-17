@@ -4,7 +4,6 @@
 //! pane's instances: per-cell backgrounds, glyphs, and the optional
 //! shell cursor block. Handles the bottom-anchor y-shift in cooked mode.
 
-mod anchor;
 mod cell;
 mod dots;
 mod heading;
@@ -19,17 +18,17 @@ pub(crate) use padding::PaddingVote;
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
 use crate::renderer::{CursorStyle, Renderer};
-use anchor::bottom_anchor_shift;
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
-use flux_types::{CellData, CellFlags, Color, TerminalGrid, UiColors, num, tinted};
+use flux_types::{CellData, CellFlags, Color, Gap, TerminalGrid, UiColors, num, tinted};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
 pub struct PaneView {
     /// Top-left pixel of the pane's cell (0,0).
     pub origin: [f32; 2],
-    /// Bottom-anchor rows on the cursor/anchor row (cooked mode).
-    pub bottom_anchor: bool,
+    /// The shell's main screen shows, not a full-screen program's
+    /// (whose background the window's padding can take).
+    pub main_screen: bool,
     /// Draw the shell's cursor block.
     pub show_cursor: bool,
     /// This pane decides the window padding color (alt-screen sync).
@@ -46,11 +45,11 @@ pub struct PaneView {
 /// What every row of one pane's grid is drawn with: where the pane
 /// is, the cell's size, and what does not change from cell to cell.
 struct PaneCells {
-    /// Top-left pixel of the pane's cell (0,0), and how far down its
-    /// rows are shifted (a bottom-anchored grid).
+    /// Top-left pixel of the pane's cell (0,0), and the empty band
+    /// among its rows.
     x: f32,
     top: f32,
-    y_shift: f32,
+    gap: Gap,
     cell_w: f32,
     cell_h: f32,
     baseline: f32,
@@ -101,7 +100,7 @@ impl PaneCells {
     /// The top of row `row`, in pixels.
     #[inline]
     fn row_y(&self, row: usize) -> f32 {
-        self.top + num::f32_from_usize(row) * self.cell_h + self.y_shift
+        self.top + num::f32_from_usize(self.gap.shown_row(row)) * self.cell_h
     }
 }
 
@@ -135,15 +134,10 @@ fn tinted_bg(cell: &CellData, ui: &UiColors) -> Color {
 }
 
 impl Renderer {
-    /// Render a terminal grid — each cell at its grid position.
-    ///
-    /// The grid is bottom-anchored on the shell's cursor row: whichever row
-    /// the shell is currently writing to is placed at the bottom of the
-    /// output area, and earlier rows stack above it. Before the shell has
-    /// produced enough output to fill the grid, the top of the output area
-    /// is just blank. Once the shell overflows the grid and `alacritty_terminal`
-    /// starts scrolling, the anchor is at row `rows-1` and behavior matches a
-    /// normal top-anchored terminal.
+    /// Render a terminal grid — each cell at its grid position, the
+    /// rows after the grid's band (`grid.gap`) moved down by it. The
+    /// terminal lays the band out: at the tail it is over all the
+    /// rows, so the last of the output sits on the input box.
     ///
     /// The shell's own cursor block is drawn only when `view.show_cursor`
     /// (the PTY owns the keyboard); at the prompt Flux's input editor
@@ -154,14 +148,9 @@ impl Renderer {
     /// remembered for mouse mapping. Only the pane with
     /// `drives_clear_color` decides the window's padding color.
     pub fn set_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
-        let y_shift_rows = if view.bottom_anchor {
-            bottom_anchor_shift(grid, self.clear_color)
-        } else {
-            0
-        };
-        self.pane_y_shift.insert(pane_id, y_shift_rows);
+        self.pane_gaps.insert(pane_id, grid.gap);
         if view.drives_clear_color {
-            self.effective_clear_color = self.padding_color(grid, view.bottom_anchor);
+            self.effective_clear_color = self.padding_color(grid, view.main_screen);
         }
         // A blinking cursor in its off half is simply not there.
         let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
@@ -174,7 +163,7 @@ impl Renderer {
         let block = self.cursor_style == CursorStyle::Block;
         // Only a block covers its character.
         let block_cursor = cursor_cell.filter(|_| block);
-        let pane = self.pane_cells(grid, view, y_shift_rows, block_cursor);
+        let pane = self.pane_cells(grid, view, block_cursor);
 
         let mut instances = self.pane_instances.remove(&pane_id).unwrap_or_default();
         instances.clear();
@@ -214,14 +203,12 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// What the rows of `grid` are drawn with, its rows shifted down
-    /// by `y_shift_rows`. `block_cursor` is the cell a block cursor
-    /// covers, if one is shown.
+    /// What the rows of `grid` are drawn with. `block_cursor` is the
+    /// cell a block cursor covers, if one is shown.
     fn pane_cells(
         &self,
         grid: &TerminalGrid,
         view: PaneView,
-        y_shift_rows: usize,
         block_cursor: Option<(usize, usize)>,
     ) -> PaneCells {
         let cell_h = self.atlas.cell_height;
@@ -229,7 +216,7 @@ impl Renderer {
         PaneCells {
             x,
             top,
-            y_shift: num::f32_from_usize(y_shift_rows) * cell_h,
+            gap: grid.gap,
             cell_w: self.atlas.cell_width,
             cell_h,
             baseline: self.atlas.baseline_offset,

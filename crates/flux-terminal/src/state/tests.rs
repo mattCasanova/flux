@@ -76,6 +76,16 @@ fn flagged(grid: &TerminalGrid, flag: CellFlags) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The row of `grid` that sits on the input box at the tail, where
+/// the band is over all the rows; `None` when the band fills the view.
+pub(in crate::state) fn foot_row(grid: &TerminalGrid) -> Option<usize> {
+    assert_eq!(
+        grid.gap.at, 0,
+        "the band is over all the rows only at the tail"
+    );
+    (grid.rows - 1).checked_sub(grid.gap.rows)
+}
+
 fn at_prompt(cols: usize, scrollback: usize) -> TerminalState {
     let mut state = TerminalState::new(cols, 24, scrollback, ResolvedTheme::default());
     state.feed(A);

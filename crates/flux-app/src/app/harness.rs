@@ -38,6 +38,7 @@ mod divider_pointer;
 mod divider_sidebar;
 mod fake_git;
 mod file_drop;
+mod first_scroll;
 mod footer;
 mod ghost;
 mod git;

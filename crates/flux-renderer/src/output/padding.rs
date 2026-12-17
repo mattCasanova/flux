@@ -45,15 +45,15 @@ fn quantize(color: Color) -> [u8; 4] {
 impl Renderer {
     /// The window's padding color, as the pane that decides it has
     /// it:
-    /// - Alt screen (a grid not bottom-anchored): per `alt_bg_policy`
+    /// - Alt screen (not the `main_screen`): per `alt_bg_policy`
     ///   — the default syncs to the program's background (a majority
     ///   vote over the grid's perimeter, NOT a single-cell sample:
     ///   Claude Code tints individual rows and a corner sample
     ///   flashed the padding) so vim et al fill the window edge to
     ///   edge. Debounced: see [`PaddingVote`].
     /// - Otherwise: the user's theme background, scrolled up or not.
-    pub(super) fn padding_color(&mut self, grid: &TerminalGrid, bottom_anchor: bool) -> Color {
-        if !bottom_anchor && grid.rows > 0 && grid.cols > 0 {
+    pub(super) fn padding_color(&mut self, grid: &TerminalGrid, main_screen: bool) -> Color {
+        if !main_screen && grid.rows > 0 && grid.cols > 0 {
             return match self.alt_bg_policy {
                 AltBgPolicy::Sync => self.debounced_edge_bg(grid),
                 AltBgPolicy::Theme => self.clear_color,

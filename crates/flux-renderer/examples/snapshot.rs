@@ -174,7 +174,7 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
             &grid,
             PaneView {
                 origin: [pane.x, pane.y],
-                bottom_anchor: true,
+                main_screen: true,
                 show_cursor: false,
                 drives_clear_color: focused,
                 headings: flux_renderer::HeadingLook {

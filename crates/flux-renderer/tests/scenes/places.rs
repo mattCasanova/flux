@@ -3,11 +3,11 @@
 
 use super::card::card_cases;
 use super::history::{HISTORY_CASES, history_rows, key_hints};
-use super::in_turn::pane_origin;
+
 use super::menu::{MENU_CASES, detail_cases, show_menu, show_no_menu};
 use super::overlay::{palette, plus_menu, sheet, sheet_sections};
 use super::page::{control_rows, page, page_area};
-use super::panes::{CURSOR_CASES, styled_grid, view};
+
 use super::sidebar::{SIDEBAR_CASES, look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart, SidebarList};
@@ -192,15 +192,6 @@ fn places_of_lists(out: &mut String, camera: &Camera) {
         writeln!(out, "card {name} {:?}", renderer.sidebar_card_rect()).unwrap();
         renderer.set_sidebar_card(None, 0.0, 0.0);
         writeln!(out, "card gone {:?}", renderer.sidebar_card_rect()).unwrap();
-    }
-    for case in CURSOR_CASES {
-        let mut renderer = camera.renderer(GlyphStyle::Regular);
-        let mut grid = styled_grid(&renderer, stage);
-        grid.cursor = case.cursor;
-        let pane = view(pane_origin(stage), case.pane.0, case.pane.1);
-        renderer.set_pane_grid(7, &grid, pane);
-        let shift = renderer.pane_y_shift_rows(7);
-        writeln!(out, "shift {} {shift}", case.name).unwrap();
     }
 }
 

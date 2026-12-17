@@ -3,14 +3,15 @@
 //! how it failed. A block whose shell drew a prompt has no heading.
 
 use super::*;
+use crate::state::tests::foot_row;
 
 /// What the shell sends for a prompt it does not draw: a blank row,
 /// then the marks with nothing between.
-const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
+pub(super) const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
 
 /// A shell in `folder` that runs `line`, prints `out`, and ends with
 /// `code`, at a prompt it does not draw.
-fn run(state: &mut TerminalState, folder: &str, line: &str, out: &str, code: i32) {
+pub(super) fn run(state: &mut TerminalState, folder: &str, line: &str, out: &str, code: i32) {
     state.feed(format!("\x1b]7;file://localhost{folder}\x1b\\").as_bytes());
     state.feed(NO_PROMPT);
     state.submitted(line);
@@ -140,7 +141,7 @@ fn the_waiting_prompts_blank_row_is_hidden_with_it() {
     state.feed(NO_PROMPT);
     let grid = state.grid_snapshot();
     let last = row_text(&grid, 2);
-    assert_eq!((grid.cursor, last.as_str()), (Some((0, 2)), "a.txt"));
+    assert_eq!((foot_row(&grid), last.as_str()), (Some(2), "a.txt"));
 }
 
 /// Output that ended with no newline is on the row over the waiting
@@ -155,7 +156,7 @@ fn output_on_the_row_over_the_waiting_prompt_shows() {
     state.feed(NO_PROMPT);
     let grid = state.grid_snapshot();
     let last = row_text(&grid, 2);
-    assert_eq!((grid.cursor, last.as_str()), (Some((0, 2)), "foo"));
+    assert_eq!((foot_row(&grid), last.as_str()), (Some(2), "foo"));
 }
 
 /// Pinned to the top, a headed block's command row is its own cells,
@@ -187,7 +188,7 @@ fn a_pinned_command_keeps_its_colors() {
 }
 
 /// The text of row `row` of `grid`, trailing blanks trimmed.
-fn row_text(grid: &TerminalGrid, row: usize) -> String {
+pub(super) fn row_text(grid: &TerminalGrid, row: usize) -> String {
     let text: String = (0..grid.cols)
         .map(|col| grid.get(row, col).character)
         .collect();

@@ -3,7 +3,7 @@
 
 use crate::stage::{Camera, Stage};
 use flux_renderer::{AltBgPolicy, CursorStyle, GlyphStyle, PaneView, Renderer};
-use flux_types::{CellData, CellFlags, Color, ResolvedTheme, StickyHeader, TerminalGrid, num};
+use flux_types::{CellData, CellFlags, Color, Gap, ResolvedTheme, StickyHeader, TerminalGrid, num};
 
 /// A grid filling `area` (in points), every cell blank in the
 /// theme's colors.
@@ -77,6 +77,23 @@ pub(super) const fn colored(fg: Color, bg: Color, flags: CellFlags) -> CellData 
         bg,
         flags,
     }
+}
+
+/// Lay `grid` out as the terminal does a short screen at the tail:
+/// the band over all its rows, so its last row of text, or its
+/// cursor's when that is lower, sits at the foot.
+pub(super) fn on_the_box(grid: &mut TerminalGrid) {
+    let text = (0..grid.rows)
+        .rev()
+        .find(|&row| (0..grid.cols).any(|col| !matches!(grid.get(row, col).character, ' ' | '\0')));
+    let foot = match text.max(grid.cursor.map(|(_, row)| row)) {
+        Some(row) => row,
+        None => grid.rows - 1,
+    };
+    grid.gap = Gap {
+        at: 0,
+        rows: grid.rows - 1 - foot,
+    };
 }
 
 /// A screen of text in every style, color and width.
@@ -156,14 +173,10 @@ pub(super) const HEADINGS: flux_renderer::HeadingLook = flux_renderer::HeadingLo
 /// No room past a pane's text: a scroll bar hugs its last column.
 pub(super) const NO_ROOM: f32 = 0.0;
 
-pub(super) const fn view(
-    stage_origin: [f32; 2],
-    bottom_anchor: bool,
-    show_cursor: bool,
-) -> PaneView {
+pub(super) const fn view(stage_origin: [f32; 2], main_screen: bool, show_cursor: bool) -> PaneView {
     PaneView {
         origin: stage_origin,
-        bottom_anchor,
+        main_screen,
         show_cursor,
         drives_clear_color: false,
         headings: HEADINGS,
@@ -315,6 +328,10 @@ pub(crate) fn pane_cursor_scenes(camera: &mut Camera) {
             let mut grid = styled_grid(renderer, stage);
             grid.cursor = case.cursor;
             grid.cursor_hidden = case.hidden;
+            // The shell's screen, its cursor on it: at the tail.
+            if case.pane.0 && case.cursor.is_some() {
+                on_the_box(&mut grid);
+            }
             renderer.set_cursor(case.how.0, case.how.1);
             let origin = [stage.px(8.0), stage.px(42.0)];
             renderer.set_pane_grid(1, &grid, view(origin, case.pane.0, case.pane.1));
@@ -325,6 +342,7 @@ pub(crate) fn pane_cursor_scenes(camera: &mut Camera) {
         write(&mut grid, (0, 0), "❯ echo one", cell(CellFlags::empty()));
         write(&mut grid, (1, 0), "one", cell(CellFlags::BOLD));
         grid.cursor = Some((0, 2));
+        on_the_box(&mut grid);
         renderer.set_pane_grid(1, &grid, view([stage.px(8.0), stage.px(42.0)], true, true));
     });
 }
@@ -358,7 +376,7 @@ pub(super) fn program_grid(renderer: &Renderer, stage: Stage) -> TerminalGrid {
 /// full-screen program by each rule, and scrolled into history.
 pub(crate) fn pane_padding_scenes(camera: &mut Camera) {
     let fixed = AltBgPolicy::Fixed(Color::new(0.3, 0.0, 0.3, 1.0));
-    for (name, policy, bottom_anchor, offset) in [
+    for (name, policy, main_screen, offset) in [
         ("pane-program-sync", AltBgPolicy::Sync, false, 0),
         ("pane-program-theme", AltBgPolicy::Theme, false, 0),
         ("pane-program-fixed", fixed, false, 0),
@@ -373,7 +391,7 @@ pub(crate) fn pane_padding_scenes(camera: &mut Camera) {
             grid.history_size = 200;
             let pane = PaneView {
                 origin: [stage.px(8.0), stage.px(42.0)],
-                bottom_anchor,
+                main_screen,
                 show_cursor: true,
                 drives_clear_color: true,
                 headings: HEADINGS,

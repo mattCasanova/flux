@@ -7,9 +7,9 @@
 
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::Column;
-use flux_types::{Heading, StickyHeader, TerminalGrid, num};
+use flux_types::{Gap, Heading, StickyHeader, TerminalGrid, num};
 
-use super::heading::{header_top, heading, heads_itself};
+use super::heading::heading;
 use crate::spans::{AbsRow, Span};
 use crate::state::TerminalState;
 
@@ -21,8 +21,8 @@ const HEADED_ROWS: AbsRow = 2;
 /// `top`: the top is in the block, under the header's first row (all
 /// of the header, when the shell drew a prompt).
 fn sticks_at(span: &Span, top: AbsRow) -> bool {
-    let off = if heads_itself(span) {
-        header_top(span) < top
+    let off = if span.heads_itself() {
+        span.header_top() < top
     } else {
         span.prompt_start < top && span.header_end() <= top
     };
@@ -34,7 +34,7 @@ impl TerminalState {
     /// scrolled `offset` rows into history, and say so in it. A block
     /// Flux heads has its header rows put over the view's top rows.
     pub(super) fn pin_sticky_header(&self, grid: &mut TerminalGrid, offset: usize) {
-        let Some((sticky, span)) = self.stuck_block(offset) else {
+        let Some((sticky, span)) = self.stuck_block(offset, grid.gap) else {
             return;
         };
         if sticky.heading.is_some() {
@@ -49,7 +49,7 @@ impl TerminalState {
     /// there. The headings and links of the rows they cover go.
     fn pin_header_rows(&self, grid: &mut TerminalGrid, span: &Span, sticky: &StickyHeader) {
         let rows = sticky.rows();
-        let from = header_top(span) + num::i64_from_usize(sticky.lift);
+        let from = span.header_top() + num::i64_from_usize(sticky.lift);
         let history = self.term.grid().history_size();
         for row in 0..rows {
             let abs = from + num::i64_from_usize(row);
@@ -81,12 +81,14 @@ impl TerminalState {
     /// scrolled `offset` rows into history.
     #[cfg(test)]
     pub(super) fn sticky_header(&self, offset: usize) -> Option<StickyHeader> {
-        self.stuck_block(offset).map(|(sticky, _)| sticky)
+        let gap = self.plan_view().gap(offset);
+        self.stuck_block(offset, gap).map(|(sticky, _)| sticky)
     }
 
     /// The header to pin along the pane's top edge, with the view
-    /// scrolled `offset` rows into history, and its block's span.
-    fn stuck_block(&self, offset: usize) -> Option<(StickyHeader, Span)> {
+    /// scrolled `offset` rows into history and its band `gap`, and its
+    /// block's span.
+    fn stuck_block(&self, offset: usize, gap: Gap) -> Option<(StickyHeader, Span)> {
         let history = self.term.grid().history_size();
         let top = self.tracker.abs(history, -num::i32_from_usize(offset));
         let mut entries = self
@@ -96,10 +98,20 @@ impl TerminalState {
         let entry = entries.next()?;
         let span = entry.span;
         let command = self.header_command(&span, history)?;
-        let heading = heads_itself(&span).then(|| heading(entry, 0));
-        // How near under the top the next block's header is.
+        let heading = span.heads_itself().then(|| heading(entry, 0));
+        // How near under the top the next block's header is, or the
+        // band, which pushes the pinned rows out the same way: they
+        // are never cut in two by it.
         let next = heading.as_ref().and_then(|_| entries.next());
-        let lift = match next.map(|next| header_top(&next.span) - top) {
+        let band = heading
+            .as_ref()
+            .and_then(|_| gap.rows_over())
+            .map(num::i64_from_usize);
+        let near = [next.map(|next| next.span.header_top() - top), band]
+            .into_iter()
+            .flatten()
+            .min();
+        let lift = match near {
             Some(near) if near <= 0 => {
                 log::error!(
                     "the next block's header is at {near} from the top, inside the one stuck there"

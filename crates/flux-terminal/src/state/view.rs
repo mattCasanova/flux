@@ -11,6 +11,7 @@ mod decorate;
 mod dots;
 mod heading;
 mod links;
+mod plan;
 mod sticky;
 mod wide;
 
@@ -18,15 +19,6 @@ pub(super) use decorate::format_duration;
 pub use dots::Dots;
 use links::{links_in, underline_links};
 use wide::share_marks_of_wide_pairs;
-
-/// What the snapshot should do to the viewport: which live-prompt rows
-/// (grid coordinates, inclusive) to hide, and how far to bump the
-/// display offset to fill blank rows at the top with recent history.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct ViewPlan {
-    hidden: Option<(i64, i64)>,
-    bump: usize,
-}
 
 /// Alacritty's flags for a cell, as the renderer's.
 #[inline]
@@ -113,26 +105,25 @@ impl TerminalState {
     /// Snapshot the current terminal grid for rendering.
     ///
     /// With the semantic stream on and the shell waiting at a prompt,
-    /// the live prompt rows are pulled off the bottom of the viewport
-    /// (see `HiddenPrompt`) and `grid.cursor` reports the row above them
-    /// as the bottom-anchor row. Completed spans get their header rows
-    /// tinted, the command echo bold, and failed commands a red tint plus
-    /// `✘ code` at the right edge. `grid.display_offset` stays the
-    /// user's own scroll offset — the hidden-prompt bump is invisible to
-    /// scroll logic and only folded into mouse mapping via
-    /// `viewport_to_point`.
+    /// the live prompt's rows are hidden, and the view is laid out as
+    /// its plan says: recent history pulled in over blank rows, and
+    /// the band where there is not enough. `grid.display_offset`
+    /// stays the user's own scroll offset; the pull is folded into
+    /// mouse mapping by `viewport_to_point`.
     pub fn grid_snapshot(&mut self) -> TerminalGrid {
+        let plan = self.keep_in_reach();
         let user_offset = self.display_offset();
-        let plan = self.plan_view();
         self.view_bump = 0;
-        if plan.bump > 0 {
+        if plan.pull > 0 {
             self.term
-                .scroll_display(Scroll::Delta(num::i32_from_usize(plan.bump)));
+                .scroll_display(Scroll::Delta(num::i32_from_usize(plan.pull)));
             self.view_bump = self.display_offset() - user_offset;
         }
 
         let mut grid = self.snapshot_viewport();
         grid.display_offset = user_offset;
+        grid.history_size = plan.reach(grid.history_size);
+        grid.gap = plan.gap(user_offset);
 
         if let Some(id) = self.selected_block
             && !self.tracker.spans().any(|s| s.prompt_start == id)
@@ -143,7 +134,7 @@ impl TerminalState {
             let offset = user_offset + self.view_bump;
             self.decorate_spans(&mut grid, offset);
             if let Some(hidden) = plan.hidden {
-                self.blank_hidden_prompt(&mut grid, hidden, offset, user_offset == 0);
+                self.blank_hidden_prompt(&mut grid, hidden, offset);
             }
         }
         self.dots = self.paint_dots(&mut grid, user_offset + self.view_bump);
@@ -250,86 +241,6 @@ impl TerminalState {
         }
         let row = num::usize_from_i32(row);
         (col < self.cols && row < self.rows).then_some((col, row))
-    }
-
-    /// Decide what the snapshot shows. With the semantic stream on:
-    /// the live prompt's rows are hidden, and blank rows that would sit
-    /// above the content (the renderer bottom-anchors on the last
-    /// content row) are filled with recent history — never older than
-    /// `view_floor`, so a cleared screen stays cleared and a full
-    /// screen stays continuous.
-    pub(super) fn plan_view(&self) -> ViewPlan {
-        let none = ViewPlan {
-            hidden: None,
-            bump: 0,
-        };
-        if !self.blocks_enabled || self.is_alt_screen() {
-            return none;
-        }
-        let history = self.term.grid().history_size();
-        let rows = num::i64_from_usize(self.rows);
-        let hidden = self.hidden_prompt().map(|(start, end)| {
-            (
-                self.tracker.line(history, start),
-                self.tracker.line(history, end),
-            )
-        });
-        // Last row holding content once the prompt is hidden — the row
-        // the renderer will anchor at the bottom.
-        let last_content_line = match hidden {
-            Some((start_line, _)) if (0..rows).contains(&start_line) => start_line - 1,
-            _ => i64::from(self.term.grid().cursor.point.line.0),
-        };
-        let blank_top = (rows - 1 - last_content_line).clamp(0, rows);
-        let screen_top = self.tracker.abs(history, 0);
-        let max_pull = (screen_top - self.view_floor).clamp(0, num::i64_from_usize(history));
-        ViewPlan {
-            hidden,
-            bump: num::usize_from_i64(blank_top.min(max_pull)),
-        }
-    }
-
-    /// Blank the live prompt rows still inside the viewport and move the
-    /// bottom-anchor row to the last row above them.
-    pub(super) fn blank_hidden_prompt(
-        &self,
-        grid: &mut TerminalGrid,
-        hidden: (i64, i64),
-        offset: usize,
-        at_tail: bool,
-    ) {
-        let blank = CellData {
-            character: ' ',
-            fg: self.theme.foreground,
-            bg: self.theme.background,
-            flags: CellFlags::empty(),
-        };
-        let (start_line, end_line) = hidden;
-        let first_row = start_line + num::i64_from_usize(offset);
-        let last_row = end_line + num::i64_from_usize(offset);
-        for row in first_row.max(0)..=last_row.min(num::i64_from_usize(self.rows) - 1) {
-            for col in 0..self.cols {
-                grid.set(num::usize_from_i64(row), col, blank);
-            }
-        }
-        // Anchor: bottom-hugging content against the input bar is a
-        // TAIL-ONLY presentation. The moment the user scrolls, the view
-        // must be a plain window over the buffer — old content enters
-        // at the top edge and slides down per notch, like every
-        // terminal. Keeping the anchor while scrolled pinned content to
-        // the bottom edge instead, which read as "a cover being lifted"
-        // (dogfood, 2026-08-15). At the tail: the row above the prompt
-        // when it's in view; when the prompt sits below the viewport
-        // (bump pulled it off) the whole viewport is content and the
-        // renderer's default anchor (bottom row) is right; at the very
-        // top there is no content to anchor.
-        grid.cursor = if !at_tail || first_row >= num::i64_from_usize(self.rows) {
-            None
-        } else if first_row > 0 {
-            Some((0, num::usize_from_i64(first_row) - 1))
-        } else {
-            None
-        };
     }
 }
 
