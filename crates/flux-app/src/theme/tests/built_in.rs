@@ -34,6 +34,14 @@ fn the_default_config_lists_every_built_in_theme() {
     let default = format!("#   {DEFAULT_THEME} ");
     let marked = list.iter().find(|line| line.starts_with(&default)).unwrap();
     assert!(marked.ends_with("(the default)"), "{marked}");
+    let name_line = config
+        .lines()
+        .skip_while(|line| *line != "[theme]")
+        .find(|line| line.starts_with("name = "));
+    assert_eq!(
+        name_line,
+        Some(format!("name = \"{DEFAULT_THEME}\"").as_str())
+    );
 }
 
 /// The default theme as a file is the look Flux has always had:

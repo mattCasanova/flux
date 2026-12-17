@@ -1,7 +1,17 @@
-//! The built-in themes as Flux draws them: the cursor, selected text,
-//! dim text and the sixteen colors can each be seen. The checks ask
-//! the sums the renderer draws with (`flux_types::tinted`, `dimmed`),
-//! so a change to how a color is drawn changes what is checked.
+//! The built-in themes as Flux draws them, held on these pairs and no
+//! others:
+//! - the cursor on the background, and its character on the cursor;
+//! - text in the foreground color on the selection;
+//! - dim text in the foreground color on the background;
+//! - each of the sixteen colors on the background, but for the
+//!   ground; no two of them the same, and none see-through.
+//!
+//! Not held: text on a search match or on the focused one, any of the
+//! sixteen colors on the selection, the cursor inside a selection,
+//! dim text in the sixteen colors, the block header's own labels, and
+//! the sidebar's dots. The checks ask the sums the renderer draws
+//! with (`flux_types::tinted`, `dimmed`), so a change to how a color
+//! is drawn changes what is checked.
 
 use flux_types::{contrast, dimmed, is_light, tinted};
 
@@ -69,19 +79,21 @@ fn dim_unseen(theme: &ResolvedTheme) -> Option<String> {
 }
 
 /// The sixteen colors: no two the same, and each but the `ground`
-/// told from the background. Bright black is held like the rest:
-/// programs write hints in it (zsh's suggestions), and those must not
-/// vanish.
+/// told from the background. Two of the ground may be the same: a
+/// light theme's white and bright white may both be its paper. Bright
+/// black is held like the rest: programs write hints in it (zsh's
+/// suggestions), and those must not vanish.
 fn colors_unseen(theme: &ResolvedTheme) -> Vec<String> {
+    let ground = ground(theme);
     let mut faults = Vec::new();
     for (first, a) in ANSI_KEYS.iter().enumerate() {
         for (second, b) in ANSI_KEYS.iter().enumerate().skip(first + 1) {
-            if same(theme.ansi(first), theme.ansi(second)) {
+            let both_ground = ground.contains(&first) && ground.contains(&second);
+            if !both_ground && same(theme.ansi(first), theme.ansi(second)) {
                 faults.push(format!("{a} and {b} are the same color"));
             }
         }
     }
-    let ground = ground(theme);
     let on_background = ANSI_KEYS
         .iter()
         .enumerate()
@@ -94,17 +106,30 @@ fn colors_unseen(theme: &ResolvedTheme) -> Vec<String> {
     faults
 }
 
+/// The sixteen colors that are see-through. Contrast does not weigh
+/// a color's alpha, so one of them could pass every other check and
+/// be drawn as nothing.
+fn colors_see_through(theme: &ResolvedTheme) -> Vec<String> {
+    ANSI_KEYS
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| theme.ansi(*index).a < 1.0)
+        .map(|(_, key)| format!("{key} is see-through"))
+        .collect()
+}
+
 /// Every check, one line for each thing that cannot be seen.
 fn unseen(theme: &ResolvedTheme) -> Vec<String> {
     let mut faults = cursor_unseen(theme);
     faults.extend(selection_unread(theme));
     faults.extend(dim_unseen(theme));
     faults.extend(colors_unseen(theme));
+    faults.extend(colors_see_through(theme));
     faults
 }
 
 #[test]
-fn every_built_in_theme_can_be_seen_as_drawn() {
+fn every_built_in_theme_shows_its_cursor_selected_text_dim_text_and_sixteen_colors() {
     for (name, _) in BUILT_IN {
         let theme = Themes::built_in().load(name).unwrap().theme;
         assert_eq!(unseen(&theme), Vec::<String>::new(), "{name}");
@@ -199,6 +224,24 @@ fn a_cursor_or_its_character_that_cannot_be_seen_is_caught() {
     );
 }
 
+/// A see-through cursor is judged as drawn, laid over the background:
+/// its own color would pass, and is not what is seen.
+#[test]
+fn a_see_through_cursor_is_judged_as_it_is_drawn() {
+    let raw = contrast(
+        Color::from_hex("#d0d0d0").unwrap(),
+        Color::from_hex("#1a1a1a").unwrap(),
+    );
+    assert!(raw > VISIBLE, "{raw}");
+    assert_eq!(
+        unseen_with(PLAIN, "cursor", "#d0d0d010"),
+        [
+            "the cursor on the background is 1.14, under 2.00",
+            "the character in the cursor is 1.14, under 2.00",
+        ]
+    );
+}
+
 /// A selection so strong that the text on it is lost.
 #[test]
 fn selected_text_that_cannot_be_read_is_caught() {
@@ -221,8 +264,9 @@ fn dim_text_that_cannot_be_seen_is_caught() {
     );
 }
 
-/// Two colors alike, a color on the background, and bright black
-/// near it: each is caught, where black on it is not.
+/// Two colors alike, a color on the background, bright black near
+/// it, and a color that is not drawn at all: each is caught, where
+/// black on the background is not.
 #[test]
 fn colors_alike_or_lost_on_the_background_are_caught() {
     for (key, color, fault) in [
@@ -241,6 +285,7 @@ fn colors_alike_or_lost_on_the_background_are_caught() {
             "#262626",
             "bright_black on the background is 1.15, under 1.50",
         ),
+        ("red", "#e0606000", "red is see-through"),
     ] {
         assert_eq!(unseen_with(PLAIN, key, color), [fault], "{key}");
     }
@@ -254,6 +299,8 @@ fn the_ground_a_color_may_sit_on_follows_the_background() {
     assert!(is_light(light.background));
     assert!(same(light.ansi(15), light.background));
     assert_eq!(unseen(&light), Vec::<String>::new());
+    // Both whites the paper: two of the ground alike is no fault.
+    assert_eq!(unseen_with(LIGHT, "white", "#f4f1ea"), Vec::<String>::new());
     assert_eq!(
         unseen_with(LIGHT, "bright_black", "#f4f1ea"),
         [
