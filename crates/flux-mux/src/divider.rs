@@ -1,26 +1,29 @@
 //! Which divider a point is on, and moving one.
 //!
 //! A divider is the gap between the two sides of a split. It is named
-//! by the two panes it lies between: the last pane of the split's
-//! first side and the first pane of its second, in layout order. In
-//! that order the panes of a tab are a row, and each split is the one
-//! boundary between those two, so the pair names one split and no
-//! other. A split elsewhere in the tree leaves the name standing.
+//! by the two leaves it lies between: the last leaf of the split's
+//! first side and the first leaf of its second, in layout order. A
+//! leaf is a pane or a surface, and both kinds take their ids from one
+//! counter, so no two leaves of a tab share one. In layout order the
+//! leaves of a tab are a row, and each split is the one boundary
+//! between those two, so the pair names one split and no other. A
+//! split elsewhere in the tree leaves the name standing.
 //!
 //! A held divider is gone once the pair no longer bounds a split: the
-//! pane on either side of it closes, the pane before it is split, the
+//! leaf on either side of it closes, the leaf before it is split, the
 //! tab zooms, or another tab or group comes forward. In the first two
 //! a divider still lies under the pointer; the drag ends all the same,
-//! and a new press takes it. That is chosen: a pane closed or split by
+//! and a new press takes it. That is chosen: a leaf closed or split by
 //! key while the mouse holds a divider is rare, and ending is never
 //! wrong, where a name that followed the change could come to name
 //! another split.
 //!
-//! A move leaves each side of the split its least: a pane's floor, or
-//! for a side split again, what its panes' floors add up to with its
-//! ratios kept. A side already under its least is not made smaller.
-//! That holds while the room along the axis can hold both sides'
-//! leasts.
+//! A move leaves each side of the split its least: a leaf's floor, or
+//! for a side split again, what its leaves' floors add up to with its
+//! ratios kept. A surface has the floor a pane has: it has no cells of
+//! its own to ask for more. A side already under its least is not
+//! made smaller. That holds while the room along the axis can hold
+//! both sides' leasts.
 //!
 //! Where it cannot (three panes side by side in a narrow window), the
 //! divider ranges between the place that gives the first side its
@@ -46,9 +49,9 @@ use crate::tree::{PaneNode, SplitAxis, gap_between, split_rect};
 /// the pointer was at the press.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Divider {
-    /// The last pane of the split's first side.
+    /// The last leaf of the split's first side.
     before: PaneId,
-    /// The first pane of its second side.
+    /// The first leaf of its second side.
     after: PaneId,
     /// Which way the split divides, at the press.
     axis: SplitAxis,
@@ -65,7 +68,7 @@ impl Divider {
     }
 }
 
-/// The least room a move leaves one pane, in pixels.
+/// The least room a move leaves one leaf, pane or surface, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PaneFloor {
     /// Across, for a split side by side.
@@ -91,7 +94,7 @@ pub enum DividerMove {
     /// It is where it was: the pointer did not move along its axis,
     /// or it is at a limit.
     Stayed,
-    /// There is no such divider now: the two panes no longer bound a
+    /// There is no such divider now: the two leaves no longer bound a
     /// split, or the tab is zoomed.
     Gone,
 }
@@ -107,7 +110,7 @@ impl Tab {
         divider_in(&self.root, self.content, self.gutter, at)
     }
 
-    /// Move `held` to follow a pointer now at `to`, leaving each pane
+    /// Move `held` to follow a pointer now at `to`, leaving each leaf
     /// at least `floor` where the room allows. Only the held split's
     /// ratio changes; the splits inside either side keep theirs.
     pub fn move_divider(&mut self, held: Divider, to: Point, floor: PaneFloor) -> DividerMove {
@@ -131,7 +134,7 @@ impl Tab {
 /// The divider whose gap holds `at`, in `node` laid out over `room`.
 fn divider_in(node: &PaneNode, room: Rect, gutter: f32, at: Point) -> Option<Divider> {
     match node {
-        PaneNode::Leaf(_) | PaneNode::Page(_) => None,
+        PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Page(_) => None,
         PaneNode::Split {
             axis,
             ratio,
@@ -149,9 +152,9 @@ fn divider_in(node: &PaneNode, room: Rect, gutter: f32, at: Point) -> Option<Div
 }
 
 /// The divider between `first` and `second`. None, and an error
-/// logged, if either side has a page where its pane should be.
+/// logged, if either side has a page where its leaf should be.
 fn named(first: &PaneNode, second: &PaneNode, axis: SplitAxis, offset: f32) -> Option<Divider> {
-    match (last_pane(first), first_pane(second)) {
+    match (last_leaf(first), first_leaf(second)) {
         (Ok(before), Ok(after)) => Some(Divider {
             before,
             after,
@@ -167,26 +170,28 @@ fn named(first: &PaneNode, second: &PaneNode, axis: SplitAxis, offset: f32) -> O
     }
 }
 
-/// The last pane of `node` in layout order, or the page in its place.
-fn last_pane(node: &PaneNode) -> Result<PaneId, Page> {
+/// The last leaf of `node` in layout order, or the page in its place.
+fn last_leaf(node: &PaneNode) -> Result<PaneId, Page> {
     match node {
         PaneNode::Leaf(pane) => Ok(pane.id),
+        PaneNode::Surface(surface) => Ok(surface.id),
         PaneNode::Page(page) => Err(*page),
-        PaneNode::Split { second, .. } => last_pane(second),
+        PaneNode::Split { second, .. } => last_leaf(second),
     }
 }
 
-/// The first pane of `node` in layout order, or the page in its place.
-fn first_pane(node: &PaneNode) -> Result<PaneId, Page> {
+/// The first leaf of `node` in layout order, or the page in its place.
+fn first_leaf(node: &PaneNode) -> Result<PaneId, Page> {
     match node {
         PaneNode::Leaf(pane) => Ok(pane.id),
+        PaneNode::Surface(surface) => Ok(surface.id),
         PaneNode::Page(page) => Err(*page),
-        PaneNode::Split { first, .. } => first_pane(first),
+        PaneNode::Split { first, .. } => first_leaf(first),
     }
 }
 
 /// A move asked of the held split: which, to where, and the least
-/// each pane keeps, in a tree whose gaps are `gutter` wide.
+/// each leaf keeps, in a tree whose gaps are `gutter` wide.
 struct Pull {
     held: Divider,
     to: Point,
@@ -206,7 +211,7 @@ fn pull_in(node: &mut PaneNode, room: Rect, pull: &Pull) -> DividerMove {
     else {
         return DividerMove::Gone;
     };
-    let pair = (last_pane(first), first_pane(second));
+    let pair = (last_leaf(first), first_leaf(second));
     if pair == (Ok(pull.held.before), Ok(pull.held.after)) {
         let axis = *axis;
         let span = extent(room, axis) - pull.gutter;
@@ -273,10 +278,10 @@ fn same(a: f32, b: f32) -> bool {
 }
 
 /// The least extent of `node` along `axis` that leaves each of its
-/// panes `floor`, with every ratio inside it kept as it is.
+/// leaves `floor`, with every ratio inside it kept as it is.
 fn least(node: &PaneNode, axis: SplitAxis, floor: PaneFloor, gutter: f32) -> f32 {
     match node {
-        PaneNode::Leaf(_) => floor.along(axis),
+        PaneNode::Leaf(_) | PaneNode::Surface(_) => floor.along(axis),
         PaneNode::Page(page) => {
             log::error!(
                 "the {page:?} page is inside a split, where only panes should be; it is taken to need no room"

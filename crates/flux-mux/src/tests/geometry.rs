@@ -12,7 +12,9 @@ fn quarter_split(axis: SplitAxis) -> MuxState {
     mux.split_focused(axis, seed(0, 40, 24)).unwrap();
     match &mut mux.tabs[0].root {
         PaneNode::Split { ratio, .. } => *ratio = 0.25,
-        PaneNode::Leaf(_) | PaneNode::Page(_) => panic!("the tab was just split"),
+        PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Page(_) => {
+            panic!("the tab was just split")
+        }
     }
     mux
 }

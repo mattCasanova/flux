@@ -21,7 +21,7 @@ const V: SplitAxis = SplitAxis::Vertical;
 /// The room every tab here is laid out over, at a scale of 1 (a gap
 /// of 14 pixels): off the origin, and 600 by 400 once a gap is taken
 /// from it, so every term of a sum counts.
-const ROOM: Rect = Rect::new(10.0, 20.0, 614.0, 414.0);
+pub(super) const ROOM: Rect = Rect::new(10.0, 20.0, 614.0, 414.0);
 
 /// No floor: a move is held by the ratio's range alone.
 const NO_FLOOR: PaneFloor = PaneFloor {
@@ -31,7 +31,7 @@ const NO_FLOOR: PaneFloor = PaneFloor {
 
 /// How a tab is grown: each pair splits the pane at that place in
 /// layout order along that axis.
-type Splits = [(usize, SplitAxis)];
+pub(super) type Splits = [(usize, SplitAxis)];
 
 /// The place (`x`, `y`).
 const fn p(x: f32, y: f32) -> Point {
@@ -39,7 +39,7 @@ const fn p(x: f32, y: f32) -> Point {
 }
 
 /// One tab grown by `splits`, then laid out over [`ROOM`].
-fn grown(splits: &Splits) -> MuxState {
+pub(super) fn grown(splits: &Splits) -> MuxState {
     let mut mux = mux_with_tabs(1);
     for &(at, axis) in splits {
         let tab = &mut mux.tabs[0];
@@ -59,9 +59,9 @@ const STACK_AND_SIDE: &Splits = &[(0, H), (0, V)];
 
 /// The ratio of every split under `node`: each split before its
 /// first side, its first side before its second.
-fn ratios(node: &PaneNode) -> Vec<f32> {
+pub(super) fn ratios(node: &PaneNode) -> Vec<f32> {
     match node {
-        PaneNode::Leaf(_) | PaneNode::Page(_) => Vec::new(),
+        PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Page(_) => Vec::new(),
         PaneNode::Split {
             ratio,
             first,
