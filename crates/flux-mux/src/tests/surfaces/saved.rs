@@ -120,7 +120,8 @@ fn a_zoom_is_written_only_on_a_shell_over_other_shells() {
 
 /// A lone shell zoomed with no surface to hide (no call makes one):
 /// written not zoomed, and said; the file reads back. Beside a surface
-/// the same zoom is written not zoomed, and nothing is said.
+/// the same zoom is written not zoomed, and nothing is said; one of
+/// two shells zoomed is written zoomed, and nothing is said.
 #[test]
 fn a_lone_shell_zoomed_over_nothing_is_written_not_zoomed_and_said() {
     let (mut mux, ids) = shells(&[]);
@@ -136,4 +137,9 @@ fn a_lone_shell_zoomed_over_nothing_is_written_not_zoomed_and_said() {
     assert!(mux.focus_leaf(ids[0]) && mux.tabs[0].toggle_zoom());
     let layout = no_error(|| mux.layout().unwrap());
     assert!(!layout.tabs[0].zoomed);
+
+    let (mut mux, _) = shells(&[(0, H)]);
+    assert!(mux.tabs[0].toggle_zoom());
+    let layout = no_error(|| mux.layout().unwrap());
+    assert!(layout.tabs[0].zoomed);
 }
