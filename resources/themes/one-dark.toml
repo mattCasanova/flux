@@ -10,8 +10,8 @@
 # Inc.; atom/one-dark-ui, styles/ui-variables.less), after which One
 # Dark is made.
 # Changed for Flux: One Dark's bright black (#3e4452) is lost on its
-# background; here it is the color onedark.vim gives terminal color 8,
-# gutter grey (#4b5263). Its bright red, green, yellow, blue, magenta
+# background; here it is the next of onedark.vim's greys, gutter grey
+# (#4b5263). Its bright red, green, yellow, blue, magenta
 # and cyan are its normal ones; here each is its normal mixed 15%
 # toward white (bright_red #e5828a, bright_green #a7cc8d,
 # bright_yellow #e9c98f, bright_blue #79bbf1, bright_magenta #cf8ce2,
