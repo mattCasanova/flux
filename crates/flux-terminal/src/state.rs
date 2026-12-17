@@ -401,8 +401,8 @@ impl TerminalState {
     /// Resize the terminal grid. A change of width reflows the
     /// history, which no row identity survives: each block is read
     /// before it and put back after it by its count of lines
-    /// ([`reflow`]); the live prompt is not carried, as zle draws it
-    /// again. A change of rows alone moves lines between screen and
+    /// (`state/reflow.rs`); the live prompt is not carried, as zle
+    /// draws it again. A change of rows alone moves lines between screen and
     /// history, so absolute rows stay valid (regression-tested
     /// below).
     ///
