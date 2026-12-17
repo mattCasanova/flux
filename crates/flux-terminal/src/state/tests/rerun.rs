@@ -169,13 +169,13 @@ fn each_block_keeps_its_own_line_through_changes_of_width() {
     }
 }
 
-/// A block opened under one still running, whose first row reads as
-/// a row of the running block's output, is found on that row after a
-/// change of width (as its exit code is). Its line does not go with
-/// it: the text there is the running block's. Wrong build: a place
-/// taken as certain by the header alone (keeps "ls" there).
+/// A command that printed a block's first row (`$ ls`), then the
+/// real `ls`: after a change of width each block is on its own rows,
+/// with its own line and exit code; the printed `$ ls` is no block.
+/// Wrong build: master's search (`ls`'s block found on `make`'s
+/// output, its line not kept there).
 #[test]
-fn a_block_found_on_a_running_blocks_output_keeps_no_line() {
+fn a_header_printed_as_output_takes_no_block_at_a_change_of_width() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     prompt(&mut state);
     state.submitted("make");
@@ -193,14 +193,10 @@ fn a_block_found_on_a_running_blocks_output_keeps_no_line() {
         })
         .collect();
     let make = ("$ make".to_string(), kept("make"), None);
-    let ls = ("$ ls".to_string(), Ran::NotKept, Some(0));
+    let ls = ("$ ls".to_string(), kept("ls"), Some(0));
     assert_eq!(found, [make, ls]);
     let ls_row = state.tracker.entries().nth(1).unwrap().span.prompt_start;
-    assert_eq!(
-        state.debug_row_text_abs(ls_row + 1),
-        "more",
-        "on make's output"
-    );
+    assert_eq!(state.debug_row_text_abs(ls_row + 1), "x", "on its own rows");
 }
 
 /// One read that ends a command and starts the next gives the line to

@@ -42,16 +42,19 @@ fn with_vim_started() -> TerminalState {
     state
 }
 
-/// A program's request for the screen that came whole lets the
-/// blocks be found again after a change of width under it. One cut
-/// in two by a read left nothing to find them by: they are dropped,
-/// and the log says so.
+/// A program's request for the screen is seen at its last byte,
+/// however the reads cut it: the blocks read then are found again
+/// after a change of width under the program, and nothing is logged.
+/// Wrong build: the request looked for in each read's bytes (a
+/// request cut in two leaves nothing to find the blocks by: both are
+/// dropped, with a warning).
 #[test]
-fn blocks_not_read_before_a_width_change_under_a_program_are_dropped_aloud() {
-    // (the request as read, warnings, blocks left)
-    let cases: &[(&[&[u8]], usize, usize)] =
-        &[(&[b"\x1b[?1049h"], 0, 2), (&[b"\x1b[?10", b"49h"], 1, 0)];
-    for &(reads, warnings, blocks) in cases {
+fn a_request_for_the_screen_cut_between_reads_is_seen() {
+    for reads in [
+        &[&b"\x1b[?1049h"[..]][..],
+        &[b"\x1b[?10", b"49h"],
+        &[b"\x1b", b"[?1049", b"h"],
+    ] {
         let mut state = with_vim_started();
         for read in reads {
             state.feed(read);
@@ -59,16 +62,14 @@ fn blocks_not_read_before_a_width_change_under_a_program_are_dropped_aloud() {
         assert!(state.is_alt_screen());
         state.resize(40, 24);
         let ((), log) = logged(|| state.feed(b"\x1b[?1049l"));
-        let said = at(&log, Level::Warn);
+        let said: Vec<&str> = [Level::Warn, Level::Error]
+            .into_iter()
+            .flat_map(|level| at(&log, level))
+            .collect();
         assert_eq!(
-            (said.len(), state.tracker().spans().count()),
-            (warnings, blocks),
-            "{reads:?}: {said:?}"
-        );
-        assert!(
-            said.iter()
-                .all(|line| line.contains("earlier blocks are no longer marked")),
-            "{said:?}"
+            (said, state.tracker().spans().count()),
+            (vec![], 2),
+            "{reads:?}"
         );
     }
 }
