@@ -1,0 +1,82 @@
+# Gruvbox Dark (medium contrast).
+# Colors from gruvbox by morhetz (MIT/X11 License, as its README
+# says), github.com/morhetz/gruvbox (colors/gruvbox.vim): its
+# terminal colors for the sixteen below and its named colors for the
+# rest (bg0_h for side panels, bg1 and bg2 for what is raised, gray
+# for the selection, aqua for the accent). Rewritten into Flux's
+# theme format; no color changed.
+name = "Gruvbox Dark"
+
+background = "#282828"
+foreground = "#ebdbb2"
+cursor     = "#ebdbb2"
+
+black   = "#282828"
+red     = "#cc241d"
+green   = "#98971a"
+yellow  = "#d79921"
+blue    = "#458588"
+magenta = "#b16286"
+cyan    = "#689d6a"
+white   = "#a89984"
+
+bright_black   = "#928374"
+bright_red     = "#fb4934"
+bright_green   = "#b8bb26"
+bright_yellow  = "#fabd2f"
+bright_blue    = "#83a598"
+bright_magenta = "#d3869b"
+bright_cyan    = "#8ec07c"
+bright_white   = "#ebdbb2"
+
+# Tint behind a finished command's prompt line.
+block_header = "#32302f"
+
+[ui]
+accent  = "#8ec07c"
+divider = "#504945"
+cursor      = "#ebdbb2"
+cursor_text = "#282828"
+
+selection      = "#9283744d"
+block_selected = "#8ec07c33"
+search_match   = "#fabd2f59"
+search_focus   = "#fe8019a6"
+
+scrollbar_thumb = "#9283748c"
+scrollbar_track = "#7c6f641a"
+
+tab_bg           = "#1d2021"
+tab_text         = "#a89984"
+tab_focused_bg   = "#3c3836"
+tab_focused_text = "#8ec07c"
+sidebar_running  = "#b8bb26"
+sidebar_finished = "#83a598"
+sidebar_failed   = "#fb4934"
+sidebar_bell     = "#fabd2f"
+sidebar_blocked  = "#d3869b"
+
+titlebar_bg = "#282828"
+
+input_text = "#ebdbb2"
+input_dim  = "#928374"
+
+popup_bg          = "#1d2021"
+popup_selected_bg = "#504945"
+popup_selected_text = "#ebdbb2"
+popup_directory   = "#83a598"
+popup_file        = "#ebdbb2"
+popup_symlink     = "#d3869b"
+
+sticky_bg   = "#3c3836f5"
+sticky_failed_bg   = "#6c3c36f5"
+sticky_failed_text = "#ebdbb2"
+sticky_text = "#ebdbb2"
+
+notice_bg   = "#352a29"
+notice_text = "#fb4934"
+
+pane_accent = "#8ec07ce6"
+
+input_rule   = "#504945"
+input_prompt = "#8ec07c"

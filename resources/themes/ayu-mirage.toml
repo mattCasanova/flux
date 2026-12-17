@@ -1,0 +1,86 @@
+# Ayu Mirage.
+# Colors from ayu (MIT License, Copyright (c) 2016 Ike Kurghinyan),
+# github.com/ayu-theme: the sixteen terminal colors, cursor,
+# selection, find colors and panels from its Visual Studio Code port
+# (ayu-theme/vscode-ayu, ayu-mirage.json), used as that port uses them
+# (the sunk surface for side panels, the panel color for what is
+# raised, its yellow for the accent). Its text and quiet text are
+# see-through there; here each is laid over the background once
+# (#fefaec at 77% gives #cbc9c1, #d3e3fc at 45% gives #707a8c, at 14%
+# the guide line #383e4c, and the list's selected row over the panel
+# gives #313949). No color changed.
+name = "Ayu Mirage"
+
+background = "#1f2430"
+foreground = "#cbc9c1"
+cursor     = "#ffcc66"
+
+black   = "#171b24"
+red     = "#f28273"
+green   = "#87d96c"
+yellow  = "#fcca60"
+blue    = "#6acdff"
+magenta = "#ddbbff"
+cyan    = "#93e2c8"
+white   = "#c7c7c7"
+
+bright_black   = "#686868"
+bright_red     = "#f28779"
+bright_green   = "#d5ff80"
+bright_yellow  = "#ffcd66"
+bright_blue    = "#73d0ff"
+bright_magenta = "#dfbfff"
+bright_cyan    = "#95e6cb"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#242936"
+
+[ui]
+accent  = "#ffcc66"
+divider = "#383e4c"
+cursor      = "#ffcc66"
+cursor_text = "#1f2430"
+
+selection      = "#409fff40"
+block_selected = "#ffcc6633"
+search_match   = "#73695066"
+search_focus   = "#736950"
+
+scrollbar_thumb = "#707a8c8c"
+scrollbar_track = "#707a8c1a"
+
+tab_bg           = "#181c26"
+tab_text         = "#707a8c"
+tab_focused_bg   = "#282e3b"
+tab_focused_text = "#ffcc66"
+sidebar_running  = "#87d96c"
+sidebar_finished = "#80bfff"
+sidebar_failed   = "#ff6666"
+sidebar_bell     = "#ffcd66"
+sidebar_blocked  = "#dfbfff"
+
+titlebar_bg = "#1f2430"
+
+input_text = "#cbc9c1"
+input_dim  = "#707a8c"
+
+popup_bg          = "#282e3b"
+popup_selected_bg = "#313949"
+popup_selected_text = "#cbc9c1"
+popup_directory   = "#73d0ff"
+popup_file        = "#cbc9c1"
+popup_symlink     = "#dfbfff"
+
+sticky_bg   = "#282e3bf5"
+sticky_failed_bg   = "#5e3c46f5"
+sticky_failed_text = "#cbc9c1"
+sticky_text = "#cbc9c1"
+
+notice_bg   = "#47303a"
+notice_text = "#ff6666"
+
+pane_accent = "#ffcc66e6"
+
+input_rule   = "#383e4c"
+input_prompt = "#ffcc66"

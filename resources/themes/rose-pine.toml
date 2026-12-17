@@ -1,0 +1,89 @@
+# Rosé Pine (the main variant).
+# Colors from Rosé Pine (MIT License, Copyright (c) Rosé Pine),
+# rosepinetheme.com: the sixteen terminal colors, cursor and
+# selection from its Alacritty port (rose-pine/alacritty,
+# dist/rose-pine.toml), the rest from its palette (rose-pine/palette,
+# dist/css/rose-pine.css) used as the palette names them (surface for
+# side panels, overlay for what is raised, the highlights for
+# borders and what is picked, iris for the accent).
+# Changed for Flux: Rosé Pine's bright colors are its normal ones;
+# here bright_green is the Moon variant's pine (#3e8fb0), and the
+# other brights are their normal mixed 15% toward white (bright_red
+# #ee85a2, bright_yellow #f7ca8b, bright_blue #abd6de,
+# bright_magenta #cdb4eb, bright_cyan #eec6c4, bright_white #e5e3f6),
+# so that bright text can be told from normal.
+name = "Rosé Pine"
+
+background = "#191724"
+foreground = "#e0def4"
+cursor     = "#524f67"
+
+black   = "#26233a"
+red     = "#eb6f92"
+green   = "#31748f"
+yellow  = "#f6c177"
+blue    = "#9ccfd8"
+magenta = "#c4a7e7"
+cyan    = "#ebbcba"
+white   = "#e0def4"
+
+bright_black   = "#6e6a86"
+bright_red     = "#ee85a2"
+bright_green   = "#3e8fb0"
+bright_yellow  = "#f7ca8b"
+bright_blue    = "#abd6de"
+bright_magenta = "#cdb4eb"
+bright_cyan    = "#eec6c4"
+bright_white   = "#e5e3f6"
+
+# Tint behind a finished command's prompt line.
+block_header = "#21202e"
+
+[ui]
+accent  = "#c4a7e7"
+divider = "#403d52"
+cursor      = "#524f67"
+cursor_text = "#e0def4"
+
+selection      = "#403d52"
+block_selected = "#c4a7e733"
+search_match   = "#f6c17759"
+search_focus   = "#ebbcbaa6"
+
+scrollbar_thumb = "#6e6a868c"
+scrollbar_track = "#6e6a861a"
+
+tab_bg           = "#1f1d2e"
+tab_text         = "#908caa"
+tab_focused_bg   = "#26233a"
+tab_focused_text = "#c4a7e7"
+sidebar_running  = "#9ccfd8"
+sidebar_finished = "#31748f"
+sidebar_failed   = "#eb6f92"
+sidebar_bell     = "#f6c177"
+sidebar_blocked  = "#c4a7e7"
+
+titlebar_bg = "#191724"
+
+input_text = "#e0def4"
+input_dim  = "#6e6a86"
+
+popup_bg          = "#1f1d2e"
+popup_selected_bg = "#403d52"
+popup_selected_text = "#e0def4"
+popup_directory   = "#9ccfd8"
+popup_file        = "#e0def4"
+popup_symlink     = "#c4a7e7"
+
+sticky_bg   = "#26233af5"
+sticky_failed_bg   = "#573650f5"
+sticky_failed_text = "#e0def4"
+sticky_text = "#e0def4"
+
+notice_bg   = "#3f2738"
+notice_text = "#eb6f92"
+
+pane_accent = "#c4a7e7e6"
+
+input_rule   = "#403d52"
+input_prompt = "#c4a7e7"

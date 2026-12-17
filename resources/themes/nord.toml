@@ -1,0 +1,89 @@
+# Nord.
+# Colors from Nord by Sven Greb (MIT License, Copyright (c) 2016-present
+# Sven Greb), github.com/nordtheme: the sixteen terminal colors and
+# selection from its Alacritty port (nordtheme/alacritty,
+# src/nord.yaml), the rest from nord0 to nord15 used as its Visual
+# Studio Code port uses them (nord1 and nord2 for what is raised,
+# nord8 for the accent) and the Alacritty port's dim foreground for
+# quiet text.
+# Changed for Flux: Nord's bright red, green, yellow, blue and magenta
+# are its normal ones; here each is its normal mixed 15% toward white
+# (bright_red #c97980, bright_green #b1c89d, bright_yellow #eed39c,
+# bright_blue #94afca, bright_magenta #bf9fb9), so that bright text
+# can be told from normal. The notice is Nord's snow (nord6) on a red
+# mixed into nord0, as Nord's red is too dark to read on its own tint.
+name = "Nord"
+
+background = "#2e3440"
+foreground = "#d8dee9"
+cursor     = "#d8dee9"
+
+black   = "#3b4252"
+red     = "#bf616a"
+green   = "#a3be8c"
+yellow  = "#ebcb8b"
+blue    = "#81a1c1"
+magenta = "#b48ead"
+cyan    = "#88c0d0"
+white   = "#e5e9f0"
+
+bright_black   = "#4c566a"
+bright_red     = "#c97980"
+bright_green   = "#b1c89d"
+bright_yellow  = "#eed39c"
+bright_blue    = "#94afca"
+bright_magenta = "#bf9fb9"
+bright_cyan    = "#8fbcbb"
+bright_white   = "#eceff4"
+
+# Tint behind a finished command's prompt line.
+block_header = "#3b4252"
+
+[ui]
+accent  = "#88c0d0"
+divider = "#434c5e"
+cursor      = "#d8dee9"
+cursor_text = "#2e3440"
+
+selection      = "#4c566a"
+block_selected = "#88c0d033"
+search_match   = "#ebcb8b59"
+search_focus   = "#d08770a6"
+
+scrollbar_thumb = "#4c566a8c"
+scrollbar_track = "#4c566a1a"
+
+tab_bg           = "#3b4252"
+tab_text         = "#a5abb6"
+tab_focused_bg   = "#434c5e"
+tab_focused_text = "#88c0d0"
+sidebar_running  = "#a3be8c"
+sidebar_finished = "#81a1c1"
+sidebar_failed   = "#bf616a"
+sidebar_bell     = "#ebcb8b"
+sidebar_blocked  = "#b48ead"
+
+titlebar_bg = "#2e3440"
+
+input_text = "#d8dee9"
+input_dim  = "#949aa5"
+
+popup_bg          = "#3b4252"
+popup_selected_bg = "#4c566a"
+popup_selected_text = "#eceff4"
+popup_directory   = "#81a1c1"
+popup_file        = "#d8dee9"
+popup_symlink     = "#b48ead"
+
+sticky_bg   = "#3b4252f5"
+sticky_failed_bg   = "#5c4a58f5"
+sticky_failed_text = "#eceff4"
+sticky_text = "#d8dee9"
+
+notice_bg   = "#5a424d"
+notice_text = "#eceff4"
+
+pane_accent = "#88c0d0e6"
+
+input_rule   = "#434c5e"
+input_prompt = "#88c0d0"

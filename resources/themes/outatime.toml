@@ -1,0 +1,78 @@
+# Outatime (dark).
+# Flux's own, after the 1980s: a near-black purple night, hot pink for
+# the accent, cyan and an amber cursor.
+name = "Outatime"
+
+background = "#140c1e"
+foreground = "#e8dcf7"
+cursor     = "#ffb02e"
+
+black   = "#251838"
+red     = "#ff5468"
+green   = "#45e89a"
+yellow  = "#ffb02e"
+blue    = "#4f8dff"
+magenta = "#ff3d9a"
+cyan    = "#2de2e6"
+white   = "#c3b5dc"
+
+bright_black   = "#57467a"
+bright_red     = "#ff8190"
+bright_green   = "#7cf2bb"
+bright_yellow  = "#ffc966"
+bright_blue    = "#82adff"
+bright_magenta = "#ff7ab9"
+bright_cyan    = "#6eedf0"
+bright_white   = "#faf5ff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#1f1629"
+
+[ui]
+accent  = "#ff3d9a"
+divider = "#2e1f47"
+cursor      = "#ffb02e"
+cursor_text = "#140c1e"
+
+selection      = "#2de2e640"
+block_selected = "#ff3d9a33"
+search_match   = "#ffb02e59"
+search_focus   = "#ff7a2ea6"
+
+scrollbar_thumb = "#7f6a9f8c"
+scrollbar_track = "#7f6a9f1a"
+
+tab_bg           = "#0d0714"
+tab_text         = "#b7a6d3"
+tab_focused_bg   = "#211533"
+tab_focused_text = "#ff3d9a"
+sidebar_running  = "#45e89a"
+sidebar_finished = "#2de2e6"
+sidebar_failed   = "#ff5468"
+sidebar_bell     = "#ffb02e"
+sidebar_blocked  = "#ff3d9a"
+
+titlebar_bg = "#140c1e"
+
+input_text = "#e8dcf7"
+input_dim  = "#8a76ab"
+
+popup_bg          = "#0d0714"
+popup_selected_bg = "#2de2e6"
+popup_selected_text = "#140c1e"
+popup_directory   = "#4f8dff"
+popup_file        = "#e8dcf7"
+popup_symlink     = "#ff3d9a"
+
+sticky_bg   = "#211533f5"
+sticky_failed_bg   = "#582540f5"
+sticky_failed_text = "#e8dcf7"
+sticky_text = "#e8dcf7"
+
+notice_bg   = "#3e192b"
+notice_text = "#ff5468"
+
+pane_accent = "#ff3d9ae6"
+
+input_rule   = "#2e1f47"
+input_prompt = "#ff3d9a"

@@ -327,7 +327,8 @@ mod tests {
         assert_eq!(picker.selected, crate::theme::BUILT_IN.len() - 1);
         let panel = picker.panel(2);
         assert_eq!(panel.sections[0].rows.len(), 2);
-        assert_eq!(panel.sections[0].rows[1].label, "Catppuccin Latte");
+        let last = &picker.entries.last().unwrap().title;
+        assert_eq!(&panel.sections[0].rows[1].label, last);
         assert_eq!(panel.selected, Some(1));
     }
 
@@ -346,7 +347,7 @@ mod tests {
         assert_eq!(picker.picked().unwrap().title, "Paper");
         assert_eq!(picker.entries.len(), crate::theme::BUILT_IN.len() + 1);
         assert_eq!(picker.unusable.len(), 1, "broken.toml is not offered");
-        let panel = picker.panel(10);
+        let panel = picker.panel(picker.entries.len());
         assert_eq!(
             panel.sections[0].rows[crate::theme::BUILT_IN.len()].hint,
             "in use · yours"

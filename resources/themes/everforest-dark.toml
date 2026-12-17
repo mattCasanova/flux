@@ -1,0 +1,89 @@
+# Everforest Dark (medium contrast).
+# Colors from Everforest by sainnhe (MIT License, Copyright (c) 2019
+# sainnhe), github.com/sainnhe/everforest (autoload/everforest.vim and
+# colors/everforest.vim): its terminal colors for the sixteen below
+# and its named colors for the rest (bg_dim for side panels, bg1 to
+# bg3 for what is raised, bg_visual for the selection, bg_red behind
+# a failed header, green for the accent, the popup menu's green
+# selection).
+# Changed for Flux: Everforest's bright colors are its normal ones;
+# here bright_black is the next of its backgrounds, bg4 (#4f585e),
+# and the other brights are their normal mixed 15% toward white
+# (bright_red #ea9193, bright_green #b4c993, bright_yellow #e0c692,
+# bright_blue #92c5be, bright_magenta #dca8c1, bright_cyan #96c9a2,
+# bright_white #dacfb7), so that bright text can be told from normal.
+name = "Everforest Dark"
+
+background = "#2d353b"
+foreground = "#d3c6aa"
+cursor     = "#d3c6aa"
+
+black   = "#475258"
+red     = "#e67e80"
+green   = "#a7c080"
+yellow  = "#dbbc7f"
+blue    = "#7fbbb3"
+magenta = "#d699b6"
+cyan    = "#83c092"
+white   = "#d3c6aa"
+
+bright_black   = "#4f585e"
+bright_red     = "#ea9193"
+bright_green   = "#b4c993"
+bright_yellow  = "#e0c692"
+bright_blue    = "#92c5be"
+bright_magenta = "#dca8c1"
+bright_cyan    = "#96c9a2"
+bright_white   = "#dacfb7"
+
+# Tint behind a finished command's prompt line.
+block_header = "#343f44"
+
+[ui]
+accent  = "#a7c080"
+divider = "#475258"
+cursor      = "#d3c6aa"
+cursor_text = "#2d353b"
+
+selection      = "#543a48"
+block_selected = "#a7c08033"
+search_match   = "#dbbc7f59"
+search_focus   = "#e69875a6"
+
+scrollbar_thumb = "#7a84788c"
+scrollbar_track = "#7a84781a"
+
+tab_bg           = "#232a2e"
+tab_text         = "#9da9a0"
+tab_focused_bg   = "#3d484d"
+tab_focused_text = "#a7c080"
+sidebar_running  = "#a7c080"
+sidebar_finished = "#7fbbb3"
+sidebar_failed   = "#e67e80"
+sidebar_bell     = "#dbbc7f"
+sidebar_blocked  = "#d699b6"
+
+titlebar_bg = "#2d353b"
+
+input_text = "#d3c6aa"
+input_dim  = "#859289"
+
+popup_bg          = "#232a2e"
+popup_selected_bg = "#a7c080"
+popup_selected_text = "#2d353b"
+popup_directory   = "#7fbbb3"
+popup_file        = "#d3c6aa"
+popup_symlink     = "#d699b6"
+
+sticky_bg   = "#343f44f5"
+sticky_failed_bg   = "#514045f5"
+sticky_failed_text = "#d3c6aa"
+sticky_text = "#d3c6aa"
+
+notice_bg   = "#3c3b41"
+notice_text = "#e67e80"
+
+pane_accent = "#a7c080e6"
+
+input_rule   = "#475258"
+input_prompt = "#a7c080"

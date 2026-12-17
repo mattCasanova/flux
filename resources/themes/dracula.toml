@@ -1,0 +1,84 @@
+# Dracula.
+# Colors from Dracula (MIT License, Copyright (c) 2018 Dracula Theme),
+# draculatheme.com: the sixteen terminal colors from its Alacritty
+# port (dracula/alacritty, dracula.toml), the rest from the palette
+# and the darker and lighter backgrounds of its Visual Studio Code
+# port (dracula/visual-studio-code, src/dracula.yml), used as that
+# port uses them (BGDark for side panels, Selection for what is
+# picked, its find colors for search, purple for the accent).
+# Rewritten into Flux's theme format; no color changed.
+name = "Dracula"
+
+background = "#282a36"
+foreground = "#f8f8f2"
+cursor     = "#f8f8f2"
+
+black   = "#21222c"
+red     = "#ff5555"
+green   = "#50fa7b"
+yellow  = "#f1fa8c"
+blue    = "#bd93f9"
+magenta = "#ff79c6"
+cyan    = "#8be9fd"
+white   = "#f8f8f2"
+
+bright_black   = "#6272a4"
+bright_red     = "#ff6e6e"
+bright_green   = "#69ff94"
+bright_yellow  = "#ffffa5"
+bright_blue    = "#d6acff"
+bright_magenta = "#ff92df"
+bright_cyan    = "#a4ffff"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#343746"
+
+[ui]
+accent  = "#bd93f9"
+divider = "#44475a"
+cursor      = "#f8f8f2"
+cursor_text = "#282a36"
+
+selection      = "#44475a"
+block_selected = "#bd93f933"
+search_match   = "#ffffff40"
+search_focus   = "#ffb86c80"
+
+scrollbar_thumb = "#6272a48c"
+scrollbar_track = "#6272a41a"
+
+tab_bg           = "#21222c"
+tab_text         = "#6272a4"
+tab_focused_bg   = "#44475a"
+tab_focused_text = "#bd93f9"
+sidebar_running  = "#50fa7b"
+sidebar_finished = "#8be9fd"
+sidebar_failed   = "#ff5555"
+sidebar_bell     = "#f1fa8c"
+sidebar_blocked  = "#ff79c6"
+
+titlebar_bg = "#282a36"
+
+input_text = "#f8f8f2"
+input_dim  = "#6272a4"
+
+popup_bg          = "#21222c"
+popup_selected_bg = "#44475a"
+popup_selected_text = "#f8f8f2"
+popup_directory   = "#bd93f9"
+popup_file        = "#f8f8f2"
+popup_symlink     = "#ff79c6"
+
+sticky_bg   = "#343746f5"
+sticky_failed_bg   = "#673e4af5"
+sticky_failed_text = "#f8f8f2"
+sticky_text = "#f8f8f2"
+
+notice_bg   = "#392d38"
+notice_text = "#ff5555"
+
+pane_accent = "#bd93f9e6"
+
+input_rule   = "#44475a"
+input_prompt = "#bd93f9"

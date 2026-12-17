@@ -1,0 +1,93 @@
+# One Dark.
+# Colors from onedark.vim by Joshua Dick (MIT License, Copyright (c)
+# 2015 Joshua Dick), github.com/joshdick/onedark.vim: the sixteen
+# terminal colors and cursor from its Alacritty file (term/One
+# Dark.alacritty), the rest from its named colors
+# (autoload/onedark.vim) used as it uses them (visual grey for the
+# selection, the popup menu's blue selection), and the side panel
+# color #21252b, its text #9da5b4 and quiet text #6e7581 worked out
+# from Atom's One Dark UI (MIT License, Copyright (c) 2014 GitHub
+# Inc.; atom/one-dark-ui, styles/ui-variables.less), after which One
+# Dark is made.
+# Changed for Flux: One Dark's bright black (#3e4452) is lost on its
+# background; here it is the color onedark.vim gives terminal color 8,
+# gutter grey (#4b5263). Its bright red, green, yellow, blue, magenta
+# and cyan are its normal ones; here each is its normal mixed 15%
+# toward white (bright_red #e5828a, bright_green #a7cc8d,
+# bright_yellow #e9c98f, bright_blue #79bbf1, bright_magenta #cf8ce2,
+# bright_cyan #6fc1cb), so that bright text can be told from normal.
+name = "One Dark"
+
+background = "#282c34"
+foreground = "#abb2bf"
+cursor     = "#5c6370"
+
+black   = "#2c323c"
+red     = "#e06c75"
+green   = "#98c379"
+yellow  = "#e5c07b"
+blue    = "#61afef"
+magenta = "#c678dd"
+cyan    = "#56b6c2"
+white   = "#5c6370"
+
+bright_black   = "#4b5263"
+bright_red     = "#e5828a"
+bright_green   = "#a7cc8d"
+bright_yellow  = "#e9c98f"
+bright_blue    = "#79bbf1"
+bright_magenta = "#cf8ce2"
+bright_cyan    = "#6fc1cb"
+bright_white   = "#abb2bf"
+
+# Tint behind a finished command's prompt line.
+block_header = "#2c323c"
+
+[ui]
+accent  = "#61afef"
+divider = "#3e4452"
+cursor      = "#5c6370"
+cursor_text = "#2c323c"
+
+selection      = "#3e4452"
+block_selected = "#61afef33"
+search_match   = "#e5c07b59"
+search_focus   = "#d19a66a6"
+
+scrollbar_thumb = "#5c63708c"
+scrollbar_track = "#5c63701a"
+
+tab_bg           = "#21252b"
+tab_text         = "#9da5b4"
+tab_focused_bg   = "#3e4452"
+tab_focused_text = "#61afef"
+sidebar_running  = "#98c379"
+sidebar_finished = "#61afef"
+sidebar_failed   = "#e06c75"
+sidebar_bell     = "#e5c07b"
+sidebar_blocked  = "#c678dd"
+
+titlebar_bg = "#282c34"
+
+input_text = "#abb2bf"
+input_dim  = "#6e7581"
+
+popup_bg          = "#21252b"
+popup_selected_bg = "#61afef"
+popup_selected_text = "#282c34"
+popup_directory   = "#61afef"
+popup_file        = "#abb2bf"
+popup_symlink     = "#c678dd"
+
+sticky_bg   = "#2c323cf5"
+sticky_failed_bg   = "#59404af5"
+sticky_failed_text = "#abb2bf"
+sticky_text = "#abb2bf"
+
+notice_bg   = "#333038"
+notice_text = "#e06c75"
+
+pane_accent = "#61afefe6"
+
+input_rule   = "#3e4452"
+input_prompt = "#61afef"
