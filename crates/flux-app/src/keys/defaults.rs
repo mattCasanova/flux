@@ -2,6 +2,9 @@
 
 use super::Action;
 
+/// The modifier the digit keys are held with, on macOS and on Linux.
+const DIGIT: (&str, &str) = ("cmd", "alt");
+
 /// The default chords for one platform, with the modifiers they
 /// are built from. Each table below lists an area's chords; where
 /// an action has more than one, the first is the one shown for it.
@@ -40,9 +43,28 @@ impl DefaultChords {
             chords.push((Action::NextTab, "ctrl+pagedown".into()));
             chords.push((Action::PrevTab, "ctrl+pageup".into()));
         }
-        let tab_modifier = if mac { "cmd" } else { "alt" };
-        for (i, tab) in Action::TABS.into_iter().enumerate() {
-            chords.push((tab, format!("{tab_modifier}+{}", i + 1)));
+        chords
+    }
+
+    /// The digits go to the groups, with one modifier, `DIGIT`: Cmd on
+    /// macOS, Alt on Linux (where Ctrl with a digit is the shell's, and
+    /// Super the desktop's). The rest take the sibling tier, Cmd+Shift
+    /// / Ctrl+Alt, with the keys tabs use. Written with the key as it
+    /// is without Shift (`]`): on macOS, where Shift is held, the key
+    /// reports its symbol (`}`), and the keymap then looks up the key
+    /// without Shift (`Keymap::action_for`).
+    pub(super) fn groups(&self) -> Vec<(Action, String)> {
+        let Self { mac, sibling, .. } = *self;
+        let digit = if mac { DIGIT.0 } else { DIGIT.1 };
+        let mut chords = vec![
+            (Action::NewGroup, format!("{sibling}+t")),
+            (Action::NextGroup, format!("{sibling}+]")),
+            (Action::PrevGroup, format!("{sibling}+[")),
+            (Action::MoveTabNextGroup, format!("{sibling}+right")),
+            (Action::MoveTabPrevGroup, format!("{sibling}+left")),
+        ];
+        for (i, group) in Action::GROUPS.into_iter().enumerate() {
+            chords.push((group, format!("{digit}+{}", i + 1)));
         }
         chords
     }

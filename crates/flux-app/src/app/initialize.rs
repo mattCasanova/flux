@@ -55,6 +55,7 @@ impl App {
         }
 
         self.report_theme_problems();
+        self.report_retired_keys();
         self.update_display();
         self.update_input_display();
         self.view.request_redraw();

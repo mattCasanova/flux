@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+mod guard;
 mod menu;
 mod place;
 mod press;
@@ -77,11 +78,12 @@ pub(crate) struct MouseState {
     /// When and where a press last took a row of the completion menu
     /// or the history panel (or landed on either).
     pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
-    /// Where the pointer was when a click on one overlay opened
-    /// another. Until the pointer moves away from there, clicks pick
-    /// nothing: the second click of a double-click must not land on
-    /// whatever row the new overlay put under it.
-    pub(super) overlay_click_guard: Option<PhysicalPosition<f64>>,
+    /// Where the pointer was when a press changed what lies under it:
+    /// a click on one overlay that opened another, or a press on the
+    /// sidebar that put another row where it pressed. Until the
+    /// pointer moves away from there, presses there pick nothing and
+    /// nothing there is hovered (see `guard.rs`).
+    pub(super) click_guard: Option<PhysicalPosition<f64>>,
     /// The pointer is over the window. `last_cursor_pos` goes stale
     /// once it leaves; nothing may be hovered from it then.
     pub(super) in_window: bool,
@@ -104,7 +106,7 @@ impl Default for MouseState {
             swallow_release: false,
             resize_pointer: false,
             took_row: None,
-            overlay_click_guard: None,
+            click_guard: None,
             in_window: false,
             scroll_accum: 0.0,
         }
@@ -168,16 +170,7 @@ impl App {
     }
 
     pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
-        self.mouse.last_cursor_pos = pos;
-        self.mouse.in_window = true;
-
-        // Sidebar hover (not while dragging a selection across it).
-        let over_tab = if self.mouse.dragging() {
-            None
-        } else {
-            self.tab_at_pixel(pos.x, pos.y)
-        };
-        self.set_sidebar_hover(over_tab);
+        self.hover_under_pointer();
         self.aim_rail();
         // On the panel the pointer is the panel's: the program under
         // an open rail is not told of it.

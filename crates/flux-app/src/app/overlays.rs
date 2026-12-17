@@ -19,9 +19,6 @@ use flux_types::num;
 
 use super::App;
 
-/// How far, in points, the pointer may drift between the two clicks
-/// of a double-click and still count as not having moved.
-const CLICK_GUARD_PT: f32 = 4.0;
 use crate::keys::Action;
 
 impl App {
@@ -193,9 +190,6 @@ impl App {
         if self.asking_to_quit() {
             return self.point_at_quit_dialog();
         }
-        if !self.pointer_is_on_click_guard() {
-            self.mouse.overlay_click_guard = None;
-        }
         let row = match self.overlay_under_pointer() {
             OverlayHit::Row(row) => Some(row),
             OverlayHit::Panel | OverlayHit::Outside => None,
@@ -208,16 +202,6 @@ impl App {
         if changed {
             self.view.request_redraw();
         }
-    }
-
-    /// The pointer has not moved from where a click opened this
-    /// overlay (give or take a hand's tremor).
-    fn pointer_is_on_click_guard(&self) -> bool {
-        self.mouse.overlay_click_guard.is_some_and(|guard| {
-            let at = self.mouse.last_cursor_pos;
-            let slack = f64::from(CLICK_GUARD_PT * self.view.screen.scale);
-            (at.x - guard.x).abs() <= slack && (at.y - guard.y).abs() <= slack
-        })
     }
 
     /// The mouse while an overlay is open. A left press on a row of
@@ -262,14 +246,13 @@ impl App {
                 let first = self.overlays.palette.selected.saturating_sub(shown);
                 self.overlays.palette.select(first + row);
                 let picked = self.overlays.palette.picked();
-                let at = self.mouse.last_cursor_pos;
                 self.close_overlay();
                 if let Some(action) = picked {
                     self.run_action(action);
                 }
                 if self.overlays.modal_open() {
                     // The row opened another overlay under the pointer.
-                    self.mouse.overlay_click_guard = Some(at);
+                    self.guard_pointer();
                 }
             }
             PopupState::Themes => {
@@ -327,7 +310,7 @@ impl App {
 
     pub(super) fn close_overlay(&mut self) {
         self.overlays.popup = PopupState::Hidden;
-        self.mouse.overlay_click_guard = None;
+        self.mouse.click_guard = None;
         // A theme picker left without Enter: the theme on show was
         // only a preview. Put back the one from before.
         if let Some((theme, problems)) = self.overlays.theme_before_pick.take() {
@@ -339,8 +322,7 @@ impl App {
         }
         self.mouse.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile.
-        let under = self.tab_under_pointer();
-        self.set_sidebar_hover(under);
+        self.hover_under_pointer();
         self.aim_rail();
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_overlay(None);

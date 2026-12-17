@@ -45,7 +45,7 @@ fn one_step(mux: &mut MuxState, dice: &mut Dice) -> String {
             Some(page) => format!("close the page at {page}: {}", mux.close_tab(page)),
             None => "no page to close".into(),
         },
-        9 => {
+        9 | 13 => {
             let at = dice.below(tabs + 1);
             format!("select {at}: {}", mux.select_tab(at))
         }
@@ -55,10 +55,6 @@ fn one_step(mux: &mut MuxState, dice: &mut Dice) -> String {
             format!("select group {at}: {}", mux.select_group(at))
         }
         12 => format!("cycle group: {}", mux.cycle_group(dice.step())),
-        13 => {
-            let at = dice.below(4);
-            format!("tab {at} of the group: {}", mux.select_in_group(at))
-        }
         14 => {
             let (at, name) = (dice.below(groups + 1), name(dice));
             format!("name {at} {name:?}: {}", mux.name_group(at, name.clone()))

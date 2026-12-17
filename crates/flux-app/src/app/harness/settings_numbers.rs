@@ -211,7 +211,7 @@ fn the_line_height_goes_from_a_half_to_four() {
         assert_eq!(t.number(Setting::LineHeight), typed, "the end of the range");
         assert!(!t.notice(), "said: {:?}", t.notice_text());
         // The shell's pane is fitted when its tab is in front.
-        t.act(Action::Tab1);
+        t.act(Action::Group1);
         t.app.update_display();
         t.app.view.renderer.as_mut().unwrap().capture().unwrap();
         let shell = &t.app.term.mux.focused_pane().unwrap().terminal;
@@ -283,4 +283,52 @@ fn the_scrollback_is_typed_from_none_to_ten_million() {
     t.key(NamedKey::Enter);
     assert_eq!(t.notice_text(), "not changed — scrollback is 0 to 10000000");
     assert_eq!(t.number(Setting::ScrollbackLines), "0");
+}
+
+/// With one group the keys that step to the next or previous group
+/// have nowhere to go, and change nothing: on the settings page a
+/// number half typed is still there and still being typed, as before
+/// those keys were bound.
+#[test]
+fn with_one_group_a_group_step_keeps_a_number_half_typed() {
+    let scratch = Scratch::new("numbers-group-step");
+    let Some(mut t) = TestApp::on_settings(&scratch) else {
+        return;
+    };
+    t.click_number(LINE_HEIGHT);
+    t.type_text("2");
+    for step in [Action::NextGroup, Action::PrevGroup] {
+        t.act(step);
+        assert!(t.app.term.settings_shown(), "{step:?} left the page");
+        assert_eq!(t.typing(), Some(("2", false)), "{step:?}");
+    }
+    t.type_text(".5");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.number(Setting::LineHeight), "2.5");
+}
+
+/// With the settings page in front, a move of the tab to another
+/// group has no tab to move (a page is in no group): the key goes on
+/// to the page, whose arrows step the focused control, as they did
+/// before the key was bound. With one group or with two.
+#[test]
+fn a_move_key_on_the_settings_page_steps_the_focused_control() {
+    for groups in [1, 2] {
+        let scratch = Scratch::new(&format!("numbers-move-{groups}"));
+        let Some(mut t) = TestApp::watching(&scratch) else {
+            return;
+        };
+        for _ in 1..groups {
+            t.act(Action::NewGroup);
+        }
+        t.act(Action::OpenSettings);
+        t.key(NamedKey::ArrowDown);
+        let tabs = t.group_tabs();
+        t.act(Action::MoveTabNextGroup);
+        assert_eq!(t.number(Setting::FontSize), "15", "{groups} groups");
+        t.act(Action::MoveTabPrevGroup);
+        assert_eq!(t.number(Setting::FontSize), "14", "{groups} groups");
+        assert!(t.app.term.settings_shown());
+        assert_eq!(t.group_tabs(), tabs, "nothing moved");
+    }
 }
