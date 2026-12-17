@@ -57,8 +57,9 @@ fn a_zoomed_surface_is_shown_alone_and_every_pane_is_hidden() {
 }
 
 /// A pane zoomed hides the surfaces as it hides the other pane: one
-/// pane hidden, three leaves. Out of zoom, nothing is hidden. For a
-/// pane on either side of the root.
+/// pane hidden, three leaves, and the hidden surfaces keep their rects
+/// while it lasts. Out of zoom, nothing is hidden. For a pane on either
+/// side of the root.
 #[test]
 fn a_zoomed_pane_hides_the_surfaces_too() {
     let (mut mux, [a, viewer, b, column]) = two_and_two();
@@ -68,6 +69,8 @@ fn a_zoomed_pane_hides_the_surfaces_too() {
         let tab = &mut mux.tabs[0];
         assert!(tab.toggle_zoom());
         assert_eq!(seen(tab), (vec![zoomed], vec![(zoomed, ROOM)], 1, 3));
+        let kept = [viewer, column].map(|id| rect_of(tab, id));
+        assert_eq!(kept, [before[1].1, before[3].1], "zoomed on {zoomed}");
         assert!(tab.toggle_zoom());
     }
     let tab = &mux.tabs[0];

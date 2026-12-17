@@ -84,28 +84,58 @@ fn the_gap_after_a_surface_is_a_divider() {
     assert_eq!(tab.content, ROOM);
 }
 
-/// Held on the column's gap, the column closes: the hold is gone and
-/// moves nothing, and stays gone when a new column opens in the same
-/// place (the hold names the closed one). Held on the gap between A
-/// and B, the column closes and the root it split goes, but A and B
-/// still bound that gap: it moves.
+/// Move `held` in `tab` to x 397: it is gone, and no ratio changed.
+fn gone(tab: &mut Tab, held: Divider) {
+    let before = ratios(&tab.root);
+    let moved = tab.move_divider(held, p(397.0, 100.0), FLOOR);
+    assert_eq!((moved, ratios(&tab.root)), (DividerMove::Gone, before));
+}
+
+/// Open a surface in `H[A | B]`: a column at the edge, or a viewer
+/// beside `a`.
+type Open = fn(&mut MuxState, PaneId) -> PaneId;
+
+/// Held on a surface's gap, the surface closes: the hold is gone and
+/// moves nothing, and stays gone when a new surface opens in the same
+/// place (the hold names the closed one by its id). For the column,
+/// first in the root's second side (its gap from x 460), and for a
+/// viewer beside A, last in the root's first side (the root's gap from
+/// x 310). Held on the gap between A and B, the column closes and the
+/// root it split goes, but A and B still bound that gap: it moves.
 #[test]
 fn closing_a_surface_ends_a_hold_on_its_own_gap_only() {
-    let (mut mux, [_, _, column]) = with_column();
-    let held = hold(&mux.tabs[0], p(467.0, 100.0));
-    assert!(mux.close_surface(column));
-    let gone = |tab: &mut Tab| {
-        let before = ratios(&tab.root);
-        let moved = tab.move_divider(held, p(397.0, 100.0), FLOOR);
-        assert_eq!((moved, ratios(&tab.root)), (DividerMove::Gone, before));
-    };
-    gone(&mut mux.tabs[0]);
-    mux.open_surface_at_edge(0.25).unwrap();
-    gone(&mut mux.tabs[0]);
+    let opens: [(Open, f32); 2] = [
+        (|mux, _| mux.open_surface_at_edge(0.25).unwrap(), 467.0),
+        (|mux, a| mux.open_surface_beside(a, 0.3).unwrap(), 317.0),
+    ];
+    for (open, x) in opens {
+        let (mut mux, ids) = shells(&[(0, H)]);
+        let surface = open(&mut mux, ids[0]);
+        let held = hold(&mux.tabs[0], p(x, 100.0));
+        assert!(mux.close_surface(surface));
+        gone(&mut mux.tabs[0], held);
+        open(&mut mux, ids[0]);
+        gone(&mut mux.tabs[0], held);
+    }
 
     let (mut mux, [_, _, column]) = with_column();
     let held = hold(&mux.tabs[0], p(235.0, 100.0));
     assert!(mux.close_surface(column));
     let tab = &mut mux.tabs[0];
     assert!(moved(tab, held, 300.0));
+}
+
+/// While a surface is zoomed there is no divider: no press takes one,
+/// on any gap, and one held from before is gone and moves nothing. Out
+/// of zoom it moves again.
+#[test]
+fn a_zoomed_surface_leaves_no_divider() {
+    let (mut mux, [_, _, column]) = with_column();
+    let held = hold(&mux.tabs[0], p(467.0, 100.0));
+    assert!(mux.focus_leaf(column) && mux.tabs[0].toggle_zoom());
+    let tab = &mut mux.tabs[0];
+    let pressed = [467.0, 235.0].map(|x| tab.divider_at(p(x, 100.0)));
+    assert_eq!(pressed, [None, None]);
+    gone(tab, held);
+    assert!(tab.toggle_zoom() && moved(tab, held, 397.0));
 }

@@ -250,3 +250,28 @@ fn a_tab_of_surfaces_alone_has_no_shell_in_front_and_says_so() {
     });
     assert_eq!(front, None);
 }
+
+/// Shells A | B, a column at the edge opened over A, then a viewer
+/// beside B: A | B | viewer | column. By place the focus goes from the
+/// viewer right to the column and back left, and from the zoomed
+/// column left to the viewer, ending the zoom. The shell under the
+/// surfaces stays A throughout.
+#[test]
+fn the_focus_moves_by_place_from_surface_to_surface() {
+    let (mut mux, ids) = shells(&[(0, H)]);
+    assert!(mux.focus_leaf(ids[0]));
+    let column = mux.open_surface_at_edge(0.25).unwrap();
+    let viewer = mux.open_surface_beside(ids[1], 0.4).unwrap();
+    let tab = &mut mux.tabs[0];
+    assert_eq!(tab.root.leaf_ids(), vec![ids[0], ids[1], viewer, column]);
+    for (dx, to) in [(1, column), (-1, viewer), (1, column)] {
+        assert!(
+            tab.focus_direction(dx, 0) && tab.focus == to,
+            "{dx} to {to}"
+        );
+        assert_eq!(tab.shell_under, Some(ids[0]));
+    }
+    assert!(tab.toggle_zoom() && tab.focus_direction(-1, 0));
+    let now = (tab.focus, tab.is_zoomed(), in_front(tab));
+    assert_eq!(now, (viewer, false, Some(ids[0])));
+}

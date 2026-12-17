@@ -79,7 +79,7 @@ fn closing_a_surface_ends_zoom_only_where_it_must() {
 
 /// Refused, changing nothing and logging no error: an id that is no
 /// surface of the tab in front (one unknown, a shell's, another tab's
-/// surface), or no tab.
+/// surface), or no tab. The tab behind keeps its surface.
 #[test]
 fn closing_what_is_not_a_surface_of_the_tab_in_front_changes_nothing() {
     assert!(!MuxState::new().close_surface(0));
@@ -91,6 +91,7 @@ fn closing_what_is_not_a_surface_of_the_tab_in_front_changes_nothing() {
     assert!(mux.tabs[0].toggle_zoom());
     let tab = &mux.tabs[0];
     let was = (placed(tab), tab.focus, tab.is_zoomed(), tab.shell_under);
+    let behind = placed(&mux.tabs[1]);
     no_error(|| {
         for stranger in [999, ids[0], other] {
             assert!(!mux.close_surface(stranger), "{stranger}");
@@ -100,6 +101,12 @@ fn closing_what_is_not_a_surface_of_the_tab_in_front_changes_nothing() {
     let now = (placed(tab), tab.focus, tab.is_zoomed(), tab.shell_under);
     assert_eq!(now, was);
     assert!(surface_focused(tab, id));
+    assert_eq!(
+        placed(&mux.tabs[1]),
+        behind,
+        "the tab behind keeps its surface"
+    );
+    assert!(surface_focused(&mux.tabs[1], other));
 }
 
 /// `close_focused_pane` with a surface in focus closes the surface,

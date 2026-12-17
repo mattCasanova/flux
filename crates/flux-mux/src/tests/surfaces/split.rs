@@ -9,8 +9,10 @@ use flux_terminal::PaneId;
 use log::Level;
 
 use super::super::support::{counted_mux, seed};
-use super::{H, ROOM, V, no_error, surface_focused};
-use crate::{Leaf, MuxState, Page};
+use flux_types::Rect;
+
+use super::{H, ROOM, V, no_error, rect_of, surface_focused};
+use crate::{Leaf, MuxState, Page, Tab};
 
 /// Two tabs, the second in front: shells A | B, then a column at the
 /// edge with the focus, over B. How many shells were started, and the
@@ -65,28 +67,58 @@ fn split_focused_on_a_surface_is_refused_and_starts_no_shell() {
     }
 }
 
-/// `split_pane` on a shell while a surface has the focus splits that
-/// shell; the new shell takes the focus. A shell is started for it.
-#[test]
-fn split_pane_splits_the_shell_named_wherever_the_focus_is() {
-    let (mut mux, spawned, [a, b, column]) = with_column();
-    let new = no_error(|| mux.split_pane(a, V, seed(0, 40, 12)).unwrap());
-    let tab = &mux.tabs[1];
-    assert_eq!(tab.root.leaf_ids(), vec![a, new, b, column]);
-    assert_eq!((tab.focus, spawned.load(Ordering::SeqCst)), (new, 4));
+/// The rects of `shells` in `tab`.
+fn rects(tab: &Tab, shells: [PaneId; 2]) -> [Rect; 2] {
+    shells.map(|id| rect_of(tab, id))
 }
 
-/// Under a zoomed surface `split_pane` ends the zoom: laid out, as the
-/// app does after a split, the new shell is on screen with room of
-/// its own inside the tab's.
+/// Whether `tab`, laid out after shell `split` of the two `shells` was
+/// split down, holds that shell in the top half of its rect in `was`
+/// (less the gap) and the other shell where it was.
+fn split_down(tab: &Tab, shells: [PaneId; 2], split: usize, was: [Rect; 2]) -> bool {
+    let mut want = was;
+    let top = &mut want[split];
+    top.height = (top.height - 14.0) / 2.0;
+    rects(tab, shells) == want
+}
+
+/// `split_pane` on a shell while a surface has the focus splits that
+/// shell, the first or the second, and no other: laid out, its rect
+/// is halved and the other shell's is as it was. The new shell takes
+/// the focus. A shell is started for it.
+#[test]
+fn split_pane_splits_the_shell_named_wherever_the_focus_is() {
+    for split in [0, 1] {
+        let (mut mux, spawned, [a, b, column]) = with_column();
+        let was = rects(&mux.tabs[1], [a, b]);
+        let target = [a, b][split];
+        let new = no_error(|| mux.split_pane(target, V, seed(0, 40, 12)).unwrap());
+        let tab = &mut mux.tabs[1];
+        tab.layout(ROOM, 1.0);
+        let mut order = vec![a, b, column];
+        order.insert(split + 1, new);
+        assert_eq!(tab.root.leaf_ids(), order);
+        assert!(split_down(tab, [a, b], split, was), "split {split}");
+        assert_eq!((tab.focus, spawned.load(Ordering::SeqCst)), (new, 4));
+    }
+}
+
+/// Under a zoomed surface `split_pane` ends the zoom and splits the
+/// shell named, the second here: laid out, as the app does after a
+/// split, that shell's rect is halved, the first shell's is as it was,
+/// and the new shell is on screen with room of its own inside the
+/// tab's.
 #[test]
 fn split_pane_under_a_zoomed_surface_ends_the_zoom() {
-    let (mut mux, _, [_, b, column]) = with_column();
+    let (mut mux, _, [a, b, column]) = with_column();
+    let was = rects(&mux.tabs[1], [a, b]);
     assert!(mux.tabs[1].toggle_zoom());
     let new = mux.split_pane(b, V, seed(0, 40, 12)).unwrap();
     let tab = &mut mux.tabs[1];
     assert_eq!((tab.is_zoomed(), tab.focus), (false, new));
     tab.layout(ROOM, 1.0);
+    assert_eq!(tab.root.leaf_ids(), vec![a, b, new, column]);
+    assert!(split_down(tab, [a, b], 1, was));
     let seen: Vec<PaneId> = tab.visible_leaves().iter().map(Leaf::id).collect();
     assert!(seen.contains(&new) && seen.contains(&column), "{seen:?}");
     let rect = tab.focused_pane().unwrap().viewport;
