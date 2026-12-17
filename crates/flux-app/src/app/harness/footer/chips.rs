@@ -57,7 +57,7 @@ fn with_strip(fake: &FakeGit) -> Option<TestApp> {
 }
 
 /// The same, its shell in `folder`, and git's answers taken.
-fn strip_in(fake: &FakeGit, folder: &Path) -> Option<TestApp> {
+pub(super) fn strip_in(fake: &FakeGit, folder: &Path) -> Option<TestApp> {
     let mut t = with_strip(fake)?;
     t.cd(0, folder);
     t.settle_git();
@@ -65,7 +65,7 @@ fn strip_in(fake: &FakeGit, folder: &Path) -> Option<TestApp> {
 }
 
 /// A point on the chip `kind` as drawn, a little in from its left.
-fn on_chip(t: &TestApp, kind: ChipKind) -> (f64, f64) {
+pub(super) fn on_chip(t: &TestApp, kind: ChipKind) -> (f64, f64) {
     let strip = t.app.footer_rect().unwrap();
     let renderer = t.app.view.renderer.as_ref().unwrap();
     let y = strip.y + strip.height / 2.0;
@@ -214,7 +214,7 @@ fn sent(t: &TestApp) -> u64 {
 }
 
 #[test]
-fn the_count_chip_is_marked_under_the_pointer() {
+fn the_folder_and_the_count_are_marked_under_the_pointer() {
     let fake = FakeGit::new("strip-hover");
     let a = fake.repository("a", TWO_FILES);
     let Some(mut t) = strip_in(&fake, &a) else {
@@ -232,9 +232,18 @@ fn the_count_chip_is_marked_under_the_pointer() {
     assert!(sent(&t) > before, "drawn again, marked");
     let (x, y) = on_chip(&t, ChipKind::Folder);
     t.move_to(x, y);
+    let folder = (ChipKind::Folder, a.display().to_string(), true);
+    let marked = [
+        folder,
+        branch_chip("main"),
+        count_chip(TWO_FILES_COUNT, false),
+    ];
+    assert_eq!(chips(&t), marked, "the folder alone");
+    let (x, y) = on_chip(&t, ChipKind::Branch);
+    t.move_to(x, y);
     assert!(
         chips(&t).iter().all(|(_, _, marked)| !marked),
-        "only the count is marked"
+        "the branch, which a press does nothing on, is not marked"
     );
     t.move_to(x, 200.0);
     assert!(chips(&t).iter().all(|(_, _, marked)| !marked));

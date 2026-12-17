@@ -132,6 +132,11 @@ impl App {
                 editor.insert_newline();
             });
         }
+        self.submit_prompt_line();
+    }
+
+    /// Send the focused pane's line to its shell, and empty the box.
+    pub(in crate::app) fn submit_prompt_line(&mut self) {
         // Submitting a command returns the viewport to the live tail —
         // standard "typing brings you back".
         self.snap_to_bottom();

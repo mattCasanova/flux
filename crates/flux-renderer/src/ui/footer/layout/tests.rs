@@ -1,12 +1,12 @@
 //! The strip's layout on a plain screen with cells 10 by 20 pixels: a
-//! strip 46 high, chips 36 high, each 39 pixels and its words wide,
+//! strip 50 high, chips 40 high, each 39 pixels and its words wide,
 //! 10 in from each end of the strip and 8 apart.
 
 use super::*;
 
 /// A strip `width` pixels wide at (100, 50), as high as a strip is.
 fn layout(width: f32) -> Layout {
-    Layout::new(Rect::new(100.0, 50.0, width, 46.0), 1.0, (10.0, 20.0), 13.0)
+    Layout::new(Rect::new(100.0, 50.0, width, 50.0), 1.0, (10.0, 20.0), 13.0)
 }
 
 /// A folder of 10 cells whose last name is 4, a branch of 17, and
@@ -56,9 +56,9 @@ fn chips_that_fit_are_whole_left_to_right() {
     assert_eq!(
         rects,
         [
-            Rect::new(110.0, 55.0, 139.0, 36.0),
-            Rect::new(257.0, 55.0, 209.0, 36.0),
-            Rect::new(474.0, 55.0, 159.0, 36.0),
+            Rect::new(110.0, 55.0, 139.0, 40.0),
+            Rect::new(257.0, 55.0, 209.0, 40.0),
+            Rect::new(474.0, 55.0, 159.0, 40.0),
         ],
         "the last ends 10 short of the strip's end, 643"
     );

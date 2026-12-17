@@ -312,7 +312,7 @@ pub(crate) const FOOTER_CHIP_PAD: f32 = 10.0;
 pub(crate) const FOOTER_ICON: f32 = 13.0;
 pub(crate) const FOOTER_ICON_GAP: f32 = 6.0;
 /// The space above and below a chip's words, inside its box.
-pub(crate) const FOOTER_CHIP_PAD_Y: f32 = 8.0;
+pub(crate) const FOOTER_CHIP_PAD_Y: f32 = 10.0;
 /// The space between a chip's box and the strip's top and foot.
 pub(crate) const FOOTER_INSET: f32 = 5.0;
 /// The round of a chip's corners.

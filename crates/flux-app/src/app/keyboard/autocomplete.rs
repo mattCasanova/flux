@@ -50,6 +50,11 @@ impl App {
                 true
             }
             Key::Named(NamedKey::Escape) => {
+                if std::mem::take(&mut self.typing.cd_on_pick)
+                    && let Some(editor) = self.term.input_mut()
+                {
+                    editor.clear();
+                }
                 self.typing.autocomplete.dismiss();
                 self.overlays.popup = PopupState::Hidden;
                 self.update_input_display();
@@ -84,7 +89,7 @@ impl App {
 
     /// The line in the focused pane's editor and where its cursor
     /// is, in bytes. `None` with no pane in focus.
-    fn typed_line(&self) -> Option<(String, usize)> {
+    pub(in crate::app) fn typed_line(&self) -> Option<(String, usize)> {
         let editor = self.term.input_ref()?;
         Some((editor.buffer().to_string(), editor.cursor()))
     }
@@ -92,6 +97,15 @@ impl App {
     /// Summon the autocomplete popup at the cursor (Tab in cooked
     /// mode). A single match skips the menu and completes inline.
     pub(super) fn open_autocomplete(&mut self) {
+        self.summon_menu(false);
+    }
+
+    /// Summon the menu for the word at the cursor. With `runs` (the
+    /// strip's folder) a pick runs the line, and a single match is
+    /// shown as a menu too: a click is not a pick. Without, a single
+    /// match is completed inline.
+    pub(in crate::app) fn summon_menu(&mut self, runs: bool) {
+        self.typing.cd_on_pick = runs;
         let Some((buffer, cursor)) = self.typed_line() else {
             return;
         };
@@ -113,7 +127,7 @@ impl App {
             .set_show_hidden(self.prefs.config.completion.show_hidden);
         match self.typing.autocomplete.trigger(cwd.as_deref(), &token) {
             Ok(()) if self.typing.autocomplete.active() => {
-                if self.typing.autocomplete.visible_len() == 1 {
+                if self.typing.autocomplete.visible_len() == 1 && !runs {
                     // Exactly one option — no reason to show a menu.
                     self.commit_autocomplete_selection();
                 } else {
@@ -144,7 +158,8 @@ impl App {
     }
 
     /// Insert the selected candidate into the buffer, close the menu,
-    /// and stop (no auto-reopen — Tab again descends).
+    /// and stop (no auto-reopen — Tab again descends). A menu the
+    /// strip's folder opened runs the line instead.
     pub(in crate::app) fn commit_autocomplete_selection(&mut self) {
         let Some((buffer, cursor)) = self.typed_line() else {
             return;
@@ -156,6 +171,10 @@ impl App {
         }
         self.typing.autocomplete.dismiss();
         self.overlays.popup = PopupState::Hidden;
+        if std::mem::take(&mut self.typing.cd_on_pick) {
+            self.submit_prompt_line();
+            return;
+        }
         self.update_input_display();
         self.view.request_redraw();
     }
