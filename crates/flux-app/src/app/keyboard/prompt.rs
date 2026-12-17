@@ -158,8 +158,14 @@ impl App {
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::integration_active);
         let now = self.now();
-        if !nothing_to_run && let Some(pane) = self.term.pane_mut() {
-            pane.submit(&line, now);
+        if let Some(pane) = self.term.pane_mut() {
+            if nothing_to_run {
+                // Nothing goes to the shell, but the user has moved
+                // on from a line sent before: no block keeps it.
+                pane.terminal.forget_submitted();
+            } else {
+                pane.submit(&line, now);
+            }
         }
         self.update_input_display();
         self.view.request_redraw();

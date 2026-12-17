@@ -1,8 +1,8 @@
 //! "Re-run block" by each way in (the menu, the palette, a
 //! double-click on a header) and where it does nothing (the find bar
-//! open, a program running); and the keys the box sends the shell,
-//! which let a waiting line go. Each test names the wrong build it
-//! fails on.
+//! open, a program running); and what the box does at a prompt
+//! that lets a waiting line go: a key it sends the shell, an empty
+//! Enter, a comment. Each test names the wrong build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -76,9 +76,9 @@ fn rows(t: &mut TestApp) -> Vec<String> {
 }
 
 /// A double-click on a block's header puts back what the action
-/// would for that block: its line, or a notice why not. On an
-/// output row, and while a command runs, it selects a word, as
-/// before. Wrong builds: the echo ("echo a echo b"); the echo of a
+/// would for that block: its line, or a notice why not with the
+/// draft left as it was. On an output row, and while a command
+/// runs, it selects a word, as before. Wrong builds: the echo ("echo a echo b"); the echo of a
 /// block that kept no line; filling the box a running command hides
 /// (asking only whether a full-screen program is up).
 #[test]
@@ -97,21 +97,23 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     assert_eq!(t.input(), "echo a\necho b");
 
     t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.type_text("draft");
     let (x, y) = t.cell_center(make, 2);
     t.click(x, y);
     t.click(x, y);
     assert_eq!(
         (t.input(), t.notice_text()),
-        (String::new(), "Flux kept no line for that command".into())
+        ("draft".into(), "Flux kept no line for that command".into())
     );
 
     let (x, y) = t.cell_center(output, 2);
     t.click(x, y);
     t.click(x, y);
-    assert_eq!(t.input(), "");
+    assert_eq!(t.input(), "draft");
     let terminal = t.app.term.terminal().unwrap();
     assert_eq!(terminal.selection_text().as_deref(), Some("done"));
 
+    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
     submit(&mut t, "sleep 9");
     t.feed(0, b"sleep 9\r\n");
     t.feed(0, RUNNING);
@@ -152,4 +154,38 @@ fn a_key_the_box_sends_lets_a_waiting_line_go() {
         (t.input(), t.notice_text()),
         (String::new(), "Flux kept no line for that command".into())
     );
+}
+
+/// After a line the shell dropped (bash's `!nosuch` draws its prompt
+/// again, with no start and no end), a start that follows an empty
+/// Enter, a Ctrl+J or a comment from the box keeps no line, and
+/// never "!nosuch". Wrong builds: an empty Enter that lets nothing
+/// go; a Ctrl+J that lets nothing go; a comment that leaves the line
+/// waiting.
+#[test]
+fn a_start_after_a_dropped_line_keeps_none() {
+    type Road = fn(&mut TestApp);
+    let roads: [(&str, Road); 3] = [
+        ("an empty Enter", |t| t.key(NamedKey::Enter)),
+        ("Ctrl+J", |t| {
+            t.chord(ModifiersState::CONTROL, Key::Character("j".into()));
+        }),
+        ("a comment", |t| submit(t, "# note")),
+    ];
+    for (road, take) in roads {
+        let Some(mut t) = TestApp::new() else { return };
+        submit(&mut t, "!nosuch");
+        t.feed(0, b"!nosuch\r\nbash: !nosuch: event not found\r\n");
+        t.feed(0, PROMPT);
+        take(&mut t);
+        t.feed(0, RUNNING);
+        t.feed(0, &finished(0));
+        t.feed(0, PROMPT);
+        t.act(Action::RerunBlock);
+        assert_eq!(
+            (t.input(), t.notice_text()),
+            (String::new(), "Flux kept no line for that command".into()),
+            "{road}"
+        );
+    }
 }
