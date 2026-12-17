@@ -165,20 +165,30 @@ fn marks_taken_off(log: &[(Level, String)]) -> Vec<&str> {
         .collect()
 }
 
-/// After a change that kept every block: no stray mark was left but
-/// the one counted, nothing is logged at error, and no loss is said.
-fn one_mark_taken_off_and_nothing_lost(before: &[(Level, String)], log: &[(Level, String)]) {
+/// The stray-mark tests' end: `prog` ends (exit 5) and `pwd` runs
+/// (exit 2), then the screen narrows to `cols`. The change `before`
+/// it took no mark off; this one takes off the one left, logs nothing
+/// at error, says no loss, and every block keeps its echo and code.
+fn ended_then_narrowed(state: &mut TerminalState, before: &[(Level, String)], cols: usize) {
+    state.feed(b"\x1b[9B\r\n");
+    state.feed(&d(5));
+    block(state, None, "pwd", &["out 2"], 2);
+    prompt(state, None);
+    let (resized, log) = logged(|| state.resize(cols, state.rows));
+    assert!(resized);
     assert_eq!(marks_taken_off(before), Vec::<&str>::new());
     assert_eq!(
-        marks_taken_off(log),
+        marks_taken_off(&log),
         ["wrap marks taken off cells short of their row's last: 1"]
     );
-    assert_eq!(at(log, Level::Error), Vec::<&str>::new());
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert!(
-        !losses(log).contains("a change of width lost"),
+        !losses(&log).contains("a change of width lost"),
         "{}",
-        losses(log)
+        losses(&log)
     );
+    let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
+    assert_eq!(echoes(state), want);
 }
 
 /// Grok's G700 run: four columns, four rows, a finished `h` gone to
@@ -347,15 +357,7 @@ fn a_wrap_mark_short_of_a_rows_end_joins_no_lines() {
     assert!(state.resize(30, 4));
     let (resized, before) = logged(|| state.resize(20, 4));
     assert!(resized);
-    state.feed(b"\x1b[9B\r\n");
-    state.feed(&d(5));
-    block(&mut state, None, "pwd", &["out 2"], 2);
-    prompt(&mut state, None);
-    let (resized, log) = logged(|| state.resize(8, 4));
-    assert!(resized);
-    one_mark_taken_off_and_nothing_lost(&before, &log);
-    let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
-    assert_eq!(echoes(&state), want);
+    ended_then_narrowed(&mut state, &before, 8);
 }
 
 /// A wide character that does not fit at a row's end goes on to the
@@ -379,15 +381,7 @@ fn a_wide_characters_spacer_short_of_a_rows_end_joins_no_lines() {
     assert!(state.resize(14, rows));
     let (resized, before) = logged(|| state.resize(120, rows));
     assert!(resized);
-    state.feed(b"\x1b[9B\r\n");
-    state.feed(&d(5));
-    block(&mut state, None, "pwd", &["out 2"], 2);
-    prompt(&mut state, None);
-    let (resized, log) = logged(|| state.resize(14, rows));
-    assert!(resized);
-    one_mark_taken_off_and_nothing_lost(&before, &log);
-    let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
-    assert_eq!(echoes(&state), want);
+    ended_then_narrowed(&mut state, &before, 14);
 }
 
 /// The lines under the cursor that a wider screen moves (41 of 1123

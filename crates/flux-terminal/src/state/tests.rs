@@ -11,6 +11,7 @@ mod clear_to_prompt;
 mod clears;
 mod clipboard;
 mod commands;
+mod dice;
 mod feed;
 mod keyboard;
 mod marks;

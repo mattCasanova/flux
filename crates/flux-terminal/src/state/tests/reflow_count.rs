@@ -109,6 +109,16 @@ fn wide_rows(tag: usize) -> [String; 2] {
     [format!("out {tag} {wide}"), format!("out {tag} {wide}")]
 }
 
+/// A block of two wide rows under the two-line prompt for each line,
+/// exit codes from 1.
+fn wide_blocks(state: &mut TerminalState, lines: &[&str]) {
+    for (tag, line) in lines.iter().enumerate() {
+        let rows = wide_rows(tag);
+        let code = i32::try_from(tag).unwrap() + 1;
+        block(state, PROJ, line, &[&rows[0], &rows[1]], code);
+    }
+}
+
 /// `make`, `pwd` and `ls` under a prompt of two lines that starts the
 /// same each time, exit codes 1 to 3, then a waiting prompt, on 80 by
 /// 10 with a scrollback of 10. Narrowed to 30, `make`'s header leaves
@@ -118,11 +128,7 @@ fn wide_rows(tag: usize) -> [String; 2] {
 #[test]
 fn a_header_cut_off_the_top_costs_only_its_own_block() {
     let mut state = TerminalState::new(80, 10, 10, ResolvedTheme::default());
-    for (tag, line) in ["make", "pwd", "ls"].into_iter().enumerate() {
-        let rows = wide_rows(tag);
-        let code = i32::try_from(tag).unwrap() + 1;
-        block(&mut state, PROJ, line, &[&rows[0], &rows[1]], code);
-    }
+    wide_blocks(&mut state, &["make", "pwd", "ls"]);
     prompt(&mut state, PROJ);
     state.resize(30, 10);
     assert_eq!(echoes(&state), [mine("$ pwd", 2), mine("$ ls", 3)]);
@@ -137,11 +143,7 @@ fn a_header_cut_off_the_top_costs_only_its_own_block() {
 #[test]
 fn a_prompt_line_printed_by_a_running_command_moves_no_block() {
     let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
-    for (tag, line) in ["make", "pwd"].into_iter().enumerate() {
-        let rows = wide_rows(tag);
-        let code = i32::try_from(tag).unwrap() + 1;
-        block(&mut state, PROJ, line, &[&rows[0], &rows[1]], code);
-    }
+    wide_blocks(&mut state, &["make", "pwd"]);
     prompt(&mut state, PROJ);
     state.submitted("cat log");
     state.feed(b"cat log\r\n");
