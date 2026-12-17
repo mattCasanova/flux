@@ -170,3 +170,4 @@ macOS job is.
 - card-*@*.png: the sidebar under the card has the plus button's band, so its rows start 28 pt lower
 - window-everything@*.png: its sidebar has the plus button's band, so its rows start 28 pt lower
 - places@*.txt: the sidebar's rows start 28 pt lower, under the plus button's band; the sweep of its hits now meets the plus, each sidebar scene says where its plus is, and two menus let down from a point are swept with the overlays
+- footer-*@*.png: each chip is a box with round corners in its own colors, its words upright at the UI's size, the terminal's line spacing kept out

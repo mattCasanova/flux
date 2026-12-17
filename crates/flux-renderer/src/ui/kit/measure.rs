@@ -304,14 +304,24 @@ pub(crate) const CHANGES_MOST_DIGITS: usize = 20;
 // ---- footer strip ----
 
 /// The space in from each end of the strip, and between two chips.
-pub(crate) const FOOTER_PAD: f32 = 8.0;
-pub(crate) const FOOTER_GAP: f32 = 4.0;
+pub(crate) const FOOTER_PAD: f32 = 10.0;
+pub(crate) const FOOTER_GAP: f32 = 8.0;
 /// The space inside each end of a chip, its icon, and the gap
 /// between the icon and the words.
-pub(crate) const FOOTER_CHIP_PAD: f32 = 6.0;
-pub(crate) const FOOTER_ICON: f32 = 12.0;
-pub(crate) const FOOTER_ICON_GAP: f32 = 5.0;
+pub(crate) const FOOTER_CHIP_PAD: f32 = 10.0;
+pub(crate) const FOOTER_ICON: f32 = 13.0;
+pub(crate) const FOOTER_ICON_GAP: f32 = 6.0;
+/// The space above and below a chip's words, inside its box.
+pub(crate) const FOOTER_CHIP_PAD_Y: f32 = 8.0;
 /// The space between a chip's box and the strip's top and foot.
-pub(crate) const FOOTER_INSET: f32 = 2.0;
+pub(crate) const FOOTER_INSET: f32 = 5.0;
+/// The round of a chip's corners.
+pub(crate) const FOOTER_RADIUS: f32 = 5.0;
+/// How strong a chip's ground is, of its words' plain color, and
+/// under the pointer; and its edge under the pointer, of its own
+/// color.
+pub(crate) const FOOTER_LIFT: f32 = 0.05;
+pub(crate) const FOOTER_HOVER_LIFT: f32 = 0.1;
+pub(crate) const FOOTER_HOVER_EDGE: f32 = 0.6;
 /// The fewest cells a chip is cut to: shorter, it is left off.
 pub(crate) const FOOTER_LEAST_TEXT: usize = 4;

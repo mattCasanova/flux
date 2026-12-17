@@ -5,7 +5,7 @@
 //! has no box, and is not drawn.
 
 use super::{Chip, ChipKind};
-use crate::ui::kit::{Band, centered, least_of_path, list_row_height, measure};
+use crate::ui::kit::{Band, centered, least_of_path, measure};
 use flux_types::cells::str_cells;
 use flux_types::{Rect, num};
 
@@ -71,22 +71,26 @@ pub(super) struct Layout {
     pub(super) inner: f32,
     pub(super) icon: f32,
     pub(super) icon_gap: f32,
+    /// The size of the words, in pixels.
+    pub(super) text_size: f32,
     /// A chip's box down the strip; `None` when the strip is too short
     /// to hold the words.
     pub(super) band: Option<Band>,
 }
 
-/// The strip's height on a screen of `scale` pixels to the point with
-/// the terminal's line `cell_h` pixels high: a row of the UI that holds
-/// a line of the terminal's font.
-pub(super) fn strip_height(cell_h: f32, scale: f32) -> f32 {
-    list_row_height(cell_h, scale)
+/// The strip's height on a screen of `scale` pixels to the point,
+/// with a line of the chips' words `line_h` pixels high: the line,
+/// the space above and below it in a chip, and the chip's inset.
+pub(super) fn strip_height(line_h: f32, scale: f32) -> f32 {
+    let around = measure::FOOTER_CHIP_PAD_Y * 2.0 + measure::FOOTER_INSET * 2.0;
+    (line_h + measure::px(around, scale)).round()
 }
 
 impl Layout {
     /// A strip in `rect`, on a screen of `scale` pixels to the point,
-    /// with the terminal's cell `cell` (width, height) pixels.
-    pub(super) fn new(rect: Rect, scale: f32, cell: (f32, f32)) -> Self {
+    /// its words' cell `cell` (width, height) pixels, set at
+    /// `text_size` pixels.
+    pub(super) fn new(rect: Rect, scale: f32, cell: (f32, f32), text_size: f32) -> Self {
         let px = |points| measure::px(points, scale);
         let (_, cell_h) = cell;
         let icon = px(measure::FOOTER_ICON).min(cell_h);
@@ -104,6 +108,7 @@ impl Layout {
             inner: px(measure::FOOTER_CHIP_PAD),
             icon,
             icon_gap: px(measure::FOOTER_ICON_GAP),
+            text_size,
             band,
         }
     }

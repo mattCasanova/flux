@@ -29,7 +29,7 @@ pub(crate) use font::{has_family as has_font_family, installed_fonts};
 pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
-    PlacedGlyph, Room, UiFont, UiLine, UiWeight, line_height as ui_line_height,
+    PlacedGlyph, Room, UiFace, UiFont, UiLine, UiWeight, line_height as ui_line_height,
     pick_ui_family as system_ui_family,
 };
 

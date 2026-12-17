@@ -1,7 +1,8 @@
 //! The canvas: the one thing a screen draws on.
 
 use crate::atlas::{
-    GlyphAtlas, GlyphRegion, GlyphStyle, Icon, Room, UiFont, UiLine, UiWeight, ui_line_height,
+    GlyphAtlas, GlyphRegion, GlyphStyle, Icon, Room, UiFace, UiFont, UiLine, UiWeight,
+    ui_line_height,
 };
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
@@ -42,6 +43,15 @@ impl Renderer {
         out: &'a mut Vec<CellInstance>,
     ) -> Canvas<'a> {
         Canvas::new(&mut self.atlas, &self.gpu.queue, self.ui_scale, ui, out)
+    }
+}
+
+/// UI text in the system's UI font at `size` pixels and `weight`.
+const fn sans(size: f32, weight: UiWeight) -> UiFont {
+    UiFont {
+        size,
+        weight,
+        face: UiFace::Sans,
     }
 }
 
@@ -122,7 +132,7 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        self.fit(text, UiFont { size, weight }, Room::Start(max_width))
+        self.fit(text, sans(size, weight), Room::Start(max_width))
     }
 
     /// Shape `text` at `size` pixels, dropping letters from its
@@ -135,12 +145,24 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        self.fit(text, UiFont { size, weight }, Room::End(max_width))
+        self.fit(text, sans(size, weight), Room::End(max_width))
     }
 
     /// Shape `text` in `font`, cut as `room` says.
     fn fit(&mut self, text: &str, font: UiFont, room: Room) -> UiLine {
         self.atlas.fit_ui(self.queue, text, font, room)
+    }
+
+    /// Shape `text` in the terminal's family, upright, at `size`
+    /// pixels: a path or code in the chrome. Not cut: monospace, it is
+    /// cut to its cells before.
+    pub(crate) fn code(&mut self, text: &str, size: f32) -> UiLine {
+        let font = UiFont {
+            size,
+            weight: UiWeight::Regular,
+            face: UiFace::Code,
+        };
+        self.atlas.shape_ui(self.queue, text, font)
     }
 
     /// Draw a shaped line with its left edge at `x` and the top of
