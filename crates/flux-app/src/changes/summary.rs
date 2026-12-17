@@ -2,11 +2,10 @@
 //! branch, each file with the lines it gained and lost, and the sums.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
 use super::AskError;
 use super::ask::Git;
-use super::calls::Side;
+use super::calls::{Root, Side};
 use super::numstat::{self, Lines, Stat};
 use super::path::GitPath;
 use super::status::{Entry, Head};
@@ -14,7 +13,7 @@ use super::status::{Entry, Head};
 /// What has changed in one repository.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Changes {
-    pub(crate) root: PathBuf,
+    pub(crate) root: Root,
     pub(crate) head: Head,
     /// Every file git listed, in git's order (by path).
     pub(crate) files: Vec<File>,
@@ -52,7 +51,7 @@ pub(crate) struct Totals {
 
 impl Git {
     /// What has changed in the repository whose root is `root`.
-    pub(crate) fn changes(&self, root: &Path) -> Result<Changes, AskError> {
+    pub(crate) fn changes(&self, root: &Root) -> Result<Changes, AskError> {
         let filters = self.repository_filters(root)?;
         let status = self.status_with(root, &filters)?;
         let staged = self.numstat(root, Side::Staged, &filters)?;
@@ -70,7 +69,7 @@ impl Git {
             })
             .collect();
         Ok(Changes {
-            root: root.to_path_buf(),
+            root: root.clone(),
             head,
             totals: totals(&files),
             files,

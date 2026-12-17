@@ -8,7 +8,7 @@ use crate::changes::status::Entry;
 
 /// The entry `git status` gave for `path`.
 fn listed(repo: &Repo, path: &str) -> Entry {
-    let status = repo.flux_git().status(repo.root()).unwrap();
+    let status = repo.flux_git().status(&repo.git_root()).unwrap();
     status
         .entries
         .into_iter()
@@ -18,7 +18,7 @@ fn listed(repo: &Repo, path: &str) -> Entry {
 
 fn diff_of(repo: &Repo, path: &str, side: Side) -> FileDiff {
     repo.flux_git()
-        .diff(repo.root(), &listed(repo, path), side)
+        .diff(&repo.git_root(), &listed(repo, path), side)
         .unwrap()
 }
 
@@ -196,7 +196,7 @@ fn a_conflict_shows_the_file_against_head_markers_and_all() {
     assert_eq!(added, ["<<<<<<< HEAD", "=======", "SIDE", ">>>>>>> side"]);
     let staged = repo
         .flux_git()
-        .diff(repo.root(), &listed(&repo, "f.txt"), Side::Staged);
+        .diff(&repo.git_root(), &listed(&repo, "f.txt"), Side::Staged);
     assert_eq!(
         staged.unwrap_err(),
         AskError::NoSuchChange("f.txt".to_owned())
@@ -215,7 +215,7 @@ fn a_file_with_no_commit_yet_and_a_long_one_are_read() {
     assert_eq!(lines(&diff).len(), MOST_LINES);
     let tree = repo
         .flux_git()
-        .diff(repo.root(), &listed(&repo, "long.txt"), Side::Tree);
+        .diff(&repo.git_root(), &listed(&repo, "long.txt"), Side::Tree);
     assert_eq!(
         tree.unwrap_err(),
         AskError::NoSuchChange("long.txt".to_owned())
@@ -232,7 +232,7 @@ fn a_file_listed_and_then_put_back_has_an_empty_diff() {
     repo.write("f.txt", "same\n");
     let diff = repo
         .flux_git()
-        .diff(repo.root(), &entry, Side::Tree)
+        .diff(&repo.git_root(), &entry, Side::Tree)
         .unwrap();
     assert_eq!(diff, FileDiff::default());
 }

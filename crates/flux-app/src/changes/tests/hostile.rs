@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 use super::repo::Repo;
 use crate::changes::AskError;
 use crate::changes::ask::Git;
-use crate::changes::calls::Side;
+use crate::changes::calls::{Root, Side};
 use crate::changes::summary::Changes;
 
 /// The command that runs the payload for `way`, which names its
@@ -67,7 +67,7 @@ fn touch_back(file: &Path, hours: u64) {
 
 /// What the page asks: the changes, then every diff of every file
 /// listed, on each side it has. The diffs that failed.
-fn ask_everything(repo: &Repo, root: &Path) -> (Changes, Vec<AskError>) {
+fn ask_everything(repo: &Repo, root: &Root) -> (Changes, Vec<AskError>) {
     let git = repo.flux_git();
     let changes = git.changes(root).unwrap();
     let mut failed = Vec::new();
@@ -196,7 +196,7 @@ fn no_program_a_repository_names_is_run_by_what_flux_asks() {
     }
 
     let index = std::fs::read(repo.root().join(".git/index")).unwrap();
-    let (changes, failed) = ask_everything(&repo, repo.root());
+    let (changes, failed) = ask_everything(&repo, &repo.git_root());
     assert_eq!(
         markers_taken(&repo),
         BTreeSet::new(),
@@ -230,7 +230,7 @@ fn no_program_a_repository_names_is_run_by_what_flux_asks() {
     let plain = &changes.files[2].entry;
     let diff = repo
         .flux_git()
-        .diff(repo.root(), plain, Side::Tree)
+        .diff(&repo.git_root(), plain, Side::Tree)
         .unwrap();
     assert!(diff.parts.is_empty());
     assert_eq!(
@@ -274,7 +274,7 @@ fn a_hook_does_not_run_even_where_flux_s_git_writes_the_index() {
     touch_back(&file, 1);
     let before = index();
     flux_git_without_locks(&repo, true)
-        .status(repo.root())
+        .status(&repo.git_root())
         .unwrap();
     assert!(before != index(), "git rewrote the index");
     assert_eq!(markers_taken(&repo), BTreeSet::from(["hook".to_owned()]));
@@ -283,7 +283,7 @@ fn a_hook_does_not_run_even_where_flux_s_git_writes_the_index() {
     touch_back(&file, 2);
     let before = index();
     flux_git_without_locks(&repo, false)
-        .status(repo.root())
+        .status(&repo.git_root())
         .unwrap();
     assert!(before != index(), "git rewrote the index");
     assert_eq!(markers_taken(&repo), BTreeSet::new(), "no hook ran");
@@ -329,16 +329,14 @@ fn a_partial_clone_fetches_nothing_so_runs_nothing() {
     );
 
     let git = repo.flux_git();
-    let status = git.status(&clone).unwrap();
+    let root = git.root(&clone).unwrap();
+    let status = git.status(&root).unwrap();
     let fetch_refused = |error: AskError| match error {
         AskError::Failed { code, stderr, .. } => (code, stderr),
         other => panic!("{other:?}"),
     };
-    let diff = fetch_refused(
-        git.diff(&clone, &status.entries[0], Side::Tree)
-            .unwrap_err(),
-    );
-    let counts = fetch_refused(git.changes(&clone).unwrap_err());
+    let diff = fetch_refused(git.diff(&root, &status.entries[0], Side::Tree).unwrap_err());
+    let counts = fetch_refused(git.changes(&root).unwrap_err());
     assert_eq!(
         markers_taken(&repo),
         BTreeSet::new(),
@@ -379,7 +377,7 @@ fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
         "the trap is live"
     );
 
-    let (changes, failed) = ask_everything(&repo, repo.root());
+    let (changes, failed) = ask_everything(&repo, &repo.git_root());
     assert_eq!(
         markers_taken(&repo),
         BTreeSet::new(),

@@ -46,6 +46,18 @@ pub(crate) enum Side {
     Tree,
 }
 
+/// The root of a repository's work tree. Only [`Git::root`] makes
+/// one, so every other call is run where git said the work tree is,
+/// and that holds the folder it was asked from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Root(PathBuf);
+
+impl Root {
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
 fn args(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
@@ -59,8 +71,29 @@ fn paths(entry: &Entry) -> Vec<OsString> {
 }
 
 impl Git {
-    /// The root of the repository `folder` is in.
-    pub(crate) fn root(&self, folder: &Path) -> Result<PathBuf, AskError> {
+    /// The root of the repository `folder` is in. A root that does not
+    /// hold `folder` (a repository whose `core.worktree` names another
+    /// folder) is refused: git would list and show that folder's files.
+    pub(crate) fn root(&self, folder: &Path) -> Result<Root, AskError> {
+        let root = self.top_level(folder)?;
+        // git gives the root with links resolved: so is the folder,
+        // to compare.
+        let asked = folder.canonicalize().map_err(|error| AskError::Broken {
+            what: "git rev-parse",
+            error: format!("{} could not be resolved: {error}", folder.display()),
+        })?;
+        if asked.starts_with(&root) {
+            Ok(Root(root))
+        } else {
+            Err(AskError::RootElsewhere {
+                folder: folder.to_path_buf(),
+                root,
+            })
+        }
+    }
+
+    /// What `git rev-parse --show-toplevel` says the root is.
+    fn top_level(&self, folder: &Path) -> Result<PathBuf, AskError> {
         let call = Call {
             what: "git rev-parse",
             dir: folder,
@@ -92,10 +125,10 @@ impl Git {
     /// The filter drivers the repository's own config names (its
     /// `.git/config`, what that includes, and a worktree's config),
     /// not the user's or the system's. Their programs are not run.
-    pub(super) fn repository_filters(&self, root: &Path) -> Result<Vec<OsString>, AskError> {
+    pub(super) fn repository_filters(&self, root: &Root) -> Result<Vec<OsString>, AskError> {
         let call = Call {
             what: "git config",
-            dir: root,
+            dir: root.path(),
             args: args(&[
                 "config",
                 "--show-scope",
@@ -126,19 +159,19 @@ impl Git {
     }
 
     /// What `git status` lists, the branch with it.
-    pub(crate) fn status(&self, root: &Path) -> Result<Status, AskError> {
+    pub(crate) fn status(&self, root: &Root) -> Result<Status, AskError> {
         let filters = self.repository_filters(root)?;
         self.status_with(root, &filters)
     }
 
     pub(super) fn status_with(
         &self,
-        root: &Path,
+        root: &Root,
         filters_off: &[OsString],
     ) -> Result<Status, AskError> {
         let call = Call {
             what: "git status",
-            dir: root,
+            dir: root.path(),
             args: args(&[
                 "status",
                 "--porcelain=v2",
@@ -159,7 +192,7 @@ impl Git {
     /// How many lines each file gained and lost on `side`.
     pub(super) fn numstat(
         &self,
-        root: &Path,
+        root: &Root,
         side: Side,
         filters_off: &[OsString],
     ) -> Result<Stats, AskError> {
@@ -177,7 +210,7 @@ impl Git {
         ]));
         let call = Call {
             what: "git diff --numstat",
-            dir: root,
+            dir: root.path(),
             args: words,
             filters_off,
             also_fine: &[],
@@ -191,12 +224,12 @@ impl Git {
     /// page asked for a row it does not show.
     pub(crate) fn diff(
         &self,
-        root: &Path,
+        root: &Root,
         entry: &Entry,
         side: Side,
     ) -> Result<FileDiff, AskError> {
         let filters = self.repository_filters(root)?;
-        let call = diff_call(entry, side, root, &filters)?;
+        let call = diff_call(entry, side, root.path(), &filters)?;
         let reply = self.ask(&call)?;
         diff::parse(&reply.out, reply.end).map_err(AskError::Unread)
     }

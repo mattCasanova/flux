@@ -11,7 +11,8 @@
 //!
 //! Every call waits for git, up to its time limit, so the page makes
 //! them from a worker thread: `Git::root` once for a tab's folder,
-//! then `Git::changes` and `Git::diff`.
+//! then `Git::changes` and `Git::diff`, which take only the `Root`
+//! that `Git::root` returns.
 
 pub(crate) mod ask;
 pub(crate) mod calls;
@@ -33,6 +34,9 @@ use records::Unread;
 pub(crate) enum AskError {
     /// The folder is in no git repository.
     NotARepository(PathBuf),
+    /// git gave as the folder's root a work tree that does not hold
+    /// it: the repository's `core.worktree` names another folder.
+    RootElsewhere { folder: PathBuf, root: PathBuf },
     /// No program could be started by that name: git is not
     /// installed, or not where it was looked for.
     NoGit(PathBuf),
@@ -66,6 +70,12 @@ impl fmt::Display for AskError {
             Self::NotARepository(folder) => {
                 write!(f, "{} is not in a git repository", folder.display())
             }
+            Self::RootElsewhere { folder, root } => write!(
+                f,
+                "git gives {} as the work tree of {}, which is not in it",
+                root.display(),
+                folder.display()
+            ),
             Self::NoGit(program) => {
                 write!(f, "git is not installed (no program {})", program.display())
             }

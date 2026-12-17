@@ -15,6 +15,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::changes::ask::Git;
+use crate::changes::calls::Root;
 
 /// A scratch folder holding a repository, `repo`, removed when
 /// dropped.
@@ -48,6 +49,11 @@ impl Repo {
     /// The repository's root.
     pub(super) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The root as Flux's git finds it, for the calls that take one.
+    pub(super) fn git_root(&self) -> Root {
+        self.flux_git().root(&self.root).unwrap()
     }
 
     /// The environment that keeps git to the scratch folder.

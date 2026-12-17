@@ -117,9 +117,52 @@ fn the_root_is_found_from_a_folder_deep_inside() {
     let repo = Repo::new("ask-root");
     repo.write("a/b/c.txt", "c\n");
     assert_eq!(
-        repo.flux_git().root(&repo.root().join("a/b")).unwrap(),
+        repo.flux_git()
+            .root(&repo.root().join("a/b"))
+            .unwrap()
+            .path(),
         repo.root()
     );
+}
+
+/// A repository whose `core.worktree` names another folder: git
+/// would list that folder's files, and show their insides. Its root
+/// is refused, and the error names both folders.
+#[test]
+fn a_work_tree_that_does_not_hold_the_folder_is_refused() {
+    let repo = Repo::new("ask-worktree");
+    let elsewhere = repo.dir().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("secret.txt"), "secret\n").unwrap();
+    let path = elsewhere.to_str().unwrap();
+    repo.git(&["config", "core.worktree", path]);
+    let error = repo.flux_git().root(repo.root()).unwrap_err();
+    assert_eq!(
+        error,
+        AskError::RootElsewhere {
+            folder: repo.root().to_path_buf(),
+            root: elsewhere.clone(),
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "git gives {path} as the work tree of {}, which is not in it",
+            repo.root().display()
+        )
+    );
+}
+
+/// git gives the root with links resolved; a folder reached through
+/// a link is still in it.
+#[test]
+fn a_folder_reached_through_a_link_is_in_its_root() {
+    let repo = Repo::new("ask-link");
+    repo.write("a/f.txt", "f\n");
+    let link = repo.dir().join("link");
+    std::os::unix::fs::symlink(repo.root(), &link).unwrap();
+    let root = repo.flux_git().root(&link.join("a")).unwrap();
+    assert_eq!(root.path(), repo.root());
 }
 
 #[test]
@@ -133,10 +176,10 @@ fn a_path_that_starts_with_a_dash_is_a_path_and_not_an_option() {
         repo.write(name, "after\n");
     }
     let git = repo.flux_git();
-    let status = git.status(repo.root()).unwrap();
+    let status = git.status(&repo.git_root()).unwrap();
     assert_eq!(status.entries.len(), 3);
     for entry in &status.entries {
-        let diff = git.diff(repo.root(), entry, Side::Tree).unwrap();
+        let diff = git.diff(&repo.git_root(), entry, Side::Tree).unwrap();
         assert_eq!((diff.added, diff.removed), (1, 1), "{}", entry.path.shown());
     }
     assert!(
@@ -152,7 +195,7 @@ fn more_than_a_socket_holds_is_read_while_git_runs() {
     for n in 0..3000 {
         repo.write(format!("{long}{n}"), "");
     }
-    let status = repo.flux_git().status(repo.root()).unwrap();
+    let status = repo.flux_git().status(&repo.git_root()).unwrap();
     assert_eq!(status.entries.len(), 3000);
 }
 
@@ -227,7 +270,7 @@ fn every_call_carries_the_settings_that_keep_programs_from_running() {
     let repo = Repo::new("ask-settings");
     let git = recording_git(&repo);
     drop(git.root(repo.root()));
-    drop(git.status(repo.root()));
+    drop(git.status(&repo.git_root()));
     let off = [OsString::from("with.dots")];
     let mut call = any_call(repo.root());
     call.filters_off = &off;
@@ -273,7 +316,7 @@ fn no_variable_flux_takes_off_reaches_git() {
         git.env(*name, "/flux-test/inherited")
     });
     drop(git.root(repo.root()));
-    drop(git.status(repo.root()));
+    drop(git.status(&repo.git_root()));
     let calls = recorded(&repo);
     assert_eq!(calls.len(), 3);
     for (_, env) in &calls {
@@ -297,7 +340,7 @@ fn a_git_dir_flux_was_started_with_does_not_send_git_elsewhere() {
     repo.write("here.txt", "here\n");
     let elsewhere = other.join(".git");
     let shown = |git: &Git| -> Vec<String> {
-        let status = git.status(repo.root()).unwrap();
+        let status = git.status(&repo.git_root()).unwrap();
         status
             .entries
             .iter()
@@ -317,10 +360,10 @@ fn a_filter_list_that_is_cut_or_holds_a_name_with_an_equals_sign_is_refused() {
     let repo = Repo::new("ask-filters");
     let listing = r"printf 'local\0filter.a=b.clean\0'";
     let git = repo.fake_git(listing, Duration::from_secs(5));
-    let refused = git.status(repo.root()).unwrap_err();
+    let refused = git.status(&repo.git_root()).unwrap_err();
     assert_eq!(refused, AskError::OddFilter("a=b".to_owned()));
     assert!(refused.to_string().contains("cannot turn off"));
-    let cut = git.most_output(10).status(repo.root()).unwrap_err();
+    let cut = git.most_output(10).status(&repo.git_root()).unwrap_err();
     let AskError::Unread(unread) = cut else {
         panic!("{cut:?}")
     };

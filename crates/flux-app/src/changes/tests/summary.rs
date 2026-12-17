@@ -29,8 +29,8 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
     repo.write("both.txt", "2\n3\n4\n5\n");
     repo.write("new.txt", "new\n");
 
-    let changes = repo.flux_git().changes(repo.root()).unwrap();
-    assert_eq!(changes.root, repo.root());
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    assert_eq!(changes.root.path(), repo.root());
     let counted: Vec<(String, Option<Lines>, Option<Lines>)> = changes
         .files
         .iter()
@@ -61,13 +61,13 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
     let repo = Repo::new("summary-heads");
     repo.write("a.txt", "a\n");
     repo.git(&["add", "a.txt"]);
-    let unborn = repo.flux_git().changes(repo.root()).unwrap();
+    let unborn = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(unborn.head, Head::Unborn("main".to_owned()));
     assert_eq!(unborn.files[0].staged, Some(text(1, 0)));
     repo.git(&["commit", "-q", "-m", "first"]);
     repo.git(&["checkout", "-q", "--detach"]);
     let commit = String::from_utf8(repo.git(&["rev-parse", "HEAD"])).unwrap();
-    let detached = repo.flux_git().changes(repo.root()).unwrap();
+    let detached = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(
         detached.head,
         Head::Detached(commit.chars().take(7).collect())

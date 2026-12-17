@@ -17,7 +17,7 @@ fn entry(path: &[u8], stands: Stands) -> Entry {
 
 /// The entries git listed, by path.
 fn listed(repo: &Repo) -> Vec<Entry> {
-    let status = repo.flux_git().status(repo.root()).unwrap();
+    let status = repo.flux_git().status(&repo.git_root()).unwrap();
     let mut entries = status.entries;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     entries
@@ -108,7 +108,7 @@ fn each_way_a_file_can_stand_is_read_from_real_output() {
     expected.extend(add_odd_names(&repo));
     expected.sort_by(|a, b| a.path.cmp(&b.path));
     assert_eq!(listed(&repo), expected);
-    let status = repo.flux_git().status(repo.root()).unwrap();
+    let status = repo.flux_git().status(&repo.git_root()).unwrap();
     assert_eq!(status.head, Some(Head::Branch("main".to_owned())));
     assert!(!status.cut);
 }
