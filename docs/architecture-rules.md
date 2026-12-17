@@ -181,7 +181,12 @@ reach a pane's shell through `Pane::send` and `Pane::reply` and
 nothing else. Inside `flux-mux` (and anywhere else, for what it is
 worth) a text rule looks for `.write(`, `::write(`, `.write_all(`
 or `::write_all(` after the letters `pty` in the same statement,
-and allows it in `pane.rs` only.
+and allows it in `pane.rs` only. Of those two doors, and
+`Pane::send_setup`, the ones that say nothing of the line a block
+keeps have one caller each (`.send_setup(` and `.reply(`): the
+setup line in `app/initialize.rs`, the terminal's answers in
+`app/terminal_events.rs`, and `Pane`'s own writes; the user's bytes
+go through `send`, `paste` or `submit`.
 
 **Why.** Each of these is where a program hurts itself or its user:
 memory, other processes, races, time that tests cannot move, the
