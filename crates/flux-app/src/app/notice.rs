@@ -67,6 +67,22 @@ impl App {
         self.flash_in_turn(format!("{fault}{more}"), NoticeTone::Warning, true);
     }
 
+    /// Say on screen that `[keys]` names an action there is no more
+    /// (`tab_1`, whose key goes to `group_1` now), if it does: the
+    /// first, and a count of the rest, all of which are in the log.
+    /// The keymap was built without them.
+    pub(crate) fn report_retired_keys(&mut self) {
+        let retired = crate::keys::retired_in(&self.prefs.config.keys);
+        let Some(first) = retired.first() else {
+            return;
+        };
+        let more = match retired.len() - 1 {
+            0 => String::new(),
+            n => format!(" (+{n} more in the log)"),
+        };
+        self.flash_in_turn(format!("{first}{more}"), NoticeTone::Warning, false);
+    }
+
     /// Show `text` as a notice once no other passing message is up:
     /// at once if none is, else when the one showing has had its
     /// time. For messages that must not be lost to a later one.

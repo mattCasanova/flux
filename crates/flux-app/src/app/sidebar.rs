@@ -4,6 +4,7 @@
 mod card;
 mod edge;
 mod facts;
+mod groups;
 mod pointer;
 
 pub(super) use facts::{tab_label, tab_name};
@@ -14,6 +15,7 @@ use flux_types::num;
 use crate::keys::Action;
 use card::tab_card;
 use facts::{TabFacts, folder_name, session_title, tab_subtitle};
+use groups::{Plan, RowOf, Shown};
 
 use super::App;
 
@@ -50,12 +52,13 @@ pub(crate) struct Sidebar {
     /// rebuilds during output floods.
     pub(crate) last_drawn: Option<SidebarState>,
     /// What each row stands for, top to bottom, as the rows were last
-    /// brought up to date: how a row that is pressed becomes a tab.
+    /// brought up to date: how a row that is pressed becomes a tab or
+    /// a group.
     row_of: Vec<RowOf>,
     /// When the event loop must wake by itself to refresh the sidebar
     /// (a program's name settling, or it going quiet).
     pub(crate) wakeup: Option<std::time::Instant>,
-    /// Sidebar entry under the pointer — it shows a close button.
+    /// The row under the pointer: a tab's shows a close button.
     pub(crate) hover: Option<usize>,
     /// The card on show beside the hovered entry, and where: what
     /// was last handed to the renderer.
@@ -103,14 +106,6 @@ impl Sidebar {
     }
 }
 
-/// What a row of the sidebar stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RowOf {
-    /// A tab's row, by the tab's id.
-    Tab(u64),
-    // The next piece adds a group's row here.
-}
-
 /// The sliding bar on working tabs' entries: whether one is on
 /// show, and the fixed moment its place is counted from (set once,
 /// when Flux starts; every sliding bar keeps the same time).
@@ -152,26 +147,22 @@ impl App {
         let width = self.sidebar_drawn_px(now);
         let labels = self.sidebar.rail_open(now);
         let floating = self.sidebar.as_rail && labels > 0.0;
+        let plan = groups::plan(&self.term.mux);
         let SidebarRows {
-            entries,
+            list,
             card,
             sliding,
-        } = self.sidebar_rows(now);
+        } = self.sidebar_rows(&plan, now);
+        let focused = self.focused_row(&plan);
+        // Even when nothing is drawn: two tabs whose rows look alike
+        // can trade places, or one go as another like it comes.
+        let row_of = plan.rows.iter().map(Shown::row_of).collect();
         self.sidebar.sweep.sliding = sliding;
-        let focused = self.term.mux.current_tab;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
-        let hovered = self.sidebar.hover.filter(|index| *index < entries.len());
+        let hovered = self.sidebar.hover.filter(|row| *row < list.rows.len());
         let (width_px, shown) = drawn_panel(width, labels);
-        let state = (
-            flux_renderer::SidebarList::of_tabs(entries),
-            focused,
-            hovered,
-            width_px,
-            height,
-            shown,
-            floating,
-        );
+        let state = (list, focused, hovered, width_px, height, shown, floating);
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             let top = self.view.titlebar_height_px();
             if let Some(renderer) = &mut self.view.renderer {
@@ -185,9 +176,7 @@ impl App {
             }
             self.sidebar.last_drawn = Some(state);
         }
-        // Even when nothing was drawn: two tabs whose rows look alike
-        // can trade places, or one go as another like it comes.
-        self.sidebar.row_of = self.rows_now().collect();
+        self.sidebar.row_of = row_of;
         // Placed by the rows as drawn, so after them.
         let placed = self.place_card(card, hovered, width);
         self.show_sidebar_card(placed);
@@ -210,41 +199,83 @@ impl App {
         }
     }
 
-    /// What each row stands for, top to bottom, as the tabs are now.
-    /// Taken from memory alone: no shell or folder is asked anything.
-    fn rows_now(&self) -> impl Iterator<Item = RowOf> + '_ {
-        self.term.mux.tabs.iter().map(|tab| RowOf::Tab(tab.id))
+    /// What each row stands for, top to bottom, as the tabs and groups
+    /// are now. Taken from memory alone: no shell or folder is asked
+    /// anything.
+    fn rows_now(&self) -> Vec<RowOf> {
+        let plan = groups::plan(&self.term.mux);
+        plan.rows.iter().map(Shown::row_of).collect()
     }
 
-    /// An entry for every tab, and the card for the hovered one.
-    fn sidebar_rows(&self, now: std::time::Instant) -> SidebarRows {
+    /// The rows of `plan` as they are drawn, and the card for the
+    /// hovered row when it is a shell's.
+    fn sidebar_rows(&self, plan: &Plan<'_>, now: std::time::Instant) -> SidebarRows {
         let mut rows = SidebarRows {
-            entries: Vec::new(),
+            list: flux_renderer::SidebarList {
+                rows: Vec::with_capacity(plan.rows.len()),
+                open_box: plan.open_box.clone(),
+            },
             card: None,
             sliding: false,
         };
         // Where a sliding bar has got to in its crossing.
         let slide = self.sidebar.sweep.phase(now);
-        for (index, tab) in self.term.mux.tabs.iter().enumerate() {
-            let facts = TabFacts::of(tab, now);
-            if self.sidebar.hover == Some(index) && tab.page().is_none() {
-                rows.card = Some(tab_card(tab, &facts, now));
-            }
-            let sweep = self.tab_sweep(tab, facts.status, slide);
-            if matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))) {
-                rows.sliding = true;
-            }
-            rows.entries
-                .push(self.sidebar_entry(index, tab, &facts, sweep));
+        for (row, shown) in plan.rows.iter().enumerate() {
+            let drawn = match shown {
+                Shown::Tab { tab, digit, .. } => {
+                    let facts = TabFacts::of(tab, now);
+                    if self.sidebar.hover == Some(row) && tab.page().is_none() {
+                        rows.card = Some(tab_card(tab, &facts, now));
+                    }
+                    let sweep = self.tab_sweep(tab, facts.status, slide);
+                    if matches!(sweep, Some(flux_renderer::Sweep::Sliding(_))) {
+                        rows.sliding = true;
+                    }
+                    SidebarRow::Tab(self.sidebar_entry(tab, *digit, &facts, sweep))
+                }
+                Shown::Group(at) => SidebarRow::Group(self.group_row(at, now)),
+            };
+            rows.list.rows.push(drawn);
         }
         rows
     }
 
-    /// The sidebar's entry for the tab at `index`.
+    /// The row of the tab on screen in `plan`. With no tab there is no
+    /// row to mark, and no row at all.
+    fn focused_row(&self, plan: &Plan<'_>) -> usize {
+        let current = self.term.mux.current_tab;
+        let row = plan
+            .rows
+            .iter()
+            .position(|shown| matches!(shown, Shown::Tab { index, .. } if *index == current));
+        row.unwrap_or_else(|| {
+            if !self.term.mux.tabs.is_empty() {
+                log::error!(
+                    "tab {current} is on screen and has no row in the sidebar: no row is marked"
+                );
+            }
+            plan.rows.len()
+        })
+    }
+
+    /// The chord of digit key `digit` (from 0), short, for a row's far
+    /// end ("⌘1"). Empty for a row no digit goes to, which is usual:
+    /// past the ninth, a tab while there are groups, or a digit
+    /// unbound.
+    fn digit_hint(&self, digit: Option<usize>) -> String {
+        let action = digit.and_then(|n| Action::GROUPS.get(n));
+        action
+            .and_then(|action| self.prefs.keymap.chord_for(*action))
+            .map(super::super::keys::Chord::to_symbols)
+            .unwrap_or_default()
+    }
+
+    /// The sidebar's entry for `tab`, which digit key `digit` goes to,
+    /// if one does.
     fn sidebar_entry(
         &self,
-        index: usize,
         tab: &crate::mux::Tab,
+        digit: Option<usize>,
         facts: &TabFacts,
         sweep: Option<flux_renderer::Sweep>,
     ) -> flux_renderer::SidebarEntry {
@@ -260,11 +291,7 @@ impl App {
                 Some(crate::mux::Page::Settings) => flux_renderer::Icon::Settings,
                 None => flux_renderer::Icon::SquareTerminal,
             },
-            hint: Action::TABS
-                .get(index)
-                .and_then(|go| self.prefs.keymap.chord_for(*go))
-                .map(super::super::keys::Chord::to_symbols)
-                .unwrap_or_default(),
+            hint: self.digit_hint(digit),
             sweep,
         }
     }
@@ -304,8 +331,8 @@ impl App {
         hovered: Option<usize>,
         width: f32,
     ) -> Option<(flux_renderer::SidebarCard, u32, u32)> {
-        let (card, index) = card.zip(hovered)?;
-        let row = self.view.renderer.as_ref()?.sidebar_row_rect(index)?;
+        let (card, row) = card.zip(hovered)?;
+        let row = self.view.renderer.as_ref()?.sidebar_row_rect(row)?;
         Some((card, num::u32_from_f32(width), num::u32_from_f32(row.y)))
     }
 
@@ -397,11 +424,11 @@ fn drawn_panel(width: f32, labels: f32) -> (u32, u32) {
     )
 }
 
-/// The sidebar as it is to be drawn: an entry for each tab, the
-/// card for the hovered one, and whether any entry has a sliding
-/// bar (frames are then owed).
+/// The sidebar as it is to be drawn: its rows and box, the card for
+/// the hovered tab, and whether any row has a sliding bar (frames are
+/// then owed).
 struct SidebarRows {
-    entries: Vec<flux_renderer::SidebarEntry>,
+    list: flux_renderer::SidebarList,
     card: Option<flux_renderer::SidebarCard>,
     sliding: bool,
 }

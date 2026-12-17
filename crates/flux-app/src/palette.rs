@@ -13,8 +13,9 @@ use crate::keys::{Action, Category, Keymap};
 const UNBOUND: &str = "—";
 
 /// Order the groups appear in.
-const CATEGORIES: [Category; 6] = [
+const CATEGORIES: [Category; 7] = [
     Category::Tabs,
+    Category::Groups,
     Category::Panes,
     Category::Blocks,
     Category::Edit,
@@ -39,13 +40,14 @@ fn hint(keymap: &Keymap, action: Action) -> String {
         .unwrap_or_else(|| UNBOUND.to_string())
 }
 
-/// The nine go-to-tab actions as one row: `Cmd+1 … Cmd+9` when they
-/// are bound in the obvious run, else just the first one's chord.
-fn tabs_row(keymap: &Keymap) -> OverlayRow {
-    let first = hint(keymap, Action::TABS[0]);
-    let last = hint(keymap, Action::TABS[8]);
+/// The nine go-to-group actions as one row, "Go to group 1–9":
+/// `Cmd+1 … Cmd+9` when they are bound in the obvious run, else just
+/// the first one's chord.
+fn groups_row(keymap: &Keymap) -> OverlayRow {
+    let [one, .., ninth] = Action::GROUPS;
+    let (first, last) = (hint(keymap, one), hint(keymap, ninth));
     OverlayRow {
-        label: "Go to tab 1–9".into(),
+        label: format!("{}–9", one.info().label),
         hint: if first == UNBOUND || last == UNBOUND {
             first
         } else {
@@ -65,8 +67,8 @@ pub(crate) fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
                 if info.category != *category {
                     continue;
                 }
-                match action.tab_index() {
-                    Some(0) => rows.push(tabs_row(keymap)),
+                match action.group_index() {
+                    Some(0) => rows.push(groups_row(keymap)),
                     Some(_) => {}
                     None => rows.push(OverlayRow {
                         label: info.label.into(),
@@ -123,7 +125,7 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
     /// Output").
     const IN_A_ROW: i32 = 9;
     /// The match runs to the end of the label: `tab` is the whole
-    /// last word of "Previous tab" but not of "Go to tab 1".
+    /// last word of "Previous tab" but not of "Move tab to next group".
     const LABEL_END: i32 = 2;
 
     let label: Vec<char> = label.to_lowercase().chars().collect();
@@ -264,8 +266,8 @@ pub(crate) struct Palette {
 
 impl Palette {
     /// Actions matching the query ([`rank`]), best first. With nothing typed:
-    /// everything in registry order, minus go-to-tab 2–9 (nine rows of
-    /// the same thing) and the palette itself.
+    /// everything in registry order, minus go-to-group 2–9 (nine rows
+    /// of the same thing) and the palette itself.
     pub(crate) fn results(&self) -> Vec<Action> {
         let candidates = Action::ALL.iter().copied().filter(|action| {
             *action != Action::CommandPalette
@@ -273,7 +275,7 @@ impl Palette {
         });
         if self.query.trim().is_empty() {
             return candidates
-                .filter(|action| action.tab_index().is_none_or(|index| index == 0))
+                .filter(|action| action.group_index().is_none_or(|index| index == 0))
                 .collect();
         }
         let mut scored: Vec<((bool, i32), usize, Action)> = candidates

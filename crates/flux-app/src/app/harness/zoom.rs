@@ -140,7 +140,7 @@ fn zoom_belongs_to_its_tab() {
     t.act(Action::ZoomPane);
     t.act(Action::NewTab);
     assert!(!t.zoomed() && !t.notice(), "the new tab is not zoomed");
-    t.act(Action::Tab1);
+    t.act(Action::Group1);
     assert!(t.zoomed() && t.notice(), "the first tab still is");
     assert_eq!(t.shown(), 1);
 }

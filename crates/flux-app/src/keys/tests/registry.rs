@@ -27,23 +27,70 @@ fn registry_rows_are_unique_and_well_formed() {
     ] {
         assert_eq!(Action::from_name(rejected), None, "{rejected:?}");
     }
-    // Number-parsed spellings the pre-registry code accepted.
-    for (lenient, tab) in [("tab_01", Action::Tab1), ("tab_009", Action::Tab9)] {
-        assert_eq!(Action::from_name(lenient), Some(tab), "{lenient:?}");
+}
+
+/// `tab_1` to `tab_9` are actions no more: each is said to have given
+/// its key to the group of its number, read as a number as it always
+/// was (`tab_01`). Nothing else is.
+#[test]
+fn the_go_to_tab_names_are_replaced_by_the_groups() {
+    for (n, group) in Action::GROUPS.into_iter().enumerate() {
+        let name = format!("tab_{}", n + 1);
+        assert_eq!(Action::from_name(&name), None, "{name}");
+        assert_eq!(Action::replacing(&name), Some(group), "{name}");
+    }
+    for (lenient, group) in [("tab_01", Action::Group1), ("tab_009", Action::Group9)] {
+        assert_eq!(Action::replacing(lenient), Some(group), "{lenient:?}");
+    }
+    for other in ["tab_0", "tab_10", "group_1", "new_tab", "tab_", "nope", ""] {
+        assert_eq!(Action::replacing(other), None, "{other:?}");
     }
 }
 
-/// `TABS` is a second hand-kept list; pin it to the table.
+/// A `[keys]` that still binds `tab_2`, or unbinds `tab_1`, changes
+/// nothing (`group_1` keeps its key), and the log says why, naming the
+/// action that has the key now; the same is gathered for the screen.
+/// A name that never was is only unknown.
 #[test]
-fn tabs_list_matches_the_registry_names() {
-    for (i, tab) in Action::TABS.into_iter().enumerate() {
-        assert_eq!(tab.info().name, format!("tab_{}", i + 1));
+fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
+    let overrides = HashMap::from([
+        ("tab_1".to_string(), String::new()),
+        ("tab_2".to_string(), "ctrl+2".to_string()),
+        ("nope".to_string(), "ctrl+3".to_string()),
+    ]);
+    let (map, log) = flux_testlog::logged(|| Keymap::defaults().with_overrides(&overrides));
+    let said =
+        |n: usize| format!("[keys] tab_{n} is no longer an action: its key goes to group_{n} now");
+    assert_eq!(
+        flux_testlog::at(&log, log::Level::Warn),
+        [
+            "[keys] unknown action \"nope\"; ignoring".to_string(),
+            format!("{}; ignoring", said(1)),
+            format!("{}; ignoring", said(2)),
+        ]
+    );
+    let defaults = Keymap::defaults();
+    for action in Action::ALL {
+        assert_eq!(
+            map.chord_of(*action),
+            defaults.chord_of(*action),
+            "{action:?}"
+        );
     }
-    let tab_rows = Action::ALL
+    assert_eq!(retired_in(&overrides), [said(1), said(2)]);
+}
+
+/// `GROUPS` is a second hand-kept list; pin it to the table.
+#[test]
+fn groups_list_matches_the_registry_names() {
+    for (i, group) in Action::GROUPS.into_iter().enumerate() {
+        assert_eq!(group.info().name, format!("group_{}", i + 1));
+    }
+    let digit_rows = Action::ALL
         .iter()
-        .filter(|a| a.info().name.starts_with("tab_"))
+        .filter(|a| a.info().name.starts_with("group_"))
         .count();
-    assert_eq!(tab_rows, Action::TABS.len());
+    assert_eq!(digit_rows, Action::GROUPS.len());
 }
 
 /// `run_action` hands each action on as its category's own, to the
@@ -56,6 +103,7 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
     for action in Action::ALL {
         let (category, back) = match action.area() {
             Area::Tabs(own) => (Category::Tabs, Action::from(own)),
+            Area::Groups(own) => (Category::Groups, Action::from(own)),
             Area::Panes(own) => (Category::Panes, Action::from(own)),
             Area::Blocks(own) => (Category::Blocks, Action::from(own)),
             Area::Edit(own) => (Category::Edit, Action::from(own)),
@@ -67,56 +115,64 @@ fn each_action_is_handed_on_as_itself_under_its_own_category() {
     }
 }
 
+/// Every action's name in `[keys]`.
+const NAMES: [&str; 50] = [
+    "new_tab",
+    "close_tab",
+    "next_tab",
+    "prev_tab",
+    "new_group",
+    "next_group",
+    "prev_group",
+    "move_tab_next_group",
+    "move_tab_prev_group",
+    "group_1",
+    "group_2",
+    "group_3",
+    "group_4",
+    "group_5",
+    "group_6",
+    "group_7",
+    "group_8",
+    "group_9",
+    "find",
+    "copy",
+    "copy_block_output",
+    "clear_pane",
+    "paste",
+    "undo",
+    "redo",
+    "scroll_line_up",
+    "scroll_line_down",
+    "scroll_page_up",
+    "scroll_page_down",
+    "prev_block",
+    "next_block",
+    "split_right",
+    "split_down",
+    "close_pane",
+    "zoom_pane",
+    "focus_pane_left",
+    "focus_pane_right",
+    "focus_pane_up",
+    "focus_pane_down",
+    "toggle_sidebar",
+    "sidebar_rail",
+    "command_palette",
+    "show_shortcuts",
+    "font_bigger",
+    "font_smaller",
+    "font_reset",
+    "open_settings",
+    "open_config",
+    "pick_theme",
+    "quit",
+];
+
 /// The names users already have in `[keys]` must keep working.
 #[test]
 fn config_names_are_stable() {
-    let expected = [
-        "new_tab",
-        "close_tab",
-        "next_tab",
-        "prev_tab",
-        "tab_1",
-        "tab_2",
-        "tab_3",
-        "tab_4",
-        "tab_5",
-        "tab_6",
-        "tab_7",
-        "tab_8",
-        "tab_9",
-        "find",
-        "copy",
-        "copy_block_output",
-        "clear_pane",
-        "paste",
-        "undo",
-        "redo",
-        "scroll_line_up",
-        "scroll_line_down",
-        "scroll_page_up",
-        "scroll_page_down",
-        "prev_block",
-        "next_block",
-        "split_right",
-        "split_down",
-        "close_pane",
-        "zoom_pane",
-        "focus_pane_left",
-        "focus_pane_right",
-        "focus_pane_up",
-        "focus_pane_down",
-        "toggle_sidebar",
-        "sidebar_rail",
-        "command_palette",
-        "show_shortcuts",
-        "font_bigger",
-        "font_smaller",
-        "font_reset",
-        "open_settings",
-        "open_config",
-        "pick_theme",
-        "quit",
-    ];
+    let expected = NAMES;
     for name in expected {
         assert!(Action::from_name(name).is_some(), "{name} vanished");
     }
@@ -153,10 +209,10 @@ fn scopes_match_the_shipped_routing() {
 }
 
 #[test]
-fn tab_actions_map_to_their_index() {
-    assert_eq!(Action::Tab1.tab_index(), Some(0));
-    assert_eq!(Action::Tab9.tab_index(), Some(8));
-    assert_eq!(Action::NewTab.tab_index(), None);
+fn group_actions_map_to_their_digit() {
+    assert_eq!(Action::Group1.group_index(), Some(0));
+    assert_eq!(Action::Group9.group_index(), Some(8));
+    assert_eq!(Action::NewGroup.group_index(), None);
 }
 
 /// What the cheat sheet prints must be what the config accepts.

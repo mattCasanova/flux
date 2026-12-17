@@ -2,8 +2,9 @@
 //! that breaks it, by name. The states are made by hand, as no
 //! mutator makes them.
 
-use super::super::support::mux_with_tabs;
+use super::super::support::{mux_with_tabs, seed};
 use super::grouped;
+use crate::state::{Group, MAX_GROUPS};
 use crate::{MuxState, Page};
 
 fn refused(mux: &MuxState, clause: &str) {
@@ -24,6 +25,22 @@ fn groups_and_shells_come_and_go_together() {
     mux.check_groups().unwrap();
     mux.open_page(Page::Settings);
     mux.check_groups().unwrap();
+}
+
+/// Ten groups of one tab each, made by hand: a new group would be
+/// refused.
+#[test]
+fn there_are_at_most_nine_groups() {
+    let mut mux = grouped(&[1; MAX_GROUPS]);
+    mux.create_tab(seed(0, 80, 24)).unwrap();
+    let groups: Vec<_> = mux
+        .tabs
+        .iter()
+        .map(|tab| Group::new(None, 1, tab.id))
+        .collect();
+    let ((), log) = flux_testlog::logged(|| mux.set_groups(groups));
+    assert!(!log.is_empty(), "the change was checked");
+    refused(&mux, "there are 10 groups; the most is 9");
 }
 
 #[test]
