@@ -101,7 +101,9 @@ impl Kept {
 
 /// The columns of a diff line: its old and new numbers, each `digits`
 /// cells wide and set to their right, its sign, then its text. Each
-/// is drawn only if it ends inside the card.
+/// is drawn only if it ends inside the card. Counted so that no
+/// number of digits overflows: past the most a count can hold, the
+/// columns are all far past the card.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Gutter {
     pub(super) digits: usize,
@@ -127,21 +129,21 @@ impl Gutter {
     /// Where a number `cells` wide starts in the new file's column,
     /// and where that column ends.
     pub(super) fn new_number(&self, cells: usize) -> (f32, f32) {
-        let from = self.digits + 1;
+        let from = self.digits.saturating_add(1);
         (
-            self.at(from + self.digits.saturating_sub(cells)),
-            self.at(from + self.digits),
+            self.at(from.saturating_add(self.digits.saturating_sub(cells))),
+            self.at(from.saturating_add(self.digits)),
         )
     }
 
     /// Where the sign starts, and where it ends.
     pub(super) fn sign(&self) -> (f32, f32) {
-        let from = self.digits * 2 + 2;
-        (self.at(from), self.at(from + 1))
+        let from = self.digits.saturating_mul(2).saturating_add(2);
+        (self.at(from), self.at(from.saturating_add(1)))
     }
 
     pub(super) fn text_x(&self) -> f32 {
-        self.at(self.digits * 2 + 4)
+        self.at(self.digits.saturating_mul(2).saturating_add(4))
     }
 }
 

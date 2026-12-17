@@ -1,13 +1,14 @@
 //! What holds still in the changes column: a line's text as the
-//! column scrolls, the words after a line with no newline as the
-//! column narrows, a card's buttons as the pointer goes down it, a
-//! path's letters as the pointer comes onto its card, and the GPU's
-//! lists when the column is set as it was.
+//! column scrolls, the columns of numbers whatever digits the view
+//! asks for, the words after a line with no newline as the column
+//! narrows, a card's buttons as the pointer goes down it, a path's
+//! letters as the pointer comes onto its card, and the GPU's lists
+//! when the column is set as it was.
 
 use super::changes::{Run, across, card, down, header, line, look, place, run_of, view};
 use super::pixels::{WIDTH, menlo, renderer, rgba};
 use flux_renderer::{ChangesHit, ChangesView, ColumnRow, Frame, LineKind, Renderer};
-use flux_types::{Rect, ResolvedTheme, num};
+use flux_types::{Color, Rect, ResolvedTheme, num};
 use std::ops::Range;
 
 /// The pixels of `frame` in `xs` by `ys`, row by row.
@@ -88,6 +89,62 @@ fn a_number_longer_than_its_column_is_cut_from_its_left() {
     });
     assert!(long == other, "both are shown by their last digits");
     assert!(long != none, "a number is drawn");
+}
+
+/// Lines numbered from 7 to the largest number there is, in columns
+/// `digits` wide, in a column across the window, so that even the
+/// widest columns of numbers fit in it.
+#[cfg(test)]
+fn numbered(renderer: &mut Renderer, digits: usize) -> Frame {
+    let rows = [Some(7), Some(42), Some(12_345), Some(usize::MAX)]
+        .into_iter()
+        .enumerate()
+        .map(|(at, number)| line(0, at, LineKind::Context, (number, number)))
+        .collect();
+    let wide = Rect {
+        x: 0.0,
+        width: 800.0,
+        ..place()
+    };
+    let column = ChangesView {
+        digits,
+        ..view(rows)
+    };
+    renderer.set_surface_changes(1, Some(&column), wide, look(ChangesHit::Outside));
+    renderer.capture().unwrap()
+}
+
+/// Fewer than three digits are drawn as three, and more than the
+/// largest number has as that many: in a debug build too, where a
+/// sum that overflows stops the program.
+#[test]
+fn the_columns_of_numbers_keep_between_three_digits_and_the_most() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let three = numbered(&mut renderer, 3);
+    for digits in [0, 1, 2] {
+        assert!(
+            numbered(&mut renderer, digits).rgba == three.rgba,
+            "{digits} digits are drawn as three"
+        );
+    }
+    assert!(
+        numbered(&mut renderer, 4).rgba != three.rgba,
+        "four are not"
+    );
+    let most = usize::MAX.to_string().len();
+    let widest = numbered(&mut renderer, most);
+    for digits in [usize::MAX, usize::MAX / 2] {
+        assert!(
+            numbered(&mut renderer, digits).rgba == widest.rgba,
+            "{digits} digits are drawn as {most}"
+        );
+    }
+    assert!(
+        numbered(&mut renderer, most - 1).rgba != widest.rgba,
+        "one fewer is not"
+    );
 }
 
 /// Card 0's header and an empty last line, with or without the words
@@ -262,9 +319,12 @@ fn the_pointer_on_a_card_moves_no_letter_of_its_path() {
     );
 }
 
+/// A change to the screen a column is drawn on.
+type Change = fn(&mut Renderer);
+
 /// A column set again as it was sends nothing to the GPU and leaves
 /// the frame as it was. A change to its view, rect or look, or to the
-/// screen it is drawn on, draws it again.
+/// screen it is drawn on, draws it again, and once only.
 #[test]
 fn a_column_set_as_it_was_sends_nothing() {
     let Some(mut renderer) = renderer() else {
@@ -278,47 +338,68 @@ fn a_column_set_as_it_was_sends_nothing() {
         let now = renderer.changes_sent();
         std::mem::replace(&mut sent, now) != now
     };
+    let (hover, narrower) = (
+        ChangesHit::Header(0),
+        Rect {
+            width: 379.0,
+            ..place()
+        },
+    );
     assert!(
         !again(&mut renderer, place(), ChangesHit::Outside),
         "as it was"
     );
-    assert!(
-        renderer.capture().unwrap().rgba == frame.rgba,
-        "the frame too"
-    );
-    assert!(
-        again(&mut renderer, place(), ChangesHit::Header(0)),
-        "a hover"
-    );
-    assert!(
-        !again(&mut renderer, place(), ChangesHit::Header(0)),
-        "the same hover"
-    );
-    let narrower = Rect {
-        width: 379.0,
-        ..place()
-    };
-    assert!(
-        again(&mut renderer, narrower, ChangesHit::Header(0)),
-        "a rect"
-    );
-    renderer.set_ui_scale(2.0);
-    assert!(
-        again(&mut renderer, narrower, ChangesHit::Header(0)),
-        "a scale"
-    );
-    renderer.rebuild_font(menlo(20.0)).unwrap();
-    assert!(
-        again(&mut renderer, narrower, ChangesHit::Header(0)),
-        "glyphs gone stale"
-    );
-    assert!(
-        !again(&mut renderer, narrower, ChangesHit::Header(0)),
-        "and then as it was"
-    );
+    let now = renderer.capture().unwrap();
+    assert!(now.rgba == frame.rgba, "the frame too");
+    assert!(again(&mut renderer, place(), hover), "a hover");
+    assert!(again(&mut renderer, narrower, hover), "a rect");
+    let changes: [(&str, Change); 4] = [
+        ("a scale", |renderer| renderer.set_ui_scale(2.0)),
+        ("the theme's colours", |renderer| {
+            let mut ui = ResolvedTheme::default().ui;
+            ui.popup_bg = Color::new(0.2, 0.1, 0.3, 1.0);
+            renderer.set_ui_theme(ui);
+        }),
+        ("the clear colour", |renderer| {
+            renderer.set_clear_color(Color::new(0.1, 0.3, 0.2, 1.0));
+        }),
+        ("glyphs gone stale", |renderer| {
+            renderer.rebuild_font(menlo(20.0)).unwrap();
+        }),
+    ];
+    for (what, change) in changes {
+        change(&mut renderer);
+        assert!(again(&mut renderer, narrower, hover), "{what}");
+        assert!(
+            !again(&mut renderer, narrower, hover),
+            "{what}, then as it was"
+        );
+    }
     renderer.set_surface_changes(2, None, place(), look(ChangesHit::Outside));
-    assert!(
-        !again(&mut renderer, narrower, ChangesHit::Header(0)),
-        "none for none"
-    );
+    assert!(!again(&mut renderer, narrower, hover), "none for none");
+}
+
+/// A font change makes every column's glyphs stale, not one: each is
+/// drawn again the next time it is set.
+#[test]
+fn a_font_change_draws_every_column_again() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let rows = view(card(0, 1, 3, false));
+    let left = Rect { x: 10.0, ..place() };
+    let surfaces = [(1, left), (2, place())];
+    for (id, rect) in surfaces {
+        renderer.set_surface_changes(id, Some(&rows), rect, look(ChangesHit::Outside));
+    }
+    renderer.rebuild_font(menlo(20.0)).unwrap();
+    for (id, rect) in surfaces {
+        let before = renderer.changes_sent();
+        renderer.set_surface_changes(id, Some(&rows), rect, look(ChangesHit::Outside));
+        assert_ne!(
+            renderer.changes_sent(),
+            before,
+            "surface {id} is drawn again"
+        );
+    }
 }

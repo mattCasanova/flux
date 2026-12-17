@@ -220,18 +220,21 @@ fn has_room(rect: Rect) -> bool {
         && rect.height > 0.0
 }
 
-/// Says that the column `whose` was handed `rect`, which has no
-/// room: a caller's mistake, which the column will not draw.
-fn no_room(whose: &str, rect: Rect) {
-    log::error!("{whose} was handed {rect:?}, which has no room: nothing is drawn");
+/// Says that the column of surface `id` was handed `rect`, which has
+/// no room: a caller's mistake, which the column will not draw.
+fn no_room(id: u64, rect: Rect) {
+    log::error!(
+        "the changes column of surface {id} was handed {rect:?}, which has no room: \
+         nothing is drawn until it has room"
+    );
 }
 
 impl Renderer {
     /// How many rows of the column fit in `rect`: no more are drawn.
-    /// None in a rect with no room.
+    /// None in a rect with no room, which only
+    /// [`Renderer::set_surface_changes`] logs.
     pub fn changes_rows_that_fit(&self, rect: Rect) -> usize {
         if !has_room(rect) {
-            no_room("a changes column asked how many rows fit", rect);
             return 0;
         }
         self.changes_layout(rect).fits
@@ -249,9 +252,10 @@ impl Renderer {
     /// Draw `view` in `rect` as the column of surface `id`, or take
     /// that column down with `None`. Painted over the panes, under
     /// their frames. A rect with no width or height, or not a number,
-    /// is a mistake: it is logged, and the column is taken down. Set
-    /// as it was last time, on a screen that has not changed, the
-    /// column is left as it is and nothing is sent again.
+    /// is a mistake: the column is taken down, and it is logged when
+    /// the surface's rect comes to have no room, not again until it
+    /// has had room. Set as it was last time, on a screen that has not
+    /// changed, the column is left as it is and nothing is sent again.
     pub fn set_surface_changes(
         &mut self,
         id: u64,
@@ -259,12 +263,12 @@ impl Renderer {
         rect: Rect,
         look: ChangesLook,
     ) {
+        if view.is_some() && self.changes.lost_room(id, has_room(rect)) {
+            no_room(id, rect);
+        }
         let view = match view {
             Some(view) if has_room(rect) => view,
-            shown => {
-                if shown.is_some() {
-                    no_room(&format!("the changes column of surface {id}"), rect);
-                }
+            _ => {
                 if self.changes.remove(id).is_some() {
                     self.send_changes();
                 }

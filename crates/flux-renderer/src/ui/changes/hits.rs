@@ -9,13 +9,15 @@ use crate::atlas::GlyphStyle;
 use crate::core::CellInstance;
 use crate::ui::kit::contains;
 use flux_types::{Color, Rect, UiColors};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The column of each surface that shows one, by the surface's id,
-/// and how many times they have sent the lists to the GPU again.
+/// The column of each surface that shows one, by the surface's id;
+/// the surfaces last handed a rect with no room; and how many times
+/// the columns have sent the lists to the GPU again.
 #[derive(Default)]
 pub(crate) struct Columns {
     drawn: BTreeMap<u64, Drawn>,
+    squeezed: BTreeSet<u64>,
     sent: u64,
 }
 
@@ -26,14 +28,33 @@ impl Columns {
         self.drawn.values()
     }
 
-    /// Forget every column.
+    /// Forget every column and every surface.
     pub(crate) fn clear(&mut self) {
         self.drawn.clear();
+        self.squeezed.clear();
     }
 
-    /// Forget the column of surface `id`, saying what it was.
-    pub(crate) fn remove(&mut self, id: u64) -> Option<Drawn> {
+    /// Forget surface `id`: its column, and whether it had room.
+    pub(crate) fn forget(&mut self, id: u64) {
+        self.drawn.remove(&id);
+        self.squeezed.remove(&id);
+    }
+
+    /// Take down the column of surface `id`, saying what it was.
+    pub(super) fn remove(&mut self, id: u64) -> Option<Drawn> {
         self.drawn.remove(&id)
+    }
+
+    /// Note whether surface `id` was handed a rect with `room`. True
+    /// when it has none now and had some before, or was never handed
+    /// one: the one time to say so, not at every frame after.
+    pub(super) fn lost_room(&mut self, id: u64, room: bool) -> bool {
+        if room {
+            self.squeezed.remove(&id);
+            false
+        } else {
+            self.squeezed.insert(id)
+        }
     }
 
     pub(super) fn get(&self, id: u64) -> Option<&Drawn> {

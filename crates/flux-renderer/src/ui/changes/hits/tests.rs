@@ -93,6 +93,24 @@ fn a_hit_names_its_card() {
     assert_eq!(card_of(ChangesHit::Outside), None);
 }
 
+/// A surface's rect with no room is said once: when it comes to have
+/// none, and again only after it has had room. Each surface on its
+/// own, and a surface forgotten starts again.
+#[test]
+fn a_rect_with_no_room_is_said_once_until_it_has_room() {
+    let mut columns = Columns::default();
+    let said = |columns: &mut Columns, id, room| columns.lost_room(id, room);
+    assert!(said(&mut columns, 1, false), "the first rect with no room");
+    assert!(!said(&mut columns, 1, false), "not at the next frame");
+    assert!(said(&mut columns, 2, false), "another surface's own");
+    assert!(!said(&mut columns, 1, true), "room is not said");
+    assert!(said(&mut columns, 1, false), "once more after room");
+    columns.forget(2);
+    assert!(said(&mut columns, 2, false), "a surface forgotten");
+    columns.clear();
+    assert!(said(&mut columns, 1, false), "every surface forgotten");
+}
+
 /// What is asked of the column in `RECT`: `view` on `screen`, with
 /// the pointer on nothing.
 fn asked<'a>(view: &'a ChangesView, screen: &'a Screen) -> Asked<'a> {

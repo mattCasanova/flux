@@ -48,7 +48,9 @@ impl Painter<'_, '_> {
     pub(super) fn draw(mut self, view: &ChangesView) {
         self.canvas.fill(self.layout.rect, self.ground);
         self.title(view);
-        let digits = view.digits.max(measure::CHANGES_LEAST_DIGITS);
+        let digits = view
+            .digits
+            .clamp(measure::CHANGES_LEAST_DIGITS, measure::CHANGES_MOST_DIGITS);
         let gutter = self.layout.gutter(digits);
         for (index, row) in view.rows.iter().enumerate() {
             let Some(band) = self.layout.band(index) else {

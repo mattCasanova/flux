@@ -173,6 +173,27 @@ fn a_lines_numbers_are_set_to_the_right_of_their_columns() {
     assert_eq!((wide.sign(), wide.text_x()), ((236.0, 246.0), 256.0));
 }
 
+/// A gutter of any number of digits is counted without overflow, in
+/// a debug build too: one too wide for any column puts its numbers,
+/// its sign and its text all past the card's end.
+#[test]
+fn a_gutter_of_any_width_is_counted_without_overflow() {
+    let column = layout(400.0);
+    for digits in [usize::MAX, usize::MAX / 2] {
+        let gutter = column.gutter(digits);
+        let ends = [
+            gutter.old_number(5).1,
+            gutter.new_number(5).0,
+            gutter.sign().0,
+            gutter.text_x(),
+        ];
+        assert!(
+            ends.iter().all(|x| x.is_finite() && *x > column.inner.to),
+            "{digits} digits: {ends:?}"
+        );
+    }
+}
+
 #[test]
 fn the_scrollbars_thumb_says_where_the_rows_are() {
     let column = layout(400.0);

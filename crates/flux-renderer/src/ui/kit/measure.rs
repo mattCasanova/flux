@@ -290,10 +290,13 @@ pub(crate) const CHANGES_SCROLLBAR: f32 = 4.0;
 pub(crate) const CHANGES_THUMB_LEAST: f32 = 16.0;
 /// The icon over the note of a column with no rows.
 pub(crate) const CHANGES_EMPTY_ICON: f32 = 24.0;
-/// The fewest cells of a path a header keeps: its note, its counts
-/// and its buttons are left off before the path is cut shorter.
-pub(crate) const CHANGES_LEAST_PATH: usize = 8;
+/// The fewest cells of a line's text kept beside the words that say
+/// it has no newline: with less room, the words are left off.
+pub(crate) const CHANGES_LEAST_TEXT: usize = 8;
 /// The fewest cells of a header's note worth showing.
 pub(crate) const CHANGES_LEAST_NOTE: usize = 4;
 /// The fewest digits a column of line numbers is wide.
 pub(crate) const CHANGES_LEAST_DIGITS: usize = 3;
+/// The most digits a column of line numbers is wide: as many as the
+/// largest number there is, on a 64-bit machine.
+pub(crate) const CHANGES_MOST_DIGITS: usize = 20;

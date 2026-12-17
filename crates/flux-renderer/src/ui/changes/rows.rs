@@ -178,7 +178,7 @@ impl Painter<'_, '_> {
             let free = right - x - self.layout.gap - self.words_width(NO_NEWLINE, band);
             let wanted = str_cells(line.text);
             let beside = self.layout.cells_in(free);
-            if free >= 0.0 && beside >= wanted.min(measure::CHANGES_LEAST_PATH) {
+            if free >= 0.0 && beside >= wanted.min(measure::CHANGES_LEAST_TEXT) {
                 let text = cut_to_cells(line.text, wanted.min(beside));
                 self.mono(&text, x, band.top, ink);
                 let after = x + self.layout.cells_wide(str_cells(&text)) + self.layout.gap;
