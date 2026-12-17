@@ -72,6 +72,7 @@ mod sidebar;
 mod sidebar_hits;
 mod sidebar_resize;
 mod still_pointer;
+mod tab_moves;
 mod tabs_and_panes;
 mod test_app;
 mod theme_picker;

@@ -80,7 +80,7 @@ fn changes() -> [Change; 11] {
         ("close_tab", Start::Grouped, |mux| {
             !mux.close_tab(3) && mux.tabs.len() == 4
         }),
-        ("move_tab", Start::Grouped, |mux| mux.move_tab(-1)),
+        ("step_tab", Start::Grouped, |mux| mux.step_tab(-1)),
         ("name_group", Start::Grouped, |mux| {
             mux.name_group(1, Some("web".into()))
         }),

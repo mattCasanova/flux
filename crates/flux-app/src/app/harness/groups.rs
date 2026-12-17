@@ -1,6 +1,7 @@
-//! Tab groups from the keys: going between groups, starting one and
-//! moving a tab to another, as each meets the find bar, the settings
-//! page and a full window. The digit keys are in `digits`.
+//! Tab groups from the keys: going between groups and starting one,
+//! as each meets the find bar, the settings page and a full window.
+//! The digit keys are in `digits`, the moves up and down the list in
+//! `tab_moves`.
 
 use std::ops::Range;
 
@@ -35,7 +36,7 @@ impl TestApp {
         self.app.term.mux.tabs[index].id
     }
 
-    fn find_bar_open(&self) -> bool {
+    pub(super) fn find_bar_open(&self) -> bool {
         matches!(self.app.overlays.popup, PopupState::Search)
     }
 }
@@ -83,83 +84,6 @@ fn a_new_group_follows_the_one_in_front() {
     assert!(!t.find_bar_open());
 }
 
-/// Moving the tab on screen to another group leaves it on screen with
-/// its find bar open. The rows moved under a pointer that did not:
-/// the one under it now is the moved tab's, and its close button is
-/// the one that shows, and closes that tab.
-#[test]
-fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
-    let Some(mut t) = TestApp::new() else { return };
-    t.act(Action::NewTab);
-    t.act(Action::NewGroup);
-    t.act(Action::NewTab);
-    t.app.select_tab(0);
-    // Group 1 in front, its first tab on screen.
-    assert_eq!((t.group_tabs(), t.current_tab()), (vec![0..2, 2..4], 0));
-    let moving = t.tab_id(0);
-    // Below the last of four rows: no row is there yet.
-    let (x, y) = t.sidebar_entry(3);
-    let below = y + f64::from(t.sidebar_row(3).height);
-    t.move_to(x, below);
-    assert!(t.app.sidebar.offers_nothing());
-    t.act(Action::Find);
-    // A viewport no layout would give: one laid out again loses it.
-    let unlaid = flux_types::Rect::new(1.0, 2.0, 3.0, 4.0);
-    t.app.term.mux.focused_pane_mut().unwrap().viewport = unlaid;
-    let told = t.resize_count(0);
-
-    t.act(Action::MoveTabNextGroup);
-    assert_eq!(t.group_tabs(), [0..1, 1..4]);
-    assert_eq!(t.tab_id(t.current_tab()), moving, "still on screen");
-    assert!(t.find_bar_open(), "a move is not a switch");
-    let viewport = t.app.term.mux.focused_pane().unwrap().viewport;
-    assert_eq!(viewport, unlaid, "no pane laid out again");
-    assert_eq!(t.resize_count(0), told, "its shell told nothing");
-    assert_eq!(t.app.sidebar.hovered_row(), Some(4), "the moved tab's row");
-    let (x, y) = t.sidebar_close_shown(4).expect("its close button");
-    t.click(x, y);
-    assert_eq!(t.tabs(), 3);
-    assert!((0..3).all(|index| t.tab_id(index) != moving), "it closed");
-}
-
-/// A tab moved out of a group it was alone in ends that group: the
-/// group it went to is in front, boxed with the tab in it.
-#[test]
-fn a_tab_moved_from_a_group_of_its_own_ends_it() {
-    let Some(mut t) = TestApp::new() else { return };
-    t.act(Action::NewGroup);
-    t.act(Action::NewGroup);
-    t.app.select_tab(0);
-    let moving = t.tab_id(0);
-    t.act(Action::MoveTabNextGroup);
-    assert_eq!(t.group_tabs(), [0..2, 2..3], "the first group went");
-    assert_eq!(t.app.term.mux.open_group(), Some(0));
-    assert_eq!(t.tab_id(t.current_tab()), moving);
-    assert_eq!(t.current_tab(), 1, "the end of the group it went to");
-    let (list, ..) = t.app.sidebar.last_drawn.clone().unwrap();
-    assert_eq!(list.open_box, Some(0..3), "its row and two tabs");
-}
-
-/// A move while a selection is dragged across the sidebar leaves the
-/// hover empty, as the pointer's own moves do then: no close button
-/// comes back under the pointer.
-#[test]
-fn a_move_during_a_selection_drag_shows_no_close_button() {
-    let Some(mut t) = two_groups() else { return };
-    let (x, y) = t.in_pane();
-    t.move_to(x, y);
-    t.mouse_down();
-    let (x, y) = t.sidebar_entry(3);
-    t.move_to(x, y);
-    assert!(t.app.mouse.dragging(), "a selection is being dragged");
-    assert!(t.app.sidebar.offers_nothing());
-    t.act(Action::MoveTabPrevGroup);
-    assert_eq!(t.group_tabs(), [0..2, 2..3]);
-    assert!(t.app.sidebar.offers_nothing());
-    assert!((0..4).all(|row| t.sidebar_close_shown(row).is_none()));
-    t.mouse_up();
-}
-
 /// With the settings page in front, a move has no tab to move: it
 /// declines (the page has the key) and nothing changes. Every other
 /// group key leaves the page for a shell of the group it brings
@@ -168,7 +92,7 @@ fn a_move_during_a_selection_drag_shows_no_close_button() {
 fn the_group_keys_on_the_settings_page() {
     let Some(mut t) = two_groups() else { return };
     t.act(Action::OpenSettings);
-    for action in [Action::MoveTabNextGroup, Action::MoveTabPrevGroup] {
+    for action in [Action::MoveTabUp, Action::MoveTabDown] {
         assert!(!t.app.run_action(action), "{action:?} declines");
         t.act(action);
         assert!(t.app.term.settings_shown(), "{action:?} left the page");
@@ -257,23 +181,4 @@ fn next_and_previous_group_go_opposite_ways() {
     assert_eq!(open(&t), Some(0), "previous from the second");
     t.act(Action::PrevGroup);
     assert_eq!(open(&t), Some(2), "previous from the first: the last");
-}
-
-/// A move to the next group puts the tab at the end of the group
-/// below, and one to the previous group at the end of the one above,
-/// round the ends.
-#[test]
-fn a_move_goes_to_the_next_or_previous_group() {
-    let Some(mut t) = three_groups() else { return };
-    t.act(Action::Group2);
-    let moving = t.tab_id(1);
-    t.act(Action::MoveTabNextGroup);
-    assert_eq!(t.group_tabs(), [0..1, 1..3], "the second group went");
-    assert_eq!(t.tab_id(2), moving, "at the end of the third");
-    t.act(Action::MoveTabPrevGroup);
-    assert_eq!(t.group_tabs(), [0..2, 2..3]);
-    assert_eq!(t.tab_id(1), moving, "at the end of the first");
-    t.act(Action::MoveTabPrevGroup);
-    assert_eq!(t.group_tabs(), [0..1, 1..3], "round to the last");
-    assert_eq!(t.tab_id(2), moving);
 }

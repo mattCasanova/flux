@@ -11,8 +11,8 @@ const MAC: &[(&str, &str)] = &[
     ("new_group", "cmd+shift+t"),
     ("next_group", "cmd+shift+]"),
     ("prev_group", "cmd+shift+["),
-    ("move_tab_next_group", "cmd+shift+right"),
-    ("move_tab_prev_group", "cmd+shift+left"),
+    ("move_tab_up", "cmd+alt+up"),
+    ("move_tab_down", "cmd+alt+down"),
     ("group_1", "cmd+1"),
     ("group_2", "cmd+2"),
     ("group_3", "cmd+3"),
@@ -66,8 +66,8 @@ const LINUX: &[(&str, &str)] = &[
     ("new_group", "ctrl+alt+t"),
     ("next_group", "ctrl+alt+]"),
     ("prev_group", "ctrl+alt+["),
-    ("move_tab_next_group", "ctrl+alt+right"),
-    ("move_tab_prev_group", "ctrl+alt+left"),
+    ("move_tab_up", "ctrl+shift+pageup"),
+    ("move_tab_down", "ctrl+shift+pagedown"),
     ("group_1", "alt+1"),
     ("group_2", "alt+2"),
     ("group_3", "alt+3"),
@@ -126,9 +126,10 @@ fn default_layout_on_linux_is_the_agreed_one() {
     assert_eq!(layout(false), agreed(LINUX));
 }
 
-/// The generated config promises ten lines that restore the
+/// The generated config promises twelve lines that restore the
 /// pre-0.5 macOS layout. Read them out of the file itself and hold
-/// it to that.
+/// it to that. Two of them give the moves up and down the list the
+/// chords the old block keys leave free, as the panes take theirs.
 #[test]
 fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
     let config = include_str!("../../../../../resources/default-config.toml");
@@ -140,7 +141,7 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
         .filter_map(|line| line.strip_prefix("# ")?.split_once(" = "))
         .map(|(name, chord)| (name.to_string(), chord.trim_matches('"').to_string()))
         .collect();
-    assert_eq!(overrides.len(), 10, "{overrides:?}");
+    assert_eq!(overrides.len(), 12, "{overrides:?}");
 
     let restored = Keymap::defaults_for(true).with_overrides(&overrides);
     let old = [
@@ -154,6 +155,8 @@ fn restore_lines_in_the_default_config_bring_back_the_old_mac_layout() {
         ("focus_pane_down", "cmd+alt+down"),
         ("prev_block", "cmd+up"),
         ("next_block", "cmd+down"),
+        ("move_tab_up", "cmd+shift+up"),
+        ("move_tab_down", "cmd+shift+down"),
     ];
     for (name, chord) in old {
         let action = Action::from_name(name).unwrap();

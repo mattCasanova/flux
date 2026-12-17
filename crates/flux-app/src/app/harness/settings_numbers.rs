@@ -5,7 +5,7 @@
 use flux_renderer::{Control, RowPart};
 use winit::keyboard::NamedKey;
 
-use crate::keys::Action;
+use crate::keys::{Action, KeySpec};
 use crate::settings::Setting;
 
 use super::scratch::Scratch;
@@ -307,12 +307,13 @@ fn with_one_group_a_group_step_keeps_a_number_half_typed() {
     assert_eq!(t.number(Setting::LineHeight), "2.5");
 }
 
-/// With the settings page in front, a move of the tab to another
-/// group has no tab to move (a page is in no group): the key goes on
-/// to the page, whose arrows step the focused control, as they did
-/// before the key was bound. With one group or with two.
+/// With the settings page in front, a move of the tab up or down has
+/// no tab to move (the page is not one): the key goes on to the page,
+/// which does with it what it does with the key alone, Up and Down on
+/// macOS, Page Up and Page Down on Linux: the focus steps over the
+/// rows. With one group or with two.
 #[test]
-fn a_move_key_on_the_settings_page_steps_the_focused_control() {
+fn a_move_key_on_the_settings_page_steps_the_focus() {
     for groups in [1, 2] {
         let scratch = Scratch::new(&format!("numbers-move-{groups}"));
         let Some(mut t) = TestApp::watching(&scratch) else {
@@ -324,10 +325,19 @@ fn a_move_key_on_the_settings_page_steps_the_focused_control() {
         t.act(Action::OpenSettings);
         t.key(NamedKey::ArrowDown);
         let tabs = t.group_tabs();
-        t.act(Action::MoveTabNextGroup);
-        assert_eq!(t.number(Setting::FontSize), "15", "{groups} groups");
-        t.act(Action::MoveTabPrevGroup);
-        assert_eq!(t.number(Setting::FontSize), "14", "{groups} groups");
+        let focus = |t: &TestApp| t.app.settings.as_ref().unwrap().focus;
+        let start = focus(&t);
+        t.act(Action::MoveTabDown);
+        let stepped = focus(&t);
+        assert_ne!(stepped, start, "{groups} groups");
+        t.act(Action::MoveTabUp);
+        assert_eq!(focus(&t), start, "{groups} groups");
+        let chord = t.app.prefs.keymap.chord_for(Action::MoveTabDown);
+        let Some(KeySpec::Named(down)) = chord.map(|chord| chord.key.clone()) else {
+            panic!("the move down is not bound to a named key: {chord:?}");
+        };
+        t.key(down);
+        assert_eq!(focus(&t), stepped, "{down:?} alone, {groups} groups");
         assert!(t.app.term.settings_shown());
         assert_eq!(t.group_tabs(), tabs, "nothing moved");
     }

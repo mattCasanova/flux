@@ -161,8 +161,8 @@ fn a_tab_keeps_its_name_when_its_panes_close() {
     assert_eq!(name_of(&mux, id), Some("api"), "a shell exited");
 }
 
-/// The name goes with its tab: to the next group, back, back again
-/// round the end to the last group, and through another tab's close
+/// The name goes with its tab: down into the next group, back up, down
+/// again and down inside the group, and through another tab's close
 /// that takes that tab's group with it.
 #[test]
 fn a_tab_keeps_its_name_through_moves_and_closes() {
@@ -174,11 +174,12 @@ fn a_tab_keeps_its_name_through_moves_and_closes() {
     let group_in_front = |mux: &MuxState| mux.open_group().unwrap();
 
     for (step, group, after) in [
-        (1, 1, "a move on"),
-        (-1, 0, "a move back"),
-        (-1, 1, "a move round the end"),
+        (1, 1, "into the next group"),
+        (-1, 0, "back up"),
+        (1, 1, "down again"),
+        (1, 1, "down inside the group"),
     ] {
-        assert!(mux.move_tab(step), "{after}");
+        assert!(mux.step_tab(step), "{after}");
         assert_eq!(group_in_front(&mux), group, "{after}");
         assert_eq!(mux.tabs[mux.current_tab].id, id, "{after}");
         assert_eq!(name_of(&mux, id), Some("api"), "{after}");

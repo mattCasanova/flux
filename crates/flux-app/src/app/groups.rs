@@ -1,6 +1,7 @@
 //! Tab groups: bringing one forward, starting one, and moving the tab
-//! on screen to another. The groups themselves are the mux's; this is
-//! what each change asks of the window.
+//! on screen up or down the list, into another at a group's edge. The
+//! groups themselves are the mux's; this is what each change asks of
+//! the window.
 
 use super::App;
 
@@ -74,15 +75,16 @@ impl App {
         self.open_beside_focus("group", |mux, new| mux.create_group(new).map(|_| ()));
     }
 
-    /// Move the tab on screen to the next (`step` 1) or previous (-1)
-    /// group, whose box it then shows in. It stays on screen: its
-    /// panes, its find bar and its layout are left as they are. The
-    /// sidebar is drawn again, the row under the pointer looked for
-    /// again (the rows moved under it; none while a drag runs), and
-    /// the session is saved.
-    /// False, with nothing done, when there is one group.
-    pub(super) fn move_tab_to_group(&mut self, step: i32) -> bool {
-        if !self.term.mux.move_tab(step) {
+    /// Move the tab on screen one place up (`step` -1) or down (1) the
+    /// list: past its neighbour in its group, or, at its group's edge,
+    /// into the group beside it, whose box it then shows in. It stays
+    /// on screen: its panes, its find bar and its layout are left as
+    /// they are. The sidebar is drawn again, the row under the pointer
+    /// looked for again (the rows moved under it; none while a drag
+    /// runs), and the session is saved. False, with nothing done, at
+    /// either end of the list or with a page in front.
+    pub(super) fn move_tab(&mut self, step: i32) -> bool {
+        if !self.term.mux.step_tab(step) {
             return false;
         }
         self.update_sidebar();

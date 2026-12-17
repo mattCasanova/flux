@@ -50,13 +50,16 @@ fn the_go_to_tab_names_are_replaced_by_the_groups() {
 /// A `[keys]` that still binds `tab_2`, or unbinds `tab_1`, changes
 /// nothing (`group_1` keeps its key), and the log says why, naming the
 /// action that has the key now; the same is gathered for the screen.
-/// A name that never was is only unknown.
+/// A name that never was is only unknown, and so are the names the
+/// moves up and down had before, which no release read.
 #[test]
 fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
     let overrides = HashMap::from([
         ("tab_1".to_string(), String::new()),
         ("tab_2".to_string(), "ctrl+2".to_string()),
         ("nope".to_string(), "ctrl+3".to_string()),
+        ("move_tab_next_group".to_string(), "ctrl+alt+n".to_string()),
+        ("move_tab_prev_group".to_string(), String::new()),
     ]);
     let (map, log) = flux_testlog::logged(|| Keymap::defaults().with_overrides(&overrides));
     let said =
@@ -64,6 +67,8 @@ fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
     assert_eq!(
         flux_testlog::at(&log, log::Level::Warn),
         [
+            "[keys] unknown action \"move_tab_next_group\"; ignoring".to_string(),
+            "[keys] unknown action \"move_tab_prev_group\"; ignoring".to_string(),
             "[keys] unknown action \"nope\"; ignoring".to_string(),
             format!("{}; ignoring", said(1)),
             format!("{}; ignoring", said(2)),
@@ -124,8 +129,8 @@ const NAMES: [&str; 51] = [
     "new_group",
     "next_group",
     "prev_group",
-    "move_tab_next_group",
-    "move_tab_prev_group",
+    "move_tab_up",
+    "move_tab_down",
     "group_1",
     "group_2",
     "group_3",

@@ -187,11 +187,11 @@ pub(super) fn on_settings(action: Action) -> OnSettings {
         | Action::ClearPane => OnSettings::HasNothingToActOn,
         // Each leaves the page for a shell of the group it brings
         // forward, or of the new one. A step with one group, and a
-        // move (a page is in no group), declines, and the key goes on
-        // to the page.
+        // move (the page is not a tab to move), declines, and the key
+        // goes on to the page.
         Action::NewGroup
-        | Action::MoveTabNextGroup
-        | Action::MoveTabPrevGroup
+        | Action::MoveTabUp
+        | Action::MoveTabDown
         | Action::NextGroup
         | Action::PrevGroup
         | Action::Group1
