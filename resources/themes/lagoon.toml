@@ -79,4 +79,6 @@ pane_accent = "#5fd4c0e6"
 input_rule   = "#20463f"
 input_prompt = "#5fd4c0"
 
+# The window's edge while scrolled up: the foreground (#cde6dc)
+# mixed 8% into the background (#0e2826).
 scrolled_bg = "#1d3735"
