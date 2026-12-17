@@ -237,6 +237,7 @@ fn a_number_typed_past_the_buttons_is_kept_and_stepped_back_from() {
     let Some(mut t) = TestApp::on_settings(&scratch) else {
         return;
     };
+    t.stop_clock();
     t.click_number(TEXT_SIZE);
     t.type_text("60");
     t.key(NamedKey::Enter);
