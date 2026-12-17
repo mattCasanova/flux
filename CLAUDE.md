@@ -37,3 +37,27 @@ not.
   go outside the repository.
 - **Say what you did not verify.** A report lists what ran, what did
   not, and what is still open.
+
+## Looks: Flux is a terminal plus
+
+Flux is a modern, GPU-drawn blocks terminal: a terminal plus a
+sidebar, menus, panels and tools. How it looks is as much a part of
+the design as what it does. A feature that works and looks like a
+TUI is not done.
+
+- **Chrome is drawn as UI, never in terminal cells.** The sidebar,
+  menus, the completion box, the bottom row, the changes column and
+  every panel use the UI font or the code face (`UiFace::Code`) at
+  the UI's size: boxes with round corners, padding, quiet borders,
+  colors from the theme.
+- **The terminal's `[font]` reaches the shell's text only.** Its
+  line spacing, weight and slant never size or style the chrome.
+- **Start from a picture.** Before building anything the owner will
+  see, find or ask for a reference (Warp, or his sketch), and say
+  what of it you will match.
+- **Look before you hand it over.** Render the scene
+  (`FLUX_SCENES_DIR=<dir> cargo test -p flux-renderer --test scenes
+  scenes_are_written`) or capture the app, and read the PNG. The
+  owner must not be the first to see it.
+- **Look with his settings.** His config has a line height of 3 and
+  a bold italic font: chrome that changes under those is wrong.
