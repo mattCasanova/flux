@@ -234,3 +234,46 @@ fn the_window_title_is_the_tabs_alone() {
     t.act(Action::Group1);
     assert_eq!(t.app.window_title(), "build");
 }
+
+/// Three groups, one tab each, the first open: with three, next and
+/// previous go to different groups, where with two they meet.
+fn three_groups() -> Option<TestApp> {
+    let mut t = TestApp::new()?;
+    t.act(Action::NewGroup);
+    t.act(Action::NewGroup);
+    t.act(Action::Group1);
+    assert_eq!(t.group_tabs(), [0..1, 1..2, 2..3]);
+    Some(t)
+}
+
+/// Next goes down the groups and previous up, each round the ends.
+#[test]
+fn next_and_previous_group_go_opposite_ways() {
+    let Some(mut t) = three_groups() else { return };
+    let open = |t: &TestApp| t.app.term.mux.open_group();
+    t.act(Action::NextGroup);
+    assert_eq!(open(&t), Some(1), "next from the first");
+    t.act(Action::PrevGroup);
+    assert_eq!(open(&t), Some(0), "previous from the second");
+    t.act(Action::PrevGroup);
+    assert_eq!(open(&t), Some(2), "previous from the first: the last");
+}
+
+/// A move to the next group puts the tab at the end of the group
+/// below, and one to the previous group at the end of the one above,
+/// round the ends.
+#[test]
+fn a_move_goes_to_the_next_or_previous_group() {
+    let Some(mut t) = three_groups() else { return };
+    t.act(Action::Group2);
+    let moving = t.tab_id(1);
+    t.act(Action::MoveTabNextGroup);
+    assert_eq!(t.group_tabs(), [0..1, 1..3], "the second group went");
+    assert_eq!(t.tab_id(2), moving, "at the end of the third");
+    t.act(Action::MoveTabPrevGroup);
+    assert_eq!(t.group_tabs(), [0..2, 2..3]);
+    assert_eq!(t.tab_id(1), moving, "at the end of the first");
+    t.act(Action::MoveTabPrevGroup);
+    assert_eq!(t.group_tabs(), [0..1, 1..3], "round to the last");
+    assert_eq!(t.tab_id(2), moving);
+}
