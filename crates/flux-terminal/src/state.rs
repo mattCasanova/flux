@@ -27,6 +27,7 @@ mod clear;
 mod feed;
 mod marks;
 mod program;
+mod redraw;
 mod reflow;
 mod rerun;
 mod search;
@@ -412,7 +413,8 @@ impl TerminalState {
     /// history, which no row identity survives: each block is read
     /// before it and put back after it by its count of lines
     /// (`state/reflow.rs`); the live prompt is not carried, as zle
-    /// draws it again. A change of rows alone moves lines between screen and
+    /// draws it again, and it is cleared for that (`state/redraw.rs`).
+    /// A change of rows alone moves lines between screen and
     /// history, so absolute rows stay valid (regression-tested
     /// below).
     ///
@@ -432,14 +434,20 @@ impl TerminalState {
             self.resize_under_a_program(cols, rows);
             return true;
         }
-        match cols.cmp(&self.cols) {
-            Ordering::Greater => self.change_width(cols, rows, reflow::FoundBy::Top),
-            Ordering::Less => self.change_width(cols, rows, reflow::FoundBy::Bottom),
+        let by = match cols.cmp(&self.cols) {
+            Ordering::Greater => reflow::FoundBy::Top,
+            Ordering::Less => reflow::FoundBy::Bottom,
             Ordering::Equal => {
                 self.set_size(cols, rows);
                 // Shrinking rows pushes lines into history — count them.
                 self.settle_history();
+                return true;
             }
+        };
+        let redraw = self.rows_below_the_prompt();
+        self.change_width(cols, rows, by);
+        if let Some(below) = redraw {
+            self.clear_for_the_redraw(below);
         }
         true
     }

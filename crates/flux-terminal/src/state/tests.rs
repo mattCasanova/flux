@@ -21,6 +21,7 @@ mod marks;
 mod modes;
 mod program;
 mod prompt;
+mod prompt_redraw;
 mod reflow;
 mod reflow_count;
 mod reflow_cursor;
