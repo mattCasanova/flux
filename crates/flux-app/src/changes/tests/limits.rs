@@ -240,7 +240,7 @@ const ENV: [&str; 6] = [
 ];
 
 /// The environment every call takes off, written out.
-const UNSET: [&str; 12] = [
+const UNSET: [&str; 16] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -253,6 +253,10 @@ const UNSET: [&str; 12] = [
     "GIT_EXTERNAL_DIFF",
     "GIT_DIFF_OPTS",
     "GIT_ATTR_SOURCE",
+    "GIT_TRACE",
+    "GIT_TRACE2",
+    "GIT_TRACE2_EVENT",
+    "GIT_TRACE2_PERF",
 ];
 
 /// A fake git that writes down each call it is handed.
@@ -320,14 +324,16 @@ fn no_variable_flux_takes_off_reaches_git() {
     let calls = recorded(&repo);
     assert_eq!(calls.len(), 3);
     for (_, env) in &calls {
-        assert!(env.iter().any(|line| line.starts_with("HOME=")), "{env:?}");
-        for name in UNSET {
-            let given = format!("{name}=");
-            assert!(
-                !env.iter().any(|line| line.starts_with(&given)),
-                "{name} in {env:?}"
-            );
-        }
+        assert!(env.iter().any(|line| line.starts_with("HOME=")));
+        let reached: Vec<&String> = env
+            .iter()
+            .filter(|line| {
+                UNSET
+                    .iter()
+                    .any(|name| line.starts_with(&format!("{name}=")))
+            })
+            .collect();
+        assert_eq!(reached, Vec::<&String>::new());
     }
 }
 

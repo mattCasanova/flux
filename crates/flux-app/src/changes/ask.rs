@@ -82,7 +82,8 @@ const ENV: &[(&str, &str)] = &[
 ];
 
 /// Environment taken away: each would point git at another
-/// repository or index, add settings, or name a diff program.
+/// repository or index, add settings, name a diff program, or have
+/// git write a trace of the call to a file.
 const UNSET: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -96,6 +97,10 @@ const UNSET: &[&str] = &[
     "GIT_EXTERNAL_DIFF",
     "GIT_DIFF_OPTS",
     "GIT_ATTR_SOURCE",
+    "GIT_TRACE",
+    "GIT_TRACE2",
+    "GIT_TRACE2_EVENT",
+    "GIT_TRACE2_PERF",
 ];
 
 /// Which git to run, and how long and how much to wait for it.
