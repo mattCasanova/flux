@@ -205,8 +205,10 @@ fn an_end_that_closes_no_empty_block_leaves_the_line() {
 
 /// A line the shell may expand history in is not the line it runs:
 /// it keeps none. A `!` before a blank, `=`, `(` or the line's end
-/// expands nothing. (Fails a build that keeps every line: `!!` kept;
-/// or that takes every `!` for one: `[ ! -f x ]` not kept.)
+/// expands nothing; one before `?` (`!?str`), a quote (zsh reads
+/// `!"` itself) or a name (`${!name}`) may. (Fails a build that
+/// keeps every line: `!!` kept; that takes every `!` for one:
+/// `[ ! -f x ]` not kept; or that takes `?` or `"` for a blank.)
 #[test]
 fn a_line_that_may_expand_history_is_not_kept() {
     for line in [
@@ -218,6 +220,9 @@ fn a_line_that_may_expand_history_is_not_kept() {
         " ^a^b",
         "ls !x",
         "echo 'hi!x'",
+        "!?str",
+        "echo \"hi!\"",
+        "echo ${!name}",
     ] {
         assert!(expands_history(line), "{line:?}");
         assert_eq!(
