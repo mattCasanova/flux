@@ -785,6 +785,7 @@ dependencies = [
  "anyhow",
  "flux-input",
  "flux-terminal",
+ "flux-testlog",
  "flux-types",
  "log",
  "serde",
