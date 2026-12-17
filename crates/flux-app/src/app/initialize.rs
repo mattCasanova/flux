@@ -77,14 +77,16 @@ impl App {
         }
     }
 
-    /// Open the window at the size and title the config gives, and
-    /// note its size and scale in `self.view.screen`.
+    /// Open the window at the size and title the config gives, hand
+    /// it to the accessibility adapter, show it, and note its size
+    /// and scale in `self.view.screen`.
     fn open_window(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<Arc<Window>> {
         #[cfg_attr(
             not(target_os = "macos"),
             expect(unused_mut, reason = "changed only on macOS, for the title bar")
         )]
         let mut window_attrs = Window::default_attributes()
+            .with_visible(!self.access.enabled())
             .with_title(&self.prefs.config.window.title)
             .with_inner_size(winit::dpi::LogicalSize::new(
                 self.prefs.config.window.width,
@@ -102,7 +104,19 @@ impl App {
                 .with_title_hidden(true);
         }
 
+        // Made hidden, given to the accessibility adapter, then shown,
+        // with nothing between: AccessKit panics on a window already
+        // on screen, as it must take the view before macOS first asks
+        // it anything. With `[accessibility] enabled = false` the
+        // window was made shown and nothing is attached. (A test
+        // reads these lines: see below.)
         let window = Arc::new(event_loop.create_window(window_attrs)?);
+        if self
+            .access
+            .attach(event_loop, &window, self.term.wake.clone())
+        {
+            window.set_visible(true);
+        }
         let inner_size = window.inner_size();
         self.view.screen = super::Screen {
             width: inner_size.width,
@@ -373,5 +387,49 @@ mod tests {
             .collect();
         calls.sort();
         assert_eq!(calls, [(src.join("main.rs"), 1)]);
+    }
+
+    /// The window is made hidden, given to the accessibility adapter,
+    /// then shown, in that order and with nothing between: AccessKit
+    /// panics on a window already on screen, and no test makes a real
+    /// window to see it. So this reads the lines that do it. (With
+    /// accessibility off it is made shown, and nothing attached.)
+    #[test]
+    fn the_window_is_shown_only_once_the_adapter_has_it() {
+        let squeeze = |text: &str| -> String { text.split_whitespace().collect() };
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app/initialize.rs");
+        let text = squeeze(&std::fs::read_to_string(file).unwrap());
+        let body = text.get(text.find("fnopen_window(").unwrap()..).unwrap();
+        let steps = [
+            ".with_visible(!self.access.enabled())",
+            "let window = Arc::new(event_loop.create_window(window_attrs)?);",
+            "if self.access.attach(event_loop, &window, self.term.wake.clone()) {",
+            "window.set_visible(true);",
+        ];
+        let places: Vec<(usize, usize)> = steps
+            .iter()
+            .map(|step| {
+                let step = squeeze(step);
+                let at = body.find(&step).unwrap_or_else(|| panic!("{step} is gone"));
+                (at, at + step.len())
+            })
+            .collect();
+        for (pair, steps) in places.windows(2).zip(steps.windows(2)) {
+            assert!(
+                pair[0].1 <= pair[1].0,
+                "{} comes after {}",
+                steps[0],
+                steps[1]
+            );
+        }
+        for (pair, steps) in places[1..].windows(2).zip(steps[1..].windows(2)) {
+            let between = body.get(pair[0].1..pair[1].0).unwrap();
+            assert!(
+                between.is_empty(),
+                "{between:?} is between {} and {}",
+                steps[0],
+                steps[1]
+            );
+        }
     }
 }

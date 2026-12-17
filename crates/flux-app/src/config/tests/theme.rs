@@ -34,6 +34,7 @@ fn pre_theme_config_still_parses_and_resolves_defaults() {
     .expect("old-style config must parse");
     // A section the file has not got is as the shipped config has it.
     assert_eq!(config.terminal, shipped().terminal);
+    assert_eq!(config.accessibility, shipped().accessibility);
     assert!(config.terminal.osc52_write);
     let theme = config.theme.resolve();
     // Untouched palette slots keep Tokyo Night Storm.

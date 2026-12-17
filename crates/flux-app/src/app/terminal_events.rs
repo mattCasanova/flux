@@ -91,6 +91,8 @@ impl App {
     /// `typed_stale`: a new folder or new names, which what is typed
     /// in the input bar is painted by.
     fn redraw_after_output(&mut self, typed_stale: bool) {
+        let now = self.now();
+        self.access.mark_output(now);
         // Raw-mode state can change on any PTY output (vim enters alt
         // screen on launch, fzf flips termios, etc.). Re-check before
         // rendering the next frame.

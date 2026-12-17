@@ -320,15 +320,9 @@ impl TerminalState {
             .abs(self.term.grid().history_size(), cursor.line.0);
         match mark {
             StreamEvent::PromptStart => self.tracker.prompt_start(row),
-            StreamEvent::PromptEnd => {
-                // A prompt that fills its row leaves the cursor on
-                // the last column with that cell written: what comes
-                // next goes to the next row. Its end is then just
-                // past the last column, not on the prompt's last
-                // character.
-                let past = usize::from(self.term.grid().cursor.input_needs_wrap);
-                self.tracker.prompt_end(row, cursor.column.0 + past);
-            }
+            // A prompt that fills its row ends just past the last
+            // column, not on its last character.
+            StreamEvent::PromptEnd => self.tracker.prompt_end(row, self.insertion_column()),
             StreamEvent::OutputStart => {
                 self.tracker.output_start(row, now);
                 // Read now: once a full-screen program has the screen

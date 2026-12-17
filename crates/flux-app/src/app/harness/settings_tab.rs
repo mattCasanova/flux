@@ -138,6 +138,37 @@ fn nothing_reaches_the_prompt_under_the_settings_page() {
     assert_eq!(t.written(0), "");
 }
 
+/// With the page in front, an action of each category that acts on
+/// a pane or the prompt has nothing to act on: each is taken, the
+/// page stays in front, no pane is made, and nothing opens or is
+/// said over it.
+#[test]
+fn the_page_stays_in_front_of_every_category_it_takes() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::OpenSettings);
+    let tabs = t.tabs();
+    for action in [
+        Action::SplitRight,
+        Action::SplitDown,
+        Action::ZoomPane,
+        Action::FocusPaneLeft,
+        Action::NextBlock,
+        Action::CopyBlockOutput,
+        Action::Find,
+        Action::ScrollLineDown,
+    ] {
+        assert!(t.app.run_action(action), "{action:?} was taken by the page");
+        assert!(t.app.term.settings_shown(), "{action:?} left the page");
+        assert_eq!(t.tabs(), tabs, "{action:?} changed the tabs");
+        assert_eq!(t.shells.lock().unwrap().len(), 1, "{action:?} made a pane");
+        assert!(
+            matches!(t.app.overlays.popup, PopupState::Hidden),
+            "{action:?}"
+        );
+        assert!(!t.notice(), "{action:?} said something");
+    }
+}
+
 /// Opening the page puts away what belonged to the pane: the find
 /// bar would otherwise sit over it.
 #[test]

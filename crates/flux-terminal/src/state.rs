@@ -25,11 +25,13 @@ mod marks;
 mod program;
 mod reflow;
 mod search;
+mod text;
 mod view;
 mod viewport;
 
 pub use program::KeyboardAsked;
 use search::SearchState;
+pub use text::ScreenText;
 pub use viewport::SelectMode;
 
 /// Extra history rows allocated above the configured scrollback.
@@ -324,6 +326,16 @@ impl TerminalState {
     #[must_use]
     pub const fn blocks_enabled(&self) -> bool {
         self.blocks_enabled
+    }
+
+    /// The column the next character written goes in, on the
+    /// cursor's row: the cursor's own, or one past the last column
+    /// when a character has just filled the row. alacritty then
+    /// leaves the cursor on the last column with that cell written
+    /// (`input_needs_wrap`), and what comes next goes to the next row.
+    fn insertion_column(&self) -> usize {
+        let cursor = &self.term.grid().cursor;
+        cursor.point.column.0 + usize::from(cursor.input_needs_wrap)
     }
 
     /// The grid's row at `line` (0 is the top of the screen, lines
