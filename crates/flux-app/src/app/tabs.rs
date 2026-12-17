@@ -216,8 +216,7 @@ impl App {
         // The list shifted under a pointer that did not move. Hover
         // whatever is there now, so its close button is live for the
         // next click (closing several tabs in a row, as in a browser).
-        let under = self.row_under_pointer();
-        self.set_sidebar_hover(under);
+        self.hover_under_pointer();
     }
 
     /// A shell exited: drop its pane; if that empties its tab, close
@@ -406,6 +405,8 @@ impl App {
         self.sync_raw_mode();
         self.apply_focused_title();
         self.update_sidebar();
+        // The rows may have moved under a pointer that did not.
+        self.hover_under_pointer();
         self.update_display();
         self.update_input_display();
         self.view.request_redraw();

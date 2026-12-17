@@ -86,8 +86,7 @@ impl App {
             return false;
         }
         self.update_sidebar();
-        let under = self.row_to_hover();
-        self.set_sidebar_hover(under);
+        self.hover_under_pointer();
         self.view.request_redraw();
         let now = self.now();
         self.term.session_changed(now);

@@ -57,6 +57,7 @@ mod shells;
 mod sidebar;
 mod sidebar_hits;
 mod sidebar_resize;
+mod still_pointer;
 mod tabs_and_panes;
 mod test_app;
 mod theme_picker;

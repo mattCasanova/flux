@@ -3,6 +3,7 @@
 
 use flux_renderer::SidebarHit;
 use flux_types::num;
+use winit::dpi::PhysicalPosition;
 
 use super::super::App;
 use super::drawn_panel;
@@ -20,7 +21,7 @@ pub(in crate::app) enum RowIs {
 impl App {
     /// The sidebar row under the pointer right now, if the pointer is
     /// over the window at all.
-    pub(in crate::app) fn row_under_pointer(&mut self) -> Option<usize> {
+    fn row_under_pointer(&mut self) -> Option<usize> {
         if !self.mouse.in_window {
             return None;
         }
@@ -28,14 +29,25 @@ impl App {
         self.row_at_pixel(pointer.x, pointer.y)
     }
 
-    /// The row the pointer hovers now: the one under it, but none
-    /// while a selection or a forwarded drag runs across the sidebar.
-    pub(in crate::app) fn row_to_hover(&mut self) -> Option<usize> {
-        if self.mouse.dragging() {
+    /// Hover the row under the pointer, worked out again: the rows may
+    /// have moved under it, or it over them. What the pointer is
+    /// offered (a row lit, its close button, its card) is what a press
+    /// there would do. So it is offered nothing while a selection or a
+    /// forwarded drag runs across the sidebar, while a modal overlay
+    /// has the pointer, and where a press has just changed what lies
+    /// under a pointer that has not moved since (the click guard): a
+    /// press there does nothing. After a key, the row now under the
+    /// pointer is offered at once: a key is never the first click of
+    /// a double-click.
+    pub(in crate::app) fn hover_under_pointer(&mut self) {
+        let offers_nothing =
+            self.mouse.dragging() || self.overlays.modal_open() || self.pointer_is_on_click_guard();
+        let row = if offers_nothing {
             None
         } else {
             self.row_under_pointer()
-        }
+        };
+        self.set_sidebar_hover(row);
     }
 
     /// Track which sidebar row the pointer is over; redraws the panel
@@ -90,12 +102,57 @@ impl App {
         }
     }
 
+    /// A press on the sidebar panel at `pos`. On a tab's close button
+    /// it closes the tab; elsewhere on a row it does what
+    /// [`Self::press_row`] says; on the blank below the rows, nothing.
+    /// Where the pointer is guarded it does nothing at all. And where
+    /// it leaves under the still pointer something it did not expect,
+    /// it guards the pointer (see [`Self::meets_what_it_did`]): a group
+    /// brought forward puts another row there, and the second click
+    /// of a double-click must not land on it.
+    pub(in crate::app) fn press_on_sidebar(&mut self, pos: PhysicalPosition<f64>) {
+        if self.pointer_is_on_click_guard() {
+            return;
+        }
+        // Held to the tabs first, so the rows kept are the rows now.
+        let Some(row) = self.row_at_pixel(pos.x, pos.y) else {
+            return;
+        };
+        let before = self.sidebar.row_of.clone();
+        if let Some(index) = self.tab_close_at_pixel(pos.x, pos.y) {
+            self.close_tab_at(index);
+        } else {
+            self.press_row(row);
+        }
+        if !self.meets_what_it_did(&before, row) {
+            self.guard_pointer();
+            self.hover_under_pointer();
+        }
+    }
+
+    /// Whether the pointer, still on row `row`, meets after a press
+    /// what it met before (`before`, the rows then): the same thing,
+    /// or, where the press closed that tab, the row that was below
+    /// it, slid up into its place. That one is expected: closing
+    /// several tabs in a row is a press on each in turn, as in a
+    /// browser.
+    fn meets_what_it_did(&mut self, before: &[RowOf], row: usize) -> bool {
+        let tabs = &self.term.mux.tabs;
+        let kept = |of: &&RowOf| match of {
+            RowOf::Tab(id) => tabs.iter().any(|tab| tab.id == *id),
+            RowOf::Group(_) => true,
+        };
+        let expected = before.iter().filter(kept).nth(row).copied();
+        let under = self.row_under_pointer();
+        under.and_then(|at| self.sidebar.row_of.get(at).copied()) == expected
+    }
+
     /// A press on row `row`, off its close button: a tab's row shows
     /// the tab, and a group's row brings the group forward, at the tab
     /// last in front there. The open group's row does that only from
     /// the settings page, as the group's key does; with one of its
     /// tabs on screen it is in front already, and nothing happens.
-    pub(in crate::app) fn press_row(&mut self, row: usize) {
+    fn press_row(&mut self, row: usize) {
         // When it is neither, `row_is` has said why.
         let Some(is) = self.row_is(row) else { return };
         match is {

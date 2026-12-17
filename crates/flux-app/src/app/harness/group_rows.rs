@@ -105,6 +105,10 @@ fn a_press_on_each_kind_of_row() {
     t.click_row(2);
     assert_eq!(t.current_tab(), 1, "group 2's tab last in front");
 
+    // Where that press put group 2's first tab under the pointer, the
+    // pointer offers nothing until it has moved.
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
     let (x, y) = t.sidebar_close(2);
     t.click(x, y);
     assert_eq!(t.tabs(), 2);
