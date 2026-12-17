@@ -84,6 +84,8 @@ impl App {
         self.refresh_notice();
         // The settings page fills the same space the panes do.
         self.refresh_settings();
+        // The footer strip lies along the panes' foot, or is gone.
+        self.draw_footer();
     }
 
     /// How many pixels a point of the UI is: the screen's scale, and

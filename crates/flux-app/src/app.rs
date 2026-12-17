@@ -108,6 +108,8 @@ pub(crate) struct App {
     /// that asks it. Before the window and the panes: its drop cancels
     /// every git it runs, then joins the pool's workers.
     pub(crate) git: GitWork,
+    /// The pointer is over the strip's count, which is marked so.
+    pub(crate) footer_hover: bool,
     /// The window and what is drawn in it.
     pub(crate) view: View,
     /// The tabs and panes, their shells, and the saved session.
@@ -206,6 +208,7 @@ impl App {
             access,
             notices: crate::notices::Notices::default(),
             git,
+            footer_hover: false,
             view,
             term: Terminals::new(wake),
             typing: Typing::new(history),

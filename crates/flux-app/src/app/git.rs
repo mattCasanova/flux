@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use flux_git::{Git, Hub, News, Root, RootIs};
+use flux_git::{Changes, Git, Hub, News, Root, RootIs};
 use flux_terminal::PaneId;
 use flux_work::Pool;
 
@@ -135,8 +135,24 @@ impl App {
         self.ask_git_for_front();
     }
 
+    /// What git last said of the repository of the shell in front.
+    /// `None` until its root and its changes are known, and while git
+    /// fails to read them: the hub has said why. Asks git nothing.
+    pub(super) fn repo_in_front(&self) -> Option<&Changes> {
+        let folder = self.term.mux.focused_tab()?.shell_in_front()?.folder()?;
+        let Some(RootIs::Is(root)) = self.git.hub.root_known(folder) else {
+            return None;
+        };
+        // An error is the hub's to say, once; this is read at each draw.
+        let Some(Ok(changes)) = self.git.hub.changes(root) else {
+            return None;
+        };
+        Some(changes)
+    }
+
     /// Take what git has said since the last look. A folder whose root
-    /// came has its repository asked. True when anything came.
+    /// came has its repository asked; the strip shows what came. True
+    /// when anything came.
     pub(super) fn take_git_news(&mut self) -> bool {
         let news = self.git.hub.take();
         for item in &news {
@@ -153,6 +169,7 @@ impl App {
         if news.is_empty() {
             return false;
         }
+        self.draw_footer();
         self.view.request_redraw();
         true
     }

@@ -31,7 +31,7 @@ pub(in crate::app) fn pane_view(
 
 impl App {
     /// Render every pane of the current tab, the dots on the block
-    /// under the pointer, and the tab's surfaces. The shell in front
+    /// under the pointer, the tab's surfaces, and the footer strip. The shell in front
     /// decides the window's padding color; the focused pane shows the
     /// shell cursor when the PTY owns the keyboard (alt screen OR a
     /// running command — sudo, ssh, REPLs); at the prompt the input bar
@@ -47,6 +47,7 @@ impl App {
             self.read_panes();
         }
         self.hold_block_menu();
+        self.draw_footer();
     }
 
     /// Hand the renderer a snapshot of each pane on screen.

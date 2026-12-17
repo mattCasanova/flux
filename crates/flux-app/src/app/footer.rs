@@ -1,10 +1,20 @@
 //! The footer strip along the foot of the tab in front: where it is,
-//! and the room it takes from the panes.
+//! the room it takes from the panes, what it shows, and a press on it.
+//!
+//! It shows the shell in front's folder and, once git has read its
+//! repository, the branch and how much changed. It reads what the hub
+//! holds and asks git nothing.
 
+use flux_changes::status::Head;
+use flux_renderer::{Chip, ChipKind, FooterView};
 use flux_types::{Rect, num};
+use winit::dpi::PhysicalPosition;
 
 use super::App;
+use super::sidebar::folder_in_full;
+use crate::cards::changes_chip;
 use crate::config::FluxConfig;
+use crate::keys::Action;
 
 /// The fewest rows of cells the panes keep: below that the window has
 /// no strip.
@@ -46,4 +56,121 @@ impl App {
             self.update_input_display();
         }
     }
+
+    /// What the strip shows: the folder of the shell in front, `~` for
+    /// home; once git has read its repository, its branch (or the
+    /// commit a detached head is on) and, when a file is changed, the
+    /// count, marked while the pointer is over it. No chip while the
+    /// shell in front has not said its folder.
+    pub(super) fn footer_view(&self) -> FooterView {
+        let folder = self
+            .term
+            .mux
+            .focused_tab()
+            .and_then(crate::mux::Tab::shell_in_front)
+            .and_then(crate::mux::Pane::folder);
+        let Some(folder) = folder else {
+            return FooterView::default();
+        };
+        let mut chips = vec![chip(ChipKind::Folder, folder_in_full(folder), false)];
+        if let Some(changes) = self.repo_in_front() {
+            if let Some(head) = &changes.head {
+                chips.push(chip(ChipKind::Branch, head_name(head).to_owned(), false));
+            }
+            if let Some(count) = changes_chip(&changes.totals) {
+                chips.push(chip(ChipKind::Changes, count, self.footer_hover));
+            }
+        }
+        FooterView { chips }
+    }
+
+    /// Hand the strip to the renderer, or take it down when there is
+    /// none. Set as it was, it sends nothing.
+    pub(super) fn draw_footer(&mut self) {
+        let strip = self.footer_rect().map(|rect| (self.footer_view(), rect));
+        let Some(renderer) = self.view.renderer.as_mut() else {
+            return;
+        };
+        match &strip {
+            Some((view, rect)) => renderer.set_footer(Some(view), *rect),
+            None => renderer.set_footer(None, Rect::new(0.0, 0.0, 0.0, 0.0)),
+        }
+    }
+
+    /// A left press at `pos`. On the strip it is the strip's, whole: no
+    /// pane hears it, its release is swallowed, and no press after it
+    /// makes a double-click with it. On the count it opens or closes
+    /// the changes column, as the chord does. True when it was on the
+    /// strip.
+    pub(super) fn press_on_footer(&mut self, pos: PhysicalPosition<f64>) -> bool {
+        let (x, y) = (num::f32_from_f64(pos.x), num::f32_from_f64(pos.y));
+        if !self.footer_rect().is_some_and(|rect| inside(rect, x, y)) {
+            return false;
+        }
+        self.mouse.swallow_release = true;
+        self.mouse.end_the_run();
+        if self.chip_at(x, y) != Some(ChipKind::Changes) {
+            return true;
+        }
+        match show_changes_action() {
+            Some(action) => {
+                self.run_action(action);
+            }
+            None => log::error!("no action shows the changes: a press on the count does nothing"),
+        }
+        true
+    }
+
+    /// The pointer moved or left: the count is marked while the
+    /// pointer is over it, and a frame is asked for when that changed.
+    pub(super) fn footer_hover_moved(&mut self) {
+        let pos = self.mouse.last_cursor_pos;
+        let over = self.mouse.in_window
+            && !self.overlays.modal_open()
+            && !self.on_sidebar(pos.x, pos.y)
+            && self.chip_at(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y))
+                == Some(ChipKind::Changes);
+        if over != self.footer_hover {
+            self.footer_hover = over;
+            self.draw_footer();
+            self.view.request_redraw();
+        }
+    }
+
+    /// The chip of the strip, as last drawn, under (`x`, `y`).
+    fn chip_at(&self, x: f32, y: f32) -> Option<ChipKind> {
+        self.footer_rect()?;
+        self.view.renderer.as_ref()?.footer_hit(x, y)
+    }
+}
+
+/// Show changes, run by the road its chord takes (`run_action`), so
+/// its gates hold for a press as for a key.
+fn show_changes_action() -> Option<Action> {
+    Action::ALL
+        .iter()
+        .copied()
+        .find(|action| action.shows_changes())
+}
+
+/// A chip of the strip.
+const fn chip(kind: ChipKind, text: String, hovered: bool) -> Chip {
+    Chip {
+        kind,
+        text,
+        hovered,
+    }
+}
+
+/// The name a head goes by: its branch's, born or not, or the commit
+/// it is on.
+fn head_name(head: &Head) -> &str {
+    match head {
+        Head::Branch(name) | Head::Unborn(name) | Head::Detached(name) => name,
+    }
+}
+
+/// Whether (`x`, `y`) is in `rect`.
+fn inside(rect: Rect, x: f32, y: f32) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
 }

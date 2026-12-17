@@ -296,6 +296,12 @@ impl Action {
         matches!(self, Self::Quit)
     }
 
+    /// Opens or closes the changes column: what a press on the footer
+    /// strip's count runs.
+    pub(crate) const fn shows_changes(self) -> bool {
+        matches!(self, Self::ShowChanges)
+    }
+
     /// Goes into a name being typed: the one action a name field
     /// takes.
     pub(crate) const fn pastes(self) -> bool {
