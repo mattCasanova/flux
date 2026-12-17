@@ -380,6 +380,13 @@ impl Pane {
     /// does not count as input, and leaves a line waiting for the
     /// shell's next command as it was: the program that asked reads
     /// the answer.
+    ///
+    /// Every write goes through here. One that fails, whole or part
+    /// way, leaves what reached the shell's line unknown, whatever its
+    /// door said of it before the write
+    /// ([`TerminalState::write_failed`]).
+    ///
+    /// [`TerminalState::write_failed`]: flux_terminal::state::TerminalState::write_failed
     pub fn reply(&mut self, bytes: &[u8]) -> bool {
         match self.pty.write(bytes) {
             Ok(()) => true,
@@ -389,6 +396,7 @@ impl Pane {
                     self.id,
                     bytes.len()
                 );
+                self.terminal.write_failed();
                 false
             }
         }

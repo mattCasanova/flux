@@ -24,6 +24,16 @@ impl TerminalState {
         self.tracker.typed();
     }
 
+    /// A write to the program failed, whole or part way. What reached
+    /// the shell's line is not known: a part of keys or a paste, or
+    /// keys that a Ctrl+C that never went was to throw away. So no
+    /// block keeps a line until the next submit, after a write on the
+    /// alternate screen too, whose program may leave what it did not
+    /// read to the shell.
+    pub fn write_failed(&mut self) {
+        self.tracker.typed();
+    }
+
     /// The user's `keys` went to the program, as written: keys, a
     /// mouse report. On the main screen the shell's own line may now
     /// hold them, past the next Enter it reads: no block keeps a line
@@ -32,7 +42,8 @@ impl TerminalState {
     /// to a running command, nothing waits after it. Sent from the
     /// box at a prompt, the shell throws its line away too and marks
     /// that (bash with a start and an end, zsh with an end alone),
-    /// and its marks settle what waits: until then it is unknown. A
+    /// and its marks settle what waits: until then it is the
+    /// interrupt's. A
     /// program on the alternate screen reads its keys itself: what
     /// waits is left as it was.
     pub fn keys_sent(&mut self, keys: &[u8]) {

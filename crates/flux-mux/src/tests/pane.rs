@@ -270,6 +270,42 @@ fn a_failed_submit_after_keys_costs_the_command_after_their_start() {
     assert_eq!(kept_after(&mut pane, "after"), line("after"));
 }
 
+/// A write that fails, whole or part way, leaves what reached the
+/// shell's line unknown, whatever its door said before the write:
+/// keys or a paste on the alternate screen, whose program may leave
+/// what it did not read to the shell, and a Ctrl+C to a running
+/// command that never went, so never threw away the keys typed
+/// ahead ("ls⏎" runs, then "ls" with the next submit added). The
+/// next block keeps no line, the one after its own. Wrong build: a
+/// failed write that says nothing ("next" kept each time).
+#[test]
+fn after_a_failed_write_the_next_block_keeps_no_line() {
+    type Door = fn(&mut Pane);
+    let doors: [(&str, Door); 3] = [
+        ("keys", |p| assert!(!p.send(b":wq\r", Instant::now()))),
+        ("a paste", |p| assert!(!p.paste("x", Instant::now()))),
+        ("Ctrl+C", |p| assert!(!p.send(b"\x03", Instant::now()))),
+    ];
+    for (door, fails) in doors {
+        let (mut pane, _, refuse) = refusing_pane(Refuse::Nothing);
+        let now = Instant::now();
+        pane.terminal.process_bytes(PROMPT, now);
+        pane.terminal.process_bytes(b"\x1b]133;C\x1b\\", now);
+        if door == "Ctrl+C" {
+            assert!(pane.send(b"ls\r", now));
+        } else {
+            pane.terminal.process_bytes(b"\x1b[?1049h", now);
+        }
+        *refuse.lock().unwrap() = Refuse::Every;
+        fails(&mut pane);
+        *refuse.lock().unwrap() = Refuse::Nothing;
+        pane.terminal.process_bytes(b"\x1b[?1049l", now);
+        pane.terminal.process_bytes(&done(0), now);
+        assert_eq!(kept_after(&mut pane, "next"), Rerun::NotKept, "{door}");
+        assert_eq!(kept_after(&mut pane, "after"), line("after"), "{door}");
+    }
+}
+
 /// Ctrl+C from the box at a prompt, then zsh's end for it; or sent
 /// to a running command, then that command's end.
 fn ctrl_c(pane: &mut Pane, running: bool) {
