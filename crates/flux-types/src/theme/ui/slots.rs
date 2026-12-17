@@ -29,7 +29,7 @@ impl UiColors {
     }
 
     /// The name of every slot, as a theme file spells it.
-    pub const NAMES: [&'static str; 37] = [
+    pub const NAMES: [&'static str; 38] = [
         "accent",
         "divider",
         "cursor",
@@ -67,6 +67,7 @@ impl UiColors {
         "pane_accent",
         "input_rule",
         "input_prompt",
+        "scrolled_bg",
     ];
 
     /// Override one slot by its config key name. Unknown names return
@@ -127,6 +128,7 @@ impl UiColors {
             "pane_accent" => &mut self.pane_accent,
             "input_rule" => &mut self.input_rule,
             "input_prompt" => &mut self.input_prompt,
+            "scrolled_bg" => &mut self.scrolled_bg,
             _ => return None,
         };
         Some(slot)
@@ -203,6 +205,7 @@ mod tests {
             pane_accent: marker,
             input_rule: marker,
             input_prompt: marker,
+            scrolled_bg: marker,
         };
         assert_eq!(ui, all_marker);
         assert!(!ui.set_by_name("no_such_slot", marker));

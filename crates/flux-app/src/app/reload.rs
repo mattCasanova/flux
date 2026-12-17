@@ -8,7 +8,8 @@
 //!
 //! The theme is applied to the running window, and so are the
 //! settings the window can change as it runs (the ones on the
-//! settings page: text size, font, line height, padding, sidebar).
+//! settings page: text size, font, line height, padding, sidebar;
+//! and the tint while scrolled up).
 //! A change to anything else is noticed and said, and takes effect
 //! at the next launch.
 //!
@@ -47,6 +48,9 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.cursor = from.cursor.clone();
     into.ui = from.ui.clone();
     into.scrollback.lines = from.scrollback.lines;
+    into.scrollback
+        .scrolled_background
+        .clone_from(&from.scrollback.scrolled_background);
     into.terminal = from.terminal.clone();
 }
 
@@ -165,6 +169,7 @@ impl App {
         self.show_font_change(&old);
         self.show_padding_change(&old);
         self.show_sidebar_change(&old);
+        self.show_scrolled_change(&old);
         if self.prefs.config.input != old.input {
             self.update_input_display();
         }
@@ -283,6 +288,22 @@ impl App {
         } else if font_changed {
             self.refit_font();
         }
+    }
+
+    /// Hand the renderer the tint while scrolled up, if `[scrollback]
+    /// scrolled_background` changed from `old`; a new value that is
+    /// no color is warned of here, once.
+    fn show_scrolled_change(&mut self, old: &FluxConfig) {
+        let scrollback = &self.prefs.config.scrollback;
+        if scrollback.scrolled_background == old.scrollback.scrolled_background {
+            return;
+        }
+        scrollback.say_if_neither();
+        if let Some(renderer) = &mut self.view.renderer {
+            self.prefs.show_colors(renderer);
+        }
+        // The padding is worked out when a pane is drawn.
+        self.update_display();
     }
 
     /// Hand the renderer the window's padding, if it changed from
@@ -415,8 +436,7 @@ impl App {
             pane.terminal.set_theme(self.prefs.theme.clone());
         }
         if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_clear_color(self.prefs.theme.background);
-            renderer.set_ui_theme(self.prefs.theme.ui.clone());
+            self.prefs.show_colors(renderer);
         }
         // Chrome that is only redrawn when its content changes was
         // drawn in the old colors.
