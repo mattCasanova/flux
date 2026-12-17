@@ -30,21 +30,48 @@ impl Default for ScrollbackConfig {
     }
 }
 
+/// What `scrolled_background` asks for.
+enum Asked<'a> {
+    /// No tint: the key is left out.
+    Nothing,
+    /// The theme's own tint, whichever theme is on show.
+    Theme,
+    /// This color, under every theme.
+    Fixed(Color),
+    /// A value that is neither "theme" nor a color, as written.
+    Neither(&'a str),
+}
+
 impl ScrollbackConfig {
+    fn asked(&self) -> Asked<'_> {
+        match self.scrolled_background.as_deref() {
+            None => Asked::Nothing,
+            Some("theme") => Asked::Theme,
+            Some(hex) => match Color::from_hex(hex) {
+                Some(color) => Asked::Fixed(color),
+                None => Asked::Neither(hex),
+            },
+        }
+    }
+
     /// The padding's tint while scrolled up, under the chrome `ui`:
     /// none when unset; the theme's own when "theme"; the color a hex
-    /// names. Anything else is warned of, naming it, and gives none.
+    /// names. None too for a value that is neither, which
+    /// [`Self::say_if_neither`] warns of when the value is taken in.
     pub(crate) fn tint(&self, ui: &UiColors) -> Option<Color> {
-        match self.scrolled_background.as_deref() {
-            None => None,
-            Some("theme") => Some(ui.scrolled_bg),
-            Some(hex) => {
-                let color = Color::from_hex(hex);
-                if color.is_none() {
-                    log::warn!("invalid [scrollback] scrolled_background {hex:?}");
-                }
-                color
-            }
+        match self.asked() {
+            Asked::Nothing | Asked::Neither(_) => None,
+            Asked::Theme => Some(ui.scrolled_bg),
+            Asked::Fixed(color) => Some(color),
+        }
+    }
+
+    /// Warn, naming it, of a value that is neither "theme" nor a
+    /// color. Asked once for each value taken in (at launch, and when
+    /// a save changes it), not at every theme put on show.
+    pub(crate) fn say_if_neither(&self) {
+        if let Asked::Neither(value) = self.asked() {
+            log::warn!("invalid [scrollback] scrolled_background {value:?}");
         }
     }
 }

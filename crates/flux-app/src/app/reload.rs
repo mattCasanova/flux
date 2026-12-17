@@ -291,11 +291,14 @@ impl App {
     }
 
     /// Hand the renderer the tint while scrolled up, if `[scrollback]
-    /// scrolled_background` changed from `old`.
+    /// scrolled_background` changed from `old`; a new value that is
+    /// no color is warned of here, once.
     fn show_scrolled_change(&mut self, old: &FluxConfig) {
-        if self.prefs.config.scrollback.scrolled_background == old.scrollback.scrolled_background {
+        let scrollback = &self.prefs.config.scrollback;
+        if scrollback.scrolled_background == old.scrollback.scrolled_background {
             return;
         }
+        scrollback.say_if_neither();
         if let Some(renderer) = &mut self.view.renderer {
             self.prefs.show_colors(renderer);
         }

@@ -35,6 +35,7 @@ impl Preferences {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
         let themes = crate::theme::Themes::built_in();
         let (theme, theme_problems) = config.theme.resolve_with(&themes);
+        config.scrollback.say_if_neither();
         Self {
             config,
             themes,

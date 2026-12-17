@@ -138,3 +138,50 @@ fn a_saved_scrolled_background_is_taken_at_once() {
         t.app.refresh_notice();
     }
 }
+
+/// The warnings about `scrolled_background` in `log`.
+fn tint_warnings(log: &[(log::Level, String)]) -> Vec<&str> {
+    flux_testlog::at(log, log::Level::Warn)
+        .into_iter()
+        .filter(|line| line.contains("scrolled_background"))
+        .collect()
+}
+
+/// A value that is neither "theme" nor a color is warned of once,
+/// when it is taken in, not at each theme the picker shows; a
+/// different one saved later is warned of in its turn. Neither tints.
+#[test]
+fn a_bad_value_is_warned_of_once_for_each_value() {
+    let scratch = Scratch::new("scrolled-bad");
+    let (made, log) =
+        flux_testlog::logged(|| with_history(&scratch, "scrolled_background = \"blue\""));
+    let Some(mut t) = made else {
+        return;
+    };
+    let said = ["invalid [scrollback] scrolled_background \"blue\""];
+    assert_eq!(tint_warnings(&log), said, "at launch");
+
+    let ((), log) = flux_testlog::logged(|| {
+        t.scroll_up();
+        t.act(Action::PickTheme);
+        for _ in 0..4 {
+            t.key(NamedKey::ArrowDown);
+        }
+        t.key(NamedKey::Escape);
+        t.preview_next_theme();
+        t.key(NamedKey::Enter);
+    });
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
+    assert_eq!(tint_warnings(&log), Vec::<&str>::new(), "six themes shown");
+    assert_eq!(t.edge_color(), rgb(built_in("tokyo-night").background));
+
+    let saved = shipped_config_with(
+        "# scrolled_background = \"theme\"\n",
+        "scrolled_background = \"#12\"\n",
+    )
+    .replacen("name = \"tokyo-night-storm\"", "name = \"tokyo-night\"", 1);
+    std::fs::write(scratch.dir().join("config.toml"), saved).unwrap();
+    let ((), log) = flux_testlog::logged(|| t.look());
+    let said = ["invalid [scrollback] scrolled_background \"#12\""];
+    assert_eq!(tint_warnings(&log), said, "a new value, saved");
+}
