@@ -430,18 +430,22 @@ impl Pane {
     /// loads the whole block into the shell's edit buffer; the
     /// trailing `\r` then accepts it in a single parse.
     ///
-    /// Once the shell has had all of it, the terminal keeps the line
-    /// for the block it starts. A submit with a failed write may have
-    /// left part of itself on the shell's line: then the shell's next
-    /// command is not known, and its block keeps no line.
+    /// Once the shell has had all of it, as one line, the terminal
+    /// keeps the line for the block it starts. Several lines sent raw
+    /// (the shell did not ask for pastes bracketed) run one by one,
+    /// and a submit with a failed write may have left part of itself
+    /// on the shell's line: then the shell's next command is not
+    /// known, and its block keeps no line.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
-        let sent = if line.contains('\n') {
+        let several = line.contains('\n');
+        let whole = !several || self.terminal.is_bracketed_paste();
+        let sent = if several {
             self.write_paste(line, now)
         } else {
             self.write_input(line.as_bytes(), now)
         };
         let accepted = sent && self.write_input(b"\r", now);
-        if accepted {
+        if accepted && whole {
             self.terminal.submitted(line);
         } else {
             self.terminal.next_start_unknown();

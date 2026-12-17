@@ -18,7 +18,7 @@
 //! Any other input of the user's that reaches the shell makes what
 //! waits unknown (`next_start_unknown`): keys typed to a running
 //! command or sent from the box at a prompt, a paste, a mouse
-//! report. The shell's own line may hold them, and
+//! report, lines sent raw. The shell's own line may hold them, and
 //! then the next command it runs is that line and not the box's
 //! (`git st` typed while `sleep` runs, `atus` submitted after; or
 //! Ctrl+P recalling a line the submit is added to). The pane says so
@@ -39,7 +39,8 @@
 //!   shell's line.
 //! - A command entered in parts at a continuation prompt keeps no
 //!   line: that is two submits. One buffer of several lines (Shift
-//!   and Enter in the box) is one submit, kept whole.
+//!   and Enter in the box) is one submit, kept whole when the shell
+//!   takes it as one paste; sent raw, it keeps none.
 //! - After bash's failed history expansion (`!nosuch`) or a fish
 //!   syntax error the shell prints a prompt with no `C` and no `D`.
 //!   The line waits on, and the next command keeps none. Lost,

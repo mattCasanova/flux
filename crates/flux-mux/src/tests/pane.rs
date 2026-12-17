@@ -289,6 +289,22 @@ fn only_the_users_input_costs_the_next_block_its_line() {
     }
 }
 
+/// Several lines go as one only in a paste the shell asked to have
+/// bracketed: then the block keeps them whole. Sent raw they run one
+/// by one, and the first block must not keep both. Wrong build: no
+/// look at the mode (the block keeps "echo a\necho b").
+#[test]
+fn several_lines_are_kept_only_when_sent_as_one_paste() {
+    for (bracketed, want) in [(false, Rerun::NotKept), (true, line("echo a\necho b"))] {
+        let (mut pane, written) = recording_pane(false);
+        if bracketed {
+            pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+        }
+        assert_eq!(kept_after(&mut pane, "echo a\necho b"), want, "{bracketed}");
+        assert_eq!(sent(&written).contains("\x1b[200~"), bracketed);
+    }
+}
+
 /// The windows end on the dot: output exactly `ECHO_WINDOW` after a
 /// key is no longer its echo, and a moment that has come is not one
 /// still ahead.

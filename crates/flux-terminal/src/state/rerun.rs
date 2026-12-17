@@ -14,7 +14,7 @@ impl TerminalState {
     }
 
     /// Input went to the shell that is not one whole line Flux
-    /// keeps (keys, a paste, a mouse report), or the
+    /// keeps (keys, a paste, a mouse report, lines sent raw), or the
     /// box kept back an empty Enter: the shell's next command is not
     /// known, and the block it opens keeps no line.
     pub fn next_start_unknown(&mut self) {
