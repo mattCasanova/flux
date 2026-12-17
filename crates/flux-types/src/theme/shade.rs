@@ -15,6 +15,16 @@ pub(super) fn luminance(color: Color) -> f32 {
     0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 
+/// Whether a theme on `background` is a light one.
+///
+/// Light is a background that looks at least half as light as white.
+/// This is the one place light is told from dark, for the surfaces
+/// worked out here and for whatever else a theme decides by it.
+#[must_use]
+pub fn is_light(background: Color) -> bool {
+    luminance(background) >= 0.5
+}
+
 /// The contrast between two colors as WCAG measures it: 1 for the
 /// same color, 21 for black on white. About 3 is the least for large
 /// or dim text, 4.5 for body text.
@@ -64,8 +74,15 @@ pub(super) fn readable(text: Color, surface: Color, least: f32) -> Color {
 pub(super) fn recessed(background: Color, amount: f32) -> Color {
     let black = Color::new(0.0, 0.0, 0.0, 1.0);
     let white = Color::new(1.0, 1.0, 1.0, 1.0);
-    let dark = luminance(background) < 0.5;
-    let darker = blend(background, black, if dark { amount } else { amount * 0.3 });
+    let darker = blend(
+        background,
+        black,
+        if is_light(background) {
+            amount * 0.3
+        } else {
+            amount
+        },
+    );
     if contrast(darker, background) >= 1.06 {
         return darker;
     }
@@ -171,6 +188,20 @@ mod tests {
 
     /// Below 0.04045 a channel's light is the channel over 12.92:
     /// a gray of 0.04 on black is (0.04 / 12.92 + 0.05) / 0.05.
+    /// Half as light as white is light: the cut the stock colors and
+    /// the recessed surfaces share.
+    #[test]
+    fn a_background_half_as_light_as_white_or_more_is_light() {
+        assert!(is_light(gray(0.5)));
+        assert!(is_light(gray(1.0)));
+        assert!(!is_light(gray(0.499)));
+        assert!(!is_light(gray(0.0)));
+        // Green weighs most: pure green is light, pure red and blue
+        // are not.
+        assert!(is_light(Color::new(0.0, 1.0, 0.0, 1.0)));
+        assert!(!is_light(Color::new(1.0, 0.0, 1.0, 1.0)));
+    }
+
     #[test]
     fn contrast_of_a_near_black_is_on_the_straight_part_of_the_curve() {
         let got = contrast(gray(0.04), gray(0.0));

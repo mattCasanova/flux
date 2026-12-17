@@ -2,7 +2,7 @@
 //! each one that cannot.
 
 use anyhow::{Context, Result, bail};
-use flux_types::{Color, ResolvedTheme, UiColors};
+use flux_types::{Color, ResolvedTheme, UiColors, is_light};
 
 use super::{ANSI_KEYS, BUILT_IN, LIGHT_STOCK};
 
@@ -177,13 +177,6 @@ pub(super) fn tidy(text: &str, most: usize) -> String {
     let mut cut: String = clean.chars().take(most.saturating_sub(1)).collect();
     cut.push('…');
     cut
-}
-
-/// Whether a theme on `background` is a light one: the background
-/// looks more than half as light as white. It decides which stock
-/// colors a theme that leaves its sixteen out is given.
-pub(super) fn is_light(background: Color) -> bool {
-    0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b > 0.5
 }
 
 /// The sixteen colors of the built-in theme that suits `background`:

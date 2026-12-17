@@ -12,7 +12,7 @@ pub mod num;
 mod selection;
 mod theme;
 pub use selection::CellPos;
-pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, tinted};
+pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, is_light, tinted};
 
 /// Platform-agnostic RGBA color.
 /// All color values are 0.0 to 1.0.

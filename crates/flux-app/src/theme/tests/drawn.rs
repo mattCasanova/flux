@@ -3,10 +3,9 @@
 //! the sums the renderer draws with (`flux_types::tinted`, `dimmed`),
 //! so a change to how a color is drawn changes what is checked.
 
-use flux_types::{contrast, dimmed, tinted};
+use flux_types::{contrast, dimmed, is_light, tinted};
 
 use super::*;
-use crate::theme::parse::is_light;
 
 /// The least contrast for a thing to be seen at all: the cursor on
 /// the background, the character inside it, dim text. WCAG asks 3 of
