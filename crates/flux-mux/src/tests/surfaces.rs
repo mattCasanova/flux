@@ -1,7 +1,9 @@
 //! Surfaces: leaves with no shell, laid out, divided, focused, zoomed
 //! and closed like panes. The tree with a surface in it, built by
 //! hand, is in `tree`; opening one in `open`; the focus, and the shell
-//! in front while a surface has it, in `focus`; zoom in `zoom`.
+//! in front while a surface has it, in `focus`; zoom in `zoom`; closing
+//! a surface, and a shell going beside one, in `close`; splitting with
+//! a surface in focus in `split`.
 
 use flux_terminal::PaneId;
 use flux_types::Rect;
@@ -9,8 +11,10 @@ use flux_types::Rect;
 use super::dividers::grown;
 use crate::{Leaf, MuxState, PaneNode, Surface, Tab};
 
+mod close;
 mod focus;
 mod open;
+mod split;
 mod tree;
 mod zoom;
 
@@ -43,6 +47,19 @@ fn rect_of(tab: &Tab, id: PaneId) -> Rect {
         panic!("leaf {id} is not in the tab");
     };
     leaf.viewport()
+}
+
+/// The id of the shell in front of `tab`, if any.
+fn in_front(tab: &Tab) -> Option<PaneId> {
+    tab.shell_in_front().map(|pane| pane.id)
+}
+
+/// Run `work`, failing if it logs an error; what it returned.
+fn no_error<T>(work: impl FnOnce() -> T) -> T {
+    let (out, log) = flux_testlog::logged(work);
+    let errors = flux_testlog::at(&log, log::Level::Error);
+    assert!(errors.is_empty(), "{errors:?}");
+    out
 }
 
 /// Whether the focus is on surface `id`, as `focused_leaf` says it.

@@ -1,5 +1,6 @@
 //! Surfaces in the tab in front: opening one at the edge of the tab or
-//! beside a leaf, and giving a leaf of either kind the focus. The mux
+//! beside a leaf, giving a leaf of either kind the focus, and closing
+//! one. The mux
 //! holds no rule on how many surfaces a tab has or what they show: the
 //! app asks for each.
 
@@ -85,6 +86,18 @@ impl MuxState {
         tab.note_shell_under();
         tab.focus = id;
         true
+    }
+
+    /// Close surface `id` of the tab in front: its sibling takes the
+    /// split's room. With the focus, it hands the focus to the shell
+    /// in front, the one under it. Zoom ends if it was the zoomed
+    /// leaf, or if one leaf is left. The tab is laid out again. False,
+    /// with nothing changed, when the tab in front holds no such
+    /// surface, or there is no tab in front.
+    pub fn close_surface(&mut self, id: PaneId) -> bool {
+        self.tabs
+            .get_mut(self.current_tab)
+            .is_some_and(|tab| tab.close_surface(id))
     }
 
     /// The tab in front, when it holds shells: the only kind a surface

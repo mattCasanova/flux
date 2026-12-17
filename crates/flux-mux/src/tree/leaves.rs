@@ -126,6 +126,16 @@ impl PaneNode {
             Self::Split { first, second, .. } => first.place(id, room) || second.place(id, room),
         }
     }
+
+    /// Remove surface `id`; its sibling takes the parent's place.
+    /// Returns the surface, or None if it is not in the tree or is the
+    /// whole of it.
+    pub(crate) fn remove_surface(&mut self, id: PaneId) -> Option<Surface> {
+        self.remove_where(&|node| match node {
+            Self::Surface(surface) if surface.id == id => Some(*surface),
+            Self::Leaf(_) | Self::Surface(_) | Self::Page(_) | Self::Split { .. } => None,
+        })
+    }
 }
 
 /// A leaf that holds nothing, put where a node is moved out, for the

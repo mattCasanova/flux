@@ -95,10 +95,11 @@ fn changes() -> [Change; 11] {
 /// The public changes that leave the list of tabs, the tab in front
 /// and the groups as they were: inside a tab (its panes, focus, zoom,
 /// activity, name), or to the domains. They do not run the check.
-const INSIDE_A_TAB: [&str; 13] = [
+const INSIDE_A_TAB: [&str; 15] = [
     "add_domain",
     "all_panes_mut",
     "close_focused_pane",
+    "close_surface",
     "focus_leaf",
     "focused_pane_mut",
     "focused_tab_mut",
@@ -108,6 +109,7 @@ const INSIDE_A_TAB: [&str; 13] = [
     "open_surface_beside",
     "remove_pane_anywhere",
     "split_focused",
+    "split_pane",
     "track_activity",
 ];
 

@@ -27,8 +27,8 @@ pub struct Tab {
     /// The shell a surface with the focus stands over: the one
     /// [`Tab::shell_in_front`] names then. Written in two places and
     /// no more: by [`Tab::note_shell_under`] before a surface takes
-    /// the focus, and, when the shell it names goes, to that shell's
-    /// heir. Read only while a surface has the focus.
+    /// the focus, and by [`Tab::hand_on`] when the shell it names
+    /// goes. Read only while a surface has the focus.
     pub(crate) shell_under: Option<PaneId>,
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
@@ -146,6 +146,52 @@ impl Tab {
         if self.root.contains(self.focus) {
             self.shell_under = Some(self.focus);
         }
+    }
+
+    /// Shell `leaving` has gone: `heir`, the next shell in layout
+    /// order (else the one before), takes the focus if `leaving` had
+    /// it, and its place under the surfaces if it held that. The
+    /// second writer of `shell_under`. A surface never takes the focus
+    /// by a shell's going.
+    pub(crate) fn hand_on(&mut self, leaving: PaneId, heir: PaneId) {
+        if self.focus == leaving {
+            self.focus = heir;
+        }
+        if self.shell_under == Some(leaving) {
+            self.shell_under = Some(heir);
+        }
+    }
+
+    /// Close surface `id`: its sibling takes the split's room. With
+    /// the focus, it hands the focus to the shell in front as it was,
+    /// the shell under it. Zoom ends if the surface was zoomed, or if
+    /// one leaf is left. The tab is laid out again. False, with
+    /// nothing changed, if the tab holds no such surface.
+    pub(crate) fn close_surface(&mut self, id: PaneId) -> bool {
+        if !matches!(self.root.leaf(id), Some(Leaf::Surface(_))) {
+            return false;
+        }
+        let focused = self.focus == id;
+        let front = focused
+            .then(|| self.shell_in_front().map(|pane| pane.id))
+            .flatten();
+        if self.root.remove_surface(id).is_none() {
+            log::error!("surface {id} is in its tab but could not be removed; it stays open");
+            return false;
+        }
+        if self.zoomed == Some(id) || self.root.leaves().len() < 2 {
+            self.zoomed = None;
+        }
+        if focused {
+            match front {
+                Some(shell) => self.focus = shell,
+                None => log::error!(
+                    "surface {id} had the focus, and its tab has no shell to take it; the tab has no focus"
+                ),
+            }
+        }
+        self.lay_out();
+        true
     }
 
     /// Surface `id`, just put in the tree, comes into view with the

@@ -7,13 +7,8 @@ use flux_terminal::PaneId;
 use log::Level;
 
 use super::super::support::{mux_with_tabs, seed};
-use super::{H, ROOM, V, shells, surface_focused};
-use crate::{Leaf, MuxState, Page, PaneNode, Tab};
-
-/// The id of the shell in front of `tab`, if any.
-fn in_front(tab: &Tab) -> Option<PaneId> {
-    tab.shell_in_front().map(|pane| pane.id)
-}
+use super::{H, ROOM, V, in_front, shells, surface_focused};
+use crate::{Leaf, MuxState, Page, PaneNode};
 
 /// Give each shell of the first tab a title: its place, as a word.
 fn titled(mux: &mut MuxState) {
