@@ -12,9 +12,11 @@
 //! theme written by hand or by a program can be fixed line by line
 //! with the window open.
 
+mod built_in;
 mod parse;
 mod slot;
 
+pub(crate) use built_in::BUILT_IN;
 use parse::tidy;
 pub(crate) use parse::{Loaded, line_of, parse};
 pub(crate) use slot::Slot;
@@ -33,143 +35,6 @@ const LIGHT_STOCK: &str = "catppuccin-latte";
 
 /// The largest theme file read. A real one is two or three kilobytes.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-
-/// The themes built into Flux: file name (without `.toml`) and text.
-/// `resources/themes/tokyo-night-storm.toml` doubles as the commented
-/// reference for writing one.
-pub(crate) const BUILT_IN: [(&str, &str); 35] = [
-    (
-        "tokyo-night-storm",
-        include_str!("../../../resources/themes/tokyo-night-storm.toml"),
-    ),
-    (
-        "tokyo-night",
-        include_str!("../../../resources/themes/tokyo-night.toml"),
-    ),
-    (
-        "tokyo-night-day",
-        include_str!("../../../resources/themes/tokyo-night-day.toml"),
-    ),
-    (
-        "tokyo-night-neon",
-        include_str!("../../../resources/themes/tokyo-night-neon.toml"),
-    ),
-    (
-        "catppuccin-mocha",
-        include_str!("../../../resources/themes/catppuccin-mocha.toml"),
-    ),
-    (
-        "catppuccin-macchiato",
-        include_str!("../../../resources/themes/catppuccin-macchiato.toml"),
-    ),
-    (
-        "catppuccin-frappe",
-        include_str!("../../../resources/themes/catppuccin-frappe.toml"),
-    ),
-    (
-        "catppuccin-latte",
-        include_str!("../../../resources/themes/catppuccin-latte.toml"),
-    ),
-    (
-        "gruvbox-dark",
-        include_str!("../../../resources/themes/gruvbox-dark.toml"),
-    ),
-    ("nord", include_str!("../../../resources/themes/nord.toml")),
-    (
-        "dracula",
-        include_str!("../../../resources/themes/dracula.toml"),
-    ),
-    (
-        "rose-pine",
-        include_str!("../../../resources/themes/rose-pine.toml"),
-    ),
-    (
-        "everforest-dark",
-        include_str!("../../../resources/themes/everforest-dark.toml"),
-    ),
-    (
-        "kanagawa",
-        include_str!("../../../resources/themes/kanagawa.toml"),
-    ),
-    (
-        "solarized-dark",
-        include_str!("../../../resources/themes/solarized-dark.toml"),
-    ),
-    (
-        "solarized-light",
-        include_str!("../../../resources/themes/solarized-light.toml"),
-    ),
-    (
-        "one-dark",
-        include_str!("../../../resources/themes/one-dark.toml"),
-    ),
-    (
-        "ayu-mirage",
-        include_str!("../../../resources/themes/ayu-mirage.toml"),
-    ),
-    (
-        "harbor",
-        include_str!("../../../resources/themes/harbor.toml"),
-    ),
-    (
-        "lagoon",
-        include_str!("../../../resources/themes/lagoon.toml"),
-    ),
-    (
-        "outatime",
-        include_str!("../../../resources/themes/outatime.toml"),
-    ),
-    (
-        "miami",
-        include_str!("../../../resources/themes/miami.toml"),
-    ),
-    (
-        "miami-sunset",
-        include_str!("../../../resources/themes/miami-sunset.toml"),
-    ),
-    (
-        "hoverboard",
-        include_str!("../../../resources/themes/hoverboard.toml"),
-    ),
-    (
-        "hoverboard-bright",
-        include_str!("../../../resources/themes/hoverboard-bright.toml"),
-    ),
-    (
-        "delorean",
-        include_str!("../../../resources/themes/delorean.toml"),
-    ),
-    ("ds9", include_str!("../../../resources/themes/ds9.toml")),
-    (
-        "ds9-lcars",
-        include_str!("../../../resources/themes/ds9-lcars.toml"),
-    ),
-    (
-        "ds9-terok-nor",
-        include_str!("../../../resources/themes/ds9-terok-nor.toml"),
-    ),
-    ("mako", include_str!("../../../resources/themes/mako.toml")),
-    (
-        "grand-line",
-        include_str!("../../../resources/themes/grand-line.toml"),
-    ),
-    (
-        "bebop",
-        include_str!("../../../resources/themes/bebop.toml"),
-    ),
-    (
-        "matrix",
-        include_str!("../../../resources/themes/matrix.toml"),
-    ),
-    (
-        "command-prompt",
-        include_str!("../../../resources/themes/command-prompt.toml"),
-    ),
-    (
-        "powershell",
-        include_str!("../../../resources/themes/powershell.toml"),
-    ),
-];
 
 /// The sixteen numbered colors, in order, as a theme file names them.
 const ANSI_KEYS: [&str; 16] = [
