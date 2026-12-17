@@ -22,9 +22,7 @@ impl TestApp {
 }
 
 /// With one group, digit 2 shows the second tab and a digit past the
-/// last does nothing. The tab rows show the digits, the settings
-/// page's among them, and its digit reaches it, as before there were
-/// groups.
+/// last does nothing; the tab rows show the digits.
 #[test]
 fn with_one_group_digit_2_shows_the_second_tab() {
     let Some(mut t) = TestApp::new() else { return };
@@ -35,7 +33,17 @@ fn with_one_group_digit_2_shows_the_second_tab() {
     t.act(Action::Group9);
     assert_eq!(t.current_tab(), 1, "there is no ninth tab");
     assert_eq!(hints(&t.drawn_list().0), t.digit_hints(3));
+}
 
+/// With one group the digits count the rows of the list, as before
+/// there were groups, not the group's shells alone: the settings
+/// page's row, fourth after three shells, shows the fourth digit, and
+/// that digit brings the page back from a shell.
+#[test]
+fn with_one_group_the_settings_row_has_its_digit_as_before_groups() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.act(Action::NewTab);
+    t.act(Action::NewTab);
     t.act(Action::OpenSettings);
     assert_eq!(hints(&t.drawn_list().0), t.digit_hints(4));
     t.act(Action::Group1);
@@ -43,6 +51,7 @@ fn with_one_group_digit_2_shows_the_second_tab() {
     assert_eq!(t.current_tab(), 0);
     t.act(Action::Group4);
     assert!(t.app.term.settings_shown(), "the fourth row is the page's");
+    assert_eq!(t.current_tab(), 3);
 }
 
 /// With two groups, digit 2 brings group 2 forward at the tab last in
