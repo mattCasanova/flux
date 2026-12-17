@@ -14,9 +14,9 @@ impl MuxState {
     /// logs the clause that fails. Those changes are listed in
     /// `changes()` in `tests/groups/held.rs`, which makes each on broken
     /// groups and sees the error logged; a new one is added there. A
-    /// change inside a tab (its panes, focus, zoom or activity) leaves
-    /// the list and the groups as they were and does not run the
-    /// check; it is listed there too, in `INSIDE_A_TAB`. A public
+    /// change inside a tab (its panes, focus, zoom, activity or name)
+    /// leaves the list and the groups as they were and does not run
+    /// the check; it is listed there too, in `INSIDE_A_TAB`. A public
     /// `&mut self` method on the mux in neither list fails a test.
     /// `tabs` and `current_tab` are public fields: a write to them from
     /// outside the mux is checked by nothing.

@@ -13,6 +13,11 @@ use crate::tree::PaneNode;
 pub struct Tab {
     /// Stable identity: a tab keeps it when others close or move.
     pub id: u64,
+    /// A name the person gave it. `None`: it is called by what runs
+    /// in it. Held on the tab, not a pane, so it stays as the focus
+    /// moves between the tab's panes. Set through
+    /// [`crate::MuxState::name_tab`], read through [`Tab::name`].
+    pub(crate) name: Option<String>,
     /// The tab's pane tree, or the page it shows.
     pub root: PaneNode,
     /// Id of the pane with focus.
@@ -59,6 +64,14 @@ impl Tab {
     #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.focused_pane()?.title.as_deref()
+    }
+
+    /// The name the person gave this tab, if any; `None` when it is
+    /// called by what runs in it. Public for the app, which shows the
+    /// tab by its name.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     /// Record `event`, keeping whichever is more important.

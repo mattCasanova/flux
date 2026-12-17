@@ -13,8 +13,8 @@ use crate::pane::{NewPane, Pane};
 use crate::tab::{Attention, Page, Tab};
 use crate::tree::PaneNode;
 
+pub(crate) use group::Group;
 pub use group::GroupView;
-pub(crate) use group::{Group, MOST_NAME_CHARS};
 
 mod group;
 mod panes;
@@ -139,6 +139,7 @@ impl MuxState {
         let pane = self.spawn_pane(new)?;
         let tab = Tab {
             id: self.next_tab_id,
+            name: None,
             focus: pane.id,
             root: PaneNode::Leaf(Box::new(pane)),
             attention: None,
@@ -183,6 +184,7 @@ impl MuxState {
     fn page_tab(&mut self, page: Page) -> Tab {
         let tab = Tab {
             id: self.next_tab_id,
+            name: None,
             // A page has no pane to focus; this id is never a pane's.
             focus: PaneId::MAX,
             root: PaneNode::Page(page),
@@ -307,6 +309,24 @@ impl MuxState {
         };
         self.show(next);
         self.hold_groups();
+        true
+    }
+
+    /// Give the tab at `index` a name of the person's own; `None`, an
+    /// empty name or one of blanks alone takes it away. A name loses
+    /// its control characters and the blanks at its ends, and is cut
+    /// to [`MOST_NAME_CHARS`](crate::MOST_NAME_CHARS) characters.
+    /// Returns false, with nothing done, when there is no tab `index`
+    /// or it is a page: a page keeps its own name.
+    ///
+    /// Public for the app's name field, which stores what was typed
+    /// through this.
+    pub fn name_tab(&mut self, index: usize, name: Option<String>) -> bool {
+        let shell = self.tabs.get_mut(index).filter(|tab| tab.page().is_none());
+        let Some(tab) = shell else {
+            return false;
+        };
+        tab.name = crate::name::kept(name);
         true
     }
 

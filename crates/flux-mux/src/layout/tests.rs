@@ -130,11 +130,13 @@ fn busy_layout() -> Layout {
             TabLayout {
                 focus: 0,
                 zoomed: false,
+                name: None,
                 root: pane("/a"),
             },
             TabLayout {
                 focus: 2,
                 zoomed: true,
+                name: None,
                 root: NodeLayout::Split {
                     axis: SplitAxis::Horizontal,
                     ratio: 0.5,
@@ -220,6 +222,7 @@ cwd = \"/d\"
         tabs: vec![TabLayout {
             focus: 0,
             zoomed: false,
+            name: None,
             root: NodeLayout::Pane { cwd: None },
         }],
     };
@@ -403,6 +406,7 @@ fn full_tab() -> TabLayout {
     TabLayout {
         focus: 0,
         zoomed: false,
+        name: None,
         root,
     }
 }
@@ -414,6 +418,7 @@ fn the_limits_are_inclusive_and_hold_at_save_time() {
     let one = TabLayout {
         focus: 0,
         zoomed: false,
+        name: None,
         root: NodeLayout::Pane { cwd: None },
     };
     let mut layout = Layout {
