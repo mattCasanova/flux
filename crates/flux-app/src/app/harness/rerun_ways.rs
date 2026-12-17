@@ -376,11 +376,12 @@ fn the_first_command_after_the_setup_line_keeps_its_line() {
 
 /// A command sent before the shell has read the setup line, where
 /// the rc has sourced the script already: the hooks are live, and
-/// the scripts give that line no start and no end, only a new prompt
-/// (`setup_line_e2e` runs them). The command keeps its line. Wrong
-/// builds: the setup line sent as keys; a new prompt that lets a
-/// waiting line go. (The scripts as they were gave the setup line a
-/// start, which took "ls": that test fails them.)
+/// the scripts give that line no start and no end, only a new prompt.
+/// The command keeps its line. Wrong builds: the setup line sent as
+/// keys; a new prompt that lets a waiting line go. The bytes fed here
+/// are the scripts' as they are now, so this test cannot fail the
+/// scripts as they were (they gave the setup line a start, which took
+/// "ls"): `setup_line_e2e`, which runs the real scripts, fails those.
 #[test]
 fn a_command_sent_before_the_setup_line_is_read_keeps_its_line() {
     let Some(mut t) = TestApp::bare() else { return };
