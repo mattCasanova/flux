@@ -125,10 +125,7 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
 
 /// A key the box sends the shell at a prompt lets a line waiting
 /// for its start go: after Ctrl+C the next command keeps its own
-/// line, and a start that comes after Ctrl+O (bash runs a command
-/// for it) keeps none, not a line the shell dropped before. Wrong
-/// builds: no forgetting (the next block keeps nothing); forgetting
-/// at Ctrl+C alone (the Ctrl+O block keeps "!nosuch").
+/// line. Wrong build: no forgetting (the next block keeps nothing).
 #[test]
 fn a_key_the_box_sends_lets_a_waiting_line_go() {
     let Some(mut t) = TestApp::new() else { return };
@@ -139,37 +136,26 @@ fn a_key_the_box_sends_lets_a_waiting_line_go() {
     run(&mut t, 0, "echo two");
     t.act(Action::RerunBlock);
     assert_eq!(t.input(), "echo two");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
-    t.feed(0, PROMPT);
-
-    submit(&mut t, "!nosuch");
-    t.feed(0, b"!nosuch\r\nbash: !nosuch: event not found\r\n");
-    t.feed(0, PROMPT);
-    t.chord(ModifiersState::CONTROL, Key::Character("o".into()));
-    t.feed(0, RUNNING);
-    t.feed(0, &finished(0));
-    t.feed(0, PROMPT);
-    t.act(Action::RerunBlock);
-    assert_eq!(
-        (t.input(), t.notice_text()),
-        (String::new(), "Flux kept no line for that command".into())
-    );
 }
 
 /// After a line the shell dropped (bash's `!nosuch` draws its prompt
-/// again, with no start and no end), a start that follows an empty
-/// Enter, a Ctrl+J or a comment from the box keeps no line, and
-/// never "!nosuch". Wrong builds: an empty Enter that lets nothing
-/// go; a Ctrl+J that lets nothing go; a comment that leaves the line
-/// waiting.
+/// again, with no start and no end), a start that follows a key the
+/// box sends (bash runs a command for Ctrl+O and Ctrl+J), an empty
+/// Enter or a comment keeps no line, and never "!nosuch". Wrong
+/// builds: forgetting at Ctrl+C alone; a Ctrl+J that lets nothing
+/// go; an empty Enter that lets nothing go; a comment that leaves
+/// the line waiting.
 #[test]
 fn a_start_after_a_dropped_line_keeps_none() {
     type Road = fn(&mut TestApp);
-    let roads: [(&str, Road); 3] = [
-        ("an empty Enter", |t| t.key(NamedKey::Enter)),
+    let roads: [(&str, Road); 4] = [
+        ("Ctrl+O", |t| {
+            t.chord(ModifiersState::CONTROL, Key::Character("o".into()));
+        }),
         ("Ctrl+J", |t| {
             t.chord(ModifiersState::CONTROL, Key::Character("j".into()));
         }),
+        ("an empty Enter", |t| t.key(NamedKey::Enter)),
         ("a comment", |t| submit(t, "# note")),
     ];
     for (road, take) in roads {
