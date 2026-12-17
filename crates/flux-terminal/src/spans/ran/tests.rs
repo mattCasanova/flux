@@ -136,14 +136,16 @@ fn a_blank_or_a_comment_while_a_line_waits_makes_it_unknown() {
 }
 
 /// Bash's failed history expansion, and a fish syntax error, draw a
-/// prompt with no `C` and no `D`: the line waits on, and the next
-/// command keeps none. The known loss, pinned: lost, not wrong.
+/// prompt with no `C` and no `D` (an `A`, with or without its `B`):
+/// the line waits on, and the next command keeps none. The known
+/// loss, pinned: lost, not wrong.
 #[test]
 fn a_line_the_shell_dropped_costs_the_next_its_line() {
     let bash = ["A", "B", ">!nosuch", "A", "B", ">ls", "C"];
+    let bare = ["A", "B", ">!nosuch", "A", ">ls", "C"];
     let fish = ["A", "B", ">)", "A", "B", ">ls", "C"];
-    for steps in [bash, fish] {
-        assert_eq!(rans(&steps), [Ran::NotKept], "{steps:?}");
+    for steps in [&bash[..], &bare, &fish] {
+        assert_eq!(rans(steps), [Ran::NotKept], "{steps:?}");
     }
 }
 
