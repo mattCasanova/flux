@@ -12,9 +12,10 @@
 //! makes it unknown, a blank line or a comment too (such a line only
 //! never starts one): two lines cannot be told apart from a command
 //! that raced its `C`, or from a shell with no marks yet. Every
-//! other byte the box sends at a prompt (Ctrl+C, another control
-//! key, an empty Enter) lets the line go (`forget_submitted`): bash
-//! starts a command for some of them. A block with no line is
+//! other byte the box sends at a prompt (Ctrl+C or another control
+//! key) lets the line go (`forget_submitted`): bash starts a command
+//! for some of them. (An empty Enter sends nothing at a prompt with
+//! marks; at one with none it is a submit.) A block with no line is
 //! accepted; a block with another block's line is the one thing
 //! that must not happen.
 //!
