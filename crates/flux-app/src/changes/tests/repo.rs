@@ -17,6 +17,11 @@ use std::time::Duration;
 use crate::changes::ask::Git;
 use crate::changes::calls::Root;
 
+/// The time limit of each git a test runs where the limit is not
+/// what it tests: room for a machine busy with other builds, where
+/// Flux's five seconds can run out before git has started.
+pub(super) const ROOM: Duration = Duration::from_secs(30);
+
 /// A scratch folder holding a repository, `repo`, removed when
 /// dropped.
 pub(super) struct Repo {
@@ -67,9 +72,9 @@ impl Repo {
         ]
     }
 
-    /// Flux's git, kept to the scratch folder.
+    /// Flux's git, kept to the scratch folder, with [`ROOM`].
     pub(super) fn flux_git(&self) -> Git {
-        self.kept_in(Git::default())
+        self.kept_in(Git::with_program(PathBuf::from("git"), ROOM))
     }
 
     /// Flux's git with another program in place of `git`, kept to the

@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use super::repo::Repo;
+use super::repo::{ROOM, Repo};
 use crate::changes::AskError;
 use crate::changes::ask::Git;
 use crate::changes::calls::{Root, Side};
@@ -254,8 +254,7 @@ fn flux_git_without_locks(repo: &Repo, hooks_too: bool) -> Git {
     let script = format!(
         "for a do\n  shift\n  case \"$a\" in {hooks} *) ;; esac\n  set -- \"$@\" \"$a\"\ndone\nunset GIT_OPTIONAL_LOCKS\nexec git \"$@\""
     );
-    // Its time limit is not what is tested: room for a busy machine.
-    repo.fake_git(&script, Duration::from_secs(30))
+    repo.fake_git(&script, ROOM)
 }
 
 /// Where Flux's own `git status` does write the index (were optional

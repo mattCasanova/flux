@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use super::repo::Repo;
+use super::repo::{ROOM, Repo};
 use crate::changes::AskError;
 use crate::changes::ask::{Call, Git};
 use crate::changes::calls::Side;
@@ -48,7 +48,7 @@ fn a_git_that_hangs_is_stopped_at_its_time_limit() {
 fn what_git_prints_past_the_cap_is_cut_and_said() {
     let repo = Repo::new("ask-cap");
     let git = repo
-        .fake_git("head -c 100000 /dev/zero", Duration::from_secs(5))
+        .fake_git("head -c 100000 /dev/zero", ROOM)
         .most_output(1000);
     let reply = git.ask(&any_call(repo.root())).unwrap();
     assert_eq!((reply.out.len(), reply.end), (1000, End::Cut));
@@ -68,7 +68,7 @@ fn what_git_prints_past_the_cap_is_cut_and_said() {
 #[test]
 fn a_failure_is_its_exit_code_and_the_first_line_it_said() {
     let repo = Repo::new("ask-fails");
-    let git = repo.fake_git("echo out; echo >&2; echo 'warning: first' >&2; echo 'fatal: no good  ' >&2; echo more >&2; exit 3", Duration::from_secs(5));
+    let git = repo.fake_git("echo out; echo >&2; echo 'warning: first' >&2; echo 'fatal: no good  ' >&2; echo more >&2; exit 3", ROOM);
     assert_eq!(
         git.ask(&any_call(repo.root())).unwrap_err(),
         AskError::Failed {
@@ -80,7 +80,7 @@ fn a_failure_is_its_exit_code_and_the_first_line_it_said() {
     let mut differs = any_call(repo.root());
     differs.also_fine = &[3];
     assert_eq!(git.ask(&differs).unwrap().out, b"out\n");
-    let killed = repo.fake_git("kill -9 $$", Duration::from_secs(5));
+    let killed = repo.fake_git("kill -9 $$", ROOM);
     let error = killed.ask(&any_call(repo.root())).unwrap_err();
     assert_eq!(
         error,
@@ -266,7 +266,7 @@ fn recording_git(repo: &Repo) -> Git {
         "for a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{0}'; echo --env-- >> '{0}'; env >> '{0}'; echo --end-- >> '{0}'",
         calls.display()
     );
-    repo.fake_git(&script, Duration::from_secs(5))
+    repo.fake_git(&script, ROOM)
 }
 
 #[test]
@@ -357,7 +357,7 @@ fn a_git_dir_flux_was_started_with_does_not_send_git_elsewhere() {
     assert_eq!(shown(&flux), ["here.txt"]);
     // The trap is real: git that is handed it reads that repository.
     let handed = format!("GIT_DIR='{}' exec git \"$@\"", elsewhere.display());
-    let leaky = repo.fake_git(&handed, Duration::from_secs(5));
+    let leaky = repo.fake_git(&handed, ROOM);
     assert_eq!(shown(&leaky), ["elsewhere.txt", "here.txt"]);
 }
 
@@ -365,7 +365,7 @@ fn a_git_dir_flux_was_started_with_does_not_send_git_elsewhere() {
 fn a_filter_list_that_is_cut_or_holds_a_name_with_an_equals_sign_is_refused() {
     let repo = Repo::new("ask-filters");
     let listing = r"printf 'local\0filter.a=b.clean\0'";
-    let git = repo.fake_git(listing, Duration::from_secs(5));
+    let git = repo.fake_git(listing, ROOM);
     let refused = git.status(&repo.git_root()).unwrap_err();
     assert_eq!(refused, AskError::OddFilter("a=b".to_owned()));
     assert!(refused.to_string().contains("cannot turn off"));
