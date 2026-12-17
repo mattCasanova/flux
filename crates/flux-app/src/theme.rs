@@ -120,10 +120,13 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Themes {
     dir: Option<PathBuf>,
-    /// The files in `dir` that a built-in theme's name hides and that
-    /// the log has named: each is named once in a run, not at every
-    /// listing.
-    said_hidden: RefCell<BTreeSet<PathBuf>>,
+    /// The built-in themes whose name hides a file in `dir` that the
+    /// log has named: each is named once in a run, whether `load` or
+    /// `names` finds it first, not at every load or listing. Kept by
+    /// the built-in's name, not the file's: `load` looks for
+    /// `miami.toml` where the listing finds `Miami.toml`, one file on
+    /// a disk that does not tell letter case apart.
+    said_hidden: RefCell<BTreeSet<&'static str>>,
 }
 
 impl Themes {
@@ -143,7 +146,9 @@ impl Themes {
     /// Load the theme called `name`: a built-in one, else
     /// `<name>.toml` in the user's folder. The error says what is
     /// wrong in a few words, cause first; the file's full path goes
-    /// to the log, not into the message.
+    /// to the log, not into the message. A built-in name whose file in
+    /// the user's folder is then not used has that file named in the
+    /// log, once in a run.
     pub(crate) fn load(&self, name: &str) -> Result<Loaded> {
         // Letter case is not told apart: on a disk that does not tell
         // it apart either, `Tokyo-Night.toml` would otherwise stand
@@ -152,6 +157,7 @@ impl Themes {
             .iter()
             .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
         {
+            self.say_if_hiding(built_in);
             return parse(text, built_in).with_context(|| format!("built-in theme {built_in}"));
         }
         if !plain_name(name) {
@@ -341,8 +347,8 @@ impl Themes {
     }
 
     /// True when a built-in theme has `name`, so that the user's file
-    /// `<name>.toml` in `dir` is never used. The first time in a run
-    /// for each such file, a warning names it and says how to use it.
+    /// `<name>.toml` in `dir` is never used; the log names it (see
+    /// [`Self::say_hidden`]).
     fn hidden(&self, dir: &Path, name: &str) -> bool {
         let Some((built_in, _)) = BUILT_IN
             .iter()
@@ -350,15 +356,35 @@ impl Themes {
         else {
             return false;
         };
-        let file = dir.join(format!("{name}.toml"));
-        if self.said_hidden.borrow_mut().insert(file.clone()) {
+        self.say_hidden(built_in, &dir.join(format!("{name}.toml")));
+        true
+    }
+
+    /// The built-in theme `built_in` has just been loaded by its name:
+    /// if the themes folder holds a file of that name, which is then
+    /// not used, the log names it. One look for that one file, not a
+    /// listing of the folder: this runs at every load.
+    fn say_if_hiding(&self, built_in: &'static str) {
+        let Some(dir) = &self.dir else {
+            return;
+        };
+        let file = dir.join(format!("{built_in}.toml"));
+        if file.is_file() {
+            self.say_hidden(built_in, &file);
+        }
+    }
+
+    /// Warn that `file` is not used because the built-in theme
+    /// `built_in` has its name, and say how to use it: the first time
+    /// in a run for that name, and not again.
+    fn say_hidden(&self, built_in: &'static str, file: &Path) {
+        if self.said_hidden.borrow_mut().insert(built_in) {
             log::warn!(
                 "{} is not used: the built-in theme {built_in} has its name. \
-                 Rename the file ({name}-own.toml, say) and name that in [theme] to use it",
+                 Rename the file ({built_in}-own.toml, say) and name that in [theme] to use it",
                 file.display()
             );
         }
-        true
     }
 }
 
