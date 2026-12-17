@@ -47,22 +47,26 @@ fn the_go_to_tab_names_are_replaced_by_the_groups() {
     }
 }
 
-/// A `[keys]` that still binds `tab_2` changes nothing, and the log
-/// says why, naming the action that has the key now; the same is
-/// gathered for the screen. A name that never was is only unknown.
+/// A `[keys]` that still binds `tab_2`, or unbinds `tab_1`, changes
+/// nothing (`group_1` keeps its key), and the log says why, naming the
+/// action that has the key now; the same is gathered for the screen.
+/// A name that never was is only unknown.
 #[test]
 fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
     let overrides = HashMap::from([
+        ("tab_1".to_string(), String::new()),
         ("tab_2".to_string(), "ctrl+2".to_string()),
         ("nope".to_string(), "ctrl+3".to_string()),
     ]);
     let (map, log) = flux_testlog::logged(|| Keymap::defaults().with_overrides(&overrides));
-    let said = "[keys] tab_2 is no longer an action: its key goes to group_2 now";
+    let said =
+        |n: usize| format!("[keys] tab_{n} is no longer an action: its key goes to group_{n} now");
     assert_eq!(
         flux_testlog::at(&log, log::Level::Warn),
         [
             "[keys] unknown action \"nope\"; ignoring".to_string(),
-            format!("{said}; ignoring")
+            format!("{}; ignoring", said(1)),
+            format!("{}; ignoring", said(2)),
         ]
     );
     let defaults = Keymap::defaults();
@@ -73,7 +77,7 @@ fn a_go_to_tab_name_in_keys_is_said_to_be_replaced_and_ignored() {
             "{action:?}"
         );
     }
-    assert_eq!(retired_in(&overrides), [said]);
+    assert_eq!(retired_in(&overrides), [said(1), said(2)]);
 }
 
 /// `GROUPS` is a second hand-kept list; pin it to the table.
