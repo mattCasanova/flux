@@ -271,9 +271,9 @@ fn a_lost_block_leaves_nothing_of_its_line() {
 
 /// The block picked out is the one run again, not the newest.
 /// (Fails a build that ignores the pick.)
-/// A line the box let go (a control key sent after it) is kept by
-/// no block: here one bash dropped, then the start bash gives for
-/// Ctrl+O. Wrong build: `forget_submitted` doing nothing (the block
+/// A line followed by input that is no line (a control key) is kept
+/// by no block: here one bash dropped, then the start bash gives for
+/// Ctrl+O. Wrong build: `next_start_unknown` doing nothing (the block
 /// keeps "!nosuch").
 #[test]
 fn a_line_let_go_is_kept_by_no_block() {
@@ -282,7 +282,7 @@ fn a_line_let_go_is_kept_by_no_block() {
     state.submitted("!nosuch");
     state.feed(b"!nosuch\r\nevent not found\r\n");
     prompt(&mut state);
-    state.forget_submitted();
+    state.next_start_unknown();
     state.feed(C);
     state.feed(&d(0));
     prompt(&mut state);

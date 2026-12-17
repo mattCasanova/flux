@@ -13,10 +13,12 @@ impl TerminalState {
         self.tracker.submitted(line, folder);
     }
 
-    /// The input box sent the shell a key (Ctrl+C, or another control
-    /// key): no line waits for its `C` any more.
-    pub fn forget_submitted(&mut self) {
-        self.tracker.forget_submitted();
+    /// Input went to the shell that is not one whole line Flux
+    /// keeps (keys, a paste, a mouse report), or the
+    /// box kept back an empty Enter: the shell's next command is not
+    /// known, and the block it opens keeps no line.
+    pub fn next_start_unknown(&mut self) {
+        self.tracker.next_start_unknown();
     }
 
     /// What "Re-run block" finds: the line of the block picked out,

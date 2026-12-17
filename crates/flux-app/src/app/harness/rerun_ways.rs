@@ -1,8 +1,9 @@
 //! "Re-run block" by each way in (the menu, the palette, a
 //! double-click on a header) and where it does nothing (the find bar
-//! open, a program running); and what the box does at a prompt
-//! that lets a waiting line go: a key it sends the shell, an empty
-//! Enter, a comment. Each test names the wrong build it fails on.
+//! open, a program running); and the input that costs the next
+//! command its line: keys and a paste, at a prompt or to a running
+//! command, an empty Enter, a comment. Each test names the wrong
+//! build it fails on.
 
 use log::Level;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -123,28 +124,60 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     assert_eq!(t.input(), "");
 }
 
-/// A key the box sends the shell at a prompt lets a line waiting
-/// for its start go: after Ctrl+C the next command keeps its own
-/// line. Wrong build: no forgetting (the next block keeps nothing).
+/// Input that is no line submitted may sit on the shell's own line,
+/// so the next command keeps no line and the one after keeps its
+/// own: a Ctrl+C from the box at a prompt, keys typed while a command
+/// runs (`git st` while `sleep 3` runs, then `atus` submitted: the
+/// shell runs `git status`), a paste to a running command. Wrong
+/// builds: a door that lets what waits go, rule f before (the next
+/// block keeps "atus"); keys typed to a program that say nothing.
 #[test]
-fn a_key_the_box_sends_lets_a_waiting_line_go() {
-    let Some(mut t) = TestApp::new() else { return };
-    submit(&mut t, "echo one");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
-    t.feed(0, b"^C\r\n");
-    t.feed(0, PROMPT);
-    run(&mut t, 0, "echo two");
-    t.act(Action::RerunBlock);
-    assert_eq!(t.input(), "echo two");
+fn input_that_is_no_line_costs_the_next_command_its_line() {
+    type Road = fn(&mut TestApp);
+    let roads: [(&str, Road); 3] = [
+        ("Ctrl+C at a prompt", |t| {
+            t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+            t.feed(0, b"^C\r\n");
+        }),
+        ("keys typed to a command", |t| {
+            submit(t, "sleep 3");
+            t.feed(0, b"sleep 3\r\n");
+            t.feed(0, RUNNING);
+            t.type_text("git st");
+            t.feed(0, &finished(0));
+        }),
+        ("a paste to a command", |t| {
+            submit(t, "sleep 3");
+            t.feed(0, b"sleep 3\r\n");
+            t.feed(0, RUNNING);
+            t.app.desktop.set_clipboard_text("git st".into());
+            t.act(Action::Paste);
+            t.feed(0, &finished(0));
+        }),
+    ];
+    for (road, take) in roads {
+        let Some(mut t) = TestApp::new() else { return };
+        take(&mut t);
+        t.feed(0, PROMPT);
+        run(&mut t, 0, "atus");
+        t.act(Action::RerunBlock);
+        assert_eq!(
+            (t.input(), t.notice_text()),
+            (String::new(), "Flux kept no line for that command".into()),
+            "{road}"
+        );
+        run(&mut t, 0, "echo two");
+        t.act(Action::RerunBlock);
+        assert_eq!(t.input(), "echo two", "{road}");
+    }
 }
 
 /// After a line the shell dropped (bash's `!nosuch` draws its prompt
 /// again, with no start and no end), a start that follows a key the
 /// box sends (bash runs a command for Ctrl+O and Ctrl+J), an empty
 /// Enter or a comment keeps no line, and never "!nosuch". Wrong
-/// builds: forgetting at Ctrl+C alone; a Ctrl+J that lets nothing
-/// go; an empty Enter that lets nothing go; a comment that leaves
-/// the line waiting.
+/// builds: a control key that says nothing; an empty Enter that
+/// says nothing; a comment that leaves the line waiting.
 #[test]
 fn a_start_after_a_dropped_line_keeps_none() {
     type Road = fn(&mut TestApp);

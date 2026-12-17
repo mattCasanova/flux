@@ -9,8 +9,8 @@ use log::Level;
 use super::*;
 
 /// Plays `steps` into `t`, a row apart: `A`, `B`, `C` and `D` are
-/// the shell's marks, `-` is Ctrl+C from the box, and `>text` is
-/// `text` sent to the shell.
+/// the shell's marks, `-` is input that is no line submitted (a key,
+/// a paste), and `>text` is `text` submitted.
 fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
     let now = Instant::now();
     for (row, step) in (0..).zip(steps) {
@@ -19,7 +19,7 @@ fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
             "B" => t.prompt_end(row, 2),
             "C" => t.output_start(row, now),
             "D" => t.command_end(row, Some(0), now),
-            "-" => t.forget_submitted(),
+            "-" => t.next_start_unknown(),
             sent => t.submitted(sent.strip_prefix('>').unwrap(), None),
         }
     }
@@ -189,12 +189,21 @@ fn a_start_with_no_prompt_takes_the_line() {
     assert_eq!(rans(&[">x", "C"]), [kept("x")]);
 }
 
-/// Ctrl+C from the box lets the line go. (Fails a build that keeps
-/// it: the next line would be unknown.)
+/// Input that is no line submitted may sit on the shell's own line,
+/// so the next command keeps no line, and the one after keeps its
+/// own: keys typed while a command runs (`git st` while `sleep`
+/// runs, then `atus` submitted: the shell runs `git status`), and a
+/// key from the box at a prompt (Ctrl+P recalls a line the submit
+/// is added to), with a line waiting or not. (Fails a build that
+/// lets what waits go, rule f before: "atus" and "two" are kept.)
 #[test]
-fn ctrl_c_from_the_box_lets_the_line_go() {
-    let steps = ["A", "B", ">one", "-", ">two", "C"];
-    assert_eq!(rans(&steps), [kept("two")]);
+fn input_that_is_no_line_costs_the_next_command_its_line() {
+    let typed_ahead = ["A", "B", ">sleep 3", "C", "-", "D", "A", "B", ">atus", "C"];
+    assert_eq!(rans(&typed_ahead), [kept("sleep 3"), Ran::NotKept]);
+    let at_the_prompt = ["A", "B", "-", ">two", "C", "D", "A", "B", ">three", "C"];
+    assert_eq!(rans(&at_the_prompt), [Ran::NotKept, kept("three")]);
+    let with_a_line = ["A", "B", ">one", "-", ">two", "C"];
+    assert_eq!(rans(&with_a_line), [Ran::NotKept]);
 }
 
 /// A line of [`KEEP_MOST`] bytes is kept; one byte more is not, and

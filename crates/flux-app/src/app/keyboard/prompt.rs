@@ -160,9 +160,10 @@ impl App {
         let now = self.now();
         if let Some(pane) = self.term.pane_mut() {
             if nothing_to_run {
-                // Nothing goes to the shell, but the user has moved
-                // on from a line sent before: no block keeps it.
-                pane.terminal.forget_submitted();
+                // Nothing goes to the shell, but a line sent before
+                // may not have reached it yet: the next start keeps
+                // no line, whichever it runs.
+                pane.terminal.next_start_unknown();
             } else {
                 pane.submit(&line, now);
             }
@@ -378,10 +379,6 @@ impl App {
             }
             let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
-                // The shell acts on the byte (bash may start a
-                // command for it), so a line sent before is no longer
-                // the last thing it was sent: no block keeps it.
-                pane.terminal.forget_submitted();
                 pane.send(text.as_bytes(), now);
             }
         } else {

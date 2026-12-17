@@ -275,7 +275,7 @@ impl Run {
             self.counts.redraws += 1;
             return;
         }
-        self.state.forget_submitted();
+        self.state.next_start_unknown();
         self.queue.clear();
         self.draining = false;
         self.feed(b"^C\r\n");

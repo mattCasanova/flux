@@ -8,7 +8,7 @@ use flux_terminal::state::Rerun;
 use super::support::{
     RUN, Refuse, done, mux_with_tabs, recording_pane, recording_pty, refusing_pane, seed, sent,
 };
-use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, QUIET_AFTER, activity};
+use crate::{Activity, ECHO_WINDOW, NAME_SETTLE, Pane, QUIET_AFTER, activity};
 
 #[test]
 fn activity_needs_all_three_to_call_a_program_waiting() {
@@ -211,28 +211,81 @@ fn a_dead_pty_reports_failure_instead_of_panicking() {
     assert!(written.lock().unwrap().is_empty());
 }
 
-/// The terminal keeps a submitted line for the block it starts only
-/// when the shell had all of it, Enter too. A submit with a failed
-/// write leaves what waited as it was, so the next submit's line is
-/// kept alone.
+const PROMPT: &[u8] = b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\";
+
+/// `line` submitted at a prompt and started by the shell: what its
+/// block keeps.
+fn kept_after(pane: &mut Pane, line: &str) -> Rerun {
+    let now = Instant::now();
+    pane.terminal.process_bytes(PROMPT, now);
+    assert!(pane.submit(line, now));
+    pane.terminal.process_bytes(b"\r\n\x1b]133;C\x1b\\", now);
+    pane.terminal.process_bytes(&done(0), now);
+    pane.terminal.block_to_rerun()
+}
+
+fn line(text: &str) -> Rerun {
+    Rerun::Line {
+        line: text.to_string(),
+        folder: None,
+    }
+}
+
+/// A submit with a failed write may leave part of itself on the
+/// shell's line ("bad" went, its Enter did not, and the shell runs
+/// "badgood"), so the next block keeps no line; the one after keeps
+/// its own. Wrong build: a failed submit that leaves what waited as
+/// it was ("good" is kept).
 #[test]
-fn a_line_is_kept_only_when_every_write_went() {
+fn after_a_failed_submit_the_next_block_keeps_no_line() {
     for refused in [Refuse::Every, Refuse::Enter] {
         let (mut pane, _, refuse) = refusing_pane(refused);
-        let now = Instant::now();
-        pane.terminal
-            .process_bytes(b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\", now);
-        assert!(!pane.submit("bad", now));
+        pane.terminal.process_bytes(PROMPT, Instant::now());
+        assert!(!pane.submit("bad", Instant::now()));
         *refuse.lock().unwrap() = Refuse::Nothing;
-        assert!(pane.submit("good", now));
-        pane.terminal
-            .process_bytes(b"good\r\n\x1b]133;C\x1b\\", now);
-        pane.terminal.process_bytes(&done(0), now);
-        let good = Rerun::Line {
-            line: "good".to_string(),
-            folder: None,
-        };
-        assert_eq!(pane.terminal.block_to_rerun(), good, "{refused:?}");
+        assert_eq!(kept_after(&mut pane, "good"), Rerun::NotKept, "{refused:?}");
+        assert_eq!(kept_after(&mut pane, "next"), line("next"), "{refused:?}");
+    }
+}
+
+/// Every door for the user's input but the submit (keys, a paste,
+/// bracketed or not) may leave bytes on the shell's own line: the
+/// next block keeps no line. The terminal's answers to a query, and
+/// Flux's own setup line, do not. Wrong builds: a door that says
+/// nothing (send, paste); an answer or the setup line that costs
+/// the next block its line.
+#[test]
+fn only_the_users_input_costs_the_next_block_its_line() {
+    type Door = fn(&mut Pane);
+    let doors: [(&str, Door, bool); 5] = [
+        ("a key", |p| assert!(p.send(b"\x10", Instant::now())), false),
+        (
+            "a paste",
+            |p| assert!(p.paste("git st", Instant::now())),
+            false,
+        ),
+        (
+            "a bracketed paste",
+            |p| {
+                p.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+                assert!(p.paste("git st", Instant::now()));
+            },
+            false,
+        ),
+        ("an answer", |p| assert!(p.reply(b"\x1b[?62c")), true),
+        (
+            "the setup line",
+            |p| {
+                assert!(p.send_setup(b"source x\r", Instant::now()));
+            },
+            true,
+        ),
+    ];
+    for (door, open, keeps) in doors {
+        let (mut pane, _) = recording_pane(false);
+        open(&mut pane);
+        let want = if keeps { line("ls") } else { Rerun::NotKept };
+        assert_eq!(kept_after(&mut pane, "ls"), want, "{door}");
     }
 }
 
@@ -262,7 +315,7 @@ fn the_echo_window_and_the_sidebars_next_change_end_on_the_dot() {
 /// plain shell's pane has the keys always and never a box.
 #[test]
 fn a_pane_says_who_has_the_keys_and_whether_it_has_a_box() {
-    let asked = |pane: &crate::Pane| (pane.program_has_keys(), pane.boxless());
+    let asked = |pane: &Pane| (pane.program_has_keys(), pane.boxless());
     let (mut pane, _) = recording_pane(false);
     assert_eq!(asked(&pane), (false, false), "at rest");
     pane.terminal.process_bytes(RUN, Instant::now());

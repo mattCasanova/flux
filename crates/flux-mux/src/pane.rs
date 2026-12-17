@@ -328,14 +328,36 @@ impl Pane {
 }
 
 impl Pane {
-    /// Send bytes to the shell, as the user's doing at `now`. Returns
-    /// false when the write failed.
+    /// Send bytes of the user's input to the program at `now`: keys,
+    /// a mouse report. Returns false when the write failed.
+    ///
+    /// The shell's own line may hold them now, so the command the
+    /// shell next runs is not known to be any line the box sends:
+    /// its block keeps no line ([`TerminalState::next_start_unknown`]).
+    /// Every door for the user's input but [`Pane::submit`] says so,
+    /// here, so no caller can leave it out.
     ///
     /// A failed write means the PTY is gone or wedged — the keystroke
     /// is lost either way, so it is logged (with the pane and size, not
     /// the bytes: they may be a password) rather than dropped in
     /// silence. The pane itself is closed by the PTY's `Exited` event.
+    ///
+    /// [`TerminalState::next_start_unknown`]: flux_terminal::state::TerminalState::next_start_unknown
     pub fn send(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
+        self.terminal.next_start_unknown();
+        self.write_input(bytes, now)
+    }
+
+    /// Send the shell a line of Flux's own (the integration script's
+    /// `source`), not the user's input: no block loses its line for
+    /// it.
+    pub fn send_setup(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
+        self.write_input(bytes, now)
+    }
+
+    /// Write input at `now`, saying nothing of what the shell's next
+    /// command is: the doors above say that.
+    fn write_input(&mut self, bytes: &[u8], now: std::time::Instant) -> bool {
         self.last_input = Some(now);
         self.reply(bytes)
     }
@@ -355,7 +377,9 @@ impl Pane {
 
     /// Write bytes that are not the user's doing — the terminal's own
     /// answers to a program's queries. Same as [`Pane::send`], but
-    /// does not count as input.
+    /// does not count as input, and leaves a line waiting for the
+    /// shell's next command as it was: the program that asked reads
+    /// the answer.
     pub fn reply(&mut self, bytes: &[u8]) -> bool {
         match self.pty.write(bytes) {
             Ok(()) => true,
@@ -379,13 +403,23 @@ impl Pane {
     /// ending in a return would be run. What is pasted is not always
     /// the user's own words: a web page can put text on the
     /// clipboard, and so can a program in a pane (OSC 52).
+    ///
+    /// It is the user's input, as [`Pane::send`] is: the block of the
+    /// shell's next command keeps no line.
     pub fn paste(&mut self, text: &str, now: std::time::Instant) -> bool {
+        self.terminal.next_start_unknown();
+        self.write_paste(text, now)
+    }
+
+    /// [`Pane::paste`], saying nothing of what the shell's next
+    /// command is.
+    fn write_paste(&mut self, text: &str, now: std::time::Instant) -> bool {
         if !self.terminal.is_bracketed_paste() {
-            return self.send(text.as_bytes(), now);
+            return self.write_input(text.as_bytes(), now);
         }
-        self.send(PASTE_START.as_bytes(), now)
-            && self.send(without_paste_end(text).as_bytes(), now)
-            && self.send(PASTE_END.as_bytes(), now)
+        self.write_input(PASTE_START.as_bytes(), now)
+            && self.write_input(without_paste_end(text).as_bytes(), now)
+            && self.write_input(PASTE_END.as_bytes(), now)
     }
 
     /// Submit a command line from the input editor and accept it.
@@ -397,17 +431,20 @@ impl Pane {
     /// trailing `\r` then accepts it in a single parse.
     ///
     /// Once the shell has had all of it, the terminal keeps the line
-    /// for the block it starts; a submit with a failed write is not
-    /// kept.
+    /// for the block it starts. A submit with a failed write may have
+    /// left part of itself on the shell's line: then the shell's next
+    /// command is not known, and its block keeps no line.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
         let sent = if line.contains('\n') {
-            self.paste(line, now)
+            self.write_paste(line, now)
         } else {
-            self.send(line.as_bytes(), now)
+            self.write_input(line.as_bytes(), now)
         };
-        let accepted = sent && self.send(b"\r", now);
+        let accepted = sent && self.write_input(b"\r", now);
         if accepted {
             self.terminal.submitted(line);
+        } else {
+            self.terminal.next_start_unknown();
         }
         accepted
     }

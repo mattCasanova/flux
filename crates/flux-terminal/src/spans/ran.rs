@@ -7,21 +7,36 @@
 //! opens ([`Ran`]). The grid's echo of a command is never read for
 //! this: it is a display string, cut short and joined with spaces.
 //!
-//! **A line waits only while that submit is the last thing Flux
-//! sent the shell from the box.** Every submit sets what waits: the
-//! line, when it is a command and nothing waits before it; unknown,
-//! when it is a second line, a blank line or a comment. Two lines
-//! cannot be told apart from a command that raced its `C`, or from a
-//! shell with no marks yet; and bash starts a command for a blank
-//! line or a comment, a start that must take no line. Every other
-//! key the box sends the shell at a prompt (Ctrl+C or another
-//! control key), and an empty Enter, which sends nothing, let what
-//! waits go (`forget_submitted`). A block with no line is accepted;
-//! a block with another block's line is the one thing that must not
-//! happen.
+//! **A line waits only while that submit is the last of the user's
+//! input to reach the shell.** Every submit sets what waits: the
+//! line, when it is a command sent whole and nothing waits before
+//! it; unknown, when it is a second line, a blank line or a comment.
+//! Two lines cannot be told apart from a command that raced its `C`,
+//! or from a shell with no marks yet; and bash starts a command for
+//! a blank line or a comment, a start that must take no line.
+//!
+//! Any other input of the user's that reaches the shell makes what
+//! waits unknown (`next_start_unknown`): keys typed to a running
+//! command or sent from the box at a prompt, a paste, a mouse
+//! report. The shell's own line may hold them, and
+//! then the next command it runs is that line and not the box's
+//! (`git st` typed while `sleep` runs, `atus` submitted after; or
+//! Ctrl+P recalling a line the submit is added to). The pane says so
+//! at each door it writes the user's input through. An empty Enter,
+//! which the box keeps back, does too. A block with no line is
+//! accepted; a block with another block's line is the one thing
+//! that must not happen.
 //!
 //! Known and left:
 //!
+//! - The first command after one the user typed into, and after a
+//!   Ctrl+C or another control key at the prompt, keeps no line.
+//! - The terminal's answers to a program's queries (device
+//!   attributes, the cursor's place) leave what waits as it was:
+//!   the program that asked reads them, and a prompt that asks at
+//!   every draw would otherwise cost every line. A program that
+//!   quits before it reads its answer leaves those bytes on the
+//!   shell's line.
 //! - A command entered in parts at a continuation prompt keeps no
 //!   line: that is two submits. One buffer of several lines (Shift
 //!   and Enter in the box) is one submit, kept whole.
@@ -83,8 +98,9 @@ pub(crate) enum Pending {
         line: String,
         folder: Option<PathBuf>,
     },
-    /// More than one line was sent: which one the next `C` runs is
-    /// not known.
+    /// Which line the next `C` runs is not known: more than one was
+    /// sent, or a blank or a comment, or input that was no line the
+    /// box submitted.
     Unknown,
 }
 
@@ -189,11 +205,10 @@ impl SpanTracker {
         self.pending.submitted(line, folder.map(Path::to_path_buf));
     }
 
-    /// No line waits for a `C` any more: the box sent the shell a key
-    /// since (Ctrl+C, or another control key), or took an empty
-    /// Enter.
-    pub(crate) fn forget_submitted(&mut self) {
-        self.pending = Pending::None;
+    /// The next `C` runs a line Flux does not know: the block it
+    /// opens keeps none.
+    pub(crate) fn next_start_unknown(&mut self) {
+        self.pending = Pending::Unknown;
     }
 
     /// Every block, oldest first, with what it ran.
