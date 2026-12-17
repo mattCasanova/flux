@@ -92,6 +92,12 @@ impl MuxState {
         // Asked first, by counting shells: the last one is not taken
         // out, and has no neighbor to look for.
         if tab.root.panes().len() < 2 {
+            if tab.page().is_none() && tab.focused_leaf().is_none() {
+                log::error!(
+                    "tab {} focuses {focus}, which is none of its leaves; with one shell left, the tab is reported empty",
+                    tab.id
+                );
+            }
             return true;
         }
         let Some(neighbor) = tab.root.neighbor_of(focus) else {

@@ -6,7 +6,7 @@
 use flux_terminal::PaneId;
 
 use super::super::support::{counted_mux, seed};
-use super::{H, V, shells};
+use super::{H, V, no_error, one_error, shells};
 use crate::{Layout, MuxState, NodeLayout};
 
 /// Three shells, `A | (B / C)`, in the folders `/s0`, `/s1` and `/s2`.
@@ -116,4 +116,24 @@ fn a_zoom_is_written_only_on_a_shell_over_other_shells() {
     assert!(mux.focus_leaf(ids[0]) && mux.tabs[0].toggle_zoom());
     assert!(mux.tabs[0].is_zoomed());
     assert_eq!(written(&mux), (0, false));
+}
+
+/// A lone shell zoomed with no surface to hide (no call makes one):
+/// written not zoomed, and said; the file reads back. Beside a surface
+/// the same zoom is written not zoomed, and nothing is said.
+#[test]
+fn a_lone_shell_zoomed_over_nothing_is_written_not_zoomed_and_said() {
+    let (mut mux, ids) = shells(&[]);
+    mux.tabs[0].zoomed = Some(ids[0]);
+    assert!(mux.tabs[0].is_zoomed());
+    let layout = one_error("zoomed on its one pane", || mux.layout().unwrap());
+    assert!(!layout.tabs[0].zoomed);
+    let text = layout.to_toml().unwrap();
+    assert_eq!(Layout::from_toml(&text).unwrap(), layout);
+
+    let (mut mux, ids) = shells(&[]);
+    mux.open_surface_at_edge(0.25).unwrap();
+    assert!(mux.focus_leaf(ids[0]) && mux.tabs[0].toggle_zoom());
+    let layout = no_error(|| mux.layout().unwrap());
+    assert!(!layout.tabs[0].zoomed);
 }

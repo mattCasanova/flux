@@ -68,6 +68,15 @@ fn no_error<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
+/// Run `work`, failing unless it logs exactly one error and that one
+/// holds `words`; what it returned.
+fn one_error<T>(words: &str, work: impl FnOnce() -> T) -> T {
+    let (out, log) = flux_testlog::logged(work);
+    let errors = flux_testlog::at(&log, log::Level::Error);
+    assert!(errors.len() == 1 && errors[0].contains(words), "{log:?}");
+    out
+}
+
 /// Whether the focus is on surface `id`, as `focused_leaf` says it.
 fn surface_focused(tab: &Tab, id: PaneId) -> bool {
     matches!(tab.focused_leaf(), Some(Leaf::Surface(s)) if s.id() == id)

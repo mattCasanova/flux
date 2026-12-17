@@ -79,14 +79,28 @@ impl TabLayout {
                 log::error!("tab {} focuses a pane it does not hold", tab.id);
                 0
             }),
-            // A zoomed surface is not written, and a shell zoomed over
-            // surfaces alone would be a lone pane zoomed, which
-            // `validate` refuses.
-            zoomed: tab.is_zoomed() && tab.visible_panes().len() == 1 && ids.len() > 1,
+            zoomed: written_zoom(tab, ids.len()),
             name: tab.name.clone(),
             root,
         })
     }
+}
+
+/// Whether `tab`, of `shells` shells, is written zoomed: only a shell
+/// zoomed over other shells. A zoomed surface is not written, and a
+/// shell zoomed over surfaces alone would be a lone pane zoomed, which
+/// `validate` refuses. A lone shell zoomed with no surface to hide
+/// should not happen (zoom needs two leaves): it is said, and written
+/// not zoomed.
+fn written_zoom(tab: &Tab, shells: usize) -> bool {
+    let shell_zoomed = tab.is_zoomed() && tab.visible_panes().len() == 1;
+    if shell_zoomed && shells < 2 && tab.surfaces().is_empty() {
+        log::error!(
+            "tab {} is zoomed on its one pane, with nothing to hide; it is written not zoomed",
+            tab.id
+        );
+    }
+    shell_zoomed && shells > 1
 }
 
 impl MuxState {

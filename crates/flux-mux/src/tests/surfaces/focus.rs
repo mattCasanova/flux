@@ -7,7 +7,7 @@ use flux_terminal::PaneId;
 use log::Level;
 
 use super::super::support::{mux_with_tabs, seed};
-use super::{H, ROOM, V, in_front, shells, surface_focused};
+use super::{H, ROOM, V, in_front, one_error, shells, surface, surface_focused};
 use crate::{Leaf, MuxState, Page, PaneNode};
 
 /// Give each shell of the first tab a title: its place, as a word.
@@ -235,4 +235,18 @@ fn focus_leaf_ends_zoom_unless_to_the_zoomed_leaf() {
     assert!(mux.tabs[0].is_zoomed(), "to the zoomed leaf, or refused");
     assert!(mux.focus_leaf(id));
     assert!(!mux.tabs[0].is_zoomed(), "to another leaf");
+}
+
+/// A tab of a surface and no shell at all (no call makes one) has no
+/// shell in front, and the error says so, not that one stands in.
+#[test]
+fn a_tab_of_surfaces_alone_has_no_shell_in_front_and_says_so() {
+    let mut mux = mux_with_tabs(1);
+    let tab = &mut mux.tabs[0];
+    tab.root = surface(50);
+    tab.focus = 50;
+    let front = one_error("holds no shell; no shell is in front", || {
+        in_front(&mux.tabs[0])
+    });
+    assert_eq!(front, None);
 }

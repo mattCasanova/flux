@@ -110,6 +110,8 @@ impl Tab {
     /// With a surface in focus and no shell under it that the tab
     /// holds, the first shell stands in, and the error is logged:
     /// every way a surface takes the focus notes the shell under it.
+    /// A tab of surfaces with no shell at all has none in front, and
+    /// says so.
     #[must_use]
     pub fn shell_in_front(&self) -> Option<&Pane> {
         let surface = match self.focused_leaf()? {
@@ -118,13 +120,24 @@ impl Tab {
         };
         self.shell_under
             .and_then(|id| self.root.find(id))
-            .or_else(|| {
-                log::error!(
-                    "surface {surface} has the focus, and the shell under it, {:?}, is not in its tab; the first shell stands in",
-                    self.shell_under
-                );
-                self.root.panes().into_iter().next()
-            })
+            .or_else(|| self.stand_in(surface))
+    }
+
+    /// The shell in front when surface `surface` has the focus and the
+    /// shell under it is not in the tab: the first shell, if any. A
+    /// bug either way, logged.
+    fn stand_in(&self, surface: PaneId) -> Option<&Pane> {
+        let first = self.root.panes().into_iter().next();
+        match first {
+            Some(_) => log::error!(
+                "surface {surface} has the focus, and the shell under it, {:?}, is not in its tab; the first shell stands in",
+                self.shell_under
+            ),
+            None => log::error!(
+                "surface {surface} has the focus, and its tab holds no shell; no shell is in front"
+            ),
+        }
+        first
     }
 
     /// Every surface in the tab, in layout order.

@@ -8,7 +8,7 @@ use log::Level;
 
 use super::super::dividers::Splits;
 use super::super::support::{mux_with_tabs, seed};
-use super::{H, ROOM, V, in_front, no_error, placed, rect_of, shells, surface_focused};
+use super::{H, ROOM, V, in_front, no_error, one_error, placed, rect_of, shells, surface_focused};
 use crate::MuxState;
 
 /// Open a surface beside shell `beside`, or at the edge.
@@ -204,4 +204,19 @@ fn the_last_shell_exiting_beside_a_surface_empties_the_tab_and_stays() {
     let tab = &mux.tabs[1];
     assert_eq!(tab.root.leaf_ids(), vec![shell, id]);
     assert!(surface_focused(tab, id));
+}
+
+/// One shell and a surface, the focus naming neither (a bug
+/// elsewhere): closing the focused leaf reports the tab empty, as for
+/// a lone shell, takes nothing out, and says so.
+#[test]
+fn a_focus_naming_no_leaf_beside_a_surface_is_said() {
+    let (mut mux, ids) = shells(&[]);
+    let id = mux.open_surface_at_edge(0.25).unwrap();
+    mux.tabs[0].focus = 999;
+    let empty = one_error("focuses 999, which is none of its leaves", || {
+        mux.close_focused_pane()
+    });
+    assert!(empty);
+    assert_eq!(mux.tabs[0].root.leaf_ids(), vec![ids[0], id]);
 }
