@@ -44,11 +44,11 @@ impl super::MouseState {
 
 impl App {
     /// A press on the sidebar or its toggle: switch or close a tab,
-    /// bring a group forward, show or hide the panel. Checked first, in every mode (the
-    /// panel sits outside the grid, so nothing below cares). True
-    /// when the press was taken. Chrome clicks are whole clicks:
-    /// their release must not land on the pane as a click of its
-    /// own.
+    /// bring a group forward, show or hide the panel. Checked first,
+    /// in every mode (the panel sits outside the grid, so nothing
+    /// below cares). True when the press was taken. Chrome clicks are
+    /// whole clicks: their release must not land on the pane as a
+    /// click of its own.
     pub(super) fn press_on_chrome(&mut self, pos: PhysicalPosition<f64>) -> bool {
         if self.view.sidebar_toggle_at_pixel(pos.x, pos.y) {
             self.mouse.swallow_release = true;
