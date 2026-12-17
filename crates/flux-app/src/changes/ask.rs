@@ -178,9 +178,10 @@ fn inherited_git_names() -> Vec<OsString> {
     git_names(std::env::vars_os())
 }
 
-/// One of git's two outputs, read as it comes.
-struct Stream {
-    socket: UnixStream,
+/// One of git's two outputs, read as it comes: a socket, or a
+/// stand-in in the tests.
+struct Stream<R = UnixStream> {
+    socket: R,
     bytes: Vec<u8>,
     most: usize,
     /// More came than `most`.
@@ -189,8 +190,8 @@ struct Stream {
     ended: bool,
 }
 
-impl Stream {
-    const fn new(socket: UnixStream, most: usize) -> Self {
+impl<R: Read> Stream<R> {
+    const fn new(socket: R, most: usize) -> Self {
         Self {
             socket,
             bytes: Vec::new(),
@@ -201,7 +202,12 @@ impl Stream {
     }
 
     /// Read what is there now, keeping up to `most`. True when
-    /// anything came.
+    /// anything came. It returns once past `most`, and after one read
+    /// in each call from then on: what it reads in a call is bounded
+    /// by `most` and one buffer, not by git ever pausing, so the
+    /// caller gets back to its clock (and stops git, for its output).
+    /// Past `most`, what comes is read and dropped, so git is not held
+    /// up writing it.
     fn drain(&mut self) -> io::Result<bool> {
         let mut buffer = [0_u8; 16 * 1024];
         let mut came = false;
@@ -215,6 +221,9 @@ impl Stream {
                     let (kept, over) = read.split_at(read.len().min(room));
                     self.bytes.extend_from_slice(kept);
                     self.over |= !over.is_empty();
+                    if self.over {
+                        return Ok(came);
+                    }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(came),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -371,4 +380,48 @@ fn first_line(bytes: &[u8]) -> String {
 /// A path as an argument.
 pub(super) fn arg(path: &[u8]) -> OsString {
     OsStr::from_bytes(path).to_os_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Read};
+
+    use super::Stream;
+
+    /// A writer that never pauses: each read fills the buffer, for
+    /// `left` reads, then would block. It counts the reads.
+    struct Flood {
+        left: usize,
+        reads: usize,
+    }
+
+    impl Read for Flood {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if self.left == 0 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            self.left -= 1;
+            self.reads += 1;
+            buffer.fill(b'x');
+            Ok(buffer.len())
+        }
+    }
+
+    /// Past its cap, a stream returns at once, and from then on reads
+    /// once a call: not until the writer pauses.
+    #[test]
+    fn a_stream_past_its_cap_returns_whatever_the_writer_does() {
+        let flood = Flood {
+            left: 10_000,
+            reads: 0,
+        };
+        let mut stream = Stream::new(flood, 40_000);
+        assert!(stream.drain().unwrap());
+        assert_eq!(
+            (stream.socket.reads, stream.bytes.len(), stream.over),
+            (3, 40_000, true)
+        );
+        assert!(stream.drain().unwrap());
+        assert_eq!((stream.socket.reads, stream.bytes.len()), (4, 40_000));
+    }
 }
