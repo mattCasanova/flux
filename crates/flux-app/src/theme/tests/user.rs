@@ -52,14 +52,15 @@ fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
         "the built-in one, not the file of the same name"
     );
 
-    // Each message leads with the cause and fits on a line.
+    // Each message leads with the cause and fits on a line. A name
+    // that is no theme is told every one there is: the built-in ones
+    // in their order, then the user's by name.
+    let missing = format!(
+        "no theme called \"missing\" (there are: {})",
+        names.join(", ")
+    );
     for (name, message) in [
-        (
-            "missing",
-            "no theme called \"missing\" (there are: tokyo-night-storm, tokyo-night, \
-                 tokyo-night-day, tokyo-night-neon, catppuccin-mocha, catppuccin-macchiato, \
-                 catppuccin-frappe, catppuccin-latte, broken, huge, paper)",
-        ),
+        ("missing", missing.as_str()),
         (
             "../paper",
             "\"../paper\" is not a theme name: use letters, digits, - and _",

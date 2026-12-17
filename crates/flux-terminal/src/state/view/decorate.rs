@@ -3,21 +3,10 @@
 //! that sticks to the top.
 
 use alacritty_terminal::grid::Dimensions;
-use flux_types::{CellFlags, Color, TerminalGrid, num};
+use flux_types::{CellFlags, TerminalGrid, num, tinted};
 
 use crate::spans::{AbsRow, Span};
 use crate::state::TerminalState;
-
-/// Opaque source-over blend; the tint's alpha is the strength.
-pub(super) fn blend_cell(bg: Color, tint: Color) -> Color {
-    let a = tint.a;
-    Color::new(
-        tint.r * a + bg.r * (1.0 - a),
-        tint.g * a + bg.g * (1.0 - a),
-        tint.b * a + bg.b * (1.0 - a),
-        1.0,
-    )
-}
 
 /// Human duration for the block header: sub-second in ms, sub-minute
 /// in tenths of a second, else m+s.
@@ -78,7 +67,7 @@ impl TerminalState {
                 let row = num::usize_from_i64(abs - lo);
                 for col in 0..self.cols {
                     let mut cell = *grid.get(row, col);
-                    cell.bg = blend_cell(cell.bg, tint);
+                    cell.bg = tinted(cell.bg, tint);
                     grid.set(row, col, cell);
                 }
             }
