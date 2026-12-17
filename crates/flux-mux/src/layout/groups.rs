@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::{LAYOUT_VERSION, Layout};
-use crate::state::{Group, MAX_GROUPS, MAX_TABS, MOST_NAME_CHARS};
+use crate::state::{Group, MAX_GROUPS, MAX_TABS};
 use crate::{GroupView, MuxState, Tab};
 
 /// The format written when the shells are in more than one group or
@@ -136,7 +136,7 @@ impl Layout {
 }
 
 /// One group's own fields: some tabs, a front among them, a name
-/// that is not blank and not too long.
+/// a file may hold (`name::check`).
 fn check_group(group: &GroupLayout) -> Result<()> {
     ensure!(group.tabs > 0, "a group holds no tabs");
     ensure!(
@@ -152,12 +152,7 @@ fn check_group(group: &GroupLayout) -> Result<()> {
         );
     }
     if let Some(name) = &group.name {
-        ensure!(!name.trim().is_empty(), "the name is blank");
-        let chars = name.chars().count();
-        ensure!(
-            chars <= MOST_NAME_CHARS,
-            "the name is {chars} characters; the most is {MOST_NAME_CHARS}"
-        );
+        crate::name::check(name)?;
     }
     Ok(())
 }

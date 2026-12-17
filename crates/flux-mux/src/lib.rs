@@ -12,6 +12,7 @@
 
 mod clipboard;
 pub mod layout;
+mod name;
 mod pane;
 mod state;
 mod tab;
@@ -19,6 +20,7 @@ mod tree;
 
 pub use clipboard::{CLIPBOARD_WINDOW, ClipboardWrite, ClipboardWrites};
 pub use layout::{Layout, NodeLayout, TabLayout};
+pub use name::MOST_NAME_CHARS;
 pub use pane::{
     Activity, ClipboardRefusals, ECHO_WINDOW, NAME_SETTLE, NewPane, Pane, QUIET_AFTER,
     TITLE_SETTLE, activity,

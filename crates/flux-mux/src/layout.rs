@@ -1,6 +1,6 @@
-//! A saveable picture of the tabs: their groups, splits and focus,
-//! and the folder each shell was in. Plain data with no live shell in
-//! it, so it can be written to a file and read back.
+//! A saveable picture of the tabs: their groups, names, splits and
+//! focus, and the folder each shell was in. Plain data with no live
+//! shell in it, so it can be written to a file and read back.
 //!
 //! [`MuxState::layout`] takes the picture; [`MuxState::restore`]
 //! rebuilds tabs from one, starting a fresh shell for each pane. What
@@ -67,6 +67,14 @@ pub struct TabLayout {
     /// pane can be zoomed, so there is no second number to get wrong.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub zoomed: bool,
+    /// The name the person gave the tab; absent when it has none, so
+    /// a file with no names is what it was before names. No version
+    /// number moves for it: a Flux from before names refuses a file
+    /// that holds one (it knows no such field), sets the file aside as
+    /// `last.toml.bad` and starts fresh, as a new version would make
+    /// it do. Private: only this crate builds a `TabLayout`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     /// The tab's tree of splits and panes.
     pub root: NodeLayout,
 }
@@ -157,9 +165,11 @@ impl Layout {
     /// the list of groups; if there are no tabs, or more tabs or panes
     /// than the limits; if the current tab or a tab's focus names
     /// something that is not there; if a tab with one pane is zoomed;
-    /// if a split's ratio is out of range; or if the list of groups
-    /// holds more than nine groups or does not describe the tabs. The
-    /// error says which.
+    /// if a split's ratio is out of range; if a tab's name is blank,
+    /// longer than 64 characters or holds a control character; or if
+    /// the list of groups holds more than nine groups, a group's name
+    /// is bad in the same way, or the list does not describe the tabs.
+    /// The error says which.
     pub fn validate(&self) -> Result<()> {
         self.check_version()?;
         ensure!(!self.tabs.is_empty(), "the layout has no tabs");
@@ -197,6 +207,9 @@ impl Layout {
             tab.root
                 .check_ratios()
                 .with_context(|| format!("in tab {index}"))?;
+            if let Some(name) = &tab.name {
+                crate::name::check(name).with_context(|| format!("in tab {index}"))?;
+            }
         }
         self.check_groups()
     }
@@ -282,6 +295,7 @@ impl MuxState {
                         0
                     }),
                     zoomed: tab.is_zoomed(),
+                    name: tab.name.clone(),
                     root,
                 };
                 Some((index, tab))
@@ -397,6 +411,7 @@ impl MuxState {
             .with_context(|| format!("pane {} is not in the tab that was built", layout.focus))?;
         let tab = Tab {
             id: self.next_tab_id,
+            name: layout.name.clone(),
             focus,
             root,
             attention: None,

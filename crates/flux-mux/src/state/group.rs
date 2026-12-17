@@ -15,9 +15,6 @@ use crate::tab::Tab;
 mod check;
 mod moves;
 
-/// The most characters a group's name keeps.
-pub(crate) const MOST_NAME_CHARS: usize = 64;
-
 /// One group of shells.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Group {
@@ -115,15 +112,15 @@ impl MuxState {
     }
 
     /// Name group `k`. `None`, an empty name or one of blanks alone
-    /// gives it back its number; a name is cut to 64 characters
-    /// (`MOST_NAME_CHARS`). Returns false when there is no group `k`.
+    /// gives it back its number. A name is kept as a tab's is (see
+    /// [`Self::name_tab`]): no control characters, no blanks at its
+    /// ends, at most [`MOST_NAME_CHARS`](crate::MOST_NAME_CHARS)
+    /// characters. Returns false when there is no group `k`.
     pub fn name_group(&mut self, k: usize, name: Option<String>) -> bool {
         let Some(group) = self.groups.get_mut(k) else {
             return false;
         };
-        group.name = name
-            .map(|name| name.chars().take(MOST_NAME_CHARS).collect::<String>())
-            .filter(|name| !name.trim().is_empty());
+        group.name = crate::name::kept(name);
         self.hold_groups();
         true
     }
