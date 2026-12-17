@@ -16,9 +16,11 @@ use crate::{MuxState, NewPane, Pane, PaneNode, SplitAxis, Tab};
 use flux_terminal::PaneId;
 use flux_types::Rect;
 use groups::GroupLayout;
+pub use within::Within;
 
 mod groups;
 mod picture;
+mod within;
 
 /// The format of a file with no groups: the shells in one group with
 /// no name.
@@ -150,7 +152,8 @@ impl Layout {
     /// longer than 64 characters or holds a control character; or if
     /// the list of groups holds more than nine groups, a group's name
     /// is bad in the same way, or the list does not describe the tabs.
-    /// The error says which.
+    /// The error says which; one in a tab or a group has [`Within`]
+    /// for its context.
     pub fn validate(&self) -> Result<()> {
         self.check_version()?;
         ensure!(!self.tabs.is_empty(), "the layout has no tabs");
@@ -185,11 +188,9 @@ impl Layout {
                 !tab.zoomed || panes > 1,
                 "tab {index} is zoomed but has only one pane"
             );
-            tab.root
-                .check_ratios()
-                .with_context(|| format!("in tab {index}"))?;
+            tab.root.check_ratios().context(Within::Tab(index))?;
             if let Some(name) = &tab.name {
-                crate::name::check(name).with_context(|| format!("in tab {index}"))?;
+                crate::name::check(name).context(Within::Tab(index))?;
             }
         }
         self.check_groups()

@@ -307,11 +307,38 @@ impl Canvas<'_> {
     /// text while it is being edited. Text too long for the field
     /// keeps its end in view.
     pub(crate) fn field(&mut self, rect: Rect, value: &str, editing: bool, hovered: bool) {
-        self.field_box(rect, editing, hovered);
-        let width = self.field_text(rect, value, false);
         if editing {
-            self.caret(rect.x + self.px(measure::FIELD_PAD) + width, Band::of(rect));
+            return self.field_at(rect, value, value.chars().count());
         }
+        self.field_box(rect, false, hovered);
+        self.field_text(rect, value, false);
+    }
+
+    /// A text field being typed in: the box ringed, `value`, and a
+    /// text cursor after its first `caret` characters. The text before
+    /// the cursor keeps its end in view; the text after it is cut
+    /// where the field ends. (The two are shaped apart, so a pair of
+    /// letters that kern may move a pixel as the cursor passes
+    /// between them.)
+    pub(crate) fn field_at(&mut self, rect: Rect, value: &str, caret: usize) {
+        self.field_box(rect, true, false);
+        let before: String = value.chars().take(caret).collect();
+        let after: String = value.chars().skip(caret).collect();
+        let pad = self.px(measure::FIELD_PAD);
+        let at = rect.x + pad + self.field_text(rect, &before, false);
+        self.caret(at, Band::of(rect));
+        if after.is_empty() {
+            return;
+        }
+        let size = self.pt(measure::LABEL_PT);
+        let room = (rect.x + rect.width - pad - at).max(0.0);
+        let shaped = self.text(&after, size, UiWeight::Regular, room);
+        self.draw(
+            &shaped,
+            at,
+            Band::of(rect).text_top(size),
+            self.ui.input_text,
+        );
     }
 
     /// A text field's box: ringed while it is being edited, lighter

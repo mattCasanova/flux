@@ -271,3 +271,20 @@ fn a_failed_read_ends_the_press_and_is_said_once() {
         assert_eq!(*noted.lock().unwrap(), asked, "{fails_at}: asked again");
     }
 }
+
+/// Files on the clipboard, and no text, paste nothing into a name
+/// being typed, and nothing into the prompt behind it: the field
+/// reads only text. Fails on paths pasted into the field, or a paste
+/// that reaches the box.
+#[test]
+fn files_on_the_clipboard_paste_nothing_into_a_name() {
+    let Some(mut t) = TestApp::new() else { return };
+    t.holding(Loaded {
+        files: Some(both_files()),
+        ..Loaded::default()
+    });
+    t.rename(Action::RenameTab);
+    t.act(Action::Paste);
+    assert_eq!(t.field(), (String::new(), 0));
+    assert_eq!((t.input(), t.written(0)), (String::new(), String::new()));
+}

@@ -25,6 +25,7 @@ pub use ui::kit::controls::Control;
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use ui::page::{PageHit, PageRow, PageView, RowPart};
 pub use ui::sidebar::{
-    GroupRow, SidebarEntry, SidebarHit, SidebarList, SidebarLook, SidebarRow, Sweep, TabStatus,
+    GroupRow, NameField, SidebarEntry, SidebarHit, SidebarList, SidebarLook, SidebarRow, Sweep,
+    TabStatus,
 };
 pub use ui::{CompletionMenu, MenuDetail, MenuSide, NoticeTone, PopupKind};
