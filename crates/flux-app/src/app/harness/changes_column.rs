@@ -3,7 +3,6 @@
 //! scroll actions act on it. Each test stands in a fake git.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use flux_renderer::{ChangesView, ColumnRow, LineKind};
 use log::Level;
@@ -52,17 +51,6 @@ impl TestApp {
     /// What the column shows now.
     fn shows(&mut self) -> ChangesView {
         self.app.column_shows().expect("a column is open")
-    }
-
-    /// Collect what the column hands the desktop to open.
-    fn catch_column_opens(&mut self) -> Arc<Mutex<Vec<Open>>> {
-        let opened = Arc::new(Mutex::new(Vec::new()));
-        let sink = opened.clone();
-        self.app.desktop.opener = Arc::new(move |what| {
-            sink.lock().unwrap().push(what.clone());
-            Ok(())
-        });
-        opened
     }
 
     /// The middle of the column.
@@ -169,7 +157,7 @@ fn column_keys_move_fold_and_send_the_shell_no_byte() {
     let Some(mut t) = column_in(&fake, &a) else {
         return;
     };
-    let _opens = t.catch_column_opens();
+    let _opens = t.catch_opens();
     let written = t.written(0);
     assert_eq!(selected(&t.shows()).as_deref(), Some("a.txt"));
     t.type_text("j");
@@ -211,7 +199,7 @@ fn enter_opens_the_file_and_c_copies_its_full_path() {
         return;
     };
     let full = a.canonicalize().unwrap().join("a.txt");
-    let opened = t.catch_column_opens();
+    let opened = t.catch_opens();
     t.key(NamedKey::Enter);
     assert_eq!(*opened.lock().unwrap(), [Open::File(full.clone())]);
     t.type_text("c");
@@ -227,7 +215,7 @@ fn a_file_not_on_disk_is_not_opened() {
     let Some(mut t) = column_in(&fake, &a) else {
         return;
     };
-    let opened = t.catch_column_opens();
+    let opened = t.catch_opens();
     t.type_text("j");
     t.key(NamedKey::Enter);
     assert!(opened.lock().unwrap().is_empty());
