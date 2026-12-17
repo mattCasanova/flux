@@ -2,7 +2,8 @@
 //! close button, and at the edges between them. The places are
 //! written out in pixels for the test app's 2x screen, so they hold
 //! whatever code works them out: a row is 92 px tall, the first
-//! starts 12 px under the titlebar, and the close button is a 36 px
+//! starts 68 px under the titlebar (12 px of pad, then the 56 px band
+//! that holds the plus), and the close button is a 36 px
 //! square whose left edge is 58 px in from the panel's right edge
 //! and whose top is 28 px under its row's.
 
@@ -15,7 +16,10 @@ use super::test_app::{RUNNING, TestApp};
 /// A row's height, in pixels.
 const ROW: f64 = 92.0;
 /// From the titlebar's foot to the first row's top.
-const FIRST: f64 = 12.0;
+const FIRST: f64 = 68.0;
+/// How many rows fit the test app's 1000 px window: ten with no
+/// titlebar, nine under the 68 px one of macOS.
+const FIT: usize = if cfg!(target_os = "macos") { 9 } else { 10 };
 /// The close button: its side, how far its left edge is in from the
 /// panel's right edge, and how far its top is under its row's.
 const BUTTON: f64 = 36.0;
@@ -56,21 +60,21 @@ fn with_tabs(count: usize) -> Option<TestApp> {
 #[test]
 fn a_press_on_each_row_shows_its_tab() {
     let Some(mut t) = with_tabs(11) else { return };
-    // Ten rows fit the 1000 px window, with or without a titlebar.
-    assert!(top_of(&t, 9) + ROW <= 1000.0 && top_of(&t, 10) + ROW > 1000.0);
-    for row in (0..10).rev() {
+    assert!(top_of(&t, FIT - 1) + ROW <= 1000.0 && top_of(&t, FIT) + ROW > 1000.0);
+    for row in (0..FIT).rev() {
         t.click(100.0, top_of(&t, row) + ROW / 2.0);
         assert_eq!(t.current_tab(), row, "row {row}");
-        assert_eq!(t.app.sidebar.hover, Some(row));
+        assert_eq!(t.app.sidebar.hovered_row(), Some(row));
     }
-    // A shorter window: the tenth row would end below its foot.
+    // A shorter window: the last of them would end below its foot.
+    let last = FIT - 1;
     t.app.handle_resize(1600, 950);
-    assert!(top_of(&t, 9) + 20.0 < 950.0 && top_of(&t, 9) + ROW > 950.0);
-    t.click(100.0, top_of(&t, 9) + 20.0);
+    assert!(top_of(&t, last) + 20.0 < 950.0 && top_of(&t, last) + ROW > 950.0);
+    t.click(100.0, top_of(&t, last) + 20.0);
     assert_eq!(t.current_tab(), 0, "a row not drawn was pressed");
-    assert_eq!(t.app.sidebar.hover, None);
-    t.click(100.0, top_of(&t, 8) + ROW / 2.0);
-    assert_eq!(t.current_tab(), 8, "the last row drawn");
+    assert!(t.app.sidebar.offers_nothing());
+    t.click(100.0, top_of(&t, last - 1) + ROW / 2.0);
+    assert_eq!(t.current_tab(), last - 1, "the last row drawn");
 }
 
 /// A row begins on its first pixel and ends before the next row's;
@@ -106,7 +110,7 @@ fn each_rows_close_button_is_where_it_was() {
     for row in 0..4 {
         let (x, y) = button_of(&t, row);
         t.move_to(x, y);
-        assert_eq!(t.app.sidebar.hover, Some(row));
+        assert_eq!(t.app.sidebar.hovered_row(), Some(row));
         let (left, top) = (x - BUTTON / 2.0, y - BUTTON / 2.0);
         assert_eq!(
             close(&mut t, left, top),
@@ -276,7 +280,7 @@ fn a_close_press_as_the_rail_finishes_opening_closes() {
     t.stop_clock();
     t.act(Action::SidebarRail);
     t.move_to(edge(&t) / 2.0, top_of(&t, 1) + ROW / 2.0);
-    assert_eq!(t.app.sidebar.hover, Some(1));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(1));
     // A frame most of the way open, its words nearly all shown.
     t.app.clock_ahead += std::time::Duration::from_millis(120);
     t.app.update_sidebar();
@@ -347,11 +351,16 @@ fn after_a_shell_exits_a_press_meets_the_tab_now_there() {
 #[test]
 fn a_rows_card_goes_when_a_resize_leaves_the_row_undrawn() {
     let Some(mut t) = with_tabs(11) else { return };
-    t.move_to(100.0, top_of(&t, 9) + ROW / 2.0);
+    let last = FIT - 1;
+    t.move_to(100.0, top_of(&t, last) + ROW / 2.0);
     let (_, _, top) = t.app.sidebar.last_card.clone().expect("a card");
-    assert_eq!(i64::from(top), num::i64_from_f64(top_of(&t, 9)));
+    assert_eq!(i64::from(top), num::i64_from_f64(top_of(&t, last)));
     t.app.handle_resize(1600, 950);
-    assert_eq!(t.app.sidebar.hover, Some(9), "the pointer did not move");
+    assert_eq!(
+        t.app.sidebar.hovered_row(),
+        Some(last),
+        "the pointer did not move"
+    );
     assert!(
         t.app.sidebar.last_card.is_none(),
         "a card for a row not drawn"

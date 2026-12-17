@@ -111,6 +111,11 @@ pub(crate) const NOTICE_SHADOW_ALPHA: f32 = 0.35;
 
 /// Space between the titlebar and the first entry.
 pub(crate) const SIDEBAR_TOP_PAD: f32 = 6.0;
+/// The band over the first entry: it holds the plus button.
+pub(crate) const SIDEBAR_HEAD: f32 = 28.0;
+/// The plus button: the square that can be pressed. Its icon is
+/// `SIDEBAR_ICON`.
+pub(crate) const SIDEBAR_PLUS: f32 = 22.0;
 /// Height of one entry: a title line over a dim line.
 pub(crate) const SIDEBAR_ENTRY: f32 = 46.0;
 /// Space between the panel's edge and an entry's highlight, and

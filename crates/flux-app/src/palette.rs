@@ -1,4 +1,5 @@
-//! What the shortcut cheat sheet and the command palette show.
+//! What the shortcut cheat sheet, the command palette and the
+//! sidebar plus's menu show.
 //!
 //! Pure functions from the action registry and the live keymap to an
 //! [`OverlayPanel`]; the renderer draws it, `app/overlays.rs` handles
@@ -8,6 +9,10 @@ use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::num;
 
 use crate::keys::{Action, Category, Keymap};
+
+mod plus_menu;
+
+pub(crate) use plus_menu::PlusMenu;
 
 /// Shown where an action has no chord bound.
 const UNBOUND: &str = "—";
@@ -104,6 +109,7 @@ pub(crate) fn cheat_sheet(keymap: &Keymap) -> OverlayPanel {
         footer: format!("Esc closes · {palette} runs any of these by name · rebind in [keys]"),
         min_column_cells: 0,
         clear_backdrop: false,
+        menu_at: None,
     }
 }
 
@@ -363,6 +369,7 @@ impl Palette {
             footer,
             min_column_cells: widest_row,
             clear_backdrop: false,
+            menu_at: None,
         }
     }
 }

@@ -167,6 +167,6 @@ fn the_settings_tab_has_no_card(t: &mut TestApp) {
     t.act(Action::OpenSettings);
     let (x, y) = t.sidebar_entry(1);
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar.hover, Some(1));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(1));
     assert!(t.app.sidebar.last_card.is_none());
 }

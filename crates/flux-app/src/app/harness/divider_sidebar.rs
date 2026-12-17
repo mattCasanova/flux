@@ -33,7 +33,7 @@ impl TestApp {
     /// No row of the sidebar is lit, and the rail is not opening.
     #[track_caller]
     fn held_over_nothing(&self) {
-        assert_eq!(self.app.sidebar.hover, None, "a row is lit");
+        assert!(self.app.sidebar.offers_nothing(), "a row is lit");
         assert!(!self.app.sidebar.rail.opening(), "the rail is opening");
     }
 }
@@ -95,7 +95,7 @@ fn the_release_over_the_sidebar_lights_its_row_or_opens_the_rail() {
         if rail {
             assert!(t.app.sidebar.rail.opening(), "the rail did not open");
         } else {
-            assert_eq!(t.app.sidebar.hover, Some(0), "the row is not lit");
+            assert_eq!(t.app.sidebar.hovered_row(), Some(0), "the row is not lit");
         }
     }
 }

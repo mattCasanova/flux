@@ -120,6 +120,7 @@ pub(super) const fn full(width: f32) -> flux_renderer::SidebarLook {
         top: 0.0,
         labels: 1.0,
         floating: false,
+        plus_lit: false,
     }
 }
 
@@ -263,6 +264,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
         top: 0.0,
         labels,
         floating,
+        plus_lit: false,
     };
 
     // Closed: nothing is drawn right of the rail, and the dot is on.

@@ -137,6 +137,14 @@ impl TestApp {
         std::fs::read_to_string(scratch.dir().join("config.toml")).unwrap()
     }
 
+    /// Save the config in `scratch` with its first `find` made `to`,
+    /// as another program would, and let Flux look.
+    pub(super) fn save_config(&mut self, scratch: &Scratch, find: &str, to: &str) {
+        let text = Self::config_text(scratch).replacen(find, to, 1);
+        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
+        self.look();
+    }
+
     pub(super) fn picker_open(&self) -> bool {
         matches!(self.app.overlays.popup, PopupState::Themes)
     }

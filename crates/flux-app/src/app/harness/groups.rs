@@ -101,7 +101,7 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     let (x, y) = t.sidebar_entry(3);
     let below = y + f64::from(t.sidebar_row(3).height);
     t.move_to(x, below);
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
     t.act(Action::Find);
     // A viewport no layout would give: one laid out again loses it.
     let unlaid = flux_types::Rect::new(1.0, 2.0, 3.0, 4.0);
@@ -115,7 +115,7 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     let viewport = t.app.term.mux.focused_pane().unwrap().viewport;
     assert_eq!(viewport, unlaid, "no pane laid out again");
     assert_eq!(t.resize_count(0), told, "its shell told nothing");
-    assert_eq!(t.app.sidebar.hover, Some(4), "the moved tab's row");
+    assert_eq!(t.app.sidebar.hovered_row(), Some(4), "the moved tab's row");
     let (x, y) = t.sidebar_close_shown(4).expect("its close button");
     t.click(x, y);
     assert_eq!(t.tabs(), 3);
@@ -152,10 +152,10 @@ fn a_move_during_a_selection_drag_shows_no_close_button() {
     let (x, y) = t.sidebar_entry(3);
     t.move_to(x, y);
     assert!(t.app.mouse.dragging(), "a selection is being dragged");
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
     t.act(Action::MoveTabPrevGroup);
     assert_eq!(t.group_tabs(), [0..2, 2..3]);
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
     assert!((0..4).all(|row| t.sidebar_close_shown(row).is_none()));
     t.mouse_up();
 }

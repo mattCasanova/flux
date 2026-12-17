@@ -76,7 +76,7 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
         "the panes keep the rail's room"
     );
     assert_eq!(t.app.term.mux.focused_pane().unwrap().terminal.cols(), cols);
-    let (.., labels, floating) = t.app.sidebar.last_drawn.clone().unwrap();
+    let (.., labels, floating, _) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!(
         (labels, floating),
         (1000, true),
@@ -93,7 +93,7 @@ fn the_rail_opens_under_the_pointer_and_closes_when_it_leaves() {
     t.move_to(f64::from(full) + 200.0, y);
     assert!(!t.app.sidebar.rail.opening());
     t.settle_rail();
-    let (.., labels, floating) = t.app.sidebar.last_drawn.clone().unwrap();
+    let (.., labels, floating, _) = t.app.sidebar.last_drawn.clone().unwrap();
     assert_eq!((labels, floating), (0, false), "closed again");
 }
 
@@ -190,7 +190,7 @@ fn an_open_rail_takes_clicks_over_the_settings_page() {
     assert_eq!(t.current_tab(), 1);
     let (_, full, y) = t.open_rail();
     t.move_to(full - 60.0, y);
-    assert_eq!(t.app.sidebar.hover, Some(0), "the entry is hovered");
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0), "the entry is hovered");
     t.click(full - 60.0, y);
     assert_eq!(t.current_tab(), 0, "the click chose the tab");
 }
@@ -253,7 +253,7 @@ fn a_pointer_ahead_of_the_opening_rail_keeps_it_open() {
     assert!(f64::from(t.app.sidebar_drawn_px(t.app.now())) < full - 40.0);
     t.move_to(full - 30.0, y);
     assert!(t.app.sidebar.rail.opening());
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
 
     // On the way closed it has only what is drawn.
     t.settle_rail();
@@ -357,7 +357,7 @@ fn the_close_button_is_there_only_when_the_rail_is_fully_open() {
     );
     let x = f64::from(t.app.sidebar_drawn_px(t.app.now())) - 20.0;
     t.move_to(x, y);
-    assert_eq!(t.app.sidebar.hover, Some(0));
+    assert_eq!(t.app.sidebar.hovered_row(), Some(0));
     assert_eq!(t.app.tab_close_at_pixel(x, y), None, "a button not drawn");
 
     t.settle_rail();

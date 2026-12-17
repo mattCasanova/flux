@@ -324,6 +324,7 @@ fn the_quiet_doors_have_one_caller_each() {
     QUIET_DOORS.check("`Pane::send_setup` and `Pane::reply` are called");
 }
 
+mod programs;
 mod world;
 
 #[cfg(test)]

@@ -51,6 +51,7 @@ pub(super) fn look(stage: Stage, width: f32, labels: f32, floating: bool) -> Sid
         top: stage.top(),
         labels,
         floating,
+        plus_lit: false,
     }
 }
 
@@ -165,6 +166,26 @@ pub(crate) fn sidebar_scenes(camera: &mut Camera) {
     }
 }
 
+/// The plus lit, as under the pointer or with its menu open: on the
+/// full panel and on the rail.
+pub(crate) fn sidebar_plus_scenes(camera: &mut Camera) {
+    camera.shot("sidebar-plus-lit", |renderer, stage| {
+        let lit = SidebarLook {
+            plus_lit: true,
+            ..look(stage, 240.0, 1.0, false)
+        };
+        renderer.set_sidebar(&SidebarList::of_tabs(tabs(7)), 2, None, lit);
+    });
+    camera.shot("sidebar-rail-plus-lit", |renderer, stage| {
+        let rail = SidebarLook {
+            width: renderer.sidebar_rail_width(),
+            plus_lit: true,
+            ..look(stage, 0.0, 0.0, false)
+        };
+        renderer.set_sidebar(&SidebarList::of_tabs(tabs(7)), 1, None, rail);
+    });
+}
+
 /// The panel as a rail, and at the two widths either side of where
 /// its words start to show.
 pub(crate) fn sidebar_rail_scenes(camera: &mut Camera) {
@@ -179,6 +200,7 @@ pub(crate) fn sidebar_rail_scenes(camera: &mut Camera) {
                 top: stage.top(),
                 labels,
                 floating,
+                plus_lit: false,
             };
             renderer.set_sidebar(&SidebarList::of_tabs(tabs(7)), 1, Some(2), rail);
         });

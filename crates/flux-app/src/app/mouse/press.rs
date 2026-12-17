@@ -10,9 +10,13 @@ use flux_types::num;
 
 use super::super::{App, PopupState};
 
-const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
+/// How long after one press another may come and still be one run of
+/// clicks. The click guard lasts as long.
+pub(in crate::app) const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(500);
 
-const MULTI_CLICK_DIST_PX: f64 = 5.0;
+/// How far apart, in pixels, two presses may land and still be one
+/// run of clicks. The click guard's slack is never less.
+pub(super) const MULTI_CLICK_DIST_PX: f64 = 5.0;
 
 impl super::MouseState {
     /// Note a press at `pos`, at `now`, and which it is of a run:

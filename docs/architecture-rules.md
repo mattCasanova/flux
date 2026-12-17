@@ -189,6 +189,18 @@ setup line in `app/initialize.rs`, the terminal's answers in
 `app/terminal_events.rs`, and `Pane`'s own writes; the user's bytes
 go through `send`, `paste` or `submit`.
 
+**Making a program.** No code of Flux's, tests included, gives a
+file an execute bit in its own process (`doors/programs.rs`): a call
+of `from_mode(`, `set_mode(`, `.mode(` or `::mode(` whose number has
+one, or whose mode is not a number the rule can read, is a fault. A
+test that wrote a program and ran it failed on Linux, now and then,
+with "Text file busy": a child another test started while the file
+was open for writing still had it open. A test writes a program with
+`write_program` (`flux-app/src/changes/tests/repo.rs`), from a child
+that has ended when it returns. Two lines are let be by name, for
+files nothing runs: a mode git reads (`changes/tests/diff_real.rs`)
+and a folder's (`app/menu_detail.rs`).
+
 **Why.** Each of these is where a program hurts itself or its user:
 memory, other processes, races, time that tests cannot move, the
 user's files, the user's environment, bytes typed into a shell, a
@@ -197,8 +209,10 @@ the thing, and a test can stand in front of it.
 
 **Checked by** one test for each row (`unsafe_is_in_two_files`,
 `a_program_is_started_in_four_files`, …,
-`a_pty_is_written_to_only_by_its_pane`). Shipped code only: tests
-may write scratch files and read the clock.
+`a_pty_is_written_to_only_by_its_pane`,
+`no_program_is_made_in_flux_s_own_process`). Shipped code only, but
+for `wgpu`, `winit` and making a program: tests may write scratch
+files and read the clock.
 
 **Cannot see.**
 - A guarded module handed on under another name by another
@@ -213,6 +227,9 @@ may write scratch files and read the clock.
   A file written by a program Flux starts.
 - A thread started by a package (`portable_pty`, `winit`, `wgpu`).
 - Inside `flux-mux`, a PTY held under a name without `pty` in it.
+- A program made with an execute bit it had already: `fs::copy` of
+  a program, a file written over one, or a mode copied from another
+  file's metadata.
 - Inside a file on a list, how much it does: the list says which
   files, the review says what. The lists are by file, not by
   function.
@@ -664,7 +681,8 @@ refused.
   be missed. So may a function whose signature holds a brace
   (`fn a<const N: usize = { 1 }>()`), for the exceptions that name
   a function.
-- **Test code.** Rules 5, 6, 7, the swallowed-error rules, the
+- **Test code.** Rules 5 (but for `wgpu`, `winit` and making a
+  program), 6, 7, the swallowed-error rules, the
   counts and the rule on global state read shipped code only. What is shipped is told by
   `#[cfg(test)]`, `#[test]` and cargo's `tests` and `examples`
   folders.

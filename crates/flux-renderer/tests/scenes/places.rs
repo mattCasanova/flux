@@ -5,7 +5,7 @@ use super::card::card_cases;
 use super::history::{HISTORY_CASES, history_rows, key_hints};
 use super::in_turn::pane_origin;
 use super::menu::{MENU_CASES, detail_cases, show_menu, show_no_menu};
-use super::overlay::{palette, sheet, sheet_sections};
+use super::overlay::{palette, plus_menu, sheet, sheet_sections};
 use super::page::{control_rows, page, page_area};
 use super::panes::{CURSOR_CASES, styled_grid, view};
 use super::sidebar::{SIDEBAR_CASES, look, tabs};
@@ -85,8 +85,8 @@ fn places_of_measures(out: &mut String, camera: &Camera) {
     }
 }
 
-/// What of the sidebar's rows every point is over and where each row
-/// is, for every sidebar scene; and that a panel taken down leaves no
+/// What of the sidebar every point is over and where its plus and
+/// each row is, for every sidebar scene; and that a panel taken down leaves no
 /// row behind.
 fn places_of_sidebar(out: &mut String, camera: &Camera) {
     let stage = camera.stage;
@@ -103,10 +103,12 @@ fn places_of_sidebar(out: &mut String, camera: &Camera) {
 }
 
 /// What of the sidebar on `renderer` every point is over, and where
-/// a few of its rows are.
+/// its plus and a few of its rows are.
 fn sidebar_places(out: &mut String, renderer: &Renderer, stage: Stage, name: &str) {
     let hits = swept(stage, |x, y| format!("{:?}", renderer.sidebar_hit(x, y)));
     writeln!(out, "sidebar {name} hits {hits}").unwrap();
+    let plus = renderer.sidebar_plus_rect();
+    writeln!(out, "sidebar {name} plus {plus:?}").unwrap();
     for row in [0, 1, 7, 40] {
         let rect = renderer.sidebar_row_rect(row);
         writeln!(out, "sidebar {name} {row} {rect:?}").unwrap();
@@ -268,6 +270,8 @@ fn places_of_overlays(out: &mut String, camera: &Camera) {
         ("palette-many", palette("a", 60, Some(2))),
         ("palette-none", palette("zzz", 0, None)),
         ("palette-headed", headed),
+        ("plus-menu", plus_menu(1, (40, 70))),
+        ("plus-menu-at-the-edge", plus_menu(0, (5000, 5000))),
     ] {
         let mut renderer = camera.renderer(GlyphStyle::Regular);
         renderer.set_overlay(Some(&panel));

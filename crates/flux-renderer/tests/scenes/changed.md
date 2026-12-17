@@ -156,3 +156,17 @@ macOS job is.
 - window-font-not-installed@*.png: the row of box lines, eighths and shades is drawn by rule, not by the font: its lines run to the cell's edges and meet the rows above and below, the eighths step up to a whole block, and each shade is one flat color
 - pane-dim@*.png: the full block and the shades, full and dim, are drawn by rule: each fills its cell to the edges, and each shade is one flat color
 - cursor-on-dim@*.png: the full block and the shades, full and dim, are drawn by rule: each fills its cell to the edges, and each shade is one flat color
+- sidebar-bars@*.png: the rows start 28 pt lower, under a band that holds the plus button over the icons
+- sidebar-bars-wide@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-floating@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-group*@*.png: the group and tab rows, 28 pt lower under the plus button's band
+- sidebar-h*@*.png: the same rows, 28 pt lower under the plus button's band, the hovered row with them
+- sidebar-just-open@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-more-than-fit@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-n*@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-one@*.png: the same rows, 28 pt lower under the plus button's band
+- sidebar-rail*@*.png: the rail's icons, 28 pt lower under the plus button's band
+- sidebar-statuses@*.png: the same rows, 28 pt lower under the plus button's band
+- card-*@*.png: the sidebar under the card has the plus button's band, so its rows start 28 pt lower
+- window-everything@*.png: its sidebar has the plus button's band, so its rows start 28 pt lower
+- places@*.txt: the sidebar's rows start 28 pt lower, under the plus button's band; the sweep of its hits now meets the plus, each sidebar scene says where its plus is, and two menus let down from a point are swept with the overlays

@@ -70,6 +70,7 @@ fn rail(renderer: &flux_renderer::Renderer, stage: Stage) -> SidebarLook {
         top: stage.top(),
         labels: 0.0,
         floating: false,
+        plus_lit: false,
     }
 }
 

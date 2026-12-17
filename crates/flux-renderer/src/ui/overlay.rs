@@ -1,8 +1,10 @@
 //! The overlay panel — one modal box drawn over a dimmed window.
 //!
-//! Two features share it: the shortcut cheat sheet (several columns of
-//! headed rows, nothing selected) and the command palette (a search
-//! line, one column, a highlighted row). The app decides the content;
+//! Several features share it: the shortcut cheat sheet (several
+//! columns of headed rows, nothing selected), the command palette (a
+//! search line, one column, a highlighted row) and a menu let down
+//! from a point (one column, a highlighted row, no title). The app
+//! decides the content;
 //! this module decides where every string goes ([`layout()`], pure and
 //! tested) and paints it.
 
@@ -39,6 +41,20 @@ pub struct OverlayPanel {
     /// Leave the window behind the panel undimmed: for a panel whose
     /// choices show in that window as they are highlighted.
     pub clear_backdrop: bool,
+    /// Let the panel down from this point, in pixels, as a menu: its
+    /// top left corner there, moved left and up as far as it must to
+    /// stay in the window; no title line; no wider than its rows (or
+    /// `min_column_cells`); one column, whatever the window's height.
+    pub menu_at: Option<(u32, u32)>,
+}
+
+impl OverlayPanel {
+    /// Its rows are there to be picked, so the one under the pointer
+    /// is marked: a palette's (under a search line) or a menu's. A
+    /// sheet's rows are for reading.
+    const fn picks(&self) -> bool {
+        self.query.is_some() || self.menu_at.is_some()
+    }
 }
 
 /// A group of rows, under a heading if it has one.
@@ -143,7 +159,7 @@ impl Renderer {
         self.overlay_hover = row;
         match self.overlay_panel.clone() {
             // Rows for reading are not marked: nothing to draw again.
-            Some(panel) if panel.query.is_none() => false,
+            Some(panel) if !panel.picks() => false,
             Some(panel) => {
                 self.set_overlay(Some(&panel));
                 true
@@ -173,7 +189,7 @@ impl Renderer {
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let (max_cols, max_rows) = self.overlay_max_cells();
         let placed = layout(panel, max_cols, max_rows);
-        let rect = self.overlay_place(&placed, panel.query.is_some());
+        let rect = self.overlay_place(&placed, panel);
         let (cell_w, cell_h) = self.overlay_grid();
         let grid = Grid {
             x: rect.x,
@@ -208,22 +224,30 @@ impl Renderer {
         self.rebuild_combined_buffer();
     }
 
-    /// Where a panel laid out as `placed` goes in the window: in the
-    /// middle, or `pinned` near the top so that results growing or
-    /// shrinking do not move it. On whole pixels: a box whose edge
-    /// falls between two loses half of its border there.
-    fn overlay_place(&self, placed: &Layout, pinned: bool) -> Rect {
+    /// Where `panel`, laid out as `placed`, goes in the window: let
+    /// down from its point as a menu, held inside the window; else in
+    /// the middle, or near the top for a search line, so that results
+    /// growing or shrinking do not move it. On whole pixels: a box
+    /// whose edge falls between two loses half of its border there.
+    fn overlay_place(&self, placed: &Layout, panel: &OverlayPanel) -> Rect {
         let (cell_w, cell_h) = self.overlay_grid();
         let window_w = num::f32_from_u32(self.gpu.surface_config.width);
         let window_h = num::f32_from_u32(self.gpu.surface_config.height);
         let panel_w = num::f32_from_usize(placed.cols) * cell_w;
         let panel_h = num::f32_from_usize(placed.rows) * cell_h;
-        let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
-        let free_h = (window_h - self.content_top - panel_h).max(0.0);
-        let y = if pinned {
-            self.content_top + cell_h.min(free_h)
+        let (x, y) = if let Some((at_x, at_y)) = panel.menu_at {
+            let x = num::f32_from_u32(at_x).min(window_w - panel_w).max(0.0);
+            let y = num::f32_from_u32(at_y).min(window_h - panel_h);
+            (x.floor(), y.max(self.content_top))
         } else {
-            self.content_top + (free_h * 0.5).floor()
+            let x = ((window_w - panel_w) * 0.5).max(0.0).floor();
+            let free_h = (window_h - self.content_top - panel_h).max(0.0);
+            let y = if panel.query.is_some() {
+                self.content_top + cell_h.min(free_h)
+            } else {
+                self.content_top + (free_h * 0.5).floor()
+            };
+            (x, y)
         };
         Rect::new(x, y.round(), panel_w.round(), panel_h.round())
     }

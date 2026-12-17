@@ -1,7 +1,7 @@
-//! Scenes of the overlay: cheat sheets, palettes, and both in small
-//! windows.
+//! Scenes of the overlay: cheat sheets, palettes, both in small
+//! windows, and the menu let down from the sidebar's plus.
 
-use crate::stage::Camera;
+use crate::stage::{Camera, Stage};
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::num;
 
@@ -89,6 +89,7 @@ pub(super) fn palette(query: &str, rows: usize, selected: Option<usize>) -> Over
         footer: "↑↓ to move · Enter to run".into(),
         min_column_cells: 56,
         clear_backdrop: false,
+        menu_at: None,
     }
 }
 
@@ -171,6 +172,51 @@ pub(crate) fn overlay_window_scenes(camera: &mut Camera) {
             );
             renderer.set_overlay(Some(&panel));
             renderer.set_overlay_hover(Some(1));
+        });
+    }
+}
+
+/// The plus's menu, its row `selected` picked, let down from `at`.
+pub(super) fn plus_menu(selected: usize, at: (u32, u32)) -> OverlayPanel {
+    OverlayPanel {
+        sections: vec![section(
+            None,
+            &[("New tab", "Cmd+T"), ("New group", "Cmd+Shift+T")],
+        )],
+        selected: Some(selected),
+        columns: 1,
+        clear_backdrop: true,
+        menu_at: Some(at),
+        ..OverlayPanel::default()
+    }
+}
+
+/// A point near the window's top left corner, below the titlebar:
+/// about where the plus of a sidebar would be.
+fn under_the_plus(stage: Stage) -> (u32, u32) {
+    (
+        num::u32_from_f32(stage.px(13.0)),
+        num::u32_from_f32(stage.top() + stage.px(31.0)),
+    )
+}
+
+/// The plus's menu: its first row picked, its second, and let down
+/// from the window's bottom right corner (moved up and left into the
+/// window), the pointer on its other row.
+pub(crate) fn plus_menu_scenes(camera: &mut Camera) {
+    for (name, selected, corner, hover) in [
+        ("plus-menu", 0, false, None),
+        ("plus-menu-second-row", 1, false, Some(0)),
+        ("plus-menu-at-the-edge", 0, true, Some(1)),
+    ] {
+        camera.shot(name, |renderer, stage| {
+            let at = if corner {
+                (stage.width, stage.height)
+            } else {
+                under_the_plus(stage)
+            };
+            renderer.set_overlay(Some(&plus_menu(selected, at)));
+            renderer.set_overlay_hover(hover);
         });
     }
 }

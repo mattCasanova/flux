@@ -32,7 +32,20 @@ pub(crate) type SidebarState = (
     // panel lies over the panes.
     u32,
     bool,
+    // Whether the plus is lit: the pointer is on it, or its menu is
+    // open.
+    bool,
 );
+
+/// What of the sidebar the pointer is over, and is offered: one thing
+/// at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hover {
+    /// A row: a tab's shows its close button, and its card.
+    Row(usize),
+    /// The plus over the rows: it is lit.
+    Plus,
+}
 
 /// The sidebar: whether and how it is shown, and what was last
 /// drawn of it. (Its width is the config's.)
@@ -58,8 +71,8 @@ pub(crate) struct Sidebar {
     /// When the event loop must wake by itself to refresh the sidebar
     /// (a program's name settling, or it going quiet).
     pub(crate) wakeup: Option<std::time::Instant>,
-    /// The row under the pointer: a tab's shows a close button.
-    pub(crate) hover: Option<usize>,
+    /// What the pointer is over and is offered: a row or the plus.
+    hover: Option<Hover>,
     /// The card on show beside the hovered entry, and where: what
     /// was last handed to the renderer.
     pub(crate) last_card: Option<(flux_renderer::SidebarCard, u32, u32)>,
@@ -97,6 +110,21 @@ impl Sidebar {
         self.last_drawn = None;
         self.row_of.clear();
         self.last_card = None;
+    }
+
+    /// The row under the pointer, if it is on a row.
+    pub(super) const fn hovered_row(&self) -> Option<usize> {
+        match self.hover {
+            Some(Hover::Row(row)) => Some(row),
+            Some(Hover::Plus) | None => None,
+        }
+    }
+
+    /// For tests: the pointer is offered nothing, no row and not the
+    /// plus.
+    #[cfg(test)]
+    pub(super) const fn offers_nothing(&self) -> bool {
+        self.hover.is_none()
     }
 
     /// How far the rail is open at `now`, from 0 to 1. A full panel
@@ -160,9 +188,15 @@ impl App {
         self.sidebar.sweep.sliding = sliding;
         // Height is part of the state: the panel spans the window, so a
         // resize must rebuild even when the entries didn't change.
-        let hovered = self.sidebar.hover.filter(|row| *row < list.rows.len());
+        let hovered = self
+            .sidebar
+            .hovered_row()
+            .filter(|row| *row < list.rows.len());
         let (width_px, shown) = drawn_panel(width, labels);
-        let state = (list, focused, hovered, width_px, height, shown, floating);
+        let plus_lit = self.plus_lit();
+        let state = (
+            list, focused, hovered, width_px, height, shown, floating, plus_lit,
+        );
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             let top = self.view.titlebar_height_px();
             if let Some(renderer) = &mut self.view.renderer {
@@ -171,6 +205,7 @@ impl App {
                     top,
                     labels,
                     floating,
+                    plus_lit,
                 };
                 renderer.set_sidebar(&state.0, focused, hovered, look);
             }
@@ -189,7 +224,7 @@ impl App {
         // Nothing slides in a sidebar that is not shown.
         self.sidebar.sweep.sliding = false;
         let none = flux_renderer::SidebarList::of_tabs(Vec::new());
-        let state = (none, 0, None, 0, height, 0, false);
+        let state = (none, 0, None, 0, height, 0, false, false);
         self.sidebar.row_of.clear();
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             self.sidebar.last_drawn = Some(state);
@@ -197,6 +232,12 @@ impl App {
                 renderer.hide_sidebar();
             }
         }
+    }
+
+    /// The plus is lit: the pointer is on it, or its menu is open.
+    const fn plus_lit(&self) -> bool {
+        matches!(self.sidebar.hover, Some(Hover::Plus))
+            || matches!(self.overlays.popup, super::PopupState::PlusMenu)
     }
 
     /// What each row stands for, top to bottom, as the tabs and groups
@@ -224,7 +265,7 @@ impl App {
             let drawn = match shown {
                 Shown::Tab { tab, digit, .. } => {
                     let facts = TabFacts::of(tab, now);
-                    if self.sidebar.hover == Some(row) && tab.page().is_none() {
+                    if self.sidebar.hovered_row() == Some(row) && tab.page().is_none() {
                         rows.card = Some(tab_card(tab, &facts, now));
                     }
                     let sweep = self.tab_sweep(tab, facts.status, slide);
@@ -340,7 +381,7 @@ impl App {
     /// entries as last drawn, with their bars moved on.
     pub(crate) fn advance_sweep(&mut self, now: std::time::Instant) {
         let slide = self.sidebar.sweep.phase(now);
-        let Some((list, focused, hovered, width, _, labels, floating)) =
+        let Some((list, focused, hovered, width, _, labels, floating, plus_lit)) =
             &mut self.sidebar.last_drawn
         else {
             return;
@@ -361,6 +402,7 @@ impl App {
             top: 0.0,
             labels: num::f32_from_u32(*labels) / 1000.0,
             floating: *floating,
+            plus_lit: *plus_lit,
         };
         let (list, focused, hovered) = (list.clone(), *focused, *hovered);
         let top = self.view.titlebar_height_px();

@@ -4,14 +4,15 @@ use super::card::full_card;
 use super::history::{history_rows, key_hints};
 use super::input::painted;
 use super::menu::{candidates, detail};
+use super::overlay::plus_menu;
 use super::panes::{grid_in, styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
     CompletionMenu, GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone,
-    Renderer, SidebarList, TabStatus,
+    Renderer, SidebarList, SidebarLook, TabStatus,
 };
-use flux_types::Rect;
+use flux_types::{Rect, num};
 
 /// Two panes side by side (or one over the other) with their frames,
 /// the one in focus bordered.
@@ -69,6 +70,7 @@ pub(crate) fn window_scenes(camera: &mut Camera) {
         renderer.set_pane_frames(&[], Some(room), room, room);
     });
     camera.shot("window-everything", everything);
+    camera.shot("window-plus-menu", plus_menu_open);
     camera.shot("window-pane-cleared-to-its-prompt", cleared_to_its_prompt);
     font_not_installed(camera);
 }
@@ -93,6 +95,26 @@ fn cleared_to_its_prompt(renderer: &mut Renderer, stage: Stage) {
         paint: Vec::new(),
         suggestion: None,
     }]);
+}
+
+/// Two panes beside the full sidebar, its plus lit, and the plus's
+/// menu let down from the plus's foot, its first row picked.
+fn plus_menu_open(renderer: &mut Renderer, stage: Stage) {
+    split(renderer, stage, true, false);
+    renderer.set_titlebar(stage.top(), stage.px(78.0));
+    let lit = SidebarLook {
+        plus_lit: true,
+        ..look(stage, 200.0, 1.0, false)
+    };
+    renderer.set_sidebar(&SidebarList::of_tabs(tabs(5)), 1, None, lit);
+    let plus = renderer
+        .sidebar_plus_rect()
+        .expect("a 200 pt panel has a plus");
+    let at = (
+        num::u32_from_f32(plus.x),
+        num::u32_from_f32(plus.y + plus.height),
+    );
+    renderer.set_overlay(Some(&plus_menu(0, at)));
 }
 
 /// A window whose terminal font is not installed, as it is at

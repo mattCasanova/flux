@@ -120,6 +120,9 @@ impl App {
             }
             return;
         }
+        if self.press_on_click_guard(state, button) {
+            return;
+        }
         // The sidebar's edge, beside the panes or the settings page.
         if self.sidebar_edge_button(state, button) {
             return;
@@ -215,9 +218,7 @@ impl App {
 
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
 
-            // The button's release may go to whatever took the
-            // keyboard: a held sidebar edge or divider is let go here.
-            WindowEvent::Focused(false) => self.let_go_of_edges(),
+            WindowEvent::Focused(false) => self.on_focus_lost(),
             // What an accessibility client reads is sent again.
             WindowEvent::Focused(true) => self.access.mark_changed(),
 
@@ -236,6 +237,17 @@ impl App {
             _ => {}
         }
         self.carry_on_or_exit()
+    }
+
+    /// The window lost the keyboard. The button's release may go to
+    /// whatever took it: a held sidebar edge or divider is let go
+    /// here. The plus's menu closes, as the system's menus do; the
+    /// palette and the other overlays stay.
+    fn on_focus_lost(&mut self) {
+        self.let_go_of_edges();
+        if matches!(self.overlays.popup, super::PopupState::PlusMenu) {
+            self.close_overlay();
+        }
     }
 
     /// The display's scale changed. The window already has its size
