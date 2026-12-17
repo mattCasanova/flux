@@ -6,8 +6,8 @@
 //! holds and asks git nothing.
 
 use flux_changes::status::Head;
-use flux_renderer::{Chip, ChipKind, FooterView};
-use flux_types::{Rect, num};
+use flux_renderer::{Chip, ChipKind, FooterLook, FooterView};
+use flux_types::{Rect, ResolvedTheme, num};
 use winit::dpi::PhysicalPosition;
 
 use super::App;
@@ -88,12 +88,13 @@ impl App {
     /// none. Set as it was, it sends nothing.
     pub(super) fn draw_footer(&mut self) {
         let strip = self.footer_rect().map(|rect| (self.footer_view(), rect));
+        let look = footer_look(&self.prefs.theme);
         let Some(renderer) = self.view.renderer.as_mut() else {
             return;
         };
         match &strip {
-            Some((view, rect)) => renderer.set_footer(Some(view), *rect),
-            None => renderer.set_footer(None, Rect::new(0.0, 0.0, 0.0, 0.0)),
+            Some((view, rect)) => renderer.set_footer(Some(view), *rect, look),
+            None => renderer.set_footer(None, Rect::new(0.0, 0.0, 0.0, 0.0), look),
         }
     }
 
@@ -151,6 +152,19 @@ fn show_changes_action() -> Option<Action> {
         .iter()
         .copied()
         .find(|action| action.shows_changes())
+}
+
+/// The chips' colors from `theme`'s palette: the folder blue, the
+/// branch in the text's color, the count magenta, and lines added
+/// and removed green and red, as the changes column has them.
+const fn footer_look(theme: &ResolvedTheme) -> FooterLook {
+    FooterLook {
+        folder: theme.ansi[4],
+        branch: theme.foreground,
+        count: theme.ansi[5],
+        added: theme.ansi[2],
+        removed: theme.ansi[1],
+    }
 }
 
 /// A chip of the strip.

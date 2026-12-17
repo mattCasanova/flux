@@ -3,7 +3,7 @@
 //! answered from those boxes, so it says what is on screen, not what
 //! the view asked for.
 
-use super::{ChipKind, FooterView};
+use super::{ChipKind, FooterLook, FooterView};
 use crate::core::CellInstance;
 use crate::ui::kit::{Screen, Sends, contains};
 use flux_types::Rect;
@@ -27,7 +27,7 @@ struct Drawn {
     /// Each chip drawn, its box and its kind, in the order drawn.
     chips: Vec<(Rect, ChipKind)>,
     /// What it was drawn from; `None` once its glyphs went stale.
-    from: Option<(FooterView, Screen)>,
+    from: Option<(FooterView, FooterLook, Screen)>,
 }
 
 impl Footer {
@@ -47,25 +47,30 @@ impl Footer {
         was
     }
 
-    /// Whether the strip was drawn from `view` in `rect` on `screen`,
-    /// so drawing it again would change nothing.
-    pub(super) fn is_of(&self, view: &FooterView, rect: Rect, screen: &Screen) -> bool {
+    /// Whether the strip was drawn from `view` in `look` in `rect` on
+    /// `screen`, so drawing it again would change nothing.
+    pub(super) fn is_of(
+        &self,
+        view: &FooterView,
+        look: FooterLook,
+        rect: Rect,
+        screen: &Screen,
+    ) -> bool {
         self.drawn.as_ref().is_some_and(|drawn| {
             drawn.rect == rect
-                && drawn
-                    .from
-                    .as_ref()
-                    .is_some_and(|(was, on)| was == view && on == screen)
+                && drawn.from.as_ref().is_some_and(|(was, in_look, on)| {
+                    was == view && *in_look == look && on == screen
+                })
         })
     }
 
     /// Keep what was drawn: the strip in `rect` with `chips`, from
-    /// `view` on `screen`.
+    /// `view` in its look on `screen`.
     pub(super) fn keep(
         &mut self,
         rect: Rect,
         chips: Vec<(Rect, ChipKind)>,
-        from: (FooterView, Screen),
+        from: (FooterView, FooterLook, Screen),
     ) {
         self.drawn = Some(Drawn {
             rect,
@@ -122,7 +127,11 @@ mod tests {
         footer.keep(
             Rect::new(0.0, 0.0, 200.0, 24.0),
             vec![(folder, ChipKind::Folder), (changes, ChipKind::Changes)],
-            (FooterView::default(), screen),
+            (
+                FooterView::default(),
+                crate::ui::footer::tests_look(),
+                screen,
+            ),
         );
         assert_eq!(footer.hit(10.0, 2.0), Some(ChipKind::Folder));
         assert_eq!(footer.hit(59.5, 21.5), Some(ChipKind::Folder));

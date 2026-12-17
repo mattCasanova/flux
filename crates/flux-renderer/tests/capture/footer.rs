@@ -4,8 +4,19 @@
 
 use super::changes_room::{backdrop, outside_changed, pixel, pixels_in};
 use super::pixels::{menlo, renderer, renderer_at};
-use flux_renderer::{Chip, ChipKind, FooterView, Frame, Renderer};
-use flux_types::{Rect, num};
+use flux_renderer::{Chip, ChipKind, FooterLook, FooterView, Frame, Renderer};
+use flux_types::{Color, Rect, num};
+
+/// The chips' colors: blue, near white, magenta, green and red.
+pub(crate) const fn look() -> FooterLook {
+    FooterLook {
+        folder: Color::new(0.48, 0.64, 0.97, 1.0),
+        branch: Color::new(0.75, 0.79, 0.96, 1.0),
+        count: Color::new(0.73, 0.6, 0.97, 1.0),
+        added: Color::new(0.45, 0.85, 0.75, 1.0),
+        removed: Color::new(0.97, 0.46, 0.56, 1.0),
+    }
+}
 
 /// A folder, a branch and changes, the first two too long for most
 /// strips, each `hovered` or not.
@@ -31,7 +42,7 @@ fn view(hovered: bool) -> FooterView {
 /// The strip in `rect` showing `view`, and the frame.
 #[cfg(test)]
 fn shown(renderer: &mut Renderer, view: &FooterView, rect: Rect) -> Frame {
-    renderer.set_footer(Some(view), rect);
+    renderer.set_footer(Some(view), rect, look());
     renderer.capture().unwrap()
 }
 
@@ -106,7 +117,7 @@ fn a_footer_set_as_it_was_sends_nothing() {
     let frame = shown(&mut renderer, &view(false), rect);
     let mut sent = renderer.footer_sent();
     let mut again = |renderer: &mut Renderer, view: Option<&FooterView>, rect: Rect| {
-        renderer.set_footer(view, rect);
+        renderer.set_footer(view, rect, look());
         let now = renderer.footer_sent();
         std::mem::replace(&mut sent, now) != now
     };
@@ -144,6 +155,12 @@ fn a_footer_set_as_it_was_sends_nothing() {
     );
     assert!(again(&mut renderer, None, narrower), "taken down");
     assert!(!again(&mut renderer, None, narrower), "none for none");
+    renderer.set_footer(Some(&view(false)), narrower, look());
+    let before = renderer.footer_sent();
+    let mut green = look();
+    green.folder = green.added;
+    renderer.set_footer(Some(&view(false)), narrower, green);
+    assert_eq!(renderer.footer_sent(), before + 1, "a look");
 }
 
 /// A strip taken down with `None` leaves the frame as one never given
@@ -163,7 +180,7 @@ fn none_takes_the_footer_down() {
         .map(num::f32_from_u32)
         .find(|x| renderer.footer_hit(*x, middle).is_some())
         .unwrap();
-    renderer.set_footer(None, rect);
+    renderer.set_footer(None, rect, look());
     assert!(
         renderer.capture().unwrap().rgba == never.rgba,
         "as if never given"

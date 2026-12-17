@@ -4,8 +4,20 @@
 //! narrow for any chip.
 
 use crate::stage::{Camera, Stage};
-use flux_renderer::{Chip, ChipKind, FooterView, Renderer};
-use flux_types::Rect;
+use flux_renderer::{Chip, ChipKind, FooterLook, FooterView, Renderer};
+use flux_types::{Rect, ResolvedTheme};
+
+/// The look the app gives the strip in the default theme.
+fn look() -> FooterLook {
+    let theme = ResolvedTheme::default();
+    FooterLook {
+        folder: theme.ansi[4],
+        branch: theme.foreground,
+        count: theme.ansi[5],
+        added: theme.ansi[2],
+        removed: theme.ansi[1],
+    }
+}
 
 /// A chip of `kind` saying `text`, not hovered.
 fn chip(kind: ChipKind, text: &str) -> Chip {
@@ -32,7 +44,7 @@ fn show(renderer: &mut Renderer, stage: Stage, view: &FooterView, share: f32) {
     let (width, height) = stage.window();
     let tall = renderer.footer_height();
     let rect = Rect::new(0.0, height - tall, (width * share).floor(), tall);
-    renderer.set_footer(Some(view), rect);
+    renderer.set_footer(Some(view), rect, look());
 }
 
 /// A scene: its name, the view, and the share of the window it has.

@@ -42,11 +42,24 @@ impl UiWeight {
     }
 }
 
-/// How a line of UI text is set: its size in pixels and its weight.
+/// How a line of UI text is set: its size in pixels, its weight and
+/// its family.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub(crate) struct UiFont {
     pub size: f32,
     pub weight: UiWeight,
+    pub face: UiFace,
+}
+
+/// The family a line of UI text is set in.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum UiFace {
+    /// The system's UI font.
+    Sans,
+    /// The terminal's family, upright, at the size asked: for paths
+    /// and code in the chrome, which keep the terminal's letters and
+    /// not its line spacing, weight or slant.
+    Code,
 }
 
 /// The font a line is shaped in: the family and weight asked for
@@ -109,7 +122,7 @@ impl GlyphAtlas {
     /// Shape `text` as one line of UI text set in `font`. Text that
     /// does not fit is the caller's to cut: see `fit_ui`.
     pub(crate) fn shape_ui(&mut self, queue: &wgpu::Queue, text: &str, font: UiFont) -> UiLine {
-        let UiFont { size, weight } = font;
+        let UiFont { size, weight, face } = font;
         if text.is_empty() || !(size.is_finite() && size > 0.0) {
             return UiLine::default();
         }
@@ -123,8 +136,11 @@ impl GlyphAtlas {
             text
         };
         // Cloned: the name must outlive the borrow of the atlas below.
-        let ui_family = self.ui_family.clone();
-        let family = match &ui_family {
+        let name = match face {
+            UiFace::Sans => self.ui_family.clone(),
+            UiFace::Code => Some(self.font_family.clone()),
+        };
+        let family = match &name {
             Some(name) => Family::Name(name),
             None => Family::SansSerif,
         };

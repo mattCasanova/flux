@@ -2,19 +2,20 @@
 //! git branch and a count of changes, each a chip, drawn in a rect the
 //! app hands over.
 //!
-//! The app makes the words ([`FooterView`]); the colors are the
-//! chrome's. The strip is one row of the UI high
-//! ([`Renderer::footer_height`]), in the terminal's font. As it draws,
-//! it notes each chip's box, and [`Renderer::footer_hit`] answers from
-//! that.
+//! The app makes the words ([`FooterView`]) and their colors
+//! ([`FooterLook`]). Each chip is a box with round corners, its words
+//! in the terminal's family, upright, at the UI's size: the terminal's
+//! line spacing, weight and slant do not reach it
+//! ([`Renderer::footer_height`]). As it draws, it notes each chip's
+//! box, and [`Renderer::footer_hit`] answers from that.
 
 mod layout;
 mod state;
 
-use crate::atlas::{GlyphStyle, Icon};
+use crate::atlas::{Icon, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Canvas, cut_start_to_cells, cut_to_cells, has_room};
-use flux_types::{Point, Rect};
+use crate::ui::kit::{Canvas, cut_start_to_cells, cut_to_cells, has_room, measure};
+use flux_types::{Color, Point, Rect};
 use layout::{ChipPlace, Layout, Wants, strip_height};
 
 pub(crate) use state::Footer;
@@ -33,7 +34,9 @@ pub struct Chip {
     pub kind: ChipKind,
     /// Its words. A folder too long for its room is cut from its start,
     /// so its last name stays; a branch from its end. Changes are never
-    /// cut: shown whole or not at all.
+    /// cut: shown whole or not at all. Their words are read a word at
+    /// a time: one that starts with `+` is drawn as added, one with
+    /// `−` as removed, the rest as the count.
     pub text: String,
     /// Under the pointer: marked as a thing to press is.
     pub hovered: bool,
@@ -48,6 +51,56 @@ pub enum ChipKind {
     Branch,
     /// How many files changed and how many lines ("3 · +120 −14").
     Changes,
+}
+
+/// The colors of the strip's chips, resolved by the app from the
+/// theme.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FooterLook {
+    /// The folder's icon and words.
+    pub folder: Color,
+    /// The branch's; washed thin, the ground of every chip.
+    pub branch: Color,
+    /// The changes chip's icon and count.
+    pub count: Color,
+    /// Its lines added (`+12`).
+    pub added: Color,
+    /// Its lines removed (`−3`).
+    pub removed: Color,
+}
+
+impl FooterLook {
+    /// The color of a chip's icon and of its plain words.
+    const fn of(&self, kind: ChipKind) -> Color {
+        match kind {
+            ChipKind::Folder => self.folder,
+            ChipKind::Branch => self.branch,
+            ChipKind::Changes => self.count,
+        }
+    }
+}
+
+/// A look for the strip's own tests: every color the same.
+#[cfg(test)]
+pub(super) const fn tests_look() -> FooterLook {
+    let gray = Color::new(0.5, 0.5, 0.5, 1.0);
+    FooterLook {
+        folder: gray,
+        branch: gray,
+        count: gray,
+        added: gray,
+        removed: gray,
+    }
+}
+
+/// The size of the chips' words, in pixels, at `scale`.
+fn text_size(scale: f32) -> f32 {
+    measure::px(measure::LABEL_PT, scale)
+}
+
+/// `color` at `alpha`.
+const fn thin(color: Color, alpha: f32) -> Color {
+    Color::new(color.r, color.g, color.b, alpha)
 }
 
 /// The icon before a chip's words.
@@ -68,56 +121,91 @@ fn cut(chip: &Chip, cells: usize) -> String {
     }
 }
 
-/// Paint the strip as `layout` places `view`'s chips: its ground, the
-/// hairline along its top, and each chip that has a place. Says where
-/// each chip drawn is.
+/// How a chip's words are drawn: each run and its color. A folder or
+/// a branch is one run, cut to `cells`; the changes a run a word.
+fn runs(chip: &Chip, cells: usize, look: &FooterLook) -> Vec<(String, Color)> {
+    if chip.kind != ChipKind::Changes {
+        return vec![(cut(chip, cells), look.of(chip.kind))];
+    }
+    let words: Vec<&str> = chip.text.split(' ').collect();
+    let last = words.len().saturating_sub(1);
+    words
+        .iter()
+        .enumerate()
+        .map(|(at, word)| {
+            let color = if word.starts_with('+') {
+                look.added
+            } else if word.starts_with('\u{2212}') || word.starts_with('-') {
+                look.removed
+            } else {
+                look.count
+            };
+            let space = if at < last { " " } else { "" };
+            (format!("{word}{space}"), color)
+        })
+        .collect()
+}
+
+/// Paint the strip as `layout` places `view`'s chips: the window's
+/// `ground` under it, and each chip that has a place. Says where each
+/// chip drawn is.
 fn paint(
     canvas: &mut Canvas<'_>,
     layout: &Layout,
     view: &FooterView,
-    style: GlyphStyle,
+    look: &FooterLook,
+    ground: Color,
 ) -> Vec<(Rect, ChipKind)> {
-    let ui = canvas.ui;
-    let rect = layout.rect;
-    canvas.fill(rect, ui.tab_bg);
-    let hair = canvas.hairline().min(rect.height);
-    canvas.fill(Rect::new(rect.x, rect.y, rect.width, hair), ui.divider);
+    canvas.fill(layout.rect, ground);
     let wants: Vec<Wants> = view.chips.iter().map(Wants::of).collect();
     let mut drawn = Vec::new();
     for (chip, place) in view.chips.iter().zip(layout.places(&wants)) {
         if let Some(place) = place {
-            paint_chip(canvas, layout, chip, place, style);
+            paint_chip(canvas, layout, chip, place, look);
             drawn.push((place.rect, chip.kind));
         }
     }
     drawn
 }
 
-/// One chip in its place: the mark under the pointer, its icon, its
-/// words cut to its cells.
+/// One chip in its place: its box, lit and edged in its color under
+/// the pointer; its icon; its words cut to its cells.
 fn paint_chip(
     canvas: &mut Canvas<'_>,
     layout: &Layout,
     chip: &Chip,
     place: ChipPlace,
-    style: GlyphStyle,
+    look: &FooterLook,
 ) {
-    let words = canvas.ui.tab_text;
     let ChipPlace { rect, cells } = place;
-    if chip.hovered {
-        canvas.wash(rect, words);
-    }
+    let color = look.of(chip.kind);
+    let (lift, edge) = if chip.hovered {
+        (
+            measure::FOOTER_HOVER_LIFT,
+            thin(color, measure::FOOTER_HOVER_EDGE),
+        )
+    } else {
+        (measure::FOOTER_LIFT, canvas.ui.divider)
+    };
+    let radius = canvas.pt(measure::FOOTER_RADIUS);
+    let outline = canvas.thin_outline(edge);
+    canvas.outlined(rect, radius, thin(look.branch, lift), outline);
     let band = crate::ui::kit::Band::of(rect);
     let icon_x = rect.x + layout.inner;
     canvas.icon(
         icon_of(chip.kind),
         Point::new(icon_x, band.center(layout.icon)),
         layout.icon,
-        words,
+        color,
     );
-    let (_, cell_h) = layout.cell;
-    let text_at = Point::new(icon_x + layout.icon + layout.icon_gap, band.center(cell_h));
-    canvas.mono(&cut(chip, cells), style, text_at, words);
+    let (_, line_h) = layout.cell;
+    let mut x = icon_x + layout.icon + layout.icon_gap;
+    let y = band.center(line_h);
+    for (text, color) in runs(chip, cells, look) {
+        let line = canvas.code(&text, layout.text_size);
+        canvas.draw(&line, x, y, color);
+        x += line.width;
+    }
 }
 
 /// Says that the strip was handed `rect`, which has no room: a
@@ -130,19 +218,21 @@ fn no_room(rect: Rect) {
 
 impl Renderer {
     /// The strip's height in pixels at the current UI size and scale:
-    /// a row of the UI that holds a line of the terminal's font.
+    /// a line of the chips' words and the room around it. The
+    /// terminal's line spacing does not change it.
     pub fn footer_height(&self) -> f32 {
-        strip_height(self.atlas.cell_height, self.ui_scale)
+        strip_height(ui_line_height(text_size(self.ui_scale)), self.ui_scale)
     }
 
-    /// Draw the strip in `rect`, or with `None` draw none. Painted
+    /// Draw the strip in `rect` in `look`'s colors, or with `None`
+    /// draw none. Painted
     /// over the panes and their frames, under the sidebar. A rect with
     /// no width or height, or not a number, is a mistake: the strip is
     /// taken down, and it is logged when the rect comes to have no
     /// room, not again until it has had room. Set as it was last time,
     /// on a screen that has not changed, the strip is left as it is
     /// and nothing is sent again.
-    pub fn set_footer(&mut self, view: Option<&FooterView>, rect: Rect) {
+    pub fn set_footer(&mut self, view: Option<&FooterView>, rect: Rect, look: FooterLook) {
         let room = has_room(rect);
         if view.is_some() && self.footer.lost_room(room) {
             no_room(rect);
@@ -154,16 +244,19 @@ impl Renderer {
             return;
         };
         let screen = self.screen();
-        if self.footer.is_of(view, rect, &screen) {
+        if self.footer.is_of(view, look, rect, &screen) {
             return;
         }
-        let layout = Layout::new(rect, self.ui_scale, screen.cell);
+        let (scale, size) = (self.ui_scale, text_size(self.ui_scale));
         let mut instances = std::mem::take(&mut self.footer.instances);
         instances.clear();
         let mut canvas = self.canvas(&screen.ui, &mut instances);
-        let chips = paint(&mut canvas, &layout, view, screen.style);
+        // Monospace: one letter's width is every cell's.
+        let cell = (canvas.code("0", size).width, ui_line_height(size));
+        let layout = Layout::new(rect, scale, cell, size);
+        let chips = paint(&mut canvas, &layout, view, &look, screen.ground);
         self.footer.instances = instances;
-        self.footer.keep(rect, chips, (view.clone(), screen));
+        self.footer.keep(rect, chips, (view.clone(), look, screen));
         self.send_footer();
     }
 

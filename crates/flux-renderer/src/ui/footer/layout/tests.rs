@@ -1,16 +1,16 @@
 //! The strip's layout on a plain screen with cells 10 by 20 pixels: a
-//! strip 28 high, chips 24 high, each 29 pixels and its words wide,
-//! 8 in from each end of the strip and 4 apart.
+//! strip 46 high, chips 36 high, each 39 pixels and its words wide,
+//! 10 in from each end of the strip and 8 apart.
 
 use super::*;
 
 /// A strip `width` pixels wide at (100, 50), as high as a strip is.
 fn layout(width: f32) -> Layout {
-    Layout::new(Rect::new(100.0, 50.0, width, 28.0), 1.0, (10.0, 20.0))
+    Layout::new(Rect::new(100.0, 50.0, width, 46.0), 1.0, (10.0, 20.0), 13.0)
 }
 
 /// A folder of 10 cells whose last name is 4, a branch of 17, and
-/// changes of 12: 129, 199 and 149 pixels, 485 with the gaps.
+/// changes of 12: 139, 209 and 159 pixels, 523 with the gaps.
 fn three() -> Vec<Wants> {
     [
         (ChipKind::Folder, "~/src/flux"),
@@ -51,37 +51,37 @@ fn a_chip_asks_for_its_words_and_a_folder_keeps_its_last_name() {
 
 #[test]
 fn chips_that_fit_are_whole_left_to_right() {
-    let places = layout(501.0).places(&three());
+    let places = layout(543.0).places(&three());
     let rects: Vec<Rect> = places.iter().flatten().map(|place| place.rect).collect();
     assert_eq!(
         rects,
         [
-            Rect::new(108.0, 52.0, 129.0, 24.0),
-            Rect::new(241.0, 52.0, 199.0, 24.0),
-            Rect::new(444.0, 52.0, 149.0, 24.0),
+            Rect::new(110.0, 55.0, 139.0, 36.0),
+            Rect::new(257.0, 55.0, 209.0, 36.0),
+            Rect::new(474.0, 55.0, 159.0, 36.0),
         ],
-        "the last ends 8 short of the strip's end, 601"
+        "the last ends 10 short of the strip's end, 643"
     );
-    assert_eq!(cells(501.0), [Some(10), Some(17), Some(12)]);
+    assert_eq!(cells(543.0), [Some(10), Some(17), Some(12)]);
 }
 
 #[test]
 fn the_folder_gives_way_first_then_the_branch() {
     for (width, want, why) in [
         (
-            500.0,
+            542.0,
             [Some(9), Some(17), Some(12)],
             "a pixel short: a cell of the folder",
         ),
-        (471.0, [Some(7), Some(17), Some(12)], "30 short"),
+        (513.0, [Some(7), Some(17), Some(12)], "30 short"),
         (
-            451.0,
+            493.0,
             [Some(5), Some(17), Some(12)],
             "the folder down to its last name",
         ),
-        (421.0, [Some(5), Some(14), Some(12)], "then the branch"),
+        (463.0, [Some(5), Some(14), Some(12)], "then the branch"),
         (
-            321.0,
+            363.0,
             [Some(5), Some(4), Some(12)],
             "the branch down to its fewest",
         ),
@@ -93,24 +93,24 @@ fn the_folder_gives_way_first_then_the_branch() {
 #[test]
 fn a_chip_left_off_gives_its_room_back() {
     assert_eq!(
-        cells(320.0),
+        cells(362.0),
         [Some(10), None, Some(12)],
         "the branch is off, and the folder whole again in its room"
     );
     assert_eq!(
-        cells(248.0),
+        cells(276.0),
         [Some(5), None, Some(12)],
         "the folder at its last name"
     );
-    assert_eq!(cells(247.0), [Some(4), None, Some(12)], "then past it");
-    assert_eq!(cells(237.0), [None, None, Some(12)], "then off");
+    assert_eq!(cells(275.0), [Some(4), None, Some(12)], "then past it");
+    assert_eq!(cells(265.0), [None, None, Some(12)], "then off");
     assert_eq!(
-        cells(165.0),
+        cells(179.0),
         [None, None, Some(12)],
         "the changes alone, whole"
     );
     assert_eq!(
-        cells(164.0),
+        cells(178.0),
         [Some(10), None, None],
         "the changes are never cut: with no room for them, the folder has it"
     );
@@ -120,7 +120,7 @@ fn a_chip_left_off_gives_its_room_back() {
 #[test]
 fn a_strip_too_short_for_the_words_has_no_chips() {
     let short = |height: f32| {
-        Layout::new(Rect::new(0.0, 0.0, 600.0, height), 1.0, (10.0, 20.0))
+        Layout::new(Rect::new(0.0, 0.0, 600.0, height), 1.0, (10.0, 20.0), 13.0)
             .places(&three())
             .iter()
             .flatten()
