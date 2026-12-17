@@ -18,6 +18,8 @@ mod modes;
 mod program;
 mod prompt;
 mod reflow;
+mod rerun;
+mod rerun_generated;
 mod resize;
 mod screen_text;
 mod scroll;

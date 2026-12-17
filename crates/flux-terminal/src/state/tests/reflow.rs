@@ -172,9 +172,8 @@ fn blocks_that_start_below_the_screen_are_left_out_aloud() {
         output_start: Some(row + 1),
         ..real
     };
-    state
-        .tracker
-        .replace_spans(vec![real, below(24), below(30)]);
+    let spans = [real, below(24), below(30)].map(crate::spans::Entry::new);
+    state.tracker.replace_spans(spans.into());
     let (blocks, log) = logged(|| state.capture_span_fingerprints());
     let said = at(&log, Level::Error);
     assert_eq!((blocks.len(), said.len()), (1, 1), "{said:?}");

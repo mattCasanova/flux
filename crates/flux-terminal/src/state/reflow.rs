@@ -4,6 +4,7 @@
 use alacritty_terminal::term::cell::Flags;
 
 use super::{Dimensions, Span, TerminalState, num};
+use crate::spans::{Entry, Ran};
 
 /// What a block looks like independent of row numbers — captured
 /// before a column reflow, re-located after. Reflow preserves LOGICAL
@@ -25,6 +26,8 @@ pub(super) struct SpanFingerprint {
     duration: Option<std::time::Duration>,
     /// This block held the block-selection highlight.
     selected: bool,
+    /// What the block ran: it goes where the block goes.
+    ran: Ran,
 }
 
 impl TerminalState {
@@ -165,7 +168,7 @@ impl TerminalState {
         let bottom = num::i64_from_usize(self.rows);
         let mut out = Vec::new();
         let mut below_screen = 0usize;
-        for span in self.tracker.spans() {
+        for Entry { span, ran } in self.tracker.entries() {
             if span.at_prompt() {
                 continue; // zle re-marks the live prompt on SIGWINCH
             }
@@ -204,6 +207,7 @@ impl TerminalState {
                 started_at: span.started_at,
                 duration: span.duration,
                 selected: self.selected_block == Some(span.prompt_start),
+                ran: ran.clone(),
             });
         }
         if below_screen > 0 {
@@ -222,7 +226,7 @@ impl TerminalState {
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
         let bottom = num::i64_from_usize(self.rows);
-        let mut new_spans: Vec<Span> = Vec::new();
+        let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
         let mut search_from = top;
         for fp in fingerprints {
@@ -257,7 +261,7 @@ impl TerminalState {
                 selected = Some(prompt_start);
             }
             search_from = end_line.unwrap_or(after_header);
-            new_spans.push(span);
+            new_spans.push(Entry { span, ran: fp.ran });
         }
         self.tracker.replace_spans(new_spans);
         self.selected_block = selected;

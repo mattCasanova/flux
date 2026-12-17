@@ -1,0 +1,209 @@
+//! Which line each block keeps, as the marks and the submits come.
+//! Each test names the wrong build it fails on.
+
+use std::time::Instant;
+
+use flux_testlog::{at, logged};
+use log::Level;
+
+use super::*;
+
+/// Plays `steps` into `t`, a row apart: `A`, `B`, `C` and `D` are
+/// the shell's marks, `-` is Ctrl+C from the box, and `>text` is
+/// `text` sent to the shell.
+fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
+    let now = Instant::now();
+    for (row, step) in (0..).zip(steps) {
+        match step.as_ref() {
+            "A" => t.prompt_start(row),
+            "B" => t.prompt_end(row, 2),
+            "C" => t.output_start(row, now),
+            "D" => t.command_end(row, Some(0), now),
+            "-" => t.forget_submitted(),
+            sent => t.submitted(sent.strip_prefix('>').unwrap(), None),
+        }
+    }
+}
+
+/// What each block ran, oldest first.
+fn rans(steps: &[impl AsRef<str>]) -> Vec<Ran> {
+    let mut t = SpanTracker::new();
+    play(&mut t, steps);
+    t.entries().map(|entry| entry.ran.clone()).collect()
+}
+
+fn kept(line: &str) -> Ran {
+    Ran::Kept {
+        line: line.into(),
+        folder: None,
+    }
+}
+
+/// The block a `C` opens keeps the line, and the folder the shell
+/// was in. A block no `C` opened ran nothing. (Fails a build that
+/// keeps nothing, or drops the folder.)
+#[test]
+fn the_block_a_start_opens_keeps_the_line_and_its_folder() {
+    let mut t = SpanTracker::new();
+    play(&mut t, &["A", "B"]);
+    t.submitted("ls -la", Some(Path::new("/tmp/one")));
+    play(&mut t, &["C", "D", "A"]);
+    let rans: Vec<Ran> = t.entries().map(|entry| entry.ran.clone()).collect();
+    let folder = Some(PathBuf::from("/tmp/one"));
+    let ls = Ran::Kept {
+        line: "ls -la".into(),
+        folder,
+    };
+    assert_eq!(rans, [ls, Ran::Nothing]);
+}
+
+/// Two lines before a `C`: neither block keeps one, and a third
+/// line is no better. (Fails a build that joins them, or keeps the
+/// first or the last.)
+#[test]
+fn a_second_line_before_the_start_keeps_none() {
+    let steps = ["A", "B", ">one", ">two", "C", "D", "A", "B", "C"];
+    assert_eq!(rans(&steps), [Ran::NotKept, Ran::NotKept]);
+    let steps = ["A", "B", ">a", ">b", ">c", "C"];
+    assert_eq!(rans(&steps), [Ran::NotKept]);
+}
+
+/// A prompt drawn again between the submit and its `C` (a resize, a
+/// transient prompt) leaves the line waiting, on either arm of a
+/// prompt's start: the redraw of the prompt waiting, and a new
+/// prompt after a closed block. (Fails a build that lets the line
+/// go at any `A`.)
+#[test]
+fn a_prompt_drawn_again_leaves_the_line_waiting() {
+    let steps = ["A", "B", ">ls", "A", "B", "C"];
+    assert_eq!(rans(&steps), [kept("ls")]);
+    let steps = ["A", "B", ">one", "C", "D", ">two", "A", "B", "C"];
+    assert_eq!(rans(&steps), [kept("one"), kept("two")]);
+}
+
+/// A `D` that closes a block no `C` opened says the shell ran
+/// nothing (zsh after a blank, or after its own failed `!nosuch`):
+/// the line goes, and the next line is kept alone. (Fails a build
+/// that keeps the line waiting: the next would be unknown.)
+#[test]
+fn an_end_with_no_start_lets_the_line_go() {
+    let steps = ["A", "B", ">!nosuch", "D", "A", "B", ">two", "C"];
+    assert_eq!(rans(&steps), [Ran::Nothing, kept("two")]);
+}
+
+/// A `D` with no open block (the first `precmd` of a session, or a
+/// second `D`) leaves the line, and so does one that closes a block
+/// that ran. (Fails a build that lets the line go at every `D`.)
+#[test]
+fn an_end_that_closes_no_empty_block_leaves_the_line() {
+    assert_eq!(rans(&[">ls", "D", "A", "B", "C"]), [kept("ls")]);
+    let steps = ["A", "B", ">one", "C", "D", ">two", "D", "A", "B", "C"];
+    assert_eq!(rans(&steps), [kept("one"), kept("two")]);
+    let steps = ["A", "B", ">one", "C", ">two", "D", "A", "B", "C"];
+    assert_eq!(rans(&steps), [kept("one"), kept("two")]);
+}
+
+/// A blank line and a comment start nothing: the command after
+/// keeps its line alone, whether the shell ran the comment (zsh,
+/// `C` and `D`) or drew its prompt again (fish, `A` only). (Fails a
+/// build that keeps them, or joins them to the next line.)
+#[test]
+fn a_blank_or_a_comment_starts_nothing() {
+    for nothing in ["# note", "  # note", "#", "   ", "\n", ""] {
+        let sent = format!(">{nothing}");
+        let steps = ["A", "B", &sent, "C", "D", "A", "B", ">ls", "C"];
+        assert_eq!(rans(&steps), [Ran::NotKept, kept("ls")], "{nothing:?}");
+        let steps = ["A", "B", &sent, "A", "B", ">ls", "C"];
+        assert_eq!(rans(&steps), [kept("ls")], "{nothing:?}");
+    }
+    for line in ["echo #", "x # y", " ls"] {
+        assert_eq!(rans(&["A", &format!(">{line}"), "C"]), [kept(line)]);
+    }
+}
+
+/// A blank or a comment sent while a line waits makes it unknown:
+/// bash starts a command for a comment (its prompt's own hooks), and
+/// that start must not take the line from before. (Fails a build
+/// where a comment changes nothing: the comment's block would keep
+/// `!nosuch`.)
+#[test]
+fn a_blank_or_a_comment_while_a_line_waits_makes_it_unknown() {
+    for nothing in ["# note", "   "] {
+        let sent = format!(">{nothing}");
+        let steps = ["A", "B", ">!nosuch", "A", "B", &sent, "C", "D"];
+        assert_eq!(rans(&steps), [Ran::NotKept], "{nothing:?}");
+    }
+}
+
+/// Bash's failed history expansion, and a fish syntax error, draw a
+/// prompt with no `C` and no `D`: the line waits on, and the next
+/// command keeps none. The known loss, pinned: lost, not wrong.
+#[test]
+fn a_line_the_shell_dropped_costs_the_next_its_line() {
+    let bash = ["A", "B", ">!nosuch", "A", "B", ">ls", "C"];
+    let fish = ["A", "B", ">)", "A", "B", ">ls", "C"];
+    for steps in [bash, fish] {
+        assert_eq!(rans(&steps), [Ran::NotKept], "{steps:?}");
+    }
+}
+
+/// A `C` while a command runs opens nothing, and the line waiting
+/// goes with a word in the log; with none waiting, nothing is said.
+/// (Fails a build that leaves the line for the next block.)
+#[test]
+fn a_start_while_a_command_runs_lets_the_line_go() {
+    let steps = ["A", "B", ">one", "C", ">two", "C", "D", "A", "B", "C"];
+    let (ran, log) = logged(|| rans(&steps));
+    assert_eq!(ran, [kept("one"), Ran::NotKept]);
+    assert_eq!(at(&log, Level::Warn).len(), 1, "{log:?}");
+    let (ran, log) = logged(|| rans(&["A", "B", ">one", "C", "C"]));
+    assert_eq!(ran, [kept("one")]);
+    assert_eq!(log, []);
+}
+
+/// A `C` with no prompt before it starts a block of its own, which
+/// takes the line. (Fails a build where only a prompt's block does.)
+#[test]
+fn a_start_with_no_prompt_takes_the_line() {
+    let steps = ["A", "B", ">one", "C", "D", ">two", "C"];
+    assert_eq!(rans(&steps), [kept("one"), kept("two")]);
+    assert_eq!(rans(&[">x", "C"]), [kept("x")]);
+}
+
+/// Ctrl+C from the box lets the line go. (Fails a build that keeps
+/// it: the next line would be unknown.)
+#[test]
+fn ctrl_c_from_the_box_lets_the_line_go() {
+    let steps = ["A", "B", ">one", "-", ">two", "C"];
+    assert_eq!(rans(&steps), [kept("two")]);
+}
+
+/// A line of [`KEEP_MOST`] bytes is kept; one byte more is not, and
+/// says so. Counted in bytes: here two to a character. (Fails a
+/// build that counts characters, or is off by one.)
+#[test]
+fn a_line_of_the_most_bytes_is_kept_and_one_more_is_too_long() {
+    let most = "é".repeat(KEEP_MOST / 2);
+    let over = format!("{most}a");
+    assert_eq!(rans(&[format!(">{most}").as_str(), "C"]), [kept(&most)]);
+    assert_eq!(rans(&[format!(">{over}").as_str(), "C"]), [Ran::TooLong]);
+}
+
+/// What re-running finds for each thing a block can have run.
+#[test]
+fn each_thing_ran_is_found_again_as_itself() {
+    let folder = Some(PathBuf::from("/a"));
+    let line = Ran::Kept {
+        line: "ls".into(),
+        folder: folder.clone(),
+    };
+    let found = [Ran::Nothing, line, Ran::NotKept, Ran::TooLong].map(|ran| ran.rerun());
+    let line = Rerun::Line {
+        line: "ls".into(),
+        folder,
+    };
+    assert_eq!(
+        found,
+        [Rerun::NoBlock, line, Rerun::NotKept, Rerun::TooLong]
+    );
+}

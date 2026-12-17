@@ -19,6 +19,12 @@ use std::time::{Duration, Instant};
 
 use flux_types::num;
 
+mod ran;
+
+use ran::Pending;
+pub use ran::Rerun;
+pub(crate) use ran::{Entry, Ran};
+
 /// Absolute row index — see module docs. Signed so grid-line math
 /// (`abs - dropped - history`) never underflows mid-expression.
 pub(crate) type AbsRow = i64;
@@ -89,14 +95,16 @@ impl Span {
     }
 }
 
-/// Ordered list of spans plus the `dropped` counter that anchors
-/// absolute rows. See module docs.
+/// Ordered list of spans, each with what it ran, plus the `dropped`
+/// counter that anchors absolute rows. See module docs.
 #[derive(Debug, Default)]
 pub(crate) struct SpanTracker {
     /// Lines that have left the top of history since the terminal
     /// started (including lines wiped by `CSI 3 J` / RIS).
     dropped: AbsRow,
-    spans: VecDeque<Span>,
+    spans: VecDeque<Entry>,
+    /// The line sent to the shell whose `C` has not come (`ran.rs`).
+    pending: Pending,
 }
 
 impl SpanTracker {
@@ -122,13 +130,13 @@ impl SpanTracker {
     }
 
     pub(crate) fn spans(&self) -> impl DoubleEndedIterator<Item = &Span> {
-        self.spans.iter()
+        self.spans.iter().map(|entry| &entry.span)
     }
 
     /// The live prompt's rows `(start, end)` inclusive, if the shell is
     /// waiting at a prompt (last span opened by `A`, no `C` yet).
     pub(crate) fn live_prompt(&self) -> Option<(AbsRow, AbsRow)> {
-        let last = self.spans.back()?;
+        let last = &self.spans.back()?.span;
         if !last.at_prompt() {
             return None;
         }
@@ -141,25 +149,28 @@ impl SpanTracker {
 
     /// OSC 133;A at `row`. If the current span never left the prompt
     /// (zle redraws the prompt on SIGWINCH, `clear-screen`, …) the
-    /// redraw replaces it instead of stacking a ghost span.
+    /// redraw replaces it instead of stacking a ghost span. A line
+    /// waiting for its `C` waits on: a redraw comes between them.
     pub(crate) fn prompt_start(&mut self, row: AbsRow) {
+        let span = Entry::new(Span::new(row));
         match self.spans.back_mut() {
-            Some(last) if last.at_prompt() => *last = Span::new(row),
-            _ => self.spans.push_back(Span::new(row)),
+            Some(last) if last.span.at_prompt() => *last = span,
+            _ => self.spans.push_back(span),
         }
     }
 
     /// OSC 133;B at `(row, col)`.
     pub(crate) fn prompt_end(&mut self, row: AbsRow, col: usize) {
         if let Some(last) = self.spans.back_mut()
-            && last.at_prompt()
+            && last.span.at_prompt()
         {
-            last.prompt_end = Some((row, col));
+            last.span.prompt_end = Some((row, col));
         }
     }
 
     /// OSC 133;C at `row`, at `now`. Without an open prompt span (integration
-    /// came alive mid-command) a header-less span starts here.
+    /// came alive mid-command) a header-less span starts here. Either
+    /// way the span takes the line waiting for it.
     ///
     /// A second C while the last span is ALREADY executing is an echo
     /// of the same command start from a second shell integration
@@ -168,15 +179,17 @@ impl SpanTracker {
     /// phantom blocks on output rows.
     pub(crate) fn output_start(&mut self, row: AbsRow, now: Instant) {
         match self.spans.back_mut() {
-            Some(last) if last.at_prompt() => {
-                last.output_start = Some(row);
-                last.started_at = Some(now);
+            Some(last) if last.span.at_prompt() => {
+                last.span.output_start = Some(row);
+                last.span.started_at = Some(now);
+                last.ran = self.pending.take();
             }
-            Some(last) if !last.is_closed() => {}
+            Some(last) if !last.span.is_closed() => self.pending.drop_at_a_second_start(),
             _ => {
-                let mut span = Span::new(row);
-                span.output_start = Some(row);
-                span.started_at = Some(now);
+                let mut span = Entry::new(Span::new(row));
+                span.span.output_start = Some(row);
+                span.span.started_at = Some(now);
+                span.ran = self.pending.take();
                 self.spans.push_back(span);
             }
         }
@@ -190,16 +203,17 @@ impl SpanTracker {
         span.end.or_else(|| {
             self.spans
                 .iter()
-                .map(|s| s.prompt_start)
+                .map(|s| s.span.prompt_start)
                 .find(|&start| start > span.prompt_start)
         })
     }
 
     /// OSC 133;D at `row`, at `now`. A `D` with no open span (the
     /// first precmd of a session fires one before any prompt) is
-    /// ignored.
+    /// ignored. One that closes a span no `C` opened says the shell
+    /// ran nothing: a line waiting for its `C` goes.
     pub(crate) fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>, now: Instant) {
-        if let Some(last) = self.spans.back_mut()
+        if let Some(Entry { span: last, ran }) = self.spans.back_mut()
             && !last.is_closed()
         {
             last.end = Some(row.max(last.prompt_start));
@@ -207,6 +221,9 @@ impl SpanTracker {
             last.duration = last
                 .started_at
                 .map(|started| now.saturating_duration_since(started));
+            if *ran == Ran::Nothing {
+                self.pending = Pending::None;
+            }
         }
     }
 
@@ -229,7 +246,7 @@ impl SpanTracker {
     /// span but the one waiting at a prompt goes. Only the last span
     /// can be waiting; with none waiting, every span goes.
     pub(crate) fn keep_only_live_prompt(&mut self) {
-        self.spans.retain(Span::at_prompt);
+        self.spans.retain(|entry| entry.span.at_prompt());
     }
 
     /// RIS — screen and history wiped. Nothing to decorate any more.
@@ -249,7 +266,7 @@ impl SpanTracker {
     /// Install a rebuilt span list (content re-anchoring after a
     /// column reflow). `dropped` is untouched — the new spans' rows
     /// were computed against the current `dropped + history`.
-    pub(crate) fn replace_spans(&mut self, spans: Vec<Span>) {
+    pub(crate) fn replace_spans(&mut self, spans: Vec<Entry>) {
         self.spans = spans.into();
     }
 
@@ -264,7 +281,7 @@ impl SpanTracker {
     /// Drop closed spans whose rows have all left the retained window.
     /// Rows below `dropped` no longer exist anywhere.
     fn prune(&mut self) {
-        while let Some(front) = self.spans.front() {
+        while let Some(Entry { span: front, .. }) = self.spans.front() {
             if front.is_closed() && front.last_row() < self.dropped {
                 self.spans.pop_front();
             } else {
