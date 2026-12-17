@@ -185,6 +185,23 @@ fn the_setup_line_reaches_the_shell() {
     assert!(!pane.send_setup(b"source x\r", Instant::now()));
 }
 
+/// A single line with a control character in it goes raw, and the
+/// shell acts on it (a Tab completes, an Esc starts a key): the
+/// line it runs is not the one sent. It goes as keys do: no block
+/// keeps a line until the next submit; the one after keeps its own.
+/// Wrong build: a line kept whatever it holds ("ls\tx" kept).
+#[test]
+fn a_line_with_a_control_character_is_not_kept() {
+    for sent in ["ls\tx", "git \x1bb", "a\x7f"] {
+        let (mut pane, _) = recording_pane(false);
+        assert_eq!(kept_after(&mut pane, sent), Rerun::NotKept, "{sent:?}");
+        assert_eq!(kept_after(&mut pane, "next"), Rerun::NotKept, "{sent:?}");
+        assert_eq!(kept_after(&mut pane, "after"), line("after"), "{sent:?}");
+    }
+    let (mut pane, _) = recording_pane(false);
+    assert_eq!(kept_after(&mut pane, "echo é ✓"), line("echo é ✓"));
+}
+
 /// Several lines go as one only in a paste the shell asked to have
 /// bracketed: then the block keeps them whole. Sent raw they run one
 /// by one, and the first block must not keep both. Wrong build: no

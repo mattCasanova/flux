@@ -302,13 +302,19 @@ impl Pane {
     ///
     /// Once the shell has had all of it, as one line, the terminal
     /// keeps the line for the block it starts. Several lines sent raw
-    /// (the shell did not ask for pastes bracketed) run one by one,
+    /// (the shell did not ask for pastes bracketed) run one by one; a
+    /// single line with a control character in it is not the line the
+    /// shell runs (a Tab asks it to complete, an Esc starts a key);
     /// and a submit with a failed write may have left part of itself
     /// on the shell's line: then no block keeps a line until the next
     /// submit.
     pub fn submit(&mut self, line: &str, now: std::time::Instant) -> bool {
         let several = line.contains('\n');
-        let whole = !several || self.terminal.is_bracketed_paste();
+        let whole = if several {
+            self.terminal.is_bracketed_paste()
+        } else {
+            !line.chars().any(char::is_control)
+        };
         let sent = if several {
             self.write_paste(line, now)
         } else {
