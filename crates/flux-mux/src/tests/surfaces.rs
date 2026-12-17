@@ -16,6 +16,7 @@ use crate::{Leaf, MuxState, PaneNode, Surface, Tab};
 mod close;
 mod dividers;
 mod focus;
+mod generated;
 mod open;
 mod saved;
 mod shells;
