@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::{LAYOUT_VERSION, Layout};
-use crate::state::{Group, MOST_NAME_CHARS};
+use crate::state::{Group, MAX_TABS, MOST_NAME_CHARS};
 use crate::{GroupView, MuxState, Tab};
 
 /// The format written when the shells are in more than one group or
@@ -68,7 +68,11 @@ impl Layout {
     }
 
     /// The list, if there is one, describes the file's tabs. Run once
-    /// `current_tab` is known to name a tab.
+    /// `current_tab` is known to name a tab, and the tabs are no more
+    /// than [`MAX_TABS`].
+    ///
+    /// No count is added before it is held to [`MAX_TABS`], and the
+    /// sum stops once it passes the tabs, so no add can overflow.
     pub(super) fn check_groups(&self) -> Result<()> {
         let Some(groups) = &self.groups else {
             return Ok(());
@@ -78,6 +82,11 @@ impl Layout {
         for (number, group) in groups.iter().enumerate() {
             check_group(group).with_context(|| format!("in group {number}"))?;
             let tabs = start..start + group.tabs;
+            ensure!(
+                tabs.end <= self.tabs.len(),
+                "the groups hold more than the layout's {} tabs",
+                self.tabs.len()
+            );
             ensure!(
                 group.front.is_none() || !tabs.contains(&self.current_tab),
                 "group {number} holds the tab in front, and names a front of its own"
@@ -93,7 +102,9 @@ impl Layout {
     }
 
     /// The groups `self` describes, over `tabs`, the tabs built from
-    /// it: one unnamed group when it has no list.
+    /// it: one unnamed group when it has no list. Run on a checked
+    /// layout (a restore checks it first), whose counts sum to the
+    /// tabs, so no add here can overflow.
     pub(super) fn groups_over(&self, tabs: &[Tab]) -> Result<Vec<Group>> {
         let id = |place: usize| {
             tabs.get(place)
@@ -123,6 +134,11 @@ impl Layout {
 /// that is not blank and not too long.
 fn check_group(group: &GroupLayout) -> Result<()> {
     ensure!(group.tabs > 0, "a group holds no tabs");
+    ensure!(
+        group.tabs <= MAX_TABS,
+        "a group holds {} tabs; a layout holds at most {MAX_TABS}",
+        group.tabs
+    );
     if let Some(front) = group.front {
         ensure!(
             front < group.tabs,

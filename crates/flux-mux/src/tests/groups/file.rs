@@ -93,7 +93,7 @@ fn a_bad_list_of_groups_is_refused_with_the_reason() {
         (file(2, one), "the groups hold 1 tabs, and the layout has 2"),
         (
             file(2, &format!("{one}{one}{one}")),
-            "the groups hold 3 tabs",
+            "the groups hold more than the layout's 2 tabs",
         ),
         (
             file(2, "[[groups]]\ntabs = 2\nfront = 2\n"),
@@ -108,6 +108,16 @@ fn a_bad_list_of_groups_is_refused_with_the_reason() {
         (
             file(2, &named(&"é".repeat(65))),
             "the name is 65 characters",
+        ),
+        // Counts whose sum wraps round to the one tab there is: each is
+        // refused before any is added.
+        (
+            format!(
+                "version = 2\ncurrent_tab = 0\n{huge}{huge}[[groups]]\ntabs = 3\n\n{tab}",
+                huge = "[[groups]]\ntabs = 9223372036854775807\n",
+                tab = "[[tabs]]\nfocus = 0\n[tabs.root]\nkind = \"pane\"\n",
+            ),
+            "in group 0: a group holds 9223372036854775807 tabs; a layout holds at most 64",
         ),
     ] {
         let error = format!("{:#}", Layout::from_toml(&text).unwrap_err());
