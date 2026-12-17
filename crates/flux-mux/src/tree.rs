@@ -185,10 +185,12 @@ impl PaneNode {
         self.find(id).is_some()
     }
 
-    /// Remove leaf `id`; its sibling takes the parent's place. Returns
-    /// the removed pane, or None if `id` is the root leaf (a tab can't
-    /// be emptied this way) or not present.
-    pub fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
+    /// Remove pane `id`; its sibling takes the parent's place. Returns
+    /// the removed pane, or None if `id` is the whole tree or not in
+    /// it. Not public: it would take a tab's last shell from beside
+    /// its surfaces, leaving a tab nothing can close. The mux asks
+    /// whether a pane is the last shell before it calls this.
+    pub(crate) fn remove_leaf(&mut self, id: PaneId) -> Option<Pane> {
         self.remove_where(&|node| match node {
             Self::Leaf(pane) if pane.id == id => {
                 Some(*std::mem::replace(pane, Box::new(dummy_pane())))
