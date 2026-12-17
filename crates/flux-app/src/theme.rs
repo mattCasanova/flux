@@ -37,7 +37,7 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 /// The themes built into Flux: file name (without `.toml`) and text.
 /// `resources/themes/tokyo-night-storm.toml` doubles as the commented
 /// reference for writing one.
-pub(crate) const BUILT_IN: [(&str, &str); 21] = [
+pub(crate) const BUILT_IN: [(&str, &str); 35] = [
     (
         "tokyo-night-storm",
         include_str!("../../../resources/themes/tokyo-night-storm.toml"),
@@ -118,6 +118,56 @@ pub(crate) const BUILT_IN: [(&str, &str); 21] = [
     (
         "outatime",
         include_str!("../../../resources/themes/outatime.toml"),
+    ),
+    (
+        "miami",
+        include_str!("../../../resources/themes/miami.toml"),
+    ),
+    (
+        "miami-sunset",
+        include_str!("../../../resources/themes/miami-sunset.toml"),
+    ),
+    (
+        "hoverboard",
+        include_str!("../../../resources/themes/hoverboard.toml"),
+    ),
+    (
+        "hoverboard-bright",
+        include_str!("../../../resources/themes/hoverboard-bright.toml"),
+    ),
+    (
+        "delorean",
+        include_str!("../../../resources/themes/delorean.toml"),
+    ),
+    ("ds9", include_str!("../../../resources/themes/ds9.toml")),
+    (
+        "ds9-lcars",
+        include_str!("../../../resources/themes/ds9-lcars.toml"),
+    ),
+    (
+        "ds9-terok-nor",
+        include_str!("../../../resources/themes/ds9-terok-nor.toml"),
+    ),
+    ("mako", include_str!("../../../resources/themes/mako.toml")),
+    (
+        "grand-line",
+        include_str!("../../../resources/themes/grand-line.toml"),
+    ),
+    (
+        "bebop",
+        include_str!("../../../resources/themes/bebop.toml"),
+    ),
+    (
+        "matrix",
+        include_str!("../../../resources/themes/matrix.toml"),
+    ),
+    (
+        "command-prompt",
+        include_str!("../../../resources/themes/command-prompt.toml"),
+    ),
+    (
+        "powershell",
+        include_str!("../../../resources/themes/powershell.toml"),
     ),
 ];
 

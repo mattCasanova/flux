@@ -1,0 +1,85 @@
+# DS9 LCARS (dark).
+# Flux's own: the Starfleet console: black glass, orange, peach, lilac
+# and blue-violet panels; the tab in front is a solid orange panel.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: under [ui], search_match,
+# search_focus, input_text and scrolled_bg.
+name = "DS9 LCARS"
+
+background = "#000000"
+foreground = "#ffd9a8"
+cursor     = "#ff9900"
+
+black   = "#1c1c1c"
+red     = "#e07070"
+green   = "#99cc99"
+yellow  = "#ffcc66"
+blue    = "#9999ff"
+magenta = "#cc99cc"
+cyan    = "#99ccff"
+white   = "#ffe8cc"
+
+bright_black   = "#8a7a8a"
+bright_red     = "#f09a9a"
+bright_green   = "#bfe3bf"
+bright_yellow  = "#ffdd99"
+bright_blue    = "#bbbbff"
+bright_magenta = "#e0bfe0"
+bright_cyan    = "#c2e0ff"
+bright_white   = "#ffffff"
+
+# Tint behind a finished command's prompt line.
+block_header = "#140d00"
+
+[ui]
+accent      = "#ff9900"
+divider     = "#664d66"
+cursor      = "#ff9900"
+cursor_text = "#000000"
+
+selection      = "#9999ff66"
+block_selected = "#cc99cc40"
+search_match   = "#ffcc6659"
+search_focus   = "#ffcc66b3"
+
+scrollbar_thumb = "#ff9900b3"
+scrollbar_track = "#ff990026"
+
+tab_bg           = "#000000"
+tab_text         = "#cc99cc"
+tab_focused_bg   = "#ff9900"
+tab_focused_text = "#000000"
+sidebar_running  = "#99ccff"
+sidebar_finished = "#99cc99"
+sidebar_failed   = "#e07070"
+sidebar_bell     = "#ffcc66"
+sidebar_blocked  = "#9999ff"
+
+titlebar_bg = "#000000"
+
+input_text = "#ffd9a8"
+input_dim  = "#b38f66"
+
+popup_bg            = "#0d0d0d"
+popup_selected_bg   = "#cc99cc"
+popup_selected_text = "#000000"
+popup_directory     = "#9999ff"
+popup_file          = "#ffd9a8"
+popup_symlink       = "#99ccff"
+
+sticky_bg          = "#9999fff5"
+sticky_failed_bg   = "#e07070f5"
+sticky_failed_text = "#000000"
+sticky_text        = "#000000"
+
+notice_bg   = "#ffcc66"
+notice_text = "#000000"
+
+pane_accent = "#9999ffe6"
+
+input_rule   = "#664d66"
+input_prompt = "#ff9900"
+
+# The window's edge while scrolled up: the foreground (#ffd9a8)
+# mixed 8% into the background (#000000).
+scrolled_bg = "#14110d"

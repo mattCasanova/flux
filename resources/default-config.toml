@@ -75,6 +75,20 @@ confirm_quit = "running"
 #   harbor
 #   lagoon
 #   outatime
+#   miami
+#   miami-sunset
+#   hoverboard
+#   hoverboard-bright
+#   delorean
+#   ds9
+#   ds9-lcars
+#   ds9-terok-nor
+#   mako
+#   grand-line
+#   bebop
+#   matrix
+#   command-prompt
+#   powershell
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
 # and name it here. Only `background` and `foreground` are required;
