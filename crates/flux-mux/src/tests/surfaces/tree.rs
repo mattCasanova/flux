@@ -6,7 +6,7 @@ use flux_terminal::PaneId;
 use flux_types::Rect;
 
 use super::super::support::{mux_with_tabs, seed};
-use super::{ROOM, surface};
+use super::{ROOM, placed, surface};
 use crate::{Leaf, MuxState, PaneNode, SplitAxis, Surface};
 
 /// The surface's id here: far from the panes'.
@@ -33,14 +33,6 @@ fn shells_then_surface() -> (MuxState, [PaneId; 2]) {
     (mux, [a, b])
 }
 
-/// Each leaf's id and rect, in layout order.
-fn placed(root: &PaneNode) -> Vec<(PaneId, Rect)> {
-    root.leaves()
-        .iter()
-        .map(|leaf| (leaf.id(), leaf.viewport()))
-        .collect()
-}
-
 /// The 600 pixels past the root's gap: 450 to the shells, 150 to the
 /// surface; the shells' 450 less their own gap, 218 each.
 #[test]
@@ -48,7 +40,7 @@ fn a_surface_takes_its_share_and_its_gap_as_a_pane_does() {
     let (mux, [a, b]) = shells_then_surface();
     let tab = &mux.tabs[0];
     assert_eq!(
-        placed(&tab.root),
+        placed(tab),
         vec![
             (a, Rect::new(10.0, 20.0, 218.0, 414.0)),
             (b, Rect::new(242.0, 20.0, 218.0, 414.0)),
@@ -108,7 +100,7 @@ fn a_surface_on_top_comes_first() {
     };
     tab.layout(ROOM, 1.0);
     assert_eq!(
-        placed(&tab.root),
+        placed(tab),
         vec![
             (SURFACE, Rect::new(10.0, 20.0, 614.0, 100.0)),
             (a, Rect::new(10.0, 134.0, 614.0, 300.0)),
@@ -131,7 +123,7 @@ fn removing_a_pane_leaves_the_surface_where_it_was() {
     );
     tab.layout(ROOM, 1.0);
     assert_eq!(
-        placed(&tab.root),
+        placed(tab),
         vec![
             (a, Rect::new(10.0, 20.0, 450.0, 414.0)),
             (SURFACE, Rect::new(474.0, 20.0, 150.0, 414.0)),

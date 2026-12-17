@@ -335,6 +335,13 @@ pub(crate) fn split_leaf(
             anyhow::bail!("asked to split the {page:?} page, which has no panes")
         }
     }
+    put_beside(node, (axis, ratio), new);
+    Ok(())
+}
+
+/// Make `node` the first side (left or top) of a new split along
+/// `axis` at `ratio`, given as `(axis, ratio)`, and `new` the second.
+pub(crate) fn put_beside(node: &mut PaneNode, (axis, ratio): (SplitAxis, f32), new: PaneNode) {
     let old = std::mem::replace(node, hole());
     *node = PaneNode::Split {
         axis,
@@ -342,5 +349,4 @@ pub(crate) fn split_leaf(
         first: Box::new(old),
         second: Box::new(new),
     };
-    Ok(())
 }

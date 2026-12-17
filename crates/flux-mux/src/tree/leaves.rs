@@ -21,6 +21,14 @@ pub struct Surface {
 }
 
 impl Surface {
+    /// A surface not yet laid out.
+    pub(crate) const fn new(id: PaneId) -> Self {
+        Self {
+            id,
+            viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
+        }
+    }
+
     /// Its id, unlike any pane's or other surface's.
     #[must_use]
     pub const fn id(&self) -> PaneId {
@@ -96,14 +104,16 @@ impl PaneNode {
     pub fn holds(&self, id: PaneId) -> bool {
         self.leaves().iter().any(|leaf| leaf.id() == id)
     }
+
+    /// The leaf with this id, of either kind, if it is in the tree.
+    pub(crate) fn leaf(&self, id: PaneId) -> Option<Leaf<'_>> {
+        self.leaves().into_iter().find(|leaf| leaf.id() == id)
+    }
 }
 
 /// A leaf that holds nothing, put where a node is moved out, for the
 /// moment before it is dropped or written over. Never seen: no
 /// surface or pane has this id.
 pub(super) const fn hole() -> PaneNode {
-    PaneNode::Surface(Surface {
-        id: PaneId::MAX,
-        viewport: Rect::new(0.0, 0.0, 0.0, 0.0),
-    })
+    PaneNode::Surface(Surface::new(PaneId::MAX))
 }

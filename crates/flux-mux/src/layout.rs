@@ -441,6 +441,7 @@ impl MuxState {
             root,
             attention: None,
             zoomed: layout.zoomed.then_some(focus),
+            shell_under: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
             gutter: crate::split_gutter(1.0),
         };

@@ -1,14 +1,16 @@
-//! One tab: a pane tree or a page, which pane has focus, zoom, and
-//! the flag a background tab raises.
+//! One tab: a pane tree or a page, which leaf has focus, the shell in
+//! front while a surface has it, zoom, and the flag a background tab
+//! raises.
 
 use flux_terminal::PaneId;
 use flux_types::Rect;
 use flux_types::num;
 
 use crate::pane::Pane;
-use crate::tree::PaneNode;
+use crate::tree::{Leaf, PaneNode, Surface};
 
-/// A workspace: a pane tree plus which pane has focus.
+/// A workspace: a pane tree plus which leaf, pane or surface, has
+/// focus.
 #[derive(Debug)]
 pub struct Tab {
     /// Stable identity: a tab keeps it when others close or move.
@@ -20,8 +22,14 @@ pub struct Tab {
     pub(crate) name: Option<String>,
     /// The tab's pane tree, or the page it shows.
     pub root: PaneNode,
-    /// Id of the pane with focus.
+    /// Id of the leaf with focus: a pane, or a surface.
     pub focus: PaneId,
+    /// The shell a surface with the focus stands over: the one
+    /// [`Tab::shell_in_front`] names then. Written in two places and
+    /// no more: by [`Tab::note_shell_under`] before a surface takes
+    /// the focus, and, when the shell it names goes, to that shell's
+    /// heir. Read only while a surface has the focus.
+    pub(crate) shell_under: Option<PaneId>,
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
     pub attention: Option<Attention>,
@@ -60,10 +68,11 @@ impl Tab {
         }
     }
 
-    /// The title the focused pane's program set, if any.
+    /// The title the program of the shell in front set, if any (see
+    /// [`Self::shell_in_front`]).
     #[must_use]
     pub fn title(&self) -> Option<&str> {
-        self.focused_pane()?.title.as_deref()
+        self.shell_in_front()?.title.as_deref()
     }
 
     /// The name the person gave this tab, if any; `None` when it is
@@ -79,10 +88,74 @@ impl Tab {
         self.attention = self.attention.max(Some(event));
     }
 
-    /// The pane with focus. None on a page tab, which has no panes.
+    /// The pane with focus. None on a page tab, which has no panes,
+    /// and while a surface has the focus.
     #[must_use]
     pub fn focused_pane(&self) -> Option<&Pane> {
         self.root.find(self.focus)
+    }
+
+    /// The leaf with focus, pane or surface. None on a page tab.
+    #[must_use]
+    pub fn focused_leaf(&self) -> Option<Leaf<'_>> {
+        self.root.leaf(self.focus)
+    }
+
+    /// The shell the tab's work goes to: the focused pane; while a
+    /// surface has the focus, the shell that had it before (or, had
+    /// that one gone, its heir). The tab's title and folder are this
+    /// shell's. None on a page tab, and while the focus names no leaf
+    /// of the tab, as for [`Self::focused_pane`].
+    ///
+    /// With a surface in focus and no shell under it that the tab
+    /// holds, the first shell stands in, and the error is logged:
+    /// every way a surface takes the focus notes the shell under it.
+    #[must_use]
+    pub fn shell_in_front(&self) -> Option<&Pane> {
+        let surface = match self.focused_leaf()? {
+            Leaf::Shell(pane) => return Some(pane),
+            Leaf::Surface(surface) => surface.id,
+        };
+        self.shell_under
+            .and_then(|id| self.root.find(id))
+            .or_else(|| {
+                log::error!(
+                    "surface {surface} has the focus, and the shell under it, {:?}, is not in its tab; the first shell stands in",
+                    self.shell_under
+                );
+                self.root.panes().into_iter().next()
+            })
+    }
+
+    /// Every surface in the tab, in layout order.
+    #[must_use]
+    pub fn surfaces(&self) -> Vec<&Surface> {
+        let surface = |leaf| match leaf {
+            Leaf::Surface(surface) => Some(surface),
+            Leaf::Shell(_) => None,
+        };
+        self.root.leaves().into_iter().filter_map(surface).collect()
+    }
+
+    /// Before the focus moves: a shell with the focus now becomes the
+    /// shell under the surfaces, the one [`Self::shell_in_front`]
+    /// names while a surface has the focus. With a surface (or
+    /// nothing) in focus it is left as it is. Every path that gives a
+    /// surface the focus calls this first.
+    pub(crate) fn note_shell_under(&mut self) {
+        if self.root.contains(self.focus) {
+            self.shell_under = Some(self.focus);
+        }
+    }
+
+    /// Surface `id`, just put in the tree, comes into view with the
+    /// focus: zoom ends (what is new must be seen), the shell that
+    /// had the focus is noted under it, and the tab is laid out again.
+    pub(crate) fn show_new_surface(&mut self, id: PaneId) {
+        self.zoomed = None;
+        self.note_shell_under();
+        self.focus = id;
+        self.lay_out();
     }
 
     /// The pane with focus, mutable. None on a page tab.
@@ -200,23 +273,24 @@ impl Tab {
         }
     }
 
-    /// Move focus to the pane whose viewport is nearest in `direction`
-    /// from the focused pane's center. Returns true if focus moved.
+    /// Move focus to the leaf, pane or surface, whose viewport is
+    /// nearest in `direction` from the focused leaf's center. Of two
+    /// as near, the first in layout order. Returns true if focus moved.
     ///
     /// Leaves zoom first: the neighbors come back and focus moves
     /// among them, as it would have before zooming.
     pub fn focus_direction(&mut self, dx: i32, dy: i32) -> bool {
         self.unzoom();
-        let Some(cur) = self.focused_pane() else {
+        let Some(cur) = self.focused_leaf() else {
             return false;
         };
-        let (cx, cy) = center(cur.viewport);
+        let (cx, cy) = center(cur.viewport());
         let mut best: Option<(f32, PaneId)> = None;
-        for pane in self.root.panes() {
-            if pane.id == self.focus {
+        for leaf in self.root.leaves() {
+            if leaf.id() == self.focus {
                 continue;
             }
-            let (px, py) = center(pane.viewport);
+            let (px, py) = center(leaf.viewport());
             let (ox, oy) = (px - cx, py - cy);
             // Must lie in the requested direction.
             let along = ox * num::f32_from_i32(dx) + oy * num::f32_from_i32(dy);
@@ -225,11 +299,13 @@ impl Tab {
             }
             let across = if dx != 0 { oy.abs() } else { ox.abs() };
             let score = along + across * 2.0;
+            // Strictly less: a tie stays with the first in layout order.
             if best.is_none_or(|(s, _)| score < s) {
-                best = Some((score, pane.id));
+                best = Some((score, leaf.id()));
             }
         }
         if let Some((_, id)) = best {
+            self.note_shell_under();
             self.focus = id;
             true
         } else {
