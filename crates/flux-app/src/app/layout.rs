@@ -8,6 +8,8 @@
 use super::App;
 use flux_types::num;
 
+mod least;
+
 impl App {
     /// Recompute the grid dimensions from the current window size, accounting
     /// for padding and whether Flux chrome is currently reserving rows. Called
@@ -86,6 +88,9 @@ impl App {
         self.refresh_settings();
         // The footer strip lies along the panes' foot, or is gone.
         self.draw_footer();
+        // The sidebar, the font or the scale may have changed the
+        // room the panes must keep.
+        self.hold_least_window_width();
     }
 
     /// How many pixels a point of the UI is: the screen's scale, and
