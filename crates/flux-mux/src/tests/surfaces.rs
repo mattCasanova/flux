@@ -4,7 +4,8 @@
 //! in front while a surface has it, in `focus`; zoom in `zoom`; closing
 //! a surface, and a shell going beside one, in `close`; splitting with
 //! a surface in focus in `split`; the gaps beside a surface in
-//! `dividers`.
+//! `dividers`; the saved layout in `saved`; what walks the shells in
+//! `shells`.
 
 use flux_terminal::PaneId;
 use flux_types::Rect;
@@ -16,6 +17,8 @@ mod close;
 mod dividers;
 mod focus;
 mod open;
+mod saved;
+mod shells;
 mod split;
 mod tree;
 mod zoom;
