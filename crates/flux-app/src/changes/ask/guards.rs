@@ -20,7 +20,10 @@ pub(super) const SETTINGS: &[&str] = &[
     // Writing the untracked cache would write the index.
     "core.untrackedCache=false",
     // An object a partial clone lacks is not fetched: a fetch runs
-    // `remote.<name>.uploadpack` or `core.sshCommand`.
+    // `remote.<name>.uploadpack` or `core.sshCommand`. This is only
+    // the policy of a protocol the config gives none of its own: a
+    // repository's `protocol.file.allow=always` beats it, and
+    // `GIT_ALLOW_PROTOCOL` below is what holds.
     "protocol.allow=never",
     // A bare repository is not found by walking up from a folder: one
     // among a project's files may carry any config.
@@ -41,9 +44,17 @@ pub(super) const ENV: &[(&str, &str)] = &[
     // Nothing waits for a password.
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_PAGER", "cat"),
-    // A partial clone's missing objects are not fetched (git 2.44
-    // and later; `protocol.allow=never` stops older ones).
+    // A partial clone's missing objects are not fetched, whatever the
+    // protocol allows (git 2.44 and later; older ones do not know it).
     ("GIT_NO_LAZY_FETCH", "1"),
+    // No protocol is allowed, whatever any config says of any
+    // protocol: git takes this list in place of every `protocol.*`
+    // setting (git(1)). The name is none a protocol can have (git
+    // reads a protocol's name from a URL, of letters, digits, `+`,
+    // `-` and `.`), and not empty, which git takes too (measured),
+    // so no reading of an empty value can let one through. This is
+    // what holds on a git older than 2.44.
+    ("GIT_ALLOW_PROTOCOL", "no_protocol"),
     // A path is a path: `*` or `:(exclude)` in a file's name is not
     // read as a pattern.
     ("GIT_LITERAL_PATHSPECS", "1"),

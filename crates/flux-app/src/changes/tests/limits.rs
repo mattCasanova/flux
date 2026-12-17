@@ -212,11 +212,12 @@ const SETTINGS: [&str; 9] = [
 ];
 
 /// The environment every call sets, written out.
-pub(super) const ENV: [&str; 9] = [
+pub(super) const ENV: [&str; 10] = [
     "GIT_OPTIONAL_LOCKS=0",
     "GIT_TERMINAL_PROMPT=0",
     "GIT_PAGER=cat",
     "GIT_NO_LAZY_FETCH=1",
+    "GIT_ALLOW_PROTOCOL=no_protocol",
     "GIT_LITERAL_PATHSPECS=1",
     "LC_ALL=C",
     "GIT_TRACE2=0",

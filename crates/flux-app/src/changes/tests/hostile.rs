@@ -357,6 +357,35 @@ fn a_partial_clone_fetches_nothing_so_runs_nothing() {
     }
 }
 
+/// A repository may allow a protocol for itself, which beats
+/// `protocol.allow=never`. With `GIT_NO_LAZY_FETCH` taken out by a
+/// script (a git older than 2.44 does not know it), the partial clone
+/// still fetches nothing.
+#[test]
+fn a_partial_clone_that_allows_its_own_protocol_fetches_nothing() {
+    let repo = Repo::new("hostile-lazy-allowed");
+    let clone = partial_clone(&repo);
+    assert!(
+        repo.plain_git_in(&clone, &["config", "protocol.file.allow", "always"])
+            .status
+            .success()
+    );
+    let ask = |git: &Git| {
+        let root = git.root(&clone).unwrap();
+        drop(git.changes(&root));
+    };
+    let old_git = "unset GIT_NO_LAZY_FETCH; exec git \"$@\"";
+    let leaky = format!("unset GIT_ALLOW_PROTOCOL; {old_git}");
+    ask(&repo.fake_git(&leaky, ROOM));
+    assert_eq!(
+        markers_taken(&repo),
+        BTreeSet::from(["uploadpack".to_owned()]),
+        "the trap is live"
+    );
+    ask(&repo.fake_git(old_git, ROOM));
+    assert_eq!(markers_taken(&repo), BTreeSet::new(), "nothing fetched");
+}
+
 #[test]
 fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
     let repo = Repo::new("hostile-submodule");

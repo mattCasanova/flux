@@ -33,11 +33,17 @@
 //!   far as the time and byte limits let it.
 //! - A `Root` is a path, and is not checked again when it is used: a
 //!   folder replaced at that path later is read as it is then.
-//! - Two guards keep a partial clone from fetching
-//!   (`protocol.allow=never`, and `GIT_NO_LAZY_FETCH=1` on git 2.44
-//!   and later). They cover one hole, and the test of it holds them
-//!   together; that each is there is held by the test of the
-//!   settings every call carries.
+//! - Three guards keep a partial clone from fetching. Two hold
+//!   whatever the repository's config says: `GIT_ALLOW_PROTOCOL`
+//!   (no protocol is allowed) and, on git 2.44 and later,
+//!   `GIT_NO_LAZY_FETCH=1`; `protocol.allow=never` holds only for a
+//!   protocol the config gives no policy of its own. The tests take
+//!   `GIT_NO_LAZY_FETCH` out to stand for an older git, and hold the
+//!   first against a repository that allows `file`; that each is
+//!   there is held by the test of the settings every call carries.
+//! - It was run against git 2.54 alone (Apple Git-157). On a git
+//!   older than 2.44 a partial clone is held by `GIT_ALLOW_PROTOCOL`
+//!   alone.
 //! - Two guards keep an external diff program from running
 //!   (`--no-ext-diff` on each diff, `diff.external=` on every call).
 //!   The test of that trap passes with either; that each is there is
