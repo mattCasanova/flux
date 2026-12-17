@@ -86,6 +86,24 @@ fn the_open_groups_front_is_the_tab_in_front() {
 }
 
 #[test]
+fn the_shell_behind_a_page_is_there_while_a_page_is_in_front() {
+    let mut mux = grouped(&[2]);
+    mux.open_page(Page::Settings);
+    mux.force_behind(Some(99));
+    refused(
+        &mux,
+        "the shell remembered behind the page, tab 99, is not there",
+    );
+
+    let mut mux = grouped(&[2]);
+    mux.force_behind(Some(0));
+    refused(
+        &mux,
+        "tab 0 is remembered behind a page, and no page is in front",
+    );
+}
+
+#[test]
 fn a_change_that_finds_the_groups_broken_says_so() {
     let mut mux = grouped(&[2]);
     mux.tabs.pop();

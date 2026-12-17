@@ -28,7 +28,8 @@ impl MuxState {
     /// there are shells; if a page sits before a shell; if a group's
     /// front is not one of its own tabs; or if the open group's front
     /// is not the tab in front (with a page in front, the shell behind
-    /// it).
+    /// it); or if a shell is remembered behind a page while no page is
+    /// in front, or is not there.
     pub(crate) fn check_groups(&self) -> Result<()> {
         let shells = self.tabs.iter().filter(|tab| tab.page().is_none()).count();
         ensure!(
@@ -63,7 +64,27 @@ impl MuxState {
                 group.front
             );
         }
+        self.check_behind_page()?;
         self.check_open_front()
+    }
+
+    /// A shell is remembered behind a page only while a page is in
+    /// front, and it is a shell that is there.
+    fn check_behind_page(&self) -> Result<()> {
+        let Some(id) = self.behind_page else {
+            return Ok(());
+        };
+        ensure!(
+            self.focused_tab().is_some_and(|tab| tab.page().is_some()),
+            "tab {id} is remembered behind a page, and no page is in front"
+        );
+        ensure!(
+            self.tabs
+                .iter()
+                .any(|tab| tab.id == id && tab.page().is_none()),
+            "the shell remembered behind the page, tab {id}, is not there"
+        );
+        Ok(())
     }
 
     /// The open group's front is the tab in front, or, with a page in

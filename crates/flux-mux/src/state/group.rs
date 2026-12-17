@@ -157,7 +157,6 @@ impl MuxState {
             Some((group, end)) => {
                 if let Some(open) = self.groups.get_mut(group) {
                     open.tabs += 1;
-                    open.front = id;
                 }
                 end
             }
@@ -167,16 +166,17 @@ impl MuxState {
             }
         };
         self.tabs.insert(at, tab);
-        self.current_tab = at;
+        self.show(at);
         self.hold_groups();
         self.tabs
             .get_mut(at)
             .context("the tab just added is not there")
     }
 
-    /// Put tab `index` on screen. A shell becomes its group's front;
-    /// a page remembers the shell it was reached from, so that the
-    /// open group stays the one it was.
+    /// Put tab `index` on screen: the one way a tab comes in front. A
+    /// shell becomes its group's front, and no shell is behind a page
+    /// any more; a page remembers the shell it was reached from, so
+    /// that the open group stays the one it was.
     pub(super) fn show(&mut self, index: usize) {
         let Some(tab) = self.tabs.get(index) else {
             log::error!(
@@ -190,8 +190,11 @@ impl MuxState {
             if let Some(shell) = self.focused_tab().filter(|tab| tab.page().is_none()) {
                 self.behind_page = Some(shell.id);
             }
-        } else if let Some(group) = self.group_at(index).and_then(|g| self.groups.get_mut(g)) {
-            group.front = id;
+        } else {
+            self.behind_page = None;
+            if let Some(group) = self.group_at(index).and_then(|g| self.groups.get_mut(g)) {
+                group.front = id;
+            }
         }
         self.current_tab = index;
         self.mark_current_seen();
@@ -248,5 +251,11 @@ impl MuxState {
         let group = self.groups.get_mut(group).expect("a group to force");
         group.tabs = tabs;
         group.front = front;
+    }
+
+    /// For tests: remember `id` behind a page, whether or not that is
+    /// true.
+    pub(crate) const fn force_behind(&mut self, id: Option<u64>) {
+        self.behind_page = id;
     }
 }

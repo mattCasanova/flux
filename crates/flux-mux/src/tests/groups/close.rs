@@ -143,3 +143,18 @@ fn no_shell_left_means_no_group() {
     assert_eq!(mux.open_group(), None);
     mux.check_groups().unwrap();
 }
+
+/// [A B], the page opened from B, then A comes in front: the page is
+/// left, so no shell is behind it now, and B closing leaves no dead
+/// tab remembered. Back on the page, A is behind it.
+#[test]
+fn a_shell_in_front_forgets_the_shell_behind_the_page() {
+    let mut mux = grouped(&[2]);
+    mux.open_page(Page::Settings);
+    assert!(mux.select_tab(0));
+    mux.check_groups().unwrap();
+    mux.close_tab(1);
+    mux.check_groups().unwrap();
+    assert!(mux.select_tab(1), "the page");
+    assert_eq!(mux.shell_behind(), Some(0));
+}

@@ -46,9 +46,10 @@ pub struct MuxState {
     pub tabs: Vec<Tab>,
     /// Index into `tabs` of the tab on screen.
     pub current_tab: usize,
-    /// The shell tab that was in front when a page was opened: where
-    /// leaving the page goes back to. A tab's id, so it holds while
-    /// other tabs come and go.
+    /// The shell tab that was in front when the page in front was
+    /// reached: where leaving the page goes back to. A tab's id, so it
+    /// holds while other tabs come and go. Set only while a page is in
+    /// front; a shell coming in front clears it.
     behind_page: Option<u64>,
     /// The groups the shells are in, in the order of the flat list:
     /// the shells of group 0, then of group 1, and so on, then the
@@ -317,7 +318,7 @@ impl MuxState {
         self.tabs.remove(index);
         self.step_over_removed(index);
         if was_in_front && let Some(shell) = self.shell_behind() {
-            self.current_tab = shell;
+            self.show(shell);
         }
     }
 
