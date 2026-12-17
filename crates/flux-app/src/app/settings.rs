@@ -183,7 +183,8 @@ pub(super) fn on_settings(action: Action) -> OnSettings {
         | Action::FocusPaneRight
         | Action::FocusPaneUp
         | Action::FocusPaneDown
-        | Action::Find => OnSettings::HasNothingToActOn,
+        | Action::Find
+        | Action::ClearPane => OnSettings::HasNothingToActOn,
         // Paste, undo, scrolling, block hops: the prompt's own.
         other if !other.is_global() => OnSettings::HasNothingToActOn,
         _ => OnSettings::Runs,

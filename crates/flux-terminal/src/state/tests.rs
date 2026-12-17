@@ -7,6 +7,7 @@ use super::*;
 mod block_nav;
 mod blocks;
 mod cells;
+mod clear_to_prompt;
 mod clears;
 mod clipboard;
 mod commands;

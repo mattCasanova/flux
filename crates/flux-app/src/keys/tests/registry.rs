@@ -87,6 +87,7 @@ fn config_names_are_stable() {
         "find",
         "copy",
         "copy_block_output",
+        "clear_pane",
         "paste",
         "undo",
         "redo",
@@ -136,6 +137,7 @@ fn scopes_match_the_shipped_routing() {
         ScrollPageDown,
         PrevBlock,
         NextBlock,
+        ClearPane,
     ];
     let anywhere = [Copy, CopyBlockOutput, Paste];
     for action in Action::ALL {

@@ -20,6 +20,7 @@ use crate::blocks::BlockCapture;
 use crate::spans::{AbsRow, Span, SpanTracker};
 
 mod block_nav;
+mod clear;
 mod feed;
 mod marks;
 mod program;
@@ -189,7 +190,8 @@ pub struct TerminalState {
     /// Oldest absolute row the snapshot may pull into view to fill
     /// blank rows. Advances on screen clears so a cleared screen stays
     /// cleared (except for the block that cleared it — see
-    /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, and resets.
+    /// `CLEAR_KEEP_OUTPUT_ROWS`), history wipes, resets, and the
+    /// pane's own clear, which sets it at the live prompt.
     view_floor: AbsRow,
     /// What each block looked like when a full-screen program took
     /// the screen, kept while it has it. A width change then reflows
