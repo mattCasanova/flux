@@ -155,20 +155,9 @@ impl Run {
         !self.running && !self.draining && (self.queue.is_empty() || self.dice.below(4) == 0)
     }
 
-    /// Whether a line is sent now: as [`Self::may_send`], and no
-    /// blank or comment waits before it: bash's start for the blank
-    /// would take the line (known and left, in `spans/ran.rs`).
-    fn may_send_a_line(&mut self) -> bool {
-        self.may_send()
-            && !self
-                .queue
-                .iter()
-                .any(|sent| matches!(sent, Sent::Nothing(_)))
-    }
-
     /// The pane sends a command, a few words or a line that wraps.
     fn send_line(&mut self) {
-        if !self.may_send_a_line() {
+        if !self.may_send() {
             return;
         }
         let line = format!("cmd{}{}", self.next, " y".repeat(self.dice.below(50)));
@@ -190,7 +179,7 @@ impl Run {
     }
 
     fn send_dropped(&mut self) {
-        if !self.may_send_a_line() {
+        if !self.may_send() {
             return;
         }
         let line = format!("!nosuch{}", self.next);

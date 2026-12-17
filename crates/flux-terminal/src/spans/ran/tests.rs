@@ -103,22 +103,39 @@ fn an_end_that_closes_no_empty_block_leaves_the_line() {
     assert_eq!(rans(&steps), [kept("one"), kept("two")]);
 }
 
-/// A blank line and a comment start nothing: the command after
-/// keeps its line alone, whether the shell ran the comment (zsh,
-/// `C` and `D`) or drew its prompt again (fish, `A` only). (Fails a
-/// build that keeps them, or joins them to the next line.)
+/// A blank line or a comment keeps no line, and leaves what waits
+/// unknown until a start or an end settles it. Bash starts and ends
+/// a command for it: that block keeps none, and the command after
+/// keeps its own. Zsh with interactive comments ends the prompt with
+/// no start: the same. Fish draws its prompt again and nothing more:
+/// the command after keeps none, the known loss, pinned. (Fails a
+/// build that keeps them, joins them to the next line, or lets them
+/// leave nothing waiting.)
 #[test]
-fn a_blank_or_a_comment_starts_nothing() {
+fn a_blank_or_a_comment_keeps_no_line() {
     for nothing in ["# note", "  # note", "#", "   ", "\n", ""] {
         let sent = format!(">{nothing}");
-        let steps = ["A", "B", &sent, "C", "D", "A", "B", ">ls", "C"];
-        assert_eq!(rans(&steps), [Ran::NotKept, kept("ls")], "{nothing:?}");
-        let steps = ["A", "B", &sent, "A", "B", ">ls", "C"];
-        assert_eq!(rans(&steps), [kept("ls")], "{nothing:?}");
+        let bash = ["A", "B", &sent, "C", "D", "A", "B", ">ls", "C"];
+        assert_eq!(rans(&bash), [Ran::NotKept, kept("ls")], "{nothing:?}");
+        let zsh = ["A", "B", &sent, "D", "A", "B", ">ls", "C"];
+        assert_eq!(rans(&zsh), [Ran::Nothing, kept("ls")], "{nothing:?}");
+        let fish = ["A", "B", &sent, "A", "B", ">ls", "C"];
+        assert_eq!(rans(&fish), [Ran::NotKept], "{nothing:?}");
     }
     for line in ["echo #", "x # y", " ls"] {
         assert_eq!(rans(&["A", &format!(">{line}"), "C"]), [kept(line)]);
     }
+}
+
+/// A comment, then a line sent before the shell has read the
+/// comment: bash's start for the comment finds what waits unknown,
+/// so its block keeps no line, and so does the command's. (Fails a
+/// build where a comment leaves nothing waiting: the comment's block
+/// would keep "ls".)
+#[test]
+fn a_line_sent_before_a_comment_is_read_goes_to_no_block() {
+    let steps = ["A", "B", "># note", ">ls", "C", "D", "A", "C"];
+    assert_eq!(rans(&steps), [Ran::NotKept, Ran::NotKept]);
 }
 
 /// A blank or a comment sent while a line waits makes it unknown:

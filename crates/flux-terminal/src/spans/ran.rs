@@ -8,16 +8,17 @@
 //! this: it is a display string, cut short and joined with spaces.
 //!
 //! **A line waits only while that submit is the last thing Flux
-//! sent the shell from the box.** Any submit while a line waits
-//! makes it unknown, a blank line or a comment too (such a line only
-//! never starts one): two lines cannot be told apart from a command
-//! that raced its `C`, or from a shell with no marks yet. Every
-//! other byte the box sends at a prompt (Ctrl+C or another control
-//! key) lets the line go (`forget_submitted`): bash starts a command
-//! for some of them. (An empty Enter sends nothing at a prompt with
-//! marks; at one with none it is a submit.) A block with no line is
-//! accepted; a block with another block's line is the one thing
-//! that must not happen.
+//! sent the shell from the box.** Every submit sets what waits: the
+//! line, when it is a command and nothing waits before it; unknown,
+//! when it is a second line, a blank line or a comment. Two lines
+//! cannot be told apart from a command that raced its `C`, or from a
+//! shell with no marks yet; and bash starts a command for a blank
+//! line or a comment, a start that must take no line. Every other
+//! key the box sends the shell at a prompt (Ctrl+C or another
+//! control key), and an empty Enter, which sends nothing, let what
+//! waits go (`forget_submitted`). A block with no line is accepted;
+//! a block with another block's line is the one thing that must not
+//! happen.
 //!
 //! Known and left:
 //!
@@ -28,10 +29,9 @@
 //!   syntax error the shell prints a prompt with no `C` and no `D`.
 //!   The line waits on, and the next command keeps none. Lost,
 //!   never wrong.
-//! - A blank line or a comment, then a line sent before the shell
-//!   has read the first: bash (and zsh, for a comment) starts a
-//!   command for the blank, and that start takes the line. The
-//!   window is the time the shell takes to read what it is sent.
+//! - In fish a comment, or a line of spaces, gives no marks at
+//!   all: what waits stays unknown, and the command after keeps no
+//!   line.
 //! - `!!` and aliases are kept as typed, not as the shell expanded
 //!   them.
 //! - A nested shell with Flux's script closes the outer command's
@@ -143,23 +143,22 @@ impl Ran {
 }
 
 impl Pending {
-    /// `line` went to the shell in `folder`. A second line before a
-    /// `C` makes both unknown: there is no joining them. A blank
-    /// line, or one that is only a comment, starts nothing, since
-    /// the shell runs nothing for it; but sent while a line waits it
-    /// makes that one unknown too. Bash can start a command for it
-    /// (its prompt's own hooks), and that start must not take the
-    /// line waiting from before.
+    /// `line` went to the shell in `folder`. It waits, to be kept,
+    /// only when it is a command and nothing waits before it; any
+    /// other submit leaves what waits unknown. A second line is not
+    /// joined to the first. A blank line or a comment runs nothing,
+    /// but bash starts a command for it all the same (its prompt's
+    /// own hooks), and that start must take no line: not one sent
+    /// before it, nor one sent after it that the shell had not read.
     fn submitted(&mut self, line: &str, folder: Option<PathBuf>) {
         let trimmed = line.trim_start();
         let runs_nothing = trimmed.is_empty() || trimmed.starts_with('#');
         *self = match self {
-            Self::None if runs_nothing => Self::None,
-            Self::None => Self::Line {
+            Self::None if !runs_nothing => Self::Line {
                 line: line.to_string(),
                 folder,
             },
-            Self::Line { .. } | Self::Unknown => Self::Unknown,
+            Self::None | Self::Line { .. } | Self::Unknown => Self::Unknown,
         };
     }
 
@@ -191,7 +190,8 @@ impl SpanTracker {
     }
 
     /// No line waits for a `C` any more: the box sent the shell a key
-    /// since (Ctrl+C, or another control key).
+    /// since (Ctrl+C, or another control key), or took an empty
+    /// Enter.
     pub(crate) fn forget_submitted(&mut self) {
         self.pending = Pending::None;
     }
