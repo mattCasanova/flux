@@ -100,6 +100,7 @@ impl Reader {
     pub(super) fn finish(mut self, end: End) -> Result<FileDiff, &'static str> {
         match end {
             End::Cut => {
+                self.cut_inside_hunk()?;
                 self.diff.cut = true;
                 Ok(self.diff)
             }
@@ -111,6 +112,24 @@ impl Reader {
                 Ok(self.diff)
             }
         }
+    }
+
+    /// git's output was cut: a hunk still open is cut, and the lines
+    /// still to come in it are left out. Each takes a line off one
+    /// side at least, so there are as many as the larger side's.
+    fn cut_inside_hunk(&mut self) -> Result<(), &'static str> {
+        let Some(place) = self.hunk.as_ref().filter(|place| place.open()) else {
+            return Ok(());
+        };
+        self.diff.left_out = self
+            .diff
+            .left_out
+            .checked_add(place.old_left.max(place.new_left))
+            .ok_or("more lines left out than can be counted")?;
+        if place.kept {
+            cut_last_hunk(&mut self.diff)?;
+        }
+        Ok(())
     }
 
     const fn no_mode_waiting(&self) -> Result<(), &'static str> {
@@ -134,6 +153,7 @@ impl Reader {
             new,
             function,
             lines: Vec::new(),
+            cut: false,
         });
         match &mut part.body {
             Body::Hunks(hunks) => hunks.extend(hunk),
@@ -173,6 +193,10 @@ impl Reader {
         if !place.kept || self.kept >= MOST_LINES {
             self.diff.left_out += 1;
             place.last = Some(false);
+            if place.kept {
+                // Opened in time, but the most lines came first.
+                cut_last_hunk(&mut self.diff)?;
+            }
             return Ok(());
         }
         let hunk = last_hunk(&mut self.diff).ok_or("a kept hunk that is not there")?;
@@ -203,6 +227,12 @@ impl Reader {
             }
         }
     }
+}
+
+fn cut_last_hunk(diff: &mut FileDiff) -> Result<(), &'static str> {
+    let hunk = last_hunk(diff).ok_or("a kept hunk that is not there")?;
+    hunk.cut = true;
+    Ok(())
 }
 
 fn last_hunk(diff: &mut FileDiff) -> Option<&mut Hunk> {

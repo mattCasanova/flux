@@ -31,7 +31,9 @@ pub struct FileDiff {
     pub added: usize,
     /// Lines removed, in all the hunks git printed, kept or not.
     pub removed: usize,
-    /// Lines of hunks past [`MOST_LINES`], counted and not kept.
+    /// Lines of hunks not kept: those past [`MOST_LINES`] and, where
+    /// git's output was cut inside a hunk, the fewest its header says
+    /// were still to come. Never 0 when a hunk is [`Hunk::cut`].
     pub left_out: usize,
     /// git printed more than Flux reads: what is here is its start,
     /// and the counts are of that start.
@@ -95,6 +97,10 @@ pub struct Hunk {
     pub function: String,
     /// Its lines, as many as are kept (see [`MOST_LINES`]).
     pub lines: Vec<Line>,
+    /// It holds fewer lines than git gave it: the most lines were kept
+    /// before its end, or git's output was cut inside it. Draw its
+    /// `lines`, never as many as its spans count.
+    pub cut: bool,
 }
 
 /// Where a hunk is in one file: its first line and how many lines.
