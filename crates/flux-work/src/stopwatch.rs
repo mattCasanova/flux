@@ -61,15 +61,18 @@ mod tests {
         assert!(!watch.past(Duration::from_secs(3600)));
     }
 
-    /// It reads the time that has run, not nothing: once it is past a
-    /// limit, it has run longer than the limit.
+    /// It reads the time that has run, not nothing: at least as much
+    /// as a clock started after it and read before it stops. (The
+    /// loop waits on that clock, not on the stopwatch, so no break of
+    /// the stopwatch can keep it turning.)
     #[test]
     fn it_reads_at_least_the_time_it_ran() {
         let watch = Stopwatch::start();
-        let limit = Duration::from_millis(1);
-        while !watch.past(limit) {
-            std::hint::spin_loop();
+        let inner = Instant::now();
+        let mut ran = inner.elapsed();
+        while ran.is_zero() {
+            ran = inner.elapsed();
         }
-        assert!(watch.stop() > limit);
+        assert!(watch.stop() >= ran);
     }
 }
