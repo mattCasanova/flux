@@ -4,15 +4,30 @@
 ///
 /// A file name may hold any byte but `/` and NUL, so this is not
 /// text: it is handed back to git as it came, and shown through
-/// [`GitPath::shown`].
+/// [`GitPath::shown`]. It is never a path git does not print for a
+/// file in the repository (empty, from `/`, or with a `..` part), so
+/// one handed back cannot name a file outside the root.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GitPath(Vec<u8>);
 
 impl GitPath {
     /// The path of these bytes.
-    #[must_use]
-    pub fn new(bytes: &[u8]) -> Self {
-        Self(bytes.to_vec())
+    ///
+    /// # Errors
+    ///
+    /// Why the bytes are no path git prints for a file in the
+    /// repository: they are empty, start at `/`, or have a `..` part.
+    pub fn new(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.is_empty() {
+            return Err("an empty path");
+        }
+        if bytes.starts_with(b"/") {
+            return Err("a path from the root of the file system");
+        }
+        if bytes.split(|b| *b == b'/').any(|part| part == b"..") {
+            return Err("a path with a `..` part");
+        }
+        Ok(Self(bytes.to_vec()))
     }
 
     /// The bytes git gave.

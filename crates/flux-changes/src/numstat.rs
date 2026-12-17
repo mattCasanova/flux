@@ -61,7 +61,7 @@ pub fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
         let (lines, name) = counts(record).map_err(unread)?;
         if !name.is_empty() {
             stats.push(Stat {
-                path: GitPath::new(name),
+                path: GitPath::new(name).map_err(unread)?,
                 from: None,
                 lines,
             });
@@ -70,8 +70,8 @@ pub fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
         match (records.next(), records.next()) {
             (Some((_, from)), Some((_, to))) if !from.is_empty() && !to.is_empty() => {
                 stats.push(Stat {
-                    path: GitPath::new(to),
-                    from: Some(GitPath::new(from)),
+                    path: GitPath::new(to).map_err(unread)?,
+                    from: Some(GitPath::new(from).map_err(unread)?),
                     lines,
                 });
             }

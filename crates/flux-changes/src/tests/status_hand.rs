@@ -115,7 +115,7 @@ fn every_kind_of_conflict_is_read() {
 fn a_path_runs_to_its_nul_spaces_and_all() {
     let text = ordinary("M.", "N...", "a b  c.txt") + &ordinary(".M", "S.MU", "sub");
     let entries = read(&text).entries;
-    assert_eq!(entries[0].path, GitPath::new(b"a b  c.txt"));
+    assert_eq!(entries[0].path, GitPath::new(b"a b  c.txt").unwrap());
     assert_eq!(entries[0].stands, Stands::Staged(Letter::Modified));
     assert_eq!(
         entries[1].submodule,
@@ -136,8 +136,8 @@ fn a_rename_takes_the_next_record_as_where_it_came_from() {
         read(&text).entries,
         vec![
             Entry {
-                path: GitPath::new(b"to.txt"),
-                from: Some(GitPath::new(b"from.txt")),
+                path: GitPath::new(b"to.txt").unwrap(),
+                from: Some(GitPath::new(b"from.txt").unwrap()),
                 stands: Stands::Both {
                     staged: Letter::Renamed,
                     changed: Letter::Modified,
@@ -145,13 +145,13 @@ fn a_rename_takes_the_next_record_as_where_it_came_from() {
                 submodule: None,
             },
             Entry {
-                path: GitPath::new(b"new"),
+                path: GitPath::new(b"new").unwrap(),
                 from: None,
                 stands: Stands::Untracked,
                 submodule: None,
             },
             Entry {
-                path: GitPath::new(b"ignored"),
+                path: GitPath::new(b"ignored").unwrap(),
                 from: None,
                 stands: Stands::Ignored,
                 submodule: None,
@@ -162,7 +162,7 @@ fn a_rename_takes_the_next_record_as_where_it_came_from() {
 
 #[test]
 fn a_record_git_does_not_write_is_refused_and_named() {
-    let cases: [(String, &str); 12] = [
+    let cases: [(String, &str); 15] = [
         ("x what\0".to_owned(), "not a kind of record git writes"),
         ("\0".to_owned(), "not a kind of record git writes"),
         ("1 .M N... 100644\0".to_owned(), "too few fields"),
@@ -190,6 +190,15 @@ fn a_record_git_does_not_write_is_refused_and_named() {
             "a kind of conflict git does not write",
         ),
         ("? \0".to_owned(), "an empty path"),
+        (
+            "? /etc/passwd\0".to_owned(),
+            "a path from the root of the file system",
+        ),
+        (ordinary(".M", "N...", "../out"), "a path with a `..` part"),
+        (
+            format!("2 R. N... 100644 100644 100644 {HASH} {HASH} R100 in\0a/../..\0"),
+            "a path with a `..` part",
+        ),
     ];
     for (text, why) in cases {
         assert_eq!(refused(&text, End::Whole), (1, why), "{text:?}");

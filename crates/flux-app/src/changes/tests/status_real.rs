@@ -9,7 +9,7 @@ use super::repo::Repo;
 
 fn entry(path: &[u8], stands: Stands) -> Entry {
     Entry {
-        path: GitPath::new(path),
+        path: GitPath::new(path).unwrap(),
         from: None,
         stands,
         submodule: None,
@@ -60,7 +60,7 @@ fn change_tracked_files(repo: &Repo) -> Vec<Entry> {
         entry(b"deleted.txt", Stands::Changed(Letter::Deleted)),
         entry(b"modified.txt", Stands::Changed(Letter::Modified)),
         Entry {
-            from: Some(GitPath::new(b"old-name.txt")),
+            from: Some(GitPath::new(b"old-name.txt").unwrap()),
             ..entry(b"new-name.txt", Stands::Staged(Letter::Renamed))
         },
         entry(b"staged-deleted.txt", Stands::Staged(Letter::Deleted)),

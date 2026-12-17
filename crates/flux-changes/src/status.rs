@@ -320,13 +320,6 @@ fn modes_and_hashes(modes: &[&[u8]], hashes: &[&[u8]]) -> Result<(), &'static st
     Ok(())
 }
 
-fn path(bytes: &[u8]) -> Result<GitPath, &'static str> {
-    if bytes.is_empty() {
-        return Err("an empty path");
-    }
-    Ok(GitPath::new(bytes))
-}
-
 /// Both sides of `XY`: what is staged, what is changed in the tree.
 fn sides(xy: &[u8]) -> Result<Stands, &'static str> {
     let [x, y] = xy else {
@@ -345,7 +338,7 @@ fn ordinary(rest: &[u8]) -> Result<Entry, &'static str> {
     let [xy, sub, m_head, m_index, m_tree, h_head, h_index, name] = fields(rest)?;
     modes_and_hashes(&[m_head, m_index, m_tree], &[h_head, h_index])?;
     Ok(Entry {
-        path: path(name)?,
+        path: GitPath::new(name)?,
         from: None,
         stands: sides(xy)?,
         submodule: Submodule::read(sub)?,
@@ -374,8 +367,8 @@ fn renamed(rest: &[u8], from: &[u8]) -> Result<Entry, &'static str> {
         return Err("a rename's score is not R or C and a number");
     }
     Ok(Entry {
-        path: path(name)?,
-        from: Some(path(from)?),
+        path: GitPath::new(name)?,
+        from: Some(GitPath::new(from)?),
         stands: sides(xy)?,
         submodule: Submodule::read(sub)?,
     })
@@ -386,7 +379,7 @@ fn unmerged(rest: &[u8]) -> Result<Entry, &'static str> {
     let [xy, sub, m1, m2, m3, m_tree, h1, h2, h3, name] = fields(rest)?;
     modes_and_hashes(&[m1, m2, m3, m_tree], &[h1, h2, h3])?;
     Ok(Entry {
-        path: path(name)?,
+        path: GitPath::new(name)?,
         from: None,
         stands: Stands::Conflicted(Conflict::read(xy)?),
         submodule: Submodule::read(sub)?,
@@ -397,7 +390,7 @@ fn unmerged(rest: &[u8]) -> Result<Entry, &'static str> {
 fn alone(rest: &[u8], stands: Stands) -> Result<Entry, &'static str> {
     let [name] = fields(rest)?;
     Ok(Entry {
-        path: path(name)?,
+        path: GitPath::new(name)?,
         from: None,
         stands,
         submodule: None,
