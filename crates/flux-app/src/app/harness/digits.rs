@@ -11,7 +11,6 @@ use crate::keys::{Action, Chord, Keymap};
 use super::group_rows::{hints, kinds};
 use super::groups::two_groups;
 use super::scratch::Scratch;
-use super::shared::offset;
 use super::test_app::{PROMPT, RUNNING, TestApp};
 
 impl TestApp {
@@ -109,22 +108,20 @@ fn a_tenth_group_is_refused_with_a_notice() {
     assert!(warned.is_empty(), "tried in another folder: {warned:?}");
 }
 
-/// The group keys a single group has no use for, as each was seen
-/// with one group: what the input box holds and where its cursor is,
-/// then what reached a running program and how far its view was
-/// scrolled, and the groups.
+/// What a key did with one group: what the input box holds and
+/// where its cursor is, then what reached a running program, and the
+/// groups.
 #[derive(Debug, PartialEq, Eq)]
 struct Seen {
     input: String,
     cursor: usize,
     sent: String,
-    offset: usize,
     groups: Vec<std::ops::Range<usize>>,
 }
 
 /// What `chord` does with one group, at a prompt with text typed and
-/// the cursor two back, and then to a running program scrolled up a
-/// page. In an app whose `[keys]` unbind the actions `unbound`.
+/// the cursor two back, and then to a running program. In an app
+/// whose `[keys]` unbind the actions `unbound`.
 fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
     let mut t = TestApp::bare_with(|config| {
         let names = unbound.iter().map(|action| action.name().to_string());
@@ -139,17 +136,12 @@ fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
     let (input, cursor) = (t.input(), t.cursor());
 
     t.feed(0, RUNNING);
-    t.feed(0, "a line\r\n".repeat(200).as_bytes());
-    let wheel_up = winit::event::MouseScrollDelta::LineDelta(0.0, 3.0);
-    t.app.on_mouse_wheel(wheel_up);
-    assert_eq!(offset(&t), 3, "scrolled up");
     let before = t.written(0).len();
     t.press_chord(chord);
     Some(Seen {
         input,
         cursor,
         sent: t.written(0).split_off(before),
-        offset: offset(&t),
         groups: t.group_tabs(),
     })
 }
@@ -157,7 +149,10 @@ fn seen_after(chord: &Chord, unbound: &[Action]) -> Option<Seen> {
 /// With one group, the keys that step to another group or move a tab
 /// to one have nothing to do, and are not taken: each goes on to the
 /// prompt or the program just as it did before there were groups,
-/// when nothing was bound to it.
+/// when nothing was bound to it. (On macOS a Cmd chord nothing takes
+/// does nothing anywhere, so there only the moves, whose arrows the
+/// input box reads, show it here; that the steps are not taken is
+/// held by `at_a_fresh_prompt_only_what_has_nothing_to_act_on_declines`.)
 #[test]
 fn with_one_group_the_step_and_move_keys_go_on_as_before() {
     let declining = [
@@ -174,7 +169,6 @@ fn with_one_group_the_step_and_move_keys_go_on_as_before() {
         };
         let before = seen_after(chord, &declining).unwrap();
         assert_eq!(now, before, "{action:?}");
-        assert_eq!(now.offset, 0, "{action:?}: the key reached the program");
     }
 }
 

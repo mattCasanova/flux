@@ -112,14 +112,14 @@ fn a_press_on_each_kind_of_row() {
 }
 
 /// With a shell of the open group on screen, a press on that group's
-/// row changes nothing: not the tab on screen, not its find bar.
+/// row changes nothing: not the tab on screen (the group's second),
+/// not its find bar.
 #[test]
 fn the_open_groups_row_does_nothing_with_its_shell_in_front() {
     let Some(mut t) = two_groups() else { return };
-    t.app.select_tab(1);
     t.act(Action::Find);
     t.click_row(1);
-    assert_eq!(t.current_tab(), 1, "not the group's tab last in front");
+    assert_eq!(t.current_tab(), 2, "not the group's first tab");
     assert!(matches!(t.app.overlays.popup, PopupState::Search));
 }
 
