@@ -11,10 +11,39 @@ use log::Level;
 
 use super::repo::{ROOM, Repo};
 use crate::changes::AskError;
-use crate::changes::summary::{Count, Totals};
+use crate::changes::summary::{Changes, Count, Totals};
 
 const fn text(added: usize, removed: usize) -> Count {
     Count::Lines(Lines::Text { added, removed })
+}
+
+/// Each file's path, and its count staged and in the tree.
+fn counts(changes: &Changes) -> Vec<(String, Count, Count)> {
+    changes
+        .files
+        .iter()
+        .map(|file| (file.entry.path.shown(), file.staged, file.changed))
+        .collect()
+}
+
+/// The one file the repository lists: its path, the path it came
+/// from, and its counts staged and in the tree.
+fn one_file(repo: &Repo) -> (String, Option<String>, Count, Count) {
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    let [file] = &changes.files[..] else {
+        panic!("{:?}", changes.files)
+    };
+    let from = file.entry.from.as_ref().map(GitPath::shown);
+    (file.entry.path.shown(), from, file.staged, file.changed)
+}
+
+/// The lines logged at warn.
+fn warned(logged: &[(Level, String)]) -> Vec<&str> {
+    logged
+        .iter()
+        .filter(|(level, _)| *level == Level::Warn)
+        .map(|(_, line)| line.as_str())
+        .collect()
 }
 
 #[test]
@@ -31,13 +60,8 @@ fn each_file_is_counted_on_each_side_and_the_counts_summed() {
 
     let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
     assert_eq!(changes.root.path(), repo.root());
-    let counted: Vec<(String, Count, Count)> = changes
-        .files
-        .iter()
-        .map(|file| (file.entry.path.shown(), file.staged, file.changed))
-        .collect();
     assert_eq!(
-        counted,
+        counts(&changes),
         vec![
             ("both.txt".to_owned(), text(2, 0), text(0, 1)),
             (
@@ -124,13 +148,9 @@ fn a_rename_in_the_tree_is_counted_as_a_rename() {
     std::fs::remove_file(repo.root().join("a.txt")).unwrap();
     repo.write("b.txt", twenty_lines("21\n"));
     repo.git(&["add", "-N", "b.txt"]);
-    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
-    let [file] = &changes.files[..] else {
-        panic!("{:?}", changes.files)
-    };
-    let from = file.entry.from.as_ref().map(GitPath::shown);
+    let (path, from, _, changed) = one_file(&repo);
     assert_eq!(
-        (file.entry.path.shown(), from, file.changed),
+        (path, from, changed),
         ("b.txt".to_owned(), Some("a.txt".to_owned()), text(1, 0))
     );
 }
@@ -171,13 +191,9 @@ fn a_staged_rename_changed_again_in_the_tree_is_counted_on_each_side() {
     repo.write("b.txt", twenty_lines("21\n"));
     repo.git(&["add", "b.txt"]);
     repo.write("b.txt", twenty_lines("21\n22\n23\n"));
-    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
-    let [file] = &changes.files[..] else {
-        panic!("{:?}", changes.files)
-    };
-    let from = file.entry.from.as_ref().map(GitPath::shown);
+    let (_, from, staged, changed) = one_file(&repo);
     assert_eq!(
-        (from, file.staged, file.changed),
+        (from, staged, changed),
         (Some("a.txt".to_owned()), text(1, 0), text(2, 0))
     );
 }
@@ -272,25 +288,15 @@ fn a_file_in_conflict_has_no_count_and_its_two_rows_are_not_a_fault() {
     assert!(!merged.status.success(), "the merge stops in conflict");
     let (changes, logged) =
         flux_testlog::logged(|| repo.flux_git().changes(&repo.git_root()).unwrap());
-    let counted: Vec<(String, Count, Count)> = changes
-        .files
-        .iter()
-        .map(|file| (file.entry.path.shown(), file.staged, file.changed))
-        .collect();
     assert_eq!(
-        counted,
+        counts(&changes),
         [
             ("h.txt".to_owned(), text(1, 0), Count::Uncounted),
             ("f.txt".to_owned(), Count::Uncounted, Count::Uncounted),
         ]
     );
     assert_eq!(changes.totals.left_out, 1);
-    let warned: Vec<&String> = logged
-        .iter()
-        .filter(|(level, _)| *level == Level::Warn)
-        .map(|(_, line)| line)
-        .collect();
-    assert_eq!(warned, Vec::<&String>::new());
+    assert_eq!(warned(&logged), Vec::<&str>::new());
 }
 
 /// git counts each path once. A second row for one is logged, and
@@ -310,13 +316,8 @@ esac"#
     let root = repo.git_root();
     let (changes, logged) = flux_testlog::logged(|| git.changes(&root).unwrap());
     assert_eq!(changes.files[0].changed, text(1, 0));
-    let warned: Vec<&String> = logged
-        .iter()
-        .filter(|(level, _)| *level == Level::Warn)
-        .map(|(_, line)| line)
-        .collect();
     assert_eq!(
-        warned,
+        warned(&logged),
         ["changes: git counted f.txt twice; the first count is kept"]
     );
 }

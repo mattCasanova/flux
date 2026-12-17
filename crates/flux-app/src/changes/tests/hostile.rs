@@ -386,9 +386,13 @@ fn a_partial_clone_that_allows_its_own_protocol_fetches_nothing() {
     assert_eq!(markers_taken(&repo), BTreeSet::new(), "nothing fetched");
 }
 
-#[test]
-fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
-    let repo = Repo::new("hostile-submodule");
+/// A submodule, `sub`, whose `f.txt` is under a clean filter of the
+/// submodule's own (the payload "submodule"), which Flux's settings
+/// do not reach, and is changed: the submodule is dirty. With
+/// `new_commit`, it has a commit the repository does not record, so
+/// git lists it. git, run with `args` as a person would, sets the
+/// trap off.
+fn a_dirty_submodule_with_a_trap(repo: &Repo, new_commit: bool, args: &[&str]) {
     let inner = repo.other_repository(
         "inner",
         &[
@@ -399,19 +403,28 @@ fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
     repo.git(&["submodule", "add", "-q", inner.to_str().unwrap(), "sub"]);
     repo.commit_all("with a submodule");
     let sub = repo.root().join("sub");
-    let clean = payload(&repo, "submodule");
-    assert!(
-        repo.plain_git_in(&sub, &["config", "filter.inner_drv.clean", &clean])
-            .status
-            .success()
-    );
+    let in_sub = |args: &[&str]| assert!(repo.plain_git_in(&sub, args).status.success());
+    if new_commit {
+        in_sub(&["commit", "-q", "--allow-empty", "-m", "two"]);
+    }
+    in_sub(&[
+        "config",
+        "filter.inner_drv.clean",
+        &payload(repo, "submodule"),
+    ]);
     std::fs::write(sub.join("f.txt"), "bbbb\n").unwrap();
-    drop(repo.plain_git_in(repo.root(), &["status"]));
+    drop(repo.plain_git_in(repo.root(), args));
     assert_eq!(
-        markers_taken(&repo),
+        markers_taken(repo),
         BTreeSet::from(["submodule".to_owned()]),
         "the trap is live"
     );
+}
+
+#[test]
+fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
+    let repo = Repo::new("hostile-submodule");
+    a_dirty_submodule_with_a_trap(&repo, false, &["status"]);
 
     let (changes, failed) = ask_everything(&repo, &repo.git_root());
     assert_eq!(
@@ -432,30 +445,7 @@ fn a_submodule_is_not_looked_into_so_its_own_filter_is_not_run() {
 #[test]
 fn a_submodule_s_diff_does_not_look_inside_so_its_own_filter_is_not_run() {
     let repo = Repo::new("hostile-submodule-diff");
-    let inner = repo.other_repository(
-        "inner",
-        &[
-            (".gitattributes", "f.txt filter=inner_drv\n"),
-            ("f.txt", "aaaa\n"),
-        ],
-    );
-    repo.git(&["submodule", "add", "-q", inner.to_str().unwrap(), "sub"]);
-    repo.commit_all("with a submodule");
-    let sub = repo.root().join("sub");
-    let in_sub = |args: &[&str]| assert!(repo.plain_git_in(&sub, args).status.success());
-    in_sub(&["commit", "-q", "--allow-empty", "-m", "two"]);
-    in_sub(&[
-        "config",
-        "filter.inner_drv.clean",
-        &payload(&repo, "submodule"),
-    ]);
-    std::fs::write(sub.join("f.txt"), "bbbb\n").unwrap();
-    drop(repo.plain_git_in(repo.root(), &["diff", "--submodule=short", "--", "sub"]));
-    assert_eq!(
-        markers_taken(&repo),
-        BTreeSet::from(["submodule".to_owned()]),
-        "the trap is live"
-    );
+    a_dirty_submodule_with_a_trap(&repo, true, &["diff", "--submodule=short", "--", "sub"]);
 
     let (changes, failed) = ask_everything(&repo, &repo.git_root());
     assert_eq!(failed, []);
