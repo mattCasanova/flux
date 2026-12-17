@@ -1,5 +1,5 @@
-//! Generated trees of up to four panes, ratios, rooms wide and narrow,
-//! and drags of each divider to anywhere. After every move every ratio
+//! Generated trees of up to four panes and two surfaces, ratios, rooms
+//! wide and narrow, and drags of each divider to anywhere. After every move every ratio
 //! is in its range, and no side was made smaller while the other side
 //! stands over its own least: a side made smaller and left under its
 //! own least leaves the other side at or under its own.
@@ -24,18 +24,23 @@ fn between(dice: &mut Dice, low: usize, high: usize) -> f32 {
 }
 
 /// One tab of two to four panes, split at random places along random
-/// axes, with ratios anywhere in their range, laid out over a room
+/// axes, and up to two surfaces, each opened beside a leaf picked at
+/// random; with ratios anywhere in their range, laid out over a room
 /// from 20 to 900 pixels wide and from 20 to 700 tall.
 fn generated(dice: &mut Dice) -> MuxState {
     let splits: Vec<(usize, SplitAxis)> = (0..=dice.below(3))
         .map(|made| (dice.below(made + 1), if dice.below(2) == 0 { H } else { V }))
         .collect();
     let mut mux = grown(&splits);
+    for _ in 0..dice.below(3) {
+        let leaves = mux.tabs[0].root.leaf_ids();
+        let beside = leaves[dice.below(leaves.len())];
+        mux.open_surface_beside(beside, 0.5).unwrap();
+    }
     let tab = &mut mux.tabs[0];
     let room = Rect::new(10.0, 20.0, between(dice, 20, 900), between(dice, 20, 700));
     tab.layout(room, 1.0);
-    let to: Vec<f32> = splits
-        .iter()
+    let to: Vec<f32> = (1..tab.root.leaves().len())
         .map(|_| between(dice, 5, 95) / 100.0)
         .collect();
     set_ratios(tab, &to);
@@ -64,19 +69,19 @@ fn nth_split<'a>(
     nth_split(first, n).or_else(|| nth_split(second, n))
 }
 
-/// How long `side` is along `axis`: from where its first pane starts
+/// How long `side` is along `axis`: from where its first leaf starts
 /// to where its last ends.
 fn length(side: &PaneNode, axis: SplitAxis) -> f32 {
-    let panes = side.panes();
-    let (first, last) = (panes[0].viewport, panes[panes.len() - 1].viewport);
+    let leaves = side.leaves();
+    let (first, last) = (leaves[0].viewport(), leaves[leaves.len() - 1].viewport());
     match axis {
         SplitAxis::Horizontal => last.x + last.width - first.x,
         SplitAxis::Vertical => last.y + last.height - first.y,
     }
 }
 
-/// What `node` needs along `axis` so that each of its panes has its
-/// floor with every ratio inside it kept, worked out here apart from
+/// What `node` needs along `axis` so that each of its leaves, pane or
+/// surface, has its floor with every ratio inside it kept, worked out here apart from
 /// the model's own.
 fn needs(node: &PaneNode, axis: SplitAxis) -> f32 {
     match node {

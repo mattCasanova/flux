@@ -3,7 +3,8 @@
 //! hand, is in `tree`; opening one in `open`; the focus, and the shell
 //! in front while a surface has it, in `focus`; zoom in `zoom`; closing
 //! a surface, and a shell going beside one, in `close`; splitting with
-//! a surface in focus in `split`.
+//! a surface in focus in `split`; the gaps beside a surface in
+//! `dividers`.
 
 use flux_terminal::PaneId;
 use flux_types::Rect;
@@ -12,6 +13,7 @@ use super::dividers::grown;
 use crate::{Leaf, MuxState, PaneNode, Surface, Tab};
 
 mod close;
+mod dividers;
 mod focus;
 mod open;
 mod split;
