@@ -198,7 +198,6 @@ hangs=(
     '1 feed\.rs:[0-9]+:53: replace \+ with \* in run_end$'
     '2 feed\.rs:[0-9]+:23: replace \+ with [-*] in run_end$'
     '1 feed\.rs:[0-9]+:17: replace < with <= in TerminalState::feed_step$'
-    '2 feed\.rs:[0-9]+:40: replace \+ with [-*] in asks_for_alt_screen$'
     # state/reflow.rs: a line that ends before it starts.
     '3 replace TerminalState::logical_line_end -> i64 with (0|1|-1)$'
     '2 reflow\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'

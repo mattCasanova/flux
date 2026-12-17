@@ -1,11 +1,26 @@
 //! Feeding the shell's output in: the screen's parser and the
 //! marks' parser over the same bytes, a step at a time, with the
 //! history kept countable between steps.
+//!
+//! A switch to or from the alternate screen is acted on at the last
+//! byte of the request (`CSI ? 1049 h` or `l`): the blocks are read
+//! while the main screen is still in front, with every byte before
+//! the request on it and none after; and they are found again as the
+//! main screen comes back, before a later byte (a command's end, the
+//! next prompt) reaches it. Inside a synchronized update (mode 2026)
+//! alacritty holds the bytes, and the screen does not move at that
+//! byte: the blocks read there, or the wish to find them again, are
+//! held, and acted on once the update is seen to be over (before the
+//! next marks or request, or at the end of the step). That is no
+//! more precise than the update lets it be: the blocks are read
+//! before the update's own bytes reach the main screen.
 
 use std::time::Instant;
 
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::vte::ansi::Timeout;
 
+use super::reflow::SpanFingerprint;
 use super::{HISTORY_SLACK, TermEvent, TerminalState};
 
 /// Bytes fed between history checks. Bounds the lines one step can push
@@ -45,8 +60,8 @@ impl TerminalState {
     /// - `self.parser` drives alacritty's grid, cursor, and scrollback.
     /// - `self.block_parser` drives `BlockCapture`, a stock `vte::Parser`
     ///   that only exists to intercept OSC 7 / OSC 133 (and the two
-    ///   history-wiping controls). See `blocks.rs` for why alacritty's
-    ///   own layer can't see them.
+    ///   history-wiping controls, and a request to switch screens).
+    ///   See `blocks.rs` for why alacritty's own layer can't see them.
     ///
     /// The side parser runs *first*, in runs split at bytes that can end
     /// an OSC (`BEL`, `\\`, `0x9c`) or start an escape sequence. When a
@@ -61,21 +76,70 @@ impl TerminalState {
     pub fn process_bytes(&mut self, bytes: &[u8], now: Instant) {
         self.status_answers_left = 1;
         for step in bytes.chunks(FEED_STEP) {
-            let was_alt = self.is_alt_screen();
-            // The blocks are read from the main screen while it is
-            // still the one in front: after the switch it is out of
-            // reach.
-            let before =
-                (!was_alt && asks_for_alt_screen(step)).then(|| self.capture_span_fingerprints());
             self.feed_step(step, now);
             self.settle_history();
-            match (was_alt, self.is_alt_screen()) {
-                (false, true) => self.blocks_before_alt = before,
-                (true, false) => self.find_blocks_after_alt(),
-                _ => {}
-            }
+            self.act_on_a_held_switch();
         }
         self.pass_on_clipboard_asks();
+    }
+
+    /// The program asked to switch screens, and `through` ends with
+    /// the request's last byte; `unfed` is what the main parser has
+    /// not yet had before it. The main parser is fed up to that byte,
+    /// the blocks are read while the main screen is in front, and the
+    /// byte is fed alone; then what alacritty did decides.
+    fn switch_screens(&mut self, unfed: &[u8], through: &[u8]) {
+        self.parser.advance(&mut self.term, unfed);
+        let Some((last, before)) = through.split_last() else {
+            log::error!(
+                "a request to switch screens came with no byte; the blocks are left as they are"
+            );
+            return;
+        };
+        self.parser.advance(&mut self.term, before);
+        // An update that held an earlier switch may have ended here.
+        self.act_on_a_held_switch();
+        let was_alt = self.is_alt_screen();
+        let blocks = (!was_alt).then(|| self.capture_span_fingerprints());
+        self.parser
+            .advance(&mut self.term, std::slice::from_ref(last));
+        if self.in_synchronized_update() {
+            self.held_switch = Some(HeldSwitch { was_alt, blocks });
+        } else {
+            self.screens_switched(was_alt, blocks);
+        }
+    }
+
+    /// Acted on as the screen is seen after a request to switch:
+    /// left (keep what the blocks looked like), back (find them
+    /// again, the history settled first, as after a resize), or as
+    /// it was (the blocks read go).
+    fn screens_switched(&mut self, was_alt: bool, blocks: Option<Vec<SpanFingerprint>>) {
+        match (was_alt, self.is_alt_screen()) {
+            (false, true) => self.blocks_before_alt = blocks,
+            (true, false) => {
+                self.settle_history();
+                self.find_blocks_after_alt();
+            }
+            (false, false) | (true, true) => {}
+        }
+    }
+
+    /// A switch held by a synchronized update, acted on once the
+    /// update is over.
+    fn act_on_a_held_switch(&mut self) {
+        if self.in_synchronized_update() {
+            return;
+        }
+        if let Some(HeldSwitch { was_alt, blocks }) = self.held_switch.take() {
+            self.screens_switched(was_alt, blocks);
+        }
+    }
+
+    /// alacritty is holding the bytes of a synchronized update
+    /// (mode 2026): they reach the screen when it ends.
+    fn in_synchronized_update(&self) -> bool {
+        self.parser.sync_timeout().pending_timeout()
     }
 
     /// Queue what programs asked of the clipboard in these bytes
@@ -104,12 +168,12 @@ impl TerminalState {
         if let Some(blocks) = before {
             self.reanchor_spans(blocks);
         } else {
-            // The program's request for the screen was not seen
-            // whole (it was cut between two reads), so nothing says
-            // what the blocks looked like. Their rows are wrong now;
-            // marks on wrong rows are worse than none.
-            log::warn!(
-                "the width changed under a full-screen program whose start was not seen whole: earlier blocks are no longer marked"
+            // Every request for the screen is seen at its last byte,
+            // with the main screen in front, so this should not be:
+            // nothing says what the blocks looked like. Their rows are
+            // wrong now; marks on wrong rows are worse than none.
+            log::error!(
+                "the width changed under a full-screen program whose start was not seen: earlier blocks are no longer marked"
             );
             self.reanchor_spans(Vec::new());
         }
@@ -130,13 +194,33 @@ impl TerminalState {
                 );
                 break;
             };
-            self.block_parser.advance(&mut self.block_capture, run);
+            let read = self
+                .block_parser
+                .advance_until_terminated(&mut self.block_capture, run);
+            if self.block_capture.take_screen_switch() {
+                // The run up to the request's last byte; the rest of
+                // it is read as a run of its own.
+                let Some(through) = run.get(..read) else {
+                    log::error!(
+                        "the marks' parser read {read} bytes of a run of {}; the marks in the rest of the output are not read",
+                        run.len()
+                    );
+                    break;
+                };
+                self.switch_screens(unfed, through);
+                i += read;
+                main_start = i;
+                continue;
+            }
             if self.block_capture.has_events() {
                 // "Before" state = the main parser caught up to the run
                 // start; the run itself holds at most one control
                 // sequence and it sits at the run's head, so nothing in
-                // the run precedes it.
+                // the run precedes it. A synchronized update that held a
+                // switch of screens may have ended in `unfed`: the switch
+                // is acted on before these marks.
                 self.parser.advance(&mut self.term, unfed);
+                self.act_on_a_held_switch();
                 let history_before = self.tracked_history();
                 self.parser.advance(&mut self.term, run);
                 main_start = end;
@@ -179,30 +263,9 @@ impl TerminalState {
     }
 }
 
-/// Do these bytes ask for the alternate screen (`CSI ? 1049 h`, and
-/// the older 1047 and 47, alone or among other modes)? A quick look
-/// before the bytes are fed, so that the blocks can be read while
-/// the main screen is still in front. A request cut in two by the
-/// end of `bytes` is not seen.
-pub(super) fn asks_for_alt_screen(bytes: &[u8]) -> bool {
-    let mut rest = bytes;
-    while let Some(at) = rest.windows(3).position(|w| w == b"\x1b[?") {
-        let Some(params) = rest.get(at + 3..) else {
-            return false;
-        };
-        let end = params
-            .iter()
-            .position(|b| !(b.is_ascii_digit() || *b == b';'))
-            .unwrap_or(params.len());
-        let (modes, after) = params.split_at(end);
-        if after.first() == Some(&b'h')
-            && modes
-                .split(|b| *b == b';')
-                .any(|mode| matches!(mode, b"1049" | b"1047" | b"47"))
-        {
-            return true;
-        }
-        rest = after;
-    }
-    false
+/// A switch of screens alacritty held in a synchronized update: the
+/// screen as it was before the request, and the blocks read then.
+pub(super) struct HeldSwitch {
+    was_alt: bool,
+    blocks: Option<Vec<SpanFingerprint>>,
 }

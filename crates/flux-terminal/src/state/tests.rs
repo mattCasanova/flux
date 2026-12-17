@@ -28,6 +28,7 @@ mod screen_text;
 mod scroll;
 mod search;
 mod search_more;
+mod switch;
 mod view_colors;
 mod view_decorate;
 mod view_plan;

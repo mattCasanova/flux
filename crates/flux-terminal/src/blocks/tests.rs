@@ -150,3 +150,45 @@ fn an_unknown_mark_leaves_the_phase_alone() {
     assert_eq!(capture.shell_phase(), ShellPhase::Executing);
     assert_eq!(capture.last_exit_code(), None);
 }
+
+/// Bytes fed in pieces, and how many the parser reads before it
+/// stops for a request to switch screens, with whether it saw one.
+type Stop<'a> = (&'a [&'a [u8]], (usize, bool));
+
+/// How many bytes of `input` the parser reads before it stops for a
+/// request to switch screens, and whether one was seen; the parser
+/// is fed `input` in the pieces given.
+fn stops_at(pieces: &[&[u8]]) -> (usize, bool) {
+    let mut capture = BlockCapture::new();
+    let mut parser = Parser::new();
+    let mut read = 0;
+    for piece in pieces {
+        read += parser.advance_until_terminated(&mut capture, piece);
+        if capture.take_screen_switch() {
+            return (read, true);
+        }
+    }
+    (read, false)
+}
+
+/// The parser stops just after the last byte of a request to switch
+/// to or from the alternate screen (1049, alone or among other
+/// modes, cut between reads or not), and only there: 1047 and 47
+/// (alacritty does not take them), a mode without the private mark,
+/// another number, and a query of the mode go on through.
+#[test]
+fn a_request_to_switch_screens_stops_the_parser_at_its_last_byte() {
+    let cases: &[Stop<'_>] = &[
+        (&[b"ab\x1b[?1049hcd"], (10, true)),
+        (&[b"\x1b[?1049l\x1b]133;D\x07"], (8, true)),
+        (&[b"\x1b[?2004;1049h"], (13, true)),
+        (&[b"\x1b[?10", b"49hx"], (8, true)),
+        (&[b"\x1b[?1047h", b"\x1b[?47h"], (14, false)),
+        (&[b"\x1b[1049h"], (7, false)),
+        (&[b"\x1b[?10490h"], (9, false)),
+        (&[b"\x1b[?1049$p"], (9, false)),
+    ];
+    for &(pieces, want) in cases {
+        assert_eq!(stops_at(pieces), want, "{pieces:?}");
+    }
+}

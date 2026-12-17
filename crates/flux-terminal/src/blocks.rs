@@ -109,6 +109,10 @@ pub(crate) struct BlockCapture {
     status_changed: bool,
     /// What programs asked of the clipboard (OSC 52), not yet taken.
     clipboard_asks: Vec<crate::clipboard::ClipboardAsk>,
+    /// A program asked to switch screens (`CSI ? 1049 h` or `l`) and
+    /// the feed has not yet been told: the parser stops at that
+    /// request's last byte ([`Perform::terminated`]).
+    screen_switch: bool,
 }
 
 impl BlockCapture {
@@ -200,6 +204,12 @@ impl BlockCapture {
     /// What programs asked of the clipboard since the last call.
     pub(crate) fn take_clipboard_asks(&mut self) -> Vec<crate::clipboard::ClipboardAsk> {
         std::mem::take(&mut self.clipboard_asks)
+    }
+
+    /// True once after a request to switch screens; the parser was
+    /// stopped at its last byte.
+    pub(crate) fn take_screen_switch(&mut self) -> bool {
+        std::mem::take(&mut self.screen_switch)
     }
 
     /// Drain the events fired since the last call.
@@ -296,7 +306,9 @@ impl Perform for BlockCapture {
     /// `CSI 2 J` clears the screen (content goes to history) and
     /// `CSI 3 J` wipes scrollback — the row tracker must know both:
     /// every absolute row it holds is relative to history length, and
-    /// the view decides what to show after a clear.
+    /// the view decides what to show after a clear. A request to
+    /// switch screens stops the parser; the keyboard's stack is
+    /// followed.
     fn csi_dispatch(
         &mut self,
         params: &alacritty_terminal::vte::Params,
@@ -304,6 +316,16 @@ impl Perform for BlockCapture {
         _ignore: bool,
         action: char,
     ) {
+        // To or from the alternate screen: the feed must act at this
+        // very byte. Whether the screen moved is alacritty's to say;
+        // 1047 and 47 it does not take (its parser knows only 1049).
+        if matches!(action, 'h' | 'l')
+            && intermediates == [b'?']
+            && params.iter().any(|param| param.first() == Some(&1049))
+        {
+            self.screen_switch = true;
+            return;
+        }
         // The keyboard mode stack: counted here, so that Flux can
         // keep it short (see `TerminalState::apply_stream_events`).
         if action == 'u' {
@@ -331,6 +353,11 @@ impl Perform for BlockCapture {
             Some(3) => self.events.push(StreamEvent::HistoryCleared),
             _ => {}
         }
+    }
+
+    /// Stops the parser after a request to switch screens.
+    fn terminated(&self) -> bool {
+        self.screen_switch
     }
 
     /// RIS (`ESC c`) resets the whole terminal, history included.

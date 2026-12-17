@@ -202,6 +202,8 @@ pub struct TerminalState {
     blocks_before_alt: Option<Vec<reflow::SpanFingerprint>>,
     /// The width changed while a full-screen program had the screen.
     width_changed_under_alt: bool,
+    /// A switch of screens a synchronized update holds back.
+    held_switch: Option<feed::HeldSwitch>,
     /// Master switch for the semantic stream (prompt hiding + span
     /// decoration). Off = classic stream.
     blocks_enabled: bool,
@@ -296,6 +298,7 @@ impl TerminalState {
             view_floor: 0,
             blocks_before_alt: None,
             width_changed_under_alt: false,
+            held_switch: None,
             blocks_enabled: true,
             search: None,
             selected_block: None,
