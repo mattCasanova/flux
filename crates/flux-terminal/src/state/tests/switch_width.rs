@@ -187,3 +187,34 @@ fn a_narrower_screen_under_a_program_counts_from_the_cursor() {
     );
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
 }
+
+/// A screen cleared at an idle prompt, then a program under which the
+/// width changes, wider or narrower: when it leaves, the view starts
+/// at the main screen's top, as after a change of width on the main
+/// screen, and pulls no row from before the clear back into view.
+/// Wrong build: the floor set under the program from the program's
+/// screen, which keeps no history, so at the top of the history (the
+/// rows the clear hid pulled back over the blank rows).
+#[test]
+fn a_cleared_screen_stays_cleared_after_a_width_changed_under_a_program() {
+    for cols in [30, 14] {
+        let mut state = TerminalState::new(20, 6, 100, ResolvedTheme::default());
+        let lines: Vec<String> = (0..20).map(|n| format!("old {n}")).collect();
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        cycle(&mut state, "$ ", "seq", &lines, 0);
+        state.feed(&[A, b"$ ", B, b"\x1b[H\x1b[2J", A, b"$ ", B].concat());
+        state.feed(&[b"vim\r\n", C, ENTER].concat());
+        assert!(state.resize(cols, 6));
+        state.feed(&[LEAVE, &d(0), A, b"$ ", B].concat());
+        let grid = state.grid_snapshot();
+        let shown: Vec<String> = (0..grid.rows)
+            .map(|row| TerminalState::grid_row_text(&grid, row))
+            .filter(|text| text.starts_with("old"))
+            .collect();
+        assert_eq!(
+            (state.view_floor, state.view_bump, shown),
+            (state.screen_top(), 0, Vec::<String>::new()),
+            "{cols} columns"
+        );
+    }
+}

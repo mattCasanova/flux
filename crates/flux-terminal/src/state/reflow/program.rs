@@ -47,16 +47,13 @@ impl WidthUnderAProgram {
 
 impl TerminalState {
     /// A change of size while a full-screen program has the screen.
-    /// The main screen's history is settled, and the tracker told what
-    /// went, when the program leaves (`screens_switched`), for it is
-    /// not in front to be settled now.
+    /// The main screen's history is settled, the tracker told what
+    /// went, and the view's floor moved, when the program leaves
+    /// (`screens_switched`), for the main screen is not in front to be
+    /// read now: its history is not the grid's.
     pub(in crate::state) fn resize_under_a_program(&mut self, cols: usize, rows: usize) {
-        let change = cols.cmp(&self.cols);
-        self.width_under_alt = self.width_under_alt.then(change);
+        self.width_under_alt = self.width_under_alt.then(cols.cmp(&self.cols));
         self.set_size(cols, rows);
-        if change != Ordering::Equal {
-            self.view_floor = self.screen_top();
-        }
     }
 
     /// A full-screen program has given the screen back: the history
@@ -68,15 +65,15 @@ impl TerminalState {
             (WidthUnderAProgram::Kept, _) => self.settle_history(),
             (WidthUnderAProgram::Wider, Some(mut read)) => {
                 self.count_from_the_top(&mut read);
-                self.settle_history();
+                self.settle_at_a_new_width();
                 self.reanchor_spans(read, FoundBy::Bottom);
             }
             (WidthUnderAProgram::Narrower, Some(read)) => {
-                self.settle_history();
+                self.settle_at_a_new_width();
                 self.reanchor_spans(read, FoundBy::Cursor);
             }
             (WidthUnderAProgram::Wider | WidthUnderAProgram::Narrower, None) => {
-                self.settle_history();
+                self.settle_at_a_new_width();
                 // Every request for the screen is seen at its last
                 // byte, with the main screen in front, so this should
                 // not be: nothing says what the blocks looked like.
@@ -88,5 +85,14 @@ impl TerminalState {
                 self.reanchor_spans(BlocksRead::none(), FoundBy::Cursor);
             }
         }
+    }
+
+    /// Back on the main screen after a program under which the width
+    /// changed: its history settled, and the view started at its top,
+    /// as after a change of width there, for the reflow moved every row
+    /// a cleared screen kept out of view.
+    fn settle_at_a_new_width(&mut self) {
+        self.settle_history();
+        self.view_floor = self.screen_top();
     }
 }
