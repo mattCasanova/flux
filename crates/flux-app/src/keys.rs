@@ -193,6 +193,7 @@ actions! {
         PrevBlock       => "prev_block",        "Select previous block",   Prompt;
         NextBlock       => "next_block",        "Select next block",       Prompt;
         CopyBlockOutput => "copy_block_output", "Copy last block output",  Anywhere;
+        ClearPane       => "clear_pane",        "Clear pane",              Prompt;
     }
     Edit in edit {
         Copy            => "copy",              "Copy",                    Anywhere;

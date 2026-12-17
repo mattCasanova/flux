@@ -46,9 +46,12 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   on lit. Up and Down move, Enter runs it, Esc puts back what you
   were typing; a click on a row takes it. `Ctrl+R` searches: type a
   few words, in any order, and the list narrows to commands that
-  hold them. The history is your shell's own (its history file is
-  read, never written), with what you ran in Flux, shared by every
-  pane. A command typed with a space before it is not kept.
+  hold them. As you type, the rest of the newest command that starts
+  with what you typed shows dim after the cursor: Right or End takes
+  it, Alt+Right takes its next word. The history is your shell's own
+  (its history file is read, never written), with what you ran in
+  Flux, shared by every pane. A command typed with a space before it
+  is not kept.
 - **A completion menu that says what things are.** `Tab` lists the
   folders and files that fit, each with an icon and its kind; a card
   beside the list gives the path, the size or how many items, when
@@ -211,6 +214,7 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
 | `Cmd+F` | find (`Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc`) |
 | `Cmd+Shift+↑` / `Cmd+Shift+↓` | select previous / next block |
 | `Cmd+C` / `Cmd+Shift+C` / `Cmd+V` | copy selection or block / copy last output / paste |
+| `Cmd+K` | clear the pane: the scrollback and blocks go; the prompt and what you typed stay |
 | `Cmd+Z` / `Cmd+Shift+Z` | undo / redo in the input box |
 | `PageUp` / `PageDown`, `Alt+↑/↓` | scroll |
 

@@ -4,7 +4,7 @@ use super::card::full_card;
 use super::history::{history_rows, key_hints};
 use super::input::painted;
 use super::menu::{candidates, detail};
-use super::panes::{styled_grid, view};
+use super::panes::{grid_in, styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
@@ -69,7 +69,30 @@ pub(crate) fn window_scenes(camera: &mut Camera) {
         renderer.set_pane_frames(&[], Some(room), room, room);
     });
     camera.shot("window-everything", everything);
+    camera.shot("window-pane-cleared-to-its-prompt", cleared_to_its_prompt);
     font_not_installed(camera);
+}
+
+/// One pane cleared to its prompt (Cmd+K): an empty view, anchored
+/// on the row above the prompt it hides, over the input bar with what
+/// was typed still in it.
+fn cleared_to_its_prompt(renderer: &mut Renderer, stage: Stage) {
+    let (room, outer, _) = stage.pane_room();
+    renderer.set_pane_frames(&[], Some(room), room, outer);
+    // The room less the bar, in points: 900 by 640, less the
+    // titlebar, the padding and the bar.
+    let mut grid = grid_in(renderer, stage, (884.0, 528.0));
+    grid.cursor = Some((0, grid.rows - 2));
+    renderer.set_pane_grid(1, &grid, view([room.x, room.y], true, false));
+    let typed = "git status";
+    renderer.set_input_bars(&[InputBar {
+        origin: [room.x, stage.window().1 - stage.px(70.0)],
+        width: room.width,
+        text: typed.into(),
+        cursor: Some((0, typed.chars().count())),
+        paint: Vec::new(),
+        suggestion: None,
+    }]);
 }
 
 /// A window whose terminal font is not installed, as it is at
@@ -108,6 +131,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         text: typed.into(),
         cursor: Some((0, typed.chars().count())),
         paint: painted(),
+        suggestion: None,
     }]);
     renderer.set_autocomplete_popup(&CompletionMenu {
         candidates: &candidates(4),

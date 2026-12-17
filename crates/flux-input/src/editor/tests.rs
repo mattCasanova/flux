@@ -261,6 +261,7 @@ use super::*;
 
 mod moves;
 mod recall;
+mod suggest;
 
 #[test]
 fn line_count_single_line() {
