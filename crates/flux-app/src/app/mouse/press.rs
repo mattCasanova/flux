@@ -126,10 +126,8 @@ impl App {
         }
         // Clicking another pane focuses it; the click continues as a
         // click in that pane.
-        if let Some(id) = self.term.pane_at_pixel(pos)
-            && self.term.mux.focused_pane().map(|p| p.id) != Some(id)
-        {
-            self.focus_pane(id);
+        if let Some(id) = self.term.leaf_at_pixel(pos) {
+            self.focus_leaf(id);
         }
         // Cmd+click opens the link under the pointer. It is
         // Flux's own, like Shift+drag: a program that asked for

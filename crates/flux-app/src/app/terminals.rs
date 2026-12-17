@@ -100,16 +100,17 @@ impl Terminals {
         })
     }
 
-    /// Which pane of the current tab a pixel lands in, if any.
-    pub(crate) fn pane_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<u64> {
+    /// Which leaf of the current tab, pane or surface, a pixel lands
+    /// in, if any.
+    pub(crate) fn leaf_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<u64> {
         let tab = self.mux.focused_tab()?;
-        tab.visible_panes().into_iter().find_map(|p| {
-            let r = p.viewport;
+        tab.visible_leaves().into_iter().find_map(|leaf| {
+            let r = leaf.viewport();
             let inside = pos.x >= f64::from(r.x)
                 && pos.x < f64::from(r.x + r.width)
                 && pos.y >= f64::from(r.y)
                 && pos.y < f64::from(r.y + r.height);
-            inside.then_some(p.id)
+            inside.then_some(leaf.id())
         })
     }
 

@@ -301,7 +301,7 @@ impl App {
 
     /// Focus the pane in direction (dx, dy) from the focused one.
     ///
-    /// Returns false when the tab has a single pane: there is nowhere
+    /// Returns false when the tab has a single leaf: there is nowhere
     /// to go, so the key is not ours and falls through (at the prompt
     /// the arrow moves the cursor, as it did before panes took the
     /// leader+arrows chords). With splits the key is always consumed,
@@ -311,7 +311,7 @@ impl App {
         let Some(tab) = self.term.mux.focused_tab_mut() else {
             return false;
         };
-        if tab.root.panes().len() < 2 {
+        if tab.root.leaves().len() < 2 {
             return false;
         }
         // Toward an edge focus stays put, but the key still ends zoom:
@@ -323,17 +323,13 @@ impl App {
         true
     }
 
-    /// Focus pane `id` in the current tab (mouse click).
-    pub(super) fn focus_pane(&mut self, id: u64) {
-        if let Some(tab) = self.term.mux.focused_tab_mut()
-            && tab.root.contains(id)
-            && tab.focus != id
-        {
-            // Only visible panes can be clicked, so this is a no-op
-            // today; it keeps "the zoomed pane is the focused one" true
-            // whoever calls this next.
-            tab.unzoom();
-            tab.focus = id;
+    /// Give leaf `id` of the current tab, pane or surface, the focus
+    /// (mouse click), by the mux's one road: it ends a zoom on another
+    /// leaf and notes the shell under a surface. Nothing when `id` has
+    /// the focus already or is not in the tab.
+    pub(super) fn focus_leaf(&mut self, id: u64) {
+        let focused = self.term.mux.focused_tab().map(|tab| tab.focus);
+        if focused != Some(id) && self.term.mux.focus_leaf(id) {
             self.after_tab_switch();
         }
     }
