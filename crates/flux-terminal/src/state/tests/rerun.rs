@@ -315,6 +315,25 @@ fn a_block_keeps_the_folder_the_shell_said_at_its_start() {
     assert_eq!(state.block_to_rerun(), ls);
 }
 
+/// A change of width while a line waits for its start leaves it
+/// waiting: the start still keeps it, after a narrowing or a
+/// widening alike. Wrong builds: a resize that lets what waits go,
+/// or makes it unknown ("ls" not kept).
+#[test]
+fn a_line_waiting_through_a_change_of_width_is_kept() {
+    for cols in [20, 120] {
+        let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+        ran(&mut state, "pwd", &["/a"]);
+        prompt(&mut state);
+        state.submitted("ls");
+        assert!(state.resize(cols, 24));
+        state.feed(b"ls\r\n");
+        state.feed(C);
+        state.feed(&d(0));
+        assert_eq!(state.block_to_rerun(), line("ls"), "{cols}");
+    }
+}
+
 /// The block picked out is the one run again, not the newest.
 /// (Fails a build that ignores the pick.)
 #[test]
