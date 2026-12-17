@@ -81,8 +81,10 @@ impl TerminalState {
     }
 
     /// Dress one block's header rows: tinted, the command in bold,
-    /// and how it ended at the right edge. `lo` is the absolute row
-    /// at the top of the view.
+    /// and how it ended at the right edge. A block Flux heads is not
+    /// tinted: a line over its heading marks where it starts, and its
+    /// heading says how it ended. `lo` is the absolute row at the top
+    /// of the view.
     pub(super) fn decorate_header(
         &self,
         grid: &mut TerminalGrid,
@@ -91,10 +93,9 @@ impl TerminalState {
         header_end: AbsRow,
     ) {
         let hi = header_end.min(lo + num::i64_from_usize(self.rows));
-        self.tint_header(grid, span, lo, hi);
         self.embolden_echo(grid, span, lo, hi);
-        // A block Flux heads says how it ended in its heading.
         if !heads_itself(span) {
+            self.tint_header(grid, span, lo, hi);
             self.label_outcome(grid, span, lo);
         }
     }

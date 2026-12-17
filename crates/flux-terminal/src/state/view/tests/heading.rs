@@ -41,7 +41,14 @@ fn a_block_with_no_prompt_is_headed_on_the_row_over_its_command() {
         ],
         "the live prompt has none"
     );
+    let background = ResolvedTheme::default().background;
     for heading in &grid.headings {
+        // Not tinted: the heading and the command have the output's
+        // background, and the line over the heading marks the block.
+        for row in [heading.row, heading.row + 1] {
+            let tinted = (0..grid.cols).any(|col| grid.get(row, col).bg != background);
+            assert!(!tinted, "row {row} is tinted");
+        }
         let row: String = (0..grid.cols)
             .map(|col| grid.get(heading.row, col).character)
             .collect();

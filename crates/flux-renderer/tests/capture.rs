@@ -18,6 +18,7 @@ mod capture {
     mod font;
     mod footer;
     mod frame;
+    mod heading;
     mod input;
     mod lines;
     mod menu;

@@ -33,7 +33,8 @@ pub(in crate::app) fn pane_view(
 
 /// The colors of the blocks' headings from `theme`: the folder, branch
 /// and changes as the bottom row has them, the time cyan, a failed
-/// code red.
+/// code red, and the line over each block the bright blue, half seen
+/// (red over a block that failed).
 pub(in crate::app) const fn heading_look(
     theme: &flux_types::ResolvedTheme,
 ) -> flux_renderer::HeadingLook {
@@ -41,6 +42,10 @@ pub(in crate::app) const fn heading_look(
         chips: super::footer::footer_look(theme),
         time: theme.ansi[6],
         failed: theme.ansi[1],
+        line: {
+            let blue = theme.ansi[12];
+            flux_types::Color::new(blue.r, blue.g, blue.b, 0.5)
+        },
     }
 }
 
