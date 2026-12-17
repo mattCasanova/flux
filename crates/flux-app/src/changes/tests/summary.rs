@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use flux_changes::numstat::Lines;
+use flux_changes::path::GitPath;
 use flux_changes::records::Unread;
 use flux_changes::status::Head;
 
@@ -68,6 +69,38 @@ fn a_branch_with_no_commit_and_a_detached_head_are_named() {
     assert_eq!(
         detached.head,
         Head::Detached(commit.chars().take(7).collect())
+    );
+}
+
+/// The lines 1 to 20, one to a line, and `more` after them.
+fn twenty_lines(more: &str) -> String {
+    let lines: Vec<String> = (1..=20).map(|n| n.to_string()).collect();
+    lines.join("\n") + "\n" + more
+}
+
+/// A file moved in the tree, with a line added, and the move told to
+/// git (`git add -N`): status lists a rename, and its count is of the
+/// rename, not of a new file.
+#[test]
+fn a_rename_in_the_tree_is_counted_as_a_rename() {
+    let repo = Repo::new("summary-tree-rename");
+    repo.write("a.txt", twenty_lines(""));
+    repo.commit_all("first");
+    std::fs::remove_file(repo.root().join("a.txt")).unwrap();
+    repo.write("b.txt", twenty_lines("21\n"));
+    repo.git(&["add", "-N", "b.txt"]);
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    let [file] = &changes.files[..] else {
+        panic!("{:?}", changes.files)
+    };
+    let from = file.entry.from.as_ref().map(GitPath::shown);
+    assert_eq!(
+        (file.entry.path.shown(), from, file.changed),
+        (
+            "b.txt".to_owned(),
+            Some("a.txt".to_owned()),
+            Some(text(1, 0))
+        )
     );
 }
 

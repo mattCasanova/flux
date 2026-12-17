@@ -201,7 +201,9 @@ impl Git {
     ) -> Result<Stats, AskError> {
         let command: &[&str] = match side {
             Side::Staged => &["diff", "--cached", "--find-renames"],
-            Side::Tree => &["diff-files"],
+            // Renames as status finds them, so that a file status
+            // lists as renamed has its count.
+            Side::Tree => &["diff-files", "--find-renames"],
         };
         let mut words = args(command);
         words.extend(args(&[
