@@ -109,6 +109,23 @@ impl PaneNode {
     pub(crate) fn leaf(&self, id: PaneId) -> Option<Leaf<'_>> {
         self.leaves().into_iter().find(|leaf| leaf.id() == id)
     }
+
+    /// Give leaf `id`, of either kind, the rect `room`. False when the
+    /// tree holds no such leaf.
+    pub(crate) fn place(&mut self, id: PaneId, room: Rect) -> bool {
+        match self {
+            Self::Leaf(pane) if pane.id == id => {
+                pane.viewport = room;
+                true
+            }
+            Self::Surface(surface) if surface.id == id => {
+                surface.viewport = room;
+                true
+            }
+            Self::Leaf(_) | Self::Surface(_) | Self::Page(_) => false,
+            Self::Split { first, second, .. } => first.place(id, room) || second.place(id, room),
+        }
+    }
 }
 
 /// A leaf that holds nothing, put where a node is moved out, for the

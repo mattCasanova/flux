@@ -1,7 +1,7 @@
 //! Surfaces: leaves with no shell, laid out, divided, focused, zoomed
 //! and closed like panes. The tree with a surface in it, built by
 //! hand, is in `tree`; opening one in `open`; the focus, and the shell
-//! in front while a surface has it, in `focus`.
+//! in front while a surface has it, in `focus`; zoom in `zoom`.
 
 use flux_terminal::PaneId;
 use flux_types::Rect;
@@ -12,6 +12,7 @@ use crate::{Leaf, MuxState, PaneNode, Surface, Tab};
 mod focus;
 mod open;
 mod tree;
+mod zoom;
 
 // The room tabs here are laid out over, at a scale of 1 (a gap of 14
 // pixels): off the origin, and 600 by 400 once a gap is taken from it,

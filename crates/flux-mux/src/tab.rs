@@ -33,9 +33,9 @@ pub struct Tab {
     /// Something happened here while the tab was in the background.
     /// Cleared when the tab is shown.
     pub attention: Option<Attention>,
-    /// The pane shown alone over the whole tab, its siblings hidden
-    /// but alive. Only ever the focused pane: anything that moves
-    /// focus or reshapes the tree clears it. Read through
+    /// The leaf, pane or surface, shown alone over the whole tab, the
+    /// others hidden but alive. Only ever the focused leaf: anything
+    /// that moves focus or reshapes the tree clears it. Read through
     /// [`Tab::is_zoomed`], never directly.
     pub(crate) zoomed: Option<PaneId>,
     /// The rect the tree was last laid out over, so leaving zoom can
@@ -163,19 +163,19 @@ impl Tab {
         self.root.find_mut(self.focus)
     }
 
-    /// True while the focused pane is shown alone.
+    /// True while the focused leaf, pane or surface, is shown alone.
     #[must_use]
     pub fn is_zoomed(&self) -> bool {
         self.zoom_target().is_some()
     }
 
-    /// The zoomed pane's id, checked against the tree. A zoomed id
+    /// The zoomed leaf's id, checked against the tree. A zoomed id
     /// that is not in the tab is a bug (every path that removes a
-    /// pane ends zoom first): say so and treat the tab as not zoomed,
-    /// so no caller is left with an empty pane list.
+    /// leaf ends zoom first): say so and treat the tab as not zoomed,
+    /// so no caller is left with an empty list of leaves.
     fn zoom_target(&self) -> Option<PaneId> {
         let id = self.zoomed?;
-        if self.root.contains(id) {
+        if self.root.holds(id) {
             Some(id)
         } else {
             log::error!("zoomed pane {id} is not in its tab; treating the tab as not zoomed");
@@ -183,15 +183,18 @@ impl Tab {
         }
     }
 
-    /// Show the focused pane alone, or bring its siblings back.
-    /// Returns false (and does nothing) in a tab with a single pane:
-    /// there is nothing to hide.
+    /// Show the focused leaf, pane or surface, alone, or bring the
+    /// others back. Returns false (and does nothing) in a tab of one
+    /// leaf: there is nothing to hide.
     pub fn toggle_zoom(&mut self) -> bool {
         if self.is_zoomed() {
             self.unzoom();
             return true;
         }
-        if matches!(self.root, PaneNode::Leaf(_) | PaneNode::Page(_)) {
+        if matches!(
+            self.root,
+            PaneNode::Leaf(_) | PaneNode::Surface(_) | PaneNode::Page(_)
+        ) {
             return false;
         }
         self.zoomed = Some(self.focus);
@@ -199,15 +202,15 @@ impl Tab {
         true
     }
 
-    /// Leave zoom, if zoomed, and put every pane back in its place.
+    /// Leave zoom, if zoomed, and put every leaf back in its place.
     pub fn unzoom(&mut self) {
         if self.zoomed.take().is_some() {
             self.lay_out();
         }
     }
 
-    /// Give every visible pane its viewport inside `content`. Zoomed,
-    /// the focused pane gets all of it and hidden panes keep the size
+    /// Give every visible leaf its viewport inside `content`. Zoomed,
+    /// the focused leaf gets all of it and hidden panes keep the size
     /// they had, so their programs are not told to redraw for a
     /// screen nobody sees. `scale` is how many pixels a point is on
     /// the screen the tab is on: the gap between split panes is
@@ -218,14 +221,14 @@ impl Tab {
         self.lay_out();
     }
 
-    /// Place the panes again in the room, and with the gap, of the
+    /// Place the leaves again in the room, and with the gap, of the
     /// last [`Self::layout`].
     pub(crate) fn lay_out(&mut self) {
         let (content, gutter) = (self.content, self.gutter);
         self.zoomed = self.zoom_target();
-        match self.zoomed.and_then(|id| self.root.find_mut(id)) {
-            Some(pane) => pane.viewport = content,
-            None => self.root.layout(content, gutter),
+        let alone = self.zoomed.is_some_and(|id| self.root.place(id, content));
+        if !alone {
+            self.root.layout(content, gutter);
         }
     }
 
@@ -235,7 +238,7 @@ impl Tab {
         self.content
     }
 
-    /// Divider lines between the visible panes: none while zoomed.
+    /// Divider lines between the visible leaves: none while zoomed.
     #[must_use]
     pub fn dividers(&self) -> Vec<Rect> {
         let mut out = Vec::new();
@@ -245,16 +248,18 @@ impl Tab {
         out
     }
 
-    /// The panes on screen: all of them, or the zoomed one alone.
+    /// The panes on screen: all of them, the zoomed one alone, or
+    /// none while a surface is zoomed.
     #[must_use]
     pub fn visible_panes(&self) -> Vec<&Pane> {
-        match self.zoom_target().and_then(|id| self.root.find(id)) {
-            Some(pane) => vec![pane],
+        match self.zoom_target() {
+            Some(id) => self.root.find(id).into_iter().collect(),
             None => self.root.panes(),
         }
     }
 
-    /// The panes on screen, mutable: all of them, or the zoomed one alone.
+    /// The panes on screen, mutable: all of them, the zoomed one
+    /// alone, or none while a surface is zoomed.
     pub fn visible_panes_mut(&mut self) -> Vec<&mut Pane> {
         match self.zoom_target() {
             Some(id) => self.root.find_mut(id).into_iter().collect(),
@@ -262,15 +267,30 @@ impl Tab {
         }
     }
 
-    /// How many panes zoom is hiding.
+    /// The leaves on screen, panes and surfaces, for drawing: all of
+    /// them, or the zoomed one alone.
+    #[must_use]
+    pub fn visible_leaves(&self) -> Vec<Leaf<'_>> {
+        match self.zoom_target() {
+            Some(id) => self.root.leaf(id).into_iter().collect(),
+            None => self.root.leaves(),
+        }
+    }
+
+    /// How many panes (shells) zoom is hiding: zoomed on a pane, the
+    /// other panes; on a surface, every pane.
     #[must_use]
     pub fn hidden_panes(&self) -> usize {
-        if self.is_zoomed() {
-            // Zoomed means the tree holds the zoomed pane, so >= 1.
-            self.root.panes().len() - 1
-        } else {
-            0
-        }
+        // The panes on screen are some of the tab's panes.
+        self.root.panes().len() - self.visible_panes().len()
+    }
+
+    /// How many leaves, panes and surfaces, zoom is hiding: every leaf
+    /// but the zoomed one.
+    #[must_use]
+    pub fn hidden_leaves(&self) -> usize {
+        // The leaves on screen are some of the tab's leaves.
+        self.root.leaves().len() - self.visible_leaves().len()
     }
 
     /// Move focus to the leaf, pane or surface, whose viewport is
