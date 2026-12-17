@@ -144,6 +144,7 @@ fn draw_chrome(renderer: &mut Renderer, layout: &Layout) {
             top: layout.titlebar_h,
             labels: 1.0,
             floating: false,
+            plus_lit: false,
         },
     );
     renderer.set_pane_frames(

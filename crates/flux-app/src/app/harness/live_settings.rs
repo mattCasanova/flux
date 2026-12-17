@@ -304,11 +304,7 @@ fn every_live_setting_reaches_the_screen_when_saved() {
         let terminal = &t.app.term.mux.focused_pane().unwrap().terminal;
         (terminal.cols(), terminal.rows())
     };
-    let save = |t: &mut TestApp, find: &str, to: &str| {
-        let text = TestApp::config_text(&scratch).replacen(find, to, 1);
-        std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
-        t.look();
-    };
+    let save = |t: &mut TestApp, find: &str, to: &str| t.save_config(&scratch, find, to);
     let (cols, rows) = size(&t);
     save(&mut t, "line_height = 1.2", "line_height = 2.25");
     assert!(size(&t).1 < rows, "taller rows, fewer of them");

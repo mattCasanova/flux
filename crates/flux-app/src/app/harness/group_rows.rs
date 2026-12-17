@@ -160,7 +160,7 @@ fn group_rows_above_shift_nothing_by_a_row() {
     for (row, folder) in [(2, "/one"), (3, "/two")] {
         let (x, y) = t.sidebar_entry(row);
         t.move_to(x, y);
-        assert_eq!(t.app.sidebar.hover, Some(row));
+        assert_eq!(t.app.sidebar.hovered_row(), Some(row));
         let (card, _, top) = t.app.sidebar.last_card.clone().expect("a card");
         let says = |line: &flux_renderer::CardLine| line.text.ends_with(folder);
         assert!(card.lines.iter().any(says), "row {row}: {card:?}");
@@ -172,7 +172,7 @@ fn group_rows_above_shift_nothing_by_a_row() {
     for row in [0, 1] {
         let (x, y) = t.sidebar_entry(row);
         t.move_to(x, y);
-        assert_eq!(t.app.sidebar.hover, Some(row));
+        assert_eq!(t.app.sidebar.hovered_row(), Some(row));
         assert!(t.app.sidebar.last_card.is_none(), "group row {row}");
         assert!(t.sidebar_close_shown(row).is_none(), "group row {row}");
     }

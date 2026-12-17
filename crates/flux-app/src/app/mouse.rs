@@ -19,6 +19,7 @@ mod place;
 mod press;
 mod report;
 
+pub(super) use press::MULTI_CLICK_WINDOW;
 use report::{MOUSE_BTN_HOVER, MOUSE_DRAG_FLAG};
 pub(super) use report::{MOUSE_BTN_LEFT, MOUSE_BTN_WHEEL_DOWN, MOUSE_BTN_WHEEL_UP};
 
@@ -82,12 +83,13 @@ pub(crate) struct MouseState {
     /// When and where a press last took a row of the completion menu
     /// or the history panel (or landed on either).
     pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
-    /// Where the pointer was when a press changed what lies under it:
-    /// a click on one overlay that opened another, or a press on the
-    /// sidebar that put another row where it pressed. Until the
-    /// pointer moves away from there, presses there pick nothing and
-    /// nothing there is hovered (see `guard.rs`).
-    pub(super) click_guard: Option<PhysicalPosition<f64>>,
+    /// When and where the pointer was when a press changed what lies
+    /// under it: a click on one overlay that opened another, or a
+    /// press on the sidebar that put another row where it pressed.
+    /// For as long as a double-click lasts, and until the pointer
+    /// moves away, presses there pick nothing and nothing there is
+    /// hovered (see `guard.rs`).
+    pub(super) click_guard: Option<(Instant, PhysicalPosition<f64>)>,
     /// The header (`TerminalState::header_at_row`) whose line the
     /// second press of the run under way put in the input box, and
     /// that line: a third press there takes it back (`press.rs`).

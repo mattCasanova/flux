@@ -148,7 +148,9 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   While a program runs, a title it sets (an agent's session name)
   leads its entry. Hover an entry for a card with the folder in
   full, the branch, the last command and how it went. Hover a tab
-  for its close button. `Cmd+B` toggles the panel;
+  for its close button. The plus at the top of the panel opens a
+  menu of two rows, New tab and New group, each beside its key
+  (`Cmd+T`, `Cmd+Shift+T`). `Cmd+B` toggles the panel;
   `Cmd+Shift+B` shrinks it to a rail of icons that opens over the
   panes while the pointer is on it (`[sidebar] animate = false` for
   no motion).

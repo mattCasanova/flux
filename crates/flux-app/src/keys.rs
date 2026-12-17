@@ -256,6 +256,9 @@ impl Action {
         Self::Group9,
     ];
 
+    /// What the sidebar's plus offers, in the menu's order.
+    pub(crate) const PLUS: [Self; 2] = [Self::NewTab, Self::NewGroup];
+
     /// For a go-to-group action, the zero-based group index.
     pub(crate) fn group_index(self) -> Option<usize> {
         Self::GROUPS.iter().position(|a| *a == self)

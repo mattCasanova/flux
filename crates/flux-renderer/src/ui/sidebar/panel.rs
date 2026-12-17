@@ -33,17 +33,21 @@ impl Panel {
         Self { layout, outline }
     }
 
-    /// The whole panel: its background, the open group's box, each
-    /// row down to the last that fits, and its edge. Says where the
-    /// rows were drawn, for the hit.
+    /// The whole panel: its background, the plus button, the open
+    /// group's box, each row down to the last that fits, and its edge.
+    /// Says where the plus and the rows were drawn, for the hit.
     pub(super) fn draw(
         &self,
         canvas: &mut Canvas<'_>,
         list: &SidebarList,
         marks: Marks,
     ) -> SidebarPlaces {
-        let mut places = SidebarPlaces::of(self.layout.look.width);
+        let plus = self.layout.plus_button();
+        let mut places = SidebarPlaces::of(self.layout.look.width, plus);
         self.background(canvas);
+        if let Some(square) = plus {
+            self.plus(canvas, square);
+        }
         let in_box = list.box_rows();
         let boxed = in_box.clone().and_then(|rows| self.layout.box_around(rows));
         if let Some(outer) = boxed {
@@ -75,6 +79,20 @@ impl Panel {
         }
         self.edge(canvas);
         places
+    }
+
+    /// The plus button in `square`: lit as a hovered row is when the
+    /// look says so, and its icon in the middle, in the rows' color.
+    fn plus(&self, canvas: &mut Canvas<'_>, square: Rect) {
+        // Which color the mark was drawn in is not needed: the icon is
+        // drawn the same on it as off it.
+        canvas.tab_mark(square, false, self.layout.look.plus_lit);
+        let icon = self.layout.icon;
+        let at = Point::new(
+            centered(square.x, square.width, icon),
+            centered(square.y, square.height, icon),
+        );
+        canvas.icon(Icon::Plus, at, icon, canvas.ui.tab_text);
     }
 
     /// The open group's box: a hairline round the rows it holds, with

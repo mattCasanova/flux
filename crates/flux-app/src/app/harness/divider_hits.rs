@@ -198,10 +198,13 @@ fn the_completion_menu_wins_where_it_covers_a_gap() {
 
 /// Where a press has just changed what lies under a still pointer,
 /// the gap there offers nothing: the arrow, and a press that takes no
-/// divider. Moved away and back, it is offered again.
+/// divider. Moved away and back, it is offered again. The clock is
+/// held still: the guard lasts a double-click's time, and "just" is
+/// no time at all, however slow the machine.
 #[test]
 fn a_guarded_pointer_is_offered_no_divider() {
     let Some(mut t) = split_app() else { return };
+    t.stop_clock();
     let (x, y) = t.on_gap(0);
     t.move_to(x, y);
     t.app.guard_pointer();

@@ -100,6 +100,14 @@ impl TestApp {
         self.app.desktop.stand_in_clipboard(Box::new(board));
         asked
     }
+
+    /// The clipboard holds `text`, and nothing else.
+    pub(super) fn holding_text(&mut self, text: &str) {
+        self.holding(Loaded {
+            text: Some(text.into()),
+            ..Loaded::default()
+        });
+    }
 }
 
 /// Cmd+V after `ls` is typed: the box still holds `ls`, and the

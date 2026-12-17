@@ -196,6 +196,7 @@ impl ThemePicker {
             min_column_cells: widest_row.max(60),
             // The window behind is the preview: leave it undimmed.
             clear_backdrop: true,
+            menu_at: None,
         }
     }
 

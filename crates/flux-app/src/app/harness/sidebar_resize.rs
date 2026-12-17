@@ -275,6 +275,6 @@ fn a_key_under_a_held_edge_lights_no_row() {
     t.move_to(60.0, row_y);
     assert!(t.app.mouse.sidebar_drag().is_some() && t.app.on_sidebar(60.0, row_y));
     t.act(Action::NextTab);
-    assert_eq!(t.app.sidebar.hover, None);
+    assert!(t.app.sidebar.offers_nothing());
     t.mouse_up();
 }
