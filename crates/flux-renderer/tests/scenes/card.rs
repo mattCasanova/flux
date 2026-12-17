@@ -2,7 +2,7 @@
 
 use super::sidebar::{look, tabs};
 use crate::stage::Camera;
-use flux_renderer::{CardLine, CardTone, Icon, SidebarCard, TabStatus};
+use flux_renderer::{CardLine, CardTone, Icon, SidebarCard, SidebarList, TabStatus};
 
 fn card_line(icon: Option<Icon>, text: &str, tone: CardTone, keep_end: bool) -> CardLine {
     CardLine {
@@ -86,7 +86,8 @@ pub(super) fn card_cases() -> Vec<(&'static str, SidebarCard, f32, f32)> {
 pub(crate) fn card_scenes(camera: &mut Camera) {
     for (name, card, left, top) in card_cases() {
         camera.shot(name, |renderer, stage| {
-            renderer.set_sidebar(&tabs(3), 0, Some(1), look(stage, left, 1.0, false));
+            let rows = SidebarList::of_tabs(tabs(3));
+            renderer.set_sidebar(&rows, 0, Some(1), look(stage, left, 1.0, false));
             renderer.set_sidebar_card(Some(&card), stage.px(left), stage.px(top));
         });
     }

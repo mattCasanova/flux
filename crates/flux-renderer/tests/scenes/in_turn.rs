@@ -6,7 +6,7 @@ use super::overlay::{palette, sheet, sheet_sections};
 use super::panes::{program_grid, sticky, styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
-use flux_renderer::{CursorStyle, PaneView, Sweep};
+use flux_renderer::{CursorStyle, PaneView, SidebarList, Sweep};
 use flux_types::TerminalGrid;
 
 /// The panel drawn, then drawn again another way: nothing of the
@@ -18,12 +18,14 @@ pub(crate) fn sidebar_again_scenes(camera: &mut Camera) {
             entries[1].sweep = Some(Sweep::Sliding(0.4));
             entries[2].sweep = Some(Sweep::Filled(0.6));
             entries[2].hint = "⌘⇧99".into();
-            renderer.set_sidebar(&entries, 1, Some(2), look(stage, 240.0, labels, true));
+            let rows = SidebarList::of_tabs(entries);
+            renderer.set_sidebar(&rows, 1, Some(2), look(stage, 240.0, labels, true));
         });
     }
     camera.shot("sidebar-then-no-tabs", |renderer, stage| {
-        renderer.set_sidebar(&tabs(6), 1, Some(2), look(stage, 240.0, 1.0, true));
-        renderer.set_sidebar(&[], 0, None, look(stage, 240.0, 1.0, true));
+        let shown = look(stage, 240.0, 1.0, true);
+        renderer.set_sidebar(&SidebarList::of_tabs(tabs(6)), 1, Some(2), shown);
+        renderer.set_sidebar(&SidebarList::of_tabs(Vec::new()), 0, None, shown);
     });
 }
 

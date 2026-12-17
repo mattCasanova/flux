@@ -125,7 +125,7 @@ fn an_overlay_takes_the_card_down_and_so_does_the_pointer_leaving(t: &mut TestAp
 /// The card is level with its entry, and goes with the sidebar.
 fn the_card_is_level_with_its_entry_and_goes_with_the_sidebar(t: &mut TestApp) {
     t.act(Action::NewTab);
-    let entry_h = t.app.view.renderer.as_ref().unwrap().sidebar_entry_height();
+    let entry_h = t.sidebar_row(0).height;
     let (x, y0) = t.sidebar_entry(0);
     t.move_to(x, y0);
     let (_, _, top0) = t.app.sidebar.last_card.clone().unwrap();

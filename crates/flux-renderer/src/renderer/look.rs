@@ -27,7 +27,8 @@ impl Renderer {
     }
 
     /// Use these chrome colors from now on.
-    pub const fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
+    pub fn set_ui_theme(&mut self, ui: flux_types::UiColors) {
+        self.sidebar_box_outline = crate::ui::sidebar::box_outline(&ui);
         self.ui = ui;
     }
 

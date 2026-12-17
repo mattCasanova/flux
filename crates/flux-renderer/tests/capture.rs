@@ -22,6 +22,7 @@ mod capture {
     mod panes;
     mod pixels;
     mod sidebar;
+    mod sidebar_groups;
     mod strike;
     mod titlebar;
     mod wide_text;

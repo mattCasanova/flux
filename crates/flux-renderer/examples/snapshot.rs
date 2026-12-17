@@ -136,7 +136,7 @@ fn draw_chrome(renderer: &mut Renderer, layout: &Layout) {
         })
         .collect();
     renderer.set_sidebar(
-        &tabs,
+        &flux_renderer::SidebarList::of_tabs(tabs),
         0,
         Some(1),
         flux_renderer::SidebarLook {
