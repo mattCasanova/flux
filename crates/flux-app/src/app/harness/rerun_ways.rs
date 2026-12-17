@@ -13,8 +13,8 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use crate::keys::Action;
 
 use super::file_drop::PHOTO;
-use super::rerun::{run, shell_runs, submit};
-use super::shared::{fill_scrollback, offset};
+use super::rerun::{echo_one_up_in_the_history, run, shell_runs, submit};
+use super::shared::offset;
 use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 
 /// The Edit menu's row and the palette's run it as the key does.
@@ -170,11 +170,7 @@ fn a_triple_click_on_a_header_selects_its_line_and_leaves_the_box() {
 #[test]
 fn a_third_press_off_the_header_leaves_the_line() {
     let Some(mut t) = TestApp::new() else { return };
-    run(&mut t, 0, "echo one");
-    fill_scrollback(&mut t, 0);
-    t.act(Action::PrevBlock);
-    t.act(Action::PrevBlock);
-    assert!(offset(&t) > 0, "the block is up in the history");
+    echo_one_up_in_the_history(&mut t);
     t.type_text("draft");
     let (x, y) = header_center(&mut t, "echo one");
     t.click(x, y);

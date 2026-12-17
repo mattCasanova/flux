@@ -41,6 +41,16 @@ pub(super) fn run(t: &mut TestApp, index: usize, line: &str) {
     shell_runs(t, index, line);
 }
 
+/// `echo one` run, the scrollback filled under it, and its block
+/// picked out two steps up: the view is up in the history.
+pub(super) fn echo_one_up_in_the_history(t: &mut TestApp) {
+    run(t, 0, "echo one");
+    fill_scrollback(t, 0);
+    t.act(Action::PrevBlock);
+    t.act(Action::PrevBlock);
+    assert!(offset(t) > 0, "the block is up in the history");
+}
+
 /// The line comes back whole, cursor at its end, and nothing goes
 /// to the shell until Enter; Enter then sends it as it was sent the
 /// first time, a line of two lines as one paste and one `\r`. Wrong
@@ -187,11 +197,7 @@ fn a_line_from_another_folder_says_where_it_ran() {
 #[test]
 fn the_block_stays_picked_and_the_view_goes_to_the_prompt() {
     let Some(mut t) = TestApp::new() else { return };
-    run(&mut t, 0, "echo one");
-    fill_scrollback(&mut t, 0);
-    t.act(Action::PrevBlock);
-    t.act(Action::PrevBlock);
-    assert!(offset(&t) > 0, "the block is up in the history");
+    echo_one_up_in_the_history(&mut t);
     t.act(Action::RerunBlock);
     assert_eq!(t.input(), "echo one");
     let picked = t.app.term.terminal().unwrap().selected_block_text();
