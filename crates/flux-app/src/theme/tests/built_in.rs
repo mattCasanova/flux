@@ -14,6 +14,36 @@ fn every_built_in_theme_is_clean() {
     assert!(themes.names().contains(&DEFAULT_THEME.to_string()));
 }
 
+/// The config Flux writes on first run names every built-in theme,
+/// in the picker's order, and marks the default.
+#[test]
+fn the_default_config_lists_every_built_in_theme() {
+    let config = include_str!("../../../../../resources/default-config.toml");
+    let list: Vec<&str> = config
+        .lines()
+        .skip_while(|line| *line != "# Built in:")
+        .skip(1)
+        .take_while(|line| *line != "#")
+        .collect();
+    let names: Vec<&str> = list
+        .iter()
+        .filter_map(|line| line.strip_prefix('#')?.split_whitespace().next())
+        .collect();
+    let built_in: Vec<&str> = BUILT_IN.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, built_in);
+    let default = format!("#   {DEFAULT_THEME} ");
+    let marked = list.iter().find(|line| line.starts_with(&default)).unwrap();
+    assert!(marked.ends_with("(the default)"), "{marked}");
+    let name_line = config
+        .lines()
+        .skip_while(|line| *line != "[theme]")
+        .find(|line| line.starts_with("name = "));
+    assert_eq!(
+        name_line,
+        Some(format!("name = \"{DEFAULT_THEME}\"").as_str())
+    );
+}
+
 /// The default theme as a file is the look Flux has always had:
 /// every color, chrome included, is the one the code held.
 #[test]

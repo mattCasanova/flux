@@ -2,14 +2,7 @@
 //! character covers, whether its text is drawn at all, and in what
 //! color.
 
-use flux_types::{CellData, CellFlags, Color, TerminalGrid};
-
-/// How much of its own color dim text (SGR 2) keeps; the rest is the
-/// background behind it. 0.66 is the strength Alacritty dims by. It
-/// multiplies the color toward black; here the text goes toward its
-/// background, as in iTerm2, so dim text is fainter on a light theme
-/// too, and looks as it does in Alacritty on a dark one.
-pub(super) const DIM_STRENGTH: f32 = 0.66;
+use flux_types::{CellData, CellFlags, Color, TerminalGrid, dimmed};
 
 /// Whether a cell holds no character to draw.
 #[inline]
@@ -70,19 +63,13 @@ pub(super) const fn shows_text(cell: &CellData) -> bool {
 
 /// The color a cell's text, and the line under it, is drawn in over
 /// the background `bg`: its own, or for dim text its own weakened
-/// toward that background.
+/// toward that background (`flux_types::dimmed`).
 #[inline]
 pub(super) fn text_color(cell: &CellData, bg: Color) -> Color {
     if !cell.flags.contains(CellFlags::DIM) {
         return cell.fg;
     }
-    let mix = |text: f32, behind: f32| text * DIM_STRENGTH + behind * (1.0 - DIM_STRENGTH);
-    Color::new(
-        mix(cell.fg.r, bg.r),
-        mix(cell.fg.g, bg.g),
-        mix(cell.fg.b, bg.b),
-        cell.fg.a,
-    )
+    dimmed(cell.fg, bg)
 }
 
 #[cfg(test)]
