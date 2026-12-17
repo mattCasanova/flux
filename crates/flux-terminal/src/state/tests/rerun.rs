@@ -94,6 +94,23 @@ fn a_header_row_finds_what_its_block_ran() {
     assert_eq!(found, want);
 }
 
+/// With blocks off there is no block to run again, by the action
+/// or by a header's row, though the lines are still kept for when
+/// they come back on. Wrong build: `block_to_rerun` that does not ask
+/// (it finds "ls").
+#[test]
+fn with_blocks_off_no_block_is_run_again() {
+    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    ran(&mut state, "ls", &["a"]);
+    prompt(&mut state);
+    state.set_blocks_enabled(false);
+    assert_eq!(state.block_to_rerun(), Rerun::NoBlock);
+    let rows = state.grid_snapshot().rows;
+    assert!((0..rows).all(|row| state.block_to_rerun_at_row(row).is_none()));
+    state.set_blocks_enabled(true);
+    assert_eq!(state.block_to_rerun(), line("ls"));
+}
+
 /// A line longer than the screen shows of a command, and one of two
 /// lines, come back exactly as sent, with the folder the shell said
 /// it was in. (Fails a build that reads the echo off the screen: it

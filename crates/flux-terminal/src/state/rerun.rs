@@ -74,9 +74,12 @@ impl TerminalState {
     /// What "Re-run block" finds: the line of the block picked out,
     /// or with none picked, of the newest block that ran and ended.
     /// When that block kept no line it says why; it does not reach
-    /// back to an older block.
+    /// back to an older block. With blocks off there are none.
     #[must_use]
     pub fn block_to_rerun(&self) -> Rerun {
+        if !self.blocks_enabled {
+            return Rerun::NoBlock;
+        }
         let Some(id) = self.selected_block else {
             let newest = self
                 .tracker
