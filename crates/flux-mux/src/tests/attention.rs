@@ -1,8 +1,10 @@
 //! The flag a background tab raises when a command ends or the
 //! bell rings there.
 
+use std::time::Instant;
+
 use super::support::{RUN, done, feed, mux_with_tabs};
-use crate::Attention;
+use crate::{Attention, MuxState};
 
 #[test]
 fn a_command_finishing_in_a_background_tab_flags_it() {
@@ -106,7 +108,7 @@ fn what_finished_on_screen_is_not_reported_after_leaving() {
     feed(&mut mux, 1, RUN);
     feed(&mut mux, 1, &done(1));
     mux.select_tab(0);
-    mux.track_activity();
+    assert_eq!(mux.track_activity(), vec![], "nothing ended since");
     assert_eq!(mux.tabs[1].attention, None);
 }
 
@@ -120,4 +122,64 @@ fn a_command_started_on_screen_and_finished_off_screen_flags_the_tab() {
     mux.select_tab(0);
     feed(&mut mux, 1, &done(0));
     assert_eq!(mux.tabs[1].attention, Some(Attention::Finished));
+}
+
+/// Feed `bytes` to the focused pane of tab `tab`, with no look at what
+/// ended: a test that feeds several panes looks once, after.
+fn feed_only(mux: &mut MuxState, tab: usize, bytes: &[u8]) {
+    let pane = mux.tabs[tab].focused_pane_mut().unwrap();
+    pane.terminal.process_bytes(bytes, Instant::now());
+}
+
+/// The panes whose command ended are named, in the tab on screen as
+/// behind it, a failure as a success; one still running is not, and
+/// nothing is named twice.
+#[test]
+fn track_activity_names_the_panes_whose_command_ended() {
+    let mut mux = mux_with_tabs(3);
+    mux.select_tab(0);
+    let ids: Vec<_> = (0..3).map(|tab| mux.tabs[tab].focus).collect();
+    assert_eq!(feed(&mut mux, 1, RUN), vec![], "still running");
+    assert_eq!(feed(&mut mux, 1, &done(0)), vec![ids[1]]);
+    assert_eq!(mux.track_activity(), vec![], "named once");
+
+    for tab in 0..3 {
+        feed_only(&mut mux, tab, RUN);
+    }
+    feed_only(&mut mux, 0, &done(2));
+    feed_only(&mut mux, 2, &done(0));
+    assert_eq!(
+        mux.track_activity(),
+        vec![ids[0], ids[2]],
+        "one look, two ends"
+    );
+}
+
+/// The program's report that it is in `state` (OSC 7501).
+fn says(state: &str) -> Vec<u8> {
+    format!("\x1b]7501;state={state}\x1b\\").into_bytes()
+}
+
+/// A program that says it is done, or failed, after working is named
+/// as a command that ended is; one that says so with no work before,
+/// or says it is working, is not.
+#[test]
+fn track_activity_names_the_panes_whose_program_said_done() {
+    for end in ["done", "error"] {
+        let mut mux = mux_with_tabs(2);
+        mux.select_tab(0);
+        let id = mux.tabs[1].focus;
+        assert_eq!(feed(&mut mux, 1, RUN), vec![]);
+        assert_eq!(
+            feed(&mut mux, 1, &says(end)),
+            vec![],
+            "{end} with no work before"
+        );
+        assert_eq!(feed(&mut mux, 1, &says("working")), vec![], "working");
+        assert_eq!(
+            feed(&mut mux, 1, &says(end)),
+            vec![id],
+            "{end} after working"
+        );
+    }
 }

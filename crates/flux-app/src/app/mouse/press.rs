@@ -77,8 +77,9 @@ impl super::MouseState {
 }
 
 impl App {
-    /// A press on the sidebar or its toggle: switch or close a tab,
-    /// bring a group forward, show or hide the panel. Checked first,
+    /// A press on the sidebar or its toggle, or on the footer strip:
+    /// switch or close a tab, bring a group forward, show or hide the
+    /// panel, open or close the changes column. Checked first,
     /// in every mode (the panel sits outside the grid, so nothing
     /// below cares). True when the press was taken. Chrome clicks are
     /// whole clicks: their release must not land on the pane as a
@@ -96,7 +97,9 @@ impl App {
             self.press_on_sidebar(pos);
             return true;
         }
-        false
+        // The footer strip, under the sidebar: a rail over it takes
+        // the press.
+        self.press_on_footer(pos)
     }
 
     /// A press over the panes that is not a click in one: on a row

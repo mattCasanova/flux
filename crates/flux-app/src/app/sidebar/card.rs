@@ -4,8 +4,9 @@ use flux_renderer::TabStatus;
 
 use super::facts::{TabFacts, session_title};
 
-/// `folder` as a person writes it: `~` for the home folder.
-fn folder_in_full(folder: &std::path::Path) -> String {
+/// `folder` as a person writes it: `~` for the home folder. The
+/// footer strip writes it so too.
+pub(in crate::app) fn folder_in_full(folder: &std::path::Path) -> String {
     match dirs::home_dir() {
         Some(home) if folder == home => "~".to_string(),
         Some(home) => match folder.strip_prefix(&home) {

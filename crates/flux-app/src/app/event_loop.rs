@@ -65,6 +65,7 @@ impl App {
         self.route_cursor_moved(position);
         self.show_pointer_shape();
         self.block_hover_moved();
+        self.footer_hover_moved();
     }
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
@@ -93,6 +94,7 @@ impl App {
             self.handle_overlay_pointer();
         }
         self.block_hover_moved();
+        self.footer_hover_moved();
     }
 
     pub(crate) fn on_mouse_button(
@@ -239,8 +241,13 @@ impl App {
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
 
             WindowEvent::Focused(false) => self.on_focus_lost(),
-            // What an accessibility client reads is sent again.
-            WindowEvent::Focused(true) => self.access.mark_changed(),
+            // What an accessibility client reads is sent again, and the
+            // repository in front is read again: a commit may have
+            // been made from another program.
+            WindowEvent::Focused(true) => {
+                self.access.mark_changed();
+                self.ask_git_for_front();
+            }
 
             WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
 
@@ -292,6 +299,8 @@ impl App {
         }
         // PTY output arrived — process and redraw
         self.process_pty_output();
+        // git answered: take what it said.
+        self.take_git_news();
         self.view.request_redraw();
         self.carry_on_or_exit()
     }

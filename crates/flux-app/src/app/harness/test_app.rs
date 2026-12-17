@@ -127,6 +127,10 @@ impl TestApp {
             "../../../../../resources/default-config.toml"
         ))
         .expect("the shipped default config parses");
+        // No strip in a test app, so no older test's grid changes:
+        // `harness/footer.rs` turns it on. A test that hands over a
+        // whole config of its own (one an app follows) has what it says.
+        config.footer.show = false;
         change(&mut config);
         let screen = Screen {
             width: 1600,
@@ -152,7 +156,8 @@ impl TestApp {
             }
         };
 
-        let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100));
+        let git = super::fake_git::git_work(super::fake_git::no_git());
+        let mut app = App::new(config, Arc::new(|| {}), CommandHistory::in_memory(100), git);
         app.view.screen = screen;
         app.configure_renderer(&mut renderer);
         app.view.renderer = Some(renderer);

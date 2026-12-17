@@ -63,11 +63,12 @@ impl App {
         for tab_idx in bells {
             self.term.mux.note_bell(tab_idx);
         }
-        self.term.mux.track_activity();
+        let ended = self.term.mux.track_activity();
 
         for pane_id in news.exited_panes {
             self.close_tab_with_pane(pane_id);
         }
+        self.ask_git_after_output(&ended, &news.moved);
 
         if any_title {
             self.apply_focused_title();
@@ -131,11 +132,18 @@ impl App {
     /// With a surface in focus no pane is focused, and the shells of
     /// the tab are watched all the same: one whose program entered or
     /// left the alt screen is laid out again, its input bar gone or
-    /// back.
+    /// back. The flag follows the shell under the surface meanwhile,
+    /// so the shell the focus goes to next is not taken to have
+    /// changed screens, and its selection stays.
     pub(super) fn sync_raw_mode(&mut self) {
         let Some(terminal) = self.term.terminal() else {
-            if self.surface_in_focus().is_some() && self.term.chrome_dirty() {
-                self.update_input_display();
+            if self.surface_in_focus().is_some() {
+                if let Some(shell) = self.term.shell_in_front() {
+                    self.term.was_raw_mode = shell.terminal.is_alt_screen();
+                }
+                if self.term.chrome_dirty() {
+                    self.update_input_display();
+                }
             }
             return;
         };
@@ -164,6 +172,8 @@ impl App {
 #[derive(Default)]
 struct PtyNews {
     exited_panes: Vec<u64>,
+    /// The panes whose shell reported a new folder.
+    moved: Vec<u64>,
     /// A shell reported a new folder: the saved layout is stale.
     folder_changed: bool,
     /// A shell said anew what it can run: what is typed may be
@@ -180,7 +190,10 @@ fn read_output(pane: &mut crate::mux::Pane, news: &mut PtyNews, now: std::time::
             PtyEvent::Output(bytes) => {
                 let folder = pane.terminal.cwd().map(std::path::Path::to_path_buf);
                 pane.terminal.process_bytes(&bytes, now);
-                news.folder_changed |= pane.terminal.cwd() != folder.as_deref();
+                if pane.terminal.cwd() != folder.as_deref() {
+                    news.folder_changed = true;
+                    news.moved.push(pane.id);
+                }
                 news.names_changed |= pane.terminal.take_shell_names_changed();
                 pane.note_output(now);
                 dirty = true;

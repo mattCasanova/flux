@@ -8,6 +8,7 @@ mod groups;
 mod named_row;
 mod pointer;
 
+pub(super) use card::folder_in_full;
 pub(super) use facts::{git_branch, tab_label, tab_name};
 
 use flux_renderer::{SidebarRow, TabStatus};

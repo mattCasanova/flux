@@ -99,9 +99,7 @@ fn one_changed(name: &str) -> (Repo, Root) {
 #[test]
 fn a_folder_is_asked_once_and_its_root_kept() {
     let repo = Repo::new("hub-root");
-    let calls = scratch(&repo, "calls");
-    let git = then_git(&repo, &format!("echo \"$*\" >> '{}'", calls.display()));
-    let mut setup = Setup::new(git);
+    let (mut setup, calls) = counting(&repo);
     assert!(matches!(setup.hub.root_of(repo.root()), RootIs::Asking));
     assert!(matches!(setup.hub.root_of(repo.root()), RootIs::Asking));
     assert_eq!(folders_read(&setup.settle()), [repo.root()]);
@@ -109,8 +107,21 @@ fn a_folder_is_asked_once_and_its_root_kept() {
         panic!("no root")
     };
     assert_eq!(root.path(), repo.root());
+    assert_eq!(asked(&calls, "rev-parse"), 1);
+}
+
+/// A hub whose git writes the words of each call to the file it
+/// returns, then runs the real git.
+fn counting(repo: &Repo) -> (Setup, PathBuf) {
+    let calls = scratch(repo, "calls");
+    let git = then_git(repo, &format!("echo \"$*\" >> '{}'", calls.display()));
+    (Setup::new(git), calls)
+}
+
+/// How many calls written to `calls` hold `words`.
+fn asked(calls: &Path, words: &str) -> usize {
     let text = std::fs::read_to_string(calls).unwrap();
-    assert_eq!(text.matches("rev-parse").count(), 1, "{text}");
+    text.lines().filter(|line| line.contains(words)).count()
 }
 
 #[test]
@@ -138,6 +149,66 @@ fn git_missing_is_no_git() {
         panic!("a root")
     };
     assert_eq!(*error, AskError::NoGit(missing));
+}
+
+/// `root_known` asks git nothing: a folder never asked is unknown
+/// and stays so; once asked, it says what `root_of` says.
+#[test]
+fn root_known_asks_nothing() {
+    let repo = Repo::new("hub-known");
+    let (mut setup, calls) = counting(&repo);
+    assert!(setup.hub.root_known(repo.root()).is_none());
+    assert!(setup.pool.wait_idle(ROOM));
+    assert!(!calls.exists(), "git was asked");
+    setup.hub.root_of(repo.root());
+    let known = setup.hub.root_known(repo.root());
+    assert!(matches!(known, Some(RootIs::Asking)), "{known:?}");
+    setup.settle();
+    let Some(RootIs::Is(root)) = setup.hub.root_known(repo.root()) else {
+        panic!("no root known")
+    };
+    assert_eq!(root.path(), repo.root());
+    assert_eq!(asked(&calls, "rev-parse"), 1);
+}
+
+/// Asked again, a folder that was in no repository is asked of git
+/// once more, and found in the repository made there since. A
+/// question in flight, or a root known, is not asked again.
+#[test]
+fn asking_a_folder_again_drops_its_error_only() {
+    let repo = Repo::new("hub-ask-again");
+    let plain = scratch(&repo, "plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let (calls, go) = (scratch(&repo, "calls"), scratch(&repo, "go"));
+    let hold = format!(
+        "echo \"$*\" >> '{}'; until [ -e '{}' ]; do sleep 0.01; done",
+        calls.display(),
+        go.display()
+    );
+    let mut setup = Setup::new(then_git(&repo, &hold));
+    setup.hub.root_of(&plain);
+    until_made(&calls);
+    setup.hub.ask_folder_again(&plain);
+    make(&go);
+    assert_eq!(folders_read(&setup.settle()), [plain.as_path()]);
+    assert!(matches!(
+        setup.hub.root_known(&plain),
+        Some(RootIs::Not(AskError::NotARepository(_)))
+    ));
+
+    repo.plain_git_in(&plain, &["init", "-q", "-b", "main"]);
+    setup.hub.ask_folder_again(&plain);
+    assert!(matches!(setup.hub.root_known(&plain), Some(RootIs::Asking)));
+    assert_eq!(folders_read(&setup.settle()), [plain.as_path()]);
+    let Some(RootIs::Is(root)) = setup.hub.root_known(&plain) else {
+        panic!("no root known")
+    };
+    assert_eq!(root.path(), plain.canonicalize().unwrap());
+
+    setup.hub.ask_folder_again(&plain);
+    assert!(matches!(setup.hub.root_known(&plain), Some(RootIs::Is(_))));
+    assert_eq!(setup.settle().len(), 0);
+    assert_eq!(asked(&calls, "rev-parse"), 2);
 }
 
 /// The first status is held on `go` while two more refreshes come:

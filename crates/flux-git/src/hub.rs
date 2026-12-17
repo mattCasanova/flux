@@ -13,8 +13,8 @@
 //!
 //! Bounds, written down and not fixed here: a folder is kept by its
 //! path as given (two spellings are two entries); a folder that is in
-//! no repository stays so until the page asks again with a new hub;
-//! nothing is evicted.
+//! no repository stays so until the page asks again
+//! ([`Hub::ask_folder_again`]); nothing is evicted.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry as Slot;
@@ -139,10 +139,30 @@ impl Hub {
                 slot.insert(None)
             }
         };
-        match known {
-            None => RootIs::Asking,
-            Some(Ok(root)) => RootIs::Is(root),
-            Some(Err(error)) => RootIs::Not(error),
+        root_is(known.as_ref())
+    }
+
+    /// What the hub holds of the root of `folder`, asking git nothing:
+    /// `None` when it was never asked.
+    #[must_use]
+    pub fn root_known(&self, folder: &Path) -> Option<RootIs<'_>> {
+        self.folders
+            .get(folder)
+            .map(|known| root_is(known.as_ref()))
+    }
+
+    /// Ask git again for the root of `folder` if what it said was an
+    /// error: a repository may have been made there since. A root
+    /// kept, or a question in flight, stays as it is, and nothing is
+    /// asked.
+    pub fn ask_folder_again(&mut self, folder: &Path) {
+        if let Some(Some(Err(error))) = self.folders.get(folder) {
+            log::debug!(
+                "git is asked again for {}, which was: {error}",
+                folder.display()
+            );
+            self.folders.remove(folder);
+            self.root_of(folder);
         }
     }
 
@@ -289,6 +309,15 @@ impl Drop for Hub {
     fn drop(&mut self) {
         self.asker.own.cancel();
         self.diffs.values().for_each(|(_, cancel)| cancel.cancel());
+    }
+}
+
+/// What a folder's entry says of its root.
+const fn root_is(known: Option<&Result<Root, AskError>>) -> RootIs<'_> {
+    match known {
+        None => RootIs::Asking,
+        Some(Ok(root)) => RootIs::Is(root),
+        Some(Err(error)) => RootIs::Not(error),
     }
 }
 

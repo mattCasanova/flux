@@ -109,12 +109,16 @@ fn main() -> Result<()> {
     // means the loop is gone — the app is exiting — so there is
     // nothing left to wake.
     let proxy = event_loop.create_proxy();
-    let wake = std::sync::Arc::new(move || {
+    let wake: flux_work::Wake = std::sync::Arc::new(move || {
         if proxy.send_event(()).is_err() {
             log::debug!("no wake sent: the event loop has closed");
         }
     });
-    let mut app = App::new(config, wake, history);
+    // git is asked on two workers, which wake the loop as the shells do.
+    let workers = std::num::NonZeroUsize::MIN.saturating_add(1);
+    let pool = flux_work::Pool::new(workers, std::sync::Arc::clone(&wake))?;
+    let git = app::GitWork::new(flux_git::Git::default(), std::sync::Arc::new(pool));
+    let mut app = App::new(config, wake, history, git);
     app.typing.shell_history = Some(shell_history);
     app.term.shell = Some(shell);
     app.prefs

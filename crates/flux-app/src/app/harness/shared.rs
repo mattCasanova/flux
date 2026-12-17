@@ -143,10 +143,15 @@ impl TestApp {
     }
 
     /// The color of the window's bottom-right corner, outside every
-    /// cell: the edge around the panes.
+    /// cell: the edge around the panes. With the footer strip shown,
+    /// the corner above it.
     pub(super) fn edge_color(&mut self) -> [u8; 4] {
+        let foot = match self.app.footer_rect() {
+            Some(strip) => flux_types::num::u32_from_f32(strip.y.floor()),
+            None => 1000,
+        };
         let frame = self.app.view.renderer.as_mut().unwrap().capture().unwrap();
-        frame.pixel(1596, 996)
+        frame.pixel(1596, foot - 4)
     }
 }
 

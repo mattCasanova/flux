@@ -13,9 +13,11 @@ impl App {
     /// for padding and whether Flux chrome is currently reserving rows. Called
     /// on startup, window resize, scale change, and raw-mode transitions.
     pub(super) fn apply_window_layout(&mut self) {
-        // Chrome regions: titlebar strip on top, sidebar on the left.
+        // Chrome regions: titlebar strip on top, sidebar on the left,
+        // the footer strip at the foot.
         let titlebar_h = self.view.titlebar_height_px();
         let sidebar_w = self.sidebar_width_px();
+        let footer = self.footer_rect();
         let screen = self.view.screen;
         let now = self.now();
         let Some(renderer) = &mut self.view.renderer else {
@@ -33,7 +35,11 @@ impl App {
             (num::f32_from_u32(inner_size.width) - sidebar_w).max(0.0),
         );
         let usable_w = (num::f32_from_u32(inner_size.width) - pad_x * 2.0 - sidebar_w).max(0.0);
-        let usable_h = (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
+        let mut usable_h =
+            (num::f32_from_u32(inner_size.height) - pad_y * 2.0 - titlebar_h).max(0.0);
+        if let Some(strip) = footer {
+            usable_h = (usable_h - strip.height).max(0.0);
+        }
         let content =
             flux_types::Rect::new(sidebar_w + pad_x, titlebar_h + pad_y, usable_w, usable_h);
         let cell_w = metrics.width;
@@ -78,6 +84,8 @@ impl App {
         self.refresh_notice();
         // The settings page fills the same space the panes do.
         self.refresh_settings();
+        // The footer strip lies along the panes' foot, or is gone.
+        self.draw_footer();
     }
 
     /// How many pixels a point of the UI is: the screen's scale, and
@@ -253,13 +261,19 @@ impl App {
         // The window's padding is inside the border: at the edge of
         // the panes' room it runs along the titlebar, the sidebar and
         // the window's own edge.
+        // The footer strip's top is the panes' foot: the border runs
+        // along it.
         let left = self.sidebar_width_px();
         let top = self.view.titlebar_height_px();
+        let bottom = match self.footer_rect() {
+            Some(strip) => strip.y,
+            None => num::f32_from_u32(self.view.screen.height),
+        };
         let outer = flux_types::Rect::new(
             left,
             top,
             (num::f32_from_u32(self.view.screen.width) - left).max(0.0),
-            (num::f32_from_u32(self.view.screen.height) - top).max(0.0),
+            (bottom - top).max(0.0),
         );
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_pane_frames(&gutters, focused, bounds, outer);
@@ -404,7 +418,7 @@ fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_horizontal * scale_factor
 }
 
-fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
+pub(super) fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_vertical * scale_factor
 }
 

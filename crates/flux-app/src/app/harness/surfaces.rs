@@ -6,6 +6,7 @@
 mod drawing;
 mod keys;
 mod pointer;
+mod raw_mode;
 mod tabs;
 
 use flux_types::Rect;

@@ -9,7 +9,7 @@
 //! The theme is applied to the running window, and so are the
 //! settings the window can change as it runs (the ones on the
 //! settings page: text size, font, line height, padding, sidebar;
-//! and the tint while scrolled up).
+//! the tint while scrolled up; and the footer strip).
 //! A change to anything else is noticed and said, and takes effect
 //! at the next launch.
 //!
@@ -52,6 +52,7 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
         .scrolled_background
         .clone_from(&from.scrollback.scrolled_background);
     into.terminal = from.terminal.clone();
+    into.footer = from.footer.clone();
 }
 
 /// Say in the log what a save did to `[accessibility] enabled`: it is
@@ -170,6 +171,7 @@ impl App {
         self.show_padding_change(&old);
         self.show_sidebar_change(&old);
         self.show_scrolled_change(&old);
+        self.show_footer_change(&old);
         if self.prefs.config.input != old.input {
             self.update_input_display();
         }
