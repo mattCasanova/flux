@@ -217,3 +217,21 @@ fn several_lines_are_kept_only_when_sent_as_one_paste() {
         assert_eq!(sent(&written).contains("\x1b[200~"), bracketed);
     }
 }
+
+/// A paste's end marker inside the lines is taken out before they
+/// are sent (it would end the paste there), so what the shell gets
+/// is not the line submitted: no block keeps it. The submit takes
+/// the road of one sent in parts, so the next command keeps none
+/// either, a loss pinned here for a case this rare; the one after
+/// keeps its own. Wrong build: lines in a paste kept whatever was
+/// cut from them.
+#[test]
+fn lines_whose_paste_end_was_cut_out_are_not_kept() {
+    let (mut pane, written) = recording_pane(false);
+    pane.terminal.process_bytes(b"\x1b[?2004h", Instant::now());
+    let cut = "echo a\n\x1b[201~echo b";
+    assert_eq!(kept_after(&mut pane, cut), Rerun::NotKept);
+    assert!(!sent(&written).contains("\x1b[201~echo"));
+    assert_eq!(kept_after(&mut pane, "ls"), Rerun::NotKept);
+    assert_eq!(kept_after(&mut pane, "pwd"), line("pwd"));
+}
