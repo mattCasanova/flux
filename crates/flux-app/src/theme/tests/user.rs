@@ -80,6 +80,41 @@ fn user_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A file of the user's with a built-in theme's name is not listed
+/// and not loaded, and the log says so: once in a run, however often
+/// the folder is listed.
+#[test]
+fn a_users_file_a_built_in_name_hides_is_named_once_in_the_log() {
+    let dir = std::env::temp_dir().join(format!("flux-hidden-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).unwrap();
+    let paper = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+    for file in ["miami.toml", "mine.toml"] {
+        std::fs::write(dir.join(file), paper).unwrap();
+    }
+    let themes = Themes::with_dir(dir.clone());
+
+    let (names, log) = flux_testlog::logged(|| themes.names());
+    let mut want: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
+    want.push("mine".into());
+    assert_eq!(names, want, "mine is listed; miami once, the built-in one");
+    let said = format!(
+        "{} is not used: the built-in theme miami has its name. \
+         Rename the file (miami-own.toml, say) and name that in [theme] to use it",
+        dir.join("miami.toml").display()
+    );
+    assert_eq!(flux_testlog::at(&log, log::Level::Warn), [said.as_str()]);
+    let paper_ground = Color::from_hex("#fafafa").unwrap();
+    assert_ne!(themes.load("miami").unwrap().theme.background, paper_ground);
+    assert_eq!(themes.load("mine").unwrap().theme.background, paper_ground);
+
+    let (again, log) = flux_testlog::logged(|| themes.names());
+    assert_eq!(again, want);
+    assert_eq!(flux_testlog::at(&log, log::Level::Warn), Vec::<&str>::new());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 // ---- setting a color ----
 
 fn scratch(name: &str) -> PathBuf {

@@ -98,9 +98,11 @@ https://github.com/mattCasanova/flux flux-app` (Rust stable).
   `Cmd+Shift+K` (or "Change theme" in the command palette):
   each theme shows in the live window as you move through the list.
   Enter keeps it and writes `[theme] name` in your config, comments
-  untouched; Esc puts the old one back. To make
-  your own, put `<name>.toml` in `~/.config/flux/themes/`; only
-  `background` and `foreground` are required, and
+  untouched; Esc puts the old one back. To make your own, put
+  `<name>.toml` in `~/.config/flux/themes/`, with a name no built-in
+  theme has: a built-in name always means the built-in theme, and a
+  file of that name (`miami.toml`) is not used. Only `background`
+  and `foreground` are required, and
   [`resources/themes/tokyo-night-storm.toml`](resources/themes/tokyo-night-storm.toml)
   sets and explains every key. Save the config, or your own theme
   file, and the open window changes within a second: old output, the

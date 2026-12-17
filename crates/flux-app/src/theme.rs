@@ -21,6 +21,8 @@ use parse::tidy;
 pub(crate) use parse::{Loaded, line_of, parse};
 pub(crate) use slot::Slot;
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -118,6 +120,10 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Themes {
     dir: Option<PathBuf>,
+    /// The files in `dir` that a built-in theme's name hides and that
+    /// the log has named: each is named once in a run, not at every
+    /// listing.
+    said_hidden: RefCell<BTreeSet<PathBuf>>,
 }
 
 impl Themes {
@@ -128,7 +134,10 @@ impl Themes {
 
     /// The built-in themes, and the files in `dir`.
     pub(crate) const fn with_dir(dir: PathBuf) -> Self {
-        Self { dir: Some(dir) }
+        Self {
+            dir: Some(dir),
+            said_hidden: RefCell::new(BTreeSet::new()),
+        }
     }
 
     /// Load the theme called `name`: a built-in one, else
@@ -319,12 +328,7 @@ impl Themes {
         let mut own = match std::fs::read_dir(dir) {
             Ok(entries) => entries
                 .filter_map(|entry| theme_name(&entry.ok()?.path()))
-                .filter(|name| {
-                    plain_name(name)
-                        && !names
-                            .iter()
-                            .any(|built_in| built_in.eq_ignore_ascii_case(name))
-                })
+                .filter(|name| plain_name(name) && !self.hidden(dir, name))
                 .collect::<Vec<_>>(),
             Err(e) => {
                 log::warn!("could not list themes in {}: {e}", dir.display());
@@ -334,6 +338,27 @@ impl Themes {
         own.sort();
         names.extend(own);
         names
+    }
+
+    /// True when a built-in theme has `name`, so that the user's file
+    /// `<name>.toml` in `dir` is never used. The first time in a run
+    /// for each such file, a warning names it and says how to use it.
+    fn hidden(&self, dir: &Path, name: &str) -> bool {
+        let Some((built_in, _)) = BUILT_IN
+            .iter()
+            .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
+        else {
+            return false;
+        };
+        let file = dir.join(format!("{name}.toml"));
+        if self.said_hidden.borrow_mut().insert(file.clone()) {
+            log::warn!(
+                "{} is not used: the built-in theme {built_in} has its name. \
+                 Rename the file ({name}-own.toml, say) and name that in [theme] to use it",
+                file.display()
+            );
+        }
+        true
     }
 }
 
