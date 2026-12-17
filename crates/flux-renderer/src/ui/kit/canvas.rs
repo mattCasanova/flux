@@ -46,6 +46,15 @@ impl Renderer {
     }
 }
 
+/// UI text in the system's UI font at `size` pixels and `weight`.
+const fn sans(size: f32, weight: UiWeight) -> UiFont {
+    UiFont {
+        size,
+        weight,
+        face: UiFace::Sans,
+    }
+}
+
 impl<'a> Canvas<'a> {
     pub(crate) const fn new(
         atlas: &'a mut GlyphAtlas,
@@ -123,8 +132,7 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        let face = UiFace::Sans;
-        self.fit(text, UiFont { size, weight, face }, Room::Start(max_width))
+        self.fit(text, sans(size, weight), Room::Start(max_width))
     }
 
     /// Shape `text` at `size` pixels, dropping letters from its
@@ -137,8 +145,7 @@ impl<'a> Canvas<'a> {
         weight: UiWeight,
         max_width: f32,
     ) -> UiLine {
-        let face = UiFace::Sans;
-        self.fit(text, UiFont { size, weight, face }, Room::End(max_width))
+        self.fit(text, sans(size, weight), Room::End(max_width))
     }
 
     /// Shape `text` in `font`, cut as `room` says.
