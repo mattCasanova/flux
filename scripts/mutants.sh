@@ -179,7 +179,7 @@ known_bugs=()
 never_run=(
     # state/reflow.rs: the loop never ends and each turn adds a
     # row of text, so memory fills until the run is cut off.
-    '1 replace \+= with \*= in TerminalState::logical_line_text$'
+    '1 replace \+= with \*= in TerminalState::read_logical_line$'
 )
 
 # Breaks that can only make a loop run for ever. Any other hang
