@@ -252,12 +252,12 @@ enabled = true
 # new_group        = "cmd+shift+t"     # a group after this one, with a new tab. Linux: ctrl+alt+t
 # next_group       = "cmd+shift+]"     # Linux: ctrl+alt+]
 # prev_group       = "cmd+shift+["     # Linux: ctrl+alt+[
-# move_tab_next_group = "cmd+shift+right" # the tab on screen. Linux: ctrl+alt+right
-# move_tab_prev_group = "cmd+shift+left"  # Linux: ctrl+alt+left
+# move_tab_up      = "cmd+alt+up"      # the tab on screen, past its neighbour or into the group above. Linux: ctrl+shift+pageup
+# move_tab_down    = "cmd+alt+down"    # Linux: ctrl+shift+pagedown
 # rename_group     = ""                # no key: a name for the group in front, by a double-click on its row
 # group_1          = "cmd+1"           # … through group_9; with one group, its tabs. Linux: alt+1 …
-# Many Linux desktops keep Ctrl+Alt+left and right for workspaces,
-# and Ctrl+Alt+T to open a terminal. Rebind any your system takes.
+# Many Linux desktops keep Ctrl+Alt+T to open a terminal. Rebind any
+# chord your system takes.
 #
 # The digits went from tabs to groups when groups came: tab_1 to
 # tab_9 are no longer actions. Flux ignores a tab_N line and says so
@@ -305,9 +305,11 @@ enabled = true
 # font_smaller     = "cmd+-"           # Linux: ctrl+-
 # font_reset       = "cmd+0"           # Linux: ctrl+0. Back to [font] size
 #
-# Liked the pre-0.5 layout? On macOS these ten lines bring it back —
-# paste all of them (two pairs swap chords with each other). They are
-# macOS-only: on Linux "cmd" is Super, which the window manager owns.
+# Liked the pre-0.5 layout? On macOS these twelve lines bring it back —
+# paste all of them (two pairs swap chords with each other, and the
+# moves up and down the list give Cmd+Alt+Up and Down to the panes).
+# They are macOS-only: on Linux "cmd" is Super, which the window
+# manager owns.
 # split_right = "cmd+d"
 # split_down = "cmd+shift+d"
 # close_tab = "cmd+w"
@@ -318,3 +320,5 @@ enabled = true
 # focus_pane_down = "cmd+alt+down"
 # prev_block = "cmd+up"
 # next_block = "cmd+down"
+# move_tab_up = "cmd+shift+up"
+# move_tab_down = "cmd+shift+down"

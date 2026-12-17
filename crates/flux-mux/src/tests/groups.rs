@@ -11,6 +11,7 @@ mod file;
 mod generated;
 mod held;
 mod moving;
+mod steps;
 mod walk;
 
 /// A mux of shells in groups of `sizes`, each made as a person would:

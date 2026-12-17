@@ -135,7 +135,7 @@ pub(crate) fn score(query: &str, label: &str) -> Option<i32> {
     /// Output").
     const IN_A_ROW: i32 = 9;
     /// The match runs to the end of the label: `tab` is the whole
-    /// last word of "Previous tab" but not of "Move tab to next group".
+    /// last word of "Previous tab" but not of "Move tab up".
     const LABEL_END: i32 = 2;
 
     let label: Vec<char> = label.to_lowercase().chars().collect();

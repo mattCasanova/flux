@@ -270,17 +270,18 @@ impl App {
     }
 
     /// Run an action of the Groups category. The step to the next or
-    /// previous group and the moves decline with one group: the key is
-    /// not ours, and goes on as it did before there were groups (as
-    /// moving the focus does with one pane). A digit and a new group
-    /// never decline.
+    /// previous group declines with one group: the key is not ours,
+    /// and goes on as it did before it was bound (as moving the focus
+    /// does with one pane). A move up or down declines only with a
+    /// page in front; with nowhere to go it still takes the key, as
+    /// the block steps do. A digit and a new group never decline.
     fn run_group_action(&mut self, action: groups::Action) -> bool {
         match action {
             groups::Action::NewGroup => self.new_group(),
             groups::Action::NextGroup => return self.cycle_group(1),
             groups::Action::PrevGroup => return self.cycle_group(-1),
-            groups::Action::MoveTabNextGroup => return self.move_tab_to_group(1),
-            groups::Action::MoveTabPrevGroup => return self.move_tab_to_group(-1),
+            groups::Action::MoveTabUp => return self.move_tab(-1),
+            groups::Action::MoveTabDown => return self.move_tab(1),
             groups::Action::RenameGroup => self.rename_group(),
             groups::Action::Group1
             | groups::Action::Group2
