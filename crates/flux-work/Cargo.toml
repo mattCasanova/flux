@@ -1,0 +1,9 @@
+[package]
+name = "flux-work"
+description = "Work off Flux's main thread: a stopwatch for its time limit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

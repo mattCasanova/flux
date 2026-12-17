@@ -4,8 +4,9 @@
 use std::io;
 use std::time::Duration;
 
+use flux_work::Stopwatch;
+
 use super::{TICK, Waited};
-use crate::stopwatch::Stopwatch;
 
 /// How long git may take to end once killed. A killed process ends at
 /// once, unless the system holds it in a call that cannot be cut short

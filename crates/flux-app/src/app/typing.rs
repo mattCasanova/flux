@@ -90,7 +90,7 @@ impl Typing {
                 ..Default::default()
             }
         } else {
-            let watch = crate::stopwatch::Stopwatch::start();
+            let watch = flux_work::Stopwatch::start();
             let detail =
                 super::menu_detail::detail(&path, &shown, std::time::SystemTime::now(), true);
             let took = watch.stop();

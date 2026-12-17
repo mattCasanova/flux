@@ -27,9 +27,9 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use flux_changes::records::End;
+use flux_work::Stopwatch;
 
 use super::AskError;
-use crate::stopwatch::Stopwatch;
 use guards::{ENV, SETTINGS, filters_off, git_names, taken_off};
 use stop::{AFTER_KILL, Process, past_cap, past_limit};
 

@@ -6,8 +6,8 @@
 //! long a look at the disk took is a different question: it is asked
 //! of the system's clock on both sides of the work, and a clock a
 //! test has moved has nothing to say about it. So is how long a
-//! program Flux waits on has run (`changes/ask.rs` gives up on a
-//! `git` that runs too long).
+//! program Flux waits on has run (`flux-git` gives up on a `git`
+//! that runs too long).
 //!
 //! `Instant::now` is read here, in `App::now` and once in `App::new`,
 //! and nowhere else. (`SystemTime::now`, the date and time of day,
@@ -17,21 +17,25 @@ use std::time::{Duration, Instant};
 
 /// Started when made; read once, when the work is done, or asked
 /// as the work goes whether it has run past a limit.
-pub(crate) struct Stopwatch(Instant);
+#[derive(Clone, Copy, Debug)]
+pub struct Stopwatch(Instant);
 
 impl Stopwatch {
     /// A stopwatch running from now.
-    pub(crate) fn start() -> Self {
+    #[must_use]
+    pub fn start() -> Self {
         Self(Instant::now())
     }
 
     /// Whether it has run longer than `limit`.
-    pub(crate) fn past(&self, limit: Duration) -> bool {
+    #[must_use]
+    pub fn past(&self, limit: Duration) -> bool {
         self.0.elapsed() > limit
     }
 
     /// How long it has run.
-    pub(crate) fn stop(self) -> Duration {
+    #[must_use]
+    pub fn stop(self) -> Duration {
         self.0.elapsed()
     }
 }
@@ -55,5 +59,17 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2));
         assert!(watch.past(Duration::from_millis(1)));
         assert!(!watch.past(Duration::from_secs(3600)));
+    }
+
+    /// It reads the time that has run, not nothing: once it is past a
+    /// limit, it has run longer than the limit.
+    #[test]
+    fn it_reads_at_least_the_time_it_ran() {
+        let watch = Stopwatch::start();
+        let limit = Duration::from_millis(1);
+        while !watch.past(limit) {
+            std::hint::spin_loop();
+        }
+        assert!(watch.stop() > limit);
     }
 }

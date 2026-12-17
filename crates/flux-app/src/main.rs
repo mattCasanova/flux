@@ -34,7 +34,6 @@ mod palette;
 mod platform;
 mod rail;
 mod settings;
-mod stopwatch;
 mod theme;
 mod theme_picker;
 mod watch;

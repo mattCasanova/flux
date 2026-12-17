@@ -77,7 +77,7 @@ impl DiskLooks<'_, '_> {
         if !self.around.look_on_disk || self.looked > PATHS_MOST {
             return false;
         }
-        let watch = crate::stopwatch::Stopwatch::start();
+        let watch = flux_work::Stopwatch::start();
         let found = exists(text, self.around);
         self.took += watch.stop();
         found

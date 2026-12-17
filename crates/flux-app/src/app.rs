@@ -156,7 +156,7 @@ impl App {
     ///
     /// `Instant::now` is read in two other places: [`App::new`],
     /// which has no `App` to ask yet, and
-    /// [`crate::stopwatch::Stopwatch`], which times real work. The
+    /// [`flux_work::Stopwatch`], which times real work. The
     /// date and time of day (`SystemTime::now`) is another thing, and
     /// is read where one is written down or shown: a command's time
     /// in the history (`history.rs` in `flux-input`), the ages in

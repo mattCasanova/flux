@@ -177,7 +177,7 @@ const CLOCK: Door = Door {
             "`App::now`, the one clock, which tests move",
         ),
         file(
-            "crates/flux-app/src/stopwatch.rs",
+            "crates/flux-work/src/stopwatch.rs",
             "times one piece of work for the log, or for a time limit on a program Flux waits on",
         ),
     ],

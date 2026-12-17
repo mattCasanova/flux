@@ -759,6 +759,7 @@ dependencies = [
  "flux-terminal",
  "flux-testlog",
  "flux-types",
+ "flux-work",
  "libc",
  "log",
  "muda",
@@ -860,6 +861,10 @@ dependencies = [
  "log",
  "unicode-width",
 ]
+
+[[package]]
+name = "flux-work"
+version = "0.6.0"
 
 [[package]]
 name = "foldhash"

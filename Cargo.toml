@@ -53,6 +53,7 @@ flux-shell = { path = "crates/flux-shell" }
 flux-input = { path = "crates/flux-input" }
 flux-mux = { path = "crates/flux-mux" }
 flux-changes = { path = "crates/flux-changes" }
+flux-work = { path = "crates/flux-work" }
 
 [workspace.lints.rust]
 # Denied, not warned: the two places that need it say so by name.
