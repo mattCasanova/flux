@@ -90,7 +90,7 @@ pub(super) fn list_directory(folder: &Path, dirs_only: bool) -> io::Result<Vec<C
 
 /// `name` if it can be typed and shown: text, with no control
 /// character in it.
-fn typeable(name: &std::ffi::OsStr) -> Option<String> {
+pub(super) fn typeable(name: &std::ffi::OsStr) -> Option<String> {
     let name = name.to_str()?;
     (!name.chars().any(char::is_control)).then(|| name.to_string())
 }

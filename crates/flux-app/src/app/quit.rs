@@ -200,9 +200,10 @@ impl App {
         }
     }
 
-    /// The question must be seen: a window in the Dock comes out of
-    /// it and to the front.
-    fn bring_window_forward(&self) {
+    /// The window comes to the front, out of the Dock if it is
+    /// there: the question must be seen, and a file dropped on it
+    /// brings it forward as a click would.
+    pub(super) fn bring_window_forward(&self) {
         if let Some(window) = &self.view.window {
             window.set_minimized(false);
             window.focus_window();
