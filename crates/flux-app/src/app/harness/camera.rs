@@ -95,31 +95,80 @@ impl Camera {
     }
 
     /// `theme-<name>`: a built-in theme with a little of everything
-    /// on screen: output in the sixteen colors, a failed command, a
-    /// split, the sidebar with a second tab, and a notice.
+    /// on screen: the sixteen colors, a listing, a diff and a failed
+    /// build in the theme's colors, two lines of the diff selected,
+    /// text typed in the input box, and the sidebar with a second tab
+    /// at work.
     fn shoot_theme(&self, name: &str) {
         let mut t = TestApp::themed(name).expect("a GPU is required");
-        t.feed(0, RUNNING);
-        t.feed(0, sixteen_colors().as_bytes());
-        t.feed(0, &finished(0));
-        t.feed(0, PROMPT);
-        t.feed(0, RUNNING);
-        t.feed(0, b"cargo: this one failed\r\n");
-        t.feed(0, &finished(1));
-        t.feed(0, PROMPT);
-        t.type_text("echo typed in the input box");
-        t.act(Action::SplitRight);
+        let colors = sixteen_colors();
+        let commands: [(&str, &str, i32); 4] = [
+            ("./colors", &colors, 0),
+            ("ls", LISTING, 0),
+            ("git diff", DIFF, 0),
+            ("cargo build", BUILD_ERROR, 101),
+        ];
+        for (command, output, code) in commands {
+            t.feed(0, format!("{command}\r\n").as_bytes());
+            t.feed(0, RUNNING);
+            t.feed(0, output.as_bytes());
+            t.feed(0, &finished(code));
+            t.feed(0, PROMPT);
+        }
+        t.act(Action::NewTab);
         t.feed(1, PROMPT);
         t.feed(1, RUNNING);
         t.feed(1, b"a program is running here\r\n");
-        t.act(Action::NewTab);
         t.act(Action::PrevTab);
-        t.act(Action::ClosePane);
+        t.type_text("echo typed in the input box");
+        select_rows(&mut t, "-    println", "+    println");
         t.shoot(&self.dir, &format!("theme-{name}"));
         if name == "tokyo-night-neon" {
             scene_neon_overlays(&mut t, self);
         }
     }
+}
+
+/// `ls` output as GNU ls colors it: folders bold blue, a program
+/// bold green, a link bold cyan.
+const LISTING: &str = "\x1b[1;34msrc\x1b[0m/  \x1b[1;34mtests\x1b[0m/  \
+    \x1b[1;32mbuild.sh\x1b[0m*  \x1b[1;36mlatest\x1b[0m@  Cargo.toml  README.md\r\n";
+
+/// `git diff` output as git colors it.
+const DIFF: &str = "\x1b[1mdiff --git a/src/main.rs b/src/main.rs\x1b[0m\r\n\
+    \x1b[36m@@ -1,3 +1,3 @@\x1b[0m\r\n\
+    \x20fn main() {\r\n\
+    \x1b[31m-    println!(\"hello\");\x1b[0m\r\n\
+    \x1b[32m+    println!(\"hello, world\");\x1b[0m\r\n\
+    \x20}\r\n";
+
+/// A failed `cargo build` as cargo colors it.
+const BUILD_ERROR: &str = "\x1b[1;31merror[E0425]\x1b[0m\x1b[1m: cannot find value `name` \
+    in this scope\x1b[0m\r\n  \x1b[1;34m-->\x1b[0m src/main.rs:2:20\r\n";
+
+/// Select the focused pane's output from the start of the row that
+/// begins with `first` to the end of the one that begins with `last`,
+/// as a drag across them would.
+fn select_rows(t: &mut TestApp, first: &str, last: &str) {
+    let terminal = &mut t.app.term.pane_mut().unwrap().terminal;
+    let grid = terminal.grid_snapshot();
+    let row_of = |start: &str| {
+        (0..grid.rows)
+            .find(|&row| {
+                let text: String = (0..grid.cols)
+                    .map(|col| grid.get(row, col).character)
+                    .collect();
+                text.starts_with(start)
+            })
+            .unwrap_or_else(|| panic!("no row on screen begins with {start:?}"))
+    };
+    let (top, bottom) = (row_of(first), row_of(last));
+    let end = (0..grid.cols)
+        .rev()
+        .find(|&col| grid.get(bottom, col).character != ' ')
+        .expect("the row was found by the text it begins with");
+    terminal.start_selection(flux_terminal::state::SelectMode::Char, 0, top, false);
+    terminal.update_selection(end, bottom, true);
 }
 
 /// Three lines of shell output: the eight normal colors, the eight
