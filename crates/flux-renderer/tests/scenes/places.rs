@@ -10,7 +10,7 @@ use super::page::{control_rows, page, page_area};
 use super::panes::{CURSOR_CASES, styled_grid, view};
 use super::sidebar::{SIDEBAR_CASES, look, tabs};
 use crate::stage::{Camera, Stage};
-use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart};
+use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart, SidebarList};
 use flux_types::{Rect, num};
 use std::fmt::Write as _;
 
@@ -93,7 +93,7 @@ fn places_of_sidebar(out: &mut String, camera: &Camera) {
     for case in SIDEBAR_CASES {
         let mut renderer = camera.renderer(GlyphStyle::Regular);
         let (width, labels, floating) = case.look;
-        let rows = tabs(case.count);
+        let rows = SidebarList::of_tabs(tabs(case.count));
         let shown = look(stage, width, labels, floating);
         renderer.set_sidebar(&rows, case.focused, case.hovered, shown);
         sidebar_places(out, &renderer, stage, case.name);

@@ -195,6 +195,24 @@ impl TestApp {
 }
 
 impl TestApp {
+    /// The sidebar's entries as last drawn, top to bottom: each row is
+    /// a tab's while the app shows no groups.
+    pub(super) fn drawn_entries(&self) -> Vec<flux_renderer::SidebarEntry> {
+        let (list, ..) = self
+            .app
+            .sidebar
+            .last_drawn
+            .clone()
+            .expect("a sidebar drawn");
+        list.rows
+            .into_iter()
+            .map(|row| match row {
+                flux_renderer::SidebarRow::Tab(entry) => entry,
+                flux_renderer::SidebarRow::Group(group) => panic!("a group's row: {group:?}"),
+            })
+            .collect()
+    }
+
     /// The history panel's rows as drawn: where the first starts,
     /// how tall one is, and how many. `None` with no panel.
     pub(super) fn history_rows(&self) -> Option<(f32, f32, usize)> {

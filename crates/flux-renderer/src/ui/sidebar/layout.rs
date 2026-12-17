@@ -6,6 +6,7 @@
 use super::{SidebarHit, SidebarLook};
 use crate::ui::kit::{Band, contains, measure};
 use flux_types::{Rect, num};
+use std::ops::Range;
 
 /// The panel's sizes this frame, in pixels: how it looks, on a screen
 /// of this scale and a window this tall.
@@ -20,6 +21,10 @@ pub(super) struct Layout {
     /// inside the highlight left and right of its content.
     pub(super) inset: f32,
     pub(super) pad: f32,
+    /// The hair of space above and below a row's highlight, and how
+    /// far the open group's box pulls in the highlights inside it.
+    gap: f32,
+    pub(super) pull: f32,
     pub(super) icon: f32,
     /// Where a row's words start and where they must end.
     pub(super) text_left: f32,
@@ -36,6 +41,8 @@ pub(super) struct Slot {
     pub(super) band: Band,
     pub(super) focused: bool,
     pub(super) hovered: bool,
+    /// The open group's box, when the row is inside it.
+    pub(super) boxed: Option<Rect>,
 }
 
 impl Layout {
@@ -54,6 +61,8 @@ impl Layout {
             first_top: look.top + px(measure::SIDEBAR_TOP_PAD),
             inset,
             pad,
+            gap: px(measure::SIDEBAR_ENTRY_GAP),
+            pull: px(measure::SIDEBAR_BOX_PULL),
             icon,
             text_left: inset + pad + icon + px(measure::SIDEBAR_ICON_GAP),
             text_right: look.width - inset - pad,
@@ -66,6 +75,55 @@ impl Layout {
     pub(super) fn band(&self, index: usize) -> Option<Band> {
         let top = self.first_top + num::f32_from_usize(index) * self.entry_h;
         (top + self.entry_h <= self.window_h).then_some(Band::new(top, self.entry_h))
+    }
+
+    /// Whether the rows' words are worth drawing: once they can be
+    /// read.
+    pub(super) fn words(&self) -> bool {
+        self.look.labels > 0.05
+    }
+
+    /// The highlight behind `slot`'s row: across the panel but for the
+    /// inset at each side, its band but for a hair above and below,
+    /// and inside the open group's box by the box's pull when the row
+    /// is in it.
+    pub(super) fn highlight(&self, slot: Slot) -> Rect {
+        let plain = Rect::new(
+            self.inset,
+            slot.band.top + self.gap,
+            (self.look.width - self.inset * 2.0).max(0.0),
+            self.entry_h - self.gap * 2.0,
+        );
+        let Some(outer) = slot.boxed else {
+            return plain;
+        };
+        let top = plain.y.max(outer.y + self.pull);
+        let foot = (plain.y + plain.height).min(outer.y + outer.height - self.pull);
+        Rect::new(
+            plain.x + self.pull,
+            top,
+            (plain.width - self.pull * 2.0).max(0.0),
+            (foot - top).max(0.0),
+        )
+    }
+
+    /// The open group's box around `rows`, as far down as rows are
+    /// drawn: its sides where a highlight's are, its top that of its
+    /// first row's highlight and its foot that of its last drawn
+    /// row's. So it adds no height, and keeps out of the resize strip
+    /// at the panel's edge as the highlights do. `None` when not even
+    /// its first row is drawn.
+    pub(super) fn box_around(&self, rows: Range<usize>) -> Option<Rect> {
+        let first = self.band(rows.start)?;
+        let last = rows.rev().find_map(|index| self.band(index))?;
+        let top = first.top + self.gap;
+        let foot = last.top + last.height - self.gap;
+        Some(Rect::new(
+            self.inset,
+            top,
+            (self.look.width - self.inset * 2.0).max(0.0),
+            foot - top,
+        ))
     }
 
     /// The close button of the row in `band`: a square in the middle
@@ -180,6 +238,7 @@ mod tests {
             band: layout.band(index).unwrap(),
             focused: false,
             hovered: true,
+            boxed: None,
         }
     }
 
@@ -244,6 +303,7 @@ mod tests {
                 band,
                 focused: false,
                 hovered: hovered == Some(index),
+                boxed: None,
             };
             places.add(slot, panel.close_button(slot));
         }
@@ -302,5 +362,48 @@ mod tests {
         assert_eq!(places.close, None, "the hovered row is not drawn");
         assert_eq!(places.row_rect(10), None);
         assert_eq!(SidebarPlaces::none().hit(5.0, 50.0), SidebarHit::Nothing);
+    }
+
+    /// Row `index`'s slot, inside `boxed` if given.
+    fn plain(layout: &Layout, index: usize, boxed: Option<Rect>) -> Slot {
+        Slot {
+            hovered: false,
+            boxed,
+            ..hovered(layout, index)
+        }
+    }
+
+    #[test]
+    fn with_no_box_a_highlight_is_where_it_always_was() {
+        // 12 px in at each side, 2 px off the band above and below.
+        let panel = layout(480.0, 68.0, 2.0);
+        let row = plain(&panel, 1, None);
+        assert_eq!(
+            panel.highlight(row),
+            Rect::new(12.0, 172.0 + 2.0, 456.0, 88.0)
+        );
+    }
+
+    #[test]
+    fn the_box_holds_its_rows_highlights_pulled_in() {
+        // Rows 0 to 2 start at 12, 104 and 196; the box is their
+        // highlights together, and pulls each in 4 px (2 pt) from its
+        // sides, top and foot.
+        let panel = layout(480.0, 0.0, 2.0);
+        let outer = panel.box_around(0..3).unwrap();
+        assert_eq!(outer, Rect::new(12.0, 14.0, 456.0, 3.0 * 92.0 - 4.0));
+        let at = |index| panel.highlight(plain(&panel, index, Some(outer)));
+        assert_eq!(at(0), Rect::new(16.0, 18.0, 448.0, 84.0), "the group's row");
+        assert_eq!(at(1), Rect::new(16.0, 106.0, 448.0, 88.0), "a row between");
+        assert_eq!(at(2), Rect::new(16.0, 198.0, 448.0, 84.0), "the last row");
+    }
+
+    #[test]
+    fn the_box_ends_at_the_last_row_drawn() {
+        // Row 9 ends at 932, the last to fit the 1000 px window.
+        let panel = layout(480.0, 0.0, 2.0);
+        let outer = panel.box_around(5..20).unwrap();
+        assert_eq!(num::u32_from_f32(outer.y + outer.height), 930);
+        assert_eq!(panel.box_around(10..12), None, "none of its rows drawn");
     }
 }

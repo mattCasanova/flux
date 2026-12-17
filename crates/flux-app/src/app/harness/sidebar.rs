@@ -35,7 +35,7 @@ fn a_running_programs_title_leads_its_entry() {
     std::fs::create_dir_all(&folder).unwrap();
     let name = folder.file_name().unwrap().to_string_lossy().into_owned();
     t.cd(0, &folder);
-    let entry = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].clone();
+    let entry = |t: &TestApp| t.drawn_entries()[0].clone();
     t.feed(0, b"\x1b]2;me@mac:~\x07");
     assert_eq!(entry(&t).title, name, "a shell's own title is not shown");
 
@@ -83,7 +83,7 @@ fn a_running_programs_title_leads_its_entry() {
 #[test]
 fn a_program_that_reports_its_status_is_taken_at_its_word() {
     let Some(mut t) = TestApp::new() else { return };
-    let entry = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].clone();
+    let entry = |t: &TestApp| t.drawn_entries()[0].clone();
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     assert_eq!(t.written(0), "", "nothing is said unasked");
@@ -137,7 +137,7 @@ fn a_program_that_reports_its_status_is_taken_at_its_word() {
 #[test]
 fn a_turn_finished_in_a_background_tab_is_noted() {
     let Some(mut t) = TestApp::new() else { return };
-    let status = |t: &TestApp, tab: usize| t.app.sidebar.last_drawn.clone().unwrap().0[tab].status;
+    let status = |t: &TestApp, tab: usize| t.drawn_entries()[tab].status;
     t.feed(0, b"claude\r\n");
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b]7501;state=working\x07");
@@ -173,7 +173,7 @@ fn a_turn_finished_in_a_background_tab_is_noted() {
 #[test]
 fn a_status_report_with_no_command_running_moves_no_dot() {
     let Some(mut t) = TestApp::new() else { return };
-    let status = |t: &TestApp| t.app.sidebar.last_drawn.clone().unwrap().0[0].status;
+    let status = |t: &TestApp| t.drawn_entries()[0].status;
     t.feed(0, b"\x1b]7501;state=blocked:kind=question\x07");
     assert_eq!(status(&t), flux_renderer::TabStatus::Idle);
 }
@@ -202,7 +202,7 @@ fn a_working_tab_has_a_bar_that_slides_or_fills() {
 
 /// The bar on the first tab's entry.
 fn first_sweep(t: &TestApp) -> Option<flux_renderer::Sweep> {
-    t.app.sidebar.last_drawn.clone().unwrap().0[0].sweep
+    t.drawn_entries()[0].sweep
 }
 
 /// A command starts: the bar slides, the loop is asked back for the
@@ -253,10 +253,10 @@ fn with_motion_off_nothing_slides(t: &mut TestApp) {
 fn a_frame_of_the_bar_moves_the_bar_and_nothing_else(t: &mut TestApp) {
     t.app.update_sidebar();
     assert!(t.app.sidebar.sweep.sliding);
-    let before = t.app.sidebar.last_drawn.clone().unwrap().0;
+    let before = t.drawn_entries();
     t.app
         .advance_sweep(t.app.now() + crate::app::SWEEP_CROSSING / 3);
-    let after = t.app.sidebar.last_drawn.clone().unwrap().0;
+    let after = t.drawn_entries();
     assert_ne!(before[0].sweep, after[0].sweep, "the bar moved");
     assert_eq!(before[0].title, after[0].title);
 }
@@ -296,7 +296,7 @@ fn a_hidden_sidebar_owes_no_frames(t: &mut TestApp) {
 fn sidebar_entries_say_their_kind_and_their_key() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::OpenSettings);
-    let (entries, ..) = t.app.sidebar.last_drawn.clone().unwrap();
+    let entries = t.drawn_entries();
     assert_eq!(entries[0].icon, flux_renderer::Icon::SquareTerminal);
     assert_eq!(entries[1].icon, flux_renderer::Icon::Settings);
     let first = t

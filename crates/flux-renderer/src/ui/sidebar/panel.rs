@@ -1,12 +1,23 @@
-//! The sidebar's panel as it is drawn: its background and edge, and
-//! each entry's highlight, icon, status dot, words and far end.
+//! The sidebar's panel as it is drawn: its background and edge, the
+//! open group's box, and each tab's highlight, icon, status dot,
+//! words and far end. (A group's row is drawn in `group`.)
 
-use super::layout::{Layout, Slot};
+use super::layout::{Layout, SidebarPlaces, Slot};
 use super::sweep::{Track, draw_sweep};
-use super::{SidebarEntry, SidebarLook, faded, status_mark};
+use super::{SidebarEntry, SidebarList, SidebarLook, SidebarRow, TabStatus, faded, status_mark};
 use crate::atlas::{Icon, UiWeight};
 use crate::ui::kit::{Band, Canvas, Label, Shadow, centered, measure};
 use flux_types::{Color, Point, Rect};
+
+mod group;
+
+/// Which rows are marked: the one in front and the one under the
+/// pointer, by their index in the list.
+#[derive(Clone, Copy)]
+pub(super) struct Marks {
+    pub(super) focused: usize,
+    pub(super) hovered: Option<usize>,
+}
 
 /// The panel as it is drawn this frame, laid out as its layout says.
 pub(super) struct Panel {
@@ -16,6 +27,61 @@ pub(super) struct Panel {
 impl Panel {
     pub(super) const fn new(layout: Layout) -> Self {
         Self { layout }
+    }
+
+    /// The whole panel: its background, the open group's box, each
+    /// row down to the last that fits, and its edge. Says where the
+    /// rows were drawn, for the hit.
+    pub(super) fn draw(
+        &self,
+        canvas: &mut Canvas<'_>,
+        list: &SidebarList,
+        marks: Marks,
+    ) -> SidebarPlaces {
+        let mut places = SidebarPlaces::of(self.layout.look.width);
+        self.background(canvas);
+        let in_box = list.box_rows();
+        let boxed = in_box.clone().and_then(|rows| self.layout.box_around(rows));
+        if let Some(outer) = boxed {
+            self.open_box(canvas, outer);
+        }
+        for (index, row) in list.rows.iter().enumerate() {
+            let Some(band) = self.layout.band(index) else {
+                break;
+            };
+            let inside = in_box.as_ref().is_some_and(|rows| rows.contains(&index));
+            let slot = Slot {
+                index,
+                band,
+                focused: index == marks.focused,
+                hovered: marks.hovered == Some(index),
+                boxed: boxed.filter(|_| inside),
+            };
+            match row {
+                SidebarRow::Tab(entry) => {
+                    self.entry(canvas, entry, slot);
+                    places.add(slot, self.layout.close_button(slot));
+                }
+                SidebarRow::Group(group) => {
+                    let open = in_box.as_ref().is_some_and(|rows| rows.start == index);
+                    self.group(canvas, group, slot, open);
+                    places.add(slot, None);
+                }
+            }
+        }
+        self.edge(canvas);
+        places
+    }
+
+    /// The open group's box: a hairline round the rows it holds, with
+    /// a faint fill, its corners as much rounder than a highlight's as
+    /// it pulls the highlights in.
+    fn open_box(&self, canvas: &mut Canvas<'_>, outer: Rect) {
+        let ui = canvas.ui;
+        let radius = canvas.pt(measure::RADIUS) + self.layout.pull;
+        let fill = faded(ui.tab_focused_bg, measure::SIDEBAR_BOX_FILL);
+        let line = canvas.thin_outline(ui.divider);
+        canvas.outlined(outer, radius, fill, line);
     }
 
     /// The whole panel, titlebar to window bottom.
@@ -53,23 +119,14 @@ impl Panel {
     /// and status dot, and, once they can be read, its words.
     pub(super) fn entry(&self, canvas: &mut Canvas<'_>, entry: &SidebarEntry, slot: Slot) {
         let ui = canvas.ui;
-        // A hair of space between neighbors' highlights.
-        let gap = canvas.px(measure::SIDEBAR_ENTRY_GAP);
-        let highlight = Rect::new(
-            self.layout.inset,
-            slot.band.top + gap,
-            (self.layout.look.width - self.layout.inset * 2.0).max(0.0),
-            self.layout.entry_h - gap * 2.0,
-        );
-        let bg = canvas.tab_mark(highlight, slot.focused, slot.hovered);
+        let bg = self.mark(canvas, slot);
         let title_fg = title_color(ui, slot.focused);
         if let Some(sweep) = entry.sweep {
             draw_sweep(canvas, sweep, &self.track(canvas, slot.band));
         }
-        self.icon_and_dot(canvas, entry, slot, bg.unwrap_or(ui.tab_bg));
-        // The words are worth drawing once they can be read.
-        let words = self.layout.look.labels > 0.05;
-        if !words {
+        let mark = (entry.icon, entry.status);
+        self.icon_and_dot(canvas, mark, slot, bg);
+        if !self.layout.words() {
             return;
         }
         let room = self.far_end_and_room(canvas, entry, slot).max(0.0);
@@ -112,13 +169,22 @@ impl Panel {
         }
     }
 
-    /// The icon, in the middle of the entry's height, with the
-    /// status dot on its lower right corner. `entry_bg` is what the
-    /// entry is drawn on: the dot is ringed with it.
+    /// The mark behind `slot`'s row, if it is the focused or the
+    /// hovered one. Says what the row is drawn on: the mark's color,
+    /// else the panel's.
+    fn mark(&self, canvas: &mut Canvas<'_>, slot: Slot) -> Color {
+        let rect = self.layout.highlight(slot);
+        let marked = canvas.tab_mark(rect, slot.focused, slot.hovered);
+        marked.unwrap_or(canvas.ui.tab_bg)
+    }
+
+    /// A row's icon, in the middle of its height, with the status dot
+    /// on its lower right corner. `entry_bg` is what the row is drawn
+    /// on: the dot is ringed with it.
     fn icon_and_dot(
         &self,
         canvas: &mut Canvas<'_>,
-        entry: &SidebarEntry,
+        (kind, status): (Icon, TabStatus),
         slot: Slot,
         entry_bg: Color,
     ) {
@@ -126,8 +192,8 @@ impl Panel {
         let icon = self.layout.icon;
         let icon_x = self.layout.inset + self.layout.pad;
         let icon_y = slot.band.center(icon);
-        canvas.icon(entry.icon, Point::new(icon_x, icon_y), icon, icon_fg);
-        let Some((color, hollow)) = status_mark(canvas.ui, entry.status) else {
+        canvas.icon(kind, Point::new(icon_x, icon_y), icon, icon_fg);
+        let Some((color, hollow)) = status_mark(canvas.ui, status) else {
             return;
         };
         let size = canvas.px(measure::STATUS_DOT);

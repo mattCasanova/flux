@@ -18,7 +18,10 @@ fn settings_open_as_a_tab_of_their_own() {
     assert!(!t.app.term.settings_shown());
     t.act(Action::OpenSettings);
     assert!(t.app.term.settings_shown());
-    let (entries, focused, ..) = t.app.sidebar.last_drawn.clone().expect("a sidebar");
+    let (entries, focused) = (
+        t.drawn_entries(),
+        t.app.sidebar.last_drawn.as_ref().unwrap().1,
+    );
     assert_eq!(entries.len(), 3, "two tabs and the settings entry");
     assert_eq!(entries[2].title, "Settings");
     assert_eq!(focused, 2, "the settings entry is the one in front");
@@ -62,7 +65,7 @@ fn the_close_key_closes_the_settings_tab(t: &mut TestApp) {
     assert!(t.app.settings.is_none());
     assert!(!t.app.term.settings_shown());
     assert_eq!(t.tabs(), 2);
-    let (entries, ..) = t.app.sidebar.last_drawn.clone().unwrap();
+    let entries = t.drawn_entries();
     assert_eq!(entries.len(), 2);
 }
 

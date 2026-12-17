@@ -78,18 +78,21 @@ fn a_press_on_each_row_shows_its_tab() {
 /// is the panel's width and no more.
 #[test]
 fn a_row_runs_from_its_first_pixel_to_the_next_rows() {
-    let Some(t) = with_tabs(3) else { return };
-    let at = |y: f64| t.app.tab_at_pixel(100.0, y);
-    assert_eq!(at(top_of(&t, 0) - 0.5), None, "above the first row");
+    let Some(mut t) = with_tabs(3) else { return };
+    let at = |t: &mut TestApp, y: f64| t.app.tab_at_pixel(100.0, y);
+    let above = top_of(&t, 0) - 0.5;
+    assert_eq!(at(&mut t, above), None, "above the first row");
     for row in 0..3 {
-        assert_eq!(at(top_of(&t, row)), Some(row), "row {row}'s first pixel");
-        assert_eq!(at(top_of(&t, row) + ROW - 0.5), Some(row), "its last");
+        let (first, last) = (top_of(&t, row), top_of(&t, row) + ROW - 0.5);
+        assert_eq!(at(&mut t, first), Some(row), "row {row}'s first pixel");
+        assert_eq!(at(&mut t, last), Some(row), "its last");
     }
-    assert_eq!(at(top_of(&t, 3)), None, "below the last row");
-    let y = top_of(&t, 1) + 1.0;
+    let below = top_of(&t, 3);
+    assert_eq!(at(&mut t, below), None, "below the last row");
+    let (y, right) = (top_of(&t, 1) + 1.0, edge(&t));
     assert_eq!(t.app.tab_at_pixel(0.0, y), Some(1), "the panel's left edge");
-    assert_eq!(t.app.tab_at_pixel(edge(&t) - 0.5, y), Some(1));
-    assert_eq!(t.app.tab_at_pixel(edge(&t), y), None, "past its right");
+    assert_eq!(t.app.tab_at_pixel(right - 0.5, y), Some(1));
+    assert_eq!(t.app.tab_at_pixel(right, y), None, "past its right");
     assert_eq!(t.app.tab_at_pixel(-0.5, y), None, "before its left");
 }
 
@@ -99,21 +102,25 @@ fn a_row_runs_from_its_first_pixel_to_the_next_rows() {
 #[test]
 fn each_rows_close_button_is_where_it_was() {
     let Some(mut t) = with_tabs(4) else { return };
-    let close = |t: &TestApp, x: f64, y: f64| t.app.tab_close_at_pixel(x, y);
+    let close = |t: &mut TestApp, x: f64, y: f64| t.app.tab_close_at_pixel(x, y);
     for row in 0..4 {
         let (x, y) = button_of(&t, row);
         t.move_to(x, y);
         assert_eq!(t.app.sidebar.hover, Some(row));
         let (left, top) = (x - BUTTON / 2.0, y - BUTTON / 2.0);
-        assert_eq!(close(&t, left, top), Some(row), "row {row}'s first pixel");
+        assert_eq!(
+            close(&mut t, left, top),
+            Some(row),
+            "row {row}'s first pixel"
+        );
         let last = (left + BUTTON - 0.5, top + BUTTON - 0.5);
-        assert_eq!(close(&t, last.0, last.1), Some(row), "its last");
-        assert_eq!(close(&t, left - 0.5, top), None, "left of it");
-        assert_eq!(close(&t, left, top - 0.5), None, "above it");
-        assert_eq!(close(&t, left + BUTTON, top), None, "right of it");
-        assert_eq!(close(&t, left, top + BUTTON), None, "below it");
+        assert_eq!(close(&mut t, last.0, last.1), Some(row), "its last");
+        assert_eq!(close(&mut t, left - 0.5, top), None, "left of it");
+        assert_eq!(close(&mut t, left, top - 0.5), None, "above it");
+        assert_eq!(close(&mut t, left + BUTTON, top), None, "right of it");
+        assert_eq!(close(&mut t, left, top + BUTTON), None, "below it");
         let other = button_of(&t, (row + 1) % 4);
-        assert_eq!(close(&t, other.0, other.1), None, "a row not hovered");
+        assert_eq!(close(&mut t, other.0, other.1), None, "a row not hovered");
     }
 }
 
@@ -156,4 +163,53 @@ fn an_open_rails_rows_are_the_panels() {
     let (x, y) = (full - BUTTON_IN + 1.0, top_of(&t, 2) + BUTTON_DOWN + 1.0);
     t.move_to(x, y);
     assert_eq!(t.app.tab_close_at_pixel(x, y), Some(2));
+}
+
+/// A press meets the rows of the tabs as they are now, not as they
+/// were last drawn. A tab goes as its shell exits, then another by a
+/// road that draws nothing (the model changed behind the panel's
+/// back): with nothing drawn between, where each one's row was is the
+/// panel's blank.
+#[test]
+fn a_press_meets_the_rows_as_the_tabs_are_now() {
+    let Some(mut t) = with_tabs(4) else { return };
+    let middle = |t: &TestApp, row: usize| top_of(t, row) + ROW / 2.0;
+    t.exit(3);
+    assert_eq!(t.tabs(), 3);
+    let gone = middle(&t, 3);
+    assert_eq!(
+        t.app.tab_at_pixel(100.0, gone),
+        None,
+        "the exited shell's row"
+    );
+    assert!(!t.app.term.mux.close_tab(0), "a tab left");
+    let gone = middle(&t, 2);
+    assert_eq!(
+        t.app.tab_at_pixel(100.0, gone),
+        None,
+        "a row not drawn again"
+    );
+    let kept = middle(&t, 1);
+    assert_eq!(t.app.tab_at_pixel(100.0, kept), Some(1));
+    // The press itself: on the blank it shows nothing new.
+    let before = t.current_tab();
+    t.click(100.0, gone);
+    assert_eq!((t.tabs(), t.current_tab()), (2, before));
+}
+
+/// A press in the resize strip, just inside the panel beside a row,
+/// is the edge's: it takes hold of the edge and shows no tab. Just
+/// clear of the strip it is the row's.
+#[test]
+fn a_press_in_the_strip_beside_a_row_takes_the_edge() {
+    let Some(mut t) = with_tabs(2) else { return };
+    // The strip reaches 3 points, 6 pixels, either side of the edge.
+    let (inmost, y) = (edge(&t) - 6.0, top_of(&t, 0) + ROW / 2.0);
+    t.move_to(inmost, y);
+    t.mouse_down();
+    assert!(t.app.mouse.sidebar_drag().is_some(), "the edge is held");
+    t.mouse_up();
+    assert_eq!(t.current_tab(), 1, "no tab shown");
+    t.click(inmost - 1.0, y);
+    assert_eq!(t.current_tab(), 0, "beside the strip: the row's");
 }

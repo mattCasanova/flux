@@ -9,7 +9,7 @@ use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
     CompletionMenu, GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone,
-    Renderer, TabStatus,
+    Renderer, SidebarList, TabStatus,
 };
 use flux_types::Rect;
 
@@ -117,7 +117,8 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
     let (width, height) = stage.window();
     split(renderer, stage, true, false);
     renderer.set_titlebar(stage.top(), stage.px(78.0));
-    renderer.set_sidebar(&tabs(5), 1, Some(2), look(stage, 200.0, 1.0, true));
+    let rows = SidebarList::of_tabs(tabs(5));
+    renderer.set_sidebar(&rows, 1, Some(2), look(stage, 200.0, 1.0, true));
     renderer.set_sidebar_card(
         Some(&full_card(TabStatus::Running)),
         stage.px(200.0),

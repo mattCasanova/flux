@@ -7,7 +7,7 @@ mod facts;
 
 pub(super) use facts::{tab_label, tab_name};
 
-use flux_renderer::{SidebarHit, TabStatus};
+use flux_renderer::{SidebarHit, SidebarRow, TabStatus};
 use flux_types::num;
 
 use crate::keys::Action;
@@ -16,10 +16,11 @@ use facts::{TabFacts, folder_name, session_title, tab_subtitle};
 
 use super::App;
 
-/// Everything the sidebar's picture depends on: entries, focused
-/// tab, hovered entry, panel width and window height (both px).
+/// Everything the sidebar's picture depends on: its rows, the
+/// focused row, the hovered row, panel width and window height (both
+/// px).
 pub(crate) type SidebarState = (
-    Vec<flux_renderer::SidebarEntry>,
+    flux_renderer::SidebarList,
     usize,
     Option<usize>,
     u32,
@@ -148,7 +149,7 @@ impl App {
         // resize must rebuild even when the entries didn't change.
         let hovered = self.sidebar.hover.filter(|index| *index < entries.len());
         let state = (
-            entries,
+            flux_renderer::SidebarList::of_tabs(entries),
             focused,
             hovered,
             num::u32_from_f32(width),
@@ -180,7 +181,8 @@ impl App {
         self.show_sidebar_card(None);
         // Nothing slides in a sidebar that is not shown.
         self.sidebar.sweep.sliding = false;
-        let state = (Vec::new(), 0, None, 0, height, 0, false);
+        let none = flux_renderer::SidebarList::of_tabs(Vec::new());
+        let state = (none, 0, None, 0, height, 0, false);
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             self.sidebar.last_drawn = Some(state);
             if let Some(renderer) = &mut self.view.renderer {
@@ -286,14 +288,20 @@ impl App {
     /// entries as last drawn, with their bars moved on.
     pub(crate) fn advance_sweep(&mut self, now: std::time::Instant) {
         let slide = self.sidebar.sweep.phase(now);
-        let Some((entries, focused, hovered, width, _, labels, floating)) =
+        let Some((list, focused, hovered, width, _, labels, floating)) =
             &mut self.sidebar.last_drawn
         else {
             return;
         };
-        for entry in entries.iter_mut() {
-            if let Some(flux_renderer::Sweep::Sliding(at)) = &mut entry.sweep {
-                *at = slide;
+        for row in &mut list.rows {
+            match row {
+                SidebarRow::Tab(entry) => {
+                    if let Some(flux_renderer::Sweep::Sliding(at)) = &mut entry.sweep {
+                        *at = slide;
+                    }
+                }
+                // A group's row has no bar.
+                SidebarRow::Group(_) => {}
             }
         }
         let look = flux_renderer::SidebarLook {
@@ -302,11 +310,11 @@ impl App {
             labels: num::f32_from_u32(*labels) / 1000.0,
             floating: *floating,
         };
-        let (entries, focused, hovered) = (entries.clone(), *focused, *hovered);
+        let (list, focused, hovered) = (list.clone(), *focused, *hovered);
         let top = self.view.titlebar_height_px();
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_sidebar(
-                &entries,
+                &list,
                 focused,
                 hovered,
                 flux_renderer::SidebarLook { top, ..look },
@@ -340,7 +348,7 @@ impl App {
 
     /// The sidebar entry under the pointer right now, if the pointer
     /// is over the window at all.
-    pub(in crate::app) fn tab_under_pointer(&self) -> Option<usize> {
+    pub(in crate::app) fn tab_under_pointer(&mut self) -> Option<usize> {
         if !self.mouse.in_window {
             return None;
         }
@@ -361,7 +369,7 @@ impl App {
     /// The tab whose close button is at this pixel, if any. Only the
     /// hovered entry of a fully open panel shows one, so only it can
     /// be hit.
-    pub(in crate::app) fn tab_close_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
+    pub(in crate::app) fn tab_close_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
             SidebarHit::Close(index) => Some(index),
             SidebarHit::Row(_) | SidebarHit::Nothing => None,
@@ -385,19 +393,23 @@ impl App {
     }
 
     /// Which sidebar entry a click lands on, if inside the panel.
-    pub(in crate::app) fn tab_at_pixel(&self, x: f64, y: f64) -> Option<usize> {
+    pub(in crate::app) fn tab_at_pixel(&mut self, x: f64, y: f64) -> Option<usize> {
         match self.sidebar_hit(x, y) {
             SidebarHit::Row(index) | SidebarHit::Close(index) => Some(index),
             SidebarHit::Nothing => None,
         }
     }
 
-    /// What of the sidebar's rows, as drawn, this pixel is over:
-    /// nothing when it is off the panel.
-    fn sidebar_hit(&self, x: f64, y: f64) -> SidebarHit {
+    /// What of the sidebar's rows this pixel is over: nothing when it
+    /// is off the panel. The rows are first brought up to date (which
+    /// draws nothing when nothing changed), so no press or hover meets
+    /// the rows of a tab that has gone, or of a panel that has moved,
+    /// since they were last drawn.
+    fn sidebar_hit(&mut self, x: f64, y: f64) -> SidebarHit {
         if !self.on_sidebar(x, y) {
             return SidebarHit::Nothing;
         }
+        self.update_sidebar();
         let Some(renderer) = &self.view.renderer else {
             return SidebarHit::Nothing;
         };

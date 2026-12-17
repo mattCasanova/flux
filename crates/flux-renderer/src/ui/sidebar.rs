@@ -17,10 +17,78 @@ use crate::atlas::Icon;
 use crate::renderer::Renderer;
 use crate::ui::kit::measure;
 use flux_types::{Color, Rect, num};
-use layout::{Layout, Slot};
-use panel::Panel;
+use layout::Layout;
+use panel::{Marks, Panel};
+use std::ops::Range;
 
 pub(crate) use layout::SidebarPlaces;
+
+/// What the sidebar shows: its rows, top to bottom, and which of them
+/// the open group's box holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SidebarList {
+    /// Every row, top to bottom. `focused` and `hovered` in
+    /// [`Renderer::set_sidebar`], and the rows [`SidebarHit`] names,
+    /// are indexes into it.
+    pub rows: Vec<SidebarRow>,
+    /// The rows inside the open group's box: the group's own row
+    /// first, then its tabs. `None` for no box.
+    pub open_box: Option<Range<usize>>,
+}
+
+impl SidebarList {
+    /// A row for each of `entries`, and no box.
+    #[must_use]
+    pub fn of_tabs(entries: Vec<SidebarEntry>) -> Self {
+        Self {
+            rows: entries.into_iter().map(SidebarRow::Tab).collect(),
+            open_box: None,
+        }
+    }
+
+    /// The rows the box holds, if it is one that can be drawn: the
+    /// one place that says which group is open. A box that does not
+    /// start on a group's row, or holds no row of the list, is the
+    /// app's mistake: it is logged, and no box is drawn.
+    fn box_rows(&self) -> Option<Range<usize>> {
+        let rows = self.open_box.clone()?;
+        let heads = matches!(self.rows.get(rows.start), Some(SidebarRow::Group(_)));
+        if heads && !rows.is_empty() && rows.end <= self.rows.len() {
+            return Some(rows);
+        }
+        log::error!(
+            "the sidebar's box holds rows {rows:?} of {}: it must start on a group's row and end in the list. Drawn with no box",
+            self.rows.len()
+        );
+        None
+    }
+}
+
+/// One row of the sidebar, prepared by the app.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SidebarRow {
+    /// A tab.
+    Tab(SidebarEntry),
+    /// A group of tabs: the open one heads its box, a closed one is
+    /// all that is shown of it.
+    Group(GroupRow),
+}
+
+/// A group's sidebar row, prepared by the app. It has no close button
+/// and no bar. Whether it is the open group is said by the list's
+/// box, which it heads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupRow {
+    /// Its name, or its number when it has none.
+    pub name: String,
+    /// How many tabs it holds.
+    pub count: usize,
+    /// The strongest mark among its tabs: the dot on its icon.
+    pub mark: TabStatus,
+    /// The key that brings it to the front ("⇧⌘2"), shown at the
+    /// row's far end. Empty for none.
+    pub hint: String,
+}
 
 /// One tab's sidebar row, prepared by the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -161,12 +229,13 @@ impl Renderer {
     /// `look.top` to the window's bottom; a row that would end past
     /// the window's foot is not drawn, nor any after it.
     ///
-    /// `hovered` is the entry under the pointer, if any: it gets a
-    /// faint highlight and, in the full panel, a close button in
-    /// place of its key (see [`Self::sidebar_hit`]).
+    /// `focused` is the row in front, `hovered` the row under the
+    /// pointer, if any: it gets a faint highlight and, if it is a
+    /// tab's row in the full panel, a close button in place of its
+    /// key (see [`Self::sidebar_hit`]).
     pub fn set_sidebar(
         &mut self,
-        entries: &[SidebarEntry],
+        list: &SidebarList,
         focused: usize,
         hovered: Option<usize>,
         look: SidebarLook,
@@ -177,30 +246,59 @@ impl Renderer {
 
         let mut instances = std::mem::take(&mut self.sidebar_instances);
         instances.clear();
-        let mut places = SidebarPlaces::none();
-        if look.width > 0.0 && !entries.is_empty() {
-            places = SidebarPlaces::of(look.width);
+        let places = if look.width > 0.0 && !list.rows.is_empty() {
             let mut canvas = self.canvas(&ui, &mut instances);
-            let panel = Panel::new(layout);
-            panel.background(&mut canvas);
-            for (index, entry) in entries.iter().enumerate() {
-                let Some(band) = layout.band(index) else {
-                    break;
-                };
-                let slot = Slot {
-                    index,
-                    band,
-                    focused: index == focused,
-                    hovered: hovered == Some(index),
-                };
-                panel.entry(&mut canvas, entry, slot);
-                places.add(slot, layout.close_button(slot));
-            }
-            panel.edge(&mut canvas);
-        }
+            Panel::new(layout).draw(&mut canvas, list, Marks { focused, hovered })
+        } else {
+            SidebarPlaces::none()
+        };
 
         self.sidebar_instances = instances;
         self.sidebar_places = places;
         self.rebuild_from_sidebar();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A group's row and two tabs' rows, with `open_box` for its box.
+    fn list(open_box: Option<Range<usize>>) -> SidebarList {
+        let tab = || {
+            SidebarRow::Tab(SidebarEntry {
+                title: "flux".into(),
+                subtitle: String::new(),
+                status: TabStatus::Idle,
+                icon: Icon::SquareTerminal,
+                hint: String::new(),
+                sweep: None,
+            })
+        };
+        let group = SidebarRow::Group(GroupRow {
+            name: "flux".into(),
+            count: 2,
+            mark: TabStatus::Idle,
+            hint: String::new(),
+        });
+        SidebarList {
+            rows: vec![tab(), group, tab(), tab()],
+            open_box,
+        }
+    }
+
+    #[test]
+    fn a_box_is_drawn_only_from_a_groups_row_within_the_list() {
+        assert_eq!(list(Some(1..4)).box_rows(), Some(1..4));
+        assert_eq!(list(Some(1..2)).box_rows(), Some(1..2));
+        assert_eq!(list(None).box_rows(), None);
+        assert_eq!(
+            list(Some(0..4)).box_rows(),
+            None,
+            "it starts on a tab's row"
+        );
+        assert_eq!(list(Some(1..5)).box_rows(), None, "it runs past the list");
+        assert_eq!(list(Some(4..5)).box_rows(), None, "it starts past the list");
+        assert_eq!(list(Some(1..1)).box_rows(), None, "it holds no row");
     }
 }
