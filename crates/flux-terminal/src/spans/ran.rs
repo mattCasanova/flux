@@ -68,21 +68,29 @@
 //! bash 3.2 with `histverify` gives `A B` alone (a live run,
 //! 2026-12-17).
 //!
-//! With programs that read what is sent to them, the one known road
-//! to a wrong line is a race: `a` submitted, `b` submitted, `a`
-//! starts and ends, `c` submitted before `b` starts; `b`'s block
-//! keeps `c`. `c` has to be typed and entered after Flux has applied
-//! `D(a)` and before the shell reads the queued `b`, and `b` had to
-//! be submitted before `C(a)` arrived, since keys go raw while `a`
-//! runs. Its twin in bash: Ctrl+C sent raw to a command that has
-//! ended, its end not yet read by Flux; bash takes it at its prompt
-//! and gives a start for it, which keeps a line submitted before
-//! that start arrives. Each needs a line entered in the time the
-//! shell takes to act on what came before it.
+//! With programs that read what is sent to them, the race once known
+//! here is closed: `a` and `b` submitted before `a` starts, `a` ends,
+//! and `c` submitted before `b` starts. Two lines were sent before
+//! `a`'s start, so it leaves keys waiting, and `b`'s block keeps no
+//! line, not `c`. Two of its kind are open. Each needs a line
+//! entered between Flux reading one mark and the shell giving the
+//! next: a prompt's draw, time enough for Up and Enter.
+//!
+//! - Ctrl+C sent raw to a command that has ended, its end not yet
+//!   read by Flux: bash takes it at its prompt and gives a start for
+//!   it, which keeps a line submitted after that end.
+//! - Ctrl+C from the box at a prompt, behind a line sent and not yet
+//!   read, where the Ctrl+C does not throw that line away (a shell
+//!   that reads Ctrl+C as a key, ISIG off): the end for the Ctrl+C
+//!   lets what waits go, and the queued line's start keeps a line
+//!   submitted after that end.
 //!
 //! Roads to a wrong line through a program that leaves input unread,
-//! known and left:
+//! or text Flux never sent, known and left:
 //!
+//! - Text put on the shell's line that Flux never sent (zsh's
+//!   `print -z`, `navi` and the like): the next block keeps the line
+//!   sent, and the shell ran it with that text in front.
 //! - A full-screen program that quits with keys unread leaves them
 //!   on the shell's line, with what waits as it was.
 //! - Where Ctrl+C is not the interrupt key (ISIG off, or INTR moved

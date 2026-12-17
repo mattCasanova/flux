@@ -126,6 +126,23 @@ fn after_ctrl_c_at_a_prompt_the_next_command_keeps_its_line() {
     assert_eq!(rans(&bash), [Ran::NotKept, kept("ls")]);
 }
 
+/// The race once known: `a` and `b` sent before `a` starts, `a`
+/// ends, and `c` is sent before `b` starts. Two lines were sent
+/// before `a`'s start, so it leaves keys waiting: `b`'s block keeps
+/// no line, never "c", and `c`'s own keeps none either. (Fails a
+/// build where that start leaves nothing waiting: `b`'s block keeps
+/// "c".)
+#[test]
+fn a_line_sent_before_a_queued_start_is_not_kept_by_it() {
+    let steps = [
+        &["A", "B", ">a", ">b", "C", "D"][..],
+        &["A", "B", ">c", "C", "D"],
+        &["A", "B", "C"],
+    ];
+    let ran = [Ran::NotKept, Ran::NotKept, Ran::NotKept];
+    assert_eq!(rans(&steps.concat()), ran);
+}
+
 /// A line sent behind another before its start may still wait when
 /// that start comes: bash with `histverify` reads `!!`, puts
 /// `git status` back on its own line and draws its prompt, with no
