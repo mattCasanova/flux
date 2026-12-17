@@ -429,4 +429,34 @@ mod tests {
         assert!(stream.drain().unwrap());
         assert_eq!((stream.socket.reads, stream.bytes.len()), (4, 40_000));
     }
+
+    /// A reader that gives each of its turns in order, so many bytes
+    /// or an error of that kind, then would block.
+    struct Turns(Vec<Result<usize, io::ErrorKind>>);
+
+    impl Read for Turns {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if self.0.is_empty() {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            let count = self.0.remove(0)?;
+            buffer.iter_mut().take(count).for_each(|byte| *byte = b'x');
+            Ok(count)
+        }
+    }
+
+    #[test]
+    fn a_read_a_signal_cut_short_is_tried_again() {
+        let turns = Turns(vec![Err(io::ErrorKind::Interrupted), Ok(3)]);
+        let mut stream = Stream::new(turns, 100);
+        assert!(stream.drain().unwrap());
+        assert_eq!(stream.bytes, b"xxx");
+    }
+
+    #[test]
+    fn a_read_that_fails_is_the_stream_s_error() {
+        let turns = Turns(vec![Err(io::ErrorKind::BrokenPipe), Ok(3)]);
+        let error = Stream::new(turns, 100).drain().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+    }
 }

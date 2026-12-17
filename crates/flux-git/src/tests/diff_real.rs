@@ -201,6 +201,22 @@ fn a_staged_rename_is_shown_once_from_its_old_path() {
     assert_eq!((diff.added, diff.removed), (1, 1));
 }
 
+/// A staged copy, which status lists when the config asks git to find
+/// copies, is shown as a copy of its source, not as a new file.
+#[test]
+fn a_staged_copy_is_shown_as_a_copy() {
+    let repo = Repo::new("diff-copy");
+    let body = numbered((1..=20).map(|n| format!("line {n}")));
+    repo.write("old.txt", &body);
+    repo.commit_all("first");
+    repo.git(&["config", "status.renames", "copies"]);
+    repo.write("old.txt", body.replace("line 1\n", "line one\n"));
+    repo.write("new.txt", &body);
+    repo.git(&["add", "-A"]);
+    let diff = diff_of(&repo, "new.txt", Side::Staged);
+    assert_eq!(diff.parts[0].file, FileChange::Copied, "{diff:?}");
+}
+
 #[test]
 fn a_conflict_shows_the_file_against_head_markers_and_all() {
     let repo = Repo::new("diff-conflict");

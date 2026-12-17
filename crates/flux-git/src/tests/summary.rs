@@ -299,6 +299,25 @@ fn a_file_in_conflict_has_no_count_and_its_two_rows_are_not_a_fault() {
     assert_eq!(warned(&logged), Vec::<&str>::new());
 }
 
+/// Counts cut at the cap make the whole cut, though the list is not:
+/// a file whose count was cut off has none.
+#[test]
+fn counts_cut_at_the_cap_are_said_to_be_cut() {
+    let repo = Repo::new("summary-cut-counts");
+    let hash = "0".repeat(40);
+    let long = "x".repeat(400);
+    let script = format!(
+        r#"case " $* " in
+  *" status "*) printf '# branch.oid {hash}\000# branch.head main\0001 .M N... 100644 100644 100644 {hash} {hash} f.txt\000' ;;
+  *" diff-files "*) printf '1\t0\tf.txt\0001\t1\t{long}\000' ;;
+  *) ;;
+esac"#
+    );
+    let git = repo.fake_git(&script, ROOM).most_output(300);
+    let changes = git.changes(&repo.git_root()).unwrap();
+    assert_eq!((changes.files[0].changed, changes.cut), (text(1, 0), true));
+}
+
 /// git counts each path once. A second row for one is logged, and
 /// the first count is kept.
 #[test]

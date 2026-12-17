@@ -63,6 +63,94 @@ fn what_git_prints_past_the_cap_is_cut_and_said() {
     );
 }
 
+/// Whether the process `pid` is there, ended or not (a zombie is):
+/// asked of the shell's `kill -0`.
+fn is_there(pid: &str) -> bool {
+    std::process::Command::new("/bin/sh")
+        .args(["-c", &format!("kill -0 {pid} 2>/dev/null")])
+        .status()
+        .unwrap()
+        .success()
+}
+
+/// A git that `pid` names, once it has started: the fake writes its
+/// own pid there, then sleeps thirty seconds as that process.
+pub(super) fn sleeping_git(repo: &Repo, limit: Duration) -> (Git, PathBuf) {
+    let pid = repo.dir().join("pid");
+    let script = format!(
+        "echo $$ > '{}.part'; mv '{0}.part' '{0}'; exec sleep 30",
+        pid.display()
+    );
+    (repo.fake_git(&script, limit), pid)
+}
+
+/// The process the fake ran as is gone once the call returns: killed,
+/// and reaped, not left a zombie.
+pub(super) fn is_gone(pid_file: &std::path::Path) -> bool {
+    let pid = std::fs::read_to_string(pid_file).unwrap();
+    !is_there(pid.trim())
+}
+
+#[test]
+fn a_git_stopped_at_its_limit_is_killed_and_reaped() {
+    let repo = Repo::new("ask-reaped");
+    let (git, pid) = sleeping_git(&repo, Duration::from_secs(3));
+    let error = git.root(repo.root()).unwrap_err();
+    assert!(matches!(error, AskError::TimedOut { .. }), "{error:?}");
+    assert!(is_gone(&pid));
+}
+
+/// rev-parse failing for another reason than "not a git repository"
+/// is that failure, not "no repository".
+#[test]
+fn a_root_git_could_not_find_for_another_reason_is_its_failure() {
+    let repo = Repo::new("ask-root-fails");
+    let git = repo.fake_git("echo 'fatal: other' >&2; exit 128", ROOM);
+    assert_eq!(
+        git.root(repo.root()).unwrap_err(),
+        AskError::Failed {
+            what: "git rev-parse",
+            code: Some(128),
+            stderr: "fatal: other".to_owned(),
+        }
+    );
+}
+
+/// A root line git printed past the cap is not taken: the cut may
+/// have fallen just after a newline, inside a longer path.
+#[test]
+fn a_root_cut_at_the_cap_is_not_read() {
+    let repo = Repo::new("ask-root-cut");
+    let git = repo.fake_git("printf '/a\\n/b\\n'", ROOM).most_output(3);
+    let error = git.root(repo.root()).unwrap_err();
+    assert!(matches!(error, AskError::Unread(_)), "{error:?}");
+}
+
+/// The cap is 8 MiB: two are read whole.
+#[test]
+fn what_git_prints_under_the_cap_is_read_whole() {
+    let repo = Repo::new("ask-under-cap");
+    let git = repo.fake_git("head -c 2097152 /dev/zero", ROOM);
+    let reply = git.ask(&any_call(repo.root())).unwrap();
+    assert_eq!((reply.out.len(), reply.end), (2_097_152, End::Whole));
+}
+
+/// 64 KiB of what git said on stderr is kept: a line that says why
+/// it failed is found after two of them.
+#[test]
+fn why_git_failed_is_found_after_much_else_it_said() {
+    let repo = Repo::new("ask-late-fatal");
+    let git = repo.fake_git(
+        "head -c 2048 /dev/zero | tr '\\0' x >&2; echo >&2; echo 'fatal: late' >&2; exit 1",
+        ROOM,
+    );
+    let error = git.ask(&any_call(repo.root())).unwrap_err();
+    let AskError::Failed { stderr, .. } = error else {
+        panic!("{error:?}")
+    };
+    assert_eq!(stderr, "fatal: late");
+}
+
 #[test]
 fn a_failure_is_its_exit_code_and_the_first_line_it_said() {
     let repo = Repo::new("ask-fails");

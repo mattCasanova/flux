@@ -125,6 +125,12 @@ excused=(
     # limit, to the nanosecond, to tell the two apart.
     '1 replace > with >= in Stopwatch::past$'
 
+    # flux-git, ask.rs. Whether anything came only says whether to
+    # sleep a tick before the next look at git: a look more or less
+    # changes no answer, only how often the processor is woken.
+    '1 delete ! in Running::look$'
+    '2 replace \| with [&^] in Running::look$'
+
     # flux-types. At 0 both arms give 0: `fit(0, limit)` is 0.
     '3 replace < with <= in (usize_from_i64|usize_from_i32|i32_from_i64)$'
     # A surface as far from black as from white, to the last bit:
