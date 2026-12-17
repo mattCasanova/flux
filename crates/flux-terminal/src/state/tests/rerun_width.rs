@@ -3,7 +3,7 @@
 //! a block found on another's rows keeps no line, never that one's.
 //! Each test names the wrong build it fails on.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use flux_testlog::{at, logged};
 use log::Level;
@@ -114,15 +114,30 @@ fn a_two_line_prompt_cut_at_the_top_gives_no_block_anothers_line() {
 /// `ls` in /a and in /b read the same: with the oldest cut off, the
 /// block found on /b's rows must not say it ran in /a. Each block's
 /// whole header is found, but two blocks with that header ran in two
-/// folders, so neither keeps its line. Wrong builds: what a block ran
-/// carried by its first line (a false "ran in /a"); by its whole
-/// header alone, with no look at the others.
+/// folders, so neither keeps its line. Wrong build: what a block ran
+/// carried by its first line (a false "ran in /a"). Here the two
+/// printed apart, so the text tells them apart too; where they
+/// printed the same, see the test below.
 #[test]
 fn the_same_line_in_two_folders_gives_no_false_folder() {
     let blocks = [("/a", "ls"), ("/b", "ls"), ("/b", "pwd")];
     let found = narrowed(false, &blocks);
     assert!(found.len() >= 2, "{found:?}");
     never_wrong(&found, &blocks);
+}
+
+/// `ls` in /a and in /b that printed the same: with the oldest cut
+/// off, /a's block is found on /b's rows, on text the same as its
+/// own. Only the look at the others stops a false "ran in /a" there.
+/// Wrong build: no look at the others (the block on /b's rows keeps
+/// "ls" in /a).
+#[test]
+fn the_same_text_in_two_folders_gives_no_false_folder() {
+    let blocks = [("/a", "ls"), ("/b", "ls"), ("/b", "pwd")];
+    let found = narrowed_tagged(false, &blocks, |_| 0);
+    assert!(found.len() >= 2, "{found:?}");
+    let in_a = |ran: &Ran| matches!(ran, Ran::Kept { folder: Some(f), .. } if f.as_path() == Path::new("/a"));
+    assert!(!found.iter().any(|(_, ran)| in_a(ran)), "{found:?}");
 }
 
 /// Three `ls` in one folder, the same text each time: the blocks are

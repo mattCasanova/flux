@@ -248,6 +248,28 @@ fn after_a_failed_submit_the_next_block_keeps_no_line() {
     }
 }
 
+/// Keys typed ahead with their Enter, then a submit whose Enter
+/// failed: the keys' start may come before the shell reads the
+/// submit, which still sits on its line ("ls\r" typed, "atus" went
+/// without its Enter; the shell runs `ls`, then "atusnext"). So the
+/// command after that start keeps no line either. Wrong builds: a
+/// line kept whatever its writes did; kept once it went, before its
+/// Enter (the start lets what waits go, and "next" is kept).
+#[test]
+fn a_failed_submit_after_keys_costs_the_command_after_their_start() {
+    let (mut pane, _, refuse) = refusing_pane(Refuse::Nothing);
+    let now = Instant::now();
+    pane.terminal.process_bytes(PROMPT, now);
+    assert!(pane.send(b"ls\r", now));
+    *refuse.lock().unwrap() = Refuse::Enter;
+    assert!(!pane.submit("atus", now));
+    *refuse.lock().unwrap() = Refuse::Nothing;
+    pane.terminal.process_bytes(b"\r\n\x1b]133;C\x1b\\", now);
+    pane.terminal.process_bytes(&done(0), now);
+    assert_eq!(kept_after(&mut pane, "next"), Rerun::NotKept);
+    assert_eq!(kept_after(&mut pane, "after"), line("after"));
+}
+
 /// Ctrl+C from the box at a prompt, then zsh's end for it; or sent
 /// to a running command, then that command's end.
 fn ctrl_c(pane: &mut Pane, running: bool) {
