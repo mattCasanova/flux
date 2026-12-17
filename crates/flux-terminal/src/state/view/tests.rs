@@ -7,6 +7,7 @@ use flux_types::{Color, GridLink, ResolvedTheme};
 
 use super::*;
 
+mod band;
 mod header;
 mod heading;
 mod sticky;

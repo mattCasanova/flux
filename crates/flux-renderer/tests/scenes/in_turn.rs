@@ -94,10 +94,10 @@ pub(super) fn pane_origin(stage: Stage) -> [f32; 2] {
 }
 
 /// The pane that decides the window's own color.
-pub(super) const fn driving(origin: [f32; 2], bottom_anchor: bool) -> PaneView {
+pub(super) const fn driving(origin: [f32; 2], main_screen: bool) -> PaneView {
     PaneView {
         origin,
-        bottom_anchor,
+        main_screen,
         show_cursor: true,
         drives_clear_color: true,
         headings: super::panes::HEADINGS,
@@ -135,7 +135,7 @@ pub(crate) fn cursor_on_cell_scenes(camera: &mut Camera) {
                 renderer.set_cursor(how, true);
                 let pane = PaneView {
                     origin: pane_origin(stage),
-                    bottom_anchor: drives,
+                    main_screen: drives,
                     show_cursor: true,
                     drives_clear_color: drives,
                     headings: super::panes::HEADINGS,

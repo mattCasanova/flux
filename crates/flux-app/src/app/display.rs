@@ -27,7 +27,7 @@ pub(in crate::app) fn pane_view(
 ) -> flux_renderer::PaneView {
     flux_renderer::PaneView {
         origin: [pane.viewport.x, pane.viewport.y + pane.grid_inset],
-        bottom_anchor: !pane.terminal.is_alt_screen(),
+        main_screen: !pane.terminal.is_alt_screen(),
         show_cursor: pane.id == focus && pane.program_has_keys(),
         drives_clear_color: Some(pane.id) == front,
         headings,

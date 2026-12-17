@@ -145,8 +145,7 @@ impl TerminalState {
             return;
         }
         let want_offset = (rows / 2 - line).max(0);
-        self.term
-            .scroll_display(Scroll::Delta(want_offset - offset));
+        self.scroll_view(Scroll::Delta(want_offset - offset));
     }
 
     /// `(position_of_focused, total)` match counts over the whole

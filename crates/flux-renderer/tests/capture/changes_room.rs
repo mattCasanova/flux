@@ -36,7 +36,7 @@ pub(super) fn backdrop(renderer: &mut Renderer) {
     });
     let pane = PaneView {
         origin: [0.0, 0.0],
-        bottom_anchor: false,
+        main_screen: false,
         show_cursor: false,
         drives_clear_color: false,
         headings: super::cells::heading_look(),

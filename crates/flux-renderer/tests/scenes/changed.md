@@ -180,3 +180,5 @@ macOS job is.
 - input-*@*.png: the input box is sized in the UI's points, its top line a point under the output and eight points of room round its lines, not half a terminal row
 - menu-below-bar@*.png: the input box is sized in the UI's points, so the menu under it hangs higher
 - window-*@*.png: the input box is sized in the UI's points, and the output runs down to it
+- cursor-on-*-driving@*.png: the renderer no longer anchors a grid on its cursor; the terminal lays out the band at the tail, and these grids have none, so they draw from the top as their twins do
+- places@*.txt: the renderer works out no shift of its own, so the shifts it gave are no longer listed

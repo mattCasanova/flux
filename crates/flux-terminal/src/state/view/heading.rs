@@ -11,19 +11,6 @@ use super::decorate::format_duration;
 use crate::spans::{AbsRow, Entry, Ran, Span};
 use crate::state::TerminalState;
 
-/// Whether `span`'s shell drew no prompt of its own (its prompt ends
-/// where it starts, at the row's first column), so Flux heads it on
-/// the row above.
-pub(super) fn heads_itself(span: &Span) -> bool {
-    span.prompt_end == Some((span.prompt_start, 0)) && span.prompt_start > 0
-}
-
-/// The first row of `span`'s header: its heading's, when Flux heads
-/// it.
-pub(super) fn header_top(span: &Span) -> AbsRow {
-    span.prompt_start - AbsRow::from(heads_itself(span))
-}
-
 impl TerminalState {
     /// The live prompt's rows `(start, end)`, hidden while it waits:
     /// with the blank row of its heading above it when Flux heads it,
@@ -32,7 +19,11 @@ impl TerminalState {
     /// shell that does not move past it) is output, and shows.
     pub(super) fn hidden_prompt(&self) -> Option<(AbsRow, AbsRow)> {
         let (start, end) = self.tracker.live_prompt()?;
-        let headed = self.tracker.spans().next_back().is_some_and(heads_itself);
+        let headed = self
+            .tracker
+            .spans()
+            .next_back()
+            .is_some_and(Span::heads_itself);
         let top = if headed && self.row_is_blank(start - 1) {
             start - 1
         } else {
@@ -60,7 +51,7 @@ impl TerminalState {
         let hi = lo + num::i64_from_usize(self.rows);
         self.tracker
             .entries()
-            .filter(|entry| !entry.span.at_prompt() && heads_itself(&entry.span))
+            .filter(|entry| !entry.span.at_prompt() && entry.span.heads_itself())
             .filter_map(|entry| {
                 let row = entry.span.prompt_start - 1;
                 (lo..hi)

@@ -24,7 +24,8 @@ fn at_a_prompt_after(lines: usize, prompt: &str) -> TerminalState {
 /// Header, 23 rows of output and the prompt: one row more than the
 /// screen. The prompt's row is hidden and the 24 rows above it are
 /// shown, the header on the top row: tinted there, the search's
-/// match flagged where it is painted, and no header pinned.
+/// match flagged where it is painted, and no header pinned. The one
+/// row of history is in view already: nothing is left to scroll to.
 #[test]
 fn a_full_screen_at_a_prompt_is_painted_one_row_down() {
     let mut state = at_a_prompt_after(23, "$ ");
@@ -44,7 +45,7 @@ fn a_full_screen_at_a_prompt_is_painted_one_row_down() {
     );
     let wanted = (
         (1, 0),
-        (0, 1),
+        (0, 0),
         true,
         "w22".to_string(),
         (None, None),
@@ -80,11 +81,16 @@ fn a_snapshot_leaves_the_view_where_the_user_scrolled_it() {
             ((5, 5, 1), row("w34"), None),
         ]
     );
-    assert_eq!(state.grid_snapshot().history_size, 18);
+    assert_eq!(
+        state.grid_snapshot().history_size,
+        17,
+        "less the row pulled in"
+    );
 }
 
 /// How many rows of history are pulled down: as many as the hidden
-/// prompt leaves blank, when the prompt is on the screen.
+/// prompt leaves blank, when the prompt is on the screen; with too
+/// little history, the band is what is left.
 #[test]
 fn as_many_rows_are_pulled_down_as_the_prompt_leaves_blank() {
     let two_rows = at_a_prompt_after(40, "top\r\n$ ");
@@ -107,7 +113,7 @@ fn as_many_rows_are_pulled_down_as_the_prompt_leaves_blank() {
             state.view_bump,
             TerminalState::grid_row_text(&grid, 22),
             TerminalState::grid_row_text(&grid, 23),
-            grid.cursor,
+            (grid.cursor, grid.gap.rows),
         )
     };
     let seen = [
@@ -122,30 +128,24 @@ fn as_many_rows_are_pulled_down_as_the_prompt_leaves_blank() {
     assert_eq!(
         seen,
         [
-            row(2, "w38", "w39", None),
-            row(0, "typed", "", None),
-            row(0, "$ next", "", Some((0, 23))),
-            row(0, "w39", "$", Some((2, 23))),
-            row(0, "", "", Some((0, 3))),
+            row(2, "w38", "w39", (None, 0)),
+            row(0, "typed", "", (Some((0, 23)), 0)),
+            row(0, "$ next", "", (Some((0, 23)), 0)),
+            row(0, "w39", "$", (Some((2, 23)), 0)),
+            row(0, "", "", (None, 20)),
         ]
     );
 }
 
-/// The hidden prompt's lines, the rows pulled down, whether the view
-/// is at the tail; then the rows blanked and the anchor.
-type Blanking = (
-    (i64, i64),
-    usize,
-    bool,
-    &'static [usize],
-    Option<(usize, usize)>,
-);
+/// The hidden prompt's lines, the rows pulled down; then the rows
+/// blanked and the cursor left.
+type Blanking = ((i64, i64), usize, &'static [usize], Option<(usize, usize)>);
 
 /// The rows of the hidden prompt that are in view are blanked in the
-/// theme's plain colors, and the anchor is the row above the first
-/// of them: only at the tail, and only if there is such a row.
+/// theme's plain colors, and the cursor goes with them when it is on
+/// one; elsewhere it stays.
 #[test]
-fn the_hidden_prompts_rows_are_blanked_and_the_row_above_is_the_anchor() {
+fn the_hidden_prompts_rows_are_blanked_and_the_cursor_on_them_hidden() {
     let theme = ResolvedTheme::default();
     let state = TerminalState::new(3, 4, 100, theme.clone());
     let blank = CellData {
@@ -154,23 +154,23 @@ fn the_hidden_prompts_rows_are_blanked_and_the_row_above_is_the_anchor() {
         bg: theme.background,
         flags: CellFlags::empty(),
     };
-    let cases: [Blanking; 9] = [
-        ((2, 3), 0, true, &[2, 3], Some((0, 1))),
-        ((2, 3), 0, false, &[2, 3], None),
-        ((1, 1), 1, true, &[2], Some((0, 1))),
-        ((1, 2), 0, true, &[1, 2], Some((0, 0))),
-        ((0, 1), 0, true, &[0, 1], None),
-        ((-2, 1), 0, true, &[0, 1], None),
-        ((2, 9), 0, true, &[2, 3], Some((0, 1))),
-        ((2, 3), 2, true, &[], None),
-        ((3, 3), 1, true, &[], None),
+    let cursor = Some((2, 2));
+    let cases: [Blanking; 8] = [
+        ((2, 3), 0, &[2, 3], None),
+        ((1, 1), 1, &[2], None),
+        ((1, 2), 0, &[1, 2], None),
+        ((0, 1), 0, &[0, 1], cursor),
+        ((-2, 1), 0, &[0, 1], cursor),
+        ((2, 9), 0, &[2, 3], None),
+        ((2, 3), 2, &[], cursor),
+        ((3, 3), 1, &[], cursor),
     ];
-    for (hidden, pulled, at_tail, rows, anchor) in cases {
+    for (hidden, pulled, rows, left) in cases {
         let mut grid = TerminalGrid::new(3, 4);
-        grid.cursor = Some((2, 2));
+        grid.cursor = cursor;
         let before = *grid.get(0, 0);
         assert_ne!(before, blank);
-        let ((), log) = logged(|| state.blank_hidden_prompt(&mut grid, hidden, pulled, at_tail));
+        let ((), log) = logged(|| state.blank_hidden_prompt(&mut grid, hidden, pulled));
         let blanked: Vec<usize> = (0..4)
             .filter(|&row| (0..3).all(|col| *grid.get(row, col) == blank))
             .collect();
@@ -182,8 +182,8 @@ fn the_hidden_prompts_rows_are_blanked_and_the_row_above_is_the_anchor() {
                 grid.cursor,
                 at(&log, Level::Error).len()
             ),
-            (rows.to_vec(), 12 - 3 * rows.len(), anchor, 0),
-            "{hidden:?} {pulled} {at_tail}"
+            (rows.to_vec(), 12 - 3 * rows.len(), left, 0),
+            "{hidden:?} {pulled}"
         );
     }
 }

@@ -80,11 +80,14 @@ fn focus_border(f: Rect, gap: f32, line: f32, room: Rect, outer: Rect) -> [Rect;
 }
 
 impl Renderer {
-    /// Rows of blank space above `pane_id`'s output in bottom-anchor
-    /// mode, as of its last `set_pane_grid`. The app's pixel→cell
-    /// mapping subtracts this so clicks land on the rows shown.
-    pub fn pane_y_shift_rows(&self, pane_id: u64) -> usize {
-        self.pane_y_shift.get(&pane_id).copied().unwrap_or(0)
+    /// The empty band among `pane_id`'s rows, as of its last
+    /// `set_pane_grid` (none before it is drawn). The app's pixel→cell
+    /// mapping goes by it so clicks land on the rows shown.
+    pub fn pane_gap(&self, pane_id: u64) -> flux_types::Gap {
+        self.pane_gaps
+            .get(&pane_id)
+            .copied()
+            .unwrap_or(flux_types::Gap::NONE)
     }
 
     /// Forget every pane and every changes column (tab switch): the
@@ -92,7 +95,7 @@ impl Renderer {
     /// tab lingers, its hits included.
     pub fn clear_panes(&mut self) {
         self.pane_instances.clear();
-        self.pane_y_shift.clear();
+        self.pane_gaps.clear();
         self.pane_scrollbars.clear();
         self.changes.clear();
         self.frame_instances.clear();
@@ -103,7 +106,7 @@ impl Renderer {
     /// of that id.
     pub fn remove_pane(&mut self, pane_id: u64) {
         self.pane_instances.remove(&pane_id);
-        self.pane_y_shift.remove(&pane_id);
+        self.pane_gaps.remove(&pane_id);
         self.pane_scrollbars.remove(&pane_id);
         self.changes.forget(pane_id);
         self.rebuild_combined_buffer();

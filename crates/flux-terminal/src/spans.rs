@@ -76,6 +76,18 @@ impl Span {
         self.end.is_some()
     }
 
+    /// Whether the shell drew no prompt of its own (its prompt ends
+    /// where it starts, at the row's first column), so Flux heads the
+    /// block on the row above.
+    pub(crate) fn heads_itself(&self) -> bool {
+        self.prompt_end == Some((self.prompt_start, 0)) && self.prompt_start > 0
+    }
+
+    /// The first header row: the heading's, when Flux heads it.
+    pub(crate) fn header_top(&self) -> AbsRow {
+        self.prompt_start - AbsRow::from(self.heads_itself())
+    }
+
     /// One past the last header (prompt + echo) row.
     pub(crate) fn header_end(&self) -> AbsRow {
         let end = match (self.output_start, self.end) {

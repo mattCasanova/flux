@@ -49,7 +49,7 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
     grid.cursor = Some((3, 1));
     let view = |show_cursor: bool| PaneView {
         origin: [0.0, 0.0],
-        bottom_anchor: false,
+        main_screen: false,
         show_cursor,
         drives_clear_color: false,
         headings: super::cells::heading_look(),
@@ -109,7 +109,7 @@ fn underlined_text_has_a_line_under_it() {
         &grid,
         PaneView {
             origin: [0.0, 0.0],
-            bottom_anchor: false,
+            main_screen: false,
             show_cursor: false,
             drives_clear_color: false,
             headings: super::cells::heading_look(),
@@ -168,7 +168,7 @@ fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
     grid.cursor = Some((3, 1));
     let view = PaneView {
         origin: [0.0, 0.0],
-        bottom_anchor: false,
+        main_screen: false,
         show_cursor: true,
         drives_clear_color: false,
         headings: super::cells::heading_look(),

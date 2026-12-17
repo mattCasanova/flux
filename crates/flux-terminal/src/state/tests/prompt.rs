@@ -2,6 +2,7 @@
 //! clear, and the stream left plain when blocks are off.
 
 use super::*;
+use flux_types::Gap;
 
 #[test]
 fn live_prompt_is_pulled_off_the_bottom_when_screen_is_full() {
@@ -91,7 +92,7 @@ fn clear_without_history_wipe_shows_a_blank_screen() {
         "",
         "live prompt hidden"
     );
-    assert_eq!(grid.cursor, Some((0, 2)), "anchor on the last output row");
+    assert_eq!(foot_row(&grid), Some(2), "the last output row on the box");
     for row in 4..24 {
         assert_eq!(TerminalState::grid_row_text(&grid, row), "");
     }
@@ -136,28 +137,29 @@ fn the_clear_block_alone_is_in_view(state: &mut TerminalState) {
         TerminalState::grid_row_text(&grid, 0).starts_with("~ >clear"),
         "the clear block is pulled back into view"
     );
-    assert_eq!(grid.cursor, Some((0, 0)), "…and anchors at the bottom");
+    assert_eq!(foot_row(&grid), Some(0), "…and sits on the box");
     for row in 1..24 {
         assert_eq!(TerminalState::grid_row_text(&grid, row), "", "row {row}");
     }
 }
 
-/// Scroll up: scrolled mode is a plain window — old content enters
-/// at the TOP edge and slides DOWN one row per notch (no bottom
-/// anchor; anchored scrolling read as "a cover being lifted"). The
-/// clear block rides down with it.
+/// Scroll up: old content enters at the TOP edge and everything
+/// slides DOWN one row per notch, the band between the old lines and
+/// the clear block too, so nothing jumps. Wrong build: the band
+/// dropped once scrolled, the clear block leapt from the input box
+/// to the top.
 fn scrolling_up_slides_old_lines_in_from_the_top(state: &mut TerminalState) {
     state.scroll_lines(1);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "line 39");
     assert!(TerminalState::grid_row_text(&grid, 1).starts_with("~ >clear"));
-    assert_eq!(grid.cursor, None, "no anchor while scrolled");
+    assert_eq!(grid.gap, Gap { at: 1, rows: 23 }, "the band rides down");
     state.scroll_lines(1);
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "line 38");
     assert_eq!(TerminalState::grid_row_text(&grid, 1), "line 39");
     assert!(TerminalState::grid_row_text(&grid, 2).starts_with("~ >clear"));
-    assert_eq!(grid.cursor, None);
+    assert_eq!(grid.gap, Gap { at: 2, rows: 23 });
     state.scroll_to_bottom();
 }
 
@@ -173,7 +175,7 @@ fn the_next_command_stacks_under_the_clear_block(state: &mut TerminalState) {
     assert!(TerminalState::grid_row_text(&grid, 0).starts_with("~ >clear"));
     assert!(TerminalState::grid_row_text(&grid, 1).starts_with("~ >ls"));
     assert_eq!(TerminalState::grid_row_text(&grid, 2), "a");
-    assert_eq!(grid.cursor, Some((0, 2)));
+    assert_eq!(foot_row(&grid), Some(2));
 }
 
 /// A command that clears after real output (watch loops) starts the
@@ -198,7 +200,7 @@ fn chatty_command_that_clears_starts_a_fresh_view() {
     let grid = state.grid_snapshot();
     assert_eq!(TerminalState::grid_row_text(&grid, 0), "run2 0");
     assert_eq!(TerminalState::grid_row_text(&grid, 1), "run2 1");
-    assert_eq!(grid.cursor, Some((0, 1)));
+    assert_eq!(foot_row(&grid), Some(1));
     assert_eq!(TerminalState::grid_row_text(&grid, 2), "");
 }
 
@@ -227,7 +229,7 @@ fn live_prompt_in_short_session_anchors_above_it() {
         "",
         "prompt row blanked"
     );
-    assert_eq!(grid.cursor, Some((0, 1)), "anchor on the last output row");
+    assert_eq!(foot_row(&grid), Some(1), "the last output row on the box");
 }
 
 #[test]

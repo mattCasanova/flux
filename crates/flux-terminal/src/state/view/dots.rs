@@ -7,7 +7,6 @@
 use alacritty_terminal::grid::Dimensions;
 use flux_types::{CellData, CellFlags, TerminalGrid, num};
 
-use super::heading::header_top;
 use crate::spans::Span;
 use crate::state::{BlockId, TerminalState};
 
@@ -73,7 +72,7 @@ impl TerminalState {
         }
         let history = self.term.grid().history_size();
         let top = self.tracker.abs(history, -num::i32_from_usize(offset));
-        let row = header_top(&span) - top;
+        let row = span.header_top() - top;
         if row < 0 || row >= num::i64_from_usize(self.rows) {
             return None;
         }

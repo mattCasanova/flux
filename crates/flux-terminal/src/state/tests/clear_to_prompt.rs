@@ -130,7 +130,7 @@ fn a_command_run_after_a_clear_makes_a_block_as_usual() {
     assert!(state.select_block_step(-1));
     assert_eq!(state.selected_block_text().as_deref(), Some("$ ls\na"));
     let rows = shown(&mut state);
-    let (_, anchor) = state.grid_snapshot().cursor.unwrap();
+    let anchor = foot_row(&state.grid_snapshot()).unwrap();
     // The header row ends with how long the command took.
     assert!(rows[anchor - 1].starts_with("$ ls "), "{rows:?}");
     assert_eq!(rows[anchor], "a");

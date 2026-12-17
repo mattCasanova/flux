@@ -111,7 +111,7 @@ fn a_block_is_scrolled_to_only_when_it_is_out_of_view() {
         (10, 7, 10), // line -7, view -10..14: in view
         (27, 5, 27), // line -27: the top row
         (4, 5, 27),  // line -27, view -4..20: above
-        (0, 0, 77),  // the first block: the top of the history
+        (0, 0, 76),  // the first block: the top of the history, the tail showing its last row
         (50, 8, 0),  // line 3, view -50..-26: below; the tail
         (31, 7, 7),  // line -7, view -31..-7: the row under the view
         (30, 7, 30), // line -7, view -30..-6: the bottom row

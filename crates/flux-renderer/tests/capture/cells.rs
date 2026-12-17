@@ -61,7 +61,7 @@ pub(super) const NO_ROOM: f32 = 0.0;
 pub(super) const fn view(show_cursor: bool) -> PaneView {
     PaneView {
         origin: [0.0, 0.0],
-        bottom_anchor: false,
+        main_screen: false,
         show_cursor,
         drives_clear_color: false,
         headings: heading_look(),

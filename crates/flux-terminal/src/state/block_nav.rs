@@ -135,7 +135,6 @@ impl TerminalState {
             return;
         }
         let want = (-line).clamp(0, num::i64_from_usize(history));
-        self.term
-            .scroll_display(Scroll::Delta(num::i32_from_i64(want - offset)));
+        self.scroll_view(Scroll::Delta(num::i32_from_i64(want - offset)));
     }
 }

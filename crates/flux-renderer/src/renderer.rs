@@ -125,8 +125,9 @@ pub struct Renderer {
     pub(crate) instance_count: u32,
     /// Per-pane output instances — rebuilt on `set_pane_grid`.
     pub(crate) pane_instances: std::collections::HashMap<u64, Vec<CellInstance>>,
-    /// Per-pane bottom-anchor shift in rows (mouse mapping reads it).
-    pub(crate) pane_y_shift: std::collections::HashMap<u64, usize>,
+    /// Per-pane empty band among the rows, as last drawn (mouse
+    /// mapping reads it).
+    pub(crate) pane_gaps: std::collections::HashMap<u64, flux_types::Gap>,
     /// Per-pane scrollbar instances.
     pub(crate) pane_scrollbars: std::collections::HashMap<u64, Vec<CellInstance>>,
     /// The changes column of each surface that shows one, by the
@@ -286,7 +287,7 @@ impl Renderer {
             sent_before_sidebar: 0,
             instance_count: 0,
             pane_instances: std::collections::HashMap::new(),
-            pane_y_shift: std::collections::HashMap::new(),
+            pane_gaps: std::collections::HashMap::new(),
             pane_scrollbars: std::collections::HashMap::new(),
             changes: crate::ui::changes::Columns::default(),
             frame_instances: Vec::new(),

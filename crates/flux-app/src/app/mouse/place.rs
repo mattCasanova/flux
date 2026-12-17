@@ -2,16 +2,16 @@
 
 use winit::dpi::PhysicalPosition;
 
-use flux_types::CellPos;
 use flux_types::num;
+use flux_types::{CellPos, Gap};
 
 use super::super::App;
 use crate::mux::Pane;
 
-/// A pane's viewport, cell width and height, bottom-anchor shift in
-/// rows, and grid columns and rows: everything pixel→cell mapping
+/// A pane's viewport, cell width and height, the empty band among
+/// its rows, and grid columns and rows: everything pixel→cell mapping
 /// needs.
-type Geometry = (flux_types::Rect, f64, f64, usize, usize, usize);
+type Geometry = (flux_types::Rect, f64, f64, Gap, usize, usize);
 
 impl App {
     /// The focused pane's geometry.
@@ -34,7 +34,7 @@ impl App {
             ),
             f64::from(m.width),
             f64::from(m.height),
-            renderer.pane_y_shift_rows(pane.id),
+            renderer.pane_gap(pane.id),
             pane.terminal.cols(),
             pane.terminal.rows(),
         ))
@@ -74,11 +74,11 @@ impl App {
         at: CellPos,
         on_bar: bool,
     ) -> Option<flux_types::Rect> {
-        let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = self.shown_geometry(id)?;
+        let (vp, cell_w, cell_h, gap, cols, rows) = self.shown_geometry(id)?;
         if at.col >= cols || at.row >= rows {
             return None;
         }
-        let row = if on_bar { 0 } else { at.row + y_shift_rows };
+        let row = if on_bar { 0 } else { gap.shown_row(at.row) };
         Some(flux_types::Rect::new(
             vp.x + num::f32_from_f64(num::f64_from_usize(at.col) * cell_w),
             vp.y + num::f32_from_f64(num::f64_from_usize(row) * cell_h),
@@ -91,23 +91,20 @@ impl App {
     /// drag past the boundary keeps extending the selection. Also
     /// reports which half of the cell the pointer is in.
     pub(super) fn pixel_to_cell_clamped(&self, pos: PhysicalPosition<f64>) -> (CellPos, bool) {
-        let (vp, cell_w, cell_h, y_shift_rows, cols, rows) =
-            self.focused_pane_geometry().unwrap_or((
-                flux_types::Rect::new(0.0, 0.0, 0.0, 0.0),
-                8.0,
-                16.0,
-                0,
-                1,
-                1,
-            ));
+        let (vp, cell_w, cell_h, gap, cols, rows) = self.focused_pane_geometry().unwrap_or((
+            flux_types::Rect::new(0.0, 0.0, 0.0, 0.0),
+            8.0,
+            16.0,
+            Gap::NONE,
+            1,
+            1,
+        ));
 
         let x = (pos.x - f64::from(vp.x)).max(0.0);
         let y = (pos.y - f64::from(vp.y)).max(0.0);
         let col = num::usize_from_f64(x / cell_w).min(cols.saturating_sub(1));
         let visual_row = num::usize_from_f64(y / cell_h);
-        let row = visual_row
-            .saturating_sub(y_shift_rows)
-            .min(rows.saturating_sub(1));
+        let row = gap.nearest_row(visual_row).min(rows.saturating_sub(1));
         let right_side = (x / cell_w).fract() >= 0.5;
         (CellPos { col, row }, right_side)
     }
@@ -118,10 +115,10 @@ impl App {
 }
 
 /// The cell at `pos` of a pane of `geometry`. None outside its grid
-/// (padding, other panes, the bottom-anchor blank above the output,
-/// the input bar).
+/// (padding, other panes, the empty band among its rows, the input
+/// bar).
 fn cell_at(geometry: Geometry, pos: PhysicalPosition<f64>) -> Option<CellPos> {
-    let (vp, cell_w, cell_h, y_shift_rows, cols, rows) = geometry;
+    let (vp, cell_w, cell_h, gap, cols, rows) = geometry;
     let x = pos.x - f64::from(vp.x);
     let y = pos.y - f64::from(vp.y);
     if x < 0.0 || y < 0.0 || x >= f64::from(vp.width) || y >= f64::from(vp.height) {
@@ -131,10 +128,7 @@ fn cell_at(geometry: Geometry, pos: PhysicalPosition<f64>) -> Option<CellPos> {
     let col = num::usize_from_f64(x / cell_w);
     let visual_row = num::usize_from_f64(y / cell_h);
 
-    // Undo the bottom-anchor shift: visual row N shows grid row
-    // N - y_shift_rows. Clicks in the blank space above the output
-    // have no grid cell.
-    let row = visual_row.checked_sub(y_shift_rows)?;
+    let row = gap.grid_row(visual_row)?;
 
     if row >= rows || col >= cols {
         return None;

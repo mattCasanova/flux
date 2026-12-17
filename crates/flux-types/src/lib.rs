@@ -7,12 +7,14 @@
 use bitflags::bitflags;
 
 pub mod cells;
+mod gap;
 mod heading;
 mod joined;
 pub mod num;
 mod selection;
 mod sticky;
 mod theme;
+pub use gap::Gap;
 pub use heading::Heading;
 pub use selection::CellPos;
 pub use sticky::StickyHeader;
@@ -162,9 +164,8 @@ pub struct TerminalGrid {
     pub cols: usize,
     /// Height of the grid in cells.
     pub rows: usize,
-    /// Cursor position (col, row) — the shell's cursor, or the row the
-    /// renderer should bottom-anchor on when the live prompt is hidden.
-    /// None if off-viewport / nothing to anchor.
+    /// The shell's cursor, as (col, row); None when it is not in
+    /// view (scrolled off, or on the hidden live prompt).
     pub cursor: Option<(usize, usize)>,
     /// True when the program hid its cursor (DECTCEM off) — the
     /// renderer must not draw a block at `cursor` even in raw mode.
@@ -175,9 +176,12 @@ pub struct TerminalGrid {
     /// consumers (selection math in F12) can map screen rows back to
     /// absolute scrollback lines without another terminal round-trip.
     pub display_offset: usize,
-    /// Lines of scrollback history above the live screen — the extent
-    /// `display_offset` can reach. Drives the scrollbar.
+    /// The rows of history the view can be scrolled through: the
+    /// extent `display_offset` can reach. Drives the scrollbar.
     pub history_size: usize,
+    /// The empty band shown among the rows, and where: at the tail it
+    /// is over all of them, so the last of them sits on the input box.
+    pub gap: Gap,
     /// Floating header for the block whose output spans the viewport
     /// top (its own header rows scrolled off above). Renderer overlay.
     pub sticky_header: Option<StickyHeader>,
@@ -229,6 +233,7 @@ impl TerminalGrid {
             rows,
             display_offset: 0,
             history_size: 0,
+            gap: Gap::NONE,
             sticky_header: None,
             dots: None,
             headings: Vec::new(),
