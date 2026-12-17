@@ -328,10 +328,11 @@ fn the_first_command_after_the_setup_line_keeps_its_line() {
 /// An empty Enter sends nothing and leaves a line waiting as it
 /// was: one the shell has not read yet is kept by its own start, and
 /// one the shell put back on its own line to be looked over (zsh's
-/// `HIST_VERIFY` after `!!`) is kept by no later block. Wrong builds:
-/// an empty Enter that makes what waits unknown, as before ("make"
-/// is not kept); one that lets the line go (the block that ran
-/// "makex" keeps "x").
+/// `HIST_VERIFY` after `!!`, with its real marks: an end with no
+/// start, then a prompt) is kept by no later block. Wrong builds: an
+/// empty Enter that makes what waits unknown, as before ("make" is
+/// not kept); an end with no start that lets the line go, as
+/// e398122 did (the block that ran "makex" keeps "x").
 #[test]
 fn an_empty_enter_leaves_what_waits_as_it_was() {
     let Some(mut t) = TestApp::new() else { return };
@@ -344,6 +345,7 @@ fn an_empty_enter_leaves_what_waits_as_it_was() {
 
     submit(&mut t, "!!");
     t.feed(0, b"!!\r\n");
+    t.feed(0, &finished(0));
     t.feed(0, PROMPT);
     t.feed(0, b"make");
     t.key(NamedKey::Enter);

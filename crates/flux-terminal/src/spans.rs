@@ -213,7 +213,8 @@ impl SpanTracker {
     /// OSC 133;D at `row`, at `now`. A `D` with no open span (the
     /// first precmd of a session fires one before any prompt) is
     /// ignored. One that closes a span no `C` opened says the shell
-    /// ran nothing: a line waiting for its `C` goes.
+    /// read a line and ran nothing, which tells what waits
+    /// (`Pending::end_with_no_start`).
     pub(crate) fn command_end(&mut self, row: AbsRow, exit_code: Option<i32>, now: Instant) {
         if let Some(Entry { span: last, ran }) = self.spans.back_mut()
             && !last.is_closed()

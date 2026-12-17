@@ -86,7 +86,9 @@ struct Counts {
     several_raw: usize,
     several_whole: usize,
     blanks: usize,
+    /// `!` lines, and of those, lines the shell put back.
     dropped: usize,
+    put_back: usize,
     box_keys: usize,
     /// Box keys sent behind input the shell had not read.
     keys_behind: usize,
@@ -124,13 +126,14 @@ struct Counts {
 }
 
 impl Counts {
-    fn fields(&mut self) -> [&mut usize; 28] {
+    fn fields(&mut self) -> [&mut usize; 29] {
         [
             &mut self.submits,
             &mut self.several_raw,
             &mut self.several_whole,
             &mut self.blanks,
             &mut self.dropped,
+            &mut self.put_back,
             &mut self.box_keys,
             &mut self.keys_behind,
             &mut self.typed_ahead,
@@ -351,6 +354,7 @@ fn a_block_keeps_only_the_line_the_shell_ran() {
         (total.several_whole, 115),
         (total.blanks, 135),
         (total.dropped, 75),
+        (total.put_back, 40),
         (total.box_keys, 365),
         (total.keys_behind, 250),
         (total.typed_ahead, 120),

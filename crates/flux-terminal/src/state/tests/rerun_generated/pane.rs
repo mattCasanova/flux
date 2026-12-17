@@ -76,12 +76,15 @@ impl Run {
         self.counts.blanks += 1;
     }
 
-    /// A line the shell drops with no mark (bash's `!nosuch`).
+    /// A `!` line, which the shell drops (`!nosuch`) or expands and
+    /// may put back on its own line (`!!`): see
+    /// [`Run::history_expansion`].
     pub(super) fn submit_dropped(&mut self) {
         if !self.may_send() {
             return;
         }
-        self.submit("!nosuch");
+        let line = self.dice.pick(&["!nosuch", "!!"]);
+        self.submit(line);
         self.counts.dropped += 1;
     }
 

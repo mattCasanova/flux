@@ -452,8 +452,8 @@ fn the_newest_block_that_ended_decides() {
     assert_eq!(state.block_to_rerun(), Rerun::NoBlock);
     ran(&mut state, "one", &["1"]);
     prompt(&mut state);
-    state.submitted("a");
-    state.submitted("b");
+    // A comment, which bash starts and ends: a block with no line.
+    state.submitted("# note");
     state.feed(C);
     state.feed(&d(0));
     assert_eq!(state.block_to_rerun(), Rerun::NotKept);

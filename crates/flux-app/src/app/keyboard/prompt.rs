@@ -151,9 +151,11 @@ impl App {
             .unwrap_or_default();
         // Empty Enter at an integrated prompt is a no-op (Warp
         // behavior) — sending \r would mint a bare header-only block
-        // for nothing. It leaves a line waiting for its start as it
-        // was: the shell may not have read it yet, or may hold it on
-        // its own line (bash's histreedit, zsh's HIST_VERIFY).
+        // for nothing. It leaves what waits as it was: a line the
+        // shell has not read yet is still kept by its own start; one
+        // the shell put back on its own line to be looked over
+        // (bash's histverify and histreedit, zsh's HIST_VERIFY)
+        // already costs the next block its line.
         let nothing_to_run = line.is_empty()
             && self
                 .term

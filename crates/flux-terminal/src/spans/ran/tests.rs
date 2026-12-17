@@ -10,7 +10,8 @@ use super::*;
 
 /// Plays `steps` into `t`, a row apart: `A`, `B`, `C` and `D` are
 /// the shell's marks, `-` is keys or a paste of the user's on the
-/// main screen, and `>text` is `text` submitted.
+/// main screen, `^C` is Ctrl+C from the box at a prompt, and `>text`
+/// is `text` submitted.
 fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
     let now = Instant::now();
     for (row, step) in (0..).zip(steps) {
@@ -20,6 +21,7 @@ fn play(t: &mut SpanTracker, steps: &[impl AsRef<str>]) {
             "C" => t.output_start(row, now, None),
             "D" => t.command_end(row, Some(0), now),
             "-" => t.typed(),
+            "^C" => t.interrupted_at_prompt(),
             sent => t.submitted(sent.strip_prefix('>').unwrap()),
         }
     }
@@ -81,14 +83,66 @@ fn a_prompt_drawn_again_leaves_the_line_waiting() {
     assert_eq!(rans(&steps), [kept("one"), kept("two")]);
 }
 
-/// A `D` that closes a block no `C` opened says the shell ran
-/// nothing (zsh after a blank, or after its own failed `!nosuch`):
-/// the line goes, and the next line is kept alone. (Fails a build
-/// that keeps the line waiting: the next would be unknown.)
+/// A `D` that closes a block no `C` opened says the shell read a
+/// line and ran nothing, not that the line is gone. Zsh with
+/// `HIST_VERIFY` ends the prompt so for `!!` and puts `echo one` back
+/// on its own line: ` two` then runs `echo one two`, and keeps no
+/// line; the command after keeps its own. So too `ls` and `!!` sent
+/// together: `ls`'s start takes what waits, and `!!` puts `ls` back.
+/// The cost, pinned: after zsh's own failed `!nosuch`, the line gone,
+/// the next keeps none. Wrong build: the end lets the line go, as
+/// e398122 did (" two", "cd /b" and "two" kept).
 #[test]
-fn an_end_with_no_start_lets_the_line_go() {
-    let steps = ["A", "B", ">!nosuch", "D", "A", "B", ">two", "C"];
-    assert_eq!(rans(&steps), [Ran::Nothing, kept("two")]);
+fn an_end_with_no_start_costs_the_next_command_its_line() {
+    let verify = [
+        &["A", "B", ">echo one", "C", "D"][..],
+        &["A", "B", ">!!", "D"],
+        &["A", "B", "> two", "C", "D"],
+        &["A", "B", ">ls", "C"],
+    ];
+    let ran = [kept("echo one"), Ran::Nothing, Ran::NotKept, kept("ls")];
+    assert_eq!(rans(&verify.concat()), ran);
+    let together = [
+        &["A", "B", ">ls", ">!!", "C", "D"][..],
+        &["A", "B", "D"],
+        &["A", "B", ">cd /b", "C"],
+    ];
+    let ran = [Ran::NotKept, Ran::Nothing, Ran::NotKept];
+    assert_eq!(rans(&together.concat()), ran);
+    let nosuch = ["A", "B", ">!nosuch", "D", "A", "B", ">two", "C"];
+    assert_eq!(rans(&nosuch), [Ran::Nothing, Ran::NotKept]);
+}
+
+/// Ctrl+C at a prompt: zsh ends the prompt with no start, which lets
+/// go what the interrupt left, and bash starts and ends a block for
+/// it, which keeps none; either way the command after keeps its line.
+/// (Fails a build where that end leaves keys waiting, as it does
+/// after a submit: "ls" would keep none.)
+#[test]
+fn after_ctrl_c_at_a_prompt_the_next_command_keeps_its_line() {
+    let zsh = ["A", "B", "^C", "D", "A", "B", ">ls", "C"];
+    assert_eq!(rans(&zsh), [Ran::Nothing, kept("ls")]);
+    let bash = ["A", "B", "^C", "C", "D", "A", "B", ">ls", "C"];
+    assert_eq!(rans(&bash), [Ran::NotKept, kept("ls")]);
+}
+
+/// A line sent behind another before its start may still wait when
+/// that start comes: bash with `histverify` reads `!!`, puts
+/// `git status` back on its own line and draws its prompt, with no
+/// mark. The start leaves keys waiting, so `cd /tmp` (run as
+/// `git statuscd /tmp`) keeps no line, and the one after keeps its
+/// own. (Fails a build where that start leaves nothing waiting:
+/// "cd /tmp" kept.)
+#[test]
+fn a_line_sent_behind_another_outlives_its_start() {
+    let steps = [
+        &["A", "B", ">git status", ">!!", "C", "D"][..],
+        &["A", "B"],
+        &["A", "B", ">cd /tmp", "C", "D"],
+        &["A", "B", ">ls", "C"],
+    ];
+    let ran = [Ran::NotKept, Ran::NotKept, kept("ls")];
+    assert_eq!(rans(&steps.concat()), ran);
 }
 
 /// A `D` with no open block (the first `precmd` of a session, or a
@@ -107,10 +161,12 @@ fn an_end_that_closes_no_empty_block_leaves_the_line() {
 /// unknown until a start or an end settles it. Bash starts and ends
 /// a command for it: that block keeps none, and the command after
 /// keeps its own. Zsh with interactive comments ends the prompt with
-/// no start: the same. Fish draws its prompt again and nothing more:
-/// the command after keeps none, the known loss, pinned. (Fails a
-/// build that keeps them, joins them to the next line, or lets them
-/// leave nothing waiting.)
+/// no start, which may mean a line put back (see
+/// `an_end_with_no_start_costs_the_next_command_its_line`), and fish
+/// draws its prompt again and nothing more: in both the command
+/// after keeps none, the known loss, pinned. (Fails a build that
+/// keeps them, joins them to the next line, or lets them leave
+/// nothing waiting.)
 #[test]
 fn a_blank_or_a_comment_keeps_no_line() {
     for nothing in ["# note", "  # note", "#", "   ", "\n", ""] {
@@ -118,7 +174,7 @@ fn a_blank_or_a_comment_keeps_no_line() {
         let bash = ["A", "B", &sent, "C", "D", "A", "B", ">ls", "C"];
         assert_eq!(rans(&bash), [Ran::NotKept, kept("ls")], "{nothing:?}");
         let zsh = ["A", "B", &sent, "D", "A", "B", ">ls", "C"];
-        assert_eq!(rans(&zsh), [Ran::Nothing, kept("ls")], "{nothing:?}");
+        assert_eq!(rans(&zsh), [Ran::Nothing, Ran::NotKept], "{nothing:?}");
         let fish = ["A", "B", &sent, "A", "B", ">ls", "C"];
         assert_eq!(rans(&fish), [Ran::NotKept], "{nothing:?}");
     }

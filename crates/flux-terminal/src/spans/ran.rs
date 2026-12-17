@@ -21,8 +21,13 @@
 //! be told apart from a command that raced its `C`, or from a shell
 //! with no marks yet; and bash starts a command for a blank line or
 //! a comment, a start that must take no line. A `C` takes what
-//! waits; a `D` that closes a block no `C` opened (the shell read a
-//! line and ran nothing) lets it go.
+//! waits. A `D` that closes a block no `C` opened says the shell
+//! read a line and ran nothing; it does not say the line is gone.
+//! Zsh puts the line back on its own line to be looked over
+//! (`HIST_VERIFY` after `!!`, `echo !!` or `^a^b`; `!!:p`; its
+//! `correct` prompt), and the next submit is added to it. So after
+//! a submit that `D` leaves what waits typed; it lets go only what
+//! Ctrl+C at a prompt left.
 //!
 //! The user's other input on the main screen, which the pane tells
 //! at each door it writes it through, may sit on the shell's own
@@ -37,7 +42,8 @@
 //! throws away what waited to be read: sent to a running command,
 //! nothing waits after it. Sent from the box at a prompt, the shell
 //! throws its line away too and marks it (the table below): what
-//! waits is unknown until those marks settle it, so a line sent
+//! waits is the interrupt's own until those marks settle it (bash's
+//! start keeps no line; zsh's end lets it go), so a line sent
 //! before them is lost, never kept by bash's start for the Ctrl+C. A
 //! program on the alternate screen reads its own keys: what waits is
 //! left as it was. An empty Enter, which the box keeps back, sends
@@ -56,6 +62,11 @@
 //! | Ctrl+L                | `A B`       | `A B`                  |
 //! | Ctrl+O                | nothing     | `D A B`                |
 //! | Esc                   | nothing     | nothing                |
+//!
+//! With `setopt hist_verify` (oh-my-zsh sets it), zsh gives `D A B`
+//! for `!!` and puts the line it expands to back on its own line;
+//! bash 3.2 with `histverify` gives `A B` alone (a live run,
+//! 2026-12-17).
 //!
 //! With programs that read what is sent to them, the one known road
 //! to a wrong line is a race: `a` submitted, `b` submitted, `a`
@@ -99,11 +110,18 @@
 //!   line: that is two submits. One buffer of several lines (Shift
 //!   and Enter in the box) is one submit, kept whole when the shell
 //!   takes it as one paste; sent raw, it keeps none.
-//! - After bash's failed history expansion (`!nosuch`) or a fish
-//!   syntax error the shell prints a prompt with no `C` and no `D`;
-//!   after zsh's `HIST_VERIFY` or bash's `histreedit` the line is back
-//!   on the shell's own line. The line waits on, and the next command
-//!   keeps none.
+//! - After bash's failed history expansion (`!nosuch`), bash's
+//!   `histverify` or `histreedit`, or a fish syntax error, the shell
+//!   prints a prompt with no `C` and no `D`: the line waits on, and
+//!   the next command keeps none. Behind another line sent before
+//!   its start, bash may put the second back so too, unread when the
+//!   first starts: two lines sent before a start keep no line, nor
+//!   does the command after them.
+//! - Zsh's end with no start after a submit leaves what waits typed,
+//!   since the line may be back on the shell's own line (above).
+//!   Where the line is gone, that costs the next command its line:
+//!   in zsh the command after a parse error, `!nosuch`, a comment or
+//!   a line of blanks keeps none.
 //! - In fish a comment, a line of spaces, or Ctrl+C at the prompt
 //!   gives no `C` and no `D` (from its script, not run): what waits
 //!   stays unknown, and the command after keeps no line.
@@ -161,6 +179,17 @@ pub(crate) enum Pending {
     /// Which line the next `C` runs is not known: more than one was
     /// sent, or a blank or a comment, or a line after keys.
     Unknown,
+    /// More than one submit (or one behind Ctrl+C at a prompt) before
+    /// a start: which line the next `C` runs is not known, and a line
+    /// after it may still wait to be read. The shell may read that
+    /// one and put it back on its own line with no mark (bash's
+    /// `histverify`), so the start leaves keys waiting.
+    Several,
+    /// Ctrl+C alone went from the box at a prompt. The shell throws
+    /// its line away and marks that: bash with a start, which keeps
+    /// no line, and zsh with an end alone, which lets this go. Apart
+    /// from `Unknown`, which an end with no start leaves typed.
+    Interrupted,
     /// Keys or a paste of the user's, or part of a submit, may sit
     /// on the shell's line past the next Enter it reads. No start
     /// takes them: each keeps no line while they wait. The next
@@ -226,8 +255,9 @@ impl Ran {
 impl Pending {
     /// `line` went to the shell. It waits, to be kept,
     /// only when it is a command and nothing waits before it; any
-    /// other submit leaves what waits unknown. A second line is not
-    /// joined to the first. A blank line or a comment runs nothing,
+    /// other submit leaves what waits unknown, and one behind
+    /// another, or behind Ctrl+C at a prompt, leaves several waiting.
+    /// A second line is not joined to the first. A blank line or a comment runs nothing,
     /// but bash starts a command for it all the same (its prompt's
     /// own hooks), and that start must take no line: not one sent
     /// before it, nor one sent after it that the shell had not read.
@@ -236,13 +266,14 @@ impl Pending {
         let runs_nothing = trimmed.is_empty() || trimmed.starts_with('#');
         *self = match self {
             Self::None if !runs_nothing => Self::Line(line.to_string()),
-            Self::None | Self::Line(_) | Self::Unknown | Self::Typed => Self::Unknown,
+            Self::None | Self::Typed => Self::Unknown,
+            Self::Line(_) | Self::Unknown | Self::Interrupted | Self::Several => Self::Several,
         };
     }
 
     /// A `C` opened a command in `folder`, as the shell last said
     /// it: what it ran. Nothing waits after, unless keys wait that the
-    /// start did not take.
+    /// start did not take, or a line sent behind the one it started.
     pub(super) fn take(&mut self, folder: Option<&Path>) -> Ran {
         match std::mem::take(self) {
             Self::Line(line) if line.len() > KEEP_MOST => Ran::TooLong,
@@ -250,8 +281,8 @@ impl Pending {
                 line,
                 folder: folder.map(Path::to_path_buf),
             },
-            Self::Unknown | Self::None => Ran::NotKept,
-            Self::Typed => {
+            Self::Unknown | Self::Interrupted | Self::None => Ran::NotKept,
+            Self::Several | Self::Typed => {
                 *self = Self::Typed;
                 Ran::NotKept
             }
@@ -259,12 +290,18 @@ impl Pending {
     }
 
     /// A `D` closed a block no `C` opened: the shell read a line and
-    /// ran nothing. A line waiting goes with it; keys that waited
-    /// past it wait on.
+    /// ran nothing. That does not say the line is gone: zsh may hold
+    /// it on its own line, where the next submit is added to it. So
+    /// what waits becomes keys that wait, and so does nothing: the
+    /// line read may be one a start already counted (`ls` and `!!`
+    /// sent together: `ls`'s start took what waited, and `!!` puts
+    /// `ls` back). Only the interrupt at a prompt, which threw the
+    /// line away and which this end marks, leaves nothing waiting.
     pub(super) fn end_with_no_start(&mut self) {
-        if *self != Self::Typed {
-            *self = Self::None;
-        }
+        *self = match self {
+            Self::Interrupted => Self::None,
+            Self::None | Self::Line(_) | Self::Unknown | Self::Several | Self::Typed => Self::Typed,
+        };
     }
 
     /// A `C` came while a command already runs, and opens nothing.
@@ -302,9 +339,10 @@ impl SpanTracker {
     /// Ctrl+C at a prompt: the shell throws its line away, and its
     /// own marks for that settle what waits (a start takes it, an
     /// end with no start lets it go). A line sent before those marks
-    /// must not be kept by them: until then what waits is unknown.
+    /// must not be kept by them: until then what waits is the
+    /// interrupt's.
     pub(crate) fn interrupted_at_prompt(&mut self) {
-        self.pending = Pending::Unknown;
+        self.pending = Pending::Interrupted;
     }
 
     /// Every block, oldest first, with what it ran.

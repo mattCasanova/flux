@@ -107,9 +107,41 @@ impl Run {
         }
     }
 
+    /// A `!` line, as each shell was seen to take it. `!!` with a
+    /// line in the history: zsh with `HIST_VERIFY` ends the prompt
+    /// with no start and puts the line back on its own line, bash
+    /// with `histverify` puts it back with a new prompt alone.
+    /// Otherwise the line is dropped: zsh ends the prompt with no
+    /// start, bash and fish give a new prompt alone.
+    fn history_expansion(&mut self) {
+        let zsh = self.shell.flavor == Flavor::Zsh;
+        let back = self.history.last().cloned();
+        let Some(back) = back.filter(|_| self.shell.flavor != Flavor::Fish) else {
+            self.feed(b"event not found\r\n");
+            if zsh {
+                self.feed(&d(1));
+                self.folder_and_prompt();
+            } else {
+                self.prompt();
+            }
+            return;
+        };
+        if zsh {
+            self.feed(&d(0));
+            self.folder_and_prompt();
+        } else {
+            self.prompt();
+        }
+        self.feed(back.as_bytes());
+        self.line = back;
+        self.line_mixed = true;
+        self.counts.put_back += 1;
+    }
+
     /// Enter: the shell runs its line. A blank or a comment starts
     /// a command in bash, closes the prompt in zsh, and gives a new
-    /// prompt in fish; `!nosuch` is dropped with no mark.
+    /// prompt in fish; a `!` line is the shell's
+    /// ([`Run::history_expansion`]).
     fn enter(&mut self) {
         let line = std::mem::take(&mut self.line);
         let mixed = std::mem::take(&mut self.line_mixed);
@@ -130,8 +162,7 @@ impl Run {
             return;
         }
         if line.starts_with('!') {
-            self.feed(b"event not found\r\n");
-            self.prompt();
+            self.history_expansion();
             return;
         }
         self.counts.mixed += usize::from(mixed);
