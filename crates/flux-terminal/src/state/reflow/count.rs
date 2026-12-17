@@ -5,6 +5,16 @@
 //! line. So the number of logical lines between a block's first and
 //! the cursor's line is the same after the change as before, unless
 //! the oldest rows are thrown away or rows under the cursor are cut.
+//! But for stray marks. alacritty's reflow can leave a row's wrap
+//! mark, or the spacer that says a wide character went on to the
+//! next row, short of the row's last cell: a narrower screen does so
+//! with a line cut short at the grid's foot (rows cut under the
+//! cursor), a wider one at the cursor's row. Every reader of the grid
+//! takes a row to wrap by its last cell only, but alacritty's next
+//! narrowing joins at such a mark, and the row's line takes in the
+//! next. Such marks are taken off before each change
+//! ([`TerminalState::clear_stray_wraps`]).
+//!
 //! The cursor itself is not always left on its line, so its line is
 //! found again by the count the change keeps ([`FoundBy`]):
 //!
@@ -12,15 +22,22 @@
 //!   away at the top: the cursor's line is as many lines from the
 //!   grid's bottom as before. The cursor may not be: alacritty moves
 //!   it up a row for each row made under it, and stops it at the
-//!   screen's top (a program that moved it up, text under it).
+//!   screen's top (a program that moved it up, text under it). Its
+//!   line may itself be thrown away, cut from the history above: its
+//!   count is then above the grid, and the blocks under it are
+//!   counted from there all the same.
 //! - A wider screen joins rows, so the history only shrinks and no
 //!   line is thrown away at the top: the cursor's line is as many
-//!   lines from the top as before. The cursor may not be: in a
-//!   wrapped line with text after it, or past the text of its row,
-//!   alacritty leaves it on a blank row of its own, and the lines
-//!   under it move down.
-//! - A change of rows moves no line: it is made first, on its own,
-//!   and the blocks read after it (`TerminalState::resize`).
+//!   lines from the top as before, until the history is settled back
+//!   to its cap. It is found so before the settle and kept as a count
+//!   from the bottom, which the settle does not move. The cursor may
+//!   not be on it: in a wrapped line with text after it, or past the
+//!   text of its row, alacritty leaves it on a blank row of its own,
+//!   and the lines under it move down.
+//! - A change of rows joins and splits no line: it is made first, on
+//!   its own and with no settle, as alacritty makes it inside one
+//!   call, and the blocks are read after it
+//!   (`TerminalState::change_width`).
 //! - After a full-screen program the width may have changed more
 //!   than once, and the main screen could not be read between: its
 //!   own cursor is taken, which sits at the start of a blank line
@@ -32,25 +49,35 @@
 //! - **Placed**: its count is on the grid and it reads there as it
 //!   did (its first line, its whole header, its text's hash).
 //! - **Past the grid** (debug): its count is above the grid's top
-//!   (its header left the scrollback in this change) or below its
-//!   end (the rows it was on were cut).
+//!   (its header left the scrollback) or below its end (the rows it
+//!   was on were cut, by this change's fewer rows among them).
 //! - **No offset** (debug): it started inside a logical line, as
 //!   after zsh's mark for output with no final newline, so it has no
-//!   count to be found by. It alone is lost.
+//!   count to be found by. It alone is lost. (Every block is lost so
+//!   when the cursor's line is not found; that is said where.)
+//! - **Erased** (debug): its first line is blank, as a program that
+//!   erased it leaves it: there is nothing to read it by.
 //! - **Cut at the top** (debug): its count is the grid's top line and
 //!   it does not read as it did there: the head rows of that wrapped
 //!   line were thrown away, the tail left.
 //! - **Cut below the cursor** (debug): its count is under the
-//!   cursor's line and it does not read as it did: a wider screen can
-//!   delete rows at the grid's foot under the cursor (alacritty's
-//!   `grow_columns`).
+//!   cursor's line and it does not read as it did, or it holds the
+//!   cursor's line and its rows from there down do not: a wider
+//!   screen can split the cursor's line and delete rows at the grid's
+//!   foot under the cursor (alacritty's `grow_columns`).
 //! - **Mismatch** (error): it does not read as it did anywhere else.
 //!   The count is wrong.
 //!
-//! A block that holds the cursor's line (a running command) is
-//! hashed down to the line above it and no further, before and after
-//! alike: a wider screen can split the cursor's line, and deletes
-//! rows under it.
+//! A block that holds the cursor's line is hashed down to the line
+//! above it, before and after alike, and placed when that part reads
+//! as it did: a wider screen can split the cursor's line, and deletes
+//! rows under it. A running command's block goes no further; one that
+//! has ended (a program moved the cursor up into it) is hashed whole
+//! as well, for its end is counted too: it is cut below the cursor
+//! unless the whole reads as it did.
+
+use alacritty_terminal::index::Line;
+use alacritty_terminal::term::cell::Flags;
 
 use super::super::{Dimensions, TerminalState, num};
 use super::{FoundBy, SpanFingerprint};
@@ -59,15 +86,16 @@ use super::{FoundBy, SpanFingerprint};
 /// blocks were read: its index from the top, and how many there were.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct CursorLine {
-    index: usize,
-    lines: usize,
+    index: i64,
+    lines: i64,
 }
 
 /// Where each logical line of the grid starts, top to bottom, and
-/// which of them holds the cursor.
+/// which of them is the cursor's (counted on above the grid when the
+/// cursor's line was thrown away at the top).
 pub(super) struct LineStarts {
     starts: Vec<i64>,
-    cursor: usize,
+    cursor: i64,
 }
 
 /// A block's place by count, with what it must read as there.
@@ -80,6 +108,9 @@ pub(super) struct Place {
     hashed: Option<usize>,
     /// A hash of that text ([`TerminalState::text_hash`]).
     text: u64,
+    /// For an ended block that holds the cursor's line: how many
+    /// logical lines it has, and a hash of all of them.
+    whole: Option<(usize, u64)>,
 }
 
 /// Why a block captured before a change of width is not placed after
@@ -88,6 +119,7 @@ pub(super) struct Place {
 pub(super) enum Lost {
     PastTheGrid,
     NoOffset,
+    Erased,
     CutAtTheTop,
     CutBelowTheCursor,
     Mismatch,
@@ -98,6 +130,7 @@ pub(super) enum Lost {
 pub(super) struct Losses {
     past_the_grid: usize,
     no_offset: usize,
+    erased: usize,
     cut_at_the_top: usize,
     cut_below_the_cursor: usize,
     mismatch: usize,
@@ -108,6 +141,7 @@ impl Losses {
         let count = match lost {
             Lost::PastTheGrid => &mut self.past_the_grid,
             Lost::NoOffset => &mut self.no_offset,
+            Lost::Erased => &mut self.erased,
             Lost::CutAtTheTop => &mut self.cut_at_the_top,
             Lost::CutBelowTheCursor => &mut self.cut_below_the_cursor,
             Lost::Mismatch => &mut self.mismatch,
@@ -121,14 +155,16 @@ impl Losses {
         let Self {
             past_the_grid,
             no_offset,
+            erased,
             cut_at_the_top,
             cut_below_the_cursor,
             mismatch,
         } = self;
-        let lost = past_the_grid + no_offset + cut_at_the_top + cut_below_the_cursor + mismatch;
+        let lost =
+            past_the_grid + no_offset + erased + cut_at_the_top + cut_below_the_cursor + mismatch;
         if lost > 0 {
             log::debug!(
-                "a change of width lost {lost} blocks: past the grid {past_the_grid}, no offset {no_offset}, cut at the top {cut_at_the_top}, cut below the cursor {cut_below_the_cursor}, mismatch {mismatch}"
+                "a change of width lost {lost} blocks: past the grid {past_the_grid}, no offset {no_offset}, erased {erased}, cut at the top {cut_at_the_top}, cut below the cursor {cut_below_the_cursor}, mismatch {mismatch}"
             );
         }
     }
@@ -136,15 +172,38 @@ impl Losses {
 
 impl LineStarts {
     /// Where the cursor's line is among them.
-    pub(super) const fn cursor_line(&self) -> CursorLine {
+    pub(super) fn cursor_line(&self) -> CursorLine {
         CursorLine {
             index: self.cursor,
-            lines: self.starts.len(),
+            lines: num::i64_from_usize(self.starts.len()),
         }
     }
 }
 
 impl TerminalState {
+    /// Takes the wrap mark, and the spacer of a wide character gone
+    /// on to the next row, off every cell of the main grid but a
+    /// row's last, where only alacritty's reflow leaves them (the
+    /// module's head says why they must go).
+    pub(super) fn clear_stray_wraps(&mut self) {
+        let stray = Flags::WRAPLINE | Flags::LEADING_WIDE_CHAR_SPACER;
+        let top = -num::i64_from_usize(self.term.grid().history_size());
+        let short_of_last = self.cols.saturating_sub(1);
+        let mut cleared = 0usize;
+        for line in top..num::i64_from_usize(self.rows) {
+            let row = &mut self.term.grid_mut()[Line(num::i32_from_i64(line))];
+            for cell in row.into_iter().take(short_of_last) {
+                if cell.flags.intersects(stray) {
+                    cell.flags.remove(stray);
+                    cleared += 1;
+                }
+            }
+        }
+        if cleared > 0 {
+            log::debug!("took the wrap marks off {cleared} cells short of their row's last");
+        }
+    }
+
     /// Where every logical line starts, from the scrollback's top row
     /// to the screen's bottom, and which is the cursor's: found by its
     /// cursor, or from where it was `before` by the count `by` keeps.
@@ -171,19 +230,11 @@ impl TerminalState {
                     );
                     return None;
                 };
-                cursor
+                num::i64_from_usize(cursor)
             }
             (FoundBy::Top, Some(before)) => before.index,
             (FoundBy::Bottom, Some(before)) => {
-                let under = before.lines - before.index;
-                let Some(cursor) = starts.len().checked_sub(under) else {
-                    log::error!(
-                        "a narrower screen holds {} logical lines, fewer than the {under} from the cursor's down before it: no block is counted from it",
-                        starts.len()
-                    );
-                    return None;
-                };
-                cursor
+                num::i64_from_usize(starts.len()) - (before.lines - before.index)
             }
             (FoundBy::Top | FoundBy::Bottom, None) => {
                 log::debug!(
@@ -192,7 +243,7 @@ impl TerminalState {
                 return None;
             }
         };
-        if cursor >= starts.len() {
+        if cursor >= num::i64_from_usize(starts.len()) {
             log::error!(
                 "the cursor's line, found by {by:?}, is line {cursor} of {}: no block is counted from it",
                 starts.len()
@@ -215,7 +266,8 @@ impl TerminalState {
     /// The place of a block that starts at grid line `start`, `total`
     /// logical lines long when it has ended: none when it starts
     /// inside a logical line. Its text is hashed here, to the line
-    /// above the cursor's at most when it holds it.
+    /// above the cursor's at most when it holds it, and whole too
+    /// when it holds it and has ended.
     pub(super) fn count_place(
         &self,
         lines: &LineStarts,
@@ -228,7 +280,7 @@ impl TerminalState {
             );
             return None;
         };
-        let offset = num::i64_from_usize(lines.cursor) - num::i64_from_usize(index);
+        let offset = lines.cursor - num::i64_from_usize(index);
         let hashed = if offset >= 0 {
             let above_cursor = num::usize_from_i64(offset);
             Some(match total {
@@ -238,10 +290,14 @@ impl TerminalState {
         } else {
             total
         };
+        let whole = total
+            .filter(|&total| hashed < Some(total))
+            .map(|total| (total, self.text_hash(start, Some(total))));
         Some(Place {
             offset,
             hashed,
             text: self.text_hash(start, hashed),
+            whole,
         })
     }
 
@@ -251,7 +307,7 @@ impl TerminalState {
         let Some(place) = &fp.place else {
             return Err(Lost::NoOffset);
         };
-        let index = num::i64_from_usize(lines.cursor) - place.offset;
+        let index = lines.cursor - place.offset;
         if index < 0 {
             return Err(Lost::PastTheGrid);
         }
@@ -259,11 +315,16 @@ impl TerminalState {
             return Err(Lost::PastTheGrid);
         };
         if self.reads_as_before(fp, place, start) {
-            return Ok(start);
+            return match place.whole {
+                Some((total, whole)) if self.text_hash(start, Some(total)) != whole => {
+                    Err(Lost::CutBelowTheCursor)
+                }
+                _ => Ok(start),
+            };
         }
         if index == 0 {
             Err(Lost::CutAtTheTop)
-        } else if index > num::i64_from_usize(lines.cursor) {
+        } else if index > lines.cursor {
             Err(Lost::CutBelowTheCursor)
         } else {
             log::error!(

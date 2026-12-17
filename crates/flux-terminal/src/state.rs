@@ -397,12 +397,13 @@ impl TerminalState {
         events
     }
 
-    /// Resize the terminal grid. A column change reflows history, which
-    /// no row identity survives (alacritty drops its selection for the
-    /// same reason) — spans are cleared and the live prompt re-marks on
-    /// zle's redraw. A row-only change moves lines between screen and
-    /// history without creating or destroying content rows, so absolute
-    /// rows stay valid (regression-tested below).
+    /// Resize the terminal grid. A change of width reflows the
+    /// history, which no row identity survives: each block is read
+    /// before it and put back after it by its count of lines
+    /// ([`reflow`]); the live prompt is not carried, as zle draws it
+    /// again. A change of rows alone moves lines between screen and
+    /// history, so absolute rows stay valid (regression-tested
+    /// below).
     ///
     /// False, and nothing changed, for a size with no columns or no
     /// rows: a terminal has at least one cell.
@@ -421,38 +422,25 @@ impl TerminalState {
         if cols_changed && under_alt {
             self.width_changed_under_alt = true;
         }
-        // The rows first, on their own, as alacritty does inside one
-        // change: they move no logical line, and the count a change
-        // of width keeps is a count of the width's change alone.
-        if cols_changed && rows != self.rows {
-            self.resize_grid(self.cols, rows);
-        }
-        // A width change reflows the scrollback and scrambles row
-        // identity — capture each block's content fingerprint first,
-        // re-anchor afterwards (pain #27: blocks survive splits).
-        let blocks = (cols_changed && !under_alt).then(|| self.capture_span_fingerprints());
-        let found_by = if cols > self.cols {
-            reflow::FoundBy::Top
+        if cols_changed && !under_alt {
+            self.change_width(cols, rows);
         } else {
-            reflow::FoundBy::Bottom
-        };
-        self.resize_grid(cols, rows);
-        if cols_changed {
-            self.view_floor = self.screen_top();
-            if let Some(blocks) = blocks {
-                self.reanchor_spans(blocks, found_by);
+            self.set_size(cols, rows);
+            // Shrinking rows pushes lines into history — count them.
+            self.settle_history();
+            if cols_changed {
+                self.view_floor = self.screen_top();
             }
         }
         true
     }
 
-    /// Give alacritty's grid the size, then keep its history counted.
-    fn resize_grid(&mut self, cols: usize, rows: usize) {
+    /// Give alacritty's grid the size; the history is the caller's to
+    /// settle.
+    fn set_size(&mut self, cols: usize, rows: usize) {
         self.cols = cols;
         self.rows = rows;
         self.term.resize(TermDimensions { cols, rows });
-        // Shrinking rows pushes lines into history — count them.
-        self.settle_history();
     }
 }
 

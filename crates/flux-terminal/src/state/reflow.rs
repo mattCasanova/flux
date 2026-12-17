@@ -4,10 +4,11 @@
 //! the cursor's. After it, each is put back at that count from the
 //! cursor's line, found again by the count the change keeps, and
 //! only if it reads there as it did ([`count`] says why the count
-//! holds, and what becomes of a block that does not read so). No block is searched for by its text: a search is
-//! fooled by text (a prompt of two lines starts the same in one
-//! folder; a command can print a prompt's first line), and one
-//! block found on the wrong rows pushes every later one along.
+//! holds, and what becomes of a block that does not read so). No
+//! block is searched for by its text: a search is fooled by text (a
+//! prompt of two lines starts the same in one folder; a command can
+//! print a prompt's first line), and one block found on the wrong
+//! rows pushes every later one along.
 //!
 //! A block placed keeps its exit code, duration and selection; one
 //! not placed is lost whole, never put on other rows. It keeps its
@@ -17,10 +18,10 @@
 //! output.
 //!
 //! The cost: every block's text is read twice at each change of
-//! width. On a full scrollback of 10,000 lines (920 blocks, a release
-//! build), the fingerprints and the placing take 4.9 ms from 80 to
-//! 120 columns and 5.9 ms back; the whole change of width, 6.4 ms and
-//! 7.6 ms.
+//! width, and every cell's marks once. On a full scrollback of 10,000
+//! lines (920 blocks, a release build), the read takes 3.0 ms at 80
+//! columns and 4.0 ms at 120; the whole change of width, 7.9 ms from
+//! 80 to 120 columns and 9.2 ms back.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,24 +30,26 @@ use alacritty_terminal::term::cell::Flags;
 
 use super::{Dimensions, Span, TerminalState, num};
 use crate::spans::{Entry, Ran};
-use count::{CursorLine, Losses, Place};
+use count::{CursorLine, Losses, Lost, Place};
 
 mod count;
 
-/// The blocks as read before a change of width, and where the
-/// cursor's logical line was among the grid's then (none when it was
-/// not found: no block has a place).
+/// The blocks as read before a change of width, where the cursor's
+/// logical line was among the grid's then (none when it was not
+/// found: no block has a place), and the blocks the read itself lost.
 pub(super) struct BlocksRead {
     pub(super) blocks: Vec<SpanFingerprint>,
     cursor: Option<CursorLine>,
+    losses: Losses,
 }
 
 impl BlocksRead {
     /// No block read.
-    pub(super) const fn none() -> Self {
+    pub(super) fn none() -> Self {
         Self {
             blocks: Vec::new(),
             cursor: None,
+            losses: Losses::default(),
         }
     }
 }
@@ -55,7 +58,8 @@ impl BlocksRead {
 /// width: by the count of lines the change keeps ([`count`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FoundBy {
-    /// As many lines from the grid's top as before: a wider screen.
+    /// As many lines from the grid's top as before: a wider screen,
+    /// before its history is settled.
     Top,
     /// As many lines from the grid's bottom as before: a narrower.
     Bottom,
@@ -295,29 +299,30 @@ impl TerminalState {
         (row, left.min(self.cols))
     }
 
-    pub(super) fn capture_span_fingerprints(&self) -> BlocksRead {
+    /// Reads the blocks before a change of width on the main screen,
+    /// once stray wrap marks are off the grid ([`count`]).
+    pub(super) fn capture_span_fingerprints(&mut self) -> BlocksRead {
+        self.clear_stray_wraps();
         let history = self.term.grid().history_size();
         let top = -(num::i64_from_usize(history));
         let bottom = num::i64_from_usize(self.rows);
         let lines = self.line_starts(FoundBy::Cursor, None);
         let mut out = Vec::new();
-        let mut below_screen = 0usize;
+        let mut losses = Losses::default();
         for Entry { span, ran } in self.tracker.entries() {
             if span.at_prompt() {
                 continue; // zle re-marks the live prompt on SIGWINCH
             }
+            // A header pruned from the scrollback, or rows cut under
+            // the cursor by fewer rows (made first in this change):
+            // nothing of the block's head is left to read.
             let start = self.tracker.line(history, span.prompt_start);
-            if start < top {
-                continue; // header already pruned from scrollback
-            }
-            // No block starts under the screen. One that claims to
-            // has no row to read, and is not carried over. (Counted
-            // and said once: this runs for every block.)
-            if start >= bottom {
-                below_screen += 1;
+            if !(top..bottom).contains(&start) {
+                losses.add(Lost::PastTheGrid);
                 continue;
             }
             if self.logical_line_text(start).is_empty() {
+                losses.add(Lost::Erased);
                 continue;
             }
             let header_end = self.tracker.line(history, span.header_end());
@@ -347,15 +352,38 @@ impl TerminalState {
                 place,
             });
         }
-        if below_screen > 0 {
-            log::error!(
-                "{below_screen} blocks start below the screen's {bottom} rows (scrollback {history}); they are not carried through the change of width"
-            );
-        }
         BlocksRead {
             blocks: out,
             cursor: lines.as_ref().map(count::LineStarts::cursor_line),
+            losses,
         }
+    }
+
+    /// A change of width on the main screen. The rows first, on their
+    /// own, as alacritty makes them inside one call (and two calls
+    /// leave the terminal as one does): they move no logical line,
+    /// so the count the width's change keeps is all there is to
+    /// follow. Then the blocks are read, the width changed, and the
+    /// history settled once, as after one call. On a wider screen the
+    /// cursor's line is found from the top before that settling,
+    /// which throws lines away there, and kept as a count from the
+    /// bottom, which it cannot move.
+    pub(super) fn change_width(&mut self, cols: usize, rows: usize) {
+        if rows != self.rows {
+            self.set_size(self.cols, rows);
+        }
+        let mut read = self.capture_span_fingerprints();
+        let wider = cols > self.cols;
+        self.set_size(cols, rows);
+        if wider {
+            read.cursor = read
+                .cursor
+                .and_then(|before| self.line_starts(FoundBy::Top, Some(before)))
+                .map(|lines| lines.cursor_line());
+        }
+        self.settle_history();
+        self.view_floor = self.screen_top();
+        self.reanchor_spans(read, FoundBy::Bottom);
     }
 
     /// Put each fingerprinted block back at its count from the
@@ -367,14 +395,18 @@ impl TerminalState {
         let BlocksRead {
             blocks: fingerprints,
             cursor,
+            mut losses,
         } = read;
         let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
         let mut new_spans: Vec<Entry> = Vec::new();
         let mut selected = None;
-        let mut losses = Losses::default();
         let Some(lines) = self.line_starts(by, cursor) else {
             // Said in `line_starts`; no block can be placed.
+            for _ in &fingerprints {
+                losses.add(Lost::NoOffset);
+            }
+            losses.log();
             self.tracker.replace_spans(new_spans);
             self.selected_block = None;
             return;

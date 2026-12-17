@@ -12,7 +12,7 @@ use crate::state::reflow::FoundBy;
 use flux_testlog::{at, logged};
 
 /// Each block's first row of output and exit code, oldest first.
-fn outputs(state: &TerminalState) -> Vec<(String, Option<i32>)> {
+pub(super) fn outputs(state: &TerminalState) -> Vec<(String, Option<i32>)> {
     state
         .tracker
         .entries()
@@ -274,4 +274,128 @@ fn rows_and_width_changed_together_move_no_block() {
         let want = [mine("$ make", 1), mine("$ pwd", 2)];
         assert_eq!(echoes(&state), want, "to {rows} rows");
     }
+}
+
+/// A `cat` has ended, its output a line of three rows at 20 columns,
+/// and the next program moves the cursor up onto that line's second
+/// row, text after it. A wider screen splits the line at the cursor:
+/// `cat`'s rows from there down are a line longer, and its end,
+/// counted, would fall a line short of its own. It is lost, quietly,
+/// as cut below the cursor (the running program under it too), and
+/// `make` above keeps its place. Wrong build: an ended block hashed
+/// down to the cursor's line only (`cat` placed, its last line given
+/// to no block).
+#[test]
+fn an_ended_block_split_at_the_cursor_is_lost_whole() {
+    let mut state = TerminalState::new(20, 6, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    let ys = "y".repeat(50);
+    block(&mut state, None, "cat", &["first", &ys, "z1", "z2"], 2);
+    prompt(&mut state, None);
+    run(&mut state, "top");
+    state.feed(b"\x1b[1;11H");
+    let (resized, log) = logged(|| state.resize(80, 6));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert!(
+        losses(&log).contains("cut below the cursor 2,"),
+        "{}",
+        losses(&log)
+    );
+    assert_eq!(echoes(&state), [mine("$ make", 1)]);
+}
+
+/// Fewer rows cut the row under a wrapped line a program moved the
+/// cursor up onto, and the line keeps its wrap mark at the grid's
+/// foot. A narrower screen leaves that mark on the line's last new
+/// row, short of its last cell, where no reader of the grid looks;
+/// alacritty's next narrowing joins there, and the prompt after it
+/// runs on from the program's output: every count above is a line
+/// off. Taken off first, every block keeps its echo and code, and
+/// nothing is logged at error. Wrong build: the stray mark left on.
+#[test]
+fn a_wrap_mark_short_of_a_rows_end_joins_no_lines() {
+    let mut state = TerminalState::new(30, 8, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    prompt(&mut state, None);
+    run(&mut state, "prog");
+    state.feed(format!("{}\r\n\x1b[4;1H", "x".repeat(50)).as_bytes());
+    assert!(state.resize(30, 4));
+    assert!(state.resize(20, 4));
+    state.feed(b"\x1b[9B\r\n");
+    state.feed(&d(5));
+    block(&mut state, None, "pwd", &["out 2"], 2);
+    prompt(&mut state, None);
+    let (resized, log) = logged(|| state.resize(8, 4));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
+    assert_eq!(echoes(&state), want);
+}
+
+/// A wide character that does not fit at a row's end goes on to the
+/// next row, and its row keeps a spacer there, marked as wrapping.
+/// Fewer rows cut that next row away (a program moved the cursor up
+/// onto the spacer's row), and a wider screen pulls the spacer, mark
+/// and all, into the middle of the row above. alacritty's next
+/// narrowing joins at such a spacer as at a stray wrap mark, and the
+/// prompt after it runs on from the program's output. Taken off
+/// first, every block keeps its echo and code, and nothing is logged
+/// at error. Wrong build: only the wrap mark taken off.
+#[test]
+fn a_wide_characters_spacer_short_of_a_rows_end_joins_no_lines() {
+    let mut state = TerminalState::new(14, 8, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    prompt(&mut state, None);
+    run(&mut state, "prog");
+    let line = format!("{}{}漢c", "a".repeat(14), "b".repeat(13));
+    state.feed(format!("{line}\r\n\x1b[2A").as_bytes());
+    let rows = usize::try_from(state.term.grid().cursor.point.line.0 + 1).expect("on the screen");
+    assert!(state.resize(14, rows));
+    assert!(state.resize(120, rows));
+    state.feed(b"\x1b[9B\r\n");
+    state.feed(&d(5));
+    block(&mut state, None, "pwd", &["out 2"], 2);
+    prompt(&mut state, None);
+    let (resized, log) = logged(|| state.resize(14, rows));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    let want = [mine("$ make", 1), mine("$ prog", 5), mine("$ pwd", 2)];
+    assert_eq!(echoes(&state), want);
+}
+
+/// The lines under the cursor that a wider screen moves (41 of 1123
+/// in the measurement, scratch `zz_anchor.log`): `cat` has ended, its
+/// output a line of three rows at 20 columns, `pwd` has ended under
+/// it, and the next program moves the cursor up onto that line's
+/// second row, text after it. The wider screen splits the line at the
+/// cursor, so each line under it is a line further down than its
+/// count says. `cat`, `pwd` and the running block are lost as cut
+/// below the cursor, none placed a line off, nothing is logged at
+/// error, and `make` above keeps its place. Wrong build: no cut below
+/// the cursor (the counts under it taken as wrong).
+#[test]
+fn blocks_under_a_line_split_by_a_wider_screen_are_lost_not_moved() {
+    let mut state = TerminalState::new(20, 7, 100, ResolvedTheme::default());
+    block(&mut state, None, "make", &["out 1"], 1);
+    let ys = "y".repeat(50);
+    block(&mut state, None, "cat", &["first", &ys, "z1"], 2);
+    block(&mut state, None, "pwd", &["out 3"], 3);
+    prompt(&mut state, None);
+    run(&mut state, "top");
+    state.feed(b"\x1b[1;11H");
+    assert_eq!(
+        state.row_text(0),
+        "y".repeat(20),
+        "the cursor on the line's second row"
+    );
+    let (resized, log) = logged(|| state.resize(80, 7));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert!(
+        losses(&log).contains("cut below the cursor 3,"),
+        "{}",
+        losses(&log)
+    );
+    assert_eq!(echoes(&state), [mine("$ make", 1)]);
 }

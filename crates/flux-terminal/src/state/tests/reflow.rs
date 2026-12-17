@@ -161,28 +161,32 @@ fn a_block_not_found_after_a_reflow_is_dropped_quietly() {
     assert_eq!((spans_of(&state), state.selected_block), (vec![], None));
 }
 
-/// A block said to start under the screen has no row to be read
-/// from: it is left out, and the log says how many were.
+/// Fewer rows, made first in a change of width too, cut the rows
+/// under a cursor a program moved up: the blocks that started there
+/// have nothing left to carry. They are lost past the grid, quietly;
+/// those above are placed. Wrong build: the cut blocks logged at
+/// error, as a state that should not come.
 #[test]
-fn blocks_that_start_below_the_screen_are_left_out_aloud() {
+fn blocks_cut_with_the_rows_under_the_cursor_are_left_out_quietly() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    cycle(&mut state, "$ ", "real", &["out"], 0);
-    let real = spans_of(&state)[0];
-    let below = |row| Span {
-        prompt_start: row,
-        output_start: Some(row + 1),
-        ..real
-    };
-    let spans = [real, below(24), below(30)].map(crate::spans::Entry::new);
-    state.tracker.replace_spans(spans.into());
-    let (blocks, log) = logged(|| state.capture_span_fingerprints());
-    let said = at(&log, Level::Error);
-    assert_eq!((blocks.blocks.len(), said.len()), (1, 1), "{said:?}");
+    for (code, command) in (0..).zip(["one", "two", "three", "four"]) {
+        cycle(&mut state, "$ ", command, &["out"], code);
+    }
+    state.feed(&[A, b"$ ", B, b"prog\r\n", C, b"\x1b[3;1H"].concat());
+    let (resized, log) = logged(|| state.resize(40, 4));
+    assert!(resized);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    let said = at(&log, Level::Debug);
     assert!(
         said.iter()
-            .all(|line| line.starts_with("2 blocks start below the screen's 24 rows")),
+            .any(|line| line.contains("lost 3 blocks: past the grid 3,")),
         "{said:?}"
     );
+    let codes: Vec<_> = spans_of(&state)
+        .iter()
+        .map(|span| (span.prompt_start, span.exit_code))
+        .collect();
+    assert_eq!(codes, [(0, Some(0)), (2, Some(1))]);
 }
 
 /// A prompt of two lines with a hard newline between them: the first
