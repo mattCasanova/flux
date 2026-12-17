@@ -20,6 +20,7 @@ mod prompt;
 mod reflow;
 mod rerun;
 mod rerun_generated;
+mod rerun_keys;
 mod rerun_width;
 mod resize;
 mod screen_text;
