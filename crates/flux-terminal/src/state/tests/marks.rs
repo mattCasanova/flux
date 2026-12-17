@@ -104,8 +104,11 @@ fn marker_rows_survive_scrolling_and_history_drops() {
     assert_eq!(state.row_text(num::i32_from_i64(line) + 1), "out2");
 }
 
+/// macOS `clear` starts with a wipe of the history (`CSI 3 J`),
+/// which is held back: the lines in the history and their blocks stay,
+/// a scroll up. Wrong build: the history wiped, its block pruned.
 #[test]
-fn history_cleared_keeps_screen_row_identity() {
+fn a_programs_history_wipe_leaves_the_history_and_its_blocks() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "P> ", "old", &["gone"], 0);
     for i in 0..30 {
@@ -120,13 +123,12 @@ fn history_cleared_keeps_screen_row_identity() {
     assert!(history_before > 0);
     let line_before = state.tracker().line(history_before, start);
 
-    // macOS `clear` tail: wipe history only.
     state.feed(b"\x1b[3J");
-    assert_eq!(state.term.grid().history_size(), 0);
-    let line_after = state.tracker().line(0, start);
+    assert_eq!(state.term.grid().history_size(), history_before);
+    let line_after = state.tracker().line(history_before, start);
     assert_eq!(line_after, line_before, "screen row keeps its identity");
     assert_eq!(state.row_text(num::i32_from_i64(line_after)), "P>");
-    assert_eq!(state.tracker().spans().count(), 1, "history span pruned");
+    assert_eq!(state.tracker().spans().count(), 2, "the old block stays");
 }
 
 #[test]

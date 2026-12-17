@@ -1,13 +1,12 @@
-//! Clearing the pane down to its prompt (Cmd+K), and the step it
-//! shares with a program's own wipe of the history (`CSI 3 J`).
+//! Clearing the pane down to its prompt (Cmd+K): the only wipe of
+//! the scrollback. A program's own (`CSI 3 J`, the start of macOS
+//! `clear`) is held back from the screen (`feed.rs`), so `clear`
+//! leaves what it scrolled away a scroll up, as other terminals do.
 //!
 //! Left as they are, by decision:
 //! - A width change right after a clear drops the prompt's span until
 //!   the shell marks a new prompt, as a width change does to any
 //!   prompt.
-//! - A `CSI 3 J` that arrives after a clear moves the view's floor up
-//!   to the top of the screen, onto rows the clear has already
-//!   blanked.
 //! - The app's sidebar card still names the last command run.
 //! - On Linux, a full-screen program is sent the chord's byte, as with
 //!   any chord that acts only at the prompt: the program has the keys.
@@ -35,8 +34,8 @@ impl TerminalState {
     /// Wipe the scrollback and every finished block, and keep the
     /// live prompt: the pane's own clear (Cmd+K). True if it cleared.
     ///
-    /// The history goes as a program's `CSI 3 J` takes it. Then, as
-    /// that does not, so do the blocks still on the screen: their
+    /// The history goes, and the blocks that lived there. Then so do
+    /// the blocks still on the screen: their
     /// rows are blanked and their spans forgotten, so neither the
     /// view, the block keys nor a search finds them again. What was
     /// drawn below the shell's line and left there goes too. The view
@@ -59,9 +58,8 @@ impl TerminalState {
             }
         };
         let history_before = self.term.grid().history_size();
-        // What `CSI 3 J` does to the grid: the history goes, the view
-        // goes back to the tail, and a selection reaching into it
-        // goes too.
+        // The history goes, the view goes back to the tail, and a
+        // selection reaching into it goes too.
         self.term.clear_screen(ClearMode::Saved);
         self.history_gone(history_before);
         self.tracker.keep_only_live_prompt();
@@ -118,7 +116,7 @@ impl TerminalState {
     /// The main screen's history, `history_before` lines of it, has
     /// been wiped: the blocks that lived there go, and the view
     /// reaches no higher than the top of the screen.
-    pub(super) fn history_gone(&mut self, history_before: usize) {
+    fn history_gone(&mut self, history_before: usize) {
         self.tracker.history_cleared(history_before);
         self.view_floor = self.screen_top();
     }

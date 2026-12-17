@@ -81,11 +81,8 @@ impl TerminalState {
                     *depth = depth.saturating_sub(count);
                 }
                 StreamEvent::ScreenCleared => self.screen_cleared(),
-                StreamEvent::HistoryCleared => {
-                    if !self.is_alt_screen() {
-                        self.history_gone(history_before);
-                    }
-                }
+                // The feed held its bytes back from the screen.
+                StreamEvent::HistoryWipeAsked => {}
                 StreamEvent::Reset => {
                     // RIS also leaves the alt screen, so by now the
                     // primary grid is active (and empty), and no block
@@ -207,7 +204,7 @@ impl TerminalState {
             }
             StreamEvent::PromptEnd
             | StreamEvent::ScreenCleared
-            | StreamEvent::HistoryCleared
+            | StreamEvent::HistoryWipeAsked
             | StreamEvent::Reset
             | StreamEvent::KeyboardPushed
             | StreamEvent::KeyboardPopped(_)
@@ -294,7 +291,7 @@ impl TerminalState {
             }
             StreamEvent::PromptEnd
             | StreamEvent::ScreenCleared
-            | StreamEvent::HistoryCleared
+            | StreamEvent::HistoryWipeAsked
             | StreamEvent::Reset
             | StreamEvent::KeyboardPushed
             | StreamEvent::KeyboardPopped(_)
@@ -339,7 +336,7 @@ impl TerminalState {
             }
             StreamEvent::CommandEnd(code) => self.tracker.command_end(row, code, now),
             StreamEvent::ScreenCleared
-            | StreamEvent::HistoryCleared
+            | StreamEvent::HistoryWipeAsked
             | StreamEvent::Reset
             | StreamEvent::StatusAsked
             | StreamEvent::KeyboardPushed

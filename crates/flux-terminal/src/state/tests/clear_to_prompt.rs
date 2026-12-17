@@ -84,20 +84,28 @@ fn nothing_of_the_old_blocks_is_found(state: &mut TerminalState) {
     assert!(rows.iter().all(String::is_empty), "{rows:?}");
 }
 
-/// A program's own wipe of the history (`CSI 3 J`, the end of macOS
-/// `clear`) is not the pane's clear: the blocks with rows on the
-/// screen, and those rows, are still there after it.
+/// A program's own wipe of the history (`CSI 3 J`, the start of
+/// macOS `clear`) is not the pane's clear, and is held back: the
+/// history, its blocks, the view's floor and the screen are as they
+/// were. Wrong build: the history wiped, as Cmd+K wipes it.
 #[test]
-fn a_programs_history_wipe_keeps_the_blocks_on_the_screen() {
+fn a_programs_history_wipe_is_held_back() {
     let mut state = two_blocks_and_a_prompt();
-    state.feed(b"\x1b[3J");
-    assert_eq!(state.term.grid().history_size(), 0);
-    assert_eq!(
+    let before = (
+        state.term.grid().history_size(),
         state.debug_spans().len(),
-        3,
-        "both blocks are on the screen"
+        state.view_floor,
+        shown(&mut state),
     );
-    assert_eq!(state.view_floor, state.screen_top());
+    assert!(before.0 > 0, "some of the blocks are in the history");
+    state.feed(b"\x1b[3J");
+    let after = (
+        state.term.grid().history_size(),
+        state.debug_spans().len(),
+        state.view_floor,
+        shown(&mut state),
+    );
+    assert_eq!(after, before);
     assert!(state.select_block_step(-1));
     let output = state.last_block_output();
     assert_eq!(output.as_deref(), Some("oldword here\nmore"));
@@ -359,4 +367,48 @@ fn the_shells_rows_down_to_its_cursor_stay() {
     let rows = shown(&mut state);
     let question = rows.iter().filter(|row| !row.is_empty());
     assert!(question.eq(["zsh: correct gti to git [nyae]?"]), "{rows:?}");
+}
+
+/// `clear` as macOS sends it (a wipe of the history, home, a wipe of
+/// the screen), here in two reads that cut the first between its
+/// bytes, leaves the screen empty but for the prompt, and everything
+/// before it a scroll up, its first line too. The pane's clear
+/// (Cmd+K) after it wipes all of that. Wrong build: what was more
+/// than a screen up gone at `clear`.
+#[test]
+fn clear_keeps_the_scrollback_and_the_panes_clear_wipes_it() {
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    let lines: Vec<String> = (0..60).map(|i| format!("line {i}")).collect();
+    cycle(&mut state, "$ ", "ls", &[&lines.join("\r\n")], 0);
+    for bytes in [A, b"$ ", B, b"clear\r\n", C, b"\x1b[3", b"J\x1b[H\x1b[2J"] {
+        state.feed(bytes);
+    }
+    for bytes in [&d(0), A, b"$ ", B] {
+        state.feed(bytes);
+    }
+    let at_the_tail = shown(&mut state);
+    assert!(at_the_tail[0].starts_with("$ clear"), "{at_the_tail:?}");
+    assert!(
+        at_the_tail[1..].iter().all(String::is_empty),
+        "{at_the_tail:?}"
+    );
+    state.scroll_lines(1000);
+    let top = shown(&mut state);
+    assert!(top[0].starts_with("$ ls"), "{top:?}");
+    assert_eq!(top[1], "line 0");
+    state.scroll_to_bottom();
+    assert!(state.clear_to_prompt());
+    state.scroll_lines(1000);
+    assert!(shown(&mut state).iter().all(String::is_empty));
+}
+
+/// A wipe of the history cut between two reads, text right after it,
+/// is held back whole: the text shows, all of it. Wrong build: its
+/// first letter taken by the screen to end the sequence.
+#[test]
+fn a_history_wipe_cut_between_reads_is_held_back_whole() {
+    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
+    state.feed(b"\x1b[3");
+    state.feed(b"Jhello");
+    assert_eq!(shown(&mut state)[0], "hello");
 }

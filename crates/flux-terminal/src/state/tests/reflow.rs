@@ -155,7 +155,9 @@ fn a_block_not_found_after_a_reflow_is_dropped_quietly() {
     assert!(state.select_block_step(-1));
     let (blocks, log) = logged(|| state.capture_span_fingerprints());
     assert_eq!((blocks.blocks.len(), at(&log, Level::Error).len()), (1, 0));
-    state.feed(b"\x1b[H\x1b[2J\x1b[3J");
+    // Out of the scrollback, as a full one drops its oldest lines.
+    state.feed(b"\x1b[H\x1b[2J");
+    state.term.grid_mut().clear_history();
     let ((), log) = logged(|| state.reanchor_spans(blocks, FoundBy::Cursor));
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
     assert_eq!((spans_of(&state), state.selected_block), (vec![], None));

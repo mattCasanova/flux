@@ -120,7 +120,7 @@ fn each_sequence_fires_its_own_event_and_no_other() {
         (b"\x1b[<3u", &[E::KeyboardPopped(3)]),
         (b"\x1b[?u", &[]),
         (b"\x1b[2J", &[E::ScreenCleared]),
-        (b"\x1b[3J", &[E::HistoryCleared]),
+        (b"\x1b[3J", &[E::HistoryWipeAsked]),
         (b"\x1b[J", &[]),
         // Another action with the same number; the same action
         // with a private mark.

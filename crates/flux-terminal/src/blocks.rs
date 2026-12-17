@@ -66,8 +66,10 @@ pub(crate) enum StreamEvent {
     CommandEnd(Option<i32>),
     /// `CSI 2 J` — whole screen cleared (`clear`, zle's clear-screen).
     ScreenCleared,
-    /// `CSI 3 J` — scrollback history wiped (macOS `clear` sends it).
-    HistoryCleared,
+    /// `CSI 3 J` — a program asks to wipe the scrollback (macOS
+    /// `clear` sends it). Held back from the screen: the scrollback is
+    /// the user's, wiped only by the pane's own clear (Cmd+K).
+    HistoryWipeAsked,
     /// RIS (`ESC c`) — full terminal reset, screen and history gone.
     Reset,
     /// `CSI > flags u` — the program put a keyboard mode on its
@@ -350,7 +352,7 @@ impl Perform for BlockCapture {
         let first = params.iter().next().and_then(|p| p.first().copied());
         match first {
             Some(2) => self.events.push(StreamEvent::ScreenCleared),
-            Some(3) => self.events.push(StreamEvent::HistoryCleared),
+            Some(3) => self.events.push(StreamEvent::HistoryWipeAsked),
             _ => {}
         }
     }

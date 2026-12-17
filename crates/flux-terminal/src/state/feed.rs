@@ -21,10 +21,15 @@ use alacritty_terminal::vte::ansi::Timeout;
 
 use super::reflow::BlocksRead;
 use super::{HISTORY_SLACK, TermEvent, TerminalState};
+use crate::blocks::StreamEvent;
 
 /// What begins a synchronized update (mode 2026) again, after one
 /// was ended at a switch of screens.
 const BEGIN_SYNCHRONIZED_UPDATE: &[u8] = b"\x1b[?2026h";
+
+/// Cancel (`CAN`): the screen's parser drops the control sequence it
+/// is in the middle of.
+const CANCEL: u8 = 0x18;
 
 /// Bytes fed between history checks. Bounds the lines one step can push
 /// (one per LF in real output) so it stays under `HISTORY_SLACK`.
@@ -188,9 +193,13 @@ impl TerminalState {
                 // the run precedes it.
                 self.parser.advance(&mut self.term, unfed);
                 let history_before = self.tracked_history();
-                self.parser.advance(&mut self.term, run);
-                main_start = end;
                 let events = self.block_capture.take_events();
+                if events.contains(&StreamEvent::HistoryWipeAsked) {
+                    self.hold_back_the_control(run);
+                } else {
+                    self.parser.advance(&mut self.term, run);
+                }
+                main_start = end;
                 self.apply_stream_events(&events, history_before, now);
             }
             i = end;
@@ -202,6 +211,36 @@ impl TerminalState {
                 bytes.len()
             ),
         }
+    }
+
+    /// Show `run` but the control sequence it ends at its head, which
+    /// the screen is not to act on. Its last byte is the first in the
+    /// run of the bytes that end one (`@` to `~`) after its
+    /// introducer, if the run has one; when it has not, the rest of
+    /// the sequence came in bytes already shown, and the screen's
+    /// parser is told to drop it (`CAN`) before the rest of the run.
+    fn hold_back_the_control(&mut self, run: &[u8]) {
+        let (introduced, params) = match run {
+            [0x1b, b'[', ..] => (true, 2),
+            [0x9b, ..] => (true, 1),
+            _ => (false, 0),
+        };
+        let last = run
+            .iter()
+            .skip(params)
+            .position(|byte| (0x40..=0x7e).contains(byte));
+        let Some(rest) = last.and_then(|at| run.get(params + at + 1..)) else {
+            log::error!(
+                "a control sequence held back from the screen has no end in its run of {} bytes; the run is shown",
+                run.len()
+            );
+            self.parser.advance(&mut self.term, run);
+            return;
+        };
+        if !introduced {
+            self.parser.advance(&mut self.term, &[CANCEL]);
+        }
+        self.parser.advance(&mut self.term, rest);
     }
 
     /// Keep history observable: truncate anything above the configured
