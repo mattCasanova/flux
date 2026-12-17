@@ -11,7 +11,7 @@
 name = "Grand Line"
 
 background = "#0f2238"
-foreground = "#f2e6c9"
+foreground = "#f8dc8c"
 cursor     = "#f6c445"
 
 black   = "#1b3350"
@@ -33,7 +33,7 @@ bright_cyan    = "#8ee4e8"
 bright_white   = "#fff6e0"
 
 # Tint behind a finished command's prompt line.
-block_header = "#213244"
+block_header = "#22313f"
 
 [ui]
 accent      = "#f6c445"
@@ -46,11 +46,11 @@ block_selected = "#4aa3e833"
 search_match   = "#f6c44559"
 search_focus   = "#f6c445b3"
 
-scrollbar_thumb = "#f2e6c973"
-scrollbar_track = "#f2e6c91a"
+scrollbar_thumb = "#f8dc8c73"
+scrollbar_track = "#f8dc8c1a"
 
 tab_bg           = "#0b1828"
-tab_text         = "#97988f"
+tab_text         = "#9b926a"
 tab_focused_bg   = "#b8322b"
 tab_focused_text = "#fff6e0"
 sidebar_running  = "#4aa3e8"
@@ -61,20 +61,20 @@ sidebar_blocked  = "#e58ab8"
 
 titlebar_bg = "#0f2238"
 
-input_text = "#f2e6c9"
-input_dim  = "#757a79"
+input_text = "#f8dc8c"
+input_dim  = "#78765e"
 
 popup_bg            = "#0c1c2e"
 popup_selected_bg   = "#f6c445"
 popup_selected_text = "#0f2238"
 popup_directory     = "#4aa3e8"
-popup_file          = "#f2e6c9"
+popup_file          = "#f8dc8c"
 popup_symlink       = "#e58ab8"
 
-sticky_bg          = "#263647f5"
-sticky_failed_bg   = "#523d48f5"
+sticky_bg          = "#263540f5"
+sticky_failed_bg   = "#533c43f5"
 sticky_failed_text = "#f69b95"
-sticky_text        = "#f2e6c9"
+sticky_text        = "#f8dc8c"
 
 notice_bg   = "#382c3c"
 notice_text = "#f27169"
@@ -84,6 +84,6 @@ pane_accent = "#f6c445e6"
 input_rule   = "#24405f"
 input_prompt = "#f0584e"
 
-# The window's edge while scrolled up: the foreground (#f2e6c9)
+# The window's edge while scrolled up: the foreground (#f8dc8c)
 # mixed 8% into the background (#0f2238).
-scrolled_bg = "#213244"
+scrolled_bg = "#22313f"

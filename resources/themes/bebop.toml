@@ -12,7 +12,7 @@
 name = "Bebop"
 
 background = "#10131f"
-foreground = "#e8dfc8"
+foreground = "#f0d890"
 cursor     = "#f2c230"
 
 black   = "#1e2233"
@@ -34,7 +34,7 @@ bright_cyan    = "#8cd6ce"
 bright_white   = "#fff7e3"
 
 # Tint behind a finished command's prompt line.
-block_header = "#21232d"
+block_header = "#222328"
 
 [ui]
 accent      = "#f2c230"
@@ -47,11 +47,11 @@ block_selected = "#6f8fe033"
 search_match   = "#f2c23059"
 search_focus   = "#f2c230b3"
 
-scrollbar_thumb = "#e8dfc873"
-scrollbar_track = "#e8dfc81a"
+scrollbar_thumb = "#f0d89073"
+scrollbar_track = "#f0d8901a"
 
 tab_bg           = "#171a26"
-tab_text         = "#928d84"
+tab_text         = "#968963"
 tab_focused_bg   = "#f2c230"
 tab_focused_text = "#10131f"
 sidebar_running  = "#6f8fe0"
@@ -62,20 +62,20 @@ sidebar_blocked  = "#c47ab6"
 
 titlebar_bg = "#10131f"
 
-input_text = "#e8dfc8"
-input_dim  = "#716f6b"
+input_text = "#f0d890"
+input_dim  = "#756c52"
 
 popup_bg            = "#171a26"
 popup_selected_bg   = "#3f5cb0"
 popup_selected_text = "#ffffff"
 popup_directory     = "#6f8fe0"
-popup_file          = "#e8dfc8"
+popup_file          = "#f0d890"
 popup_symlink       = "#c47ab6"
 
-sticky_bg          = "#262730f5"
-sticky_failed_bg   = "#503236f5"
+sticky_bg          = "#26272af5"
+sticky_failed_bg   = "#513131f5"
 sticky_failed_text = "#ef8980"
-sticky_text        = "#e8dfc8"
+sticky_text        = "#f0d890"
 
 notice_bg   = "#371f27"
 notice_text = "#ea685c"
@@ -85,6 +85,6 @@ pane_accent = "#f2c230e6"
 input_rule   = "#2a3047"
 input_prompt = "#e8574a"
 
-# The window's edge while scrolled up: the foreground (#e8dfc8)
+# The window's edge while scrolled up: the foreground (#f0d890)
 # mixed 8% into the background (#10131f).
-scrolled_bg = "#21232d"
+scrolled_bg = "#222328"

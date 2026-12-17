@@ -11,13 +11,13 @@
 name = "DS9"
 
 background = "#13100e"
-foreground = "#e9e1d3"
+foreground = "#e8c874"
 cursor     = "#e0b12a"
 
 black   = "#2a2521"
 red     = "#e5484d"
 green   = "#8fbf6a"
-yellow  = "#e0b12a"
+yellow  = "#f5b800"
 blue    = "#3f9bdc"
 magenta = "#cc99cc"
 cyan    = "#35b8b0"
@@ -26,14 +26,14 @@ white   = "#d6cdbd"
 bright_black   = "#7d7366"
 bright_red     = "#f27d80"
 bright_green   = "#b4dc92"
-bright_yellow  = "#f2cd5c"
+bright_yellow  = "#ffd75e"
 bright_blue    = "#7dbdea"
 bright_magenta = "#e3bfe3"
 bright_cyan    = "#77d6cf"
 bright_white   = "#fff8ea"
 
 # Tint behind a finished command's prompt line.
-block_header = "#24211e"
+block_header = "#241f16"
 
 [ui]
 accent      = "#e0b12a"
@@ -43,14 +43,14 @@ cursor_text = "#13100e"
 
 selection      = "#2c7fb866"
 block_selected = "#2c7fb840"
-search_match   = "#e0b12a59"
-search_focus   = "#e0b12ab3"
+search_match   = "#f5b80059"
+search_focus   = "#f5b800b3"
 
-scrollbar_thumb = "#e9e1d373"
-scrollbar_track = "#e9e1d31a"
+scrollbar_thumb = "#e8c87473"
+scrollbar_track = "#e8c8741a"
 
 tab_bg           = "#1a1715"
-tab_text         = "#938d84"
+tab_text         = "#937e4b"
 tab_focused_bg   = "#8e1c24"
 tab_focused_text = "#f2cd5c"
 sidebar_running  = "#3f9bdc"
@@ -61,20 +61,20 @@ sidebar_blocked  = "#cc99cc"
 
 titlebar_bg = "#13100e"
 
-input_text = "#e9e1d3"
-input_dim  = "#736e67"
+input_text = "#e8c874"
+input_dim  = "#73633c"
 
 popup_bg            = "#1a1715"
 popup_selected_bg   = "#2c7fb8"
 popup_selected_text = "#ffffff"
 popup_directory     = "#3f9bdc"
-popup_file          = "#e9e1d3"
+popup_file          = "#e8c874"
 popup_symlink       = "#cc99cc"
 
-sticky_bg          = "#282522f5"
-sticky_failed_bg   = "#522d2bf5"
+sticky_bg          = "#282218f5"
+sticky_failed_bg   = "#522b24f5"
 sticky_failed_text = "#ed7f82"
-sticky_text        = "#e9e1d3"
+sticky_text        = "#e8c874"
 
 notice_bg   = "#391a19"
 notice_text = "#e85a5f"
@@ -84,6 +84,6 @@ pane_accent = "#2c7fb8e6"
 input_rule   = "#4a2326"
 input_prompt = "#e5484d"
 
-# The window's edge while scrolled up: the foreground (#e9e1d3)
+# The window's edge while scrolled up: the foreground (#e8c874)
 # mixed 8% into the background (#13100e).
-scrolled_bg = "#24211e"
+scrolled_bg = "#241f16"

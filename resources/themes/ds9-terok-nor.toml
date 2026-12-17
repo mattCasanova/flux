@@ -9,7 +9,7 @@
 name = "DS9 Terok Nor"
 
 background = "#050606"
-foreground = "#c9f2e8"
+foreground = "#8ff0df"
 cursor     = "#5ff5df"
 
 black   = "#161a1a"
@@ -18,7 +18,7 @@ green   = "#35c090"
 yellow  = "#e8894a"
 blue    = "#5b8fd0"
 magenta = "#c98aa0"
-cyan    = "#5ff5df"
+cyan    = "#2fc4c9"
 white   = "#bfe0d8"
 
 bright_black   = "#6f8782"
@@ -27,7 +27,7 @@ bright_green   = "#6fdcb4"
 bright_yellow  = "#f2ab7c"
 bright_blue    = "#8fb4e6"
 bright_magenta = "#deb0c0"
-bright_cyan    = "#a6faee"
+bright_cyan    = "#7fe0e4"
 bright_white   = "#f0fffb"
 
 # Tint behind a finished command's prompt line.
@@ -59,7 +59,7 @@ sidebar_blocked  = "#c98aa0"
 
 titlebar_bg = "#050606"
 
-input_text = "#c9f2e8"
+input_text = "#8ff0df"
 input_dim  = "#7fa39b"
 
 popup_bg            = "#1f1012"
@@ -70,8 +70,8 @@ popup_file          = "#c9f2e8"
 popup_symlink       = "#e8894a"
 
 sticky_bg          = "#3a1c20f5"
-sticky_failed_bg   = "#443032f5"
-sticky_failed_text = "#e58590"
+sticky_failed_bg   = "#403031f5"
+sticky_failed_text = "#e37e89"
 sticky_text        = "#c9f2e8"
 
 notice_bg   = "#862c10"
@@ -82,6 +82,6 @@ pane_accent = "#5ff5dfe6"
 input_rule   = "#622826"
 input_prompt = "#e8894a"
 
-# The window's edge while scrolled up: the foreground (#c9f2e8)
+# The window's edge while scrolled up: the foreground (#8ff0df)
 # mixed 8% into the background (#050606).
-scrolled_bg = "#151918"
+scrolled_bg = "#101917"

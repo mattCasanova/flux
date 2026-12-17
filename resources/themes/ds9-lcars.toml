@@ -7,22 +7,22 @@
 name = "DS9 LCARS"
 
 background = "#000000"
-foreground = "#ffd9a8"
+foreground = "#ffb84d"
 cursor     = "#ff9900"
 
 black   = "#1c1c1c"
 red     = "#e07070"
 green   = "#99cc99"
-yellow  = "#ffcc66"
+yellow  = "#ffe28a"
 blue    = "#9999ff"
 magenta = "#cc99cc"
 cyan    = "#99ccff"
-white   = "#ffe8cc"
+white   = "#ffd9a8"
 
 bright_black   = "#8a7a8a"
 bright_red     = "#f09a9a"
 bright_green   = "#bfe3bf"
-bright_yellow  = "#ffdd99"
+bright_yellow  = "#fff0b8"
 bright_blue    = "#bbbbff"
 bright_magenta = "#e0bfe0"
 bright_cyan    = "#c2e0ff"
@@ -39,8 +39,8 @@ cursor_text = "#000000"
 
 selection      = "#9999ff66"
 block_selected = "#cc99cc40"
-search_match   = "#ffcc6659"
-search_focus   = "#ffcc66b3"
+search_match   = "#ffe28a59"
+search_focus   = "#ffe28ab3"
 
 scrollbar_thumb = "#ff9900b3"
 scrollbar_track = "#ff990026"
@@ -57,7 +57,7 @@ sidebar_blocked  = "#9999ff"
 
 titlebar_bg = "#000000"
 
-input_text = "#ffd9a8"
+input_text = "#ffb84d"
 input_dim  = "#b38f66"
 
 popup_bg            = "#0d0d0d"
@@ -80,6 +80,6 @@ pane_accent = "#9999ffe6"
 input_rule   = "#664d66"
 input_prompt = "#ff9900"
 
-# The window's edge while scrolled up: the foreground (#ffd9a8)
+# The window's edge while scrolled up: the foreground (#ffb84d)
 # mixed 8% into the background (#000000).
-scrolled_bg = "#14110d"
+scrolled_bg = "#140f06"

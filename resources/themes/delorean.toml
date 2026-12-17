@@ -11,7 +11,7 @@
 name = "DeLorean"
 
 background = "#1a1d21"
-foreground = "#d5dae0"
+foreground = "#b8e6f7"
 cursor     = "#ffb62e"
 
 black   = "#262a30"
@@ -20,7 +20,7 @@ green   = "#3fe06a"
 yellow  = "#ffb62e"
 blue    = "#7fb2e5"
 magenta = "#b9a6d8"
-cyan    = "#8fd3e8"
+cyan    = "#5fc4e0"
 white   = "#b8bfc8"
 
 bright_black   = "#6c7480"
@@ -29,11 +29,11 @@ bright_green   = "#7af098"
 bright_yellow  = "#ffd070"
 bright_blue    = "#a8cdf2"
 bright_magenta = "#d2c4ea"
-bright_cyan    = "#bfe8f5"
+bright_cyan    = "#9fdcf0"
 bright_white   = "#f4f7fa"
 
 # Tint behind a finished command's prompt line.
-block_header = "#292c30"
+block_header = "#272d32"
 
 [ui]
 accent      = "#8fd3e8"
@@ -46,11 +46,11 @@ block_selected = "#7fb2e533"
 search_match   = "#ffb62e59"
 search_focus   = "#ffb62eb3"
 
-scrollbar_thumb = "#d5dae073"
-scrollbar_track = "#d5dae01a"
+scrollbar_thumb = "#b8e6f773"
+scrollbar_track = "#b8e6f71a"
 
 tab_bg           = "#131518"
-tab_text         = "#8a8e94"
+tab_text         = "#7996a1"
 tab_focused_bg   = "#3a4048"
 tab_focused_text = "#f4f7fa"
 sidebar_running  = "#8fd3e8"
@@ -61,20 +61,20 @@ sidebar_blocked  = "#b9a6d8"
 
 titlebar_bg = "#1a1d21"
 
-input_text = "#d5dae0"
-input_dim  = "#6e7277"
+input_text = "#b8e6f7"
+input_dim  = "#617781"
 
 popup_bg            = "#212428"
 popup_selected_bg   = "#8fd3e8"
 popup_selected_text = "#1a1d21"
 popup_directory     = "#7fb2e5"
-popup_file          = "#d5dae0"
+popup_file          = "#b8e6f7"
 popup_symlink       = "#b9a6d8"
 
-sticky_bg          = "#2d3034f5"
-sticky_failed_bg   = "#5b393af5"
+sticky_bg          = "#2a3136f5"
+sticky_failed_bg   = "#593a3cf5"
 sticky_failed_text = "#ff948c"
-sticky_text        = "#d5dae0"
+sticky_text        = "#b8e6f7"
 
 notice_bg   = "#432829"
 notice_text = "#ff6257"
@@ -84,6 +84,6 @@ pane_accent = "#8fd3e8e6"
 input_rule   = "#3a4048"
 input_prompt = "#ffb62e"
 
-# The window's edge while scrolled up: the foreground (#d5dae0)
+# The window's edge while scrolled up: the foreground (#b8e6f7)
 # mixed 8% into the background (#1a1d21).
-scrolled_bg = "#292c30"
+scrolled_bg = "#272d32"
