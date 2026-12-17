@@ -9,6 +9,7 @@ mod cell;
 mod padding;
 mod ruled;
 mod snap;
+mod sticky;
 
 pub(crate) use padding::PaddingVote;
 
@@ -17,9 +18,7 @@ use crate::core::{CellInstance, color_matches};
 use crate::renderer::{CursorStyle, Renderer};
 use anchor::bottom_anchor_shift;
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
-use flux_types::{
-    CellData, CellFlags, Color, StickyHeader, TerminalGrid, UiColors, cells, num, tinted,
-};
+use flux_types::{CellData, CellFlags, Color, TerminalGrid, UiColors, num, tinted};
 
 /// Where and how one pane's grid is painted.
 #[derive(Debug, Clone, Copy)]
@@ -398,58 +397,6 @@ impl Renderer {
             )
         } else {
             self.default_style
-        }
-    }
-
-    /// Floating block header (#28): pinned along the pane's top edge
-    /// (at `origin`, `cols` cells wide) while the block's own header
-    /// rows are scrolled off.
-    fn sticky_header(
-        &mut self,
-        sticky: &StickyHeader,
-        origin: [f32; 2],
-        cols: usize,
-        instances: &mut Vec<CellInstance>,
-    ) {
-        let (cell_w, cell_h) = (self.atlas.cell_width, self.atlas.cell_height);
-        let [pad_x, pad_y] = origin;
-        let (bar_bg, fg) = if sticky.failed {
-            (self.ui.sticky_failed_bg, self.ui.sticky_failed_text)
-        } else {
-            (self.ui.sticky_bg, self.ui.sticky_text)
-        };
-        let width = num::f32_from_usize(cols) * cell_w;
-        instances.push(CellInstance::solid([pad_x, pad_y], [width, cell_h], bar_bg));
-        let marker = if sticky.running { "… " } else { "❯ " };
-        let marker_chars = marker.chars().count();
-        let text = format!("{marker}{}", sticky.command);
-        let baseline = self.atlas.baseline_offset;
-        let style = self.default_style;
-        // A character stands after the cells of those before it: a
-        // wide one takes two, as it does in the grid below.
-        for at in cells::placed(&text) {
-            if at.col + at.cells > cols {
-                break;
-            }
-            if at.character == ' ' {
-                continue;
-            }
-            let color = if at.index < marker_chars {
-                self.ui.accent
-            } else {
-                fg
-            };
-            let x = pad_x + num::f32_from_usize(at.col) * cell_w;
-            self.render_glyph(
-                at.character,
-                style,
-                x,
-                pad_y,
-                baseline,
-                color,
-                bar_bg,
-                instances,
-            );
         }
     }
 }

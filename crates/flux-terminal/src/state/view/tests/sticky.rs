@@ -30,6 +30,7 @@ fn pinned(command: &str, failed: bool, running: bool) -> StickyHeader {
         command: command.to_string(),
         failed,
         running,
+        dots: false,
     }
 }
 

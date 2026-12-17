@@ -201,3 +201,36 @@ fn a_block_is_kept_while_its_last_row_is() {
     t.history_dropped(1);
     assert_eq!(t.spans().count(), 0);
 }
+
+/// The count of rewrites rises once for each step that rewrites or
+/// removes the spans other than by the scrollback's limit, and not for
+/// the scrollback's limit, a wiped history or a prompt drawn again in
+/// its place. Wrong builds: a step that forgets to count (a block held
+/// across it would be taken for the one now on its row), or one that
+/// counts the scrollback's limit (a block that lost its first rows
+/// would be dropped from a menu).
+#[test]
+fn the_count_rises_for_each_rewrite_and_for_nothing_else() {
+    let mut t = SpanTracker::new();
+    let mut counts = vec![t.anchoring()];
+    // A prompt drawn again, the scrollback's limit, a wiped history;
+    // then a re-anchoring, a clear, a reset, tracking lost, a width.
+    let steps: [fn(&mut SpanTracker); 8] = [
+        |t| {
+            t.prompt_start(0);
+            t.prompt_start(1);
+        },
+        |t| t.history_dropped(1),
+        |t| t.history_cleared(1),
+        |t| t.replace_spans(Vec::new()),
+        SpanTracker::keep_only_live_prompt,
+        |t| t.reset(0),
+        SpanTracker::tracking_lost,
+        SpanTracker::columns_changed,
+    ];
+    for step in steps {
+        step(&mut t);
+        counts.push(t.anchoring());
+    }
+    assert_eq!(counts, [0, 0, 0, 0, 1, 2, 3, 4, 5]);
+}

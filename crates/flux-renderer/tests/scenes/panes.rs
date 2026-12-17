@@ -155,6 +155,7 @@ pub(super) fn sticky(command: &str, failed: bool, running: bool) -> StickyHeader
         command: command.into(),
         failed,
         running,
+        dots: false,
     }
 }
 

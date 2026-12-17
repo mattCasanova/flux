@@ -106,6 +106,12 @@ pub(crate) struct SpanTracker {
     spans: VecDeque<Entry>,
     /// The line sent to the shell whose `C` has not come (`ran.rs`).
     pending: Pending,
+    /// How many times the finished spans were rewritten or removed
+    /// other than by the scrollback's limit: a re-anchoring, a clear,
+    /// a reset, tracking lost. After one, a new block may start on a
+    /// row an old one started on, so a block is told by this count
+    /// and its first row together (`state::BlockId`).
+    anchoring: u64,
 }
 
 impl SpanTracker {
@@ -128,6 +134,18 @@ impl SpanTracker {
     #[cfg(test)]
     pub(crate) const fn dropped(&self) -> AbsRow {
         self.dropped
+    }
+
+    /// How many times the spans were rewritten or removed other than
+    /// by the scrollback's limit (see the field).
+    pub(crate) const fn anchoring(&self) -> u64 {
+        self.anchoring
+    }
+
+    /// The spans are rewritten or removed: what they were told by is
+    /// no longer theirs.
+    const fn re_anchored(&mut self) {
+        self.anchoring = self.anchoring.wrapping_add(1);
     }
 
     pub(crate) fn spans(&self) -> impl DoubleEndedIterator<Item = &Span> {
@@ -250,12 +268,14 @@ impl SpanTracker {
     /// can be waiting; with none waiting, every span goes.
     pub(crate) fn keep_only_live_prompt(&mut self) {
         self.spans.retain(|entry| entry.span.at_prompt());
+        self.re_anchored();
     }
 
     /// RIS — screen and history wiped. Nothing to decorate any more.
     pub(crate) fn reset(&mut self, history_before: usize) {
         self.dropped += num::i64_from_usize(history_before);
         self.spans.clear();
+        self.re_anchored();
     }
 
     /// Row identity cannot survive a reflow (alacritty drops its own
@@ -264,6 +284,7 @@ impl SpanTracker {
     #[cfg(test)]
     pub(crate) fn columns_changed(&mut self) {
         self.spans.clear();
+        self.re_anchored();
     }
 
     /// Install a rebuilt span list (content re-anchoring after a
@@ -271,6 +292,7 @@ impl SpanTracker {
     /// were computed against the current `dropped + history`.
     pub(crate) fn replace_spans(&mut self, spans: Vec<Entry>) {
         self.spans = spans.into();
+        self.re_anchored();
     }
 
     /// History hit its ceiling inside one feed step, so some drops went
@@ -279,6 +301,7 @@ impl SpanTracker {
     /// relative consistency between rows recorded from here on matters.
     pub(crate) fn tracking_lost(&mut self) {
         self.spans.clear();
+        self.re_anchored();
     }
 
     /// Drop closed spans whose rows have all left the retained window.
