@@ -124,7 +124,10 @@
 //! - After bash's failed history expansion (`!nosuch`), bash's
 //!   `histverify` or `histreedit`, or a fish syntax error, the shell
 //!   prints a prompt with no `C` and no `D`: the line waits on, and
-//!   the next command keeps none. Behind another line sent before
+//!   the next two commands keep none (seen live in bash). The first
+//!   is sent behind the line that waits (`Several`); its start leaves
+//!   keys waiting (`Typed`), as the shell may hold that line still,
+//!   so the second keeps none either. Behind another line sent before
 //!   its start, bash may put the second back so too, unread when the
 //!   first starts: two lines sent before a start keep no line, nor
 //!   does the command after them.
@@ -134,11 +137,19 @@
 //!   in zsh the command after a parse error, `!nosuch`, a comment or
 //!   a line of blanks keeps none.
 //! - In fish a comment, a line of spaces, or Ctrl+C at the prompt
-//!   gives no `C` and no `D` (from its script, not run): what waits
-//!   stays unknown, and the command after keeps no line.
-//! - Aliases are kept as typed, not as the shell expanded them. A
-//!   line that may expand history (`!!`, `^a^b`) keeps none, in
-//!   every shell, quoted or not ([`expands_history`]).
+//!   gives no `C` and no `D` (by reading its script; fish was not
+//!   run). By the code the next two commands keep no line, as above:
+//!   what waits is `Unknown` or `Interrupted`, then `Several`, then
+//!   `Typed`.
+//! - Aliases are kept as typed, not as the shell expanded them. So is
+//!   a line that expands under a changed `histchars`, which Flux does
+//!   not know (`histchars='%^#'`, then `%%`).
+//! - A line that may expand history (`!!`, `^a^b`) keeps none, in
+//!   every shell, quoted or not ([`expands_history`]). Some the shell
+//!   runs as sent keep none too: a `!` inside single quotes
+//!   (`git commit -m 'feat!: x'`, `awk '!seen[$0]++'`), `$!` before a
+//!   mark (`"$!"`), bash's `${!name}`, `#!` in a URL, and every such
+//!   line in fish. Lost, never wrong.
 //! - A nested shell with Flux's script closes the outer command's
 //!   block at its first `D`; one without never closes it. `clear`
 //!   can take its own block with it. A change of width under the
