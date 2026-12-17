@@ -15,10 +15,11 @@ use crate::state::{Group, MAX_TABS};
 use crate::{MuxState, NewPane, Pane, PaneNode, SplitAxis, Tab};
 use flux_terminal::PaneId;
 use flux_types::Rect;
-use groups::{GROUPS_VERSION, GroupLayout};
+use groups::GroupLayout;
 pub use within::Within;
 
 mod groups;
+mod picture;
 mod within;
 
 /// The format of a file with no groups: the shells in one group with
@@ -58,15 +59,18 @@ pub struct Layout {
     pub tabs: Vec<TabLayout>,
 }
 
-/// One tab. Panes are numbered in the order the tree lists them:
-/// first child before second, all the way down.
+/// One tab, its shells alone: a surface is not saved. Panes are
+/// numbered in the order the tree lists them: first child before
+/// second, all the way down.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TabLayout {
-    /// Number of the pane with focus.
+    /// Number of the pane with focus; while a surface has it, of the
+    /// shell in front.
     pub focus: usize,
-    /// True when the focused pane is shown alone. (Only the focused
-    /// pane can be zoomed, so there is no second number to get wrong.)
+    /// True when the focused pane is shown alone over other panes.
+    /// (Only the focused pane can be zoomed, so there is no second
+    /// number to get wrong.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub zoomed: bool,
     /// The name the person gave the tab; absent when it has none, so
@@ -105,29 +109,6 @@ pub enum NodeLayout {
 }
 
 impl NodeLayout {
-    /// The picture of `node`. `None` if a page is anywhere in it: a
-    /// page is not part of a saved layout, and there is no pane to
-    /// write in its place.
-    fn of(node: &PaneNode) -> Option<Self> {
-        match node {
-            PaneNode::Leaf(pane) => Some(Self::Pane {
-                cwd: pane.folder().map(Path::to_path_buf),
-            }),
-            PaneNode::Split {
-                axis,
-                ratio,
-                first,
-                second,
-            } => Some(Self::Split {
-                axis: *axis,
-                ratio: *ratio,
-                first: Box::new(Self::of(first)?),
-                second: Box::new(Self::of(second)?),
-            }),
-            PaneNode::Page(_) => None,
-        }
-    }
-
     fn pane_count(&self) -> usize {
         match self {
             Self::Pane { .. } => 1,
@@ -261,73 +242,6 @@ impl Layout {
 }
 
 impl MuxState {
-    /// A picture of the tabs as they stand. `None` when there are no
-    /// tabs: there is nothing to come back to.
-    #[must_use]
-    pub fn layout(&self) -> Option<Layout> {
-        // A page is not part of what comes back at the next launch:
-        // only tabs with shells are in the picture.
-        //
-        // A page is a whole tab and never one side of a split. Were
-        // one found inside a tab's panes, that tab has no true
-        // picture: it is left out, and said so, sooner than written
-        // down wrong.
-        let (shells, tabs): (Vec<usize>, Vec<TabLayout>) = self
-            .tabs
-            .iter()
-            .enumerate()
-            .filter(|(_, tab)| tab.page().is_none())
-            .filter_map(|(index, tab)| {
-                let Some(root) = NodeLayout::of(&tab.root) else {
-                    log::error!(
-                        "tab {} has a page among its panes; it is left out of the saved layout",
-                        tab.id
-                    );
-                    return None;
-                };
-                let ids = tab.root.ids();
-                let number = |id: PaneId| ids.iter().position(|other| *other == id);
-                let tab = TabLayout {
-                    // A tab's focus is always one of its panes; were it
-                    // not, say so and fall back to the first, which is
-                    // at least a pane that exists.
-                    focus: number(tab.focus).unwrap_or_else(|| {
-                        log::error!("tab {} focuses a pane it does not hold", tab.id);
-                        0
-                    }),
-                    zoomed: tab.is_zoomed(),
-                    name: tab.name.clone(),
-                    root,
-                };
-                Some((index, tab))
-            })
-            .unzip();
-        if tabs.is_empty() {
-            return None;
-        }
-        // The tab in front, counted among the tabs with shells; with a
-        // page in front, the shell the page was opened from.
-        let front = self.front_shell_tab();
-        let current_tab = shells
-            .iter()
-            .position(|index| Some(*index) == front)
-            .unwrap_or_else(|| {
-                log::error!("the tab in front is not among the tabs with shells");
-                0
-            });
-        let groups = groups::written(self, &shells);
-        Some(Layout {
-            version: if groups.is_some() {
-                GROUPS_VERSION
-            } else {
-                LAYOUT_VERSION
-            },
-            current_tab,
-            groups,
-            tabs,
-        })
-    }
-
     /// Build the tabs `layout` describes, asking `make` for what each
     /// pane starts with, given the folder its shell was in. Only for a
     /// mux with no tabs yet.
@@ -417,6 +331,7 @@ impl MuxState {
             root,
             attention: None,
             zoomed: layout.zoomed.then_some(focus),
+            shell_under: None,
             content: Rect::new(0.0, 0.0, 0.0, 0.0),
             gutter: crate::split_gutter(1.0),
         };
