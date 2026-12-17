@@ -8,6 +8,7 @@ use flux_types::{Color, GridLink, ResolvedTheme};
 use super::*;
 
 mod header;
+mod heading;
 mod sticky;
 mod styles;
 mod wide;

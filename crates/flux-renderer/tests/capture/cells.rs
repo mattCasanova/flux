@@ -43,12 +43,23 @@ pub(super) fn renderer_with_cursor() -> Option<Renderer> {
     Some(renderer)
 }
 
+/// The headings' colors: the bottom row's, the time cyan, a failure
+/// red.
+pub(super) const fn heading_look() -> flux_renderer::HeadingLook {
+    flux_renderer::HeadingLook {
+        chips: super::footer::look(),
+        time: Color::new(0.49, 0.81, 1.0, 1.0),
+        failed: Color::new(0.97, 0.46, 0.56, 1.0),
+    }
+}
+
 pub(super) const fn view(show_cursor: bool) -> PaneView {
     PaneView {
         origin: [0.0, 0.0],
         bottom_anchor: false,
         show_cursor,
         drives_clear_color: false,
+        headings: heading_look(),
     }
 }
 

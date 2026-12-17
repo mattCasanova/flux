@@ -15,7 +15,7 @@ mod ui;
 
 pub use atlas::{GlyphStyle, Icon, TerminalFont};
 pub use capture::Frame;
-pub use output::PaneView;
+pub use output::{HeadingLook, PaneView};
 pub use renderer::{AltBgPolicy, CellMetrics, CursorStyle, Renderer};
 pub use ui::card::{CardLine, CardTone, SidebarCard};
 pub use ui::changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRow, LineKind};

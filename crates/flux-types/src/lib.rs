@@ -7,10 +7,12 @@
 use bitflags::bitflags;
 
 pub mod cells;
+mod heading;
 mod joined;
 pub mod num;
 mod selection;
 mod theme;
+pub use heading::Heading;
 pub use selection::CellPos;
 pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, is_light, tinted};
 
@@ -192,6 +194,9 @@ pub struct TerminalGrid {
     /// Floating header for the block whose output spans the viewport
     /// top (its own header rows scrolled off above). Renderer overlay.
     pub sticky_header: Option<StickyHeader>,
+    /// The headings of the blocks in view, which Flux draws over
+    /// their commands.
+    pub headings: Vec<Heading>,
     /// The links on show: URLs found in the text, and links a
     /// program marked itself (OSC 8). Their cells are underlined.
     pub links: Vec<GridLink>,
@@ -234,6 +239,7 @@ impl TerminalGrid {
             display_offset: 0,
             history_size: 0,
             sticky_header: None,
+            headings: Vec::new(),
             links: Vec::new(),
             joined: std::collections::HashMap::new(),
         }

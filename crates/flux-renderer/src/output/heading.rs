@@ -1,0 +1,88 @@
+//! The headings Flux draws over blocks' commands ([`Heading`]): the
+//! folder, the branch, the changes, how it ended and the time, each in
+//! its color from the theme, in the terminal's family, upright, at the
+//! UI's size. The terminal's line spacing, weight and slant do not
+//! reach them; a part past the pane's right edge is left off.
+
+use flux_types::{Color, Heading, TerminalGrid};
+
+use super::PaneCells;
+use crate::atlas::ui_line_height;
+use crate::core::CellInstance;
+use crate::renderer::Renderer;
+use crate::ui::footer::{FooterLook, change_runs};
+use crate::ui::kit::measure;
+
+/// The colors of the headings, resolved by the app from the theme.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeadingLook {
+    /// The folder, the branch and the changes: as the bottom row's.
+    pub chips: FooterLook,
+    /// How long the command took.
+    pub time: Color,
+    /// The code a failed command ended with.
+    pub failed: Color,
+}
+
+/// What `heading` shows, part by part, each part's runs in their
+/// colors.
+fn parts(heading: &Heading, look: &HeadingLook) -> Vec<Vec<(String, Color)>> {
+    let mut parts = Vec::new();
+    if let Some(folder) = &heading.folder {
+        parts.push(vec![(folder.clone(), look.chips.folder)]);
+    }
+    if let Some(branch) = &heading.branch {
+        parts.push(vec![(format!("git:({branch})"), look.chips.branch)]);
+    }
+    if let Some(changes) = &heading.changes {
+        parts.push(change_runs(changes, &look.chips));
+    }
+    if let Some(code) = heading.failed {
+        parts.push(vec![(format!("\u{2718} {code}"), look.failed)]);
+    }
+    if let Some(time) = &heading.time {
+        parts.push(vec![(time.clone(), look.time)]);
+    }
+    parts
+}
+
+impl Renderer {
+    /// Draw `grid`'s headings on their rows of `pane`, `cols` cells
+    /// wide, in `look`'s colors.
+    pub(super) fn headings(
+        &mut self,
+        grid: &TerminalGrid,
+        pane: &PaneCells,
+        look: &HeadingLook,
+        instances: &mut Vec<CellInstance>,
+    ) {
+        if grid.headings.is_empty() {
+            return;
+        }
+        let ui = self.ui.clone();
+        let size = measure::px(measure::LABEL_PT, self.ui_scale);
+        let line_h = ui_line_height(size);
+        let gap = measure::px(measure::FOOTER_GAP, self.ui_scale);
+        let right = pane.x + flux_types::num::f32_from_usize(grid.cols) * pane.cell_w;
+        let mut canvas = self.canvas(&ui, instances);
+        for heading in &grid.headings {
+            let top = pane.row_y(heading.row);
+            if top + pane.cell_h > pane.bottom + 0.5 {
+                continue;
+            }
+            let y = (top + (pane.cell_h - line_h) / 2.0).round();
+            let mut x = pane.x;
+            'parts: for part in parts(heading, look) {
+                for (text, color) in part {
+                    let line = canvas.code(&text, size);
+                    if x + line.width > right {
+                        break 'parts;
+                    }
+                    canvas.draw(&line, x, y, color);
+                    x += line.width;
+                }
+                x += gap;
+            }
+        }
+    }
+}

@@ -99,13 +99,17 @@ __flux_update_cwd() {
     printf '\x1b]7;file://%s%s\x1b\\' "$HOST" "$encoded"
 }
 
-# Wrap PROMPT with A (start) and B (end) markers. Re-checked every
-# prompt because themes (powerlevel10k etc.) rewrite PROMPT from their
-# own precmd hooks; runs LAST in precmd_functions so it wraps the
-# final prompt.
+# Flux draws each block's heading itself (the folder, the branch, how
+# long it took), so the shell draws no prompt: a blank row for the
+# heading, then A (start) and B (end) with nothing between, and no
+# right prompt. Set every prompt, because themes (oh-my-zsh,
+# powerlevel10k) set their own from their precmd hooks; runs LAST in
+# precmd_functions so it has the last word. On SIGWINCH zle draws only
+# the last line again, the marks, so the blank row stays and the
+# block is marked again.
 __flux_wrap_prompt() {
-    [[ $PROMPT == *$'\x1b]133;B'* ]] && return 0
-    PROMPT=$'%{\x1b]133;A\x1b\\%}'"$PROMPT"$'%{\x1b]133;B\x1b\\%}'
+    PROMPT=$'\n%{\x1b]133;A\x1b\\%}%{\x1b]133;B\x1b\\%}'
+    RPROMPT=''
 }
 
 # Order matters: __flux_command_finished MUST run first so $? is still

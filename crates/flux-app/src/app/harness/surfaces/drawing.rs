@@ -84,7 +84,12 @@ fn no_shell_shows_a_cursor_while_the_column_has_the_focus() {
     let view = |t: &TestApp| {
         let tab = t.app.term.mux.focused_tab().unwrap();
         let front = tab.shell_in_front().map(|pane| pane.id);
-        let view = crate::app::display::pane_view(tab.root.panes()[0], tab.focus, front);
+        let view = crate::app::display::pane_view(
+            tab.root.panes()[0],
+            tab.focus,
+            front,
+            crate::app::display::heading_look(&t.app.prefs.theme),
+        );
         (view.show_cursor, view.drives_clear_color)
     };
     assert_eq!(view(&t), (false, true));

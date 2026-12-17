@@ -20,12 +20,38 @@ pub(in crate::app) fn pane_view(
     pane: &crate::mux::Pane,
     focus: u64,
     front: Option<u64>,
+    headings: flux_renderer::HeadingLook,
 ) -> flux_renderer::PaneView {
     flux_renderer::PaneView {
         origin: [pane.viewport.x, pane.viewport.y],
         bottom_anchor: !pane.terminal.is_alt_screen(),
         show_cursor: pane.id == focus && pane.program_has_keys(),
         drives_clear_color: Some(pane.id) == front,
+        headings,
+    }
+}
+
+/// The colors of the blocks' headings from `theme`: the folder, branch
+/// and changes as the bottom row has them, the time cyan, a failed
+/// code red.
+pub(in crate::app) const fn heading_look(
+    theme: &flux_types::ResolvedTheme,
+) -> flux_renderer::HeadingLook {
+    flux_renderer::HeadingLook {
+        chips: super::footer::footer_look(theme),
+        time: theme.ansi[6],
+        failed: theme.ansi[1],
+    }
+}
+
+/// `grid`'s headings as shown: each folder from the home folder as `~`.
+fn show_headings(grid: &mut flux_types::TerminalGrid) {
+    for heading in &mut grid.headings {
+        if let Some(folder) = heading.folder.take() {
+            heading.folder = Some(super::sidebar::folder_in_full(std::path::Path::new(
+                &folder,
+            )));
+        }
     }
 }
 
@@ -57,10 +83,13 @@ impl App {
         };
         let focus = tab.focus;
         let front = tab.shell_in_front().map(|pane| pane.id);
+        let look = heading_look(&self.prefs.theme);
         let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
         for pane in tab.visible_panes_mut() {
-            let view = pane_view(pane, focus, front);
-            frames.push((pane.id, pane.terminal.grid_snapshot(), view));
+            let view = pane_view(pane, focus, front, look);
+            let mut grid = pane.terminal.grid_snapshot();
+            show_headings(&mut grid);
+            frames.push((pane.id, grid, view));
         }
         let Some(renderer) = &mut self.view.renderer else {
             return;

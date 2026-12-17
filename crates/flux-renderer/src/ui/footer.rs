@@ -127,7 +127,14 @@ fn runs(chip: &Chip, cells: usize, look: &FooterLook) -> Vec<(String, Color)> {
     if chip.kind != ChipKind::Changes {
         return vec![(cut(chip, cells), look.of(chip.kind))];
     }
-    let words: Vec<&str> = chip.text.split(' ').collect();
+    change_runs(&chip.text, look)
+}
+
+/// The changes `text` (`3 · +120 −14`) a run a word: one that starts
+/// with `+` drawn as added, one with `−` as removed, the rest as the
+/// count.
+pub(crate) fn change_runs(text: &str, look: &FooterLook) -> Vec<(String, Color)> {
+    let words: Vec<&str> = text.split(' ').collect();
     let last = words.len().saturating_sub(1);
     words
         .iter()
