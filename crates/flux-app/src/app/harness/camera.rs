@@ -123,9 +123,25 @@ impl Camera {
         t.type_text("echo typed in the input box");
         select_rows(&mut t, "-    println", "+    println");
         t.shoot(&self.dir, &format!("theme-{name}"));
+        self.shoot_notice(&mut t, name);
         if name == "tokyo-night-neon" {
             scene_neon_overlays(&mut t, self);
         }
+    }
+
+    /// `theme-<name>-notice`: the warning for closing the second tab
+    /// while its program runs, in the theme's notice colors. A warning
+    /// that names a tab follows you to the others, so it is taken down
+    /// here, and the first tab is back as `shoot_theme` left it.
+    fn shoot_notice(&self, t: &mut TestApp, name: &str) {
+        t.act(Action::NextTab);
+        t.act(Action::ClosePane);
+        assert!(t.notice(), "closing a busy tab warns");
+        t.shoot(&self.dir, &format!("theme-{name}-notice"));
+        t.app.notices.drop_question();
+        t.app.refresh_notice();
+        t.act(Action::PrevTab);
+        assert!(!t.notice(), "the warning is down");
     }
 }
 
