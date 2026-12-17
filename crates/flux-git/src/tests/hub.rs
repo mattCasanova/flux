@@ -140,6 +140,73 @@ fn git_missing_is_no_git() {
     assert_eq!(*error, AskError::NoGit(missing));
 }
 
+/// `root_known` asks git nothing: a folder never asked is unknown
+/// and stays so; once asked, it says what `root_of` says.
+#[test]
+fn root_known_asks_nothing() {
+    let repo = Repo::new("hub-known");
+    let calls = scratch(&repo, "calls");
+    let git = then_git(&repo, &format!("echo \"$*\" >> '{}'", calls.display()));
+    let mut setup = Setup::new(git);
+    assert!(setup.hub.root_known(repo.root()).is_none());
+    assert!(setup.pool.wait_idle(ROOM));
+    assert!(setup.hub.root_known(repo.root()).is_none());
+    assert!(!calls.exists(), "git was asked");
+    setup.hub.root_of(repo.root());
+    assert!(matches!(
+        setup.hub.root_known(repo.root()),
+        Some(RootIs::Asking)
+    ));
+    assert_eq!(folders_read(&setup.settle()), [repo.root()]);
+    let Some(RootIs::Is(root)) = setup.hub.root_known(repo.root()) else {
+        panic!("no root known")
+    };
+    assert_eq!(root.path(), repo.root());
+    let text = std::fs::read_to_string(calls).unwrap();
+    assert_eq!(text.matches("rev-parse").count(), 1, "{text}");
+}
+
+/// Asked again, a folder that was in no repository is asked of git
+/// once more, and found in the repository made there since. A
+/// question in flight, or a root known, is not asked again.
+#[test]
+fn asking_a_folder_again_drops_its_error_only() {
+    let repo = Repo::new("hub-ask-again");
+    let plain = scratch(&repo, "plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let (calls, go) = (scratch(&repo, "calls"), scratch(&repo, "go"));
+    let hold = format!(
+        "echo \"$*\" >> '{}'; until [ -e '{}' ]; do sleep 0.01; done",
+        calls.display(),
+        go.display()
+    );
+    let mut setup = Setup::new(then_git(&repo, &hold));
+    setup.hub.root_of(&plain);
+    until_made(&calls);
+    setup.hub.ask_folder_again(&plain);
+    make(&go);
+    assert_eq!(folders_read(&setup.settle()), [plain.as_path()]);
+    assert!(matches!(
+        setup.hub.root_known(&plain),
+        Some(RootIs::Not(AskError::NotARepository(_)))
+    ));
+
+    repo.plain_git_in(&plain, &["init", "-q", "-b", "main"]);
+    setup.hub.ask_folder_again(&plain);
+    assert!(matches!(setup.hub.root_known(&plain), Some(RootIs::Asking)));
+    assert_eq!(folders_read(&setup.settle()), [plain.as_path()]);
+    let Some(RootIs::Is(root)) = setup.hub.root_known(&plain) else {
+        panic!("no root known")
+    };
+    assert_eq!(root.path(), plain.canonicalize().unwrap());
+
+    setup.hub.ask_folder_again(&plain);
+    assert!(matches!(setup.hub.root_known(&plain), Some(RootIs::Is(_))));
+    assert_eq!(setup.settle().len(), 0);
+    let text = std::fs::read_to_string(calls).unwrap();
+    assert_eq!(text.matches("rev-parse").count(), 2, "{text}");
+}
+
 /// The first status is held on `go` while two more refreshes come:
 /// they make one more run, not two.
 #[test]
