@@ -48,6 +48,7 @@ mod groups;
 mod guarded_press;
 mod history;
 mod history_panel;
+mod least_width;
 mod links;
 mod live_settings;
 mod menu_bar;

@@ -19,6 +19,9 @@ pub(crate) struct View {
     pub(crate) window: Option<Arc<Window>>,
     /// Size and scale of the drawing surface.
     pub(crate) screen: Screen,
+    /// The least width last given the window, in pixels: room for the
+    /// panes' fewest columns beside the sidebar.
+    pub(crate) least_width: Option<u32>,
     pub(crate) renderer: Option<flux_renderer::Renderer>,
     /// Text size as changed at runtime (`font_bigger` & co.), in
     /// points. Starts at `[font] size`; not written back to the config.
@@ -47,6 +50,7 @@ impl View {
         Self {
             window: None,
             screen: Screen::default(),
+            least_width: None,
             renderer: None,
             font_size: config.font.size,
             window_hidden: false,
