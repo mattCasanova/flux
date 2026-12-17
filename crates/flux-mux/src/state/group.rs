@@ -115,8 +115,8 @@ impl MuxState {
     ///
     /// # Errors
     ///
-    /// [`GroupsFull`](crate::GroupsFull) if nine groups are open
-    /// ([`MAX_GROUPS`]); then as [`Self::create_tab`]:
+    /// [`GroupsFull`] if nine groups are open, the most there may be;
+    /// then as [`Self::create_tab`]:
     /// [`TabsFull`](crate::TabsFull) if the most tabs are open, or the
     /// shell does not start. No group is added and no shell started
     /// for the first two.
