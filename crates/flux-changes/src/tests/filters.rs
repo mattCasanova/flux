@@ -18,3 +18,29 @@ fn only_the_repository_s_own_filter_drivers_are_named() {
     let bad = filters::parse(b"local\0filter.clean\0", End::Whole).unwrap_err();
     assert_eq!(bad.why, "a key that is not `filter.<name>.<key>`");
 }
+
+/// The error names the pair it could not read, counted from 1.
+#[test]
+fn a_pair_that_cannot_be_read_is_named_by_its_place() {
+    let cases: [(&[u8], usize, &str); 3] = [
+        (
+            b"local\0filter.a.clean\0local\0filter.\0",
+            2,
+            "a key that is not `filter.<name>.<key>`",
+        ),
+        (
+            b"local\0filter..clean\0",
+            1,
+            "a key that is not `filter.<name>.<key>`",
+        ),
+        (
+            b"local\0filter.a.clean\0global\0filter.b.clean\0worktree\0",
+            3,
+            "a scope with no key after it",
+        ),
+    ];
+    for (listed, at, why) in cases {
+        let unread = filters::parse(listed, End::Whole).unwrap_err();
+        assert_eq!((unread.at, unread.why), (at, why), "{listed:?}");
+    }
+}
