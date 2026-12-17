@@ -13,15 +13,16 @@ pub enum End {
     Cut,
 }
 
-/// Output of git's that Flux could not read.
+/// Output of git's that Flux could not read. It is shown whole, as
+/// its `Display` writes it; only `why` is read alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unread {
     /// What was being read: `git status`, a diff, a count of lines.
-    pub what: &'static str,
+    pub(crate) what: &'static str,
     /// Which record (or line) it was, from 1.
-    pub at: usize,
-    /// The record as text, cut short (`SHOWN` characters at most).
-    pub record: String,
+    pub(crate) at: usize,
+    /// The record as text, cut short ([`SHOWN`] characters at most).
+    pub(crate) record: String,
     /// What was wrong with it.
     pub why: &'static str,
 }
