@@ -78,3 +78,5 @@ pane_accent = "#6fb3e8e6"
 
 input_rule   = "#283a4f"
 input_prompt = "#6fb3e8"
+
+scrolled_bg = "#25303e"

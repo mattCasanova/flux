@@ -108,6 +108,15 @@ impl Preferences {
         self.themes.file_of(self.config.theme.name.as_deref()?)
     }
 
+    /// Hand `renderer` the colors in use: the window's background,
+    /// the chrome's, and the padding's tint while scrolled up, which
+    /// follows the theme when the config asks for the theme's own.
+    pub(crate) fn show_colors(&self, renderer: &mut flux_renderer::Renderer) {
+        renderer.set_clear_color(self.theme.background);
+        renderer.set_ui_theme(self.theme.ui.clone());
+        renderer.set_scrolled_background(self.config.scrollback.tint(&self.theme.ui));
+    }
+
     /// What fills the padding while a full-screen program runs
     /// (`[theme] alt_screen_background`).
     pub(crate) fn alt_bg_policy(&self) -> flux_renderer::AltBgPolicy {

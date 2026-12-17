@@ -23,6 +23,28 @@ fn two_colors_make_a_theme() {
     assert!(theme.ui.popup_bg.r > 0.8);
 }
 
+/// A theme's own `scrolled_bg` is its tint while scrolled up; one
+/// that leaves it out has the one worked out from its palette.
+#[test]
+fn a_theme_sets_its_own_scrolled_tint_or_has_one_worked_out() {
+    let base = "background = \"#101010\"\nforeground = \"#f0f0f0\"\n";
+    let own = parse(&format!("{base}[ui]\nscrolled_bg = \"#203040\"\n"), "own").unwrap();
+    assert_eq!(own.problems, Vec::<String>::new());
+    assert_eq!(
+        own.theme.ui.scrolled_bg,
+        Color::from_hex("#203040").unwrap()
+    );
+
+    let plain = parse(base, "plain").unwrap().theme;
+    let worked_out = UiColors::from_palette(
+        &plain.ansi,
+        plain.foreground,
+        plain.background,
+        plain.cursor,
+    );
+    assert_eq!(plain.ui.scrolled_bg, worked_out.scrolled_bg);
+}
+
 /// What can be used is used; what cannot is named, line by line.
 #[test]
 fn a_theme_with_mistakes_still_loads_and_names_each_one() {

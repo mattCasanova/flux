@@ -22,6 +22,9 @@
 # failed header, red (#e06c75) mixed 25% into cursor grey (#2c323c),
 # giving #59404a; behind the notice, red mixed 6% into the background
 # (#282c34), giving #333038.
+# Made for Flux, as the source has no color for it: the window's
+# edge while scrolled up, the foreground (#abb2bf) mixed 8% into the
+# background (#282c34), giving #32373f.
 name = "One Dark"
 
 background = "#282c34"
@@ -97,3 +100,5 @@ pane_accent = "#61afefe6"
 
 input_rule   = "#3e4452"
 input_prompt = "#61afef"
+
+scrolled_bg = "#32373f"

@@ -415,8 +415,7 @@ impl App {
             pane.terminal.set_theme(self.prefs.theme.clone());
         }
         if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_clear_color(self.prefs.theme.background);
-            renderer.set_ui_theme(self.prefs.theme.ui.clone());
+            self.prefs.show_colors(renderer);
         }
         // Chrome that is only redrawn when its content changes was
         // drawn in the old colors.

@@ -1,0 +1,109 @@
+//! The window's edge while scrolled up into history: no tint, a fixed
+//! one, or the theme's own, which follows the theme on show.
+
+use winit::keyboard::NamedKey;
+
+use crate::keys::Action;
+
+use super::scratch::{Scratch, built_in, rgb, shipped_config_with};
+use super::shared::{fill_scrollback, offset};
+use super::test_app::TestApp;
+
+/// An app whose config has `line` in place of the shipped
+/// `scrolled_background` comment, followed in `scratch`, with a pane
+/// full of history and the view at its live tail.
+fn with_history(scratch: &Scratch, line: &str) -> Option<TestApp> {
+    let text = shipped_config_with("# scrolled_background = \"theme\"", line);
+    let mut t = TestApp::watching_config(scratch, &text)?;
+    fill_scrollback(&mut t, 0);
+    Some(t)
+}
+
+impl TestApp {
+    /// Scroll a page up into history, and say that the view is there.
+    fn scroll_up(&mut self) {
+        self.act(Action::ScrollPageUp);
+        assert!(offset(self) > 0, "scrolled up");
+    }
+
+    /// Pick the theme the picker lists after the one in use, as a
+    /// preview: the picker stays open.
+    fn preview_next_theme(&mut self) {
+        self.act(Action::PickTheme);
+        self.key(NamedKey::ArrowDown);
+        assert!(self.picker_open());
+    }
+}
+
+/// With "theme", the edge is the background at the live tail and the
+/// theme's own tint scrolled up. The picker's preview, Esc and Enter
+/// each bring the tint of the theme they put on show.
+#[test]
+fn the_themes_tint_follows_the_theme_on_show() {
+    let scratch = Scratch::new("scrolled-theme");
+    let Some(mut t) = with_history(&scratch, "scrolled_background = \"theme\"") else {
+        return;
+    };
+    let storm = built_in("tokyo-night-storm");
+    assert_eq!(t.edge_color(), rgb(storm.background), "at the live tail");
+    t.scroll_up();
+    assert_ne!(rgb(storm.ui.scrolled_bg), rgb(storm.background));
+    assert_eq!(t.edge_color(), rgb(storm.ui.scrolled_bg));
+
+    t.preview_next_theme();
+    let night = built_in("tokyo-night");
+    assert_eq!(t.app.prefs.theme, night);
+    assert_ne!(rgb(night.ui.scrolled_bg), rgb(storm.ui.scrolled_bg));
+    assert_eq!(t.edge_color(), rgb(night.ui.scrolled_bg), "the preview");
+    t.key(NamedKey::Escape);
+    assert_eq!(t.edge_color(), rgb(storm.ui.scrolled_bg), "put back");
+
+    t.act(Action::PickTheme);
+    t.type_text("latte");
+    t.key(NamedKey::Enter);
+    let latte = built_in("catppuccin-latte");
+    assert_eq!(t.app.prefs.theme, latte);
+    assert_eq!(t.edge_color(), rgb(latte.ui.scrolled_bg), "the one kept");
+    assert!(offset(&t) > 0, "still scrolled up");
+}
+
+/// A fixed color is the edge scrolled up under every theme: the
+/// preview and the theme kept leave it as it was.
+#[test]
+fn a_fixed_tint_stays_whatever_the_theme() {
+    let scratch = Scratch::new("scrolled-fixed");
+    let Some(mut t) = with_history(&scratch, "scrolled_background = \"#123456\"") else {
+        return;
+    };
+    let fixed = [0x12, 0x34, 0x56, 255];
+    t.scroll_up();
+    assert_eq!(t.edge_color(), fixed);
+
+    t.preview_next_theme();
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
+    assert_eq!(t.edge_color(), fixed, "the preview");
+    t.key(NamedKey::Enter);
+    assert_eq!(t.app.prefs.theme, built_in("tokyo-night"));
+    assert_eq!(t.edge_color(), fixed, "the one kept");
+}
+
+/// With the key left out the edge is the theme's background, scrolled
+/// up or not, before a theme change and after.
+#[test]
+fn without_the_key_the_edge_is_never_tinted() {
+    let scratch = Scratch::new("scrolled-none");
+    let Some(mut t) = with_history(&scratch, "# scrolled_background = \"theme\"") else {
+        return;
+    };
+    t.scroll_up();
+    assert_eq!(
+        t.edge_color(),
+        rgb(built_in("tokyo-night-storm").background)
+    );
+
+    t.preview_next_theme();
+    t.key(NamedKey::Enter);
+    let night = built_in("tokyo-night");
+    assert_eq!(t.app.prefs.theme, night);
+    assert_eq!(t.edge_color(), rgb(night.background));
+}

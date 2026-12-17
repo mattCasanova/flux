@@ -17,6 +17,9 @@
 # header, love (#eb6f92) mixed 25% into overlay (#26233a), giving
 # #573650; behind the notice, love mixed 18% into base (#191724),
 # giving #3f2738.
+# Made for Flux, as the source has no color for it: the window's
+# edge while scrolled up, the foreground (#e0def4) mixed 8% into the
+# background (#191724), giving #292735.
 name = "Rosé Pine"
 
 background = "#191724"
@@ -92,3 +95,5 @@ pane_accent = "#c4a7e7e6"
 
 input_rule   = "#403d52"
 input_prompt = "#c4a7e7"
+
+scrolled_bg = "#292735"

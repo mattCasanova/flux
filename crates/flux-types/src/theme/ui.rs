@@ -100,6 +100,10 @@ pub struct UiColors {
     pub input_rule: Color,
     /// The input box's `❯`. Takes `accent` unless the theme sets it.
     pub input_prompt: Color,
+    /// The window's padding while the view is scrolled up into
+    /// history, when the config asks for the theme's tint
+    /// (`[scrollback] scrolled_background = "theme"`).
+    pub scrolled_bg: Color,
 }
 
 impl UiColors {
@@ -157,6 +161,7 @@ impl UiColors {
             pane_accent: with_alpha(accent, 0.9),
             input_rule: hex("#4d5473"),
             input_prompt: accent,
+            scrolled_bg: scrolled(background, foreground),
         }
     }
 
@@ -227,6 +232,7 @@ impl UiColors {
             pane_accent: with_alpha(accent, 0.9),
             input_rule: toward_text(0.22),
             input_prompt: accent,
+            scrolled_bg: scrolled(background, foreground),
         }
     }
 
@@ -267,6 +273,16 @@ impl UiColors {
     }
 }
 
+/// How far toward the text the scrolled tint moves the background.
+const SCROLLED: f32 = 0.08;
+
+/// The padding's tint while the view is scrolled up: the background
+/// moved a little toward the text, so it is told from the background
+/// and stays fainter than a selection.
+fn scrolled(background: Color, foreground: Color) -> Color {
+    blend(background, foreground, SCROLLED)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::shade::{contrast, luminance};
@@ -300,6 +316,30 @@ mod tests {
 
     fn gray(v: f32) -> Color {
         Color::new(v, v, v, 1.0)
+    }
+
+    /// The tint while scrolled up is the background moved 8% toward
+    /// the text, by either rule, on a dark theme and a light one: told
+    /// from the background, and short of a selection's strength.
+    #[test]
+    fn the_scrolled_tint_is_the_background_a_little_toward_the_text() {
+        let ansi = [gray(0.5); 16];
+        for (background, text, want) in [(0.1, 0.9, 0.164), (0.95, 0.2, 0.89)] {
+            let (background, text) = (gray(background), gray(text));
+            for ui in [
+                UiColors::from_palette(&ansi, text, background, text),
+                UiColors::derive(&ansi, text, background, text),
+            ] {
+                let tint = ui.scrolled_bg;
+                let near = [tint.r, tint.g, tint.b, tint.a]
+                    .into_iter()
+                    .zip([want, want, want, 1.0])
+                    .all(|(got, want)| (got - want).abs() < 1e-6);
+                assert!(near, "{tint:?}, not a gray of {want}");
+                let apart = contrast(tint, background);
+                assert!((1.1..1.3).contains(&apart), "{apart}");
+            }
+        }
     }
 
     /// Gray chrome with this divider, sidebar and focused row.

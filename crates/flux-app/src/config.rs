@@ -14,11 +14,13 @@ use std::path::Path;
 use crate::platform;
 
 mod edit;
+mod scrollback;
 mod shell;
 mod theme;
 mod usable;
 
 pub(crate) use edit::{edit_toml_file, set_in_place, set_theme_name, set_values};
+pub(crate) use scrollback::ScrollbackConfig;
 pub(crate) use shell::ShellConfig;
 pub(crate) use theme::ThemeConfig;
 
@@ -309,31 +311,6 @@ impl Default for SidebarConfig {
 impl Default for BlocksConfig {
     fn default() -> Self {
         Self { enabled: true }
-    }
-}
-
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct ScrollbackConfig {
-    /// Scrollback capacity in lines. 0 disables history entirely.
-    #[serde(default = "default_scrollback_lines")]
-    pub lines: usize,
-    /// Optional "#rrggbb" padding tint shown while scrolled up into
-    /// history — a quiet visual cue that you're not at the live tail.
-    /// Unset = padding never changes.
-    #[serde(default)]
-    pub scrolled_background: Option<String>,
-}
-
-const fn default_scrollback_lines() -> usize {
-    10_000
-}
-
-impl Default for ScrollbackConfig {
-    fn default() -> Self {
-        Self {
-            lines: default_scrollback_lines(),
-            scrolled_background: None,
-        }
     }
 }
 

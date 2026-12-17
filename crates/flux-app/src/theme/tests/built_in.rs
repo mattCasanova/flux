@@ -162,6 +162,7 @@ fn ui_slots() -> Vec<(&'static str, ReadSlot)> {
         ("pane_accent", |ui| ui.pane_accent),
         ("input_rule", |ui| ui.input_rule),
         ("input_prompt", |ui| ui.input_prompt),
+        ("scrolled_bg", |ui| ui.scrolled_bg),
     ]
 }
 
@@ -233,6 +234,44 @@ fn built_in_themes_have_readable_chrome() {
             assert!(
                 contrast >= least,
                 "{name}: {what} is {contrast:.2}, under {least:.2}"
+            );
+        }
+    }
+}
+
+/// The least contrast a built-in theme's tint while scrolled up has
+/// on its background: enough to be told from it. Solarized Light's is
+/// the faintest, 1.096.
+const SCROLLED_FLOOR: f32 = 1.09;
+
+/// The most: a quiet tint, never the strength of a selection.
+/// Dracula's is the strongest, 1.265; selections as drawn are 1.23 to
+/// 1.89.
+const SCROLLED_CEILING: f32 = 1.3;
+
+/// Each built-in theme's tint while scrolled up, its own and the one
+/// worked out from its palette, can be told from its background and
+/// is fainter than the ceiling and than its own selection as drawn.
+#[test]
+fn built_in_scrolled_tints_are_seen_and_quiet() {
+    for (name, _) in BUILT_IN {
+        let theme = Themes::built_in().load(name).unwrap().theme;
+        let (ground, ui) = (theme.background, &theme.ui);
+        let selection = flux_types::contrast(flux_types::tinted(ground, ui.selection), ground);
+        let worked_out =
+            UiColors::from_palette(&theme.ansi, theme.foreground, ground, theme.cursor);
+        for (tint, whose) in [
+            (ui.scrolled_bg, "own"),
+            (worked_out.scrolled_bg, "worked out"),
+        ] {
+            let apart = flux_types::contrast(tint, ground);
+            assert!(
+                (SCROLLED_FLOOR..=SCROLLED_CEILING).contains(&apart),
+                "{name}: its {whose} tint is {apart:.3}"
+            );
+            assert!(
+                apart < selection,
+                "{name}: {whose} {apart:.3}, selection {selection:.3}"
             );
         }
     }

@@ -8,6 +8,9 @@
 # what is raised, waveBlue1 and 2 for the popup menu, winterRed
 # behind errors, crystalBlue for the accent).
 # Rewritten into Flux's theme format; no color changed.
+# Made for Flux, as the source has no color for it: the window's
+# edge while scrolled up, the foreground (#dcd7ba) mixed 8% into the
+# background (#1f1f28), giving #2e2e34.
 name = "Kanagawa"
 
 background = "#1f1f28"
@@ -83,3 +86,5 @@ pane_accent = "#7e9cd8e6"
 
 input_rule   = "#54546d"
 input_prompt = "#7e9cd8"
+
+scrolled_bg = "#2e2e34"

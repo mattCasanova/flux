@@ -12,7 +12,6 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use flux_terminal::LocalDomain;
-use flux_types::Color;
 
 use super::{App, MIN_INPUT_BAR_ROWS};
 
@@ -194,17 +193,8 @@ impl App {
             self.prefs.config.window.padding_horizontal * self.view.screen.scale,
             self.prefs.config.window.padding_vertical * self.view.screen.scale,
         );
-        renderer.set_clear_color(self.prefs.theme.background);
-        renderer.set_ui_theme(self.prefs.theme.ui.clone());
-
+        self.prefs.show_colors(renderer);
         renderer.set_alt_bg_policy(self.prefs.alt_bg_policy());
-
-        if let Some(hex) = &self.prefs.config.scrollback.scrolled_background {
-            match Color::from_hex(hex) {
-                Some(color) => renderer.set_scrolled_background(Some(color)),
-                None => log::warn!("invalid [scrollback] scrolled_background {hex:?}"),
-            }
-        }
     }
 }
 
