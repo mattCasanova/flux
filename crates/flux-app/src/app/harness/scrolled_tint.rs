@@ -107,3 +107,34 @@ fn without_the_key_the_edge_is_never_tinted() {
     assert_eq!(t.app.prefs.theme, night);
     assert_eq!(t.edge_color(), rgb(night.background));
 }
+
+/// A save that changes only `scrolled_background` is taken at once,
+/// with the view scrolled up and no theme change: none to "theme",
+/// "theme" to a hex, a hex to none. Flux says it was applied, not
+/// that it waits for the next launch.
+#[test]
+fn a_saved_scrolled_background_is_taken_at_once() {
+    let scratch = Scratch::new("scrolled-saved");
+    let none = "# scrolled_background = \"theme\"";
+    let Some(mut t) = with_history(&scratch, none) else {
+        return;
+    };
+    t.scroll_up();
+    let storm = built_in("tokyo-night-storm");
+    assert_eq!(t.edge_color(), rgb(storm.background));
+    for (line, edge) in [
+        ("scrolled_background = \"theme\"", rgb(storm.ui.scrolled_bg)),
+        ("scrolled_background = \"#123456\"", [0x12, 0x34, 0x56, 255]),
+        (none, rgb(storm.background)),
+    ] {
+        let saved = shipped_config_with(none, line);
+        std::fs::write(scratch.dir().join("config.toml"), saved).unwrap();
+        t.look();
+        assert_eq!(t.edge_color(), edge, "{line}");
+        assert_eq!(t.notice_text(), "config applied", "{line}");
+        assert_eq!(t.app.notices.waiting(), Vec::<&str>::new(), "{line}");
+        assert!(offset(&t) > 0, "still scrolled up");
+        t.app.notices.drop_passing();
+        t.app.refresh_notice();
+    }
+}
