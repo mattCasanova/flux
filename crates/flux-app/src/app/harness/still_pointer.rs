@@ -85,8 +85,9 @@ fn a_second_press_where_a_close_button_came_closes_nothing() {
     assert_eq!(t.fronts(), (4, 4), "and not selected");
 }
 
-/// Once the pointer has moved, the row under it is lit again and a
-/// press on it works as ever: tab 3 is shown, and is group 2's front.
+/// Once the pointer has moved, even back to where it was, the row
+/// under it is lit again and a press on it works as ever: tab 3 is
+/// shown, and is group 2's front.
 #[test]
 fn once_the_pointer_moves_a_press_on_that_row_works() {
     let Some(mut t) = a_closed_group_below() else {
@@ -97,6 +98,8 @@ fn once_the_pointer_moves_a_press_on_that_row_works() {
     t.press_here();
     t.move_to(x - 20.0, y);
     assert_eq!(t.app.sidebar.hover, Some(3), "tab 3's row");
+    t.move_to(x, y);
+    assert_eq!(t.app.sidebar.hover, Some(3), "back where it pressed");
     assert!(t.sidebar_close_shown(3).is_some(), "with its close button");
     t.press_here();
     assert_eq!(t.fronts(), (3, 3));
