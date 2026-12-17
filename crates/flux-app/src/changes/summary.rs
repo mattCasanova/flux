@@ -3,9 +3,9 @@
 
 use std::collections::HashMap;
 
-use flux_changes::numstat::{self, Lines};
+use flux_changes::numstat::{self, Lines, Stat};
 use flux_changes::path::GitPath;
-use flux_changes::status::{Entry, Head};
+use flux_changes::status::{Entry, Head, Letter};
 
 use super::AskError;
 use super::ask::Git;
@@ -48,10 +48,12 @@ pub(crate) enum Count {
     /// Nothing to count: no change on this side, or one git does not
     /// count (a file it does not track, a file in conflict).
     Uncounted,
-    /// git listed a change on this side and gave no count for it: the
-    /// tree changed between the two questions, or the repository's
-    /// config has the two find renames differently
-    /// (`status.renameLimit` and `diff.renameLimit`).
+    /// git listed a change on this side and gave no count for it, or
+    /// a count of another change: one that pairs the file with another
+    /// path than the list does, or with none. The tree changed between
+    /// the two questions, or the repository's config has the two find
+    /// renames differently (`status.renameLimit` and
+    /// `diff.renameLimit`): the number would not be of what is shown.
     Missing,
 }
 
@@ -80,8 +82,8 @@ impl Git {
             .entries
             .into_iter()
             .map(|entry| File {
-                staged: count_of(&staged_lines, &entry, entry.stands.staged().is_some()),
-                changed: count_of(&tree_lines, &entry, entry.stands.changed().is_some()),
+                staged: count_of(&staged_lines, &entry, entry.stands.staged()),
+                changed: count_of(&tree_lines, &entry, entry.stands.changed()),
                 entry,
             })
             .collect();
@@ -101,7 +103,7 @@ impl Git {
 
 /// Each path's count. git gives one row a path; a second is logged,
 /// and the first kept.
-fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, Lines> {
+fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, &Stat> {
     let mut counts = HashMap::new();
     for stat in &stats.stats {
         if counts.contains_key(&stat.path) {
@@ -110,26 +112,38 @@ fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, Lines> {
                 stat.path.shown()
             );
         } else {
-            counts.insert(&stat.path, stat.lines);
+            counts.insert(&stat.path, stat);
         }
     }
     counts
 }
 
-/// The count for `entry` on a side, which `has_side` says it has a
-/// change on.
-fn count_of(counts: &HashMap<&GitPath, Lines>, entry: &Entry, has_side: bool) -> Count {
-    if !has_side {
+/// The count for `entry` on a side, whose change on it is `letter`.
+fn count_of(counts: &HashMap<&GitPath, &Stat>, entry: &Entry, letter: Option<Letter>) -> Count {
+    let Some(letter) = letter else {
         return Count::Uncounted;
-    }
-    let Some(lines) = counts.get(&entry.path) else {
+    };
+    let Some(stat) = counts.get(&entry.path) else {
         log::debug!(
             "changes: git counted no lines for {}, which it listed",
             entry.path.shown()
         );
         return Count::Missing;
     };
-    Count::Lines(*lines)
+    let listed_from = match letter {
+        Letter::Renamed | Letter::Copied => entry.from.as_ref(),
+        Letter::Modified | Letter::TypeChanged | Letter::Added | Letter::Deleted => None,
+    };
+    if stat.from.as_ref() != listed_from {
+        log::debug!(
+            "changes: git counted {} as from {:?} and listed it as from {:?}",
+            entry.path.shown(),
+            stat.from.as_ref().map(GitPath::shown),
+            listed_from.map(GitPath::shown)
+        );
+        return Count::Missing;
+    }
+    Count::Lines(stat.lines)
 }
 
 fn totals(files: &[File]) -> Totals {

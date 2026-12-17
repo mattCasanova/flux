@@ -133,13 +133,35 @@ fn a_rename_in_the_tree_is_counted_as_a_rename() {
     );
 }
 
-/// Where the repository's config has status pass over renames that
-/// the count finds, status lists the file moved away, and the count
-/// has no row for it: its count is missing, not "nothing to count".
+/// A rename is staged, and the file changed again in the tree: the
+/// rename is the staged side's alone, and the tree's count is of a
+/// change to `b.txt`, which git pairs with nothing.
 #[test]
-fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
-    let repo = Repo::new("summary-missing");
-    // Two files moved: past a limit of one, status pairs none.
+fn a_staged_rename_changed_again_in_the_tree_is_counted_on_each_side() {
+    let repo = Repo::new("summary-rename-both");
+    repo.write("a.txt", twenty_lines(""));
+    repo.commit_all("first");
+    repo.git(&["mv", "a.txt", "b.txt"]);
+    repo.write("b.txt", twenty_lines("21\n"));
+    repo.git(&["add", "b.txt"]);
+    repo.write("b.txt", twenty_lines("21\n22\n23\n"));
+    let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
+    let [file] = &changes.files[..] else {
+        panic!("{:?}", changes.files)
+    };
+    let from = file.entry.from.as_ref().map(GitPath::shown);
+    assert_eq!(
+        (from, file.staged, file.changed),
+        (Some("a.txt".to_owned()), text(1, 0), text(2, 0))
+    );
+}
+
+/// Two files moved in the tree (`a.txt` to `b.txt`, `c.txt` to
+/// `d.txt`), with a line added to each and the moves told to git, an
+/// untracked file beside them, and the two rename limits set: past a
+/// limit of one, git pairs neither move.
+fn two_moves(name: &str, status_limit: &str, diff_limit: &str) -> Vec<(String, Count)> {
+    let repo = Repo::new(name);
     let moves = [("a.txt", "b.txt", ""), ("c.txt", "d.txt", "x\n")];
     for (from, _, start) in moves {
         repo.write(from, format!("{start}{}", twenty_lines("")));
@@ -151,21 +173,44 @@ fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
         repo.git(&["add", "-N", to]);
     }
     repo.write("untracked.txt", "new\n");
-    repo.git(&["config", "status.renameLimit", "1"]);
-    repo.git(&["config", "diff.renameLimit", "1000"]);
+    repo.git(&["config", "status.renameLimit", status_limit]);
+    repo.git(&["config", "diff.renameLimit", diff_limit]);
     let changes = repo.flux_git().changes(&repo.git_root()).unwrap();
-    let counted: Vec<(String, Count)> = changes
+    changes
         .files
         .iter()
         .map(|file| (file.entry.path.shown(), file.changed))
-        .collect();
+        .collect()
+}
+
+/// Where the repository's config has status pass over renames that
+/// the count finds, status lists each file moved away, and the count
+/// has no row for it; and it lists each new path as new, where the
+/// count is of a rename (`+1 -0`), not of a new file. Neither number
+/// is of what is shown: each is missing, not "nothing to count".
+#[test]
+fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
     assert_eq!(
-        counted,
+        two_moves("summary-missing", "1", "1000"),
         [
             ("a.txt".to_owned(), Count::Missing),
-            ("b.txt".to_owned(), text(1, 0)),
+            ("b.txt".to_owned(), Count::Missing),
             ("c.txt".to_owned(), Count::Missing),
-            ("d.txt".to_owned(), text(1, 0)),
+            ("d.txt".to_owned(), Count::Missing),
+            ("untracked.txt".to_owned(), Count::Uncounted),
+        ]
+    );
+}
+
+/// The other way round, status lists each move as a rename, and the
+/// count has the new path as a new file of 21 or 22 lines: missing.
+#[test]
+fn a_rename_git_listed_and_counted_as_a_new_file_is_said_to_be_missing() {
+    assert_eq!(
+        two_moves("summary-missing-other-way", "1000", "1"),
+        [
+            ("b.txt".to_owned(), Count::Missing),
+            ("d.txt".to_owned(), Count::Missing),
             ("untracked.txt".to_owned(), Count::Uncounted),
         ]
     );

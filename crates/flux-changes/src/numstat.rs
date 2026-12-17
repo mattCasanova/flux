@@ -19,12 +19,14 @@ pub struct Stats {
     pub cut: bool,
 }
 
-/// One file's count, under its path now. (The path a renamed file
-/// had is read past: the app has it from `git status`.)
+/// One file's count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stat {
     /// Its path now.
     pub path: GitPath,
+    /// The path it had before, for a rename or a copy. The app asks it
+    /// to see that git paired the file here as `git status` did.
+    pub from: Option<GitPath>,
     /// Its lines gained and lost.
     pub lines: Lines,
 }
@@ -60,6 +62,7 @@ pub fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
         if !name.is_empty() {
             stats.push(Stat {
                 path: GitPath::new(name),
+                from: None,
                 lines,
             });
             continue;
@@ -68,6 +71,7 @@ pub fn parse(bytes: &[u8], end: End) -> Result<Stats, Unread> {
             (Some((_, from)), Some((_, to))) if !from.is_empty() && !to.is_empty() => {
                 stats.push(Stat {
                     path: GitPath::new(to),
+                    from: Some(GitPath::new(from)),
                     lines,
                 });
             }
