@@ -42,6 +42,9 @@ fn color_detail(slot: Slot) -> &'static str {
         "pane_accent" => "The border of the pane in focus",
         "input_rule" => "The lines above and below the input box",
         "input_prompt" => "The input box's ❯",
+        "scrolled_bg" => {
+            "The window's edge while scrolled up, when scrolled_background is \"theme\""
+        }
         "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
             "A tab's status dot"
         }

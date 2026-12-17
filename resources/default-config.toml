@@ -184,8 +184,12 @@ login = "auto"
 lines = 10000
 
 # Padding tint while scrolled up into history — a quiet "not at the
-# live tail" cue. Any hex color; leave unset for no change.
-# scrolled_background = "#2a2f45"
+# live tail" cue:
+#   "theme"     the theme's own tint (its `scrolled_bg`), which
+#               changes with the theme
+#   "#rrggbb"   that color, under every theme
+# Leave it unset for no change.
+# scrolled_background = "theme"
 
 [blocks]
 # The semantic stream. With shell integration on, Flux hides the

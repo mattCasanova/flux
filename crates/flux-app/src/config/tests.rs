@@ -4,6 +4,7 @@ use super::*;
 
 mod accessibility;
 mod edit;
+mod scrollback;
 mod shell;
 mod theme;
 mod usable;

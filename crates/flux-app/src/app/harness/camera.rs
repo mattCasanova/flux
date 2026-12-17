@@ -47,6 +47,7 @@ fn snapshot_app_screens_when_asked() {
     camera.tour(&[scene_theme_picker]);
     for (name, _) in crate::theme::BUILT_IN {
         camera.shoot_theme(name);
+        camera.shoot_scrolled(name);
     }
 }
 
@@ -127,6 +128,22 @@ impl Camera {
         if name == "tokyo-night-neon" {
             scene_neon_overlays(&mut t, self);
         }
+    }
+
+    /// `theme-<name>-scrolled`: a built-in theme scrolled up a page
+    /// into history, with `[scrollback] scrolled_background =
+    /// "theme"`: the window's edge in the theme's own tint.
+    fn shoot_scrolled(&self, name: &str) {
+        let mut t = TestApp::bare_with(|config| {
+            config.theme.name = Some(name.into());
+            config.scrollback.scrolled_background = Some("theme".into());
+        })
+        .expect("a GPU is required");
+        t.app.new_tab();
+        t.feed(0, PROMPT);
+        super::shared::fill_scrollback(&mut t, 0);
+        t.act(Action::ScrollPageUp);
+        t.shoot(&self.dir, &format!("theme-{name}-scrolled"));
     }
 
     /// `theme-<name>-notice`: the warning for closing the second tab
