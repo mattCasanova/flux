@@ -101,6 +101,27 @@ fn the_wheel_moves_the_dots_with_the_block_under_a_still_pointer() {
     assert_eq!((after, frames), (under, 1));
 }
 
+/// Output arrives under a still pointer, in a pane not yet full: the
+/// rows move up (the bottom anchor gives way), and the dots move to the
+/// block now under the pointer in the frame the output asks for. Wrong
+/// build: the hover worked out with where the rows were before.
+#[test]
+fn output_moves_the_dots_with_the_block_under_a_still_pointer() {
+    let Some(mut t) = TestApp::new() else { return };
+    for i in 0..4 {
+        ran(&mut t, 0, &format!("echo {i}"), &[]);
+    }
+    t.hover_block("echo 1");
+    let before = t.app.term.terminal().unwrap().hovered_block();
+    let at = t.app.mouse.last_cursor_pos;
+    ran(&mut t, 0, "echo 4", &[]);
+    let after = t.app.term.terminal().unwrap().hovered_block();
+    let row_now = t.app.pixel_to_cell(at);
+    let under = row_now.and_then(|cell| t.app.term.terminal().unwrap().block_at_row(cell.row));
+    assert!(before.is_some() && after != before, "{before:?} {after:?}");
+    assert_eq!(after, under);
+}
+
 /// Two panes show blocks; the pointer moves from one to the other: the
 /// dots follow it, and the first pane's are gone in the same frame.
 /// Wrong build: the dots left in the pane the pointer left.

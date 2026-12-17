@@ -10,6 +10,7 @@ use flux_types::num;
 use winit::keyboard::NamedKey;
 
 use crate::app::MenuAnchor;
+use crate::app::mouse::MULTI_CLICK_WINDOW;
 use crate::keys::Action;
 
 use super::block_menu::{ran, shell_prints};
@@ -69,28 +70,34 @@ fn a_press_on_the_dots_is_no_click_on_the_header() {
 }
 
 /// In a pane so short that the menu is lifted over the dots, a second
-/// press on them closes it: it is asked before the click guard and the
-/// menu's rows. Nothing is copied or put in the box. Wrong build: the
-/// rows asked first (the press picks the row over the dots).
+/// press on them closes it, 100 ms later or once the click guard has
+/// run out: it is asked before the click guard and the menu's rows.
+/// Nothing is copied or put in the box. Wrong builds: the guard asked
+/// first (the press 100 ms later dropped, the menu left open); the rows
+/// asked first (the later press picks the row over the dots).
 #[test]
 fn over_a_menu_lifted_onto_the_dots_a_press_on_them_closes_it() {
     let Some(mut t) = TestApp::new() else { return };
     t.stop_clock();
     t.app.handle_resize(1600, 420);
     ran(&mut t, 0, "echo one", &["one"]);
-    t.press_dots("echo one");
-    let (x, y) = t.dots_center();
-    let renderer = t.app.view.renderer.as_ref().unwrap();
-    let over = renderer.overlay_hit(num::f32_from_f64(x), num::f32_from_f64(y));
-    assert!(
-        matches!(over, OverlayHit::Row(_)),
-        "the menu covers the dots: {over:?}"
-    );
-    press_again(&mut t, Duration::from_millis(100));
-    assert_eq!(
-        (t.popup_up(), t.copied(), t.input()),
-        (false, vec![], String::new())
-    );
+    for later in [Duration::from_millis(100), MULTI_CLICK_WINDOW * 2] {
+        t.press_dots("echo one");
+        let (x, y) = t.dots_center();
+        let renderer = t.app.view.renderer.as_ref().unwrap();
+        let over = renderer.overlay_hit(num::f32_from_f64(x), num::f32_from_f64(y));
+        assert!(
+            matches!(over, OverlayHit::Row(_)),
+            "the menu covers the dots: {over:?}"
+        );
+        press_again(&mut t, later);
+        assert_eq!(
+            (t.popup_up(), t.copied(), t.input()),
+            (false, vec![], String::new()),
+            "{later:?} later"
+        );
+        t.app.clock_ahead += MULTI_CLICK_WINDOW;
+    }
 }
 
 /// A right press on an output row opens the block's menu where the

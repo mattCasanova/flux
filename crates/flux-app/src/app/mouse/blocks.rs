@@ -128,15 +128,15 @@ impl App {
     /// A left press at `pos`, the focus already moved to the pane
     /// there: on a block's dots, whatever keys are held, it opens the
     /// block's menu let down from them, and is no click on the header.
-    /// It ends any run of clicks, its release is swallowed (no block is
-    /// picked out on the way up), and the pointer is guarded, as a
-    /// press on the plus is. True when it was on the dots.
+    /// It ends any run of clicks, and the pointer is guarded, as a
+    /// press on the plus is. Its release goes to the open menu, which
+    /// takes it, so no block is picked out on the way up. True when it
+    /// was on the dots.
     pub(super) fn press_on_dots(&mut self, pos: PhysicalPosition<f64>) -> bool {
         let Some(block) = self.dots_at_pixel(pos) else {
             return false;
         };
         self.mouse.end_the_run();
-        self.mouse.swallow_release = true;
         self.open_block_menu(block, MenuAnchor::Dots(block));
         self.guard_pointer();
         true

@@ -72,18 +72,22 @@ fn a_pick_of_a_block_gone_copies_nothing_and_says_so() {
     );
 }
 
-/// A change of the window's width closes the menu: the block's rows
-/// may have moved. Nothing is copied. Wrong build: a menu left open on
-/// rows that moved.
+/// A change of the window's size closes the menu: the block's rows
+/// may have moved. So does a change of its height alone, which leaves
+/// the block held (its width, and so its rows' numbers, are as they
+/// were). Nothing is copied. Wrong build: a menu left open on rows that
+/// moved.
 #[test]
 fn a_change_of_size_closes_the_menu() {
     let Some(mut t) = TestApp::new() else { return };
     ran(&mut t, 0, "echo one", &["one"]);
-    for open in [TestApp::press_dots, right_press_on] {
-        open(&mut t, "echo one");
-        t.app.handle_resize(1200, 1000);
-        assert!(!t.popup_up(), "the menu closed");
-        t.app.handle_resize(1600, 1000);
+    for (width, height) in [(1200, 1000), (1600, 800)] {
+        for open in [TestApp::press_dots, right_press_on] {
+            open(&mut t, "echo one");
+            t.app.handle_resize(width, height);
+            assert!(!t.popup_up(), "the menu closed at {width}x{height}");
+            t.app.handle_resize(1600, 1000);
+        }
     }
     assert_eq!(t.copied(), Vec::<String>::new());
 }
