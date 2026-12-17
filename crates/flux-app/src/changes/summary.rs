@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use flux_changes::numstat::{self, Lines, Stat};
+use flux_changes::numstat::{self, Lines};
 use flux_changes::path::GitPath;
 use flux_changes::status::{Entry, Head};
 
@@ -95,12 +95,21 @@ impl Git {
     }
 }
 
+/// Each path's count. git gives one row a path; a second is logged,
+/// and the first kept.
 fn by_path(stats: &numstat::Stats) -> HashMap<&GitPath, Lines> {
-    stats
-        .stats
-        .iter()
-        .map(|stat: &Stat| (&stat.path, stat.lines))
-        .collect()
+    let mut counts = HashMap::new();
+    for stat in &stats.stats {
+        if counts.contains_key(&stat.path) {
+            log::warn!(
+                "changes: git counted {} twice; the first count is kept",
+                stat.path.shown()
+            );
+        } else {
+            counts.insert(&stat.path, stat.lines);
+        }
+    }
+    counts
 }
 
 /// The count for `entry` on a side, which `has_side` says it has a

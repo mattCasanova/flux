@@ -1,4 +1,5 @@
-//! The summary of a repository's changes, from real repositories.
+//! The summary of a repository's changes, from real repositories,
+//! and from a fake git where real git does not give the case.
 
 use std::time::Duration;
 
@@ -6,8 +7,9 @@ use flux_changes::numstat::Lines;
 use flux_changes::path::GitPath;
 use flux_changes::records::Unread;
 use flux_changes::status::Head;
+use log::Level;
 
-use super::repo::Repo;
+use super::repo::{ROOM, Repo};
 use crate::changes::AskError;
 use crate::changes::summary::{Count, Totals};
 
@@ -139,6 +141,34 @@ fn a_change_git_listed_and_did_not_count_is_said_to_be_missing() {
             ("d.txt".to_owned(), text(1, 0)),
             ("untracked.txt".to_owned(), Count::Uncounted),
         ]
+    );
+}
+
+/// git counts each path once. A second row for one is logged, and
+/// the first count is kept.
+#[test]
+fn a_path_counted_twice_keeps_its_first_count_and_is_logged() {
+    let repo = Repo::new("summary-twice");
+    let hash = "0".repeat(40);
+    let script = format!(
+        r#"case " $* " in
+  *" status "*) printf '# branch.oid {hash}\000# branch.head main\0001 .M N... 100644 100644 100644 {hash} {hash} f.txt\000' ;;
+  *" diff-files "*) printf '1\t0\tf.txt\0005\t5\tf.txt\000' ;;
+  *) ;;
+esac"#
+    );
+    let git = repo.fake_git(&script, ROOM);
+    let root = repo.git_root();
+    let (changes, logged) = flux_testlog::logged(|| git.changes(&root).unwrap());
+    assert_eq!(changes.files[0].changed, text(1, 0));
+    let warned: Vec<&String> = logged
+        .iter()
+        .filter(|(level, _)| *level == Level::Warn)
+        .map(|(_, line)| line)
+        .collect();
+    assert_eq!(
+        warned,
+        ["changes: git counted f.txt twice; the first count is kept"]
     );
 }
 
