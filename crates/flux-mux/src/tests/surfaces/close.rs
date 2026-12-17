@@ -9,7 +9,7 @@ use log::Level;
 use super::super::dividers::Splits;
 use super::super::support::{mux_with_tabs, seed};
 use super::{H, ROOM, V, in_front, no_error, one_error, placed, rect_of, shells, surface_focused};
-use crate::MuxState;
+use crate::{MuxState, Page};
 
 /// Open a surface beside shell `beside`, or at the edge.
 fn open(mux: &mut MuxState, beside: Option<PaneId>) -> PaneId {
@@ -226,4 +226,14 @@ fn a_focus_naming_no_leaf_beside_a_surface_is_said() {
     });
     assert!(empty);
     assert_eq!(mux.tabs[0].root.leaf_ids(), vec![ids[0], id]);
+}
+
+/// A page's tab has no leaf in focus, and that is no bug: closing it
+/// reports it empty, for the caller to close, and says nothing.
+#[test]
+fn closing_a_pages_tab_says_nothing() {
+    let mut mux = mux_with_tabs(1);
+    mux.open_page(Page::Settings);
+    assert!(mux.focused_tab().is_some_and(|tab| tab.page().is_some()));
+    assert!(no_error(|| mux.close_focused_pane()));
 }

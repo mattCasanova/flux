@@ -48,7 +48,8 @@ struct Counts {
     /// Shells under a surface in focus that went while it kept the
     /// focus, their heir then checked as the shell in front.
     handed_on: u32,
-    /// Shells split by `split_pane` under a zoomed surface.
+    /// Shells split by `split_pane` under a zoomed surface, the zoom
+    /// then seen to have ended.
     split_under_zoom: u32,
     /// Last shells beside a surface that closed or exited: the tab was
     /// reported empty and still held the shell.
@@ -158,7 +159,13 @@ impl Run {
             let shells = self.front().root.ids();
             let target = self.pick(&shells);
             let split = self.mux.split_pane(target, axis, seed(0, 80, 24));
-            self.counts.split_under_zoom += u32::from(zoomed_surface && split.is_ok());
+            if zoomed_surface && split.is_ok() {
+                assert!(
+                    !self.front().is_zoomed(),
+                    "a split under a zoomed surface ends the zoom"
+                );
+                self.counts.split_under_zoom += 1;
+            }
             split
         };
         if let Ok(id) = split {
