@@ -10,11 +10,23 @@ use winit::keyboard::NamedKey;
 use crate::app::PopupState;
 use crate::keys::Action;
 
-use super::block_menu::{ran, shell_prints};
-use super::test_app::TestApp;
+use super::block_menu::ran;
+use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 
 /// The full reset the program may send (RIS): every block goes.
 const RESET: &[u8] = b"\x1bc";
+
+/// What a program sends to wipe the pane and run `line` again at once,
+/// as one read: the reset, a prompt, `line` run and printing `output`,
+/// and a new prompt. The new block starts on the row the first block
+/// of the pane had.
+fn wiped_and_ran(line: &str, output: &[&str]) -> Vec<u8> {
+    let mut bytes = [RESET, PROMPT, format!("{line}\r\n").as_bytes(), RUNNING].concat();
+    for row in output {
+        bytes.extend(format!("{row}\r\n").as_bytes());
+    }
+    [bytes, finished(0), PROMPT.to_vec()].concat()
+}
 
 /// Open the menu of `line`'s block by a right press on its header.
 fn right_press_on(t: &mut TestApp, line: &str) {
@@ -25,10 +37,10 @@ fn right_press_on(t: &mut TestApp, line: &str) {
 }
 
 /// The program wipes the pane (a full reset) while the menu is open,
-/// and a new block comes on the row the old one had: the menu closes
-/// at once, from its dots and from a right press. Wrong builds: a
-/// block held by its row alone (the new block taken for the old); a
-/// menu that stays open on nothing.
+/// and a new block comes on the row the old one had, in the same read:
+/// the menu closes at once, from its dots and from a right press.
+/// Wrong builds: a block held by its row alone (the new block taken
+/// for the old); a menu that stays open on nothing.
 #[test]
 fn a_menu_closes_when_its_block_is_wiped_and_another_takes_its_row() {
     let Some(mut t) = TestApp::new() else { return };
@@ -36,9 +48,7 @@ fn a_menu_closes_when_its_block_is_wiped_and_another_takes_its_row() {
         ran(&mut t, 0, "echo old", &["old"]);
         let row = t.row_of("$ echo old");
         open(&mut t, "echo old");
-        t.feed(0, RESET);
-        t.feed(0, super::test_app::PROMPT);
-        shell_prints(&mut t, 0, "echo new", &["new"]);
+        t.feed(0, &wiped_and_ran("echo new", &["new"]));
         assert_eq!(
             t.row_of("$ echo new"),
             row,
@@ -48,24 +58,30 @@ fn a_menu_closes_when_its_block_is_wiped_and_another_takes_its_row() {
         t.key(NamedKey::Enter);
         assert_eq!(t.copied(), Vec::<String>::new());
         t.feed(0, RESET);
-        t.feed(0, super::test_app::PROMPT);
+        t.feed(0, PROMPT);
     }
 }
 
 /// When the block goes between two reads of the panes (output read
-/// and not yet shown), a pick copies nothing and says the block is
-/// gone. Wrong build: a pick that copies what is on the block's row
-/// now.
+/// and not yet shown), and a new block takes its row, a pick copies
+/// nothing and says the block is gone. Wrong builds: a pick that
+/// copies what is on the block's row now; a block held by its row
+/// alone.
 #[test]
 fn a_pick_of_a_block_gone_copies_nothing_and_says_so() {
     let Some(mut t) = TestApp::new() else { return };
     ran(&mut t, 0, "echo old", &["old"]);
+    let row = t.row_of("$ echo old");
     t.press_dots("echo old");
     let now = t.app.now();
     let terminal = &mut t.app.term.pane_mut().unwrap().terminal;
-    terminal.process_bytes(RESET, now);
-    terminal.process_bytes(b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\echo new\r\n", now);
+    terminal.process_bytes(&wiped_and_ran("echo new", &["new"]), now);
     t.key(NamedKey::Enter);
+    assert_eq!(
+        t.row_of("$ echo new"),
+        row,
+        "the new block is on the old row"
+    );
     assert_eq!(
         (t.copied(), t.popup_up(), t.notice_text()),
         (vec![], false, "that block is gone".into())
@@ -99,7 +115,7 @@ fn a_change_of_size_closes_the_menu() {
 fn the_shells_exit_closes_the_menu() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewTab);
-    t.feed(1, super::test_app::PROMPT);
+    t.feed(1, PROMPT);
     ran(&mut t, 1, "echo one", &["one"]);
     t.press_dots("echo one");
     t.exit(1);
