@@ -250,3 +250,20 @@ fn a_write_all_to_a_pty_is_found() {
     );
     assert_eq!(found("fn a(f: &mut File) { f.write_all(b\"x\"); }\n"), 0);
 }
+
+#[test]
+fn a_quiet_door_is_found_as_a_method_or_by_its_path() {
+    let found = |text: &str| uses(&QUIET_DOORS, ELSEWHERE, text).len();
+    assert_eq!(found("fn a(p: &mut Pane) { p.reply(b\"x\"); }\n"), 1);
+    assert_eq!(found("fn a(p: &mut Pane) { Pane::reply(p, b\"x\"); }\n"), 1);
+    assert_eq!(
+        found("fn a(p: &mut Pane) { p.send_setup(b\"x\", t); }\n"),
+        1
+    );
+    assert_eq!(
+        found("fn a(p: &mut Pane) { flux_mux::Pane::send_setup(p, b\"x\", t); }\n"),
+        1
+    );
+    assert_eq!(found("fn a(p: &mut Pane) { p.send(b\"x\", t); }\n"), 0);
+    assert_eq!(found("fn a(p: &Pane) { let r = p.replyable(); }\n"), 0);
+}

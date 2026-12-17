@@ -287,7 +287,7 @@ fn a_pty_is_written_to_only_by_its_pane() {
 const MUX_PANE: &str = "crates/flux-mux/src/pane.rs";
 
 const QUIET_DOORS: Door = Door {
-    needles: &[".send_setup(", ".reply("],
+    needles: &[".send_setup(", "::send_setup(", ".reply(", "::reply("],
     tests_too: false,
     open: &[
         line(
@@ -317,7 +317,8 @@ const QUIET_DOORS: Door = Door {
 /// terminal nothing of the line a block keeps have one caller each:
 /// Flux's setup line at startup, and the terminal's answers. The
 /// user's bytes go through `send`, `paste` or `submit`, which say
-/// what they do to it.
+/// what they do to it. A call is found as a method (`pane.reply(`)
+/// or by its path (`Pane::reply(pane, …)`).
 #[test]
 fn the_quiet_doors_have_one_caller_each() {
     QUIET_DOORS.check("`Pane::send_setup` and `Pane::reply` are called");

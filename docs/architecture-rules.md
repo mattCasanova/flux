@@ -183,7 +183,8 @@ worth) a text rule looks for `.write(`, `::write(`, `.write_all(`
 or `::write_all(` after the letters `pty` in the same statement,
 and allows it in `pane.rs` only. Of those two doors, and
 `Pane::send_setup`, the ones that say nothing of the line a block
-keeps have one caller each (`.send_setup(` and `.reply(`): the
+keeps have one caller each (`.send_setup(` and `.reply(`, or
+`::send_setup(` and `::reply(` by path): the
 setup line in `app/initialize.rs`, the terminal's answers in
 `app/terminal_events.rs`, and `Pane`'s own writes; the user's bytes
 go through `send`, `paste` or `submit`.
