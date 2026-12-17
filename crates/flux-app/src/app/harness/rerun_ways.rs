@@ -12,6 +12,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::keys::Action;
 
+use super::file_drop::PHOTO;
 use super::rerun::{run, shell_runs, submit};
 use super::shared::{fill_scrollback, offset};
 use super::test_app::{PROMPT, RUNNING, TestApp, finished};
@@ -228,9 +229,11 @@ fn after_each(roads: &[(&str, Road)], keeps: bool) {
 /// own: Ctrl+P from the box at a prompt (it recalls a line the
 /// submit is added to), keys typed while a command runs (`git st`
 /// while `sleep 3` runs, then `atus` submitted: the shell runs `git
-/// status`), a paste to a running command. Wrong builds: a door
-/// that lets what waits go, rule f before (the next block keeps
-/// "atus"); keys typed to a program that say nothing.
+/// status`), a paste to a running command, a file dropped on one
+/// (its path is pasted). Wrong builds: a door that lets what waits
+/// go, rule f before (the next block keeps "atus"); keys typed to a
+/// program that say nothing; a drop that reaches the program by a
+/// door that says nothing.
 #[test]
 fn input_that_is_no_line_costs_the_next_command_its_line() {
     after_each(
@@ -247,6 +250,11 @@ fn input_that_is_no_line_costs_the_next_command_its_line() {
                 sleep_runs(t);
                 t.app.desktop.set_clipboard_text("git st".into());
                 t.act(Action::Paste);
+                t.feed(0, &finished(0));
+            }),
+            ("a file dropped on a command", |t| {
+                sleep_runs(t);
+                t.drop_file(PHOTO);
                 t.feed(0, &finished(0));
             }),
         ],
