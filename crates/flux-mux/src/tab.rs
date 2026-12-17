@@ -147,7 +147,7 @@ impl Tab {
 
     /// Place the panes again in the room, and with the gap, of the
     /// last [`Self::layout`].
-    fn lay_out(&mut self) {
+    pub(crate) fn lay_out(&mut self) {
         let (content, gutter) = (self.content, self.gutter);
         self.zoomed = self.zoom_target();
         match self.zoomed.and_then(|id| self.root.find_mut(id)) {

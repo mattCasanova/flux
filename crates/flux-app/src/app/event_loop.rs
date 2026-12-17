@@ -48,6 +48,14 @@ impl App {
         if self.mouse.sidebar_drag().is_some() && self.drag_sidebar_edge(position.x) {
             return;
         }
+        // A divider is held: the move is its, the one that finds the
+        // drag can go on no longer included. Returning here is also
+        // what keeps the sidebar's hover and the rail still while it
+        // is dragged, wherever the pointer goes.
+        if let Some(held) = self.mouse.divider_drag() {
+            self.drag_divider(held, position);
+            return;
+        }
         self.route_cursor_moved(position);
         self.show_pointer_shape();
     }
@@ -84,12 +92,22 @@ impl App {
         state: winit::event::ElementState,
         button: winit::event::MouseButton,
     ) {
+        let left = button == winit::event::MouseButton::Left;
+        // A press begins a gesture of its own: a release owed to one
+        // cut short before it, that never came, is not its to eat.
+        if state == winit::event::ElementState::Pressed && left {
+            self.mouse.swallow_release = false;
+        }
         // The release of a held sidebar edge, whatever has opened
         // over the window since it was taken hold of.
         if state == winit::event::ElementState::Released
             && self.mouse.sidebar_drag().is_some()
             && self.sidebar_edge_button(state, button)
         {
+            return;
+        }
+        // The same for a held divider.
+        if state == winit::event::ElementState::Released && left && self.divider_released() {
             return;
         }
         if self.overlays.modal_open() {
@@ -113,8 +131,10 @@ impl App {
             return;
         }
         // The release of the press that closed an overlay (or hit the
-        // sidebar) is not a click on what was under it.
-        let swallowed = std::mem::take(&mut self.mouse.swallow_release);
+        // sidebar) is not a click on what was under it. The flag is the
+        // left button's: another button's press or release between
+        // leaves it for the left release it was set for.
+        let swallowed = left && std::mem::take(&mut self.mouse.swallow_release);
         if swallowed && state == winit::event::ElementState::Released {
             return;
         }
@@ -196,8 +216,8 @@ impl App {
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
 
             // The button's release may go to whatever took the
-            // keyboard: a held sidebar edge is let go here.
-            WindowEvent::Focused(false) => self.end_sidebar_drag(),
+            // keyboard: a held sidebar edge or divider is let go here.
+            WindowEvent::Focused(false) => self.let_go_of_edges(),
             // What an accessibility client reads is sent again.
             WindowEvent::Focused(true) => self.access.mark_changed(),
 
