@@ -114,10 +114,14 @@ impl App {
         }
 
         let pty_owns = self.term.pty_owns_keyboard();
-        // An action ends a search of the history first, the command
-        // stood on left in the box: a paste then goes into that
-        // command, and an undo undoes the search.
-        if action.is_some() && !pty_owns && self.term.searching_history() {
+        // A key that comes during a search of the history and that the
+        // search does not take ends it: here if it is an action, in
+        // `handle_keyboard_cooked` if not.
+        let in_search = !pty_owns && self.term.searching_history();
+        // An action ends it first, the command stood on left in the
+        // box: a paste then goes into that command, and an undo undoes
+        // the search.
+        if action.is_some() && in_search {
             self.edit_input(false, |editor| {
                 editor.search_keep();
             });
@@ -134,7 +138,7 @@ impl App {
             return;
         }
 
-        self.handle_keyboard_cooked(event);
+        self.handle_keyboard_cooked(event, in_search);
     }
 
     /// Run what was picked in the menu bar since the last look.

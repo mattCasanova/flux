@@ -144,27 +144,7 @@ impl App {
                 )
             })
             .flatten();
-        let anchor = focused.then(|| {
-            let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
-            let row_y = row(pane.input.cursor_line());
-            let last_row_y = row(lines.saturating_sub(1));
-            let under = last_row_y + measures.cell_height;
-            MenuAnchor {
-                pane_x: vp.x,
-                pane_width: vp.width,
-                row_y,
-                last_row_y,
-                room: super::MenuRoom {
-                    row_y,
-                    under,
-                    pane: (vp.y, vp.y + vp.height),
-                    // Narrowed once every pane's bar is laid out.
-                    clear: (vp.y, measures.window_bottom),
-                    window: (measures.panes_top, measures.window_bottom),
-                },
-                col: cursor_cell(&pane.input),
-            }
-        });
+        let anchor = focused.then(|| MenuAnchor::at(pane, top_y, measures));
         let text = pane.input.buffer().to_string();
         // Colored only where it is being typed.
         let painted = if focused && self.prefs.config.input.color && !text.is_empty() {
@@ -172,12 +152,19 @@ impl App {
         } else {
             LinePaint::default()
         };
+        let cursor = bar_cursor(pane, focused);
+        // Beside the text, never in it: the paint, the cursor, Enter
+        // and undo know only what was typed.
+        let suggestion = cursor
+            .filter(|_| self.may_suggest())
+            .and_then(|_| pane.input.suggestion());
         let bar = flux_renderer::InputBar {
             origin: [vp.x, top_y],
             width: vp.width,
             text,
-            cursor: bar_cursor(pane, focused),
+            cursor,
             paint: painted.paint,
+            suggestion,
         };
         let focused_only = FocusedOnly {
             history,
@@ -244,11 +231,9 @@ impl App {
         self.view.bar_cursor_drawn = bars.iter().any(|bar| bar.cursor.is_some());
         #[cfg(test)]
         {
-            self.typing.input_paint = bars
-                .iter()
-                .find(|bar| bar.cursor.is_some())
-                .map(|bar| bar.paint.clone())
-                .unwrap_or_default();
+            let focused = bars.iter().find(|bar| bar.cursor.is_some());
+            self.typing.input_paint = focused.map(|bar| bar.paint.clone()).unwrap_or_default();
+            self.typing.input_bar = focused.cloned();
         }
     }
 }
@@ -314,6 +299,33 @@ struct MenuAnchor {
     room: super::MenuRoom,
     /// The cell the cursor is in, from the start of its line.
     col: usize,
+}
+
+impl MenuAnchor {
+    /// Where the menu hangs from `pane`'s input bar, whose top is at
+    /// `top_y`.
+    fn at(pane: &crate::mux::Pane, top_y: f32, measures: &BarMeasures) -> Self {
+        let vp = pane.viewport;
+        let row = |line: usize| top_y + measures.cell_height * num::f32_from_usize(1 + line);
+        let row_y = row(pane.input.cursor_line());
+        let last_row_y = row(pane.input.line_count().saturating_sub(1));
+        let under = last_row_y + measures.cell_height;
+        Self {
+            pane_x: vp.x,
+            pane_width: vp.width,
+            row_y,
+            last_row_y,
+            room: super::MenuRoom {
+                row_y,
+                under,
+                pane: (vp.y, vp.y + vp.height),
+                // Narrowed once every pane's bar is laid out.
+                clear: (vp.y, measures.window_bottom),
+                window: (measures.panes_top, measures.window_bottom),
+            },
+            col: cursor_cell(&pane.input),
+        }
+    }
 }
 
 /// The colors of the line being typed.

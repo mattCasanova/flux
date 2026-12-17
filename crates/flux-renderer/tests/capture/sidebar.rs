@@ -28,6 +28,7 @@ fn a_sidebar_change_leaves_the_rest_of_the_window_as_it_was() {
         text: "MMMM".into(),
         cursor: None,
         paint: Vec::new(),
+        suggestion: None,
     }]);
     renderer.set_notice_area(320.0, 400.0);
     renderer.set_notice("still here", NoticeTone::Info);

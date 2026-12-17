@@ -31,6 +31,7 @@ fn bar_frame(renderer: &mut Renderer, text: &str, cursor: Option<(usize, usize)>
         text: text.into(),
         cursor,
         paint: Vec::new(),
+        suggestion: None,
     }]);
     renderer.capture().unwrap()
 }
@@ -77,6 +78,42 @@ fn the_character_after_a_wide_one_is_two_cells_on() {
             "{what}: the next wide one"
         );
         assert!(at(&wide, 5, 3) == at(&blank, 5, 3), "{what}: nothing after");
+    }
+}
+
+/// A block cursor on a wide character that starts on the bar's last
+/// column, which does not fit and is not drawn, stays inside the bar:
+/// one cell, not two. So it does at the end of the line, where what
+/// is offered after it starts with a wide character.
+#[test]
+fn the_input_cursor_stays_inside_the_bar() {
+    let Some(mut renderer) = renderer_with_cursor() else {
+        return;
+    };
+    renderer.set_cursor(CursorStyle::Block, true);
+    let width = renderer.cell_metrics().width;
+    // The prompt and four cells; half a cell more is no cell.
+    let edge = num::f32_from_usize(PREFIX + 4) * width;
+    let cases = [
+        ("abc\u{65e5}", None),
+        ("abc", Some("\u{65e5}\u{672c}".to_string())),
+    ];
+    for (text, suggestion) in cases {
+        renderer.set_input_bars(&[InputBar {
+            origin: [0.0, 100.0],
+            width: edge + width * 0.5,
+            text: text.into(),
+            cursor: Some((0, 3)),
+            paint: Vec::new(),
+            suggestion,
+        }]);
+        let frame = renderer.capture().unwrap();
+        let (_, _, x1, _) = bounds_of(&frame, CURSOR).expect("a cursor");
+        let x1 = num::f32_from_u32(x1);
+        assert!(
+            x1 < edge + 1.0,
+            "{text:?}: the block ends at {x1}, past {edge}"
+        );
     }
 }
 

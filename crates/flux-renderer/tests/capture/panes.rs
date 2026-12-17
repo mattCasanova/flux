@@ -205,6 +205,7 @@ fn the_cursor_is_a_block_or_an_underline_or_not_there() {
             text: String::new(),
             cursor: Some((0, 0)),
             paint: Vec::new(),
+            suggestion: None,
         }]);
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, cursor).map(|(_, top, _, bottom)| (top, bottom - top + 1))

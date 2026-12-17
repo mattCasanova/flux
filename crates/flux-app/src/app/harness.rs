@@ -23,6 +23,7 @@ mod completion;
 mod completion_list;
 mod completion_place;
 mod config_reload;
+mod ghost;
 mod history;
 mod history_panel;
 mod links;
