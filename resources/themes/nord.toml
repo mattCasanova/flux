@@ -4,14 +4,19 @@
 # selection from its Alacritty port (nordtheme/alacritty,
 # src/nord.yaml), the rest from nord0 to nord15 used as its Visual
 # Studio Code port uses them (nord1 and nord2 for what is raised,
-# nord8 for the accent) and the Alacritty port's dim foreground for
-# quiet text.
+# nord8 for the accent), the Alacritty port's dim foreground (#a5abb6)
+# for the side panel's text, and the Visual Studio Code port's
+# placeholder text, nord4 at 60%, laid over nord0 (#949aa5) for quiet
+# text.
 # Changed for Flux: Nord's bright red, green, yellow, blue and magenta
 # are its normal ones; here each is its normal mixed 15% toward white
 # (bright_red #c97980, bright_green #b1c89d, bright_yellow #eed39c,
 # bright_blue #94afca, bright_magenta #bf9fb9), so that bright text
-# can be told from normal. The notice is Nord's snow (nord6) on a red
-# mixed into nord0, as Nord's red is too dark to read on its own tint.
+# can be told from normal. The notice is Nord's snow (nord6) on red
+# (nord11, #bf616a) mixed 30% into nord0, giving #5a424d, as Nord's
+# red is too dark to read on its own tint.
+# Made for Flux, as Nord has no color for it: behind a failed header,
+# nord11 mixed 25% into nord1 (#3b4252), giving #5c4a58.
 name = "Nord"
 
 background = "#2e3440"

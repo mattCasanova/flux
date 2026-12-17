@@ -7,9 +7,11 @@
 # text, blue for the accent).
 # Changed for Flux: Solarized's bright black is its background
 # (base03) and cannot be seen on it; here it is the least step from
-# base02 toward base01 that can (#204852). The notice is base1 on a
-# red mixed into base03, as Solarized's red is too dark to read on
-# its own tint.
+# base02 toward base01 that can (#204852). The notice is base1 on
+# red (#dc322f) mixed 30% into base03, giving #422d34, as
+# Solarized's red is too dark to read on its own tint.
+# Made for Flux, as Solarized has no color for it: behind a failed
+# header, red mixed 25% into base02 (#073642), giving #3c353d.
 name = "Solarized Dark"
 
 background = "#002b36"

@@ -12,6 +12,8 @@
 # (bright_red #ea9193, bright_green #b4c993, bright_yellow #e0c692,
 # bright_blue #92c5be, bright_magenta #dca8c1, bright_cyan #96c9a2,
 # bright_white #dacfb7), so that bright text can be told from normal.
+# Made for Flux, as Everforest has no color for it: behind the
+# notice, red (#e67e80) mixed 8% into bg0 (#2d353b), giving #3c3b41.
 name = "Everforest Dark"
 
 background = "#2d353b"

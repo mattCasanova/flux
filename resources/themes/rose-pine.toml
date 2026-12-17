@@ -11,7 +11,12 @@
 # other brights are their normal mixed 15% toward white (bright_red
 # #ee85a2, bright_yellow #f7ca8b, bright_blue #abd6de,
 # bright_magenta #cdb4eb, bright_cyan #eec6c4, bright_white #e5e3f6),
-# so that bright text can be told from normal.
+# so that bright text can be told from normal. Bright black is
+# Rosé Pine's own (muted, #6e6a86).
+# Made for Flux, as Rosé Pine has no color for them: behind a failed
+# header, love (#eb6f92) mixed 25% into overlay (#26233a), giving
+# #573650; behind the notice, love mixed 18% into base (#191724),
+# giving #3f2738.
 name = "Rosé Pine"
 
 background = "#191724"

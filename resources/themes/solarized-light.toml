@@ -10,6 +10,9 @@
 # and base0, which is too faint for quiet text on base3 (2.93); here
 # quiet text is the least step from base0 toward base00 that can be
 # read (#819295). No terminal color changed.
+# Made for Flux, as Solarized has no color for it: behind a failed
+# header, red (#dc322f) mixed 25% into base2 (#eee8d5), giving
+# #eabaac.
 name = "Solarized Light"
 
 background = "#fdf6e3"

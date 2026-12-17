@@ -8,7 +8,11 @@
 # see-through there; here each is laid over the background once
 # (#fefaec at 77% gives #cbc9c1, #d3e3fc at 45% gives #707a8c, at 14%
 # the guide line #383e4c, and the list's selected row over the panel
-# gives #313949). No color changed.
+# gives #313949). No color of ayu changed.
+# Made for Flux, as the port has no color for them: behind a failed
+# header, its error red (#ff6666) mixed 25% into the panel (#282e3b),
+# giving #5e3c46; behind the notice, error red mixed 18% into the
+# background (#1f2430), giving #47303a.
 name = "Ayu Mirage"
 
 background = "#1f2430"

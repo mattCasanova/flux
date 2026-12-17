@@ -8,7 +8,9 @@
 # color #21252b, its text #9da5b4 and quiet text #6e7581 worked out
 # from Atom's One Dark UI (MIT License, Copyright (c) 2014 GitHub
 # Inc.; atom/one-dark-ui, styles/ui-variables.less), after which One
-# Dark is made.
+# Dark is made. Its white is the Alacritty file's, comment grey
+# (#5c6370): a dim grey, 2.3 to 1 on the background, kept as the
+# source has it.
 # Changed for Flux: One Dark's bright black (#3e4452) is lost on its
 # background; here it is the next of onedark.vim's greys, gutter grey
 # (#4b5263). Its bright red, green, yellow, blue, magenta
@@ -16,6 +18,10 @@
 # toward white (bright_red #e5828a, bright_green #a7cc8d,
 # bright_yellow #e9c98f, bright_blue #79bbf1, bright_magenta #cf8ce2,
 # bright_cyan #6fc1cb), so that bright text can be told from normal.
+# Made for Flux, as onedark.vim has no color for them: behind a
+# failed header, red (#e06c75) mixed 25% into cursor grey (#2c323c),
+# giving #59404a; behind the notice, red mixed 6% into the background
+# (#282c34), giving #333038.
 name = "One Dark"
 
 background = "#282c34"

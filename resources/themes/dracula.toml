@@ -1,12 +1,17 @@
 # Dracula.
-# Colors from Dracula (MIT License, Copyright (c) 2018 Dracula Theme),
+# Colors from Dracula (MIT License, Copyright (c) 2018 Dracula Theme
+# for the Alacritty port, 2016 for the Visual Studio Code port),
 # draculatheme.com: the sixteen terminal colors from its Alacritty
 # port (dracula/alacritty, dracula.toml), the rest from the palette
 # and the darker and lighter backgrounds of its Visual Studio Code
 # port (dracula/visual-studio-code, src/dracula.yml), used as that
 # port uses them (BGDark for side panels, Selection for what is
 # picked, its find colors for search, purple for the accent).
-# Rewritten into Flux's theme format; no color changed.
+# Rewritten into Flux's theme format; no color of Dracula changed.
+# Made for Flux, as Dracula has no color for them: behind a failed
+# header, red (#ff5555) mixed 25% into BGLight (#343746), giving
+# #673e4a; behind the notice, red mixed 8% into the background
+# (#282a36), giving #392d38.
 name = "Dracula"
 
 background = "#282a36"

@@ -4,7 +4,11 @@
 # terminal colors for the sixteen below and its named colors for the
 # rest (bg0_h for side panels, bg1 and bg2 for what is raised, gray
 # for the selection, aqua for the accent). Rewritten into Flux's
-# theme format; no color changed.
+# theme format; no color of gruvbox changed.
+# Made for Flux, as gruvbox has no color for them: behind a failed
+# header, red (#fb4934) mixed 25% into bg1 (#3c3836), giving
+# #6c3c36; behind the notice, red mixed 6% into bg0 (#282828),
+# giving #352a29.
 name = "Gruvbox Dark"
 
 background = "#282828"
