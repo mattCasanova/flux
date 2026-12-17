@@ -12,19 +12,24 @@ pub(crate) mod controls;
 pub(crate) mod keycap;
 pub(crate) mod measure;
 mod row;
+mod screen;
 mod shape;
 
 pub(crate) use canvas::{Canvas, Label, inked};
-pub(crate) use row::{Band, ListRow, Span, centered, cut_to_cells, list_row_height};
-pub(crate) use shape::{Outline, Shadow, between, contains};
+pub(crate) use row::{
+    Band, ListRow, Span, centered, cut_start_to_cells, cut_to_cells, least_of_path, list_row_height,
+};
+pub(crate) use screen::{Screen, Sends};
+pub(crate) use shape::{Outline, Shadow, between, contains, has_room};
 
 #[cfg(test)]
 mod tests {
     /// The screens built on the kit, by source. A new screen goes on
     /// this list. (Not on it: the input bar and the find bar, which
     /// sit on the terminal's own grid and are drawn cell by cell; and
-    /// `changes/hits.rs`, which keeps a column's cells and draws none.)
-    const SCREENS: [(&str, &str); 21] = [
+    /// `changes/hits.rs` and `footer/state.rs`, which keep cells and
+    /// draw none.)
+    const SCREENS: [(&str, &str); 23] = [
         ("card.rs", include_str!("../card.rs")),
         ("changes.rs", include_str!("../changes.rs")),
         ("changes/header.rs", include_str!("../changes/header.rs")),
@@ -32,6 +37,8 @@ mod tests {
         ("changes/paint.rs", include_str!("../changes/paint.rs")),
         ("changes/rows.rs", include_str!("../changes/rows.rs")),
         ("dialog.rs", include_str!("../dialog.rs")),
+        ("footer.rs", include_str!("../footer.rs")),
+        ("footer/layout.rs", include_str!("../footer/layout.rs")),
         ("history.rs", include_str!("../history.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
         ("overlay/layout.rs", include_str!("../overlay/layout.rs")),
