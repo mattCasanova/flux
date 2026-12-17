@@ -181,11 +181,13 @@ pub(super) fn done(code: i32) -> Vec<u8> {
     format!("\x1b]133;D;{code}\x1b\\").into_bytes()
 }
 
-pub(super) fn feed(mux: &mut MuxState, tab: usize, bytes: &[u8]) {
+/// Feed `bytes` to tab `tab`'s focused pane, then track activity:
+/// the panes it says ended.
+pub(super) fn feed(mux: &mut MuxState, tab: usize, bytes: &[u8]) -> Vec<flux_terminal::PaneId> {
     let pane = mux.tabs[tab].focused_pane_mut().unwrap();
     pane.terminal
         .process_bytes(bytes, std::time::Instant::now());
-    mux.track_activity();
+    mux.track_activity()
 }
 
 /// A small generator for the generated tests (xorshift): the same

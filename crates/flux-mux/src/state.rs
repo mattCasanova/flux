@@ -388,35 +388,24 @@ impl MuxState {
     /// background tab flags that tab ([`Attention::Finished`] or
     /// [`Attention::Failed`]); in the tab on screen it flags nothing —
     /// you watched it happen.
-    pub fn track_activity(&mut self) {
+    ///
+    /// Returns the panes, of every tab, whose command ended or whose
+    /// program said it was done or had failed after working: what
+    /// they show of their folder may have changed.
+    #[must_use]
+    pub fn track_activity(&mut self) -> Vec<PaneId> {
         let current = self.current_tab;
+        let mut ended = Vec::new();
         for (index, tab) in self.tabs.iter_mut().enumerate() {
             let mut noted: Option<Attention> = None;
             for pane in tab.root.panes_mut() {
                 // Drained for every tab, the one on screen included,
                 // so nothing old is reported after a tab switch.
-                // A program that reports finishing its work (an agent
-                // done with a turn) is noted like a command that did.
-                pane.drop_status_of_a_program_that_left();
-                let says = pane.terminal.program_status().map(|said| said.state);
-                if says != pane.said {
-                    use flux_terminal::status::State;
-                    let was_busy = matches!(pane.said, Some(State::Working | State::Blocked));
-                    noted = noted.max(match says {
-                        Some(State::Done) if was_busy => Some(Attention::Finished),
-                        Some(State::Error) if was_busy => Some(Attention::Failed),
-                        _ => None,
-                    });
-                    pane.said = says;
+                let news = take_activity(pane);
+                if news.is_some() {
+                    ended.push(pane.id);
                 }
-                for code in pane.terminal.take_finished_commands() {
-                    let failed = code.is_some_and(|code| code != 0);
-                    noted = noted.max(Some(if failed {
-                        Attention::Failed
-                    } else {
-                        Attention::Finished
-                    }));
-                }
+                noted = noted.max(news);
             }
             if index != current
                 && let Some(event) = noted
@@ -424,6 +413,7 @@ impl MuxState {
                 tab.note(event);
             }
         }
+        ended
     }
 
     /// A program in tab `index` rang the bell. Flags the tab unless it
@@ -449,4 +439,32 @@ impl std::fmt::Debug for MuxState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MuxState").finish_non_exhaustive()
     }
+}
+
+/// What `pane` has ended since the last look, the worst first: a
+/// command that finished, or a program that reports finishing its
+/// work (an agent done with a turn), noted like a command that did.
+fn take_activity(pane: &mut Pane) -> Option<Attention> {
+    use flux_terminal::status::State;
+    let mut noted: Option<Attention> = None;
+    pane.drop_status_of_a_program_that_left();
+    let says = pane.terminal.program_status().map(|said| said.state);
+    if says != pane.said {
+        let was_busy = matches!(pane.said, Some(State::Working | State::Blocked));
+        noted = match says {
+            Some(State::Done) if was_busy => Some(Attention::Finished),
+            Some(State::Error) if was_busy => Some(Attention::Failed),
+            _ => None,
+        };
+        pane.said = says;
+    }
+    for code in pane.terminal.take_finished_commands() {
+        let failed = code.is_some_and(|code| code != 0);
+        noted = noted.max(Some(if failed {
+            Attention::Failed
+        } else {
+            Attention::Finished
+        }));
+    }
+    noted
 }

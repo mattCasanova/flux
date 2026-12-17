@@ -24,11 +24,12 @@ fn two_with_columns() -> (MuxState, [PaneId; 2]) {
     (mux, shells)
 }
 
-/// Feed `bytes` to shell `id` of tab `tab`, then track activity.
-fn feed_shell(mux: &mut MuxState, tab: usize, id: PaneId, bytes: &[u8]) {
+/// Feed `bytes` to shell `id` of tab `tab`, then track activity:
+/// the panes it says ended.
+fn feed_shell(mux: &mut MuxState, tab: usize, id: PaneId, bytes: &[u8]) -> Vec<PaneId> {
     let pane = mux.tabs[tab].root.find_mut(id).unwrap();
     pane.terminal.process_bytes(bytes, Instant::now());
-    mux.track_activity();
+    mux.track_activity()
 }
 
 /// `no_shells_left` is false, and `all_panes_mut` lists each shell
@@ -47,15 +48,16 @@ fn the_shells_are_listed_and_the_surfaces_are_not() {
 
 /// A command finishes in the tab in front while a surface has the
 /// focus, and the bell rings there: no flag. In the tab behind, with a
-/// surface in focus too, a failed command flags it.
+/// surface in focus too, a failed command flags it. Each shell is
+/// named as ended when its command ends, and not before.
 #[test]
 fn a_command_beside_a_surface_flags_its_tab_as_without_one() {
     let (mut mux, [first, second]) = two_with_columns();
-    feed_shell(&mut mux, 1, second, RUN);
-    feed_shell(&mut mux, 1, second, &done(0));
+    assert_eq!(feed_shell(&mut mux, 1, second, RUN), vec![]);
+    assert_eq!(feed_shell(&mut mux, 1, second, &done(0)), vec![second]);
     mux.note_bell(1);
     assert_eq!(mux.tabs[1].attention, None);
-    feed_shell(&mut mux, 0, first, RUN);
-    feed_shell(&mut mux, 0, first, &done(2));
+    assert_eq!(feed_shell(&mut mux, 0, first, RUN), vec![]);
+    assert_eq!(feed_shell(&mut mux, 0, first, &done(2)), vec![first]);
     assert_eq!(mux.tabs[0].attention, Some(Attention::Failed));
 }

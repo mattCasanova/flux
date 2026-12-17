@@ -63,7 +63,7 @@ impl App {
         for tab_idx in bells {
             self.term.mux.note_bell(tab_idx);
         }
-        self.term.mux.track_activity();
+        say_ended(&self.term.mux.track_activity());
 
         for pane_id in news.exited_panes {
             self.close_tab_with_pane(pane_id);
@@ -156,6 +156,13 @@ impl App {
         // rebuilds the bars. Bottom-anchor and cursor visibility are
         // decided per pane per frame in update_display.
         self.update_input_display();
+    }
+}
+
+/// The panes whose command ended in the batch, said at debug.
+fn say_ended(ended: &[u64]) {
+    if !ended.is_empty() {
+        log::debug!("a command ended in panes {ended:?}");
     }
 }
 
