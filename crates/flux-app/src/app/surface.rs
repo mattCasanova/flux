@@ -8,16 +8,19 @@
 //! the helpers in `terminals.rs` read the focused pane, which is none
 //! then. They must never read the shell in front instead.
 
+mod column;
 mod keys;
 
 use std::collections::{HashMap, HashSet};
 
-use flux_renderer::{ChangesHit, ChangesLook, ChangesView, NoticeTone};
+use flux_git::Root;
+use flux_renderer::{ChangesHit, ChangesLook, NoticeTone};
 use flux_terminal::PaneId;
 use flux_types::{Color, ResolvedTheme};
 use winit::dpi::PhysicalPosition;
 
 use super::App;
+use crate::cards::Column;
 use crate::mux::Leaf;
 
 pub(super) use keys::{OnSurface, on_surface};
@@ -42,7 +45,26 @@ pub(crate) struct Surfaces {
 /// What one surface shows.
 enum Shows {
     /// The changes column.
-    Changes(ChangesView),
+    Changes(Shown),
+}
+
+/// A changes column: its cards, the repository they are of, and what
+/// of it the pointer is over.
+struct Shown {
+    column: Column,
+    /// `None` until git has found the root of the shell's folder.
+    root: Option<Root>,
+    hover: ChangesHit,
+}
+
+impl Shown {
+    fn new() -> Self {
+        Self {
+            column: Column::new(),
+            root: None,
+            hover: ChangesHit::Outside,
+        }
+    }
 }
 
 impl Surfaces {
@@ -54,12 +76,16 @@ impl Surfaces {
 
     /// Keep what the surfaces in `held` show, and drop the rest: their
     /// surfaces are in no tab. Says once of each surface in `held`
-    /// that the app did not open.
-    fn sweep(&mut self, held: &[PaneId]) {
-        self.shows.retain(|id, _| {
+    /// that the app did not open. Gives back the asks of git the
+    /// dropped columns waited on, for the hub to forget.
+    fn sweep(&mut self, held: &[PaneId]) -> Vec<u64> {
+        let mut forget = Vec::new();
+        self.shows.retain(|id, shows| {
             let kept = held.contains(id);
             if !kept {
                 log::debug!("surface {id} is in no tab: what it showed is dropped");
+                let Shows::Changes(shown) = shows;
+                forget.extend(shown.column.whos());
             }
             kept
         });
@@ -69,6 +95,7 @@ impl Surfaces {
                 self.unknown(*id);
             }
         }
+        forget
     }
 
     /// Surface `id` is in a tab, and the app opened no such surface.
@@ -138,9 +165,11 @@ impl App {
     fn open_changes_column(&mut self, from: Option<PaneId>) {
         match self.term.mux.open_surface_at_edge(COLUMN_SHARE) {
             Ok(id) => {
-                self.surfaces.shows.insert(id, Shows::Changes(reading()));
+                self.surfaces.shows.insert(id, Shows::Changes(Shown::new()));
                 self.focus_left_shell(from);
                 self.ask_git_for_a_person();
+                // What the hub holds already shows at once.
+                self.columns_read_again(&[]);
                 self.after_tab_switch();
             }
             Err(e) => {
@@ -201,7 +230,7 @@ impl App {
         let Some(tab) = self.term.mux.focused_tab() else {
             return;
         };
-        let look = changes_look(&self.prefs.theme);
+        let theme = &self.prefs.theme;
         let Some(renderer) = &mut self.view.renderer else {
             return;
         };
@@ -210,18 +239,23 @@ impl App {
                 continue;
             };
             let id = surface.id();
-            match self.surfaces.shows.get(&id) {
-                Some(Shows::Changes(view)) => {
-                    renderer.set_surface_changes(id, Some(view), surface.viewport(), look);
+            match self.surfaces.shows.get_mut(&id) {
+                Some(Shows::Changes(shown)) => {
+                    let rect = surface.viewport();
+                    let fits = renderer.changes_rows_that_fit(rect);
+                    let look = changes_look(theme, shown.hover);
+                    renderer.set_surface_changes(id, Some(shown.column.view(fits)), rect, look);
                 }
                 None => self.surfaces.unknown(id),
             }
         }
     }
 
-    /// Drop what each surface no tab holds any more showed. Every road
-    /// a surface goes by (closed, its tab closed, its last shell gone)
-    /// ends here, after each batch of events.
+    /// Drop what each surface no tab holds any more showed, and forget
+    /// the asks of git it waited on; then ask for the diffs the columns
+    /// on screen want. Every road a surface goes by (closed, its tab
+    /// closed, its last shell gone) ends here, after each batch of
+    /// events, as does every change to what a column shows.
     pub(super) fn sweep_surfaces(&mut self) {
         let held: Vec<PaneId> = self
             .term
@@ -231,13 +265,17 @@ impl App {
             .flat_map(crate::mux::Tab::surfaces)
             .map(crate::mux::Surface::id)
             .collect();
-        self.surfaces.sweep(&held);
+        for who in self.surfaces.sweep(&held) {
+            self.git.hub.forget(who);
+        }
+        self.ask_for_diffs();
     }
 
     /// A press at `pos` on a surface of the tab in front: the surface
     /// takes the focus, and the press is its own, whole: no selection,
     /// no run of clicks, no link, nothing sent to a program, and its
-    /// release is swallowed. True when the press was on a surface.
+    /// release is swallowed. The column acts on what it was on. True
+    /// when the press was on a surface.
     pub(super) fn press_on_surface(&mut self, pos: PhysicalPosition<f64>) -> bool {
         let Some(id) = self.surface_at(pos) else {
             return false;
@@ -245,14 +283,14 @@ impl App {
         self.focus_leaf(id);
         self.mouse.swallow_release = true;
         self.mouse.end_the_run();
+        self.press_on_column(id, pos);
         true
     }
 
-    /// Whether the pointer is over a surface: the wheel there is the
-    /// surface's, and no shell hears of it. Nothing in a surface
-    /// scrolls yet.
-    pub(super) fn wheel_on_surface(&self) -> bool {
-        self.surface_at(self.mouse.last_cursor_pos).is_some()
+    /// The surface under the pointer: the wheel there is the
+    /// surface's, and no shell hears of it.
+    pub(super) fn surface_under_pointer(&self) -> Option<PaneId> {
+        self.surface_at(self.mouse.last_cursor_pos)
     }
 
     /// The surface of the tab in front under `pos`, if a surface is
@@ -265,23 +303,10 @@ impl App {
     }
 }
 
-/// What the changes column shows until it is read: its title, and
-/// that it is reading.
-fn reading() -> ChangesView {
-    ChangesView {
-        title: "Changes".into(),
-        note: Some("reading…".into()),
-        rows: Vec::new(),
-        content_rows: 0,
-        scroll_row: 0,
-        digits: 3,
-    }
-}
-
 /// The colors of a column's diff from `theme`: green and red from its
-/// palette, their bands faint, changed in yellow and a hunk in cyan.
-/// The pointer is over nothing of it.
-const fn changes_look(theme: &ResolvedTheme) -> ChangesLook {
+/// palette, their bands faint, changed in yellow and a hunk in cyan;
+/// and what of it the pointer is over.
+const fn changes_look(theme: &ResolvedTheme, hover: ChangesHit) -> ChangesLook {
     let (added, removed) = (theme.ansi[2], theme.ansi[1]);
     ChangesLook {
         added,
@@ -290,7 +315,7 @@ const fn changes_look(theme: &ResolvedTheme) -> ChangesLook {
         removed_band: faint(removed),
         changed: theme.ansi[3],
         hunk: theme.ansi[6],
-        hover: ChangesHit::Outside,
+        hover,
     }
 }
 

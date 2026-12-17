@@ -11,7 +11,7 @@ use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 impl TestApp {
     /// Collect what Cmd+clicks hand to the desktop instead of
     /// opening it.
-    fn catch_opens(&mut self) -> Arc<Mutex<Vec<crate::app::links::Open>>> {
+    pub(super) fn catch_opens(&mut self) -> Arc<Mutex<Vec<crate::app::links::Open>>> {
         let opened = Arc::new(Mutex::new(Vec::new()));
         let sink = opened.clone();
         self.app.desktop.opener = Arc::new(move |what| {

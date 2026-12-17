@@ -33,9 +33,10 @@ impl App {
             // under it.
         } else if self.term.settings_shown() && self.handle_settings_wheel(delta) {
             // The page scrolled.
-        } else if self.wheel_on_surface() {
+        } else if let Some(id) = self.surface_under_pointer() {
             // Over a surface the wheel is the surface's: no shell
             // scrolls, whichever has the focus.
+            self.wheel_on_column(id, delta);
         } else {
             self.handle_mouse_wheel(delta);
         }
@@ -66,6 +67,7 @@ impl App {
         self.show_pointer_shape();
         self.block_hover_moved();
         self.footer_hover_moved();
+        self.column_hover_moved();
     }
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
@@ -95,6 +97,7 @@ impl App {
         }
         self.block_hover_moved();
         self.footer_hover_moved();
+        self.column_hover_moved();
     }
 
     pub(crate) fn on_mouse_button(

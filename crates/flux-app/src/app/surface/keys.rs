@@ -19,10 +19,10 @@ pub(in crate::app) enum OnSurface {
 /// What `action` does with a surface in focus. Every action of the
 /// categories that act on panes, blocks and the prompt is named, so a
 /// new one must be decided here; tabs, groups and the window never act
-/// on a pane, and scrolling always does: a surface scrolls nothing yet.
+/// on a pane, and a scroll scrolls the surface (`run_scroll_action`).
 pub(in crate::app) const fn on_surface(action: Action) -> OnSurface {
     match action.area() {
-        Area::Tabs(_) | Area::Groups(_) | Area::View(_) => OnSurface::Runs,
+        Area::Tabs(_) | Area::Groups(_) | Area::View(_) | Area::Scroll(_) => OnSurface::Runs,
         Area::Panes(own) => match own {
             panes::Action::SplitRight
             | panes::Action::SplitDown
@@ -46,6 +46,5 @@ pub(in crate::app) const fn on_surface(action: Action) -> OnSurface {
                 OnSurface::HasNothingToActOn
             }
         },
-        Area::Scroll(_) => OnSurface::HasNothingToActOn,
     }
 }
