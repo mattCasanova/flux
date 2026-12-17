@@ -1,8 +1,8 @@
 //! Generated trees of up to four panes and two surfaces, ratios, rooms
-//! wide and narrow, and drags of each divider to anywhere. After every move every ratio
-//! is in its range, and no side was made smaller while the other side
-//! stands over its own least: a side made smaller and left under its
-//! own least leaves the other side at or under its own.
+//! wide and narrow, and drags of each divider to anywhere. After every
+//! move every ratio is in its range, and no side was made smaller while
+//! the other side stands over its own least: a side made smaller and
+//! left under its own least leaves the other side at or under its own.
 
 use flux_types::{Point, Rect, num};
 
@@ -81,8 +81,8 @@ fn length(side: &PaneNode, axis: SplitAxis) -> f32 {
 }
 
 /// What `node` needs along `axis` so that each of its leaves, pane or
-/// surface, has its floor with every ratio inside it kept, worked out here apart from
-/// the model's own.
+/// surface, has its floor with every ratio inside it kept, worked out
+/// here apart from the model's own.
 fn needs(node: &PaneNode, axis: SplitAxis) -> f32 {
     match node {
         PaneNode::Leaf(_) | PaneNode::Surface(_) => floor(axis),

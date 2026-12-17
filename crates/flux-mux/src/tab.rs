@@ -23,6 +23,14 @@ pub struct Tab {
     /// The tab's pane tree, or the page it shows.
     pub root: PaneNode,
     /// Id of the leaf with focus: a pane, or a surface.
+    ///
+    /// Write only a shell's id here. A surface takes the focus through
+    /// [`crate::MuxState::focus_leaf`], which first notes the shell
+    /// under it; a surface's id written here skips that, and
+    /// [`Tab::shell_in_front`] would name a stale shell. A shell's id
+    /// written here is sound: with a shell in focus the shell in front
+    /// is that shell, and `shell_under` is not read until a surface
+    /// takes the focus again, by a way that notes it first.
     pub focus: PaneId,
     /// The shell a surface with the focus stands over: the one
     /// [`Tab::shell_in_front`] names then. Written in two places and
