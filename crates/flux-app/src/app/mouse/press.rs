@@ -186,22 +186,18 @@ impl App {
         };
         let right_side = self.pointer_in_right_half(pos);
 
-        // Double-click on a block HEADER loads its command into the
-        // input bar for re-run. Elsewhere, double-click keeps its
-        // word-select meaning.
+        // Double-click on a block HEADER does what "Re-run block"
+        // does for that block: its line into the input box, or a
+        // notice why not. Elsewhere, and while a program has the
+        // keys, double-click keeps its word-select meaning.
         if self.mouse.click_count == 2
-            && !self.term.raw_mode()
-            && let Some(command) = self
+            && !self.term.pty_owns_keyboard()
+            && let Some(rerun) = self
                 .term
                 .terminal()
-                .and_then(|t| t.block_command_at_row(cell.row))
+                .and_then(|t| t.block_to_rerun_at_row(cell.row))
         {
-            if let Some(editor) = self.term.input_mut() {
-                editor.clear();
-                editor.insert_str(&command);
-            }
-            self.update_input_display();
-            self.view.request_redraw();
+            self.put_back(rerun);
             return;
         }
 

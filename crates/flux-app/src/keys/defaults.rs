@@ -66,6 +66,7 @@ impl DefaultChords {
             (Action::CopyBlockOutput, format!("{sibling}+c")),
             // K for clear, as in the Mac's own terminals.
             (Action::ClearPane, format!("{leader}+k")),
+            (Action::RerunBlock, format!("{leader}+r")),
         ]
     }
 

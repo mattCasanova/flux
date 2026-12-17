@@ -40,6 +40,8 @@ mod prompt;
 mod quit;
 mod quit_ends;
 mod rail;
+mod rerun;
+mod rerun_ways;
 mod scratch;
 mod scrollback;
 mod session;

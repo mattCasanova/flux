@@ -56,6 +56,44 @@ fn blocks(state: &TerminalState) -> Vec<(String, Ran)> {
         .collect()
 }
 
+/// A header row finds what its block ran, as the action does for
+/// the block picked out; an output row finds nothing, nor does a
+/// blank Enter's header (the waiting prompt is pulled off the
+/// screen at the tail). Wrong builds: reading the echo gives "echo
+/// one echo two"; a blank Enter's header found as "no block".
+#[test]
+fn a_header_row_finds_what_its_block_ran() {
+    let mut state = TerminalState::new(80, 24, 100, ResolvedTheme::default());
+    ran(&mut state, "echo one\necho two", &["one", "two"]);
+    prompt(&mut state);
+    state.feed(b"\r\n");
+    state.feed(&d(0));
+    cycle(&mut state, "$ ", "ls", &["a"], 0);
+    prompt(&mut state);
+    let grid = state.grid_snapshot();
+    let found: Vec<(String, Option<Rerun>)> = (0..grid.rows)
+        .map(|row| {
+            // The row's text, less a duration drawn at its end.
+            let text = TerminalState::grid_row_text(&grid, row);
+            let text = text.split("  ").next().unwrap().to_string();
+            (text, state.block_to_rerun_at_row(row))
+        })
+        .filter(|(text, _)| !text.is_empty())
+        .collect();
+    let both = Some(line("echo one\necho two"));
+    let want = [
+        ("$ echo one", both.clone()),
+        ("echo two", both),
+        ("one", None),
+        ("two", None),
+        ("$", None),
+        ("$ ls", Some(Rerun::NotKept)),
+        ("a", None),
+    ];
+    let want: Vec<(String, Option<Rerun>)> = want.into_iter().map(|(t, r)| (t.into(), r)).collect();
+    assert_eq!(found, want);
+}
+
 /// A line longer than the screen shows of a command, and one of two
 /// lines, come back exactly as sent, with the folder the shell said
 /// it was in. (Fails a build that reads the echo off the screen: it

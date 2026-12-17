@@ -27,6 +27,7 @@ mod overlays;
 mod preferences;
 mod quit;
 mod reload;
+mod rerun;
 mod scroll;
 mod search;
 mod session;

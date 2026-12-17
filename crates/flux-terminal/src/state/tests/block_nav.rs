@@ -12,6 +12,7 @@ fn ten_blocks() -> TerminalState {
     for i in 0..10 {
         let lines: Vec<String> = (0..9).map(|n| format!("out{i} {n}")).collect();
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        state.submitted(&format!("cmd{i}"));
         cycle(&mut state, "$ ", &format!("cmd{i}"), &lines, 0);
     }
     state.feed(A);
@@ -63,11 +64,11 @@ fn a_click_selects_the_block_drawn_on_the_clicked_row() {
 /// What the three ways to reach a block by row or by step say, from
 /// `ten_blocks` scrolled up 50 rows (block 3's header is then on
 /// row 3), and where the view is left.
-type Reached = (Option<String>, bool, bool, usize, bool);
+type Reached = (Option<Rerun>, bool, bool, usize, bool);
 
 fn reach(state: &mut TerminalState) -> Reached {
     (
-        state.block_command_at_row(3),
+        state.block_to_rerun_at_row(3),
         state.select_block_at_row(3),
         state.select_block_step(1),
         state.display_offset(),
@@ -83,10 +84,11 @@ fn no_block_is_reached_with_blocks_off_or_under_a_full_screen_program() {
     let mut on = ten_blocks_scrolled(50);
     // The step moves the selection from block 3 to block 4, which
     // is in view already.
-    assert_eq!(
-        reach(&mut on),
-        (Some("cmd3".to_string()), true, true, 50, true)
-    );
+    let cmd3 = Rerun::Line {
+        line: "cmd3".to_string(),
+        folder: None,
+    };
+    assert_eq!(reach(&mut on), (Some(cmd3), true, true, 50, true));
     assert_eq!(on.selected_block, Some(40));
 
     let mut off = ten_blocks_scrolled(50);

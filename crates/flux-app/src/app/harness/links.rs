@@ -23,7 +23,7 @@ impl TestApp {
 
     /// The middle of the cell at (`row`, `col`) of the focused pane's
     /// output, as it is drawn.
-    fn cell_center(&self, row: usize, col: usize) -> (f64, f64) {
+    pub(super) fn cell_center(&self, row: usize, col: usize) -> (f64, f64) {
         let metrics = self.app.view.renderer.as_ref().unwrap().cell_metrics();
         // Find it by asking where a known cell is: walk the pane's
         // area until `pixel_to_cell` says this one.

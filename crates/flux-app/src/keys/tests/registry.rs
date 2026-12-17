@@ -88,6 +88,7 @@ fn config_names_are_stable() {
         "copy",
         "copy_block_output",
         "clear_pane",
+        "rerun_block",
         "paste",
         "undo",
         "redo",
@@ -138,6 +139,7 @@ fn scopes_match_the_shipped_routing() {
         PrevBlock,
         NextBlock,
         ClearPane,
+        RerunBlock,
     ];
     let anywhere = [Copy, CopyBlockOutput, Paste];
     for action in Action::ALL {

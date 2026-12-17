@@ -194,6 +194,7 @@ actions! {
         NextBlock       => "next_block",        "Select next block",       Prompt;
         CopyBlockOutput => "copy_block_output", "Copy last block output",  Anywhere;
         ClearPane       => "clear_pane",        "Clear pane",              Prompt;
+        RerunBlock      => "rerun_block",       "Re-run block",            Prompt;
     }
     Edit in edit {
         Copy            => "copy",              "Copy",                    Anywhere;

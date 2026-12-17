@@ -7,12 +7,16 @@
 //! opens ([`Ran`]). The grid's echo of a command is never read for
 //! this: it is a display string, cut short and joined with spaces.
 //!
-//! A block keeps a line only when one line, and no more, was
-//! submitted since the last `C`. Two lines cannot be told apart from
-//! a command that raced its `C`, or from a shell with no marks yet,
-//! so then the block keeps none. A block with no line is accepted;
-//! a block with another block's line is the one thing that must not
-//! happen.
+//! **A line waits only while that submit is the last thing Flux
+//! sent the shell from the box.** Any submit while a line waits
+//! makes it unknown, a blank line or a comment too (such a line only
+//! never starts one): two lines cannot be told apart from a command
+//! that raced its `C`, or from a shell with no marks yet. Every
+//! other byte the box sends at a prompt (Ctrl+C, another control
+//! key, an empty Enter) lets the line go (`forget_submitted`): bash
+//! starts a command for some of them. A block with no line is
+//! accepted; a block with another block's line is the one thing
+//! that must not happen.
 //!
 //! Known and left:
 //!

@@ -5,35 +5,6 @@ use super::*;
 use crate::state::view::format_duration;
 
 #[test]
-fn block_command_at_row_reads_the_echo() {
-    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    cycle(&mut state, "~ >", "echo one", &["one"], 0);
-    for i in 0..30 {
-        state.feed(format!("filler {i}\r\n").as_bytes());
-    }
-    // Wait — filler here is inside no span; give it a real cycle.
-    cycle(&mut state, "~ >", "ls -la /tmp", &["a", "b"], 0);
-    state.feed(A);
-    state.feed(b"~ >");
-    state.feed(B);
-
-    // At the tail: the `ls -la /tmp` header is visible; find its row.
-    let grid = state.grid_snapshot();
-    let header_row = (0..grid.rows)
-        .find(|&r| TerminalState::grid_row_text(&grid, r).starts_with("~ >ls -la /tmp"))
-        .expect("ls header visible");
-    assert_eq!(
-        state.block_command_at_row(header_row).as_deref(),
-        Some("ls -la /tmp")
-    );
-    assert_eq!(
-        state.block_command_at_row(header_row + 1),
-        None,
-        "output row"
-    );
-}
-
-#[test]
 fn click_selects_a_block_by_any_of_its_rows_and_copy_gets_it_all() {
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     cycle(&mut state, "~ >", "ls", &["a", "b"], 0);

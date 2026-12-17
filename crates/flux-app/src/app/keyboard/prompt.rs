@@ -71,7 +71,7 @@ impl App {
     /// Apply one edit to the focused pane's input box and redraw it.
     /// `refilter` re-filters an open completion menu — for edits that
     /// change the text, not ones that only move the cursor.
-    pub(super) fn edit_input(
+    pub(in crate::app) fn edit_input(
         &mut self,
         refilter: bool,
         edit: impl FnOnce(&mut flux_input::InputEditor),
@@ -372,6 +372,10 @@ impl App {
             }
             let now = self.now();
             if let Some(pane) = self.term.pane_mut() {
+                // The shell acts on the byte (bash may start a
+                // command for it), so a line sent before is no longer
+                // the last thing it was sent: no block keeps it.
+                pane.terminal.forget_submitted();
                 pane.send(text.as_bytes(), now);
             }
         } else {
