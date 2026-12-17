@@ -5,7 +5,7 @@ use crate::stage::{Camera, Stage};
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::num;
 
-fn section(heading: Option<&str>, rows: &[(&str, &str)]) -> OverlaySection {
+pub(super) fn section(heading: Option<&str>, rows: &[(&str, &str)]) -> OverlaySection {
     OverlaySection {
         heading: heading.map(str::to_string),
         rows: rows

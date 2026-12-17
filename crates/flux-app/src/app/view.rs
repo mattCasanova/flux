@@ -34,6 +34,10 @@ pub(crate) struct View {
     /// with what belongs there when shell output arrives: a command
     /// starting or finishing changes it with no key pressed.
     pub(crate) bar_cursor_drawn: bool,
+    /// How many frames have been asked for, for tests to read: with
+    /// no window, asking does nothing else.
+    #[cfg(test)]
+    pub(crate) redraws_asked: std::cell::Cell<usize>,
 }
 
 impl View {
@@ -49,10 +53,15 @@ impl View {
             cursor_on: true,
             cursor_turns_at: config.cursor.blink.then(|| now + CURSOR_BLINK),
             bar_cursor_drawn: false,
+            #[cfg(test)]
+            redraws_asked: std::cell::Cell::new(0),
         }
     }
 
     pub(super) fn request_redraw(&self) {
+        #[cfg(test)]
+        self.redraws_asked
+            .set(self.redraws_asked.get().saturating_add(1));
         if let Some(window) = &self.window {
             window.request_redraw();
         }

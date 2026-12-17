@@ -8,6 +8,7 @@
 //! are `pub(crate)` so those methods can borrow two parts at once.
 
 mod access;
+mod block_menu;
 mod clipboard;
 mod desktop;
 mod display;
@@ -55,7 +56,7 @@ use crate::config::FluxConfig;
 pub(crate) use desktop::Desktop;
 pub(crate) use input::{KeyInput, Screen};
 pub(crate) use menu_link::MenuBarLink;
-pub(crate) use overlays::{Overlays, PopupState};
+pub(crate) use overlays::{MenuAnchor, OpenMenu, Overlays, PopupState};
 pub(crate) use preferences::Preferences;
 pub(crate) use sidebar::Sidebar;
 pub(crate) use terminals::Terminals;

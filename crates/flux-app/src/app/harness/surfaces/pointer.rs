@@ -7,6 +7,7 @@ use winit::window::CursorIcon;
 
 use crate::keys::Action;
 
+use super::super::block_menu::ran;
 use super::super::shared::{fill_scrollback, offset};
 use super::super::test_app::{RUNNING, TestApp};
 use super::column_app;
@@ -145,4 +146,26 @@ fn the_divider_beside_the_column_drags() {
     let (_, now) = t.column().unwrap();
     assert!(now.width > was.width + 150.0, "{was:?} to {now:?}");
     assert!(t.length(0, SplitAxis::Horizontal).1 < cols);
+}
+
+/// A right press on the column does nothing, the focus included: a
+/// shell with the focus keeps it. On a block of the shell, with the
+/// column in focus, the shell takes the focus and the block's menu
+/// opens, as a right press on any shell's block does.
+#[test]
+fn a_right_press_on_the_column_does_nothing_and_on_a_block_opens_its_menu() {
+    let Some(mut t) = TestApp::new() else { return };
+    ran(&mut t, 0, "echo old", &["old"]);
+    t.act(Action::ShowChanges);
+    t.act(Action::FocusPaneLeft);
+    t.hover_block("echo old");
+    let at = t.app.mouse.last_cursor_pos;
+    let (x, y) = t.in_column();
+    t.right_click(x, y);
+    assert_eq!(t.focused(), Some(t.pane_id(0)), "the shell lost the focus");
+    assert_eq!(t.block_menu(), None);
+    t.act(Action::ShowChanges);
+    t.right_click(at.x, at.y);
+    assert_eq!(t.focused(), Some(t.pane_id(0)));
+    assert_eq!(t.block_menu(), Some("point"));
 }

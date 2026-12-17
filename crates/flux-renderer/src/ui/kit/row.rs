@@ -1,8 +1,10 @@
-//! Rows: where a thing sits in a row's height, and the parts the
-//! lists share — a row of an icon and a name in the terminal's font,
-//! the mark behind a tab that is chosen or under the pointer.
+//! Rows: where a thing sits in a row's height, text cut to the cells
+//! it has, and the parts the lists share — a row of an icon and a
+//! name in the terminal's font, the mark behind a tab that is chosen
+//! or under the pointer.
 
 use crate::atlas::{GlyphStyle, Icon, ui_line_height};
+use flux_types::cells::{char_cells, str_cells};
 use flux_types::{Color, Point, Rect};
 
 use super::{Canvas, between, measure};
@@ -80,7 +82,7 @@ pub(crate) fn list_row_height(cell_height: f32, scale: f32) -> f32 {
 /// `text` in at most `cells` cells (a wide character is two),
 /// ending in `…` when something was cut.
 pub(crate) fn cut_to_cells(text: &str, cells: usize) -> String {
-    if flux_types::cells::str_cells(text) <= cells {
+    if str_cells(text) <= cells {
         return text.to_string();
     }
     if cells == 0 {
@@ -91,6 +93,55 @@ pub(crate) fn cut_to_cells(text: &str, cells: usize) -> String {
         .take(kept)
         .chain(std::iter::once('…'))
         .collect()
+}
+
+/// The cells a path keeps while it can: its last part, the file's
+/// own name, whole, after the `…` that says the rest was cut. All of
+/// it when it is no longer than that.
+pub(crate) fn least_of_path(path: &str) -> usize {
+    let bare = path.trim_end_matches('/');
+    let name = match bare.rsplit_once('/') {
+        Some((_, name)) => name,
+        None => bare,
+    };
+    // A `/` after the name, as git ends a folder's, goes with it.
+    let name_cells = str_cells(name) + path.len().saturating_sub(bare.len());
+    let whole = str_cells(path);
+    if name_cells < whole {
+        (name_cells + 1).min(whole)
+    } else {
+        whole
+    }
+}
+
+/// `text` in at most `cells` cells, its start given up for a `…`
+/// when it is too long, so a path keeps its file's name. A wide
+/// character is kept whole or not at all.
+pub(crate) fn cut_start_to_cells(text: &str, cells: usize) -> String {
+    if str_cells(text) <= cells {
+        return text.to_string();
+    }
+    if cells == 0 {
+        return String::new();
+    }
+    let mut kept = Vec::new();
+    let mut used = 0;
+    for character in text.chars().rev() {
+        let wide = char_cells(character);
+        if used + wide > cells - 1 {
+            break;
+        }
+        used += wide;
+        kept.push(character);
+    }
+    // A mark that joins the character before it goes with it.
+    while kept
+        .last()
+        .is_some_and(|character| char_cells(*character) == 0)
+    {
+        kept.pop();
+    }
+    std::iter::once('…').chain(kept.into_iter().rev()).collect()
 }
 
 /// One row of a list of names or commands: an icon, then text in the
@@ -160,6 +211,50 @@ mod tests {
             ("a\u{65e5}", 2, "a…"),
         ] {
             assert_eq!(cut_to_cells(text, cells), want, "{text:?} in {cells}");
+        }
+    }
+
+    #[test]
+    fn a_path_too_long_keeps_its_end() {
+        for (path, cells, want) in [
+            ("src/main.rs", 20, "src/main.rs"),
+            ("src/main.rs", 11, "src/main.rs"),
+            ("src/main.rs", 10, "…c/main.rs"),
+            ("src/ui/changes/rows.rs", 12, "…ges/rows.rs"),
+            ("src/main.rs", 1, "…"),
+            ("src/main.rs", 0, ""),
+            ("", 0, ""),
+            // A wide character is two cells, kept whole or not at all.
+            ("docs/\u{65e5}\u{672c}.md", 8, "…\u{65e5}\u{672c}.md"),
+            ("docs/\u{65e5}\u{672c}.md", 7, "…\u{672c}.md"),
+            ("docs/\u{65e5}\u{672c}.md", 6, "…\u{672c}.md"),
+            ("docs/\u{65e5}\u{672c}.md", 5, "….md"),
+            // A joining accent is not kept without its letter.
+            ("cafe\u{301}", 1, "…"),
+            ("cafe\u{301}", 2, "…e\u{301}"),
+            ("cafe\u{301}", 3, "…fe\u{301}"),
+        ] {
+            assert_eq!(cut_start_to_cells(path, cells), want, "{path:?} in {cells}");
+        }
+    }
+
+    #[test]
+    fn a_path_keeps_its_files_name() {
+        for (path, least) in [
+            ("src/main.rs", 8),
+            ("main.rs", 7),
+            ("a/b.rs", 5),
+            ("crates/flux-renderer/src/ui/changes.rs", 11),
+            ("docs/", 5),
+            ("old/docs/", 6),
+            ("/", 1),
+            ("", 0),
+            ("docs/\u{65e5}\u{672c}.md", 8),
+        ] {
+            assert_eq!(least_of_path(path), least, "{path:?}");
+            let kept = cut_start_to_cells(path, least);
+            let name = path.trim_end_matches('/').rsplit('/').next().unwrap();
+            assert!(kept.contains(name), "{path:?} keeps {name:?}: {kept:?}");
         }
     }
 

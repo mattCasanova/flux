@@ -96,6 +96,16 @@ pub(crate) fn between(a: Color, b: Color) -> Color {
     Color::new((a.r + b.r) * 0.5, (a.g + b.g) * 0.5, (a.b + b.b) * 0.5, 1.0)
 }
 
+/// Whether something can be drawn in `rect`: it is somewhere, and
+/// has some width and some height.
+pub(crate) fn has_room(rect: Rect) -> bool {
+    [rect.x, rect.y, rect.width, rect.height]
+        .iter()
+        .all(|edge| edge.is_finite())
+        && rect.width > 0.0
+        && rect.height > 0.0
+}
+
 /// Whether the point (`x`, `y`) is inside `rect`.
 pub(crate) fn contains(rect: &Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height

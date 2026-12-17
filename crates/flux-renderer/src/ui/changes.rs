@@ -18,11 +18,12 @@ mod paint;
 mod rows;
 
 use crate::renderer::Renderer;
+use crate::ui::kit::has_room;
 use flux_types::{Color, Rect};
 use layout::Layout;
 use paint::Painter;
 
-use hits::{Asked, Drawn, Screen};
+use hits::{Asked, Drawn};
 
 pub(crate) use hits::Columns;
 
@@ -210,16 +211,6 @@ pub struct ChangesLook {
     pub hover: ChangesHit,
 }
 
-/// Whether a column can be drawn in `rect`: it is somewhere, and has
-/// some width and some height.
-fn has_room(rect: Rect) -> bool {
-    [rect.x, rect.y, rect.width, rect.height]
-        .iter()
-        .all(|edge| edge.is_finite())
-        && rect.width > 0.0
-        && rect.height > 0.0
-}
-
 /// Says that the column of surface `id` was handed `rect`, which has
 /// no room: a caller's mistake, which the column will not draw.
 fn no_room(id: u64, rect: Rect) {
@@ -275,7 +266,7 @@ impl Renderer {
                 return;
             }
         };
-        let screen = self.changes_screen();
+        let screen = self.screen();
         let asked = Asked {
             view,
             rect,
@@ -308,18 +299,6 @@ impl Renderer {
     fn changes_layout(&self, rect: Rect) -> Layout {
         let cell = (self.atlas.cell_width, self.atlas.cell_height);
         Layout::new(rect, self.ui_scale, cell)
-    }
-
-    /// What of the screen a column is drawn from, beside its view.
-    fn changes_screen(&self) -> Screen {
-        Screen {
-            ui: self.ui.clone(),
-            scale: self.ui_scale,
-            ground: self.clear_color,
-            style: self.default_style,
-            cell: (self.atlas.cell_width, self.atlas.cell_height),
-            ui_family: self.atlas.ui_family.clone(),
-        }
     }
 
     /// Send the lists to the GPU again for a column that changed.

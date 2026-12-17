@@ -85,7 +85,7 @@ impl App {
             PopupState::Hidden => {}
             PopupState::Shortcuts
             | PopupState::Palette
-            | PopupState::PlusMenu
+            | PopupState::Menu(_)
             | PopupState::Themes => {
                 // Modal overlays return before the popup intercept.
                 // Nothing may happen behind one, so the key is dropped.

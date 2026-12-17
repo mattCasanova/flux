@@ -64,6 +64,7 @@ impl App {
         }
         self.route_cursor_moved(position);
         self.show_pointer_shape();
+        self.block_hover_moved();
     }
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
@@ -91,6 +92,7 @@ impl App {
         if self.overlays.modal_open() {
             self.handle_overlay_pointer();
         }
+        self.block_hover_moved();
     }
 
     pub(crate) fn on_mouse_button(
@@ -259,11 +261,11 @@ impl App {
 
     /// The window lost the keyboard. The button's release may go to
     /// whatever took it: a held sidebar edge or divider is let go
-    /// here. The plus's menu closes, as the system's menus do; the
-    /// palette and the other overlays stay.
+    /// here. A menu closes, as the system's menus do; the palette and
+    /// the other overlays stay.
     fn on_focus_lost(&mut self) {
         self.let_go_of_edges();
-        if matches!(self.overlays.popup, super::PopupState::PlusMenu) {
+        if matches!(self.overlays.popup, super::PopupState::Menu(_)) {
             self.close_overlay();
         }
     }

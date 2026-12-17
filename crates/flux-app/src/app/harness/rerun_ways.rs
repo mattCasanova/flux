@@ -120,7 +120,7 @@ fn with_no_command_running_the_menu_says_why_it_fills_nothing() {
 }
 
 /// The rows of the focused pane's view, as text.
-fn rows(t: &mut TestApp) -> Vec<String> {
+pub(super) fn rows(t: &mut TestApp) -> Vec<String> {
     let grid = t.app.term.pane_mut().unwrap().terminal.grid_snapshot();
     (0..grid.rows)
         .map(|row| {

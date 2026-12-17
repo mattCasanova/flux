@@ -11,7 +11,7 @@ use flux_types::num;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::keyboard::NamedKey;
 
-use crate::app::PopupState;
+use crate::app::{MenuAnchor, PopupState};
 use crate::keys::{Action, Keymap};
 
 use super::shared::fill_scrollback;
@@ -46,19 +46,12 @@ impl TestApp {
     }
 
     pub(super) fn plus_menu_open(&self) -> bool {
-        matches!(self.app.overlays.popup, PopupState::PlusMenu)
+        self.menu_anchor() == Some(MenuAnchor::Plus)
     }
 
     /// The menu's rows, label and chord, as its panel has them.
     pub(super) fn plus_menu_rows(&self) -> Vec<(String, String)> {
-        let panel = self
-            .app
-            .overlays
-            .plus_menu
-            .panel(&self.app.prefs.keymap, (0, 0));
-        let rows = panel.sections.iter().flat_map(|section| &section.rows);
-        rows.map(|row| (row.label.clone(), row.hint.clone()))
-            .collect()
+        self.menu_rows()
     }
 
     /// The plus as the renderer drew it: lit when its square is
