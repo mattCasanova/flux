@@ -47,6 +47,14 @@ The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
 `flux-mux`) builds and is tested with no window and no GPU. The
 renderer knows nothing of panes or shells. Only the app knows both.
 
+What an accessibility client reads goes through `accesskit` and
+`accesskit_winit`, both in `flux-app` alone. One file holds the
+adapter, `crates/flux-app/src/app/access.rs`; the tree it sends is
+built in `access/text.rs` beside it, from the input box or from
+`flux-terminal`'s `screen_text`, which reads the screen with no
+colors. Nothing is built until a client asks, and with
+`[accessibility] enabled = false` no adapter is made.
+
 ## 1. Crate edges
 
 **Rule.** A Flux crate depends on another Flux crate only along an
@@ -78,7 +86,8 @@ two features that cannot be on together would still be seen.
 **Rule.** Nothing a model crate is built from, direct or not, is a
 package whose name starts with `winit`, `wgpu`, `naga`,
 `cosmic-text`, `arboard`, `muda`, `softbuffer`, `raw-window-handle`,
-`objc2-app-kit`, `objc2-metal`, `flux-renderer` or `flux-app`.
+`objc2-app-kit`, `objc2-metal`, `accesskit`, `flux-renderer` or
+`flux-app`.
 
 **Why.** The model has to run in a test, on a server, or under
 another front end. One window package anywhere beneath it ends
@@ -89,7 +98,7 @@ that, and it arrives through someone else's `Cargo.toml`.
 every target system, tests and build scripts counted.
 
 **Cannot see.** A GUI package under a name not on the list. The
-list is twelve names, not a definition of "GUI".
+list is thirteen names, not a definition of "GUI".
 
 ## 3. `wgpu` and `winit`
 
@@ -203,28 +212,50 @@ may write scratch files and read the clock.
 ## 6. One place acts on an `Action`
 
 **Rule.** In the app's shipped code, every place that names a
-variant of `Action` (`Action::Copy`) either reads it or builds it.
+variant of `Action` (`Action::Copy`) or of `Area` (`Area::Tabs`)
+either reads it or builds it.
 
 - *Reading* (a `match` arm, `==`, `!=`, `if let`, `let … else`,
-  `matches!`) is for five functions, named with their file:
-  `run_action` and `undo_or_redo` in `app/keyboard.rs` (the second
-  is handed its two actions by the first), `title` in `menu.rs`
-  (which items get `…`), `on_settings` in `app/settings.rs` (whether
-  the action has anything to act on), and `results` in `palette.rs`
-  (leaves the palette out of its own list).
+  `matches!`) is for eleven functions, named with their file and
+  with the one enum each may read.
+  - `Area`, in one function: `run_action` in `app/keyboard.rs`,
+    which matches on nothing but the category (`action.area()`) and
+    hands each category its own. A variant of `Action` read there
+    is a fault.
+  - `Action`, in ten. In `app/keyboard.rs`, the six `run_action`
+    hands the categories to, one for each category of the
+    `actions!` table (`run_tab_action`, `run_pane_action`,
+    `run_block_action`, `run_edit_action`, `run_scroll_action` and
+    `run_view_action`), and `undo_or_redo` (handed its two actions
+    by `run_edit_action`). Then `title` in `menu.rs` (which items
+    get `…`), `on_settings` in `app/settings.rs` (whether the action
+    has anything to act on), and `results` in `palette.rs` (leaves
+    the palette out of its own list). A variant of `Area` read in
+    any of them is a fault.
+- A category's own `Action`, which the `actions!` table writes for
+  each category (`tabs::Action::NewTab`), is read and built as
+  `Action` is: the rule reads `Action::` after any path. `Area`, an
+  action as its category's own (`Area::Tabs(own)`), is read and
+  built by the same rule, with `run_action` its only reader.
 - *Building* (any other naming: an argument, a table entry) is for
   the places that hand an action on: all of `menu.rs` and
   `keys/defaults.rs`, `cheat_sheet` in `palette.rs`, `pressed` in
   `settings/control.rs`.
-- The enum under another name (`Action as`, `Action::*`,
-  `Action::{`) is refused everywhere. The six `use Entry::Action as
-  Do` lines in `menu.rs` are named as let be: that is the menu's
+- Either enum under another name is refused everywhere: `Action
+  as`, `Action::*`, `Action::{`, a `type` that names it (`type A =
+  Action;`, an associated type too), and one of its variants under
+  another name (`use …::Action::Copy as C`, refused even where it
+  may be built); and the same for `Area`. The six `use Entry::Action
+  as Do` lines in `menu.rs` are named as let be: that is the menu's
   own `Entry::Action`, which shares the word.
 
 **Why.** A key, a menu item and the palette must do the same thing
 for the same action. They do when there is one function that does
 it. A second place that reads an action and calls a handler is a
-second answer to "what does this action do".
+second answer to "what does this action do". `run_action` is cut
+by category so that a new action is one arm in one function: the
+category's own `Action` gains a variant, and the compiler asks the
+function of that category, and no other, for its arm.
 
 **Checked by** `one_place_acts_on_an_action` (`actions.rs`).
 
@@ -233,7 +264,10 @@ second answer to "what does this action do".
 They are to answer questions only: return a value from a `matches!`
 or from a `match` to a literal (`is_global`, `toggles_overlay`,
 `info`), never call into the app. A method there that acted would
-get past this rule.
+get past this rule. `area` and the `From` that turns a category's
+own `Action` back into an `Action` are such methods, written by the
+`actions!` macro: it names each variant as `$variant`, which the
+rule does not read.
 
 **Cannot see.**
 - An action read through a method (`action.is_global()` followed by
@@ -241,10 +275,24 @@ get past this rule.
   router in `keyboard.rs` does this on purpose).
 - A handler called directly with no action in sight
   (`self.toggle_palette()` from a mouse click).
+- An action's category compared outside `run_action` through its
+  info (`action.info().category == Category::Tabs`): `Category` is
+  not read, as it is only the group an action is listed under.
+- A category's own action already in hand, passed to one of the six
+  category functions by a second caller. They are private to
+  `app/keyboard.rs` and the modules under it, so that caller would
+  be there.
 - An action held in a variable and compared with another variable.
 - A variant named inside the braces of a pattern
   (`let Tool { run: Action::Copy } = x`): read as built, since the
   statement is cut at the brace.
+- A variant brought in under its own name in a file that may build
+  (`use crate::keys::Area::Tabs;` in `menu.rs`), then matched bare
+  (`Tabs(own) =>`): the `use` reads as a build, and a bare variant
+  is not read. In any other file the `use` is itself a fault.
+- `Self::Tabs` in a method of either enum written outside `keys.rs`
+  (`impl Area { … }` in another module): the rule does not read
+  `Self::` anywhere (see "By convention").
 
 ## 7. Our own enums get no catch-all
 

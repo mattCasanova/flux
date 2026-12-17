@@ -18,6 +18,7 @@ mod program;
 mod prompt;
 mod reflow;
 mod resize;
+mod screen_text;
 mod scroll;
 mod search;
 mod search_more;

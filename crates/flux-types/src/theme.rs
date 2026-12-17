@@ -11,7 +11,7 @@ mod shade;
 mod tests;
 mod ui;
 
-pub use shade::{contrast, dimmed, tinted};
+pub use shade::{contrast, dimmed, is_light, tinted};
 pub use ui::UiColors;
 
 use crate::Color;
