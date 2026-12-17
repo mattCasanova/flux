@@ -40,6 +40,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A git hook runs this script with git's own variables set to the
+# repository that ran it: `GIT_DIR` and `GIT_INDEX_FILE` (in a linked
+# worktree, its folder under the main `.git`). A test that starts git
+# in a scratch folder would inherit them and act on that repository.
+# They are taken off before anything runs; the gate's own git finds
+# the repository from the folder it runs in.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
+
 mode=full
 if [ $# -gt 0 ]; then
     case "$1" in
