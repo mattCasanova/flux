@@ -30,7 +30,7 @@ pub(in crate::state) fn format_duration(d: std::time::Duration) -> String {
 
 /// How many cells at the right end of a block's first header row are
 /// kept for its dots: a blank, then the dots in the last.
-pub(super) const KEPT_FOR_DOTS: usize = 2;
+const KEPT_FOR_DOTS: usize = 2;
 
 /// True for a block whose command ended with a code other than 0.
 fn failed(span: &Span) -> bool {
@@ -162,10 +162,11 @@ impl TerminalState {
         else {
             return;
         };
-        let wide = CellFlags::WIDE_CHAR | CellFlags::WIDE_SPACER;
         let blank = (start_col.saturating_sub(1)..self.cols).all(|col| {
             let cell = grid.get(row, col);
-            cell.character == ' ' && !cell.flags.intersects(wide)
+            let half = cell.flags.contains(CellFlags::WIDE_CHAR)
+                || cell.flags.contains(CellFlags::WIDE_SPACER);
+            cell.character == ' ' && !half
         });
         if !blank {
             return;

@@ -220,7 +220,8 @@ impl TestApp {
         self.app.view.renderer.as_ref().unwrap().overlay_hover()
     }
 
-    fn right_click(&mut self, x: f64, y: f64) {
+    /// A right press and its release at (x, y).
+    pub(super) fn right_click(&mut self, x: f64, y: f64) {
         self.move_to(x, y);
         self.app
             .on_mouse_button(ElementState::Pressed, MouseButton::Right);

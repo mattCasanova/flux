@@ -10,9 +10,11 @@ use flux_types::num;
 
 use crate::keys::{Action, Category, Keymap};
 
+mod block_menu;
 mod menu;
 mod plus_menu;
 
+pub(crate) use block_menu::{BlockCommand, block_menu};
 pub(crate) use menu::{Menu, MenuCommand};
 pub(crate) use plus_menu::plus_menu;
 

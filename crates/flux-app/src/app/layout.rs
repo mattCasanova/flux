@@ -44,6 +44,7 @@ impl App {
         // editor lines) occupies the BOTTOM of its viewport unless an
         // alt-screen program owns it — so chrome changes in one pane
         // never resize its neighbors (per-split input, dogfood 08-23).
+        let mut resized = Vec::new();
         if let Some(tab) = self.term.mux.focused_tab_mut() {
             tab.layout(content, screen.scale);
             for pane in tab.visible_panes_mut() {
@@ -60,9 +61,11 @@ impl App {
                 let rows = total_rows.saturating_sub(chrome_rows).max(1);
                 if pane.terminal.cols() != cols || pane.terminal.rows() != rows {
                     pane.resize_grid(cols, rows, now);
+                    resized.push(pane.id);
                 }
             }
         }
+        self.close_block_menu_on(&resized);
         self.update_pane_frames();
 
         // The panel spans the window height — rebuild on layout so a

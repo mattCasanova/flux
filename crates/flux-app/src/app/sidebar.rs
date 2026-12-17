@@ -7,7 +7,7 @@ mod facts;
 mod groups;
 mod pointer;
 
-pub(super) use facts::{tab_label, tab_name};
+pub(super) use facts::{git_branch, tab_label, tab_name};
 
 use flux_renderer::{SidebarRow, TabStatus};
 use flux_types::num;

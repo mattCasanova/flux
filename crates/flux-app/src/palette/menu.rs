@@ -4,16 +4,20 @@
 //! user gives only its rows (the plus's are in `plus_menu.rs`).
 
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
+use flux_terminal::state::BlockRef;
 
+use super::block_menu::BlockCommand;
 use crate::keys::{Action, Keymap};
 
 /// What a row does when it is picked. Data, never a closure: a user
 /// of the menu adds a variant and the one place that runs commands
 /// (`App::run_menu_command`) is asked by the compiler for its arm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MenuCommand {
     /// Run this action, as its chord would.
     Do(Action),
+    /// Do this to that block: the block's menu (`block_menu.rs`).
+    Block(BlockCommand, BlockRef),
 }
 
 /// The text on the right of a row.
@@ -22,6 +26,10 @@ pub(crate) enum MenuHint {
     /// The chord of this action, written as the palette writes it
     /// ("—" for none) from the keymap in use when the panel is made.
     Chord(Action),
+    /// This text.
+    Text(String),
+    /// Nothing.
+    Blank,
 }
 
 /// One row: what it is, the text on its right, what it does.
@@ -95,7 +103,7 @@ impl Menu {
     /// have is refused: it is a bug, logged; the lit row stays, and
     /// there is no command.
     pub(crate) fn select(&mut self, row: usize) -> Option<MenuCommand> {
-        let Some(command) = self.rows().nth(row).map(|found| found.command) else {
+        let Some(command) = self.rows().nth(row).map(|found| found.command.clone()) else {
             let selected = self.selected;
             log::error!("the menu has no row {row}: row {selected} stays lit");
             return None;
@@ -119,6 +127,8 @@ impl Menu {
                         label: row.label.clone(),
                         hint: match &row.hint {
                             MenuHint::Chord(action) => super::hint(keymap, *action),
+                            MenuHint::Text(text) => text.clone(),
+                            MenuHint::Blank => String::new(),
                         },
                     })
                     .collect(),

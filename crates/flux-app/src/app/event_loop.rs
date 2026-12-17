@@ -58,6 +58,7 @@ impl App {
         }
         self.route_cursor_moved(position);
         self.show_pointer_shape();
+        self.block_hover_moved();
     }
 
     fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
@@ -85,6 +86,7 @@ impl App {
         if self.overlays.modal_open() {
             self.handle_overlay_pointer();
         }
+        self.block_hover_moved();
     }
 
     pub(crate) fn on_mouse_button(

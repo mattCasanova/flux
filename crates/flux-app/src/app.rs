@@ -8,6 +8,7 @@
 //! are `pub(crate)` so those methods can borrow two parts at once.
 
 mod access;
+mod block_menu;
 mod clipboard;
 mod desktop;
 mod display;

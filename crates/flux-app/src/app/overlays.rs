@@ -343,8 +343,10 @@ impl App {
         }
         self.mouse.scroll_accum = 0.0;
         // The pointer may have moved onto the sidebar meanwhile. And
-        // the plus, lit for its menu, may be left lit for nothing.
+        // the plus, lit for its menu, may be left lit for nothing; a
+        // block's dots likewise.
         self.hover_under_pointer();
+        self.correct_block_hover();
         self.update_sidebar();
         self.aim_rail();
         if let Some(renderer) = &mut self.view.renderer {
@@ -383,8 +385,10 @@ impl App {
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_overlay(Some(&panel));
         }
-        // The rows may have moved under a pointer that did not.
+        // The rows may have moved under a pointer that did not. A
+        // popup just opened covers the dots.
         self.handle_overlay_pointer();
+        self.correct_block_hover();
         self.view.request_redraw();
     }
 

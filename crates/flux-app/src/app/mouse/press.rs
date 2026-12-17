@@ -70,9 +70,9 @@ impl App {
     }
 
     /// A press over the panes that is not a click in one: on a row
-    /// of the completion menu or the history panel, Cmd+click on a
-    /// link, or the second press of a double-click whose first took
-    /// such a row. True when the press was taken. Otherwise the pane
+    /// of the completion menu or the history panel, on a block's dots,
+    /// Cmd+click on a link, or the second press of a double-click whose
+    /// first took such a row. True when the press was taken. Otherwise the pane
     /// under the pointer has the focus on return, and the press
     /// goes on as a click in it.
     pub(super) fn press_before_the_pane(&mut self, pos: PhysicalPosition<f64>) -> bool {
@@ -100,6 +100,11 @@ impl App {
             && self.term.mux.focused_pane().map(|p| p.id) != Some(id)
         {
             self.focus_pane(id);
+        }
+        // A block's dots, whatever keys are held: its menu, and no
+        // click on the header (`blocks.rs`).
+        if self.press_on_dots(pos) {
+            return true;
         }
         // Cmd+click opens the link under the pointer. It is
         // Flux's own, like Shift+drag: a program that asked for

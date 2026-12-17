@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use super::block_ids::block_on;
-use super::rerun::{prompt, ran};
+use super::rerun::{line, prompt, ran};
 use super::*;
 
 /// The shell says it is in `folder`.
@@ -245,5 +245,118 @@ fn today_s_copies_and_the_header_read_a_wide_character_once() {
             Some("日本 e\u{301} 0"),
             Some("echo 日本".into())
         )
+    );
+}
+
+/// A blank Enter's block (nothing ran, nothing kept) and one of blank
+/// output rows under no command are found by no pointer; a block whose
+/// command alone is shown offers that alone; and once its row is wiped
+/// in place (still the block held) it offers nothing. Wrong builds: a
+/// block found for having something when it has nothing; one thing
+/// taken for none.
+#[test]
+fn what_a_block_offers_is_what_it_has() {
+    let mut state = TerminalState::new(40, 24, 100, ResolvedTheme::default());
+    for (prompt, ran) in [("$ ", None), ("% ", Some("\r\n\r\n"))] {
+        state.feed(A);
+        state.feed(prompt.as_bytes());
+        state.feed(B);
+        state.feed(b"\r\n");
+        if let Some(rows) = ran {
+            state.feed(C);
+            state.feed(rows.as_bytes());
+        }
+        state.feed(&d(0));
+    }
+    cycle(&mut state, "> ", "true", &[], 0);
+    prompt(&mut state);
+    let _shown = state.grid_snapshot();
+    let found: Vec<bool> = (0..6)
+        .map(|row| state.block_at_row(row).is_some())
+        .collect();
+    let alone = state.block_at_row(4).expect("the block of `true`");
+    let offered = state.block_offers(alone);
+    state.feed(b"\x1b[5;1H\x1b[2K");
+    assert_eq!(
+        (found, offered, state.block_offers(alone)),
+        (
+            vec![false, false, false, false, true, false],
+            Some(offers(true, false, None, false)),
+            None
+        )
+    );
+}
+
+/// A block of output alone (no command shown, no line kept) is found
+/// by the pointer under a history of many rows. Wrong build: the
+/// rows read from below the history's top taken as gone.
+#[test]
+fn a_block_of_output_alone_is_found_under_a_long_history() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    for i in 0..20 {
+        state.feed(format!("{i}\r\n").as_bytes());
+    }
+    state.feed(A);
+    state.feed(b"$ ");
+    state.feed(B);
+    state.feed(b"\r\n");
+    state.feed(C);
+    state.feed(b"hello\r\n");
+    state.feed(&d(0));
+    prompt(&mut state);
+    let grid = state.grid_snapshot();
+    let row = (0..grid.rows)
+        .find(|&row| TerminalState::grid_row_text(&grid, row) == "hello")
+        .expect("the output on show");
+    let id = state.block_at_row(row).expect("the block of output alone");
+    assert_eq!(
+        state.block_offers(id),
+        Some(offers(false, true, None, false))
+    );
+}
+
+/// A block wholly in the history, its first row the history's top
+/// row, is whole: nothing of it has gone. Wrong builds: the top row
+/// taken as gone; every row of the history taken as gone.
+#[test]
+fn a_block_at_the_top_of_the_history_is_whole() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    let rows: Vec<String> = (1..=10).map(|i| i.to_string()).collect();
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    cycle(&mut state, "$ ", "seq 10", &rows, 0);
+    prompt(&mut state);
+    state.scroll_lines(100);
+    let id = block_on(&mut state, "$ seq 10");
+    state.scroll_to_bottom();
+    assert_eq!(
+        parts(&state, id),
+        [
+            Some(whole("seq 10")),
+            Some(whole(&rows.join("\n"))),
+            Some(whole(&format!("seq 10\n{}", rows.join("\n"))))
+        ]
+    );
+}
+
+/// The line to run again is the block's own: a kept one, or why there
+/// is none; a block gone gives nothing. Wrong build: the line of the
+/// block picked out, or none at all.
+#[test]
+fn the_block_held_gives_its_own_line_to_run_again() {
+    let mut state = TerminalState::new(40, 24, 100, ResolvedTheme::default());
+    ran(&mut state, "echo one", &["one"]);
+    cycle(&mut state, "$ ", "ls", &["a"], 0);
+    ran(&mut state, "echo two", &["two"]);
+    prompt(&mut state);
+    let held = ["$ echo one", "$ ls"].map(|first| block_on(&mut state, first));
+    assert!(
+        state.select_block_step(-1),
+        "the newest block is picked out"
+    );
+    let lines = held.map(|id| state.block_rerun(id));
+    state.feed(b"\x1bc");
+    assert_eq!(
+        (lines, state.block_rerun(held[0])),
+        ([Some(line("echo one")), Some(Rerun::NotKept)], None)
     );
 }

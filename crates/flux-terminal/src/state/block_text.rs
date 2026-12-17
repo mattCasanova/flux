@@ -61,9 +61,10 @@ pub struct Offers {
 }
 
 impl Offers {
-    /// Whether there is anything at all.
+    /// Whether there is anything at all. A block with a folder or a
+    /// line to run kept that line, and so has a command.
     const fn any(&self) -> bool {
-        self.command || self.output || self.folder.is_some() || self.rerun
+        self.command || self.output
     }
 }
 
@@ -71,8 +72,9 @@ impl Offers {
 /// wide spacer or for an empty cell, else its character and the marks
 /// joined to it.
 fn push_copied(cell: &Cell, out: &mut String) {
-    let spacer = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
-    if cell.flags.intersects(spacer) || cell.c == '\0' {
+    let spacer = cell.flags.contains(Flags::WIDE_CHAR_SPACER)
+        || cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER);
+    if spacer || cell.c == '\0' {
         return;
     }
     out.push(cell.c);

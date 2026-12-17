@@ -13,6 +13,11 @@
 
 mod access;
 mod actions;
+mod block_copies;
+mod block_gone;
+mod block_hover;
+mod block_menu;
+mod block_press;
 mod blocks;
 mod camera;
 mod cards;

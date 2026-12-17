@@ -187,7 +187,9 @@ fn what_leaves_the_blocks_in_place_keeps_a_block_held() {
 
 /// The scrollback's limit takes a block's first rows: it is still the
 /// block held, and what is left of its output is copied, said to be
-/// in part. Wrong build: the limit counted as a rewrite.
+/// in part, and so is the whole of it with its line, which was kept.
+/// Wrong builds: the limit counted as a rewrite; a part but for the
+/// command taken as whole.
 #[test]
 fn a_block_that_lost_its_first_rows_is_still_held() {
     let mut state = TerminalState::new(40, 6, 10, ResolvedTheme::default());
@@ -202,9 +204,17 @@ fn a_block_that_lost_its_first_rows_is_still_held() {
     }
     state.feed(&d(0));
     let output = state.block_text(held, BlockPart::Output).expect("output");
+    let both = state
+        .block_text(held, BlockPart::Both)
+        .map(|both| both.partial);
     let lines: Vec<&str> = output.text.lines().collect();
     assert_eq!(
-        (command(&state, held), output.partial, lines.last().copied()),
-        (Some("seq 40".into()), true, Some("40"))
+        (
+            command(&state, held),
+            output.partial,
+            both,
+            lines.last().copied()
+        ),
+        (Some("seq 40".into()), true, Some(true), Some("40"))
     );
 }

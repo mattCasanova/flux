@@ -1,6 +1,8 @@
 //! A menu hung from a thing. Each user gives its rows (pure, in
 //! `crate::palette`) and its anchor; this file opens the menu, says
 //! where it hangs now, takes its keys and presses, and runs a pick.
+//! The users: the sidebar's plus (`plus_menu.rs`) and a block
+//! (`app/block_menu.rs`).
 //!
 //! Up and Down move the lit row, stopping at both ends; Enter picks
 //! it; Esc, a press anywhere off the menu, focus loss or an anchor
@@ -13,6 +15,8 @@
 use flux_renderer::OverlayPanel;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, NamedKey};
+
+use flux_terminal::state::BlockRef;
 
 use super::super::{App, KeyInput};
 use super::{PopupState, plus_menu};
@@ -27,6 +31,13 @@ pub(crate) enum MenuAnchor {
     /// The sidebar's plus: the menu is let down from its foot, and a
     /// press on the plus closes it.
     Plus,
+    /// A block's dots, on its header or on the header that sticks to
+    /// the top: the menu is let down from their foot as painted now,
+    /// and a press on them closes it. Neither painted: gone.
+    Dots(BlockRef),
+    /// The point a right press on a block was at: the menu stays
+    /// there, and is gone only when its block is.
+    Point { at: (u32, u32), block: BlockRef },
 }
 
 /// The menu that is open: its rows and what it hangs from.
@@ -65,6 +76,8 @@ impl App {
                 .renderer
                 .as_ref()
                 .and_then(plus_menu::foot_of_plus),
+            MenuAnchor::Dots(block) => self.foot_of_dots(block),
+            MenuAnchor::Point { at, block } => self.block_is_live(block).then_some(at),
         }
     }
 
@@ -88,6 +101,8 @@ impl App {
         let at = self.mouse.last_cursor_pos;
         match anchor {
             MenuAnchor::Plus => self.plus_at_pixel(at.x, at.y),
+            MenuAnchor::Dots(block) => self.dots_at_pixel(at) == Some(block),
+            MenuAnchor::Point { .. } => false,
         }
     }
 
@@ -143,6 +158,7 @@ impl App {
         if by_mouse {
             self.guard_pointer();
             self.hover_under_pointer();
+            self.correct_block_hover();
         }
     }
 
@@ -153,6 +169,7 @@ impl App {
             MenuCommand::Do(action) => {
                 self.run_action(action);
             }
+            MenuCommand::Block(command, block) => self.run_block_command(command, block),
         }
     }
 }

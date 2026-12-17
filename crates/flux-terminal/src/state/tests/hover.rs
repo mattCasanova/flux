@@ -66,6 +66,7 @@ fn the_hovered_blocks_dots_are_in_the_last_cell_of_its_first_row() {
     ];
     let grid = state.grid_snapshot();
     let painted = (dots_in(&grid), grid.get(2, 29).fg, state.dots());
+    assert_eq!(state.hovered_block(), Some(pwd), "the block told is kept");
     let theme = ResolvedTheme::default();
     let at = Dots {
         row: 2,
@@ -101,19 +102,45 @@ fn the_label_stays_where_it_is_when_the_dots_come() {
 }
 
 /// A first row full to its last cell, a right prompt or a long
-/// command, gets the dots over that cell. Wrong build: no dots where
-/// the cells are not blank.
+/// command, gets the dots over that cell, in the theme's text colour
+/// whatever colour the cell had. Wrong builds: no dots where the cells
+/// are not blank; the dots in the colour of the cell under them.
 #[test]
 fn the_dots_cover_a_full_first_row() {
     let mut state = TerminalState::new(20, 10, 100, ResolvedTheme::default());
     let line = format!("echo {}", "z".repeat(13));
-    ran(&mut state, &line, &["z"]);
+    cycle(&mut state, "\x1b[31m$ ", &line, &["z"], 0);
     prompt(&mut state);
     let id = block_on(&mut state, "$ echo");
+    let red = state.grid_snapshot().get(0, 19).fg;
     state.set_hovered_block(Some(id));
     let grid = state.grid_snapshot();
     let first = TerminalState::grid_row_text(&grid, 0);
-    assert_eq!(first, format!("$ echo {}{DOTS}", "z".repeat(12)));
+    let theme = ResolvedTheme::default();
+    assert_ne!(red, theme.foreground, "the row is in another colour");
+    assert_eq!(
+        (first, grid.get(0, 19).fg),
+        (format!("$ echo {}{DOTS}", "z".repeat(12)), theme.foreground)
+    );
+}
+
+/// With the view scrolled up, the dots are on the hovered block's
+/// first row where the view shows it. Wrong builds: the row worked out
+/// as if the view were at the bottom.
+#[test]
+fn the_dots_follow_the_view_scrolled_up() {
+    let mut state = TerminalState::new(30, 6, 100, ResolvedTheme::default());
+    ran(&mut state, "ls", &["a"]);
+    for i in 0..8 {
+        ran(&mut state, &format!("echo {i}"), &["x"]);
+    }
+    prompt(&mut state);
+    state.scroll_lines(100);
+    let ls = block_on(&mut state, "$ ls");
+    state.set_hovered_block(Some(ls));
+    let grid = state.grid_snapshot();
+    let at = state.dots().map(|dots| (dots.row, dots.col));
+    assert_eq!((dots_in(&grid), at), (vec![(0, 29)], Some((0, 29))));
 }
 
 /// Over the second half of a wide character, the dots' cell is made

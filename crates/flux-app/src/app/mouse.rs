@@ -12,6 +12,7 @@
 //! `mouse=a`, htop, Claude Code), events are encoded and forwarded to
 //! the PTY instead; Shift bypasses forwarding for a local selection.
 
+mod blocks;
 mod divider;
 mod guard;
 mod menu;
@@ -286,6 +287,9 @@ impl App {
     }
 
     pub(super) fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) {
+        if button == MouseButton::Right && state == ElementState::Pressed {
+            return self.right_press();
+        }
         if !matches!(button, MouseButton::Left) {
             return;
         }

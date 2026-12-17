@@ -6,16 +6,15 @@
 use alacritty_terminal::grid::Dimensions;
 use flux_types::{CellData, CellFlags, TerminalGrid, num};
 
-use super::decorate::KEPT_FOR_DOTS;
 use crate::spans::Span;
 use crate::state::{BlockId, TerminalState};
 
 /// The dots' character.
 const DOTS: char = '⋮';
 
-/// The narrowest pane that shows the dots: no fewer columns than the
-/// two kept for them and two more.
-const DOTS_LEAST_COLS: usize = KEPT_FOR_DOTS + 2;
+/// The narrowest pane that shows the dots: four columns, the two kept
+/// for them at a header's end (`decorate.rs`) and two more.
+const DOTS_LEAST_COLS: usize = 4;
 
 /// Where the last snapshot painted a block's dots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
