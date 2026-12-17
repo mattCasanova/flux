@@ -28,6 +28,16 @@ impl App {
         self.row_at_pixel(pointer.x, pointer.y)
     }
 
+    /// The row the pointer hovers now: the one under it, but none
+    /// while a selection or a forwarded drag runs across the sidebar.
+    pub(in crate::app) fn row_to_hover(&mut self) -> Option<usize> {
+        if self.mouse.dragging() {
+            None
+        } else {
+            self.row_under_pointer()
+        }
+    }
+
     /// Track which sidebar row the pointer is over; redraws the panel
     /// when that changes (a hovered tab's row shows a close button).
     pub(in crate::app) fn set_sidebar_hover(&mut self, hovered: Option<usize>) {

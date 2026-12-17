@@ -115,6 +115,26 @@ fn a_move_keeps_the_find_bar_and_the_close_button_under_the_pointer() {
     assert!((0..3).all(|index| t.tab_id(index) != moving), "it closed");
 }
 
+/// A move while a selection is dragged across the sidebar leaves the
+/// hover empty, as the pointer's own moves do then: no close button
+/// comes back under the pointer.
+#[test]
+fn a_move_during_a_selection_drag_shows_no_close_button() {
+    let Some(mut t) = two_groups() else { return };
+    let (x, y) = t.in_pane();
+    t.move_to(x, y);
+    t.mouse_down();
+    let (x, y) = t.sidebar_entry(3);
+    t.move_to(x, y);
+    assert!(t.app.mouse.dragging(), "a selection is being dragged");
+    assert_eq!(t.app.sidebar.hover, None);
+    t.act(Action::MoveTabPrevGroup);
+    assert_eq!(t.group_tabs(), [0..2, 2..3]);
+    assert_eq!(t.app.sidebar.hover, None);
+    assert!((0..4).all(|row| t.sidebar_close_shown(row).is_none()));
+    t.mouse_up();
+}
+
 /// With the settings page in front, a move has no tab to move: it
 /// declines (the page has the key) and nothing changes. Every other
 /// group key leaves the page for a shell of the group it brings

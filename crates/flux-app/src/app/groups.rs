@@ -78,14 +78,15 @@ impl App {
     /// group, whose box it then shows in. It stays on screen: its
     /// panes, its find bar and its layout are left as they are. The
     /// sidebar is drawn again, the row under the pointer looked for
-    /// again (the rows moved under it), and the session is saved.
+    /// again (the rows moved under it; none while a drag runs), and
+    /// the session is saved.
     /// False, with nothing done, when there is one group.
     pub(super) fn move_tab_to_group(&mut self, step: i32) -> bool {
         if !self.term.mux.move_tab(step) {
             return false;
         }
         self.update_sidebar();
-        let under = self.row_under_pointer();
+        let under = self.row_to_hover();
         self.set_sidebar_hover(under);
         self.view.request_redraw();
         let now = self.now();
