@@ -6,8 +6,20 @@ use super::*;
 
 /// The command and the start of the word to complete at the end of
 /// `line`.
-fn found(line: &str) -> Option<(&str, usize)> {
+fn found(line: &str) -> Option<(String, usize)> {
     Autocomplete::should_trigger(line, line.len()).map(|token| (token.command, token.start))
+}
+
+/// Each line's command and word start, as [`found`], are those given.
+fn each_found(cases: &[(&str, Option<(&str, usize)>)]) {
+    for &(line, wanted) in cases {
+        let got = found(line);
+        assert_eq!(
+            got.as_ref().map(|(c, s)| (c.as_str(), *s)),
+            wanted,
+            "{line:?}"
+        );
+    }
 }
 
 /// The command is that of the simple command the cursor is in: what
@@ -29,9 +41,9 @@ fn the_command_is_the_one_the_cursor_is_in() {
         ("ls > out; cat ou", Some(("cat", 14))),
         ("ls 2>&1 sr", Some(("ls", 8))),
         // A separator inside quotes is not one.
-        ("echo 'a; ls' fo", None),
-        ("echo \"a | ls\" fo", None),
-        ("echo a\\; ls fo", None),
+        ("echo 'a; ls' fo", Some(("echo", 13))),
+        ("echo \"a | ls\" fo", Some(("echo", 14))),
+        ("echo a\\; ls fo", Some(("echo", 12))),
         // A command with a substitution in it is lost track of…
         ("ls $(pwd)/fo", None),
         ("ls `pwd`/fo", None),
@@ -62,9 +74,7 @@ fn the_command_is_the_one_the_cursor_is_in() {
         ("ls x #fo", Some(("ls", 5))),
         ("ls a#b", Some(("ls", 3))),
     ];
-    for (line, wanted) in cases {
-        assert_eq!(found(line), wanted, "{line:?}");
-    }
+    each_found(&cases);
 }
 
 /// Assignments before the command, and the words that run another
@@ -94,20 +104,18 @@ fn assignments_and_wrappers_before_the_command_are_passed_over() {
         ("nohup -u ls sr", Some(("ls", 12))),
         ("_A=1 ls /tm", Some(("ls", 8))),
         // Not a name a variable can have: the word is the command.
-        ("1x=2 ls /tm", None),
-        ("./a=b ls /tm", None),
-        ("=b ls /tm", None),
+        ("1x=2 ls /tm", Some(("1x=2", 8))),
+        ("./a=b ls /tm", Some(("./a=b", 9))),
+        ("=b ls /tm", Some(("=b", 6))),
         // Still on the way to a command.
         ("sudo l", None),
         ("sudo ", None),
         ("X=1 ", None),
         ("sudo -", None),
-        // The command of a wrapper that is not a path command.
-        ("sudo echo fo", None),
+        // A wrapper's command, whatever it is.
+        ("sudo echo fo", Some(("echo", 10))),
     ];
-    for (line, wanted) in cases {
-        assert_eq!(found(line), wanted, "{line:?}");
-    }
+    each_found(&cases);
 }
 
 /// A word starts where the shell says it does: an escaped or quoted
@@ -131,7 +139,7 @@ fn a_quoted_or_escaped_blank_does_not_start_a_word() {
         ("ls x ", 5),
     ];
     for (line, start) in cases {
-        assert_eq!(found(line), Some(("ls", start)), "{line:?}");
+        assert_eq!(found(line), Some(("ls".to_string(), start)), "{line:?}");
     }
 }
 

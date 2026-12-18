@@ -189,7 +189,10 @@ fn a_word_on_a_later_line_is_completed_after_that_line_s_command() {
         Some(token(buffer, 12, 11, "cd"))
     );
     assert_eq!(Autocomplete::should_trigger(buffer, 10), None);
-    assert_eq!(Autocomplete::should_trigger("ls x\necho s", 11), None);
+    assert_eq!(
+        Autocomplete::should_trigger("ls x\necho s", 11),
+        Some(token("ls x\necho s", 11, 10, "echo"))
+    );
 }
 
 /// `~` alone is the home folder: Tab gives it its slash, and after

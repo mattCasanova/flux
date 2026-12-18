@@ -1,7 +1,9 @@
 //! Inline path autocomplete — v1 of Flux's autocomplete system.
 //!
-//! Triggers after a known path-taking command (cd, ls, vim, etc.).
-//! Data source: `std::fs::read_dir` of the folder the typed word
+//! Tab offers paths for an argument of any command, as a shell does
+//! for a command it has no completion of its own for: an alias, a
+//! function and a script are commands too. `cd` is offered folders
+//! only. Data source: `std::fs::read_dir` of the folder the typed word
 //! names, a relative one taken from the shell's cwd (from OSC 7).
 //! Filtering is prefix-match only — fuzzy matching via `nucleo` lands
 //! in v0.3.
@@ -17,13 +19,6 @@ use std::path::Path;
 use listing::{Vars, from_env, list_directory};
 pub use quoting::{Refusal, path_as_typed};
 use typed::Offer;
-
-/// Commands that take path arguments — autocomplete triggers after
-/// a space following one of these.
-const PATH_COMMANDS: &[&str] = &[
-    "cd", "ls", "cat", "less", "more", "head", "tail", "vim", "nvim", "nano", "emacs", "hx",
-    "grep", "find", "rm", "cp", "mv", "touch", "mkdir", "rmdir", "open", "code", "subl",
-];
 
 /// Commands that only accept directories.
 const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
@@ -98,7 +93,7 @@ pub enum CandidateKind {
 
 /// A word to complete: where it is in the line being typed, and the
 /// command it is typed after.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token<'a> {
     /// The line being typed.
     pub buffer: &'a str,
@@ -106,8 +101,9 @@ pub struct Token<'a> {
     pub start: usize,
     /// The byte the cursor is at: where the word ends so far.
     pub cursor: usize,
-    /// The command it is an argument of: `cd` is offered folders only.
-    pub command: &'a str,
+    /// The command it is an argument of, as the shell reads its name:
+    /// `cd` is offered folders only.
+    pub command: String,
 }
 
 /// The path-completion popup for one input bar: the folder's
@@ -177,7 +173,7 @@ impl Autocomplete {
 
     /// Check if autocomplete should trigger at the current cursor
     /// position. Returns the word for [`Self::trigger`] if yes: the
-    /// cursor is in an argument of a command that takes paths. The
+    /// cursor is in an argument of a command, whatever its name. The
     /// line is read as a shell reads it (quotes, backslashes, `;`
     /// and `|`, `sudo` and the like before the command).
     #[must_use]
@@ -190,14 +186,11 @@ impl Autocomplete {
             return None;
         };
         let found = words::at_cursor(before)?;
-        let command = PATH_COMMANDS
-            .iter()
-            .find(|known| **known == found.command)?;
         Some(Token {
             buffer,
             start: found.word.start,
             cursor,
-            command,
+            command: found.command,
         })
     }
 
@@ -250,7 +243,7 @@ impl Autocomplete {
         self.context = typed.shape.context;
         match typed.shape.offer {
             Offer::Names(prefix) => {
-                let dirs_only = DIR_ONLY_COMMANDS.contains(&token.command);
+                let dirs_only = DIR_ONLY_COMMANDS.contains(&token.command.as_str());
                 self.all_candidates =
                     list_directory(&typed.folder, dirs_only).map_err(TriggerError::Io)?;
                 self.prefix = prefix;
