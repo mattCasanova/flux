@@ -103,10 +103,10 @@ impl App {
     }
 
     /// Hand the scene to the renderer: the strip as it is now, the
-    /// sidebar last prepared, the settings page last prepared, and
-    /// the palette last prepared. A region drawn as it was sends
-    /// nothing. No strip, no sidebar, no page, or no palette, takes
-    /// that region down.
+    /// sidebar last prepared, the settings page last prepared, the
+    /// palette last prepared, and the changes columns last prepared.
+    /// A region drawn as it was sends nothing. No strip, no sidebar,
+    /// no page, or no palette, takes that region down.
     pub(super) fn draw_footer(&mut self) {
         let footer = self.footer_rect().map(|at| FooterStrip {
             view: self.footer_view(),
@@ -116,6 +116,7 @@ impl App {
         let sidebar = self.sidebar.shown.clone();
         let page = self.settings_drawn.clone();
         let overlay = self.overlay_drawn.clone();
+        let changes = self.changes_drawn.clone();
         let Some(renderer) = self.view.renderer.as_mut() else {
             return;
         };
@@ -124,6 +125,7 @@ impl App {
             sidebar,
             page,
             overlay,
+            changes,
         });
     }
 

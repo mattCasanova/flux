@@ -1,9 +1,10 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Four regions so far: the footer strip, the sidebar, the settings
-//! page and the palette. The panes and the other chrome still arrive
-//! by their own calls.
+//! Five regions so far: the footer strip, the sidebar, the settings
+//! page, the palette and the changes columns. The panes and the
+//! other chrome still arrive by their own calls.
 
+use crate::changes::{ChangesLook, ChangesView};
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
 use crate::sidebar::{SidebarList, SidebarLook};
@@ -12,7 +13,8 @@ use crate::{FooterLook, FooterView, Rect};
 /// What the window shows.
 ///
 /// The renderer draws the regions here. Today that is the footer,
-/// the sidebar, the settings page and the palette.
+/// the sidebar, the settings page, the palette and the changes
+/// columns.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -23,6 +25,22 @@ pub struct Scene {
     pub page: Option<PageStrip>,
     /// The palette, the shortcut sheet, or a menu, when one is open.
     pub overlay: Option<OverlayStrip>,
+    /// The changes columns on screen. Drawing paints these. A column
+    /// not named here is left as it was.
+    pub changes: Vec<ChangesStrip>,
+}
+
+/// One changes column: which surface, what it shows, and where it sits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChangesStrip {
+    /// The surface this column belongs to.
+    pub id: u64,
+    /// The rows on screen, the title, and the scroll.
+    pub view: ChangesView,
+    /// Where the column sits, in window pixels.
+    pub rect: Rect,
+    /// The diff's colors, and what the pointer is over.
+    pub look: ChangesLook,
 }
 
 /// The sidebar: its rows, which are marked, and how the panel looks.

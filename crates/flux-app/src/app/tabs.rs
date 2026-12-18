@@ -226,6 +226,7 @@ impl App {
         if let Some(renderer) = &mut self.view.renderer {
             renderer.remove_pane(pane_id);
         }
+        self.forget_drawn_column(pane_id);
         match self.term.mux.remove_pane_anywhere(pane_id) {
             Some(tab_index) => {
                 let was_current = tab_index == self.term.mux.current_tab;
@@ -290,8 +291,11 @@ impl App {
             self.close_current_tab();
             return;
         }
-        if let (Some(renderer), Some(id)) = (&mut self.view.renderer, focused) {
-            renderer.remove_pane(id);
+        if let Some(id) = focused {
+            if let Some(renderer) = &mut self.view.renderer {
+                renderer.remove_pane(id);
+            }
+            self.forget_drawn_column(id);
         }
         self.after_tab_switch();
     }
@@ -418,6 +422,7 @@ impl App {
         if let Some(renderer) = &mut self.view.renderer {
             renderer.clear_panes();
         }
+        self.forget_drawn_columns();
         self.apply_window_layout();
         self.sync_raw_mode();
         self.apply_focused_title();

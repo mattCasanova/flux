@@ -17,7 +17,7 @@ use flux_git::Root;
 use flux_renderer::{ChangesHit, ChangesLook, NoticeTone};
 use flux_terminal::PaneId;
 use flux_types::Place;
-use flux_types::{Color, ResolvedTheme};
+use flux_types::{ChangesStrip, Color, ResolvedTheme};
 
 use super::App;
 use crate::mux::Leaf;
@@ -220,20 +220,17 @@ impl App {
         if let Some(renderer) = &mut self.view.renderer {
             renderer.remove_pane(id);
         }
+        self.forget_drawn_column(id);
         self.after_tab_switch();
     }
 
-    /// Draw what each surface on screen in the tab in front shows,
-    /// where its leaf is. The renderer sends nothing again for a
-    /// surface whose view, place and look have not changed.
-    pub(super) fn draw_surfaces(&mut self) {
-        let Some(tab) = self.term.mux.focused_tab() else {
-            return;
-        };
+    /// The changes columns on screen. None when there is no tab in
+    /// front, or no renderer: the caller leaves what is already drawn.
+    fn changes_strips(&mut self) -> Option<Vec<ChangesStrip>> {
+        let tab = self.term.mux.focused_tab()?;
         let theme = &self.prefs.theme;
-        let Some(renderer) = &mut self.view.renderer else {
-            return;
-        };
+        let renderer = self.view.renderer.as_ref()?;
+        let mut columns = Vec::new();
         for leaf in tab.visible_leaves() {
             let Leaf::Surface(surface) = leaf else {
                 continue;
@@ -244,10 +241,42 @@ impl App {
                     let rect = surface.viewport();
                     let fits = renderer.changes_rows_that_fit(rect);
                     let look = changes_look(theme, shown.hover);
-                    renderer.set_surface_changes(id, Some(shown.column.view(fits)), rect, look);
+                    columns.push(ChangesStrip {
+                        id,
+                        view: shown.column.view(fits).clone(),
+                        rect,
+                        look,
+                    });
                 }
                 None => self.surfaces.unknown(id),
             }
+        }
+        Some(columns)
+    }
+
+    /// Drop surface `id`'s column from what the next scene draws.
+    pub(super) fn forget_drawn_column(&mut self, id: u64) {
+        self.changes_drawn.retain(|column| column.id != id);
+    }
+
+    /// Drop every column from what the next scene draws.
+    pub(super) fn forget_drawn_columns(&mut self) {
+        self.changes_drawn.clear();
+    }
+
+    /// Draw what each surface on screen in the tab in front shows,
+    /// where its leaf is. The renderer sends nothing again for a
+    /// surface whose view, place and look have not changed.
+    pub(super) fn draw_surfaces(&mut self) {
+        let Some(columns) = self.changes_strips() else {
+            return;
+        };
+        self.changes_drawn = columns;
+        let Some(renderer) = &mut self.view.renderer else {
+            return;
+        };
+        for column in &self.changes_drawn {
+            renderer.set_surface_changes(column.id, Some(&column.view), column.rect, column.look);
         }
     }
 
