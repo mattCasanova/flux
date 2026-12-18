@@ -124,16 +124,16 @@ pub(crate) fn page_scenes(camera: &mut Camera) {
         ("page-crowded", crowded, 0.0),
     ] {
         camera.shot(name, |renderer, stage| {
-            renderer.set_page(Some(&view), page_area(stage, left), None);
+            renderer.show_page(Some(&view), page_area(stage, left), None);
         });
     }
     camera.shot("page-taken-down", |renderer, stage| {
-        renderer.set_page(
+        renderer.show_page(
             Some(&page(control_rows(), None, 0)),
             page_area(stage, 0.0),
             None,
         );
-        renderer.set_page(None, page_area(stage, 0.0), None);
+        renderer.show_page(None, page_area(stage, 0.0), None);
     });
 }
 
@@ -158,13 +158,13 @@ pub(crate) fn control_scenes(camera: &mut Camera) {
     ] {
         camera.shot(name, |renderer, stage| {
             let view = page(control_rows(), Some(2), 0);
-            renderer.set_page(Some(&view), page_area(stage, 0.0), Some(hover));
+            renderer.show_page(Some(&view), page_area(stage, 0.0), Some(hover));
         });
     }
     camera.shot("page-hover-button", |renderer, stage| {
         let view = page(control_rows(), None, 5);
         let hover = PageHit::Row(8, RowPart::Control);
-        renderer.set_page(Some(&view), page_area(stage, 0.0), Some(hover));
+        renderer.show_page(Some(&view), page_area(stage, 0.0), Some(hover));
     });
 }
 
@@ -200,6 +200,6 @@ pub(crate) fn stepper_typing_scenes(camera: &mut Camera) {
     camera.shot("page-stepper-being-typed", |renderer, stage| {
         let view = page(rows, Some(1), 0);
         let hover = PageHit::Row(0, RowPart::Control);
-        renderer.set_page(Some(&view), page_area(stage, 0.0), Some(hover));
+        renderer.show_page(Some(&view), page_area(stage, 0.0), Some(hover));
     });
 }

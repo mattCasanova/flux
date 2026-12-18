@@ -102,9 +102,10 @@ impl App {
         FooterView { chips }
     }
 
-    /// Hand the scene to the renderer: the strip as it is now, and the
-    /// sidebar last prepared. A region drawn as it was sends nothing.
-    /// No strip, or no sidebar, takes that region down.
+    /// Hand the scene to the renderer: the strip as it is now, the
+    /// sidebar last prepared, and the settings page last prepared.
+    /// A region drawn as it was sends nothing. No strip, no sidebar,
+    /// or no page, takes that region down.
     pub(super) fn draw_footer(&mut self) {
         let footer = self.footer_rect().map(|at| FooterStrip {
             view: self.footer_view(),
@@ -112,10 +113,15 @@ impl App {
             look: footer_look(&self.prefs.theme),
         });
         let sidebar = self.sidebar.shown.clone();
+        let page = self.settings_drawn.clone();
         let Some(renderer) = self.view.renderer.as_mut() else {
             return;
         };
-        renderer.draw(&Scene { footer, sidebar });
+        renderer.draw(&Scene {
+            footer,
+            sidebar,
+            page,
+        });
     }
 
     /// A left press at `pos`. On the strip it is the strip's, whole: no

@@ -10,13 +10,44 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::ControlPart;
-use crate::ui::kit::{Band, Canvas, Label, Outline, between, measure};
-use flux_types::{Color, Node, Rect, num};
+use crate::ui::kit::{Band, Canvas, Label, Outline, Screen, between, measure};
+use flux_types::{Color, Node, PageStrip, Rect, Scene, num};
 
 pub use flux_types::{PageHit, PageRow, PageView, RowPart};
 
 /// What the pointer is over, for the page to mark it.
 pub(crate) type PageHover = Option<PageHit>;
+
+/// Where the page last sat, and what on it can be pressed.
+///
+/// The same page, on the same screen, is not sent again.
+#[derive(Default)]
+pub(crate) struct Book {
+    area: Option<Rect>,
+    hits: Vec<(Rect, PageHit)>,
+    kept: Option<Kept>,
+}
+
+/// What the page was last drawn from. The same page, on the same
+/// screen, is not sent again.
+struct Kept {
+    strip: PageStrip,
+    screen: Screen,
+}
+
+impl Book {
+    /// The lists drawn from this page are stale. The next draw
+    /// sends them again.
+    pub(crate) fn stale(&mut self) {
+        self.kept = None;
+    }
+
+    fn same(&self, strip: &PageStrip, screen: &Screen) -> bool {
+        self.kept
+            .as_ref()
+            .is_some_and(|kept| kept.strip == *strip && kept.screen == *screen)
+    }
+}
 
 /// Paints a page: what to show, where, what the pointer is over,
 /// and the list of what can be pressed, filled in as it is drawn.
@@ -295,10 +326,10 @@ impl Renderer {
     /// and the last one drawn is the one in front. A point outside
     /// the page is [`PageHit::Outside`].
     pub fn page_hit(&self, x: f32, y: f32) -> PageHit {
-        let Some(area) = self.page_area else {
+        let Some(area) = self.page_book.area else {
             return PageHit::Outside;
         };
-        let tree = page_tree(area, &self.page_hits);
+        let tree = page_tree(area, &self.page_book.hits);
         let Some(hit) = tree.hit(x, y) else {
             return PageHit::Outside;
         };
@@ -309,30 +340,45 @@ impl Renderer {
     /// clicks.
     #[doc(hidden)]
     pub fn page_center_of(&self, hit: PageHit) -> Option<(f32, f32)> {
-        self.page_hits
+        self.page_book
+            .hits
             .iter()
             .find(|(_, at)| *at == hit)
             .map(|(rect, _)| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5))
     }
 
-    /// Show `page` over the panes in `area` (the window less titlebar
-    /// and sidebar), or take it down with `None`. `hover` is what the
-    /// pointer is over, to be marked.
-    pub fn set_page(&mut self, page: Option<&PageView>, area: Rect, hover: PageHover) {
+    /// Draw `page` as the scene's page. No footer or sidebar comes
+    /// with it.
+    ///
+    /// The scene pictures and the pixel tests draw the page this way.
+    #[doc(hidden)]
+    pub fn show_page(&mut self, page: Option<&PageView>, area: Rect, hover: PageHover) {
+        self.draw(&Scene {
+            page: page.map(|view| PageStrip {
+                view: view.clone(),
+                area,
+                hover,
+            }),
+            ..Scene::default()
+        });
+    }
+
+    /// Draw the page `scene` holds. The same page, on the same
+    /// screen, is left as it is.
+    pub(crate) fn paint_page(&mut self, strip: &PageStrip) {
+        let screen = self.screen();
+        if self.page_book.same(strip, &screen) {
+            return;
+        }
+        let area = strip.area;
         let mut instances = std::mem::take(&mut self.page_instances);
         instances.clear();
-        self.page_hits.clear();
-        self.page_area = None;
-        let Some(page) = page else {
-            self.page_instances = instances;
-            self.rebuild_combined_buffer();
-            return;
-        };
-        self.page_area = Some(area);
+        self.page_book.hits.clear();
+        self.page_book.area = Some(area);
         let ui = self.ui.clone();
         let clear = self.clear_color;
         let fits = self.page_rows_that_fit(area);
-        let mut hits = std::mem::take(&mut self.page_hits);
+        let mut hits = std::mem::take(&mut self.page_book.hits);
         let mut canvas = self.canvas(&ui, &mut instances);
         // The page itself, over whatever the panes drew.
         canvas.fill(area, clear);
@@ -341,21 +387,44 @@ impl Renderer {
         let mut painter = Painter {
             canvas: &mut canvas,
             hits: &mut hits,
-            page,
+            page: &strip.view,
             area,
-            hover,
+            hover: strip.hover,
             faint: between(clear, ui.popup_selected_bg),
         };
         painter.nav(nav);
         painter.heading(&column);
-        let on_show = page.rows.iter().enumerate().skip(page.first_row).take(fits);
+        let on_show = strip
+            .view
+            .rows
+            .iter()
+            .enumerate()
+            .skip(strip.view.first_row)
+            .take(fits);
         for (shown, (index, row)) in on_show.enumerate() {
             painter.row(&column, shown, index, row);
         }
         painter.more_rows_note(&column, fits);
 
-        self.page_hits = hits;
+        self.page_book.hits = hits;
         self.page_instances = instances;
+        self.page_book.kept = Some(Kept {
+            strip: strip.clone(),
+            screen,
+        });
+        self.rebuild_combined_buffer();
+    }
+
+    /// Take the page off the screen. A scene with no page does this.
+    /// One already down is left as it is.
+    pub(crate) fn take_page_down(&mut self) {
+        self.page_book.kept = None;
+        if self.page_instances.is_empty() && self.page_book.area.is_none() {
+            return;
+        }
+        self.page_instances.clear();
+        self.page_book.hits.clear();
+        self.page_book.area = None;
         self.rebuild_combined_buffer();
     }
 }

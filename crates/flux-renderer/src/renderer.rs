@@ -173,12 +173,11 @@ pub struct Renderer {
     /// and where it and its buttons are.
     pub(crate) dialog_instances: Vec<CellInstance>,
     pub(crate) dialog: crate::ui::dialog::DialogPlace,
-    /// A page shown in place of the panes (the settings screen).
+    /// Instances last sent for the settings page.
     pub(crate) page_instances: Vec<CellInstance>,
-    /// Where the page is, and what on it can be pressed: later
-    /// entries lie over earlier ones.
-    pub(crate) page_area: Option<Rect>,
-    pub(crate) page_hits: Vec<(Rect, crate::ui::page::PageHit)>,
+    /// Where the page last sat, and what it was drawn from. Cleared
+    /// once the page is taken down, or its glyphs have gone stale.
+    pub(crate) page_book: crate::ui::page::Book,
     /// Custom titlebar strip + its buttons.
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// Clickable rect of the titlebar's panel-toggle button.
@@ -307,8 +306,7 @@ impl Renderer {
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
             page_instances: Vec::new(),
-            page_area: None,
-            page_hits: Vec::new(),
+            page_book: crate::ui::page::Book::default(),
             overlay_panel: None,
             overlay_rect: None,
             overlay_rows: Vec::new(),
@@ -442,6 +440,7 @@ impl Renderer {
         self.changes.forget_glyphs();
         self.footer.forget_glyphs();
         self.sidebar_book.stale();
+        self.page_book.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

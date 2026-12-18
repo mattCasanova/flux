@@ -129,6 +129,9 @@ pub(crate) struct App {
     /// Where the settings page is (section, row, typing), for as
     /// long as its tab is open. The tab itself is one of the mux's.
     pub(crate) settings: Option<crate::settings::SettingsState>,
+    /// The settings page last handed to the renderer. None when
+    /// the page is not on show.
+    pub(crate) settings_drawn: Option<flux_types::PageStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -218,6 +221,7 @@ impl App {
             desktop: Desktop::new(),
             overlays: Overlays::default(),
             settings: None,
+            settings_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

@@ -79,7 +79,7 @@ fn snapshot_a_page_when_asked() {
     renderer.set_ui_theme(theme.ui);
     renderer.set_ui_scale(2.0);
     renderer.set_titlebar(68.0, 156.0);
-    renderer.set_page(
+    renderer.show_page(
         Some(&settings_page()),
         Rect::new(0.0, 68.0, 1600.0, 932.0),
         Some(flux_renderer::PageHit::Row(3, flux_renderer::RowPart::Body)),
@@ -107,7 +107,7 @@ fn a_page_covers_its_area_only() {
     // Something else as the window's color, to tell the two apart.
     let red = Color::new(0.5, 0.0, 0.0, 1.0);
     renderer.set_ui_scale(1.0);
-    renderer.set_page(Some(&settings_page()), PAGE_AREA, None);
+    renderer.show_page(Some(&settings_page()), PAGE_AREA, None);
     renderer.set_clear_color(red);
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 50.0, 300.0, red, "left of the page");
@@ -129,7 +129,7 @@ fn a_page_covers_its_area_only() {
         flux_renderer::PageHit::Page
     );
 
-    renderer.set_page(None, PAGE_AREA, None);
+    renderer.show_page(None, PAGE_AREA, None);
     let frame = renderer.capture().unwrap();
     assert_pixel(&frame, 400.0, 300.0, red, "the page is gone");
     assert_eq!(
@@ -148,7 +148,7 @@ fn page_parts_answer_where_they_are_drawn() {
     };
     renderer.set_ui_scale(1.0);
     let page = settings_page();
-    renderer.set_page(Some(&page), PAGE_AREA, None);
+    renderer.show_page(Some(&page), PAGE_AREA, None);
     let mut wanted = vec![PageHit::Section(0), PageHit::Section(4)];
     // Theme (choice), text size (stepper), font (text), restore (toggle).
     wanted.extend([
@@ -193,7 +193,7 @@ fn a_toggle_shows_on_and_off() {
         page.focus = None;
         page.rows.truncate(1);
         page.rows[0].control = Control::Toggle(on);
-        renderer.set_page(Some(&page), Rect::new(0.0, 0.0, 800.0, 600.0), None);
+        renderer.show_page(Some(&page), Rect::new(0.0, 0.0, 800.0, 600.0), None);
         let frame = renderer.capture().unwrap();
         let (x, y) = renderer
             .page_center_of(PageHit::Row(0, RowPart::Control))
@@ -234,7 +234,7 @@ fn a_long_page_scrolls_by_rows() {
     let fits = renderer.page_rows_that_fit(area);
     let mut page = settings_page();
     assert!(fits >= 2 && fits < page.rows.len(), "{fits} rows fit");
-    renderer.set_page(Some(&page), area, None);
+    renderer.show_page(Some(&page), area, None);
     let body = |row| PageHit::Row(row, RowPart::Body);
     assert!(renderer.page_center_of(body(0)).is_some());
     assert!(
@@ -243,7 +243,7 @@ fn a_long_page_scrolls_by_rows() {
     );
 
     page.first_row = 2;
-    renderer.set_page(Some(&page), area, None);
+    renderer.show_page(Some(&page), area, None);
     assert!(renderer.page_center_of(body(0)).is_none(), "scrolled off");
     let (_, first_y) = renderer.page_center_of(body(2)).unwrap();
     let (_, next_y) = renderer.page_center_of(body(3)).unwrap();

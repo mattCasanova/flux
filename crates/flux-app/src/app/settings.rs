@@ -120,15 +120,23 @@ impl App {
     /// thing on show. Called whenever the window, the theme, the
     /// config or the page's own state changes.
     pub(crate) fn refresh_settings(&mut self) {
-        let area = self.settings_area();
-        let view = self.settings_page();
+        self.settings_drawn = self.settings_strip();
+        self.draw_footer();
+    }
+
+    /// The page last prepared for the renderer, or none when it is
+    /// not the thing on show.
+    fn settings_strip(&self) -> Option<flux_types::PageStrip> {
+        let view = self.settings_page()?;
         let hover = match self.settings_under_pointer() {
             PageHit::Outside | PageHit::Page => None,
             hit => Some(hit),
         };
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_page(view.as_ref(), area, hover);
-        }
+        Some(flux_types::PageStrip {
+            view,
+            area: self.settings_area(),
+            hover,
+        })
     }
 
     /// The page as it now is; None when it is not the thing on show.

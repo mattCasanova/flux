@@ -210,14 +210,14 @@ fn places_of_pages(out: &mut String, camera: &Camera) {
     ] {
         let mut renderer = camera.renderer(GlyphStyle::Regular);
         let area = page_area(stage, left);
-        renderer.set_page(Some(&view), area, None);
+        renderer.show_page(Some(&view), area, None);
         let hits = swept(stage, |x, y| format!("{:?}", renderer.page_hit(x, y)));
         writeln!(out, "page {name} hits {hits}").unwrap();
         page_centers(out, &renderer, name);
-        renderer.set_page(Some(&view), area, Some(PageHit::Page));
+        renderer.show_page(Some(&view), area, Some(PageHit::Page));
         let again = swept(stage, |x, y| format!("{:?}", renderer.page_hit(x, y)));
         writeln!(out, "page {name} again {again}").unwrap();
-        renderer.set_page(None, area, None);
+        renderer.show_page(None, area, None);
         let gone = swept(stage, |x, y| format!("{:?}", renderer.page_hit(x, y)));
         writeln!(out, "page {name} gone {gone}").unwrap();
     }
