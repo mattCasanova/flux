@@ -12,7 +12,7 @@ pub(super) use card::folder_in_full;
 pub(super) use facts::{git_branch, tab_label, tab_name};
 
 use flux_renderer::{SidebarRow, TabStatus};
-use flux_types::{SidebarStrip, num};
+use flux_types::{CardStrip, SidebarStrip, num};
 
 use crate::keys::Action;
 use card::tab_card;
@@ -456,6 +456,11 @@ impl App {
                 None => renderer.set_sidebar_card(None, 0.0, 0.0),
             }
         }
+        self.card_drawn = card.as_ref().map(|(card, left, top)| CardStrip {
+            card: card.clone(),
+            left: num::f32_from_u32(*left),
+            top: num::f32_from_u32(*top),
+        });
         self.sidebar.last_card = card;
     }
 

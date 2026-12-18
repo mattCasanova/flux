@@ -30,7 +30,7 @@ mod tests {
     /// `changes/hits.rs` and `footer/state.rs`, which keep cells and
     /// draw none.)
     const SCREENS: [(&str, &str); 23] = [
-        ("card.rs", include_str!("../card.rs")),
+        ("card/mod.rs", include_str!("../card/mod.rs")),
         ("changes.rs", include_str!("../changes.rs")),
         ("changes/header.rs", include_str!("../changes/header.rs")),
         ("changes/layout.rs", include_str!("../changes/layout.rs")),

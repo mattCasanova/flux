@@ -146,6 +146,9 @@ pub(crate) struct App {
     /// The history panel last handed to the renderer. None when it
     /// is down.
     pub(crate) history_drawn: Option<flux_types::HistoryPanel>,
+    /// The sidebar card last handed to the renderer. None when it
+    /// is down.
+    pub(crate) card_drawn: Option<flux_types::CardStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -242,6 +245,7 @@ impl App {
             dialog_drawn: None,
             find_drawn: None,
             history_drawn: None,
+            card_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

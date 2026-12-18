@@ -178,14 +178,15 @@ impl Renderer {
     ///
     /// Today that is the footer strip, the sidebar, the settings
     /// page, the palette, the changes columns, the notice, the
-    /// dialog, the title bar, the find bar and the history panel.
-    /// The footer is over the panes and their frames and under the
-    /// sidebar. The panes and the other chrome are still set on
-    /// their own. No strip, no sidebar, no page, or no palette,
-    /// takes that region down. A column the scene does not name
-    /// stays until it is taken down on its own, and so does a
+    /// dialog, the title bar, the find bar, the history panel and the
+    /// sidebar card. The footer is over the panes and their frames
+    /// and under the sidebar. The panes and the other chrome are
+    /// still set on their own. No strip, no sidebar, no page, or no
+    /// palette, takes that region down. A column the scene does not
+    /// name stays until it is taken down on its own, and so does a
     /// notice, and so does a dialog, and so does a title bar, and
-    /// so does a find bar, and so does a history panel. A footer rect with no width or height, or not a number,
+    /// so does a find bar, and so does a history panel, and so does
+    /// a sidebar card. A footer rect with no width or height, or not a number,
     /// is a mistake: the strip is taken down, and it is logged when
     /// the rect comes to have no room, not again until it has had
     /// room. A region drawn as it was last time, on a screen that has
@@ -225,6 +226,9 @@ impl Renderer {
         }
         if let Some(panel) = &scene.history {
             self.set_history_panel(Some(panel));
+        }
+        if let Some(strip) = &scene.card {
+            self.set_sidebar_card(Some(&strip.card), strip.left, strip.top);
         }
     }
 

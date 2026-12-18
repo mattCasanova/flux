@@ -158,8 +158,8 @@ footer, the overlay panel and the notice tone are values in
 `flux-types`. Settings names those. The renderer draws them. The
 footer, the sidebar, the settings page, the palette, the
 changes columns, the notice, the dialog, the title bar, the
-find bar and the history panel arrive on `Scene`, and the renderer
-draws those from it.
+find bar, the history panel and the sidebar card arrive on
+`Scene`, and the renderer draws those from it.
 `CursorConfig::look` has left: the app turns the config's word into
 the renderer's cursor shape in `app/cursor.rs`, which is not model
 code.

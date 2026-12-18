@@ -1,10 +1,12 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Ten regions so far: the footer strip, the sidebar, the settings
+//! Eleven regions so far: the footer strip, the sidebar, the settings
 //! page, the palette, the changes columns, the notice, the dialog,
-//! the title bar, the find bar and the history panel. The panes and
-//! the other chrome still arrive by their own calls.
+//! the title bar, the find bar, the history panel and the sidebar
+//! card. The panes and the other chrome still arrive by their own
+//! calls.
 
+use crate::card::SidebarCard;
 use crate::changes::{ChangesLook, ChangesView};
 use crate::dialog::{Dialog, DialogHit};
 use crate::history::HistoryPanel;
@@ -18,8 +20,8 @@ use crate::{FooterLook, FooterView, Rect};
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
-/// columns, the notice, the dialog, the title bar, the find bar and
-/// the history panel.
+/// columns, the notice, the dialog, the title bar, the find bar, the
+/// history panel and the sidebar card.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -48,6 +50,21 @@ pub struct Scene {
     /// The history panel, when one is up. Drawing paints it. None
     /// leaves the one up until it is taken down on its own.
     pub history: Option<HistoryPanel>,
+    /// The card beside a sidebar entry, when one is up. Drawing
+    /// paints it. None leaves the one up until it is taken down on
+    /// its own.
+    pub card: Option<CardStrip>,
+}
+
+/// The sidebar card, and where its top left corner was asked to sit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardStrip {
+    /// What the card says.
+    pub card: SidebarCard,
+    /// The left edge it was asked for, in pixels.
+    pub left: f32,
+    /// The top edge it was asked for, in pixels.
+    pub top: f32,
 }
 
 /// The find bar: the text being searched for, and where among the

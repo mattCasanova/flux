@@ -6,6 +6,7 @@
 
 use bitflags::bitflags;
 
+mod card;
 pub mod cells;
 mod changes;
 mod color;
@@ -27,6 +28,7 @@ mod selection;
 mod sidebar;
 mod sticky;
 mod theme;
+pub use card::{CardLine, CardTone, SidebarCard};
 pub use changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRow, LineKind};
 pub use color::Color;
 pub use control::Control;
@@ -41,8 +43,8 @@ pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
 pub use scene::{
-    ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene,
-    SidebarStrip, TitlebarStrip,
+    CardStrip, ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip,
+    PageStrip, Scene, SidebarStrip, TitlebarStrip,
 };
 pub use selection::CellPos;
 pub use sidebar::{

@@ -81,7 +81,7 @@ impl Renderer {
         let lists_before_sidebar = slices.len();
         slices.push(&self.sidebar_instances);
         slices.push(&self.titlebar_instances);
-        slices.push(&self.card_instances);
+        slices.push(&self.card.instances);
         slices.push(&self.notice_instances);
         slices.push(&self.overlay_instances);
         slices.push(&self.dialog_instances);

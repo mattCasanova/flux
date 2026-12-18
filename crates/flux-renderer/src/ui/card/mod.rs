@@ -4,46 +4,18 @@
 //! program in front. Shown while the pointer is on the entry.
 //! Built from the kit: UI font, shapes, sizes in points.
 
-use crate::atlas::{Icon, UiLine, UiWeight};
+use crate::atlas::{UiLine, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Band, Canvas, measure};
 use crate::ui::sidebar::{TabStatus, status_mark};
 use flux_types::{Node, Point, Rect, num};
 
-/// How much a line of the card stands out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CardTone {
-    /// The thing to read first: the title.
-    Strong,
-    /// A plain fact: the folder, the branch, the command.
-    Plain,
-    /// Small print: the program in front.
-    Dim,
-}
+mod place;
 
-/// One line of the card.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CardLine {
-    /// The icon before the text, if the line has one.
-    pub icon: Option<Icon>,
-    /// What the line says.
-    pub text: String,
-    /// How much the line stands out.
-    pub tone: CardTone,
-    /// When the text is too long, cut its start and keep its end: a
-    /// folder's last names say more than its first.
-    pub keep_end: bool,
-}
+pub use flux_types::{CardLine, CardTone, SidebarCard};
+pub(crate) use place::Place;
 
-/// The card for one sidebar entry, prepared by the app.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SidebarCard {
-    /// The chip at the top: the tab's state and the words for it.
-    /// `None` for a tab with nothing going on.
-    pub state: Option<(TabStatus, String)>,
-    /// The lines under the chip, top to bottom.
-    pub lines: Vec<CardLine>,
-}
+use place::Asked;
 
 /// The card's sizes on this screen, in pixels.
 struct Sizes {
@@ -258,31 +230,73 @@ impl Renderer {
     /// beside the panel, level with its entry. It is as wide as its
     /// longest line needs, up to a limit, and moves up if it would
     /// run off the bottom of the window. `None` takes it down.
+    ///
+    /// The same card, in the same place, on the same screen, is left
+    /// as it is.
     pub fn set_sidebar_card(&mut self, card: Option<&SidebarCard>, left: f32, top: f32) {
-        if card.is_none() && self.card_instances.is_empty() {
+        let Some(card) = card else {
+            self.hide_card();
             return;
-        }
-        let mut instances = std::mem::take(&mut self.card_instances);
+        };
+        let screen = self.screen();
+        let drawn = {
+            let ask = Asked {
+                card,
+                left,
+                top,
+                window: (
+                    self.gpu.surface_config.width,
+                    self.gpu.surface_config.height,
+                ),
+                screen: &screen,
+            };
+            if self.card.same(&ask) {
+                return;
+            }
+            self.paint_card(&ask);
+            (
+                ask.card.clone(),
+                (ask.left.to_bits(), ask.top.to_bits()),
+                ask.window,
+            )
+        };
+        self.card.keep(drawn.0, drawn.1, drawn.2, screen);
+    }
+
+    /// Draw `ask`'s card and remember where it went.
+    fn paint_card(&mut self, ask: &Asked<'_>) {
+        let mut instances = std::mem::take(&mut self.card.instances);
         instances.clear();
-        self.card_rect = None;
+        self.card.rect = None;
         let window = Rect::new(
             0.0,
             0.0,
-            num::f32_from_u32(self.gpu.surface_config.width),
-            num::f32_from_u32(self.gpu.surface_config.height),
+            num::f32_from_u32(ask.window.0),
+            num::f32_from_u32(ask.window.1),
         );
-        if let Some(card) = card.filter(|card| card.state.is_some() || !card.lines.is_empty()) {
+        if ask.card.state.is_some() || !ask.card.lines.is_empty() {
             let ui = self.ui.clone();
             let mut canvas = self.canvas(&ui, &mut instances);
-            self.card_rect = draw_card(&mut canvas, card, left, top, window);
+            self.card.rect = draw_card(&mut canvas, ask.card, ask.left, ask.top, window);
         }
-        self.card_instances = instances;
+        self.card.instances = instances;
+        self.rebuild_combined_buffer();
+    }
+
+    /// Take the card down. One that is already down is left, and
+    /// nothing is sent.
+    fn hide_card(&mut self) {
+        if self.card.instances.is_empty() {
+            self.card.stale();
+            return;
+        }
+        self.card.take_down();
         self.rebuild_combined_buffer();
     }
 
     /// Where the card is on screen, if one is shown.
     pub const fn sidebar_card_rect(&self) -> Option<Rect> {
-        self.card_rect
+        self.card.rect
     }
 
     /// Whether (`x`, `y`), in pixels, is on the sidebar card.
@@ -294,7 +308,8 @@ impl Renderer {
     /// under it.
     #[must_use]
     pub fn sidebar_card_hit(&self, x: f32, y: f32) -> bool {
-        self.card_rect
+        self.card
+            .rect
             .is_some_and(|card| card_tree(card).hit(x, y).is_some())
     }
 }

@@ -191,6 +191,8 @@ fn places_of_lists(out: &mut String, camera: &Camera) {
     for (name, card, left, top) in card_cases() {
         let mut renderer = camera.renderer(GlyphStyle::Regular);
         renderer.set_sidebar_card(Some(&card), stage.px(left), stage.px(top));
+        // A scene that does not name the card leaves it up.
+        renderer.draw(&Scene::default());
         writeln!(out, "card {name} {:?}", renderer.sidebar_card_rect()).unwrap();
         renderer.set_sidebar_card(None, 0.0, 0.0);
         writeln!(out, "card gone {:?}", renderer.sidebar_card_rect()).unwrap();

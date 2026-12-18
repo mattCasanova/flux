@@ -24,7 +24,7 @@ use crate::core::{
     create_bind_group_layout, create_cell_pipeline, create_instance_buffer, create_quad_buffer,
     create_sampler, create_uniform_buffer,
 };
-use flux_types::{Color, Rect, num};
+use flux_types::{Color, num};
 
 /// Cell dimensions in pixels.
 #[derive(Debug, Clone, Copy)]
@@ -142,9 +142,9 @@ pub struct Renderer {
     /// The history panel above an input bar: its cells, where it
     /// sits, and what it was drawn from.
     pub(crate) history: crate::ui::history::Place,
-    /// The card beside a sidebar entry, and where it is.
-    pub(crate) card_instances: Vec<CellInstance>,
-    pub(crate) card_rect: Option<Rect>,
+    /// The card beside a sidebar entry: its cells, where it sits,
+    /// and what it was drawn from.
+    pub(crate) card: crate::ui::card::Place,
     /// Transient one-line notice (top-center), e.g. close confirmation.
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The notice last drawn, and the box it sits in.
@@ -287,8 +287,7 @@ impl Renderer {
             frame_instances: Vec::new(),
             footer: crate::ui::footer::Footer::default(),
             history: crate::ui::history::Place::default(),
-            card_instances: Vec::new(),
-            card_rect: None,
+            card: crate::ui::card::Place::default(),
             notice_instances: Vec::new(),
             notice_book: crate::ui::notice::Book::default(),
             notice_area: (0.0, window_w),
@@ -433,6 +432,7 @@ impl Renderer {
         self.titlebar_toggle.stale();
         self.find_book.stale();
         self.history.stale();
+        self.card.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).
