@@ -44,7 +44,7 @@ flux-app        the window, the event loop, everything on top
 ├── flux-theme      colors, each a theme file of its own → flux-types
 ├── flux-config     the config file                  → flux-types, flux-shell, flux-theme
 ├── flux-cards      the changes column               → flux-types, flux-changes, flux-git
-├── flux-keys       chords and the actions they run  → flux-types
+├── flux-keys       chords, actions, the bytes a key sends → flux-types
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
 flux-testlog    for tests: reads what the code under test logged
@@ -134,9 +134,10 @@ under a model crate, but not under the app.
 **Rule.** The renderer names no model crate. Inside the app, the
 model files (`settings.rs` and its folder, `keys.rs`, and
 `key_bytes.rs`) name nothing of `wgpu`, `flux_renderer` or `winit`.
-The keymap lives in `flux-keys` and speaks Flux's own key names.
-`keys.rs` re-exports it and is still held here, so it cannot name
-the window. The key encoder speaks Flux's own key names too. The
+The keymap and the bytes a key sends live in `flux-keys`. Both
+speak Flux's own key names. The bytes stay outside the action
+table. `keys.rs` and `key_bytes.rs` re-export them and are still
+held here, so they cannot name the window. The
 operating system's keys are read in `app/os_input.rs`. Themes have
 moved to `flux-theme`, the config file to `flux-config`, and the
 changes column to `flux-cards`. Each of those, and `flux-keys`,

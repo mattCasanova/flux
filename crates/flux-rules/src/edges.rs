@@ -92,8 +92,9 @@ const ALLOWED: [Edges; 16] = [
         ships: &["flux-changes", "flux-git", "flux-types"],
         tests: &["flux-testlog"],
     },
-    // Chords and the actions they run. A test calls this with no
-    // window. Prompt editing and the bytes a key sends stay in the app.
+    // Chords, the actions they run, and the bytes a key sends. A test
+    // calls this with no window. The bytes stay outside the action
+    // table. Prompt editing stays in the app.
     Edges {
         package: "flux-keys",
         ships: &["flux-types"],

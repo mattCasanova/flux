@@ -4,9 +4,11 @@
 //! fire. One table, `actions!` below, is the only place an action is
 //! declared.
 //!
-//! The rest is in the files beside this one: `keys/chord.rs` reads a
-//! chord, `keys/defaults.rs` lists each platform's default chords,
-//! and `keys/keymap.rs` lays the config's `[keys]` over them.
+//! The rest is in the files beside this one: `chord.rs` reads a
+//! chord, `defaults.rs` lists each platform's default chords, and
+//! `keymap.rs` lays the config's `[keys]` over them. `key_bytes.rs`
+//! turns a key into the bytes a program is sent. That is not an
+//! action, and it is not configurable here.
 //!
 //! What `[keys]` in flux.toml takes (F15): each action's name
 //! (`new_tab`, `find`, `undo`, …) maps to one chord string like
@@ -25,6 +27,10 @@
 mod chord;
 mod defaults;
 mod keymap;
+
+/// The bytes a key sends to the program. Not an action: keys in,
+/// bytes out.
+pub mod key_bytes;
 
 pub use chord::{Chord, KeySpec};
 pub use defaults::NO_DEFAULT_CHORD;
