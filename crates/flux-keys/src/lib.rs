@@ -6,9 +6,10 @@
 //!
 //! The rest is in the files beside this one: `chord.rs` reads a
 //! chord, `defaults.rs` lists each platform's default chords, and
-//! `keymap.rs` lays the config's `[keys]` over them. `key_bytes.rs`
-//! turns a key into the bytes a program is sent. That is not an
-//! action, and it is not configurable here.
+//! `keymap.rs` lays the config's `[keys]` over them. `menu.rs` says
+//! which action is in which menu. `key_bytes.rs` turns a key into
+//! the bytes a program is sent. That is not an action, and it is
+//! not configurable here.
 //!
 //! What `[keys]` in flux.toml takes (F15): each action's name
 //! (`new_tab`, `find`, `undo`, …) maps to one chord string like
@@ -31,6 +32,12 @@ mod keymap;
 /// The bytes a key sends to the program. Not an action: keys in,
 /// bytes out.
 pub mod key_bytes;
+
+/// Which action is in which menu.
+///
+/// Plain data, the same on every platform. The system menu bar stays
+/// in the app.
+pub mod menu;
 
 pub use chord::{Chord, KeySpec};
 pub use defaults::NO_DEFAULT_CHORD;

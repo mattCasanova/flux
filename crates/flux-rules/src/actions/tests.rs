@@ -2,6 +2,7 @@
 //! let be.
 
 use super::*;
+use crate::known::file;
 
 /// How the code names `Action` and `Area`: `r` for each read, `b`
 /// for each build, in order.
@@ -167,7 +168,7 @@ fn a_read_is_for_the_named_function_not_its_file() {
 /// left out.
 fn judged_by_the_rule(name: &str, text: &str) -> Vec<String> {
     let source = SourceFile::of(name, text);
-    let found = faults(&[&source], &READERS, &BUILDERS, &SAME_NAME);
+    let found = faults(&[&source], &READERS, &BUILDERS, &[]);
     let needed = found.into_iter();
     needed
         .filter(|fault| !fault.ends_with("take it off the list"))
@@ -228,20 +229,17 @@ fn a_type_alias_of_either_enum_is_refused() {
 
 #[test]
 fn a_variant_under_another_name_is_refused_where_it_may_be_built() {
+    let palette = "crates/flux-app/src/palette.rs";
+    let renamed =
+        |line: &str| judged_by_the_rule(palette, &format!("fn cheat_sheet() {{\n    {line}\n}}\n"));
     assert_eq!(
-        judged_by_the_rule(MENU, "use crate::keys::Area::Tabs as T;\n"),
+        renamed("use crate::keys::Area::Tabs as T;"),
         [
-            "crates/flux-app/src/menu.rs:1: `Action` or `Area` under another name: use crate::keys::Area::Tabs as T;"
+            "crates/flux-app/src/palette.rs:2: `Action` or `Area` under another name: use crate::keys::Area::Tabs as T;"
         ]
     );
-    assert_eq!(
-        judged_by_the_rule(MENU, "use crate::keys::Action::Copy as C;\n").len(),
-        1
-    );
-    assert_eq!(
-        judged_by_the_rule(MENU, "use crate::keys::Area;\n"),
-        [""; 0]
-    );
+    assert_eq!(renamed("use crate::keys::Action::Copy as C;").len(), 1);
+    assert_eq!(renamed("use crate::keys::Area;"), [""; 0]);
     // Under its own name it is a build: a fault where none may be.
     assert_eq!(
         judged_by_the_rule(

@@ -142,13 +142,7 @@ fn catch_alls(file: &SourceFile, ours: &BTreeSet<String>) -> Vec<Found> {
 
 /// The catch-alls that stay, each with why a new variant belongs
 /// under it.
-const CATCH_ALLS: [Known; 2] = [
-    line(
-        "crates/flux-app/src/menu.rs",
-        "match action {",
-        "`title` puts `…` after the four items that open a chooser; any other action, a new one too, is shown by its plain label, and naming the forty others would say no more",
-    )
-    .within("title"),
+const CATCH_ALLS: [Known; 1] = [
     line(
         "crates/flux-app/src/app/settings.rs",
         "match action {",

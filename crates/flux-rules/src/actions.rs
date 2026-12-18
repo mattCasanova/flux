@@ -2,8 +2,9 @@
 //!
 //! Every time shipped code in the app names a variant of `Action`
 //! it either reads one (compares, matches, tests) or builds one (to
-//! hand to the keymap, a menu or `run_action`). Reading is for the
-//! functions named here; building is for the files named here.
+//! hand on to `run_action`). Reading is for the functions named
+//! here; building is for the places named here. The menu plan builds
+//! its items in `flux-keys`, which this rule does not read.
 //! Anything else is a fault. A variant of `Area`, an action as its
 //! category's own (`Area::Tabs(own)`), is held to the same rule, and
 //! each reader is named with the one of the two it may read. See
@@ -12,7 +13,7 @@
 use std::ops::Range;
 
 use crate::arms;
-use crate::known::{self, Found, Known, file, function, line};
+use crate::known::{self, Found, Known, function};
 use crate::scan::is_word;
 use crate::source::SourceFile;
 
@@ -184,14 +185,13 @@ fn renamings(file: &SourceFile, mentions: &[Mention]) -> Vec<Found> {
 }
 
 const KEYBOARD: &str = "crates/flux-app/src/app/keyboard.rs";
-const MENU: &str = "crates/flux-app/src/menu.rs";
 const SURFACE_KEYS: &str = "crates/flux-app/src/app/surface/keys.rs";
 
 /// Where a variant may be read (and built), each with the one name it
 /// may read: `run_action` reads `Area` and no `Action`, every other
 /// reader `Action` and no `Area`. The enum's own methods in keys.rs
 /// say `Self::`, which this does not read.
-const READERS: [(Named, Known); 14] = [
+const READERS: [(Named, Known); 13] = [
     (
         Named::Area,
         function(
@@ -267,14 +267,6 @@ const READERS: [(Named, Known); 14] = [
     (
         Named::Action,
         function(
-            MENU,
-            "title",
-            "only reads the action, to put `…` after four menu items",
-        ),
-    ),
-    (
-        Named::Action,
-        function(
             "crates/flux-app/src/app/settings.rs",
             "on_settings",
             "only reads the action, to say whether it has anything to act on with the settings page in front",
@@ -307,9 +299,9 @@ const READERS: [(Named, Known); 14] = [
 ];
 
 /// Where a variant of `Action` may be built and never read: it is
-/// handed on, to a menu, the palette or `run_action`.
-const BUILDERS: [Known; 3] = [
-    file(MENU, "the menu bar's items, each an action to run"),
+/// handed on, to the palette or `run_action`. The menu plan builds
+/// its items in `flux-keys`, which this rule does not read.
+const BUILDERS: [Known; 2] = [
     function(
         "crates/flux-app/src/palette.rs",
         "cheat_sheet",
@@ -319,23 +311,6 @@ const BUILDERS: [Known; 3] = [
         "crates/flux-app/src/settings/control.rs",
         "pressed",
         "three settings rows run an action when picked; it is handed back as `Outcome::Run`",
-    ),
-];
-
-/// `Entry::Action` is a variant of the menu's own enum that happens
-/// to share the name; it is shortened to `Do` where menus are
-/// listed.
-const SAME_NAME: [Known; 2] = [
-    line(
-        MENU,
-        "use Entry::{Action as Do,",
-        "the menu entry `Entry::Action`, not the enum `Action`, shortened where a menu is listed",
-    )
-    .times(5),
-    line(
-        MENU,
-        "use Entry::Action as Do;",
-        "the menu entry `Entry::Action`, not the enum `Action`, shortened where a menu is listed",
     ),
 ];
 
@@ -389,7 +364,7 @@ fn one_place_acts_on_an_action() {
     let files: Vec<&SourceFile> = known::flux_files()
         .filter(|file| file.name.starts_with("crates/flux-app/"))
         .collect();
-    let faults = faults(&files, &READERS, &BUILDERS, &SAME_NAME);
+    let faults = faults(&files, &READERS, &BUILDERS, &[]);
     assert!(
         faults.is_empty(),
         "an `Action` is acted on in `App::run_action` only (call it, or ask the action a question in keys.rs):\n{}",

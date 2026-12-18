@@ -7,15 +7,8 @@ mod input_color;
 mod key_bytes;
 mod keys;
 mod logging;
-// The plan is the same everywhere and tested everywhere; only macOS
-// has a menu bar to build from it.
-#[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
-    expect(
-        dead_code,
-        reason = "only macOS has a menu bar to build from the plan; elsewhere only the tests use it"
-    )
-)]
+// The plan lives in `flux-keys` and is tested there. Only macOS
+// builds a menu bar from it, so on Linux this module is empty.
 mod menu;
 mod notices;
 mod palette;
