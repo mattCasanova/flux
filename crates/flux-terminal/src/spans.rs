@@ -76,11 +76,16 @@ impl Span {
         self.end.is_some()
     }
 
-    /// Whether the shell drew no prompt of its own (its prompt ends
-    /// where it starts, at the row's first column), so Flux heads the
-    /// block on the row above.
+    /// Whether the shell drew no prompt of its own: its prompt ends
+    /// where it starts, at the row's first column.
+    pub(crate) fn drew_no_prompt(&self) -> bool {
+        self.prompt_end == Some((self.prompt_start, 0))
+    }
+
+    /// Whether Flux heads the block on the row above: the shell drew
+    /// no prompt, and there is a row above.
     pub(crate) fn heads_itself(&self) -> bool {
-        self.prompt_end == Some((self.prompt_start, 0)) && self.prompt_start > 0
+        self.drew_no_prompt() && self.prompt_start > 0
     }
 
     /// The first header row: the heading's, when Flux heads it.
@@ -167,13 +172,17 @@ impl SpanTracker {
         self.spans.iter().map(|entry| &entry.span)
     }
 
-    /// The live prompt's rows `(start, end)` inclusive, if the shell is
-    /// waiting at a prompt (last span opened by `A`, no `C` yet).
-    pub(crate) fn live_prompt(&self) -> Option<(AbsRow, AbsRow)> {
+    /// The span of the prompt the shell waits at, if it waits at one
+    /// (last span opened by `A`, no `C` yet).
+    pub(crate) fn waiting_prompt(&self) -> Option<&Span> {
         let last = &self.spans.back()?.span;
-        if !last.at_prompt() {
-            return None;
-        }
+        last.at_prompt().then_some(last)
+    }
+
+    /// The live prompt's rows `(start, end)` inclusive, if the shell is
+    /// waiting at a prompt ([`Self::waiting_prompt`]).
+    pub(crate) fn live_prompt(&self) -> Option<(AbsRow, AbsRow)> {
+        let last = self.waiting_prompt()?;
         let end = last
             .prompt_end
             .map_or(last.prompt_start, |(row, _)| row)

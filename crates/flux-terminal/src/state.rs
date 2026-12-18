@@ -444,10 +444,10 @@ impl TerminalState {
                 return true;
             }
         };
-        let redraw = self.rows_below_the_prompt();
+        let redraw = self.redraw_to_come();
         self.change_width(cols, rows, by);
-        if let Some(below) = redraw {
-            self.clear_for_the_redraw(below);
+        if let Some(redraw) = redraw {
+            self.clear_for_the_redraw(redraw);
         }
         true
     }
