@@ -4,8 +4,15 @@
 //! and the hit both go by this, so they cannot disagree.
 
 use super::{SidebarHit, SidebarLook};
-use crate::ui::kit::{Band, contains, measure};
-use flux_types::{Rect, num};
+use crate::ui::kit::{Band, measure};
+use flux_types::{Node, Rect, num};
+
+/// How far a row's band runs from the origin, in pixels. A row is
+/// told apart by its y alone: the caller says whether the point is
+/// on the panel, and a rail on its way open is wider than what is
+/// drawn of it. The left edge sits this far past the origin too, so
+/// a point just off the window's left side still finds its row.
+const ACROSS: f32 = 1_048_576.0;
 use std::ops::Range;
 
 /// The panel's sizes this frame, in pixels: how it looks, on a screen
@@ -225,27 +232,47 @@ impl SidebarPlaces {
         }
     }
 
-    /// What of the panel (`x`, `y`) is over: the plus inside its
-    /// square, then the rows, told apart by `y` alone. Whether the
-    /// point is on the panel at all is the caller's to say.
+    /// What of the panel (`x`, `y`) is over. The walk is the view
+    /// tree: the plus in front, then each row's band, and that row's
+    /// close button in front of the band. A band runs across, so y
+    /// alone tells the rows apart.
     pub(super) fn hit(&self, x: f32, y: f32) -> SidebarHit {
-        if self.plus.is_some_and(|plus| contains(&plus, x, y)) {
-            return SidebarHit::Plus;
-        }
-        let Some(row) = self
-            .rows
-            .iter()
-            .position(|band| y >= band.top && y < band.top + band.height)
-        else {
+        let tree = self.tree();
+        let Some(hit) = tree.hit(x, y) else {
             return SidebarHit::Nothing;
         };
-        if let Some((with_button, button)) = self.close
-            && with_button == row
-            && contains(&button, x, y)
-        {
-            return SidebarHit::Close(row);
+        *hit
+    }
+
+    /// The panel as a parent, each row a child, the plus in front.
+    fn tree(&self) -> Node<SidebarHit> {
+        let root = Rect::new(-ACROSS, 0.0, ACROSS + ACROSS, ACROSS);
+        let mut panel = Node::new(root, None);
+        for (index, band) in self.rows.iter().enumerate() {
+            let mut row = Node::new(
+                Rect::new(0.0, band.top, root.width, band.height),
+                Some(SidebarHit::Row(index)),
+            );
+            if let Some((_, button)) = self.close.filter(|(at, _)| *at == index) {
+                row.push(Node::new(
+                    Rect::new(
+                        button.x - root.x,
+                        button.y - band.top,
+                        button.width,
+                        button.height,
+                    ),
+                    Some(SidebarHit::Close(index)),
+                ));
+            }
+            panel.push(row);
         }
-        SidebarHit::Row(row)
+        if let Some(plus) = self.plus {
+            panel.push(Node::new(
+                Rect::new(plus.x - root.x, plus.y, plus.width, plus.height),
+                Some(SidebarHit::Plus),
+            ));
+        }
+        panel
     }
 
     /// Where row `row` was drawn, across the panel's width.
