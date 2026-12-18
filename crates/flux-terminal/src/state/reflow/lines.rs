@@ -82,7 +82,7 @@ impl TerminalState {
 
     /// The text of up to `n` logical lines from grid `line`, fewer
     /// where the screen ends first.
-    pub(super) fn logical_lines(&self, line: i64, n: usize) -> Vec<String> {
+    pub(in crate::state) fn logical_lines(&self, line: i64, n: usize) -> Vec<String> {
         let bottom = num::i64_from_usize(self.rows);
         let mut lines = Vec::with_capacity(n);
         let mut l = line;
