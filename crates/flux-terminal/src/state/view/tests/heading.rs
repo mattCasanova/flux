@@ -14,6 +14,12 @@ pub(super) const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
 pub(super) fn run(state: &mut TerminalState, folder: &str, line: &str, out: &str, code: i32) {
     state.feed(format!("\x1b]7;file://localhost{folder}\x1b\\").as_bytes());
     state.feed(NO_PROMPT);
+    run_at_the_prompt(state, line, out, code);
+}
+
+/// A shell waiting at its prompt that runs `line`, prints `out`, and
+/// ends with `code`.
+fn run_at_the_prompt(state: &mut TerminalState, line: &str, out: &str, code: i32) {
     state.submitted(line);
     state.feed(format!("{line}\r\n\x1b]133;C\x1b\\{out}\r\n").as_bytes());
     state.feed(format!("\x1b]133;D;{code}\x1b\\").as_bytes());
@@ -276,4 +282,64 @@ fn a_heading_shows_what_git_said_of_its_folder_when_it_started() {
         .map(|heading| (heading.branch.as_deref(), heading.changes.as_deref()))
         .collect();
     assert_eq!(shown, [(Some("main"), Some("3 · +6 −3")), (None, None)]);
+}
+
+/// A block run, the shell waiting at the next prompt, the window
+/// dragged through widths with `redraw` sent after each (what the
+/// shell draws again, if it does), and a second block run.
+fn dragged_at_the_prompt(redraw: &[u8]) -> TerminalState {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    run(&mut state, "/tmp/one", "ls", "a.txt", 0);
+    state.feed(NO_PROMPT);
+    for cols in [20, 5, 60, 80] {
+        assert!(state.resize(cols, 12));
+        state.feed(redraw);
+    }
+    run_at_the_prompt(&mut state, "printf x", "x", 0);
+    state
+}
+
+/// The two blocks of [`dragged_at_the_prompt`], each headed.
+fn both_headed(state: &TerminalState) {
+    crate::real_shell::assert_headed(state, &[("ls", &["a.txt"]), ("printf x", &["x"])]);
+}
+
+/// A shell may not draw its prompt again after a change of width
+/// (bash 5 can miss the signal that comes as it shows the prompt):
+/// the block it runs next is headed all the same. Wrong build: the
+/// prompt was not put back with the blocks, and the block that came
+/// with no prompt open started on its output row, with no heading.
+#[test]
+fn a_prompt_not_drawn_again_after_a_drag_still_heads_its_block() {
+    both_headed(&dragged_at_the_prompt(b""));
+}
+
+/// A shell that draws its prompt again marks it again, and that mark
+/// takes the place of the one Flux opened: one block, not two.
+#[test]
+fn a_prompt_drawn_again_after_a_drag_heads_one_block() {
+    let mut redraw = b"\r\x1b[K\r".to_vec();
+    redraw.extend_from_slice(NO_PROMPT.strip_prefix(b"\r\n").unwrap());
+    both_headed(&dragged_at_the_prompt(&redraw));
+}
+
+/// A prompt marked over the line the shell waits on (bash's second
+/// line of input, under `PS2`) is drawn again with no mark, so no
+/// prompt is opened on that line, and the loss is said. Wrong build:
+/// a prompt opened on the second line, headed as its first.
+#[test]
+fn a_prompt_marked_over_the_line_it_waits_on_is_said_lost() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    state.feed(NO_PROMPT);
+    state.feed(b"for i in 1; do\r\n> ");
+    let (resized, log) = flux_testlog::logged(|| state.resize(20, 12));
+    assert!(resized);
+    let lost = flux_testlog::at(&log, log::Level::Debug);
+    assert!(
+        lost.iter()
+            .any(|line| line.contains("lost the waiting prompt")),
+        "the loss said: {log:?}"
+    );
+    let spans = state.debug_spans();
+    assert!(spans.iter().all(|span| !span.at_prompt()), "{spans:?}");
 }
