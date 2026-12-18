@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# The gate: what a change must pass to be committed or merged.
+# The gate: what a change must pass. A commit and a push run the
+# fast part. CI runs all of it.
 #
-#   scripts/gate.sh           everything (run before a merge, by CI,
-#                             and by the pre-push hook for master)
+#   scripts/gate.sh           everything. CI runs this on a push to
+#                             master and on a pull request. It is not
+#                             what a commit or a push runs locally.
 #   scripts/gate.sh --quick   what the pre-commit hook runs: format,
-#                             lints and the rules on the source
-#   scripts/gate.sh --push    what the pre-push hook runs for any
-#                             other branch: the quick gate, then the
-#                             tests
+#                             lints, the rules on the source, and the
+#                             fast tests
+#   scripts/gate.sh --push    what the pre-push hook runs: the same
+#                             fast gate. The slow tests run in CI.
 #
 # Anything else after the name is refused: a word typed wrong does
 # not run some other gate than the one meant.
@@ -116,19 +118,31 @@ fi
 step "rules on the source tree"
 cargo test --locked -p flux-rules --quiet
 
+# Tests that do not start a shell, ask git, or draw on the GPU, and
+# do not drive the whole window. The app's harness, flux-git, the
+# terminal's shell tests and the renderer's picture tests are left
+# to the full gate, with the mutation tests and the scene pictures.
+step "fast tests"
+cargo test --locked --quiet \
+    -p flux-types -p flux-shell -p flux-input -p flux-mux \
+    -p flux-changes -p flux-work -p flux-renderer --lib \
+    -p flux-terminal -- \
+    --skip bash_e2e:: --skip login_e2e:: --skip setup_line_e2e:: \
+    --skip zsh_e2e::
+cargo test --locked --quiet -p flux-app --bin flux -- --skip harness::
+
 if [ "$mode" = quick ]; then
     printf '\ngate (quick): passed\n'
     exit 0
 fi
 
-# A push of a branch that is not master: the tests as well, and no
-# more. The last line says what was left for the full gate.
+# A push runs the same fast gate as a commit. Git opens its
+# connection before this hook's caller returns, and the rest of the
+# gate can outlast it. CI runs that rest.
 if [ "$mode" = push ]; then
-    step "tests"
-    cargo test --locked --workspace --quiet
     step_ends
     printf '\n== what each step took\n%s' "$times"
-    printf '\ngate (push): passed. NOT RUN: the checks on dependencies, copied code, the docs build, mutation tests, scene pictures (the full gate runs them)\n'
+    printf '\ngate (push): passed. NOT RUN: the slow tests (the app harness, git, shells, picture tests), dependency checks, copied code, the docs build, mutation tests, scene pictures. CI runs the full gate on a push to master and on a pull request\n'
     exit 0
 fi
 

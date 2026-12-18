@@ -343,14 +343,18 @@ is "Flux — 1.21 gigawatts." Yes, we're committed to the bit.
 
 ## The gate
 
-A change is committed and merged only if `scripts/gate.sh` passes:
-format, every compiler and clippy lint with warnings as errors (on
-a Mac for macOS and for Linux; on Linux for Linux alone), the rules
-on the source, the checks on dependencies, the count of copied code,
-a docs build with no warnings, the tests, mutation tests on the
-lines the change touches, and, on a Mac with `FLUX_REQUIRE_GPU=1`,
-the renderer's scene pictures before and after. It ends with what
-each step took. CI runs the same script, on macOS and on Linux. Which lints are on is in `Cargo.toml` under
+A commit passes the fast gate, `scripts/gate.sh --quick`: format,
+every compiler and clippy lint with warnings as errors (on a Mac for
+macOS and for Linux; on Linux for Linux alone), the rules on the
+source, and the fast tests. Those tests leave out the app harness,
+the git crate, the tests that start a shell, and the picture tests.
+A push runs that same fast gate. CI runs the whole of
+`scripts/gate.sh` on each push to `master` and each pull request, on
+macOS and on Linux: the fast gate, then the checks on dependencies,
+the count of copied code, a docs build with no warnings, every test,
+mutation tests on the lines the change touches, and, on a Mac with
+`FLUX_REQUIRE_GPU=1`, the renderer's scene pictures before and
+after. It ends with what each step took. Which lints are on is in `Cargo.toml` under
 `[workspace.lints]`; one is switched off only there, by name, with
 its reason. The compiler is pinned in `rust-toolchain.toml`, and
 every cargo call takes `--locked`.
@@ -406,8 +410,8 @@ breaks the shipped code one small way at a time (a `<` made `<=`, a
 function's body replaced with a plain value) and runs the tests on
 each; a break no test notices fails. It covers the crates with no
 window, GPU or child process in them, and the like files of
-`flux-terminal`. The gate runs it on the lines a change touches
-(`scripts/mutants.sh --changed`); the whole of it, about 45 minutes
+`flux-terminal`. The full gate, in CI, runs it on the lines a change
+touches (`scripts/mutants.sh --changed`); the whole of it, about 45 minutes
 on a fast machine, runs weekly in CI
 (`.github/workflows/mutants.yml`), which also prints how much of the
 code the tests run. That number is printed and never judged.
@@ -458,10 +462,10 @@ git config core.hooksPath scripts/hooks
 
 | When | What runs |
 |---|---|
-| a commit | `scripts/gate.sh --quick`: format, lints, the rules on the source (about 15 s) |
-| a push of any branch | `scripts/gate.sh --push`: the quick gate, then the tests |
+| a commit | `scripts/gate.sh --quick`: format, lints, the rules, the fast tests (about 35 s once the build is warm) |
+| a push of any branch | `scripts/gate.sh --push`: the same fast gate |
 
 A push that only deletes a branch runs nothing. A hook checks the
 folder as it is, not the commits, and `--no-verify` skips it; CI
 runs the whole gate at each push to `master` and each pull request,
-and that cannot be skipped.
+and that cannot be skipped. A failure there is the notification.

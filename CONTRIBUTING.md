@@ -4,9 +4,11 @@ Flux is a solo, long-horizon project. Forks are welcome, and an
 issue with real steps to reproduce is the most useful thing to send.
 This page is for anyone, person or agent, who changes the code.
 
-The short of it: **a change is done when `scripts/gate.sh` passes.**
-The rules below are not asked of you on trust. Each is checked by a
-machine, and the check is named beside it.
+The short of it: **a commit is done when `scripts/gate.sh --quick`
+passes.** GitHub runs the whole of `scripts/gate.sh` on each push to
+`master` and each pull request. The rules below are not asked of you
+on trust. Each is checked by a machine, and the check is named
+beside it.
 
 ## Setting up
 
@@ -23,17 +25,18 @@ Node 22.12 or newer is needed for the copied-code check (it runs
 
 | When | What runs | About |
 |---|---|---|
-| A commit (the pre-commit hook) | `scripts/gate.sh --quick`: format, every lint, the rules on the source tree | 15 s |
-| A push of any branch (the pre-push hook) | `scripts/gate.sh --push`: the quick gate, then the tests | 1 min |
-| GitHub, at each push to `master` and each pull request | `scripts/gate.sh`, all of it, once on macOS (with `FLUX_REQUIRE_GPU=1`) and once on Linux | |
+| A commit (the pre-commit hook) | `scripts/gate.sh --quick`: format, every lint, the rules on the source, the fast tests | 35 s, once the build is warm |
+| A push of any branch (the pre-push hook) | `scripts/gate.sh --push`: the same fast gate | 35 s |
+| GitHub, at each push to `master` and each pull request | `scripts/gate.sh`, all of it, once on macOS (with `FLUX_REQUIRE_GPU=1`) and once on Linux. A failure is the notification | |
 | GitHub, once a week | every mutation test; how much of the code the tests run (printed, not judged); every scene picture against the tree of eight days ago | |
 
 All of it is the quick gate, then: no unused dependency, advisories
-and licences, no copied code, the docs build, the tests, mutation
+and licences, no copied code, the docs build, the slow tests (the
+app harness, git, the shell tests, the picture tests), mutation
 tests on the lines changed, and the scene pictures before and after.
 
-Run the full gate as CI does on a Mac: `FLUX_REQUIRE_GPU=1
-scripts/gate.sh`. What the table does not say:
+CI runs the full gate. To run the same thing by hand on a Mac:
+`FLUX_REQUIRE_GPU=1 scripts/gate.sh`. What the table does not say:
 
 - **The scene pictures are compared only on a Mac with
   `FLUX_REQUIRE_GPU=1`.** Without the variable the GPU tests skip
@@ -142,11 +145,11 @@ These are asked of you and no machine looks:
 
 1. Branch from `master`: `feat/…`, `fix/…`, `refactor/…`, `chore/…`.
 2. Commits follow Conventional Commits: a subject of 50 characters
-   or fewer, imperative, no full stop. Each commit passes the gate by
-   itself; squash a series that does not.
-3. `FLUX_REQUIRE_GPU=1 scripts/gate.sh` passes.
-4. Merge with `--no-ff`. The push runs the quick gate and the
-   tests (the pre-push hook); CI then runs the full gate on
+   or fewer, imperative, no full stop. Each commit passes the quick
+   gate by itself; squash a series that does not.
+3. The commit hook passes (`scripts/gate.sh --quick`).
+4. Merge with `--no-ff`. Push when the batch is ready to try. The
+   push runs the same fast gate. CI then runs the full gate on
    `master`. Watch that run: it is the check that counts.
 
 ## What Flux will not take
