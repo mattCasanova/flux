@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use flux_testlog::{at, logged};
 use log::Level;
 
+use super::rerun::{kept, kept_in, rans};
 use super::*;
 use crate::spans::Ran;
 
@@ -170,11 +171,7 @@ fn the_same_line_on_other_text_keeps_its_own_place() {
 }
 
 fn ls_in_proj() -> Ran {
-    Ran::Kept {
-        line: "ls".into(),
-        folder: Some(PathBuf::from("/proj")),
-        git: None,
-    }
+    kept_in("ls", "/proj")
 }
 
 /// `redrawn` prompts drawn again with nothing run (bash, after
@@ -217,19 +214,11 @@ fn kept_on(state: &TerminalState, first: &str) -> Option<Ran> {
 }
 
 fn ls_l() -> Ran {
-    Ran::Kept {
-        line: "ls -l".into(),
-        folder: Some(PathBuf::from("/b")),
-        git: None,
-    }
+    kept_in("ls -l", "/b")
 }
 
 fn paste() -> Ran {
-    Ran::Kept {
-        line: "ls -l\ngit status".into(),
-        folder: Some(PathBuf::from("/b")),
-        git: None,
-    }
+    kept_in("ls -l\ngit status", "/b")
 }
 
 /// Under two redrawn prompts (rows of no block that read as a
@@ -273,12 +262,7 @@ fn every_block_keeps_its_rows_over_two_changes_of_width() {
     state.resize(50, 11);
     assert_eq!(kept_on(&state, "git status"), None, "the paste's rows");
     assert_eq!(kept_on(&state, "out 6"), Some(ls_l()));
-    let z = Ran::Kept {
-        line: "z".into(),
-        folder: Some(PathBuf::from("/b")),
-        git: None,
-    };
-    assert_eq!(kept_on(&state, "out 7"), Some(z));
+    assert_eq!(kept_on(&state, "out 7"), Some(kept_in("z", "/b")));
 }
 
 /// A command still running, its output wider than the screen, with
@@ -298,13 +282,7 @@ fn a_running_block_keeps_its_line_as_its_output_wraps_again() {
     let ((), log) = logged(|| {
         for cols in [120, 30, 80] {
             state.resize(cols, 24);
-            let ran: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-            let make = Ran::Kept {
-                line: "make".into(),
-                folder: None,
-                git: None,
-            };
-            assert_eq!(ran, [make], "at {cols} columns");
+            assert_eq!(rans(&state), [kept("make")], "at {cols} columns");
         }
     });
     assert!(at(&log, Level::Error).is_empty(), "{log:?}");
@@ -339,11 +317,7 @@ fn a_half_drawn_prompt_on_the_last_row_takes_no_block() {
             (echo, e.ran.clone(), row)
         })
         .collect();
-    let own = |line: &str| Ran::Kept {
-        line: line.into(),
-        folder: Some(PathBuf::from("/proj")),
-        git: None,
-    };
+    let own = |line: &str| kept_in(line, "/proj");
     let echoes: Vec<(&str, &Ran)> = found.iter().map(|(e, r, _)| (e.as_str(), r)).collect();
     assert_eq!(echoes, [("$ pwd", &own("pwd")), ("$ ls", &own("ls"))]);
     assert!(found.iter().all(|(_, _, row)| *row < 9), "{found:?}");

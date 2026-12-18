@@ -5,8 +5,8 @@
 
 use log::Level;
 
+use super::rerun::{kept, rans};
 use super::*;
-use crate::spans::Ran;
 use flux_testlog::{at, logged};
 
 /// A prompt's first line of 29 letters and a wide character: at 30
@@ -95,13 +95,7 @@ fn a_wide_character_carried_over_an_edge_keeps_its_line() {
     block(&mut state, None, "make", &[&out], 0);
     prompt(&mut state, None);
     state.resize(30, 10);
-    let kept: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-    let make = Ran::Kept {
-        line: "make".into(),
-        folder: None,
-        git: None,
-    };
-    assert_eq!(kept, [make]);
+    assert_eq!(rans(&state), [kept("make")]);
 }
 
 /// The two-line prompt of the tests below.
