@@ -5,7 +5,7 @@
 
 use super::heading::{NO_PROMPT, row_text, run};
 use super::*;
-use flux_types::StickyHeader;
+use flux_types::{Gap, StickyHeader};
 
 /// The rows as they are seen, top to bottom: the band's blank.
 fn seen(grid: &TerminalGrid) -> Vec<String> {
@@ -102,4 +102,48 @@ fn the_band_pushes_a_pinned_header_out_as_a_header_does() {
     }
     let row = |at, rows, text: &str| (at, Some(rows), text.to_string());
     assert_eq!(pinned, [row(1, 1, "watch"), row(2, 2, "")]);
+}
+
+/// What zle does when the window's size changes: it draws its prompt's
+/// last line again, the marks with it.
+const PROMPT_AGAIN: &[u8] = b"\r\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
+
+/// A change of width moves every row, and nothing was cleared: the
+/// view stays one with its history, at the tail and scrolled, with no
+/// band. Wrong build: the floor put at the screen's top, a band of the
+/// prompt's two rows over the output, and scrolled, in the middle of
+/// it.
+#[test]
+fn a_change_of_width_leaves_no_band() {
+    let mut state = TerminalState::new(30, 8, 100, ResolvedTheme::default());
+    for i in 0..3 {
+        let out = format!("a line of output number {i}\r\nand more of it");
+        run(&mut state, "/tmp", &format!("echo {i}"), &out, 0);
+    }
+    state.feed(NO_PROMPT);
+    assert!(state.resize(20, 8));
+    state.feed(PROMPT_AGAIN);
+    let tail = state.grid_snapshot().gap;
+    state.scroll_lines(3);
+    let up = state.grid_snapshot().gap;
+    assert_eq!((tail, up), (Gap::NONE, Gap::NONE));
+}
+
+/// After a clear, a change of width keeps the cleared screen cleared
+/// and the kept `clear` block on the input box, its heading with it:
+/// the floor goes back onto the block. Wrong build: the floor at the
+/// screen's top, the block left above it, out of view.
+#[test]
+fn a_clears_floor_follows_its_block_through_a_change_of_width() {
+    let mut state = cleared();
+    assert!(state.resize(20, 8));
+    state.feed(PROMPT_AGAIN);
+    let tail = state.grid_snapshot();
+    let tail_seen = seen(&tail);
+    assert_eq!(
+        (tail_seen.last().map(String::as_str), tail.headings.len()),
+        (Some("clear"), 1),
+        "{tail_seen:?}"
+    );
+    assert!(tail.gap.rows > 0, "the old output stays out of view");
 }

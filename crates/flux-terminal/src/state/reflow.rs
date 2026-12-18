@@ -10,7 +10,8 @@
 //! print a prompt's first line), and one block found on the wrong
 //! rows pushes every later one along.
 //!
-//! A block placed keeps its exit code, duration and selection; one
+//! A block placed keeps its exit code, duration and selection, and
+//! the view's floor when a clear left it on the block's header; one
 //! not placed is lost whole, never put on other rows. It keeps its
 //! line too, unless another block in the change has its whole header
 //! and ran something else ([`doubtful`]). The text is hashed just
@@ -24,15 +25,13 @@
 //! 80 to 120 columns and 9.2 ms back.
 
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
-
-use alacritty_terminal::term::cell::Flags;
 
 use super::{Dimensions, Span, TerminalState, num};
-use crate::spans::{Entry, Ran};
+use crate::spans::{AbsRow, Entry, Ran};
 use count::{CursorLine, Losses, Lost, Place};
 
 mod count;
+mod lines;
 mod program;
 
 pub(super) use program::WidthUnderAProgram;
@@ -91,6 +90,10 @@ pub(super) struct SpanFingerprint {
     duration: Option<std::time::Duration>,
     /// This block held the block-selection highlight.
     selected: bool,
+    /// How far from its prompt's first row the view's floor is, when
+    /// a clear left it on this block's header: it goes back there
+    /// with the block.
+    floor: Option<AbsRow>,
     /// What the block ran, kept where it is placed unless another
     /// block in the change has its header and ran something else.
     /// In that doubt it keeps no line (`NotKept`): a line on the
@@ -125,202 +128,6 @@ fn doubtful(fingerprints: &[SpanFingerprint]) -> Vec<bool> {
 }
 
 impl TerminalState {
-    /// The flags of the last cell of grid `line`: they say whether
-    /// the row runs on into the next, and whether its last cell was
-    /// left empty by a wide character.
-    fn last_cell_flags(&self, line: i64) -> Flags {
-        let last_col = self.cols.saturating_sub(1);
-        let Some(cell) = self
-            .grid_row(line)
-            .and_then(|row| row.into_iter().nth(last_col))
-        else {
-            log::error!(
-                "the grid has no cell at line {line}, column {last_col}; the row is taken not to wrap"
-            );
-            return Flags::empty();
-        };
-        cell.flags
-    }
-
-    /// True when grid `line` continues onto the next row (soft wrap).
-    pub(super) fn row_wraps(&self, line: i64) -> bool {
-        self.last_cell_flags(line).contains(Flags::WRAPLINE)
-    }
-
-    /// How many cells of grid `line` hold its text: all of them, but
-    /// for the last when a wide character did not fit there and went
-    /// to the next row. That cell is not there at another width.
-    fn row_cells(&self, line: i64) -> usize {
-        let spare = self
-            .last_cell_flags(line)
-            .contains(Flags::LEADING_WIDE_CHAR_SPACER);
-        self.cols - usize::from(spare)
-    }
-
-    /// Text of the logical line starting at grid `line` (joined across
-    /// soft wraps, trailing blanks trimmed). The cell a wide character
-    /// left empty at a row's edge, when it went to the next row, is
-    /// not text: at another width it is not there, or is elsewhere.
-    pub(super) fn logical_line_text(&self, line: i64) -> String {
-        let mut text = String::new();
-        self.read_logical_line(line, &mut text);
-        text
-    }
-
-    /// [`Self::logical_line_text`] into `text`, which is emptied
-    /// first: a caller that reads many lines needs one buffer. The
-    /// grid line one past the end of the line read.
-    fn read_logical_line(&self, line: i64, text: &mut String) -> i64 {
-        let bottom = num::i64_from_usize(self.rows);
-        text.clear();
-        let mut l = line;
-        loop {
-            let Some(row) = self.grid_row(l) else {
-                log::error!("the grid has no line {l}; its text is left out of the line");
-                break;
-            };
-            text.extend(
-                row.into_iter()
-                    .take(self.cols)
-                    .filter(|cell| !cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
-                    .map(|cell| cell.c)
-                    .filter(|ch| *ch != '\0'),
-            );
-            if l + 1 >= bottom || !self.row_wraps(l) {
-                break;
-            }
-            l += 1;
-        }
-        text.truncate(text.trim_end().len());
-        l + 1
-    }
-
-    /// The text of up to `n` logical lines from grid `line`, fewer
-    /// where the screen ends first.
-    fn logical_lines(&self, line: i64, n: usize) -> Vec<String> {
-        let bottom = num::i64_from_usize(self.rows);
-        let mut lines = Vec::with_capacity(n);
-        let mut l = line;
-        while lines.len() < n && l < bottom {
-            lines.push(self.logical_line_text(l));
-            l = self.logical_line_end(l);
-        }
-        lines
-    }
-
-    /// A hash of the text of a block that starts at grid line `from`:
-    /// its `lines` logical lines when it has ended (those the screen
-    /// holds), every one to the screen's bottom while it runs. Blank
-    /// lines are left out: a change of width keeps the text of each
-    /// logical line, but not how many blank rows lie under a running
-    /// command's output.
-    fn text_hash(&self, from: i64, lines: Option<usize>) -> u64 {
-        let end = match lines {
-            Some(lines) => self.advance_logical_lines(from, lines),
-            None => num::i64_from_usize(self.rows),
-        };
-        let mut hasher = DefaultHasher::new();
-        let mut text = String::new();
-        let mut l = from;
-        while l < end {
-            l = self.read_logical_line(l, &mut text);
-            if !text.is_empty() {
-                text.hash(&mut hasher);
-            }
-        }
-        hasher.finish()
-    }
-
-    /// Grid line one past the end of the logical line starting at `line`.
-    pub(super) fn logical_line_end(&self, line: i64) -> i64 {
-        let bottom = num::i64_from_usize(self.rows);
-        let mut l = line;
-        while l + 1 < bottom && self.row_wraps(l) {
-            l += 1;
-        }
-        l + 1
-    }
-
-    /// Count logical-line starts in grid lines `[from, to)`.
-    pub(super) fn count_logical_lines(&self, from: i64, to: i64) -> usize {
-        let mut count = 0;
-        let mut l = from;
-        while l < to {
-            count += 1;
-            l = self.logical_line_end(l);
-        }
-        count
-    }
-
-    /// How many logical lines a block's `part` from grid `start` to
-    /// `end` holds: one at least. A part that ends where it starts
-    /// (output on the prompt's line, as a program run from the line
-    /// editor leaves it) is read as that one line, and that is said.
-    fn lines_of_part(&self, start: i64, end: i64, part: &str) -> usize {
-        match self.count_logical_lines(start, end) {
-            0 => {
-                log::debug!(
-                    "a block's {part} ends where it starts, at grid line {start}: it is read as that one line"
-                );
-                1
-            }
-            lines => lines,
-        }
-    }
-
-    /// Grid line after skipping `n` logical lines from `line`.
-    pub(super) fn advance_logical_lines(&self, line: i64, n: usize) -> i64 {
-        let bottom = num::i64_from_usize(self.rows);
-        let mut l = line;
-        for _ in 0..n {
-            if l >= bottom {
-                break;
-            }
-            l = self.logical_line_end(l);
-        }
-        l.min(bottom)
-    }
-
-    /// Where a prompt ends, in a form a change of width leaves
-    /// true: how many logical lines of its block lie before the line
-    /// it ends on, and how many cells of text into that line it ends.
-    /// `start` is the block's first grid line; the prompt ends on
-    /// grid line `end_line` at column `col`.
-    ///
-    /// Counted from its own line and not from the block's first: a
-    /// prompt of two lines has a hard newline between them, and the
-    /// first line takes as many rows as its own length asks for,
-    /// which is not `cols` characters a row.
-    fn echo_place(&self, start: i64, end_line: i64, col: usize) -> (usize, usize) {
-        // The lines that start at or above `end_line`, less the one
-        // it is on.
-        let lines_before = self
-            .count_logical_lines(start, end_line + 1)
-            .saturating_sub(1);
-        let line_start = self.advance_logical_lines(start, lines_before);
-        let rows_in: usize = (line_start..end_line).map(|l| self.row_cells(l)).sum();
-        (lines_before, rows_in + col)
-    }
-
-    /// The row and column that are `cells` cells of text into the
-    /// logical line starting at grid `line`: [`Self::echo_place`]
-    /// read back at the width there is now. A place past the line's
-    /// last row is on that row, at most just past its last column.
-    pub(super) fn place_in_line(&self, line: i64, cells: usize) -> (i64, usize) {
-        let bottom = num::i64_from_usize(self.rows);
-        let (mut row, mut left) = (line, cells);
-        // At most a row for each row of the screen below `line`.
-        for _ in line..bottom - 1 {
-            let here = self.row_cells(row);
-            if left < here || !self.row_wraps(row) {
-                break;
-            }
-            left -= here;
-            row += 1;
-        }
-        (row, left.min(self.cols))
-    }
-
     /// Reads the blocks before a change of width on the main screen,
     /// once stray wrap marks are off the grid ([`count`]).
     pub(super) fn capture_span_fingerprints(&mut self) -> BlocksRead {
@@ -330,6 +137,7 @@ impl TerminalState {
         let lines = self.line_starts(FoundBy::Cursor, None);
         let mut out = Vec::new();
         let mut losses = Losses::default();
+        let floor_held = self.floor_holds_back().then_some(self.view_floor);
         for Entry { span, ran } in self.tracker.entries() {
             if span.at_prompt() {
                 continue; // zle re-marks the live prompt on SIGWINCH
@@ -362,6 +170,7 @@ impl TerminalState {
                 started_at: span.started_at,
                 duration: span.duration,
                 selected: self.selected_block == Some(span.prompt_start),
+                floor: floor_held.and_then(|floor| floor_on(span, floor)),
                 ran: ran.clone(),
                 place,
             });
@@ -406,13 +215,27 @@ impl TerminalState {
             self.set_size(self.cols, rows);
         }
         let mut read = self.capture_span_fingerprints();
+        let holds_back = self.floor_holds_back();
         self.set_size(cols, rows);
         if by == FoundBy::Top {
             self.count_from_the_top(&mut read);
         }
         self.settle_history();
-        self.view_floor = self.screen_top();
+        if holds_back {
+            // Back on its block, if that is found again.
+            self.view_floor = self.screen_top();
+        }
         self.reanchor_spans(read, FoundBy::Bottom);
+    }
+
+    /// Whether the view's floor holds any history back, as a clear
+    /// leaves it. A change of width moves every row, so one that does
+    /// is put back on its block, or at the screen's top; one that
+    /// holds nothing back is left so, and the view stays one with its
+    /// history, with no band in it.
+    pub(super) fn floor_holds_back(&self) -> bool {
+        let history = self.term.grid().history_size();
+        self.view_floor > self.tracker.abs(history, -num::i32_from_usize(history))
     }
 
     /// After a wider screen, before its history is settled: the
@@ -436,8 +259,9 @@ impl TerminalState {
     /// Put each fingerprinted block back at its count from the
     /// cursor's line, found again as `by` says, if it reads there as
     /// it did, and rebuild the span list at the new rows. A block not
-    /// placed is dropped whole; the block selection follows its
-    /// block; what a block ran follows it unless [`doubtful`].
+    /// placed is dropped whole; the block selection and the view's
+    /// floor follow its block; what a block ran follows it unless
+    /// [`doubtful`].
     pub(super) fn reanchor_spans(&mut self, read: BlocksRead, by: FoundBy) {
         let BlocksRead {
             blocks: fingerprints,
@@ -448,7 +272,7 @@ impl TerminalState {
         let doubtful = doubtful(&fingerprints);
         let history = self.term.grid().history_size();
         let mut new_spans: Vec<Entry> = Vec::new();
-        let mut selected = None;
+        let (mut selected, mut floor) = (None, None);
         let Some(mut lines) = self.line_starts(by, cursor) else {
             // Said in `line_starts`; no block can be placed.
             for _ in &fingerprints {
@@ -470,31 +294,48 @@ impl TerminalState {
                     continue;
                 }
             };
-            let after_header = self.advance_logical_lines(start, fp.header.len());
-            let end_line = fp.total_lines.map(|n| self.advance_logical_lines(start, n));
-            let prompt_start = self.tracker.abs(history, num::i32_from_i64(start));
-            let prompt_end = fp.echo.map(|(lines_before, cells)| {
-                let line = self.advance_logical_lines(start, lines_before);
-                let (row, col) = self.place_in_line(line, cells);
-                (self.tracker.abs(history, num::i32_from_i64(row)), col)
-            });
-            let span = Span {
-                prompt_start,
-                prompt_end,
-                output_start: Some(self.tracker.abs(history, num::i32_from_i64(after_header))),
-                end: end_line.map(|e| self.tracker.abs(history, num::i32_from_i64(e))),
-                exit_code: fp.exit_code,
-                started_at: fp.started_at,
-                duration: fp.duration,
-            };
+            let span = self.span_placed(&fp, start, history);
             if fp.selected {
-                selected = Some(prompt_start);
+                selected = Some(span.prompt_start);
             }
+            floor = floor.or_else(|| fp.floor.map(|off| span.prompt_start + off));
             let ran = if doubtful { Ran::NotKept } else { fp.ran };
             new_spans.push(Entry { span, ran });
         }
         losses.log();
         self.tracker.replace_spans(new_spans);
         self.selected_block = selected;
+        if let Some(floor) = floor {
+            self.view_floor = floor;
+        }
     }
+
+    /// The span of the block `fp` read, its first logical line found
+    /// at grid line `start` of a grid with `history` rows of history.
+    fn span_placed(&self, fp: &SpanFingerprint, start: i64, history: usize) -> Span {
+        let after_header = self.advance_logical_lines(start, fp.header.len());
+        let end_line = fp.total_lines.map(|n| self.advance_logical_lines(start, n));
+        let prompt_end = fp.echo.map(|(lines_before, cells)| {
+            let line = self.advance_logical_lines(start, lines_before);
+            let (row, col) = self.place_in_line(line, cells);
+            (self.tracker.abs(history, num::i32_from_i64(row)), col)
+        });
+        Span {
+            prompt_start: self.tracker.abs(history, num::i32_from_i64(start)),
+            prompt_end,
+            output_start: Some(self.tracker.abs(history, num::i32_from_i64(after_header))),
+            end: end_line.map(|e| self.tracker.abs(history, num::i32_from_i64(e))),
+            exit_code: fp.exit_code,
+            started_at: fp.started_at,
+            duration: fp.duration,
+        }
+    }
+}
+
+/// Where on `span`'s header `floor` is, from its prompt's first row,
+/// when it is there.
+fn floor_on(span: &Span, floor: AbsRow) -> Option<AbsRow> {
+    (span.header_top()..=span.prompt_start)
+        .contains(&floor)
+        .then(|| floor - span.prompt_start)
 }
