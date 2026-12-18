@@ -1,20 +1,22 @@
 //! The changes column as a model: each changed file as a card, in
-//! three sections, and the rows of the cards on screen, made as the
-//! renderer's `ChangesView` wants them.
+//! three sections, and the rows of the cards on screen, made as
+//! [`ChangesView`] wants them.
 //!
 //! It is pure. It asks git nothing, reads no file and no clock, and
 //! draws nothing: the app hands it what git said and what a person
 //! did, and it answers with what to ask of git and what to do.
-//! `build.rs` makes the cards from git's list and fills them as their
-//! diffs come; `moves.rs` takes keys, presses and the wheel; `words.rs`
-//! words the counts and states; `rows.rs` makes a card's rows, each
-//! reached by its index, so that only the rows on screen are made.
+//! `build.rs` makes the cards from git's list; `ask.rs` says which
+//! diffs to ask and takes the answers; `moves.rs` takes keys, presses
+//! and the wheel; `words.rs` words the counts and states; `rows.rs`
+//! makes a card's rows, each reached by its index, so that only the
+//! rows on screen are made.
 //!
 //! The view stands on an anchor, a card and a row of it, and not on a
 //! row number: a list, a diff or a fold above the top leaves the top
 //! where it is. The row it stands for is clamped to the last screen
 //! when the view is made.
 
+mod ask;
 mod build;
 mod moves;
 mod rows;
@@ -26,17 +28,17 @@ use std::path::PathBuf;
 use flux_changes::path::GitPath;
 use flux_changes::status::Entry;
 use flux_git::{File, Side, Totals};
-use flux_renderer::ChangesView;
+use flux_types::ChangesView;
 
 use build::Card;
 use rows::FEWEST_DIGITS;
 
-pub(crate) use words::changes_chip;
+pub use words::changes_chip;
 
 /// The changes column of one surface: its cards, what it says, where
 /// it is scrolled to, and the view last made of it.
 #[derive(Debug)]
-pub(crate) struct Column {
+pub struct Column {
     cards: Vec<Card>,
     /// Each card's first row, in order.
     starts: Vec<usize>,
@@ -79,21 +81,21 @@ struct Heading {
 /// What git listed of a repository, for the column to make its cards
 /// from.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Listed<'a> {
+pub struct Listed<'a> {
     /// Every file git listed, in git's order.
-    pub(crate) files: &'a [File],
+    pub files: &'a [File],
     /// Their sums.
-    pub(crate) totals: Totals,
+    pub totals: Totals,
     /// The repository's filter drivers whose programs Flux did not run.
-    pub(crate) filters_off: &'a [String],
+    pub filters_off: &'a [String],
     /// git printed more than Flux reads.
-    pub(crate) cut: bool,
+    pub cut: bool,
 }
 
 /// What the column says when git has not given it a list, or could
 /// not give it a new one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Says {
+pub enum Says {
     /// The shell in front has not said which folder it is in.
     NoFolder,
     /// git is being asked.
@@ -105,24 +107,24 @@ pub(crate) enum Says {
 /// A diff the column wants asked of git: one side of one file, for
 /// one card.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Want {
+pub struct Want {
     /// The card it is for, to hand back with the ask's number.
-    pub(crate) card: CardKey,
+    pub card: CardKey,
     /// The file, as git listed it.
-    pub(crate) entry: Entry,
+    pub entry: Entry,
     /// Which of its changes.
-    pub(crate) side: Side,
+    pub side: Side,
 }
 
 /// What the column wants of git after a change: diffs to ask, and the
 /// numbers of asks to forget, whose cards left the screen or were
 /// handed a number they could not take.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Wants {
+pub struct Wants {
     /// Diffs to ask, sixteen asks in flight at most.
-    pub(crate) ask: Vec<Want>,
+    pub ask: Vec<Want>,
     /// Asks whose answers no card will take.
-    pub(crate) forget: Vec<u64>,
+    pub forget: Vec<u64>,
 }
 
 /// Which section of the column a card is in.
@@ -140,14 +142,14 @@ enum Section {
 /// A card's name: its section and its file's path. A file changed on
 /// both sides has a card in each section, under two keys.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct CardKey {
+pub struct CardKey {
     section: Section,
     path: GitPath,
 }
 
 /// What a key pressed with the column in focus asks of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ColumnKey {
+pub enum ColumnKey {
     /// The next card.
     Down,
     /// The card before.
@@ -183,7 +185,7 @@ pub(crate) enum ColumnKey {
 /// What the app is to do after the column took a key, a press or the
 /// wheel.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Did {
+pub enum Did {
     /// Nothing changed.
     Nothing,
     /// The column changed: draw it again.
@@ -198,11 +200,12 @@ pub(crate) enum Did {
     Back,
 }
 
-/// The column's own keys: the key as the shortcuts screen shows it,
-/// what it asks, and what it does in words. The scroll actions' keys
-/// reach `PageDown`, `PageUp`, `LineDown` and `LineUp` as actions, and
-/// are not listed here.
-pub(crate) const COLUMN_KEYS: &[(&str, ColumnKey, &str)] = &[
+/// The column's own keys, as the shortcuts screen shows them.
+///
+/// Each entry is the key, what it asks, and what it does in words.
+/// The scroll actions' keys reach `PageDown`, `PageUp`, `LineDown`
+/// and `LineUp` as actions, and are not listed here.
+pub const COLUMN_KEYS: &[(&str, ColumnKey, &str)] = &[
     ("j", ColumnKey::Down, "Next file"),
     ("Down", ColumnKey::Down, "Next file"),
     ("k", ColumnKey::Up, "Previous file"),
@@ -219,9 +222,16 @@ pub(crate) const COLUMN_KEYS: &[(&str, ColumnKey, &str)] = &[
     ("Esc", ColumnKey::Back, "Back to the shell"),
 ];
 
+impl Default for Column {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Column {
     /// A column with no list yet, reading.
-    pub(crate) fn new() -> Self {
+    #[must_use]
+    pub fn new() -> Self {
         Self {
             cards: Vec::new(),
             starts: Vec::new(),
@@ -239,14 +249,15 @@ impl Column {
 
     /// Say `says` over the list, which stays, or in place of one; until
     /// the next list.
-    pub(crate) fn says(&mut self, says: Says) {
+    pub fn says(&mut self, says: Says) {
         self.said = Some(says);
         self.made_for = None;
     }
 
     /// What is on screen when `fits` rows fit: made again only when the
     /// column changed or `fits` did.
-    pub(crate) fn view(&mut self, fits: usize) -> &ChangesView {
+    #[must_use]
+    pub fn view(&mut self, fits: usize) -> &ChangesView {
         if self.made_for != Some(fits) {
             self.make_view(fits);
             self.made_for = Some(fits);

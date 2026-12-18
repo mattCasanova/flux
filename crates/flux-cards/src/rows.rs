@@ -15,8 +15,8 @@ use flux_changes::diff::{Body, FileDiff, Hunk, Kind, Line, Span};
 use flux_changes::numstat::Lines;
 use flux_changes::status::Letter;
 use flux_git::Count;
-use flux_renderer::{ChangeMark, ColumnRow, LineKind};
 use flux_types::cells::char_cells;
+use flux_types::{ChangeMark, ColumnRow, LineKind};
 
 use super::build::{Card, CardDiff};
 use super::words;

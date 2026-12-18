@@ -2,9 +2,9 @@
 
 use flux_git::Totals;
 
-use crate::cards::changes_chip;
-use crate::cards::words::plus_minus;
-use crate::cards::words::{list_note, title};
+use crate::changes_chip;
+use crate::words::plus_minus;
+use crate::words::{list_note, title};
 
 fn totals(files: usize, added: usize, removed: usize) -> Totals {
     Totals {

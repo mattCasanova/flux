@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-use flux_renderer::ChangesHit;
+use flux_types::ChangesHit;
 
 use super::{Column, ColumnKey, Did};
 
@@ -41,7 +41,8 @@ enum Press {
 
 impl Column {
     /// Act on `key`, with `fits` rows on screen.
-    pub(crate) fn key(&mut self, key: ColumnKey, fits: usize) -> Did {
+    #[must_use]
+    pub fn key(&mut self, key: ColumnKey, fits: usize) -> Did {
         if fits == 0 && key.needs_room() {
             return Did::Nothing;
         }
@@ -70,7 +71,8 @@ impl Column {
     /// card is read through that view's cards, so a list that came
     /// since cannot aim the press at another file; a card gone since
     /// takes no press.
-    pub(crate) fn press(&mut self, hit: ChangesHit) -> Did {
+    #[must_use]
+    pub fn press(&mut self, hit: ChangesHit) -> Did {
         let (number, press) = match hit {
             ChangesHit::Outside | ChangesHit::Column => return Did::Nothing,
             ChangesHit::Header(number)
@@ -101,7 +103,8 @@ impl Column {
 
     /// Scroll by `rows` (down when more than 0), with `fits` rows on
     /// screen; no further than the top and the last screen.
-    pub(crate) fn wheel(&mut self, rows: isize, fits: usize) -> Did {
+    #[must_use]
+    pub fn wheel(&mut self, rows: isize, fits: usize) -> Did {
         if fits == 0 {
             return Did::Nothing;
         }

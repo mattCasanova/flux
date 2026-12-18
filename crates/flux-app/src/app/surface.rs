@@ -20,8 +20,8 @@ use flux_types::{Color, ResolvedTheme};
 use winit::dpi::PhysicalPosition;
 
 use super::App;
-use crate::cards::Column;
 use crate::mux::Leaf;
+use flux_cards::Column;
 
 pub(super) use keys::{OnSurface, on_surface};
 

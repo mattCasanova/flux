@@ -7,6 +7,7 @@
 use bitflags::bitflags;
 
 pub mod cells;
+mod changes;
 mod gap;
 mod heading;
 mod joined;
@@ -14,6 +15,7 @@ pub mod num;
 mod selection;
 mod sticky;
 mod theme;
+pub use changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRow, LineKind};
 pub use gap::Gap;
 pub use heading::{GitState, Heading};
 pub use selection::CellPos;

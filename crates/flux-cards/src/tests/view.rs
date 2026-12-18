@@ -4,11 +4,11 @@
 use flux_changes::diff::{Body, FileDiff};
 use flux_changes::status::{Conflict, Letter, Stands};
 use flux_git::File;
-use flux_renderer::ColumnRow;
+use flux_types::ColumnRow;
 
 use super::rows::walk;
 use super::{changed, column_of, diff, file, hunk, keyed_rows, part, path};
-use crate::cards::{CardKey, Column, ColumnKey, Section};
+use crate::{CardKey, Column, ColumnKey, Section};
 
 /// Numbers from a seed, the same on every run.
 struct Numbers(u64);
@@ -141,7 +141,7 @@ fn every_row(keys: &[CardKey], folded: &[bool], diffs: &[Option<FileDiff>]) -> V
     let mut rows = Vec::new();
     for (at, key) in keys.iter().enumerate() {
         if keys.iter().position(|first| first.section == key.section) == Some(at) {
-            let name = crate::cards::words::section_name(key.section).to_owned();
+            let name = crate::words::section_name(key.section).to_owned();
             rows.push(Seen::Group(
                 name,
                 keys.iter()
@@ -184,9 +184,9 @@ fn made(seed: u64) -> (Column, Vec<Seen>) {
     let folded: Vec<bool> = keys.iter().map(|_| numbers.below(3) == 0).collect();
     for fold in &folded {
         if *fold {
-            column.key(ColumnKey::Toggle, 10_000);
+            let _ignored = column.key(ColumnKey::Toggle, 10_000);
         }
-        column.key(ColumnKey::Down, 10_000);
+        let _ignored = column.key(ColumnKey::Down, 10_000);
     }
     (column, every_row(&keys, &folded, &diffs))
 }
@@ -199,8 +199,8 @@ fn rows_on_screen_match_a_walk_of_every_row() {
         assert_eq!(column.view(0).rows, [], "seed {seed}");
         for fits in [1, 2, 5, 13, 10_000] {
             for wheel in 0..=all.len() + 2 {
-                column.key(ColumnKey::Home, fits);
-                column.wheel(isize::try_from(wheel).unwrap(), fits);
+                let _ignored = column.key(ColumnKey::Home, fits);
+                let _ignored = column.wheel(isize::try_from(wheel).unwrap(), fits);
                 let top = wheel.min(all.len().saturating_sub(fits));
                 assert_eq!(
                     column.view(fits).scroll_row,

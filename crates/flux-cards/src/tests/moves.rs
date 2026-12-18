@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use flux_renderer::ColumnRow;
+use flux_types::ColumnRow;
 
 use super::{answer_all, changed, column_of, headers, key, keyed_rows, small};
-use crate::cards::{COLUMN_KEYS, Column, ColumnKey, Did, Section};
+use crate::{COLUMN_KEYS, Column, ColumnKey, Did, Section};
 
 /// Five cards (a to e), each with a diff of three lines: a has seven
 /// rows (its group's too), the others six; 31 in all.
@@ -35,10 +35,10 @@ fn j_and_down_select_the_next_card_and_bring_its_header_to_the_top() {
         assert_eq!(column.key(*down, 8), Did::Redraw);
         assert_eq!(selected(&mut column), ["b"]);
         assert_eq!(top(&mut column, 8), 0, "b's header is on screen");
-        column.key(*down, 8);
+        let _ignored = column.key(*down, 8);
         assert_eq!(top(&mut column, 8), 13, "c's header comes to the top");
-        column.key(ColumnKey::Down, 8);
-        column.key(ColumnKey::Down, 8);
+        let _ignored = column.key(ColumnKey::Down, 8);
+        let _ignored = column.key(ColumnKey::Down, 8);
         assert_eq!(selected(&mut column), ["e"]);
         assert_eq!(column.key(*down, 8), Did::Nothing, "no card after the last");
     }
@@ -54,13 +54,13 @@ fn k_and_up_select_the_card_before() {
             "{name}: none before the first"
         );
         for _ in 0..4 {
-            column.key(ColumnKey::Down, 8);
+            let _ignored = column.key(ColumnKey::Down, 8);
         }
         assert_eq!(top(&mut column, 8), 23, "e's header on the last screen");
         assert_eq!(column.key(*up, 8), Did::Redraw);
         assert_eq!(selected(&mut column), ["d"]);
         assert_eq!(top(&mut column, 8), 19, "d's header comes down to the top");
-        column.key(ColumnKey::Home, 8);
+        let _ignored = column.key(ColumnKey::Home, 8);
         assert_eq!(column.key(*up, 8), Did::Redraw);
         assert_eq!(selected(&mut column), ["c"]);
         assert_eq!(top(&mut column, 8), 13, "c's header comes up to the top");
@@ -93,21 +93,21 @@ fn page_keys_move_a_screen_less_one_row() {
     let mut column = five();
     assert_eq!(column.key(ColumnKey::PageDown, 8), Did::Redraw);
     assert_eq!(top(&mut column, 8), 7);
-    column.key(ColumnKey::PageDown, 8);
-    column.key(ColumnKey::PageDown, 8);
+    let _ignored = column.key(ColumnKey::PageDown, 8);
+    let _ignored = column.key(ColumnKey::PageDown, 8);
     assert_eq!(top(&mut column, 8), 21);
     assert_eq!(column.key(ColumnKey::PageDown, 8), Did::Redraw);
     assert_eq!(top(&mut column, 8), 23, "the last screen");
     assert_eq!(column.key(ColumnKey::PageDown, 8), Did::Nothing);
-    column.key(ColumnKey::PageUp, 8);
+    let _ignored = column.key(ColumnKey::PageUp, 8);
     assert_eq!(top(&mut column, 8), 16);
-    column.key(ColumnKey::PageUp, 8);
-    column.key(ColumnKey::PageUp, 8);
+    let _ignored = column.key(ColumnKey::PageUp, 8);
+    let _ignored = column.key(ColumnKey::PageUp, 8);
     assert_eq!(top(&mut column, 8), 2);
-    column.key(ColumnKey::PageUp, 8);
+    let _ignored = column.key(ColumnKey::PageUp, 8);
     assert_eq!(top(&mut column, 8), 0);
     assert_eq!(column.key(ColumnKey::PageUp, 8), Did::Nothing);
-    column.key(ColumnKey::PageDown, 1);
+    let _ignored = column.key(ColumnKey::PageDown, 1);
     assert_eq!(top(&mut column, 1), 1, "one row fits: a row a page");
 }
 
@@ -117,8 +117,8 @@ fn line_keys_move_one_row() {
     assert_eq!(column.key(ColumnKey::LineUp, 8), Did::Nothing);
     assert_eq!(column.key(ColumnKey::LineDown, 8), Did::Redraw);
     assert_eq!(top(&mut column, 8), 1);
-    column.key(ColumnKey::LineDown, 8);
-    column.key(ColumnKey::LineUp, 8);
+    let _ignored = column.key(ColumnKey::LineDown, 8);
+    let _ignored = column.key(ColumnKey::LineUp, 8);
     assert_eq!(top(&mut column, 8), 1);
     assert!(!COLUMN_KEYS.iter().any(|key| matches!(
         key.1,
@@ -139,7 +139,7 @@ fn home_and_end_go_to_the_top_and_the_last_screen() {
 #[test]
 fn enter_and_o_open_c_copies_r_asks_again_and_escape_goes_back() {
     let mut column = five();
-    column.key(ColumnKey::Down, 8);
+    let _ignored = column.key(ColumnKey::Down, 8);
     let did = |name: &str| COLUMN_KEYS.iter().find(|key| key.0 == name).unwrap().1;
     let b = PathBuf::from("b");
     for name in ["Enter", "o"] {
@@ -171,7 +171,7 @@ fn the_wheel_clamps() {
 #[test]
 fn scroll_stops_at_the_last_screen() {
     let mut column = five();
-    column.wheel(25, 8);
+    let _ignored = column.wheel(25, 8);
     assert_eq!(top(&mut column, 8), 23);
     assert_eq!(column.view(8).rows.len(), 8);
     // A taller room: the anchor holds, the top shows the last screen.
@@ -213,11 +213,11 @@ fn with_no_room_keys_and_the_wheel_do_nothing() {
 #[test]
 fn folding_the_card_at_the_top_puts_its_header_there() {
     let mut column = five();
-    column.key(ColumnKey::Down, 3);
-    column.wheel(3, 3); // b's row 3, a line
+    let _ignored = column.key(ColumnKey::Down, 3);
+    let _ignored = column.wheel(3, 3); // b's row 3, a line
     let top_before = keyed_rows(&mut column, 3)[0].clone();
     assert!(matches!(top_before.1, ColumnRow::Line { .. }));
-    column.key(ColumnKey::Toggle, 3);
+    let _ignored = column.key(ColumnKey::Toggle, 3);
     let top_after = keyed_rows(&mut column, 3)[0].clone();
     assert_eq!(top_after.0, Some(key(Section::NotStaged, "b")));
     assert!(

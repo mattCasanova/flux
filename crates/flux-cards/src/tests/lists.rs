@@ -3,24 +3,24 @@
 //! asks of git.
 
 use flux_changes::status::{Letter, Stands};
-use flux_renderer::{ChangeMark, ColumnRow};
+use flux_types::{ChangeMark, ColumnRow};
 
 use super::{answer_all, changed, column_of, file, headers, key, keyed_rows, listed, path, small};
-use crate::cards::build::CardDiff;
-use crate::cards::{ColumnKey, Section};
+use crate::build::CardDiff;
+use crate::{ColumnKey, Section};
 
 #[test]
 fn a_rebuild_keeps_the_anchor_selection_and_folds() {
     let names = ["a", "b", "c", "d", "e", "f", "g"];
     let mut column = column_of(&names.map(changed));
     answer_all(&mut column, 1_000, 1, |_| small(3));
-    column.key(ColumnKey::Down, 8);
-    column.key(ColumnKey::Toggle, 8); // b folded
-    column.key(ColumnKey::Down, 8);
-    column.key(ColumnKey::Down, 8); // d selected
-    column.key(ColumnKey::Home, 8);
+    let _ignored = column.key(ColumnKey::Down, 8);
+    let _ignored = column.key(ColumnKey::Toggle, 8); // b folded
+    let _ignored = column.key(ColumnKey::Down, 8);
+    let _ignored = column.key(ColumnKey::Down, 8); // d selected
+    let _ignored = column.key(ColumnKey::Home, 8);
     // a: 7 rows, b: 2 folded, c, d: 6 each; then e's row 3, a line.
-    column.wheel(7 + 2 + 6 + 6 + 3, 8);
+    let _ignored = column.wheel(7 + 2 + 6 + 6 + 3, 8);
     let top = keyed_rows(&mut column, 8)[0].clone();
     assert_eq!(top.0, Some(key(Section::NotStaged, "e")));
     assert!(matches!(top.1, ColumnRow::Line { .. }), "{top:?}");
@@ -60,11 +60,11 @@ fn a_rebuild_keeps_the_anchor_selection_and_folds() {
 fn a_card_that_moved_section_keeps_its_place() {
     let mut column = column_of(&[changed("a"), changed("b"), changed("c")]);
     answer_all(&mut column, 1_000, 1, |_| small(3));
-    column.key(ColumnKey::Down, 8);
-    column.key(ColumnKey::Toggle, 8);
-    column.wheel(7, 8); // b's header at the top
+    let _ignored = column.key(ColumnKey::Down, 8);
+    let _ignored = column.key(ColumnKey::Toggle, 8);
+    let _ignored = column.wheel(7, 8); // b's header at the top
     let staged = file("b", Stands::Staged(Letter::Modified));
-    column.listed(listed(&[changed("a"), staged, changed("c")]));
+    let _ignored = column.listed(listed(&[changed("a"), staged, changed("c")]));
     let staged_b = key(Section::Staged, "b");
     assert_eq!(column.cards[column.selected.unwrap()].key, staged_b);
     assert!(column.cards[2].folded && column.cards[2].touched);
@@ -78,10 +78,10 @@ fn a_card_that_moved_section_keeps_its_place() {
 fn a_renamed_card_keeps_its_place() {
     let gone = file("old.txt", Stands::Changed(Letter::Deleted));
     let mut column = column_of(&[gone, file("new.txt", Stands::Untracked)]);
-    column.key(ColumnKey::Toggle, 8); // old.txt folded, and selected
+    let _ignored = column.key(ColumnKey::Toggle, 8); // old.txt folded, and selected
     let mut renamed = file("new.txt", Stands::Staged(Letter::Renamed));
     renamed.entry.from = Some(path("old.txt"));
-    column.listed(listed(&[changed("a"), renamed]));
+    let _ignored = column.listed(listed(&[changed("a"), renamed]));
     let staged = key(Section::Staged, "new.txt");
     assert_eq!(column.cards[column.selected.unwrap()].key, staged);
     assert!(column.cards[1].folded);
@@ -90,15 +90,15 @@ fn a_renamed_card_keeps_its_place() {
 #[test]
 fn a_selection_whose_card_is_gone_goes_to_its_index_then_the_last() {
     let mut column = column_of(&[changed("a"), changed("b"), changed("c")]);
-    column.key(ColumnKey::Down, 8); // b
-    column.listed(listed(&[changed("a"), changed("x"), changed("y")]));
+    let _ignored = column.key(ColumnKey::Down, 8); // b
+    let _ignored = column.listed(listed(&[changed("a"), changed("x"), changed("y")]));
     assert_eq!(column.selected, Some(1), "the card at b's index");
-    column.key(ColumnKey::Down, 8); // y
-    column.listed(listed(&[changed("a"), changed("x")]));
+    let _ignored = column.key(ColumnKey::Down, 8); // y
+    let _ignored = column.listed(listed(&[changed("a"), changed("x")]));
     assert_eq!(column.selected, Some(1), "the last");
-    column.listed(listed(&[]));
+    let _ignored = column.listed(listed(&[]));
     assert_eq!(column.selected, None);
-    column.listed(listed(&[changed("q")]));
+    let _ignored = column.listed(listed(&[changed("q")]));
     assert_eq!(column.selected, Some(0));
 }
 
@@ -131,7 +131,7 @@ fn a_stale_diff_stays_up_until_the_new_one_comes() {
     let mut column = column_of(&files);
     answer_all(&mut column, 100, 1, |_| small(2));
     let before = column.view(100).rows.clone();
-    column.listed(listed(&files));
+    let _ignored = column.listed(listed(&files));
     assert_eq!(column.view(100).rows, before);
     let want = column.wants(100).ask.remove(0);
     column.asked(&want.card, 10);
@@ -191,7 +191,7 @@ fn wants_names_open_cards_on_screen_at_most_16() {
         .map(|name| key(Section::NotStaged, name))
         .collect();
     assert_eq!(few, first_five);
-    column.key(ColumnKey::Toggle, 10); // f00 folded: not asked
+    let _ignored = column.key(ColumnKey::Toggle, 10); // f00 folded: not asked
     let wants = column.wants(1_000).ask;
     assert_eq!(wants.len(), 16);
     assert_eq!(wants[0].card, key(Section::NotStaged, "f01"));
@@ -214,8 +214,8 @@ fn a_card_scrolled_into_is_wanted() {
     let files = [changed("a"), changed("b")];
     let mut column = column_of(&files);
     answer_all(&mut column, 1_000, 1, |_| small(20));
-    column.wheel(5, 6);
-    column.listed(listed(&files));
+    let _ignored = column.wheel(5, 6);
+    let _ignored = column.listed(listed(&files));
     let wants: Vec<_> = column
         .wants(6)
         .ask
@@ -230,11 +230,11 @@ fn a_card_asking_off_screen_is_let_go() {
     let files = [changed("a"), changed("b")];
     let mut column = column_of(&files);
     answer_all(&mut column, 1_000, 1, |_| small(20));
-    column.listed(listed(&files));
+    let _ignored = column.listed(listed(&files));
     let wants = column.wants(6);
     assert_eq!(wants.ask.len(), 1);
     column.asked(&wants.ask[0].card, 7);
-    column.wheel(40, 6);
+    let _ignored = column.wheel(40, 6);
     let wants = column.wants(6);
     assert_eq!(wants.forget, [7]);
     let asked: Vec<_> = wants.ask.into_iter().map(|want| want.card).collect();
@@ -277,8 +277,8 @@ fn a_shorter_diff_keeps_the_top_in_its_card() {
     let files = [changed("a"), changed("b")];
     let mut column = column_of(&files);
     answer_all(&mut column, 1_000, 1, |_| small(20));
-    column.wheel(15, 3); // a's row 15, a line
-    column.listed(listed(&files));
+    let _ignored = column.wheel(15, 3); // a's row 15, a line
+    let _ignored = column.listed(listed(&files));
     let want = column.wants(3).ask.remove(0);
     assert_eq!(want.card, key(Section::NotStaged, "a"));
     column.asked(&want.card, 9);
@@ -289,10 +289,7 @@ fn a_shorter_diff_keeps_the_top_in_its_card() {
 }
 
 /// The key and the kind of the top row with `fits` rows.
-fn top_of(
-    column: &mut crate::cards::Column,
-    fits: usize,
-) -> (Option<crate::cards::CardKey>, ColumnRow) {
+fn top_of(column: &mut crate::Column, fits: usize) -> (Option<crate::CardKey>, ColumnRow) {
     keyed_rows(column, fits)[0].clone()
 }
 
@@ -303,19 +300,19 @@ fn a_rebuild_keeps_the_top_when_its_card_gains_or_loses_its_group_row() {
     let b = Some(key(Section::NotStaged, "b"));
     let mut column = column_of(&both);
     answer_all(&mut column, 1_000, 1, |_| small(3));
-    column.wheel(7, 2); // b's header
+    let _ignored = column.wheel(7, 2); // b's header
     for files in [&alone[..], &both[..], &alone[..]] {
-        column.listed(listed(files));
+        let _ignored = column.listed(listed(files));
         let top = top_of(&mut column, 2);
         assert_eq!(top.0, b, "{} files", files.len());
         assert!(matches!(top.1, ColumnRow::Header { .. }), "{top:?}");
     }
-    column.listed(listed(&both));
-    column.wheel(3, 2); // b's second line
+    let _ignored = column.listed(listed(&both));
+    let _ignored = column.wheel(3, 2); // b's second line
     let line = top_of(&mut column, 2);
     assert!(matches!(line.1, ColumnRow::Line { .. }), "{line:?}");
     for files in [&alone[..], &both[..]] {
-        column.listed(listed(files));
+        let _ignored = column.listed(listed(files));
         assert_eq!(top_of(&mut column, 2), line, "{} files", files.len());
     }
 }
@@ -323,10 +320,10 @@ fn a_rebuild_keeps_the_top_when_its_card_gains_or_loses_its_group_row() {
 #[test]
 fn a_rename_wins_over_a_new_file_at_the_old_path() {
     let mut column = column_of(&[changed("old.txt")]);
-    column.key(ColumnKey::Toggle, 8); // folded, and selected
+    let _ignored = column.key(ColumnKey::Toggle, 8); // folded, and selected
     let mut renamed = file("new.txt", Stands::Staged(Letter::Renamed));
     renamed.entry.from = Some(path("old.txt"));
-    column.listed(listed(&[file("old.txt", Stands::Untracked), renamed]));
+    let _ignored = column.listed(listed(&[file("old.txt", Stands::Untracked), renamed]));
     let staged = key(Section::Staged, "new.txt");
     assert_eq!(column.cards[column.selected.unwrap()].key, staged);
     let folded: Vec<bool> = column.cards.iter().map(|card| card.folded).collect();

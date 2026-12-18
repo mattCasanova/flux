@@ -21,6 +21,7 @@ flux-changes = { workspace = true }
 flux-git = { workspace = true }
 flux-theme = { workspace = true }
 flux-config = { workspace = true }
+flux-cards = { workspace = true }
 winit = { workspace = true }
 log = { workspace = true }
 flexi_logger = { workspace = true }

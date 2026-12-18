@@ -43,13 +43,14 @@ flux-app        the window, the event loop, everything on top
 ├── flux-shell      which shell, its history file, its script
 ├── flux-theme      colors, each a theme file of its own → flux-types
 ├── flux-config     the config file                  → flux-types, flux-shell, flux-theme
+├── flux-cards      the changes column               → flux-types, flux-changes, flux-git
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
 flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-changes`, `flux-work`, `flux-git`, `flux-theme`, `flux-config`) builds and is tested with no window and
+`flux-mux`, `flux-changes`, `flux-work`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`) builds and is tested with no window and
 no GPU. The renderer knows nothing of panes or shells. Only the app
 knows both.
 
@@ -79,7 +80,7 @@ A crate that is not in the table fails, so a new crate has to be
 placed. Two kinds of edge are for tests only: `flux-terminal` uses
 `flux-shell` to run a real zsh, and the crates whose tests read
 the log (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-git`, `flux-theme`, `flux-config`, `flux-app`) use `flux-testlog`, which no
+`flux-mux`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`, `flux-app`) use `flux-testlog`, which no
 crate ships.
 
 **Cannot see.** What a crate does with a dependency it is allowed.
@@ -134,7 +135,8 @@ model files (`settings.rs`, `keys.rs`, the folders of the same
 names, and `key_bytes.rs`) name nothing of `wgpu`, `flux_renderer`
 or `winit`, but for `winit::keyboard` in the keymap and the key
 encoder, which are written in winit's key names. Themes have moved
-to `flux-theme`, and the config file to `flux-config`. Each ships
+to `flux-theme`, the config file to `flux-config`, and the changes
+column to `flux-cards`. Each ships
 no window and no GPU, and the rules on `wgpu` and `winit` already
 cover them.
 

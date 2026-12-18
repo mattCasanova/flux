@@ -3,16 +3,16 @@
 
 use std::path::PathBuf;
 
-use flux_renderer::ChangesHit;
+use flux_types::ChangesHit;
 
 use super::{answer_all, changed, column_of, listed, small};
-use crate::cards::{Column, Did};
+use crate::{Column, Did};
 
 /// Five cards, a to e, with diffs, all in one view.
 fn drawn() -> Column {
     let mut column = column_of(&["a", "b", "c", "d", "e"].map(changed));
     answer_all(&mut column, 1_000, 1, |_| small(3));
-    column.view(1_000);
+    let _ignored = column.view(1_000);
     column
 }
 
@@ -43,7 +43,7 @@ fn a_press_on_a_chevron_folds_its_card_and_selects_it() {
     assert_eq!(column.press(ChangesHit::Chevron(3)), Did::Redraw);
     assert_eq!(selected(&column), "d");
     assert!(column.cards[3].folded && column.cards[3].touched);
-    column.view(1_000);
+    let _ignored = column.view(1_000);
     assert_eq!(column.press(ChangesHit::Chevron(3)), Did::Redraw);
     assert!(!column.cards[3].folded);
 }
@@ -76,14 +76,14 @@ fn a_press_after_a_list_hits_the_card_drawn() {
     let mut column = drawn();
     // A card comes in above b after the view was drawn: number 1 is b.
     let next = ["a", "a2", "b", "c", "d", "e"].map(changed);
-    column.listed(listed(&next));
+    let _ignored = column.listed(listed(&next));
     assert_eq!(
         column.press(ChangesHit::Open(1)),
         Did::Open(PathBuf::from("b"))
     );
-    column.view(1_000);
+    let _ignored = column.view(1_000);
     // c leaves the list before the press on it.
-    column.listed(listed(&["a", "a2", "b", "d", "e"].map(changed)));
+    let _ignored = column.listed(listed(&["a", "a2", "b", "d", "e"].map(changed)));
     assert_eq!(column.press(ChangesHit::Header(3)), Did::Nothing);
     assert_eq!(selected(&column), "b");
 }
@@ -91,8 +91,8 @@ fn a_press_after_a_list_hits_the_card_drawn() {
 #[test]
 fn a_view_numbers_only_the_cards_on_screen() {
     let mut column = drawn();
-    column.wheel(14, 6); // c's row 1: c, then d
-    column.view(6);
+    let _ignored = column.wheel(14, 6); // c's row 1: c, then d
+    let _ignored = column.view(6);
     assert_eq!(column.drawn.len(), 2);
     assert_eq!(column.press(ChangesHit::Header(1)), Did::Redraw);
     assert_eq!(selected(&column), "d");

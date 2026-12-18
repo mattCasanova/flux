@@ -3,7 +3,6 @@
 //! "Where we're going, we don't need Electron."
 
 mod app;
-mod cards;
 mod input_color;
 mod key_bytes;
 mod keys;

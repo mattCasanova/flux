@@ -25,8 +25,8 @@ mod prompt;
 pub(in crate::app) use autocomplete::Summoned;
 
 use super::{App, KeyInput, PopupState};
-use crate::cards::ColumnKey;
 use crate::keys::{Action, Area, blocks, edit, groups, panes, scroll, tabs, view};
+use flux_cards::ColumnKey;
 
 /// A key that only changes what other keys mean.
 const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {

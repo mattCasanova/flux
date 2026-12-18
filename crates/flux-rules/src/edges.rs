@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 14] = [
+const ALLOWED: [Edges; 15] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -84,6 +84,14 @@ const ALLOWED: [Edges; 14] = [
         ships: &["flux-shell", "flux-theme", "flux-types"],
         tests: &["flux-testlog"],
     },
+    // The changes column: each changed file as a card, and the rows
+    // on screen. The view types live in flux-types, so the renderer
+    // draws them without this crate.
+    Edges {
+        package: "flux-cards",
+        ships: &["flux-changes", "flux-git", "flux-types"],
+        tests: &["flux-testlog"],
+    },
     Edges {
         package: "flux-renderer",
         ships: &["flux-types"],
@@ -102,6 +110,7 @@ const ALLOWED: [Edges; 14] = [
             "flux-git",
             "flux-theme",
             "flux-config",
+            "flux-cards",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -124,7 +133,7 @@ const ALLOWED: [Edges; 14] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 10] = [
+const MODEL: [&str; 11] = [
     "flux-types",
     "flux-shell",
     "flux-input",
@@ -135,6 +144,7 @@ const MODEL: [&str; 10] = [
     "flux-git",
     "flux-theme",
     "flux-config",
+    "flux-cards",
 ];
 
 /// What may not be beneath a model crate, direct or not: any

@@ -751,6 +751,7 @@ dependencies = [
  "arboard",
  "dirs",
  "flexi_logger",
+ "flux-cards",
  "flux-changes",
  "flux-config",
  "flux-git",
@@ -769,6 +770,17 @@ dependencies = [
  "toml",
  "toml_edit 0.22.27",
  "winit",
+]
+
+[[package]]
+name = "flux-cards"
+version = "0.6.0"
+dependencies = [
+ "flux-changes",
+ "flux-git",
+ "flux-testlog",
+ "flux-types",
+ "log",
 ]
 
 [[package]]

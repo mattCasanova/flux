@@ -22,7 +22,8 @@ pub(crate) fn plus_minus(added: usize, removed: usize) -> String {
 
 /// The footer's count of a repository's changes, `3 · +6 −3`; none
 /// when no file is changed.
-pub(crate) fn changes_chip(totals: &Totals) -> Option<String> {
+#[must_use]
+pub fn changes_chip(totals: &Totals) -> Option<String> {
     (totals.files > 0).then(|| {
         format!(
             "{} · {}",

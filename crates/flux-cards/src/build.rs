@@ -1,5 +1,5 @@
-//! The cards: made from git's list, made again from the next list with
-//! what a person did kept, and filled as their diffs come.
+//! The cards: made from git's list, and made again from the next list
+//! with what a person did kept.
 //!
 //! A list makes every diff stale (a command has just ended): a card
 //! kept by its key shows its old rows until the new ones come. A card
@@ -9,21 +9,20 @@
 
 use std::collections::{HashMap, HashSet};
 
-use flux_changes::diff::FileDiff;
 use flux_changes::path::GitPath;
 use flux_changes::status::{Entry, Stands};
-use flux_git::{AskError, Count, File, Side};
-use flux_renderer::ChangeMark;
+use flux_git::{Count, File, Side};
+use flux_types::ChangeMark;
 
 use super::rows::{DiffRows, mark};
-use super::{Anchor, CardKey, Column, Heading, Listed, Section, Want, Wants, words};
+use super::{Anchor, CardKey, Column, Heading, Listed, Section, Want, words};
 
 /// A diff with more lines kept than this comes folded, unless a person
 /// has folded or unfolded its card.
-const LONG: usize = 400;
+pub(super) const LONG: usize = 400;
 
 /// The most diffs one column has asked and not had answered.
-const MOST_ASKING: usize = 16;
+pub(super) const MOST_ASKING: usize = 16;
 
 /// One file's change on one side, as a card.
 #[derive(Debug)]
@@ -93,7 +92,7 @@ impl Card {
 
     /// Stop waiting on its ask, keeping what it shows, and give back
     /// the ask's number.
-    fn let_go(&mut self) -> Option<u64> {
+    pub(super) fn let_go(&mut self) -> Option<u64> {
         let CardDiff::Asking { who, stale, .. } = &mut self.body else {
             return None;
         };
@@ -105,11 +104,11 @@ impl Card {
 
     /// Whether its diff is to be asked: open, and not asked since the
     /// last list.
-    const fn wanted(&self) -> bool {
+    pub(super) const fn wanted(&self) -> bool {
         !self.folded && matches!(self.body, CardDiff::NotAsked { .. })
     }
 
-    fn want(&self) -> Want {
+    pub(super) fn want(&self) -> Want {
         Want {
             card: self.key.clone(),
             entry: self.entry.clone(),
@@ -345,7 +344,8 @@ impl Column {
     /// Make the cards again from git's list, keeping, card by card,
     /// what a person did and what is known. Gives back the numbers of
     /// asks no card waits on any more, for the app to forget.
-    pub(crate) fn listed(&mut self, list: Listed<'_>) -> Vec<u64> {
+    #[must_use]
+    pub fn listed(&mut self, list: Listed<'_>) -> Vec<u64> {
         let mut fresh = cards_of(list.files);
         let mut old = std::mem::take(&mut self.cards);
         let heirs = heirs(&old, &fresh);
@@ -385,115 +385,5 @@ impl Column {
         self.cards = fresh;
         self.settle();
         gone
-    }
-
-    /// What to ask of git, for the cards with a row on screen when
-    /// `fits` rows fit, and which asks to forget: those of cards off
-    /// screen, which go back to not asked with what they showed, and
-    /// those no card could take.
-    pub(crate) fn wants(&mut self, fits: usize) -> Wants {
-        let on_screen = self.cards_on_screen(fits);
-        let mut forget = std::mem::take(&mut self.letgo);
-        for (at, card) in self.cards.iter_mut().enumerate() {
-            if !on_screen.contains(&at) {
-                forget.extend(card.let_go());
-            }
-        }
-        let asking = self
-            .cards
-            .iter()
-            .filter(|card| card.who().is_some())
-            .count();
-        let ask = self
-            .cards
-            .get(on_screen)
-            .into_iter()
-            .flatten()
-            .filter(|card| card.wanted())
-            .take(MOST_ASKING.saturating_sub(asking))
-            .map(Card::want)
-            .collect();
-        Wants { ask, forget }
-    }
-
-    /// The diff for `card` has been asked under `who`. A card that is
-    /// gone, or not waiting to be asked, cannot take it: that is a
-    /// bug, logged, and `who` is handed back by the next `wants`. A
-    /// number the column holds already is a bug too, logged and
-    /// refused; it is not handed back, as the ask that holds it still
-    /// waits on it.
-    pub(crate) fn asked(&mut self, card: &CardKey, who: u64) {
-        if self.whos().contains(&who) {
-            log::error!(
-                "changes column: ask {who} was made for {}, and the column holds that number already: refused",
-                card.path.shown()
-            );
-            return;
-        }
-        let found = self.cards.iter_mut().find(|found| found.key == *card);
-        if let Some(found) = found
-            && let CardDiff::NotAsked { stale } = &mut found.body
-        {
-            let stale = stale.take();
-            found.body = CardDiff::Asking {
-                who,
-                stale,
-                list_since: false,
-            };
-            return;
-        }
-        log::error!(
-            "changes column: ask {who} was made for {}, which waits for no ask: it is to be forgotten",
-            card.path.shown()
-        );
-        self.letgo.push(who);
-    }
-
-    /// The answer to ask `who`. False when no card waits on it.
-    pub(crate) fn diff_is(&mut self, who: u64, result: Result<FileDiff, AskError>) -> bool {
-        let Some(at) = self.cards.iter().position(|card| card.who() == Some(who)) else {
-            return false;
-        };
-        let Some(card) = self.cards.get_mut(at) else {
-            return false;
-        };
-        let CardDiff::Asking {
-            stale, list_since, ..
-        } = &mut card.body
-        else {
-            return false;
-        };
-        let (stale, list_since) = (stale.take(), *list_since);
-        let mut fold = false;
-        card.body = match result {
-            Ok(diff) => {
-                let diff = DiffRows::new(diff);
-                fold = diff.kept_lines() > LONG && !card.touched;
-                if list_since {
-                    CardDiff::NotAsked { stale: Some(diff) }
-                } else {
-                    CardDiff::Shown(diff)
-                }
-            }
-            Err(error) if list_since => {
-                log::debug!(
-                    "changes column: ask {who} failed ({error}), and a list came since: asked again"
-                );
-                CardDiff::NotAsked { stale }
-            }
-            Err(error) => CardDiff::Failed(error.to_string()),
-        };
-        if fold {
-            self.set_folded(at, true);
-        }
-        self.settle();
-        true
-    }
-
-    /// The numbers of every ask this column waits on or has to hand
-    /// back: for the app to forget when the column closes.
-    pub(crate) fn whos(&self) -> Vec<u64> {
-        let waiting = self.cards.iter().filter_map(Card::who);
-        self.letgo.iter().copied().chain(waiting).collect()
     }
 }

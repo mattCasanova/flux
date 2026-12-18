@@ -10,8 +10,8 @@ use winit::event::MouseScrollDelta;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::links::Open;
-use crate::cards::COLUMN_KEYS;
 use crate::keys::{Action, Chord, KeySpec, Keymap};
+use flux_cards::COLUMN_KEYS;
 
 use super::fake_git::{FakeGit, ROOM, TWO_FILES};
 use super::test_app::TestApp;

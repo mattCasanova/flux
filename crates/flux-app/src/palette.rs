@@ -8,8 +8,8 @@
 use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::num;
 
-use crate::cards::COLUMN_KEYS;
 use crate::keys::{Action, Category, Keymap};
+use flux_cards::COLUMN_KEYS;
 
 mod block_menu;
 mod menu;

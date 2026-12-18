@@ -3,10 +3,10 @@
 
 use flux_changes::diff::{Body, FileChange, FileDiff, Kind, Mode, Part};
 use flux_changes::status::Letter;
-use flux_renderer::{ChangeMark, ColumnRow, LineKind};
+use flux_types::{ChangeMark, ColumnRow, LineKind};
 
 use super::{diff, hunk, hunks_diff, line, part};
-use crate::cards::rows::{DiffRows, mark, shown};
+use crate::rows::{DiffRows, mark, shown};
 
 /// Every row of `rows`, asked one by one.
 fn every_row(rows: &DiffRows, card: usize) -> Vec<ColumnRow> {

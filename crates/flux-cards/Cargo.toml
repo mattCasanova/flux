@@ -1,0 +1,18 @@
+[package]
+name = "flux-cards"
+description = "The changes column: each changed file as a card, and the rows on screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flux-types = { workspace = true }
+flux-changes = { workspace = true }
+flux-git = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
+
+[lints]
+workspace = true

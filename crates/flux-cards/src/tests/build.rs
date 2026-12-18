@@ -3,12 +3,12 @@
 
 use flux_changes::status::{Conflict, Letter, Stands};
 use flux_git::{AskError, Side, Totals};
-use flux_renderer::{ChangeMark, ColumnRow};
+use flux_types::{ChangeMark, ColumnRow};
 
 use super::{
     answer_all, changed, column_of, file, headers, hunk, hunks_diff, key, listed, path, small,
 };
-use crate::cards::{Column, Listed, Says, Section};
+use crate::{Column, Listed, Says, Section};
 
 #[test]
 fn three_sections_in_order() {
@@ -157,7 +157,7 @@ fn each_state_has_its_note() {
             "git status took longer than 5 seconds and was stopped"
         )
     );
-    column.listed(listed(&[]));
+    let _ignored = column.listed(listed(&[]));
     assert_eq!(heading(&mut column), said("0 files", "No changes"));
     let files = [changed("a")];
     let filters = ["lfs".to_owned()];
@@ -172,7 +172,7 @@ fn each_state_has_its_note() {
         cut: true,
         ..listed(&files)
     };
-    column.listed(with_filters);
+    let _ignored = column.listed(with_filters);
     let note = "filters not run: lfs · git said more than Flux reads";
     assert_eq!(heading(&mut column), said("1 file · +6 \u{2212}3", note));
     column.says(Says::Failed("a is not in a git repository".to_owned()));
@@ -212,7 +212,7 @@ fn digits_follow_the_widest_number_known() {
         }
     });
     // Scrolled past the card of the widest line: the width holds.
-    column.wheel(30, 3);
+    let _ignored = column.wheel(30, 3);
     let view = column.view(3);
     assert!(view.scroll_row > 5, "{}", view.scroll_row);
     assert_eq!(view.digits, 5);
@@ -221,9 +221,9 @@ fn digits_follow_the_widest_number_known() {
 #[test]
 fn a_diff_over_400_lines_arrives_folded_unless_touched() {
     let mut column = column_of(&[changed("a"), changed("b"), changed("c")]);
-    column.key(crate::cards::ColumnKey::Down, 100);
-    column.key(crate::cards::ColumnKey::Toggle, 100);
-    column.key(crate::cards::ColumnKey::Toggle, 100);
+    let _ignored = column.key(crate::ColumnKey::Down, 100);
+    let _ignored = column.key(crate::ColumnKey::Toggle, 100);
+    let _ignored = column.key(crate::ColumnKey::Toggle, 100);
     answer_all(&mut column, 1_000, 1, |card| {
         if card.path == path("c") {
             small(400)
@@ -245,7 +245,7 @@ fn a_failed_diff_says_so_and_the_next_list_asks_again() {
     assert!(column.diff_is(1, Err(failed.clone())));
     assert_eq!(headers(&mut column, 10)[0].3, Some(failed.to_string()));
     assert_eq!(column.wants(10).ask, []);
-    column.listed(listed(&files));
+    let _ignored = column.listed(listed(&files));
     assert_eq!(headers(&mut column, 10)[0].3.as_deref(), Some("reading…"));
     assert_eq!(column.wants(10).ask.len(), 1);
 }

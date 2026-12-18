@@ -19,9 +19,9 @@ use winit::keyboard::{Key, ModifiersState};
 use super::{Shown, Shows};
 use crate::app::App;
 use crate::app::links::Open;
-use crate::cards::{COLUMN_KEYS, Column, ColumnKey, Did, Listed, Says};
 use crate::keys::Chord;
 use crate::mux::Leaf;
+use flux_cards::{COLUMN_KEYS, Column, ColumnKey, Did, Listed, Says};
 
 impl Shown {
     /// Read again what the hub holds for the shell in `folder`. The

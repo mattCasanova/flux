@@ -14,7 +14,7 @@ use flux_changes::numstat::Lines;
 use flux_changes::path::GitPath;
 use flux_changes::status::{Entry, Letter, Stands};
 use flux_git::{Count, File, Totals};
-use flux_renderer::ColumnRow;
+use flux_types::ColumnRow;
 
 use super::{CardKey, Column, Listed, Section};
 
