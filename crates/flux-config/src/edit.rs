@@ -6,21 +6,32 @@ use std::path::Path;
 
 use flux_theme::{edit_toml_file, set_in_place};
 
-/// Set `[theme] name` in the config file at `path`. See [`set_values`].
-pub(crate) fn set_theme_name(path: &Path, name: &str) -> Result<()> {
+/// Set `[theme] name` in the config file at `path`.
+///
+/// See [`set_values`].
+///
+/// # Errors
+///
+/// The file cannot be read or written, or `[theme]` is not a table.
+pub fn set_theme_name(path: &Path, name: &str) -> Result<()> {
     set_values(path, &[("theme", "name", toml_edit::Value::from(name))])
 }
 
-/// Set each `[table] key = value` in the config file at `path`,
-/// leaving every other line, comment and blank line as it was, along
+/// Set each `[table] key = value` in the config file at `path`.
+///
+/// Every other line, comment and blank line is left as it was, along
 /// with the file's line endings, its permissions, and its being a
 /// symlink if it is one (the file the link points at is the one
-/// written). All of them or none: one write.
+/// written). All of them or none: one write. Written beside the real
+/// file and moved into place, so a failure part-way leaves the old
+/// file whole. A file the user has made read-only is not written:
+/// that is an error.
 ///
-/// Written beside the real file and moved into place, so a failure
-/// part-way leaves the old file whole. A file the user has made
-/// read-only is not written: that is an error.
-pub(crate) fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
+/// # Errors
+///
+/// The file cannot be read or written, a named section is not a
+/// table, or a key already holds a table of its own.
+pub fn set_values(path: &Path, values: &[(&str, &str, toml_edit::Value)]) -> Result<()> {
     use anyhow::Context;
     edit_toml_file(path, |document| {
         for (table_name, key, new) in values {

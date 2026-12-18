@@ -10,6 +10,7 @@
 mod access;
 mod block_menu;
 mod clipboard;
+mod cursor;
 mod desktop;
 mod display;
 mod event_loop;
@@ -53,7 +54,7 @@ use winit::keyboard::ModifiersState;
 
 use flux_input::CommandHistory;
 
-use crate::config::FluxConfig;
+use flux_config::FluxConfig;
 
 pub(crate) use desktop::Desktop;
 pub(crate) use git::GitWork;
@@ -201,7 +202,7 @@ impl App {
         // not ahead at the start.
         let started = std::time::Instant::now();
         let view = View::new(&prefs.config, started);
-        let sidebar = Sidebar::new(&prefs.config.sidebar, started);
+        let sidebar = Sidebar::new(prefs.config.sidebar, started);
         let access = access::Access::new(prefs.config.accessibility.enabled);
         Self {
             prefs,

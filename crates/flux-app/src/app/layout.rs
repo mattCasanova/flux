@@ -406,11 +406,11 @@ fn stepped_font_size(points: f32, steps: i32) -> f32 {
 /// factor. Pulled out as a free helper so `apply_window_layout` can
 /// compute both dimensions without calling `self.padding_*()` (which
 /// borrows `self.view.window` and `self.prefs.config` simultaneously).
-fn padding_x(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
+fn padding_x(config: &flux_config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_horizontal * scale_factor
 }
 
-pub(super) fn padding_y(config: &crate::config::FluxConfig, scale_factor: f32) -> f32 {
+pub(super) fn padding_y(config: &flux_config::FluxConfig, scale_factor: f32) -> f32 {
     config.window.padding_vertical * scale_factor
 }
 

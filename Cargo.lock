@@ -752,6 +752,7 @@ dependencies = [
  "dirs",
  "flexi_logger",
  "flux-changes",
+ "flux-config",
  "flux-git",
  "flux-input",
  "flux-mux",
@@ -765,7 +766,6 @@ dependencies = [
  "libc",
  "log",
  "muda",
- "serde",
  "toml",
  "toml_edit 0.22.27",
  "winit",
@@ -776,6 +776,21 @@ name = "flux-changes"
 version = "0.6.0"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "flux-config"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "flux-shell",
+ "flux-testlog",
+ "flux-theme",
+ "flux-types",
+ "log",
+ "serde",
+ "toml",
+ "toml_edit 0.22.27",
 ]
 
 [[package]]

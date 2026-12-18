@@ -160,7 +160,7 @@ impl App {
             // just been said; do not write a name that leads nowhere.
             return;
         }
-        match crate::config::set_theme_name(&file, &entry.name) {
+        match flux_config::set_theme_name(&file, &entry.name) {
             Ok(()) => {
                 // Flux wrote this itself: nothing to re-read.
                 self.prefs.config_was_written();

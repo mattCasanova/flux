@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::config::FluxConfig;
+use flux_config::FluxConfig;
 
 /// How often the files are looked at.
 pub(crate) const POLL: Duration = Duration::from_secs(1);

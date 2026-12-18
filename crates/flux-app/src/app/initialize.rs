@@ -194,7 +194,10 @@ impl App {
     /// `self.view.screen` must be set first — padding scales with it. Shared by
     /// the windowed renderer and the headless one tests build.
     pub(super) fn configure_renderer(&self, renderer: &mut flux_renderer::Renderer) {
-        renderer.set_cursor(self.prefs.config.cursor.look(), self.view.cursor_on);
+        renderer.set_cursor(
+            super::cursor::style(&self.prefs.config.cursor),
+            self.view.cursor_on,
+        );
         renderer.set_ui_scale(self.ui_scale());
         // A name that is not installed leaves the font as it was;
         // `refuse_missing_ui_family` is what says so.

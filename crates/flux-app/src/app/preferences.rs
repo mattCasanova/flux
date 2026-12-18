@@ -8,9 +8,9 @@ use flux_renderer::NoticeTone;
 use flux_types::Color;
 
 use super::App;
-use crate::config::FluxConfig;
 use crate::keys::Keymap;
 use crate::watch::ConfigWatch;
+use flux_config::FluxConfig;
 
 /// The config in force and what follows from it.
 pub(crate) struct Preferences {
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn a_written_setting_that_cannot_be_noted_is_an_error() {
         let shipped = include_str!("../../../../resources/default-config.toml");
-        let mut prefs = Preferences::new(FluxConfig::from_str_for_test(shipped).unwrap());
+        let mut prefs = Preferences::new(toml::from_str(shipped).unwrap());
         prefs.watch_config(PathBuf::from("/nonexistent/flux.toml"), Instant::now());
         let fits = Change {
             setting: Setting::FontSize,

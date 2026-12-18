@@ -8,8 +8,8 @@ use accesskit::ActivationHandler;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::PopupState;
-use crate::config::FluxConfig;
 use crate::keys::Action;
+use flux_config::FluxConfig;
 
 use super::scratch::Scratch;
 use super::test_app::{PROMPT, TestApp};

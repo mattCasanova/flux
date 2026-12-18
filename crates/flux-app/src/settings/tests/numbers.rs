@@ -14,7 +14,7 @@ fn a_typed_number_is_held_to_its_settings_range() {
             value: Value::Float(value),
         })
     };
-    let (least, most) = crate::config::LINE_HEIGHT;
+    let (least, most) = flux_config::LINE_HEIGHT;
     assert_eq!((least, most), (0.5, 4.0));
     for (setting, text, want) in [
         (Setting::LineHeight, "0.5", float(Setting::LineHeight, 0.5)),

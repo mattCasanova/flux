@@ -3,8 +3,8 @@
 
 use winit::keyboard::NamedKey;
 
-use crate::config::FluxConfig;
 use crate::keys::Action;
+use flux_config::FluxConfig;
 
 use super::scratch::{SHIPPED_CONFIG, Scratch, shipped_config_with};
 use super::test_app::TestApp;

@@ -24,8 +24,8 @@ use flux_renderer::NoticeTone;
 use flux_types::ResolvedTheme;
 
 use super::App;
-use crate::config::FluxConfig;
 use crate::watch::ConfigRead;
+use flux_config::FluxConfig;
 
 /// Copy from `from` into `into` the settings a running window can
 /// change: the ones `App::take_in_settings` then puts on screen.
@@ -48,8 +48,8 @@ fn live_settings(into: &mut FluxConfig, from: &FluxConfig) {
     into.cursor = from.cursor.clone();
     into.ui = from.ui.clone();
     into.scrollback.lines = from.scrollback.lines;
-    into.terminal = from.terminal.clone();
-    into.footer = from.footer.clone();
+    into.terminal = from.terminal;
+    into.footer = from.footer;
 }
 
 /// Say in the log what a save did to `[accessibility] enabled`: it is

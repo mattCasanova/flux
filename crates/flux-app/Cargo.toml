@@ -20,13 +20,13 @@ flux-work = { workspace = true }
 flux-changes = { workspace = true }
 flux-git = { workspace = true }
 flux-theme = { workspace = true }
+flux-config = { workspace = true }
 winit = { workspace = true }
 log = { workspace = true }
 flexi_logger = { workspace = true }
 anyhow = { workspace = true }
 toml = { workspace = true }
 toml_edit = { workspace = true }
-serde = { workspace = true }
 dirs = { workspace = true }
 arboard = { workspace = true }
 # The window as one text area to an accessibility client: a

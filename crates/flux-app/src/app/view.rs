@@ -6,7 +6,7 @@ use std::time::Instant;
 use winit::window::Window;
 
 use super::{CURSOR_BLINK, Screen};
-use crate::config::FluxConfig;
+use flux_config::FluxConfig;
 
 /// The window, the surface it is drawn on, and what the drawing
 /// keeps track of from frame to frame.

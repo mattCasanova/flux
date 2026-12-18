@@ -2,8 +2,9 @@
 
 use serde::Deserialize;
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct ScrollbackConfig {
+/// `[scrollback]`: how much history is kept.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollbackConfig {
     /// Scrollback capacity in lines. 0 disables history entirely.
     #[serde(default = "default_scrollback_lines")]
     pub lines: usize,

@@ -11,8 +11,8 @@ use winit::event::{ElementState, MouseButton};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::{App, KeyInput, Screen};
-use crate::config::FluxConfig;
 use crate::keys::{Action, Chord, KeySpec};
+use flux_config::FluxConfig;
 
 use super::shells::{Refuse, Shell, Shells};
 
@@ -123,10 +123,9 @@ impl TestApp {
     /// As [`Self::bare`], with the shipped config changed by `change`
     /// before the app is built from it.
     pub(super) fn bare_with(change: impl FnOnce(&mut FluxConfig)) -> Option<Self> {
-        let mut config = FluxConfig::from_str_for_test(include_str!(
-            "../../../../../resources/default-config.toml"
-        ))
-        .expect("the shipped default config parses");
+        let mut config: FluxConfig =
+            toml::from_str(include_str!("../../../../../resources/default-config.toml"))
+                .expect("the shipped default config parses");
         // No strip in a test app, so no older test's grid changes:
         // `harness/footer.rs` turns it on. A test that hands over a
         // whole config of its own (one an app follows) has what it says.

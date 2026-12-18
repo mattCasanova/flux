@@ -133,7 +133,7 @@ impl App {
     /// Draw the cursor as it now is: shown or, in a blink's off half,
     /// not.
     pub(crate) fn show_cursor_phase(&mut self) {
-        let style = self.prefs.config.cursor.look();
+        let style = super::cursor::style(&self.prefs.config.cursor);
         let on = self.view.cursor_on;
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_cursor(style, on);
@@ -152,7 +152,7 @@ impl App {
         self.view.cursor_turns_at = Some(self.now() + super::CURSOR_BLINK);
         if !self.view.cursor_on {
             self.view.cursor_on = true;
-            let style = self.prefs.config.cursor.look();
+            let style = super::cursor::style(&self.prefs.config.cursor);
             if let Some(renderer) = &mut self.view.renderer {
                 renderer.set_cursor(style, true);
             }

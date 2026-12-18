@@ -4,8 +4,8 @@
 use flux_renderer::{PageRow, PageView};
 use flux_types::ResolvedTheme;
 
-use crate::config::FluxConfig;
 use crate::palette::moved;
+use flux_config::FluxConfig;
 
 use super::{Setting, sections};
 

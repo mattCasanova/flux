@@ -4,14 +4,14 @@
 use flux_renderer::{Control, RowPart};
 use flux_types::{Color, ResolvedTheme, num};
 
-use crate::config::{ConfirmQuit, FluxConfig};
 use crate::keys::Action;
+use flux_config::{ConfirmQuit, FluxConfig};
 
 use super::{Change, Outcome, Setting, Value, round2};
 
 /// Where each stepper's + and − stop, and how far one press moves.
 /// A typed number may go further: as far as the config file takes
-/// (the ranges in `config.rs`, read by [`numbers`]).
+/// (the ranges in `flux-config`, read by [`numbers`]).
 const FONT_SIZE: (f64, f64, f64) = (6.0, 48.0, 1.0);
 /// A press moves the line height by this much. Its buttons stop
 /// where the config file does.
@@ -70,7 +70,7 @@ struct Number {
 
 /// Every setting that is a number.
 fn numbers() -> [Number; 6] {
-    use crate::config as file;
+    use flux_config as file;
     let number = |setting, range, typed_range, read| Number {
         setting,
         range,

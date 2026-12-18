@@ -187,7 +187,7 @@ impl App {
             .into_iter()
             .map(|(table, key)| (table, key, value.clone()))
             .collect();
-        match crate::config::set_values(&file, &values) {
+        match flux_config::set_values(&file, &values) {
             // Flux wrote this itself: nothing to re-read, and the
             // file as last read now holds this change too.
             Ok(()) => {

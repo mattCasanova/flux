@@ -1,17 +1,17 @@
-//! Configuration loading.
+//! The config file, read into values Flux can draw with.
 //!
-//! On first run, generates a default config from resources/default-config.toml,
-//! which names the default theme (colors live in theme files; see `flux-theme`).
-//! Optional keys additionally have code-side defaults (`ResolvedTheme`,
-//! `ScrollbackConfig`) so configs written before those keys existed keep
-//! parsing — keep the two in sync when either changes.
-//! If the config is corrupted or missing required fields, back it up and reset.
+//! `FluxConfig::load` reads the file it is given. When that file is
+//! missing it writes the default from `resources/default-config.toml`,
+//! which names the default theme (colors live in theme files; see
+//! `flux-theme`). Optional keys also have defaults in code
+//! (`ResolvedTheme`, `ScrollbackConfig`) so a file written before
+//! those keys existed still parses: keep the two in step when either
+//! changes. A file that does not parse is backed up and the default
+//! is written.
 
 use anyhow::Result;
 use serde::Deserialize;
 use std::path::Path;
-
-use crate::platform;
 
 mod edit;
 mod footer;
@@ -19,12 +19,14 @@ mod scrollback;
 mod shell;
 mod theme;
 mod usable;
+mod window;
 
-pub(crate) use edit::{set_theme_name, set_values};
-pub(crate) use footer::FooterConfig;
-pub(crate) use scrollback::ScrollbackConfig;
-pub(crate) use shell::ShellConfig;
-pub(crate) use theme::ThemeConfig;
+pub use edit::{set_theme_name, set_values};
+pub use footer::FooterConfig;
+pub use scrollback::ScrollbackConfig;
+pub use shell::ShellConfig;
+pub use theme::ThemeConfig;
+pub use window::{ConfirmQuit, WindowConfig};
 
 /// The default config file — compiled in from resources/default-config.toml.
 /// This is the single source of truth for all default values.
@@ -46,38 +48,46 @@ const fn default_version() -> u32 {
     CURRENT_CONFIG_VERSION
 }
 
-/// The numbers Flux can draw with: outside these a setting is not
-/// taken, at launch, when the file is saved, or typed on the
-/// settings page (which reads these same constants). Wider than
-/// what the page's + and − step through, which keep to sensible
-/// values.
-pub(crate) const FONT_SIZE: (f32, f32) = (4.0, 200.0);
-pub(crate) const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
+/// The numbers Flux can draw with.
+///
+/// Outside these a setting is not taken, at launch, when the file
+/// is saved, or typed on the settings page (which reads these same
+/// constants). Wider than what the page's + and − step through,
+/// which keep to sensible values.
+pub const FONT_SIZE: (f32, f32) = (4.0, 200.0);
+/// How far apart the terminal's lines may sit, as a multiple of the size.
+pub const LINE_HEIGHT: (f32, f32) = (0.5, 4.0);
 /// The UI is laid out to be read at about 13 points; far from that
 /// its rows no longer fit the title bar or the sidebar.
-pub(crate) const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);
-pub(crate) const PADDING: (f32, f32) = (0.0, 400.0);
-pub(crate) const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
-pub(crate) const SCROLLBACK_MOST: usize = 10_000_000;
+pub const UI_FONT_SIZE_RANGE: (f32, f32) = (9.0, 24.0);
+/// Space around the terminal's text, in points.
+pub const PADDING: (f32, f32) = (0.0, 400.0);
+/// The sidebar's width, in points.
+pub const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);
+/// The most lines of scrollback a config may ask for.
+pub const SCROLLBACK_MOST: usize = 10_000_000;
 /// The window's starting width and height, in points.
 const WINDOW_SIDE: (u32, u32) = (200, 16_000);
 
+/// The config file, read into values.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct FluxConfig {
+pub struct FluxConfig {
     /// Config schema version. See `CURRENT_CONFIG_VERSION`.
     #[serde(default = "default_version")]
     pub version: u32,
+    /// `[font]`: the terminal's text.
     pub font: FontConfig,
+    /// `[window]`: title, size and padding.
     pub window: WindowConfig,
+    /// `[theme]`: which theme is in use, and the older color keys.
     pub theme: ThemeConfig,
-    /// Additive section: serde-defaulted so configs written before it
-    /// existed still parse (the additive-field pattern from R2; real
-    /// migrations land in F2). Defaults here must match
-    /// resources/default-config.toml.
+    /// Additive section, so a file written before it existed still parses.
+    ///
+    /// Defaults here must match `resources/default-config.toml`. Real
+    /// migrations, keyed off `version`, are not here yet.
     #[serde(default)]
     pub scrollback: ScrollbackConfig,
-    /// Additive section (v0.3a semantic stream). Serde-defaulted for
-    /// the same reason as `scrollback`.
+    /// Additive section, for the same reason as `scrollback`.
     #[serde(default)]
     pub blocks: BlocksConfig,
     /// `[sidebar]` — the left tab panel.
@@ -117,12 +127,15 @@ pub(crate) struct FluxConfig {
     pub keys: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct BlocksConfig {
-    /// Master switch for the semantic stream: hide the shell's live
-    /// prompt (Flux's input bar is the prompt), tint completed
-    /// commands' header rows, mark failures. Needs shell integration;
-    /// without it the stream is classic either way.
+/// `[blocks]`: the semantic stream.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct BlocksConfig {
+    /// Master switch for the semantic stream.
+    ///
+    /// On, Flux hides the shell's live prompt (the input bar is the
+    /// prompt), tints completed commands' header rows and marks
+    /// failures. Needs shell integration; without it the stream is
+    /// classic either way.
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
@@ -136,8 +149,9 @@ const fn default_true() -> bool {
 /// UI (titles, small print, rows, icons, corners) is in proportion.
 pub(crate) const UI_FONT_SIZE: f32 = 13.0;
 
+/// `[ui]`: the font of Flux's own screens, apart from the terminal's.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct UiConfig {
+pub struct UiConfig {
     /// The size of the UI's main text, in points.
     #[serde(default = "default_ui_font_size")]
     pub font_size: f32,
@@ -161,19 +175,22 @@ impl Default for UiConfig {
 
 impl UiConfig {
     /// How much larger than its designed size the UI is drawn.
-    pub(crate) fn zoom(&self) -> f32 {
+    #[must_use]
+    pub fn zoom(&self) -> f32 {
         self.font_size / UI_FONT_SIZE
     }
 }
 
+/// `[cursor]`: the text cursor's shape, and whether it blinks.
 #[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct CursorConfig {
+pub struct CursorConfig {
     /// `"block"` or `"underline"`.
     #[serde(default = "default_cursor_style")]
     pub style: String,
-    /// Blink, about once a second. Off by default: a cursor that
-    /// stays put is easier to find, and nothing is redrawn while the
-    /// window is idle.
+    /// Blink, about once a second.
+    ///
+    /// Off by default: a cursor that stays put is easier to find,
+    /// and nothing is redrawn while the window is idle.
     #[serde(default)]
     pub blink: bool,
 }
@@ -191,27 +208,9 @@ impl Default for CursorConfig {
     }
 }
 
-impl CursorConfig {
-    /// The style as the renderer knows it. A style that is neither
-    /// is refused before it gets here (see `FluxConfig::usable_or`);
-    /// one that got here all the same was not checked, which is a
-    /// bug: it is logged, and a block is drawn.
-    pub(crate) fn look(&self) -> flux_renderer::CursorStyle {
-        match self.style.as_str() {
-            "block" => flux_renderer::CursorStyle::Block,
-            "underline" => flux_renderer::CursorStyle::Underline,
-            other => {
-                log::error!(
-                    "the cursor style is {other:?}, neither \"block\" nor \"underline\", and was not refused when the config was read; a block is drawn"
-                );
-                flux_renderer::CursorStyle::Block
-            }
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct InputConfig {
+/// `[input]`: the box commands are typed in.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct InputConfig {
     /// Color the command line as it is typed: commands, options,
     /// strings, paths that exist.
     #[serde(default = "default_true")]
@@ -224,10 +223,12 @@ impl Default for InputConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct CompletionConfig {
-    /// Offer names that start with a dot when no dot is typed. With
-    /// a dot typed they are always offered.
+/// `[completion]`: what Tab offers in the input box.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct CompletionConfig {
+    /// Offer names that start with a dot when no dot is typed.
+    ///
+    /// With a dot typed they are always offered.
     #[serde(default = "default_true")]
     pub show_hidden: bool,
 }
@@ -238,11 +239,12 @@ impl Default for CompletionConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct TerminalConfig {
-    /// A program in a pane may put text on the system clipboard
-    /// (OSC 52). No program may read the clipboard, whatever this
-    /// says.
+/// `[terminal]`: what a program in a pane may ask of Flux.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalConfig {
+    /// A program in a pane may put text on the system clipboard (OSC 52).
+    ///
+    /// No program may read the clipboard, whatever this says.
     #[serde(default = "default_true")]
     pub osc52_write: bool,
 }
@@ -253,10 +255,13 @@ impl Default for TerminalConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct AccessibilityConfig {
-    /// Offer the window to accessibility clients (macOS): the text
-    /// typed into, which a dictation app reads. Read at launch.
+/// `[accessibility]`: what accessibility clients may read.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct AccessibilityConfig {
+    /// Offer the window to accessibility clients (macOS).
+    ///
+    /// What they read is the text typed into, which a dictation app
+    /// reads. Read at launch.
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
@@ -267,8 +272,9 @@ impl Default for AccessibilityConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct SessionConfig {
+/// `[session]`: what carries over from one run to the next.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct SessionConfig {
     /// Reopen the last session's tabs and splits, in their folders,
     /// at launch.
     #[serde(default = "default_true")]
@@ -281,19 +287,26 @@ impl Default for SessionConfig {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct SidebarConfig {
-    /// Start with the sidebar shown. Cmd+B toggles it live.
+/// `[sidebar]`: the left tab panel.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+pub struct SidebarConfig {
+    /// Start with the sidebar shown.
+    ///
+    /// Cmd+B toggles it live.
     #[serde(default = "default_true")]
     pub visible: bool,
     /// Sidebar width in logical pixels.
     #[serde(default = "default_sidebar_width")]
     pub width: f32,
-    /// Show the sidebar as a rail of icons. It opens to its full
-    /// width over the panes while the pointer is on it.
+    /// Show the sidebar as a rail of icons.
+    ///
+    /// It opens to its full width over the panes while the pointer
+    /// is on it.
     #[serde(default)]
     pub rail: bool,
-    /// Slide the rail open and closed. `false` makes it jump.
+    /// Slide the rail open and closed.
+    ///
+    /// `false` makes it jump.
     #[serde(default = "default_true")]
     pub animate: bool,
 }
@@ -319,88 +332,39 @@ impl Default for BlocksConfig {
     }
 }
 
+/// `[font]`: the terminal's text.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct FontConfig {
+pub struct FontConfig {
+    /// The font's family name.
     pub family: String,
+    /// Size in points.
     pub size: f32,
+    /// `"normal"` or `"bold"`.
     pub weight: String,
+    /// `"normal"` or `"italic"`.
     pub style: String,
+    /// Line spacing as a multiple of the size.
     pub line_height: f32,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct WindowConfig {
-    pub title: String,
-    pub width: u32,
-    pub height: u32,
-    pub padding_horizontal: f32,
-    pub padding_vertical: f32,
-    /// When quitting asks first: `"running"` (while a command is
-    /// running in any pane), `"always"` or `"never"`.
-    #[serde(default = "default_confirm_quit")]
-    pub confirm_quit: String,
-}
-
-fn default_confirm_quit() -> String {
-    "running".into()
-}
-
-/// When quitting asks first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConfirmQuit {
-    /// While a command is running in any pane.
-    Running,
-    Always,
-    Never,
-}
-
-impl ConfirmQuit {
-    /// Every answer, in the order the settings page steps through.
-    pub(crate) const ALL: [Self; 3] = [Self::Running, Self::Always, Self::Never];
-
-    /// The word for it in the config file.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Running => "running",
-            Self::Always => "always",
-            Self::Never => "never",
-        }
-    }
-
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.name() == name)
-    }
-}
-
-impl WindowConfig {
-    /// When quitting asks first. A word that is none of the three is
-    /// refused before it gets here (see `FluxConfig::usable_or`); one
-    /// that got here all the same was not checked, which is a bug: it
-    /// is logged, and quitting asks while a command is running.
-    pub(crate) fn confirm_quit(&self) -> ConfirmQuit {
-        ConfirmQuit::from_name(&self.confirm_quit).unwrap_or_else(|| {
-            log::error!(
-                "[window] confirm_quit is {:?}, none of \"running\", \"always\", \"never\", and was not refused when the config was read; quitting asks while a command is running",
-                self.confirm_quit
-            );
-            ConfirmQuit::Running
-        })
-    }
-}
-
 impl FluxConfig {
-    /// Load config from the platform config directory.
-    /// If no config exists, generate the default.
-    /// If the config is broken, back it up and reset.
-    pub(crate) fn load() -> Result<Self> {
+    /// Read the config at `path`.
+    ///
+    /// If no file is there, write the default and return it. If the
+    /// file does not parse, back it up and write the default.
+    ///
+    /// # Errors
+    ///
+    /// The built-in default does not parse, or the file cannot be
+    /// read or written.
+    pub fn load(path: &Path) -> Result<Self> {
         use anyhow::Context;
-        let path = platform::config_dir().join("config.toml");
 
         if !path.exists() {
-            return Self::write_default(&path);
+            return Self::write_default(path);
         }
 
-        let content = std::fs::read_to_string(&path)?;
+        let content = std::fs::read_to_string(path)?;
         match toml::from_str::<Self>(&content) {
             Ok(config) => {
                 log::info!("Loaded config from {}", path.display());
@@ -421,8 +385,8 @@ impl FluxConfig {
                 Ok(config)
             }
             Err(e) => {
-                Self::backup_and_reset(&path, &e);
-                Self::write_default(&path)
+                Self::backup_and_reset(path, &e);
+                Self::write_default(path)
             }
         }
     }

@@ -4,7 +4,6 @@
 use winit::keyboard::NamedKey;
 
 use crate::app::PopupState;
-use crate::config::FluxConfig;
 use crate::keys::Action;
 
 use super::scratch::{SHIPPED_CONFIG, Scratch, built_in, rgb, shipped_config_with};
@@ -329,7 +328,7 @@ fn opening_the_picker_with_no_theme_named_changes_nothing_by_itself() {
         "background = \"#101820\"\nforeground = \"#f0f0f0\"",
     );
     let Some(mut t) = TestApp::bare_with(|config| {
-        *config = FluxConfig::from_str_for_test(&old_style).unwrap();
+        *config = toml::from_str(&old_style).unwrap();
     }) else {
         return;
     };

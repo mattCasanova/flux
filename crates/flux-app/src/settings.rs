@@ -15,8 +15,8 @@ pub(crate) use state::SettingsState;
 
 use flux_types::num;
 
-use crate::config::FluxConfig;
 use crate::keys::Action;
+use flux_config::FluxConfig;
 use flux_theme::Slot;
 
 /// What a color is for, where its name does not say.
@@ -293,7 +293,7 @@ impl Change {
                 // In range by construction; a change built wrongly
                 // says so and changes nothing.
                 match usize::try_from(*v) {
-                    Ok(lines) if lines <= crate::config::SCROLLBACK_MOST => {
+                    Ok(lines) if lines <= flux_config::SCROLLBACK_MOST => {
                         config.scrollback.lines = lines;
                     }
                     Ok(_) | Err(_) => {

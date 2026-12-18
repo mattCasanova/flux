@@ -4,7 +4,6 @@
 
 mod app;
 mod cards;
-mod config;
 mod input_color;
 mod key_bytes;
 mod keys;
@@ -63,7 +62,7 @@ fn main() -> Result<()> {
     logging::init()?;
     platform::ensure_layout();
 
-    let config = config::FluxConfig::load()?;
+    let config = flux_config::FluxConfig::load(&platform::config_file())?;
     log::info!(
         "Config: {} {}pt {}",
         config.font.family,

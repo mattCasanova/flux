@@ -110,34 +110,6 @@ fn a_window_side_is_kept_within_its_range_and_refused_outside_it() {
     }
 }
 
-/// `look` is reached only with a style `usable_or` let through. One
-/// that got there unchecked draws a block, and the log says what it
-/// was: not a silent default.
-#[test]
-fn a_cursor_style_that_was_never_checked_is_logged_and_drawn_as_a_block() {
-    use flux_renderer::CursorStyle;
-    use flux_testlog::{at, logged};
-    let mut cursor = shipped().cursor;
-    for (style, look) in [
-        ("block", CursorStyle::Block),
-        ("underline", CursorStyle::Underline),
-    ] {
-        cursor.style = style.into();
-        let (drawn, log) = logged(|| cursor.look());
-        assert_eq!(drawn, look);
-        assert!(log.is_empty(), "{log:?}");
-    }
-    cursor.style = "beam".into();
-    let (drawn, log) = logged(|| cursor.look());
-    assert_eq!(drawn, CursorStyle::Block);
-    assert_eq!(
-        at(&log, log::Level::Error),
-        [
-            "the cursor style is \"beam\", neither \"block\" nor \"underline\", and was not refused when the config was read; a block is drawn"
-        ]
-    );
-}
-
 /// Each of the three words for `confirm_quit` is kept; any other is
 /// refused and the fallback's kept, with a line saying so.
 #[test]
@@ -168,9 +140,8 @@ fn a_confirm_quit_that_is_not_one_of_the_three_is_refused() {
 /// says what it was: not a silent default.
 #[test]
 fn a_confirm_quit_that_is_missing_or_was_never_checked_asks_while_running() {
-    use crate::config::ConfirmQuit;
     use flux_testlog::{at, logged};
-    let without = include_str!("../../../../../resources/default-config.toml")
+    let without = include_str!("../../../../resources/default-config.toml")
         .replace("confirm_quit = \"running\"", "");
     assert!(!without.contains("confirm_quit ="));
     let old = FluxConfig::from_str_for_test(&without).unwrap();

@@ -19,10 +19,10 @@ use winit::keyboard::{Key, NamedKey};
 
 use super::sidebar::tab_name;
 use super::{App, KeyInput};
-use crate::config::ConfirmQuit;
 use crate::keys::Action;
 use crate::mux::Pane;
 use crate::notices::{CONFIRM_WINDOW, Target, live};
+use flux_config::ConfirmQuit;
 
 /// The most running commands the question names; the rest are
 /// counted in one more line.

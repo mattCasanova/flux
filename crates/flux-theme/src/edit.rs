@@ -2,8 +2,8 @@
 //! the person wrote as it is.
 //!
 //! Themes and the config both write this way. The functions live
-//! here so the theme crate does not reach back into the app. They
-//! move with the config when that leaves the app.
+//! here, and the config crate calls them: a writer in the config
+//! crate would make a cycle.
 
 use std::path::Path;
 

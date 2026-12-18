@@ -1,0 +1,22 @@
+[package]
+name = "flux-config"
+description = "The config file: its sections, the numbers Flux can draw with, and writing one value back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flux-types = { workspace = true }
+flux-shell = { workspace = true }
+flux-theme = { workspace = true }
+anyhow = { workspace = true }
+log = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
+
+[lints]
+workspace = true

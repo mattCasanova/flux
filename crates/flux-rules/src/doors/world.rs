@@ -31,7 +31,7 @@ pub(super) const WRITES: Door = Door {
     tests_too: false,
     open: &[
         file(
-            "crates/flux-app/src/config.rs",
+            "crates/flux-config/src/lib.rs",
             "writes the first config file, and a backup of one it cannot read",
         ),
         file(

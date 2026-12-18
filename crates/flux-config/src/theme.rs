@@ -2,17 +2,20 @@
 
 use serde::Deserialize;
 
+/// `[theme]`: which theme is in use, and the older color keys.
 #[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
-pub(crate) struct ThemeConfig {
-    /// The theme in use: a built-in one, or a file in the themes
-    /// folder (see `crate::theme`, in `src/theme.rs`). When set, colors come from that theme
-    /// alone and the color keys below are ignored.
+pub struct ThemeConfig {
+    /// The theme in use: a built-in one, or a file in the themes folder.
+    ///
+    /// Themes live in `flux-theme`. When set, colors come from that
+    /// theme alone and the color keys below are ignored.
     #[serde(default)]
     pub name: Option<String>,
     /// Colors set here, in the config, are the older way: they apply
     /// only while `name` is unset, over Tokyo Night Storm.
     #[serde(default)]
     pub background: Option<String>,
+    /// Text color, as `#rrggbb`, or unset while `name` is unset.
     #[serde(default)]
     pub foreground: Option<String>,
     /// Padding color while an alt-screen program (vim, Claude Code)
@@ -21,57 +24,77 @@ pub(crate) struct ThemeConfig {
     /// above; any "#rrggbb" pins to that color.
     #[serde(default)]
     pub alt_screen_background: Option<String>,
-    /// Draw bold text in the bright variant of its color (bold blue
-    /// in bright blue), as iTerm and Terminal.app do. On unless set
-    /// to false. Applies with any theme.
+    /// Draw bold text in the bright variant of its color (bold blue in bright blue).
+    ///
+    /// As iTerm and Terminal.app do. On unless set to false. Applies
+    /// with any theme.
     #[serde(default)]
     pub bold_is_bright: Option<bool>,
-    /// The sixteen colors, set here in the older way ("#rrggbb"):
-    /// used only while `name` is unset; unset keys keep the built-in
-    /// Tokyo Night Storm values.
+    /// Terminal color, as `#rrggbb`, or unset.
+    ///
+    /// Set here in the older way. Used only while `name` is unset;
+    /// an unset key keeps the built-in Tokyo Night Storm value.
     #[serde(default)]
     pub black: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub red: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub green: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub yellow: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub blue: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub magenta: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub cyan: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub white: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_black: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_red: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_green: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_yellow: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_blue: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_magenta: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_cyan: Option<String>,
+    /// The same as `black`: `#rrggbb`, or unset.
     #[serde(default)]
     pub bright_white: Option<String>,
     /// Cursor color; defaults to `foreground`.
     #[serde(default)]
     pub cursor: Option<String>,
-    /// Header tint for completed commands in the semantic stream
-    /// (prompt + echo rows). Derived from `background` when unset.
+    /// Header tint for completed commands in the semantic stream (prompt + echo rows).
+    ///
+    /// Derived from `background` when unset.
     #[serde(default)]
     pub block_header: Option<String>,
-    /// `[theme.ui]` — chrome color overrides by slot name (accent,
-    /// divider, selection, `tab_bg`, …; see default-config.toml for the
-    /// full list). Every slot has a derived default; unknown names and
-    /// bad hex values warn and are ignored.
+    /// `[theme.ui]`: chrome color overrides by slot name.
+    ///
+    /// Names such as accent, divider, selection, `tab_bg` (see
+    /// default-config.toml for the full list). Every slot has a
+    /// derived default; unknown names and bad hex values warn and
+    /// are ignored.
     #[serde(default)]
     pub ui: std::collections::HashMap<String, String>,
 }
@@ -84,7 +107,8 @@ impl ThemeConfig {
     /// color keys. A named theme that cannot be loaded is reported
     /// and the default theme is used. With `name` unset, the colors
     /// in this table over the default, as before themes had files.
-    pub(crate) fn resolve_with(
+    #[must_use]
+    pub fn resolve_with(
         &self,
         themes: &flux_theme::Themes,
     ) -> (flux_types::ResolvedTheme, Vec<String>) {

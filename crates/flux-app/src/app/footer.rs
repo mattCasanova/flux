@@ -14,8 +14,8 @@ use winit::dpi::PhysicalPosition;
 use super::App;
 use super::sidebar::folder_in_full;
 use crate::cards::changes_chip;
-use crate::config::FluxConfig;
 use crate::keys::Action;
+use flux_config::FluxConfig;
 
 mod pick;
 

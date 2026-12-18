@@ -15,7 +15,8 @@ impl FluxConfig {
     /// passes through `0` on the way to `0.9`. A text size of zero, a
     /// negative line height or a width of `nan` would stop the window
     /// drawing, or stop it altogether; none of them is ever taken.
-    pub(crate) fn usable_or(&self, fallback: &Self) -> (Self, Vec<String>) {
+    #[must_use]
+    pub fn usable_or(&self, fallback: &Self) -> (Self, Vec<String>) {
         let mut config = self.clone();
         let mut refused = Vec::new();
         config.keep_usable_measures(fallback, &mut refused);

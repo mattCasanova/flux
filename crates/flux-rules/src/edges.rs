@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 13] = [
+const ALLOWED: [Edges; 14] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -70,11 +70,18 @@ const ALLOWED: [Edges; 13] = [
         tests: &["flux-testlog"],
     },
     // Colors, each theme a file of its own. The shared way one value
-    // of a TOML file is changed lives here until the config leaves
-    // the app: themes and the config both write that way.
+    // of a TOML file is changed lives here: the config crate calls
+    // it, and a writer in the config crate would make a cycle.
     Edges {
         package: "flux-theme",
         ships: &["flux-types"],
+        tests: &["flux-testlog"],
+    },
+    // The config file: its sections, the numbers Flux can draw with,
+    // and writing one value back. Themes stay in flux-theme.
+    Edges {
+        package: "flux-config",
+        ships: &["flux-shell", "flux-theme", "flux-types"],
         tests: &["flux-testlog"],
     },
     Edges {
@@ -94,6 +101,7 @@ const ALLOWED: [Edges; 13] = [
             "flux-work",
             "flux-git",
             "flux-theme",
+            "flux-config",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -116,7 +124,7 @@ const ALLOWED: [Edges; 13] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 9] = [
+const MODEL: [&str; 10] = [
     "flux-types",
     "flux-shell",
     "flux-input",
@@ -126,6 +134,7 @@ const MODEL: [&str; 9] = [
     "flux-work",
     "flux-git",
     "flux-theme",
+    "flux-config",
 ];
 
 /// What may not be beneath a model crate, direct or not: any

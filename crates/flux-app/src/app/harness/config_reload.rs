@@ -1,7 +1,6 @@
 //! Config and theme files saved while flux runs: the open window
 //! picks the change up.
 
-use crate::config::FluxConfig;
 use crate::keys::Action;
 
 use super::scratch::{SHIPPED_CONFIG, Scratch, built_in, rgb, shipped_config_with};
@@ -169,7 +168,7 @@ fn a_config_with_custom_keys_still_reads_a_theme_save_as_just_that() {
     assert_ne!(with_keys, SHIPPED_CONFIG);
     for round in 0..5 {
         let Some(mut t) = TestApp::bare_with(|config| {
-            *config = FluxConfig::from_str_for_test(&with_keys).unwrap();
+            *config = toml::from_str(&with_keys).unwrap();
         }) else {
             return;
         };

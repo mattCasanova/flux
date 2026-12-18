@@ -93,7 +93,7 @@ impl App {
     /// settings, with what this window has changed for itself since
     /// (text size by `Cmd+=`, the sidebar by `Cmd+B`) in their place.
     /// A row then shows what is on screen, and a press moves from it.
-    pub(crate) fn settings_config(&self) -> crate::config::FluxConfig {
+    pub(crate) fn settings_config(&self) -> flux_config::FluxConfig {
         let mut config = self.prefs.config.clone();
         config.font.size = self.view.font_size;
         config.sidebar.visible = self.sidebar.visible;

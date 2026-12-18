@@ -2,9 +2,9 @@
 //!
 //! The renderer draws what it is handed and knows nothing of panes,
 //! shells or keys. Inside the app, the files that are model code
-//! (config, settings, the keymap) are to move to a crate of their
-//! own; until they do, they are held to what that crate will be held
-//! to. Themes have moved: they are `flux-theme`. See
+//! (settings, the keymap) are to move to a crate of their own; until
+//! they do, they are held to what that crate will be held to. Themes
+//! are `flux-theme`. The config file is `flux-config`. See
 //! `docs/architecture-rules.md`, rule 4.
 
 use crate::known::{self, Found, Known, line};
@@ -40,15 +40,16 @@ fn the_renderer_names_no_model_crate() {
     );
 }
 
-/// Whether the file is model code inside the app: config, settings,
-/// the keymap, and the bytes a key sends. Themes are `flux-theme`.
+/// Whether the file is model code inside the app: settings, the
+/// keymap, and the bytes a key sends. Themes are `flux-theme`. The
+/// config file is `flux-config`.
 fn is_model(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("crates/flux-app/src/") else {
         return false;
     };
     let top = rest.split('/').next().unwrap_or(rest);
     let top = top.strip_suffix(".rs").unwrap_or(top);
-    matches!(top, "config" | "settings" | "keys" | "key_bytes")
+    matches!(top, "settings" | "keys" | "key_bytes")
 }
 
 /// Whether the model file may name `winit::keyboard`: the keymap
@@ -74,23 +75,7 @@ fn view_in_model(file: &SourceFile) -> Vec<Found> {
 
 /// What today's model files still take from the renderer. Each goes
 /// when the file moves to the model crate; nothing is added.
-const STILL_THERE: [Known; 7] = [
-    line(
-        "crates/flux-app/src/config.rs",
-        "pub(crate) fn look(&self) -> flux_renderer::CursorStyle {",
-        "`CursorConfig::look` turns the config's word into the renderer's cursor shape; it moves to the app side",
-    ),
-    line(
-        "crates/flux-app/src/config.rs",
-        "\"underline\" => flux_renderer::CursorStyle::Underline,",
-        "the same function, `look`",
-    ),
-    line(
-        "crates/flux-app/src/config.rs",
-        "flux_renderer::CursorStyle::Block",
-        "the same function, `look`: the `block` arm, and the unknown word that is drawn as a block",
-    )
-    .times(2),
+const STILL_THERE: [Known; 3] = [
     line(
         "crates/flux-app/src/settings/control.rs",
         "use flux_renderer::{Control, RowPart};",
@@ -100,11 +85,6 @@ const STILL_THERE: [Known; 7] = [
         "crates/flux-app/src/settings/state.rs",
         "use flux_renderer::{PageRow, PageView};",
         "the settings page builds the renderer's page view itself; to be split the same way",
-    ),
-    line(
-        "crates/flux-app/src/config/tests/usable.rs",
-        "use flux_renderer::CursorStyle;",
-        "the test of `CursorConfig::look`; it moves with the function",
     ),
     line(
         "crates/flux-app/src/settings/tests.rs",
@@ -129,7 +109,7 @@ fn the_model_files_of_the_app_name_no_view() {
     let faults = known::faults(&found, &STILL_THERE);
     assert!(
         faults.is_empty(),
-        "model code in the app (config, settings, keys) names the view:\n{}",
+        "model code in the app (settings, keys) names the view:\n{}",
         faults.join("\n")
     );
 }
@@ -141,9 +121,6 @@ mod tests {
     #[test]
     fn the_model_files_are_known_by_where_they_are() {
         for model in [
-            "crates/flux-app/src/config.rs",
-            "crates/flux-app/src/config/edit.rs",
-            "crates/flux-app/src/config/tests/edit.rs",
             "crates/flux-app/src/settings.rs",
             "crates/flux-app/src/settings/control.rs",
             "crates/flux-app/src/keys.rs",
@@ -167,14 +144,14 @@ mod tests {
     #[test]
     fn the_view_in_a_model_file_is_found() {
         let found = |name: &str, text: &str| view_in_model(&SourceFile::of(name, text)).len();
-        let config = "crates/flux-app/src/config.rs";
-        assert_eq!(found(config, "use flux_renderer::Color;\n"), 1);
-        assert_eq!(found(config, "fn a(d: &wgpu::Device) {}\n"), 1);
-        assert_eq!(found(config, "use winit::keyboard::Key;\n"), 1);
-        assert_eq!(found(config, "use flux_types::Color;\n// wgpu\n"), 0);
+        let settings = "crates/flux-app/src/settings.rs";
+        assert_eq!(found(settings, "use flux_renderer::Color;\n"), 1);
+        assert_eq!(found(settings, "fn a(d: &wgpu::Device) {}\n"), 1);
+        assert_eq!(found(settings, "use winit::keyboard::Key;\n"), 1);
+        assert_eq!(found(settings, "use flux_types::Color;\n// wgpu\n"), 0);
         assert_eq!(
             found(
-                config,
+                settings,
                 "#[cfg(test)]\nmod tests {\n    use flux_renderer::Color;\n}\n"
             ),
             1

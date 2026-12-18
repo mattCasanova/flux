@@ -4,7 +4,6 @@
 use flux_types::num;
 
 use crate::app::PopupState;
-use crate::config::FluxConfig;
 
 use super::test_app::{PROMPT, TestApp};
 
@@ -82,7 +81,7 @@ impl TestApp {
     /// As [`Self::watching`], with `text` as the config: the file in
     /// `scratch`, and what the app starts with.
     pub(super) fn watching_config(scratch: &Scratch, text: &str) -> Option<Self> {
-        let config = FluxConfig::from_str_for_test(text).unwrap();
+        let config = toml::from_str(text).unwrap();
         let mut t = Self::bare_with(|start| *start = config)?;
         t.app.new_tab();
         t.feed(0, PROMPT);

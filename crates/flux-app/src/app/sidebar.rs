@@ -86,10 +86,7 @@ impl Sidebar {
     /// Shown, and as a rail, as the config says; nothing drawn yet.
     /// `now` is when Flux starts: the rail is closed as of then, and
     /// the sliding bars are counted from it.
-    pub(crate) const fn new(
-        config: &crate::config::SidebarConfig,
-        now: std::time::Instant,
-    ) -> Self {
+    pub(crate) const fn new(config: flux_config::SidebarConfig, now: std::time::Instant) -> Self {
         Self {
             visible: config.visible,
             as_rail: config.rail,
