@@ -1,8 +1,7 @@
 //! Scenes of the sidebar: full, as a rail, and with its working bars.
 
 use crate::stage::{Camera, Stage};
-use flux_renderer::{Icon, Renderer, SidebarEntry, SidebarList, SidebarLook, Sweep, TabStatus};
-use flux_types::{Scene, SidebarStrip};
+use flux_renderer::{Icon, SidebarEntry, SidebarList, SidebarLook, Sweep, TabStatus};
 
 const STATUSES: [TabStatus; 7] = [
     TabStatus::Idle,
@@ -54,25 +53,6 @@ pub(super) fn look(stage: Stage, width: f32, labels: f32, floating: bool) -> Sid
         floating,
         plus_lit: false,
     }
-}
-
-/// Draw `list` as the scene's sidebar. No footer comes with it.
-pub(crate) fn show(
-    renderer: &mut Renderer,
-    list: &SidebarList,
-    focused: usize,
-    hovered: Option<usize>,
-    look: SidebarLook,
-) {
-    renderer.draw(&Scene {
-        sidebar: Some(SidebarStrip {
-            list: list.clone(),
-            focused,
-            hovered,
-            look,
-        }),
-        ..Scene::default()
-    });
 }
 
 pub(super) struct SidebarCase {
@@ -176,8 +156,7 @@ pub(crate) fn sidebar_scenes(camera: &mut Camera) {
     for case in SIDEBAR_CASES {
         camera.shot(case.name, |renderer, stage| {
             let (width, labels, floating) = case.look;
-            show(
-                renderer,
+            renderer.show_sidebar(
                 &SidebarList::of_tabs(tabs(case.count)),
                 case.focused,
                 case.hovered,
@@ -195,7 +174,7 @@ pub(crate) fn sidebar_plus_scenes(camera: &mut Camera) {
             plus_lit: true,
             ..look(stage, 240.0, 1.0, false)
         };
-        show(renderer, &SidebarList::of_tabs(tabs(7)), 2, None, lit);
+        renderer.show_sidebar(&SidebarList::of_tabs(tabs(7)), 2, None, lit);
     });
     camera.shot("sidebar-rail-plus-lit", |renderer, stage| {
         let rail = SidebarLook {
@@ -203,7 +182,7 @@ pub(crate) fn sidebar_plus_scenes(camera: &mut Camera) {
             plus_lit: true,
             ..look(stage, 0.0, 0.0, false)
         };
-        show(renderer, &SidebarList::of_tabs(tabs(7)), 1, None, rail);
+        renderer.show_sidebar(&SidebarList::of_tabs(tabs(7)), 1, None, rail);
     });
 }
 
@@ -223,7 +202,7 @@ pub(crate) fn sidebar_rail_scenes(camera: &mut Camera) {
                 floating,
                 plus_lit: false,
             };
-            show(renderer, &SidebarList::of_tabs(tabs(7)), 1, Some(2), rail);
+            renderer.show_sidebar(&SidebarList::of_tabs(tabs(7)), 1, Some(2), rail);
         });
     }
 }
@@ -254,7 +233,7 @@ pub(crate) fn sidebar_sweep_scenes(camera: &mut Camera) {
                 entry.sweep = Some(sweep);
             }
             let rows = SidebarList::of_tabs(entries);
-            show(renderer, &rows, 4, Some(1), look(stage, width, 1.0, false));
+            renderer.show_sidebar(&rows, 4, Some(1), look(stage, width, 1.0, false));
         });
     }
 }

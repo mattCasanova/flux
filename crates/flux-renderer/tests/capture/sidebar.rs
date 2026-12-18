@@ -3,7 +3,7 @@
 
 use super::pixels::{assert_pixel, bounds_of, close, has_ink, menlo, renderer, rgba};
 use flux_renderer::{Frame, InputBar, NoticeTone, Renderer, SidebarList};
-use flux_types::{Color, Rect, ResolvedTheme, Scene, SidebarStrip, num};
+use flux_types::{Color, Rect, ResolvedTheme, Scene, num};
 
 /// A change to the sidebar alone sends only the sidebar's part of the
 /// draw list (a working tab's bar changes it many times a second).
@@ -77,13 +77,7 @@ fn a_working_entry_draws_its_bar() {
     let mut right_end = |sweep| {
         let mut entry = tab("build", flux_renderer::TabStatus::Idle);
         entry.sweep = sweep;
-        show(
-            &mut renderer,
-            &SidebarList::of_tabs(vec![entry]),
-            0,
-            None,
-            full(300.0),
-        );
+        renderer.show_sidebar(&SidebarList::of_tabs(vec![entry]), 0, None, full(300.0));
         let frame = renderer.capture().unwrap();
         bounds_of(&frame, running).map(|(_, _, right, _)| right)
     };
@@ -119,27 +113,8 @@ fn rows_drawn(renderer: &mut Renderer, count: usize, sweep: Option<flux_renderer
             entry
         })
         .collect();
-    show(renderer, &SidebarList::of_tabs(list), 0, None, full(300.0));
+    renderer.show_sidebar(&SidebarList::of_tabs(list), 0, None, full(300.0));
     renderer.capture().unwrap()
-}
-
-/// Draw `list` as the scene's sidebar. No footer comes with it.
-pub(super) fn show(
-    renderer: &mut Renderer,
-    list: &SidebarList,
-    focused: usize,
-    hovered: Option<usize>,
-    look: flux_renderer::SidebarLook,
-) {
-    renderer.draw(&Scene {
-        sidebar: Some(SidebarStrip {
-            list: list.clone(),
-            focused,
-            hovered,
-            look,
-        }),
-        ..Scene::default()
-    });
 }
 
 /// The full panel, `width` pixels wide, from the window's top.
@@ -163,7 +138,7 @@ fn the_focused_sidebar_entry_is_an_inset_rounded_highlight() {
     let ui = ResolvedTheme::default().ui;
     renderer.set_ui_scale(2.0);
     let entries = SidebarList::of_tabs(vec![tab("flux", flux_renderer::TabStatus::Idle)]);
-    show(&mut renderer, &entries, 0, None, full(400.0));
+    renderer.show_sidebar(&entries, 0, None, full(400.0));
     let frame = renderer.capture().unwrap();
 
     let (x0, y0, x1, y1) = bounds_of(&frame, ui.tab_focused_bg).expect("a highlight is drawn");
@@ -200,8 +175,7 @@ fn sidebar_status_dots_are_discs_and_rings() {
     renderer.set_ui_scale(2.0);
     // Focus an entry that is not shown, so nothing else is in play.
     let dot = |renderer: &mut Renderer, status| {
-        show(
-            renderer,
+        renderer.show_sidebar(
             &SidebarList::of_tabs(vec![tab("x", status)]),
             9,
             None,
@@ -260,7 +234,7 @@ fn sidebar_entries_grow_with_the_screen_scale() {
 /// button.
 fn hovered_row(renderer: &mut Renderer, width: f32) -> (Option<Rect>, Vec<u32>) {
     let entries = SidebarList::of_tabs(vec![tab("flux", flux_renderer::TabStatus::Idle)]);
-    show(renderer, &entries, 9, Some(0), full(width));
+    renderer.show_sidebar(&entries, 9, Some(0), full(width));
     let Some(row) = renderer.sidebar_row_rect(0) else {
         return (None, Vec::new());
     };
@@ -298,7 +272,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
     };
 
     // Closed: nothing is drawn right of the rail, and the dot is on.
-    show(&mut renderer, &entries, 9, None, look(rail, 0.0, false));
+    renderer.show_sidebar(&entries, 9, None, look(rail, 0.0, false));
     let frame = renderer.capture().unwrap();
     let theme = ResolvedTheme::default();
     assert_pixel(
@@ -320,7 +294,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
 
     // Open over the panes: words reach well past the rail, and a
     // shadow falls just outside the panel's edge.
-    show(&mut renderer, &entries, 9, None, look(460.0, 1.0, true));
+    renderer.show_sidebar(&entries, 9, None, look(460.0, 1.0, true));
     let frame = renderer.capture().unwrap();
     let (_, _, wx1, _) = bounds_of(&frame, ui.tab_text).expect("icons and titles");
     assert!(
@@ -335,7 +309,7 @@ fn the_sidebar_rail_shows_icons_and_opens_to_show_words() {
     assert_pixel(&frame, 700.0, 300.0, theme.background, "far from the panel");
 
     // Half open: the words are there but faint, not at full strength.
-    show(&mut renderer, &entries, 9, None, look(300.0, 0.5, true));
+    renderer.show_sidebar(&entries, 9, None, look(300.0, 0.5, true));
     let frame = renderer.capture().unwrap();
     let full_ink = (num::u32_from_f32(rail) + 10..290)
         .any(|x| (0..200).any(|y| close(frame.pixel(x, y), rgba(ui.tab_text))));
@@ -353,22 +327,22 @@ fn the_same_panel_is_sent_once() {
     };
     let list = SidebarList::of_tabs(vec![tab("flux", flux_renderer::TabStatus::Idle)]);
     let look = full(300.0);
-    show(&mut renderer, &list, 0, None, look);
+    renderer.show_sidebar(&list, 0, None, look);
     let once = renderer.sidebar_sent();
-    show(&mut renderer, &list, 0, None, look);
+    renderer.show_sidebar(&list, 0, None, look);
     assert_eq!(renderer.sidebar_sent(), once, "as it was");
-    show(&mut renderer, &list, 0, Some(0), look);
+    renderer.show_sidebar(&list, 0, Some(0), look);
     assert_eq!(renderer.sidebar_sent(), once + 1, "a hover");
-    show(&mut renderer, &list, 0, Some(0), look);
+    renderer.show_sidebar(&list, 0, Some(0), look);
     assert_eq!(renderer.sidebar_sent(), once + 1, "the same hover");
     renderer.set_ui_scale(2.0);
-    show(&mut renderer, &list, 0, Some(0), look);
+    renderer.show_sidebar(&list, 0, Some(0), look);
     assert_eq!(renderer.sidebar_sent(), once + 2, "a scale");
     renderer.resize(800, 900);
-    show(&mut renderer, &list, 0, Some(0), look);
+    renderer.show_sidebar(&list, 0, Some(0), look);
     assert_eq!(renderer.sidebar_sent(), once + 3, "a taller window");
     renderer.rebuild_font(menlo(20.0)).unwrap();
-    show(&mut renderer, &list, 0, Some(0), look);
+    renderer.show_sidebar(&list, 0, Some(0), look);
     assert_eq!(renderer.sidebar_sent(), once + 4, "glyphs gone stale");
     renderer.draw(&Scene::default());
     assert_eq!(renderer.sidebar_sent(), once + 5, "taken down");

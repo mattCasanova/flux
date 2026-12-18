@@ -79,13 +79,13 @@ pub(crate) fn group_scenes(camera: &mut Camera) {
     // group's row (no close button).
     camera.shot("sidebar-groups-first-open", |renderer, stage| {
         let list = groups(&TWO, 0);
-        super::sidebar::show(renderer, &list, 2, Some(4), look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, 2, Some(4), look(stage, 240.0, 1.0, false));
     });
     // The second open, the pointer on a tab in its box (its close
     // button inside the box).
     camera.shot("sidebar-groups-second-open", |renderer, stage| {
         let list = groups(&TWO, 1);
-        super::sidebar::show(renderer, &list, 3, Some(2), look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, 3, Some(2), look(stage, 240.0, 1.0, false));
     });
     camera.shot("sidebar-group-marks", |renderer, stage| {
         let list = groups(
@@ -97,7 +97,7 @@ pub(crate) fn group_scenes(camera: &mut Camera) {
             ],
             0,
         );
-        super::sidebar::show(renderer, &list, 1, None, look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, 1, None, look(stage, 240.0, 1.0, false));
     });
     // Longer and longer names: all three parts, then the count gone,
     // then the key, then the name cut.
@@ -116,25 +116,25 @@ pub(crate) fn group_scenes(camera: &mut Camera) {
             ],
             0,
         );
-        super::sidebar::show(renderer, &list, 1, None, look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, 1, None, look(stage, 240.0, 1.0, false));
     });
     camera.shot("sidebar-groups-narrow", |renderer, stage| {
         let list = groups(&TWO, 0);
-        super::sidebar::show(renderer, &list, 2, Some(4), look(stage, 110.0, 1.0, false));
+        renderer.show_sidebar(&list, 2, Some(4), look(stage, 110.0, 1.0, false));
     });
     camera.shot("sidebar-groups-rail", |renderer, stage| {
         let list = groups(&TWO, 0);
-        super::sidebar::show(renderer, &list, 2, Some(4), rail(renderer, stage));
+        renderer.show_sidebar(&list, 2, Some(4), rail(renderer, stage));
     });
     camera.shot("sidebar-group-one-named", |renderer, stage| {
         let list = groups(&[("flux", TabStatus::Finished, 3)], 0);
-        super::sidebar::show(renderer, &list, 1, None, look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, 1, None, look(stage, 240.0, 1.0, false));
     });
     // The settings page in front: its row is a tab's, under the box.
     camera.shot("sidebar-groups-settings", |renderer, stage| {
         let mut list = groups(&TWO, 0);
         list.rows.push(settings());
         let front = list.rows.len() - 1;
-        super::sidebar::show(renderer, &list, front, None, look(stage, 240.0, 1.0, false));
+        renderer.show_sidebar(&list, front, None, look(stage, 240.0, 1.0, false));
     });
 }

@@ -95,7 +95,7 @@ fn places_of_sidebar(out: &mut String, camera: &Camera) {
         let (width, labels, floating) = case.look;
         let rows = SidebarList::of_tabs(tabs(case.count));
         let shown = look(stage, width, labels, floating);
-        super::sidebar::show(&mut renderer, &rows, case.focused, case.hovered, shown);
+        renderer.show_sidebar(&rows, case.focused, case.hovered, shown);
         sidebar_places(out, &renderer, stage, case.name);
         renderer.draw(&Scene::default());
         sidebar_places(out, &renderer, stage, "gone");

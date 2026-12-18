@@ -19,19 +19,13 @@ pub(crate) fn sidebar_again_scenes(camera: &mut Camera) {
             entries[2].sweep = Some(Sweep::Filled(0.6));
             entries[2].hint = "⌘⇧99".into();
             let rows = SidebarList::of_tabs(entries);
-            super::sidebar::show(
-                renderer,
-                &rows,
-                1,
-                Some(2),
-                look(stage, 240.0, labels, true),
-            );
+            renderer.show_sidebar(&rows, 1, Some(2), look(stage, 240.0, labels, true));
         });
     }
     camera.shot("sidebar-then-no-tabs", |renderer, stage| {
         let shown = look(stage, 240.0, 1.0, true);
-        super::sidebar::show(renderer, &SidebarList::of_tabs(tabs(6)), 1, Some(2), shown);
-        super::sidebar::show(renderer, &SidebarList::of_tabs(Vec::new()), 0, None, shown);
+        renderer.show_sidebar(&SidebarList::of_tabs(tabs(6)), 1, Some(2), shown);
+        renderer.show_sidebar(&SidebarList::of_tabs(Vec::new()), 0, None, shown);
     });
 }
 

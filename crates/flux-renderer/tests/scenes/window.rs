@@ -106,7 +106,7 @@ fn plus_menu_open(renderer: &mut Renderer, stage: Stage) {
         plus_lit: true,
         ..look(stage, 200.0, 1.0, false)
     };
-    super::sidebar::show(renderer, &SidebarList::of_tabs(tabs(5)), 1, None, lit);
+    renderer.show_sidebar(&SidebarList::of_tabs(tabs(5)), 1, None, lit);
     let plus = renderer
         .sidebar_plus_rect()
         .expect("a 200 pt panel has a plus");
@@ -140,7 +140,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
     split(renderer, stage, true, false);
     renderer.set_titlebar(stage.top(), stage.px(78.0));
     let rows = SidebarList::of_tabs(tabs(5));
-    super::sidebar::show(renderer, &rows, 1, Some(2), look(stage, 200.0, 1.0, true));
+    renderer.show_sidebar(&rows, 1, Some(2), look(stage, 200.0, 1.0, true));
     renderer.set_sidebar_card(
         Some(&full_card(TabStatus::Running)),
         stage.px(200.0),

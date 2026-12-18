@@ -20,7 +20,7 @@ mod sweep;
 
 use crate::renderer::Renderer;
 use crate::ui::kit::{Screen, measure};
-use flux_types::{Color, Rect, SidebarStrip, num};
+use flux_types::{Color, Rect, Scene, SidebarStrip, num};
 use layout::Layout;
 use panel::{Marks, Panel};
 
@@ -131,6 +131,28 @@ impl Renderer {
     /// `None` for a row not drawn.
     pub fn sidebar_row_rect(&self, row: usize) -> Option<Rect> {
         self.sidebar_places.row_rect(row)
+    }
+
+    /// Draw `list` as the scene's sidebar. No footer comes with it.
+    ///
+    /// The scene pictures and the pixel tests draw the panel this way.
+    #[doc(hidden)]
+    pub fn show_sidebar(
+        &mut self,
+        list: &SidebarList,
+        focused: usize,
+        hovered: Option<usize>,
+        look: SidebarLook,
+    ) {
+        self.draw(&Scene {
+            sidebar: Some(SidebarStrip {
+                list: list.clone(),
+                focused,
+                hovered,
+                look,
+            }),
+            ..Scene::default()
+        });
     }
 
     /// Take the sidebar off the screen.

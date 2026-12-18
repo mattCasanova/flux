@@ -87,7 +87,7 @@ pub(crate) fn card_scenes(camera: &mut Camera) {
     for (name, card, left, top) in card_cases() {
         camera.shot(name, |renderer, stage| {
             let rows = SidebarList::of_tabs(tabs(3));
-            super::sidebar::show(renderer, &rows, 0, Some(1), look(stage, left, 1.0, false));
+            renderer.show_sidebar(&rows, 0, Some(1), look(stage, left, 1.0, false));
             renderer.set_sidebar_card(Some(&card), stage.px(left), stage.px(top));
         });
     }
