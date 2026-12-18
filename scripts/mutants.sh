@@ -196,7 +196,7 @@ known_bugs=()
 
 # Breaks that are not to be run at all.
 never_run=(
-    # state/reflow.rs: the loop never ends and each turn adds a
+    # state/reflow/lines.rs: the loop never ends and each turn adds a
     # row of text, so memory fills until the run is cut off.
     '1 replace \+= with \*= in TerminalState::read_logical_line$'
 )
@@ -218,11 +218,11 @@ hangs=(
     '2 feed\.rs:[0-9]+:23: replace \+ with [-*] in run_end$'
     '1 feed\.rs:[0-9]+:17: replace < with <= in TerminalState::feed_step$'
     '2 feed\.rs:[0-9]+:19: replace \+= with (-=|\*=) in TerminalState::feed_step$'
-    # state/reflow.rs: a line that ends before it starts.
+    # state/reflow/lines.rs: a line that ends before it starts.
     '3 replace TerminalState::logical_line_end -> i64 with (0|1|-1)$'
-    '2 reflow\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'
-    '1 reflow\.rs:[0-9]+:11: replace \+ with \* in TerminalState::logical_line_end$'
-    '2 reflow\.rs:[0-9]+:11: replace \+ with [-*] in TerminalState::read_logical_line$'
+    '2 reflow/lines\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'
+    '1 reflow/lines\.rs:[0-9]+:11: replace \+ with \* in TerminalState::logical_line_end$'
+    '2 reflow/lines\.rs:[0-9]+:11: replace \+ with [-*] in TerminalState::read_logical_line$'
     # state/reflow/count.rs: the walk up to the start of the
     # cursor's line never leaves its row.
     '1 count\.rs:[0-9]+:15: replace -= with /= in TerminalState::cursor_line_start$'
