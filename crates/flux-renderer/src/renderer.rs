@@ -139,11 +139,9 @@ pub struct Renderer {
     /// The footer strip along the foot of a tab: its cells and its
     /// chips. Painted over the frames.
     pub(crate) footer: crate::ui::footer::Footer,
-    /// The history panel above an input bar, and where its rows are
-    /// (top of the first, height of each, how many).
-    pub(crate) history_instances: Vec<CellInstance>,
-    pub(crate) history_rows: Option<(f32, f32, usize)>,
-    pub(crate) history_rect: Option<Rect>,
+    /// The history panel above an input bar: its cells, where it
+    /// sits, and what it was drawn from.
+    pub(crate) history: crate::ui::history::Place,
     /// The card beside a sidebar entry, and where it is.
     pub(crate) card_instances: Vec<CellInstance>,
     pub(crate) card_rect: Option<Rect>,
@@ -288,9 +286,7 @@ impl Renderer {
             changes: crate::ui::changes::Columns::default(),
             frame_instances: Vec::new(),
             footer: crate::ui::footer::Footer::default(),
-            history_instances: Vec::new(),
-            history_rows: None,
-            history_rect: None,
+            history: crate::ui::history::Place::default(),
             card_instances: Vec::new(),
             card_rect: None,
             notice_instances: Vec::new(),
@@ -436,6 +432,7 @@ impl Renderer {
         self.dialog.stale();
         self.titlebar_toggle.stale();
         self.find_book.stale();
+        self.history.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

@@ -76,7 +76,7 @@ impl Renderer {
         slices.push(&self.input_instances);
         slices.push(&self.page_instances);
         slices.push(&self.popup_instances);
-        slices.push(&self.history_instances);
+        slices.push(&self.history.instances);
         // How many lists are painted before the sidebar's.
         let lists_before_sidebar = slices.len();
         slices.push(&self.sidebar_instances);

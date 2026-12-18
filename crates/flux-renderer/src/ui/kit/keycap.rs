@@ -6,15 +6,7 @@ use flux_types::Rect;
 
 use super::{Band, Canvas, Span, centered, measure};
 
-/// What some keys do: the keys, each drawn as a key cap, and the
-/// words after them ("to navigate").
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeyHint {
-    /// The keys, each drawn as its own key cap.
-    pub keys: Vec<String>,
-    /// The words after the keys: what they do ("to navigate").
-    pub does: String,
-}
+pub use flux_types::KeyHint;
 
 /// A key cap's sizes on this screen, in pixels.
 struct Cap {

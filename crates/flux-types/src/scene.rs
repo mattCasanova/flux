@@ -1,12 +1,13 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Nine regions so far: the footer strip, the sidebar, the settings
+//! Ten regions so far: the footer strip, the sidebar, the settings
 //! page, the palette, the changes columns, the notice, the dialog,
-//! the title bar and the find bar. The panes and the other chrome
-//! still arrive by their own calls.
+//! the title bar, the find bar and the history panel. The panes and
+//! the other chrome still arrive by their own calls.
 
 use crate::changes::{ChangesLook, ChangesView};
 use crate::dialog::{Dialog, DialogHit};
+use crate::history::HistoryPanel;
 use crate::notice::NoticeTone;
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
@@ -17,7 +18,8 @@ use crate::{FooterLook, FooterView, Rect};
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
-/// columns, the notice, the dialog, the title bar and the find bar.
+/// columns, the notice, the dialog, the title bar, the find bar and
+/// the history panel.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -43,6 +45,9 @@ pub struct Scene {
     /// The find bar, when one is up. Drawing paints it. None leaves
     /// the one up until it is taken down on its own.
     pub find: Option<FindStrip>,
+    /// The history panel, when one is up. Drawing paints it. None
+    /// leaves the one up until it is taken down on its own.
+    pub history: Option<HistoryPanel>,
 }
 
 /// The find bar: the text being searched for, and where among the

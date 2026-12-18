@@ -180,6 +180,8 @@ fn places_of_lists(out: &mut String, camera: &Camera) {
             hints: key_hints(case.hints),
         };
         renderer.set_history_panel(Some(&panel));
+        // A scene that does not name the panel leaves it up.
+        renderer.draw(&Scene::default());
         let (rows, rect) = (renderer.history_rows(), renderer.history_panel_rect());
         writeln!(out, "history {} rows={rows:?} rect={rect:?}", case.name).unwrap();
         renderer.set_history_panel(None);

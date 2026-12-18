@@ -143,6 +143,9 @@ pub(crate) struct App {
     pub(crate) dialog_drawn: Option<flux_types::DialogStrip>,
     /// The find bar last handed to the renderer. None when it is closed.
     pub(crate) find_drawn: Option<flux_types::FindStrip>,
+    /// The history panel last handed to the renderer. None when it
+    /// is down.
+    pub(crate) history_drawn: Option<flux_types::HistoryPanel>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -238,6 +241,7 @@ impl App {
             notice_drawn: None,
             dialog_drawn: None,
             find_drawn: None,
+            history_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

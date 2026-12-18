@@ -41,33 +41,37 @@ impl App {
             None => super::MenuRoom::default(),
         };
         let menu = self.menu_shown(menu_room);
-        let Some(renderer) = &mut self.view.renderer else {
-            return;
-        };
-        renderer.set_input_bars(&bars);
-        renderer.set_history_panel(history.as_ref());
+        let shown = history;
+        {
+            let Some(renderer) = &mut self.view.renderer else {
+                return;
+            };
+            renderer.set_input_bars(&bars);
+            renderer.set_history_panel(shown.as_ref());
 
-        // Autocomplete popup, anchored at the focused pane's cursor.
-        if let (Some(menu), Some(at)) = (menu, anchor) {
-            renderer.set_autocomplete_popup(&flux_renderer::CompletionMenu {
-                candidates: &menu.candidates,
-                selected: menu.selected,
-                pane_x: at.pane_x,
-                pane_w: at.pane_width,
-                col: at.col + flux_renderer::INPUT_PREFIX_COLS,
-                // Above the cursor's row; below the last line typed.
-                row_y: match menu.side {
-                    flux_renderer::MenuSide::Above => at.row_y,
-                    flux_renderer::MenuSide::Below => at.last_row_y,
-                },
-                side: menu.side,
-                count: menu.count,
-                band: menu.band,
-                detail: menu.detail.as_ref(),
-            });
-        } else if !matches!(self.overlays.popup, PopupState::Search) {
-            renderer.hide_autocomplete_popup();
+            // Autocomplete popup, anchored at the focused pane's cursor.
+            if let (Some(menu), Some(at)) = (menu, anchor) {
+                renderer.set_autocomplete_popup(&flux_renderer::CompletionMenu {
+                    candidates: &menu.candidates,
+                    selected: menu.selected,
+                    pane_x: at.pane_x,
+                    pane_w: at.pane_width,
+                    col: at.col + flux_renderer::INPUT_PREFIX_COLS,
+                    // Above the cursor's row; below the last line typed.
+                    row_y: match menu.side {
+                        flux_renderer::MenuSide::Above => at.row_y,
+                        flux_renderer::MenuSide::Below => at.last_row_y,
+                    },
+                    side: menu.side,
+                    count: menu.count,
+                    band: menu.band,
+                    detail: menu.detail.as_ref(),
+                });
+            } else if !matches!(self.overlays.popup, PopupState::Search) {
+                renderer.hide_autocomplete_popup();
+            }
         }
+        self.history_drawn = shown;
     }
 
     /// Lay out the input bar of every pane at a prompt, with what

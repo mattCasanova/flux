@@ -39,7 +39,7 @@ mod tests {
         ("dialog.rs", include_str!("../dialog.rs")),
         ("footer.rs", include_str!("../footer.rs")),
         ("footer/layout.rs", include_str!("../footer/layout.rs")),
-        ("history.rs", include_str!("../history.rs")),
+        ("history/mod.rs", include_str!("../history/mod.rs")),
         ("overlay.rs", include_str!("../overlay.rs")),
         ("overlay/layout.rs", include_str!("../overlay/layout.rs")),
         ("overlay/paint.rs", include_str!("../overlay/paint.rs")),

@@ -13,39 +13,11 @@ use crate::renderer::Renderer;
 use crate::ui::kit::{self, Band, Canvas, ListRow, Span, measure};
 use flux_types::{Node, Rect, num};
 
+mod place;
+
 pub use crate::ui::kit::keycap::KeyHint;
-
-/// One command in the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HistoryRow {
-    /// The command line, as it was run.
-    pub command: String,
-    /// When it ran, in words ("2 hours ago"); empty if not known.
-    pub when: String,
-}
-
-/// The list, placed by the app: it stands on `bottom` (the top of
-/// the pane's input bar), from `x`, `width` pixels wide.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HistoryPanel {
-    /// Left edge of the panel, in pixels.
-    pub x: f32,
-    /// The y the panel stands on, in pixels: the top of the pane's
-    /// input bar.
-    pub bottom: f32,
-    /// Width of the panel, in pixels.
-    pub width: f32,
-    /// The line over the rows: what this is, and what is being
-    /// searched for if anything is.
-    pub title: String,
-    /// Oldest first. No more than fit: see
-    /// [`Renderer::history_measures`].
-    pub rows: Vec<HistoryRow>,
-    /// The lit row, if any row is.
-    pub selected: Option<usize>,
-    /// The line under the rows: how to move and how to leave.
-    pub hints: Vec<KeyHint>,
-}
+pub use flux_types::{HistoryPanel, HistoryRow};
+pub(crate) use place::Place;
 
 /// What of the history panel a point is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,41 +213,62 @@ impl Renderer {
     }
 
     /// Show the history panel, or take it down.
+    ///
+    /// The same panel, on the same screen, is left as it is. None
+    /// takes it down.
     pub fn set_history_panel(&mut self, panel: Option<&HistoryPanel>) {
-        if panel.is_none() && self.history_instances.is_empty() {
+        let Some(panel) = panel else {
+            self.hide_history();
+            return;
+        };
+        let screen = self.screen();
+        if self.history.same(panel, &screen) {
             return;
         }
-        let mut instances = std::mem::take(&mut self.history_instances);
+        self.paint_history(panel);
+        self.history.keep(panel, screen);
+    }
+
+    /// Draw `panel` and remember where its rows are.
+    fn paint_history(&mut self, panel: &HistoryPanel) {
+        let row_h = self.history_row_height();
+        let ui = self.ui.clone();
+        let mut instances = std::mem::take(&mut self.history.instances);
         instances.clear();
-        self.history_rows = None;
-        self.history_rect = None;
-        if let Some(panel) = panel {
-            let row_h = self.history_row_height();
-            let ui = self.ui.clone();
-            let mut canvas = self.canvas(&ui, &mut instances);
-            let plan = Plan::of(&canvas, panel, row_h);
-            draw_background(&mut canvas, &plan);
-            draw_title(&mut canvas, panel, &plan);
-            for (index, row) in panel.rows.iter().enumerate() {
-                draw_row(&mut canvas, panel, index, row, &plan);
-            }
-            draw_hints(&mut canvas, panel, &plan);
-            self.history_rows = Some((plan.rows_top(), row_h, panel.rows.len()));
-            self.history_rect = Some(plan.rect);
+        let mut canvas = self.canvas(&ui, &mut instances);
+        let plan = Plan::of(&canvas, panel, row_h);
+        draw_background(&mut canvas, &plan);
+        draw_title(&mut canvas, panel, &plan);
+        for (index, row) in panel.rows.iter().enumerate() {
+            draw_row(&mut canvas, panel, index, row, &plan);
         }
-        self.history_instances = instances;
+        draw_hints(&mut canvas, panel, &plan);
+        self.history.rows = Some((plan.rows_top(), row_h, panel.rows.len()));
+        self.history.rect = Some(plan.rect);
+        self.history.instances = instances;
+        self.rebuild_combined_buffer();
+    }
+
+    /// Take the panel down. One that is already down is left, and
+    /// nothing is sent.
+    fn hide_history(&mut self) {
+        if self.history.instances.is_empty() {
+            self.history.stale();
+            return;
+        }
+        self.history.take_down();
         self.rebuild_combined_buffer();
     }
 
     /// Where the panel's rows are on screen: the top of the first,
     /// the height of each, and how many. `None` when it is not shown.
     pub const fn history_rows(&self) -> Option<(f32, f32, usize)> {
-        self.history_rows
+        self.history.rows
     }
 
     /// The whole panel's place on screen, if it is shown.
     pub const fn history_panel_rect(&self) -> Option<Rect> {
-        self.history_rect
+        self.history.rect
     }
 
     /// What of the history panel (`x`, `y`), in pixels, is over.
@@ -286,8 +279,8 @@ impl Renderer {
     /// panel is not up.
     #[must_use]
     pub fn history_hit(&self, x: f32, y: f32) -> Option<HistoryHit> {
-        let area = self.history_rect?;
-        history_tree(area, self.history_rows).hit(x, y).copied()
+        let area = self.history.rect?;
+        history_tree(area, self.history.rows).hit(x, y).copied()
     }
 }
 
