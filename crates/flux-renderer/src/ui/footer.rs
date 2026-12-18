@@ -259,7 +259,7 @@ impl Renderer {
         instances.clear();
         let mut canvas = self.canvas(&screen.ui, &mut instances);
         // Monospace: one letter's width is every cell's.
-        let cell = (canvas.code("0", size).width, ui_line_height(size));
+        let cell = canvas.code_cell(size);
         let layout = Layout::new(rect, scale, cell, size);
         let chips = paint(&mut canvas, &layout, view, &look, screen.ground);
         self.footer.instances = instances;

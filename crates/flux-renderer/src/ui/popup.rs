@@ -52,21 +52,21 @@ impl Renderer {
         instances.clear();
         self.forget_menu();
         if !candidates.is_empty() {
-            let style = self.default_style;
-            let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
+            let row_h = list_row_height(self.ui_scale);
             let ui = self.ui.clone();
             let window_w = num::f32_from_u32(self.gpu.surface_config.width);
             let mut canvas = self.canvas(&ui, &mut instances);
             if let Some(menu) = Menu::place(&mut canvas, asked, row_h) {
-                menu.draw(&mut canvas, candidates, selected, style);
+                menu.draw(&mut canvas, candidates, selected);
                 // The card beside it, level with the lit row, where
                 // a side has room for it.
                 let lit_row = selected.min(candidates.len() - 1);
                 let bounds = Span::new(asked.pane_x, window_w);
-                let card = detail
-                    .and_then(|detail| DetailCard::place(&canvas, detail, &menu, lit_row, bounds));
+                let card = detail.and_then(|detail| {
+                    DetailCard::place(&mut canvas, detail, &menu, lit_row, bounds)
+                });
                 if let (Some(card), Some(detail)) = (&card, detail) {
-                    card.draw(&mut canvas, detail, style);
+                    card.draw(&mut canvas, detail);
                 }
                 self.menu = MenuPlace {
                     rows: Some(menu.rows()),
@@ -90,7 +90,7 @@ impl Renderer {
     /// for one below. The app gives no more: a taller menu would
     /// cover the line being typed, or run off the window.
     pub fn autocomplete_fit(&self, room: f32) -> usize {
-        let row_h = list_row_height(self.atlas.cell_height, self.ui_scale);
+        let row_h = list_row_height(self.ui_scale);
         let frame = (self.px(measure::MENU_PAD) + self.px(measure::MENU_MARGIN)) * 2.0;
         num::usize_from_f32(((room - frame) / row_h).floor().max(0.0))
     }

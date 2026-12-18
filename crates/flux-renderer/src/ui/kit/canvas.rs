@@ -165,6 +165,13 @@ impl<'a> Canvas<'a> {
         self.atlas.shape_ui(self.queue, text, font)
     }
 
+    /// A cell of the code face at `size` pixels: its width, and the
+    /// height of its line. Code in the chrome is measured in these,
+    /// never in the terminal's cells, whose spacing is the shell's.
+    pub(crate) fn code_cell(&mut self, size: f32) -> (f32, f32) {
+        (self.code("0", size).width, ui_line_height(size))
+    }
+
     /// Draw a shaped line with its left edge at `x` and the top of
     /// its line box at `y`, over whatever is already there.
     pub(crate) fn draw(&mut self, line: &UiLine, x: f32, y: f32, color: Color) {

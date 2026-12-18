@@ -1,7 +1,7 @@
 //! The completion menu itself: how a row's width is shared out, where
 //! the card goes, and its rows.
 
-use crate::atlas::{GlyphStyle, UiLine, UiWeight};
+use crate::atlas::{UiLine, UiWeight};
 use crate::ui::completion::{CompletionMenu, MenuSide, PopupKind};
 use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, measure};
 use flux_types::{Color, Rect, UiColors, num};
@@ -130,6 +130,8 @@ pub(super) struct Menu {
     /// The top and bottom its card stays between.
     pub(super) band: (f32, f32),
     columns: MenuColumns,
+    /// One cell of a name, in the code face it is drawn in.
+    name_cell: f32,
     /// The space inside the card's edge, and inside each end of a row.
     pub(super) pad: f32,
     row_pad: f32,
@@ -156,14 +158,17 @@ impl Menu {
         asked: &CompletionMenu<'_>,
         row_h: f32,
     ) -> Option<Self> {
-        let (cell_w, _) = canvas.cell();
+        // A name is measured in cells of the code face it is drawn
+        // in; the menu is placed by the terminal's, as the cursor is.
+        let label_size = canvas.pt(measure::LABEL_PT);
+        let (name_cell, _) = canvas.code_cell(label_size);
+        let (cell_w, cell_h) = canvas.cell();
         let pad = canvas.px(measure::MENU_PAD);
         let row_pad = canvas.px(measure::MENU_ROW_PAD);
         let icon = canvas.px(measure::MENU_ICON);
         let icon_gap = canvas.px(measure::HISTORY_ICON_GAP);
         let label_gap = canvas.px(measure::MENU_LABEL_GAP);
         let margin = canvas.px(measure::MENU_MARGIN);
-        let label_size = canvas.pt(measure::LABEL_PT);
         // A menu of one row has no room for a line under it: what
         // it would say there goes after the row's kind.
         let in_row = asked.count.filter(|_| asked.candidates.len() == 1);
@@ -178,7 +183,7 @@ impl Menu {
         let row = RowWidths {
             fixed: (pad + row_pad) * 2.0 + icon + icon_gap,
             label: label_gap + label_w,
-            cell: cell_w,
+            cell: name_cell,
         };
         let least = canvas.pt(measure::MENU_LEAST);
         let columns = menu_columns(longest, row, least, asked.pane_w - margin * 2.0)?;
@@ -196,13 +201,13 @@ impl Menu {
         );
         // It stands just clear of the cursor's row, and is not
         // pushed off the top of the window.
-        let (_, cell_h) = canvas.cell();
         let top = menu_top(asked.side, asked.row_y, cell_h, height, margin);
         Some(Self {
             rect: Rect::new(left, top, columns.width, height),
             side: asked.side,
             band: asked.band,
             columns,
+            name_cell,
             pad,
             row_pad,
             row_h,
@@ -240,7 +245,6 @@ impl Menu {
         canvas: &mut Canvas<'_>,
         candidates: &[(String, PopupKind)],
         selected: usize,
-        style: GlyphStyle,
     ) {
         canvas.panel(self.rect);
         for (index, ((name, kind), label)) in candidates.iter().zip(&self.labels).enumerate() {
@@ -250,7 +254,7 @@ impl Menu {
                 kind: *kind,
                 lit: index == selected,
             };
-            self.draw_row(canvas, &entry, label, style);
+            self.draw_row(canvas, &entry, label);
         }
         if let Some(count) = &self.count {
             let band = Band::new(
@@ -268,14 +272,7 @@ impl Menu {
 
     /// One row: its icon, as much of its name as it has cells for,
     /// and its kind in words where that is shown.
-    fn draw_row(
-        &self,
-        canvas: &mut Canvas<'_>,
-        entry: &Entry<'_>,
-        label: &UiLine,
-        style: GlyphStyle,
-    ) {
-        let (cell_w, _) = canvas.cell();
+    fn draw_row(&self, canvas: &mut Canvas<'_>, entry: &Entry<'_>, label: &UiLine) {
         let left = self.rect.x;
         let band = Band::new(
             self.rows_top() + num::f32_from_usize(entry.index) * self.row_h,
@@ -292,7 +289,6 @@ impl Menu {
         );
         canvas.list_row(
             band,
-            style,
             &ListRow {
                 mark: entry.lit.then_some(mark),
                 icon: entry.kind.icon(),
@@ -308,7 +304,7 @@ impl Menu {
             let shown = entry.name.chars().count().min(self.columns.name_cells);
             canvas.draw(
                 label,
-                name_x + num::f32_from_usize(shown) * cell_w + self.label_gap,
+                name_x + num::f32_from_usize(shown) * self.name_cell + self.label_gap,
                 band.text_top(self.label_size),
                 dim,
             );
