@@ -99,6 +99,7 @@ fn a_wide_character_carried_over_an_edge_keeps_its_line() {
     let make = Ran::Kept {
         line: "make".into(),
         folder: None,
+        git: None,
     };
     assert_eq!(kept, [make]);
 }

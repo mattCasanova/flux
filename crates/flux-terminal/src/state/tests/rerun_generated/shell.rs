@@ -208,6 +208,7 @@ impl Run {
         let want = ran.clone().map(|(line, folder)| Ran::Kept {
             line,
             folder: Some(folder),
+            git: None,
         });
         match &opened.ran {
             Ran::NotKept => self.counts.not_kept += 1,

@@ -38,6 +38,7 @@ fn kept(line: &str) -> Ran {
     Ran::Kept {
         line: line.into(),
         folder: None,
+        git: None,
     }
 }
 
@@ -55,6 +56,7 @@ fn the_block_a_start_opens_keeps_the_line_and_its_folder() {
     let ls = Ran::Kept {
         line: "ls -la".into(),
         folder,
+        git: None,
     };
     assert_eq!(rans, [ls, Ran::Nothing]);
 }
@@ -407,6 +409,7 @@ fn each_thing_ran_is_found_again_as_itself() {
     let line = Ran::Kept {
         line: "ls".into(),
         folder: folder.clone(),
+        git: None,
     };
     let found = [Ran::Nothing, line, Ran::NotKept, Ran::TooLong].map(|ran| ran.rerun());
     let line = Rerun::Line {

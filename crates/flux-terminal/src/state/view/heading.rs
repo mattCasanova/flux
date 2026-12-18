@@ -63,20 +63,21 @@ impl TerminalState {
 }
 
 /// What `entry`'s heading on grid row `row` says: the folder it ran
-/// in, if known, how long it took and how it failed.
+/// in and what git said of it then, if known, how long it took and
+/// how it failed.
 pub(super) fn heading(entry: &Entry, row: usize) -> Heading {
-    let folder = match &entry.ran {
-        Ran::Kept {
-            folder: Some(folder),
-            ..
-        } => Some(folder.display().to_string()),
-        Ran::Kept { folder: None, .. } | Ran::Nothing | Ran::NotKept | Ran::TooLong => None,
+    let (folder, git) = match &entry.ran {
+        Ran::Kept { folder, git, .. } => (
+            folder.as_ref().map(|folder| folder.display().to_string()),
+            git.as_ref(),
+        ),
+        Ran::Nothing | Ran::NotKept | Ran::TooLong => (None, None),
     };
     Heading {
         row,
         folder,
-        branch: None,
-        changes: None,
+        branch: git.and_then(|git| git.branch.clone()),
+        changes: git.and_then(|git| git.changes.clone()),
         time: entry.span.duration.map(format_duration),
         failed: entry.span.exit_code.filter(|code| *code != 0),
     }

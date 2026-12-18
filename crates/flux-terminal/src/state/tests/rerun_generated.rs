@@ -287,7 +287,7 @@ impl Run {
         let top = -num::i64_from_usize(history);
         let bottom = num::i64_from_usize(ROWS);
         for entry in self.state.tracker.entries() {
-            let Ran::Kept { line, folder } = &entry.ran else {
+            let Ran::Kept { line, folder, .. } = &entry.ran else {
                 continue;
             };
             let first = self.state.tracker.line(history, entry.span.prompt_start);
