@@ -2,9 +2,9 @@
 //! room and the other less.
 
 use flux_mux::{Divider, DividerMove, PaneFloor, SplitAxis};
+use flux_types::Place;
+use flux_types::PointerShape;
 use flux_types::{Point, num};
-use winit::dpi::PhysicalPosition;
-use winit::window::CursorIcon;
 
 use super::super::App;
 use super::Drag;
@@ -16,10 +16,10 @@ const LEAST_PANE_COLS: usize = 20;
 const LEAST_OUTPUT_ROWS: usize = 2;
 
 /// The pointer's shape on a divider of a split along `axis`.
-pub(super) const fn pointer_for(axis: SplitAxis) -> CursorIcon {
+pub(super) const fn pointer_for(axis: SplitAxis) -> PointerShape {
     match axis {
-        SplitAxis::Horizontal => CursorIcon::ColResize,
-        SplitAxis::Vertical => CursorIcon::RowResize,
+        SplitAxis::Horizontal => PointerShape::SplitAcross,
+        SplitAxis::Vertical => PointerShape::SplitDown,
     }
 }
 
@@ -70,7 +70,7 @@ impl App {
 
     /// The pointer moved to `at` while `held` is held. If the drag
     /// can no longer go on, it is cut short.
-    pub(in crate::app) fn drag_divider(&mut self, held: Divider, at: PhysicalPosition<f64>) {
+    pub(in crate::app) fn drag_divider(&mut self, held: Divider, at: Place) {
         if self.overlays.modal_open() {
             return self.cut_divider_drag_short();
         }
@@ -151,6 +151,6 @@ impl App {
 }
 
 /// The pointer's place as the model reads it.
-const fn point(at: PhysicalPosition<f64>) -> Point {
+const fn point(at: Place) -> Point {
     Point::new(num::f32_from_f64(at.x), num::f32_from_f64(at.y))
 }

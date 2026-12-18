@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use flux_renderer::OverlayHit;
+use flux_types::NamedKey;
 use flux_types::num;
-use winit::keyboard::NamedKey;
 
 use crate::app::MenuAnchor;
 use crate::app::mouse::MULTI_CLICK_WINDOW;

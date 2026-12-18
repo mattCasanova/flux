@@ -2,7 +2,7 @@
 //! a row, the empty band over the kept block with it. It never jumps.
 
 use flux_types::CellPos;
-use winit::event::MouseScrollDelta;
+use flux_types::Wheel;
 
 use super::block_menu::{ran, shell_prints};
 use super::rerun::submit;
@@ -39,7 +39,7 @@ fn a_notch_after_a_clear_moves_the_view_down_one_row() {
         f64::from(pane.x + pane.width / 2.0),
         f64::from(pane.y + pane.height / 2.0),
     );
-    t.app.on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0));
+    t.app.on_mouse_wheel(Wheel::Lines(0.0, 1.0));
     let cell_h = t.app.view.renderer.as_ref().unwrap().cell_metrics().height;
     let moved = top_of(&mut t, "a") - tail;
     assert!(

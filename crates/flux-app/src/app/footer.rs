@@ -8,8 +8,8 @@
 use flux_changes::status::Head;
 use flux_git::Changes;
 use flux_renderer::{Chip, ChipKind, FooterLook, FooterView};
+use flux_types::Place;
 use flux_types::{GitState, Rect, ResolvedTheme, num};
-use winit::dpi::PhysicalPosition;
 
 use super::App;
 use super::sidebar::folder_in_full;
@@ -122,7 +122,7 @@ impl App {
     /// folders to `cd` to; on the branch, the branches to check out;
     /// on the count it opens or closes the changes column, as the
     /// chord does. True when it was on the strip.
-    pub(super) fn press_on_footer(&mut self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn press_on_footer(&mut self, pos: Place) -> bool {
         let (x, y) = (num::f32_from_f64(pos.x), num::f32_from_f64(pos.y));
         if !self.footer_rect().is_some_and(|rect| inside(rect, x, y)) {
             return false;

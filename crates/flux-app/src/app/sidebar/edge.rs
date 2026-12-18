@@ -2,7 +2,7 @@
 //! new width.
 
 use flux_types::num;
-use winit::event::{ElementState, MouseButton};
+use flux_types::{Button, Press};
 
 use super::super::App;
 use super::super::mouse::Drag;
@@ -30,27 +30,25 @@ impl App {
     /// edge: a press on it starts a drag, and the release ends one,
     /// writing the new width to the config. True if the event was
     /// the edge's.
-    pub(in crate::app) fn sidebar_edge_button(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-    ) -> bool {
-        if button != MouseButton::Left {
+    pub(in crate::app) fn sidebar_edge_button(&mut self, state: Press, button: Button) -> bool {
+        if button != Button::Left {
             return false;
         }
         let at = self.mouse.last_cursor_pos;
         match state {
-            ElementState::Pressed if self.mouse.in_window && self.on_sidebar_edge(at.x, at.y) => {
+            Press::Pressed if self.mouse.in_window && self.on_sidebar_edge(at.x, at.y) => {
                 self.begin_drag(Drag::SidebarEdge {
                     began_at: self.prefs.config.sidebar.width,
                 });
                 true
             }
-            ElementState::Released if self.mouse.sidebar_drag().is_some() => {
+            Press::Released if self.mouse.sidebar_drag().is_some() => {
                 self.end_sidebar_drag();
                 true
             }
-            _ => false,
+            // A press off the edge, and a release when no drag is
+            // held, are not the edge's.
+            Press::Pressed | Press::Released => false,
         }
     }
 

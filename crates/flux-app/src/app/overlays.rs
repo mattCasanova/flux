@@ -217,7 +217,7 @@ impl App {
     /// on their panel does nothing; one outside it closes the overlay.
     /// Either way the press and its release go no further: nothing
     /// reaches the panes, the sidebar or a running program.
-    pub(super) fn handle_overlay_mouse_press(&mut self, button: winit::event::MouseButton) {
+    pub(super) fn handle_overlay_mouse_press(&mut self, button: flux_types::Button) {
         self.mouse.swallow_release = true;
         if self.asking_to_quit() {
             return self.press_quit_dialog(button);
@@ -281,7 +281,7 @@ impl App {
     /// panel the overlay closes; on the panel but no row, nothing. Only
     /// the left button picks, and not the second click of a
     /// double-click on what opened the overlay.
-    fn row_to_pick(&mut self, button: winit::event::MouseButton) -> Option<usize> {
+    fn row_to_pick(&mut self, button: flux_types::Button) -> Option<usize> {
         let row = match self.overlay_under_pointer() {
             OverlayHit::Outside => {
                 self.close_overlay();
@@ -290,11 +290,10 @@ impl App {
             OverlayHit::Panel => return None,
             OverlayHit::Row(row) => row,
         };
-        (button == winit::event::MouseButton::Left && !self.pointer_is_on_click_guard())
-            .then_some(row)
+        (button == flux_types::Button::Left && !self.pointer_is_on_click_guard()).then_some(row)
     }
 
-    pub(super) fn handle_overlay_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+    pub(super) fn handle_overlay_wheel(&mut self, delta: flux_types::Wheel) {
         if !matches!(
             self.overlays.popup,
             PopupState::Palette | PopupState::Themes
@@ -310,10 +309,8 @@ impl App {
             .as_ref()
             .map_or(16.0, |r| r.cell_metrics().height);
         self.mouse.scroll_accum += match delta {
-            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => {
-                num::f32_from_f64(position.y) / cell_h
-            }
+            flux_types::Wheel::Lines(_, y) => y,
+            flux_types::Wheel::Pixels(position) => num::f32_from_f64(position.y) / cell_h,
         };
         let whole = self.mouse.scroll_accum.trunc();
         if whole == 0.0 {
@@ -394,7 +391,7 @@ impl App {
 
     /// A key while an overlay is open. Always consumed.
     pub(super) fn handle_overlay_key(&mut self, event: &super::KeyInput, action: Option<Action>) {
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::{Key, NamedKey};
 
         // The toggles work from inside any overlay: the same chord
         // closes, another one switches.
@@ -456,14 +453,14 @@ impl App {
 
     /// What a key does to an overlay's list, if anything.
     fn list_move(&self, event: &super::KeyInput) -> Option<ListMove> {
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::{Key, NamedKey};
         Some(match &event.logical {
             Key::Named(NamedKey::ArrowDown) => ListMove::Step(1),
             Key::Named(NamedKey::ArrowUp) => ListMove::Step(-1),
             Key::Named(NamedKey::PageDown) => ListMove::Step(10),
             Key::Named(NamedKey::PageUp) => ListMove::Step(-10),
             Key::Named(NamedKey::Backspace) => ListMove::Backspace,
-            _ => {
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => {
                 // Chords are not query text.
                 if self.modifiers.super_key() || self.modifiers.control_key() {
                     return None;

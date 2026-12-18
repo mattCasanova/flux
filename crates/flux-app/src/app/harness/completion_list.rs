@@ -2,8 +2,8 @@
 //! under the arrows, Tab and the wheel; and whether names that start
 //! with a dot are on it.
 
-use winit::event::MouseScrollDelta;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::Wheel;
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 
@@ -72,7 +72,7 @@ fn the_arrows_scroll_a_list_longer_than_the_menu() {
 fn tab_wraps_round_a_list_longer_than_the_menu() {
     let Some(mut t) = TestApp::new() else { return };
     let dir = menu_of_thirty(&mut t, "scroll-tab");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Tab));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Tab));
     assert_eq!(list(&t), (18, 29, 12), "back from the first to the last");
     t.key(NamedKey::Tab);
     assert_eq!(list(&t), (0, 0, 12), "on from the last to the first");
@@ -94,8 +94,7 @@ fn the_wheel_over_the_menu_scrolls_the_menu_and_not_the_pane() {
     fill_scrollback(&mut t, 0);
     let dir = menu_of_thirty(&mut t, "scroll-wheel");
     let wheel = |t: &mut TestApp, lines: f32| {
-        t.app
-            .on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, lines));
+        t.app.on_mouse_wheel(Wheel::Lines(0.0, lines));
     };
     let card = t
         .app
@@ -134,7 +133,7 @@ fn the_wheel_over_the_menu_scrolls_the_menu_and_not_the_pane() {
 
     // Off the menu the wheel is the pane's, and the menu's list
     // does not move.
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.type_text("cd e");
     t.key(NamedKey::Tab);
     let card = t
@@ -179,12 +178,12 @@ fn hidden_names_are_offered_unless_the_setting_says_not() {
     t.key(NamedKey::Enter);
     assert_eq!(t.input(), "cd .hid/", "the hidden one is last");
 
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.app.prefs.config.completion.show_hidden = false;
     t.type_text("cd ");
     t.key(NamedKey::Tab);
     assert_eq!(t.input(), "cd plain/", "the only one offered");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.type_text("cd .");
     t.key(NamedKey::Tab);
     assert_eq!(t.input(), "cd .hid/", "a dot asks for it all the same");

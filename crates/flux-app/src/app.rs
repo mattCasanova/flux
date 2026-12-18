@@ -30,6 +30,7 @@ mod menu_link;
 mod mouse;
 mod naming;
 mod notice;
+mod os_input;
 mod overlays;
 mod preferences;
 mod quit;
@@ -50,7 +51,7 @@ mod view;
 
 use std::sync::Arc;
 
-use winit::keyboard::ModifiersState;
+use flux_types::Modifiers;
 
 use flux_input::CommandHistory;
 
@@ -138,10 +139,10 @@ pub(crate) struct App {
     /// Current keyboard modifier state, tracked via `ModifiersChanged` events.
     /// Needed for clipboard shortcuts (Cmd+V / Ctrl+Shift+V) since winit's
     /// `KeyEvent` doesn't carry modifier state directly.
-    pub(crate) modifiers: ModifiersState,
+    pub(crate) modifiers: Modifiers,
     /// The key that closed a name field, still held: its repeats do
     /// nothing until it is let go (`naming/keys.rs`).
-    spent_key: Option<winit::keyboard::Key>,
+    spent_key: Option<flux_types::Key>,
     /// The pointer: where it is, what the held button is dragging,
     /// and the run of clicks. The selection itself lives in
     /// `TerminalState` (content-anchored, survives scrolling); see
@@ -219,7 +220,7 @@ impl App {
             settings: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
-            modifiers: ModifiersState::empty(),
+            modifiers: Modifiers::empty(),
             spent_key: None,
             mouse: mouse::MouseState::default(),
             clock_ahead: std::time::Duration::ZERO,

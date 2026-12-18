@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use flux_input::CommandHistory;
 use flux_terminal::pty::PtyEvent;
+use flux_types::Place;
 use flux_types::num;
-use winit::dpi::PhysicalPosition;
-use winit::event::{ElementState, MouseButton};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Button, Press};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::{App, KeyInput, Screen};
 use crate::keys::{Action, Chord, KeySpec};
@@ -272,15 +272,15 @@ impl TestApp {
     /// Press a key with modifiers held. `key` is the unshifted key;
     /// Shift is applied to it as a US keyboard would, and Ctrl turns
     /// a letter's text into its control byte, as winit reports it.
-    pub(super) fn chord(&mut self, mods: ModifiersState, key: Key) {
+    pub(super) fn chord(&mut self, mods: Modifiers, key: Key) {
         // Each modifier going down is a key press of its own, with
         // no text, as a real keyboard sends it.
-        let mut held = ModifiersState::empty();
+        let mut held = Modifiers::empty();
         for (modifier, named) in [
-            (ModifiersState::CONTROL, NamedKey::Control),
-            (ModifiersState::ALT, NamedKey::Alt),
-            (ModifiersState::SHIFT, NamedKey::Shift),
-            (ModifiersState::SUPER, NamedKey::Super),
+            (Modifiers::CONTROL, NamedKey::Control),
+            (Modifiers::ALT, NamedKey::Alt),
+            (Modifiers::SHIFT, NamedKey::Shift),
+            (Modifiers::SUPER, NamedKey::Super),
         ] {
             if mods.contains(modifier) {
                 held |= modifier;
@@ -294,7 +294,7 @@ impl TestApp {
                 let typed: String = if mods.shift_key() {
                     s.chars().map(us_shifted).collect()
                 } else {
-                    s.to_string()
+                    s
                 };
                 let text = match typed.chars().next() {
                     Some(c) if mods.control_key() && c.is_ascii_alphabetic() => {
@@ -307,7 +307,7 @@ impl TestApp {
             other => (other, None),
         };
         self.press(logical, text.as_deref());
-        self.app.modifiers = ModifiersState::empty();
+        self.app.modifiers = Modifiers::empty();
     }
 
     /// Press whatever chord is bound to `action` on this platform.
@@ -334,17 +334,15 @@ impl TestApp {
     // ---- mouse ----
 
     pub(super) fn move_to(&mut self, x: f64, y: f64) {
-        self.app.on_cursor_moved(PhysicalPosition::new(x, y));
+        self.app.on_cursor_moved(Place::new(x, y));
     }
 
     pub(super) fn mouse_down(&mut self) {
-        self.app
-            .on_mouse_button(ElementState::Pressed, MouseButton::Left);
+        self.app.on_mouse_button(Press::Pressed, Button::Left);
     }
 
     pub(super) fn mouse_up(&mut self) {
-        self.app
-            .on_mouse_button(ElementState::Released, MouseButton::Left);
+        self.app.on_mouse_button(Press::Released, Button::Left);
     }
 
     pub(super) fn click(&mut self, x: f64, y: f64) {

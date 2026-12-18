@@ -5,7 +5,7 @@
 
 use flux_renderer::SidebarRow;
 use flux_testlog::logged;
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::app::PopupState;
 use crate::keys::Action;

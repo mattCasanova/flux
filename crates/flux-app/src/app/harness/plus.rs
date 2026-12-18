@@ -7,9 +7,10 @@
 use std::collections::HashMap;
 
 use flux_renderer::OverlayHit;
+use flux_types::NamedKey;
 use flux_types::num;
-use winit::event::{ElementState, MouseButton, WindowEvent};
-use winit::keyboard::NamedKey;
+use flux_types::{Button, Press};
+use winit::event::WindowEvent;
 
 use crate::app::{MenuAnchor, PopupState};
 use crate::keys::{Action, Keymap};
@@ -83,10 +84,10 @@ impl TestApp {
     }
 
     /// Press `button` at (x, y) and let it go.
-    pub(super) fn click_with(&mut self, button: MouseButton, x: f64, y: f64) {
+    pub(super) fn click_with(&mut self, button: Button, x: f64, y: f64) {
         self.move_to(x, y);
-        self.app.on_mouse_button(ElementState::Pressed, button);
-        self.app.on_mouse_button(ElementState::Released, button);
+        self.app.on_mouse_button(Press::Pressed, button);
+        self.app.on_mouse_button(Press::Released, button);
     }
 
     /// The keymap, with `overrides` (action name, chord; empty
@@ -251,12 +252,12 @@ fn nothing_happens_behind_the_menu() {
 fn a_right_or_middle_press_on_the_plus_or_a_row_does_nothing() {
     let Some(mut t) = TestApp::new() else { return };
     let (x, y) = t.plus();
-    for button in [MouseButton::Right, MouseButton::Middle] {
+    for button in [Button::Right, Button::Middle] {
         t.click_with(button, x, y);
         assert!(!t.plus_menu_open(), "{button:?}");
     }
     t.click_plus();
-    for button in [MouseButton::Right, MouseButton::Middle] {
+    for button in [Button::Right, Button::Middle] {
         let (x, y) = t.overlay_row(0);
         t.click_with(button, x, y);
         assert!(t.plus_menu_open(), "{button:?}");

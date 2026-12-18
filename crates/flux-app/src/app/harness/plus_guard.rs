@@ -7,8 +7,8 @@
 //! a press on the plus closes it. A menu opened by no press guards
 //! nothing. The clock is held still: "at once" is no time at all.
 
-use winit::dpi::PhysicalPosition;
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
+use flux_types::Place;
 
 use crate::app::mouse::MULTI_CLICK_WINDOW;
 use crate::keys::Action;
@@ -36,7 +36,7 @@ fn picked_over_a_pane() -> Option<(TestApp, (f64, f64))> {
     assert_eq!(t.tabs(), 2);
     // The premise.
     assert!(!t.app.on_sidebar(x, y));
-    let pane = t.app.term.leaf_at_pixel(PhysicalPosition::new(x, y));
+    let pane = t.app.term.leaf_at_pixel(Place::new(x, y));
     assert_eq!(pane, t.app.term.mux.focused_pane().map(|pane| pane.id));
     fill_scrollback(&mut t, 1);
     Some((t, (x, y)))

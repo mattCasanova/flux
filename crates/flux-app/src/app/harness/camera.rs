@@ -1,7 +1,7 @@
 //! The camera: a tour of the app's screens, saved as pictures when
 //! `FLUX_SNAPSHOT_DIR` is set.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -245,7 +245,7 @@ fn scene_completion_popup(t: &mut TestApp, camera: &Camera) {
     t.key(NamedKey::Tab);
     t.shoot(&camera.dir, "app-popup");
     t.key(NamedKey::Escape);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 }
 
 /// `app-split`: two panes; the right one has a program running.
@@ -382,7 +382,7 @@ fn scene_history(t: &mut TestApp, camera: &Camera) {
     t.key(NamedKey::ArrowUp);
     t.shoot(&camera.dir, "app-history");
     t.key(NamedKey::Escape);
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.type_text("cd");
     t.shoot(&camera.dir, "app-history-search");
     t.key(NamedKey::Escape);
@@ -402,14 +402,14 @@ fn scene_menu(t: &mut TestApp, camera: &Camera) {
     t.key(NamedKey::ArrowDown);
     t.shoot(&camera.dir, "app-menu");
     t.key(NamedKey::Escape);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.type_text("cat crates/flux-terminal/src/state/");
     t.key(NamedKey::Tab);
     t.key(NamedKey::ArrowDown);
     t.key(NamedKey::ArrowDown);
     t.shoot(&camera.dir, "app-menu-file");
     t.key(NamedKey::Escape);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 }
 
 /// `app-ui-large`, `app-ui-large-settings`, `app-ui-large-palette`:

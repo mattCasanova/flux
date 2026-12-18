@@ -3,7 +3,7 @@
 //! said about a copy; the branch as the row showed it. Each test names
 //! the wrong build it fails on.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::Action;
 
@@ -98,8 +98,8 @@ fn run_again_puts_that_blocks_line_in_the_box() {
 
     t.key(NamedKey::Escape);
     t.chord(
-        winit::keyboard::ModifiersState::CONTROL,
-        winit::keyboard::Key::Character("c".into()),
+        flux_types::Modifiers::CONTROL,
+        flux_types::Key::Character("c".into()),
     );
     submit(&mut t, "sleep 9");
     t.feed(0, b"sleep 9\r\n");

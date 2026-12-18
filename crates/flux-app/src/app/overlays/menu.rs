@@ -13,8 +13,8 @@
 //! row's command; after a pick by the pointer the pointer is guarded.
 
 use flux_renderer::OverlayPanel;
-use winit::event::MouseButton;
-use winit::keyboard::{Key, NamedKey};
+use flux_types::Button;
+use flux_types::{Key, NamedKey};
 
 use flux_terminal::state::BlockRef;
 
@@ -90,12 +90,12 @@ impl App {
 
     /// Whether this press is a left press on what opened the open
     /// menu.
-    fn opener_pressed(&mut self, button: MouseButton) -> bool {
+    fn opener_pressed(&mut self, button: Button) -> bool {
         let PopupState::Menu(open) = &self.overlays.popup else {
             return false;
         };
         let anchor = open.anchor;
-        if button != MouseButton::Left || !self.mouse.in_window {
+        if button != Button::Left || !self.mouse.in_window {
             return false;
         }
         let at = self.mouse.last_cursor_pos;
@@ -110,7 +110,7 @@ impl App {
     /// menu closes. Off the panel, any button: it closes. On the panel
     /// but no row: nothing. A left press on a row picks it, but not
     /// where the pointer is guarded. The press goes no further.
-    pub(super) fn press_on_menu(&mut self, button: MouseButton) {
+    pub(super) fn press_on_menu(&mut self, button: Button) {
         if self.opener_pressed(button) {
             return self.close_overlay();
         }
@@ -134,7 +134,8 @@ impl App {
             }
             Key::Named(NamedKey::ArrowDown) => open.menu.step(1),
             Key::Named(NamedKey::ArrowUp) => open.menu.step(-1),
-            _ => return,
+            // Every other key does nothing. Esc is asked before this.
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => return,
         }
         self.refresh_overlay();
     }

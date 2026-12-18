@@ -3,8 +3,8 @@
 //! is drawn, and what gives way to it, are in `naming_rows`.
 
 use flux_renderer::NameField;
+use flux_types::{Key, Modifiers, NamedKey};
 use winit::event::WindowEvent;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::KeyInput;
 use crate::app::event_loop::Loop;
@@ -192,7 +192,7 @@ fn option_held_types_its_character() {
     let Some(mut t) = TestApp::new() else { return };
     t.rename(Action::RenameTab);
     t.type_text("a");
-    t.chord(ModifiersState::ALT, Key::Character("©".into()));
+    t.chord(Modifiers::ALT, Key::Character("©".into()));
     assert_eq!(t.field(), ("a©".into(), 2));
 }
 
@@ -230,7 +230,7 @@ fn esc_changes_nothing_for_a_tab_or_a_group() {
 fn an_empty_name_gives_back_the_default() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::NewGroup);
-    for held in [ModifiersState::SUPER, ModifiersState::CONTROL] {
+    for held in [Modifiers::SUPER, Modifiers::CONTROL] {
         t.name_by(Action::RenameTab, "api");
         t.rename(Action::RenameTab);
         t.chord(held, Key::Named(NamedKey::Backspace));
@@ -263,7 +263,7 @@ fn the_field_stops_at_64_characters() {
     assert_eq!(t.tab_names(), [Some(kept)]);
     t.holding_text(&seventy);
     t.rename(Action::RenameTab);
-    t.chord(ModifiersState::SUPER, Key::Named(NamedKey::Backspace));
+    t.chord(Modifiers::SUPER, Key::Named(NamedKey::Backspace));
     t.act(Action::Paste);
     assert_eq!(t.field(), ("n".repeat(most), most));
 }

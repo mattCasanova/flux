@@ -1,8 +1,8 @@
 //! Overlays are modal: the cheat sheet and the palette, by key and by
 //! mouse.
 
-use winit::event::{ElementState, MouseButton};
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
+use flux_types::{Button, Press};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -223,10 +223,8 @@ impl TestApp {
     /// A right press and its release at (x, y).
     pub(super) fn right_click(&mut self, x: f64, y: f64) {
         self.move_to(x, y);
-        self.app
-            .on_mouse_button(ElementState::Pressed, MouseButton::Right);
-        self.app
-            .on_mouse_button(ElementState::Released, MouseButton::Right);
+        self.app.on_mouse_button(Press::Pressed, Button::Right);
+        self.app.on_mouse_button(Press::Released, Button::Right);
     }
 }
 

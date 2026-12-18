@@ -13,7 +13,7 @@
 //! third click of a triple-click is dead only if it too comes within
 //! that one window from the press that set the guard.
 
-use winit::event::{ElementState, MouseButton};
+use flux_types::{Button, Press};
 
 use super::super::App;
 use super::MULTI_CLICK_WINDOW;
@@ -52,14 +52,9 @@ impl App {
     /// Asked once, in `App::on_mouse_button`, after an open overlay
     /// has had the press: there a press outside still closes it, and
     /// only its rows ask the guard.
-    pub(in crate::app) fn press_on_click_guard(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-    ) -> bool {
-        let taken = state == ElementState::Pressed
-            && button == MouseButton::Left
-            && self.pointer_is_on_click_guard();
+    pub(in crate::app) fn press_on_click_guard(&mut self, state: Press, button: Button) -> bool {
+        let taken =
+            state == Press::Pressed && button == Button::Left && self.pointer_is_on_click_guard();
         if taken {
             self.mouse.swallow_release = true;
         }

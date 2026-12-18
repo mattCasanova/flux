@@ -2,9 +2,9 @@
 //! wheel there scrolls no shell, and the divider beside it drags.
 
 use flux_mux::SplitAxis;
-use winit::dpi::PhysicalPosition;
-use winit::event::MouseScrollDelta;
-use winit::window::CursorIcon;
+use flux_types::Place;
+use flux_types::PointerShape;
+use flux_types::Wheel;
 
 use crate::keys::Action;
 
@@ -84,7 +84,7 @@ fn the_wheel_over_the_column_scrolls_no_shell() {
 /// The wheel up over the column, where shell 0 has no offset and is
 /// sent nothing, then over that shell.
 fn wheel_over_the_column_then_the_shell(t: &mut TestApp) {
-    let up = MouseScrollDelta::LineDelta(0.0, 3.0);
+    let up = Wheel::Lines(0.0, 3.0);
     let (x, y) = t.in_column();
     t.move_to(x, y);
     t.app.on_mouse_wheel(up);
@@ -140,7 +140,7 @@ fn the_divider_beside_the_column_drags() {
     let (_, cols) = t.length(0, SplitAxis::Horizontal);
     let (x, y) = t.on_gap(0);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     t.take_gap(0);
     t.move_to(x - 200.0, y);
     t.mouse_up();
@@ -151,7 +151,7 @@ fn the_divider_beside_the_column_drags() {
 
 /// A block run in the shell, the column open beside it and the shell
 /// in focus, the pointer on the block's header; with where that is.
-fn on_a_block_beside_the_column() -> Option<(TestApp, PhysicalPosition<f64>)> {
+fn on_a_block_beside_the_column() -> Option<(TestApp, Place)> {
     let mut t = TestApp::new()?;
     ran(&mut t, 0, "echo old", &["old"]);
     t.act(Action::ShowChanges);

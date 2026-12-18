@@ -66,7 +66,7 @@ fn bigger_text_answers_to_both_spellings_of_plus() {
     ] {
         let map = Keymap::defaults_for(mac);
         let mut shifted = zoom;
-        shifted |= ModifiersState::SHIFT;
+        shifted |= Modifiers::SHIFT;
         assert_eq!(press(&map, "=", zoom), Some(Action::FontBigger));
         assert_eq!(
             press_shifted(&map, "+", "=", shifted),
@@ -153,8 +153,8 @@ fn named_key_defaults_resolve_when_pressed_on_a_mac() {
         Some(Action::PrevBlock)
     );
     // Plain and Shift+Enter stay with the editor.
-    assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::empty()), None);
-    assert_eq!(named(&mac, NamedKey::Enter, ModifiersState::SHIFT), None);
+    assert_eq!(named(&mac, NamedKey::Enter, Modifiers::empty()), None);
+    assert_eq!(named(&mac, NamedKey::Enter, Modifiers::SHIFT), None);
     assert_eq!(press(&mac, "w", cmd), Some(Action::ClosePane));
     assert_eq!(
         press_shifted(&mac, "W", "w", cmd_shift),
@@ -237,7 +237,7 @@ fn typed_symbol_takes_priority_over_the_base_key() {
 fn numpad_digits_do_not_trigger_navigation_chords() {
     for mac in [true, false] {
         let map = Keymap::defaults_for(mac);
-        for mods in [ModifiersState::empty(), ModifiersState::SHIFT] {
+        for mods in [Modifiers::empty(), Modifiers::SHIFT] {
             assert_eq!(
                 map.action_for(
                     &Key::Character("9".into()),

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use winit::keyboard::{Key, ModifiersState};
+use flux_types::{Key, Modifiers};
 
 use super::Action;
 use super::chord::Chord;
@@ -159,7 +159,7 @@ impl Keymap {
     ///
     /// `logical` is the key as typed (Shift already applied: `!`, `{`);
     /// `unmodified` is the same physical key with no modifiers (`1`,
-    /// `[`) — winit's `key_without_modifiers()`.
+    /// `[`).
     ///
     /// The logical key is matched first, exactly as before. Chords are
     /// written against the base key (`ctrl+shift+1`), though, and with
@@ -178,7 +178,7 @@ impl Keymap {
         &self,
         logical: &Key,
         unmodified: &Key,
-        mods: ModifiersState,
+        mods: Modifiers,
     ) -> Option<Action> {
         let lookup = |key: &Key| {
             Chord::from_event(key, mods).and_then(|chord| self.bindings.get(&chord).copied())

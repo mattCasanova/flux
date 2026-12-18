@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use flux_renderer::{Dialog, DialogHit, NoticeTone};
 use flux_types::num;
-use winit::keyboard::{Key, NamedKey};
+use flux_types::{Key, NamedKey};
 
 use super::sidebar::tab_name;
 use super::{App, KeyInput};
@@ -416,8 +416,8 @@ impl App {
     /// A mouse press with the question up. The left button on a
     /// button answers; any other press, on the box or off it, does
     /// nothing and reaches nothing behind.
-    pub(super) fn press_quit_dialog(&mut self, button: winit::event::MouseButton) {
-        if button != winit::event::MouseButton::Left {
+    pub(super) fn press_quit_dialog(&mut self, button: flux_types::Button) {
+        if button != flux_types::Button::Left {
             return;
         }
         match self.quit_dialog_under_pointer() {

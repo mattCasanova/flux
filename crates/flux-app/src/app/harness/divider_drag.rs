@@ -3,8 +3,8 @@
 //! it. How a drag ends is in `divider_ends`.
 
 use flux_mux::SplitAxis;
+use flux_types::PointerShape;
 use flux_types::{Rect, num};
-use winit::window::CursorIcon;
 
 use crate::keys::Action;
 
@@ -168,9 +168,9 @@ fn dragging_a_divider_resizes_both_panes_as_it_moves() {
     t.mouse_up();
     let (x, y) = t.on_gap(0);
     t.move_to(x - 40.0, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     // The right pane has the focus and the selection. The first change
     // of width drops the selection, as a window resize does.
     assert!(the_second_has_the_focus(&t));
@@ -182,7 +182,11 @@ fn dragging_a_divider_resizes_both_panes_as_it_moves() {
     assert!(the_second_has_the_focus(&t), "the drag moved the focus");
     t.mouse_up();
     assert!(!t.held());
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize, "still on it");
+    assert_eq!(
+        t.app.mouse.pointer,
+        PointerShape::SplitAcross,
+        "still on it"
+    );
 }
 
 /// Stacked: the pointer is the up-and-down arrow, and rows change,
@@ -193,7 +197,7 @@ fn a_stacked_split_drags_up_and_down() {
     t.act(Action::SplitDown);
     let (x, y) = t.on_gap(0);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::RowResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitDown);
     drag_five_cells(&mut t, SplitAxis::Vertical, |_| {});
     t.mouse_up();
     assert!(!t.held());

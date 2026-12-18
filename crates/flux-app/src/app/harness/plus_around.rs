@@ -5,8 +5,8 @@
 //! the plus, and a saved config that hides the sidebar.
 
 use flux_renderer::OverlayHit;
+use flux_types::NamedKey;
 use flux_types::num;
-use winit::keyboard::NamedKey;
 
 use crate::keys::Action;
 

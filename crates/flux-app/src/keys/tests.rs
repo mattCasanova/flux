@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use super::chord::NAMED_KEYS;
 use super::*;
@@ -15,19 +15,19 @@ mod registry;
     clippy::fn_params_excessive_bools,
     reason = "one flag for each modifier key, in the order `Chord` holds them"
 )]
-fn mods(cmd: bool, ctrl: bool, alt: bool, shift: bool) -> ModifiersState {
-    let mut m = ModifiersState::empty();
+fn mods(cmd: bool, ctrl: bool, alt: bool, shift: bool) -> Modifiers {
+    let mut m = Modifiers::empty();
     if cmd {
-        m |= ModifiersState::SUPER;
+        m |= Modifiers::SUPER;
     }
     if ctrl {
-        m |= ModifiersState::CONTROL;
+        m |= Modifiers::CONTROL;
     }
     if alt {
-        m |= ModifiersState::ALT;
+        m |= Modifiers::ALT;
     }
     if shift {
-        m |= ModifiersState::SHIFT;
+        m |= Modifiers::SHIFT;
     }
     m
 }
@@ -43,14 +43,14 @@ fn mac_with(rebound: &[(&str, &str)]) -> Keymap {
 }
 
 /// A key press where Shift does not change the character.
-fn press(map: &Keymap, key: &str, mods: ModifiersState) -> Option<Action> {
+fn press(map: &Keymap, key: &str, mods: Modifiers) -> Option<Action> {
     let key = Key::Character(key.into());
     map.action_for(&key, &key, mods)
 }
 
 /// A key press as winit reports it with Shift held: `typed` is the
 /// logical key, `base` is `key_without_modifiers()`.
-fn press_shifted(map: &Keymap, typed: &str, base: &str, mods: ModifiersState) -> Option<Action> {
+fn press_shifted(map: &Keymap, typed: &str, base: &str, mods: Modifiers) -> Option<Action> {
     map.action_for(
         &Key::Character(typed.into()),
         &Key::Character(base.into()),
@@ -73,6 +73,6 @@ fn agreed(rows: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn press_named(map: &Keymap, key: NamedKey, mods: ModifiersState) -> Option<Action> {
+fn press_named(map: &Keymap, key: NamedKey, mods: Modifiers) -> Option<Action> {
     map.action_for(&Key::Named(key), &Key::Named(key), mods)
 }

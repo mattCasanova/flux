@@ -2,7 +2,7 @@
 //! own, and clear of every line being typed.
 
 use flux_types::num;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -70,7 +70,7 @@ fn the_menu_stays_inside_its_pane_in_a_two_by_two_split() {
             );
         }
         t.key(NamedKey::Escape);
-        t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+        t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

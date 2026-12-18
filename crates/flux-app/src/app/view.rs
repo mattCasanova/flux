@@ -5,8 +5,10 @@ use std::time::Instant;
 
 use winit::window::Window;
 
+use super::os_input;
 use super::{CURSOR_BLINK, Screen};
 use flux_config::FluxConfig;
+use flux_types::PointerShape;
 
 /// The window, the surface it is drawn on, and what the drawing
 /// keeps track of from frame to frame.
@@ -59,6 +61,13 @@ impl View {
             bar_cursor_drawn: false,
             #[cfg(test)]
             redraws_asked: std::cell::Cell::new(0),
+        }
+    }
+
+    /// Draw the pointer as `shape`. No window yet: nothing to tell.
+    pub(super) fn show_pointer(&self, shape: PointerShape) {
+        if let Some(window) = &self.window {
+            window.set_cursor(os_input::cursor_icon(shape));
         }
     }
 

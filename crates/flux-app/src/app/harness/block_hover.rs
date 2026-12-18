@@ -3,7 +3,7 @@
 //! moves the pane under a still pointer, and how many frames each asks
 //! for. Each test names the wrong build it fails on.
 
-use winit::event::MouseScrollDelta;
+use flux_types::Wheel;
 
 use crate::keys::Action;
 
@@ -96,10 +96,10 @@ fn the_wheel_moves_the_dots_with_the_block_under_a_still_pointer() {
     t.move_to(x, y);
     let before = t.app.term.terminal().unwrap().hovered_block();
     let frames = t.frames_asked(|t| {
-        t.app.on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, 3.0));
+        t.app.on_mouse_wheel(Wheel::Lines(0.0, 3.0));
     });
     let after = t.app.term.terminal().unwrap().hovered_block();
-    let row_now = t.app.pixel_to_cell(winit::dpi::PhysicalPosition::new(x, y));
+    let row_now = t.app.pixel_to_cell(flux_types::Place::new(x, y));
     let under = row_now.and_then(|cell| t.app.term.terminal().unwrap().block_at_row(cell.row));
     assert!(before.is_some() && after != before, "{before:?} {after:?}");
     assert_eq!((after, frames), (under, 1));

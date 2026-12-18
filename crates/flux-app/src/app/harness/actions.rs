@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::Action;
 

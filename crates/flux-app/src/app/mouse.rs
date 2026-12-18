@@ -28,11 +28,11 @@ pub(super) use report::{MOUSE_BTN_LEFT, MOUSE_BTN_WHEEL_DOWN, MOUSE_BTN_WHEEL_UP
 use flux_types::num;
 use std::time::{Duration, Instant};
 
-use winit::dpi::PhysicalPosition;
-use winit::event::{ElementState, MouseButton};
+use flux_types::Place;
+use flux_types::{Button, Press};
 
 use flux_types::CellPos;
-use winit::window::CursorIcon;
+use flux_types::PointerShape;
 
 use super::App;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
@@ -64,12 +64,12 @@ pub(crate) enum Drag {
 pub(crate) struct MouseState {
     /// When and where the last press of a run of clicks came, and what
     /// it landed on.
-    last_click: Option<(Instant, PhysicalPosition<f64>, Pressed)>,
+    last_click: Option<(Instant, Place, Pressed)>,
     click_count: u32,
     /// What the left button, if held, is dragging. Set only by
     /// `App::begin_drag`, which settles the drag it replaces.
     drag: Drag,
-    pub(super) last_cursor_pos: PhysicalPosition<f64>,
+    pub(super) last_cursor_pos: Place,
     /// Lines-per-tick drag-autoscroll: positive = scrolling up into
     /// history (pointer above the output), negative = down, 0 = off.
     autoscroll: i32,
@@ -82,17 +82,17 @@ pub(crate) struct MouseState {
     /// whatever sits under the pointer.
     pub(super) swallow_release: bool,
     /// The shape the pointer was last drawn in.
-    pub(super) pointer: CursorIcon,
+    pub(super) pointer: PointerShape,
     /// When and where a press last took a row of the completion menu
     /// or the history panel (or landed on either).
-    pub(super) took_row: Option<(Instant, PhysicalPosition<f64>)>,
+    pub(super) took_row: Option<(Instant, Place)>,
     /// When and where the pointer was when a press changed what lies
     /// under it: a click on one overlay that opened another, or a
     /// press on the sidebar that put another row where it pressed.
     /// For as long as a double-click lasts, and until the pointer
     /// moves away, presses there pick nothing and nothing there is
     /// hovered (see `guard.rs`).
-    pub(super) click_guard: Option<(Instant, PhysicalPosition<f64>)>,
+    pub(super) click_guard: Option<(Instant, Place)>,
     /// The header (`TerminalState::header_at_row`) whose line the
     /// second press of the run under way put in the input box, and
     /// that line: a third press there takes it back (`press.rs`).
@@ -111,12 +111,12 @@ impl Default for MouseState {
             last_click: None,
             click_count: 0,
             drag: Drag::None,
-            last_cursor_pos: PhysicalPosition::new(0.0, 0.0),
+            last_cursor_pos: Place::new(0.0, 0.0),
             autoscroll: 0,
             last_autoscroll: None,
             last_forwarded_cell: None,
             swallow_release: false,
-            pointer: CursorIcon::Default,
+            pointer: PointerShape::Arrow,
             took_row: None,
             click_guard: None,
             filled_from: None,
@@ -207,7 +207,7 @@ impl App {
         self.cut_divider_drag_short();
     }
 
-    pub(super) fn handle_mouse_moved(&mut self, pos: PhysicalPosition<f64>) {
+    pub(super) fn handle_mouse_moved(&mut self, pos: Place) {
         self.hover_under_pointer();
         self.aim_rail();
         // On the panel the pointer is the panel's: the program under
@@ -288,14 +288,14 @@ impl App {
         }
     }
 
-    pub(super) fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) {
-        if button == MouseButton::Right && state == ElementState::Pressed {
+    pub(super) fn handle_mouse_input(&mut self, state: Press, button: Button) {
+        if button == Button::Right && state == Press::Pressed {
             return self.right_press();
         }
-        if !matches!(button, MouseButton::Left) {
+        if !matches!(button, Button::Left) {
             return;
         }
-        if matches!(state, ElementState::Pressed) {
+        if matches!(state, Press::Pressed) {
             let pos = self.mouse.last_cursor_pos;
             if self.press_on_chrome(pos)
                 || self.press_before_the_pane(pos)
@@ -307,7 +307,7 @@ impl App {
 
         // A release on the panel with no drag behind it belongs to
         // nothing under the panel.
-        if matches!(state, ElementState::Released) && !self.mouse.dragging() && {
+        if matches!(state, Press::Released) && !self.mouse.dragging() && {
             let pos = self.mouse.last_cursor_pos;
             self.on_sidebar(pos.x, pos.y)
         } {
@@ -327,16 +327,14 @@ impl App {
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::wants_mouse_reporting);
         match state {
-            ElementState::Pressed if program_wants_mouse && !self.modifiers.shift_key() => {
+            Press::Pressed if program_wants_mouse && !self.modifiers.shift_key() => {
                 self.forward_left_press();
             }
-            ElementState::Pressed => self.handle_mouse_pressed(),
-            ElementState::Released
-                if program_wants_mouse && self.mouse.drag() == Drag::Forwarding =>
-            {
+            Press::Pressed => self.handle_mouse_pressed(),
+            Press::Released if program_wants_mouse && self.mouse.drag() == Drag::Forwarding => {
                 self.forward_left_release();
             }
-            ElementState::Released => self.end_selection_drag(),
+            Press::Released => self.end_selection_drag(),
         }
     }
 
@@ -363,16 +361,14 @@ impl App {
         let shape = self.pointer_shape();
         if shape != self.mouse.pointer {
             self.mouse.pointer = shape;
-            if let Some(window) = &self.view.window {
-                window.set_cursor(shape);
-            }
+            self.view.show_pointer(shape);
         }
     }
 
     /// The shape the pointer is to be drawn in: the first that fits
     /// of the sidebar's edge (held, or under the pointer), a divider
     /// (held, or under the pointer), and the arrow.
-    fn pointer_shape(&self) -> CursorIcon {
+    fn pointer_shape(&self) -> PointerShape {
         let at = self.mouse.last_cursor_pos;
         // Not while text is being selected or a divider is held: that
         // drag may cross the edge, and is not about to take hold of it.
@@ -382,18 +378,18 @@ impl App {
                 && self.mouse.drag() != Drag::Selecting
                 && self.on_sidebar_edge(at.x, at.y));
         if resize {
-            CursorIcon::ColResize
+            PointerShape::SplitAcross
         } else if let Some(axis) = self.divider_pointer() {
             divider::pointer_for(axis)
         } else {
-            CursorIcon::Default
+            PointerShape::Arrow
         }
     }
 
     /// Lines-per-tick the drag wants to autoscroll, from how far the
     /// pointer sits past the output area's top (positive, into
     /// history) or bottom (negative). Farther past the edge = faster.
-    fn autoscroll_demand(&self, pos: PhysicalPosition<f64>) -> i32 {
+    fn autoscroll_demand(&self, pos: Place) -> i32 {
         let Some(renderer) = self.view.renderer.as_ref() else {
             return 0;
         };

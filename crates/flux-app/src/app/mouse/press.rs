@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use winit::dpi::PhysicalPosition;
+use flux_types::Place;
 
 use flux_terminal::state::{Rerun, SelectMode};
 use flux_types::num;
@@ -39,12 +39,7 @@ impl super::MouseState {
     /// a run: the second of a double-click, the third of a triple. A
     /// press is one of a run when it lands on the same spot, on the
     /// same thing, within the double-click window.
-    pub(in crate::app) fn count_click(
-        &mut self,
-        pos: PhysicalPosition<f64>,
-        now: Instant,
-        what: Pressed,
-    ) {
+    pub(in crate::app) fn count_click(&mut self, pos: Place, now: Instant, what: Pressed) {
         let is_repeat = self.last_click.is_some_and(|(at, was, pressed)| {
             now.duration_since(at) < MULTI_CLICK_WINDOW
                 && (was.x - pos.x).abs() < MULTI_CLICK_DIST_PX
@@ -84,7 +79,7 @@ impl App {
     /// below cares). True when the press was taken. Chrome clicks are
     /// whole clicks: their release must not land on the pane as a
     /// click of its own.
-    pub(super) fn press_on_chrome(&mut self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn press_on_chrome(&mut self, pos: Place) -> bool {
         if self.view.sidebar_toggle_at_pixel(pos.x, pos.y) {
             self.mouse.swallow_release = true;
             self.toggle_sidebar();
@@ -108,7 +103,7 @@ impl App {
     /// first took such a row. True when the press was taken. Otherwise the pane
     /// under the pointer has the focus on return, and the press
     /// goes on as a click in it.
-    pub(super) fn press_before_the_pane(&mut self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn press_before_the_pane(&mut self, pos: Place) -> bool {
         // The second press of a double-click whose first took a
         // row: the row is gone from under the pointer, and the
         // pane now there was not what was clicked.

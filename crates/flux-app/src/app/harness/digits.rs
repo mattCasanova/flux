@@ -4,7 +4,7 @@
 //! the sidebar's hints both follow it. Also the most groups there may
 //! be, and a config that binds the go-to-tab keys there are no more.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::{Action, Chord, Keymap};
 

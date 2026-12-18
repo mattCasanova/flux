@@ -3,7 +3,7 @@
 //! is refused by name.
 
 use flux_renderer::{Control, RowPart};
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::{Action, KeySpec};
 use crate::settings::Setting;

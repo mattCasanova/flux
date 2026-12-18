@@ -2,8 +2,8 @@
 //! tab or group that row is.
 
 use flux_renderer::SidebarHit;
+use flux_types::Place;
 use flux_types::num;
-use winit::dpi::PhysicalPosition;
 
 use super::super::App;
 use super::super::mouse::Pressed;
@@ -133,7 +133,7 @@ impl App {
     /// expect, it guards the pointer (see [`Self::meets_what_it_did`]):
     /// a group brought forward puts another row there, and the second
     /// click of a double-click must not land on it.
-    pub(in crate::app) fn press_on_sidebar(&mut self, pos: PhysicalPosition<f64>) {
+    pub(in crate::app) fn press_on_sidebar(&mut self, pos: Place) {
         if self.plus_at_pixel(pos.x, pos.y) {
             self.open_plus_menu();
             // The menu now hangs under the pointer: the second click
@@ -182,7 +182,7 @@ impl App {
 
     /// Note a press at `pos` on row `row`, by what the row stands for:
     /// a press on another row begins a run of clicks of its own.
-    fn count_click_on_row(&mut self, pos: PhysicalPosition<f64>, row: usize) {
+    fn count_click_on_row(&mut self, pos: Place, row: usize) {
         let Some(of) = self.sidebar.row_of.get(row).copied() else {
             // `row_is` says so when the press is acted on.
             return;

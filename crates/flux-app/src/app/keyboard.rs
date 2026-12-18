@@ -29,8 +29,8 @@ use crate::keys::{Action, Area, blocks, edit, groups, panes, scroll, tabs, view}
 use flux_cards::ColumnKey;
 
 /// A key that only changes what other keys mean.
-const fn is_modifier(named: winit::keyboard::NamedKey) -> bool {
-    use winit::keyboard::NamedKey;
+const fn is_modifier(named: flux_types::NamedKey) -> bool {
+    use flux_types::NamedKey;
     matches!(
         named,
         NamedKey::Shift
@@ -447,7 +447,7 @@ impl App {
 
     /// Raw-mode key handling — the PTY owns the keyboard.
     fn handle_keyboard_raw(&mut self, event: &KeyInput) {
-        use winit::keyboard::Key;
+        use flux_types::Key;
 
         // Typing returns a scrolled viewport to the live tail, same as
         // submitting does in cooked mode. No-op on the alt screen where
@@ -472,7 +472,7 @@ impl App {
         // Claude or the running command.
         // (Cmd+Backspace alone goes through, as it always has.)
         if self.modifiers.super_key()
-            && event.logical != Key::Named(winit::keyboard::NamedKey::Backspace)
+            && event.logical != Key::Named(flux_types::NamedKey::Backspace)
         {
             self.view.request_redraw();
             return;

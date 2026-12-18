@@ -2,7 +2,7 @@
 //! all panes.
 
 use flux_types::num;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -71,7 +71,7 @@ fn ctrl_r_searches_the_history() {
     }
     let sent = t.written(0).len();
     t.type_text("dra");
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     assert_eq!(t.history_count(), Some(0), "nothing holds `dra`");
     assert_eq!(t.written(0).len(), sent, "Ctrl+R was sent to the shell");
 
@@ -100,7 +100,7 @@ fn the_search_narrows_as_typed_and_the_arrows_walk_it(t: &mut TestApp) {
     assert_eq!(t.input(), "git pull");
     t.key(NamedKey::ArrowDown);
     assert_eq!(t.input(), "git push");
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     assert_eq!(t.input(), "git pull", "Ctrl+R again is the one before");
     assert_eq!(t.history_count(), Some(2), "and the search goes on");
 }
@@ -108,7 +108,7 @@ fn the_search_narrows_as_typed_and_the_arrows_walk_it(t: &mut TestApp) {
 /// A capital letter: Shift goes down first, and is not a key that
 /// ends the search. The first half of an accent is not one either.
 fn shift_and_half_an_accent_do_not_end_the_search(t: &mut TestApp) {
-    t.chord(ModifiersState::SHIFT, Key::Character("u".into()));
+    t.chord(Modifiers::SHIFT, Key::Character("u".into()));
     assert_eq!(
         t.app.term.input_ref().unwrap().search_query(),
         Some("git pU")
@@ -126,7 +126,7 @@ fn shift_and_half_an_accent_do_not_end_the_search(t: &mut TestApp) {
 /// a second Enter is an ordinary one. `sent` is how much the shell
 /// had been sent before the search.
 fn enter_on_a_search_that_matches_nothing_runs_nothing(t: &mut TestApp, sent: usize) {
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.type_text("x");
     assert_eq!(t.input(), "drax");
     assert_eq!(t.history_count(), Some(0));
@@ -138,7 +138,7 @@ fn enter_on_a_search_that_matches_nothing_runs_nothing(t: &mut TestApp, sent: us
 
 /// Enter runs the command stood on.
 fn enter_runs_the_command_the_search_stands_on(t: &mut TestApp, sent: usize) {
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.rub_out(3);
     t.type_text("cargo");
     t.key(NamedKey::Enter);
@@ -161,7 +161,7 @@ fn leaving_a_recall_takes_the_history_panel_down() {
     ctrl_c_abandons_a_walk_and_esc_brings_nothing_back(&mut t);
     ctrl_c_ends_a_search(&mut t);
     typing_onto_a_recalled_command_makes_it_a_new_one(&mut t);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     an_action_ends_a_search_before_it_acts(&mut t);
 }
 
@@ -170,7 +170,7 @@ fn ctrl_c_abandons_a_walk_and_esc_brings_nothing_back(t: &mut TestApp) {
     t.type_text("draft");
     t.key(NamedKey::ArrowUp);
     assert!(t.history_rows().is_some());
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert_eq!(t.input(), "");
     assert_eq!(t.history_rows(), None);
     let sent = t.written(0);
@@ -181,9 +181,9 @@ fn ctrl_c_abandons_a_walk_and_esc_brings_nothing_back(t: &mut TestApp) {
 
 /// Ctrl+C in a search.
 fn ctrl_c_ends_a_search(t: &mut TestApp) {
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     assert!(t.history_rows().is_some());
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert_eq!(t.input(), "");
     assert_eq!(t.history_rows(), None);
 }
@@ -201,7 +201,7 @@ fn typing_onto_a_recalled_command_makes_it_a_new_one(t: &mut TestApp) {
 /// behind it.
 fn an_action_ends_a_search_before_it_acts(t: &mut TestApp) {
     t.type_text("dra");
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.key(NamedKey::Backspace);
     t.key(NamedKey::Backspace);
     t.key(NamedKey::Backspace);
@@ -277,7 +277,7 @@ fn commands_from_other_terminals_are_in_the_history() {
         ": 100:0;ls\n: 200:0;vim notes.md\n: 300:0;make docs\n",
     )
     .unwrap();
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.type_text("make");
     assert_eq!(t.input(), "make docs", "a search reads it too");
 }

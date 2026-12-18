@@ -1,8 +1,8 @@
 //! Dragging the sidebar's edge to resize it.
 
+use flux_types::NamedKey;
+use flux_types::PointerShape;
 use winit::event::WindowEvent;
-use winit::keyboard::NamedKey;
-use winit::window::CursorIcon;
 
 use crate::keys::Action;
 
@@ -58,9 +58,9 @@ impl BeforeTheDrag {
 /// Near the edge the pointer is the two-way arrow; away, not.
 fn the_pointer_near_the_edge_is_the_two_way_arrow(t: &mut TestApp, edge: f64) {
     t.move_to(edge + 60.0, 400.0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     t.move_to(edge + 2.0, 400.0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
 }
 
 /// A press and release with no move between changes nothing and
@@ -118,7 +118,7 @@ fn a_drag_resizes_as_it_moves_and_saves_when_let_go(
     assert_eq!(t.written(0), before.sent);
     // Let go away from the edge, the pointer is the arrow again.
     t.move_to(before.edge + 400.0, 400.0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
 }
 
 /// It stops at the narrowest and the widest the settings allow.
@@ -159,7 +159,7 @@ fn an_overlay_opening_ends_the_drag(t: &mut TestApp, scratch: &Scratch) {
     t.key(NamedKey::Escape);
     t.move_to(900.0, 400.0);
     assert_eq!(t.app.prefs.config.sidebar.width, 380.0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
 }
 
 /// Hiding the sidebar mid-drag ends it too.
@@ -189,7 +189,7 @@ fn a_rail_has_no_edge_to_drag(t: &mut TestApp) {
     t.settle_rail();
     let rail = f64::from(t.app.sidebar_width_px());
     t.move_to(rail, 400.0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     t.mouse_down();
     t.move_to(rail + 100.0, 400.0);
     t.mouse_up();

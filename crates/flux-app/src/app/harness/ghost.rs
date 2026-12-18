@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use accesskit::ActivationHandler;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -34,7 +34,7 @@ impl TestApp {
     }
 
     fn ctrl(&mut self, letter: &str) {
-        self.chord(ModifiersState::CONTROL, Key::Character(letter.into()));
+        self.chord(Modifiers::CONTROL, Key::Character(letter.into()));
     }
 
     /// The focused input bar as last handed to the renderer: its
@@ -45,7 +45,7 @@ impl TestApp {
     }
 
     fn alt_right(&mut self) {
-        self.chord(ModifiersState::ALT, Key::Named(NamedKey::ArrowRight));
+        self.chord(Modifiers::ALT, Key::Named(NamedKey::ArrowRight));
     }
 }
 
@@ -102,7 +102,7 @@ fn alt_right_takes_a_word_and_otherwise_moves() {
         return;
     };
     t.type_text("git l");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::ArrowRight));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::ArrowRight));
     assert_eq!(t.input(), "git l", "Shift+Right took it");
     t.alt_right();
     assert_eq!(t.input(), "git log");

@@ -1,7 +1,7 @@
 //! A block's heading says the branch and the changes git saw in the
 //! shell's folder when the command was entered.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use super::fake_git::{FakeGit, TWO_FILES};
 use super::test_app::{RUNNING, TestApp, finished};

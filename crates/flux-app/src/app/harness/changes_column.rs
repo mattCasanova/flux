@@ -5,9 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use flux_renderer::{ChangesView, ColumnRow, LineKind};
+use flux_types::Wheel;
+use flux_types::{Key, Modifiers, NamedKey};
 use log::Level;
-use winit::event::MouseScrollDelta;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::links::Open;
 use crate::keys::{Action, Chord, KeySpec, Keymap};
@@ -294,7 +294,7 @@ fn the_wheel_and_page_down_scroll_the_column() {
     assert_eq!(view.scroll_row, 0);
     let (x, y) = t.on_column();
     t.move_to(x, y);
-    t.app.on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, -3.0));
+    t.app.on_mouse_wheel(Wheel::Lines(0.0, -3.0));
     assert_eq!(t.shows().scroll_row, 3);
     t.act(Action::ScrollPageDown);
     let paged = t.shows().scroll_row;
@@ -347,7 +347,7 @@ fn no_default_chord_is_a_bare_column_key() {
             KeySpec::Char(c) => Key::Character(c.to_string().as_str().into()),
             KeySpec::Named(named) => Key::Named(named),
         };
-        let action = keymap.action_for(&key, &key, ModifiersState::empty());
+        let action = keymap.action_for(&key, &key, Modifiers::empty());
         assert_eq!(action, None, "{name} is bound");
     }
 }

@@ -1,23 +1,23 @@
 //! The app's own picture of input and of the surface it draws on.
 //!
-//! winit's `KeyEvent` cannot be built outside winit, and a `Window`
-//! needs a display. Handlers take these small types instead, filled in
-//! from winit at the edge (`App::window_event`), so every key and
-//! mouse path can be driven by a test with no window at all.
+//! A key event cannot be built from the operating system's own type
+//! in a test, and a window needs a display. Handlers take these small
+//! types instead, filled in at the edge (`os_input`), so every key
+//! and pointer path can be driven by a test with no window at all.
 
-use winit::keyboard::Key;
+use flux_types::Key;
 
 /// One key press, as the handlers need it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeyInput {
     /// The key as typed, modifiers applied (`!`, `A`, `Enter`).
     pub logical: Key,
-    /// The same physical key with no modifiers (`1`, `a`) — winit's
-    /// `key_without_modifiers()`. Chords are matched against it.
+    /// The same physical key with no modifiers (`1`, `a`).
+    ///
+    /// Chords are matched against it.
     pub unmodified: Key,
     /// The text the press produces with every modifier applied, if
-    /// any — winit's `text_with_all_modifiers()`. Control characters
-    /// included (`Ctrl+C` is `"\x03"`).
+    /// any. Control characters included (`Ctrl+C` is `"\x03"`).
     pub text: Option<String>,
     /// The key is held down and this is the system repeating it, not
     /// a press.
@@ -25,19 +25,6 @@ pub(crate) struct KeyInput {
 }
 
 impl KeyInput {
-    /// Capture a winit key press.
-    pub(crate) fn from_event(event: &winit::event::KeyEvent) -> Self {
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-        Self {
-            repeat: event.repeat,
-            ..Self::new(
-                event.logical_key.clone(),
-                event.key_without_modifiers(),
-                event.text_with_all_modifiers(),
-            )
-        }
-    }
-
     /// The key press that `chord` stands for, as a US keyboard would
     /// report it: for a menu item to do what its key does.
     pub(crate) fn from_chord(chord: &crate::keys::Chord) -> Self {

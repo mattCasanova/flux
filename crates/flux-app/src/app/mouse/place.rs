@@ -1,6 +1,6 @@
 //! From a pixel to the pane and the cell under it, and back.
 
-use winit::dpi::PhysicalPosition;
+use flux_types::Place;
 
 use flux_types::num;
 use flux_types::{CellPos, Gap};
@@ -51,17 +51,13 @@ impl App {
     /// Map a physical pixel position to a cell of the FOCUSED pane's
     /// grid. Returns `None` outside that pane (padding, other panes,
     /// bottom-anchor blank space above the output, the input bar).
-    pub(in crate::app) fn pixel_to_cell(&self, pos: PhysicalPosition<f64>) -> Option<CellPos> {
+    pub(in crate::app) fn pixel_to_cell(&self, pos: Place) -> Option<CellPos> {
         cell_at(self.focused_pane_geometry()?, pos)
     }
 
     /// As [`Self::pixel_to_cell`], for pane `id`, on screen in the tab
     /// in front.
-    pub(in crate::app) fn pixel_to_cell_in(
-        &self,
-        id: u64,
-        pos: PhysicalPosition<f64>,
-    ) -> Option<CellPos> {
+    pub(in crate::app) fn pixel_to_cell_in(&self, id: u64, pos: Place) -> Option<CellPos> {
         cell_at(self.shown_geometry(id)?, pos)
     }
 
@@ -90,7 +86,7 @@ impl App {
     /// Like `pixel_to_cell`, but clamps to the nearest edge cell so a
     /// drag past the boundary keeps extending the selection. Also
     /// reports which half of the cell the pointer is in.
-    pub(super) fn pixel_to_cell_clamped(&self, pos: PhysicalPosition<f64>) -> (CellPos, bool) {
+    pub(super) fn pixel_to_cell_clamped(&self, pos: Place) -> (CellPos, bool) {
         let (vp, cell_w, cell_h, gap, cols, rows) = self.focused_pane_geometry().unwrap_or((
             flux_types::Rect::new(0.0, 0.0, 0.0, 0.0),
             8.0,
@@ -109,7 +105,7 @@ impl App {
         (CellPos { col, row }, right_side)
     }
 
-    pub(super) fn pointer_in_right_half(&self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn pointer_in_right_half(&self, pos: Place) -> bool {
         self.pixel_to_cell_clamped(pos).1
     }
 }
@@ -117,7 +113,7 @@ impl App {
 /// The cell at `pos` of a pane of `geometry`. None outside its grid
 /// (padding, other panes, the empty band among its rows, the input
 /// bar).
-fn cell_at(geometry: Geometry, pos: PhysicalPosition<f64>) -> Option<CellPos> {
+fn cell_at(geometry: Geometry, pos: Place) -> Option<CellPos> {
     let (vp, cell_w, cell_h, gap, cols, rows) = geometry;
     let x = pos.x - f64::from(vp.x);
     let y = pos.y - f64::from(vp.y);

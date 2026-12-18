@@ -2,9 +2,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use flux_types::Modifiers;
+use flux_types::Place;
 use flux_types::num;
-use winit::dpi::PhysicalPosition;
-use winit::keyboard::ModifiersState;
 
 use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 
@@ -36,7 +36,7 @@ impl TestApp {
             reason = "walks down the pane a cell's height at a time; the bound is the pane's bottom edge in pixels, not a count"
         )]
         while y < f64::from(viewport.y + viewport.height) {
-            let at = self.app.pixel_to_cell(PhysicalPosition::new(x, y));
+            let at = self.app.pixel_to_cell(Place::new(x, y));
             if at.is_some_and(|cell| cell.row == row && cell.col == col) {
                 return (x, y);
             }
@@ -47,10 +47,10 @@ impl TestApp {
 
     fn cmd_click(&mut self, x: f64, y: f64) {
         self.move_to(x, y);
-        self.app.modifiers = ModifiersState::SUPER;
+        self.app.modifiers = Modifiers::SUPER;
         self.mouse_down();
         self.mouse_up();
-        self.app.modifiers = ModifiersState::empty();
+        self.app.modifiers = Modifiers::empty();
     }
 }
 
@@ -217,7 +217,7 @@ fn a_link_under_a_pinned_heading_is_not_clicked() {
     let opened = t.catch_opens();
     t.feed(0, NO_PROMPT);
     t.type_text("links");
-    t.key(winit::keyboard::NamedKey::Enter);
+    t.key(flux_types::NamedKey::Enter);
     let lines: String = (0..80)
         .map(|i| format!("https://example.com/{i}\r\n"))
         .collect::<Vec<_>>()

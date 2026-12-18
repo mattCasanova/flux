@@ -1,7 +1,7 @@
 //! The prompt and the input box: typing, editing, keys sent to a
 //! running program, the colors of the command line and the cursor.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -33,7 +33,7 @@ fn shift_enter_adds_a_line_and_the_whole_block_is_sent_as_one_paste() {
     // The shell asked for bracketed paste, as zsh does.
     t.feed(0, b"\x1b[?2004h");
     t.type_text("for x in 1 2");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     t.type_text("do echo $x; done");
     assert_eq!(t.input(), "for x in 1 2\ndo echo $x; done");
 
@@ -58,7 +58,7 @@ fn keys_go_straight_to_a_running_program() {
     assert_eq!(t.input(), "", "the input box stays out of it");
 
     // Ctrl+C reaches it as the control byte.
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert!(t.written(0).ends_with('\x03'));
 
     // Back at a prompt, typing is the input box's again.
@@ -71,11 +71,11 @@ fn keys_go_straight_to_a_running_program() {
 #[test]
 fn unbound_super_chords_type_nothing() {
     let Some(mut t) = TestApp::new() else { return };
-    t.chord(ModifiersState::SUPER, Key::Character("j".into()));
+    t.chord(Modifiers::SUPER, Key::Character("j".into()));
     assert_eq!((t.input().as_str(), t.written(0).as_str()), ("", ""));
 
     t.feed(0, RUNNING);
-    t.chord(ModifiersState::SUPER, Key::Character("j".into()));
+    t.chord(Modifiers::SUPER, Key::Character("j".into()));
     assert_eq!(t.written(0), "", "nor into a running program");
 }
 
@@ -116,7 +116,7 @@ fn arrows_recall_history_and_move_within_a_multi_line_edit() {
     // In a two-line edit, Up from the second line moves the cursor;
     // only from the first line does it reach for history.
     t.type_text("one");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     t.type_text("two");
     let end = t.cursor();
     t.key(NamedKey::ArrowUp);
@@ -152,7 +152,7 @@ fn editing_keys_edit_the_input_box() {
 fn ctrl_c_at_the_prompt_clears_the_input_box() {
     let Some(mut t) = TestApp::new() else { return };
     t.type_text("half a command");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert_eq!(t.input(), "");
     assert_eq!(t.written(0), "\x03");
 }
@@ -391,9 +391,9 @@ fn a_running_program_is_sent_keys_as_it_asked_for_them() {
 
     // The old way: what it can say, it says; Shift+Enter is Enter.
     let at = t.written(0).len();
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Tab));
-    t.chord(ModifiersState::CONTROL, Key::Named(NamedKey::ArrowRight));
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Tab));
+    t.chord(Modifiers::CONTROL, Key::Named(NamedKey::ArrowRight));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     t.key(NamedKey::F5);
     assert_eq!(sent(&t, at), "\x1b[Z\x1b[1;5C\r\x1b[15~");
 
@@ -401,7 +401,7 @@ fn a_running_program_is_sent_keys_as_it_asked_for_them() {
     // as Claude Code did when captured on 2026-12-15: `CSI > 5 u`).
     t.feed(0, b"\x1b[>5u");
     let at = t.written(0).len();
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     t.key(NamedKey::Enter);
     t.key(NamedKey::Escape);
     t.type_text("a");
@@ -410,6 +410,6 @@ fn a_running_program_is_sent_keys_as_it_asked_for_them() {
     // And off again when it leaves.
     t.feed(0, b"\x1b[<u");
     let at = t.written(0).len();
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     assert_eq!(sent(&t, at), "\r");
 }

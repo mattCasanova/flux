@@ -3,8 +3,8 @@
 //! pointer moves there or a key changes what is under it. The release
 //! gives the pointer back to them.
 
-use winit::keyboard::NamedKey;
-use winit::window::CursorIcon;
+use flux_types::NamedKey;
+use flux_types::PointerShape;
 
 use crate::keys::Action;
 
@@ -107,13 +107,13 @@ fn a_held_divider_keeps_its_shape_over_the_sidebars_edge() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::SplitDown);
     let press = t.take_gap(0);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::RowResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitDown);
     let edge = f64::from(t.app.sidebar_width_px());
     t.move_to(edge + 1.0, press.1);
     assert!(
         t.app.on_sidebar_edge(edge + 1.0, press.1),
         "not on the edge"
     );
-    assert_eq!(t.app.mouse.pointer, CursorIcon::RowResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitDown);
     t.mouse_up();
 }

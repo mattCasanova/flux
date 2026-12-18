@@ -6,8 +6,8 @@
 
 use super::{ChangesHit, ChangesLook, ChangesView};
 use crate::core::CellInstance;
-use crate::ui::kit::{Screen, Sends, contains};
-use flux_types::Rect;
+use crate::ui::kit::{Screen, Sends};
+use flux_types::{Node, Rect};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The column of each surface that shows one, by the surface's id;
@@ -115,17 +115,19 @@ pub(crate) struct Drawn {
     pub(crate) instances: Vec<CellInstance>,
     /// The rect it was drawn in.
     rect: Rect,
-    /// What can be pressed, and where, in the order drawn: a later
-    /// place lies over an earlier one.
-    hits: Vec<(Rect, ChangesHit)>,
+    /// The column, and each place on it that can be pressed. A later
+    /// child lies over an earlier one. A child's rect is inside the
+    /// column, not the window.
+    places: Node<ChangesHit>,
     /// What it was drawn from; `None` once its glyphs went stale.
     from: Option<DrawnFrom>,
 }
 
 impl Drawn {
     /// A column of `instances` and `hits`, drawn in `rect` from
-    /// `from`.
-    pub(super) const fn new(
+    /// `from`. Each hit's rect is in window coordinates, as it was
+    /// drawn, and is stored inside the column.
+    pub(super) fn new(
         instances: Vec<CellInstance>,
         hits: Vec<(Rect, ChangesHit)>,
         rect: Rect,
@@ -134,7 +136,7 @@ impl Drawn {
         Self {
             instances,
             rect,
-            hits,
+            places: column_places(rect, hits),
             from: Some(from),
         }
     }
@@ -153,19 +155,32 @@ impl Drawn {
     /// column itself. A place holds its left and top edges, not its
     /// right and bottom ones.
     pub(crate) fn hit(&self, x: f32, y: f32) -> ChangesHit {
-        if !contains(&self.rect, x, y) {
-            return ChangesHit::Outside;
-        }
-        match self
-            .hits
-            .iter()
-            .rev()
-            .find(|(rect, _)| contains(rect, x, y))
-        {
-            Some((_, hit)) => *hit,
-            None => ChangesHit::Column,
+        match self.places.hit(x, y) {
+            Some(hit) => *hit,
+            None => ChangesHit::Outside,
         }
     }
+}
+
+/// The column as a parent, and each pressable place as a child.
+///
+/// `hits` are in window coordinates, in the order they were drawn.
+/// A child is stored inside the column: its origin is the column's
+/// top-left. The last child is the one in front.
+fn column_places(rect: Rect, hits: Vec<(Rect, ChangesHit)>) -> Node<ChangesHit> {
+    let mut column = Node::new(rect, Some(ChangesHit::Column));
+    for (place, hit) in hits {
+        column.push(Node::new(
+            Rect::new(
+                place.x - rect.x,
+                place.y - rect.y,
+                place.width,
+                place.height,
+            ),
+            Some(hit),
+        ));
+    }
+    column
 }
 
 /// The card a hit is on, if it is on one.

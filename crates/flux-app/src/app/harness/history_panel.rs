@@ -2,7 +2,7 @@
 //! rows.
 
 use flux_types::num;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -158,7 +158,7 @@ fn the_history_panel_and_the_completion_menu_take_turns() {
     t.type_text("cd al");
     t.key(NamedKey::Tab);
     assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     assert_eq!(
         t.app.term.input_ref().unwrap().search_query(),

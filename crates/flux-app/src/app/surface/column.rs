@@ -11,10 +11,10 @@ use flux_changes::diff::FileDiff;
 use flux_git::{AskError, Hub, Root, RootIs};
 use flux_renderer::{ChangesHit, NoticeTone};
 use flux_terminal::PaneId;
+use flux_types::Place;
+use flux_types::Wheel;
 use flux_types::num;
-use winit::dpi::PhysicalPosition;
-use winit::event::MouseScrollDelta;
-use winit::keyboard::{Key, ModifiersState};
+use flux_types::{Key, Modifiers};
 
 use super::{Shown, Shows};
 use crate::app::App;
@@ -199,13 +199,13 @@ impl App {
 
     /// A left press at `pos` on column `id`: on a card, a chevron or
     /// a button, the column acts on it.
-    pub(super) fn press_on_column(&mut self, id: PaneId, pos: PhysicalPosition<f64>) {
+    pub(super) fn press_on_column(&mut self, id: PaneId, pos: Place) {
         let hit = self.column_hit(id, pos);
         self.act_on_column(id, |column, _| column.press(hit));
     }
 
     /// The wheel over column `id`: whole lines scroll it.
-    pub(in crate::app) fn wheel_on_column(&mut self, id: PaneId, delta: MouseScrollDelta) {
+    pub(in crate::app) fn wheel_on_column(&mut self, id: PaneId, delta: Wheel) {
         let Some(lines) = self.wheel_lines(delta) else {
             return;
         };
@@ -250,7 +250,7 @@ impl App {
     }
 
     /// What of column `id`, as last drawn, is at `pos`.
-    fn column_hit(&self, id: PaneId, pos: PhysicalPosition<f64>) -> ChangesHit {
+    fn column_hit(&self, id: PaneId, pos: Place) -> ChangesHit {
         let Some(renderer) = self.view.renderer.as_ref() else {
             return ChangesHit::Outside;
         };
@@ -328,7 +328,7 @@ impl App {
 }
 
 /// The column's own key for `key` held with `mods`, if it is one.
-fn column_key(key: &Key, mods: ModifiersState) -> Option<ColumnKey> {
+fn column_key(key: &Key, mods: Modifiers) -> Option<ColumnKey> {
     let pressed = Chord::from_event(key, mods)?;
     COLUMN_KEYS
         .iter()

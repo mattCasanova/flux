@@ -37,7 +37,7 @@ impl App {
     /// Handle a key while the search bar is open. Always consumes the
     /// key — the bar owns the keyboard until Esc.
     pub(super) fn handle_search_key(&mut self, event: &super::KeyInput) -> bool {
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::{Key, NamedKey};
 
         match &event.logical {
             Key::Named(NamedKey::Escape) => {
@@ -65,7 +65,8 @@ impl App {
                 self.apply_search_query();
                 return true;
             }
-            _ => {}
+            // Every other key is query text, taken below.
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => {}
         }
         // Cmd-chords (Cmd+F again, Cmd+C…) are not query text.
         if self.modifiers.super_key() || self.modifiers.control_key() {

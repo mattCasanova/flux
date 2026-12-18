@@ -5,9 +5,9 @@
 use std::path::PathBuf;
 
 use flux_testlog::logged;
+use flux_types::{Key, Modifiers, NamedKey};
 use log::Level;
 use winit::event::WindowEvent;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -236,7 +236,7 @@ fn a_drop_during_a_history_search_keeps_what_a_paste_keeps() {
         t.ran("git pull");
         t.ran("git push");
         t.type_text(draft);
-        t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+        t.chord(Modifiers::CONTROL, Key::Character("r".into()));
         t.type_text(search);
         assert!(t.history_count().is_some(), "{search:?}: the search is on");
         t.drop_file(PHOTO);
@@ -252,7 +252,7 @@ fn a_drop_during_a_history_search_keeps_what_a_paste_keeps() {
 fn a_refused_drop_leaves_the_search_and_the_menu_as_they_were() {
     let Some(mut t) = TestApp::new() else { return };
     t.ran("git pull");
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.type_text("pul");
     t.drop_file("/tmp/a\nid");
     assert_eq!(t.notice_text(), "that file's name cannot be typed");

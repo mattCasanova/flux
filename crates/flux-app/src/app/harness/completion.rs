@@ -1,7 +1,7 @@
 //! The completion menu: Tab, picking, its card, and how it fits on
 //! screen.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -25,9 +25,9 @@ fn tab_completes_paths_and_enter_picks_from_the_menu_without_submitting() {
     );
 
     one_match_is_completed_in_place(&mut t);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     enter_fills_in_the_pick_from_the_menu_and_runs_nothing(&mut t);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     escape_closes_the_menu_and_leaves_the_text_alone(&mut t);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -182,7 +182,7 @@ fn the_completion_menu_shows_only_what_fits_above_the_cursor() {
     assert_eq!(t.input(), "cd entry03/", "the first row shown");
 
     // The interface at its largest, in the same short window.
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.app.prefs.config.ui.font_size = 24.0;
     t.app.apply_ui_font();
     t.type_text("cd e");
@@ -208,7 +208,7 @@ fn with_no_folder_from_the_shell_only_whole_paths_complete() {
     t.type_text(&format!("cd {}/on", dir.display()));
     t.key(NamedKey::Tab);
     assert_eq!(t.input(), format!("cd {}/only/", dir.display()));
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 
     let ((), log) = flux_testlog::logged(|| {
         t.type_text("cd secretname");
@@ -360,7 +360,7 @@ fn the_completion_card_is_fresh_and_clear_of_the_sidebar() {
     t.key(NamedKey::Tab);
     assert_eq!(facts(&t).unwrap()[0], "File · 90 KB");
     t.key(NamedKey::Escape);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 
     // The cursor far to the right in a narrow window: the card goes
     // left of the menu, and not under the sidebar.

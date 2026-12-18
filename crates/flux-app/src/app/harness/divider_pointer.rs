@@ -1,8 +1,8 @@
 //! What the pointer is drawn as on and off a gap, and what a press on
 //! one leaves for the presses after it.
 
-use winit::keyboard::NamedKey;
-use winit::window::CursorIcon;
+use flux_types::NamedKey;
+use flux_types::PointerShape;
 
 use crate::keys::Action;
 
@@ -23,7 +23,7 @@ impl TestApp {
         }
         let (x, y) = self.on_gap(0);
         self.move_to(x, y);
-        assert_eq!(self.app.mouse.pointer, CursorIcon::Default, "quit {quit}");
+        assert_eq!(self.app.mouse.pointer, PointerShape::Arrow, "quit {quit}");
     }
 }
 
@@ -47,10 +47,10 @@ fn a_press_on_a_gap_draws_the_pointer_for_it() {
     t.key(NamedKey::Escape);
     assert!(!t.overlay());
     // Set-up: no key draws the pointer again.
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     t.mouse_down();
     assert!(t.held());
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     t.mouse_up();
 }
 
@@ -61,9 +61,9 @@ fn leaving_the_window_from_a_gap_draws_the_arrow() {
     let Some(mut t) = split_app() else { return };
     let (x, y) = t.on_gap(0);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     t.app.on_cursor_left();
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
 }
 
 /// A double-click on a gap: the second press takes the divider as the

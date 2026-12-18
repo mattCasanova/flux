@@ -128,7 +128,7 @@ impl TestApp {
     /// Press Backspace `times` times.
     pub(super) fn rub_out(&mut self, times: usize) {
         for _ in 0..times {
-            self.key(winit::keyboard::NamedKey::Backspace);
+            self.key(flux_types::NamedKey::Backspace);
         }
     }
 

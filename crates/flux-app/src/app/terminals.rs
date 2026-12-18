@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use flux_input::InputEditor;
 use flux_terminal::state::TerminalState;
-use winit::dpi::PhysicalPosition;
+use flux_types::Place;
 
 use super::session::Session;
 use crate::mux::{MuxState, Page, Pane};
@@ -102,7 +102,7 @@ impl Terminals {
 
     /// Which leaf of the current tab, pane or surface, a pixel lands
     /// in, if any.
-    pub(crate) fn leaf_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<u64> {
+    pub(crate) fn leaf_at_pixel(&self, pos: Place) -> Option<u64> {
         let tab = self.mux.focused_tab()?;
         tab.visible_leaves().into_iter().find_map(|leaf| {
             let r = leaf.viewport();

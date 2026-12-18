@@ -16,8 +16,8 @@ use std::collections::{HashMap, HashSet};
 use flux_git::Root;
 use flux_renderer::{ChangesHit, ChangesLook, NoticeTone};
 use flux_terminal::PaneId;
+use flux_types::Place;
 use flux_types::{Color, ResolvedTheme};
-use winit::dpi::PhysicalPosition;
 
 use super::App;
 use crate::mux::Leaf;
@@ -276,7 +276,7 @@ impl App {
     /// no run of clicks, no link, nothing sent to a program, and its
     /// release is swallowed. The column acts on what it was on. True
     /// when the press was on a surface.
-    pub(super) fn press_on_surface(&mut self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn press_on_surface(&mut self, pos: Place) -> bool {
         let Some(id) = self.surface_at(pos) else {
             return false;
         };
@@ -295,7 +295,7 @@ impl App {
 
     /// The surface of the tab in front under `pos`, if a surface is
     /// there.
-    fn surface_at(&self, pos: PhysicalPosition<f64>) -> Option<PaneId> {
+    fn surface_at(&self, pos: Place) -> Option<PaneId> {
         let id = self.term.leaf_at_pixel(pos)?;
         let tab = self.term.mux.focused_tab()?;
         let surface = tab.surfaces().into_iter().any(|surface| surface.id() == id);

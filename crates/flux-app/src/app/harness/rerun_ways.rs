@@ -7,7 +7,7 @@
 //! Enter, the line that sources the shell integration. Each test
 //! names the wrong build it fails on.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -25,7 +25,7 @@ fn the_menu_and_the_palette_put_the_line_back() {
     t.app.run_menu_action(Action::RerunBlock, t.app.now());
     assert_eq!(t.input(), "echo one");
 
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert_eq!(t.input(), "");
     t.act(Action::CommandPalette);
     t.type_text("re-run block");
@@ -152,7 +152,7 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     t.click(x, y);
     assert_eq!(t.input(), "echo a\necho b");
 
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     t.type_text("draft");
     let (x, y) = t.cell_center(make, 2);
     t.click(x, y);
@@ -169,7 +169,7 @@ fn a_double_click_on_a_header_takes_the_actions_road() {
     let terminal = t.app.term.terminal().unwrap();
     assert_eq!(terminal.selection_text().as_deref(), Some("done"));
 
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     submit(&mut t, "sleep 9");
     t.feed(0, b"sleep 9\r\n");
     t.feed(0, RUNNING);
@@ -254,7 +254,7 @@ fn after_each(roads: &[(&str, Road)], keeps: bool) {
             assert_eq!(t.input(), "atus", "{road}");
             // Ctrl+C empties the box and goes to the shell, which
             // marks it as zsh does.
-            t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+            t.chord(Modifiers::CONTROL, Key::Character("c".into()));
             t.feed(0, b"^C\r\n");
             t.feed(0, &finished(130));
             t.feed(0, PROMPT);
@@ -287,7 +287,7 @@ fn input_that_is_no_line_costs_the_next_command_its_line() {
     after_each(
         &[
             ("Ctrl+P at a prompt", |t| {
-                t.chord(ModifiersState::CONTROL, Key::Character("p".into()));
+                t.chord(Modifiers::CONTROL, Key::Character("p".into()));
             }),
             ("keys typed to a command", |t| {
                 sleep_runs(t);
@@ -337,14 +337,14 @@ fn keys_thrown_away_or_read_by_a_program_cost_nothing() {
         &[
             ("Ctrl+C at a prompt", |t| {
                 t.type_text("git st");
-                t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+                t.chord(Modifiers::CONTROL, Key::Character("c".into()));
                 t.feed(0, b"^C\r\n");
                 t.feed(0, &finished(130));
             }),
             ("keys typed to a command, then Ctrl+C", |t| {
                 sleep_runs(t);
                 t.type_text("git st");
-                t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+                t.chord(Modifiers::CONTROL, Key::Character("c".into()));
                 t.feed(0, &finished(130));
             }),
             ("keys to a full-screen program", |t| {
@@ -416,7 +416,7 @@ fn an_empty_enter_leaves_what_waits_as_it_was() {
     shell_runs(&mut t, 0, "make");
     t.act(Action::RerunBlock);
     assert_eq!(t.input(), "make");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 
     submit(&mut t, "!!");
     t.feed(0, b"!!\r\n");
@@ -441,10 +441,10 @@ fn an_empty_enter_leaves_what_waits_as_it_was() {
 fn a_start_after_a_dropped_line_keeps_none() {
     let roads: [(&str, Road); 3] = [
         ("Ctrl+O", |t| {
-            t.chord(ModifiersState::CONTROL, Key::Character("o".into()));
+            t.chord(Modifiers::CONTROL, Key::Character("o".into()));
         }),
         ("Ctrl+J", |t| {
-            t.chord(ModifiersState::CONTROL, Key::Character("j".into()));
+            t.chord(Modifiers::CONTROL, Key::Character("j".into()));
         }),
         ("a comment", |t| submit(t, "# note")),
     ];

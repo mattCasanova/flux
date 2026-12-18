@@ -1,7 +1,7 @@
 //! Scrollback and find: scroll keys, the wheel, and stepping through
 //! matches.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -24,8 +24,7 @@ fn scroll_keys_and_the_wheel_move_through_scrollback_and_typing_returns() {
     t.act(Action::ScrollLineDown);
     assert_eq!(offset(&t), 0);
 
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 3.0));
     assert_eq!(offset(&t), 3, "wheel up goes back in history");
 
     // Submitting a command snaps back to the live tail.
@@ -42,8 +41,7 @@ fn the_wheel_does_not_scroll_the_terminal_behind_an_overlay() {
     fill_scrollback(&mut t, 0);
     for action in [Action::ShowShortcuts, Action::CommandPalette] {
         t.act(action);
-        t.app
-            .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 5.0));
+        t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 5.0));
         assert_eq!(offset(&t), 0, "{action:?}");
         t.key(NamedKey::Escape);
     }
@@ -62,7 +60,7 @@ fn search_steps_through_matches_and_escape_closes_it() {
     t.key(NamedKey::Enter);
     let (next, _) = t.app.term.terminal().unwrap().search_status().unwrap();
     assert_ne!(next, Some(first), "Enter moved to another match");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     let (back, _) = t.app.term.terminal().unwrap().search_status().unwrap();
     assert_eq!(back, Some(first), "Shift+Enter went back");
 

@@ -3,9 +3,9 @@
 //! wrong build it fails on.
 
 use flux_renderer::OverlayHit;
+use flux_types::NamedKey;
 use flux_types::num;
 use winit::event::WindowEvent;
-use winit::keyboard::NamedKey;
 
 use crate::app::PopupState;
 use crate::keys::Action;

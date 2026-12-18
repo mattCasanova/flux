@@ -3,7 +3,7 @@
 //! closed by hand, a command ending while the dialog is up, a
 //! window too small for the dialog.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::app::event_loop::Loop;
 use crate::app::quit::QUIT_SETTLE;

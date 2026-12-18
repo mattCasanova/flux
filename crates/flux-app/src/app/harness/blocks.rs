@@ -1,7 +1,7 @@
 //! Block selection: the block keys, and the arrows while a block is
 //! selected.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -84,21 +84,21 @@ fn typing_lets_go_of_the_block(t: &mut TestApp) {
     assert_eq!(selected_block(t), None);
     t.key(NamedKey::ArrowUp);
     assert_eq!(t.input(), "echo three");
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 }
 
 /// With text in the box the arrows are the box's, block picked out
 /// or not: here they move between the lines of a draft.
 fn with_text_in_the_box_the_arrows_are_the_boxs(t: &mut TestApp) {
     t.type_text("a");
-    t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+    t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
     t.type_text("b");
     t.act(Action::PrevBlock);
     assert!(selected_block_has(t, "three"));
     t.key(NamedKey::ArrowUp);
     assert!(selected_block_has(t, "three"), "the block did not move");
     assert_eq!(t.app.term.input_ref().unwrap().cursor_line(), 0);
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 }
 
 /// Running a command lets go of the block: Up is then history.

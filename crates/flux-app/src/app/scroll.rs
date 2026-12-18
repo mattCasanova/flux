@@ -8,8 +8,8 @@
 //! snap-back gate on the output path — only an explicit snap when the
 //! user submits a command.
 
+use flux_types::Wheel;
 use flux_types::num;
-use winit::event::MouseScrollDelta;
 
 use super::App;
 
@@ -20,15 +20,15 @@ impl App {
     /// some mice report half-line ticks. Whole lines are consumed; the
     /// remainder carries to the next event so slow scrolling still
     /// moves. The one road for a shell and the changes column.
-    pub(super) fn wheel_lines(&mut self, delta: MouseScrollDelta) -> Option<i32> {
+    pub(super) fn wheel_lines(&mut self, delta: Wheel) -> Option<i32> {
         let cell_h = self
             .view
             .renderer
             .as_ref()
             .map_or(16.0, |r| r.cell_metrics().height);
         let lines = match delta {
-            MouseScrollDelta::LineDelta(_, y) => y,
-            MouseScrollDelta::PixelDelta(pos) => num::f32_from_f64(pos.y) / cell_h,
+            Wheel::Lines(_, y) => y,
+            Wheel::Pixels(pos) => num::f32_from_f64(pos.y) / cell_h,
         };
         self.mouse.scroll_accum += lines;
         let whole = self.mouse.scroll_accum.trunc();
@@ -39,7 +39,7 @@ impl App {
         Some(num::i32_from_f32(whole))
     }
 
-    pub(super) fn handle_mouse_wheel(&mut self, delta: MouseScrollDelta) {
+    pub(super) fn handle_mouse_wheel(&mut self, delta: Wheel) {
         let Some(n) = self.wheel_lines(delta) else {
             return;
         };

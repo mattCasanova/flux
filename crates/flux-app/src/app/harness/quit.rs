@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use flux_renderer::DialogHit;
+use flux_types::NamedKey;
 use winit::event::WindowEvent;
-use winit::keyboard::NamedKey;
 
 use crate::app::KeyInput;
 use crate::app::event_loop::Loop;

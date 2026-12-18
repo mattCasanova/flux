@@ -2,7 +2,7 @@
 //! what one undo gives back, and what it says when it has no line.
 //! Each test names the wrong build it fails on.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -15,7 +15,7 @@ use super::test_app::{PROMPT, RUNNING, TestApp, finished};
 pub(super) fn submit(t: &mut TestApp, line: &str) {
     for (index, part) in line.split('\n').enumerate() {
         if index > 0 {
-            t.chord(ModifiersState::SHIFT, Key::Named(NamedKey::Enter));
+            t.chord(Modifiers::SHIFT, Key::Named(NamedKey::Enter));
         }
         t.type_text(part);
     }
@@ -94,7 +94,7 @@ fn one_undo_gives_back_the_draft() {
             t.key(NamedKey::ArrowUp);
         }),
         ("searched for", |t| {
-            t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+            t.chord(Modifiers::CONTROL, Key::Character("r".into()));
             t.type_text(" one");
         }),
     ];

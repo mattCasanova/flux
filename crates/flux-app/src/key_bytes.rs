@@ -14,7 +14,7 @@
 //!
 //! Keys in, bytes out; nothing here knows of the window or the pty.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 /// What the program has asked of the keyboard.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,7 +37,7 @@ pub(crate) struct Asked {
 
 /// The Kitty protocol's modifier number less one: shift 1, alt 2,
 /// ctrl 4. (Cmd is Flux's own and is never sent.)
-fn held(mods: ModifiersState) -> u8 {
+fn held(mods: Modifiers) -> u8 {
     u8::from(mods.shift_key()) | u8::from(mods.alt_key()) << 1 | u8::from(mods.control_key()) << 2
 }
 
@@ -59,7 +59,9 @@ fn code_of(plain: &Key) -> Option<char> {
             .next()
             .map(|c| c.to_lowercase().next().unwrap_or(c)),
         Key::Named(NamedKey::Space) => Some(' '),
-        _ => None,
+        // A named key other than Space, a dead key, and a key with
+        // no name have no character code.
+        Key::Named(_) | Key::Dead(_) | Key::Unidentified => None,
     }
 }
 
@@ -87,7 +89,28 @@ const fn old_form(key: NamedKey) -> Option<Old> {
         NamedKey::F10 => Old::Tilde(21),
         NamedKey::F11 => Old::Tilde(23),
         NamedKey::F12 => Old::Tilde(24),
-        _ => return None,
+        // No old form: the four control characters, Space, modifiers,
+        // locks, and a named key Flux does not use.
+        NamedKey::Enter
+        | NamedKey::Tab
+        | NamedKey::Space
+        | NamedKey::Backspace
+        | NamedKey::Escape
+        | NamedKey::Shift
+        | NamedKey::Control
+        | NamedKey::Alt
+        | NamedKey::AltGraph
+        | NamedKey::Super
+        | NamedKey::Meta
+        | NamedKey::Hyper
+        | NamedKey::CapsLock
+        | NamedKey::Fn
+        | NamedKey::FnLock
+        | NamedKey::NumLock
+        | NamedKey::ScrollLock
+        | NamedKey::Symbol
+        | NamedKey::SymbolLock
+        | NamedKey::Other => return None,
     })
 }
 
@@ -121,7 +144,7 @@ pub(crate) fn bytes(
     logical: &Key,
     plain: &Key,
     text: Option<&str>,
-    mods: ModifiersState,
+    mods: Modifiers,
     asked: Asked,
 ) -> Option<Vec<u8>> {
     if let Key::Named(named) = logical {
@@ -137,16 +160,60 @@ pub(crate) fn bytes(
     character_key_bytes(plain, text, mods, asked)
 }
 
-/// The bytes for one of the four keys that are also control
-/// characters: Enter, Tab, Backspace, Escape. `None` for any other.
-fn control_key_bytes(named: NamedKey, mods: ModifiersState, asked: Asked) -> Option<Vec<u8>> {
-    let (code, old) = match named {
+/// Enter, Tab, Backspace and Escape: a code and the old bytes.
+///
+/// Every other named key has none.
+fn control_pair(named: NamedKey) -> Option<(u32, &'static [u8])> {
+    Some(match named {
         NamedKey::Enter => (13, &b"\r"[..]),
         NamedKey::Tab => (9, &b"\t"[..]),
         NamedKey::Backspace => (127, &b"\x7f"[..]),
         NamedKey::Escape => (27, &b"\x1b"[..]),
-        _ => return None,
-    };
+        NamedKey::Space
+        | NamedKey::Delete
+        | NamedKey::Insert
+        | NamedKey::Home
+        | NamedKey::End
+        | NamedKey::PageUp
+        | NamedKey::PageDown
+        | NamedKey::ArrowUp
+        | NamedKey::ArrowDown
+        | NamedKey::ArrowLeft
+        | NamedKey::ArrowRight
+        | NamedKey::F1
+        | NamedKey::F2
+        | NamedKey::F3
+        | NamedKey::F4
+        | NamedKey::F5
+        | NamedKey::F6
+        | NamedKey::F7
+        | NamedKey::F8
+        | NamedKey::F9
+        | NamedKey::F10
+        | NamedKey::F11
+        | NamedKey::F12
+        | NamedKey::Shift
+        | NamedKey::Control
+        | NamedKey::Alt
+        | NamedKey::AltGraph
+        | NamedKey::Super
+        | NamedKey::Meta
+        | NamedKey::Hyper
+        | NamedKey::CapsLock
+        | NamedKey::Fn
+        | NamedKey::FnLock
+        | NamedKey::NumLock
+        | NamedKey::ScrollLock
+        | NamedKey::Symbol
+        | NamedKey::SymbolLock
+        | NamedKey::Other => return None,
+    })
+}
+
+/// The bytes for one of the four keys that are also control
+/// characters: Enter, Tab, Backspace, Escape. `None` for any other.
+fn control_key_bytes(named: NamedKey, mods: Modifiers, asked: Asked) -> Option<Vec<u8>> {
+    let (code, old) = control_pair(named)?;
     let held = held(mods);
     // Told apart: Escape always (it starts every sequence),
     // the others when a modifier is held — Shift+Enter is not
@@ -164,6 +231,56 @@ fn control_key_bytes(named: NamedKey, mods: ModifiersState, asked: Asked) -> Opt
     })
 }
 
+/// Option+Left and Option+Right, the old Mac bytes.
+///
+/// Every other named key has none.
+const fn mac_option_arrow(named: NamedKey) -> Option<&'static [u8]> {
+    match named {
+        NamedKey::ArrowLeft => Some(b"\x1bb".as_slice()),
+        NamedKey::ArrowRight => Some(b"\x1bf".as_slice()),
+        NamedKey::Enter
+        | NamedKey::Tab
+        | NamedKey::Space
+        | NamedKey::Backspace
+        | NamedKey::Escape
+        | NamedKey::Delete
+        | NamedKey::Insert
+        | NamedKey::Home
+        | NamedKey::End
+        | NamedKey::PageUp
+        | NamedKey::PageDown
+        | NamedKey::ArrowUp
+        | NamedKey::ArrowDown
+        | NamedKey::F1
+        | NamedKey::F2
+        | NamedKey::F3
+        | NamedKey::F4
+        | NamedKey::F5
+        | NamedKey::F6
+        | NamedKey::F7
+        | NamedKey::F8
+        | NamedKey::F9
+        | NamedKey::F10
+        | NamedKey::F11
+        | NamedKey::F12
+        | NamedKey::Shift
+        | NamedKey::Control
+        | NamedKey::Alt
+        | NamedKey::AltGraph
+        | NamedKey::Super
+        | NamedKey::Meta
+        | NamedKey::Hyper
+        | NamedKey::CapsLock
+        | NamedKey::Fn
+        | NamedKey::FnLock
+        | NamedKey::NumLock
+        | NamedKey::ScrollLock
+        | NamedKey::Symbol
+        | NamedKey::SymbolLock
+        | NamedKey::Other => None,
+    }
+}
+
 /// The bytes for a key with no character of its own (an arrow, a
 /// function key), whose old form is `form`, with the modifiers
 /// `held`.
@@ -173,12 +290,12 @@ fn named_key_bytes(named: NamedKey, form: Old, held: u8, asked: Asked) -> Vec<u8
     // shell's own "back a word" and "forward a word", as
     // Terminal.app sends them. Readline and zsh know these
     // out of the box, and do not know `CSI 1;3D`.
-    if cfg!(target_os = "macos") && !new_way && held == 0b10 {
-        match named {
-            NamedKey::ArrowLeft => return b"\x1bb".to_vec(),
-            NamedKey::ArrowRight => return b"\x1bf".to_vec(),
-            _ => {}
-        }
+    if cfg!(target_os = "macos")
+        && !new_way
+        && held == 0b10
+        && let Some(bytes) = mac_option_arrow(named)
+    {
+        return bytes.to_vec();
     }
     match form {
         Old::Tilde(number) if held == 0 => format!("\x1b[{number}~").into_bytes(),
@@ -207,7 +324,7 @@ fn named_key_bytes(named: NamedKey, form: Old, held: u8, asked: Asked) -> Vec<u8
 fn character_key_bytes(
     plain: &Key,
     text: Option<&str>,
-    mods: ModifiersState,
+    mods: Modifiers,
     asked: Asked,
 ) -> Option<Vec<u8>> {
     // Its code is the character of the bare key, lower case:

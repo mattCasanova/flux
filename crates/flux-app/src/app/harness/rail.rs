@@ -145,8 +145,7 @@ fn an_open_rail_keeps_the_mouse_from_the_program_under_it() {
     t.move_to(full - 60.0, y);
     t.move_to(full - 80.0, blank);
     assert_eq!(t.written(0), sent, "the program was told of a move");
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, -3.0));
     assert_eq!(t.written(0), sent, "the program was sent the wheel");
     t.click(full - 80.0, blank);
     assert_eq!(t.written(0), sent, "the program was sent a click");
@@ -285,15 +284,13 @@ fn the_wheel_over_the_full_sidebar_still_scrolls_the_pane() {
             .display_offset()
     };
     t.move_to(x, y);
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 3.0));
     assert!(offset(&t) > 0, "the pane did not scroll");
     let scrolled = offset(&t);
     t.act(Action::SidebarRail);
     let (x, y) = t.sidebar_entry(0);
     t.move_to(x, y);
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 3.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 3.0));
     assert_eq!(offset(&t), scrolled);
 }
 

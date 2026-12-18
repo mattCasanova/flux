@@ -1,10 +1,14 @@
 //! A chord: the modifiers and key of one shortcut, how it is read from
 //! the config and how it is shown.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 /// The key half of a chord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[expect(
+    variant_size_differences,
+    reason = "a character is four bytes and a named key is one; both are the key itself"
+)]
 pub(crate) enum KeySpec {
     /// A character key, lowercased.
     Char(char),
@@ -27,13 +31,13 @@ pub(crate) struct Chord {
 }
 
 impl Chord {
-    /// The chord's modifiers, as winit reports them held.
-    pub(crate) fn modifiers(&self) -> ModifiersState {
-        let mut mods = ModifiersState::empty();
-        mods.set(ModifiersState::SUPER, self.cmd);
-        mods.set(ModifiersState::CONTROL, self.ctrl);
-        mods.set(ModifiersState::ALT, self.alt);
-        mods.set(ModifiersState::SHIFT, self.shift);
+    /// The chord's modifiers, as they are held.
+    pub(crate) fn modifiers(&self) -> Modifiers {
+        let mut mods = Modifiers::empty();
+        mods.set(Modifiers::SUPER, self.cmd);
+        mods.set(Modifiers::CONTROL, self.ctrl);
+        mods.set(Modifiers::ALT, self.alt);
+        mods.set(Modifiers::SHIFT, self.shift);
         mods
     }
 
@@ -79,7 +83,7 @@ impl Chord {
     }
 
     /// The chord a key event represents, if it is bindable at all.
-    pub(crate) fn from_event(key: &Key, mods: ModifiersState) -> Option<Self> {
+    pub(crate) fn from_event(key: &Key, mods: Modifiers) -> Option<Self> {
         let key = match key {
             Key::Character(s) => {
                 let mut chars = s.chars();
@@ -91,7 +95,8 @@ impl Chord {
             }
             Key::Named(NamedKey::Space) => KeySpec::Char(' '),
             Key::Named(named) => KeySpec::Named(*named),
-            _ => return None,
+            // A dead key and a key with no name are not chords.
+            Key::Dead(_) | Key::Unidentified => return None,
         };
         Some(Self {
             cmd: mods.super_key(),

@@ -133,8 +133,9 @@ under a model crate, but not under the app.
 **Rule.** The renderer names no model crate. Inside the app, the
 model files (`settings.rs`, `keys.rs`, the folders of the same
 names, and `key_bytes.rs`) name nothing of `wgpu`, `flux_renderer`
-or `winit`, but for `winit::keyboard` in the keymap and the key
-encoder, which are written in winit's key names. Themes have moved
+or `winit`. The keymap and the key encoder speak Flux's own key
+names; the operating system's keys are read in `app/os_input.rs`.
+Themes have moved
 to `flux-theme`, the config file to `flux-config`, and the changes
 column to `flux-cards`. Each ships
 no window and no GPU, and the rules on `wgpu` and `winit` already

@@ -1,7 +1,7 @@
 //! The mouse: clicks on the sidebar and panes, the click that closes
 //! an overlay, full-screen programs, and selecting text.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -80,12 +80,10 @@ fn the_wheel_moves_the_palette_pick_not_the_terminal() {
     let Some(mut t) = TestApp::new() else { return };
     t.act(Action::CommandPalette);
     let first = t.app.overlays.palette.picked();
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -2.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, -2.0));
     assert_eq!(t.app.overlays.palette.selected, 2);
     assert_ne!(t.app.overlays.palette.picked(), first);
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 5.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 5.0));
     assert_eq!(t.app.overlays.palette.selected, 0, "clamped at the top");
 }
 
@@ -213,15 +211,13 @@ fn the_wheel_in_a_full_screen_program_becomes_arrows_or_is_forwarded() {
     let Some(mut t) = TestApp::new() else { return };
     t.feed(0, RUNNING);
     t.feed(0, b"\x1b[?1049h\x1b[?1007h");
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, 2.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, 2.0));
     assert_eq!(t.written(0), "\x1b[A\x1b[A");
 
     t.feed(0, b"\x1b[?1000h\x1b[?1006h");
     let (x, y) = t.in_pane();
     t.move_to(x, y);
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, -1.0));
     let sent = t.written(0);
     assert!(
         sent.contains("\x1b[<65;"),
@@ -311,7 +307,7 @@ fn a_press_on_a_panel_is_not_a_click_on_what_is_under_it() {
     assert!(block(&t));
     let pane = t.app.term.pane_mut().unwrap();
     pane.terminal.clear_block_selection();
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 
     // The rail, slid out over the panel: a press on its blank takes
     // no row.

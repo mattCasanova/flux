@@ -2,17 +2,17 @@
 
 use super::*;
 
-const NONE: ModifiersState = ModifiersState::empty();
-const SHIFT: ModifiersState = ModifiersState::SHIFT;
-const CTRL: ModifiersState = ModifiersState::CONTROL;
-const ALT: ModifiersState = ModifiersState::ALT;
+const NONE: Modifiers = Modifiers::empty();
+const SHIFT: Modifiers = Modifiers::SHIFT;
+const CTRL: Modifiers = Modifiers::CONTROL;
+const ALT: Modifiers = Modifiers::ALT;
 
-fn named(key: NamedKey, mods: ModifiersState, asked: Asked) -> String {
+fn named(key: NamedKey, mods: Modifiers, asked: Asked) -> String {
     let key = Key::Named(key);
     String::from_utf8(bytes(&key, &key, None, mods, asked).expect("bytes")).unwrap()
 }
 
-fn typed(plain: &str, text: &str, mods: ModifiersState, asked: Asked) -> String {
+fn typed(plain: &str, text: &str, mods: Modifiers, asked: Asked) -> String {
     let logical = Key::Character(text.into());
     let plain = Key::Character(plain.into());
     String::from_utf8(bytes(&logical, &plain, Some(text), mods, asked).expect("bytes")).unwrap()
@@ -44,7 +44,7 @@ enum Press {
 use Press::{Named, Typed};
 
 /// Each press sends what is wanted of it.
-fn check_sent(cases: &[(Press, ModifiersState, Asked, &str)]) {
+fn check_sent(cases: &[(Press, Modifiers, Asked, &str)]) {
     for (press, mods, asked, want) in cases {
         let sent = match press {
             Named(key) => named(*key, *mods, *asked),

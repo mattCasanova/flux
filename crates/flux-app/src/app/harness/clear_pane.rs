@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use accesskit::ActivationHandler;
+use flux_types::NamedKey;
 use flux_types::TerminalGrid;
-use winit::keyboard::NamedKey;
 
 use crate::keys::Action;
 

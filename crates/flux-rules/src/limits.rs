@@ -29,7 +29,7 @@ pub(crate) const LET_OK_ELSE_NO_LOG: usize = 3;
 pub(crate) const UNWRAP_OR_DEFAULTS: usize = 18;
 
 /// `_ => {}` and `_ => ()` arms.
-pub(crate) const EMPTY_CATCH_ALLS: usize = 10;
+pub(crate) const EMPTY_CATCH_ALLS: usize = 7;
 
 /// `.unwrap_or(…)` calls: a set value where an error or a `None`
 /// was.

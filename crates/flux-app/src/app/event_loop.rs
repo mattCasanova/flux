@@ -7,7 +7,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
 
-use super::{App, KeyInput};
+use super::App;
 
 impl App {
     /// The display's scale changed (the window moved to another
@@ -18,7 +18,7 @@ impl App {
         self.handle_scale_change(scale);
     }
 
-    pub(crate) fn on_mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+    pub(crate) fn on_mouse_wheel(&mut self, delta: flux_types::Wheel) {
         if self.overlays.modal_open() {
             self.handle_overlay_wheel(delta);
         } else if self.sidebar.is_naming() {
@@ -42,7 +42,7 @@ impl App {
         }
     }
 
-    pub(crate) fn on_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
+    pub(crate) fn on_cursor_moved(&mut self, position: flux_types::Place) {
         // Every road keeps track of the pointer: the first click after
         // an overlay closes must land where the pointer is. Away from
         // where a press just changed what lies under it, the pointer
@@ -70,7 +70,7 @@ impl App {
         self.column_hover_moved();
     }
 
-    fn route_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
+    fn route_cursor_moved(&mut self, position: flux_types::Place) {
         if self.overlays.modal_open() {
             self.handle_overlay_pointer();
         } else if self.term.settings_shown() {
@@ -100,13 +100,9 @@ impl App {
         self.column_hover_moved();
     }
 
-    pub(crate) fn on_mouse_button(
-        &mut self,
-        state: winit::event::ElementState,
-        button: winit::event::MouseButton,
-    ) {
-        let left = button == winit::event::MouseButton::Left;
-        let pressed = state == winit::event::ElementState::Pressed;
+    pub(crate) fn on_mouse_button(&mut self, state: flux_types::Press, button: flux_types::Button) {
+        let left = button == flux_types::Button::Left;
+        let pressed = state == flux_types::Press::Pressed;
         // A press begins a gesture of its own: a release owed to one
         // cut short before it, that never came, is not its to eat.
         if pressed && left {
@@ -117,11 +113,11 @@ impl App {
         }
         if self.overlays.modal_open() {
             match state {
-                winit::event::ElementState::Pressed => self.handle_overlay_mouse_press(button),
+                flux_types::Press::Pressed => self.handle_overlay_mouse_press(button),
                 // The release of a press the overlay took and stayed
                 // open for. (When the press closed it, the release
                 // comes by the path below and is swallowed there.)
-                winit::event::ElementState::Released => self.mouse.swallow_release = false,
+                flux_types::Press::Released => self.mouse.swallow_release = false,
             }
             return;
         }
@@ -139,7 +135,7 @@ impl App {
             return;
         }
         if self.term.settings_shown()
-            && state == winit::event::ElementState::Pressed
+            && state == flux_types::Press::Pressed
             && self.handle_settings_press(button)
         {
             return;
@@ -149,7 +145,7 @@ impl App {
         // left button's: another button's press or release between
         // leaves it for the left release it was set for.
         let swallowed = left && std::mem::take(&mut self.mouse.swallow_release);
-        if swallowed && state == winit::event::ElementState::Released {
+        if swallowed && state == flux_types::Press::Released {
             return;
         }
         self.handle_mouse_input(state, button);
@@ -162,11 +158,11 @@ impl App {
     /// was one, and it has been let go.
     fn released_a_held_edge(
         &mut self,
-        state: winit::event::ElementState,
-        button: winit::event::MouseButton,
+        state: flux_types::Press,
+        button: flux_types::Button,
     ) -> bool {
         (self.mouse.sidebar_drag().is_some() && self.sidebar_edge_button(state, button))
-            || (button == winit::event::MouseButton::Left && self.divider_released())
+            || (button == flux_types::Button::Left && self.divider_released())
     }
 }
 
@@ -229,17 +225,21 @@ impl App {
             } => {
                 // Only presses do anything; releases are dropped here.
                 if event.state == winit::event::ElementState::Pressed {
-                    self.handle_keyboard(&KeyInput::from_event(&event));
+                    self.handle_keyboard(&super::os_input::key_input(&event));
                 }
             }
 
             WindowEvent::ModifiersChanged(new) => {
-                self.modifiers = new.state();
+                self.modifiers = super::os_input::modifiers_from(new.state());
             }
 
-            WindowEvent::MouseWheel { delta, .. } => self.on_mouse_wheel(delta),
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.on_mouse_wheel(super::os_input::wheel_from(delta));
+            }
 
-            WindowEvent::CursorMoved { position, .. } => self.on_cursor_moved(position),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.on_cursor_moved(super::os_input::place_from(position));
+            }
 
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
 
@@ -252,7 +252,10 @@ impl App {
                 self.ask_git_for_front();
             }
 
-            WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(state, button),
+            WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(
+                super::os_input::press_from(state),
+                super::os_input::button_from(button),
+            ),
 
             WindowEvent::DroppedFile(path) => self.on_file_dropped(path),
             // Nothing is lit while a file is held over the window; the

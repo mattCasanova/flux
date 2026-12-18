@@ -8,7 +8,7 @@
 //! pointer moves or leaves, where an answer that differs from what is
 //! shown asks for one.
 
-use winit::dpi::PhysicalPosition;
+use flux_types::Place;
 
 use flux_terminal::state::BlockRef;
 use flux_types::num;
@@ -45,7 +45,7 @@ impl App {
     /// the alternate screen, with blocks on. None on the sidebar, the
     /// completion menu or the history panel, and over the settings
     /// page.
-    fn block_at(&self, pos: PhysicalPosition<f64>) -> Option<BlockRef> {
+    fn block_at(&self, pos: Place) -> Option<BlockRef> {
         let (x, y) = (num::f32_from_f64(pos.x), num::f32_from_f64(pos.y));
         let off = self.term.settings_shown()
             || self.on_sidebar(pos.x, pos.y)
@@ -111,7 +111,7 @@ impl App {
     }
 
     /// The block whose dots, as last painted, are at `pos`.
-    pub(in crate::app) fn dots_at_pixel(&self, pos: PhysicalPosition<f64>) -> Option<BlockRef> {
+    pub(in crate::app) fn dots_at_pixel(&self, pos: Place) -> Option<BlockRef> {
         let block = self.block_at(pos)?;
         let dots = self.shown_terminal(block.pane)?.dots()?;
         let cell = flux_types::CellPos {
@@ -132,7 +132,7 @@ impl App {
     /// press on the plus is. Its release goes to the open menu, which
     /// takes it, so no block is picked out on the way up. True when it
     /// was on the dots.
-    pub(super) fn press_on_dots(&mut self, pos: PhysicalPosition<f64>) -> bool {
+    pub(super) fn press_on_dots(&mut self, pos: Place) -> bool {
         let Some(block) = self.dots_at_pixel(pos) else {
             return false;
         };

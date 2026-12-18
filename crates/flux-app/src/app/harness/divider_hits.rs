@@ -3,8 +3,8 @@
 //! was. A program that took the mouse hears nothing of a divider.
 
 use flux_types::Point;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::CursorIcon;
+use flux_types::PointerShape;
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -45,7 +45,7 @@ const fn num(x: f64) -> f32 {
 /// so the program does listen.
 #[test]
 fn a_program_with_the_mouse_never_hears_of_a_divider_drag() {
-    for shift in [ModifiersState::empty(), ModifiersState::SHIFT] {
+    for shift in [Modifiers::empty(), Modifiers::SHIFT] {
         let Some(mut t) = split_app() else { return };
         t.feed(1, RUNNING);
         t.feed(1, b"\x1b[?1049h\x1b[?1003h\x1b[?1006h");
@@ -54,7 +54,7 @@ fn a_program_with_the_mouse_never_hears_of_a_divider_drag() {
         let heard = t.written(1);
         t.app.modifiers = shift;
         t.mouse_down();
-        t.app.modifiers = ModifiersState::empty();
+        t.app.modifiers = Modifiers::empty();
         assert!(t.held(), "{shift:?}");
         t.move_to(1_500.0, press.1);
         t.move_to(1_450.0, press.1 + 30.0);
@@ -97,7 +97,7 @@ fn a_drag_begun_in_a_pane_does_not_take_a_divider_it_crosses() {
         t.move_to(x, y);
         t.mouse_down();
         t.move_to(on_gap.0, y);
-        assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+        assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
         t.move_to(on_gap.0 - 200.0, y);
         t.move_to(x, y + 40.0);
         t.mouse_up();
@@ -129,13 +129,13 @@ fn the_sidebars_edge_wins_where_a_divider_reaches_it() {
         "the gap starts at the edge"
     );
     t.move_to(edge + 1.0, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     t.mouse_down();
     assert!(t.app.mouse.sidebar_drag().is_some() && !t.held());
     t.mouse_up();
     let past = edge + 1.0 + 4.0 * f64::from(t.app.view.screen.scale);
     t.move_to(past, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::RowResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitDown);
     assert!(t.press_takes_a_divider(past, y));
 }
 
@@ -152,7 +152,7 @@ fn an_open_rail_covers_the_divider_under_it() {
         "the rail is over the gap"
     );
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     assert!(!t.press_takes_a_divider(x, y));
 }
 
@@ -182,7 +182,7 @@ fn the_completion_menu_wins_where_it_covers_a_gap() {
     let (x, y) = (f64::from(x), f64::from(y));
     assert!(t.gap_under(x, y), "the card is not over the gap");
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     assert!(!t.press_takes_a_divider(x, y));
     assert!(matches!(t.app.overlays.popup, PopupState::Autocomplete));
     let clear = f64::from(gap.y + gap.height) - 10.0;
@@ -191,9 +191,9 @@ fn the_completion_menu_wins_where_it_covers_a_gap() {
         "no room below the card"
     );
     t.move_to(x, clear);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     assert!(t.press_takes_a_divider(x, clear));
-    t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("c".into()));
 }
 
 /// Where a press has just changed what lies under a still pointer,
@@ -209,12 +209,12 @@ fn a_guarded_pointer_is_offered_no_divider() {
     t.move_to(x, y);
     t.app.guard_pointer();
     t.move_to(x + 2.0, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     assert!(!t.press_takes_a_divider(x + 2.0, y));
     let (away_x, away_y) = t.in_pane();
     t.move_to(away_x, away_y);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize);
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross);
     assert!(t.press_takes_a_divider(x, y));
 }
 
@@ -228,7 +228,7 @@ fn a_zoomed_tab_offers_no_divider() {
     let (x, y) = t.on_gap(0);
     t.act(Action::ZoomPane);
     t.move_to(x, y);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
     t.mouse_down();
     assert!(!t.held() && t.app.mouse.dragging());
     t.move_to(x + 200.0, y);

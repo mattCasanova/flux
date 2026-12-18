@@ -25,7 +25,7 @@ impl App {
     /// `true` if the key was consumed (caller should not process it
     /// further).
     pub(super) fn handle_autocomplete_key(&mut self, event: &KeyInput) -> bool {
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::{Key, NamedKey};
 
         if !self.typing.autocomplete.active() {
             return false;
@@ -76,7 +76,7 @@ impl App {
                 self.view.request_redraw();
                 true
             }
-            _ => {
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => {
                 // Let the key fall through to normal text input.
                 // After the text is inserted, handle_keyboard_cooked
                 // calls maybe_update_autocomplete to re-filter.

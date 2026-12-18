@@ -85,7 +85,7 @@ impl TestApp {
                 f64::from(viewport.y + inset + (num::f32_from_usize(i) + 0.5) * metrics.height)
             })
             .find(|&y| {
-                let at = winit::dpi::PhysicalPosition::new(x, y);
+                let at = flux_types::Place::new(x, y);
                 self.app
                     .pixel_to_cell_in(id, at)
                     .is_some_and(|cell| cell.row == row && cell.col == col)
@@ -196,7 +196,7 @@ fn a_press_on_the_dots_opens_the_rows_the_block_has() {
     for line in ["ls", "true", "typed", "echo kept", "make"] {
         t.press_dots(line);
         menus.push(t.menu_rows());
-        t.key(winit::keyboard::NamedKey::Escape);
+        t.key(flux_types::NamedKey::Escape);
     }
     let all = |hint: &str| {
         [

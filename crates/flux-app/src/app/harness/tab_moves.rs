@@ -3,7 +3,7 @@
 //! sidebar's rows, the pointer over them and the session.
 
 use flux_renderer::{SidebarList, SidebarRow};
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::Action;
 use crate::menu::Entry;

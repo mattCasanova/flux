@@ -3,7 +3,7 @@
 
 use flux_renderer::{NoticeTone, PageHit, RowPart};
 use flux_types::num;
-use winit::keyboard::{Key, NamedKey};
+use flux_types::{Key, NamedKey};
 
 use super::super::{App, KeyInput};
 use crate::settings::{Outcome, Setting, Value};
@@ -38,7 +38,7 @@ impl App {
 
     /// A mouse press while the page is shown. True if the page took
     /// it; false if it fell outside (the sidebar, the titlebar).
-    pub(crate) fn handle_settings_press(&mut self, button: winit::event::MouseButton) -> bool {
+    pub(crate) fn handle_settings_press(&mut self, button: flux_types::Button) -> bool {
         let hit = self.settings_under_pointer();
         if hit == PageHit::Outside {
             return false;
@@ -46,7 +46,7 @@ impl App {
         // The press belongs to the page whatever it lands on; its
         // release must not reach the pane underneath.
         self.mouse.swallow_release = true;
-        if button != winit::event::MouseButton::Left {
+        if button != flux_types::Button::Left {
             return true;
         }
         match hit {
@@ -71,16 +71,14 @@ impl App {
     }
 
     /// The wheel over the page scrolls its rows.
-    pub(crate) fn handle_settings_wheel(&mut self, delta: winit::event::MouseScrollDelta) -> bool {
+    pub(crate) fn handle_settings_wheel(&mut self, delta: flux_types::Wheel) -> bool {
         if self.settings_under_pointer() == PageHit::Outside {
             return false;
         }
         let row_px = 56.0 * self.ui_scale();
         self.mouse.scroll_accum += match delta {
-            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-            winit::event::MouseScrollDelta::PixelDelta(position) => {
-                num::f32_from_f64(position.y) / row_px
-            }
+            flux_types::Wheel::Lines(_, y) => y,
+            flux_types::Wheel::Pixels(position) => num::f32_from_f64(position.y) / row_px,
         };
         let whole = self.mouse.scroll_accum.trunc();
         if whole != 0.0 {
@@ -148,7 +146,7 @@ impl App {
                     self.press_setting(row, RowPart::Control);
                 }
             }
-            _ => {}
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => {}
         }
         self.refresh_settings();
         self.view.request_redraw();
@@ -165,7 +163,7 @@ impl App {
                     state.rub_out();
                 }
             }
-            _ => {
+            Key::Named(_) | Key::Character(_) | Key::Dead(_) | Key::Unidentified => {
                 // Chords are not text.
                 let chord = self.modifiers.super_key() || self.modifiers.control_key();
                 let printable = event.text.as_deref().unwrap_or("");

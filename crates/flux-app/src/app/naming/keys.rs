@@ -3,7 +3,7 @@
 //! field's own line editor takes what is typed.
 
 use flux_input::InputEditor;
-use winit::keyboard::{Key, NamedKey};
+use flux_types::{Key, NamedKey};
 
 use super::Ended;
 use crate::app::desktop::Failed;
@@ -35,14 +35,16 @@ impl App {
             Key::Named(NamedKey::Enter) => return self.close_name_field(event, Ended::Kept),
             Key::Named(NamedKey::Escape) => return self.close_name_field(event, Ended::Dropped),
             Key::Named(NamedKey::Backspace) if chord => InputEditor::clear,
-            _ if chord => return,
+            Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified if chord => {
+                return;
+            }
             Key::Named(NamedKey::Backspace) => InputEditor::backspace,
             Key::Named(NamedKey::Delete) => InputEditor::delete_forward,
             Key::Named(NamedKey::ArrowLeft) => InputEditor::move_left,
             Key::Named(NamedKey::ArrowRight) => InputEditor::move_right,
             Key::Named(NamedKey::Home) => InputEditor::home,
             Key::Named(NamedKey::End) => InputEditor::end,
-            _ => {
+            Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified => {
                 if let Some(text) = &event.text {
                     self.type_into_name(text);
                 }

@@ -1,8 +1,8 @@
 //! Show changes by its key, the menu bar and the palette, and what the
 //! keys do with the column in focus.
 
+use flux_types::{Key, Modifiers, NamedKey};
 use log::Level;
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use crate::app::PopupState;
 use crate::app::surface::{OnSurface, on_surface};
@@ -113,7 +113,7 @@ fn nothing_typed_with_the_column_in_focus_reaches_a_shell() {
         ] {
             t.key(key);
         }
-        t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+        t.chord(Modifiers::CONTROL, Key::Character("r".into()));
         t.key(NamedKey::Escape);
     });
     assert_eq!(t.shell_state(shell), before);

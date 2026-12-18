@@ -1,7 +1,7 @@
 //! The settings page as a tab: opening it, moving to and from it,
 //! and what it keeps from the shell.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -209,8 +209,7 @@ fn the_settings_entry_closes_and_the_page_keeps_the_mouse() {
     // The wheel over the page scrolls it (when its rows do not all
     // fit), and nothing reaches the pane.
     let first = t.app.settings.as_ref().unwrap().first_row;
-    t.app
-        .on_mouse_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -3.0));
+    t.app.on_mouse_wheel(flux_types::Wheel::Lines(0.0, -3.0));
     assert!(t.app.settings.as_ref().unwrap().first_row >= first);
     assert_eq!(t.written(0), "");
 

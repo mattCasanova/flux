@@ -1,8 +1,8 @@
 //! The wheel over the completion menu: it scrolls the menu's list,
 //! and not the pane the menu lies over.
 
+use flux_types::Wheel;
 use flux_types::num;
-use winit::event::MouseScrollDelta;
 
 use super::super::{App, PopupState};
 
@@ -11,7 +11,7 @@ impl App {
     /// is on it or on its card. False if the wheel is not the
     /// menu's; true even when the list has nowhere further to go, so
     /// that what is under the menu does not scroll instead.
-    pub(in crate::app) fn handle_menu_wheel(&mut self, delta: MouseScrollDelta) -> bool {
+    pub(in crate::app) fn handle_menu_wheel(&mut self, delta: Wheel) -> bool {
         if !matches!(self.overlays.popup, PopupState::Autocomplete) || !self.mouse.in_window {
             return false;
         }
@@ -31,8 +31,8 @@ impl App {
         // One swipe on a trackpad is dozens of small moves: the list
         // goes by rows travelled, not by events received.
         self.mouse.scroll_accum += match delta {
-            MouseScrollDelta::LineDelta(_, lines) => lines,
-            MouseScrollDelta::PixelDelta(by) => num::f32_from_f64(by.y) / row_h,
+            Wheel::Lines(_, lines) => lines,
+            Wheel::Pixels(by) => num::f32_from_f64(by.y) / row_h,
         };
         let whole = self.mouse.scroll_accum.trunc();
         if whole != 0.0 {

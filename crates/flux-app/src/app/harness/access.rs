@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use accesskit::{ActivationHandler, NodeId, Role};
 use flux_testlog::{at, logged};
+use flux_types::NamedKey;
 use winit::event::WindowEvent;
-use winit::keyboard::NamedKey;
 
 use crate::app::access::OUTPUT_GAP;
 use crate::keys::Action;

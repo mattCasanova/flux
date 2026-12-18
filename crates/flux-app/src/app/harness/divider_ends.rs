@@ -2,9 +2,10 @@
 //! another button's, does then.
 
 use flux_mux::SplitAxis;
-use winit::event::{ElementState, MouseButton, WindowEvent};
-use winit::keyboard::NamedKey;
-use winit::window::CursorIcon;
+use flux_types::NamedKey;
+use flux_types::PointerShape;
+use flux_types::{Button, Press};
+use winit::event::WindowEvent;
 
 use crate::keys::Action;
 
@@ -15,9 +16,9 @@ use super::test_app::{RUNNING, TestApp};
 impl TestApp {
     /// A press and a release of `button`, not the left one, where the
     /// pointer is.
-    fn other_click(&mut self, button: MouseButton) {
-        self.app.on_mouse_button(ElementState::Pressed, button);
-        self.app.on_mouse_button(ElementState::Released, button);
+    fn other_click(&mut self, button: Button) {
+        self.app.on_mouse_button(Press::Pressed, button);
+        self.app.on_mouse_button(Press::Released, button);
     }
 
     /// Whether a block is picked out in the pane in front.
@@ -39,10 +40,10 @@ fn losing_the_window_lets_go_of_a_divider() {
     t.move_to(1_500.0, press.1);
     let gap = t.gap(0);
     assert!(f64::from(gap.x + gap.width) < 1_450.0, "{gap:?}");
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize, "held");
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross, "held");
     t.app.on_window_event(WindowEvent::Focused(false));
     assert!(!t.held());
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default, "off the gap");
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow, "off the gap");
     t.move_to(1_450.0, press.1);
     assert_eq!(t.gap(0), gap);
     t.mouse_up();
@@ -53,7 +54,7 @@ fn losing_the_window_lets_go_of_a_divider() {
         "the release picked a block"
     );
     t.move_to(f64::from(gap.x) + 6.0, press.1);
-    assert_eq!(t.app.mouse.pointer, CursorIcon::ColResize, "on the gap");
+    assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross, "on the gap");
 }
 
 /// A click in the right pane, which has the focus, and a finished
@@ -105,7 +106,7 @@ fn a_release_after_the_drag_was_cut_short_is_not_a_click() {
         t.move_to(x, y);
         assert!(!t.held(), "the zoom left nothing to hold");
         if right_click {
-            t.other_click(MouseButton::Right);
+            t.other_click(Button::Right);
         }
         t.mouse_up();
         assert!(
@@ -132,7 +133,7 @@ fn a_press_elsewhere_replaces_a_held_divider() {
     assert!(t.app.mouse.dragging(), "the pane's own drag is under way");
     assert_eq!(
         t.app.mouse.pointer,
-        CursorIcon::Default,
+        PointerShape::Arrow,
         "the arrow, in a pane"
     );
     assert_eq!(t.gap(0), gap);
@@ -171,7 +172,7 @@ fn the_drag_goes_on_past_the_windows_edge() {
     t.app.on_cursor_left();
     t.mouse_up();
     assert!(!t.held());
-    assert_eq!(t.app.mouse.pointer, CursorIcon::Default);
+    assert_eq!(t.app.mouse.pointer, PointerShape::Arrow);
 }
 
 /// A right click while the drag is held does not let go of it, nor
@@ -182,7 +183,7 @@ fn another_buttons_click_mid_drag_does_not_let_go() {
     a_bare_release_would_pick_a_block(&mut t);
     let press = t.take_gap(0);
     t.move_to_point(along(press, SplitAxis::Horizontal, 30.0));
-    for button in [MouseButton::Right, MouseButton::Middle] {
+    for button in [Button::Right, Button::Middle] {
         t.other_click(button);
         assert!(t.held(), "a {button:?} click let go");
     }
@@ -209,7 +210,7 @@ fn a_right_click_leaves_the_release_of_a_closing_press_eaten() {
     t.move_to(x, y);
     t.mouse_down();
     assert!(!t.overlay(), "the press outside the palette closed it");
-    t.other_click(MouseButton::Right);
+    t.other_click(Button::Right);
     t.mouse_up();
     assert!(!t.block_picked(), "the left release picked a block");
 }

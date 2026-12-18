@@ -6,8 +6,8 @@
 
 use std::time::Duration;
 
+use flux_types::NamedKey;
 use flux_types::num;
-use winit::keyboard::NamedKey;
 
 use crate::keys::Action;
 
@@ -43,9 +43,7 @@ impl TestApp {
         let x = x.min(f64::from(row.width) * 0.3);
         let band = num::u32_from_f32(row.y + 4.0)..num::u32_from_f32(row.y + row.height - 4.0);
         let spot = band.map(|y| (x, f64::from(y))).find(|(x, y)| {
-            let cell = self
-                .app
-                .pixel_to_cell(winit::dpi::PhysicalPosition::new(*x, *y));
+            let cell = self.app.pixel_to_cell(flux_types::Place::new(*x, *y));
             let terminal = self.app.term.terminal().unwrap();
             cell.is_some_and(|cell| terminal.header_at_row(cell.row).is_some() == header)
         });
@@ -327,10 +325,7 @@ fn a_header_and_text_pressed_in_turn_are_never_a_double_click() {
         t.stop_clock();
         t.click(x, y);
         t.act(scroll);
-        let cell = t
-            .app
-            .pixel_to_cell(winit::dpi::PhysicalPosition::new(x, y))
-            .unwrap();
+        let cell = t.app.pixel_to_cell(flux_types::Place::new(x, y)).unwrap();
         let on_header = t
             .app
             .term

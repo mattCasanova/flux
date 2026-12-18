@@ -1,7 +1,7 @@
 //! Changing settings on the page: steppers, typed values, fonts, and
 //! what is written to the config file.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::Action;
 use flux_config::FluxConfig;

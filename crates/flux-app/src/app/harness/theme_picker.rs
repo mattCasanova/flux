@@ -1,7 +1,7 @@
 //! The theme picker: preview as you move, keep on Enter, put back on
 //! Esc.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::app::PopupState;
 use crate::keys::Action;

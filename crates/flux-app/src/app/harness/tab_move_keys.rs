@@ -5,8 +5,8 @@
 //! no tab to move, gets them.
 
 use flux_testlog::{at, logged};
+use flux_types::{Key, Modifiers};
 use log::Level;
-use winit::keyboard::{Key, ModifiersState};
 
 use crate::keys::{Action, Keymap};
 
@@ -76,7 +76,7 @@ fn a_refused_move_leaves_a_history_search_open() {
     let Some(mut t) = a_draft_and_a_history(2) else {
         return;
     };
-    t.chord(ModifiersState::CONTROL, Key::Character("r".into()));
+    t.chord(Modifiers::CONTROL, Key::Character("r".into()));
     t.type_text("git");
     let found = t.input();
     assert!(t.app.term.searching_history());

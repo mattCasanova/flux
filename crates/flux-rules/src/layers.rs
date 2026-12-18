@@ -52,23 +52,10 @@ fn is_model(name: &str) -> bool {
     matches!(top, "settings" | "keys" | "key_bytes")
 }
 
-/// Whether the model file may name `winit::keyboard`: the keymap
-/// and the key encoder are written in winit's key names.
-fn reads_keys(name: &str) -> bool {
-    let rest = name.strip_prefix("crates/flux-app/src/").unwrap_or(name);
-    rest == "keys.rs" || rest == "key_bytes.rs" || rest.starts_with("keys/")
-}
-
 /// The view and window code a model file names, tests included.
 fn view_in_model(file: &SourceFile) -> Vec<Found> {
-    let text = file.squeezed.text();
-    let keys_only = |at: usize| {
-        let rest = text.get(at..).unwrap_or("");
-        reads_keys(&file.name) && rest.starts_with("winit::keyboard")
-    };
     known::uses(file, &["wgpu", "flux_renderer", "winit"], true)
         .into_iter()
-        .filter(|(at, what)| !(what == "`winit`" && keys_only(*at)))
         .map(|(at, what)| Found::at(file, at, &what))
         .collect()
 }
@@ -94,8 +81,8 @@ const STILL_THERE: [Known; 3] = [
 ];
 
 /// Rule 4. The app's model files import nothing from the GPU, the
-/// renderer or the window, but for `winit::keyboard` in the keymap
-/// and the key encoder.
+/// renderer or the window. The keymap and the key encoder speak
+/// Flux's own key names.
 #[test]
 fn the_model_files_of_the_app_name_no_view() {
     let found: Vec<Found> = known::flux_files()
@@ -159,14 +146,14 @@ mod tests {
     }
 
     #[test]
-    fn the_keymap_may_name_keys_and_nothing_else_of_the_window() {
+    fn the_keymap_names_nothing_of_the_window() {
         let found = |name: &str, text: &str| view_in_model(&SourceFile::of(name, text)).len();
         for keys in [
             "crates/flux-app/src/keys.rs",
             "crates/flux-app/src/keys/chord.rs",
             "crates/flux-app/src/key_bytes.rs",
         ] {
-            assert_eq!(found(keys, "use winit::keyboard::{Key, NamedKey};\n"), 0);
+            assert_eq!(found(keys, "use winit::keyboard::{Key, NamedKey};\n"), 1);
             assert_eq!(found(keys, "use winit::event::KeyEvent;\n"), 1, "{keys}");
             assert_eq!(
                 found(keys, "use winit::{keyboard::Key, window::Window};\n"),

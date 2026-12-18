@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use flux_renderer::ChipKind;
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::app::PopupState;
 

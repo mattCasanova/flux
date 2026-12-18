@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use super::test_app::TestApp;
 use crate::keys::Action;
@@ -44,7 +44,7 @@ fn every_key_reaches_a_plain_shell_at_once() {
     assert_eq!(t.sent_by(|t| t.key(NamedKey::Tab)), "\t");
     assert_eq!(t.sent_by(|t| t.key(NamedKey::ArrowUp)), "\x1b[A");
     assert_eq!(t.sent_by(|t| t.type_text("y")), "y");
-    let ctrl_c = |t: &mut TestApp| t.chord(ModifiersState::CONTROL, Key::Character("c".into()));
+    let ctrl_c = |t: &mut TestApp| t.chord(Modifiers::CONTROL, Key::Character("c".into()));
     assert_eq!(t.sent_by(ctrl_c), "\x03");
     assert_eq!(t.sent_by(|t| t.key(NamedKey::Enter)), "\r");
     assert_eq!(t.input(), "", "nothing was kept in an input box");

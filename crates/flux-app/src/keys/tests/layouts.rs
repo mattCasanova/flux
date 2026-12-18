@@ -238,7 +238,7 @@ fn defaults_bind_every_action_and_resolve_events() {
     // Shift+Cmd+T is NOT new_tab — modifiers match exactly. It is
     // the sibling chord, a new group.
     let mut plus_shift = primary;
-    plus_shift |= ModifiersState::SHIFT;
+    plus_shift |= Modifiers::SHIFT;
     if cfg!(target_os = "macos") {
         assert_eq!(press(&map, "t", plus_shift), Some(Action::NewGroup));
     }
@@ -246,7 +246,7 @@ fn defaults_bind_every_action_and_resolve_events() {
         map.action_for(
             &Key::Named(NamedKey::PageUp),
             &Key::Named(NamedKey::PageUp),
-            ModifiersState::empty()
+            Modifiers::empty()
         ),
         Some(Action::ScrollPageUp)
     );

@@ -1,6 +1,8 @@
 //! Keys at the prompt, when the editor owns the keyboard: editing,
 //! Enter, history, the arrows and Escape.
 
+use flux_types::NamedKey;
+
 use super::super::{App, KeyInput, PopupState};
 use super::is_modifier;
 
@@ -14,7 +16,7 @@ impl App {
     /// showed the search, so what is offered was not on screen.
     pub(super) fn handle_keyboard_cooked(&mut self, event: &KeyInput, in_search: bool) {
         use flux_input::InputEditor;
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::Key;
 
         // A search of the history has the keys first.
         if self.term.searching_history() && self.key_in_history_search(event) {
@@ -34,6 +36,12 @@ impl App {
         let Key::Named(named) = &event.logical else {
             return self.type_at_prompt(event.text.as_deref());
         };
+        self.named_at_prompt(*named, event.text.as_deref(), in_search);
+    }
+
+    /// A named key at the prompt: edit, submit, or type its text.
+    fn named_at_prompt(&mut self, named: NamedKey, text: Option<&str>, in_search: bool) {
+        use flux_input::InputEditor;
         match named {
             NamedKey::Enter => self.enter_at_prompt(),
             // Tab summons the autocomplete popup (when it's open, the
@@ -41,19 +49,11 @@ impl App {
             // swallowed in cooked mode — sending \t to the shell would
             // trigger the shell's own completion under our editor.
             NamedKey::Tab => self.open_autocomplete(),
-            NamedKey::Backspace => self.edit_input(true, |editor| {
-                editor.backspace();
-            }),
-            NamedKey::Delete => self.edit_input(true, |editor| {
-                editor.delete_forward();
-            }),
-            NamedKey::ArrowLeft => self.edit_input(false, |editor| {
-                editor.move_left();
-            }),
+            NamedKey::Backspace => self.edit_input(true, InputEditor::backspace),
+            NamedKey::Delete => self.edit_input(true, InputEditor::delete_forward),
+            NamedKey::ArrowLeft => self.edit_input(false, InputEditor::move_left),
             NamedKey::ArrowRight => self.take_or_move(in_search, true, InputEditor::move_right),
-            NamedKey::Home => self.edit_input(false, |editor| {
-                editor.home_line();
-            }),
+            NamedKey::Home => self.edit_input(false, InputEditor::home_line),
             NamedKey::End => self.take_or_move(in_search, false, InputEditor::end_line),
             NamedKey::ArrowUp => self.arrow_up_at_prompt(),
             NamedKey::ArrowDown => self.arrow_down_at_prompt(),
@@ -61,10 +61,41 @@ impl App {
                 if !self.escape_at_prompt() {
                     // Nothing to dismiss: the key's text (ESC) goes on
                     // to the shell like any other control byte.
-                    self.type_at_prompt(event.text.as_deref());
+                    self.type_at_prompt(text);
                 }
             }
-            _ => self.type_at_prompt(event.text.as_deref()),
+            // Every other named key types its text.
+            NamedKey::Space
+            | NamedKey::Insert
+            | NamedKey::PageUp
+            | NamedKey::PageDown
+            | NamedKey::F1
+            | NamedKey::F2
+            | NamedKey::F3
+            | NamedKey::F4
+            | NamedKey::F5
+            | NamedKey::F6
+            | NamedKey::F7
+            | NamedKey::F8
+            | NamedKey::F9
+            | NamedKey::F10
+            | NamedKey::F11
+            | NamedKey::F12
+            | NamedKey::Shift
+            | NamedKey::Control
+            | NamedKey::Alt
+            | NamedKey::AltGraph
+            | NamedKey::Super
+            | NamedKey::Meta
+            | NamedKey::Hyper
+            | NamedKey::CapsLock
+            | NamedKey::Fn
+            | NamedKey::FnLock
+            | NamedKey::NumLock
+            | NamedKey::ScrollLock
+            | NamedKey::Symbol
+            | NamedKey::SymbolLock
+            | NamedKey::Other => self.type_at_prompt(text),
         }
     }
 
@@ -113,7 +144,7 @@ impl App {
             None
         } else if held.is_empty() {
             Some(InputEditor::take_suggestion)
-        } else if alt_takes_word && held == winit::keyboard::ModifiersState::ALT {
+        } else if alt_takes_word && held == flux_types::Modifiers::ALT {
             Some(InputEditor::take_suggested_word)
         } else {
             None
@@ -200,7 +231,7 @@ impl App {
     /// it, and Left starts editing it — but for taking what is
     /// offered after the cursor (see [`Self::handle_keyboard_cooked`]).
     fn key_in_history_search(&mut self, event: &KeyInput) -> bool {
-        use winit::keyboard::{Key, NamedKey};
+        use flux_types::Key;
         let typed = event.text.as_deref().filter(|text| {
             !text.is_empty()
                 && !text.chars().any(char::is_control)

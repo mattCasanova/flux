@@ -6,8 +6,8 @@
 //! would land on what was not pressed. The wheel and the pointer's
 //! moves reach no program behind the field either.
 
-use winit::event::{ElementState, MouseButton, MouseScrollDelta};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use flux_types::{Button, Press, Wheel};
+use flux_types::{Key, Modifiers, NamedKey};
 
 use crate::keys::Action;
 
@@ -16,14 +16,14 @@ use super::rerun_ways::header_center;
 use super::test_app::{PROMPT, RUNNING, TestApp};
 
 /// Every button a press may come by.
-const BUTTONS: [MouseButton; 3] = [MouseButton::Left, MouseButton::Right, MouseButton::Middle];
+const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 
 impl TestApp {
     /// A press of `button` at `at`, and its release.
-    fn press_by(&mut self, button: MouseButton, at: (f64, f64)) {
+    fn press_by(&mut self, button: Button, at: (f64, f64)) {
         self.move_to(at.0, at.1);
-        self.app.on_mouse_button(ElementState::Pressed, button);
-        self.app.on_mouse_button(ElementState::Released, button);
+        self.app.on_mouse_button(Press::Pressed, button);
+        self.app.on_mouse_button(Press::Released, button);
     }
 
     /// Each tab's id, in order.
@@ -81,7 +81,7 @@ fn a_press_that_ends_a_groups_naming_does_nothing_more() {
         }
         t.name_by(Action::RenameGroup, "web");
         t.rename(Action::RenameGroup);
-        t.chord(ModifiersState::SUPER, Key::Named(NamedKey::Backspace));
+        t.chord(Modifiers::SUPER, Key::Named(NamedKey::Backspace));
         let first = t.sidebar_entry(1);
         t.press_by(button, first);
         assert_eq!(t.group_names(), [None], "{button:?}: the empty name kept");
@@ -167,7 +167,7 @@ fn the_wheel_and_the_pointer_reach_no_program_behind_the_field() {
             let sent = t.written(0);
             t.move_to(x + across, y);
             let moved = t.written(0);
-            t.app.on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, 3.0));
+            t.app.on_mouse_wheel(Wheel::Lines(0.0, 3.0));
             let told = (moved != sent, t.written(0) != moved);
             let wanted = (every_move && !naming, !naming);
             assert_eq!(told, wanted, "every move {every_move}, naming {naming}");

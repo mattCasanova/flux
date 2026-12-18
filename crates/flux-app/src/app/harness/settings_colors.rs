@@ -1,7 +1,7 @@
 //! Theme colors on the settings page: a built-in theme is edited as
 //! a copy; and the bright-bold switch.
 
-use winit::keyboard::NamedKey;
+use flux_types::NamedKey;
 
 use crate::keys::Action;
 

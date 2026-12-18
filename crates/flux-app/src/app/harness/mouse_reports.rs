@@ -2,8 +2,8 @@
 //! moves and the release of a drag that is its own, and nothing of
 //! one that is not.
 
-use winit::dpi::PhysicalPosition;
-use winit::keyboard::ModifiersState;
+use flux_types::Modifiers;
+use flux_types::Place;
 
 use super::test_app::{RUNNING, TestApp};
 
@@ -27,7 +27,7 @@ impl TestApp {
     fn reported_cell(&self, x: f64, y: f64) -> (usize, usize) {
         let cell = self
             .app
-            .pixel_to_cell(PhysicalPosition::new(x, y))
+            .pixel_to_cell(Place::new(x, y))
             .expect("the point is on the pane's grid");
         (cell.col + 1, cell.row + 1)
     }
@@ -84,11 +84,11 @@ fn a_release_whose_press_was_not_sent_is_not_sent() {
     let viewport = t.app.term.mux.focused_pane().unwrap().viewport;
     let (x, y) = (f64::from(viewport.x) + 4.0, f64::from(viewport.y) + 4.0);
     t.move_to(x, y);
-    t.app.modifiers = ModifiersState::SHIFT;
+    t.app.modifiers = Modifiers::SHIFT;
     t.mouse_down();
     t.move_to(x + 60.0, y);
     assert!(t.app.mouse.dragging());
-    t.app.modifiers = ModifiersState::empty();
+    t.app.modifiers = Modifiers::empty();
     t.mouse_up();
     assert_eq!(t.written(0), "", "the program was sent something");
     assert!(!t.app.mouse.dragging(), "the button is up");
@@ -116,9 +116,9 @@ fn a_press_that_was_sent_gets_its_release_with_shift_held() {
     let Some((mut t, press)) = TestApp::with_a_press_sent() else {
         return;
     };
-    t.app.modifiers = ModifiersState::SHIFT;
+    t.app.modifiers = Modifiers::SHIFT;
     t.mouse_up();
-    t.app.modifiers = ModifiersState::empty();
+    t.app.modifiers = Modifiers::empty();
     let release = press.replace('M', "m");
     assert_eq!(t.written(0), format!("{press}{release}"));
     assert_eq!(t.app.mouse.drag(), crate::app::mouse::Drag::None);
