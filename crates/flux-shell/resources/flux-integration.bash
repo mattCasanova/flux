@@ -42,14 +42,16 @@ __flux_update_cwd() {
     printf '\x1b]7;file://%s%s\x1b\\' "$HOSTNAME" "$encoded"
 }
 
-# Wrap PS1 with A (start) and B (end) markers, zero-width via \[ \].
-# Re-checked every prompt in case user config rewrites PS1. NOTE: bash
-# prompt expansion understands \e but NOT \x1b.
+# Flux draws each block's heading itself (the folder, the branch, how
+# long it took), so the shell draws no prompt: a blank row for the
+# heading, then A (start) and B (end) with nothing between, zero-width
+# via \[ \]. Set at every prompt, after the user's PROMPT_COMMAND, so a
+# theme that sets PS1 from there (starship, oh-my-bash) has not the
+# last word. On SIGWINCH readline draws only the prompt's last line
+# again, the marks, so the blank row stays. NOTE: bash prompt
+# expansion understands \e but NOT \x1b.
 __flux_wrap_ps1() {
-    case "$PS1" in
-        *'133;B'*) ;;
-        *) PS1="\[\e]133;A\e\\\\\]${PS1}\[\e]133;B\e\\\\\]" ;;
-    esac
+    PS1='\n\[\e]133;A\e\\\]\[\e]133;B\e\\\]'
 }
 
 # preexec via DEBUG trap, guarded bash-preexec style: the trap fires

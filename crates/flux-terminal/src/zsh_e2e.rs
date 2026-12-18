@@ -1,34 +1,19 @@
 //! End-to-end check of the semantic stream against a real `zsh`.
 //!
 //! The unit tests in `state.rs` fake the OSC 133 byte stream. This one
-//! spawns `/bin/zsh -i` on a PTY with Flux's actual integration script
+//! runs `/bin/zsh` on a PTY with Flux's actual integration script
 //! (loaded through the ZDOTDIR bootstrap, exactly as the app does),
 //! runs a few commands, and checks that `TerminalState` ends up with
 //! the spans, rows and exit codes a user would see. Skips (passes) if
 //! there is no `/bin/zsh`.
 
-use std::io::{Read, Write};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-
+use crate::login_e2e::{Home, can_run, pane};
+use crate::real_shell::{DRAGGED, RUNS, assert_headed, drive};
 use crate::state::TerminalState;
-use flux_types::ResolvedTheme;
 
 const ZSH: &str = "/bin/zsh";
-const OVERALL_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// A `zsh` running on a PTY, and what it writes.
-struct Zsh {
-    child: Box<dyn portable_pty::Child + Send + Sync>,
-    writer: Box<dyn Write + Send>,
-    output: mpsc::Receiver<Vec<u8>>,
-    /// The PTY's side the terminal holds: resized as a window is.
-    master: Box<dyn portable_pty::MasterPty + Send>,
-    /// Held so the shell's home is there while it runs.
-    _dir: tempfile::TempDir,
-}
 
 /// A home of its own for the shell, with Flux's integration loaded
 /// through the ZDOTDIR bootstrap (mirroring `App::write_zsh_bootstrap`).
@@ -50,92 +35,6 @@ pub(crate) fn hermetic_home() -> (tempfile::TempDir, std::path::PathBuf, std::pa
     (dir, home, zdot)
 }
 
-/// Start `zsh -i` in a hermetic home on an 80x24 PTY. `None` where
-/// no PTY can be had.
-fn spawn_zsh() -> Option<Zsh> {
-    let (dir, home, zdot) = hermetic_home();
-    let pty_system = native_pty_system();
-    let pair = match pty_system.openpty(PtySize {
-        rows: 24,
-        cols: 80,
-        pixel_width: 0,
-        pixel_height: 0,
-    }) {
-        Ok(pair) => pair,
-        // Sandboxed runners deny the pty device; that's an environment
-        // limit, not a Flux bug.
-        Err(e) => {
-            eprintln!("openpty unavailable ({e}); skipping");
-            return None;
-        }
-    };
-    let mut cmd = CommandBuilder::new(ZSH);
-    cmd.arg("-i");
-    cmd.env("HOME", &home);
-    cmd.env("ZDOTDIR", &zdot);
-    cmd.env("TERM", "xterm-256color");
-    cmd.env_remove("FLUX_ORIG_ZDOTDIR");
-    cmd.cwd(&home);
-    let child = pair.slave.spawn_command(cmd).expect("spawn zsh");
-    drop(pair.slave);
-
-    let reader = pair.master.try_clone_reader().expect("reader");
-    let writer = pair.master.take_writer().expect("writer");
-    Some(Zsh {
-        child,
-        writer,
-        output: read_in_background(reader),
-        master: pair.master,
-        _dir: dir,
-    })
-}
-
-/// Read `reader` to its end on a thread of its own, sending on what
-/// comes.
-fn read_in_background(mut reader: Box<dyn Read + Send>) -> mpsc::Receiver<Vec<u8>> {
-    let (tx, rx) = mpsc::channel::<Vec<u8>>();
-    std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if tx.send(buf[..n].to_vec()).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
-    rx
-}
-
-impl Zsh {
-    /// Give the terminal and the PTY `cols` columns, as a window
-    /// dragged to that width does.
-    fn resize(&self, state: &mut TerminalState, cols: u16) {
-        assert!(state.resize(usize::from(cols), 24));
-        let size = PtySize {
-            rows: 24,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        };
-        self.master.resize(size).expect("resize the PTY");
-    }
-
-    /// Feed `state` what the shell sends for `wait`.
-    fn take_for(&self, state: &mut TerminalState, wait: Duration) {
-        let until = Instant::now() + wait;
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            match self.output.recv_timeout(left) {
-                Ok(bytes) => state.process_bytes(&bytes, Instant::now()),
-                Err(_) => return,
-            }
-        }
-    }
-}
-
 /// Runs `commands` one prompt at a time and returns the terminal state
 /// after the shell exits.
 fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
@@ -145,51 +44,17 @@ fn drive_zsh(commands: &[&str]) -> Option<TerminalState> {
 /// The same, the window dragged through `widths` at each prompt
 /// before its command is sent, and the shell's redraws taken.
 fn drive_zsh_resized(commands: &[&str], widths: &[u16]) -> Option<TerminalState> {
-    if !std::path::Path::new(ZSH).exists() {
-        eprintln!("no {ZSH}; skipping");
+    if !can_run(ZSH) {
         return None;
     }
-    let mut zsh = spawn_zsh()?;
-
-    let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
-    let mut pending = commands.iter().chain(std::iter::once(&"exit"));
-    // One command per prompt: send when a prompt appears, then wait
-    // for it to be consumed (live prompt gone) before the next.
-    let mut sent_for_this_prompt = false;
-    let started = Instant::now();
-    loop {
-        if started.elapsed() > OVERALL_TIMEOUT {
-            drop(zsh.child.kill());
-            panic!("zsh e2e timed out; spans so far: {:?}", state.debug_spans());
-        }
-        match zsh.output.recv_timeout(Duration::from_millis(200)) {
-            Ok(bytes) => {
-                state.process_bytes(&bytes, Instant::now());
-                let at_prompt = state.tracker_live_prompt().is_some();
-                if !at_prompt {
-                    sent_for_this_prompt = false;
-                } else if !sent_for_this_prompt && let Some(cmd) = pending.next() {
-                    for &cols in widths {
-                        zsh.resize(&mut state, cols);
-                    }
-                    if !widths.is_empty() {
-                        zsh.take_for(&mut state, Duration::from_millis(300));
-                    }
-                    zsh.writer.write_all(format!("{cmd}\r").as_bytes()).unwrap();
-                    zsh.writer.flush().unwrap();
-                    sent_for_this_prompt = true;
-                }
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                if zsh.child.try_wait().ok().flatten().is_some() {
-                    break;
-                }
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
-        }
-    }
-    drop(zsh.child.wait());
-    Some(state)
+    let (home, zdot) = Home::for_zsh();
+    // (Whoever runs the tests may have a ZDOTDIR of their own, kept
+    // by a Flux they run them in: an empty one is none.)
+    let env = [
+        ("ZDOTDIR", zdot.as_path()),
+        ("FLUX_ORIG_ZDOTDIR", Path::new("")),
+    ];
+    Some(drive(pane(ZSH, false, &home, &env), commands, widths))
 }
 
 #[test]
@@ -283,30 +148,8 @@ fn real_zsh_notices_a_new_program_and_a_swapped_alias() {
 /// redraws leave nothing behind.
 #[test]
 fn real_zsh_resized_at_each_prompt_keeps_every_block_and_its_output() {
-    let Some(state) = drive_zsh_resized(
-        &["printf 'x\\ny\\n'", "true", "printf 'z\\n'"],
-        &[20, 5, 60, 80],
-    ) else {
+    let Some(state) = drive_zsh_resized(&RUNS.map(|(line, _)| line), &DRAGGED) else {
         return;
     };
-    let spans = state.debug_spans();
-    let closed: Vec<_> = spans.iter().filter(|s| s.is_closed()).collect();
-    assert_eq!(closed.len(), 3, "three blocks kept: {spans:?}");
-    for (span, command, output) in [
-        (closed[0], "printf 'x\\ny\\n'", &["x", "y"][..]),
-        (closed[1], "true", &[][..]),
-        (closed[2], "printf 'z\\n'", &["z"][..]),
-    ] {
-        assert_eq!(state.debug_row_text_abs(span.prompt_start), command);
-        assert_eq!(
-            state.debug_row_text_abs(span.prompt_start - 1),
-            "",
-            "{command}: the row over it"
-        );
-        let first = span.prompt_start + 1;
-        let rows: Vec<String> = (first..span.end.unwrap())
-            .map(|row| state.debug_row_text_abs(row))
-            .collect();
-        assert_eq!(rows, output, "{command}: its output");
-    }
+    assert_headed(&state, &RUNS);
 }

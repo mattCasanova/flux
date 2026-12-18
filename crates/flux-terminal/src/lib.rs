@@ -4,6 +4,8 @@
 //! interface. No GPU code — produces [`flux_types::TerminalGrid`] for the
 //! renderer to consume.
 
+#[cfg(test)]
+mod bash_e2e;
 mod blocks;
 pub mod clipboard;
 pub mod domain;
@@ -12,6 +14,8 @@ pub mod local_domain;
 #[cfg(test)]
 mod login_e2e;
 pub mod pty;
+#[cfg(test)]
+mod real_shell;
 #[cfg(test)]
 mod setup_line_e2e;
 mod spans;
