@@ -331,15 +331,14 @@ fn buttons(
 /// [`DialogHit::Panel`].
 fn dialog_tree(area: Rect, buttons: &[(Rect, DialogHit)]) -> Node<DialogHit> {
     let mut panel = Node::new(area, Some(DialogHit::Panel));
-    for (place, hit) in buttons.iter().rev() {
+    // Push back to front, so the first button listed is the one in front.
+    let mut back_to_front = buttons.to_vec();
+    back_to_front.reverse();
+    for (place, hit) in back_to_front {
+        let at = (place.x - area.x, place.y - area.y);
         panel.push(Node::new(
-            Rect::new(
-                place.x - area.x,
-                place.y - area.y,
-                place.width,
-                place.height,
-            ),
-            Some(*hit),
+            Rect::new(at.0, at.1, place.width, place.height),
+            Some(hit),
         ));
     }
     panel
