@@ -4,7 +4,7 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use flux_types::{cells, num};
+use flux_types::{Node, Rect, cells, num};
 
 /// What the find bar says after the query: where among the matches
 /// the view is, how many there are, or that there are none.
@@ -63,7 +63,46 @@ impl Renderer {
             self.render_glyph(ch, style, x, top_y, baseline, color, bg, &mut instances);
         }
 
+        self.menu.find = Some(Rect::new(left_x, top_y, width, cell_h));
         self.popup_instances = instances;
         self.rebuild_combined_buffer();
+    }
+
+    /// Whether (`x`, `y`), in pixels, is on the find bar.
+    ///
+    /// The bar is one view. Its left and top edges count, and its
+    /// right and bottom edges do not. Nothing is there when the bar
+    /// is not up. A press is not taken here: the bar owns the keys,
+    /// and a click still reaches whatever is under it.
+    #[must_use]
+    pub fn find_bar_hit(&self, x: f32, y: f32) -> bool {
+        let Some(bar) = self.menu.find else {
+            return false;
+        };
+        find_tree(bar).hit(x, y).is_some()
+    }
+}
+
+/// The find bar as one view.
+const fn find_tree(bar: Rect) -> Node<()> {
+    Node::new(bar, Some(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_tree;
+    use flux_types::Rect;
+
+    /// The bar answers inside its edges. Its left and top count.
+    /// Its right and bottom do not.
+    #[test]
+    fn the_bar_answers_inside_its_edges() {
+        let bar = Rect::new(400.0, 40.0, 180.0, 20.0);
+        let tree = find_tree(bar);
+        assert_eq!(tree.hit(400.0, 40.0).copied(), Some(()), "the top-left");
+        assert_eq!(tree.hit(579.0, 59.0).copied(), Some(()), "inside");
+        assert_eq!(tree.hit(580.0, 50.0).copied(), None, "the right edge");
+        assert_eq!(tree.hit(450.0, 60.0).copied(), None, "the bottom edge");
+        assert_eq!(tree.hit(399.0, 50.0).copied(), None, "past the left");
     }
 }

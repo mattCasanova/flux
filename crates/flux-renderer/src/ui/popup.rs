@@ -25,6 +25,8 @@ pub(crate) struct MenuPlace {
     rect: Option<Rect>,
     /// The card beside it, if one is shown.
     detail_rect: Option<Rect>,
+    /// The find bar, when it has the place the menu uses.
+    pub(crate) find: Option<Rect>,
 }
 
 impl MenuPlace {
@@ -34,6 +36,7 @@ impl MenuPlace {
             rows: None,
             rect: None,
             detail_rect: None,
+            find: None,
         }
     }
 }
@@ -72,6 +75,7 @@ impl Renderer {
                     rows: Some(menu.rows()),
                     rect: Some(menu.rect),
                     detail_rect: card.map(|card| card.rect),
+                    find: None,
                 };
             }
         }
