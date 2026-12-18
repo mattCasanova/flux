@@ -88,11 +88,15 @@ impl TerminalState {
     }
 
     /// Back on the main screen after a program under which the width
-    /// changed: its history settled, and the view started at its top,
-    /// as after a change of width there, for the reflow moved every row
-    /// a cleared screen kept out of view.
+    /// changed: its history settled, and a floor that held history
+    /// back put at the screen's top, as after a change of width there,
+    /// for the reflow moved every row a cleared screen kept out of
+    /// view; its block, when found again, takes it back.
     fn settle_at_a_new_width(&mut self) {
+        let holds_back = self.floor_holds_back();
         self.settle_history();
-        self.view_floor = self.screen_top();
+        if holds_back {
+            self.view_floor = self.screen_top();
+        }
     }
 }
