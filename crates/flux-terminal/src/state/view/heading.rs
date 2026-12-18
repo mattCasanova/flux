@@ -33,7 +33,7 @@ impl TerminalState {
     }
 
     /// Whether absolute row `row` holds nothing but blanks.
-    fn row_is_blank(&self, row: AbsRow) -> bool {
+    pub(in crate::state) fn row_is_blank(&self, row: AbsRow) -> bool {
         let grid = self.term.grid();
         let line = self.tracker.line(grid.history_size(), row);
         let in_grid = -num::i64_from_usize(grid.history_size())..num::i64_from_usize(self.rows);

@@ -136,6 +136,70 @@ fn a_headed_blocks_dots_are_on_its_heading_row() {
     assert_eq!(grid.get(0, 39).character, ' ');
 }
 
+/// The pointer on a block's heading finds that block, as it does on
+/// the command under the heading. The dots are painted on the
+/// heading, so they stay while the pointer is there. The next
+/// block's heading is its own, not the one above. Wrong build: the
+/// heading found as no block, so the dots go as the pointer reaches
+/// the command's heading.
+#[test]
+fn the_pointer_on_a_heading_finds_the_block_whose_dots_are_there() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    run(&mut state, "/tmp/one", "ls", "a.txt", 0);
+    run(&mut state, "/tmp/two", "false", "no", 1);
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let heading_of = |folder: &str| {
+        grid.headings
+            .iter()
+            .find(|heading| heading.folder.as_deref() == Some(folder))
+            .unwrap_or_else(|| panic!("{folder} has no heading"))
+            .row
+    };
+    let ls_heading = heading_of("/tmp/one");
+    let false_heading = heading_of("/tmp/two");
+    let ls = state
+        .block_at_row(ls_heading + 2)
+        .expect("the output under ls");
+    let other = state
+        .block_at_row(false_heading + 1)
+        .expect("the command false");
+    assert_eq!(row_text(&grid, ls_heading + 1), "ls");
+    assert_eq!(row_text(&grid, false_heading + 1), "false");
+    assert_eq!(
+        (
+            state.block_at_row(ls_heading),
+            state.block_at_row(ls_heading + 1),
+            state.block_at_row(false_heading),
+            state.block_at_row(false_heading + 1),
+        ),
+        (Some(ls), Some(ls), Some(other), Some(other))
+    );
+}
+
+/// Output that ended with no newline stays that command's last row.
+/// The next block, which Flux heads on the blank row under it, does
+/// not take the output. Wrong build: the row with the output taken
+/// as the next block's heading.
+#[test]
+fn output_with_no_newline_is_not_the_next_blocks_row() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    state.feed(NO_PROMPT);
+    state.submitted("printf foo");
+    state.feed(b"printf foo\r\n\x1b]133;C\x1b\\foo\x1b]133;D;0\x1b\\");
+    run(&mut state, "/tmp/two", "ls", "a.txt", 0);
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let row_of = |text: &str| {
+        (0..grid.rows)
+            .find(|&row| row_text(&grid, row) == text)
+            .unwrap_or_else(|| panic!("{text} is not on show"))
+    };
+    let foo = row_of("foo");
+    let ls = state.block_at_row(row_of("ls")).expect("ls");
+    assert_ne!(state.block_at_row(foo), Some(ls));
+}
+
 /// At a prompt Flux heads, the blank row of its heading is hidden with
 /// it: the bottom of what shows is the last row of output, which runs
 /// down to the input bar. Wrong build: the blank row anchored at the

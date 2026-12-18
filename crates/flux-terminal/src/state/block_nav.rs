@@ -34,8 +34,9 @@ impl TerminalState {
 
     /// The block one of whose rows from its first to the one before
     /// `end` (to the last, for none) is at viewport `row`, the waiting
-    /// prompt's left out. None on the alternate screen and with blocks
-    /// off.
+    /// prompt's left out. The first row is the blank one Flux heads
+    /// the block on, when it does. None on the alternate screen and
+    /// with blocks off.
     pub(super) fn entry_at_row_before(
         &self,
         row: usize,
@@ -47,8 +48,21 @@ impl TerminalState {
         let abs = self.painted_row(row);
         self.tracker.entries().find(|entry| {
             let span = &entry.span;
-            !span.at_prompt() && span.prompt_start <= abs && end(span).is_none_or(|end| abs < end)
+            !span.at_prompt()
+                && self.starts_at_or_before(span, abs)
+                && end(span).is_none_or(|end| abs < end)
         })
+    }
+
+    /// Whether absolute row `abs` is `span`'s prompt row or a later
+    /// one, or the blank row over the prompt when Flux heads the
+    /// block there. A row that still shows output (a command that
+    /// printed no newline) is not that blank row.
+    fn starts_at_or_before(&self, span: &Span, abs: AbsRow) -> bool {
+        if span.prompt_start <= abs {
+            return true;
+        }
+        span.heads_itself() && abs == span.header_top() && self.row_is_blank(abs)
     }
 
     /// The row of the scrollback that the last snapshot painted at

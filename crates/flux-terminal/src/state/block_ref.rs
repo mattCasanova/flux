@@ -28,7 +28,8 @@ pub struct BlockRef {
 impl TerminalState {
     /// The block whose rows, header or output, take viewport `row` as
     /// painted by the last snapshot, when it has something to copy or
-    /// run (`block_text.rs`). None at the waiting prompt, off every
+    /// run (`block_text.rs`). The header includes the blank row Flux
+    /// heads the block on. None at the waiting prompt, off every
     /// block, on the alternate screen and with blocks off.
     #[must_use]
     pub fn block_at_row(&self, row: usize) -> Option<BlockId> {
