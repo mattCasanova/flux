@@ -8,7 +8,8 @@
 //! is what `git status` prints. The filter drivers are none, and each
 //! side's counts (`git diff --numstat`) are empty unless a canned
 //! `numstat-staged` or `numstat-tree` is there. A file's diff is its
-//! canned `patch-NAME`, by the file's name, or nothing.
+//! canned `patch-NAME`, by the file's name, or nothing. The branches
+//! (`git for-each-ref`) are a canned `branches`, or none.
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,7 @@ canned="$top/.fake-git"
 case "$1" in
     rev-parse) printf '%s\n' "$top" ;;
     config) exit 1 ;;
+    for-each-ref) [ -e "$canned/branches" ] && cat "$canned/branches"; exit 0 ;;
     status) cat "$canned/status" ;;
     diff|diff-files|diff-index)
         case " $* " in
@@ -118,6 +120,25 @@ impl FakeGit {
             folder.starts_with(self.scratch.dir()),
             "outside the scratch folder"
         );
+    }
+
+    /// The branches of the repository at `root`, newest commit first,
+    /// as `git for-each-ref` prints them: each a name, whether it is
+    /// checked out, its last commit's time in seconds since 1970, and
+    /// its subject.
+    pub(super) fn branches(&self, root: &Path, branches: &[(&str, bool, u64, &str)]) {
+        assert!(
+            root.starts_with(self.scratch.dir()),
+            "outside the scratch folder"
+        );
+        let listed: Vec<String> = branches
+            .iter()
+            .map(|(name, current, time, subject)| {
+                let mark = if *current { '*' } else { ' ' };
+                format!("refs/heads/{name}\0{mark}\0{time}\0{subject}\0\n")
+            })
+            .collect();
+        std::fs::write(root.join(".fake-git/branches"), listed.concat()).unwrap();
     }
 
     /// What a diff of the file named `name` in the repository at

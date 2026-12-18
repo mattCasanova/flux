@@ -329,7 +329,8 @@ const fn row_colors(ui: &UiColors, kind: PopupKind, lit: bool) -> (Color, Color)
     match kind {
         PopupKind::Directory => (ui.popup_directory, ui.input_dim),
         PopupKind::Symlink => (ui.popup_symlink, ui.input_dim),
-        PopupKind::File | PopupKind::Other => (ui.popup_file, ui.input_dim),
+        PopupKind::File | PopupKind::Other | PopupKind::Branch => (ui.popup_file, ui.input_dim),
+        PopupKind::CurrentBranch => (ui.accent, ui.input_dim),
     }
 }
 
@@ -464,10 +465,14 @@ mod tests {
             PopupKind::File,
             PopupKind::Symlink,
             PopupKind::Other,
+            PopupKind::Branch,
+            PopupKind::CurrentBranch,
         ];
         let labels: std::collections::HashSet<_> = kinds.iter().map(|k| k.label()).collect();
         assert_eq!(labels.len(), kinds.len());
         assert_eq!(PopupKind::Directory.icon(), Icon::Folder);
         assert_eq!(PopupKind::File.icon(), Icon::File);
+        assert_eq!(PopupKind::Branch.icon(), Icon::GitBranch);
+        assert_eq!(PopupKind::CurrentBranch.icon(), Icon::GitBranch);
     }
 }

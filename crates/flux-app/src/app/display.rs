@@ -218,7 +218,7 @@ impl App {
             count,
             candidates,
             selected: selected.saturating_sub(first),
-            detail: self.typing.detail_of_picked(),
+            detail: self.detail_of_picked(),
         })
     }
 
@@ -240,6 +240,12 @@ impl App {
                         flux_input::CandidateKind::File => flux_renderer::PopupKind::File,
                         flux_input::CandidateKind::Symlink => flux_renderer::PopupKind::Symlink,
                         flux_input::CandidateKind::Other => flux_renderer::PopupKind::Other,
+                        flux_input::CandidateKind::Branch { current: false } => {
+                            flux_renderer::PopupKind::Branch
+                        }
+                        flux_input::CandidateKind::Branch { current: true } => {
+                            flux_renderer::PopupKind::CurrentBranch
+                        }
                     };
                     // An entry is shown with the slash it will be
                     // given, if it will be given one.

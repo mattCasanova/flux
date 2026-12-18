@@ -23,9 +23,10 @@ pub(crate) struct Typing {
     pub(crate) shell_history: Option<flux_shell::history::HistoryFile>,
     /// The completion menu's candidates and which is picked.
     pub(crate) autocomplete: Autocomplete,
-    /// The completion menu was opened by the folder in the strip: a
-    /// pick runs the `cd` it fills in, and Escape takes the `cd` away.
-    pub(crate) cd_on_pick: bool,
+    /// What opened the completion menu. One a button of the strip
+    /// opened takes its line away on Escape; the folder's runs the
+    /// `cd` a pick fills in.
+    pub(in crate::app) summoned: super::keyboard::Summoned,
     /// Which of the completion menu's candidates is its first row:
     /// the menu shows only as many as fit above the cursor.
     pub(crate) menu_first: usize,
@@ -61,7 +62,7 @@ impl Typing {
             history,
             shell_history: None,
             autocomplete: Autocomplete::default(),
-            cd_on_pick: false,
+            summoned: super::keyboard::Summoned::ByTab,
             menu_first: 0,
             menu_detail: None,
             history_shown: Vec::new(),
@@ -122,4 +123,10 @@ impl Typing {
             log::debug!("{added} new commands from the shell's history");
         }
     }
+}
+
+/// The card for `branch`, stood on in the completion menu: its last
+/// commit's age is counted to now.
+pub(super) fn branch_card(branch: &flux_git::Branch) -> flux_renderer::MenuDetail {
+    super::menu_detail::branch_detail(branch, std::time::SystemTime::now())
 }

@@ -22,6 +22,8 @@
 mod autocomplete;
 mod prompt;
 
+pub(in crate::app) use autocomplete::Summoned;
+
 use super::{App, KeyInput, PopupState};
 use crate::cards::ColumnKey;
 use crate::keys::{Action, Area, blocks, edit, groups, panes, scroll, tabs, view};

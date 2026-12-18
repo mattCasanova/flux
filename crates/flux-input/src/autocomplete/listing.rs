@@ -79,7 +79,8 @@ pub(super) fn list_directory(folder: &Path, dirs_only: bool) -> io::Result<Vec<C
             CandidateKind::Directory => 0,
             CandidateKind::File => 1,
             CandidateKind::Symlink => 2,
-            CandidateKind::Other => 3,
+            // The listing made above holds no branch.
+            CandidateKind::Other | CandidateKind::Branch { .. } => 3,
         };
         rank(a.kind)
             .cmp(&rank(b.kind))

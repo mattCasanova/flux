@@ -1,6 +1,7 @@
 //! The footer strip: the room it takes from the shells, and when it
 //! has none. What it shows, and a press on it, are in `chips`.
 
+mod branch;
 mod chips;
 mod folder;
 

@@ -403,3 +403,29 @@ fn each_answer_wakes_once() {
     let news = setup.settle();
     assert_eq!((news.len(), setup.wakes.try_iter().count()), (3, 3));
 }
+
+/// A status run reads the repository's local branches too, and the
+/// hub keeps them beside the changes: each named in full, slashes and
+/// all, the one checked out marked, with its last commit's subject.
+#[test]
+fn a_status_run_reads_the_branches_too() {
+    let (repo, root) = one_changed("hub-branches");
+    repo.git(&["branch", "feat/x"]);
+    let mut setup = Setup::new(repo.flux_git());
+    assert!(setup.hub.branches(&root).is_none());
+    setup.hub.refresh(&root);
+    assert_eq!(changes_read(&setup.settle()), [&root]);
+    let read = setup.hub.branches(&root).unwrap().as_ref().unwrap();
+    let mut listed: Vec<(&str, bool, &str)> = read
+        .iter()
+        .map(|branch| {
+            (
+                branch.name.as_str(),
+                branch.current,
+                branch.subject.as_str(),
+            )
+        })
+        .collect();
+    listed.sort_unstable();
+    assert_eq!(listed, [("feat/x", false, "a"), ("main", true, "a")]);
+}

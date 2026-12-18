@@ -2,6 +2,7 @@
 //! real repositories seldom give and what git never writes. The
 //! tests that read real git are the app's.
 
+mod branches;
 mod diff_caps;
 mod diff_hand;
 mod filters;

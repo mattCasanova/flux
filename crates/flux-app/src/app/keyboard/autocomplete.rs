@@ -1,9 +1,24 @@
 //! Keys while the completion menu is open, and what opens, filters
 //! and commits it.
 
-use flux_input::Autocomplete;
+use flux_input::{Autocomplete, Token, TriggerError, Wants};
 
 use super::super::{App, KeyInput, PopupState};
+
+/// What summoned the menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(in crate::app) enum Summoned {
+    /// Tab: a single match is completed inline.
+    #[default]
+    ByTab,
+    /// A press on the strip: shown as a menu even for a single match,
+    /// for a click is not a pick. With `runs` (the folder) a pick runs
+    /// the line.
+    ByButton {
+        /// A pick runs the line.
+        runs: bool,
+    },
+}
 
 impl App {
     /// Handle a key while the autocomplete popup is active. Returns
@@ -50,7 +65,7 @@ impl App {
                 true
             }
             Key::Named(NamedKey::Escape) => {
-                if std::mem::take(&mut self.typing.cd_on_pick)
+                if std::mem::take(&mut self.typing.summoned) != Summoned::ByTab
                     && let Some(editor) = self.term.input_mut()
                 {
                     editor.clear();
@@ -97,37 +112,30 @@ impl App {
     /// Summon the autocomplete popup at the cursor (Tab in cooked
     /// mode). A single match skips the menu and completes inline.
     pub(super) fn open_autocomplete(&mut self) {
-        self.summon_menu(false);
+        self.summon_menu(Summoned::ByTab);
     }
 
-    /// Summon the menu for the word at the cursor. With `runs` (the
-    /// strip's folder) a pick runs the line, and a single match is
-    /// shown as a menu too: a click is not a pick. Without, a single
-    /// match is completed inline.
-    pub(in crate::app) fn summon_menu(&mut self, runs: bool) {
-        self.typing.cd_on_pick = runs;
+    /// Summon the menu for the word at the cursor, by `from`: the
+    /// branches git last listed for a word that wants one, else the
+    /// entries of the folder it names.
+    pub(in crate::app) fn summon_menu(&mut self, from: Summoned) {
+        self.typing.summoned = from;
         let Some((buffer, cursor)) = self.typed_line() else {
             return;
         };
-
         let Some(token) = Autocomplete::should_trigger(&buffer, cursor) else {
             return;
         };
-        // The shell's own folder, as it last said (OSC 7): a relative
-        // path is looked up there. Not known until it has said so;
-        // then only a path from the root can be completed, and the
-        // rest is an error, said once below.
-        let cwd = self
-            .term
-            .terminal()
-            .and_then(|t| t.cwd())
-            .map(std::path::Path::to_path_buf);
-        self.typing
-            .autocomplete
-            .set_show_hidden(self.prefs.config.completion.show_hidden);
-        match self.typing.autocomplete.trigger(cwd.as_deref(), &token) {
+        let offered = match token.wants() {
+            Wants::Branches => {
+                self.offer_branches(&token);
+                Ok(())
+            }
+            Wants::Paths | Wants::Folders => self.offer_paths(&token),
+        };
+        match offered {
             Ok(()) if self.typing.autocomplete.active() => {
-                if self.typing.autocomplete.visible_len() == 1 && !runs {
+                if self.typing.autocomplete.visible_len() == 1 && from == Summoned::ByTab {
                     // Exactly one option — no reason to show a menu.
                     self.commit_autocomplete_selection();
                 } else {
@@ -137,18 +145,50 @@ impl App {
                 }
             }
             Ok(()) => {}
-            Err(e @ flux_input::TriggerError::ShellFolderUnknown) => self.say_folder_unknown(&e),
-            Err(e @ flux_input::TriggerError::Io(_)) => {
+            Err(e @ TriggerError::ShellFolderUnknown) => self.say_folder_unknown(&e),
+            Err(e @ TriggerError::Io(_)) => {
                 log::warn!("nothing is offered to complete: {e}");
             }
         }
+    }
+
+    /// Offer the entries of the folder `token` names.
+    fn offer_paths(&mut self, token: &Token<'_>) -> Result<(), TriggerError> {
+        // The shell's own folder, as it last said (OSC 7): a relative
+        // path is looked up there. Not known until it has said so;
+        // then only a path from the root can be completed, and the
+        // rest is an error, said once.
+        let cwd = self
+            .term
+            .terminal()
+            .and_then(|t| t.cwd())
+            .map(std::path::Path::to_path_buf);
+        self.typing
+            .autocomplete
+            .set_show_hidden(self.prefs.config.completion.show_hidden);
+        self.typing.autocomplete.trigger(cwd.as_deref(), token)
+    }
+
+    /// Offer the branches git last listed of the repository the shell
+    /// in front is in. None when git has not listed them, or could
+    /// not (the hub said why), or the shell is in no repository.
+    fn offer_branches(&mut self, token: &Token<'_>) {
+        let Some(branches) = self.branches_in_front() else {
+            log::debug!("no branches are known for the shell in front: none offered");
+            return;
+        };
+        let branches: Vec<(String, bool)> = branches
+            .iter()
+            .map(|branch| (branch.name.clone(), branch.current))
+            .collect();
+        self.typing.autocomplete.offer_branches(token, branches);
     }
 
     /// Say in the log, once for the focused pane, that its shell has
     /// not said which folder it is in. Every Tab at a relative word
     /// there would say it again; and what was typed is not the
     /// log's to keep.
-    fn say_folder_unknown(&mut self, why: &flux_input::TriggerError) {
+    fn say_folder_unknown(&mut self, why: &TriggerError) {
         let Some(pane) = self.term.mux.focused_pane().map(|pane| pane.id) else {
             return;
         };
@@ -171,7 +211,7 @@ impl App {
         }
         self.typing.autocomplete.dismiss();
         self.overlays.popup = PopupState::Hidden;
-        if std::mem::take(&mut self.typing.cd_on_pick) {
+        if std::mem::take(&mut self.typing.summoned) == (Summoned::ByButton { runs: true }) {
             self.submit_prompt_line();
             return;
         }

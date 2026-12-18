@@ -7,6 +7,9 @@
 //! in each time [`Hub::take`] is called: the pool wakes the main
 //! thread when an answer is sent.
 //!
+//! A status run reads a repository's local branches as well, so the
+//! list is as fresh as the changes and is there before it is wanted.
+//!
 //! At most one status run is in flight for a root and one queued; one
 //! root question for a folder, ever; one diff for each `who`, a newer
 //! one cancelling the older.
@@ -22,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
+use flux_changes::branches::Branch;
 use flux_changes::diff::FileDiff;
 use flux_changes::status::Entry;
 use flux_work::{Cancel, Pool};
@@ -45,8 +49,8 @@ pub enum News {
     /// The root of a folder [`Hub::root_of`] asked about is known, or
     /// why it is not.
     FolderRead(PathBuf),
-    /// A repository's changes were read again, or failed to be:
-    /// [`Hub::changes`] has them.
+    /// A repository's changes and branches were read again, or failed
+    /// to be: [`Hub::changes`] and [`Hub::branches`] have them.
     ChangesAre(Root),
     /// The diff `who` asked for last, by its ticket.
     DiffIs {
@@ -67,7 +71,7 @@ pub struct Ticket(u64);
 #[derive(Debug)]
 enum Answer {
     Folder(PathBuf, Result<Root, AskError>),
-    Changes(Root, Result<Changes, AskError>),
+    Changes(Root, Box<Read>),
     Diff {
         who: u64,
         ticket: Ticket,
@@ -75,10 +79,18 @@ enum Answer {
     },
 }
 
+/// What one status run read.
+#[derive(Debug)]
+struct Read {
+    changes: Result<Changes, AskError>,
+    branches: Result<Vec<Branch>, AskError>,
+}
+
 /// What is known of one repository.
 #[derive(Debug, Default)]
 struct RootState {
     last: Option<Result<Changes, AskError>>,
+    branches: Option<Result<Vec<Branch>, AskError>>,
     /// A status run is in flight.
     running: bool,
     /// Another was asked for while it ran.
@@ -185,6 +197,13 @@ impl Hub {
         self.roots.get(root)?.last.as_ref()
     }
 
+    /// The local branches last read of `root`, newest commit first, or
+    /// why they could not be: `None` until the first run has answered.
+    #[must_use]
+    pub fn branches(&self, root: &Root) -> Option<&Result<Vec<Branch>, AskError>> {
+        self.roots.get(root)?.branches.as_ref()
+    }
+
     /// Ask for the diff of `entry` on `side`, for `who`. A diff `who`
     /// asked for before is cancelled: only the newest is answered, in
     /// a [`News::DiffIs`] that carries the ticket this returns.
@@ -248,13 +267,20 @@ impl Hub {
                 self.folders.insert(folder.clone(), Some(result));
                 Some(News::FolderRead(folder))
             }
-            Answer::Changes(root, result) => {
+            Answer::Changes(root, read) => {
+                let Read { changes, branches } = *read;
                 let state = self.roots.entry(root.clone()).or_default();
-                if let Err(error) = &result {
+                let place = root.path().display().to_string();
+                if let Err(error) = &changes {
                     let last = state.last.as_ref().and_then(|last| last.as_ref().err());
-                    logged(&root.path().display().to_string(), error, last);
+                    logged(&place, error, last);
                 }
-                state.last = Some(result);
+                if let Err(error) = &branches {
+                    let last = state.branches.as_ref().and_then(|last| last.as_ref().err());
+                    logged(&format!("{place}, its branches"), error, last);
+                }
+                state.last = Some(changes);
+                state.branches = Some(branches);
                 state.running = state.again;
                 if state.again {
                     state.again = false;
@@ -293,13 +319,22 @@ impl Asker {
         });
     }
 
-    /// Read `root`'s changes.
+    /// Read `root`'s changes and branches.
     fn changes(&self, root: Root) {
         let git = self.git.clone().cancelled_by(self.own.clone());
-        let lost = Answer::Changes(root.clone(), Err(AskError::Cancelled));
+        let lost = Answer::Changes(
+            root.clone(),
+            Box::new(Read {
+                changes: Err(AskError::Cancelled),
+                branches: Err(AskError::Cancelled),
+            }),
+        );
         self.pool.run(&self.own, &self.to, lost, move |_| {
-            let changes = git.changes(&root);
-            Answer::Changes(root, changes)
+            let read = Read {
+                changes: git.changes(&root),
+                branches: git.branches(&root),
+            };
+            Answer::Changes(root, Box::new(read))
         });
     }
 }

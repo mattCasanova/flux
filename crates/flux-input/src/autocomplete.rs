@@ -1,16 +1,21 @@
-//! Inline path autocomplete — v1 of Flux's autocomplete system.
+//! Inline autocomplete: paths, and for the few commands Flux knows the
+//! arguments of, what they take.
 //!
 //! Tab offers paths for an argument of any command, as a shell does
 //! for a command it has no completion of its own for: an alias, a
 //! function and a script are commands too. `cd` is offered folders
-//! only. Data source: `std::fs::read_dir` of the folder the typed word
+//! only, and `git checkout` and `git switch` branches, which the app
+//! hands over ([`Token::wants`], `branches.rs`). Paths' source: `std::fs::read_dir` of the folder the typed word
 //! names, a relative one taken from the shell's cwd (from OSC 7).
 //! Filtering is prefix-match only — fuzzy matching via `nucleo` lands
 //! in v0.3.
 
+mod branches;
+mod choice;
 mod listing;
 mod quoting;
 mod typed;
+mod wants;
 mod words;
 
 use std::io;
@@ -19,9 +24,7 @@ use std::path::Path;
 use listing::{Vars, from_env, list_directory};
 pub use quoting::{Refusal, path_as_typed};
 use typed::Offer;
-
-/// Commands that only accept directories.
-const DIR_ONLY_COMMANDS: &[&str] = &["cd"];
+pub use wants::Wants;
 
 /// An entry of the listed folder that the popup can offer.
 #[derive(Debug, Clone)]
@@ -89,6 +92,22 @@ pub enum CandidateKind {
     /// Anything else (a socket, a device), or an entry whose kind
     /// could not be read.
     Other,
+    /// A repository's branch, not a path; `current` when it is the
+    /// one checked out.
+    Branch {
+        /// It is the branch checked out.
+        current: bool,
+    },
+}
+
+/// What the menu has on offer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Offering {
+    /// The entries of a folder.
+    #[default]
+    Paths,
+    /// A repository's branches (`branches.rs`).
+    Branches,
 }
 
 /// A word to complete: where it is in the line being typed, and the
@@ -104,6 +123,9 @@ pub struct Token<'a> {
     /// The command it is an argument of, as the shell reads its name:
     /// `cd` is offered folders only.
     pub command: String,
+    /// The words typed after the command and before this one, a
+    /// variable standing as `$`: `git checkout` has `checkout`.
+    pub args: Vec<String>,
 }
 
 /// The path-completion popup for one input bar: the folder's
@@ -128,6 +150,7 @@ pub struct Autocomplete {
     itself: bool,
     /// The folder that was listed: every candidate is in it.
     listed: std::path::PathBuf,
+    offering: Offering,
     show_hidden: bool,
     active: bool,
 }
@@ -145,12 +168,6 @@ impl Autocomplete {
     /// its filter next changes.
     pub const fn set_show_hidden(&mut self, show: bool) {
         self.show_hidden = show;
-    }
-
-    /// Index of the chosen row among `visible_candidates`, from 0.
-    #[must_use]
-    pub const fn selected_index(&self) -> usize {
-        self.selected
     }
 
     /// Byte offset in the editor buffer where the token being
@@ -191,6 +208,7 @@ impl Autocomplete {
             start: found.word.start,
             cursor,
             command: found.command,
+            args: found.args,
         })
     }
 
@@ -243,7 +261,7 @@ impl Autocomplete {
         self.context = typed.shape.context;
         match typed.shape.offer {
             Offer::Names(prefix) => {
-                let dirs_only = DIR_ONLY_COMMANDS.contains(&token.command.as_str());
+                let dirs_only = token.wants() == Wants::Folders;
                 self.all_candidates =
                     list_directory(&typed.folder, dirs_only).map_err(TriggerError::Io)?;
                 self.prefix = prefix;
@@ -278,12 +296,30 @@ impl Autocomplete {
         if !self.active {
             return false;
         }
-        if cursor < self.token_start {
+        let read = cursor >= self.token_start
+            && match self.offering {
+                Offering::Paths => self.read_path(buffer, cursor),
+                Offering::Branches => self.read_branch(buffer, cursor),
+            };
+        if !read {
             self.dismiss();
             return false;
         }
-        // The line is read afresh: what is typed may have opened a
-        // quote, or left the folder that was listed.
+        self.recompute_visible();
+        if self.visible.is_empty() {
+            self.dismiss();
+            return false;
+        }
+        if self.selected >= self.visible.len() {
+            self.selected = self.visible.len() - 1;
+        }
+        true
+    }
+
+    /// The word at `cursor` read again as a path: what is typed may
+    /// have opened a quote, or left the folder that was listed. False
+    /// when it no longer names that folder.
+    fn read_path(&mut self, buffer: &str, cursor: usize) -> bool {
         let shape = buffer
             .get(..cursor)
             .and_then(words::at_cursor)
@@ -296,20 +332,10 @@ impl Autocomplete {
             ..
         }) = shape
         else {
-            // The word no longer names the folder listed.
-            self.dismiss();
             return false;
         };
         self.context = context;
         self.prefix = prefix;
-        self.recompute_visible();
-        if self.visible.is_empty() {
-            self.dismiss();
-            return false;
-        }
-        if self.selected >= self.visible.len() {
-            self.selected = self.visible.len() - 1;
-        }
         true
     }
 
@@ -334,68 +360,14 @@ impl Autocomplete {
             .collect();
     }
 
-    /// Move the choice down a row. Stops at the last.
-    pub const fn select_next(&mut self) {
-        if !self.active {
-            return;
-        }
-        let max = self.visible.len();
-        if self.selected + 1 < max {
-            self.selected += 1;
-        }
-    }
-
-    /// Move the choice up a row. Stops at the first.
-    pub const fn select_prev(&mut self) {
-        if !self.active {
-            return;
-        }
-        self.selected = self.selected.saturating_sub(1);
-    }
-
-    /// Advance with wrap-around — Tab-cycling through the menu.
-    pub const fn cycle_next(&mut self) {
-        if !self.active {
-            return;
-        }
-        let max = self.visible.len();
-        if max > 0 {
-            self.selected = (self.selected + 1) % max;
-        }
-    }
-
-    /// Step backwards with wrap-around — Shift+Tab.
-    pub const fn cycle_prev(&mut self) {
-        if !self.active {
-            return;
-        }
-        let max = self.visible.len();
-        if max > 0 {
-            self.selected = (self.selected + max - 1) % max;
-        }
-    }
-
-    /// Stand on the candidate at `index` of those shown. False if
-    /// there is none there.
-    pub const fn select(&mut self, index: usize) -> bool {
-        if !self.active || index >= self.visible.len() {
-            return false;
-        }
-        self.selected = index;
-        true
-    }
-
     /// The candidate stood on: where it is on disk, and its path as
-    /// it will be typed (`src/lib.rs`, `$HOME/Documents/`).
+    /// it will be typed (`src/lib.rs`, `$HOME/Documents/`). `None` for
+    /// a branch, which is not on disk.
     #[must_use]
     pub fn selected_path(&self) -> Option<(std::path::PathBuf, String)> {
-        if !self.active {
-            return None;
-        }
         let cand = self
-            .visible
-            .get(self.selected)
-            .and_then(|&i| self.all_candidates.get(i))?;
+            .selected()
+            .filter(|_| self.offering == Offering::Paths)?;
         let slash = if cand.takes_slash() { "/" } else { "" };
         let on_disk = if self.itself {
             self.listed.clone()
@@ -429,13 +401,7 @@ impl Autocomplete {
     /// when the replacement ends with it.
     #[must_use]
     pub fn commit(&self, buffer: &str, cursor: usize) -> Option<(std::ops::Range<usize>, String)> {
-        if !self.active {
-            return None;
-        }
-        let cand = self
-            .visible
-            .get(self.selected)
-            .and_then(|&i| self.all_candidates.get(i))?;
+        let cand = self.selected()?;
         if self.itself {
             // The word as typed, with the slash it lacked.
             return Some((self.token_start..cursor, format!("{}/", cand.name)));
@@ -468,9 +434,21 @@ impl Autocomplete {
         Some((self.token_start..end, replacement))
     }
 
+    /// The candidate stood on, while the menu is open.
+    #[must_use]
+    pub fn selected(&self) -> Option<&Candidate> {
+        if !self.active {
+            return None;
+        }
+        self.visible
+            .get(self.selected)
+            .and_then(|&i| self.all_candidates.get(i))
+    }
+
     /// Close the popup and forget the listing.
     pub fn dismiss(&mut self) {
         self.active = false;
+        self.offering = Offering::Paths;
         self.all_candidates.clear();
         self.visible.clear();
         self.selected = 0;

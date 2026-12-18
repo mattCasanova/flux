@@ -10,6 +10,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use flux_changes::branches::{self, Branch};
 use flux_changes::diff::{self, FileDiff};
 use flux_changes::filters;
 use flux_changes::numstat::{self, Stats};
@@ -235,6 +236,38 @@ impl Git {
         };
         let reply = self.ask(&call)?;
         numstat::parse(&reply.out, reply.end).map_err(AskError::Unread)
+    }
+
+    /// The repository's local branches, newest commit first, the one
+    /// checked out marked. A list longer than git may print is cut,
+    /// and said at warn: the branches before the cut are given.
+    ///
+    /// # Errors
+    ///
+    /// git could not answer, or said what Flux does not read: see
+    /// [`AskError`].
+    pub(crate) fn branches(&self, root: &Root) -> Result<Vec<Branch>, AskError> {
+        let format = format!("--format={}", branches::FORMAT);
+        let call = Call {
+            what: "git for-each-ref",
+            dir: root.path(),
+            args: args(&[
+                "for-each-ref",
+                "--sort=-committerdate",
+                &format,
+                "refs/heads",
+            ]),
+            filters_off: &[],
+            also_fine: &[],
+        };
+        let reply = self.ask(&call)?;
+        if reply.end == records::End::Cut {
+            log::warn!(
+                "{}: more branches than Flux reads; the newest are listed",
+                root.path().display()
+            );
+        }
+        branches::parse(&reply.out, reply.end).map_err(AskError::Unread)
     }
 
     /// The diff of `entry` on `side`. A side the file has nothing on
