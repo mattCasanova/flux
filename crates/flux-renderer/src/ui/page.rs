@@ -10,8 +10,8 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::ControlPart;
-use crate::ui::kit::{self, Band, Canvas, Label, Outline, between, measure};
-use flux_types::{Color, Rect, num};
+use crate::ui::kit::{Band, Canvas, Label, Outline, between, measure};
+use flux_types::{Color, Node, Rect, num};
 
 pub use flux_types::{PageHit, PageRow, PageView, RowPart};
 
@@ -246,6 +246,28 @@ impl Painter<'_, '_> {
     }
 }
 
+/// The page as a parent, and each pressable part as a child.
+///
+/// `hits` are in window coordinates, in the order they were drawn.
+/// A child sits inside the page: its origin is the page's top-left.
+/// The last child is the one in front. The page answers
+/// [`PageHit::Page`].
+fn page_tree(area: Rect, hits: &[(Rect, PageHit)]) -> Node<PageHit> {
+    let mut page = Node::new(area, Some(PageHit::Page));
+    for (place, hit) in hits {
+        page.push(Node::new(
+            Rect::new(
+                place.x - area.x,
+                place.y - area.y,
+                place.width,
+                place.height,
+            ),
+            Some(*hit),
+        ));
+    }
+    page
+}
+
 /// The part of row `index`'s control the pointer is over, if any.
 const fn hovered_part(hover: PageHover, index: usize) -> Option<ControlPart> {
     match hover {
@@ -267,19 +289,20 @@ impl Renderer {
     }
 
     /// What of the page the point (`x`, `y`), in pixels, is over.
+    ///
+    /// The page is the parent and answers [`PageHit::Page`] where
+    /// nothing on it can be pressed. Each pressable part is a child,
+    /// and the last one drawn is the one in front. A point outside
+    /// the page is [`PageHit::Outside`].
     pub fn page_hit(&self, x: f32, y: f32) -> PageHit {
-        if !self
-            .page_area
-            .as_ref()
-            .is_some_and(|area| kit::contains(area, x, y))
-        {
+        let Some(area) = self.page_area else {
             return PageHit::Outside;
-        }
-        self.page_hits
-            .iter()
-            .rev()
-            .find(|(rect, _)| kit::contains(rect, x, y))
-            .map_or(PageHit::Page, |(_, hit)| *hit)
+        };
+        let tree = page_tree(area, &self.page_hits);
+        let Some(hit) = tree.hit(x, y) else {
+            return PageHit::Outside;
+        };
+        *hit
     }
 
     /// The middle of what answers `hit`, in pixels: where a test
@@ -334,5 +357,55 @@ impl Renderer {
         self.page_hits = hits;
         self.page_instances = instances;
         self.rebuild_combined_buffer();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PageHit, RowPart, page_tree};
+    use flux_types::Rect;
+
+    /// A control drawn after its row is in front of that row.
+    ///
+    /// The page answers where neither is. Outside the page, nobody does.
+    #[test]
+    fn a_control_is_in_front_of_its_row_and_the_page_behind_both() {
+        let area = Rect::new(100.0, 40.0, 700.0, 560.0);
+        let body = Rect::new(400.0, 200.0, 280.0, 40.0);
+        let control = Rect::new(640.0, 208.0, 40.0, 24.0);
+        let tree = page_tree(
+            area,
+            &[
+                (body, PageHit::Row(3, RowPart::Body)),
+                (control, PageHit::Row(3, RowPart::Control)),
+            ],
+        );
+        assert_eq!(
+            tree.hit(660.0, 220.0).copied(),
+            Some(PageHit::Row(3, RowPart::Control)),
+            "the control"
+        );
+        assert_eq!(
+            tree.hit(450.0, 202.0).copied(),
+            Some(PageHit::Row(3, RowPart::Body)),
+            "the row, above its control"
+        );
+        assert_eq!(
+            tree.hit(150.0, 100.0).copied(),
+            Some(PageHit::Page),
+            "the page"
+        );
+        assert_eq!(tree.hit(50.0, 220.0).copied(), None, "outside the page");
+        assert_eq!(
+            tree.hit(control.x, control.y).copied(),
+            Some(PageHit::Row(3, RowPart::Control)),
+            "the control's left and top edges"
+        );
+        assert_eq!(
+            tree.hit(control.x + control.width, control.y + control.height * 0.5)
+                .copied(),
+            Some(PageHit::Page),
+            "the control's right edge is the page behind the row"
+        );
     }
 }
