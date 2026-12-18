@@ -1,7 +1,7 @@
 //! The headings Flux draws over blocks: a thin line across the pane at
 //! the top of each heading's row, red over a block that failed.
 
-use super::cells::{PAPER, heading_look, paper_grid, view};
+use super::cells::{PAPER, paper_grid, view};
 use super::pixels::{assert_pixel, bounds_of, close, menlo, renderer, renderer_at, rgba};
 use flux_renderer::{Frame, PaneView};
 use flux_types::{Color, Gap, Heading, ResolvedTheme, StickyHeader, num};
@@ -11,7 +11,7 @@ const FAILED: Color = Color::new(1.0, 0.0, 1.0, 1.0);
 
 /// The view of [`view`], its lines in `LINE` and `FAILED`.
 const fn lined() -> PaneView {
-    let mut look = heading_look();
+    let mut look = crate::looks::HEADINGS;
     look.line = LINE;
     look.failed = FAILED;
     PaneView {

@@ -7,6 +7,8 @@
 //! into a failure. CI sets it on the macOS job.
 
 /// The tests, a file for each thing drawn; `pixels` is what they share.
+mod looks;
+
 mod capture {
     mod cells;
     mod changes;

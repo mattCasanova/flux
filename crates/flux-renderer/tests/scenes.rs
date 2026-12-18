@@ -59,6 +59,7 @@ mod scenes {
     pub(crate) mod sidebar;
     pub(crate) mod window;
 }
+mod looks;
 mod stage;
 
 use std::collections::HashSet;
