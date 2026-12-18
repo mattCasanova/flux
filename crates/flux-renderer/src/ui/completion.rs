@@ -16,6 +16,10 @@ pub enum PopupKind {
     Symlink,
     /// Anything else: the menu calls it "Special".
     Other,
+    /// A repository's branch.
+    Branch,
+    /// The branch checked out.
+    CurrentBranch,
 }
 
 impl PopupKind {
@@ -28,6 +32,8 @@ impl PopupKind {
             Self::File => "File",
             Self::Symlink => "Link",
             Self::Other => "Special",
+            Self::Branch => "Branch",
+            Self::CurrentBranch => "Checked out",
         }
     }
 
@@ -36,6 +42,7 @@ impl PopupKind {
         match self {
             Self::Directory => Icon::Folder,
             Self::File | Self::Symlink | Self::Other => Icon::File,
+            Self::Branch | Self::CurrentBranch => Icon::GitBranch,
         }
     }
 }

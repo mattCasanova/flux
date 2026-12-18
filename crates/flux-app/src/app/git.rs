@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use flux_git::{Changes, Git, Hub, News, Root, RootIs};
+use flux_git::{Branch, Changes, Git, Hub, News, Root, RootIs};
 use flux_terminal::PaneId;
 use flux_work::Pool;
 
@@ -172,18 +172,35 @@ impl App {
         }
     }
 
+    /// The local branches git last listed of the repository of the
+    /// shell in front, newest commit first. `None` as for
+    /// [`Self::repo_in_front`]. Asks git nothing.
+    pub(super) fn branches_in_front(&self) -> Option<&[Branch]> {
+        let folder = self.term.mux.focused_tab()?.shell_in_front()?.folder()?;
+        // An error is the hub's to say, once.
+        let Some(Ok(branches)) = self.git.hub.branches(self.root_at(folder)?) else {
+            return None;
+        };
+        Some(branches)
+    }
+
     /// What git last said of the repository `folder` is in. `None`
     /// until its root and its changes are known, and while git fails
     /// to read them: the hub has said why. Asks git nothing.
     fn repo_at(&self, folder: &Path) -> Option<&Changes> {
-        let Some(RootIs::Is(root)) = self.git.hub.root_known(folder) else {
-            return None;
-        };
         // An error is the hub's to say, once; this is read at each draw.
-        let Some(Ok(changes)) = self.git.hub.changes(root) else {
+        let Some(Ok(changes)) = self.git.hub.changes(self.root_at(folder)?) else {
             return None;
         };
         Some(changes)
+    }
+
+    /// The root of the repository `folder` is in, once git has said it.
+    fn root_at(&self, folder: &Path) -> Option<&Root> {
+        match self.git.hub.root_known(folder)? {
+            RootIs::Is(root) => Some(root),
+            RootIs::Asking | RootIs::Not(_) => None,
+        }
     }
 
     /// Take what git has said since the last look. A folder whose root

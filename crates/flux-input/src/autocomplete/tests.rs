@@ -1,10 +1,11 @@
-//! Tests of path autocomplete: when it opens, what it lists, and
-//! what it commits.
+//! Tests of autocomplete: when it opens, what it lists, and what it
+//! commits; paths, and the branches the app hands over.
 
 use std::fs;
 
 use super::*;
 
+mod branches;
 mod choice;
 mod command;
 mod cursor;
@@ -23,6 +24,7 @@ fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &str) -> Tok
         start,
         cursor,
         command: command.to_string(),
+        args: Vec::new(),
     }
 }
 

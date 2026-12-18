@@ -204,7 +204,7 @@ const WALL_CLOCK: Door = Door {
         ),
         file(
             "crates/flux-app/src/app/typing.rs",
-            "how old a file is, for the completion menu's detail line",
+            "how old a file or a branch's last commit is, for the completion menu's card",
         ),
         file(
             "crates/flux-app/src/app/display/history.rs",

@@ -17,7 +17,7 @@ use crate::cards::changes_chip;
 use crate::config::FluxConfig;
 use crate::keys::Action;
 
-mod folder;
+mod pick;
 
 /// The fewest rows of cells the panes keep: below that the window has
 /// no strip.
@@ -71,8 +71,8 @@ impl App {
     /// What the strip shows: the folder of the shell in front, `~` for
     /// home; once git has read its repository, its branch (or the
     /// commit a detached head is on) and, when a file is changed, the
-    /// count. The folder and the count, which a press acts on, are
-    /// marked while the pointer is over them. No chip while the
+    /// count. Each is marked while the pointer is over it, for a press
+    /// acts on each. No chip while the
     /// shell in front has not said its folder.
     pub(super) fn footer_view(&self) -> FooterView {
         let folder = self
@@ -93,7 +93,7 @@ impl App {
         )];
         if let Some(git) = self.repo_in_front().map(git_state) {
             if let Some(branch) = git.branch {
-                chips.push(chip(ChipKind::Branch, branch, false));
+                chips.push(chip(ChipKind::Branch, branch, marked(ChipKind::Branch)));
             }
             if let Some(count) = git.changes {
                 chips.push(chip(ChipKind::Changes, count, marked(ChipKind::Changes)));
@@ -119,8 +119,9 @@ impl App {
     /// A left press at `pos`. On the strip it is the strip's, whole: no
     /// pane hears it, its release is swallowed, and no press after it
     /// makes a double-click with it. On the folder it offers the
-    /// folders to `cd` to; on the count it opens or closes the changes
-    /// column, as the chord does. True when it was on the strip.
+    /// folders to `cd` to; on the branch, the branches to check out;
+    /// on the count it opens or closes the changes column, as the
+    /// chord does. True when it was on the strip.
     pub(super) fn press_on_footer(&mut self, pos: PhysicalPosition<f64>) -> bool {
         let (x, y) = (num::f32_from_f64(pos.x), num::f32_from_f64(pos.y));
         if !self.footer_rect().is_some_and(|rect| inside(rect, x, y)) {
@@ -130,6 +131,7 @@ impl App {
         self.mouse.end_the_run();
         match self.chip_at(x, y) {
             Some(ChipKind::Folder) => self.pick_folder_from_footer(),
+            Some(ChipKind::Branch) => self.pick_branch_from_footer(),
             Some(ChipKind::Changes) => match show_changes_action() {
                 Some(action) => {
                     self.run_action(action);
@@ -138,14 +140,14 @@ impl App {
                     log::error!("no action shows the changes: a press on the count does nothing");
                 }
             },
-            // The branch acts on nothing yet; nor the strip between.
-            Some(ChipKind::Branch) | None => {}
+            // The strip between the chips acts on nothing.
+            None => {}
         }
         true
     }
 
-    /// The pointer moved or left: the folder or the count is marked
-    /// while the pointer is over it, and a frame is asked for when
+    /// The pointer moved or left: the chip under it is marked while
+    /// the pointer is over it, and a frame is asked for when
     /// that changed.
     pub(super) fn footer_hover_moved(&mut self) {
         let pos = self.mouse.last_cursor_pos;
@@ -153,8 +155,7 @@ impl App {
             self.mouse.in_window && !self.overlays.modal_open() && !self.on_sidebar(pos.x, pos.y);
         let over = free
             .then(|| self.chip_at(num::f32_from_f64(pos.x), num::f32_from_f64(pos.y)))
-            .flatten()
-            .filter(|kind| *kind != ChipKind::Branch);
+            .flatten();
         if over != self.footer_hover {
             self.footer_hover = over;
             self.draw_footer();

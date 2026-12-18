@@ -1,12 +1,67 @@
 //! What the card beside the completion menu says about the entry
 //! stood on: its path, what it is, how big, when it last changed and
 //! who may do what with it. One look at the disk for the one entry,
-//! made when the menu moves to it.
+//! made when the menu moves to it. A branch's card is what git last
+//! listed of it: whether it is checked out, and its last commit.
 
 use std::path::Path;
 use std::time::SystemTime;
 
+use flux_git::Branch;
+use flux_input::CandidateKind;
 use flux_renderer::MenuDetail;
+use flux_types::num;
+
+use super::App;
+
+impl App {
+    /// The card for the entry stood on in the completion menu: a
+    /// branch's from what git last listed, a path's from the disk.
+    pub(super) fn detail_of_picked(&mut self) -> Option<MenuDetail> {
+        let picked = self.typing.autocomplete.selected()?;
+        if !matches!(picked.kind, CandidateKind::Branch { .. }) {
+            return self.typing.detail_of_picked();
+        }
+        let Some(branch) = self
+            .branches_in_front()
+            .and_then(|branches| branches.iter().find(|branch| branch.name == picked.name))
+        else {
+            // git listed the branches again since the menu opened.
+            log::debug!("{} is no longer among the branches: no card", picked.name);
+            return None;
+        };
+        Some(super::typing::branch_card(branch))
+    }
+}
+
+/// The card for `branch`, at `now`: its name, whether it is checked
+/// out, and its last commit's subject and age.
+pub(super) fn branch_detail(branch: &Branch, now: SystemTime) -> MenuDetail {
+    let kind = if branch.current {
+        "Branch · checked out"
+    } else {
+        "Branch"
+    };
+    let now = match now.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(since) => since.as_secs(),
+        Err(e) => {
+            log::error!("the clock reads before 1970 ({e}): a commit's age is not known");
+            0
+        }
+    };
+    MenuDetail {
+        path: branch.name.clone(),
+        facts: vec![
+            kind.to_owned(),
+            branch.subject.clone(),
+            format!(
+                "Committed {}",
+                flux_input::history::ago(num::u64_from_usize(branch.committed), now)
+            ),
+        ],
+        mode: None,
+    }
+}
 
 /// The most entries of a folder that are counted; a folder with more
 /// is "1000+".
@@ -87,7 +142,7 @@ fn size(bytes: u64) -> String {
     if bytes < 1000 {
         return format!("{bytes} bytes");
     }
-    let mut value = flux_types::num::f64_from_u64(bytes) / 1000.0;
+    let mut value = num::f64_from_u64(bytes) / 1000.0;
     let [mut unit, larger @ ..] = UNITS;
     for next in larger {
         if value < 999.5 {

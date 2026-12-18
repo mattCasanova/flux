@@ -84,6 +84,9 @@ impl Word {
 pub(super) struct Found {
     /// The command the word is an argument of.
     pub(super) command: String,
+    /// The words typed after the command and before this one, as
+    /// [`Word::text`] reads them: `git checkout` has `checkout`.
+    pub(super) args: Vec<String>,
     /// The word being typed; it has no pieces when the cursor is
     /// after a blank.
     pub(super) word: Word,
@@ -118,13 +121,14 @@ pub(super) fn at_cursor(before: &str) -> Option<Found> {
     if scan.lost {
         return None;
     }
-    let command = command_of(&scan.words)?;
+    let (command, args) = command_of(&scan.words)?;
     let word = scan.word.unwrap_or_else(|| Word {
         start: before.len(),
         ..Word::default()
     });
     Some(Found {
         command,
+        args,
         word,
         open: scan.quote,
     })
@@ -138,10 +142,10 @@ pub(super) fn quote_at_end(before: &str) -> Quote {
     Scan::of(before).quote
 }
 
-/// The command `words` run: the first that is not an assignment
-/// (`NAME=value`), a wrapper, an option of a wrapper, or the value
-/// of such an option.
-fn command_of(words: &[Word]) -> Option<String> {
+/// The command `words` run, and the words after it: the command is
+/// the first that is not an assignment (`NAME=value`), a wrapper, an
+/// option of a wrapper, or the value of such an option.
+fn command_of(words: &[Word]) -> Option<(String, Vec<String>)> {
     // The options of the wrapper last met that take a value.
     let mut with_value: Option<&[&str]> = None;
     let mut words = words.iter().map(Word::text);
@@ -160,7 +164,7 @@ fn command_of(words: &[Word]) -> Option<String> {
         }
         match WRAPPERS.iter().find(|(wrapper, _)| *wrapper == text) {
             Some((_, takes)) => with_value = Some(takes),
-            None => return Some(text),
+            None => return Some((text, words.collect())),
         }
     }
     None

@@ -214,7 +214,7 @@ fn sent(t: &TestApp) -> u64 {
 }
 
 #[test]
-fn the_folder_and_the_count_are_marked_under_the_pointer() {
+fn each_chip_is_marked_under_the_pointer() {
     let fake = FakeGit::new("strip-hover");
     let a = fake.repository("a", TWO_FILES);
     let Some(mut t) = strip_in(&fake, &a) else {
@@ -241,10 +241,12 @@ fn the_folder_and_the_count_are_marked_under_the_pointer() {
     assert_eq!(chips(&t), marked, "the folder alone");
     let (x, y) = on_chip(&t, ChipKind::Branch);
     t.move_to(x, y);
-    assert!(
-        chips(&t).iter().all(|(_, _, marked)| !marked),
-        "the branch, which a press does nothing on, is not marked"
-    );
+    let marked = [
+        folder_chip(&a),
+        (ChipKind::Branch, "main".to_owned(), true),
+        count_chip(TWO_FILES_COUNT, false),
+    ];
+    assert_eq!(chips(&t), marked, "the branch alone");
     t.move_to(x, 200.0);
     assert!(chips(&t).iter().all(|(_, _, marked)| !marked));
 }

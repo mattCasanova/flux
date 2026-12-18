@@ -84,6 +84,9 @@ pub use calls::{Root, Side};
 pub use hub::{Hub, News, RootIs, Ticket};
 pub use summary::{Changes, Count, File, Totals};
 
+/// A local branch, as a status run reads it ([`Hub::branches`]).
+pub use flux_changes::branches::Branch;
+
 use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
