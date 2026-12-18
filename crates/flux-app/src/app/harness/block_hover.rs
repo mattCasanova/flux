@@ -8,8 +8,9 @@ use flux_types::Wheel;
 use crate::keys::Action;
 
 use super::block_menu::{ran, shell_prints};
+use super::rerun::submit;
 use super::shared::split_app;
-use super::test_app::TestApp;
+use super::test_app::{RUNNING, TestApp, finished};
 
 impl TestApp {
     /// How many frames `what` asks for.
@@ -154,4 +155,53 @@ fn the_dots_follow_the_pointer_from_pane_to_pane() {
         (first, painted(&t), frames),
         (vec![true, false], vec![false, true], 1)
     );
+}
+
+/// A prompt Flux heads: a blank row, then the marks and nothing between.
+const NO_PROMPT: &[u8] = b"\r\n\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
+
+/// One tab whose shell is at a prompt Flux heads, so the first block
+/// has a blank row over its command.
+fn app_at_a_headed_prompt() -> Option<TestApp> {
+    let mut t = TestApp::bare()?;
+    t.app.new_tab();
+    t.feed(0, NO_PROMPT);
+    Some(t)
+}
+
+/// `echo one` run at that prompt, then the shell back at the next one.
+fn echo_one(t: &mut TestApp) {
+    submit(t, "echo one");
+    t.feed(0, b"echo one\r\n");
+    t.feed(0, RUNNING);
+    t.feed(0, b"one\r\n");
+    t.feed(0, &finished(0));
+    t.feed(0, NO_PROMPT);
+}
+
+/// The dots of a block Flux heads stay while the pointer is on its
+/// output, on the command, and on the heading the dots are painted
+/// on, and a press there opens the menu. Wrong build: the dots gone
+/// on the command or on the heading, so they cannot be clicked.
+#[test]
+fn the_dots_stay_on_the_command_of_a_block_flux_heads() {
+    let Some(mut t) = app_at_a_headed_prompt() else {
+        return;
+    };
+    echo_one(&mut t);
+    let command = t.row_of("echo one");
+    let output = t.row_of("one");
+    let heading = command - 1;
+    let mut seen = Vec::new();
+    for row in [output, command, heading] {
+        let (x, y) = t.cell_center(row, 2);
+        t.move_to(x, y);
+        seen.push(t.dots());
+    }
+    let cols = t.app.term.terminal().unwrap().cols();
+    let dots = Some((heading, cols - 1, false));
+    assert_eq!(seen, vec![dots, dots, dots]);
+    let (x, y) = t.dots_center();
+    t.click(x, y);
+    assert_eq!(t.block_menu(), Some("dots"));
 }
