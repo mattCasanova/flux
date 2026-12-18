@@ -7,7 +7,8 @@
 //! in the terminal's family, upright, at the UI's size: the terminal's
 //! line spacing, weight and slant do not reach it
 //! ([`Renderer::footer_height`]). As it draws, it notes each chip's
-//! box, and [`Renderer::footer_hit`] answers from that.
+//! box as a child of the strip, and [`Renderer::footer_hit`] walks
+//! that tree.
 
 mod layout;
 mod state;
@@ -209,7 +210,10 @@ impl Renderer {
         self.send_footer();
     }
 
-    /// Which chip, as last drawn, the point (`x`, `y`) is over, if any.
+    /// The chip under (`x`, `y`), as last drawn.
+    ///
+    /// The one in front, when two share the point. None outside the
+    /// strip, or on the strip between the chips.
     pub fn footer_hit(&self, x: f32, y: f32) -> Option<ChipKind> {
         self.footer.hit(x, y)
     }

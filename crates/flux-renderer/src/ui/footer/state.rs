@@ -1,12 +1,11 @@
-//! What the strip, as last drawn, holds: its cells, the box of each
-//! chip, noted as it was drawn, and what it was drawn from. A hit is
-//! answered from those boxes, so it says what is on screen, not what
-//! the view asked for.
+//! What the strip, as last drawn, holds: its cells, the view tree of
+//! its chips, and what it was drawn from. A hit walks that tree, so
+//! it says what is on screen, not what the view asked for.
 
 use super::{ChipKind, FooterLook, FooterView};
 use crate::core::CellInstance;
-use crate::ui::kit::{Screen, Sends, contains};
-use flux_types::Rect;
+use crate::ui::kit::{Screen, Sends};
+use flux_types::{Node, Rect};
 
 /// The strip: its cells, what was drawn, whether its last rect had
 /// no room, and how many times it has sent the lists to the GPU again.
@@ -23,9 +22,8 @@ pub(crate) struct Footer {
 
 /// The strip as last drawn.
 struct Drawn {
-    rect: Rect,
-    /// Each chip drawn, its box and its kind, in the order drawn.
-    chips: Vec<(Rect, ChipKind)>,
+    /// The strip, and each chip drawn as a child of it.
+    places: Node<ChipKind>,
     /// What it was drawn from; `None` once its glyphs went stale.
     from: Option<(FooterView, FooterLook, Screen)>,
 }
@@ -57,7 +55,7 @@ impl Footer {
         screen: &Screen,
     ) -> bool {
         self.drawn.as_ref().is_some_and(|drawn| {
-            drawn.rect == rect
+            drawn.places.rect == rect
                 && drawn.from.as_ref().is_some_and(|(was, in_look, on)| {
                     was == view && *in_look == look && on == screen
                 })
@@ -73,21 +71,17 @@ impl Footer {
         from: (FooterView, FooterLook, Screen),
     ) {
         self.drawn = Some(Drawn {
-            rect,
-            chips,
+            places: strip_places(rect, chips),
             from: Some(from),
         });
     }
 
-    /// The chip whose box holds (`x`, `y`), as last drawn. A box holds
-    /// its left and top edges, not its right and bottom ones.
+    /// The chip under (`x`, `y`), as last drawn.
+    ///
+    /// The one in front, when two share the point. A box holds its
+    /// left and top edges, not its right and bottom ones.
     pub(super) fn hit(&self, x: f32, y: f32) -> Option<ChipKind> {
-        let drawn = self.drawn.as_ref()?;
-        drawn
-            .chips
-            .iter()
-            .find(|(rect, _)| contains(rect, x, y))
-            .map(|(_, kind)| *kind)
+        self.drawn.as_ref()?.places.hit(x, y).copied()
     }
 
     /// Every glyph placed so far is stale: the strip is drawn again
@@ -97,6 +91,27 @@ impl Footer {
             drawn.from = None;
         }
     }
+}
+
+/// The strip as a parent, and each chip as a child.
+///
+/// `chips` are in window coordinates, in the order they were drawn.
+/// A child sits inside the strip: its origin is the strip's top-left.
+/// The last child is the one in front. The strip itself answers nothing.
+fn strip_places(rect: Rect, chips: Vec<(Rect, ChipKind)>) -> Node<ChipKind> {
+    let mut strip = Node::new(rect, None);
+    for (place, kind) in chips {
+        strip.push(Node::new(
+            Rect::new(
+                place.x - rect.x,
+                place.y - rect.y,
+                place.width,
+                place.height,
+            ),
+            Some(kind),
+        ));
+    }
+    strip
 }
 
 #[cfg(test)]
@@ -142,5 +157,26 @@ mod tests {
         assert!(footer.take_down(), "there was one");
         assert_eq!(footer.hit(10.0, 2.0), None, "taken down");
         assert!(!footer.take_down(), "none now");
+    }
+
+    /// A strip away from the origin. The later chip takes a shared point.
+    #[test]
+    fn the_chip_in_front_takes_a_shared_point() {
+        let mut footer = Footer::default();
+        let folder = Rect::new(110.0, 402.0, 40.0, 20.0);
+        let changes = Rect::new(130.0, 402.0, 40.0, 20.0);
+        footer.keep(
+            Rect::new(100.0, 400.0, 200.0, 24.0),
+            vec![(folder, ChipKind::Folder), (changes, ChipKind::Changes)],
+            (
+                FooterView::default(),
+                crate::ui::footer::tests_look(),
+                Screen::plain(),
+            ),
+        );
+        assert_eq!(footer.hit(110.0, 402.0), Some(ChipKind::Folder));
+        assert_eq!(footer.hit(135.0, 410.0), Some(ChipKind::Changes));
+        assert_eq!(footer.hit(100.0, 410.0), None, "the strip, no chip");
+        assert_eq!(footer.hit(99.0, 410.0), None, "outside the strip");
     }
 }
