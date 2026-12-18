@@ -20,7 +20,7 @@ pub(crate) use row::{
     Band, ListRow, Span, centered, cut_start_to_cells, cut_to_cells, least_of_path, list_row_height,
 };
 pub(crate) use screen::{Screen, Sends};
-pub(crate) use shape::{Outline, Shadow, between, contains, has_room};
+pub(crate) use shape::{Outline, Shadow, between, has_room};
 
 #[cfg(test)]
 mod tests {

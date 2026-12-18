@@ -105,8 +105,3 @@ pub(crate) fn has_room(rect: Rect) -> bool {
         && rect.width > 0.0
         && rect.height > 0.0
 }
-
-/// Whether the point (`x`, `y`) is inside `rect`.
-pub(crate) fn contains(rect: &Rect, x: f32, y: f32) -> bool {
-    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
-}

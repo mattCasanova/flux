@@ -7,8 +7,8 @@
 use crate::atlas::UiWeight;
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::{Control, ControlPart};
-use crate::ui::kit::{self, Band, Canvas, measure};
-use flux_types::{Color, Rect, num};
+use crate::ui::kit::{Band, Canvas, measure};
+use flux_types::{Color, Node, Rect, num};
 
 /// What to ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,15 +166,19 @@ impl Renderer {
     }
 
     /// What of the dialog the point (`x`, `y`), in pixels, is over.
+    ///
+    /// The box is the parent and answers [`DialogHit::Panel`] where
+    /// neither button is. The first button listed is the one in
+    /// front. A point outside the box is [`DialogHit::Outside`].
     pub fn dialog_hit(&self, x: f32, y: f32) -> DialogHit {
-        let inside = |r: &Rect| kit::contains(r, x, y);
-        if !self.dialog.rect.as_ref().is_some_and(inside) {
+        let Some(area) = self.dialog.rect else {
             return DialogHit::Outside;
-        }
-        match self.dialog.buttons.iter().find(|(rect, _)| inside(rect)) {
-            Some((_, hit)) => *hit,
-            None => DialogHit::Panel,
-        }
+        };
+        let tree = dialog_tree(area, &self.dialog.buttons);
+        let Some(hit) = tree.hit(x, y) else {
+            return DialogHit::Outside;
+        };
+        *hit
     }
 
     /// Mark the button under the pointer (`over` is what
@@ -270,4 +274,71 @@ fn buttons(
         );
     }
     placed_at
+}
+
+/// The box as a parent, and each button as a child.
+///
+/// `buttons` are in window coordinates, in the order they were
+/// listed. A child sits inside the box: its origin is the box's
+/// top-left. The first button is the one in front. The box answers
+/// [`DialogHit::Panel`].
+fn dialog_tree(area: Rect, buttons: &[(Rect, DialogHit)]) -> Node<DialogHit> {
+    let mut panel = Node::new(area, Some(DialogHit::Panel));
+    for (place, hit) in buttons.iter().rev() {
+        panel.push(Node::new(
+            Rect::new(
+                place.x - area.x,
+                place.y - area.y,
+                place.width,
+                place.height,
+            ),
+            Some(*hit),
+        ));
+    }
+    panel
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DialogHit, dialog_tree};
+    use flux_types::Rect;
+
+    /// The first button listed is in front of the second, and both
+    /// are in front of the box. Outside the box, nobody answers.
+    #[test]
+    fn the_first_button_is_in_front_of_the_second_and_the_box() {
+        let area = Rect::new(100.0, 80.0, 400.0, 200.0);
+        let confirm = Rect::new(280.0, 220.0, 90.0, 28.0);
+        let cancel = Rect::new(180.0, 220.0, 120.0, 28.0);
+        let tree = dialog_tree(
+            area,
+            &[(confirm, DialogHit::Confirm), (cancel, DialogHit::Cancel)],
+        );
+        assert_eq!(
+            tree.hit(290.0, 230.0).copied(),
+            Some(DialogHit::Confirm),
+            "the first button, where the second also lies"
+        );
+        assert_eq!(
+            tree.hit(200.0, 230.0).copied(),
+            Some(DialogHit::Cancel),
+            "the second button, past the first"
+        );
+        assert_eq!(
+            tree.hit(120.0, 100.0).copied(),
+            Some(DialogHit::Panel),
+            "the box"
+        );
+        assert_eq!(tree.hit(50.0, 100.0).copied(), None, "outside the box");
+        assert_eq!(
+            tree.hit(confirm.x, confirm.y).copied(),
+            Some(DialogHit::Confirm),
+            "the first button's left and top edges"
+        );
+        assert_eq!(
+            tree.hit(300.0, confirm.y + confirm.height).copied(),
+            Some(DialogHit::Panel),
+            "the first button's bottom edge is the box"
+        );
+    }
 }
