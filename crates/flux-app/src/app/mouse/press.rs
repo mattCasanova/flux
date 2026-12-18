@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use flux_renderer::HistoryHit;
 use flux_types::Place;
 
 use flux_terminal::state::{Rerun, SelectMode};
@@ -171,11 +172,10 @@ impl App {
 
     /// Whether (`x`, `y`) is on the history panel.
     fn on_history_panel(&self, x: f32, y: f32) -> bool {
-        self.view.renderer.as_ref().is_some_and(|renderer| {
-            renderer
-                .history_panel_rect()
-                .is_some_and(|r| inside(r, x, y))
-        })
+        self.view
+            .renderer
+            .as_ref()
+            .is_some_and(|renderer| renderer.history_hit(x, y).is_some())
     }
 
     /// A press on the completion menu or the history panel: on a
@@ -203,15 +203,14 @@ impl App {
         if !self.on_history_panel(x, y) {
             return false;
         }
-        let rows = self
-            .view
-            .renderer
-            .as_ref()
-            .and_then(flux_renderer::Renderer::history_rows);
-        let row = rows.and_then(|(top, row_h, count)| {
-            let row = ((y - top) / row_h).floor();
-            (y >= top && num::usize_from_f32(row) < count).then_some(num::usize_from_f32(row))
-        });
+        let row =
+            self.view
+                .renderer
+                .as_ref()
+                .and_then(|renderer| match renderer.history_hit(x, y) {
+                    Some(HistoryHit::Row(row)) => Some(row),
+                    Some(HistoryHit::Panel) | None => None,
+                });
         if let Some(row) = row {
             let taken = self
                 .typing

@@ -11,7 +11,7 @@
 use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{self, Band, Canvas, ListRow, Span, measure};
-use flux_types::{Rect, num};
+use flux_types::{Node, Rect, num};
 
 pub use crate::ui::kit::keycap::KeyHint;
 
@@ -45,6 +45,15 @@ pub struct HistoryPanel {
     pub selected: Option<usize>,
     /// The line under the rows: how to move and how to leave.
     pub hints: Vec<KeyHint>,
+}
+
+/// What of the history panel a point is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryHit {
+    /// The panel, but not a command's row.
+    Panel,
+    /// A command's row, oldest first.
+    Row(usize),
 }
 
 /// How many cells of a command fit in a row, and whether its time is
@@ -268,6 +277,40 @@ impl Renderer {
     pub const fn history_panel_rect(&self) -> Option<Rect> {
         self.history_rect
     }
+
+    /// What of the history panel (`x`, `y`), in pixels, is over.
+    ///
+    /// The panel is the parent and answers [`HistoryHit::Panel`]
+    /// where no row is. A row's left and top edges count, and its
+    /// right and bottom edges do not. Nothing is there when the
+    /// panel is not up.
+    #[must_use]
+    pub fn history_hit(&self, x: f32, y: f32) -> Option<HistoryHit> {
+        let area = self.history_rect?;
+        history_tree(area, self.history_rows).hit(x, y).copied()
+    }
+}
+
+/// The panel as a parent, and each command's row as a child.
+///
+/// Rows are counted from `rows`: the top of the first, the height
+/// of one, and how many. A child sits inside the panel. The first
+/// row is the one in front. The panel answers [`HistoryHit::Panel`].
+fn history_tree(area: Rect, rows: Option<(f32, f32, usize)>) -> Node<HistoryHit> {
+    let mut panel = Node::new(area, Some(HistoryHit::Panel));
+    let Some((top, row_h, count)) = rows else {
+        return panel;
+    };
+    let mut index = count;
+    while index > 0 {
+        index -= 1;
+        let y = top + num::f32_from_usize(index) * row_h - area.y;
+        panel.push(Node::new(
+            Rect::new(0.0, y, area.width, row_h),
+            Some(HistoryHit::Row(index)),
+        ));
+    }
+    panel
 }
 
 #[cfg(test)]
@@ -303,5 +346,45 @@ mod tests {
         assert_eq!(fitted("for f\ndo", 20), "for f↵do");
         assert_eq!(fitted("git pull", 1), "…");
         assert_eq!(fitted("git pull", 0), "");
+    }
+
+    /// The first row is in front of the panel. Its left and top
+    /// edges count. Its bottom edge is the next row, or the panel
+    /// when it is the last. Outside the panel, nobody answers.
+    #[test]
+    fn the_first_row_is_in_front_of_the_panel() {
+        let area = Rect::new(10.0, 100.0, 200.0, 300.0);
+        let tree = history_tree(area, Some((140.0, 24.0, 2)));
+        assert_eq!(
+            tree.hit(10.0, 100.0).copied(),
+            Some(HistoryHit::Panel),
+            "the panel, above the rows"
+        );
+        assert_eq!(
+            tree.hit(10.0, 140.0).copied(),
+            Some(HistoryHit::Row(0)),
+            "the first row's top-left"
+        );
+        assert_eq!(
+            tree.hit(209.0, 150.0).copied(),
+            Some(HistoryHit::Row(0)),
+            "inside the first row"
+        );
+        assert_eq!(
+            tree.hit(20.0, 164.0).copied(),
+            Some(HistoryHit::Row(1)),
+            "the second row's top edge"
+        );
+        assert_eq!(
+            tree.hit(20.0, 188.0).copied(),
+            Some(HistoryHit::Panel),
+            "the second row's bottom edge"
+        );
+        assert_eq!(
+            tree.hit(210.0, 150.0).copied(),
+            None,
+            "the panel's right edge"
+        );
+        assert_eq!(tree.hit(20.0, 99.0).copied(), None, "above the panel");
     }
 }
