@@ -147,7 +147,7 @@ pub(super) fn draw_heading(
         line,
     );
     let y = (row.top + (row.height - ui_line_height(size)) / 2.0).round();
-    let cell = canvas.code("0", size).width;
+    let (cell, _) = canvas.code_cell(size);
     let mut x = row.x;
     'parts: for part in fitted(heading, look, row.right - row.x, (cell, gap)) {
         for (text, color) in part {

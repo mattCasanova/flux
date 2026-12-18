@@ -2,10 +2,10 @@
 //! row stood on: where it goes and what is on it.
 
 use super::menu::Menu;
-use crate::atlas::{GlyphStyle, UiWeight};
+use crate::atlas::{UiWeight, ui_line_height};
 use crate::ui::completion::{MenuDetail, MenuSide};
 use crate::ui::kit::{Band, Canvas, Span, cut_to_cells, measure};
-use flux_types::{Point, Rect, num};
+use flux_types::{Rect, num};
 
 /// `path` on lines of at most `cells` characters, at most `lines`
 /// of them. A line ends after a `/` where it can, so a name is not
@@ -82,7 +82,7 @@ impl DetailCard {
     /// (`bounds`). `None` where there is nothing to say, or no side
     /// has room for it.
     pub(super) fn place(
-        canvas: &Canvas<'_>,
+        canvas: &mut Canvas<'_>,
         detail: &MenuDetail,
         menu: &Menu,
         lit_row: usize,
@@ -91,7 +91,7 @@ impl DetailCard {
         if detail.path.is_empty() && detail.facts.is_empty() && detail.mode.is_none() {
             return None;
         }
-        let (cell_w, cell_h) = canvas.cell();
+        let (cell_w, line_h) = canvas.code_cell(canvas.pt(measure::LABEL_PT));
         let edge = menu.margin + menu.pad;
         let (card_x, width) = detail_side(
             menu.rect,
@@ -104,7 +104,7 @@ impl DetailCard {
         let fact_row = canvas.px(measure::CARD_ROW);
         let cells = num::usize_from_f32(((width - pad * 2.0).max(0.0) / cell_w).floor());
         let path = wrapped(&detail.path, cells, measure::MENU_DETAIL_PATH_LINES);
-        let path_h = cell_h * num::f32_from_usize(path.len());
+        let path_h = line_h * num::f32_from_usize(path.len());
         let gap = if path.is_empty() || (detail.facts.is_empty() && detail.mode.is_none()) {
             0.0
         } else {
@@ -135,16 +135,17 @@ impl DetailCard {
 
     /// Draw the card: the path, the facts each on a line, and who
     /// may do what with it.
-    pub(super) fn draw(&self, canvas: &mut Canvas<'_>, detail: &MenuDetail, style: GlyphStyle) {
+    pub(super) fn draw(&self, canvas: &mut Canvas<'_>, detail: &MenuDetail) {
         let ui = canvas.ui;
-        let (_, cell_h) = canvas.cell();
+        let size = canvas.pt(measure::LABEL_PT);
         let small = canvas.pt(measure::DETAIL_PT);
         canvas.panel(self.rect);
         let x = self.rect.x + self.pad;
         let mut y = self.rect.y + self.pad;
         for line in &self.path {
-            canvas.mono(line, style, Point::new(x, y), ui.input_text);
-            y += cell_h;
+            let shaped = canvas.code(line, size);
+            canvas.draw(&shaped, x, y, ui.input_text);
+            y += ui_line_height(size);
         }
         y += self.gap;
         for fact in &detail.facts {
@@ -156,9 +157,8 @@ impl DetailCard {
         }
         if let Some(mode) = &detail.mode {
             let band = Band::new(y, self.fact_row);
-            let mode = cut_to_cells(mode, self.cells);
-            let at = Point::new(x, band.center(cell_h));
-            canvas.mono(&mode, style, at, ui.input_dim);
+            let mode = canvas.code(&cut_to_cells(mode, self.cells), small);
+            canvas.draw(&mode, x, band.text_top(small), ui.input_dim);
         }
     }
 }

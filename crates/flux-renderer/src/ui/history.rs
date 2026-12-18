@@ -3,11 +3,12 @@
 //! back through history, or a search narrows it; the row stood on is
 //! lit.
 //!
-//! Built from the kit, in two fonts: a command is in the terminal's
-//! own (it is read as it was typed, and lines up with the input box
-//! under it); the title, the times and the keys are in the UI font.
+//! Built from the kit, in two faces at the UI's size: a command is in
+//! the code face (the terminal's family, upright: it is read as it
+//! was typed); the title, the times and the keys are in the UI font.
+//! The terminal's line spacing, weight and slant do not reach it.
 
-use crate::atlas::{GlyphStyle, Icon, UiWeight};
+use crate::atlas::{Icon, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{self, Band, Canvas, ListRow, Span, measure};
 use flux_types::{Rect, num};
@@ -93,13 +94,11 @@ struct Plan {
     icon_gap: f32,
     /// The size of the small text: the title, the times, the keys.
     small: f32,
-    /// The style commands are set in.
-    style: GlyphStyle,
 }
 
 impl Plan {
     /// Lay `panel` out with rows `row_h` pixels tall.
-    fn of(canvas: &Canvas<'_>, panel: &HistoryPanel, row_h: f32, style: GlyphStyle) -> Self {
+    fn of(canvas: &Canvas<'_>, panel: &HistoryPanel, row_h: f32) -> Self {
         let pad = canvas.px(measure::HISTORY_PAD);
         let title_h = canvas.px(measure::HISTORY_TITLE_ROW);
         let hint_h = canvas.px(measure::HISTORY_HINT_ROW);
@@ -116,7 +115,6 @@ impl Plan {
             icon: canvas.px(measure::CARD_ICON),
             icon_gap: canvas.px(measure::HISTORY_ICON_GAP),
             small: canvas.pt(measure::DETAIL_PT),
-            style,
         }
     }
 
@@ -183,11 +181,10 @@ fn draw_row(
     let command_x = panel.x + plan.pad + plan.icon + plan.icon_gap;
     let room = panel.x + panel.width - plan.pad - command_x;
     let when = canvas.text(&row.when, plan.small, UiWeight::Regular, room.max(0.0));
-    let (cell_w, _) = canvas.cell();
+    let (cell_w, _) = canvas.code_cell(canvas.pt(measure::LABEL_PT));
     let (cells, timed) = row_room(room, when.width, plan.icon_gap * 2.0, cell_w);
     canvas.list_row(
         band,
-        plan.style,
         &ListRow {
             mark: lit.then_some(mark),
             icon: Icon::Terminal,
@@ -231,7 +228,7 @@ impl Renderer {
     }
 
     fn history_row_height(&self) -> f32 {
-        kit::list_row_height(self.atlas.cell_height, self.ui_scale)
+        kit::list_row_height(self.ui_scale)
     }
 
     /// Show the history panel, or take it down.
@@ -245,10 +242,9 @@ impl Renderer {
         self.history_rect = None;
         if let Some(panel) = panel {
             let row_h = self.history_row_height();
-            let style = self.default_style;
             let ui = self.ui.clone();
             let mut canvas = self.canvas(&ui, &mut instances);
-            let plan = Plan::of(&canvas, panel, row_h, style);
+            let plan = Plan::of(&canvas, panel, row_h);
             draw_background(&mut canvas, &plan);
             draw_title(&mut canvas, panel, &plan);
             for (index, row) in panel.rows.iter().enumerate() {

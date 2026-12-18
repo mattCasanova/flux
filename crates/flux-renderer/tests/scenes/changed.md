@@ -182,3 +182,9 @@ macOS job is.
 - window-*@*.png: the input box is sized in the UI's points, and the output runs down to it
 - cursor-on-*-driving@*.png: the renderer no longer anchors a grid on its cursor; the terminal lays out the band at the tail, and these grids have none, so they draw from the top as their twins do
 - places@*.txt: the renderer works out no shift of its own, so the shifts it gave are no longer listed
+- history-*@*.png: the history list's commands are in the code face at the UI's size, and its rows are sized by the UI, not by the terminal's line spacing
+- menu-*@*.png: the completion menu's names are in the code face at the UI's size, and its rows are sized by the UI, not by the terminal's line spacing
+- detail-*@*.png: the menu's card sets its path and mode in the code face at the UI's size, its path lines spaced by the UI
+- find-then-menu@*.png: the completion menu's rows are the UI's, as in the menu scenes
+- window-everything@*.png: the history list's and the completion menu's rows are the UI's
+- places@*.txt: the completion menu's rows are the UI's, so its rows and card are placed anew

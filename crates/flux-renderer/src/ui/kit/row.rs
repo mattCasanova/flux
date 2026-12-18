@@ -3,7 +3,7 @@
 //! name in the terminal's font, the mark behind a tab that is chosen
 //! or under the pointer.
 
-use crate::atlas::{GlyphStyle, Icon, ui_line_height};
+use crate::atlas::{Icon, ui_line_height};
 use flux_types::cells::{char_cells, str_cells};
 use flux_types::{Color, Point, Rect};
 
@@ -70,11 +70,13 @@ impl Span {
     }
 }
 
-/// The height of a row that holds a line of the terminal's font (a
-/// command, a file name): the terminal's line and a little more, and
-/// no less than a row of the UI. `scale` is pixels per point.
-pub(crate) fn list_row_height(cell_height: f32, scale: f32) -> f32 {
-    (cell_height + measure::HISTORY_ROW_PAD * scale)
+/// The height of a row of a list (the history, the completion menu)
+/// that holds a line of code (a command, a file name): a line of the
+/// code face at the UI's size and a little more, and no less than a
+/// row of the UI. The terminal's line spacing does not reach it.
+/// `scale` is pixels per point.
+pub(crate) fn list_row_height(scale: f32) -> f32 {
+    (ui_line_height(measure::LABEL_PT * scale) + measure::HISTORY_ROW_PAD * scale)
         .max(measure::HISTORY_ROW_LEAST * scale)
         .round()
 }
@@ -145,7 +147,8 @@ pub(crate) fn cut_start_to_cells(text: &str, cells: usize) -> String {
 }
 
 /// One row of a list of names or commands: an icon, then text in the
-/// terminal's font, both in the middle of the row's height.
+/// code face at the UI's size, both in the middle of the row's
+/// height.
 pub(crate) struct ListRow<'t> {
     /// The bar behind a lit row; `None` for a row that is not lit.
     pub mark: Option<Rect>,
@@ -154,24 +157,24 @@ pub(crate) struct ListRow<'t> {
     pub icon_x: f32,
     pub icon_size: f32,
     pub icon_color: Color,
-    /// The text, already cut to the cells it has, its left edge and
-    /// its color.
+    /// The text, already cut to the cells of the code face it has
+    /// ([`Canvas::code_cell`]), its left edge and its color.
     pub text: &'t str,
     pub text_x: f32,
     pub text_color: Color,
 }
 
 impl Canvas<'_> {
-    /// Draw a list's row in `band`, its text in `style`.
-    pub(crate) fn list_row(&mut self, band: Band, style: GlyphStyle, row: &ListRow<'_>) {
+    /// Draw a list's row in `band`.
+    pub(crate) fn list_row(&mut self, band: Band, row: &ListRow<'_>) {
         if let Some(mark) = row.mark {
             self.row_mark(mark, self.ui.popup_selected_bg);
         }
         let icon_at = Point::new(row.icon_x, band.center(row.icon_size));
         self.icon(row.icon, icon_at, row.icon_size, row.icon_color);
-        let (_, cell_h) = self.cell();
-        let text_at = Point::new(row.text_x, band.center(cell_h));
-        self.mono(row.text, style, text_at, row.text_color);
+        let size = self.pt(measure::LABEL_PT);
+        let text = self.code(row.text, size);
+        self.draw(&text, row.text_x, band.text_top(size), row.text_color);
     }
 
     /// The mark behind a tab or a section's name: the focused color

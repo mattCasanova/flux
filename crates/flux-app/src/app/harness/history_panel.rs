@@ -227,3 +227,26 @@ fn a_click_on_a_history_row_takes_that_command() {
             .starts_with("cargo build --release")
     );
 }
+
+/// The rows of the history list and of the completion menu, and how
+/// many of the menu's fit in 600 pixels, with the terminal's lines
+/// spaced `line_height` apart.
+fn list_rows(line_height: f32) -> Option<(f32, usize)> {
+    let t = TestApp::bare_with(|config| config.font.line_height = line_height)?;
+    let renderer = t.app.view.renderer.as_ref()?;
+    Some((
+        renderer.history_measures().1,
+        renderer.autocomplete_fit(600.0),
+    ))
+}
+
+/// The lists are chrome: the terminal's line spacing spaces the
+/// shell's lines, not their rows. Wrong build: rows three times as
+/// tall at a line height of 3, and fewer of them fit.
+#[test]
+fn the_terminals_line_spacing_leaves_the_lists_rows_alone() {
+    let (Some(spaced), Some(tight)) = (list_rows(3.0), list_rows(1.0)) else {
+        return;
+    };
+    assert_eq!(spaced, tight);
+}
