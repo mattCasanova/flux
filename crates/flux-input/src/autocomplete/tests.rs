@@ -17,12 +17,12 @@ mod typed;
 
 /// The word of `buffer` from byte `start` to the cursor, typed
 /// after `command`.
-const fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &'a str) -> Token<'a> {
+fn token<'a>(buffer: &'a str, cursor: usize, start: usize, command: &str) -> Token<'a> {
     Token {
         buffer,
         start,
         cursor,
-        command,
+        command: command.to_string(),
     }
 }
 
@@ -69,8 +69,10 @@ fn the_entry_stood_on_is_known_by_its_path() {
 #[test]
 fn trigger_on_cd_space() {
     let result = Autocomplete::should_trigger("cd ", 3);
-    assert_eq!(result.map(|found| found.start), Some(3));
-    assert_eq!(result.map(|found| found.command), Some("cd"));
+    assert_eq!(
+        result.map(|found| (found.start, found.command)),
+        Some((3, "cd".to_string()))
+    );
 }
 
 #[test]
@@ -84,9 +86,21 @@ fn no_trigger_while_typing_command() {
     assert_eq!(Autocomplete::should_trigger("cd", 2), None);
 }
 
+/// A command Flux knows nothing of is offered paths, as a shell
+/// offers them: an alias (`la`), a function, a script.
 #[test]
-fn no_trigger_on_unknown_command() {
-    assert_eq!(Autocomplete::should_trigger("foobar /t", 9), None);
+fn any_command_is_offered_paths() {
+    assert_eq!(
+        Autocomplete::should_trigger("foobar /t", 9),
+        Some(token("foobar /t", 9, 7, "foobar"))
+    );
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("subdir")).unwrap();
+    fs::write(dir.path().join("file.txt"), "").unwrap();
+    for line in ["la ", "v fi", "./run.sh s"] {
+        let ac = typed::tab(Some(dir.path()), line, "").unwrap();
+        assert_eq!(ac.visible_len(), 1 + usize::from(line == "la "), "{line:?}");
+    }
 }
 
 #[test]
@@ -176,7 +190,7 @@ fn a_token_after_a_wide_space_starts_on_a_character() {
     // the word after it starts where the wide space does.
     let buffer = "cd x\u{3000}sr";
     let found = Autocomplete::should_trigger(buffer, buffer.len()).unwrap();
-    assert_eq!((found.start, found.command), (3, "cd"));
+    assert_eq!((found.start, found.command.as_str()), (3, "cd"));
     assert_eq!(buffer.get(found.start..), Some("x\u{3000}sr"));
     assert_eq!(Autocomplete::should_trigger("cd\u{3000}sr", 7), None);
     assert_eq!(
