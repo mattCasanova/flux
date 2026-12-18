@@ -112,3 +112,31 @@ fn a_header_the_scrollback_has_dropped_is_not_pinned() {
     }
     assert_eq!(seen, [(Some(pinned("cmd", false, true)), 0), (None, 0)]);
 }
+
+/// Under a pinned header, the links on the rows it leaves in view are
+/// there to click, and none on the rows it covers, in each view as
+/// the output scrolls under it: not even under a command drawn
+/// underlined (zsh-syntax-highlighting underlines a path), whose
+/// cells look like a link's. Wrong builds: the links under the
+/// header kept and those in view dropped; the links under it kept.
+#[test]
+fn the_links_in_view_under_a_pinned_header_are_kept() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    let out: Vec<String> = (0..8).map(|i| format!("https://e.example/{i}")).collect();
+    let line = "\x1b[4mcat /tmp/a-file-with-a-long-name\x1b[24m";
+    heading::run(&mut state, "/tmp", line, &out.join("\r\n"), 0);
+    state.feed(heading::NO_PROMPT);
+    let mut pinned = 0;
+    for _ in 0..6 {
+        state.scroll_lines(1);
+        let grid = state.grid_snapshot();
+        let in_view: Vec<String> = (0..grid.rows)
+            .map(|row| heading::row_text(&grid, row))
+            .filter(|text| text.starts_with("https://"))
+            .collect();
+        let links: Vec<&str> = grid.links.iter().map(|link| link.target.as_str()).collect();
+        assert_eq!(links, in_view);
+        pinned += usize::from(grid.sticky_header.is_some());
+    }
+    assert!(pinned > 1, "the block pinned in {pinned} views");
+}
