@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use flux_renderer::HistoryHit;
+use flux_renderer::{AutocompleteHit, HistoryHit};
 use flux_types::Place;
 
 use flux_terminal::state::{Rerun, SelectMode};
@@ -161,13 +161,7 @@ impl App {
             return false;
         };
         matches!(self.overlays.popup, PopupState::Autocomplete)
-            && (renderer.autocomplete_row_at(x, y).is_some()
-                || renderer
-                    .autocomplete_rect()
-                    .is_some_and(|r| inside(r, x, y))
-                || renderer
-                    .autocomplete_detail_rect()
-                    .is_some_and(|r| inside(r, x, y)))
+            && renderer.autocomplete_hit(x, y).is_some()
     }
 
     /// Whether (`x`, `y`) is on the history panel.
@@ -185,11 +179,12 @@ impl App {
     /// False if the press was on neither.
     fn click_on_menu_or_history(&mut self, x: f32, y: f32) -> bool {
         if self.on_completion_menu(x, y) {
-            let row = self
-                .view
-                .renderer
-                .as_ref()
-                .and_then(|renderer| renderer.autocomplete_row_at(x, y));
+            let row = self.view.renderer.as_ref().and_then(|renderer| {
+                renderer.autocomplete_hit(x, y).and_then(|hit| match hit {
+                    AutocompleteHit::Row(row) => Some(row),
+                    AutocompleteHit::Menu | AutocompleteHit::Detail => None,
+                })
+            });
             if let Some(row) = row {
                 let index = self.typing.menu_first + row;
                 if self.typing.autocomplete.select(index) {
@@ -374,10 +369,4 @@ impl App {
             self.view.request_redraw();
         }
     }
-}
-
-/// Whether `rect` holds (`x`, `y`): its first pixel is in it, and the
-/// first pixel past it is not.
-fn inside(rect: flux_types::Rect, x: f32, y: f32) -> bool {
-    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
 }

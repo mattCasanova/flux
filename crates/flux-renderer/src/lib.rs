@@ -28,6 +28,7 @@ pub use ui::input_bar::{
 pub use ui::kit::controls::Control;
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use ui::page::{PageHit, PageRow, PageView, RowPart};
+pub use ui::popup::AutocompleteHit;
 pub use ui::sidebar::{
     GroupRow, NameField, SidebarEntry, SidebarHit, SidebarList, SidebarLook, SidebarRow, Sweep,
     TabStatus,

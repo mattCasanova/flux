@@ -7,7 +7,10 @@
 //! a second card says more about the row stood on.
 
 mod detail;
+mod hit;
 mod menu;
+
+pub use hit::AutocompleteHit;
 
 use crate::renderer::Renderer;
 use crate::ui::completion::CompletionMenu;

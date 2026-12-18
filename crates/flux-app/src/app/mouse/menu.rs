@@ -20,11 +20,7 @@ impl App {
         };
         let at = self.mouse.last_cursor_pos;
         let (x, y) = (num::f32_from_f64(at.x), num::f32_from_f64(at.y));
-        let inside = |rect: flux_types::Rect| {
-            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
-        };
-        let on_menu = renderer.autocomplete_rect().is_some_and(inside)
-            || renderer.autocomplete_detail_rect().is_some_and(inside);
+        let on_menu = renderer.autocomplete_hit(x, y).is_some();
         let Some((_, row_h, rows)) = renderer.autocomplete_rows().filter(|_| on_menu) else {
             return false;
         };
