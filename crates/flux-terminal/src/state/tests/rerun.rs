@@ -41,6 +41,7 @@ pub(super) fn kept(text: &str) -> Ran {
     Ran::Kept {
         line: text.into(),
         folder: None,
+        git: None,
     }
 }
 

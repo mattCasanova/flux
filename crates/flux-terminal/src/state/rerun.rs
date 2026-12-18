@@ -16,6 +16,14 @@ impl TerminalState {
         self.tracker.submitted(line);
     }
 
+    /// What git says of the repository at `folder`, as the app last
+    /// read it: a block the shell starts there from now shows it in
+    /// its heading. `None` when the folder is in none, or git has not
+    /// said; a block started in another folder shows none.
+    pub fn git_is(&mut self, folder: &std::path::Path, git: Option<flux_types::GitState>) {
+        self.tracker.git_is(folder, git);
+    }
+
     /// A submit went in parts: several lines sent raw, which the
     /// shell runs one by one, or a write that failed part way. What
     /// is left may sit on the shell's line, and the blocks keep no

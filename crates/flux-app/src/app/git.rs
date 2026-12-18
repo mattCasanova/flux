@@ -150,6 +150,32 @@ impl App {
     /// fails to read them: the hub has said why. Asks git nothing.
     pub(super) fn repo_in_front(&self) -> Option<&Changes> {
         let folder = self.term.mux.focused_tab()?.shell_in_front()?.folder()?;
+        self.repo_at(folder)
+    }
+
+    /// Hand the focused shell's terminal what git last said of the
+    /// folder the shell last said it is in, for the block its next
+    /// command starts there. Asks git nothing: what git has not yet
+    /// said, the block does not show.
+    pub(super) fn hand_git_to_the_shell(&mut self) {
+        let Some(folder) = self
+            .term
+            .terminal()
+            .and_then(flux_terminal::state::TerminalState::cwd)
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        let git = self.repo_at(&folder).map(super::footer::git_state);
+        if let Some(pane) = self.term.pane_mut() {
+            pane.terminal.git_is(&folder, git);
+        }
+    }
+
+    /// What git last said of the repository `folder` is in. `None`
+    /// until its root and its changes are known, and while git fails
+    /// to read them: the hub has said why. Asks git nothing.
+    fn repo_at(&self, folder: &Path) -> Option<&Changes> {
         let Some(RootIs::Is(root)) = self.git.hub.root_known(folder) else {
             return None;
         };

@@ -251,3 +251,29 @@ pub(super) fn row_text(grid: &TerminalGrid, row: usize) -> String {
         .collect();
     text.trim_end().to_string()
 }
+
+/// A block takes what git said of the folder it starts in, and keeps
+/// it: its heading shows the branch and the changes as they were
+/// then. One started in another folder (the shell moved before git
+/// answered) shows none, not that folder's branch. Wrong build: no
+/// git in any heading; or another folder's branch on a block.
+#[test]
+fn a_heading_shows_what_git_said_of_its_folder_when_it_started() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    let said = |branch: &str| flux_types::GitState {
+        branch: Some(branch.to_string()),
+        changes: Some("3 · +6 −3".to_string()),
+    };
+    state.git_is(std::path::Path::new("/repo"), Some(said("main")));
+    run(&mut state, "/repo", "make", "built", 0);
+    run(&mut state, "/elsewhere", "ls", "a.txt", 0);
+    state.git_is(std::path::Path::new("/repo"), Some(said("next")));
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    let shown: Vec<(Option<&str>, Option<&str>)> = grid
+        .headings
+        .iter()
+        .map(|heading| (heading.branch.as_deref(), heading.changes.as_deref()))
+        .collect();
+    assert_eq!(shown, [(Some("main"), Some("3 · +6 −3")), (None, None)]);
+}

@@ -47,6 +47,7 @@ mod group_rows;
 mod group_session;
 mod groups;
 mod guarded_press;
+mod heading_git;
 mod history;
 mod history_panel;
 mod input_gap;

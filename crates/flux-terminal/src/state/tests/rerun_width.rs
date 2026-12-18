@@ -88,7 +88,7 @@ fn narrowed_tagged(
 /// that keeps one is on the rows of the block that ran it.
 fn never_wrong(found: &[(Option<usize>, Ran)], blocks: &[(&str, &str)]) {
     for (tag, ran) in found {
-        let Ran::Kept { line, folder } = ran else {
+        let Ran::Kept { line, folder, .. } = ran else {
             continue;
         };
         let own = tag.and_then(|tag| blocks.get(tag));
@@ -173,6 +173,7 @@ fn ls_in_proj() -> Ran {
     Ran::Kept {
         line: "ls".into(),
         folder: Some(PathBuf::from("/proj")),
+        git: None,
     }
 }
 
@@ -219,6 +220,7 @@ fn ls_l() -> Ran {
     Ran::Kept {
         line: "ls -l".into(),
         folder: Some(PathBuf::from("/b")),
+        git: None,
     }
 }
 
@@ -226,6 +228,7 @@ fn paste() -> Ran {
     Ran::Kept {
         line: "ls -l\ngit status".into(),
         folder: Some(PathBuf::from("/b")),
+        git: None,
     }
 }
 
@@ -273,6 +276,7 @@ fn every_block_keeps_its_rows_over_two_changes_of_width() {
     let z = Ran::Kept {
         line: "z".into(),
         folder: Some(PathBuf::from("/b")),
+        git: None,
     };
     assert_eq!(kept_on(&state, "out 7"), Some(z));
 }
@@ -298,6 +302,7 @@ fn a_running_block_keeps_its_line_as_its_output_wraps_again() {
             let make = Ran::Kept {
                 line: "make".into(),
                 folder: None,
+                git: None,
             };
             assert_eq!(ran, [make], "at {cols} columns");
         }
@@ -337,6 +342,7 @@ fn a_half_drawn_prompt_on_the_last_row_takes_no_block() {
     let own = |line: &str| Ran::Kept {
         line: line.into(),
         folder: Some(PathBuf::from("/proj")),
+        git: None,
     };
     let echoes: Vec<(&str, &Ran)> = found.iter().map(|(e, r, _)| (e.as_str(), r)).collect();
     assert_eq!(echoes, [("$ pwd", &own("pwd")), ("$ ls", &own("ls"))]);

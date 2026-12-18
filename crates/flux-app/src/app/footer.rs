@@ -6,8 +6,9 @@
 //! holds and asks git nothing.
 
 use flux_changes::status::Head;
+use flux_git::Changes;
 use flux_renderer::{Chip, ChipKind, FooterLook, FooterView};
-use flux_types::{Rect, ResolvedTheme, num};
+use flux_types::{GitState, Rect, ResolvedTheme, num};
 use winit::dpi::PhysicalPosition;
 
 use super::App;
@@ -90,11 +91,11 @@ impl App {
             folder_in_full(folder),
             marked(ChipKind::Folder),
         )];
-        if let Some(changes) = self.repo_in_front() {
-            if let Some(head) = &changes.head {
-                chips.push(chip(ChipKind::Branch, head_name(head).to_owned(), false));
+        if let Some(git) = self.repo_in_front().map(git_state) {
+            if let Some(branch) = git.branch {
+                chips.push(chip(ChipKind::Branch, branch, false));
             }
-            if let Some(count) = changes_chip(&changes.totals) {
+            if let Some(count) = git.changes {
                 chips.push(chip(ChipKind::Changes, count, marked(ChipKind::Changes)));
             }
         }
@@ -201,6 +202,16 @@ const fn chip(kind: ChipKind, text: String, hovered: bool) -> Chip {
 
 /// The name a head goes by: its branch's, born or not, or the commit
 /// it is on.
+/// What the bottom row and a block's heading show of `changes`: the
+/// branch, or the commit a detached head is on, and how much is
+/// changed, when anything is.
+pub(super) fn git_state(changes: &Changes) -> GitState {
+    GitState {
+        branch: changes.head.as_ref().map(|head| head_name(head).to_owned()),
+        changes: changes_chip(&changes.totals),
+    }
+}
+
 fn head_name(head: &Head) -> &str {
     match head {
         Head::Branch(name) | Head::Unborn(name) | Head::Detached(name) => name,

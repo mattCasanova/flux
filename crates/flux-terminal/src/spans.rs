@@ -15,10 +15,10 @@
 //! and answers row queries.
 
 use std::collections::VecDeque;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use flux_types::num;
+use flux_types::{GitState, num};
 
 mod ran;
 
@@ -118,6 +118,9 @@ pub(crate) struct SpanTracker {
     spans: VecDeque<Entry>,
     /// The line sent to the shell whose `C` has not come (`ran.rs`).
     pending: Pending,
+    /// What git said of the repository at a folder, as the app read
+    /// it: a block that starts in that folder takes it.
+    git: Option<(PathBuf, GitState)>,
     /// How many times the finished spans were rewritten or removed
     /// other than by the scrollback's limit: a re-anchoring, a clear,
     /// a reset, tracking lost. After one, a new block may start on a
@@ -214,17 +217,24 @@ impl SpanTracker {
             Some(last) if last.span.at_prompt() => {
                 last.span.output_start = Some(row);
                 last.span.started_at = Some(now);
-                last.ran = self.pending.take(folder);
+                last.ran = self.pending.take(folder, git_in(self.git.as_ref(), folder));
             }
             Some(last) if !last.span.is_closed() => self.pending.drop_at_a_second_start(),
             _ => {
                 let mut span = Entry::new(Span::new(row));
                 span.span.output_start = Some(row);
                 span.span.started_at = Some(now);
-                span.ran = self.pending.take(folder);
+                span.ran = self.pending.take(folder, git_in(self.git.as_ref(), folder));
                 self.spans.push_back(span);
             }
         }
+    }
+
+    /// What git says of the repository at `folder`, for the blocks
+    /// that start there from now: `None` when the folder is in none,
+    /// or git has not said.
+    pub(crate) fn git_is(&mut self, folder: &Path, git: Option<GitState>) {
+        self.git = git.map(|git| (folder.to_path_buf(), git));
     }
 
     /// The row after the last row `span` owns: its recorded end, else
@@ -327,6 +337,14 @@ impl SpanTracker {
             }
         }
     }
+}
+
+/// What `git` says, when it was said of `folder`: a block that
+/// started in another folder (the shell moved before git answered)
+/// takes none, never another folder's branch.
+fn git_in<'a>(git: Option<&'a (PathBuf, GitState)>, folder: Option<&Path>) -> Option<&'a GitState> {
+    git.filter(|(at, _)| Some(at.as_path()) == folder)
+        .map(|(_, git)| git)
 }
 
 #[cfg(test)]

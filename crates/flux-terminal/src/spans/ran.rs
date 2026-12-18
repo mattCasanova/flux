@@ -165,6 +165,8 @@
 
 use std::path::{Path, PathBuf};
 
+use flux_types::GitState;
+
 use super::{Span, SpanTracker};
 
 /// The longest line a block keeps, in bytes. A longer one is not
@@ -179,11 +181,12 @@ pub(crate) enum Ran {
     /// No `C` opened the block: the shell ran nothing (a blank
     /// Enter, a Ctrl+C at the prompt).
     Nothing,
-    /// The one line submitted for it, and the folder the shell said
-    /// it was in when it started it.
+    /// The one line submitted for it, the folder the shell said it
+    /// was in when it started it, and what git said of its repository.
     Kept {
         line: String,
         folder: Option<PathBuf>,
+        git: Option<GitState>,
     },
     /// A command ran, and which line it was is not known.
     NotKept,
@@ -265,7 +268,7 @@ impl Ran {
     pub(crate) fn rerun(&self) -> Rerun {
         match self {
             Self::Nothing => Rerun::NoBlock,
-            Self::Kept { line, folder } => Rerun::Line {
+            Self::Kept { line, folder, .. } => Rerun::Line {
                 line: line.clone(),
                 folder: folder.clone(),
             },
@@ -324,14 +327,16 @@ impl Pending {
     }
 
     /// A `C` opened a command in `folder`, as the shell last said
-    /// it: what it ran. Nothing waits after, unless keys wait that the
-    /// start did not take, or a line sent behind the one it started.
-    pub(super) fn take(&mut self, folder: Option<&Path>) -> Ran {
+    /// it, with git saying `git` of its repository: what it ran.
+    /// Nothing waits after, unless keys wait that the start did not
+    /// take, or a line sent behind the one it started.
+    pub(super) fn take(&mut self, folder: Option<&Path>, git: Option<&GitState>) -> Ran {
         match std::mem::take(self) {
             Self::Line(line) if line.len() > KEEP_MOST => Ran::TooLong,
             Self::Line(line) => Ran::Kept {
                 line,
                 folder: folder.map(Path::to_path_buf),
+                git: git.cloned(),
             },
             Self::Unknown | Self::Interrupted | Self::None => Ran::NotKept,
             Self::Several | Self::Typed => {

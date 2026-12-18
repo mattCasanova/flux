@@ -15,7 +15,7 @@ mod selection;
 mod sticky;
 mod theme;
 pub use gap::Gap;
-pub use heading::Heading;
+pub use heading::{GitState, Heading};
 pub use selection::CellPos;
 pub use sticky::StickyHeader;
 pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, is_light, tinted};

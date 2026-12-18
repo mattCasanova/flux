@@ -167,8 +167,11 @@ impl App {
                 .terminal()
                 .is_some_and(flux_terminal::state::TerminalState::integration_active);
         let now = self.now();
-        if !nothing_to_run && let Some(pane) = self.term.pane_mut() {
-            pane.submit(&line, now);
+        if !nothing_to_run {
+            self.hand_git_to_the_shell();
+            if let Some(pane) = self.term.pane_mut() {
+                pane.submit(&line, now);
+            }
         }
         self.update_input_display();
         self.view.request_redraw();
