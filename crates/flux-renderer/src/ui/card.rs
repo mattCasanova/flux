@@ -8,7 +8,7 @@ use crate::atlas::{Icon, UiLine, UiWeight};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Band, Canvas, measure};
 use crate::ui::sidebar::{TabStatus, status_mark};
-use flux_types::{Point, Rect, num};
+use flux_types::{Node, Point, Rect, num};
 
 /// How much a line of the card stands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,5 +283,49 @@ impl Renderer {
     /// Where the card is on screen, if one is shown.
     pub const fn sidebar_card_rect(&self) -> Option<Rect> {
         self.card_rect
+    }
+
+    /// Whether (`x`, `y`), in pixels, is on the sidebar card.
+    ///
+    /// The card is one view. Its left and top edges count, and its
+    /// right and bottom edges do not. Nothing is there when the card
+    /// is not up. A press is not taken here: the card only says what
+    /// the entry is doing, and a click still reaches whatever is
+    /// under it.
+    #[must_use]
+    pub fn sidebar_card_hit(&self, x: f32, y: f32) -> bool {
+        self.card_rect
+            .is_some_and(|card| card_tree(card).hit(x, y).is_some())
+    }
+}
+
+/// The sidebar card as one view.
+const fn card_tree(card: Rect) -> Node<()> {
+    Node::new(card, Some(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_tree;
+    use flux_types::Rect;
+
+    /// The card answers inside its edges. The left and top count.
+    /// The right and bottom do not. It has no child in front of it.
+    #[test]
+    fn the_card_answers_inside_its_edges() {
+        let card = Rect::new(240.0, 80.0, 160.0, 90.0);
+        let tree = card_tree(card);
+        let points = [
+            (240.0, 80.0),
+            (399.0, 169.0),
+            (400.0, 120.0),
+            (300.0, 170.0),
+            (239.0, 100.0),
+        ];
+        let mut inside = Vec::new();
+        for (x, y) in points {
+            inside.push(tree.hit(x, y).is_some());
+        }
+        assert_eq!(inside, [true, true, false, false, false]);
     }
 }
