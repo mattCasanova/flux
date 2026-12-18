@@ -1,9 +1,9 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Eight regions so far: the footer strip, the sidebar, the settings
-//! page, the palette, the changes columns, the notice, the dialog
-//! and the title bar. The panes and the other chrome still arrive
-//! by their own calls.
+//! Nine regions so far: the footer strip, the sidebar, the settings
+//! page, the palette, the changes columns, the notice, the dialog,
+//! the title bar and the find bar. The panes and the other chrome
+//! still arrive by their own calls.
 
 use crate::changes::{ChangesLook, ChangesView};
 use crate::dialog::{Dialog, DialogHit};
@@ -17,7 +17,7 @@ use crate::{FooterLook, FooterView, Rect};
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
-/// columns, the notice, the dialog and the title bar.
+/// columns, the notice, the dialog, the title bar and the find bar.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -40,6 +40,22 @@ pub struct Scene {
     /// The title bar, when the window shows one. Drawing paints it.
     /// None leaves the one up until it is taken down on its own.
     pub titlebar: Option<TitlebarStrip>,
+    /// The find bar, when one is up. Drawing paints it. None leaves
+    /// the one up until it is taken down on its own.
+    pub find: Option<FindStrip>,
+}
+
+/// The find bar: the text being searched for, and where among the
+/// matches the view is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindStrip {
+    /// The text being searched for.
+    pub query: String,
+    /// Which match is in front, counting from one. None when there
+    /// is no match in front.
+    pub position: Option<usize>,
+    /// How many matches there are.
+    pub total: usize,
 }
 
 /// The title bar: how tall the strip is, and where its panel button

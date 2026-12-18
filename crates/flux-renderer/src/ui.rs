@@ -13,7 +13,7 @@ pub(crate) mod card;
 pub(crate) mod changes;
 mod completion;
 pub(crate) mod dialog;
-mod find_bar;
+pub(crate) mod find_bar;
 pub(crate) mod footer;
 pub(crate) mod history;
 pub(crate) mod input_bar;

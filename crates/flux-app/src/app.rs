@@ -141,6 +141,8 @@ pub(crate) struct App {
     pub(crate) notice_drawn: Option<flux_types::NoticeStrip>,
     /// The dialog last handed to the renderer. None when none is up.
     pub(crate) dialog_drawn: Option<flux_types::DialogStrip>,
+    /// The find bar last handed to the renderer. None when it is closed.
+    pub(crate) find_drawn: Option<flux_types::FindStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -235,6 +237,7 @@ impl App {
             changes_drawn: Vec::new(),
             notice_drawn: None,
             dialog_drawn: None,
+            find_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

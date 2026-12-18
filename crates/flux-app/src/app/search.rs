@@ -5,6 +5,7 @@
 //! orange. State is per-App (one bar), searching the focused pane.
 
 use super::{App, PopupState};
+use flux_types::FindStrip;
 
 #[derive(Default)]
 pub(crate) struct SearchBar {
@@ -30,6 +31,7 @@ impl App {
         if let Some(renderer) = &mut self.view.renderer {
             renderer.hide_autocomplete_popup();
         }
+        self.find_drawn = None;
         self.update_display();
         self.view.request_redraw();
     }
@@ -109,6 +111,11 @@ impl App {
             .and_then(flux_terminal::state::TerminalState::search_status);
         let (position, total) = status.unwrap_or((None, 0));
         let query = self.overlays.search.query.clone();
+        self.find_drawn = Some(FindStrip {
+            query: query.clone(),
+            position,
+            total,
+        });
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_search_bar(&query, position, total);
         }

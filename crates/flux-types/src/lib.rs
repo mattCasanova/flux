@@ -39,7 +39,7 @@ pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
 pub use scene::{
-    ChangesStrip, DialogStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene,
+    ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene,
     SidebarStrip, TitlebarStrip,
 };
 pub use selection::CellPos;

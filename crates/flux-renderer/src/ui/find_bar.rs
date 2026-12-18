@@ -4,7 +4,67 @@
 
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
+use crate::ui::kit::Screen;
 use flux_types::{Node, Rect, cells, num};
+
+/// What the find bar was drawn from, so the same one is not sent again.
+#[derive(Default)]
+pub(crate) struct Book {
+    kept: Option<Kept>,
+}
+
+/// The inputs of one drawing of the bar.
+struct Kept {
+    query: String,
+    position: Option<usize>,
+    total: usize,
+    window: u32,
+    top: u32,
+    pad: (u32, u32),
+    baseline: u32,
+    screen: Screen,
+}
+
+/// What the bar is asked to show.
+struct Asked<'a> {
+    query: &'a str,
+    position: Option<usize>,
+    total: usize,
+    window: u32,
+    top: f32,
+    pad: (f32, f32),
+    baseline: f32,
+    screen: &'a Screen,
+}
+
+impl Book {
+    /// The glyphs are stale: draw the bar again the next time.
+    pub(crate) fn stale(&mut self) {
+        self.kept = None;
+    }
+
+    /// Whether the bar up was drawn from `ask`. A bar taken down is
+    /// not the same, even when the words match: the menu shares its
+    /// place and may have taken it.
+    fn same(&self, up: bool, ask: &Asked<'_>) -> bool {
+        let Some(kept) = &self.kept else {
+            return false;
+        };
+        up && kept.query == ask.query
+            && kept.position == ask.position
+            && kept.total == ask.total
+            && kept.window == ask.window
+            && kept.top == ask.top.to_bits()
+            && kept.pad == (ask.pad.0.to_bits(), ask.pad.1.to_bits())
+            && kept.baseline == ask.baseline.to_bits()
+            && kept.screen == *ask.screen
+    }
+
+    /// Remember this drawing.
+    fn keep(&mut self, kept: Kept) {
+        self.kept = Some(kept);
+    }
+}
 
 /// What the find bar says after the query: where among the matches
 /// the view is, how many there are, or that there are none.
@@ -22,6 +82,39 @@ impl Renderer {
     /// content area: `⌕ query▏  n/N`. It is drawn in the completion menu's list (`popup_instances`):
     /// the menu and the find bar never show together.
     pub fn set_search_bar(&mut self, query: &str, position: Option<usize>, total: usize) {
+        let screen = self.screen();
+        let ask = Asked {
+            query,
+            position,
+            total,
+            window: self.gpu.surface_config.width,
+            top: self.content_top,
+            pad: (self.padding_x, self.padding_y),
+            baseline: self.atlas.baseline_offset,
+            screen: &screen,
+        };
+        let up = self.menu.find.is_some();
+        let same = self.find_book.same(up, &ask);
+        let kept = Kept {
+            query: query.to_string(),
+            position,
+            total,
+            window: ask.window,
+            top: ask.top.to_bits(),
+            pad: (ask.pad.0.to_bits(), ask.pad.1.to_bits()),
+            baseline: ask.baseline.to_bits(),
+            screen,
+        };
+        if same {
+            return;
+        }
+        self.paint_search_bar(query, position, total);
+        self.find_book.keep(kept);
+    }
+
+    /// Draw the bar for `query`. The menu, which shares its list, is
+    /// taken down.
+    fn paint_search_bar(&mut self, query: &str, position: Option<usize>, total: usize) {
         let cell_w = self.atlas.cell_width;
         let cell_h = self.atlas.cell_height;
         let baseline = self.atlas.baseline_offset;
