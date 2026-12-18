@@ -73,7 +73,7 @@ impl Renderer {
         }
         slices.push(&self.frame_instances);
         slices.push(&self.footer.instances);
-        slices.push(&self.input_instances);
+        slices.push(&self.input_bars.instances);
         slices.push(&self.page_instances);
         slices.push(&self.popup_instances);
         slices.push(&self.history.instances);

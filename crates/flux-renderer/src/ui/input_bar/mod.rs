@@ -12,6 +12,11 @@ use crate::renderer::Renderer;
 use crate::ui::kit::measure;
 use flux_types::{Color, cells, num};
 
+mod hit;
+
+pub(crate) use hit::Bars;
+pub use hit::InputBarHit;
+
 /// Between the output and the bar's top rule, in points: the output
 /// runs down to the bar.
 const BAR_GAP: f32 = 1.0;
@@ -190,12 +195,14 @@ struct Line<'t> {
 impl Renderer {
     /// Rebuild every pane's input bar.
     pub fn set_input_bars(&mut self, bars: &[InputBar]) {
-        let mut instances = std::mem::take(&mut self.input_instances);
+        let mut instances = std::mem::take(&mut self.input_bars.instances);
         instances.clear();
+        let measure = self.input_bar_measure();
+        let rects = bars.iter().map(|bar| hit::rect(bar, measure)).collect();
         for bar in bars {
             self.input_bar(bar, &mut instances);
         }
-        self.input_instances = instances;
+        self.input_bars.place(instances, rects);
         self.rebuild_combined_buffer();
     }
 

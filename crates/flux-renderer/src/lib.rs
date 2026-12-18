@@ -22,7 +22,9 @@ pub use ui::changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRo
 pub use ui::dialog::{Dialog, DialogHit};
 pub use ui::footer::{Chip, ChipKind, FooterLook, FooterView};
 pub use ui::history::{HistoryHit, HistoryPanel, HistoryRow, KeyHint};
-pub use ui::input_bar::{BarMeasure, InputBar, InputPaint, PREFIX_CHARS as INPUT_PREFIX_COLS};
+pub use ui::input_bar::{
+    BarMeasure, InputBar, InputBarHit, InputPaint, PREFIX_CHARS as INPUT_PREFIX_COLS,
+};
 pub use ui::kit::controls::Control;
 pub use ui::overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use ui::page::{PageHit, PageRow, PageView, RowPart};

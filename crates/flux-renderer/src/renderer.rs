@@ -171,8 +171,8 @@ pub struct Renderer {
     pub(crate) titlebar_instances: Vec<CellInstance>,
     /// The title bar last drawn, and where its panel button is.
     pub(crate) titlebar_toggle: crate::ui::titlebar::Place,
-    /// Every pane's input bar — rebuilt by `set_input_bars`.
-    pub(crate) input_instances: Vec<CellInstance>,
+    /// Every pane's input bar: its cells, and where each bar sits.
+    pub(crate) input_bars: crate::ui::input_bar::Bars,
     /// The autocomplete popup or the search bar (never both). Paint
     /// order is in `rebuild_combined_buffer`.
     pub(crate) popup_instances: Vec<CellInstance>,
@@ -299,7 +299,7 @@ impl Renderer {
             dialog: crate::ui::dialog::DialogPlace::default(),
             titlebar_instances: Vec::new(),
             titlebar_toggle: crate::ui::titlebar::Place::default(),
-            input_instances: Vec::with_capacity(64),
+            input_bars: crate::ui::input_bar::Bars::new(),
             popup_instances: Vec::new(),
             menu: crate::ui::popup::MenuPlace::new(),
             find_book: crate::ui::find_bar::Book::default(),
