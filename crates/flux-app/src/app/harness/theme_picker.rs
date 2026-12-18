@@ -36,7 +36,7 @@ fn the_picker_previews_as_you_move_and_esc_puts_the_old_theme_back() {
 
 /// The built-in theme called `name`.
 fn built_in_theme(name: &str) -> flux_types::ResolvedTheme {
-    crate::theme::Themes::built_in().load(name).unwrap().theme
+    flux_theme::Themes::built_in().load(name).unwrap().theme
 }
 
 /// Each row moved onto is the theme the window wears, down to the
@@ -48,7 +48,7 @@ fn moving_down_the_list_previews_each_theme(t: &mut TestApp) {
         t.pane_color(),
         rgb(built_in_theme("tokyo-night").background)
     );
-    let latte = crate::theme::BUILT_IN
+    let latte = flux_theme::BUILT_IN
         .iter()
         .position(|(name, _)| *name == "catppuccin-latte")
         .unwrap();
@@ -64,8 +64,8 @@ fn moving_down_the_list_previews_each_theme(t: &mut TestApp) {
         rgb(built_in_theme("catppuccin-latte").ui.tab_bg)
     );
     // Past the end stays on the last.
-    let last = crate::theme::BUILT_IN.last().unwrap().0;
-    for _ in 0..crate::theme::BUILT_IN.len() {
+    let last = flux_theme::BUILT_IN.last().unwrap().0;
+    for _ in 0..flux_theme::BUILT_IN.len() {
         t.key(NamedKey::ArrowDown);
     }
     assert_eq!(t.app.prefs.theme, built_in_theme(last));
@@ -241,7 +241,7 @@ fn a_config_saved_while_the_picker_is_open_is_what_esc_goes_back_to() {
     let Some(mut t) = TestApp::watching(&scratch) else {
         return;
     };
-    let themes = crate::theme::Themes::built_in();
+    let themes = flux_theme::Themes::built_in();
     let of = |name: &str| themes.load(name).unwrap().theme;
     t.act(Action::PickTheme);
     t.key(NamedKey::ArrowDown);

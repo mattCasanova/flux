@@ -13,13 +13,16 @@
 //! with the window open.
 
 mod built_in;
+mod edit;
 mod parse;
 mod slot;
 
-pub(crate) use built_in::BUILT_IN;
+pub use built_in::BUILT_IN;
+pub use edit::{edit_toml_file, set_in_place};
+pub(crate) use parse::parse;
 use parse::tidy;
-pub(crate) use parse::{Loaded, line_of, parse};
-pub(crate) use slot::Slot;
+pub use parse::{Loaded, line_of};
+pub use slot::Slot;
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -29,7 +32,7 @@ use anyhow::{Context, Result, bail};
 use flux_types::{Color, ResolvedTheme};
 
 /// The theme used when the config names none.
-pub(crate) const DEFAULT_THEME: &str = "tokyo-night-storm";
+pub const DEFAULT_THEME: &str = "tokyo-night-storm";
 
 /// The built-in theme whose sixteen colors a light theme borrows
 /// when it does not set its own.
@@ -118,7 +121,7 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
 /// Where themes come from: the built-in set, and the user's folder
 /// when there is one.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Themes {
+pub struct Themes {
     dir: Option<PathBuf>,
     /// The built-in themes whose name hides a file in `dir` that has
     /// been said: in the log by the listing, once in a run, or on
@@ -131,12 +134,14 @@ pub(crate) struct Themes {
 
 impl Themes {
     /// The built-in themes only.
-    pub(crate) fn built_in() -> Self {
+    #[must_use]
+    pub fn built_in() -> Self {
         Self::default()
     }
 
     /// The built-in themes, and the files in `dir`.
-    pub(crate) const fn with_dir(dir: PathBuf) -> Self {
+    #[must_use]
+    pub const fn with_dir(dir: PathBuf) -> Self {
         Self {
             dir: Some(dir),
             said_hidden: RefCell::new(BTreeSet::new()),
@@ -147,7 +152,12 @@ impl Themes {
     /// `<name>.toml` in the user's folder. The error says what is
     /// wrong in a few words, cause first; the file's full path goes
     /// to the log, not into the message.
-    pub(crate) fn load(&self, name: &str) -> Result<Loaded> {
+    ///
+    /// # Errors
+    ///
+    /// The name is not a theme, the file cannot be read, or it does
+    /// not parse.
+    pub fn load(&self, name: &str) -> Result<Loaded> {
         // Letter case is not told apart: on a disk that does not tell
         // it apart either, `Tokyo-Night.toml` would otherwise stand
         // in for the built-in theme.
@@ -202,14 +212,19 @@ impl Themes {
     /// holds it.
     ///
     /// The user's own theme is changed in its file, comments and all
-    /// else kept (see `config::edit_toml_file`: a linked file stays a
+    /// else kept (see [`edit_toml_file`]: a linked file stays a
     /// link, a read-only one is refused). A built-in theme is never
     /// changed: a copy of it is made in the user's folder, under a
     /// name not yet taken, and the color is set in the copy. With no
     /// theme named (`current` is `None`: colors set the old way, in
     /// the config), the colors in force are written out as a theme
     /// called `custom` first.
-    pub(crate) fn set_color(
+    ///
+    /// # Errors
+    ///
+    /// There is no themes folder, the name is not a theme, a color
+    /// in force cannot be read, or the file cannot be written.
+    pub fn set_color(
         &self,
         current: Option<&str>,
         in_force: &ResolvedTheme,
@@ -230,7 +245,7 @@ impl Themes {
                     .as_table_like_mut()
                     .context("`ui` is not a table")?,
             };
-            crate::config::set_in_place(table, slot.key(), hex)
+            set_in_place(table, slot.key(), hex)
         };
         let built_in = current.and_then(built_in_named);
         // A theme of the user's own: its file, in place.
@@ -238,7 +253,7 @@ impl Themes {
             let file = self
                 .file_of(name)
                 .with_context(|| format!("\"{}\" is not a theme name", tidy(name, 30)))?;
-            crate::config::edit_toml_file(&file, set).with_context(|| format!("theme {name}"))?;
+            edit_toml_file(&file, set).with_context(|| format!("theme {name}"))?;
             return Ok(name.to_string());
         }
         // Otherwise a new file, begun from what is in force.
@@ -277,7 +292,7 @@ impl Themes {
     /// Remove a theme file Flux made a moment ago and cannot use
     /// after all. Only ever called with a name `set_color` returned
     /// for a new file.
-    pub(crate) fn discard(&self, name: &str) {
+    pub fn discard(&self, name: &str) {
         let Some(file) = self.file_of(name) else {
             log::error!("asked to discard {name:?}, which is not a theme file");
             return;
@@ -303,7 +318,7 @@ impl Themes {
     /// The file a theme called `name` is read from: `None` for a
     /// built-in theme, for a name that cannot be a file's, and when
     /// there is no themes folder. The file need not exist.
-    pub(crate) fn file_of(&self, name: &str) -> Option<PathBuf> {
+    pub fn file_of(&self, name: &str) -> Option<PathBuf> {
         if built_in_named(name).is_some() || !plain_name(name) {
             return None;
         }
@@ -313,7 +328,8 @@ impl Themes {
     /// Every theme name that can be loaded: built-in ones first, in
     /// their own order, then the user's by name. Only names `load`
     /// would take, and never a second spelling of a built-in one.
-    pub(crate) fn names(&self) -> Vec<String> {
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = BUILT_IN.iter().map(|(name, _)| name.to_string()).collect();
         let Some(dir) = &self.dir else {
             return names;
@@ -351,7 +367,7 @@ impl Themes {
     /// themes folder, or with no such file. One look for that one
     /// file, not a listing of the folder. The caller tells the user,
     /// so the listing does not log it again in this run.
-    pub(crate) fn hidden_file(&self, name: &str) -> Option<String> {
+    pub fn hidden_file(&self, name: &str) -> Option<String> {
         let (built_in, _) = built_in_named(name)?;
         let file = format!("{built_in}.toml");
         if !self.dir.as_ref()?.join(&file).is_file() {

@@ -64,7 +64,7 @@ fn a_users_own_theme_is_used_and_its_mistakes_are_counted() {
 
     t.app
         .prefs
-        .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
+        .use_themes(flux_theme::Themes::with_dir(scratch.dir().to_path_buf()));
     assert_eq!(
         t.app.prefs.theme.background,
         flux_types::Color::from_hex("#fafafa").unwrap()

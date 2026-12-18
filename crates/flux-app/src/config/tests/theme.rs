@@ -134,10 +134,10 @@ fn the_shipped_config_names_the_default_theme() {
     let config = FluxConfig::from_str_for_test(DEFAULT_CONFIG_TOML).unwrap();
     assert_eq!(
         config.theme.name.as_deref(),
-        Some(crate::theme::DEFAULT_THEME)
+        Some(flux_theme::DEFAULT_THEME)
     );
     assert!(!config.theme.sets_colors());
-    let (theme, problems) = config.theme.resolve_with(&crate::theme::Themes::built_in());
+    let (theme, problems) = config.theme.resolve_with(&flux_theme::Themes::built_in());
     assert_eq!(problems, Vec::<String>::new());
     let default = flux_types::ResolvedTheme::default();
     assert_eq!(theme.background, default.background);
@@ -159,7 +159,7 @@ fn colors_in_an_older_config_still_apply() {
             "##,
     );
     assert!(old.sets_colors());
-    let (theme, problems) = old.resolve_with(&crate::theme::Themes::built_in());
+    let (theme, problems) = old.resolve_with(&flux_theme::Themes::built_in());
     assert_eq!(problems, Vec::<String>::new());
     assert_eq!(theme, old.resolve(), "the old rule, untouched");
     assert_eq!(
@@ -184,9 +184,9 @@ fn a_named_theme_is_not_bent_by_colors_left_in_the_config() {
             red = "#ff0000"
             "##,
     );
-    let (theme, problems) = both.resolve_with(&crate::theme::Themes::built_in());
+    let (theme, problems) = both.resolve_with(&flux_theme::Themes::built_in());
     assert_eq!(problems, Vec::<String>::new());
-    let latte = crate::theme::Themes::built_in()
+    let latte = flux_theme::Themes::built_in()
         .load("catppuccin-latte")
         .unwrap()
         .theme;
@@ -198,7 +198,7 @@ fn a_named_theme_is_not_bent_by_colors_left_in_the_config() {
 #[test]
 fn a_theme_that_is_not_there_is_reported_and_the_default_used() {
     let typo = theme_of("[theme]\nname = \"tokio-night\"\n");
-    let (theme, problems) = typo.resolve_with(&crate::theme::Themes::built_in());
+    let (theme, problems) = typo.resolve_with(&flux_theme::Themes::built_in());
     assert_eq!(theme, flux_types::ResolvedTheme::default());
     assert_eq!(problems.len(), 1);
     assert!(
@@ -221,12 +221,9 @@ fn a_users_file_a_built_in_name_hides_is_said_at_each_start_and_reload() {
         "background = \"#fafafa\"\nforeground = \"#111111\"\n",
     )
     .unwrap();
-    let themes = crate::theme::Themes::with_dir(dir.clone());
+    let themes = flux_theme::Themes::with_dir(dir.clone());
     let config = theme_of("[theme]\nname = \"miami\"\n");
-    let built_in = crate::theme::Themes::built_in()
-        .load("miami")
-        .unwrap()
-        .theme;
+    let built_in = flux_theme::Themes::built_in().load("miami").unwrap().theme;
     let said = "your miami.toml is not used: a built-in theme has its name. Rename it to use it";
     for start_or_reload in ["start", "reload"] {
         let (theme, problems) = config.resolve_with(&themes);

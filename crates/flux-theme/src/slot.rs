@@ -7,7 +7,7 @@ use super::ANSI_KEYS;
 /// One color a theme sets: a key at the top of its file, or one
 /// under `[ui]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Slot {
+pub enum Slot {
     /// `background`, `foreground`, `cursor` and the sixteen numbered
     /// colors.
     Base(&'static str),
@@ -17,7 +17,8 @@ pub(crate) enum Slot {
 
 impl Slot {
     /// Every slot, in the order a theme file lists them.
-    pub(crate) fn all() -> Vec<Self> {
+    #[must_use]
+    pub fn all() -> Vec<Self> {
         ["background", "foreground", "cursor"]
             .into_iter()
             .chain(ANSI_KEYS)
@@ -27,14 +28,16 @@ impl Slot {
     }
 
     /// The key as the theme file spells it.
-    pub(crate) const fn key(self) -> &'static str {
+    #[must_use]
+    pub const fn key(self) -> &'static str {
         match self {
             Self::Base(key) | Self::Ui(key) => key,
         }
     }
 
     /// The key as a person reads it: "Bright black", "Tab focused bg".
-    pub(crate) fn label(self) -> String {
+    #[must_use]
+    pub fn label(self) -> String {
         // Two slots are called `cursor`: the terminal's, and the one
         // in Flux's own input box and fields.
         if self == Self::Ui("cursor") {
@@ -51,7 +54,8 @@ impl Slot {
     /// The slot's color in `theme`. `None`, and an error in the log,
     /// for a slot whose key is no color of a theme: a bug in whatever
     /// made the slot.
-    pub(crate) fn color_in(self, theme: &ResolvedTheme) -> Option<Color> {
+    #[must_use]
+    pub fn color_in(self, theme: &ResolvedTheme) -> Option<Color> {
         let color = match self {
             Self::Base("background") => Some(theme.background),
             Self::Base("foreground") => Some(theme.foreground),

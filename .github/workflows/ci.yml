@@ -50,10 +50,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # One script, the same one run before every merge:
-      # format, lints (warnings are errors), the rules on the source,
-      # dependencies, copied code, docs, tests, mutation tests on the lines
-      # changed and, on the Mac, the scene pictures before and after.
+      # The full gate. A commit and a push on a machine run the fast
+      # part only (format, lints, the rules, the fast tests). This
+      # job runs the rest as well: dependencies, copied code, docs,
+      # every test, mutation tests on the lines changed and, on the
+      # Mac, the scene pictures before and after.
       - name: Gate
         run: scripts/gate.sh
         env:

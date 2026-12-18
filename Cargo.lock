@@ -759,6 +759,7 @@ dependencies = [
  "flux-shell",
  "flux-terminal",
  "flux-testlog",
+ "flux-theme",
  "flux-types",
  "flux-work",
  "libc",
@@ -861,6 +862,18 @@ name = "flux-testlog"
 version = "0.6.0"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "flux-theme"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "flux-testlog",
+ "flux-types",
+ "log",
+ "toml",
+ "toml_edit 0.22.27",
 ]
 
 [[package]]

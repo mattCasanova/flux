@@ -89,7 +89,7 @@ impl TestApp {
         std::fs::write(scratch.dir().join("config.toml"), text).unwrap();
         t.app
             .prefs
-            .use_themes(crate::theme::Themes::with_dir(scratch.dir().to_path_buf()));
+            .use_themes(flux_theme::Themes::with_dir(scratch.dir().to_path_buf()));
         let now = t.app.now();
         t.app
             .prefs
@@ -124,7 +124,7 @@ pub(super) fn shipped_config_with(change: &str, to: &str) -> String {
 
 /// The theme of that name that ships with Flux.
 pub(super) fn built_in(name: &str) -> flux_types::ResolvedTheme {
-    crate::theme::Themes::built_in().load(name).unwrap().theme
+    flux_theme::Themes::built_in().load(name).unwrap().theme
 }
 
 pub(super) fn rgb(color: flux_types::Color) -> [u8; 4] {

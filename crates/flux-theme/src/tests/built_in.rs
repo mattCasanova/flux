@@ -71,7 +71,7 @@ fn a_title_is_made_plain_as_a_file_name() {
 /// in the picker's order, and marks the default.
 #[test]
 fn the_default_config_lists_every_built_in_theme() {
-    let config = include_str!("../../../../../resources/default-config.toml");
+    let config = include_str!("../../../../resources/default-config.toml");
     let list: Vec<&str> = config
         .lines()
         .skip_while(|line| *line != "# Built in:")

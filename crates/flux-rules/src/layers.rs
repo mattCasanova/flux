@@ -2,9 +2,10 @@
 //!
 //! The renderer draws what it is handed and knows nothing of panes,
 //! shells or keys. Inside the app, the files that are model code
-//! (config, settings, themes, the keymap) are to move to a crate of
-//! their own; until they do, they are held to what that crate will
-//! be held to. See `docs/architecture-rules.md`, rule 4.
+//! (config, settings, the keymap) are to move to a crate of their
+//! own; until they do, they are held to what that crate will be held
+//! to. Themes have moved: they are `flux-theme`. See
+//! `docs/architecture-rules.md`, rule 4.
 
 use crate::known::{self, Found, Known, line};
 use crate::source::SourceFile;
@@ -40,14 +41,14 @@ fn the_renderer_names_no_model_crate() {
 }
 
 /// Whether the file is model code inside the app: config, settings,
-/// themes, the keymap, and the bytes a key sends.
+/// the keymap, and the bytes a key sends. Themes are `flux-theme`.
 fn is_model(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("crates/flux-app/src/") else {
         return false;
     };
     let top = rest.split('/').next().unwrap_or(rest);
     let top = top.strip_suffix(".rs").unwrap_or(top);
-    matches!(top, "config" | "settings" | "theme" | "keys" | "key_bytes")
+    matches!(top, "config" | "settings" | "keys" | "key_bytes")
 }
 
 /// Whether the model file may name `winit::keyboard`: the keymap
@@ -128,7 +129,7 @@ fn the_model_files_of_the_app_name_no_view() {
     let faults = known::faults(&found, &STILL_THERE);
     assert!(
         faults.is_empty(),
-        "model code in the app (config, settings, theme, keys) names the view:\n{}",
+        "model code in the app (config, settings, keys) names the view:\n{}",
         faults.join("\n")
     );
 }
@@ -145,8 +146,6 @@ mod tests {
             "crates/flux-app/src/config/tests/edit.rs",
             "crates/flux-app/src/settings.rs",
             "crates/flux-app/src/settings/control.rs",
-            "crates/flux-app/src/theme.rs",
-            "crates/flux-app/src/theme/user.rs",
             "crates/flux-app/src/keys.rs",
             "crates/flux-app/src/keys/chord.rs",
             "crates/flux-app/src/key_bytes.rs",

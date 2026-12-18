@@ -7,7 +7,7 @@ use flux_renderer::{OverlayPanel, OverlayRow, OverlaySection};
 use flux_types::ResolvedTheme;
 
 use crate::palette::{moved, rank};
-use crate::theme::Themes;
+use flux_theme::Themes;
 
 /// One theme on the list.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,7 +45,7 @@ impl ThemePicker {
     /// A picker over every theme `themes` can load, with the one
     /// called `current` highlighted to begin with.
     pub(crate) fn open(themes: &Themes, current: Option<&str>) -> Self {
-        let built_in = crate::theme::BUILT_IN.len();
+        let built_in = flux_theme::BUILT_IN.len();
         let mut entries = Vec::new();
         let mut unusable = Vec::new();
         for (index, name) in themes.names().into_iter().enumerate() {
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn opens_on_the_theme_in_use_with_every_theme_listed() {
         let picker = picker(Some("catppuccin-mocha"));
-        assert_eq!(picker.entries.len(), crate::theme::BUILT_IN.len());
+        assert_eq!(picker.entries.len(), flux_theme::BUILT_IN.len());
         assert_eq!(picker.picked().unwrap().name, "catppuccin-mocha");
         let panel = picker.panel(10);
         assert_eq!(panel.title, "Change theme");
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(rows[4].label, "Catppuccin Mocha");
         assert_eq!(rows[4].hint, "in use · built in");
         assert_eq!(panel.selected, Some(4));
-        let built_in = crate::theme::BUILT_IN.len();
+        let built_in = flux_theme::BUILT_IN.len();
         assert_eq!(
             panel.footer,
             format!("5 of {built_in} · Enter keeps · Esc puts back")
@@ -259,7 +259,7 @@ mod tests {
     /// lands on the first theme.
     #[test]
     fn with_no_theme_named_nothing_is_highlighted_until_the_first_move() {
-        let built_in = crate::theme::BUILT_IN.len();
+        let built_in = flux_theme::BUILT_IN.len();
         let mut unnamed = ThemePicker::open(&Themes::built_in(), None);
         assert_eq!(unnamed.picked(), None);
         assert_eq!(unnamed.panel(10).selected, None);
@@ -325,7 +325,7 @@ mod tests {
         picker.step(-3);
         assert_eq!(picker.selected, 0);
         picker.step(99);
-        assert_eq!(picker.selected, crate::theme::BUILT_IN.len() - 1);
+        assert_eq!(picker.selected, flux_theme::BUILT_IN.len() - 1);
         let panel = picker.panel(2);
         assert_eq!(panel.sections[0].rows.len(), 2);
         let last = &picker.entries.last().unwrap().title;
@@ -346,11 +346,11 @@ mod tests {
         std::fs::write(dir.join("broken.toml"), "background = \"black\"\n").unwrap();
         let mut picker = ThemePicker::open(&Themes::with_dir(dir.clone()), Some("paper"));
         assert_eq!(picker.picked().unwrap().title, "Paper");
-        assert_eq!(picker.entries.len(), crate::theme::BUILT_IN.len() + 1);
+        assert_eq!(picker.entries.len(), flux_theme::BUILT_IN.len() + 1);
         assert_eq!(picker.unusable.len(), 1, "broken.toml is not offered");
         let panel = picker.panel(picker.entries.len());
         assert_eq!(
-            panel.sections[0].rows[crate::theme::BUILT_IN.len()].hint,
+            panel.sections[0].rows[flux_theme::BUILT_IN.len()].hint,
             "in use · yours"
         );
         assert!(

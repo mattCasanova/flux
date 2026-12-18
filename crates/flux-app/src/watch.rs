@@ -143,7 +143,7 @@ impl ConfigWatch {
                 log::warn!("config not applied: {e}");
                 let line = e
                     .span()
-                    .map(|span| crate::theme::line_of(text.as_bytes(), span.start));
+                    .map(|span| flux_theme::line_of(text.as_bytes(), span.start));
                 let why = e.message().lines().collect::<Vec<_>>().join(", ");
                 let why: String = why.chars().take(70).collect();
                 return Some(ConfigRead::Refused(match line {

@@ -8,10 +8,13 @@ code is put together and what checks hold it so.
 What follows is only what an agent gets wrong that a person would
 not.
 
-- **Done means the gate passed.** Run `FLUX_REQUIRE_GPU=1
-  scripts/gate.sh` with the sandbox off (the GPU tests, the PTY
-  tests, `cargo deny` and `npx` need it) and report its last lines.
-  Do not say a change works because it compiles.
+- **Done means the commit hook passed.** That is `scripts/gate.sh
+  --quick`: format, the lints, the rules on the source, and the fast
+  tests. Do not run the full gate, `scripts/mutants.sh`, or
+  `scripts/scenes.sh` on this machine. Do not push unless Matt asks.
+  GitHub runs the full gate on each push to `master` and each pull
+  request, and a failure there is the notification. Do not say a
+  change works because it compiles.
 - **The pre-commit hook checks the working tree, not the commit.**
   A series of commits can each be broken while the last is whole.
   Check each, or make one commit.
@@ -24,10 +27,9 @@ not.
   on a state that should not happen is the bug this project is
   built to prevent. Log it or return it. The counts of these only go
   down (`crates/flux-rules/src/limits.rs`).
-- **A refactor proves it changed nothing.** For drawing code, the
-  scene pictures are byte-identical (`scripts/scenes.sh`). For logic,
-  compare old and new on generated input, or show the tests cover it
-  (`scripts/mutants.sh --changed`).
+- **A refactor proves it changed nothing.** A test pins what the
+  code returns. The scene pictures and the mutation tests run in CI
+  on a push to `master`. Do not run them here.
 - **A test for a fix asserts the right result,** not only that
   nothing crashed, and is seen to fail without the fix.
 - **Split by meaning.** A function or file over its limit is cut

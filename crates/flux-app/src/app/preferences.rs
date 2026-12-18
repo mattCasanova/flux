@@ -16,7 +16,7 @@ use crate::watch::ConfigWatch;
 pub(crate) struct Preferences {
     pub(crate) config: FluxConfig,
     /// Where themes are loaded from.
-    pub(crate) themes: crate::theme::Themes,
+    pub(crate) themes: flux_theme::Themes,
     /// The colors in use. Worked out from the config once, and again
     /// when the theme changes; never per pane.
     pub(crate) theme: flux_types::ResolvedTheme,
@@ -33,7 +33,7 @@ impl Preferences {
     /// `config` with the built-in themes, and no file followed yet.
     pub(crate) fn new(config: FluxConfig) -> Self {
         let keymap = Keymap::defaults().with_overrides(&config.keys);
-        let themes = crate::theme::Themes::built_in();
+        let themes = flux_theme::Themes::built_in();
         let (theme, theme_problems) = config.theme.resolve_with(&themes);
         Self {
             config,
@@ -47,7 +47,7 @@ impl Preferences {
 
     /// Load themes from `themes` from now on, and work the colors out
     /// again. For before the window exists: nothing is redrawn.
-    pub(crate) fn use_themes(&mut self, themes: crate::theme::Themes) {
+    pub(crate) fn use_themes(&mut self, themes: flux_theme::Themes) {
         self.themes = themes;
         let (theme, problems) = self.config.theme.resolve_with(&self.themes);
         self.theme = theme;

@@ -79,7 +79,7 @@ impl App {
     /// copy is made in the themes folder, the color set in the copy,
     /// and the copy becomes the theme in use (and is named in the
     /// config).
-    fn set_theme_color(&mut self, slot: crate::theme::Slot, hex: &str) {
+    fn set_theme_color(&mut self, slot: flux_theme::Slot, hex: &str) {
         let Some(color) = flux_types::Color::from_hex(hex) else {
             log::error!("{hex:?} reached the theme as a color and is not one");
             return;
