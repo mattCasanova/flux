@@ -45,6 +45,20 @@ pub(super) fn kept(text: &str) -> Ran {
     }
 }
 
+/// [`kept`], run in `folder`.
+pub(super) fn kept_in(text: &str, folder: &str) -> Ran {
+    Ran::Kept {
+        line: text.into(),
+        folder: Some(folder.into()),
+        git: None,
+    }
+}
+
+/// What each block ran, oldest first.
+pub(super) fn rans(state: &TerminalState) -> Vec<Ran> {
+    state.tracker.entries().map(|e| e.ran.clone()).collect()
+}
+
 /// What each block ran, oldest first, with the text of its first row.
 pub(super) fn blocks(state: &TerminalState) -> Vec<(String, Ran)> {
     state
@@ -213,14 +227,12 @@ fn a_line_goes_to_its_own_block_when_two_starts_come_in_one_read() {
         read.extend_from_slice(part);
     }
     state.feed(&read);
-    let rans: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-    assert_eq!(rans, [kept("one"), Ran::NotKept]);
+    assert_eq!(rans(&state), [kept("one"), Ran::NotKept]);
 
     let mut state = TerminalState::new(80, 24, 1000, ResolvedTheme::default());
     ran(&mut state, "one", &["1"]);
     ran(&mut state, "two", &["2"]);
-    let rans: Vec<Ran> = state.tracker.entries().map(|e| e.ran.clone()).collect();
-    assert_eq!(rans, [kept("one"), kept("two")]);
+    assert_eq!(rans(&state), [kept("one"), kept("two")]);
 }
 
 /// A blank Enter leaves a block that ran nothing: the block to run
