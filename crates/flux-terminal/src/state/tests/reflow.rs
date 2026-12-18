@@ -358,3 +358,23 @@ fn a_part_that_ends_where_it_starts_is_read_as_one_line_and_said() {
         .count();
     assert_eq!(said, 2, "{log:?}");
 }
+
+/// At a new width a block's output starts on the row after its
+/// header, wrapped or not: the header is put back as as many lines as
+/// it was read as. Wrong build: a line more read, so the output
+/// started a line late, its first line taken into the header.
+#[test]
+fn the_output_starts_under_the_header_at_a_new_width() {
+    let mut state = TerminalState::new(40, 12, 100, ResolvedTheme::default());
+    cycle(&mut state, "$ ", "echo hi", &["hi", "there"], 0);
+    state.feed(A);
+    state.feed(b"$ ");
+    state.feed(B);
+    for cols in [20, 6, 40] {
+        assert!(state.resize(cols, 12));
+        let first = state.debug_spans()[0];
+        let header_rows = "$ echo hi".len().div_ceil(cols);
+        let header_end = first.prompt_start + i64::try_from(header_rows).unwrap();
+        assert_eq!(first.output_start, Some(header_end), "at {cols} columns");
+    }
+}

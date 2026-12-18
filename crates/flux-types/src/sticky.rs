@@ -34,3 +34,37 @@ impl StickyHeader {
         (1 + usize::from(self.heading.is_some())).saturating_sub(self.lift)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A header that sticks, headed or not, pushed up `lift` rows.
+    fn stuck(headed: bool, lift: usize) -> StickyHeader {
+        StickyHeader {
+            command: "ls".to_string(),
+            failed: false,
+            running: false,
+            dots: false,
+            heading: headed.then(Heading::default),
+            lift,
+        }
+    }
+
+    /// The command's row alone, or the heading's over it; each row
+    /// pushed out is one fewer, and none is the least.
+    #[test]
+    fn rows_are_the_command_and_its_heading_less_those_pushed_out() {
+        let cases = [
+            ((false, 0), 1),
+            ((false, 1), 0),
+            ((true, 0), 2),
+            ((true, 1), 1),
+            ((true, 2), 0),
+            ((true, 3), 0),
+        ];
+        for ((headed, lift), rows) in cases {
+            assert_eq!(stuck(headed, lift).rows(), rows, "{headed} {lift}");
+        }
+    }
+}

@@ -33,7 +33,12 @@ fn zsh_redraws(state: &mut TerminalState, drawn_at: usize) {
 /// Two blocks run at a `$ ` prompt, three lines of output each, and
 /// the shell waiting at `PROMPT`, 40 columns wide.
 fn waiting() -> TerminalState {
-    let mut state = TerminalState::new(40, 24, 100, ResolvedTheme::default());
+    waiting_on(24)
+}
+
+/// [`waiting`], on a screen `rows` high.
+fn waiting_on(rows: usize) -> TerminalState {
+    let mut state = TerminalState::new(40, rows, 100, ResolvedTheme::default());
     for run in ["one", "two"] {
         let lines = [1, 2, 3].map(|n| format!("{run}-{n}"));
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -106,4 +111,20 @@ fn widths_changed_before_zsh_draws_again_are_all_taken_back() {
     }
     zsh_redraws(&mut state, 10);
     drawn_once(&state, "dragged wide again");
+}
+
+/// On a screen so short that the output is history above it, the
+/// prompt is found as far up as it wraps, and drawn once. Wrong
+/// build: the walk up stopped at the history's size counted as a row
+/// on the screen, and the prompt's first rows were left behind.
+#[test]
+fn under_history_the_prompt_is_drawn_once() {
+    let mut state = waiting_on(5);
+    let mut drawn_at = 40;
+    for cols in [10, 40, 20] {
+        assert!(state.resize(cols, 5));
+        zsh_redraws(&mut state, drawn_at);
+        drawn_at = cols;
+        drawn_once(&state, &format!("at {cols} columns"));
+    }
 }

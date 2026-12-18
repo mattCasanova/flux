@@ -187,6 +187,63 @@ fn a_pinned_command_keeps_its_colors() {
     assert_ne!(command[0].fg, command[1].fg, "two colors");
 }
 
+/// A prompt the shell drew nothing for on the screen's first row has
+/// no row over it: Flux does not head it, and its header sticks as
+/// the command alone. Wrong build: headed on a row that is not there.
+#[test]
+fn a_prompt_on_the_first_row_is_not_headed() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    state.feed(b"\x1b]133;A\x1b\\\x1b]133;B\x1b\\");
+    state.submitted("seq");
+    let out = (0..10).map(|i| i.to_string()).collect::<Vec<_>>();
+    let out = out.join("\r\n");
+    state.feed(format!("seq\r\n\x1b]133;C\x1b\\{out}\r\n\x1b]133;D;0\x1b\\").as_bytes());
+    state.feed(NO_PROMPT);
+    let stuck = state.sticky_header(1).expect("the command sticks");
+    assert_eq!((stuck.command.as_str(), stuck.heading), ("seq", None));
+}
+
+/// Under rows of history, each heading is on the row over its
+/// command. Wrong build: its row counted from the history's top, off
+/// the screen.
+#[test]
+fn headings_under_history_are_over_their_commands() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    for (folder, line) in [("/tmp/a", "one"), ("/tmp/b", "two"), ("/tmp/c", "three")] {
+        run(&mut state, folder, line, "out", 0);
+    }
+    state.feed(NO_PROMPT);
+    let grid = state.grid_snapshot();
+    assert!(grid.history_size > 0, "history above");
+    let under: Vec<String> = grid
+        .headings
+        .iter()
+        .map(|heading| row_text(&grid, heading.row + 1))
+        .collect();
+    assert_eq!(under, ["two", "three"]);
+}
+
+/// Pinned over the view's top rows, a header takes the place of the
+/// headings there and leaves those under it. Wrong build: the next
+/// block's heading lower in the view lost.
+#[test]
+fn a_pinned_header_leaves_the_headings_under_it() {
+    let mut state = TerminalState::new(40, 6, 100, ResolvedTheme::default());
+    let out = (0..8).map(|i| format!("a{i}")).collect::<Vec<_>>();
+    run(&mut state, "/tmp/one", "seq", &out.join("\r\n"), 0);
+    run(&mut state, "/tmp/two", "false", "b0", 1);
+    state.feed(NO_PROMPT);
+    state.scroll_lines(2);
+    let grid = state.grid_snapshot();
+    let shown: Vec<(usize, Option<&str>)> = grid
+        .headings
+        .iter()
+        .map(|heading| (heading.row, heading.folder.as_deref()))
+        .collect();
+    assert!(grid.sticky_header.is_some(), "the first block is pinned");
+    assert_eq!(shown, [(0, Some("/tmp/one")), (5, Some("/tmp/two"))]);
+}
+
 /// The text of row `row` of `grid`, trailing blanks trimmed.
 pub(super) fn row_text(grid: &TerminalGrid, row: usize) -> String {
     let text: String = (0..grid.cols)

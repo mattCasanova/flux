@@ -176,9 +176,23 @@ excused=(
     # state/view/decorate.rs. The skip only saves work: a header
     # out of view is decorated over no rows.
     '1 replace \|\| with && in TerminalState::decorate_spans$'
-    # Differs only for a header of no rows, which is not pinned
-    # either way.
-    '1 decorate\.rs:[0-9]+:35: replace < with <= in TerminalState::sticky_header$'
+    # state/view/sticky.rs. Differs only for a header of no rows,
+    # which is not pinned either way.
+    '1 view/sticky\.rs:[0-9]+:27: replace < with <= in sticks_at$'
+    # A guard for the next block's heading at or over the top while
+    # this block holds it, which the shell's marks never make (a
+    # block ends on the next one's heading row; every offset is
+    # walked in `a_headed_block_sticks_with_its_heading_until_the_
+    # next_pushes_it_out`). It logs; without it the header is lifted
+    # out, which pins no rows either.
+    '1 replace match guard near <= 0 with false in TerminalState::stuck_block$'
+    # state/view/plan.rs. At 0 the view is moved by 0.
+    '1 replace > with >= in TerminalState::keep_in_reach$'
+    # state/feed.rs. Without the arm a C1 CSI is taken for a sequence
+    # whose introducer came in bytes already shown: its final byte is
+    # found the same, and the CAN sent first cancels nothing, the
+    # screen's parser being at rest at the head of a run.
+    '1 delete match arm \[0x9b, \.\.\] in TerminalState::hold_back_the_control$'
     # state/view/links.rs. The one pass more reads no rows.
     '1 view/links\.rs:[0-9]+:17: replace < with <= in links_in$'
     # state/feed.rs. At the cap there is nothing over it to drop.
@@ -218,11 +232,16 @@ hangs=(
     '2 feed\.rs:[0-9]+:23: replace \+ with [-*] in run_end$'
     '1 feed\.rs:[0-9]+:17: replace < with <= in TerminalState::feed_step$'
     '2 feed\.rs:[0-9]+:19: replace \+= with (-=|\*=) in TerminalState::feed_step$'
-    # state/reflow/lines.rs: a line that ends before it starts.
+    # state/reflow/lines.rs: a line that ends before it starts, or a
+    # read that walks up and never reaches the screen's foot.
+    '1 reflow/lines\.rs:[0-9]+:15: replace \+= with -= in TerminalState::read_logical_line$'
     '3 replace TerminalState::logical_line_end -> i64 with (0|1|-1)$'
     '2 reflow/lines\.rs:[0-9]+:15: replace \+= with (-=|\*=) in TerminalState::logical_line_end$'
     '1 reflow/lines\.rs:[0-9]+:11: replace \+ with \* in TerminalState::logical_line_end$'
     '2 reflow/lines\.rs:[0-9]+:11: replace \+ with [-*] in TerminalState::read_logical_line$'
+    # state/redraw.rs: the walk up to the first row of the prompt's
+    # line never leaves its row.
+    '1 redraw\.rs:[0-9]+:19: replace -= with /= in TerminalState::line_first_row$'
     # state/reflow/count.rs: the walk up to the start of the
     # cursor's line never leaves its row.
     '1 count\.rs:[0-9]+:15: replace -= with /= in TerminalState::cursor_line_start$'
