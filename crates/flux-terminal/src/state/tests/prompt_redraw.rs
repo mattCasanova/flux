@@ -6,6 +6,9 @@
 //! puts the cursor where zsh will look, so the prompt is drawn once,
 //! and the output above it is kept.
 
+use flux_testlog::{at, logged};
+use log::Level;
+
 use super::*;
 
 /// A prompt of 25 characters: one row at 30 or 40 columns, two at
@@ -127,4 +130,21 @@ fn under_history_the_prompt_is_drawn_once() {
         drawn_at = cols;
         drawn_once(&state, &format!("at {cols} columns"));
     }
+}
+
+/// A prompt on the screen's first row, with no history over it, is
+/// found there: the walk up asks for no row over the top. Wrong
+/// build: the row over the top read, and an error logged for it.
+#[test]
+fn a_prompt_on_the_first_row_reads_no_row_over_it() {
+    let mut state = TerminalState::new(40, 24, 100, ResolvedTheme::default());
+    state.feed(A);
+    state.feed(PROMPT.as_bytes());
+    state.feed(B);
+    let ((), log) = logged(|| {
+        assert!(state.resize(30, 24));
+        zsh_redraws(&mut state, 40);
+    });
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+    assert_eq!(every_line(&state).matches("chores").count(), 1);
 }

@@ -53,6 +53,18 @@ fn a_wrapped_row_at_the_foot_of_the_screen_ends_its_line_there() {
     assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
 }
 
+/// Asked for more lines than the screen holds from where it starts,
+/// the reading gives those it holds, and asks for no row under the
+/// screen. Wrong build: an empty line read from under the screen, and
+/// an error logged for it.
+#[test]
+fn lines_are_read_to_the_foot_of_the_screen_and_no_further() {
+    let state = wrapped();
+    let (lines, log) = logged(|| state.logical_lines(4, 5));
+    assert_eq!(lines, ["end", ""]);
+    assert_eq!(at(&log, Level::Error), Vec::<&str>::new());
+}
+
 /// A place counted in cells along a line is found row by row, and
 /// never under the screen: past a last row that wraps (its other
 /// half scrolled away) it is on that row, just past its last
