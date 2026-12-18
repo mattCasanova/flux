@@ -1,13 +1,13 @@
 //! The view holds no model, and the model no view.
 //!
 //! The renderer draws what it is handed and knows nothing of panes,
-//! shells or keys. Inside the app, the files that are model code
-//! (settings, the keymap) are to move to a crate of their own; until
-//! they do, they are held to what that crate will be held to. Themes
-//! are `flux-theme`. The config file is `flux-config`. See
+//! shells or keys. Inside the app, settings is still model code
+//! waiting to leave: it names `flux-types`, not the renderer. The
+//! keymap and the key encoder have left. Themes are `flux-theme`.
+//! The config file is `flux-config`. See
 //! `docs/architecture-rules.md`, rule 4.
 
-use crate::known::{self, Found, Known, line};
+use crate::known::{self, Found, Known};
 use crate::source::SourceFile;
 
 /// The crates the renderer may not name.
@@ -60,25 +60,10 @@ fn view_in_model(file: &SourceFile) -> Vec<Found> {
         .collect()
 }
 
-/// What today's model files still take from the renderer. Each goes
-/// when the file moves to the model crate; nothing is added.
-const STILL_THERE: [Known; 3] = [
-    line(
-        "crates/flux-app/src/settings/control.rs",
-        "use flux_renderer::{Control, RowPart};",
-        "a settings row is built straight into the renderer's row type; to be split into a model row and its drawing",
-    ),
-    line(
-        "crates/flux-app/src/settings/state.rs",
-        "use flux_renderer::{PageRow, PageView};",
-        "the settings page builds the renderer's page view itself; to be split the same way",
-    ),
-    line(
-        "crates/flux-app/src/settings/tests.rs",
-        "use flux_renderer::{Control, RowPart};",
-        "the tests of the settings rows; they move with the rows",
-    ),
-];
+/// What today's model files still take from the renderer. None: the
+/// page, its rows and its controls are values in `flux-types`, and
+/// settings names those. Nothing is added.
+const STILL_THERE: [Known; 0] = [];
 
 /// Rule 4. The app's model files import nothing from the GPU, the
 /// renderer or the window. The keymap and the key encoder speak

@@ -6,14 +6,7 @@ use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, Shadow, measure};
 use flux_types::{Color, Rect};
 
-/// How a notice reads: something to act on, or something to know.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoticeTone {
-    /// Asks for care: a close that needs a second press, a failure.
-    Warning,
-    /// States a fact: the pane is zoomed, a file is opening.
-    Info,
-}
+pub use flux_types::NoticeTone;
 
 impl Renderer {
     /// Where notices go: a strip `width` pixels wide starting `x`

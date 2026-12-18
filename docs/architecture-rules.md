@@ -153,14 +153,12 @@ to what that crate will be held to, so the move gets no harder.
 **Checked by** `the_renderer_names_no_model_crate` and
 `the_model_files_of_the_app_name_no_view`. Tests included.
 
-**Present exceptions** (in `layers.rs`, each pinned to its lines;
-each goes when the file moves). `settings/control.rs` imports
-`Control` and `RowPart`, and `settings/state.rs` imports `PageRow`
-and `PageView`, to build the renderer's rows and page directly.
-The tests (`settings/tests.rs`) import the same. Three entries,
-three lines. `CursorConfig::look` has left: the app turns the
-config's word into the renderer's cursor shape in `app/cursor.rs`,
-which is not model code.
+**Present exceptions.** None. The page, its rows, its controls, the
+footer, the overlay panel and the notice tone are values in
+`flux-types`. Settings names those. The renderer draws them.
+`CursorConfig::look` has left: the app turns the config's word into
+the renderer's cursor shape in `app/cursor.rs`, which is not model
+code.
 
 **Cannot see.** A view type that reaches a model file through
 another module of the app (`crate::something::Alias`), or through

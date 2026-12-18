@@ -1,7 +1,6 @@
 //! Tests of the settings page's content.
 
-use flux_renderer::{Control, RowPart};
-use flux_types::ResolvedTheme;
+use flux_types::{Control, ResolvedTheme, RowPart};
 
 use super::*;
 

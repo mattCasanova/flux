@@ -1,8 +1,7 @@
 //! What each setting's control shows, and what a press or typed text
 //! does to its value.
 
-use flux_renderer::{Control, RowPart};
-use flux_types::{Color, ResolvedTheme, num};
+use flux_types::{Color, Control, ResolvedTheme, RowPart, num};
 
 use crate::keys::Action;
 use flux_config::{ConfirmQuit, FluxConfig};

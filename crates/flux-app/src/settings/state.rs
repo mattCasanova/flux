@@ -1,8 +1,7 @@
 //! Where a person is on the settings page: the section, the row and
 //! how far it is scrolled.
 
-use flux_renderer::{PageRow, PageView};
-use flux_types::ResolvedTheme;
+use flux_types::{PageRow, PageView, ResolvedTheme};
 
 use crate::palette::moved;
 use flux_config::FluxConfig;
