@@ -82,7 +82,7 @@ impl FooterLook {
 
 /// A look for the strip's own tests: every color the same.
 #[cfg(test)]
-pub(super) const fn tests_look() -> FooterLook {
+pub(crate) const fn tests_look() -> FooterLook {
     let gray = Color::new(0.5, 0.5, 0.5, 1.0);
     FooterLook {
         folder: gray,

@@ -5,14 +5,15 @@
 //! size. The terminal's line spacing, weight and slant do not reach
 //! them; a part past the pane's right edge is left off.
 
-use flux_types::{Color, Heading, Rect, TerminalGrid};
+use flux_types::cells::str_cells;
+use flux_types::{Color, Heading, Rect, TerminalGrid, num};
 
 use super::PaneCells;
 use crate::atlas::ui_line_height;
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use crate::ui::footer::{FooterLook, change_runs};
-use crate::ui::kit::{Canvas, measure};
+use crate::ui::kit::{Canvas, cut_start_to_cells, measure};
 
 /// The colors of the headings, resolved by the app from the theme.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,13 +31,10 @@ pub struct HeadingLook {
     pub dots: Color,
 }
 
-/// What `heading` shows, part by part, each part's runs in their
-/// colors.
-fn parts(heading: &Heading, look: &HeadingLook) -> Vec<Vec<(String, Color)>> {
+/// What `heading` shows after its folder, part by part, each part's
+/// runs in their colors.
+fn after_folder(heading: &Heading, look: &HeadingLook) -> Vec<Vec<(String, Color)>> {
     let mut parts = Vec::new();
-    if let Some(folder) = &heading.folder {
-        parts.push(vec![(folder.clone(), look.chips.folder)]);
-    }
     if let Some(branch) = &heading.branch {
         parts.push(vec![(format!("git:({branch})"), look.chips.branch)]);
     }
@@ -50,6 +48,38 @@ fn parts(heading: &Heading, look: &HeadingLook) -> Vec<Vec<(String, Color)>> {
         parts.push(vec![(time.clone(), look.time)]);
     }
     parts
+}
+
+/// What `heading` shows, part by part: its folder, cut from its
+/// start as the bottom row cuts it to what the parts after it leave
+/// of `room` (a cell of the code face `cell` wide, `gap` between two
+/// parts), its last names after a `…`; then [`after_folder`]. A
+/// folder left no room for a name goes, and the rest is drawn.
+fn fitted(
+    heading: &Heading,
+    look: &HeadingLook,
+    room: f32,
+    (cell, gap): (f32, f32),
+) -> Vec<Vec<(String, Color)>> {
+    let rest = after_folder(heading, look);
+    let Some(folder) = &heading.folder else {
+        return rest;
+    };
+    let after: f32 = rest
+        .iter()
+        .map(|part| {
+            let cells: usize = part.iter().map(|(text, _)| str_cells(text)).sum();
+            num::f32_from_usize(cells) * cell + gap
+        })
+        .sum();
+    let cells = num::usize_from_f32(((room - after) / cell).floor());
+    let cut = cut_start_to_cells(folder, cells);
+    if str_cells(&cut) < 2 {
+        return rest;
+    }
+    std::iter::once(vec![(cut, look.chips.folder)])
+        .chain(rest)
+        .collect()
 }
 
 /// A row a heading is drawn on: from `x` to `right`, from `top`,
@@ -76,7 +106,7 @@ impl Renderer {
             return;
         }
         let ui = self.ui.clone();
-        let right = pane.x + flux_types::num::f32_from_usize(grid.cols) * pane.cell_w;
+        let right = pane.x + num::f32_from_usize(grid.cols) * pane.cell_w;
         let mut canvas = self.canvas(&ui, instances);
         for heading in &grid.headings {
             let top = pane.row_y(heading.row);
@@ -96,7 +126,8 @@ impl Renderer {
 
 /// Draw `heading` on `row`: a line along its top, red when the
 /// command failed, then its parts, centred in the row, in `look`'s
-/// colors, as many as fit.
+/// colors, the folder cut to the room the others leave, and as many
+/// as fit.
 pub(super) fn draw_heading(
     canvas: &mut Canvas<'_>,
     heading: &Heading,
@@ -116,8 +147,9 @@ pub(super) fn draw_heading(
         line,
     );
     let y = (row.top + (row.height - ui_line_height(size)) / 2.0).round();
+    let cell = canvas.code("0", size).width;
     let mut x = row.x;
-    'parts: for part in parts(heading, look) {
+    'parts: for part in fitted(heading, look, row.right - row.x, (cell, gap)) {
         for (text, color) in part {
             let line = canvas.code(&text, size);
             if x + line.width > row.right {
@@ -127,5 +159,52 @@ pub(super) fn draw_heading(
             x += line.width;
         }
         x += gap;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_types::{Color, Heading};
+
+    use super::{HeadingLook, fitted};
+
+    const GRAY: Color = Color::new(0.5, 0.5, 0.5, 1.0);
+
+    /// The words of each part [`fitted`] keeps of `heading` in `cells`
+    /// cells of one pixel, with no gap between parts.
+    fn kept(heading: &Heading, cells: usize) -> Vec<String> {
+        let look = HeadingLook {
+            chips: crate::ui::footer::tests_look(),
+            time: GRAY,
+            failed: GRAY,
+            line: GRAY,
+            dots: GRAY,
+        };
+        let room = flux_types::num::f32_from_usize(cells);
+        fitted(heading, &look, room, (1.0, 0.0))
+            .into_iter()
+            .map(|part| part.into_iter().map(|(text, _)| text).collect())
+            .collect()
+    }
+
+    /// A folder longer than its row keeps its last names, after a `…`,
+    /// in what the branch and the time leave; one left no room for a
+    /// name goes, and they are drawn. Wrong build: a long folder kept
+    /// whole, and so nothing drawn after it.
+    #[test]
+    fn a_long_folder_is_cut_from_its_start_to_the_room_left() {
+        let heading = Heading {
+            folder: Some("/a/long/way/down/flux".into()),
+            branch: Some("main".into()),
+            time: Some("2ms".into()),
+            ..Heading::default()
+        };
+        // git:(main) and 2ms: 10 and 3 cells.
+        assert_eq!(
+            kept(&heading, 40),
+            ["/a/long/way/down/flux", "git:(main)", "2ms"]
+        );
+        assert_eq!(kept(&heading, 19), ["…/flux", "git:(main)", "2ms"]);
+        assert_eq!(kept(&heading, 14), ["git:(main)", "2ms"]);
     }
 }
