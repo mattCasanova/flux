@@ -7,7 +7,7 @@
 //! - [autocomplete] — path completion candidates
 //! - [highlight] — a command line split into parts to color
 //!
-//! Shortcuts live in `flux-app` (`keys.rs`), not here.
+//! Shortcuts live in `flux-keys`, not here.
 
 pub mod autocomplete;
 mod editor;

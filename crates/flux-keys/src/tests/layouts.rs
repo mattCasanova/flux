@@ -131,7 +131,7 @@ fn default_layout_on_linux_is_the_agreed_one() {
 /// The shipped config's `[keys]` table, cut where the restore block
 /// starts: the commented defaults above, the restore lines below.
 fn documented_and_restore_lines() -> (&'static str, &'static str) {
-    let config = include_str!("../../../../../resources/default-config.toml");
+    let config = include_str!("../../../../resources/default-config.toml");
     let (_, keys) = config.split_once("\n[keys]\n").expect("a [keys] table");
     keys.split_once("# Liked the pre-0.5 layout?")
         .expect("restore block is in the default config")

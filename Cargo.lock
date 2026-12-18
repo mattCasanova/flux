@@ -756,6 +756,7 @@ dependencies = [
  "flux-config",
  "flux-git",
  "flux-input",
+ "flux-keys",
  "flux-mux",
  "flux-renderer",
  "flux-shell",
@@ -824,6 +825,15 @@ dependencies = [
  "flux-types",
  "log",
  "tempfile",
+]
+
+[[package]]
+name = "flux-keys"
+version = "0.6.0"
+dependencies = [
+ "flux-testlog",
+ "flux-types",
+ "log",
 ]
 
 [[package]]

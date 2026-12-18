@@ -308,12 +308,8 @@ const READERS: [(Named, Known); 14] = [
 
 /// Where a variant of `Action` may be built and never read: it is
 /// handed on, to a menu, the palette or `run_action`.
-const BUILDERS: [Known; 4] = [
+const BUILDERS: [Known; 3] = [
     file(MENU, "the menu bar's items, each an action to run"),
-    file(
-        "crates/flux-app/src/keys/defaults.rs",
-        "the default chord of each action",
-    ),
     function(
         "crates/flux-app/src/palette.rs",
         "cheat_sheet",

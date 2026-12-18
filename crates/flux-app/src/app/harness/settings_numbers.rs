@@ -334,7 +334,7 @@ fn a_move_key_on_the_settings_page_steps_the_focus() {
         t.act(Action::MoveTabUp);
         assert_eq!(focus(&t), start, "{groups} groups");
         let chord = t.app.prefs.keymap.chord_for(Action::MoveTabDown);
-        let Some(KeySpec::Named(down)) = chord.map(|chord| chord.key.clone()) else {
+        let Some(KeySpec::Named(down)) = chord.map(|chord| chord.key) else {
             panic!("the move down is not bound to a named key: {chord:?}");
         };
         t.key(down);

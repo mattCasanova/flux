@@ -1,0 +1,16 @@
+[package]
+name = "flux-keys"
+description = "Chords and the actions they run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flux-types = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { path = "../flux-testlog" }
+
+[lints]
+workspace = true

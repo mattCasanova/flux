@@ -2,6 +2,7 @@
 //! the `[keys]` overrides.
 
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use flux_types::{Key, Modifiers};
 
@@ -21,7 +22,8 @@ fn retired(name: &str, now: Action) -> String {
 /// What is said of each name in `overrides` that `[keys]` takes no
 /// more (`tab_1`), in the order of the names: each with the action
 /// that has its key now. They are ignored; this is for the screen.
-pub(crate) fn retired_in(overrides: &HashMap<String, String>) -> Vec<String> {
+#[must_use]
+pub fn retired_in<S: BuildHasher>(overrides: &HashMap<String, String, S>) -> Vec<String> {
     let mut names: Vec<&String> = overrides.keys().collect();
     names.sort_unstable();
     let said = names.into_iter().filter_map(|name| {
@@ -33,7 +35,8 @@ pub(crate) fn retired_in(overrides: &HashMap<String, String>) -> Vec<String> {
 
 /// Chord → action lookup, built from defaults + `[keys]` overrides.
 #[derive(Debug, Clone)]
-pub(crate) struct Keymap {
+pub struct Keymap {
+    /// Which chord runs which action.
     pub(super) bindings: HashMap<Chord, Action>,
     /// The chord shown for an action in the cheat sheet and palette.
     /// A default may bind extra chords to the same action (`cmd+=`,
@@ -44,7 +47,8 @@ pub(crate) struct Keymap {
 
 impl Keymap {
     /// Platform defaults: Cmd-based on macOS, Ctrl(+Shift) elsewhere.
-    pub(crate) fn defaults() -> Self {
+    #[must_use]
+    pub fn defaults() -> Self {
         Self::defaults_for(cfg!(target_os = "macos"))
     }
 
@@ -64,7 +68,13 @@ impl Keymap {
     /// Arrows with the leader move between panes; Enter with the
     /// leader splits; W with the leader closes the thing in front of
     /// you (the pane, or the tab when it is the last pane).
-    pub(crate) fn defaults_for(mac: bool) -> Self {
+    ///
+    /// # Panics
+    ///
+    /// A default chord that does not parse, or two defaults on one
+    /// chord. The test of both layouts fails before that ships.
+    #[must_use]
+    pub fn defaults_for(mac: bool) -> Self {
         let keys = DefaultChords::of(mac);
         let mut map = Self {
             bindings: HashMap::new(),
@@ -102,7 +112,8 @@ impl Keymap {
     /// so when two of them claim one chord the later name takes it,
     /// the same on every run (a hash map's own order changes from
     /// run to run).
-    pub(crate) fn with_overrides(mut self, overrides: &HashMap<String, String>) -> Self {
+    #[must_use]
+    pub fn with_overrides(mut self, overrides: &HashMap<String, String>) -> Self {
         let mut by_name: Vec<(&String, &String)> = overrides.iter().collect();
         by_name.sort_unstable();
         for (name, chord_text) in by_name {
@@ -174,12 +185,8 @@ impl Keymap {
     ///   QWERTY ⌘") from firing chords on the wrong physical key;
     /// - both keys must be characters — on Linux the unmodified form
     ///   of numpad 9 is `PageUp`, which must not scroll when a 9 is typed.
-    pub(crate) fn action_for(
-        &self,
-        logical: &Key,
-        unmodified: &Key,
-        mods: Modifiers,
-    ) -> Option<Action> {
+    #[must_use]
+    pub fn action_for(&self, logical: &Key, unmodified: &Key, mods: Modifiers) -> Option<Action> {
         let lookup = |key: &Key| {
             Chord::from_event(key, mods).and_then(|chord| self.bindings.get(&chord).copied())
         };
@@ -193,7 +200,8 @@ impl Keymap {
 
     /// The chord to show for an action, if it has one: the first
     /// default bound to it, or the user's override.
-    pub(crate) fn chord_for(&self, action: Action) -> Option<&Chord> {
+    #[must_use]
+    pub fn chord_for(&self, action: Action) -> Option<&Chord> {
         self.primary.get(&action)
     }
 
@@ -205,7 +213,8 @@ impl Keymap {
 
     /// The chord as people read it (`Cmd+Shift+Up`), for the cheat
     /// sheet and the command palette. None if unbound.
-    pub(crate) fn chord_label(&self, action: Action) -> Option<String> {
+    #[must_use]
+    pub fn chord_label(&self, action: Action) -> Option<String> {
         self.chord_for(action).map(Chord::to_label)
     }
 

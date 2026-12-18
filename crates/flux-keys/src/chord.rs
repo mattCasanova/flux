@@ -4,14 +4,15 @@
 use flux_types::{Key, Modifiers, NamedKey};
 
 /// The key half of a chord.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[expect(
     variant_size_differences,
     reason = "a character is four bytes and a named key is one; both are the key itself"
 )]
-pub(crate) enum KeySpec {
+pub enum KeySpec {
     /// A character key, lowercased.
     Char(char),
+    /// A key with a name: an arrow, Enter, a function key.
     Named(NamedKey),
 }
 
@@ -22,17 +23,27 @@ pub(crate) enum KeySpec {
     clippy::struct_excessive_bools,
     reason = "the four modifier keys are held or not, each on its own"
 )]
-pub(crate) struct Chord {
+#[expect(
+    missing_copy_implementations,
+    reason = "`to_config_string`, `to_label` and `to_symbols` are passed as `fn(&Chord)` to `map` and `min_by_key`; `Copy` would make those methods take `self`"
+)]
+pub struct Chord {
+    /// Command or Super is held.
     pub cmd: bool,
+    /// Control is held.
     pub ctrl: bool,
+    /// Alt or Option is held.
     pub alt: bool,
+    /// Shift is held.
     pub shift: bool,
+    /// The key, apart from the modifiers.
     pub key: KeySpec,
 }
 
 impl Chord {
     /// The chord's modifiers, as they are held.
-    pub(crate) fn modifiers(&self) -> Modifiers {
+    #[must_use]
+    pub fn modifiers(&self) -> Modifiers {
         let mut mods = Modifiers::empty();
         mods.set(Modifiers::SUPER, self.cmd);
         mods.set(Modifiers::CONTROL, self.ctrl);
@@ -42,7 +53,12 @@ impl Chord {
     }
 
     /// Parse `"cmd+shift+z"`. Order-insensitive; case-insensitive.
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    ///
+    /// # Errors
+    ///
+    /// `text` is not a chord: an empty token, two keys, a key with
+    /// no name, or no key at all.
+    pub fn parse(text: &str) -> Result<Self, String> {
         let mut chord = Self {
             cmd: false,
             ctrl: false,
@@ -83,7 +99,8 @@ impl Chord {
     }
 
     /// The chord a key event represents, if it is bindable at all.
-    pub(crate) fn from_event(key: &Key, mods: Modifiers) -> Option<Self> {
+    #[must_use]
+    pub fn from_event(key: &Key, mods: Modifiers) -> Option<Self> {
         let key = match key {
             Key::Character(s) => {
                 let mut chars = s.chars();
@@ -171,7 +188,8 @@ impl Chord {
     }
 
     /// The chord as `[keys]` spells it; `Chord::parse` reads it back.
-    pub(crate) fn to_config_string(&self) -> String {
+    #[must_use]
+    pub fn to_config_string(&self) -> String {
         let mut parts: Vec<String> = self
             .modifier_names("cmd", ["ctrl", "alt", "shift"])
             .into_iter()
@@ -194,7 +212,8 @@ impl Chord {
     /// The chord as short as it can be said, for where room is
     /// tight: `⇧⌘1` on macOS, the same as [`Self::to_label`]
     /// elsewhere (those keyboards do not print these signs).
-    pub(crate) fn to_symbols(&self) -> String {
+    #[must_use]
+    pub fn to_symbols(&self) -> String {
         if !cfg!(target_os = "macos") {
             return self.to_label();
         }
@@ -217,7 +236,8 @@ impl Chord {
 
     /// The chord as people read it: `Cmd+Shift+Up`. The super key is
     /// `Cmd` on macOS and `Super` elsewhere.
-    pub(crate) fn to_label(&self) -> String {
+    #[must_use]
+    pub fn to_label(&self) -> String {
         let cmd = if cfg!(target_os = "macos") {
             "Cmd"
         } else {

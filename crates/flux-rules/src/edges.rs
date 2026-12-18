@@ -18,7 +18,7 @@ struct Edges {
     tests: &'static [&'static str],
 }
 
-const ALLOWED: [Edges; 15] = [
+const ALLOWED: [Edges; 16] = [
     Edges {
         package: "flux-types",
         ships: &[],
@@ -92,6 +92,13 @@ const ALLOWED: [Edges; 15] = [
         ships: &["flux-changes", "flux-git", "flux-types"],
         tests: &["flux-testlog"],
     },
+    // Chords and the actions they run. A test calls this with no
+    // window. Prompt editing and the bytes a key sends stay in the app.
+    Edges {
+        package: "flux-keys",
+        ships: &["flux-types"],
+        tests: &["flux-testlog"],
+    },
     Edges {
         package: "flux-renderer",
         ships: &["flux-types"],
@@ -111,6 +118,7 @@ const ALLOWED: [Edges; 15] = [
             "flux-theme",
             "flux-config",
             "flux-cards",
+            "flux-keys",
             "flux-renderer",
         ],
         tests: &["flux-testlog"],
@@ -133,7 +141,7 @@ const ALLOWED: [Edges; 15] = [
 
 /// The crates under the model: they build with no window, no GPU
 /// and no clipboard anywhere beneath them.
-const MODEL: [&str; 11] = [
+const MODEL: [&str; 12] = [
     "flux-types",
     "flux-shell",
     "flux-input",
@@ -145,6 +153,7 @@ const MODEL: [&str; 11] = [
     "flux-theme",
     "flux-config",
     "flux-cards",
+    "flux-keys",
 ];
 
 /// What may not be beneath a model crate, direct or not: any
@@ -302,6 +311,9 @@ fn no_gui_is_beneath_the_model() {
                 "flux-types" | "flux-changes" | "flux-work" => 1,
                 // `flux-changes`, `flux-work`, `flux-testlog`, `log`.
                 "flux-git" => 4,
+                // `flux-types`, `bitflags`, `log`, `unicode-width`,
+                // `flux-testlog`.
+                "flux-keys" => 5,
                 _ => 6,
             };
             assert!(

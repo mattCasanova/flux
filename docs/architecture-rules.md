@@ -44,13 +44,14 @@ flux-app        the window, the event loop, everything on top
 ├── flux-theme      colors, each a theme file of its own → flux-types
 ├── flux-config     the config file                  → flux-types, flux-shell, flux-theme
 ├── flux-cards      the changes column               → flux-types, flux-changes, flux-git
+├── flux-keys       chords and the actions they run  → flux-types
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
 flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-changes`, `flux-work`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`) builds and is tested with no window and
+`flux-mux`, `flux-changes`, `flux-work`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`, `flux-keys`) builds and is tested with no window and
 no GPU. The renderer knows nothing of panes or shells. Only the app
 knows both.
 
@@ -80,7 +81,7 @@ A crate that is not in the table fails, so a new crate has to be
 placed. Two kinds of edge are for tests only: `flux-terminal` uses
 `flux-shell` to run a real zsh, and the crates whose tests read
 the log (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`, `flux-app`) use `flux-testlog`, which no
+`flux-mux`, `flux-git`, `flux-theme`, `flux-config`, `flux-cards`, `flux-keys`, `flux-app`) use `flux-testlog`, which no
 crate ships.
 
 **Cannot see.** What a crate does with a dependency it is allowed.
@@ -131,15 +132,16 @@ under a model crate, but not under the app.
 ## 4. The view holds no model, the model no view
 
 **Rule.** The renderer names no model crate. Inside the app, the
-model files (`settings.rs`, `keys.rs`, the folders of the same
-names, and `key_bytes.rs`) name nothing of `wgpu`, `flux_renderer`
-or `winit`. The keymap and the key encoder speak Flux's own key
-names; the operating system's keys are read in `app/os_input.rs`.
-Themes have moved
-to `flux-theme`, the config file to `flux-config`, and the changes
-column to `flux-cards`. Each ships
-no window and no GPU, and the rules on `wgpu` and `winit` already
-cover them.
+model files (`settings.rs` and its folder, `keys.rs`, and
+`key_bytes.rs`) name nothing of `wgpu`, `flux_renderer` or `winit`.
+The keymap lives in `flux-keys` and speaks Flux's own key names.
+`keys.rs` re-exports it and is still held here, so it cannot name
+the window. The key encoder speaks Flux's own key names too. The
+operating system's keys are read in `app/os_input.rs`. Themes have
+moved to `flux-theme`, the config file to `flux-config`, and the
+changes column to `flux-cards`. Each of those, and `flux-keys`,
+ships no window and no GPU, and the rules on `wgpu` and `winit`
+already cover them.
 
 **Why.** The files still in the app are to move to a crate of their
 own that the renderer does not sit under. Until then they are held

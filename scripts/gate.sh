@@ -125,7 +125,8 @@ cargo test --locked -p flux-rules --quiet
 step "fast tests"
 cargo test --locked --quiet \
     -p flux-types -p flux-shell -p flux-input -p flux-mux \
-    -p flux-changes -p flux-work -p flux-theme -p flux-config -p flux-cards -p flux-renderer --lib \
+    -p flux-changes -p flux-work -p flux-theme -p flux-config -p flux-cards -p flux-keys \
+    -p flux-renderer --lib \
     -p flux-terminal -- \
     --skip bash_e2e:: --skip login_e2e:: --skip setup_line_e2e:: \
     --skip zsh_e2e::
