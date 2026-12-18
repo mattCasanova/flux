@@ -3,10 +3,56 @@
 
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
-use crate::ui::kit::{Canvas, Shadow, measure};
+use crate::ui::kit::{Canvas, Screen, Shadow, measure};
 use flux_types::{Color, Node, Rect};
 
 pub use flux_types::NoticeTone;
+
+/// The notice last drawn, and what it was drawn from.
+#[derive(Default)]
+pub(crate) struct Book {
+    text: Option<String>,
+    rect: Option<Rect>,
+    shown: Option<Shown>,
+}
+
+/// What a notice was drawn from, so the same one is not sent again.
+#[derive(PartialEq)]
+struct Shown {
+    text: String,
+    tone: NoticeTone,
+    area: (u32, u32),
+    top: u32,
+    screen: Screen,
+}
+
+/// What a notice is asked to show.
+struct Asked<'a> {
+    text: &'a str,
+    tone: NoticeTone,
+    area: (f32, f32),
+    top: f32,
+    screen: &'a Screen,
+}
+
+impl Book {
+    /// The glyphs are stale: draw the notice again the next time.
+    pub(crate) fn stale(&mut self) {
+        self.shown = None;
+    }
+
+    /// Whether the notice up was drawn from `ask`.
+    fn same(&self, ask: &Asked<'_>) -> bool {
+        let Some(shown) = &self.shown else {
+            return false;
+        };
+        shown.text == ask.text
+            && shown.tone == ask.tone
+            && shown.area == (ask.area.0.to_bits(), ask.area.1.to_bits())
+            && shown.top == ask.top.to_bits()
+            && shown.screen == *ask.screen
+    }
+}
 
 impl Renderer {
     /// Where notices go: a strip `width` pixels wide starting `x`
@@ -20,11 +66,27 @@ impl Renderer {
     /// (close confirmations and the like). Own instance list, so it can
     /// coexist with the search bar / autocomplete.
     pub fn set_notice(&mut self, text: &str, tone: NoticeTone) {
+        let screen = self.screen();
+        let ask = Asked {
+            text,
+            tone,
+            area: self.notice_area,
+            top: self.content_top,
+            screen: &screen,
+        };
+        if self.notice_book.same(&ask) {
+            return;
+        }
+        self.paint_open_notice(text, tone, screen);
+    }
+
+    /// Draw `text` in `tone`. `screen` is what it is drawn on.
+    fn paint_open_notice(&mut self, text: &str, tone: NoticeTone, screen: Screen) {
         let (area_x, area_w) = self.notice_area;
         let content_top = self.content_top;
         let mut instances = std::mem::take(&mut self.notice_instances);
         instances.clear();
-        self.notice_text = Some(text.to_string());
+        self.notice_book.text = Some(text.to_string());
 
         let ui = self.ui.clone();
         let mut canvas = Canvas::new(
@@ -67,7 +129,14 @@ impl Renderer {
             top_y + ((height - ui_line_height(size)) * 0.5).round(),
             fg,
         );
-        self.notice_rect = Some(pill);
+        self.notice_book.rect = Some(pill);
+        self.notice_book.shown = Some(Shown {
+            text: text.to_string(),
+            tone,
+            area: (area_x.to_bits(), area_w.to_bits()),
+            top: content_top.to_bits(),
+            screen,
+        });
         self.notice_instances = instances;
         self.rebuild_combined_buffer();
     }
@@ -75,7 +144,7 @@ impl Renderer {
     /// The left edge of the notice on screen, in pixels, if any.
     #[must_use]
     pub fn notice_left(&self) -> Option<f32> {
-        self.notice_rect.map(|pill| pill.x)
+        self.notice_book.rect.map(|pill| pill.x)
     }
 
     /// Whether (`x`, `y`) is on the notice.
@@ -85,7 +154,7 @@ impl Renderer {
     /// notice is up.
     #[must_use]
     pub fn notice_hit(&self, x: f32, y: f32) -> bool {
-        let Some(pill) = self.notice_rect else {
+        let Some(pill) = self.notice_book.rect else {
             return false;
         };
         notice_tree(pill).hit(x, y).is_some()
@@ -98,13 +167,14 @@ impl Renderer {
 
     /// The notice on screen, if any.
     pub fn notice(&self) -> Option<&str> {
-        self.notice_text.as_deref()
+        self.notice_book.text.as_deref()
     }
 
     /// Take the notice down, if one is up.
     pub fn hide_notice(&mut self) {
-        self.notice_text = None;
-        self.notice_rect = None;
+        self.notice_book.text = None;
+        self.notice_book.rect = None;
+        self.notice_book.shown = None;
         if !self.notice_instances.is_empty() {
             self.notice_instances.clear();
             self.rebuild_combined_buffer();

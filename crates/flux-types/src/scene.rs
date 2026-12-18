@@ -1,10 +1,11 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Five regions so far: the footer strip, the sidebar, the settings
-//! page, the palette and the changes columns. The panes and the
-//! other chrome still arrive by their own calls.
+//! Six regions so far: the footer strip, the sidebar, the settings
+//! page, the palette, the changes columns and the notice. The panes
+//! and the other chrome still arrive by their own calls.
 
 use crate::changes::{ChangesLook, ChangesView};
+use crate::notice::NoticeTone;
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
 use crate::sidebar::{SidebarList, SidebarLook};
@@ -13,8 +14,8 @@ use crate::{FooterLook, FooterView, Rect};
 /// What the window shows.
 ///
 /// The renderer draws the regions here. Today that is the footer,
-/// the sidebar, the settings page, the palette and the changes
-/// columns.
+/// the sidebar, the settings page, the palette, the changes
+/// columns and the notice.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -28,6 +29,18 @@ pub struct Scene {
     /// The changes columns on screen. Drawing paints these. A column
     /// not named here is left as it was.
     pub changes: Vec<ChangesStrip>,
+    /// The notice, when one is up. Drawing paints it. None leaves
+    /// the one up until it is taken down on its own.
+    pub notice: Option<NoticeStrip>,
+}
+
+/// The notice: the line it shows, and how that line should read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoticeStrip {
+    /// The line.
+    pub text: String,
+    /// A warning or a plain fact.
+    pub tone: NoticeTone,
 }
 
 /// One changes column: which surface, what it shows, and where it sits.

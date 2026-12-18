@@ -137,6 +137,8 @@ pub(crate) struct App {
     pub(crate) overlay_drawn: Option<flux_types::OverlayStrip>,
     /// The changes columns last handed to the renderer.
     pub(crate) changes_drawn: Vec<flux_types::ChangesStrip>,
+    /// The notice last handed to the renderer. None when none is up.
+    pub(crate) notice_drawn: Option<flux_types::NoticeStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -229,6 +231,7 @@ impl App {
             settings_drawn: None,
             overlay_drawn: None,
             changes_drawn: Vec::new(),
+            notice_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

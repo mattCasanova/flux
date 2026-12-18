@@ -18,7 +18,7 @@ pub(crate) mod footer;
 pub(crate) mod history;
 pub(crate) mod input_bar;
 pub(crate) mod kit;
-mod notice;
+pub(crate) mod notice;
 pub(crate) mod overlay;
 pub(crate) mod page;
 pub(crate) mod popup;

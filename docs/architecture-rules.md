@@ -156,9 +156,9 @@ to what that crate will be held to, so the move gets no harder.
 **Present exceptions.** None. The page, its rows, its controls, the
 footer, the overlay panel and the notice tone are values in
 `flux-types`. Settings names those. The renderer draws them. The
-footer, the sidebar, the settings page, the palette and the
-changes columns arrive on `Scene`, and the renderer draws those
-from it.
+footer, the sidebar, the settings page, the palette, the
+changes columns and the notice arrive on `Scene`, and the
+renderer draws those from it.
 `CursorConfig::look` has left: the app turns the config's word into
 the renderer's cursor shape in `app/cursor.rs`, which is not model
 code.

@@ -2,6 +2,7 @@
 //! turn on it.
 
 use flux_renderer::NoticeTone;
+use flux_types::NoticeStrip;
 
 use super::App;
 
@@ -131,12 +132,14 @@ impl App {
     }
 
     fn refresh_notice_at(&mut self, now: std::time::Instant) {
-        let notice = self.notice(now);
+        self.notice_drawn = self
+            .notice(now)
+            .map(|(text, tone)| NoticeStrip { text, tone });
         let Some(renderer) = &mut self.view.renderer else {
             return;
         };
-        match notice {
-            Some((text, tone)) => renderer.set_notice(&text, tone),
+        match &self.notice_drawn {
+            Some(strip) => renderer.set_notice(&strip.text, strip.tone),
             None => renderer.hide_notice(),
         }
     }

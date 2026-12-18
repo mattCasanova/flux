@@ -149,10 +149,8 @@ pub struct Renderer {
     pub(crate) card_rect: Option<Rect>,
     /// Transient one-line notice (top-center), e.g. close confirmation.
     pub(crate) notice_instances: Vec<CellInstance>,
-    /// The text of the notice on screen, if any.
-    pub(crate) notice_text: Option<String>,
-    /// The notice's box on screen, if one is shown.
-    pub(crate) notice_rect: Option<Rect>,
+    /// The notice last drawn, and the box it sits in.
+    pub(crate) notice_book: crate::ui::notice::Book,
     /// Left edge and width, in pixels, of the strip a notice is
     /// centered in: the window less the sidebar. Set by the app's
     /// layout.
@@ -294,8 +292,7 @@ impl Renderer {
             card_instances: Vec::new(),
             card_rect: None,
             notice_instances: Vec::new(),
-            notice_text: None,
-            notice_rect: None,
+            notice_book: crate::ui::notice::Book::default(),
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
             overlay_book: crate::ui::overlay::Book::default(),
@@ -432,6 +429,7 @@ impl Renderer {
         self.sidebar_book.stale();
         self.page_book.stale();
         self.overlay_book.stale();
+        self.notice_book.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

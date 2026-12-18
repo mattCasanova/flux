@@ -36,7 +36,9 @@ pub use input::{Button, Key, Modifiers, NamedKey, Node, Place, PointerShape, Pre
 pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
-pub use scene::{ChangesStrip, FooterStrip, OverlayStrip, PageStrip, Scene, SidebarStrip};
+pub use scene::{
+    ChangesStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene, SidebarStrip,
+};
 pub use selection::CellPos;
 pub use sidebar::{
     GroupRow, NameField, SidebarEntry, SidebarList, SidebarLook, SidebarRow, Sweep, TabStatus,
