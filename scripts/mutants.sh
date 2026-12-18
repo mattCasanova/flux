@@ -176,9 +176,6 @@ excused=(
     # state/view/decorate.rs. The skip only saves work: a header
     # out of view is decorated over no rows.
     '1 replace \|\| with && in TerminalState::decorate_spans$'
-    # state/view/sticky.rs. Differs only for a header of no rows,
-    # which is not pinned either way.
-    '1 view/sticky\.rs:[0-9]+:27: replace < with <= in sticks_at$'
     # A guard for the next block's heading at or over the top while
     # this block holds it, which the shell's marks never make (a
     # block ends on the next one's heading row; every offset is

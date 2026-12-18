@@ -24,7 +24,7 @@ fn sticks_at(span: &Span, top: AbsRow) -> bool {
     let off = if span.heads_itself() {
         span.header_top() < top
     } else {
-        span.prompt_start < top && span.header_end() <= top
+        span.header_end() <= top
     };
     !span.at_prompt() && off && span.end.is_none_or(|end| top < end)
 }
