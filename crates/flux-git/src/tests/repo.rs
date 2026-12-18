@@ -82,7 +82,9 @@ impl Repo {
     /// of the owner's either.
     pub(super) fn fake_git(&self, script: &str, limit: Duration) -> Git {
         let program = self.dir.join("fake-git");
-        write_program(&program, &format!("#!/bin/sh\n{script}\n"));
+        let text = format!("#!/bin/sh\n[ -n \"${WARM}\" ] && exit 0\n{script}\n");
+        write_program(&program, &text);
+        warm(&program);
         self.kept_in(Git::with_program(program, limit))
     }
 
@@ -219,6 +221,18 @@ impl Drop for Repo {
 /// the file in that moment and Linux refuses it ("Text file busy").
 /// Here only the child has the file open for writing, and it has
 /// ended when this returns. (`/bin/sh` itself was not just written.)
+/// Set for a fake git's first run, which then ends at once.
+const WARM: &str = "FLUX_FAKE_GIT_WARM";
+
+/// Run the fake git at `program` once, to an end at its first line.
+/// macOS looks a program over at its first run, which with many
+/// tests at once takes seconds (the time limit's tests saw seven): a
+/// test that times a call must not time that.
+fn warm(program: &Path) {
+    let status = Command::new(program).env(WARM, "1").status().unwrap();
+    assert!(status.success(), "warming {}: {status}", program.display());
+}
+
 pub(super) fn write_program(path: &Path, text: &str) {
     let mut writer = Command::new("/bin/sh")
         .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
