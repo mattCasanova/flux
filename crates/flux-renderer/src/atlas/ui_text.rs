@@ -13,9 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
 
 use super::GlyphAtlas;
-use super::icons::{ICON_FAMILY, Icon};
+use super::icons::{ICON_FAMILY, glyph};
 use super::raster;
 use super::region::GlyphRegion;
+use flux_types::Icon;
 
 /// macOS's own UI font, as cosmic-text's font list names it.
 const MAC_UI_FAMILY: &str = ".SF NS";
@@ -157,7 +158,7 @@ impl GlyphAtlas {
         }
         let attrs = Attrs::new().family(Family::Name(ICON_FAMILY));
         let mut text = [0u8; 4];
-        let text: &str = icon.glyph().encode_utf8(&mut text);
+        let text: &str = glyph(icon).encode_utf8(&mut text);
         // Only the bundled font's own glyph will do. A letter from
         // some fallback font, or its "missing" box, is not the icon.
         let faces = self.icon_faces.clone();

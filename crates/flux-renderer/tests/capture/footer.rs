@@ -48,6 +48,7 @@ fn strip(view: Option<&FooterView>, at: Rect, look: FooterLook) -> Scene {
             at,
             look,
         }),
+        ..Scene::default()
     }
 }
 

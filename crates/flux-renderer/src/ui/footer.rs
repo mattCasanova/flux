@@ -176,20 +176,24 @@ impl Renderer {
 
     /// Draw the regions `scene` holds.
     ///
-    /// Today that is the footer strip, over the panes and their frames
-    /// and under the sidebar. The panes and the other chrome are still
-    /// set on their own. No strip in the scene takes one down. A rect
-    /// with no width or height, or not a number, is a mistake: the
-    /// strip is taken down, and it is logged when the rect comes to
-    /// have no room, not again until it has had room. Drawn as it was
-    /// last time, on a screen that has not changed, the strip is left
-    /// as it is and nothing is sent again.
+    /// Today that is the footer strip and the sidebar. The footer is
+    /// over the panes and their frames and under the sidebar. The
+    /// panes and the other chrome are still set on their own. No
+    /// strip, or no panel, takes that region down. A footer rect with
+    /// no width or height, or not a number, is a mistake: the strip is
+    /// taken down, and it is logged when the rect comes to have no
+    /// room, not again until it has had room. A region drawn as it was
+    /// last time, on a screen that has not changed, is left as it is
+    /// and nothing of it is sent again.
     pub fn draw(&mut self, scene: &Scene) {
-        let Some(strip) = &scene.footer else {
-            self.take_footer_down();
-            return;
-        };
-        self.paint_footer(&strip.view, strip.at, strip.look);
+        match &scene.footer {
+            Some(strip) => self.paint_footer(&strip.view, strip.at, strip.look),
+            None => self.take_footer_down(),
+        }
+        match &scene.sidebar {
+            Some(panel) => self.paint_sidebar(panel),
+            None => self.hide_sidebar(),
+        }
     }
 
     /// Draw the strip in `rect` in `look`'s colors.

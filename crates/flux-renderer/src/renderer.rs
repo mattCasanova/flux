@@ -190,11 +190,15 @@ pub struct Renderer {
     pub(crate) popup_instances: Vec<CellInstance>,
     /// Where the completion menu and the card beside it are.
     pub(crate) menu: crate::ui::popup::MenuPlace,
-    /// The sidebar: panel, tab entries, status dots — rebuilt by
-    /// `set_sidebar`.
+    /// The sidebar: panel, tab entries, status dots — drawn from the
+    /// scene.
     pub(crate) sidebar_instances: Vec<CellInstance>,
     /// Where the sidebar's rows were last drawn, for `sidebar_hit`.
     pub(crate) sidebar_places: crate::ui::sidebar::SidebarPlaces,
+    /// What the panel was last drawn from, and how many times it has
+    /// sent its lists again. Kept is `None` once the panel is taken
+    /// down, or its glyphs have gone stale.
+    pub(crate) sidebar_book: crate::ui::sidebar::Book,
     /// Height of the titlebar strip in pixels: where the search bar,
     /// notices and overlays start from. Set by the app's layout.
     pub(crate) content_top: f32,
@@ -318,6 +322,7 @@ impl Renderer {
             menu: crate::ui::popup::MenuPlace::new(),
             sidebar_instances: Vec::new(),
             sidebar_places: crate::ui::sidebar::SidebarPlaces::none(),
+            sidebar_book: crate::ui::sidebar::Book::default(),
             content_top: 0.0,
             alt_bg_policy: AltBgPolicy::Sync,
             alt_bg: crate::output::PaddingVote::new(),
@@ -436,6 +441,7 @@ impl Renderer {
         self.lists_unsent = true;
         self.changes.forget_glyphs();
         self.footer.forget_glyphs();
+        self.sidebar_book.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

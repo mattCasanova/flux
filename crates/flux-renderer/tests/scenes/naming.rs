@@ -20,7 +20,7 @@ fn naming_a_tab(renderer: &mut Renderer, stage: Stage, (text, caret): (&str, usi
         }),
         ..SidebarList::of_tabs(tabs(3))
     };
-    renderer.set_sidebar(&list, 0, None, look(stage, width, 1.0, false));
+    super::sidebar::show(renderer, &list, 0, None, look(stage, width, 1.0, false));
 }
 
 pub(crate) fn naming_scenes(camera: &mut Camera) {
@@ -48,7 +48,7 @@ pub(crate) fn naming_scenes(camera: &mut Camera) {
             }),
             ..groups(&TWO, 0)
         };
-        renderer.set_sidebar(&list, 1, None, look(stage, 240.0, 1.0, false));
+        super::sidebar::show(renderer, &list, 1, None, look(stage, 240.0, 1.0, false));
     });
     // A panel narrower than the field: it reaches out over the panes.
     camera.shot("sidebar-naming-narrow", |renderer, stage| {

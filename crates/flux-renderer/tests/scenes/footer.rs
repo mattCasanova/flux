@@ -50,6 +50,7 @@ fn show(renderer: &mut Renderer, stage: Stage, view: &FooterView, share: f32) {
             at: rect,
             look: look(),
         }),
+        ..Scene::default()
     });
 }
 

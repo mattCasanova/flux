@@ -12,7 +12,7 @@ pub(super) use card::folder_in_full;
 pub(super) use facts::{git_branch, tab_label, tab_name};
 
 use flux_renderer::{SidebarRow, TabStatus};
-use flux_types::num;
+use flux_types::{SidebarStrip, num};
 
 use crate::keys::Action;
 use card::tab_card;
@@ -66,6 +66,9 @@ pub(crate) struct Sidebar {
     /// Last sidebar state pushed to the renderer — skip identical
     /// rebuilds during output floods.
     pub(crate) last_drawn: Option<SidebarState>,
+    /// The panel on the scene, as last prepared. `None` when the
+    /// sidebar is off the screen.
+    pub(crate) shown: Option<SidebarStrip>,
     /// What each row stands for, top to bottom, as the rows were last
     /// brought up to date: how a row that is pressed becomes a tab or
     /// a group.
@@ -97,6 +100,7 @@ impl Sidebar {
                 from: now,
             },
             last_drawn: None,
+            shown: None,
             row_of: Vec::new(),
             wakeup: None,
             hover: None,
@@ -208,17 +212,21 @@ impl App {
         );
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             let top = self.view.titlebar_height_px();
-            if let Some(renderer) = &mut self.view.renderer {
-                let look = flux_renderer::SidebarLook {
-                    width,
-                    top,
-                    labels,
-                    floating,
-                    plus_lit,
-                };
-                renderer.set_sidebar(&state.0, focused, hovered, look);
-            }
+            let look = flux_renderer::SidebarLook {
+                width,
+                top,
+                labels,
+                floating,
+                plus_lit,
+            };
+            self.sidebar.shown = Some(SidebarStrip {
+                list: state.0.clone(),
+                focused,
+                hovered,
+                look,
+            });
             self.sidebar.last_drawn = Some(state);
+            self.draw_footer();
         }
         self.sidebar.row_of = row_of;
         // Placed by the rows as drawn, so after them.
@@ -238,9 +246,8 @@ impl App {
         self.sidebar.row_of.clear();
         if self.sidebar.last_drawn.as_ref() != Some(&state) {
             self.sidebar.last_drawn = Some(state);
-            if let Some(renderer) = &mut self.view.renderer {
-                renderer.hide_sidebar();
-            }
+            self.sidebar.shown = None;
+            self.draw_footer();
         }
     }
 
@@ -419,14 +426,13 @@ impl App {
         };
         let (list, focused, hovered) = (list.clone(), *focused, *hovered);
         let top = self.view.titlebar_height_px();
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_sidebar(
-                &list,
-                focused,
-                hovered,
-                flux_renderer::SidebarLook { top, ..look },
-            );
-        }
+        self.sidebar.shown = Some(SidebarStrip {
+            list,
+            focused,
+            hovered,
+            look: flux_renderer::SidebarLook { top, ..look },
+        });
+        self.draw_footer();
         self.view.request_redraw();
     }
 

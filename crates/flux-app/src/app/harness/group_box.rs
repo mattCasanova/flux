@@ -3,7 +3,7 @@
 //! inside.
 
 use flux_renderer::{GroupRow, SidebarEntry, SidebarList, SidebarLook, SidebarRow, TabStatus};
-use flux_types::{Color, contrast};
+use flux_types::{Color, Scene, SidebarStrip, contrast};
 
 use super::scratch::built_in;
 use super::test_app::TestApp;
@@ -67,7 +67,15 @@ fn the_boxs_outline_is_seen_on_every_built_in_theme() {
         let theme = built_in(name);
         let renderer = t.app.view.renderer.as_mut().unwrap();
         renderer.set_ui_theme(theme.ui);
-        renderer.set_sidebar(&two_groups(), 3, None, look);
+        renderer.draw(&Scene {
+            sidebar: Some(SidebarStrip {
+                list: two_groups(),
+                focused: 3,
+                hovered: None,
+                look,
+            }),
+            ..Scene::default()
+        });
         let row = renderer.sidebar_row_rect(2).unwrap();
         let frame = renderer.capture().unwrap();
         let y = flux_types::num::u32_from_f32(row.y + row.height / 2.0);

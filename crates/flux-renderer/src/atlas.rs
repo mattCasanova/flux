@@ -24,9 +24,9 @@ mod style;
 mod texture;
 mod ui_text;
 
+pub use flux_types::Icon;
 pub use font::TerminalFont;
 pub(crate) use font::{has_family as has_font_family, installed_fonts};
-pub use icons::Icon;
 pub use style::GlyphStyle;
 pub(crate) use ui_text::{
     PlacedGlyph, Room, UiFace, UiFont, UiLine, UiWeight, line_height as ui_line_height,

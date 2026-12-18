@@ -15,7 +15,7 @@ use flux_renderer::{
     CompletionMenu, GlyphStyle, INPUT_PREFIX_COLS, InputBar, MenuSide, PaneView, PopupKind,
     Renderer, SidebarEntry, TabStatus, TerminalFont,
 };
-use flux_types::{CellData, Color, Rect, ResolvedTheme, TerminalGrid, num};
+use flux_types::{CellData, Color, Rect, ResolvedTheme, Scene, SidebarStrip, TerminalGrid, num};
 
 const WIDTH: u32 = 1600;
 const HEIGHT: u32 = 1000;
@@ -135,18 +135,21 @@ fn draw_chrome(renderer: &mut Renderer, layout: &Layout) {
             sweep: None,
         })
         .collect();
-    renderer.set_sidebar(
-        &flux_renderer::SidebarList::of_tabs(tabs),
-        0,
-        Some(1),
-        flux_renderer::SidebarLook {
-            width: layout.sidebar_w,
-            top: layout.titlebar_h,
-            labels: 1.0,
-            floating: false,
-            plus_lit: false,
-        },
-    );
+    renderer.draw(&Scene {
+        sidebar: Some(SidebarStrip {
+            list: flux_renderer::SidebarList::of_tabs(tabs),
+            focused: 0,
+            hovered: Some(1),
+            look: flux_renderer::SidebarLook {
+                width: layout.sidebar_w,
+                top: layout.titlebar_h,
+                labels: 1.0,
+                floating: false,
+                plus_lit: false,
+            },
+        }),
+        ..Scene::default()
+    });
     renderer.set_pane_frames(
         &[layout.divider],
         Some(layout.right),

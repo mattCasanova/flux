@@ -23,7 +23,7 @@ fn draw(renderer: &mut Renderer, field: Option<(&str, usize)>, hovered: Option<u
         }),
         ..SidebarList::of_tabs(rows.to_vec())
     };
-    renderer.set_sidebar(&list, 0, hovered, full(WIDTH));
+    super::sidebar::show(renderer, &list, 0, hovered, full(WIDTH));
 }
 
 /// Where row 1, the row named, was last drawn: its first line of

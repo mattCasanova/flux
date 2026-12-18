@@ -11,7 +11,7 @@ use super::page::{control_rows, page, page_area};
 use super::sidebar::{SIDEBAR_CASES, look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{GlyphStyle, HistoryPanel, PageHit, Renderer, RowPart, SidebarList};
-use flux_types::{Rect, num};
+use flux_types::{Rect, Scene, num};
 use std::fmt::Write as _;
 
 /// FNV-1a: the same on every build.
@@ -95,9 +95,9 @@ fn places_of_sidebar(out: &mut String, camera: &Camera) {
         let (width, labels, floating) = case.look;
         let rows = SidebarList::of_tabs(tabs(case.count));
         let shown = look(stage, width, labels, floating);
-        renderer.set_sidebar(&rows, case.focused, case.hovered, shown);
+        super::sidebar::show(&mut renderer, &rows, case.focused, case.hovered, shown);
         sidebar_places(out, &renderer, stage, case.name);
-        renderer.hide_sidebar();
+        renderer.draw(&Scene::default());
         sidebar_places(out, &renderer, stage, "gone");
     }
 }

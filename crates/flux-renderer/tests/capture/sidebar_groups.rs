@@ -51,7 +51,13 @@ fn a_group_row_has_no_close_part() {
     };
     renderer.set_ui_scale(2.0);
     for (focused, hovered) in [(1, 0), (1, 3), (0, 0), (3, 3)] {
-        renderer.set_sidebar(&two_groups(), focused, Some(hovered), full(WIDTH));
+        super::sidebar::show(
+            &mut renderer,
+            &two_groups(),
+            focused,
+            Some(hovered),
+            full(WIDTH),
+        );
         let row = renderer.sidebar_row_rect(hovered).expect("drawn");
         let hits = across(&renderer, row);
         let stray = hits.iter().filter(|hit| **hit != SidebarHit::Row(hovered));
@@ -61,7 +67,7 @@ fn a_group_row_has_no_close_part() {
             "row {hovered}, row {focused} in front: {stray:?}"
         );
     }
-    renderer.set_sidebar(&two_groups(), 1, Some(2), full(WIDTH));
+    super::sidebar::show(&mut renderer, &two_groups(), 1, Some(2), full(WIDTH));
     let row = renderer.sidebar_row_rect(2).expect("drawn");
     assert!(across(&renderer, row).contains(&SidebarHit::Close(2)));
 }
@@ -75,7 +81,7 @@ fn the_row_below_a_group_row_is_the_next() {
         return;
     };
     renderer.set_ui_scale(2.0);
-    renderer.set_sidebar(&two_groups(), 1, None, full(WIDTH));
+    super::sidebar::show(&mut renderer, &two_groups(), 1, None, full(WIDTH));
     let rect = |row: usize| renderer.sidebar_row_rect(row).expect("drawn");
     let whole = num::u32_from_f32;
     for row in 0..4 {
@@ -109,13 +115,13 @@ fn the_box_keeps_out_of_the_resize_strip() {
     // the box's side in from the edge in pixels)
     for (scale, strip, inset) in [(2.0, 6, 12), (2.5, 6, 15), (9.0 / 13.0, 3, 4)] {
         renderer.set_ui_scale(scale);
-        renderer.set_sidebar(&two_groups(), 9, None, full(WIDTH));
+        super::sidebar::show(&mut renderer, &two_groups(), 9, None, full(WIDTH));
         let boxed = renderer.capture().unwrap();
         let plain = SidebarList {
             open_box: None,
             ..two_groups()
         };
-        renderer.set_sidebar(&plain, 9, None, full(WIDTH));
+        super::sidebar::show(&mut renderer, &plain, 9, None, full(WIDTH));
         let unboxed = renderer.capture().unwrap();
         let rows = |row: usize| renderer.sidebar_row_rect(row).expect("drawn");
         let (top, foot) = (rows(0).y, rows(2).y + rows(2).height);
