@@ -1,7 +1,7 @@
 //! Configuration loading.
 //!
 //! On first run, generates a default config from resources/default-config.toml,
-//! which names the default theme (colors live in theme files; see `theme.rs`).
+//! which names the default theme (colors live in theme files; see `flux-theme`).
 //! Optional keys additionally have code-side defaults (`ResolvedTheme`,
 //! `ScrollbackConfig`) so configs written before those keys existed keep
 //! parsing — keep the two in sync when either changes.
@@ -20,7 +20,7 @@ mod shell;
 mod theme;
 mod usable;
 
-pub(crate) use edit::{edit_toml_file, set_in_place, set_theme_name, set_values};
+pub(crate) use edit::{set_theme_name, set_values};
 pub(crate) use footer::FooterConfig;
 pub(crate) use scrollback::ScrollbackConfig;
 pub(crate) use shell::ShellConfig;

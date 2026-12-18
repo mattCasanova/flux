@@ -55,6 +55,7 @@ flux-mux = { path = "crates/flux-mux" }
 flux-changes = { path = "crates/flux-changes" }
 flux-work = { path = "crates/flux-work" }
 flux-git = { path = "crates/flux-git" }
+flux-theme = { path = "crates/flux-theme" }
 
 [workspace.lints.rust]
 # Denied, not warned: the two places that need it say so by name.

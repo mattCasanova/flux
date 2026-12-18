@@ -41,13 +41,14 @@ flux-app        the window, the event loop, everything on top
 ├── flux-terminal   the grid, the PTY, the parsers → flux-types
 ├── flux-input      the prompt editor, history, completion → flux-types
 ├── flux-shell      which shell, its history file, its script
+├── flux-theme      colors, each a theme file of its own → flux-types
 └── flux-types      colors, numbers, small shared types
 flux-rules      these rules; depends on nothing
 flux-testlog    for tests: reads what the code under test logged
 ```
 
 The model (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-changes`, `flux-work`, `flux-git`) builds and is tested with no window and
+`flux-mux`, `flux-changes`, `flux-work`, `flux-git`, `flux-theme`) builds and is tested with no window and
 no GPU. The renderer knows nothing of panes or shells. Only the app
 knows both.
 
@@ -77,7 +78,7 @@ A crate that is not in the table fails, so a new crate has to be
 placed. Two kinds of edge are for tests only: `flux-terminal` uses
 `flux-shell` to run a real zsh, and the crates whose tests read
 the log (`flux-types`, `flux-shell`, `flux-input`, `flux-terminal`,
-`flux-mux`, `flux-git`, `flux-app`) use `flux-testlog`, which no
+`flux-mux`, `flux-git`, `flux-theme`, `flux-app`) use `flux-testlog`, which no
 crate ships.
 
 **Cannot see.** What a crate does with a dependency it is allowed.
@@ -98,7 +99,7 @@ another front end. One window package anywhere beneath it ends
 that, and it arrives through someone else's `Cargo.toml`.
 
 **Checked by** `no_gui_is_beneath_the_model`: the whole tree
-`cargo tree` prints for each of the six crates, every feature on,
+`cargo tree` prints for each model crate, every feature on,
 every target system, tests and build scripts counted.
 
 **Cannot see.** A GUI package under a name not on the list. The
@@ -128,14 +129,16 @@ under a model crate, but not under the app.
 ## 4. The view holds no model, the model no view
 
 **Rule.** The renderer names no model crate. Inside the app, the
-model files (`config.rs`, `settings.rs`, `theme.rs`, `keys.rs`, the
-folders of the same names, and `key_bytes.rs`) name nothing of
-`wgpu`, `flux_renderer` or `winit`, but for `winit::keyboard` in the
-keymap and the key encoder, which are written in winit's key names.
+model files (`config.rs`, `settings.rs`, `keys.rs`, the folders of
+the same names, and `key_bytes.rs`) name nothing of `wgpu`,
+`flux_renderer` or `winit`, but for `winit::keyboard` in the keymap
+and the key encoder, which are written in winit's key names. Themes
+have moved to `flux-theme`. That crate ships `flux-types` only, and
+the rules on `wgpu` and `winit` already cover it.
 
-**Why.** These files are to move to a crate of their own that the
-renderer does not sit under. Until then they are held to what that
-crate will be held to, so the move gets no harder.
+**Why.** The files still in the app are to move to a crate of their
+own that the renderer does not sit under. Until then they are held
+to what that crate will be held to, so the move gets no harder.
 
 **Checked by** `the_renderer_names_no_model_crate` and
 `the_model_files_of_the_app_name_no_view`. Tests included.
@@ -170,7 +173,7 @@ words fails too.
 | Starting a thread | `thread::spawn`, `thread::Builder`, `thread::scope`, `thread::{`, `thread::*`, `thread as` | `flux-terminal/src/pty.rs`, `flux-app/src/platform.rs`, `flux-work/src/pool.rs` (the pool's workers) |
 | The running clock | `Instant::now`, `Instant>::now`, `Instant::elapsed`, `.elapsed()`, `Instant as`, `time as`, `time::*` | `flux-app/src/app.rs` (`App::now`), `flux-work/src/stopwatch.rs` |
 | The calendar clock | `SystemTime::now`, `SystemTime>::now`, `SystemTime as` | `flux-input/src/history.rs`, `flux-app/src/app/typing.rs`, `flux-app/src/app/display/history.rs`, `flux-app/src/logging.rs` |
-| Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`, `config/edit.rs`), themes (`theme.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
+| Writing, moving or removing a file | `fs::write`, `fs::rename`, `fs::copy`, `fs::remove_*`, `fs::create_dir*`, `fs::set_permissions`, `File::create*`, `File::options`, `OpenOptions`, `hard_link`, `symlink`, `set_len`, `UnixListener::bind`, `tempfile`, `fs::{`, `fs::*`, `fs as` | config (`config.rs`), themes (`flux-theme/src/lib.rs`, `flux-theme/src/edit.rs`), session (`app/session.rs`), history (`flux-input/src/history.rs`), log (`logging.rs`), shell script (`app/initialize.rs`), Flux's folders (`platform.rs`), pictures (`flux-renderer/src/capture.rs`) |
 | Reading the environment | `env::var`, `env::var_os`, `env::vars`, `env::vars_os`, `env::{`, `env::*`, `env as` | `flux-shell` (`lib.rs`, `fish.rs`), `logging.rs`, `app/initialize.rs`, `flux-input/src/autocomplete/listing.rs`, `flux-git/src/ask.rs` (the names alone, to take `GIT_*` off git) |
 | Asking where the user's folders are | `dirs::`, `env::home_dir` | `platform.rs`, `flux-shell` (`lib.rs`), `flux-input/src/autocomplete/listing.rs`, and four files of the app that show or open `~` (`app/links.rs`, `app/display/input_bar.rs`, `app/sidebar/card.rs`, `app/sidebar/facts.rs`) |
 | Reading the build's environment | `env!(`, `option_env!(` | `logging.rs`, `main.rs`, `menu.rs` (the version and the commit) |

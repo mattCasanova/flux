@@ -45,7 +45,7 @@ fn snapshot_app_screens_when_asked() {
     camera.tour(CARDS_AND_THE_COMMAND_LINE);
     std::fs::remove_dir_all(&camera.cwd).unwrap();
     camera.tour(&[scene_theme_picker]);
-    for (name, _) in crate::theme::BUILT_IN {
+    for (name, _) in flux_theme::BUILT_IN {
         camera.shoot_theme(name);
         camera.shoot_scrolled(name);
     }

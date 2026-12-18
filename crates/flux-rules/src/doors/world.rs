@@ -35,12 +35,12 @@ pub(super) const WRITES: Door = Door {
             "writes the first config file, and a backup of one it cannot read",
         ),
         file(
-            "crates/flux-app/src/config/edit.rs",
-            "changes one value of the config file, through a partial file and a rename",
+            "crates/flux-theme/src/edit.rs",
+            "changes one value of a TOML file, through a partial file and a rename",
         ),
         file(
-            "crates/flux-app/src/theme.rs",
-            "writes the shipped themes into the themes folder, once each",
+            "crates/flux-theme/src/lib.rs",
+            "writes a new theme file into the themes folder, and removes one it cannot use",
         ),
         file(
             SESSION,

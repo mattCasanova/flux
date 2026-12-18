@@ -63,7 +63,7 @@ fn the_boxs_outline_is_seen_on_every_built_in_theme() {
         plus_lit: false,
     };
     let mut faint = Vec::new();
-    for (name, _) in crate::theme::BUILT_IN {
+    for (name, _) in flux_theme::BUILT_IN {
         let theme = built_in(name);
         let renderer = t.app.view.renderer.as_mut().unwrap();
         renderer.set_ui_theme(theme.ui);

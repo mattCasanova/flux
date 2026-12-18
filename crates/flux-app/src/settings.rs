@@ -17,7 +17,7 @@ use flux_types::num;
 
 use crate::config::FluxConfig;
 use crate::keys::Action;
-use crate::theme::Slot;
+use flux_theme::Slot;
 
 /// What a color is for, where its name does not say.
 fn color_detail(slot: Slot) -> &'static str {

@@ -8,9 +8,10 @@ use super::{ANSI_KEYS, BUILT_IN, LIGHT_STOCK};
 
 /// A theme read from a file.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Loaded {
+pub struct Loaded {
     /// The name to show for it.
     pub title: String,
+    /// The colors.
     pub theme: ResolvedTheme,
     /// What in the file could not be used, one line each. Empty for a
     /// clean file.
@@ -20,7 +21,8 @@ pub(crate) struct Loaded {
 /// The line of `text` that byte `at` is on, counted from 1. Counted
 /// in bytes, so `at` may be anywhere, inside a character or past the
 /// end.
-pub(crate) fn line_of(text: &[u8], at: usize) -> usize {
+#[must_use]
+pub fn line_of(text: &[u8], at: usize) -> usize {
     text.iter().take(at).filter(|byte| **byte == b'\n').count() + 1
 }
 

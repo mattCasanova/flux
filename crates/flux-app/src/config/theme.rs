@@ -86,7 +86,7 @@ impl ThemeConfig {
     /// in this table over the default, as before themes had files.
     pub(crate) fn resolve_with(
         &self,
-        themes: &crate::theme::Themes,
+        themes: &flux_theme::Themes,
     ) -> (flux_types::ResolvedTheme, Vec<String>) {
         let (mut theme, problems) = self.colors_with(themes);
         // Not a color, and not the theme's to say: it goes with
@@ -96,10 +96,7 @@ impl ThemeConfig {
     }
 
     /// The colors alone: from the named theme, or from the keys here.
-    fn colors_with(
-        &self,
-        themes: &crate::theme::Themes,
-    ) -> (flux_types::ResolvedTheme, Vec<String>) {
+    fn colors_with(&self, themes: &flux_theme::Themes) -> (flux_types::ResolvedTheme, Vec<String>) {
         let Some(name) = &self.name else {
             return (self.resolve(), Vec::new());
         };
@@ -130,7 +127,7 @@ impl ThemeConfig {
                 // logs the fault.
                 log::debug!(
                     "theme {name:?} not loaded; using {}",
-                    crate::theme::DEFAULT_THEME
+                    flux_theme::DEFAULT_THEME
                 );
                 problems.push(format!("{e:#}"));
                 flux_types::ResolvedTheme::default()

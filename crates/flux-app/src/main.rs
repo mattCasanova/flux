@@ -24,7 +24,6 @@ mod palette;
 mod platform;
 mod rail;
 mod settings;
-mod theme;
 mod theme_picker;
 mod watch;
 
@@ -113,7 +112,7 @@ fn main() -> Result<()> {
     app.typing.shell_history = Some(shell_history);
     app.term.shell = Some(shell);
     app.prefs
-        .use_themes(theme::Themes::with_dir(platform::themes_dir()));
+        .use_themes(flux_theme::Themes::with_dir(platform::themes_dir()));
     let now = app.now();
     app.prefs.watch_config(platform::config_file(), now);
     event_loop.run_app(&mut app)?;
