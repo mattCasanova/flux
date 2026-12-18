@@ -433,6 +433,7 @@ impl Renderer {
         self.find_book.stale();
         self.history.stale();
         self.card.stale();
+        self.input_bars.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

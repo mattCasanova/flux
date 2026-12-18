@@ -14,6 +14,7 @@ use flux_types::{Color, cells, num};
 
 mod hit;
 
+pub use flux_types::{InputBar, InputPaint};
 pub(crate) use hit::Bars;
 pub use hit::InputBarHit;
 
@@ -72,45 +73,6 @@ const CONTINUATION: &str = "  ";
 /// Character width of both prefixes (must match). Public so the app
 /// can place things (the autocomplete popup) under the cursor column.
 pub const PREFIX_CHARS: usize = 2;
-
-/// One pane's input bar, positioned by the app's layout.
-#[derive(Debug, Clone)]
-pub struct InputBar {
-    /// Top-left pixel of the bar: the gap over its top rule.
-    pub origin: [f32; 2],
-    /// Bar width in pixels (the pane's width).
-    pub width: f32,
-    /// Editor buffer (may hold `\n`).
-    pub text: String,
-    /// Cursor `(row, col)` in character coordinates — Some only on the
-    /// focused pane's bar. The bar works out the cells: a wide
-    /// character before the cursor moves it two.
-    pub cursor: Option<(usize, usize)>,
-    /// Colors for parts of `text`, by character position (newlines
-    /// counted). Empty for one plain color.
-    pub paint: Vec<InputPaint>,
-    /// The rest of a past command, offered after the cursor: drawn
-    /// dim from the end of the cursor's line, a block cursor on its
-    /// first character. Not part of `text`, so not painted. As much of
-    /// its first line as fits in the bar is drawn, and `…` after that
-    /// when it is not all (the bar does not grow for it). Drawn only
-    /// with a cursor; the app gives one only with the cursor at the
-    /// end of the text.
-    pub suggestion: Option<String>,
-}
-
-/// How to draw characters `start..end` of an input bar's text.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct InputPaint {
-    /// Index of the first character painted.
-    pub start: usize,
-    /// Index one past the last character painted.
-    pub end: usize,
-    /// `None` keeps the bar's own text color.
-    pub color: Option<Color>,
-    /// Draw a line under these characters.
-    pub underline: bool,
-}
 
 /// How one character of a bar's text is painted: its color if it
 /// has one of its own, and whether it is underlined.
@@ -193,8 +155,31 @@ struct Line<'t> {
 }
 
 impl Renderer {
-    /// Rebuild every pane's input bar.
+    /// Draw every pane's input bar.
+    ///
+    /// The same bars, with the cursor as it is, on the same screen,
+    /// are left as they are. An empty list takes them down.
     pub fn set_input_bars(&mut self, bars: &[InputBar]) {
+        let screen = self.screen();
+        let cursor = (
+            self.cursor_on,
+            self.cursor_style,
+            self.atlas.baseline_offset,
+        );
+        if self.input_bars.same(bars, cursor, &screen) {
+            return;
+        }
+        self.paint_input_bars(bars);
+        self.input_bars.keep(
+            bars.to_vec(),
+            (cursor.0, cursor.1, cursor.2.to_bits()),
+            screen,
+        );
+    }
+
+    /// Draw `bars` and remember where each sits. An empty list clears
+    /// the ones up.
+    fn paint_input_bars(&mut self, bars: &[InputBar]) {
         let mut instances = std::mem::take(&mut self.input_bars.instances);
         instances.clear();
         let measure = self.input_bar_measure();

@@ -3,15 +3,30 @@
 //! answers nothing.
 
 use super::{BarMeasure, InputBar};
+use crate::CursorStyle;
 use crate::renderer::Renderer;
+use crate::ui::kit::Screen;
 use flux_types::{Node, Rect};
 
-/// The cells of every bar, and where each bar sits.
+/// The cells of every bar, where each bar sits, and what they were
+/// drawn from.
 pub(crate) struct Bars {
     /// Their cells, painted over the panes.
     pub(crate) instances: Vec<crate::core::CellInstance>,
     /// Each bar's box, in the order they were drawn.
     rects: Vec<Rect>,
+    /// What the bars up were drawn from. None draws them again.
+    kept: Option<Kept>,
+}
+
+/// One drawing: the bars, whether the cursor showed, its shape, the
+/// glyph baseline, and the screen.
+struct Kept {
+    bars: Vec<InputBar>,
+    cursor_on: bool,
+    style: CursorStyle,
+    baseline: u32,
+    screen: Screen,
 }
 
 impl Bars {
@@ -20,6 +35,7 @@ impl Bars {
         Self {
             instances: Vec::with_capacity(64),
             rects: Vec::new(),
+            kept: None,
         }
     }
 
@@ -27,6 +43,46 @@ impl Bars {
     pub(super) fn place(&mut self, instances: Vec<crate::core::CellInstance>, rects: Vec<Rect>) {
         self.instances = instances;
         self.rects = rects;
+    }
+
+    /// The glyphs are stale: draw the bars again the next time.
+    pub(crate) fn stale(&mut self) {
+        self.kept = None;
+    }
+
+    /// Whether the bars up were drawn from these, with the cursor as
+    /// it is now, on this screen.
+    pub(super) fn same(
+        &self,
+        bars: &[InputBar],
+        cursor: (bool, CursorStyle, f32),
+        screen: &Screen,
+    ) -> bool {
+        let Some(kept) = &self.kept else {
+            return false;
+        };
+        kept.bars == bars
+            && kept.cursor_on == cursor.0
+            && kept.style == cursor.1
+            && kept.baseline == cursor.2.to_bits()
+            && kept.screen == *screen
+    }
+
+    /// Remember this drawing. `cursor` is whether it showed, its
+    /// shape, and the baseline as bits.
+    pub(super) fn keep(
+        &mut self,
+        bars: Vec<InputBar>,
+        cursor: (bool, CursorStyle, u32),
+        screen: Screen,
+    ) {
+        self.kept = Some(Kept {
+            bars,
+            cursor_on: cursor.0,
+            style: cursor.1,
+            baseline: cursor.2,
+            screen,
+        });
     }
 }
 

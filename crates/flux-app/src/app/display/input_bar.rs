@@ -72,6 +72,7 @@ impl App {
             }
         }
         self.history_drawn = shown;
+        self.bars_drawn = Some(bars);
     }
 
     /// Lay out the input bar of every pane at a prompt, with what

@@ -2,7 +2,7 @@
 
 use crate::stage::{Camera, Stage};
 use flux_renderer::{CursorStyle, InputBar, InputPaint};
-use flux_types::Color;
+use flux_types::{Color, Scene};
 
 fn bar(
     stage: Stage,
@@ -238,5 +238,7 @@ pub(crate) fn input_bar_scenes(camera: &mut Camera) {
         narrow.width = stage.px(9.0);
         let wide = bar(stage, LINES, Some((1, 2)), painted());
         renderer.set_input_bars(&[wide, narrow]);
+        // A scene that does not name the bars leaves them up.
+        renderer.draw(&Scene::default());
     });
 }
