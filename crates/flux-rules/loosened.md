@@ -206,3 +206,4 @@ one place; it does not make it impossible.
 - gate crates/flux-rules/src/matching.rs changed: stricter. `title` names the four items that open a chooser and shows every other action by its own label, so that match is no longer a catch-all. The one catch-all left is `on_settings`.
 - gate crates/flux-rules/src/layers.rs changed: stricter. The page, its rows, its controls, the footer, the overlay and the notice tone now live in `flux-types`. Settings names those, so the three pins that let it name the renderer are gone. Nothing was loosened.
 - gate crates/flux-rules/src/limits.rs changed: stricter. `MAP_ORS` goes from 34 to 33: the settings page walks its pressable parts as a view tree, so the search that used `map_or` is gone.
+- gate crates/flux-rules/src/limits.rs changed: stricter. `MAP_ORS` goes from 33 to 32: the palette walks its rows as a view tree, so the search that used `map_or` is gone.

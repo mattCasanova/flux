@@ -12,8 +12,8 @@ mod layout;
 mod paint;
 
 use crate::renderer::Renderer;
-use crate::ui::kit::{self, measure};
-use flux_types::{Color, Rect, num};
+use crate::ui::kit::measure;
+use flux_types::{Color, Node, Rect, num};
 
 pub use flux_types::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 use layout::{Layout, PAD_ROWS, layout};
@@ -50,15 +50,20 @@ impl Renderer {
     }
 
     /// What of the overlay the point (`x`, `y`), in pixels, is over.
+    ///
+    /// The panel is the parent and answers [`OverlayHit::Panel`]
+    /// where no row is. Each row is a child, and the first one in
+    /// the list is the one in front. A point outside the panel is
+    /// [`OverlayHit::Outside`].
     pub fn overlay_hit(&self, x: f32, y: f32) -> OverlayHit {
-        let inside = |r: &Rect| kit::contains(r, x, y);
-        if !self.overlay_rect.as_ref().is_some_and(inside) {
+        let Some(area) = self.overlay_rect else {
             return OverlayHit::Outside;
-        }
-        self.overlay_rows
-            .iter()
-            .find(|(rect, _)| inside(rect))
-            .map_or(OverlayHit::Panel, |(_, index)| OverlayHit::Row(*index))
+        };
+        let tree = overlay_tree(area, &self.overlay_rows);
+        let Some(hit) = tree.hit(x, y) else {
+            return OverlayHit::Outside;
+        };
+        *hit
     }
 
     /// The middle of row `index` of the overlay on screen, in pixels:
@@ -182,5 +187,69 @@ impl Renderer {
             (x, y)
         };
         Rect::new(x, y.round(), panel_w.round(), panel_h.round())
+    }
+}
+
+/// The panel as a parent, and each row as a child.
+///
+/// `rows` are in window coordinates, in the order they were listed.
+/// A child sits inside the panel: its origin is the panel's top-left.
+/// The first row is the one in front. The panel answers
+/// [`OverlayHit::Panel`].
+fn overlay_tree(area: Rect, rows: &[(Rect, usize)]) -> Node<OverlayHit> {
+    let mut panel = Node::new(area, Some(OverlayHit::Panel));
+    for (place, index) in rows.iter().rev() {
+        panel.push(Node::new(
+            Rect::new(
+                place.x - area.x,
+                place.y - area.y,
+                place.width,
+                place.height,
+            ),
+            Some(OverlayHit::Row(*index)),
+        ));
+    }
+    panel
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overlay_tree;
+    use flux_types::{OverlayHit, Rect};
+
+    /// The first row in the list is in front of a later one, and
+    /// both are in front of the panel. Outside the panel, nobody does.
+    #[test]
+    fn the_first_row_is_in_front_of_a_later_one_and_the_panel() {
+        let area = Rect::new(100.0, 40.0, 400.0, 300.0);
+        let first = Rect::new(120.0, 80.0, 200.0, 28.0);
+        let later = Rect::new(200.0, 80.0, 200.0, 28.0);
+        let tree = overlay_tree(area, &[(first, 1), (later, 4)]);
+        assert_eq!(
+            tree.hit(250.0, 90.0).copied(),
+            Some(OverlayHit::Row(1)),
+            "the first row, where the later one also lies"
+        );
+        assert_eq!(
+            tree.hit(360.0, 90.0).copied(),
+            Some(OverlayHit::Row(4)),
+            "the later row, past the first"
+        );
+        assert_eq!(
+            tree.hit(110.0, 50.0).copied(),
+            Some(OverlayHit::Panel),
+            "the panel"
+        );
+        assert_eq!(tree.hit(50.0, 90.0).copied(), None, "outside the panel");
+        assert_eq!(
+            tree.hit(first.x, first.y).copied(),
+            Some(OverlayHit::Row(1)),
+            "the first row's left and top edges"
+        );
+        assert_eq!(
+            tree.hit(150.0, first.y + first.height).copied(),
+            Some(OverlayHit::Panel),
+            "the first row's bottom edge is the panel"
+        );
     }
 }
