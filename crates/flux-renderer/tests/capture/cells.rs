@@ -43,18 +43,6 @@ pub(super) fn renderer_with_cursor() -> Option<Renderer> {
     Some(renderer)
 }
 
-/// The headings' colors: the bottom row's, the time cyan, a failure
-/// red.
-pub(super) const fn heading_look() -> flux_renderer::HeadingLook {
-    flux_renderer::HeadingLook {
-        chips: super::footer::look(),
-        time: Color::new(0.49, 0.81, 1.0, 1.0),
-        failed: Color::new(0.97, 0.46, 0.56, 1.0),
-        line: Color::new(0.61, 0.76, 1.0, 0.5),
-        dots: Color::new(0.75, 0.79, 0.96, 1.0),
-    }
-}
-
 /// No room past a pane's text: a scroll bar hugs its last column.
 pub(super) const NO_ROOM: f32 = 0.0;
 
@@ -64,7 +52,7 @@ pub(super) const fn view(show_cursor: bool) -> PaneView {
         main_screen: false,
         show_cursor,
         drives_clear_color: false,
-        headings: heading_look(),
+        headings: crate::looks::HEADINGS,
         edge: NO_ROOM,
     }
 }

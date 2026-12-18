@@ -52,7 +52,7 @@ fn the_block_cursor_shows_on_a_cell_with_its_own_background() {
         main_screen: false,
         show_cursor,
         drives_clear_color: false,
-        headings: super::cells::heading_look(),
+        headings: crate::looks::HEADINGS,
         edge: super::cells::NO_ROOM,
     };
     let center = |col: f32, row: f32| ((col + 0.5) * metrics.width, (row + 0.5) * metrics.height);
@@ -112,7 +112,7 @@ fn underlined_text_has_a_line_under_it() {
             main_screen: false,
             show_cursor: false,
             drives_clear_color: false,
-            headings: super::cells::heading_look(),
+            headings: crate::looks::HEADINGS,
             edge: super::cells::NO_ROOM,
         },
     );
@@ -171,7 +171,7 @@ fn the_underline_cursor_shows_on_any_cell_and_blinks_off() {
         main_screen: false,
         show_cursor: true,
         drives_clear_color: false,
-        headings: super::cells::heading_look(),
+        headings: crate::looks::HEADINGS,
         edge: super::cells::NO_ROOM,
     };
     let mut shown = |style, on| {

@@ -39,7 +39,7 @@ pub(super) fn backdrop(renderer: &mut Renderer) {
         main_screen: false,
         show_cursor: false,
         drives_clear_color: false,
-        headings: super::cells::heading_look(),
+        headings: crate::looks::HEADINGS,
         edge: super::cells::NO_ROOM,
     };
     renderer.set_pane_grid(9999, &grid, pane);
