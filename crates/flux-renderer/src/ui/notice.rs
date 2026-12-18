@@ -4,7 +4,7 @@
 use crate::atlas::{UiWeight, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, Shadow, measure};
-use flux_types::{Color, Rect};
+use flux_types::{Color, Node, Rect};
 
 pub use flux_types::NoticeTone;
 
@@ -67,14 +67,28 @@ impl Renderer {
             top_y + ((height - ui_line_height(size)) * 0.5).round(),
             fg,
         );
-        self.notice_left = Some(left_x);
+        self.notice_rect = Some(pill);
         self.notice_instances = instances;
         self.rebuild_combined_buffer();
     }
 
     /// The left edge of the notice on screen, in pixels, if any.
-    pub const fn notice_left(&self) -> Option<f32> {
-        self.notice_left
+    #[must_use]
+    pub fn notice_left(&self) -> Option<f32> {
+        self.notice_rect.map(|pill| pill.x)
+    }
+
+    /// Whether (`x`, `y`) is on the notice.
+    ///
+    /// The pill is one view. Its left and top edges count, and its
+    /// right and bottom edges do not. Nothing is there when no
+    /// notice is up.
+    #[must_use]
+    pub fn notice_hit(&self, x: f32, y: f32) -> bool {
+        let Some(pill) = self.notice_rect else {
+            return false;
+        };
+        notice_tree(pill).hit(x, y).is_some()
     }
 
     /// The strip notices are centered in: left edge and width.
@@ -90,10 +104,34 @@ impl Renderer {
     /// Take the notice down, if one is up.
     pub fn hide_notice(&mut self) {
         self.notice_text = None;
-        self.notice_left = None;
+        self.notice_rect = None;
         if !self.notice_instances.is_empty() {
             self.notice_instances.clear();
             self.rebuild_combined_buffer();
         }
+    }
+}
+
+/// The notice as one view: the pill, and a click on it.
+const fn notice_tree(pill: Rect) -> Node<()> {
+    Node::new(pill, Some(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::notice_tree;
+    use flux_types::Rect;
+
+    /// The pill answers inside its edges. The left and top count.
+    /// The right and bottom do not.
+    #[test]
+    fn the_pill_answers_inside_its_edges() {
+        let pill = Rect::new(80.0, 40.0, 120.0, 24.0);
+        let tree = notice_tree(pill);
+        assert_eq!(tree.hit(80.0, 40.0).copied(), Some(()), "the top left");
+        assert_eq!(tree.hit(199.0, 63.0).copied(), Some(()), "inside");
+        assert_eq!(tree.hit(200.0, 50.0).copied(), None, "the right edge");
+        assert_eq!(tree.hit(100.0, 64.0).copied(), None, "the bottom edge");
+        assert_eq!(tree.hit(10.0, 50.0).copied(), None, "outside");
     }
 }

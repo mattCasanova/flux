@@ -151,8 +151,8 @@ pub struct Renderer {
     pub(crate) notice_instances: Vec<CellInstance>,
     /// The text of the notice on screen, if any.
     pub(crate) notice_text: Option<String>,
-    /// Left edge of the notice's box on screen, if one is shown.
-    pub(crate) notice_left: Option<f32>,
+    /// The notice's box on screen, if one is shown.
+    pub(crate) notice_rect: Option<Rect>,
     /// Left edge and width, in pixels, of the strip a notice is
     /// centered in: the window less the sidebar. Set by the app's
     /// layout.
@@ -295,7 +295,7 @@ impl Renderer {
             card_rect: None,
             notice_instances: Vec::new(),
             notice_text: None,
-            notice_left: None,
+            notice_rect: None,
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
             overlay_book: crate::ui::overlay::Book::default(),
