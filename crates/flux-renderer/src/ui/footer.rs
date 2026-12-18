@@ -1,6 +1,6 @@
 //! The footer strip along the foot of a tab: the shell's folder, its
-//! git branch and a count of changes, each a chip, drawn in a rect the
-//! app hands over.
+//! git branch and a count of changes, each a chip. The scene carries
+//! the words, the colors and where the strip sits.
 //!
 //! The app makes the words ([`FooterView`]) and their colors
 //! ([`FooterLook`]). Each chip is a box with round corners, its words
@@ -16,7 +16,7 @@ mod state;
 use crate::atlas::{Icon, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, cut_start_to_cells, cut_to_cells, has_room, measure};
-use flux_types::{Color, Point, Rect};
+use flux_types::{Color, Point, Rect, Scene};
 
 pub use flux_types::{Chip, ChipKind, FooterLook, FooterView};
 use layout::{ChipPlace, Layout, Wants, strip_height};
@@ -174,25 +174,34 @@ impl Renderer {
         strip_height(ui_line_height(text_size(self.ui_scale)), self.ui_scale)
     }
 
-    /// Draw the strip in `rect` in `look`'s colors, or with `None`
-    /// draw none. Painted
-    /// over the panes and their frames, under the sidebar. A rect with
-    /// no width or height, or not a number, is a mistake: the strip is
-    /// taken down, and it is logged when the rect comes to have no
-    /// room, not again until it has had room. Set as it was last time,
-    /// on a screen that has not changed, the strip is left as it is
-    /// and nothing is sent again.
-    pub fn set_footer(&mut self, view: Option<&FooterView>, rect: Rect, look: FooterLook) {
-        let room = has_room(rect);
-        if view.is_some() && self.footer.lost_room(room) {
-            no_room(rect);
-        }
-        let Some(view) = view.filter(|_| room) else {
-            if self.footer.take_down() {
-                self.send_footer();
-            }
+    /// Draw the regions `scene` holds.
+    ///
+    /// Today that is the footer strip, over the panes and their frames
+    /// and under the sidebar. The panes and the other chrome are still
+    /// set on their own. No strip in the scene takes one down. A rect
+    /// with no width or height, or not a number, is a mistake: the
+    /// strip is taken down, and it is logged when the rect comes to
+    /// have no room, not again until it has had room. Drawn as it was
+    /// last time, on a screen that has not changed, the strip is left
+    /// as it is and nothing is sent again.
+    pub fn draw(&mut self, scene: &Scene) {
+        let Some(strip) = &scene.footer else {
+            self.take_footer_down();
             return;
         };
+        self.paint_footer(&strip.view, strip.at, strip.look);
+    }
+
+    /// Draw the strip in `rect` in `look`'s colors.
+    fn paint_footer(&mut self, view: &FooterView, rect: Rect, look: FooterLook) {
+        let room = has_room(rect);
+        if self.footer.lost_room(room) {
+            no_room(rect);
+        }
+        if !room {
+            self.take_footer_down();
+            return;
+        }
         let screen = self.screen();
         if self.footer.is_of(view, look, rect, &screen) {
             return;
@@ -208,6 +217,14 @@ impl Renderer {
         self.footer.instances = instances;
         self.footer.keep(rect, chips, (view.clone(), look, screen));
         self.send_footer();
+    }
+
+    /// Take the strip down. A scene with no strip does this, and so
+    /// does a strip whose rect has no room.
+    fn take_footer_down(&mut self) {
+        if self.footer.take_down() {
+            self.send_footer();
+        }
     }
 
     /// The chip under (`x`, `y`), as last drawn.

@@ -9,7 +9,7 @@ use flux_changes::status::Head;
 use flux_git::Changes;
 use flux_renderer::{Chip, ChipKind, FooterLook, FooterView};
 use flux_types::Place;
-use flux_types::{GitState, Rect, ResolvedTheme, num};
+use flux_types::{FooterStrip, GitState, Rect, ResolvedTheme, Scene, num};
 
 use super::App;
 use super::sidebar::folder_in_full;
@@ -102,18 +102,18 @@ impl App {
         FooterView { chips }
     }
 
-    /// Hand the strip to the renderer, or take it down when there is
-    /// none. Set as it was, it sends nothing.
+    /// Hand the scene's strip to the renderer, or take it down when
+    /// there is none. Drawn as it was, it sends nothing.
     pub(super) fn draw_footer(&mut self) {
-        let strip = self.footer_rect().map(|rect| (self.footer_view(), rect));
-        let look = footer_look(&self.prefs.theme);
+        let footer = self.footer_rect().map(|at| FooterStrip {
+            view: self.footer_view(),
+            at,
+            look: footer_look(&self.prefs.theme),
+        });
         let Some(renderer) = self.view.renderer.as_mut() else {
             return;
         };
-        match &strip {
-            Some((view, rect)) => renderer.set_footer(Some(view), *rect, look),
-            None => renderer.set_footer(None, Rect::new(0.0, 0.0, 0.0, 0.0), look),
-        }
+        renderer.draw(&Scene { footer });
     }
 
     /// A left press at `pos`. On the strip it is the strip's, whole: no

@@ -18,6 +18,7 @@ mod notice;
 pub mod num;
 mod overlay;
 mod page;
+mod scene;
 mod selection;
 mod sticky;
 mod theme;
@@ -30,6 +31,7 @@ pub use input::{Button, Key, Modifiers, NamedKey, Node, Place, PointerShape, Pre
 pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
+pub use scene::{FooterStrip, Scene};
 pub use selection::CellPos;
 pub use sticky::StickyHeader;
 pub use theme::{ResolvedTheme, UiColors, contrast, dimmed, is_light, tinted};

@@ -5,7 +5,7 @@
 use super::changes_room::{backdrop, outside_changed, pixel, pixels_in};
 use super::pixels::{menlo, renderer, renderer_at};
 use flux_renderer::{Chip, ChipKind, FooterLook, FooterView, Frame, Renderer};
-use flux_types::{Rect, num};
+use flux_types::{FooterStrip, Rect, Scene, num};
 
 /// The chips' colors (`crate::looks::FOOTER`).
 const fn look() -> FooterLook {
@@ -36,8 +36,19 @@ fn view(hovered: bool) -> FooterView {
 /// The strip in `rect` showing `view`, and the frame.
 #[cfg(test)]
 fn shown(renderer: &mut Renderer, view: &FooterView, rect: Rect) -> Frame {
-    renderer.set_footer(Some(view), rect, look());
+    renderer.draw(&strip(Some(view), rect, look()));
     renderer.capture().unwrap()
+}
+
+/// The scene whose strip is `view` at `at` in `look`, or none.
+fn strip(view: Option<&FooterView>, at: Rect, look: FooterLook) -> Scene {
+    Scene {
+        footer: view.map(|view| FooterStrip {
+            view: view.clone(),
+            at,
+            look,
+        }),
+    }
 }
 
 /// Inside `rect`, a pixel where `frame` differs from `strip` (the
@@ -111,7 +122,7 @@ fn a_footer_set_as_it_was_sends_nothing() {
     let frame = shown(&mut renderer, &view(false), rect);
     let mut sent = renderer.footer_sent();
     let mut again = |renderer: &mut Renderer, view: Option<&FooterView>, rect: Rect| {
-        renderer.set_footer(view, rect, look());
+        renderer.draw(&strip(view, rect, look()));
         let now = renderer.footer_sent();
         std::mem::replace(&mut sent, now) != now
     };
@@ -149,11 +160,11 @@ fn a_footer_set_as_it_was_sends_nothing() {
     );
     assert!(again(&mut renderer, None, narrower), "taken down");
     assert!(!again(&mut renderer, None, narrower), "none for none");
-    renderer.set_footer(Some(&view(false)), narrower, look());
+    renderer.draw(&strip(Some(&view(false)), narrower, look()));
     let before = renderer.footer_sent();
     let mut green = look();
     green.folder = green.added;
-    renderer.set_footer(Some(&view(false)), narrower, green);
+    renderer.draw(&strip(Some(&view(false)), narrower, green));
     assert_eq!(renderer.footer_sent(), before + 1, "a look");
 }
 
@@ -174,7 +185,7 @@ fn none_takes_the_footer_down() {
         .map(num::f32_from_u32)
         .find(|x| renderer.footer_hit(*x, middle).is_some())
         .unwrap();
-    renderer.set_footer(None, rect, look());
+    renderer.draw(&Scene::default());
     assert!(
         renderer.capture().unwrap().rgba == never.rgba,
         "as if never given"
