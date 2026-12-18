@@ -10,6 +10,7 @@ pub mod cells;
 mod changes;
 mod color;
 mod control;
+mod dialog;
 mod footer;
 mod gap;
 mod heading;
@@ -28,6 +29,7 @@ mod theme;
 pub use changes::{ChangeMark, ChangesHit, ChangesLook, ChangesView, ColumnRow, LineKind};
 pub use color::Color;
 pub use control::Control;
+pub use dialog::{Dialog, DialogHit};
 pub use footer::{Chip, ChipKind, FooterLook, FooterView};
 pub use gap::Gap;
 pub use heading::{GitState, Heading};
@@ -37,7 +39,8 @@ pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
 pub use scene::{
-    ChangesStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene, SidebarStrip,
+    ChangesStrip, DialogStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene,
+    SidebarStrip,
 };
 pub use selection::CellPos;
 pub use sidebar::{

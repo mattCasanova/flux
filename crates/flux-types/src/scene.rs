@@ -1,10 +1,11 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Six regions so far: the footer strip, the sidebar, the settings
-//! page, the palette, the changes columns and the notice. The panes
-//! and the other chrome still arrive by their own calls.
+//! Seven regions so far: the footer strip, the sidebar, the settings
+//! page, the palette, the changes columns, the notice and the dialog.
+//! The panes and the other chrome still arrive by their own calls.
 
 use crate::changes::{ChangesLook, ChangesView};
+use crate::dialog::{Dialog, DialogHit};
 use crate::notice::NoticeTone;
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
@@ -15,7 +16,7 @@ use crate::{FooterLook, FooterView, Rect};
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
-/// columns and the notice.
+/// columns, the notice and the dialog.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -32,6 +33,18 @@ pub struct Scene {
     /// The notice, when one is up. Drawing paints it. None leaves
     /// the one up until it is taken down on its own.
     pub notice: Option<NoticeStrip>,
+    /// The dialog, when one is up. Drawing paints it. None leaves
+    /// the one up until it is taken down on its own.
+    pub dialog: Option<DialogStrip>,
+}
+
+/// The dialog: what it asks, and the button under the pointer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DialogStrip {
+    /// What it asks.
+    pub dialog: Dialog,
+    /// The button under the pointer, if one is.
+    pub hover: Option<DialogHit>,
 }
 
 /// The notice: the line it shows, and how that line should read.

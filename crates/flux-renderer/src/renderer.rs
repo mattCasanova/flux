@@ -430,6 +430,7 @@ impl Renderer {
         self.page_book.stale();
         self.overlay_book.stale();
         self.notice_book.stale();
+        self.dialog.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

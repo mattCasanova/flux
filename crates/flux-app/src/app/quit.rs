@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use flux_renderer::{Dialog, DialogHit, NoticeTone};
 use flux_types::num;
-use flux_types::{Key, NamedKey};
+use flux_types::{DialogStrip, Key, NamedKey};
 
 use super::sidebar::tab_name;
 use super::{App, KeyInput};
@@ -269,6 +269,7 @@ impl App {
         } else if let Some(renderer) = &mut self.view.renderer {
             renderer.set_dialog(None);
         }
+        self.dialog_drawn = None;
     }
 
     /// Draw the dialog as it stands, or nothing with none. Also
@@ -280,15 +281,26 @@ impl App {
             return;
         };
         if ask.as_notice {
+            self.dialog_drawn = None;
             return;
         }
         let dialog = ask.dialog.clone();
-        let Some(renderer) = &mut self.view.renderer else {
+        let Some(fits) = self
+            .view
+            .renderer
+            .as_mut()
+            .map(|renderer| renderer.set_dialog(Some(&dialog)))
+        else {
             return;
         };
-        if renderer.set_dialog(Some(&dialog)) {
+        if fits {
+            self.dialog_drawn = Some(DialogStrip {
+                dialog,
+                hover: None,
+            });
             self.point_at_quit_dialog();
         } else {
+            self.dialog_drawn = None;
             self.ask_in_a_notice(&dialog.title);
         }
         self.view.request_redraw();
@@ -403,6 +415,13 @@ impl App {
     /// under it.
     pub(super) fn point_at_quit_dialog(&mut self) {
         let over = self.quit_dialog_under_pointer();
+        let hover = match over {
+            DialogHit::Confirm | DialogHit::Cancel => Some(over),
+            DialogHit::Outside | DialogHit::Panel => None,
+        };
+        if let Some(strip) = &mut self.dialog_drawn {
+            strip.hover = hover;
+        }
         let changed = self
             .view
             .renderer

@@ -177,12 +177,13 @@ impl Renderer {
     /// Draw the regions `scene` holds.
     ///
     /// Today that is the footer strip, the sidebar, the settings
-    /// page, the palette, the changes columns and the notice. The footer is over
-    /// the panes and their frames and under the sidebar. The panes
-    /// and the other chrome are still set on their own. No strip, no
-    /// sidebar, no page, or no palette, takes that region down. A
-    /// column the scene does not name stays until it is taken down
-    /// on its own, and so does a notice. A footer rect with no width or height, or not a number,
+    /// page, the palette, the changes columns, the notice and the
+    /// dialog. The footer is over the panes and their frames and
+    /// under the sidebar. The panes and the other chrome are still
+    /// set on their own. No strip, no sidebar, no page, or no
+    /// palette, takes that region down. A column the scene does not
+    /// name stays until it is taken down on its own, and so does a
+    /// notice, and so does a dialog. A footer rect with no width or height, or not a number,
     /// is a mistake: the strip is taken down, and it is logged when
     /// the rect comes to have no room, not again until it has had
     /// room. A region drawn as it was last time, on a screen that has
@@ -209,6 +210,10 @@ impl Renderer {
         }
         if let Some(strip) = &scene.notice {
             self.set_notice(&strip.text, strip.tone);
+        }
+        if let Some(strip) = &scene.dialog {
+            self.dialog.set_hover(strip.hover);
+            self.set_dialog(Some(&strip.dialog));
         }
     }
 

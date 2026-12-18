@@ -7,36 +7,10 @@
 use crate::atlas::UiWeight;
 use crate::renderer::Renderer;
 use crate::ui::kit::controls::{Control, ControlPart};
-use crate::ui::kit::{Band, Canvas, measure};
+use crate::ui::kit::{Band, Canvas, Screen, measure};
 use flux_types::{Color, Node, Rect, num};
 
-/// What to ask.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Dialog {
-    /// The question, or the fact that raises it.
-    pub title: String,
-    /// What the answer bears on, a line each, under the title.
-    pub lines: Vec<String>,
-    /// The button that goes ahead.
-    pub confirm: String,
-    /// The button that leaves everything as it is.
-    pub cancel: String,
-    /// A dim line beside the buttons: the keys that answer.
-    pub hint: String,
-}
-
-/// What of the dialog a point is over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DialogHit {
-    /// No dialog there: the dimmed window, or no dialog at all.
-    Outside,
-    /// The box, but neither button.
-    Panel,
-    /// The button that goes ahead.
-    Confirm,
-    /// The button that leaves everything as it is.
-    Cancel,
-}
+pub use flux_types::{Dialog, DialogHit};
 
 /// The dialog on screen: what it asks, where it is, and where its
 /// buttons are.
@@ -48,6 +22,49 @@ pub(crate) struct DialogPlace {
     buttons: Vec<(Rect, DialogHit)>,
     /// The button under the pointer, if any.
     hover: Option<DialogHit>,
+    /// What the dialog up was drawn from. None draws it again.
+    kept: Option<Kept>,
+}
+
+/// What a dialog was drawn from, so the same one is not sent again.
+struct Kept {
+    hover: Option<DialogHit>,
+    window: (u32, u32),
+    top: u32,
+    screen: Screen,
+}
+
+/// What a dialog is asked to show.
+struct Asked<'a> {
+    dialog: &'a Dialog,
+    hover: Option<DialogHit>,
+    window: (u32, u32),
+    top: f32,
+    screen: &'a Screen,
+}
+
+impl DialogPlace {
+    /// The glyphs are stale: draw the dialog again the next time.
+    pub(crate) fn stale(&mut self) {
+        self.kept = None;
+    }
+
+    /// The button under the pointer, read by the next draw.
+    pub(crate) const fn set_hover(&mut self, hover: Option<DialogHit>) {
+        self.hover = hover;
+    }
+
+    /// Whether the dialog up was drawn from `ask`.
+    fn same(&self, ask: &Asked<'_>) -> bool {
+        let Some(kept) = &self.kept else {
+            return false;
+        };
+        self.shown.as_ref() == Some(ask.dialog)
+            && kept.hover == ask.hover
+            && kept.window == ask.window
+            && kept.top == ask.top.to_bits()
+            && kept.screen == *ask.screen
+    }
 }
 
 /// How roomy a dialog is laid out: the space inside its edge, and
@@ -67,20 +84,50 @@ impl Renderer {
     /// reaches. Nothing is drawn then, and the caller must ask some
     /// other way.
     pub fn set_dialog(&mut self, dialog: Option<&Dialog>) -> bool {
-        let fits = dialog.is_some_and(|dialog| self.fit_dialog(dialog));
-        if fits {
-            if self.dialog.shown.as_ref() != dialog {
-                self.dialog.shown = dialog.cloned();
-            }
-        } else {
-            self.dialog_instances.clear();
-            self.dialog.buttons.clear();
-            self.dialog.rect = None;
-            self.dialog.shown = None;
-            self.dialog.hover = None;
+        let Some(dialog) = dialog else {
+            self.clear_dialog();
+            return true;
+        };
+        let hover = self.dialog.hover;
+        let window = (
+            self.gpu.surface_config.width,
+            self.gpu.surface_config.height,
+        );
+        let top = self.content_top;
+        let screen = self.screen();
+        if self.dialog.same(&Asked {
+            dialog,
+            hover,
+            window,
+            top,
+            screen: &screen,
+        }) {
+            return true;
         }
+        if !self.fit_dialog(dialog) {
+            self.clear_dialog();
+            return false;
+        }
+        self.dialog.shown = Some(dialog.clone());
+        self.dialog.kept = Some(Kept {
+            hover,
+            window,
+            top: top.to_bits(),
+            screen,
+        });
         self.rebuild_combined_buffer();
-        fits || dialog.is_none()
+        true
+    }
+
+    /// Take the dialog down and send that.
+    fn clear_dialog(&mut self) {
+        self.dialog_instances.clear();
+        self.dialog.buttons.clear();
+        self.dialog.rect = None;
+        self.dialog.shown = None;
+        self.dialog.hover = None;
+        self.dialog.kept = None;
+        self.rebuild_combined_buffer();
     }
 
     /// Draw `dialog` roomy, or failing that tight. False if neither
