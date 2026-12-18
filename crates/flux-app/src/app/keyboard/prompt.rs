@@ -64,39 +64,14 @@ impl App {
                     self.type_at_prompt(text);
                 }
             }
-            // Every other named key types its text.
-            NamedKey::Space
-            | NamedKey::Insert
-            | NamedKey::PageUp
-            | NamedKey::PageDown
-            | NamedKey::F1
-            | NamedKey::F2
-            | NamedKey::F3
-            | NamedKey::F4
-            | NamedKey::F5
-            | NamedKey::F6
-            | NamedKey::F7
-            | NamedKey::F8
-            | NamedKey::F9
-            | NamedKey::F10
-            | NamedKey::F11
-            | NamedKey::F12
-            | NamedKey::Shift
-            | NamedKey::Control
-            | NamedKey::Alt
-            | NamedKey::AltGraph
-            | NamedKey::Super
-            | NamedKey::Meta
-            | NamedKey::Hyper
-            | NamedKey::CapsLock
-            | NamedKey::Fn
-            | NamedKey::FnLock
-            | NamedKey::NumLock
-            | NamedKey::ScrollLock
-            | NamedKey::Symbol
-            | NamedKey::SymbolLock
-            | NamedKey::Other => self.type_at_prompt(text),
+            // Every other named key types its text. A new one does too.
+            other => self.type_named_text(other, text),
         }
+    }
+
+    /// A named key with no action at the prompt types its text.
+    fn type_named_text(&mut self, _key: NamedKey, text: Option<&str>) {
+        self.type_at_prompt(text);
     }
 
     /// Apply one edit to the focused pane's input box and redraw it.

@@ -89,29 +89,15 @@ const fn old_form(key: NamedKey) -> Option<Old> {
         NamedKey::F10 => Old::Tilde(21),
         NamedKey::F11 => Old::Tilde(23),
         NamedKey::F12 => Old::Tilde(24),
-        // No old form: the four control characters, Space, modifiers,
-        // locks, and a named key Flux does not use.
-        NamedKey::Enter
-        | NamedKey::Tab
-        | NamedKey::Space
-        | NamedKey::Backspace
-        | NamedKey::Escape
-        | NamedKey::Shift
-        | NamedKey::Control
-        | NamedKey::Alt
-        | NamedKey::AltGraph
-        | NamedKey::Super
-        | NamedKey::Meta
-        | NamedKey::Hyper
-        | NamedKey::CapsLock
-        | NamedKey::Fn
-        | NamedKey::FnLock
-        | NamedKey::NumLock
-        | NamedKey::ScrollLock
-        | NamedKey::Symbol
-        | NamedKey::SymbolLock
-        | NamedKey::Other => return None,
+        // Enter, Tab, Space, Backspace, Escape, the modifiers and the
+        // locks have no old form. A new named key has none either.
+        other => return no_old_form(other),
     })
+}
+
+/// `key` has no old encoding.
+const fn no_old_form(_key: NamedKey) -> Option<Old> {
+    None
 }
 
 /// `CSI code ; modifiers u`, the modifiers left out when none is held.
@@ -169,45 +155,15 @@ fn control_pair(named: NamedKey) -> Option<(u32, &'static [u8])> {
         NamedKey::Tab => (9, &b"\t"[..]),
         NamedKey::Backspace => (127, &b"\x7f"[..]),
         NamedKey::Escape => (27, &b"\x1b"[..]),
-        NamedKey::Space
-        | NamedKey::Delete
-        | NamedKey::Insert
-        | NamedKey::Home
-        | NamedKey::End
-        | NamedKey::PageUp
-        | NamedKey::PageDown
-        | NamedKey::ArrowUp
-        | NamedKey::ArrowDown
-        | NamedKey::ArrowLeft
-        | NamedKey::ArrowRight
-        | NamedKey::F1
-        | NamedKey::F2
-        | NamedKey::F3
-        | NamedKey::F4
-        | NamedKey::F5
-        | NamedKey::F6
-        | NamedKey::F7
-        | NamedKey::F8
-        | NamedKey::F9
-        | NamedKey::F10
-        | NamedKey::F11
-        | NamedKey::F12
-        | NamedKey::Shift
-        | NamedKey::Control
-        | NamedKey::Alt
-        | NamedKey::AltGraph
-        | NamedKey::Super
-        | NamedKey::Meta
-        | NamedKey::Hyper
-        | NamedKey::CapsLock
-        | NamedKey::Fn
-        | NamedKey::FnLock
-        | NamedKey::NumLock
-        | NamedKey::ScrollLock
-        | NamedKey::Symbol
-        | NamedKey::SymbolLock
-        | NamedKey::Other => return None,
+        // Every other named key, and one added later, is not one of
+        // these four.
+        other => return no_control_pair(other),
     })
+}
+
+/// `key` is not Enter, Tab, Backspace or Escape.
+const fn no_control_pair(_key: NamedKey) -> Option<(u32, &'static [u8])> {
+    None
 }
 
 /// The bytes for one of the four keys that are also control
@@ -238,47 +194,14 @@ const fn mac_option_arrow(named: NamedKey) -> Option<&'static [u8]> {
     match named {
         NamedKey::ArrowLeft => Some(b"\x1bb".as_slice()),
         NamedKey::ArrowRight => Some(b"\x1bf".as_slice()),
-        NamedKey::Enter
-        | NamedKey::Tab
-        | NamedKey::Space
-        | NamedKey::Backspace
-        | NamedKey::Escape
-        | NamedKey::Delete
-        | NamedKey::Insert
-        | NamedKey::Home
-        | NamedKey::End
-        | NamedKey::PageUp
-        | NamedKey::PageDown
-        | NamedKey::ArrowUp
-        | NamedKey::ArrowDown
-        | NamedKey::F1
-        | NamedKey::F2
-        | NamedKey::F3
-        | NamedKey::F4
-        | NamedKey::F5
-        | NamedKey::F6
-        | NamedKey::F7
-        | NamedKey::F8
-        | NamedKey::F9
-        | NamedKey::F10
-        | NamedKey::F11
-        | NamedKey::F12
-        | NamedKey::Shift
-        | NamedKey::Control
-        | NamedKey::Alt
-        | NamedKey::AltGraph
-        | NamedKey::Super
-        | NamedKey::Meta
-        | NamedKey::Hyper
-        | NamedKey::CapsLock
-        | NamedKey::Fn
-        | NamedKey::FnLock
-        | NamedKey::NumLock
-        | NamedKey::ScrollLock
-        | NamedKey::Symbol
-        | NamedKey::SymbolLock
-        | NamedKey::Other => None,
+        // Every other named key, and one added later, has no such bytes.
+        other => no_mac_option_arrow(other),
     }
+}
+
+/// `key` is not Option+Left or Option+Right.
+const fn no_mac_option_arrow(_key: NamedKey) -> Option<&'static [u8]> {
+    None
 }
 
 /// The bytes for a key with no character of its own (an arrow, a
