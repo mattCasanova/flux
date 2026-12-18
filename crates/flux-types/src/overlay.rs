@@ -72,3 +72,27 @@ pub enum OverlayHit {
     /// [`OverlayPanel::selected`] is.
     Row(usize),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::OverlayPanel;
+
+    /// A palette or a menu marks its rows. A sheet does not.
+    #[test]
+    fn a_palette_or_a_menu_marks_its_rows() {
+        let sheet = OverlayPanel::default();
+        assert!(!sheet.picks(), "a sheet is for reading");
+
+        let palette = OverlayPanel {
+            query: Some(String::new()),
+            ..OverlayPanel::default()
+        };
+        assert!(palette.picks(), "a search line marks its rows");
+
+        let menu = OverlayPanel {
+            menu_at: Some((1, 2)),
+            ..OverlayPanel::default()
+        };
+        assert!(menu.picks(), "a menu marks its rows");
+    }
+}
