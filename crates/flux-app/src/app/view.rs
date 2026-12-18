@@ -9,6 +9,7 @@ use super::os_input;
 use super::{CURSOR_BLINK, Screen};
 use flux_config::FluxConfig;
 use flux_types::PointerShape;
+use flux_types::num;
 
 /// The window, the surface it is drawn on, and what the drawing
 /// keeps track of from frame to frame.
@@ -108,11 +109,6 @@ impl View {
         let Some(renderer) = self.renderer.as_ref() else {
             return false;
         };
-        let (ix, iy, iw, ih) = renderer.titlebar_toggle_rect();
-        iw > 0.0
-            && x >= f64::from(ix)
-            && x < f64::from(ix + iw)
-            && y >= f64::from(iy)
-            && y < f64::from(iy + ih)
+        renderer.titlebar_toggle_hit(num::f32_from_f64(x), num::f32_from_f64(y))
     }
 }
