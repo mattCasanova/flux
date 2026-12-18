@@ -48,6 +48,14 @@ impl Home {
         }
     }
 
+    /// The home of [`crate::zsh_e2e::hermetic_home`], Flux's
+    /// integration loaded through the ZDOTDIR bootstrap, and that
+    /// ZDOTDIR.
+    pub(crate) fn for_zsh() -> (Self, PathBuf) {
+        let (dir, home, zdot) = crate::zsh_e2e::hermetic_home();
+        (Self { _dir: dir, home }, zdot)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.home
     }
@@ -140,8 +148,7 @@ fn zsh_start(login: bool, own: Option<&str>) -> Option<(Vec<String>, bool)> {
     if !can_run(ZSH) {
         return None;
     }
-    let (dir, home, zdot) = crate::zsh_e2e::hermetic_home();
-    let home = Home { _dir: dir, home };
+    let (home, zdot) = Home::for_zsh();
     let (folder, theirs) = match own {
         Some(own) => (format!("{own}/"), home.path().join(own)),
         // (Whoever runs the tests may have a ZDOTDIR of their own,
