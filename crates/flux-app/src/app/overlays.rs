@@ -201,14 +201,22 @@ impl App {
             OverlayHit::Row(row) => Some(row),
             OverlayHit::Panel | OverlayHit::Outside => None,
         };
-        let changed = self
-            .view
-            .renderer
-            .as_mut()
-            .is_some_and(|renderer| renderer.set_overlay_hover(row));
-        if changed {
-            self.view.request_redraw();
+        let marks = self
+            .overlay_drawn
+            .as_ref()
+            .is_some_and(|strip| strip.panel.picks());
+        let Some(strip) = self.overlay_drawn.as_mut() else {
+            return;
+        };
+        if strip.hover == row {
+            return;
         }
+        strip.hover = row;
+        if !marks {
+            return;
+        }
+        self.draw_footer();
+        self.view.request_redraw();
     }
 
     /// The mouse while an overlay is open. A press while a menu is open
@@ -346,9 +354,7 @@ impl App {
         self.correct_block_hover();
         self.update_sidebar();
         self.aim_rail();
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_overlay(None);
-        }
+        self.overlay_drawn = None;
         // The page under the overlay may show what the overlay chose.
         self.refresh_settings();
         self.view.request_redraw();
@@ -379,9 +385,9 @@ impl App {
             }
             PopupState::Hidden | PopupState::Autocomplete | PopupState::Search => return,
         };
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_overlay(Some(&panel));
-        }
+        let hover = self.overlay_drawn.as_ref().and_then(|strip| strip.hover);
+        self.overlay_drawn = Some(flux_types::OverlayStrip { panel, hover });
+        self.draw_footer();
         // The rows may have moved under a pointer that did not. A
         // popup just opened covers the dots.
         self.handle_overlay_pointer();

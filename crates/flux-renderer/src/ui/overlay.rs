@@ -12,12 +12,62 @@ mod layout;
 mod paint;
 
 use crate::renderer::Renderer;
-use crate::ui::kit::measure;
+use crate::ui::kit::{Screen, measure};
 use flux_types::{Color, Node, Rect, num};
 
 pub use flux_types::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 use layout::{Layout, PAD_ROWS, layout};
 use paint::{Grid, Painter};
+
+/// What the panel was last drawn on, beside the panel itself.
+#[derive(PartialEq)]
+struct Shown {
+    screen: Screen,
+    window: (u32, u32),
+    top: f32,
+}
+
+/// The panel as last drawn: where it sits, its rows, and the row
+/// under the pointer.
+#[derive(Default)]
+pub(crate) struct Book {
+    panel: Option<OverlayPanel>,
+    rect: Option<Rect>,
+    rows: Vec<(Rect, usize)>,
+    hover: Option<usize>,
+    shown: Option<Shown>,
+}
+
+impl Book {
+    /// The lists drawn from this panel are stale. The next draw
+    /// sends them again.
+    pub(crate) fn stale(&mut self) {
+        self.shown = None;
+    }
+
+    fn same(&self, ask: &Asked<'_>) -> bool {
+        let Some(panel) = ask.panel else {
+            return self.shown.is_none();
+        };
+        let Some(shown) = &self.shown else {
+            return false;
+        };
+        self.panel.as_ref() == Some(panel)
+            && self.hover == ask.hover
+            && shown.screen == *ask.screen
+            && shown.window == ask.window
+            && shown.top.to_bits() == ask.top.to_bits()
+    }
+}
+
+/// What a draw is asking for, beside the book of the last one.
+struct Asked<'a> {
+    panel: Option<&'a OverlayPanel>,
+    hover: Option<usize>,
+    screen: &'a Screen,
+    window: (u32, u32),
+    top: f32,
+}
 
 impl Renderer {
     /// How many body lines (headings, rows, blanks) an overlay with
@@ -56,10 +106,10 @@ impl Renderer {
     /// the list is the one in front. A point outside the panel is
     /// [`OverlayHit::Outside`].
     pub fn overlay_hit(&self, x: f32, y: f32) -> OverlayHit {
-        let Some(area) = self.overlay_rect else {
+        let Some(area) = self.overlay_book.rect else {
             return OverlayHit::Outside;
         };
-        let tree = overlay_tree(area, &self.overlay_rows);
+        let tree = overlay_tree(area, &self.overlay_book.rows);
         let Some(hit) = tree.hit(x, y) else {
             return OverlayHit::Outside;
         };
@@ -70,7 +120,8 @@ impl Renderer {
     /// where a test clicks.
     #[doc(hidden)]
     pub fn overlay_row_center(&self, index: usize) -> Option<(f32, f32)> {
-        self.overlay_rows
+        self.overlay_book
+            .rows
             .iter()
             .find(|(_, row)| *row == index)
             .map(|(rect, _)| (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5))
@@ -79,26 +130,31 @@ impl Renderer {
     /// The row marked as under the pointer, if any.
     #[doc(hidden)]
     pub const fn overlay_hover(&self) -> Option<usize> {
-        self.overlay_hover
+        self.overlay_book.hover
     }
 
     /// The row the overlay on screen shows as selected, if any.
     pub fn overlay_selected(&self) -> Option<usize> {
-        self.overlay_panel.as_ref().and_then(|panel| panel.selected)
+        self.overlay_book
+            .panel
+            .as_ref()
+            .and_then(|panel| panel.selected)
     }
 
     /// Mark the row under the pointer (or none). True if that changed
     /// what is on screen.
     pub fn set_overlay_hover(&mut self, row: Option<usize>) -> bool {
-        if self.overlay_hover == row {
+        if self.overlay_book.hover == row {
             return false;
         }
-        self.overlay_hover = row;
-        match self.overlay_panel.clone() {
+        match self.overlay_book.panel.clone() {
             // Rows for reading are not marked: nothing to draw again.
-            Some(panel) if !panel.picks() => false,
+            Some(panel) if !panel.picks() => {
+                self.overlay_book.hover = row;
+                false
+            }
             Some(panel) => {
-                self.set_overlay(Some(&panel));
+                self.paint_overlay(Some(&panel), row);
                 true
             }
             None => false,
@@ -106,24 +162,54 @@ impl Renderer {
     }
 
     /// Show `panel` over everything else, or hide it with `None`.
+    ///
+    /// The row under the pointer stays as it was. [`Renderer::draw`]
+    /// passes both from the scene.
     pub fn set_overlay(&mut self, panel: Option<&OverlayPanel>) {
-        let mut instances = std::mem::take(&mut self.overlay_instances);
-        instances.clear();
-        self.overlay_rows.clear();
-        self.overlay_rect = None;
+        self.paint_overlay(panel, self.overlay_book.hover);
+    }
+
+    /// Draw the palette `scene` holds, or take it down.
+    pub(crate) fn paint_overlay(&mut self, panel: Option<&OverlayPanel>, hover: Option<usize>) {
+        let screen = self.screen();
+        let window = (
+            self.gpu.surface_config.width,
+            self.gpu.surface_config.height,
+        );
+        let ask = Asked {
+            panel,
+            hover,
+            screen: &screen,
+            window,
+            top: self.content_top,
+        };
+        if self.overlay_book.same(&ask) {
+            return;
+        }
+        self.overlay_book.hover = hover;
+        self.overlay_book.shown = None;
         let Some(panel) = panel else {
-            self.overlay_panel = None;
-            self.overlay_hover = None;
-            self.overlay_instances = instances;
+            self.overlay_instances.clear();
+            self.overlay_book.rows.clear();
+            self.overlay_book.rect = None;
+            self.overlay_book.panel = None;
+            self.overlay_book.hover = None;
             self.rebuild_combined_buffer();
             return;
         };
-        if self.overlay_panel.as_ref() != Some(panel) {
-            self.overlay_panel = Some(panel.clone());
-        }
+        self.paint_open_overlay(panel, screen, window);
+    }
 
-        let window_w = num::f32_from_u32(self.gpu.surface_config.width);
-        let window_h = num::f32_from_u32(self.gpu.surface_config.height);
+    /// Draw `panel`, which is open.
+    fn paint_open_overlay(&mut self, panel: &OverlayPanel, screen: Screen, window: (u32, u32)) {
+        if self.overlay_book.panel.as_ref() != Some(panel) {
+            self.overlay_book.panel = Some(panel.clone());
+        }
+        let mut instances = std::mem::take(&mut self.overlay_instances);
+        instances.clear();
+        self.overlay_book.rows.clear();
+        self.overlay_book.rect = None;
+        let (window_w, window_h) = (num::f32_from_u32(window.0), num::f32_from_u32(window.1));
         let (max_cols, max_rows) = self.overlay_max_cells();
         let placed = layout(panel, max_cols, max_rows);
         let rect = self.overlay_place(&placed, panel);
@@ -136,7 +222,7 @@ impl Renderer {
         };
 
         let ui = self.ui.clone();
-        let hover = self.overlay_hover;
+        let hover = self.overlay_book.hover;
         let mut canvas = self.canvas(&ui, &mut instances);
         // Dim everything behind (unless the panel asks not to).
         if !panel.clear_backdrop {
@@ -151,12 +237,17 @@ impl Renderer {
         painter.search_field(&mut canvas);
         painter.runs(&mut canvas);
 
-        self.overlay_rect = Some(rect);
-        self.overlay_rows = placed
+        self.overlay_book.rect = Some(rect);
+        self.overlay_book.rows = placed
             .bars
             .iter()
             .map(|&(index, col, row, cells)| (grid.bar(col, row, cells), index))
             .collect();
+        self.overlay_book.shown = Some(Shown {
+            screen,
+            window,
+            top: self.content_top,
+        });
         self.overlay_instances = instances;
         self.rebuild_combined_buffer();
     }

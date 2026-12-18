@@ -160,15 +160,8 @@ pub struct Renderer {
     /// The modal overlay panel (cheat sheet, command palette) and its
     /// dimmed backdrop. Drawn last, over everything.
     pub(crate) overlay_instances: Vec<CellInstance>,
-    /// The panel on screen, kept to draw it again when only the
-    /// pointer moved.
-    pub(crate) overlay_panel: Option<crate::ui::overlay::OverlayPanel>,
-    /// Where the panel is, in pixels, and where each of its rows is
-    /// with the row's index: what the pointer is tested against.
-    pub(crate) overlay_rect: Option<Rect>,
-    pub(crate) overlay_rows: Vec<(Rect, usize)>,
-    /// The row under the pointer, if any.
-    pub(crate) overlay_hover: Option<usize>,
+    /// Where the palette last sat, and what it was drawn from.
+    pub(crate) overlay_book: crate::ui::overlay::Book,
     /// A dialog that asks a question, drawn over the overlay's place,
     /// and where it and its buttons are.
     pub(crate) dialog_instances: Vec<CellInstance>,
@@ -305,12 +298,9 @@ impl Renderer {
             notice_left: None,
             notice_area: (0.0, window_w),
             overlay_instances: Vec::new(),
+            overlay_book: crate::ui::overlay::Book::default(),
             page_instances: Vec::new(),
             page_book: crate::ui::page::Book::default(),
-            overlay_panel: None,
-            overlay_rect: None,
-            overlay_rows: Vec::new(),
-            overlay_hover: None,
             dialog_instances: Vec::new(),
             dialog: crate::ui::dialog::DialogPlace::default(),
             titlebar_instances: Vec::new(),
@@ -441,6 +431,7 @@ impl Renderer {
         self.footer.forget_glyphs();
         self.sidebar_book.stale();
         self.page_book.stale();
+        self.overlay_book.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

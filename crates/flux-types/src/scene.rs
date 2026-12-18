@@ -1,9 +1,10 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Three regions so far: the footer strip, the sidebar and the
-//! settings page. The panes and the other chrome still arrive by
-//! their own calls.
+//! Four regions so far: the footer strip, the sidebar, the settings
+//! page and the palette. The panes and the other chrome still arrive
+//! by their own calls.
 
+use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
 use crate::sidebar::{SidebarList, SidebarLook};
 use crate::{FooterLook, FooterView, Rect};
@@ -11,7 +12,7 @@ use crate::{FooterLook, FooterView, Rect};
 /// What the window shows.
 ///
 /// The renderer draws the regions here. Today that is the footer,
-/// the sidebar and the settings page.
+/// the sidebar, the settings page and the palette.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -20,6 +21,8 @@ pub struct Scene {
     pub sidebar: Option<SidebarStrip>,
     /// The settings page, when the window shows one.
     pub page: Option<PageStrip>,
+    /// The palette, the shortcut sheet, or a menu, when one is open.
+    pub overlay: Option<OverlayStrip>,
 }
 
 /// The sidebar: its rows, which are marked, and how the panel looks.
@@ -33,6 +36,15 @@ pub struct SidebarStrip {
     pub hovered: Option<usize>,
     /// The panel's width, where it starts, and how far its words show.
     pub look: SidebarLook,
+}
+
+/// The palette, the shortcut sheet, or a menu let down from a point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayStrip {
+    /// What the panel shows.
+    pub panel: OverlayPanel,
+    /// The row under the pointer, so the panel can mark it.
+    pub hover: Option<usize>,
 }
 
 /// The settings page: what it shows, where it sits, and what is marked.

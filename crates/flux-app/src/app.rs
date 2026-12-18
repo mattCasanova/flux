@@ -132,6 +132,9 @@ pub(crate) struct App {
     /// The settings page last handed to the renderer. None when
     /// the page is not on show.
     pub(crate) settings_drawn: Option<flux_types::PageStrip>,
+    /// The palette, sheet, or menu last handed to the renderer.
+    /// None when none of them is open.
+    pub(crate) overlay_drawn: Option<flux_types::OverlayStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -222,6 +225,7 @@ impl App {
             overlays: Overlays::default(),
             settings: None,
             settings_drawn: None,
+            overlay_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

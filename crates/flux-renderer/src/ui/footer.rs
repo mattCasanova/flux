@@ -176,11 +176,11 @@ impl Renderer {
 
     /// Draw the regions `scene` holds.
     ///
-    /// Today that is the footer strip, the sidebar and the settings
-    /// page. The footer is over the panes and their frames and under
-    /// the sidebar. The panes and the other chrome are still set on
-    /// their own. No strip, no panel, or no page, takes that region
-    /// down. A footer rect with no width or height, or not a number,
+    /// Today that is the footer strip, the sidebar, the settings
+    /// page and the palette. The footer is over the panes and their
+    /// frames and under the sidebar. The panes and the other chrome
+    /// are still set on their own. No strip, no sidebar, no page, or
+    /// no palette, takes that region down. A footer rect with no width or height, or not a number,
     /// is a mistake: the strip is taken down, and it is logged when
     /// the rect comes to have no room, not again until it has had
     /// room. A region drawn as it was last time, on a screen that has
@@ -197,6 +197,10 @@ impl Renderer {
         match &scene.page {
             Some(strip) => self.paint_page(strip),
             None => self.take_page_down(),
+        }
+        match &scene.overlay {
+            Some(strip) => self.paint_overlay(Some(&strip.panel), strip.hover),
+            None => self.paint_overlay(None, None),
         }
     }
 
