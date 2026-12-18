@@ -21,9 +21,14 @@ fn seen(grid: &TerminalGrid) -> Vec<String> {
 /// Three blocks of output, then `clear` run at a prompt Flux heads,
 /// as macOS sends it, and the next prompt up: on 8 rows.
 fn cleared() -> TerminalState {
+    cleared_after("x\r\ny\r\nz")
+}
+
+/// [`cleared`], each block's output `out`.
+fn cleared_after(out: &str) -> TerminalState {
     let mut state = TerminalState::new(30, 8, 100, ResolvedTheme::default());
     for i in 0..3 {
-        run(&mut state, "/tmp", &format!("echo {i}"), "x\r\ny\r\nz", 0);
+        run(&mut state, "/tmp", &format!("echo {i}"), out, 0);
     }
     state.feed(NO_PROMPT);
     state.submitted("clear");
@@ -110,12 +115,14 @@ const PROMPT_AGAIN: &[u8] = b"\r\x1b]133;A\x1b\\\x1b]133;B\x1b\\";
 
 /// A change of width moves every row, and nothing was cleared: the
 /// view stays one with its history, at the tail and scrolled, with no
-/// band. Wrong build: the floor put at the screen's top, a band of the
-/// prompt's two rows over the output, and scrolled, in the middle of
-/// it.
+/// band. A line before the first prompt (a login's) keeps the floor
+/// off every block's header. Wrong build: the floor put at the
+/// screen's top, a band of the prompt's two rows over the output, and
+/// scrolled, in the middle of it.
 #[test]
 fn a_change_of_width_leaves_no_band() {
     let mut state = TerminalState::new(30, 8, 100, ResolvedTheme::default());
+    state.feed(b"Last login: today\r\n");
     for i in 0..3 {
         let out = format!("a line of output number {i}\r\nand more of it");
         run(&mut state, "/tmp", &format!("echo {i}"), &out, 0);
@@ -131,19 +138,41 @@ fn a_change_of_width_leaves_no_band() {
 
 /// After a clear, a change of width keeps the cleared screen cleared
 /// and the kept `clear` block on the input box, its heading with it:
-/// the floor goes back onto the block. Wrong build: the floor at the
-/// screen's top, the block left above it, out of view.
+/// the floor goes back onto the block, which the old output, wrapped
+/// onto more rows, has moved down. Wrong builds: the floor at the
+/// screen's top, the block left above it, out of view; the floor left
+/// on its old row, now in the old output.
 #[test]
 fn a_clears_floor_follows_its_block_through_a_change_of_width() {
-    let mut state = cleared();
+    let mut state = cleared_after("twenty-five chars of text\r\nz");
     assert!(state.resize(20, 8));
     state.feed(PROMPT_AGAIN);
     let tail = state.grid_snapshot();
     let tail_seen = seen(&tail);
+    let shown: Vec<&str> = tail_seen
+        .iter()
+        .map(String::as_str)
+        .filter(|row| !row.is_empty())
+        .collect();
     assert_eq!(
-        (tail_seen.last().map(String::as_str), tail.headings.len()),
-        (Some("clear"), 1),
+        (shown, tail.headings.len()),
+        (vec!["clear"], 1),
         "{tail_seen:?}"
     );
-    assert!(tail.gap.rows > 0, "the old output stays out of view");
+}
+
+/// A running program that printed lines and moved the cursor up over
+/// them (a progress display) has its last line on the box: what is
+/// under the cursor shows. Wrong build: only a line with text and a
+/// background of its own counted, so the cursor's line went on the box
+/// and the lines under it were hidden.
+#[test]
+fn output_under_the_cursor_stays_on_the_box() {
+    let mut state = TerminalState::new(20, 8, 100, ResolvedTheme::default());
+    state.feed(NO_PROMPT);
+    state.submitted("run");
+    state.feed(b"run\r\n\x1b]133;C\x1b\\a\r\nb\r\nc\r\nd\x1b[2A");
+    let grid = state.grid_snapshot();
+    let foot = crate::state::tests::foot_row(&grid).map(|row| row_text(&grid, row));
+    assert_eq!(foot.as_deref(), Some("d"));
 }
