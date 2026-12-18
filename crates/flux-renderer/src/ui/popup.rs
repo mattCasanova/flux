@@ -6,17 +6,18 @@
 //! into the input box under it), the kind in the UI font. Beside it
 //! a second card says more about the row stood on.
 
+mod book;
 mod detail;
 mod hit;
 mod menu;
 
+pub(crate) use book::Book;
 pub use hit::AutocompleteHit;
 
 use crate::renderer::Renderer;
-use crate::ui::completion::CompletionMenu;
 use crate::ui::kit::{Span, list_row_height, measure};
 use detail::DetailCard;
-use flux_types::{Rect, num};
+use flux_types::{MenuStrip, Rect, num};
 use menu::Menu;
 
 /// Where the completion menu is on screen, while it is up.
@@ -47,32 +48,42 @@ impl MenuPlace {
 impl Renderer {
     /// Show the completion menu above or below the cursor, as
     /// asked. With no candidates there is no menu.
-    pub fn set_autocomplete_popup(&mut self, asked: &CompletionMenu<'_>) {
-        let CompletionMenu {
-            candidates,
-            selected,
-            detail,
-            ..
-        } = *asked;
+    ///
+    /// The same menu, while it is still up, on the same screen, is
+    /// left as it is. One the find bar has taken down is drawn
+    /// again: the two share a list and never show together.
+    pub fn set_autocomplete_popup(&mut self, asked: &MenuStrip) {
+        let screen = self.screen();
+        let frame = (self.gpu.surface_config.width, self.atlas.baseline_offset);
+        if self.menu.rect.is_some() && self.menu_book.same(asked, frame, &screen) {
+            return;
+        }
+        self.paint_autocomplete_popup(asked);
+        self.menu_book
+            .keep(asked, (frame.0, frame.1.to_bits()), screen);
+    }
+
+    /// Draw `asked` and remember where the menu and its card went.
+    fn paint_autocomplete_popup(&mut self, asked: &MenuStrip) {
         let mut instances = std::mem::take(&mut self.popup_instances);
         instances.clear();
         self.forget_menu();
-        if !candidates.is_empty() {
+        if !asked.candidates.is_empty() {
             let row_h = list_row_height(self.ui_scale);
             let ui = self.ui.clone();
             let window_w = num::f32_from_u32(self.gpu.surface_config.width);
             let mut canvas = self.canvas(&ui, &mut instances);
             if let Some(menu) = Menu::place(&mut canvas, asked, row_h) {
-                menu.draw(&mut canvas, candidates, selected);
+                menu.draw(&mut canvas, &asked.candidates, asked.selected);
                 // The card beside it, level with the lit row, where
                 // a side has room for it.
-                let lit_row = selected.min(candidates.len() - 1);
+                let lit_row = asked.selected.min(asked.candidates.len() - 1);
                 let bounds = Span::new(asked.pane_x, window_w);
-                let card = detail.and_then(|detail| {
-                    DetailCard::place(&mut canvas, detail, &menu, lit_row, bounds)
+                let card = asked.detail.as_ref().and_then(|about| {
+                    DetailCard::place(&mut canvas, about, &menu, lit_row, bounds)
                 });
-                if let (Some(card), Some(detail)) = (&card, detail) {
-                    card.draw(&mut canvas, detail);
+                if let (Some(card), Some(about)) = (&card, asked.detail.as_ref()) {
+                    card.draw(&mut canvas, about);
                 }
                 self.menu = MenuPlace {
                     rows: Some(menu.rows()),

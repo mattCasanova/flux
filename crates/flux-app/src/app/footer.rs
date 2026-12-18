@@ -108,9 +108,9 @@ impl App {
     /// the notice last prepared, the dialog last prepared, and the
     /// title bar last prepared, the find bar last prepared, and the
     /// history panel last prepared, the sidebar card last prepared,
-    /// and the input bars last prepared. A region drawn as it was
-    /// sends nothing. No strip, no sidebar, no page, or no palette,
-    /// takes that region down.
+    /// the input bars last prepared, and the completion menu last
+    /// prepared. A region drawn as it was sends nothing. No strip,
+    /// no sidebar, no page, or no palette, takes that region down.
     pub(super) fn draw_footer(&mut self) {
         let footer = self.footer_rect().map(|at| FooterStrip {
             view: self.footer_view(),
@@ -128,6 +128,7 @@ impl App {
         let history = self.history_drawn.clone();
         let card = self.card_drawn.clone();
         let bars = self.bars_drawn.clone();
+        let completion = self.completion_drawn.clone();
         let Some(renderer) = self.view.renderer.as_mut() else {
             return;
         };
@@ -144,6 +145,7 @@ impl App {
             history,
             card,
             bars,
+            completion,
         });
     }
 

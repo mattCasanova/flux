@@ -12,8 +12,8 @@
 use std::path::PathBuf;
 
 use flux_renderer::{
-    CompletionMenu, GlyphStyle, INPUT_PREFIX_COLS, InputBar, MenuSide, PaneView, PopupKind,
-    Renderer, SidebarEntry, TabStatus, TerminalFont,
+    GlyphStyle, INPUT_PREFIX_COLS, InputBar, MenuSide, MenuStrip, PaneView, PopupKind, Renderer,
+    SidebarEntry, TabStatus, TerminalFont,
 };
 use flux_types::{CellData, Color, Rect, ResolvedTheme, Scene, SidebarStrip, TerminalGrid, num};
 
@@ -214,8 +214,8 @@ fn draw_panes(renderer: &mut Renderer, layout: &Layout, theme: &ResolvedTheme) -
 /// The completion menu above the cursor of `bar`, in the right pane.
 fn draw_popup(renderer: &mut Renderer, layout: &Layout, bar: &InputBar) {
     let cell_h = renderer.cell_metrics().height;
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &[
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: vec![
             ("flux-app/".into(), PopupKind::Directory),
             ("flux-input/".into(), PopupKind::Directory),
             ("flux-renderer/".into(), PopupKind::Directory),

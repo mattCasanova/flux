@@ -152,6 +152,9 @@ pub(crate) struct App {
     /// The input bars last handed to the renderer. None before the
     /// first layout. An empty list is the bars taken down.
     pub(crate) bars_drawn: Option<Vec<flux_types::InputBar>>,
+    /// The completion menu last handed to the renderer. None when
+    /// it is down.
+    pub(crate) completion_drawn: Option<flux_types::MenuStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -250,6 +253,7 @@ impl App {
             history_drawn: None,
             card_drawn: None,
             bars_drawn: None,
+            completion_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

@@ -1,7 +1,7 @@
 //! The completion menu and the card beside it.
 
 use super::pixels::{HEIGHT, WIDTH, assert_pixel, has_color, ink_in, renderer};
-use flux_renderer::{CompletionMenu, InputBar, MenuSide, PopupKind, Renderer};
+use flux_renderer::{InputBar, MenuSide, MenuStrip, PopupKind, Renderer};
 use flux_types::{Rect, ResolvedTheme, num};
 
 /// Regression for the popup drawing at the window's left edge instead
@@ -29,8 +29,8 @@ fn autocomplete_popup_is_drawn_over_its_own_pane() {
     }]);
     let cursor_row_y = bar_y + cell_h;
     let anchor_col = 4 + flux_renderer::INPUT_PREFIX_COLS;
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &[
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: vec![
             ("src/".into(), PopupKind::Directory),
             ("scripts/".into(), PopupKind::Directory),
         ],
@@ -107,8 +107,8 @@ fn about_a_folder() -> flux_renderer::MenuDetail {
 /// the second lit and a card about it.
 fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y: f32) {
     let detail = about_a_folder();
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &[
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: vec![
             ("audits/".into(), PopupKind::Directory),
             ("laravel-rust/".into(), PopupKind::Directory),
             ("plan-2026-10-22.md".into(), PopupKind::File),
@@ -122,7 +122,7 @@ fn show_a_menu_of_kinds(renderer: &mut Renderer, anchor_col: usize, cursor_row_y
         side: MenuSide::Above,
         count: None,
         band: (0.0, f32::MAX),
-        detail: Some(&detail),
+        detail: Some(detail),
     });
 }
 
@@ -133,8 +133,8 @@ fn assert_the_card_and_the_menu_go_away(
     anchor_col: usize,
     cursor_row_y: f32,
 ) {
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &[("audits/".into(), PopupKind::Directory)],
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: vec![("audits/".into(), PopupKind::Directory)],
         selected: 0,
         pane_x: 0.0,
         pane_w: num::f32_from_u32(WIDTH),
@@ -233,8 +233,8 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
     let cursor_row_y = bar_y + cell_h;
     let name = "a-directory-with-a-very-long-name-indeed/";
     let show = |renderer: &mut Renderer, width: f32| {
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: &[(name.into(), PopupKind::Directory)],
+        renderer.set_autocomplete_popup(&MenuStrip {
+            candidates: vec![(name.into(), PopupKind::Directory)],
             selected: 0,
             pane_x: 0.0,
             pane_w: width,
@@ -282,8 +282,8 @@ fn autocomplete_popup_stays_inside_a_narrow_pane() {
 /// card taller than it is.
 fn show_a_short_menu_below(renderer: &mut Renderer, row_y: f32) {
     let detail = about_a_folder();
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &[
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: vec![
             ("audits/".into(), PopupKind::Directory),
             ("laravel-rust/".into(), PopupKind::Directory),
         ],
@@ -295,7 +295,7 @@ fn show_a_short_menu_below(renderer: &mut Renderer, row_y: f32) {
         side: MenuSide::Below,
         count: None,
         band: (0.0, num::f32_from_u32(HEIGHT)),
-        detail: Some(&detail),
+        detail: Some(detail),
     });
 }
 
@@ -341,8 +341,8 @@ fn a_card_with_no_room_over_the_line_typed_is_not_drawn() {
     };
     let show = |renderer: &mut Renderer, row_y: f32, top: f32| {
         let detail = about_a_folder();
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: &[("audits/".into(), PopupKind::Directory)],
+        renderer.set_autocomplete_popup(&MenuStrip {
+            candidates: vec![("audits/".into(), PopupKind::Directory)],
             selected: 0,
             pane_x: 0.0,
             pane_w: num::f32_from_u32(WIDTH),
@@ -351,7 +351,7 @@ fn a_card_with_no_room_over_the_line_typed_is_not_drawn() {
             side: MenuSide::Above,
             count: None,
             band: (top, num::f32_from_u32(HEIGHT)),
-            detail: Some(&detail),
+            detail: Some(detail),
         });
     };
     // Room over the line: the card ends where the one-row menu ends.
@@ -381,8 +381,8 @@ fn a_menu_of_one_row_of_many_is_no_taller_for_saying_so() {
         return;
     };
     let mut show = |count| {
-        renderer.set_autocomplete_popup(&CompletionMenu {
-            candidates: &[("audits/".into(), PopupKind::Directory)],
+        renderer.set_autocomplete_popup(&MenuStrip {
+            candidates: vec![("audits/".into(), PopupKind::Directory)],
             selected: 0,
             pane_x: 0.0,
             pane_w: num::f32_from_u32(WIDTH),

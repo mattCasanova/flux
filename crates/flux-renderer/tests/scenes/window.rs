@@ -9,7 +9,7 @@ use super::panes::{grid_in, styled_grid, view};
 use super::sidebar::{look, tabs};
 use crate::stage::{Camera, Stage};
 use flux_renderer::{
-    CompletionMenu, GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, NoticeTone,
+    GlyphStyle, HistoryPanel, INPUT_PREFIX_COLS, InputBar, MenuSide, MenuStrip, NoticeTone,
     Renderer, SidebarList, SidebarLook, TabStatus,
 };
 use flux_types::{Rect, num};
@@ -156,8 +156,8 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         paint: painted(),
         suggestion: None,
     }]);
-    renderer.set_autocomplete_popup(&CompletionMenu {
-        candidates: &candidates(4),
+    renderer.set_autocomplete_popup(&MenuStrip {
+        candidates: candidates(4),
         selected: 2,
         pane_x: stage.px(460.0),
         pane_w: width - stage.px(468.0),
@@ -166,7 +166,7 @@ fn everything(renderer: &mut Renderer, stage: Stage) {
         side: MenuSide::Above,
         count: None,
         band: (0.0, f32::MAX),
-        detail: Some(&detail(
+        detail: Some(detail(
             "crates/flux-renderer/",
             &["Directory · 9 items"],
             Some("rwxr-xr-x"),

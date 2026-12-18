@@ -1,10 +1,10 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Twelve regions so far: the footer strip, the sidebar, the settings
-//! page, the palette, the changes columns, the notice, the dialog,
-//! the title bar, the find bar, the history panel, the sidebar card
-//! and the input bars. The panes and the other chrome still arrive
-//! by their own calls.
+//! Thirteen regions so far: the footer strip, the sidebar, the
+//! settings page, the palette, the changes columns, the notice, the
+//! dialog, the title bar, the find bar, the history panel, the
+//! sidebar card, the input bars and the completion menu. The panes
+//! and the other chrome still arrive by their own calls.
 
 use crate::card::SidebarCard;
 use crate::changes::{ChangesLook, ChangesView};
@@ -14,6 +14,7 @@ use crate::input_bar::InputBar;
 use crate::notice::NoticeTone;
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
+use crate::popup::MenuStrip;
 use crate::sidebar::{SidebarList, SidebarLook};
 use crate::{FooterLook, FooterView, Rect};
 
@@ -22,7 +23,8 @@ use crate::{FooterLook, FooterView, Rect};
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
 /// columns, the notice, the dialog, the title bar, the find bar, the
-/// history panel, the sidebar card and the input bars.
+/// history panel, the sidebar card, the input bars and the
+/// completion menu.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -59,6 +61,9 @@ pub struct Scene {
     /// list takes them down. None leaves the ones up until they
     /// are taken down on their own.
     pub bars: Option<Vec<InputBar>>,
+    /// The completion menu, when one is up. Drawing paints it. None
+    /// leaves the one up until it is taken down on its own.
+    pub completion: Option<MenuStrip>,
 }
 
 /// The sidebar card, and where its top left corner was asked to sit.

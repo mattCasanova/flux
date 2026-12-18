@@ -32,6 +32,7 @@ impl App {
             renderer.hide_autocomplete_popup();
         }
         self.find_drawn = None;
+        self.completion_drawn = None;
         self.update_display();
         self.view.request_redraw();
     }
@@ -116,6 +117,9 @@ impl App {
             position,
             total,
         });
+        // The find bar takes the menu's list. A later draw must not
+        // put the menu back over it.
+        self.completion_drawn = None;
         if let Some(renderer) = &mut self.view.renderer {
             renderer.set_search_bar(&query, position, total);
         }

@@ -25,5 +25,5 @@ pub(crate) mod popup;
 pub(crate) mod sidebar;
 pub(crate) mod titlebar;
 
-pub use completion::{CompletionMenu, MenuDetail, MenuSide, PopupKind};
+pub use completion::{MenuDetail, MenuSide, MenuStrip, PopupKind};
 pub use notice::NoticeTone;

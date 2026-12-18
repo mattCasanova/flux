@@ -2,9 +2,9 @@
 //! the card goes, and its rows.
 
 use crate::atlas::{UiLine, UiWeight};
-use crate::ui::completion::{CompletionMenu, MenuSide, PopupKind};
+use crate::ui::completion::{MenuSide, PopupKind};
 use crate::ui::kit::{Band, Canvas, ListRow, cut_to_cells, measure};
-use flux_types::{Color, Rect, UiColors, num};
+use flux_types::{Color, MenuStrip, Rect, UiColors, num};
 
 /// How a row's width is shared out.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,7 +91,7 @@ fn menu_top(side: MenuSide, row_y: f32, cell_h: f32, height: f32, margin: f32) -
 /// (`in_row`).
 fn row_labels(
     canvas: &mut Canvas<'_>,
-    asked: &CompletionMenu<'_>,
+    asked: &MenuStrip,
     in_row: Option<(usize, usize)>,
     size: f32,
 ) -> Vec<UiLine> {
@@ -153,11 +153,7 @@ pub(super) struct Menu {
 impl Menu {
     /// Lay out the menu `asked` for. `None` where its pane has
     /// no room for even one cell of a name.
-    pub(super) fn place(
-        canvas: &mut Canvas<'_>,
-        asked: &CompletionMenu<'_>,
-        row_h: f32,
-    ) -> Option<Self> {
+    pub(super) fn place(canvas: &mut Canvas<'_>, asked: &MenuStrip, row_h: f32) -> Option<Self> {
         // A name is measured in cells of the code face it is drawn
         // in; the menu is placed by the terminal's, as the cursor is.
         let label_size = canvas.pt(measure::LABEL_PT);

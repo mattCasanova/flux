@@ -24,6 +24,7 @@ mod notice;
 pub mod num;
 mod overlay;
 mod page;
+mod popup;
 mod scene;
 mod selection;
 mod sidebar;
@@ -44,6 +45,7 @@ pub use input_bar::{InputBar, InputPaint};
 pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
+pub use popup::{MenuDetail, MenuSide, MenuStrip, PopupKind};
 pub use scene::{
     CardStrip, ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip,
     PageStrip, Scene, SidebarStrip, TitlebarStrip,

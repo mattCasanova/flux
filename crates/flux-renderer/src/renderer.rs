@@ -178,6 +178,8 @@ pub struct Renderer {
     pub(crate) popup_instances: Vec<CellInstance>,
     /// Where the completion menu and the card beside it are.
     pub(crate) menu: crate::ui::popup::MenuPlace,
+    /// What the completion menu was drawn from.
+    pub(crate) menu_book: crate::ui::popup::Book,
     /// What the find bar was drawn from. The bar shares the menu's list.
     pub(crate) find_book: crate::ui::find_bar::Book,
     /// The sidebar: panel, tab entries, status dots — drawn from the
@@ -302,6 +304,7 @@ impl Renderer {
             input_bars: crate::ui::input_bar::Bars::new(),
             popup_instances: Vec::new(),
             menu: crate::ui::popup::MenuPlace::new(),
+            menu_book: crate::ui::popup::Book::default(),
             find_book: crate::ui::find_bar::Book::default(),
             sidebar_instances: Vec::new(),
             sidebar_places: crate::ui::sidebar::SidebarPlaces::none(),
@@ -434,6 +437,7 @@ impl Renderer {
         self.history.stale();
         self.card.stale();
         self.input_bars.stale();
+        self.menu_book.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

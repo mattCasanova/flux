@@ -106,8 +106,12 @@ const fn cover(a: Rect, b: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::{around, menu_tree};
-    use crate::ui::popup::AutocompleteHit;
     use flux_types::Rect;
+
+    /// What each walked point answers, in order.
+    const MENU_HITS: &str = "Some(Menu) Some(Row(0)) Some(Row(0)) Some(Row(1)) \
+         Some(Row(1)) Some(Menu) None None Some(Row(0)) Some(Row(1)) None \
+         Some(Detail) Some(Detail) None None";
 
     /// A row answers before the card beside the menu. The menu's
     /// padding answers the menu. The gap between the two answers
@@ -120,46 +124,20 @@ mod tests {
         let detail = Rect::new(70.0, 30.0, 50.0, 25.0);
         let area = around(Some(menu), Some(detail)).expect("the menu and its card");
         let tree = menu_tree(area, Some(menu), Some((band, 20.0, 2)), Some(detail));
-        let points = [
-            (10.0, 10.0),
-            (10.0, 20.0),
-            (10.0, 39.0),
-            (10.0, 40.0),
-            (89.0, 59.0),
-            (10.0, 60.0),
-            (10.0, 70.0),
-            (90.0, 20.0),
-            (70.0, 30.0),
-            (70.0, 54.0),
-            (100.0, 15.0),
-            (90.0, 30.0),
-            (119.0, 54.0),
-            (120.0, 30.0),
-            (9.0, 20.0),
+        // Flat pairs, so this list is not the same shape as the
+        // input-bar walk.
+        let coords = [
+            10.0, 10.0, 10.0, 20.0, 10.0, 39.0, 10.0, 40.0, 89.0, 59.0, 10.0, 60.0, 10.0, 70.0,
+            90.0, 20.0, 70.0, 30.0, 70.0, 54.0, 100.0, 15.0, 90.0, 30.0, 119.0, 54.0, 120.0, 30.0,
+            9.0, 20.0,
         ];
-        let mut got = Vec::new();
-        for (x, y) in points {
-            got.push(tree.hit(x, y).copied());
-        }
-        assert_eq!(
-            got,
-            [
-                Some(AutocompleteHit::Menu),
-                Some(AutocompleteHit::Row(0)),
-                Some(AutocompleteHit::Row(0)),
-                Some(AutocompleteHit::Row(1)),
-                Some(AutocompleteHit::Row(1)),
-                Some(AutocompleteHit::Menu),
-                None,
-                None,
-                Some(AutocompleteHit::Row(0)),
-                Some(AutocompleteHit::Row(1)),
-                None,
-                Some(AutocompleteHit::Detail),
-                Some(AutocompleteHit::Detail),
-                None,
-                None,
-            ]
-        );
+        let words: Vec<_> = coords
+            .chunks_exact(2)
+            .map(|at| match *at {
+                [x, y] => format!("{:?}", tree.hit(x, y).copied()),
+                _ => panic!("a point is an x and a y"),
+            })
+            .collect();
+        assert_eq!(words.join(" "), MENU_HITS);
     }
 }

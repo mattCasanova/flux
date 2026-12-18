@@ -42,37 +42,26 @@ impl App {
         };
         let menu = self.menu_shown(menu_room);
         let shown = history;
+        let completion = completion_strip(menu, anchor.as_ref());
+        // Search shares the menu's list. Hiding the menu then would
+        // take the find bar down with it.
+        let hide_completion =
+            completion.is_none() && !matches!(self.overlays.popup, PopupState::Search);
         {
             let Some(renderer) = &mut self.view.renderer else {
                 return;
             };
             renderer.set_input_bars(&bars);
             renderer.set_history_panel(shown.as_ref());
-
-            // Autocomplete popup, anchored at the focused pane's cursor.
-            if let (Some(menu), Some(at)) = (menu, anchor) {
-                renderer.set_autocomplete_popup(&flux_renderer::CompletionMenu {
-                    candidates: &menu.candidates,
-                    selected: menu.selected,
-                    pane_x: at.pane_x,
-                    pane_w: at.pane_width,
-                    col: at.col + flux_renderer::INPUT_PREFIX_COLS,
-                    // Above the cursor's row; below the last line typed.
-                    row_y: match menu.side {
-                        flux_renderer::MenuSide::Above => at.row_y,
-                        flux_renderer::MenuSide::Below => at.last_row_y,
-                    },
-                    side: menu.side,
-                    count: menu.count,
-                    band: menu.band,
-                    detail: menu.detail.as_ref(),
-                });
-            } else if !matches!(self.overlays.popup, PopupState::Search) {
+            if let Some(strip) = &completion {
+                renderer.set_autocomplete_popup(strip);
+            } else if hide_completion {
                 renderer.hide_autocomplete_popup();
             }
         }
         self.history_drawn = shown;
         self.bars_drawn = Some(bars);
+        self.completion_drawn = completion;
     }
 
     /// Lay out the input bar of every pane at a prompt, with what
@@ -239,6 +228,32 @@ impl App {
             self.typing.input_bar = focused.cloned();
         }
     }
+}
+
+/// The completion menu to draw for `menu` at `anchor`. None when
+/// either is missing: the menu is down.
+fn completion_strip(
+    menu: Option<super::MenuShown>,
+    anchor: Option<&MenuAnchor>,
+) -> Option<flux_types::MenuStrip> {
+    let menu = menu?;
+    let at = anchor?;
+    let row_y = match menu.side {
+        flux_renderer::MenuSide::Above => at.row_y,
+        flux_renderer::MenuSide::Below => at.last_row_y,
+    };
+    Some(flux_types::MenuStrip {
+        candidates: menu.candidates,
+        selected: menu.selected,
+        pane_x: at.pane_x,
+        pane_w: at.pane_width,
+        col: at.col + flux_renderer::INPUT_PREFIX_COLS,
+        row_y,
+        side: menu.side,
+        count: menu.count,
+        band: menu.band,
+        detail: menu.detail,
+    })
 }
 
 /// How far down a menu under the focused pane's bar may reach and

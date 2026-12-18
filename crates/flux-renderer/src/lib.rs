@@ -33,4 +33,4 @@ pub use ui::sidebar::{
     GroupRow, NameField, SidebarEntry, SidebarHit, SidebarList, SidebarLook, SidebarRow, Sweep,
     TabStatus,
 };
-pub use ui::{CompletionMenu, MenuDetail, MenuSide, NoticeTone, PopupKind};
+pub use ui::{MenuDetail, MenuSide, MenuStrip, NoticeTone, PopupKind};

@@ -37,6 +37,7 @@ impl App {
                 if let Some(renderer) = &mut self.view.renderer {
                     renderer.hide_autocomplete_popup();
                 }
+                self.completion_drawn = None;
             }
             PopupState::Shortcuts
             | PopupState::Palette
