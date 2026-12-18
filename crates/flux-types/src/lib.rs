@@ -40,7 +40,7 @@ pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
 pub use scene::{
     ChangesStrip, DialogStrip, FooterStrip, NoticeStrip, OverlayStrip, PageStrip, Scene,
-    SidebarStrip,
+    SidebarStrip, TitlebarStrip,
 };
 pub use selection::CellPos;
 pub use sidebar::{

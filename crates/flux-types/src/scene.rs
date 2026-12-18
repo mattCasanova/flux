@@ -1,8 +1,9 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Seven regions so far: the footer strip, the sidebar, the settings
-//! page, the palette, the changes columns, the notice and the dialog.
-//! The panes and the other chrome still arrive by their own calls.
+//! Eight regions so far: the footer strip, the sidebar, the settings
+//! page, the palette, the changes columns, the notice, the dialog
+//! and the title bar. The panes and the other chrome still arrive
+//! by their own calls.
 
 use crate::changes::{ChangesLook, ChangesView};
 use crate::dialog::{Dialog, DialogHit};
@@ -16,7 +17,7 @@ use crate::{FooterLook, FooterView, Rect};
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
-/// columns, the notice and the dialog.
+/// columns, the notice, the dialog and the title bar.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -36,6 +37,19 @@ pub struct Scene {
     /// The dialog, when one is up. Drawing paints it. None leaves
     /// the one up until it is taken down on its own.
     pub dialog: Option<DialogStrip>,
+    /// The title bar, when the window shows one. Drawing paints it.
+    /// None leaves the one up until it is taken down on its own.
+    pub titlebar: Option<TitlebarStrip>,
+}
+
+/// The title bar: how tall the strip is, and where its panel button
+/// starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TitlebarStrip {
+    /// The strip's height, in pixels. No height takes it down.
+    pub height: f32,
+    /// The panel button's left edge, in pixels.
+    pub toggle_x: f32,
 }
 
 /// The dialog: what it asks, and the button under the pointer.

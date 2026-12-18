@@ -26,6 +26,8 @@ pub(crate) struct View {
     /// panes' fewest columns beside the sidebar.
     pub(crate) least_width: Option<u32>,
     pub(crate) renderer: Option<flux_renderer::Renderer>,
+    /// The title bar last handed to the renderer.
+    pub(crate) titlebar_drawn: Option<flux_types::TitlebarStrip>,
     /// Text size as changed at runtime (`font_bigger` & co.), in
     /// points. Starts at `[font] size`; not written back to the config.
     pub(crate) font_size: f32,
@@ -55,6 +57,7 @@ impl View {
             screen: Screen::default(),
             least_width: None,
             renderer: None,
+            titlebar_drawn: None,
             font_size: config.font.size,
             window_hidden: false,
             cursor_on: true,
@@ -91,9 +94,10 @@ impl View {
     /// button sits right of the traffic lights (~78 logical px).
     pub(crate) fn update_titlebar(&mut self) {
         let height = self.titlebar_height_px();
-        let scale = self.screen.scale;
+        let toggle_x = 78.0 * self.screen.scale;
+        self.titlebar_drawn = Some(flux_types::TitlebarStrip { height, toggle_x });
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_titlebar(height, 78.0 * scale);
+            renderer.set_titlebar(height, toggle_x);
         }
     }
 

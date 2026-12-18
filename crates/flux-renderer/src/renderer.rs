@@ -171,8 +171,8 @@ pub struct Renderer {
     pub(crate) page_book: crate::ui::page::Book,
     /// Custom titlebar strip + its buttons.
     pub(crate) titlebar_instances: Vec<CellInstance>,
-    /// Clickable rect of the titlebar's panel-toggle button.
-    pub(crate) titlebar_toggle: (f32, f32, f32, f32),
+    /// The title bar last drawn, and where its panel button is.
+    pub(crate) titlebar_toggle: crate::ui::titlebar::Place,
     /// Every pane's input bar — rebuilt by `set_input_bars`.
     pub(crate) input_instances: Vec<CellInstance>,
     /// The autocomplete popup or the search bar (never both). Paint
@@ -301,7 +301,7 @@ impl Renderer {
             dialog_instances: Vec::new(),
             dialog: crate::ui::dialog::DialogPlace::default(),
             titlebar_instances: Vec::new(),
-            titlebar_toggle: (0.0, 0.0, 0.0, 0.0),
+            titlebar_toggle: crate::ui::titlebar::Place::default(),
             input_instances: Vec::with_capacity(64),
             popup_instances: Vec::new(),
             menu: crate::ui::popup::MenuPlace::new(),
@@ -431,6 +431,7 @@ impl Renderer {
         self.overlay_book.stale();
         self.notice_book.stale();
         self.dialog.stale();
+        self.titlebar_toggle.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).
