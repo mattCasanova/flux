@@ -68,10 +68,13 @@ impl Engine {
 }
 
 impl App for Engine {
+    // Drawn before returning, not on a later redraw: while a window is
+    // dragged to a new size, macOS stretches the last frame shown to
+    // fit, and a frame of the old size wobbles.
     fn resized(&mut self, size: PixelSize) {
         self.size = size;
         self.renderer.resize(size.width, size.height);
-        self.window.request_redraw();
+        self.draw();
     }
 
     fn input(&mut self, input: Input) {
