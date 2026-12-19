@@ -130,7 +130,11 @@ impl Renderer {
         match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => None,
+            other @ (wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Occluded) => {
+                log::debug!("no frame to draw into this time: {other:?}");
+                None
+            }
             wgpu::CurrentSurfaceTexture::Outdated => {
                 log::info!("the window's surface was out of date: set up again");
                 surface.configure(&self.device, &self.config);

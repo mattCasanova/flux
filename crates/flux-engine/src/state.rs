@@ -62,7 +62,15 @@ impl State {
                 self.scale = Scale(scale);
                 true
             }
-            Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::FocusLost => false,
+            // macOS gives no frame to draw into until the window is on
+            // screen, so the first frames at launch are lost: draw again
+            // once it shows.
+            Input::Shown => true,
+            Input::Button { .. }
+            | Input::Wheel(_)
+            | Input::FocusGained
+            | Input::FocusLost
+            | Input::Hidden => false,
         }
     }
 
@@ -254,6 +262,13 @@ mod tests {
             sidebar_drawn(&state),
             Some(Rect::new(0.0, 0.0, 460.0, 600.0))
         );
+    }
+
+    #[test]
+    fn the_window_coming_on_screen_redraws_it() {
+        let mut state = flux();
+        assert!(state.input(Input::Shown));
+        assert!(!state.input(Input::Hidden));
     }
 
     #[test]

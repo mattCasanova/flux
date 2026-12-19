@@ -24,6 +24,8 @@ pub(crate) fn input(event: &WindowEvent) -> Option<Input> {
         WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_from(*delta)),
         WindowEvent::Focused(true) => Input::FocusGained,
         WindowEvent::Focused(false) => Input::FocusLost,
+        WindowEvent::Occluded(false) => Input::Shown,
+        WindowEvent::Occluded(true) => Input::Hidden,
         WindowEvent::ScaleFactorChanged { scale_factor, .. } => Input::Scale(*scale_factor),
         _ => return None,
     })
@@ -233,5 +235,11 @@ mod tests {
         assert_eq!(input(&WindowEvent::Focused(true)), Some(Input::FocusGained));
         assert_eq!(input(&WindowEvent::Focused(false)), Some(Input::FocusLost));
         assert_eq!(input(&WindowEvent::RedrawRequested), None);
+    }
+
+    #[test]
+    fn a_window_no_longer_covered_is_shown() {
+        assert_eq!(input(&WindowEvent::Occluded(false)), Some(Input::Shown));
+        assert_eq!(input(&WindowEvent::Occluded(true)), Some(Input::Hidden));
     }
 }

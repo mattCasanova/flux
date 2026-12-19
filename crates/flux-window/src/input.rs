@@ -8,6 +8,10 @@ pub enum Input {
     Wheel(Wheel),
     FocusGained,
     FocusLost,
+    // Whether the window can be seen at all: covered, minimized, or not
+    // yet on screen counts as hidden.
+    Shown,
+    Hidden,
     Scale(f64),
 }
 
