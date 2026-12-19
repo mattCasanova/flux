@@ -8,10 +8,7 @@ use crate::input::{
 
 pub(crate) fn input(event: &WindowEvent) -> Option<Input> {
     Some(match event {
-        // A key's release is not passed on: nothing in Flux acts on one.
-        WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-            Input::Key(key_input(event))
-        }
+        WindowEvent::KeyboardInput { event, .. } => Input::Key(key_input(event)),
         WindowEvent::ModifiersChanged(modifiers) => {
             Input::Modifiers(modifiers_from(modifiers.state()))
         }
@@ -37,6 +34,7 @@ fn key_input(event: &KeyEvent) -> KeyInput {
         logical: key_from(event.logical_key.clone()),
         unmodified: key_from(event.key_without_modifiers()),
         text: event.text_with_all_modifiers().map(str::to_owned),
+        press: press_from(event.state),
         repeat: event.repeat,
     }
 }

@@ -19,6 +19,9 @@ pub struct KeyInput {
     pub unmodified: Key,
     // Every modifier applied, so Ctrl+C is "\x03".
     pub text: Option<String>,
+    pub press: Press,
+    // The system repeating a held key (holding Backspace keeps
+    // deleting), not a second press.
     pub repeat: bool,
 }
 
