@@ -1,8 +1,6 @@
 use flux_types::Color;
 
-use crate::constants::{BLOCK_FAILED_SHARE, BLOCK_HEADER_SHARE, BUILT_IN, RED};
-use crate::error::ThemeError;
-use crate::parse::{Loaded, parse, tidy};
+use crate::constants::{BLOCK_FAILED_SHARE, BLOCK_HEADER_SHARE, RED};
 use crate::shade::blend;
 use crate::ui::{UiColors, from_palette};
 
@@ -45,40 +43,25 @@ impl Theme {
     }
 }
 
-// Letter case is not told apart: on a disk that does not tell it apart
-// either, a file `Tokyo-Night.toml` would otherwise stand in for the
-// built-in theme.
-pub fn built_in(name: &str) -> Result<Loaded, ThemeError> {
-    let (built_in, text) = BUILT_IN
-        .iter()
-        .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
-        .ok_or_else(|| ThemeError::Unknown(tidy(name, crate::constants::TITLE_CHARS)))?;
-    parse(text, built_in).map_err(|source| ThemeError::BuiltIn {
-        name: built_in,
-        source: Box::new(source),
-    })
-}
-
-pub fn built_in_names() -> impl Iterator<Item = &'static str> {
-    BUILT_IN.iter().map(|(name, _)| *name)
-}
-
 #[cfg(test)]
 mod tests {
     use flux_types::Color;
     use toml::Table;
 
-    use super::{Theme, built_in, built_in_names};
+    use super::Theme;
     use crate::constants::{
         ANSI_KEYS, BACKGROUND, BLOCK_HEADER, BUILT_IN, CURSOR, DEFAULT_THEME, FOLLOWS, FOREGROUND,
         UI,
     };
     use crate::parse::{Loaded, parse};
     use crate::shade::contrast;
+    use crate::themes::Themes;
     use crate::ui::UiColors;
 
     fn load(name: &str) -> Loaded {
-        built_in(name).unwrap_or_else(|error| panic!("{name}: {error}"))
+        Themes::built_in()
+            .load(name)
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
     }
 
     // The colors Flux drew before themes came from files.
@@ -94,13 +77,13 @@ mod tests {
 
     #[test]
     fn every_built_in_theme_loads_with_no_problem_and_a_title_of_its_own() {
-        for name in built_in_names() {
+        for (name, _) in BUILT_IN {
             let loaded = load(name);
             assert_eq!(loaded.problems, [], "{name}");
             assert_ne!(loaded.title, name, "{name} has a title to show");
         }
-        assert_eq!(built_in_names().count(), 35);
-        assert!(built_in_names().any(|name| name == DEFAULT_THEME));
+        assert_eq!(BUILT_IN.len(), 35);
+        assert!(BUILT_IN.iter().any(|(name, _)| *name == DEFAULT_THEME));
     }
 
     #[test]
@@ -180,7 +163,7 @@ mod tests {
 
     #[test]
     fn built_in_themes_have_chrome_that_can_be_read() {
-        for name in built_in_names() {
+        for (name, _) in BUILT_IN {
             let theme = load(name).theme;
             let ui = &theme.ui;
             let own = contrast(theme.foreground, theme.background);
@@ -198,19 +181,6 @@ mod tests {
                 assert!(seen >= least, "{name}: {what} is only {seen:.2}");
             }
         }
-    }
-
-    #[test]
-    fn a_built_in_theme_is_found_whatever_its_letter_case() {
-        assert_eq!(load("Tokyo-Night").theme, load("tokyo-night").theme);
-    }
-
-    #[test]
-    fn an_unknown_theme_names_the_ones_there_are() {
-        let said = built_in("tokio-night").map(|_| ()).unwrap_err().to_string();
-        assert!(
-            said.starts_with("no theme called \"tokio-night\" (there are: tokyo-night-storm, ")
-        );
     }
 
     #[test]

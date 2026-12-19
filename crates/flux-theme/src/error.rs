@@ -1,8 +1,6 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::theme::built_in_names;
-
 type Cause = Box<dyn Error + Send + Sync>;
 
 // A theme that cannot be used at all.
@@ -17,7 +15,24 @@ pub enum ThemeError {
         key: &'static str,
         why: ColorError,
     },
-    Unknown(String),
+    Unknown {
+        name: String,
+        known: Vec<String>,
+    },
+    NotAName(String),
+    Unreadable {
+        name: String,
+        source: std::io::Error,
+    },
+    NotAFile(String),
+    TooBig {
+        name: String,
+        bytes: u64,
+    },
+    File {
+        name: String,
+        source: Box<Self>,
+    },
     BuiltIn {
         name: &'static str,
         source: Cause,
@@ -40,14 +55,22 @@ impl fmt::Display for ThemeError {
             Self::Missing(key) => write!(f, "`{key}` is missing; a theme must set it"),
             Self::BadColor { key, why } => write!(f, "`{key}`: {why}"),
             // Naming what there is turns a typo into a one-line fix.
-            Self::Unknown(name) => {
-                let names: Vec<&str> = built_in_names().collect();
-                write!(
-                    f,
-                    "no theme called \"{name}\" (there are: {})",
-                    names.join(", ")
-                )
-            }
+            Self::Unknown { name, known } => write!(
+                f,
+                "no theme called \"{name}\" (there are: {})",
+                known.join(", ")
+            ),
+            Self::NotAName(name) => write!(
+                f,
+                "\"{name}\" is not a theme name: use letters, digits, - and _"
+            ),
+            Self::Unreadable { name, .. } => write!(f, "theme {name}: its file cannot be read"),
+            Self::NotAFile(name) => write!(f, "theme {name}: {name}.toml is not a plain file"),
+            Self::TooBig { name, bytes } => write!(
+                f,
+                "theme {name}: {name}.toml is {bytes} bytes, far too big for a theme"
+            ),
+            Self::File { name, .. } => write!(f, "theme {name}"),
             Self::BuiltIn { name, .. } => write!(f, "built-in theme {name}"),
             Self::Stock { name, key } => {
                 write!(f, "the stock theme {name} does not set `{key}`")
@@ -60,9 +83,15 @@ impl Error for ThemeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotToml { source, .. } | Self::BuiltIn { source, .. } => Some(source.as_ref()),
-            Self::Missing(_) | Self::BadColor { .. } | Self::Unknown(_) | Self::Stock { .. } => {
-                None
-            }
+            Self::Unreadable { source, .. } => Some(source),
+            Self::File { source, .. } => Some(source.as_ref()),
+            Self::Missing(_)
+            | Self::BadColor { .. }
+            | Self::Unknown { .. }
+            | Self::NotAName(_)
+            | Self::NotAFile(_)
+            | Self::TooBig { .. }
+            | Self::Stock { .. } => None,
         }
     }
 }

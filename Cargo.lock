@@ -568,9 +568,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "flux-config"
+version = "0.7.0"
+dependencies = [
+ "flux-math",
+ "log",
+ "toml",
+]
+
+[[package]]
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-config",
  "flux-input",
  "flux-keys",
  "flux-log",
@@ -636,6 +646,7 @@ version = "0.7.0"
 dependencies = [
  "flux-math",
  "flux-types",
+ "log",
  "toml",
 ]
 

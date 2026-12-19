@@ -12,6 +12,64 @@ actions! {
     }
 }
 
+// The old Flux's actions this one does not have yet. A `[keys]` line
+// naming one is no mistake: it waits for the action. Each leaves this
+// list for the table above when it comes.
+pub(crate) const LATER_ACTIONS: [&str; 52] = [
+    "new_tab",
+    "close_tab",
+    "next_tab",
+    "prev_tab",
+    "rename_tab",
+    "new_group",
+    "next_group",
+    "prev_group",
+    "move_tab_up",
+    "move_tab_down",
+    "rename_group",
+    "group_1",
+    "group_2",
+    "group_3",
+    "group_4",
+    "group_5",
+    "group_6",
+    "group_7",
+    "group_8",
+    "group_9",
+    "split_right",
+    "split_down",
+    "zoom_pane",
+    "focus_pane_left",
+    "focus_pane_right",
+    "focus_pane_up",
+    "focus_pane_down",
+    "prev_block",
+    "next_block",
+    "copy_block_output",
+    "clear_pane",
+    "rerun_block",
+    "copy",
+    "paste",
+    "undo",
+    "redo",
+    "find",
+    "scroll_line_up",
+    "scroll_line_down",
+    "scroll_page_up",
+    "scroll_page_down",
+    "sidebar_rail",
+    "show_changes",
+    "command_palette",
+    "show_shortcuts",
+    "font_bigger",
+    "font_smaller",
+    "font_reset",
+    "open_settings",
+    "open_config",
+    "pick_theme",
+    "quit",
+];
+
 // Flux's own keys lead with Cmd on a Mac. On Linux, Super belongs to
 // the desktop and Ctrl alone to the shell (Ctrl+B moves the cursor
 // back), so they lead with Ctrl+Shift.

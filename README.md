@@ -32,6 +32,8 @@ when unset).
 - `crates/flux-types`: shared plain types; today, `Color`.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
+- `crates/flux-config`: the settings file, `~/.config/flux/config.toml`,
+  the same one the old Flux reads.
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).

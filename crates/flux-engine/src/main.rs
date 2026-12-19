@@ -1,6 +1,7 @@
 mod constants;
 mod engine;
 mod pane;
+mod settings;
 mod state;
 
 use std::process::ExitCode;
@@ -8,7 +9,7 @@ use std::process::ExitCode;
 use flux_log::LogError;
 use flux_window::WindowConfig;
 
-use crate::constants::{APP_NAME, LOG, WINDOW_SIZE};
+use crate::constants::{APP_NAME, LOG};
 use crate::engine::Engine;
 
 fn main() -> ExitCode {
@@ -19,11 +20,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let config = WindowConfig {
-        title: APP_NAME.to_owned(),
-        size: WINDOW_SIZE,
+    // Before the window opens: its title and size are settings.
+    let folder = flux_config::folder();
+    let config = settings::read_config(folder.as_deref());
+    let themes = settings::themes(folder.as_deref());
+    let window = WindowConfig {
+        title: config.window.title.clone(),
+        size: config.window.size,
     };
-    match flux_window::run(config, Engine::start) {
+    match flux_window::run(window, move |window| {
+        Engine::start(window, &config, &themes)
+    }) {
         Ok(()) => {
             log::info!("{APP_NAME} closed");
             ExitCode::SUCCESS

@@ -1,0 +1,347 @@
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use crate::constants::{BUILT_IN, MAX_FILE_BYTES, NAME_CHARS, THEME_EXTENSION};
+use crate::error::ThemeError;
+use crate::parse::{Loaded, parse, tidy};
+
+// Where themes come from: the ones built in, and the person's folder
+// when there is one. A built-in name always means the built-in theme,
+// so "Tokyo Night" means one thing everywhere: a file of that name in
+// the folder is not used, and the log says so.
+#[derive(Debug, Default)]
+pub struct Themes {
+    folder: Option<PathBuf>,
+    // The built-in names whose file in the folder the log has named
+    // this run, so it names each once. Kept by the built-in's name: on
+    // a disk that does not tell letter case apart, `Miami.toml` and
+    // `miami.toml` are one file.
+    said_hidden: RefCell<BTreeSet<&'static str>>,
+}
+
+impl Themes {
+    #[must_use]
+    pub fn built_in() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn with_folder(folder: PathBuf) -> Self {
+        Self {
+            folder: Some(folder),
+            said_hidden: RefCell::default(),
+        }
+    }
+
+    // A built-in theme, else `<name>.toml` in the folder. The error
+    // says what is wrong in a few words; a file's path goes to the
+    // log, not into the message.
+    pub fn load(&self, name: &str) -> Result<Loaded, ThemeError> {
+        if let Some((built_in, text)) = built_in_named(name) {
+            return parse(text, built_in).map_err(|source| ThemeError::BuiltIn {
+                name: built_in,
+                source: Box::new(source),
+            });
+        }
+        if !plain_name(name) {
+            return Err(ThemeError::NotAName(tidy(name, NAME_CHARS)));
+        }
+        let Some(folder) = &self.folder else {
+            return Err(self.unknown(name));
+        };
+        let file = folder.join(format!("{name}.{THEME_EXTENSION}"));
+        let about = match std::fs::metadata(&file) {
+            Ok(about) => about,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Err(self.unknown(name)),
+            Err(error) => return Err(unreadable(name, &file, error)),
+        };
+        // Not a pipe or a device, and not huge: this runs before the
+        // window opens, and must neither wait on one nor swallow it.
+        if !about.is_file() {
+            return Err(ThemeError::NotAFile(name.to_owned()));
+        }
+        if about.len() > MAX_FILE_BYTES {
+            return Err(ThemeError::TooBig {
+                name: name.to_owned(),
+                bytes: about.len(),
+            });
+        }
+        let text =
+            std::fs::read_to_string(&file).map_err(|error| unreadable(name, &file, error))?;
+        parse(&text, name).map_err(|source| {
+            log::warn!("{} was not used", file.display());
+            ThemeError::File {
+                name: name.to_owned(),
+                source: Box::new(source),
+            }
+        })
+    }
+
+    // Every name `load` takes: the built-in ones in their own order,
+    // then the folder's by name, never a second spelling of a built-in.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = BUILT_IN
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        let Some(folder) = &self.folder else {
+            return names;
+        };
+        let entries = match std::fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(error) => {
+                log::warn!("could not list the themes in {}: {error}", folder.display());
+                return names;
+            }
+        };
+        let mut own: Vec<String> = entries
+            .filter_map(|entry| match entry {
+                Ok(entry) => theme_name(&entry.path()),
+                Err(error) => {
+                    log::warn!("could not list a theme in {}: {error}", folder.display());
+                    None
+                }
+            })
+            .filter(|name| plain_name(name) && !self.hidden(folder, name))
+            .collect();
+        own.sort();
+        names.extend(own);
+        names
+    }
+
+    // The person's file a built-in theme hides (`miami.toml`), if
+    // there is one: the caller tells them, at each start, so the
+    // folder's listing does not say it again.
+    pub fn hidden_file(&self, name: &str) -> Option<String> {
+        let (built_in, _) = built_in_named(name)?;
+        let file = format!("{built_in}.{THEME_EXTENSION}");
+        if !self.folder.as_ref()?.join(&file).is_file() {
+            return None;
+        }
+        self.said_hidden.borrow_mut().insert(built_in);
+        Some(file)
+    }
+
+    fn unknown(&self, name: &str) -> ThemeError {
+        ThemeError::Unknown {
+            name: name.to_owned(),
+            known: self.names(),
+        }
+    }
+
+    fn hidden(&self, folder: &Path, name: &str) -> bool {
+        let Some((built_in, _)) = built_in_named(name) else {
+            return false;
+        };
+        if self.said_hidden.borrow_mut().insert(built_in) {
+            log::warn!(
+                "{} is not used: the built-in theme {built_in} has its name. \
+                 Rename the file ({built_in}-own.toml, say) and name that in [theme] to use it",
+                folder.join(format!("{name}.{THEME_EXTENSION}")).display()
+            );
+        }
+        true
+    }
+}
+
+fn unreadable(name: &str, file: &Path, error: std::io::Error) -> ThemeError {
+    log::warn!("could not read {}: {error}", file.display());
+    ThemeError::Unreadable {
+        name: name.to_owned(),
+        source: error,
+    }
+}
+
+// Letter case is not told apart: on a disk that does not tell it apart
+// either, `Tokyo-Night.toml` would otherwise stand in for the built-in
+// theme.
+fn built_in_named(name: &str) -> Option<&'static (&'static str, &'static str)> {
+    BUILT_IN
+        .iter()
+        .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
+}
+
+// Never a path, so a name cannot lead out of the folder.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn theme_name(path: &Path) -> Option<String> {
+    if path.extension()? != THEME_EXTENSION || !path.is_file() {
+        return None;
+    }
+    Some(path.file_stem()?.to_str()?.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::path::PathBuf;
+
+    use flux_types::Color;
+
+    use super::Themes;
+    use crate::constants::{BUILT_IN, DEFAULT_THEME, MAX_FILE_BYTES};
+    use crate::parse::Loaded;
+
+    const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+
+    // A folder of its own for each test, as the tests run at once.
+    fn scratch(test: &str, files: &[(&str, &str)]) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("flux-themes-{test}-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&folder));
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+        for (file, text) in files {
+            std::fs::write(folder.join(file), text).unwrap_or_else(|error| panic!("{error}"));
+        }
+        folder
+    }
+
+    fn remove(folder: &PathBuf) {
+        std::fs::remove_dir_all(folder).unwrap_or_else(|error| panic!("{error}"));
+    }
+
+    fn load(themes: &Themes, name: &str) -> Loaded {
+        themes
+            .load(name)
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    fn built_in_names() -> Vec<String> {
+        BUILT_IN
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect()
+    }
+
+    fn said(themes: &Themes, name: &str) -> String {
+        let error = themes.load(name).map(|_| ()).unwrap_err();
+        match error.source() {
+            Some(cause) => format!("{error}: {cause}"),
+            None => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_built_in_theme_is_found_whatever_its_letter_case() {
+        let themes = Themes::built_in();
+        assert_eq!(
+            load(&themes, "Tokyo-Night").theme,
+            load(&themes, "tokyo-night").theme
+        );
+        assert_eq!(load(&themes, DEFAULT_THEME).title, "Tokyo Night Storm");
+    }
+
+    #[test]
+    fn with_no_folder_an_unknown_theme_names_the_built_in_ones() {
+        assert_eq!(
+            said(&Themes::built_in(), "tokio-night"),
+            format!(
+                "no theme called \"tokio-night\" (there are: {})",
+                built_in_names().join(", ")
+            )
+        );
+    }
+
+    #[test]
+    fn a_persons_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
+        let huge = "#".repeat(usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1);
+        let folder = scratch(
+            "own",
+            &[
+                ("paper.toml", PAPER),
+                ("tokyo-night.toml", PAPER),
+                ("notes.txt", "not a theme"),
+                ("my theme.toml", PAPER),
+                ("dot.ted.toml", PAPER),
+                ("Catppuccin-Mocha.toml", PAPER),
+                ("huge.toml", &huge),
+                (
+                    "broken.toml",
+                    "background = \"black\"\nforeground = \"#000000\"\n",
+                ),
+            ],
+        );
+        std::fs::create_dir_all(folder.join("folder.toml"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let themes = Themes::with_folder(folder.clone());
+
+        let mut names = built_in_names();
+        names.extend(["broken", "huge", "paper"].map(String::from));
+        assert_eq!(themes.names(), names, "only names `load` takes");
+        assert_eq!(
+            load(&themes, "paper").theme.background,
+            Color::hex(0xfa_fa_fa)
+        );
+        assert_eq!(
+            load(&themes, "tokyo-night").theme.background,
+            Color::hex(0x1a_1b_26),
+            "the built-in one, not the file of the same name"
+        );
+
+        let missing = format!(
+            "no theme called \"missing\" (there are: {})",
+            names.join(", ")
+        );
+        for (name, message) in [
+            ("missing", missing.as_str()),
+            (
+                "../paper",
+                "\"../paper\" is not a theme name: use letters, digits, - and _",
+            ),
+            ("", "\"\" is not a theme name: use letters, digits, - and _"),
+            (
+                "broken",
+                "theme broken: `background`: \"black\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\"",
+            ),
+            (
+                "huge",
+                "theme huge: huge.toml is 262145 bytes, far too big for a theme",
+            ),
+            ("folder", "theme folder: folder.toml is not a plain file"),
+        ] {
+            assert_eq!(said(&themes, name), message);
+        }
+        remove(&folder);
+    }
+
+    #[test]
+    fn a_file_a_built_in_name_hides_is_found_and_not_listed() {
+        let folder = scratch("hidden", &[("miami.toml", PAPER), ("mine.toml", PAPER)]);
+        let themes = Themes::with_folder(folder.clone());
+        assert_ne!(
+            load(&themes, "miami").theme.background,
+            Color::hex(0xfa_fa_fa),
+            "the built-in miami"
+        );
+        assert_eq!(themes.hidden_file("miami").as_deref(), Some("miami.toml"));
+        assert_eq!(themes.hidden_file("Miami").as_deref(), Some("miami.toml"));
+        assert_eq!(themes.hidden_file("mine"), None, "no built-in has its name");
+        let mut names = built_in_names();
+        names.push("mine".to_owned());
+        assert_eq!(themes.names(), names, "miami.toml is not listed");
+        remove(&folder);
+    }
+
+    #[test]
+    fn with_no_file_of_a_built_in_name_nothing_is_hidden() {
+        let folder = scratch("unhidden", &[("mine.toml", PAPER)]);
+        for themes in [Themes::with_folder(folder.clone()), Themes::built_in()] {
+            assert_eq!(themes.hidden_file("miami"), None, "no file is hidden");
+        }
+        remove(&folder);
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_holds_no_themes() {
+        let themes = Themes::with_folder(PathBuf::from("/no/such/folder"));
+        assert_eq!(themes.names(), built_in_names());
+        assert!(said(&themes, "paper").starts_with("no theme called \"paper\""));
+    }
+}

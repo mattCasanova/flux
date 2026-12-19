@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use flux_config::Sidebar;
 use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
@@ -22,12 +23,19 @@ pub(crate) struct State {
     pane: Pane,
     theme: Theme,
     sidebar_shown: bool,
+    sidebar_width: f32,
     quitting: bool,
 }
 
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
-    pub(crate) fn new(size: Size, keymap: Keymap, home: Option<PathBuf>, theme: Theme) -> Self {
+    pub(crate) fn new(
+        size: Size,
+        keymap: Keymap,
+        home: Option<PathBuf>,
+        theme: Theme,
+        sidebar: Sidebar,
+    ) -> Self {
         Self {
             size,
             pointer: None,
@@ -36,7 +44,8 @@ impl State {
             pane: Pane::new(home.clone()),
             home,
             theme,
-            sidebar_shown: true,
+            sidebar_shown: sidebar.shown,
+            sidebar_width: sidebar.width,
             quitting: false,
         }
     }
@@ -141,6 +150,7 @@ impl State {
     const fn root<'a>(&self, title: &'a str) -> Root<'a> {
         Root {
             sidebar_shown: self.sidebar_shown,
+            sidebar_width: self.sidebar_width,
             title,
         }
     }
@@ -161,10 +171,11 @@ impl State {
 mod tests {
     use std::path::PathBuf;
 
+    use flux_config::{Config, Sidebar};
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
-    use flux_theme::{DEFAULT_THEME, Theme, built_in};
+    use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use flux_types::Color;
 
     use super::State;
@@ -175,16 +186,22 @@ mod tests {
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 
     fn flux() -> State {
+        with_sidebar(Config::default().sidebar)
+    }
+
+    fn with_sidebar(sidebar: Sidebar) -> State {
         State::new(
             WINDOW,
             Keymap::defaults(),
             Some(PathBuf::from(HOME)),
             theme(),
+            sidebar,
         )
     }
 
     fn theme() -> Theme {
-        built_in(DEFAULT_THEME)
+        Themes::built_in()
+            .load(DEFAULT_THEME)
             .unwrap_or_else(|error| panic!("{error}"))
             .theme
     }
@@ -237,6 +254,20 @@ mod tests {
         assert_eq!(
             sidebar_drawn(&flux()),
             Some(Rect::new(0.0, 0.0, 230.0, 600.0))
+        );
+    }
+
+    #[test]
+    fn the_sidebar_opens_as_the_settings_say() {
+        let mut state = with_sidebar(Sidebar {
+            shown: false,
+            width: 269.0,
+        });
+        assert_eq!(sidebar_drawn(&state), None);
+        state.run(Action::ToggleSidebar);
+        assert_eq!(
+            sidebar_drawn(&state),
+            Some(Rect::new(0.0, 0.0, 269.0, 600.0))
         );
     }
 
@@ -300,7 +331,13 @@ mod tests {
         let default = chord_of(Action::ToggleSidebar);
         let e = Chord::new(default.modifiers, KeySpec::Char('e'));
         let remapped = Keymap::new(&[(Action::ToggleSidebar, e)]);
-        let mut state = State::new(WINDOW, remapped, Some(PathBuf::from(HOME)), theme());
+        let mut state = State::new(
+            WINDOW,
+            remapped,
+            Some(PathBuf::from(HOME)),
+            theme(),
+            Config::default().sidebar,
+        );
         assert!(!press(&mut state, default));
         assert!(sidebar_drawn(&state).is_some());
         assert!(press(&mut state, e));

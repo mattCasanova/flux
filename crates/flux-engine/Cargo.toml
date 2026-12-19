@@ -18,6 +18,7 @@ flux-math = { workspace = true }
 flux-window = { workspace = true }
 flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
+flux-config = { workspace = true }
 flux-log = { workspace = true }
 flux-views = { workspace = true }
 log = { workspace = true }

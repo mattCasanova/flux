@@ -4,10 +4,11 @@ use std::collections::hash_map::Entry;
 use flux_input::{Key, KeyInput, Modifiers, Press};
 
 use crate::chord::Chord;
-use crate::constants::{Action, LINUX_LEADER, MAC_LEADER, default_chords};
+use crate::constants::{Action, LATER_ACTIONS, LINUX_LEADER, MAC_LEADER, default_chords};
+use crate::error::OverrideProblem;
 
 // A value the state owns, so remapping a key is handing it another
-// one: from the settings file's `[keys]` later, from a test today.
+// one: from the settings file's `[keys]`, or from a test.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keymap {
     bindings: HashMap<Chord, Action>,
@@ -55,6 +56,76 @@ impl Keymap {
         keymap
     }
 
+    // `[keys]`: each line rebinds one action, and an empty chord
+    // unbinds it. Lines go in the order of their action names, so when
+    // two claim one chord the later name takes it on every run.
+    #[must_use]
+    pub fn with_overrides(
+        mut self,
+        overrides: &[(String, String)],
+    ) -> (Self, Vec<OverrideProblem>) {
+        let mut by_name: Vec<&(String, String)> = overrides.iter().collect();
+        by_name.sort_unstable();
+        let mut problems = Vec::new();
+        for (name, text) in by_name {
+            let Some(action) = Action::from_name(name) else {
+                problems.push(if LATER_ACTIONS.contains(&name.as_str()) {
+                    OverrideProblem::NotYet(name.clone())
+                } else {
+                    OverrideProblem::UnknownAction(name.clone())
+                });
+                continue;
+            };
+            let chord = if text.trim().is_empty() {
+                None
+            } else {
+                match Chord::parse(text) {
+                    Ok(chord) => Some(chord),
+                    Err(why) => {
+                        problems.push(OverrideProblem::BadChord {
+                            action: name.clone(),
+                            why,
+                        });
+                        continue;
+                    }
+                }
+            };
+            self.bindings.retain(|_, bound| *bound != action);
+            self.shown.remove(&action);
+            let Some(chord) = chord else {
+                continue;
+            };
+            self.shown.insert(action, chord);
+            if let Some(previous) = self.bindings.insert(chord, action) {
+                problems.push(OverrideProblem::TakesOver {
+                    action: name.clone(),
+                    chord: text.clone(),
+                    from: previous.name(),
+                });
+                self.show_another(previous, chord);
+            }
+        }
+        (self, problems)
+    }
+
+    // An action that lost the chord it showed shows another it still
+    // has, or none.
+    fn show_another(&mut self, action: Action, lost: Chord) {
+        if self.shown.get(&action) != Some(&lost) {
+            return;
+        }
+        self.shown.remove(&action);
+        let left = self
+            .bindings
+            .iter()
+            .filter(|&(_, bound)| *bound == action)
+            .map(|(&chord, _)| chord)
+            .min_by_key(|chord| chord.to_config_string());
+        if let Some(chord) = left {
+            self.shown.insert(action, chord);
+        }
+    }
+
     // The key as typed is tried first. A chord names the key without
     // Shift (ctrl+shift+1), but with Shift held the typed key is its
     // symbol (`!`), so when Shift made a symbol the key underneath gets
@@ -91,7 +162,8 @@ mod tests {
 
     use super::Keymap;
     use crate::chord::Chord;
-    use crate::constants::{Action, LINUX_LEADER, MAC_LEADER};
+    use crate::constants::{Action, LATER_ACTIONS, LINUX_LEADER, MAC_LEADER};
+    use crate::error::OverrideProblem;
 
     const NONE: Modifiers = Modifiers {
         shift: false,
@@ -307,5 +379,123 @@ mod tests {
             Some(Action::ToggleSidebar)
         );
         assert_eq!(keymap.chord_for(Action::ClosePane), None);
+    }
+
+    fn overridden(lines: &[(&str, &str)]) -> (Keymap, Vec<OverrideProblem>) {
+        let lines: Vec<(String, String)> = lines
+            .iter()
+            .map(|&(name, text)| (name.to_owned(), text.to_owned()))
+            .collect();
+        Keymap::defaults_for(true).with_overrides(&lines)
+    }
+
+    fn said(problems: &[OverrideProblem]) -> Vec<String> {
+        problems.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn an_override_rebinds_an_action_and_its_old_chord_does_nothing() {
+        let (keymap, problems) = overridden(&[("toggle_sidebar", "ctrl+alt+s")]);
+        assert_eq!(problems, []);
+        let alt_control = Modifiers {
+            control: true,
+            alt: true,
+            ..NONE
+        };
+        assert_eq!(
+            keymap.action_for(&press("s"), alt_control),
+            Some(Action::ToggleSidebar)
+        );
+        assert_eq!(keymap.action_for(&press("b"), CMD), None);
+        assert_eq!(
+            keymap.chord_for(Action::ToggleSidebar),
+            Some(chord("ctrl+alt+s"))
+        );
+    }
+
+    #[test]
+    fn an_empty_chord_unbinds_an_action() {
+        let (keymap, problems) = overridden(&[("close_pane", "")]);
+        assert_eq!(problems, []);
+        assert_eq!(keymap.action_for(&press("w"), CMD), None);
+        assert_eq!(keymap.chord_for(Action::ClosePane), None);
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_used_is_named_and_the_rest_still_applies() {
+        let (keymap, problems) = overridden(&[
+            ("not_an_action", "cmd+q"),
+            ("close_pane", "cmd+"),
+            ("toggle_sidebar", "cmd+e"),
+        ]);
+        assert_eq!(
+            said(&problems),
+            [
+                "[keys] close_pane: chord \"cmd+\" has an empty part; keeping its default",
+                "[keys] unknown action \"not_an_action\"; ignoring",
+            ]
+        );
+        assert!(problems.iter().all(OverrideProblem::is_mistake));
+        assert_eq!(keymap.chord_for(Action::ClosePane), Some(chord("cmd+w")));
+        assert_eq!(
+            keymap.chord_for(Action::ToggleSidebar),
+            Some(chord("cmd+e"))
+        );
+    }
+
+    #[test]
+    fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
+        let (keymap, problems) = overridden(&[("new_tab", "cmd+t"), ("quit", "cmd+q")]);
+        assert_eq!(
+            said(&problems),
+            [
+                "[keys] new_tab: Flux has no such action yet; kept for when it does",
+                "[keys] quit: Flux has no such action yet; kept for when it does",
+            ]
+        );
+        assert!(!problems.iter().any(OverrideProblem::is_mistake));
+        assert_eq!(keymap, Keymap::defaults_for(true));
+    }
+
+    #[test]
+    fn a_chord_claimed_twice_goes_to_the_later_name_on_every_run() {
+        for run in 0_u8..16 {
+            let (keymap, problems) = overridden(&[
+                ("toggle_sidebar", "ctrl+alt+k"),
+                ("close_pane", "ctrl+alt+k"),
+            ]);
+            assert_eq!(
+                said(&problems),
+                ["[keys] toggle_sidebar = \"ctrl+alt+k\" takes over the chord from close_pane"],
+                "run {run}"
+            );
+            assert_eq!(
+                keymap.chord_for(Action::ToggleSidebar),
+                Some(chord("ctrl+alt+k"))
+            );
+            assert_eq!(keymap.chord_for(Action::ClosePane), None, "run {run}");
+        }
+    }
+
+    #[test]
+    fn an_action_that_loses_its_default_chord_shows_none() {
+        let (keymap, problems) = overridden(&[("close_pane", "cmd+b")]);
+        assert_eq!(
+            said(&problems),
+            ["[keys] close_pane = \"cmd+b\" takes over the chord from toggle_sidebar"]
+        );
+        assert_eq!(keymap.action_for(&press("b"), CMD), Some(Action::ClosePane));
+        assert_eq!(keymap.chord_for(Action::ToggleSidebar), None);
+        assert_eq!(keymap.action_for(&press("w"), CMD), None);
+    }
+
+    #[test]
+    fn no_action_waits_that_flux_already_has() {
+        for name in LATER_ACTIONS {
+            assert_eq!(Action::from_name(name), None, "{name}");
+        }
+        for (index, name) in LATER_ACTIONS.iter().enumerate() {
+            assert!(!LATER_ACTIONS[index + 1..].contains(name), "{name} twice");
+        }
     }
 }

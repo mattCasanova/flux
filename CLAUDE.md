@@ -47,8 +47,11 @@ renderer turns points back into pixels as it draws.
   `"cmd+shift+b"` and shown as `Cmd+Shift+B`, or `⇧⌘B` where room is
   tight. The
   `Keymap` turns a key press into an action, with the defaults of
-  each platform (Cmd on a Mac, Ctrl+Shift on Linux). The views use
-  `Action` for clicks; the window will for the menu bar.
+  each platform (Cmd on a Mac, Ctrl+Shift on Linux), rebound by the
+  settings file's `[keys]` (`with_overrides`). A line there naming
+  one of the old Flux's actions that Flux has not yet
+  (`LATER_ACTIONS`) is no mistake: it waits for the action. The views
+  use `Action` for clicks; the window will for the menu bar.
 - `flux-types`: plain types several crates share that have no crate
   of their own yet. Today only `Color` (four channels from 0 to 1,
   read from and written as `#rrggbbaa`). Matt, 2026-12-19: watch it,
@@ -65,7 +68,20 @@ renderer turns points back into pixels as it draws.
   out is worked out from its own colors and kept readable (`ui.rs`,
   `shade.rs`). A file is read leniently and reported strictly: every
   key that can be used is, and each mistake is a `Problem`, named,
-  while the rest still applies. The only crate that names `toml`.
+  while the rest still applies. `Themes` finds a theme by name: a
+  built-in one, else `<name>.toml` in the person's themes folder. A
+  built-in name always wins, and a file it hides is named in the log.
+- `flux-config`: the settings file, ported from the old Flux's: the
+  same `~/.config/flux/config.toml` (or under `$XDG_CONFIG_HOME`), so
+  the old and the new Flux read one file, which Flux never writes.
+  Read as a theme is, leniently and reported strictly: each setting
+  that can be used is, and each mistake is a `Problem` while the rest
+  applies. Every setting of the old format is known: `USED` in
+  `constants.rs` lists those Flux reads, `LATER` those it will, so the
+  old Flux's file reads with no complaint and the log lists what
+  waits. A setting leaves `LATER` for `USED` in the step that uses it.
+  Values only: of Flux's crates it names only `flux-math`. With
+  `flux-theme`, the only crates that name `toml`.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
   and nothing else, as the old Flux's `flux-testlog`: `or_skip` runs
   a test where a GPU opens, skips it where none does, and fails it
@@ -115,14 +131,17 @@ renderer turns points back into pixels as it draws.
   read under the theme file's names. Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
   knows nothing of the window.
-- `flux-engine`: the app, and the `flux` binary. `main` gives
-  `flux_window::run` a window config and `Engine::start`; the engine
+- `flux-engine`: the app, and the `flux` binary. `main` reads the
+  settings (`settings.rs`) before the window opens, as its title and
+  size are settings, then gives `flux_window::run` a window config
+  and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `Theme`
   among it, takes the `Input`s, builds the views, and gives back the
-  `DrawList`. The engine loads the theme at start: the built-in
-  default, until the settings file names one. Every way
+  `DrawList`. The engine loads the theme at start: the one
+  `[theme] name` names, else the default; one that cannot be loaded
+  is said in the log, and the default stands in. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a click, and later the menu and the command palette. Every way out

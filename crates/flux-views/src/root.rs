@@ -1,16 +1,17 @@
 use flux_math::{Point, Rect};
 use flux_renderer::DrawList;
 
-use crate::constants::{BUTTON_INSET, BUTTON_SIZE, SIDEBAR_WIDTH};
+use crate::constants::{BUTTON_INSET, BUTTON_SIZE};
 use crate::main_area::MainArea;
 use crate::sidebar::Sidebar;
 use crate::sidebar_button::SidebarButton;
 use crate::view::{Context, View};
 use flux_keys::Action;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root<'a> {
     pub sidebar_shown: bool,
+    pub sidebar_width: f32,
     pub title: &'a str,
 }
 
@@ -29,7 +30,7 @@ impl Root<'_> {
     fn layout(self, bounds: Rect) -> Layout {
         let Rect { origin, size } = bounds;
         let sidebar_width = if self.sidebar_shown {
-            SIDEBAR_WIDTH.min(size.width)
+            self.sidebar_width.min(size.width)
         } else {
             0.0
         };
@@ -93,11 +94,12 @@ mod tests {
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
     const SHOWN: Root<'static> = Root {
         sidebar_shown: true,
+        sidebar_width: 230.0,
         title: "flux",
     };
     const HIDDEN: Root<'static> = Root {
         sidebar_shown: false,
-        title: "flux",
+        ..SHOWN
     };
 
     #[test]
@@ -110,6 +112,17 @@ mod tests {
                 button: Rect::new(8.0, 8.0, 28.0, 28.0),
             }
         );
+    }
+
+    #[test]
+    fn the_sidebar_is_as_wide_as_the_settings_say() {
+        let wide = Root {
+            sidebar_width: 269.0,
+            ..SHOWN
+        };
+        let layout = wide.layout(WINDOW);
+        assert_eq!(layout.sidebar, Some(Rect::new(0.0, 0.0, 269.0, 600.0)));
+        assert_eq!(layout.main, Rect::new(269.0, 0.0, 731.0, 600.0));
     }
 
     #[test]

@@ -190,7 +190,7 @@ mod tests {
     use super::{Loaded, parse, tidy};
     use crate::constants::{BLUE, GREEN, RED};
     use crate::shade::contrast;
-    use crate::theme::built_in;
+    use crate::themes::Themes;
 
     fn loaded(text: &str) -> Loaded {
         parse(text, "mine").unwrap_or_else(|error| panic!("{error}"))
@@ -237,7 +237,8 @@ mod tests {
         assert_eq!(loaded.title, "Half Right");
         assert_eq!(loaded.theme.ansi[GREEN], hex("#00ff00"));
         assert_eq!(loaded.theme.ui.accent, hex("#ff00ff"));
-        let stock = built_in("tokyo-night-storm")
+        let stock = Themes::built_in()
+            .load("tokyo-night-storm")
             .unwrap_or_else(|error| panic!("{error}"))
             .theme;
         assert_eq!(
@@ -292,7 +293,8 @@ mod tests {
             assert!(seen >= 2.5, "color {index}: {seen}");
         }
         let dark = loaded("background = \"#000000\"\nforeground = \"#ffffff\"\n").theme;
-        let stock = built_in("tokyo-night-storm")
+        let stock = Themes::built_in()
+            .load("tokyo-night-storm")
             .unwrap_or_else(|error| panic!("{error}"))
             .theme;
         assert_eq!(dark.ansi, stock.ansi);

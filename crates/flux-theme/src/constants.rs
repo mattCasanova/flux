@@ -130,6 +130,10 @@ pub(crate) const FOLLOWS: [(&str, &str); 3] = [
 // The most characters of text from a theme file that are shown: its
 // title, a key, a color.
 pub(crate) const TITLE_CHARS: usize = 40;
+pub(crate) const NAME_CHARS: usize = 30;
+pub(crate) const THEME_EXTENSION: &str = "toml";
+// A real theme file is two or three kilobytes.
+pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024;
 pub(crate) const KEY_CHARS: usize = 40;
 pub(crate) const COLOR_CHARS: usize = 20;
 

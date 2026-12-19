@@ -4,7 +4,7 @@
 mod tests {
     use flux_math::{PixelSize, Rect, Scale};
     use flux_renderer::{DrawList, Frame, Renderer};
-    use flux_theme::{DEFAULT_THEME, built_in};
+    use flux_theme::{DEFAULT_THEME, Themes};
     use flux_views::{Context, Root, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
@@ -17,7 +17,10 @@ mod tests {
 
     fn capture(root: Root<'_>) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
-        let theme = built_in(DEFAULT_THEME).expect("the default theme").theme;
+        let theme = Themes::built_in()
+            .load(DEFAULT_THEME)
+            .expect("the default theme")
+            .theme;
         let context = Context { theme: &theme };
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
@@ -33,6 +36,7 @@ mod tests {
     fn a_shown_sidebar_is_drawn_left_of_the_main_area() {
         let Some(frame) = capture(Root {
             sidebar_shown: true,
+            sidebar_width: 230.0,
             title: "flux",
         }) else {
             return;
@@ -47,6 +51,7 @@ mod tests {
     fn a_hidden_sidebar_leaves_the_main_area_and_the_button() {
         let Some(frame) = capture(Root {
             sidebar_shown: false,
+            sidebar_width: 230.0,
             title: "flux",
         }) else {
             return;

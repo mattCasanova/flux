@@ -1,5 +1,3 @@
-// The old Flux's default width.
-pub(crate) const SIDEBAR_WIDTH: f32 = 230.0;
 pub(crate) const BUTTON_SIZE: f32 = 28.0;
 pub(crate) const BUTTON_INSET: f32 = 8.0;
 // The old Flux's sidebar button: a 16-point icon.

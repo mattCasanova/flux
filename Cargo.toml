@@ -29,6 +29,7 @@ flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
 flux-types = { path = "crates/flux-types" }
 flux-theme = { path = "crates/flux-theme" }
+flux-config = { path = "crates/flux-config" }
 flux-keys = { path = "crates/flux-keys" }
 flux-testgpu = { path = "crates/flux-testgpu" }
 flux-window = { path = "crates/flux-window" }

@@ -1,10 +1,11 @@
+use flux_config::Config;
 use flux_input::Input;
-use flux_keys::Keymap;
 use flux_math::PixelSize;
 use flux_renderer::Renderer;
-use flux_theme::{DEFAULT_THEME, Theme, ThemeError};
+use flux_theme::Themes;
 use flux_window::{App, StartError, Window};
 
+use crate::settings;
 use crate::state::State;
 
 // The state's link to the window and the GPU: it hands inputs on and
@@ -16,13 +17,23 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
-    pub(crate) fn start(window: Window) -> Result<Self, StartError> {
+    pub(crate) fn start(
+        window: Window,
+        config: &Config,
+        themes: &Themes,
+    ) -> Result<Self, StartError> {
         let renderer = Renderer::new(window.clone(), window.pixel_size(), window.scale())?;
         let home = std::env::home_dir();
         if home.is_none() {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
         }
-        let state = State::new(window.size(), Keymap::defaults(), home, default_theme()?);
+        let state = State::new(
+            window.size(),
+            settings::keymap(&config.keys),
+            home,
+            settings::theme(themes, config.theme.as_deref())?,
+            config.sidebar,
+        );
         window.request_redraw();
         Ok(Self {
             window,
@@ -30,18 +41,6 @@ impl Engine {
             state,
         })
     }
-}
-
-// Until the settings file names one (`[theme] name`).
-fn default_theme() -> Result<Theme, ThemeError> {
-    let loaded = flux_theme::built_in(DEFAULT_THEME)?;
-    // A built-in theme with a problem is a bug the theme tests catch
-    // first; it still loads, with the rest of its colors.
-    for problem in &loaded.problems {
-        log::error!("built-in theme {DEFAULT_THEME}: {problem}");
-    }
-    log::info!("theme: {}", loaded.title);
-    Ok(loaded.theme)
 }
 
 impl App for Engine {

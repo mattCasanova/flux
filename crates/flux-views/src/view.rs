@@ -20,10 +20,11 @@ pub trait View {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use flux_theme::{DEFAULT_THEME, Theme, built_in};
+    use flux_theme::{DEFAULT_THEME, Theme, Themes};
 
     pub(crate) fn theme() -> Theme {
-        built_in(DEFAULT_THEME)
+        Themes::built_in()
+            .load(DEFAULT_THEME)
             .unwrap_or_else(|error| panic!("{error}"))
             .theme
     }

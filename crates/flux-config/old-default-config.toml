@@ -1,0 +1,326 @@
+# Flux Terminal Configuration
+#
+# Edit this file to customize Flux. Changes take effect on restart.
+# (Hot-reload coming in a future release.)
+#
+# All colors are hex RGB (e.g., "#7aa2f7").
+
+# Config schema version. Bumped when Flux grows a field that older
+# defaults can't auto-fill. If you're editing this by hand you almost
+# always want the current value — older values are migrated forward
+# automatically on load.
+version = 1
+
+[font]
+# Font family — must be installed on your system.
+# Common monospace fonts: "Menlo", "JetBrains Mono", "Fira Code",
+# "SauceCodePro Nerd Font Mono", "SF Mono"
+family = "Menlo"
+
+# Font size in points (same units as iTerm2 / VS Code).
+size = 14.0
+
+# Font weight: "normal" or "bold"
+weight = "normal"
+
+# Font style: "normal" or "italic"
+style = "normal"
+
+# Line height multiplier. 1.0 = tight, 1.2 = normal, 2.0 = spacious.
+# iTerm2's "Vertical Spacing" uses the same multiplier.
+line_height = 1.2
+
+[window]
+# Window title.
+title = "Flux — 1.21 gigawatts"
+
+# Default window size in logical pixels.
+width = 1200
+height = 800
+
+# Padding in logical pixels between the window edge and the terminal grid.
+padding_horizontal = 10
+padding_vertical = 10
+
+# Ask before quitting (Cmd+Q, the Quit menu item, the window's close
+# button):
+#   "running"  when a command is still running in any pane (the default)
+#   "always"   every time
+#   "never"    quit at once
+confirm_quit = "running"
+
+[theme]
+# The colors Flux uses. A theme holds colors and nothing else, so
+# changing it never changes how Flux behaves.
+#
+# Built in:
+#   tokyo-night-storm     (the default)
+#   tokyo-night
+#   tokyo-night-day       (light)
+#   tokyo-night-neon
+#   catppuccin-mocha
+#   catppuccin-macchiato
+#   catppuccin-frappe
+#   catppuccin-latte      (light)
+#   gruvbox-dark
+#   nord
+#   dracula
+#   rose-pine
+#   everforest-dark
+#   kanagawa
+#   solarized-dark
+#   solarized-light       (light)
+#   one-dark
+#   ayu-mirage
+#   harbor
+#   lagoon
+#   outatime
+#   miami
+#   miami-sunset
+#   hoverboard
+#   hoverboard-bright
+#   delorean
+#   ds9
+#   ds9-lcars
+#   ds9-terok-nor
+#   mako
+#   grand-line
+#   bebop
+#   matrix
+#   command-prompt
+#   powershell
+#
+# Your own: put <name>.toml in the `themes` folder beside this file
+# and name it here. Give it a name no built-in theme has: a built-in
+# name always means the built-in theme, and a file of that name is
+# not used. Only `background` and `foreground` are required; Flux
+# works the rest out. The built-in themes are in the Flux
+# repository under resources/themes/, and tokyo-night-storm.toml there
+# sets and explains every key a theme can have: copy it to start.
+# Change the name below, or a color in your own theme file, and save:
+# the open window changes within a second. A mistake in a theme file
+# is named on screen; the rest of the file still applies.
+name = "tokyo-night-storm"
+
+# Colors used to be set here, key by key (background, foreground, red,
+# ..., and a [theme.ui] table). Those keys still work in a config that
+# has no `name`; with `name` set they are ignored.
+
+# Padding color while a full-screen program (vim, Claude Code) runs:
+#   "sync"      adopt the program's background (default; vim fills the
+#               window edge-to-edge)
+#   "theme"     keep the theme's background, always
+#   "#rrggbb"   pin to any fixed color
+# alt_screen_background = "sync"
+
+# Bold text in the bright variant of its color (bold blue is drawn in
+# bright blue), as iTerm and Terminal.app do. `false` draws bold text
+# in the color it was given.
+bold_is_bright = true
+
+[sidebar]
+# The left tab panel: current folder, branch, and a running-command
+# dot per tab. Cmd+B (toggle_sidebar) or the panel icon shows/hides it.
+visible = true
+# Width in logical pixels.
+width = 230
+
+# Show the sidebar as a rail of icons. It opens to its full width
+# over the panes while the pointer is on it. Cmd+Shift+B switches.
+rail = false
+
+# Slide the rail open and closed. `false` makes it jump.
+animate = true
+
+[session]
+# Reopen the tabs and splits of the last session at launch, each shell
+# in the folder it was in. The layout is saved within a second of any
+# change, so this works after a crash too. Shells start fresh: what was running, and
+# the scrollback, are not kept. Closing the last tab ends the session,
+# so the next launch starts with one new tab. When two copies of Flux
+# run at once, the first keeps the session and the second keeps none.
+restore = true
+
+[cursor]
+# The text cursor: "block" or "underline". Its color is the theme's
+# `cursor`.
+style = "block"
+# Blink about once a second.
+blink = false
+
+[ui]
+# Flux's own screens (the sidebar, settings, menus and panels) are set
+# in their own font, apart from the terminal's above.
+# The size of their main text, in points, from 9 to 24. Titles, small
+# print, rows and icons all grow and shrink with it.
+font_size = 13.0
+# The font. Empty means the system's own. A font that is not installed
+# is refused, with a notice.
+font_family = ""
+
+[input]
+# Color the command line as you type: a command your shell can run is
+# green and one it cannot is red (zsh only: other shells do not tell
+# Flux what they can run, so nothing is called missing there);
+# options, strings and variables get their own colors; a word that
+# names a file or folder that exists is underlined. The colors are
+# the theme's own red, green, yellow, magenta and cyan.
+color = true
+
+[completion]
+# What Tab offers after a command that takes a path. Names that start
+# with a dot (.git, .zshrc) are offered with the rest, after them.
+# Set to false to leave them out until you type the dot: `ls .` and
+# Tab always offers them.
+show_hidden = true
+
+[terminal]
+# Let a program in a pane put text on the system clipboard (OSC 52).
+# It is how vim, tmux and others copy from the far side of ssh. Each
+# write is noted in the log, by its size and never its text. false
+# refuses them. No program is ever let read the clipboard.
+osc52_write = true
+
+[shell]
+# Start each pane's shell as a login shell. A login shell reads its
+# login files: zsh reads ~/.zprofile and ~/.zlogin, bash reads
+# ~/.bash_profile, others read ~/.profile. (bash then reads ~/.bashrc
+# only if ~/.bash_profile says to, as in any Mac terminal.)
+#   "auto"   on macOS, where Terminal.app and iTerm2 do the same and
+#            ~/.zprofile is where Homebrew puts itself on the PATH;
+#            not on Linux, where the session read them at login
+#   true     always
+#   false    never
+# Takes effect in the next Flux you start.
+login = "auto"
+
+[scrollback]
+# Scrollback capacity in lines. 0 disables history entirely.
+# Memory cost is roughly proportional (~100 bytes/line-cell row).
+lines = 10000
+
+[blocks]
+# The semantic stream. With shell integration on, Flux hides the
+# shell's own prompt while you type (the input bar below is the
+# prompt), tints each completed command's prompt + command rows as a
+# header, and marks failures in red with the exit code. Set to false
+# for the classic stream with the shell prompt visible.
+enabled = true
+
+[footer]
+# A strip along the foot of each tab of panes: the shell's folder, its
+# git branch, and how many files it changed and by how many lines. A
+# click on the count shows the changes. false gives the room back to
+# the panes.
+show = true
+
+[accessibility]
+# Let accessibility clients (macOS) read the text you type into: the
+# input box at a prompt, the screen while a program has the keys. A
+# dictation app reads it to see that its text landed. macOS asks you
+# before any app may read it. false offers it to none.
+# Takes effect in the next Flux you start.
+enabled = true
+
+[keys]
+# Keyboard shortcuts. Each line rebinds one action; leave a line out to
+# keep its default, set it to "" to unbind it. Modifiers: cmd (also
+# super), ctrl, alt (also opt), shift. Keys: a single character, or up,
+# down, left, right, enter, tab, escape, backspace, delete, home, end,
+# pageup, pagedown, space, f1-f12. Modifiers must match exactly.
+#
+# The layout has one leader: Cmd on macOS, Ctrl+Shift on Linux (Super
+# belongs to the window manager there, and plain Ctrl must reach the
+# shell). The leader with Shift (macOS) or Ctrl+Alt (Linux) is the
+# "sibling" tier — the same idea on the other axis: split right → split
+# down, close pane → close tab, panes → blocks, tabs → groups.
+#
+# Press Cmd+/ (Ctrl+Shift+/) inside Flux for this list, live.
+#
+# Defaults shown for macOS, Linux in the comment where it differs by
+# more than cmd → ctrl+shift.
+#
+# -- Tabs --
+# new_tab          = "cmd+t"
+# close_tab        = "cmd+shift+w"     # Linux: ctrl+alt+w
+# next_tab         = "cmd+]"           # Linux: ctrl+pagedown
+# prev_tab         = "cmd+["           # Linux: ctrl+pageup
+# rename_tab       = ""                # no key: a name of your own for the tab on screen, by a double-click on its row
+#
+# -- Groups --
+# new_group        = "cmd+shift+t"     # a group after this one, with a new tab. Linux: ctrl+alt+t
+# next_group       = "cmd+shift+]"     # Linux: ctrl+alt+]
+# prev_group       = "cmd+shift+["     # Linux: ctrl+alt+[
+# move_tab_up      = "cmd+alt+up"      # the tab on screen, past its neighbour or into the group above. Linux: ctrl+shift+pageup
+# move_tab_down    = "cmd+alt+down"    # Linux: ctrl+shift+pagedown
+# rename_group     = ""                # no key: a name for the group in front, by a double-click on its row
+# group_1          = "cmd+1"           # … through group_9; with one group, its tabs. Linux: alt+1 …
+# Many Linux desktops keep Ctrl+Alt+T to open a terminal. Rebind any
+# chord your system takes.
+#
+# The digits went from tabs to groups when groups came: tab_1 to
+# tab_9 are no longer actions. Flux ignores a tab_N line and says so
+# at launch; give its chord to group_N.
+#
+# -- Panes --
+# split_right      = "cmd+enter"
+# split_down       = "cmd+shift+enter" # Linux: ctrl+alt+enter
+# close_pane       = "cmd+w"           # closes the tab when it is the last pane
+# zoom_pane        = "cmd+shift+m"     # show one pane alone; again to restore. Linux: ctrl+alt+m
+# show_changes     = "cmd+shift+d"     # the changes column at the right edge: open, focus, close. Linux: ctrl+alt+d
+# focus_pane_left  = "cmd+left"        # …_right, _up, _down
+#
+# -- Blocks --
+# prev_block       = "cmd+shift+up"    # Linux: ctrl+alt+up
+# next_block       = "cmd+shift+down"  # Linux: ctrl+alt+down
+# copy_block_output = "cmd+shift+c"    # Linux: ctrl+alt+c
+# clear_pane       = "cmd+k"           # scrollback and blocks go; prompt and typing stay. Linux: ctrl+shift+k
+# rerun_block      = "cmd+r"           # the line the block ran, back in the box; Enter runs it. Linux: ctrl+shift+r
+#
+# -- Config --
+# sidebar_rail     = "cmd+shift+b"     # sidebar as icons, or back to full. Linux: ctrl+alt+b
+# open_settings    = "cmd+,"           # the settings screen. Linux: ctrl+,
+# open_config      = "cmd+shift+,"     # this file, in your text editor. Linux: ctrl+alt+,
+# pick_theme       = "cmd+shift+k"     # the theme picker. Linux: ctrl+alt+k
+# quit             = "cmd+q"           # asks first if a command is running. Linux: ctrl+shift+q
+#
+# -- Edit --
+# copy             = "cmd+c"           # copies when text is selected
+# paste            = "cmd+v"
+# undo             = "cmd+z"           # Linux: ctrl+z (at the prompt only;
+# redo             = "cmd+shift+z"     #   a running program still gets ^Z)
+# find             = "cmd+f"
+#
+# -- Scroll --
+# scroll_line_up   = "alt+up"
+# scroll_line_down = "alt+down"
+# scroll_page_up   = "pageup"
+# scroll_page_down = "pagedown"
+#
+# -- View --
+# toggle_sidebar   = "cmd+b"
+# command_palette  = "cmd+shift+p"     # Linux: ctrl+alt+p. Run any action by name
+# show_shortcuts   = "cmd+/"
+# font_bigger      = "cmd+="           # Linux: ctrl+=. Cmd++ works too
+# font_smaller     = "cmd+-"           # Linux: ctrl+-
+# font_reset       = "cmd+0"           # Linux: ctrl+0. Back to [font] size
+#
+# Liked the pre-0.5 layout? On macOS these thirteen lines bring it back —
+# paste all of them (two pairs swap chords with each other, the moves
+# up and down the list give Cmd+Alt+Up and Down to the panes, and
+# show_changes gives Cmd+Shift+D to split_down).
+# They are macOS-only: on Linux "cmd" is Super, which the window
+# manager owns.
+# split_right = "cmd+d"
+# split_down = "cmd+shift+d"
+# close_tab = "cmd+w"
+# close_pane = "cmd+shift+w"
+# focus_pane_left = "cmd+alt+left"
+# focus_pane_right = "cmd+alt+right"
+# focus_pane_up = "cmd+alt+up"
+# focus_pane_down = "cmd+alt+down"
+# prev_block = "cmd+up"
+# next_block = "cmd+down"
+# move_tab_up = "cmd+shift+up"
+# move_tab_down = "cmd+shift+down"
+# show_changes = "cmd+shift+enter"
