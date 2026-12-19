@@ -24,6 +24,7 @@ mod notice;
 pub mod num;
 mod overlay;
 mod page;
+mod pane;
 mod popup;
 mod scene;
 mod selection;
@@ -45,10 +46,11 @@ pub use input_bar::{InputBar, InputPaint};
 pub use notice::NoticeTone;
 pub use overlay::{OverlayHit, OverlayPanel, OverlayRow, OverlaySection};
 pub use page::{PageHit, PageRow, PageView, RowPart};
+pub use pane::{HeadingLook, PaneView};
 pub use popup::{MenuDetail, MenuSide, MenuStrip, PopupKind};
 pub use scene::{
     CardStrip, ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip,
-    PageStrip, Scene, SidebarStrip, TitlebarStrip,
+    PageStrip, PaneStrip, Scene, SidebarStrip, TitlebarStrip,
 };
 pub use selection::CellPos;
 pub use sidebar::{
@@ -116,7 +118,7 @@ impl Default for CellData {
 }
 
 /// A grid of cells — the renderer's input.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TerminalGrid {
     /// Every cell, row by row: `cols * rows` of them, the cell at
     /// (row, col) at index `row * cols + col`.

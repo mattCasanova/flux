@@ -437,6 +437,7 @@ impl Renderer {
         self.card.stale();
         self.input_bars.stale();
         self.menu_book.stale();
+        self.pane_gaps.stale();
     }
 
     /// Whether a font of this family is installed (or compiled in).

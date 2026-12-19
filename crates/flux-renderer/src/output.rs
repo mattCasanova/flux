@@ -12,36 +12,16 @@ mod ruled;
 mod snap;
 mod sticky;
 
+pub use flux_types::PaneView;
 pub use heading::HeadingLook;
 pub(crate) use padding::PaddingVote;
 
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
-use crate::renderer::panes::grid_box;
+use crate::renderer::panes::{UNUSED_CLEAR, grid_box};
 use crate::renderer::{CursorStyle, Renderer};
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
 use flux_types::{CellData, CellFlags, Color, Gap, TerminalGrid, UiColors, num, tinted};
-
-/// Where and how one pane's grid is painted.
-#[derive(Debug, Clone, Copy)]
-pub struct PaneView {
-    /// Top-left pixel of the pane's cell (0,0).
-    pub origin: [f32; 2],
-    /// The shell's main screen shows, not a full-screen program's
-    /// (whose background the window's padding can take).
-    pub main_screen: bool,
-    /// Draw the shell's cursor block.
-    pub show_cursor: bool,
-    /// This pane decides the window padding color (alt-screen sync).
-    /// Exactly one pane per frame should.
-    pub drives_clear_color: bool,
-    /// The colors of its blocks' headings.
-    pub headings: HeadingLook,
-    /// The right edge of the pane's share of the window, padding and
-    /// all: the window's edge, or the divider on its right. Its scroll
-    /// bar runs down it.
-    pub edge: f32,
-}
 
 /// What every row of one pane's grid is drawn with: where the pane
 /// is, the cell's size, and what does not change from cell to cell.
@@ -148,6 +128,9 @@ impl Renderer {
     /// pane so several panes can be on screen; the pane's row shift is
     /// remembered for mouse mapping. Only the pane with
     /// `drives_clear_color` decides the window's padding color.
+    ///
+    /// The same grid, drawn as it was, sends nothing again. The
+    /// padding's vote still runs for the pane that decides it.
     pub fn set_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
         self.pane_gaps.note(
             pane_id,
@@ -161,6 +144,18 @@ impl Renderer {
         if view.drives_clear_color {
             self.effective_clear_color = self.padding_color(grid, view.main_screen);
         }
+        let asked = self.pane_asked(grid, view);
+        let screen = self.screen();
+        if self.pane_gaps.same(pane_id, &asked, &screen) {
+            return;
+        }
+        self.paint_pane_grid(pane_id, grid, view);
+        self.pane_gaps.keep(pane_id, &asked, self.screen());
+    }
+
+    /// Build `pane_id`'s cells, cursor, headings and scrollbar, and
+    /// send them. The padding vote has already run.
+    fn paint_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
         // A blinking cursor in its off half is simply not there.
         let shown = view.show_cursor && self.cursor_on && !grid.cursor_hidden;
         // A cursor on the second half of a wide character is on the
@@ -236,7 +231,7 @@ impl Renderer {
             clear: if view.drives_clear_color {
                 self.effective_clear_color
             } else {
-                Color::new(-1.0, -1.0, -1.0, 0.0)
+                UNUSED_CLEAR
             },
             lines: self.atlas.text_lines,
             light: snap::light_stroke(self.atlas.cell_width),

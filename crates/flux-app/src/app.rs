@@ -155,6 +155,9 @@ pub(crate) struct App {
     /// The completion menu last handed to the renderer. None when
     /// it is down.
     pub(crate) completion_drawn: Option<flux_types::MenuStrip>,
+    /// The panes last handed to the renderer. Empty before the first
+    /// grid is read. A pane left off this list stays up.
+    pub(crate) panes_drawn: Vec<flux_types::PaneStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -254,6 +257,7 @@ impl App {
             card_drawn: None,
             bars_drawn: None,
             completion_drawn: None,
+            panes_drawn: Vec::new(),
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

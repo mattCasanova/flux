@@ -8,28 +8,14 @@
 use flux_types::cells::str_cells;
 use flux_types::{Color, Heading, Rect, TerminalGrid, num};
 
+pub use flux_types::HeadingLook;
+
 use super::PaneCells;
 use crate::atlas::ui_line_height;
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
-use crate::ui::footer::{FooterLook, change_runs};
+use crate::ui::footer::change_runs;
 use crate::ui::kit::{Canvas, cut_start_to_cells, measure};
-
-/// The colors of the headings, resolved by the app from the theme.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct HeadingLook {
-    /// The folder, the branch and the changes: as the bottom row's.
-    pub chips: FooterLook,
-    /// How long the command took.
-    pub time: Color,
-    /// The code a failed command ended with, and the line over its
-    /// block.
-    pub failed: Color,
-    /// The line over a block that did not fail.
-    pub line: Color,
-    /// The hovered block's dots, its menu's handle.
-    pub dots: Color,
-}
 
 /// What `heading` shows after its folder, part by part, each part's
 /// runs in their colors.

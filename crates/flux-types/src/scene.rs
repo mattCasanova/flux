@@ -1,10 +1,10 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Thirteen regions so far: the footer strip, the sidebar, the
+//! Fourteen regions so far: the footer strip, the sidebar, the
 //! settings page, the palette, the changes columns, the notice, the
 //! dialog, the title bar, the find bar, the history panel, the
-//! sidebar card, the input bars and the completion menu. The panes
-//! and the other chrome still arrive by their own calls.
+//! sidebar card, the input bars, the completion menu and the panes.
+//! The frames round the panes still arrive by their own calls.
 
 use crate::card::SidebarCard;
 use crate::changes::{ChangesLook, ChangesView};
@@ -14,17 +14,18 @@ use crate::input_bar::InputBar;
 use crate::notice::NoticeTone;
 use crate::overlay::OverlayPanel;
 use crate::page::{PageHit, PageView};
+use crate::pane::PaneView;
 use crate::popup::MenuStrip;
 use crate::sidebar::{SidebarList, SidebarLook};
-use crate::{FooterLook, FooterView, Rect};
+use crate::{FooterLook, FooterView, Rect, TerminalGrid};
 
 /// What the window shows.
 ///
 /// The renderer draws the regions here. Today that is the footer,
 /// the sidebar, the settings page, the palette, the changes
 /// columns, the notice, the dialog, the title bar, the find bar, the
-/// history panel, the sidebar card, the input bars and the
-/// completion menu.
+/// history panel, the sidebar card, the input bars, the completion
+/// menu and the panes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -64,6 +65,20 @@ pub struct Scene {
     /// The completion menu, when one is up. Drawing paints it. None
     /// leaves the one up until it is taken down on its own.
     pub completion: Option<MenuStrip>,
+    /// The panes on screen. Drawing paints these. A pane not named
+    /// here is left as it was. An empty list does not take them down.
+    pub panes: Vec<PaneStrip>,
+}
+
+/// One pane: which one, its cells, and where it is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PaneStrip {
+    /// Which pane.
+    pub id: u64,
+    /// The cells, the cursor, and the headings.
+    pub grid: TerminalGrid,
+    /// Where the grid is drawn, and how.
+    pub view: PaneView,
 }
 
 /// The sidebar card, and where its top left corner was asked to sit.

@@ -3,7 +3,9 @@
 
 use crate::stage::{Camera, Stage};
 use flux_renderer::{AltBgPolicy, CursorStyle, GlyphStyle, PaneView, Renderer};
-use flux_types::{CellData, CellFlags, Color, Gap, ResolvedTheme, StickyHeader, TerminalGrid, num};
+use flux_types::{
+    CellData, CellFlags, Color, Gap, ResolvedTheme, Scene, StickyHeader, TerminalGrid, num,
+};
 
 /// A grid filling `area` (in points), every cell blank in the
 /// theme's colors.
@@ -187,6 +189,8 @@ pub(crate) fn pane_text_scenes(camera: &mut Camera) {
             &grid,
             view([stage.px(8.0), stage.px(42.0)], false, false),
         );
+        // A scene that does not name the panes leaves this grid up.
+        renderer.draw(&Scene::default());
     });
     camera.shot_in(
         "pane-styles-italic-font",

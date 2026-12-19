@@ -4,9 +4,13 @@
 use std::collections::HashMap;
 
 use crate::core::CellInstance;
-use crate::renderer::Renderer;
-use crate::ui::kit::Span;
-use flux_types::{Color, Gap, Node, Rect, num};
+use crate::renderer::{CursorStyle, Renderer};
+use crate::ui::kit::{Screen, Span};
+use flux_types::{Color, Gap, Node, PaneView, Rect, TerminalGrid, num};
+
+/// No cell is this color. A pane that does not decide the window's
+/// padding paints every cell, so none is skipped as the padding.
+pub(crate) const UNUSED_CLEAR: Color = Color::new(-1.0, -1.0, -1.0, 0.0);
 
 /// Where a line `thick` pixels wide starts in a gutter `gap` wide to
 /// lie down its middle, on whole pixels: a divider and the side of
@@ -87,6 +91,33 @@ pub(crate) struct Places {
     gaps: HashMap<u64, Gap>,
     /// Draw order. The last is in front.
     boxes: Vec<(u64, Rect)>,
+    /// What each pane was last painted from. Dropped when the pane
+    /// goes, and cleared when the glyphs go stale.
+    kept: HashMap<u64, Kept>,
+}
+
+/// What one painting of a pane was asked to show.
+#[derive(Debug)]
+pub(crate) struct Asked<'a> {
+    grid: &'a TerminalGrid,
+    view: PaneView,
+    cursor_on: bool,
+    style: CursorStyle,
+    baseline: f32,
+    clear: Color,
+    pad: f32,
+}
+
+/// What one pane was painted from.
+struct Kept {
+    grid: TerminalGrid,
+    view: PaneView,
+    cursor_on: bool,
+    style: CursorStyle,
+    baseline: u32,
+    clear: Color,
+    pad: u32,
+    screen: Screen,
 }
 
 impl Places {
@@ -95,7 +126,55 @@ impl Places {
         Self {
             gaps: HashMap::new(),
             boxes: Vec::new(),
+            kept: HashMap::new(),
         }
+    }
+
+    /// The glyphs are stale: paint every pane again the next time.
+    pub(crate) fn stale(&mut self) {
+        self.kept.clear();
+    }
+
+    /// Whether `id` was painted from `asked` on `screen`.
+    pub(crate) fn same(&self, id: u64, asked: &Asked<'_>, screen: &Screen) -> bool {
+        let Some(kept) = self.kept.get(&id) else {
+            return false;
+        };
+        let paint = (
+            kept.cursor_on,
+            kept.style,
+            kept.baseline,
+            kept.pad,
+            kept.clear,
+        );
+        let ask = (
+            asked.cursor_on,
+            asked.style,
+            asked.baseline.to_bits(),
+            asked.pad.to_bits(),
+            asked.clear,
+        );
+        kept.grid == *asked.grid
+            && kept.view == asked.view
+            && paint == ask
+            && kept.screen == *screen
+    }
+
+    /// Remember this painting of `id`.
+    pub(crate) fn keep(&mut self, id: u64, asked: &Asked<'_>, screen: Screen) {
+        self.kept.insert(
+            id,
+            Kept {
+                grid: asked.grid.clone(),
+                view: asked.view,
+                cursor_on: asked.cursor_on,
+                style: asked.style,
+                baseline: asked.baseline.to_bits(),
+                clear: asked.clear,
+                pad: asked.pad.to_bits(),
+                screen,
+            },
+        );
     }
 
     /// The band among `pane_id`'s rows. None before that pane is drawn.
@@ -118,12 +197,14 @@ impl Places {
     pub(crate) fn clear(&mut self) {
         self.gaps.clear();
         self.boxes.clear();
+        self.kept.clear();
     }
 
     /// Forget `pane_id`.
     pub(crate) fn remove(&mut self, pane_id: u64) {
         self.gaps.remove(&pane_id);
         self.boxes.retain(|(id, _)| *id != pane_id);
+        self.kept.remove(&pane_id);
     }
 
     /// Which grid holds (`x`, `y`). The one drawn later, where two do.
@@ -184,6 +265,26 @@ const fn union(a: Rect, b: Rect) -> Rect {
 }
 
 impl Renderer {
+    /// What a painting of `grid` at `view` is asked to show, beside
+    /// the screen: the cursor, the padding color this pane paints
+    /// against, and the padding the scrollbar uses.
+    pub(crate) const fn pane_asked<'a>(&self, grid: &'a TerminalGrid, view: PaneView) -> Asked<'a> {
+        let clear = if view.drives_clear_color {
+            self.effective_clear_color
+        } else {
+            UNUSED_CLEAR
+        };
+        Asked {
+            grid,
+            view,
+            cursor_on: self.cursor_on,
+            style: self.cursor_style,
+            baseline: self.atlas.baseline_offset,
+            clear,
+            pad: self.padding_x,
+        }
+    }
+
     /// The empty band among `pane_id`'s rows, as of its last
     /// `set_pane_grid` (none before it is drawn). The app's pixel→cell
     /// mapping goes by it so clicks land on the rows shown.

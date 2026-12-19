@@ -100,20 +100,25 @@ impl App {
         let look = heading_look(&self.prefs.theme);
         let (room, gutters) = (tab.content(), tab.dividers());
         let window = flux_types::num::f32_from_u32(self.view.screen.width);
-        let mut frames: Vec<(u64, flux_types::TerminalGrid, flux_renderer::PaneView)> = Vec::new();
+        let mut frames: Vec<flux_types::PaneStrip> = Vec::new();
         for pane in tab.visible_panes_mut() {
             let edge = pane_edge(pane.viewport, room, &gutters, window);
             let view = pane_view(pane, focus, front, look, edge);
             let mut grid = pane.terminal.grid_snapshot();
             show_headings(&mut grid);
-            frames.push((pane.id, grid, view));
+            frames.push(flux_types::PaneStrip {
+                id: pane.id,
+                grid,
+                view,
+            });
         }
         let Some(renderer) = &mut self.view.renderer else {
             return;
         };
-        for (id, grid, view) in &frames {
-            renderer.set_pane_grid(*id, grid, *view);
+        for pane in &frames {
+            renderer.set_pane_grid(pane.id, &pane.grid, pane.view);
         }
+        self.panes_drawn = frames;
         self.draw_surfaces();
     }
 
