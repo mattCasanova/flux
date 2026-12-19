@@ -3,7 +3,8 @@
 A GPU terminal with command blocks, written in Rust.
 
 Flux is being rebuilt from scratch, one step at a time. Today it opens
-a window and clears it white.
+a window, clears it white, and logs the keys and mouse it gets
+(`RUST_LOG=info,flux=debug`).
 
 ## Build and run
 

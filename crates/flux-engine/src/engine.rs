@@ -1,5 +1,5 @@
 use flux_renderer::Renderer;
-use flux_window::{App, PixelSize, StartError, Window};
+use flux_window::{App, Input, PixelSize, StartError, Window};
 
 use crate::constants::CLEAR_COLOR;
 
@@ -21,6 +21,16 @@ impl App for Engine {
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size.width, size.height);
         self.window.request_redraw();
+    }
+
+    fn input(&mut self, input: Input) {
+        // Only at debug and below: once a shell runs, what is typed
+        // includes passwords. Remove before the shell step.
+        if matches!(input, Input::PointerMoved(_)) {
+            log::trace!("input: {input:?}");
+        } else {
+            log::debug!("input: {input:?}");
+        }
     }
 
     fn draw(&mut self) {

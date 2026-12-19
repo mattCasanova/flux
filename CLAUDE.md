@@ -28,7 +28,10 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   public API. It opens the window (winit makes one only inside its
   running loop), hands it to the engine, and keeps only the engine,
   which it calls through the `App` trait. The GPU reaches the window
-  only through `Window`'s raw handles (`raw-window-handle`).
+  only through `Window`'s raw handles (`raw-window-handle`). Keys,
+  mouse, focus and scale reach the engine as Flux's own `Input`
+  (`input.rs`) through `App::input`; `os_input.rs` is the one file
+  that reads winit's events to make them.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw

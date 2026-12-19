@@ -4,7 +4,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
-use crate::{App, PixelSize, RunError, StartError, Window, WindowConfig};
+use crate::{App, PixelSize, RunError, StartError, Window, WindowConfig, os_input};
 
 pub(crate) fn run<A, S>(config: WindowConfig, start: S) -> Result<(), RunError>
 where
@@ -79,7 +79,11 @@ where
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => app.resized(PixelSize::from_physical(size)),
             WindowEvent::RedrawRequested => app.draw(),
-            _ => {}
+            other => {
+                if let Some(input) = os_input::input(&other) {
+                    app.input(input);
+                }
+            }
         }
     }
 }

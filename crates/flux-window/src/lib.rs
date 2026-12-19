@@ -1,9 +1,12 @@
+mod input;
+mod os_input;
 mod shell;
 mod window;
 
 use std::error::Error;
 use std::fmt;
 
+pub use input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, PixelPosition, Press, Wheel};
 pub use window::{PixelSize, PointSize, Window};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +17,8 @@ pub struct WindowConfig {
 
 pub trait App {
     fn resized(&mut self, size: PixelSize);
+
+    fn input(&mut self, input: Input);
 
     fn draw(&mut self);
 }
