@@ -1,0 +1,30 @@
+use flux_math::{Point, Scale};
+
+use crate::key::{KeyInput, Modifiers};
+use crate::pointer::{Button, Wheel};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Key(KeyInput),
+    Modifiers(Modifiers),
+    PointerMoved(Point),
+    PointerLeft,
+    Button { button: Button, press: Press },
+    Wheel(Wheel),
+    FocusGained,
+    FocusLost,
+    // Whether the window can be seen at all: covered, minimized, or not
+    // yet on screen counts as hidden.
+    Shown,
+    Hidden,
+    Scale(Scale),
+    // The close button; later the menu's Quit and Cmd+Q too. A request:
+    // the app may ask first, or say no.
+    QuitRequested,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Press {
+    Pressed,
+    Released,
+}

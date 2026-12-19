@@ -1,9 +1,9 @@
 use flux_math::{Point, Rect};
 use flux_renderer::{DrawList, Font, Text, Weight};
 
-use crate::action::Action;
 use crate::constants::{ROW_HEIGHT, ROW_INSET, ROW_PADDING, ROW_TOP, TEXT_SIZE};
 use crate::view::{Context, View};
+use flux_keys::Action;
 
 // The one tab's row, until tabs come: its name, shown as the tab in
 // focus.

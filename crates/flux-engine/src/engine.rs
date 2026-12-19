@@ -1,9 +1,10 @@
+use flux_input::Input;
+use flux_keys::Keymap;
 use flux_math::PixelSize;
 use flux_renderer::Renderer;
-use flux_window::{App, Input, StartError, Window};
+use flux_window::{App, StartError, Window};
 
-use crate::constants::{DEFAULT_KEYS, THEME};
-use crate::keys::Keymap;
+use crate::constants::THEME;
 use crate::state::State;
 
 // The state's link to the window and the GPU: it hands inputs on and
@@ -21,7 +22,7 @@ impl Engine {
         if home.is_none() {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
         }
-        let state = State::new(window.size(), Keymap::new(DEFAULT_KEYS), home);
+        let state = State::new(window.size(), Keymap::defaults(), home);
         window.request_redraw();
         Ok(Self {
             window,

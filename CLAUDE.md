@@ -34,6 +34,25 @@ renderer turns points back into pixels as it draws.
   point); `PixelSize` (whole pixels, for the window and the renderer
   only); and `num`, every number conversion that needs an `as`. It
   depends on nothing.
+- `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
+  and `Modifiers` (`key.rs`), mouse buttons and the wheel
+  (`pointer.rs`). No window type is in them; the window makes them.
+  (The old Flux's `flux-input` was its command-line editor; that
+  comes back under another name.)
+- `flux-keys`: what Flux can do and which keys do it, ported from the
+  old Flux's. Every `Action` is one row of the table in
+  `constants.rs`, with its name in the settings file, its label and
+  its group (`Category`); the enum and its list come from that table.
+  A `Chord` is modifiers and a key, read from text like
+  `"cmd+shift+b"` and shown as `Cmd+Shift+B`, or `⇧⌘B` where room is
+  tight. The
+  `Keymap` turns a key press into an action, with the defaults of
+  each platform (Cmd on a Mac, Ctrl+Shift on Linux). The views use
+  `Action` for clicks; the window will for the menu bar.
+- `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
+  and nothing else, as the old Flux's `flux-testlog`: `or_skip` runs
+  a test where a GPU opens, skips it where none does, and fails it
+  where none does and `FLUX_REQUIRE_GPU=1`.
 - `flux-window`: the operating system's side, the window and its event
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
@@ -42,9 +61,9 @@ renderer turns points back into pixels as it draws.
   the app says it is `quitting`: the close button is an input,
   `QuitRequested`, that the app may answer by asking first. The GPU reaches the window
   only through `Window`'s raw handles (`raw-window-handle`). Keys,
-  mouse, focus and scale reach the engine as Flux's own `Input`
-  (`input.rs`) through `App::input`; `os_input.rs` is the one file
-  that reads winit's events to make them, with the mouse in points.
+  mouse, focus and scale reach the engine as `flux-input`'s `Input`
+  through `App::input`; `os_input.rs` is the one file that reads
+  winit's events to make them, with the mouse in points.
   `Window` gives its size in points (`size`) and in pixels
   (`pixel_size`, for the renderer), and its `scale`.
 - `flux-renderer`: drawing with the GPU. The only crate that names
@@ -85,9 +104,8 @@ renderer turns points back into pixels as it draws.
   holds all of the app's state with no window or GPU, takes the
   `Input`s, builds the views, and gives back the `DrawList`. Every way
   to do something ends in `State::run(Action)`: a key (through the
-  `Keymap` the state owns, so remapping is handing it another table;
-  defaults in `constants.rs`, Cmd on a Mac, Ctrl+Shift on Linux), a
-  click, and later the menu and the command palette. Every way out
+  `flux-keys` `Keymap` the state owns, so remapping is handing it
+  another), a click, and later the menu and the command palette. Every way out
   goes through `State::quit`, where Flux will ask first while a
   program runs. Flux always has a tab with a pane; closing the last
   pane of the last tab quits. It names neither winit nor wgpu.
@@ -109,7 +127,11 @@ or a build into its `target/`, so what Matt runs is never broken.
 
 A new crate is a new layer. A piece we know will stand on its own
 gets its crate early, even with one user (the renderer, the log), so
-it stays apart from the start. Matt decides.
+it stays apart from the start. Where the old Flux already cut a piece
+into a crate, that cut comes first, never a stand-in to move later:
+read the old crate and port its shape (as `flux-keys` was). Many
+small crates, each named for one thing; never a catch-all like the
+old `flux-types`. Matt decides.
 
 ## Code rules
 
@@ -152,7 +174,9 @@ it stays apart from the start. Matt decides.
 - One agent, on the main checkout. No worktrees, no parallel agents,
   no review rounds by other agents unless Matt asks for one.
 - Port, don't drag: take an old piece only when a step needs it, read
-  it whole, and bring over only what fits the new layers.
+  it whole, and bring over only what fits the new layers. Before
+  building anything the old Flux had, read how it did it
+  (`old/crates/`) and port that, rather than invent another.
 - A new third-party crate waits for Matt's yes.
 - No globals, singletons or mutable statics: everything hangs off an
   object that is passed in.

@@ -12,6 +12,8 @@ name = "flux"
 path = "src/main.rs"
 
 [dependencies]
+flux-input = { workspace = true }
+flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-window = { workspace = true }
 flux-renderer = { workspace = true }

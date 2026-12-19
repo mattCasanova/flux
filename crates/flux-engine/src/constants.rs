@@ -1,10 +1,7 @@
 use flux_log::LogConfig;
 use flux_math::Size;
 use flux_renderer::Color;
-use flux_views::{Action, Theme};
-use flux_window::Modifiers;
-
-use crate::keys::Binding;
+use flux_views::Theme;
 
 pub(crate) const APP_NAME: &str = "Flux";
 pub(crate) const LOG: LogConfig = LogConfig {
@@ -30,33 +27,3 @@ pub(crate) const THEME: Theme = Theme {
 pub(crate) const HOME_TITLE: &str = "~";
 pub(crate) const ROOT_TITLE: &str = "/";
 pub(crate) const NO_FOLDER_TITLE: &str = "shell";
-
-// Flux's own keys lead with Cmd on a Mac. Ctrl alone belongs to the
-// shell (Ctrl+B moves the cursor back), so Linux leads with Ctrl+Shift.
-#[cfg(target_os = "macos")]
-pub(crate) const LEADER: Modifiers = Modifiers {
-    shift: false,
-    control: false,
-    alt: false,
-    super_key: true,
-};
-#[cfg(not(target_os = "macos"))]
-pub(crate) const LEADER: Modifiers = Modifiers {
-    shift: true,
-    control: true,
-    alt: false,
-    super_key: false,
-};
-
-pub(crate) const DEFAULT_KEYS: &[Binding] = &[
-    Binding {
-        key: 'b',
-        modifiers: LEADER,
-        action: Action::ToggleSidebar,
-    },
-    Binding {
-        key: 'w',
-        modifiers: LEADER,
-        action: Action::ClosePane,
-    },
-];

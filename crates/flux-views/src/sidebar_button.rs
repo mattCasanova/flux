@@ -1,9 +1,9 @@
 use flux_math::{Point, Rect};
 use flux_renderer::{DrawList, Icon};
 
-use crate::action::Action;
 use crate::constants::ICON_SIZE;
 use crate::view::{Context, View};
+use flux_keys::Action;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SidebarButton;
@@ -34,9 +34,9 @@ mod tests {
     use flux_renderer::{DrawList, Icon};
 
     use super::{SidebarButton, icon_rect};
-    use crate::action::Action;
     use crate::theme::tests::THEME;
     use crate::view::{Context, View};
+    use flux_keys::Action;
 
     const BOUNDS: Rect = Rect::new(8.0, 8.0, 28.0, 28.0);
     const CONTEXT: Context<'static> = Context { theme: &THEME };

@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
+use flux_input::{Button, Input, Modifiers, Press};
+use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_renderer::DrawList;
-use flux_views::{Action, Context, Root, View};
-use flux_window::{Button, Input, Modifiers, Press};
+use flux_views::{Context, Root, View};
 
 use crate::constants::THEME;
-use crate::keys::Keymap;
 use crate::pane::Pane;
 
 // Everything Flux knows, with no window and no GPU, so a test drives
@@ -155,14 +155,13 @@ impl State {
 mod tests {
     use std::path::PathBuf;
 
+    use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
+    use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
     use flux_renderer::Color;
-    use flux_views::Action;
-    use flux_window::{Button, Input, Key, KeyInput, Modifiers, Press};
 
     use super::State;
-    use crate::constants::{DEFAULT_KEYS, LEADER, THEME};
-    use crate::keys::{Binding, Keymap};
+    use crate::constants::THEME;
 
     const HOME: &str = "/Users/someone";
     const WINDOW: Size = Size::new(1000.0, 600.0);
@@ -170,17 +169,27 @@ mod tests {
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 
     fn flux() -> State {
-        State::new(WINDOW, Keymap::new(DEFAULT_KEYS), Some(PathBuf::from(HOME)))
+        State::new(WINDOW, Keymap::defaults(), Some(PathBuf::from(HOME)))
     }
 
-    fn press_key(state: &mut State, letter: &str, modifiers: Modifiers) -> bool {
+    // Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.
+    fn chord_of(action: Action) -> Chord {
+        Keymap::defaults()
+            .chord_for(action)
+            .unwrap_or_else(|| panic!("{action:?} has no chord"))
+    }
+
+    fn press(state: &mut State, chord: Chord) -> bool {
+        let KeySpec::Char(letter) = chord.key else {
+            panic!("these tests press letters, not {chord:?}");
+        };
         assert!(
-            !state.input(Input::Modifiers(modifiers)),
+            !state.input(Input::Modifiers(chord.modifiers)),
             "a modifier alone draws nothing"
         );
         state.input(Input::Key(KeyInput {
-            logical: Key::Character(letter.to_owned()),
-            unmodified: Key::Character(letter.to_owned()),
+            logical: Key::Character(letter.to_string()),
+            unmodified: Key::Character(letter.to_string()),
             text: None,
             press: Press::Pressed,
             repeat: false,
@@ -224,16 +233,19 @@ mod tests {
     }
 
     #[test]
-    fn the_leader_and_b_run_toggle_sidebar() {
+    fn the_sidebar_chord_runs_toggle_sidebar() {
         let mut state = flux();
-        assert!(press_key(&mut state, "b", LEADER));
+        assert!(press(&mut state, chord_of(Action::ToggleSidebar)));
         assert_eq!(sidebar_drawn(&state), None);
     }
 
     #[test]
-    fn b_without_the_leader_changes_nothing() {
+    fn b_alone_is_typing_and_changes_nothing() {
         let mut state = flux();
-        assert!(!press_key(&mut state, "b", Modifiers::default()));
+        assert!(!press(
+            &mut state,
+            Chord::new(Modifiers::default(), KeySpec::Char('b'))
+        ));
         assert!(sidebar_drawn(&state).is_some());
     }
 
@@ -268,15 +280,13 @@ mod tests {
 
     #[test]
     fn a_remapped_key_runs_the_action_and_the_old_one_does_not() {
-        let remapped = Keymap::new(&[Binding {
-            key: 'e',
-            modifiers: LEADER,
-            action: Action::ToggleSidebar,
-        }]);
+        let default = chord_of(Action::ToggleSidebar);
+        let e = Chord::new(default.modifiers, KeySpec::Char('e'));
+        let remapped = Keymap::new(&[(Action::ToggleSidebar, e)]);
         let mut state = State::new(WINDOW, remapped, Some(PathBuf::from(HOME)));
-        assert!(!press_key(&mut state, "b", LEADER));
+        assert!(!press(&mut state, default));
         assert!(sidebar_drawn(&state).is_some());
-        assert!(press_key(&mut state, "e", LEADER));
+        assert!(press(&mut state, e));
         assert_eq!(sidebar_drawn(&state), None);
     }
 
@@ -296,16 +306,19 @@ mod tests {
     }
 
     #[test]
-    fn the_leader_and_w_close_the_last_pane_and_quit() {
+    fn the_close_pane_chord_closes_the_last_pane_and_quits() {
         let mut state = flux();
-        assert!(press_key(&mut state, "w", LEADER));
+        assert!(press(&mut state, chord_of(Action::ClosePane)));
         assert!(state.quitting());
     }
 
     #[test]
-    fn w_without_the_leader_does_not_quit() {
+    fn w_alone_is_typing_and_does_not_quit() {
         let mut state = flux();
-        assert!(!press_key(&mut state, "w", Modifiers::default()));
+        assert!(!press(
+            &mut state,
+            Chord::new(Modifiers::default(), KeySpec::Char('w'))
+        ));
         assert!(!state.quitting());
     }
 

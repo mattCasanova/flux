@@ -1,8 +1,8 @@
 use flux_math::{Point, Rect};
 use flux_renderer::DrawList;
 
-use crate::action::Action;
 use crate::view::{Context, View};
+use flux_keys::Action;
 
 // Beside the sidebar: where tabs and panes will go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

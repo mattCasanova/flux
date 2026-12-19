@@ -9,26 +9,12 @@ mod tests {
     const RED: [u8; 4] = [255, 0, 0, 255];
     const BLUE: [u8; 4] = [0, 0, 255, 255];
 
-    // These need a GPU. Where none can be opened (Claude Code's sandbox,
-    // a machine with no driver) each test says SKIPPED and passes, unless
-    // FLUX_REQUIRE_GPU=1, which `scripts/check.sh` sets.
     fn capture(width: u32, height: u32, list: &DrawList) -> Option<Frame> {
         capture_at(Scale(1.0), PixelSize { width, height }, list)
     }
 
     fn capture_at(scale: Scale, size: PixelSize, list: &DrawList) -> Option<Frame> {
-        let mut renderer = match Renderer::headless(size, scale) {
-            Ok(renderer) => renderer,
-            Err(error) => {
-                assert_ne!(
-                    std::env::var("FLUX_REQUIRE_GPU").as_deref(),
-                    Ok("1"),
-                    "FLUX_REQUIRE_GPU is set, but no GPU could be opened: {error}"
-                );
-                eprintln!("SKIPPED: no GPU ({error})");
-                return None;
-            }
-        };
+        let mut renderer = flux_testgpu::or_skip(Renderer::headless(size, scale))?;
         Some(renderer.capture(Color::WHITE, list).expect("a capture"))
     }
 

@@ -1,12 +1,12 @@
 use flux_math::{Point, Rect};
 use flux_renderer::DrawList;
 
-use crate::action::Action;
 use crate::constants::{BUTTON_INSET, BUTTON_SIZE, SIDEBAR_WIDTH};
 use crate::main_area::MainArea;
 use crate::sidebar::Sidebar;
 use crate::sidebar_button::SidebarButton;
 use crate::view::{Context, View};
+use flux_keys::Action;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Root<'a> {
@@ -85,9 +85,9 @@ mod tests {
     use flux_renderer::{Color, DrawList, Icon};
 
     use super::{Layout, Root};
-    use crate::action::Action;
     use crate::theme::tests::THEME;
     use crate::view::{Context, View};
+    use flux_keys::Action;
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
     const SHOWN: Root<'static> = Root {

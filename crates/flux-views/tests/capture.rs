@@ -21,22 +21,8 @@ mod tests {
         height: 300,
     };
 
-    // Needs a GPU. Where none can be opened (Claude Code's sandbox) it
-    // says SKIPPED and passes, unless FLUX_REQUIRE_GPU=1, which
-    // `scripts/check.sh` sets.
     fn capture(root: Root<'_>) -> Option<Frame> {
-        let mut renderer = match Renderer::headless(SIZE, Scale(1.0)) {
-            Ok(renderer) => renderer,
-            Err(error) => {
-                assert_ne!(
-                    std::env::var("FLUX_REQUIRE_GPU").as_deref(),
-                    Ok("1"),
-                    "FLUX_REQUIRE_GPU is set, but no GPU could be opened: {error}"
-                );
-                eprintln!("SKIPPED: no GPU ({error})");
-                return None;
-            }
-        };
+        let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
         let context = Context { theme: &THEME };
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);

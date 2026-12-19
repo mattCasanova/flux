@@ -571,11 +571,28 @@ checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-input",
+ "flux-keys",
  "flux-log",
  "flux-math",
  "flux-renderer",
  "flux-views",
  "flux-window",
+ "log",
+]
+
+[[package]]
+name = "flux-input"
+version = "0.7.0"
+dependencies = [
+ "flux-math",
+]
+
+[[package]]
+name = "flux-keys"
+version = "0.7.0"
+dependencies = [
+ "flux-input",
  "log",
 ]
 
@@ -598,6 +615,7 @@ dependencies = [
  "cosmic-text",
  "etagere",
  "flux-math",
+ "flux-testgpu",
  "log",
  "pollster",
  "raw-window-handle",
@@ -606,17 +624,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-testgpu"
+version = "0.7.0"
+
+[[package]]
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-keys",
  "flux-math",
  "flux-renderer",
+ "flux-testgpu",
 ]
 
 [[package]]
 name = "flux-window"
 version = "0.7.0"
 dependencies = [
+ "flux-input",
  "flux-math",
  "log",
  "raw-window-handle",

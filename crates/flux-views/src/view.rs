@@ -1,8 +1,8 @@
 use flux_math::{Point, Rect};
 use flux_renderer::DrawList;
 
-use crate::action::Action;
 use crate::theme::Theme;
+use flux_keys::Action;
 
 // What every view reads and none owns, like SwiftUI's environment.
 #[derive(Clone, Copy, Debug)]

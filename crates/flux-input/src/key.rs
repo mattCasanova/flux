@@ -1,24 +1,4 @@
-use flux_math::{Point, Scale};
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    Key(KeyInput),
-    Modifiers(Modifiers),
-    PointerMoved(Point),
-    PointerLeft,
-    Button { button: Button, press: Press },
-    Wheel(Wheel),
-    FocusGained,
-    FocusLost,
-    // Whether the window can be seen at all: covered, minimized, or not
-    // yet on screen counts as hidden.
-    Shown,
-    Hidden,
-    Scale(Scale),
-    // The close button; later the menu's Quit and Cmd+Q too. A request:
-    // the app may ask first, or say no.
-    QuitRequested,
-}
+use crate::input::Press;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeyInput {
@@ -99,27 +79,4 @@ pub struct Modifiers {
     pub control: bool,
     pub alt: bool,
     pub super_key: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Button {
-    Left,
-    Right,
-    Middle,
-    Back,
-    Forward,
-    Other(u16),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Press {
-    Pressed,
-    Released,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Wheel {
-    Lines { x: f32, y: f32 },
-    // A trackpad reports how far it moved, in points, not notches.
-    Distance { x: f32, y: f32 },
 }

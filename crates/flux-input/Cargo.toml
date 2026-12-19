@@ -1,0 +1,14 @@
+[package]
+name = "flux-input"
+description = "Flux's own key, mouse and window events: what the window hands the app, with no window type in them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-math = { workspace = true }
+
+[lints]
+workspace = true

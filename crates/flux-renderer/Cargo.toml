@@ -17,5 +17,8 @@ resvg = { workspace = true }
 raw-window-handle = { workspace = true }
 log = { workspace = true }
 
+[dev-dependencies]
+flux-testgpu = { workspace = true }
+
 [lints]
 workspace = true

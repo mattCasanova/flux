@@ -1,4 +1,3 @@
-mod input;
 mod os_input;
 mod shell;
 mod window;
@@ -6,8 +5,8 @@ mod window;
 use std::error::Error;
 use std::fmt;
 
+use flux_input::Input;
 use flux_math::{PixelSize, Size};
-pub use input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 pub use window::Window;
 
 #[derive(Clone, Debug, PartialEq)]

@@ -27,6 +27,8 @@ when unset).
 
 - `crates/flux-math`: points, sizes, rects and the screen's scale,
   shared by every crate.
+- `crates/flux-input`: Flux's own key, mouse and window events.
+- `crates/flux-keys`: the actions, and the keys that run them.
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).
@@ -34,6 +36,7 @@ when unset).
   state.
 - `crates/flux-engine`: the app, and the `flux` binary.
 - `crates/flux-log`: where log lines go, and crash reports.
+- `crates/flux-testgpu`: for the pixel tests: skip where no GPU opens.
 - `old/`: the previous Flux (0.6.0), kept to port from. It still
   builds and runs on its own: `cd old && cargo run`.
 

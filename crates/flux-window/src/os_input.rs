@@ -1,3 +1,4 @@
+use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_math::num::f32_from_f64;
 use flux_math::{Point, Scale};
 use winit::dpi::PhysicalPosition;
@@ -5,7 +6,6 @@ use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, Window
 use winit::keyboard::{Key as OsKey, ModifiersState, NamedKey as OsNamedKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-use crate::input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use crate::window;
 
 // The system gives places and distances in pixels; Flux works in points
@@ -162,10 +162,10 @@ mod tests {
         Key as OsKey, ModifiersState, NamedKey as OsNamedKey, NativeKey, SmolStr,
     };
 
+    use flux_input::{Button, Input, Key, Modifiers, NamedKey, Press, Wheel};
     use flux_math::{Point, Scale};
 
     use super::{button_from, key_from, modifiers_from, named_key, point, press_from, wheel_from};
-    use crate::input::{Button, Input, Key, Modifiers, NamedKey, Press, Wheel};
     use crate::window;
 
     const RETINA: Scale = Scale(2.0);
