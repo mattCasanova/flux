@@ -91,6 +91,10 @@ it stays apart from the start. Matt decides.
 
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks below passing, and a commit he says yes to.
+- No screen captures and no screen-recording permission: what is drawn
+  is checked by Matt looking, or by a test that renders off screen and
+  reads the pixels back. Nor fake keys or clicks: they land in
+  whatever app is in front.
 - One agent, on the main checkout. No worktrees, no parallel agents,
   no review rounds by other agents unless Matt asks for one.
 - Port, don't drag: take an old piece only when a step needs it, read
