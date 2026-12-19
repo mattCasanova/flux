@@ -85,6 +85,10 @@ impl View {
         match effect {
             Effect::Title(title) => window.set_title(title),
             Effect::Cursor(shape) => window.set_cursor(os_input::cursor_icon(*shape)),
+            Effect::Raise => {
+                window.set_minimized(false);
+                window.focus_window();
+            }
         }
     }
 

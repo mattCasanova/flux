@@ -205,10 +205,7 @@ impl App {
     /// there: the question must be seen, and a file dropped on it
     /// brings it forward as a click would.
     pub(super) fn bring_window_forward(&self) {
-        if let Some(window) = &self.view.window {
-            window.set_minimized(false);
-            window.focus_window();
-        }
+        self.view.run(&super::effect::Effect::Raise);
     }
 
     /// The one place that ends Flux. The event loop ends after the

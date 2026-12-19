@@ -1,8 +1,7 @@
 //! What the engine asks the window to do.
 //!
-//! The engine decides the title and the pointer. The window is the
-//! only place that tells the operating system. Tests have no window,
-//! so they read the asks back.
+//! The engine decides. The window is the only place that tells the
+//! operating system. Tests have no window, so they read the asks back.
 
 use flux_types::PointerShape;
 
@@ -13,4 +12,6 @@ pub(crate) enum Effect {
     Title(String),
     /// Draw the pointer in this shape.
     Cursor(PointerShape),
+    /// Bring the window to the front, out of the Dock if it is there.
+    Raise,
 }

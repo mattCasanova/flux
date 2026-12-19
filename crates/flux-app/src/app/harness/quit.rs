@@ -8,6 +8,7 @@ use flux_types::NamedKey;
 use winit::event::WindowEvent;
 
 use crate::app::KeyInput;
+use crate::app::effect::Effect;
 use crate::app::event_loop::Loop;
 use crate::app::quit::QUIT_SETTLE;
 use crate::keys::Action;
@@ -64,6 +65,7 @@ fn quit_with_a_command_running_asks_and_does_not_quit() {
     let Some(mut t) = TestApp::busy() else { return };
     t.act(Action::Quit);
     assert!(!t.app.quitting, "a command is running");
+    assert_eq!(t.app.view.last_effect(), Some(Effect::Raise));
     assert!(t.asking());
     assert!(t.overlay(), "the question is modal");
     let dialog = t.app.quit_question().unwrap();
