@@ -14,7 +14,7 @@ winit = "0.30"
 # The neutral seam between the window and the GPU.
 raw-window-handle = "0.6"
 
-# GPU
+# The GPU: flux-renderer only.
 wgpu = "29"
 pollster = "0.4"
 
@@ -24,6 +24,7 @@ flexi_logger = "0.31"
 
 # Workspace crates
 flux-window = { path = "crates/flux-window" }
+flux-renderer = { path = "crates/flux-renderer" }
 
 # Carried over from the old workspace whole.
 [workspace.lints.rust]

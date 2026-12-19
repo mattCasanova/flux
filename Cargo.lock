@@ -431,9 +431,18 @@ name = "flux-engine"
 version = "0.7.0"
 dependencies = [
  "flexi_logger",
+ "flux-renderer",
  "flux-window",
  "log",
+]
+
+[[package]]
+name = "flux-renderer"
+version = "0.7.0"
+dependencies = [
+ "log",
  "pollster",
+ "raw-window-handle",
  "wgpu",
 ]
 

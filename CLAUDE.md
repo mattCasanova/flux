@@ -29,13 +29,29 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   running loop), hands it to the engine, and keeps only the engine,
   which it calls through the `App` trait. The GPU reaches the window
   only through `Window`'s raw handles (`raw-window-handle`).
+- `flux-renderer`: drawing with the GPU. The only crate that names
+  wgpu, and no wgpu type is in its public API. It does not depend on
+  `flux-window`: `Renderer::new` takes any window that gives raw
+  handles, plus its size in pixels. Today it can clear the window to
+  one `Color`.
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
-  owns the window from then on, implements `App`, and asks for its own
-  redraws. For now it clears the window white (`gpu.rs`); drawing
-  moves to a renderer crate when there is more to draw than one color.
+  owns the window and the renderer from then on, implements `App`, and
+  asks for its own redraws. It names neither winit nor wgpu.
 
 A new crate is a new layer, made when a step needs it. Matt decides.
+
+## Code rules
+
+- Fixed values (names, sizes, labels, colors, settings) live in the
+  crate's `constants.rs`, never inline. Text in log and error messages
+  stays where it is used.
+- Errors are values: a crate's own error enum, with `Display` for the
+  message and `source()` keeping the cause, so a log shows the whole
+  chain. No `unwrap`/`expect`/`panic!` in shipped code.
+- Unit-test anything that can be tested without a window or a GPU
+  (pull the pure part out into a function if needed). Tests sit in a
+  `#[cfg(test)] mod tests` at the foot of the file.
 
 ## How the work goes
 

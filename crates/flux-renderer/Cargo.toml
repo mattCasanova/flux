@@ -1,0 +1,16 @@
+[package]
+name = "flux-renderer"
+description = "Drawing with the GPU: the only crate that names wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+wgpu = { workspace = true }
+pollster = { workspace = true }
+raw-window-handle = { workspace = true }
+log = { workspace = true }
+
+[lints]
+workspace = true
