@@ -103,7 +103,11 @@ renderer turns points back into pixels as it draws.
   through `App::input`; `os_input.rs` is the one file that reads
   winit's events to make them, with the mouse in points.
   `Window` gives its size in points (`size`) and in pixels
-  (`pixel_size`, for the renderer), and its `scale`.
+  (`pixel_size`, for the renderer), and its `scale`. On a Mac what
+  Flux draws reaches the window's top, under a title bar that shows
+  only its red, yellow and green buttons (`shell.rs`, the old Flux's
+  window options); `buttons_width` says how far from the left they
+  reach, in points, and is nothing elsewhere.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
@@ -131,7 +135,10 @@ renderer turns points back into pixels as it draws.
   itself out in the bounds it is given, adds itself to a `DrawList`
   (`draw`), and turns a click into an `Action` (`click`), both from
   the same layout. Views hold no state: the engine rebuilds them from
-  its own (`Root { sidebar_shown }`) on every change. A `Context`
+  its own (`Root { sidebar_shown }`) on every change. `Root` lays a
+  `TitleBar` across the top, Flux's own strip where the system's title
+  bar was, with the sidebar button right of the window's own buttons;
+  the sidebar and the main area start below it. A `Context`
   carries what all of them read: the `flux-theme` `Theme`, its colors
   read under the theme file's names. Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
@@ -143,7 +150,8 @@ renderer turns points back into pixels as it draws.
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `Theme`
-  among it, takes the `Input`s, builds the views, and gives back the
+  among it and what the views need of the window (`WindowShape`: its
+  size and its buttons' width), takes the `Input`s, builds the views, and gives back the
   `DrawList`. The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
   is said in the log, and the default stands in. Every way

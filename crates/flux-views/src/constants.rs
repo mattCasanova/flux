@@ -1,9 +1,14 @@
-pub(crate) const BUTTON_SIZE: f32 = 28.0;
-pub(crate) const BUTTON_INSET: f32 = 8.0;
-// The old Flux's sidebar button: a 16-point icon.
+// The old Flux's title bar: its height, and its sidebar button's
+// 16-point icon with the room on each side of it.
+pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
 pub(crate) const ICON_SIZE: f32 = 16.0;
-// The tab's row, below the sidebar button.
-pub(crate) const ROW_TOP: f32 = 44.0;
+pub(crate) const ICON_PADDING: f32 = 6.0;
+// The lines under the title bar and down the sidebar's edge.
+pub(crate) const LINE: f32 = 1.0;
+// The old Flux's sidebar: a gap under the title bar, then the band
+// that will hold the plus button, then the rows.
+pub(crate) const SIDEBAR_TOP_PADDING: f32 = 6.0;
+pub(crate) const SIDEBAR_HEAD: f32 = 28.0;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;

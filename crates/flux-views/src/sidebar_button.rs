@@ -42,11 +42,11 @@ mod tests {
     use crate::view::{Context, View};
     use flux_keys::Action;
 
-    const BOUNDS: Rect = Rect::new(8.0, 8.0, 28.0, 28.0);
+    const BOUNDS: Rect = Rect::new(78.0, 0.0, 28.0, 34.0);
 
     #[test]
     fn the_icon_sits_in_the_middle_of_the_button() {
-        assert_eq!(icon_rect(BOUNDS), Rect::new(14.0, 14.0, 16.0, 16.0));
+        assert_eq!(icon_rect(BOUNDS), Rect::new(84.0, 9.0, 16.0, 16.0));
     }
 
     #[test]
@@ -58,7 +58,7 @@ mod tests {
             list.icons().collect::<Vec<_>>(),
             [(
                 Icon::PanelLeft,
-                Rect::new(14.0, 14.0, 16.0, 16.0),
+                Rect::new(84.0, 9.0, 16.0, 16.0),
                 theme.ui.tab_text
             )]
         );
@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn a_click_on_the_button_toggles_the_sidebar() {
         let theme = theme();
-        let at = Point::new(9.0, 35.0);
+        let at = Point::new(79.0, 33.0);
         assert_eq!(
             SidebarButton.click(BOUNDS, Context { theme: &theme }, at),
             Some(Action::ToggleSidebar)
@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn a_click_beside_the_button_does_nothing() {
         let theme = theme();
-        let at = Point::new(36.0, 20.0);
+        let at = Point::new(106.0, 20.0);
         assert_eq!(
             SidebarButton.click(BOUNDS, Context { theme: &theme }, at),
             None

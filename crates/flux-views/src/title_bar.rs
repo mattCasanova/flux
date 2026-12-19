@@ -1,0 +1,132 @@
+use flux_keys::Action;
+use flux_math::{Point, Rect};
+use flux_renderer::DrawList;
+
+use crate::constants::{ICON_PADDING, ICON_SIZE, LINE};
+use crate::sidebar_button::SidebarButton;
+use crate::view::{Context, View};
+
+// The strip across the window's top, where the system's title bar
+// was. On a Mac the window's own buttons sit over its left end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TitleBar {
+    pub(crate) window_buttons_width: f32,
+}
+
+impl TitleBar {
+    fn button(self, bounds: Rect) -> Rect {
+        Rect::new(
+            bounds.origin.x + self.window_buttons_width,
+            bounds.origin.y,
+            ICON_SIZE + 2.0 * ICON_PADDING,
+            bounds.size.height,
+        )
+    }
+}
+
+impl View for TitleBar {
+    fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+        list.rect(bounds, context.theme.ui.titlebar_bg);
+        list.rect(line_under(bounds), context.theme.ui.divider);
+        SidebarButton.draw(self.button(bounds), context, list);
+    }
+
+    fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action> {
+        SidebarButton.click(self.button(bounds), context, at)
+    }
+}
+
+fn line_under(bounds: Rect) -> Rect {
+    Rect::new(
+        bounds.origin.x,
+        bounds.bottom() - LINE,
+        bounds.size.width,
+        LINE,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_keys::Action;
+    use flux_math::{Point, Rect};
+    use flux_renderer::{DrawList, Icon};
+
+    use super::TitleBar;
+    use crate::view::tests::theme;
+    use crate::view::{Context, View};
+
+    const BOUNDS: Rect = Rect::new(0.0, 0.0, 1000.0, 34.0);
+    const ON_A_MAC: TitleBar = TitleBar {
+        window_buttons_width: 78.0,
+    };
+    const ELSEWHERE: TitleBar = TitleBar {
+        window_buttons_width: 0.0,
+    };
+
+    #[test]
+    fn the_strip_is_the_title_bar_color_with_a_line_under_it() {
+        let theme = theme();
+        let mut list = DrawList::new();
+        ON_A_MAC.draw(BOUNDS, Context { theme: &theme }, &mut list);
+        assert_eq!(
+            list.rects().collect::<Vec<_>>(),
+            [
+                (BOUNDS, theme.ui.titlebar_bg),
+                (Rect::new(0.0, 33.0, 1000.0, 1.0), theme.ui.divider),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_sidebar_button_sits_right_of_the_windows_own_buttons() {
+        let theme = theme();
+        let mut list = DrawList::new();
+        ON_A_MAC.draw(BOUNDS, Context { theme: &theme }, &mut list);
+        assert_eq!(
+            list.icons().collect::<Vec<_>>(),
+            [(
+                Icon::PanelLeft,
+                Rect::new(84.0, 9.0, 16.0, 16.0),
+                theme.ui.tab_text
+            )]
+        );
+    }
+
+    #[test]
+    fn where_the_window_has_no_buttons_of_its_own_the_button_starts_the_strip() {
+        let theme = theme();
+        let mut list = DrawList::new();
+        ELSEWHERE.draw(BOUNDS, Context { theme: &theme }, &mut list);
+        let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).collect();
+        assert_eq!(icons, [Rect::new(6.0, 9.0, 16.0, 16.0)]);
+    }
+
+    #[test]
+    fn a_click_on_the_button_toggles_the_sidebar_at_any_height_of_the_strip() {
+        let theme = theme();
+        let context = Context { theme: &theme };
+        for at in [Point::new(78.0, 0.0), Point::new(105.0, 33.0)] {
+            assert_eq!(
+                ON_A_MAC.click(BOUNDS, context, at),
+                Some(Action::ToggleSidebar),
+                "{at:?}"
+            );
+        }
+    }
+
+    // The window's own buttons take a click there before Flux sees it;
+    // the rest of the strip is where the window is dragged from.
+    #[test]
+    fn a_click_on_the_strip_beside_the_button_does_nothing() {
+        let theme = theme();
+        let context = Context { theme: &theme };
+        for at in [
+            Point::new(40.0, 17.0),
+            Point::new(77.0, 17.0),
+            Point::new(106.0, 17.0),
+            Point::new(600.0, 17.0),
+        ] {
+            assert_eq!(ON_A_MAC.click(BOUNDS, context, at), None, "{at:?}");
+        }
+    }
+}

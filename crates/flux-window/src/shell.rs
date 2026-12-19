@@ -2,7 +2,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::WindowId;
+use winit::window::{WindowAttributes, WindowId};
 
 use flux_math::Scale;
 
@@ -52,15 +52,34 @@ fn open<A, S>(
 where
     S: FnOnce(Window) -> Result<A, StartError>,
 {
-    let attributes = winit::window::Window::default_attributes()
-        .with_title(config.title.clone())
-        .with_inner_size(LogicalSize::new(config.size.width, config.size.height));
+    let attributes = under_the_title_bar(
+        winit::window::Window::default_attributes()
+            .with_title(config.title.clone())
+            .with_inner_size(LogicalSize::new(config.size.width, config.size.height)),
+    );
     let window = event_loop
         .create_window(attributes)
         .map_err(|error| RunError::Window(error.to_string()))?;
     let scale = window::scale(window.scale_factor());
     let app = start(Window::new(window)).map_err(RunError::Start)?;
     Ok(Running { app, scale })
+}
+
+// The old Flux's: what Flux draws reaches the window's top, under a
+// title bar that shows only its three buttons, and Flux draws its own
+// strip there. The title still names the window in Mission Control.
+#[cfg(target_os = "macos")]
+fn under_the_title_bar(attributes: WindowAttributes) -> WindowAttributes {
+    use winit::platform::macos::WindowAttributesExtMacOS as _;
+    attributes
+        .with_titlebar_transparent(true)
+        .with_fullsize_content_view(true)
+        .with_title_hidden(true)
+}
+
+#[cfg(not(target_os = "macos"))]
+const fn under_the_title_bar(attributes: WindowAttributes) -> WindowAttributes {
+    attributes
 }
 
 impl<A, S> ApplicationHandler for Shell<A, S>

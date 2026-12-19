@@ -8,7 +8,10 @@ mod tests {
     use flux_views::{Context, Root, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
+    // The default theme's title bar is its background's color.
+    const TITLE_BAR: [u8; 4] = BACKGROUND;
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
+    const LINE: [u8; 4] = [0x4d, 0x54, 0x73, 0xff];
     // At scale 1, so a pixel of the frame is a point of the layout.
     const SIZE: PixelSize = PixelSize {
         width: 400,
@@ -32,41 +35,51 @@ mod tests {
         )
     }
 
-    #[test]
-    fn a_shown_sidebar_is_drawn_left_of_the_main_area() {
-        let Some(frame) = capture(Root {
-            sidebar_shown: true,
+    fn root(sidebar_shown: bool) -> Root<'static> {
+        Root {
+            sidebar_shown,
             sidebar_width: 230.0,
+            window_buttons_width: 78.0,
             title: "flux",
-        }) else {
+        }
+    }
+
+    #[test]
+    fn the_title_bar_is_drawn_over_a_shown_sidebar_and_the_main_area() {
+        let Some(frame) = capture(root(true)) else {
             return;
         };
+        assert_eq!(frame.pixel(40, 20), Some(TITLE_BAR));
+        assert_eq!(frame.pixel(300, 32), Some(TITLE_BAR));
+        assert_eq!(frame.pixel(40, 33), Some(LINE), "under the title bar");
+        assert_eq!(frame.pixel(300, 33), Some(LINE));
+        assert_eq!(frame.pixel(100, 34), Some(SIDEBAR));
         assert_eq!(frame.pixel(100, 150), Some(SIDEBAR));
-        assert_eq!(frame.pixel(229, 150), Some(SIDEBAR));
+        assert_eq!(frame.pixel(228, 150), Some(SIDEBAR));
+        assert_eq!(frame.pixel(229, 150), Some(LINE), "down the sidebar");
         assert_eq!(frame.pixel(230, 150), Some(BACKGROUND));
         assert!(icon_drawn(&frame));
     }
 
     #[test]
-    fn a_hidden_sidebar_leaves_the_main_area_and_the_button() {
-        let Some(frame) = capture(Root {
-            sidebar_shown: false,
-            sidebar_width: 230.0,
-            title: "flux",
-        }) else {
+    fn a_hidden_sidebar_leaves_the_title_bar_its_button_and_the_main_area() {
+        let Some(frame) = capture(root(false)) else {
             return;
         };
+        assert_eq!(frame.pixel(100, 33), Some(LINE));
         assert_eq!(frame.pixel(100, 150), Some(BACKGROUND));
+        assert_eq!(frame.pixel(229, 150), Some(BACKGROUND));
         assert!(icon_drawn(&frame));
     }
 
-    // The line down the sidebar icon: at 16 pixels its strokes are a
-    // pixel and a third wide, so no pixel takes the icon's color
-    // whole, but this one is most of the way there.
+    // The line down the sidebar icon, right of where a Mac's window
+    // buttons are: at 16 pixels its strokes are a pixel and a third
+    // wide, so no pixel takes the icon's color whole, but this one is
+    // most of the way there.
     fn icon_drawn(frame: &Frame) -> bool {
         let brightness = |pixel: [u8; 4]| pixel[..3].iter().map(|&c| u32::from(c)).sum::<u32>();
         frame
-            .pixel(20, 22)
-            .is_some_and(|pixel| brightness(pixel) > brightness(SIDEBAR) + 200)
+            .pixel(90, 17)
+            .is_some_and(|pixel| brightness(pixel) > brightness(TITLE_BAR) + 200)
     }
 }

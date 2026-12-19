@@ -6,6 +6,8 @@ use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
+use crate::constants::BUTTONS_WIDTH;
+
 #[derive(Clone, Debug)]
 pub struct Window {
     // Shared: the renderer's surface keeps a clone, so the window outlives it.
@@ -37,6 +39,17 @@ impl Window {
     #[must_use]
     pub fn scale(&self) -> Scale {
         scale(self.inner.scale_factor())
+    }
+
+    // In points from the left edge: what Flux draws at the top must
+    // start past it.
+    #[must_use]
+    #[expect(
+        clippy::unused_self,
+        reason = "a fact of this window: in full screen a Mac hides the buttons, which a later step reads here"
+    )]
+    pub const fn buttons_width(&self) -> f32 {
+        BUTTONS_WIDTH
     }
 
     pub fn request_redraw(&self) {

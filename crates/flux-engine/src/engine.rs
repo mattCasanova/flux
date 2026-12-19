@@ -6,7 +6,7 @@ use flux_theme::Themes;
 use flux_window::{App, StartError, Window};
 
 use crate::settings;
-use crate::state::State;
+use crate::state::{State, WindowShape};
 
 // The state's link to the window and the GPU: it hands inputs on and
 // draws what the state says, and decides nothing itself.
@@ -28,7 +28,10 @@ impl Engine {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
         }
         let state = State::new(
-            window.size(),
+            WindowShape {
+                size: window.size(),
+                buttons_width: window.buttons_width(),
+            },
             settings::keymap(&config.keys),
             home,
             settings::theme(themes, config.theme.as_deref())?,

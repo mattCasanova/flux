@@ -10,11 +10,19 @@ use flux_views::{Context, Root, View};
 
 use crate::pane::Pane;
 
+// What the views need of the window: its size, and how much of its
+// top left the system's own buttons cover.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WindowShape {
+    pub(crate) size: Size,
+    pub(crate) buttons_width: f32,
+}
+
 // Everything Flux knows, with no window and no GPU, so a test drives
 // it the way the window does: inputs in, a draw list out.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct State {
-    size: Size,
+    window: WindowShape,
     pointer: Option<Point>,
     modifiers: Modifiers,
     keymap: Keymap,
@@ -30,14 +38,14 @@ pub(crate) struct State {
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
     pub(crate) fn new(
-        size: Size,
+        window: WindowShape,
         keymap: Keymap,
         home: Option<PathBuf>,
         theme: Theme,
         sidebar: Sidebar,
     ) -> Self {
         Self {
-            size,
+            window,
             pointer: None,
             modifiers: Modifiers::default(),
             keymap,
@@ -55,7 +63,7 @@ impl State {
     }
 
     pub(crate) const fn resize(&mut self, size: Size) {
-        self.size = size;
+        self.window.size = size;
     }
 
     // True when what is drawn has changed.
@@ -151,6 +159,7 @@ impl State {
         Root {
             sidebar_shown: self.sidebar_shown,
             sidebar_width: self.sidebar_width,
+            window_buttons_width: self.window.buttons_width,
             title,
         }
     }
@@ -162,7 +171,7 @@ impl State {
     const fn bounds(&self) -> Rect {
         Rect {
             origin: Point::new(0.0, 0.0),
-            size: self.size,
+            size: self.window.size,
         }
     }
 }
@@ -178,11 +187,16 @@ mod tests {
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use flux_types::Color;
 
-    use super::State;
+    use super::{State, WindowShape};
 
     const HOME: &str = "/Users/someone";
-    const WINDOW: Size = Size::new(1000.0, 600.0);
-    const ON_THE_BUTTON: Point = Point::new(20.0, 20.0);
+    // A Mac's: its three buttons cover the title bar's first 78 points.
+    const WINDOW: WindowShape = WindowShape {
+        size: Size::new(1000.0, 600.0),
+        buttons_width: 78.0,
+    };
+    const ON_THE_BUTTON: Point = Point::new(90.0, 17.0);
+    const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 
     fn flux() -> State {
@@ -253,7 +267,7 @@ mod tests {
     fn flux_opens_with_the_sidebar_shown() {
         assert_eq!(
             sidebar_drawn(&flux()),
-            Some(Rect::new(0.0, 0.0, 230.0, 600.0))
+            Some(Rect::new(0.0, 34.0, 230.0, 566.0))
         );
     }
 
@@ -267,7 +281,7 @@ mod tests {
         state.run(Action::ToggleSidebar);
         assert_eq!(
             sidebar_drawn(&state),
-            Some(Rect::new(0.0, 0.0, 269.0, 600.0))
+            Some(Rect::new(0.0, 34.0, 269.0, 566.0))
         );
     }
 
@@ -314,6 +328,26 @@ mod tests {
     }
 
     #[test]
+    fn the_button_is_where_the_window_says_its_own_buttons_end() {
+        let mut state = flux();
+        assert!(!click(&mut state, ON_THE_WINDOWS_BUTTONS));
+        assert!(sidebar_drawn(&state).is_some());
+
+        let mut elsewhere = State::new(
+            WindowShape {
+                buttons_width: 0.0,
+                ..WINDOW
+            },
+            Keymap::defaults(),
+            Some(PathBuf::from(HOME)),
+            theme(),
+            Config::default().sidebar,
+        );
+        assert!(click(&mut elsewhere, ON_THE_WINDOWS_BUTTONS));
+        assert_eq!(sidebar_drawn(&elsewhere), None);
+    }
+
+    #[test]
     fn a_click_after_the_pointer_left_the_window_changes_nothing() {
         let mut state = flux();
         assert!(!state.input(Input::PointerMoved(ON_THE_BUTTON)));
@@ -350,7 +384,7 @@ mod tests {
         assert!(state.input(Input::Scale(Scale(2.0))));
         assert_eq!(
             sidebar_drawn(&state),
-            Some(Rect::new(0.0, 0.0, 230.0, 600.0))
+            Some(Rect::new(0.0, 34.0, 230.0, 566.0))
         );
     }
 
@@ -397,14 +431,23 @@ mod tests {
         state.resize(Size::new(500.0, 300.0));
         assert_eq!(
             sidebar_drawn(&state),
-            Some(Rect::new(0.0, 0.0, 230.0, 300.0))
+            Some(Rect::new(0.0, 34.0, 230.0, 266.0))
         );
-        let main = state
+        // The default theme's title bar is its background's color.
+        assert_eq!(theme.ui.titlebar_bg, theme.background);
+        let title_bar_and_main: Vec<Rect> = state
             .draw_list()
             .rects()
-            .find(|&(_, color)| color == theme.background)
-            .map(|(rect, _)| rect);
-        assert_eq!(main, Some(Rect::new(230.0, 0.0, 270.0, 300.0)));
+            .filter(|&(_, color)| color == theme.background)
+            .map(|(rect, _)| rect)
+            .collect();
+        assert_eq!(
+            title_bar_and_main,
+            [
+                Rect::new(0.0, 0.0, 500.0, 34.0),
+                Rect::new(230.0, 34.0, 270.0, 266.0)
+            ]
+        );
     }
 
     #[test]
@@ -412,6 +455,8 @@ mod tests {
         let theme = theme();
         let list = flux().draw_list();
         let colors: Vec<Color> = list.rects().map(|(_, color)| color).collect();
+        assert!(colors.contains(&theme.ui.titlebar_bg));
+        assert!(colors.contains(&theme.ui.divider));
         assert!(colors.contains(&theme.ui.tab_bg));
         assert!(colors.contains(&theme.background));
         assert!(colors.contains(&theme.ui.tab_focused_bg));
