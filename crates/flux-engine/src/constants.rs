@@ -43,8 +43,15 @@ pub(crate) const LEADER: Modifiers = Modifiers {
     super_key: false,
 };
 
-pub(crate) const DEFAULT_KEYS: &[Binding] = &[Binding {
-    key: 'b',
-    modifiers: LEADER,
-    action: Action::ToggleSidebar,
-}];
+pub(crate) const DEFAULT_KEYS: &[Binding] = &[
+    Binding {
+        key: 'b',
+        modifiers: LEADER,
+        action: Action::ToggleSidebar,
+    },
+    Binding {
+        key: 'w',
+        modifiers: LEADER,
+        action: Action::ClosePane,
+    },
+];

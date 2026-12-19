@@ -27,7 +27,9 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
   running loop), hands it to the engine, and keeps only the engine,
-  which it calls through the `App` trait. The GPU reaches the window
+  which it calls through the `App` trait. It ends the loop only when
+  the app says it is `quitting`: the close button is an input,
+  `QuitRequested`, that the app may answer by asking first. The GPU reaches the window
   only through `Window`'s raw handles (`raw-window-handle`). Keys,
   mouse, focus and scale reach the engine as Flux's own `Input`
   (`input.rs`) through `App::input`; `os_input.rs` is the one file
@@ -59,8 +61,10 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   to do something ends in `State::run(Action)`: a key (through the
   `Keymap` the state owns, so remapping is handing it another table;
   defaults in `constants.rs`, Cmd on a Mac, Ctrl+Shift on Linux), a
-  click, and later the menu and the command palette. It names neither
-  winit nor wgpu.
+  click, and later the menu and the command palette. Every way out
+  goes through `State::quit`, where Flux will ask first while a
+  program runs. Flux always has a tab with a pane; closing the last
+  pane of the last tab quits. It names neither winit nor wgpu.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a

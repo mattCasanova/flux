@@ -55,4 +55,8 @@ impl App for Engine {
         self.renderer
             .draw(THEME.background, &self.state.draw_list());
     }
+
+    fn quitting(&self) -> bool {
+        self.state.quitting()
+    }
 }

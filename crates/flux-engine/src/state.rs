@@ -15,6 +15,7 @@ pub(crate) struct State {
     modifiers: Modifiers,
     keymap: Keymap,
     sidebar_shown: bool,
+    quitting: bool,
 }
 
 impl State {
@@ -26,6 +27,7 @@ impl State {
             modifiers: Modifiers::default(),
             keymap,
             sidebar_shown: true,
+            quitting: false,
         }
     }
 
@@ -66,6 +68,10 @@ impl State {
             // screen, so the first frames at launch are lost: draw again
             // once it shows.
             Input::Shown => true,
+            Input::QuitRequested => {
+                self.quit();
+                false
+            }
             Input::Button { .. }
             | Input::Wheel(_)
             | Input::FocusGained
@@ -80,7 +86,22 @@ impl State {
         log::debug!("action: {action:?}");
         match action {
             Action::ToggleSidebar => self.sidebar_shown = !self.sidebar_shown,
+            // One tab with one pane until tabs and panes come (steps 12
+            // and 13): this pane is the last, and closing the last pane
+            // of the last tab quits.
+            Action::ClosePane => self.quit(),
         }
+    }
+
+    pub(crate) const fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    // Every way out comes through here, so this is where Flux will ask
+    // first while a program runs.
+    fn quit(&mut self) {
+        log::info!("quitting");
+        self.quitting = true;
     }
 
     pub(crate) fn draw_list(&self) -> DrawList {
@@ -262,6 +283,32 @@ mod tests {
             sidebar_drawn(&state),
             Some(Rect::new(0.0, 0.0, 460.0, 600.0))
         );
+    }
+
+    #[test]
+    fn flux_opens_not_quitting() {
+        assert!(!flux().quitting());
+    }
+
+    #[test]
+    fn the_leader_and_w_close_the_last_pane_and_quit() {
+        let mut state = flux();
+        assert!(press_key(&mut state, "w", LEADER));
+        assert!(state.quitting());
+    }
+
+    #[test]
+    fn w_without_the_leader_does_not_quit() {
+        let mut state = flux();
+        assert!(!press_key(&mut state, "w", Modifiers::default()));
+        assert!(!state.quitting());
+    }
+
+    #[test]
+    fn the_close_button_quits_while_nothing_runs() {
+        let mut state = flux();
+        assert!(!state.input(Input::QuitRequested));
+        assert!(state.quitting());
     }
 
     #[test]

@@ -26,6 +26,7 @@ pub(crate) fn input(event: &WindowEvent) -> Option<Input> {
         WindowEvent::Focused(false) => Input::FocusLost,
         WindowEvent::Occluded(false) => Input::Shown,
         WindowEvent::Occluded(true) => Input::Hidden,
+        WindowEvent::CloseRequested => Input::QuitRequested,
         WindowEvent::ScaleFactorChanged { scale_factor, .. } => Input::Scale(*scale_factor),
         _ => return None,
     })
@@ -235,6 +236,14 @@ mod tests {
         assert_eq!(input(&WindowEvent::Focused(true)), Some(Input::FocusGained));
         assert_eq!(input(&WindowEvent::Focused(false)), Some(Input::FocusLost));
         assert_eq!(input(&WindowEvent::RedrawRequested), None);
+    }
+
+    #[test]
+    fn the_close_button_asks_to_quit_and_does_not_quit() {
+        assert_eq!(
+            input(&WindowEvent::CloseRequested),
+            Some(Input::QuitRequested)
+        );
     }
 
     #[test]

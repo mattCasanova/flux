@@ -13,6 +13,9 @@ pub enum Input {
     Shown,
     Hidden,
     Scale(f64),
+    // The close button; later the menu's Quit and Cmd+Q too. A request:
+    // the app may ask first, or say no.
+    QuitRequested,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

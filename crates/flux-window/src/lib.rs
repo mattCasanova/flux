@@ -21,6 +21,10 @@ pub trait App {
     fn input(&mut self, input: Input);
 
     fn draw(&mut self);
+
+    // Asked after every event: the loop ends after the one that makes
+    // it true. Only the app decides, so it can ask first.
+    fn quitting(&self) -> bool;
 }
 
 pub type StartError = Box<dyn Error + Send + Sync>;

@@ -76,7 +76,6 @@ where
             return;
         };
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => app.resized(PixelSize::from_physical(size)),
             WindowEvent::RedrawRequested => app.draw(),
             other => {
@@ -84,6 +83,9 @@ where
                     app.input(input);
                 }
             }
+        }
+        if app.quitting() {
+            event_loop.exit();
         }
     }
 }
