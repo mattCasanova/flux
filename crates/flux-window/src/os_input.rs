@@ -13,8 +13,8 @@ pub(crate) fn input(event: &WindowEvent) -> Option<Input> {
             Input::Modifiers(modifiers_from(modifiers.state()))
         }
         WindowEvent::CursorMoved { position, .. } => Input::PointerMoved(PixelPosition {
-            x: position.x,
-            y: position.y,
+            x: pixels(position.x),
+            y: pixels(position.y),
         }),
         WindowEvent::CursorLeft { .. } => Input::PointerLeft,
         WindowEvent::MouseInput { state, button, .. } => Input::Button {
@@ -132,10 +132,21 @@ const fn wheel_from(delta: MouseScrollDelta) -> Wheel {
     match delta {
         MouseScrollDelta::LineDelta(x, y) => Wheel::Lines { x, y },
         MouseScrollDelta::PixelDelta(moved) => Wheel::Pixels {
-            x: moved.x,
-            y: moved.y,
+            x: pixels(moved.x),
+            y: pixels(moved.y),
         },
     }
+}
+
+// winit reports pixels as f64; Flux lays out and draws in f32, which
+// holds any window's pixels exactly to well past a thousandth.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "the one place a system pixel value becomes Flux's f32"
+)]
+const fn pixels(value: f64) -> f32 {
+    value as f32
 }
 
 #[cfg(test)]
@@ -211,8 +222,8 @@ mod tests {
                 2.5_f64, 10.0_f64
             ))),
             Wheel::Pixels {
-                x: 2.5_f64,
-                y: 10.0_f64
+                x: 2.5_f32,
+                y: 10.0_f32
             }
         );
     }

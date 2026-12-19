@@ -111,13 +111,13 @@ pub enum Press {
 // From the window's top left; y grows downward.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PixelPosition {
-    pub x: f64,
-    pub y: f64,
+    pub x: f32,
+    pub y: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Wheel {
     Lines { x: f32, y: f32 },
     // A trackpad reports pixels, not notches.
-    Pixels { x: f64, y: f64 },
+    Pixels { x: f32, y: f32 },
 }

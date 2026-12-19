@@ -1,8 +1,10 @@
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::color::Color;
-use crate::constants::{CLEAR_LABEL, DEVICE_LABEL, POWER_PREFERENCE};
+use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
+use crate::draw_list::DrawList;
 use crate::error::RenderError;
+use crate::quads::Quads;
 use crate::surface;
 
 #[derive(Debug)]
@@ -11,6 +13,7 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    quads: Quads,
 }
 
 impl Renderer {
@@ -37,11 +40,13 @@ impl Renderer {
         .map_err(|error| RenderError::Device(error.into()))?;
         let config = surface::config(&surface, &adapter, width, height)?;
         surface.configure(&device, &config);
+        let quads = Quads::new(&device, config.format);
         Ok(Self {
             surface,
             device,
             queue,
             config,
+            quads,
         })
     }
 
@@ -55,32 +60,36 @@ impl Renderer {
         self.surface.configure(&self.device, &self.config);
     }
 
-    pub fn clear(&self, color: Color) {
+    pub fn draw(&mut self, background: Color, list: &DrawList) {
         let Some(frame) = self.next_frame() else {
             return;
         };
+        self.quads
+            .prepare(&self.device, &self.queue, list, &self.config);
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some(CLEAR_LABEL),
+                label: Some(FRAME_LABEL),
             });
-        // Beginning a pass clears the frame; dropping it ends the pass.
-        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(CLEAR_LABEL),
+        // Beginning the pass clears the frame; dropping it ends the pass.
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(FRAME_LABEL),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(color.to_wgpu()),
+                    load: wgpu::LoadOp::Clear(background.to_wgpu()),
                     store: wgpu::StoreOp::Store,
                 },
                 depth_slice: None,
             })],
             ..Default::default()
-        }));
+        });
+        self.quads.draw(&mut pass);
+        drop(pass);
         self.queue.submit(std::iter::once(encoder.finish()));
         frame.present();
     }

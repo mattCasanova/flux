@@ -1,11 +1,15 @@
-use flux_renderer::Renderer;
-use flux_window::{App, Input, PixelSize, StartError, Window};
+use flux_renderer::{DrawList, Rect, Renderer};
+use flux_window::{App, Button, Input, PixelPosition, PixelSize, Press, StartError, Window};
 
-use crate::constants::CLEAR_COLOR;
+use crate::constants::{
+    CLEAR_COLOR, MARKER_COLOR, MARKER_PRESSED_COLOR, MARKER_SIZE, PANEL, PANEL_COLOR,
+};
 
 pub(crate) struct Engine {
     window: Window,
     renderer: Renderer,
+    pointer: Option<PixelPosition>,
+    pressing: bool,
 }
 
 impl Engine {
@@ -13,7 +17,30 @@ impl Engine {
         let size = window.pixel_size();
         let renderer = Renderer::new(window.clone(), size.width, size.height)?;
         window.request_redraw();
-        Ok(Self { window, renderer })
+        Ok(Self {
+            window,
+            renderer,
+            pointer: None,
+            pressing: false,
+        })
+    }
+
+    // Step 6's demo, until the view tree draws the window: a panel, and
+    // a square under the pointer that changes color while pressed.
+    fn draw_list(&self) -> DrawList {
+        let mut list = DrawList::new();
+        list.rect(PANEL, PANEL_COLOR);
+        if let Some(at) = self.pointer {
+            let half = MARKER_SIZE / 2.0;
+            let marker = Rect::new(at.x - half, at.y - half, MARKER_SIZE, MARKER_SIZE);
+            let color = if self.pressing {
+                MARKER_PRESSED_COLOR
+            } else {
+                MARKER_COLOR
+            };
+            list.rect(marker, color);
+        }
+        list
     }
 }
 
@@ -31,9 +58,20 @@ impl App for Engine {
         } else {
             log::debug!("input: {input:?}");
         }
+        match input {
+            Input::PointerMoved(position) => self.pointer = Some(position),
+            Input::PointerLeft => self.pointer = None,
+            Input::Button {
+                button: Button::Left,
+                press,
+            } => self.pressing = press == Press::Pressed,
+            _ => return,
+        }
+        self.window.request_redraw();
     }
 
     fn draw(&mut self) {
-        self.renderer.clear(CLEAR_COLOR);
+        let list = self.draw_list();
+        self.renderer.draw(CLEAR_COLOR, &list);
     }
 }

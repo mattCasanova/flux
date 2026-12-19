@@ -35,8 +35,10 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
-  handles, plus its size in pixels. Today it can clear the window to
-  one `Color`.
+  handles, plus its size in pixels. `Renderer::draw` takes a
+  background `Color` and a `DrawList` of colored `Rect`s (pixels from
+  the top left, drawn in the order added), all in one instanced draw
+  call (`quads.rs`, `shaders/quad.wgsl`).
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
@@ -77,6 +79,10 @@ it stays apart from the start. Matt decides.
   goes in `#[expect(lint, reason = "…")]`.
 - A value's unit is its type (`PointSize`, `PixelSize`), not a
   comment.
+- No bare `as` casts: a conversion is named (`f64::from`,
+  `u32::try_from`). Where none exists (`f64` to `f32`), `as` sits in
+  one small function with an `#[expect]` and its reason. Pixel
+  positions are `f32` from where they enter Flux (`os_input.rs`).
 - Unit-test anything that can be tested without a window or a GPU
   (pull the pure part out into a function if needed). Tests sit in a
   `#[cfg(test)] mod tests` at the foot of the file.
