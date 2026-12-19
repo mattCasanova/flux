@@ -1,6 +1,7 @@
 //! The window's least width: the pane beside the sidebar keeps twenty
 //! columns, so a shell's lines are never folded to nothing.
 
+use crate::app::effect::Effect;
 use crate::keys::Action;
 
 use super::test_app::TestApp;
@@ -39,8 +40,10 @@ fn bigger_text_asks_more_room_and_no_sidebar_less() {
     t.act(Action::FontBigger);
     let bigger = least(&t);
     assert!(bigger > first, "bigger text: {first} to {bigger}");
+    assert_eq!(t.app.view.last_effect(), Some(Effect::LeastWidth(bigger)));
     t.act(Action::ToggleSidebar);
     let bare = least(&t);
     assert!(bare < bigger, "no sidebar: {bigger} to {bare}");
+    assert_eq!(t.app.view.last_effect(), Some(Effect::LeastWidth(bare)));
     assert_eq!(cols_at(&mut t, bare), 20);
 }

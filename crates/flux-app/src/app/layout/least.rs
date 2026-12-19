@@ -4,9 +4,9 @@
 //! rows above it, and the blocks there are lost.
 
 use flux_types::num;
-use winit::dpi::PhysicalSize;
 
 use super::super::App;
+use super::super::effect::Effect;
 use super::padding_x;
 
 /// The fewest columns of cells the panes keep beside the sidebar.
@@ -33,8 +33,6 @@ impl App {
             return;
         }
         self.view.least_width = Some(width);
-        if let Some(window) = &self.view.window {
-            window.set_min_inner_size(Some(PhysicalSize::new(width, 1)));
-        }
+        self.view.run(&Effect::LeastWidth(width));
     }
 }

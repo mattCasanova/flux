@@ -89,6 +89,11 @@ impl View {
                 window.set_minimized(false);
                 window.focus_window();
             }
+            Effect::LeastWidth(width) => {
+                // The floor is the width. One pixel is the least
+                // height the window will take.
+                window.set_min_inner_size(Some(winit::dpi::PhysicalSize::new(*width, 1)));
+            }
         }
     }
 

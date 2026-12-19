@@ -14,4 +14,6 @@ pub(crate) enum Effect {
     Cursor(PointerShape),
     /// Bring the window to the front, out of the Dock if it is there.
     Raise,
+    /// The least width the window may be, in pixels.
+    LeastWidth(u32),
 }
