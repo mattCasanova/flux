@@ -5,7 +5,6 @@ use flux_mux::SplitAxis;
 use flux_types::NamedKey;
 use flux_types::PointerShape;
 use flux_types::{Button, Press};
-use winit::event::WindowEvent;
 
 use crate::keys::Action;
 
@@ -41,7 +40,7 @@ fn losing_the_window_lets_go_of_a_divider() {
     let gap = t.gap(0);
     assert!(f64::from(gap.x + gap.width) < 1_450.0, "{gap:?}");
     assert_eq!(t.app.mouse.pointer, PointerShape::SplitAcross, "held");
-    t.app.on_window_event(WindowEvent::Focused(false));
+    t.app.focus_lost();
     assert!(!t.held());
     assert_eq!(t.app.mouse.pointer, PointerShape::Arrow, "off the gap");
     t.move_to(1_450.0, press.1);

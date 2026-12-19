@@ -5,7 +5,6 @@
 use flux_renderer::OverlayHit;
 use flux_types::NamedKey;
 use flux_types::num;
-use winit::event::WindowEvent;
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -169,13 +168,13 @@ fn focus_loss_closes_the_menu_and_leaves_the_palette() {
     let Some(mut t) = TestApp::new() else { return };
     ran(&mut t, 0, "echo one", &["one"]);
     t.press_dots("echo one");
-    t.app.on_window_event(WindowEvent::Focused(false));
+    t.app.focus_lost();
     let menu_after = t.popup_up();
-    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.focus_gained();
     t.press_dots("echo one");
     t.act(Action::CommandPalette);
     let palette = matches!(t.app.overlays.popup, PopupState::Palette);
-    t.app.on_window_event(WindowEvent::Focused(false));
+    t.app.focus_lost();
     assert_eq!(
         (
             menu_after,

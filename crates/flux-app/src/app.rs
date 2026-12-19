@@ -21,6 +21,7 @@ mod git;
 mod groups;
 #[cfg(test)]
 mod harness;
+pub(crate) mod host;
 mod initialize;
 mod input;
 mod keyboard;
@@ -49,6 +50,8 @@ mod terminals;
 mod timers;
 mod typing;
 mod view;
+
+pub(crate) use host::Host;
 
 use std::sync::Arc;
 

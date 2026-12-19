@@ -1,11 +1,8 @@
-//! The event loop's side of the app: what winit calls, and what each
-//! window event does.
+//! What the product does with an event the host has already translated,
+//! and whether the loop should then end.
 
 use flux_types::num;
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
-use winit::window::WindowId;
 
 use super::App;
 
@@ -177,7 +174,7 @@ pub(crate) enum Loop {
 
 impl Loop {
     /// Tell winit's loop to end, if that is what this says.
-    fn obey(self, event_loop: &ActiveEventLoop) {
+    pub(crate) fn obey(self, event_loop: &ActiveEventLoop) {
         match self {
             Self::Go => {}
             Self::Exit => event_loop.exit(),
@@ -188,98 +185,36 @@ impl Loop {
 impl App {
     /// What the loop does now: end, once Flux has decided to (see
     /// `quit.rs`), in the same event that decided it.
-    const fn carry_on_or_exit(&self) -> Loop {
+    pub(crate) const fn carry_on_or_exit(&self) -> Loop {
         if self.quitting { Loop::Exit } else { Loop::Go }
     }
 
-    /// One event from the window, and what the loop does after it.
-    pub(crate) fn on_window_event(&mut self, event: WindowEvent) -> Loop {
-        match event {
-            // The close button is Quit: see `quit.rs`.
-            WindowEvent::CloseRequested => self.close_button(),
-
-            WindowEvent::Resized(size) => {
-                self.handle_resize(size.width, size.height);
-            }
-
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.on_scale_factor(scale_factor);
-            }
-
-            WindowEvent::Occluded(hidden) => {
-                self.view.window_hidden = hidden;
-                if !hidden {
-                    // Back in view: draw where things have got to.
-                    self.update_sidebar();
-                    self.view.request_redraw();
-                }
-            }
-            WindowEvent::RedrawRequested => {
-                self.handle_redraw();
-            }
-
-            WindowEvent::KeyboardInput {
-                event,
-                is_synthetic: false,
-                ..
-            } => {
-                // Only presses do anything; releases are dropped here.
-                if event.state == winit::event::ElementState::Pressed {
-                    self.handle_keyboard(&super::os_input::key_input(&event));
-                }
-            }
-
-            WindowEvent::ModifiersChanged(new) => {
-                self.modifiers = super::os_input::modifiers_from(new.state());
-            }
-
-            WindowEvent::MouseWheel { delta, .. } => {
-                self.on_mouse_wheel(super::os_input::wheel_from(delta));
-            }
-
-            WindowEvent::CursorMoved { position, .. } => {
-                self.on_cursor_moved(super::os_input::place_from(position));
-            }
-
-            WindowEvent::CursorLeft { .. } => self.on_cursor_left(),
-
-            WindowEvent::Focused(false) => self.on_focus_lost(),
-            // What an accessibility client reads is sent again, and the
-            // repository in front is read again: a commit may have
-            // been made from another program.
-            WindowEvent::Focused(true) => {
-                self.access.mark_changed();
-                self.ask_git_for_front();
-            }
-
-            WindowEvent::MouseInput { state, button, .. } => self.on_mouse_button(
-                super::os_input::press_from(state),
-                super::os_input::button_from(button),
-            ),
-
-            WindowEvent::DroppedFile(path) => self.on_file_dropped(path),
-            // Nothing is lit while a file is held over the window; the
-            // log says it came, for when no drop follows.
-            WindowEvent::HoveredFile(path) => {
-                log::debug!("a file is held over the window: {}", path.display());
-            }
-            WindowEvent::HoveredFileCancelled => {
-                log::debug!("the file held over the window went away");
-            }
-
-            _ => {}
-        }
-        self.carry_on_or_exit()
+    /// The window came back to the front. What an accessibility
+    /// client reads is sent again, and the repository in front is
+    /// read again: a commit may have been made from another program.
+    pub(crate) fn focus_gained(&mut self) {
+        self.access.mark_changed();
+        self.ask_git_for_front();
     }
 
     /// The window lost the keyboard. The button's release may go to
     /// whatever took it: a held sidebar edge or divider is let go
     /// here. A menu closes, as the system's menus do; the palette and
     /// the other overlays stay.
-    fn on_focus_lost(&mut self) {
+    pub(crate) fn focus_lost(&mut self) {
         self.let_go_of_edges();
         if matches!(self.overlays.popup, super::PopupState::Menu(_)) {
             self.close_overlay();
+        }
+    }
+
+    /// The window was covered, or came back into view. Back in view,
+    /// draw where things have got to.
+    pub(crate) fn set_occluded(&mut self, hidden: bool) {
+        self.view.window_hidden = hidden;
+        if !hidden {
+            self.update_sidebar();
+            self.view.request_redraw();
         }
     }
 
@@ -287,7 +222,7 @@ impl App {
     /// for the new scale (the `Resized` that says so comes right
     /// after). Lay out with both new values, not the new scale
     /// against the old size: that resized every shell twice.
-    fn on_scale_factor(&mut self, scale_factor: f64) {
+    pub(crate) fn on_scale_factor(&mut self, scale_factor: f64) {
         let Some(window) = &self.view.window else {
             log::error!("scale change with no window; ignoring");
             return;
@@ -309,56 +244,5 @@ impl App {
         self.take_git_news();
         self.view.request_redraw();
         self.carry_on_or_exit()
-    }
-}
-
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.view.window.is_some() {
-            return;
-        }
-
-        if let Err(e) = self.initialize(event_loop) {
-            log::error!("Failed to initialize: {e}");
-            event_loop.exit();
-        }
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        if let Some(window) = &self.view.window {
-            self.access.process_event(window, &event);
-        }
-        self.on_window_event(event).obey(event_loop);
-    }
-
-    /// Runs after every batch of events, just before the loop sleeps.
-    ///
-    /// Two things about a running pane change with no event to say so:
-    /// the program the shell just started becomes the foreground (and
-    /// can be named), and a program that stays silent turns from
-    /// working to waiting. The loop sleeps until the next such moment
-    /// and redraws the sidebar when it comes. With nothing running it
-    /// just waits.
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let next = self.run_timers(self.now());
-        event_loop.set_control_flow(match next {
-            Some(at) => winit::event_loop::ControlFlow::WaitUntil(at),
-            None => winit::event_loop::ControlFlow::Wait,
-        });
-    }
-
-    /// The loop is ending: the window was closed, the app was quit,
-    /// or the last tab went. Save what there is to come back to.
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        self.close_session();
-    }
-
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
-        self.on_wake().obey(event_loop);
     }
 }

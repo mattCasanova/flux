@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use accesskit::{ActivationHandler, NodeId, Role};
 use flux_testlog::{at, logged};
 use flux_types::NamedKey;
-use winit::event::WindowEvent;
 
 use crate::app::access::OUTPUT_GAP;
 use crate::keys::Action;
@@ -82,7 +81,7 @@ fn nothing_is_built_before_a_client_asks() {
     t.feed(1, PROMPT);
     t.feed(1, b"output\r\n");
     t.act(Action::PrevTab);
-    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.focus_gained();
     t.app.clock_ahead += Duration::from_secs(1);
     t.turn();
     assert_eq!((t.app.access.trees(), t.app.access.value()), (0, None));
@@ -168,7 +167,7 @@ fn a_window_focus_has_the_text_read_again() {
     t.app.term.input_mut().unwrap().insert_str("unseen");
     t.turn();
     assert_eq!(t.read(), "", "nothing said it changed");
-    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.focus_gained();
     t.turn();
     assert_eq!(t.read(), "unseen");
 }
@@ -183,7 +182,7 @@ fn the_same_text_is_sent_once_unless_the_client_asks_again() {
     t.type_text("abc");
     t.turn();
     let trees = t.app.access.trees();
-    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.focus_gained();
     t.turn();
     assert_eq!(
         t.app.access.trees(),
@@ -207,7 +206,7 @@ fn a_flood_is_sent_at_most_once_a_gap_and_its_last_state_is_sent() {
     };
     t.feed(0, RUNNING);
     t.turn();
-    t.app.on_window_event(WindowEvent::Occluded(true));
+    t.app.set_occluded(true);
     let mut sent = Vec::new();
     for i in 0..100 {
         t.feed(0, format!("line {i}\r\n").as_bytes());
@@ -256,7 +255,7 @@ fn with_accessibility_off_nothing_is_attached_or_built() {
     t.type_text("echo hi");
     t.feed(0, RUNNING);
     t.feed(0, b"output\r\n");
-    t.app.on_window_event(WindowEvent::Focused(true));
+    t.app.focus_gained();
     t.app.clock_ahead += Duration::from_secs(1);
     t.turn();
     assert_eq!((t.app.access.trees(), t.app.access.value()), (0, None));

@@ -10,7 +10,6 @@ use flux_renderer::OverlayHit;
 use flux_types::NamedKey;
 use flux_types::num;
 use flux_types::{Button, Press};
-use winit::event::WindowEvent;
 
 use crate::app::{MenuAnchor, PopupState};
 use crate::keys::{Action, Keymap};
@@ -345,7 +344,7 @@ fn losing_focus_closes_the_menu() {
     t.click_plus();
     let (x, y) = t.in_pane();
     t.move_to(x, y);
-    t.app.on_window_event(WindowEvent::Focused(false));
+    t.app.focus_lost();
     assert!(matches!(t.app.overlays.popup, PopupState::Hidden));
     assert!(!t.plus_lit());
     assert!(t.app.mouse.click_guard.is_none());
@@ -366,7 +365,7 @@ fn losing_focus_leaves_the_other_overlays_open() {
         t.act(action);
         assert!(t.app.overlays.modal_open(), "{action:?} opened");
         let open = std::mem::discriminant(&t.app.overlays.popup);
-        t.app.on_window_event(WindowEvent::Focused(false));
+        t.app.focus_lost();
         let now = std::mem::discriminant(&t.app.overlays.popup);
         assert_eq!(now, open, "{action:?}: still open");
         t.key(NamedKey::Escape);

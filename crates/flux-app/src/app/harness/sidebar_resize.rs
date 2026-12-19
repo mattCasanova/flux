@@ -2,7 +2,6 @@
 
 use flux_types::NamedKey;
 use flux_types::PointerShape;
-use winit::event::WindowEvent;
 
 use crate::keys::Action;
 
@@ -250,7 +249,7 @@ fn losing_the_window_lets_go_of_a_held_edge() {
         return;
     };
     held_at_the_widest(&mut t, &scratch);
-    t.app.on_window_event(WindowEvent::Focused(false));
+    t.app.focus_lost();
     assert_eq!(t.app.mouse.sidebar_drag(), None);
     assert!(TestApp::config_text(&scratch).contains("width = 480"));
     let cols = t.app.term.mux.focused_pane().unwrap().terminal.cols();

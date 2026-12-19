@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use flux_renderer::DialogHit;
 use flux_types::NamedKey;
-use winit::event::WindowEvent;
 
 use crate::app::KeyInput;
 use crate::app::effect::Effect;
@@ -201,27 +200,33 @@ fn escape_cancels_and_keys_reach_the_shell_again() {
 #[test]
 fn a_close_request_ends_the_loop_or_asks() {
     let Some(mut t) = TestApp::new() else { return };
-    assert_eq!(t.app.on_window_event(WindowEvent::Focused(true)), Loop::Go);
+    t.app.focus_gained();
+    assert_eq!(t.app.carry_on_or_exit(), Loop::Go);
+    t.app.close_button();
     assert_eq!(
-        t.app.on_window_event(WindowEvent::CloseRequested),
+        t.app.carry_on_or_exit(),
         Loop::Exit,
         "idle: the window closes"
     );
 
     let Some(mut t) = TestApp::busy() else { return };
     t.stop_clock();
-    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
+    t.app.close_button();
+    assert_eq!(t.app.carry_on_or_exit(), Loop::Go);
     assert!(t.asking());
     // A double-click on the button is not a question and its answer.
-    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
+    t.app.close_button();
+    assert_eq!(t.app.carry_on_or_exit(), Loop::Go);
     t.key(NamedKey::Enter);
     assert_eq!(t.app.on_wake(), Loop::Exit, "Enter, and the loop ends");
 
     let Some(mut t) = TestApp::busy() else { return };
-    assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go);
+    t.app.close_button();
+    assert_eq!(t.app.carry_on_or_exit(), Loop::Go);
     t.past_the_settle();
+    t.app.close_button();
     assert_eq!(
-        t.app.on_window_event(WindowEvent::CloseRequested),
+        t.app.carry_on_or_exit(),
         Loop::Exit,
         "asked again after a pause"
     );

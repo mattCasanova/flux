@@ -4,7 +4,6 @@
 
 use flux_renderer::NameField;
 use flux_types::{Key, Modifiers, NamedKey};
-use winit::event::WindowEvent;
 
 use crate::app::KeyInput;
 use crate::app::event_loop::Loop;
@@ -403,7 +402,10 @@ fn every_road_to_quit_drops_the_name_before_it_asks() {
         match road {
             "key" => t.act(Action::Quit),
             "menu bar" => t.pick_in_menu_bar(Action::Quit),
-            _ => assert_eq!(t.app.on_window_event(WindowEvent::CloseRequested), Loop::Go),
+            _ => {
+                t.app.close_button();
+                assert_eq!(t.app.carry_on_or_exit(), Loop::Go);
+            }
         }
         assert!(t.app.asking_to_quit(), "{road}");
         assert!(!t.app.sidebar.is_naming(), "{road}");

@@ -19,7 +19,7 @@ mod theme_picker;
 mod watch;
 
 use anyhow::Result;
-use app::App;
+use app::{App, Host};
 use flux_input::CommandHistory;
 use winit::event_loop::EventLoop;
 
@@ -99,14 +99,15 @@ fn main() -> Result<()> {
     let workers = std::num::NonZeroUsize::MIN.saturating_add(1);
     let pool = flux_work::Pool::new(workers, std::sync::Arc::clone(&wake))?;
     let git = app::GitWork::new(flux_git::Git::default(), std::sync::Arc::new(pool));
-    let mut app = App::new(config, wake, history, git);
-    app.typing.shell_history = Some(shell_history);
-    app.term.shell = Some(shell);
-    app.prefs
+    let mut host = Host::new(App::new(config, wake, history, git));
+    host.app.typing.shell_history = Some(shell_history);
+    host.app.term.shell = Some(shell);
+    host.app
+        .prefs
         .use_themes(flux_theme::Themes::with_dir(platform::themes_dir()));
-    let now = app.now();
-    app.prefs.watch_config(platform::config_file(), now);
-    event_loop.run_app(&mut app)?;
+    let now = host.app.now();
+    host.app.prefs.watch_config(platform::config_file(), now);
+    event_loop.run_app(&mut host)?;
 
     Ok(())
 }

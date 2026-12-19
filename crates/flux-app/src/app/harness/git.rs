@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use flux_git::{AskError, RootIs};
-use winit::event::WindowEvent;
 
 use crate::keys::Action;
 
@@ -212,11 +211,11 @@ fn the_window_gaining_the_focus_asks_the_front_repository() {
         return;
     };
     let lost = status_runs(&fake, &a, &mut t, |t| {
-        t.app.on_window_event(WindowEvent::Focused(false));
+        t.app.focus_lost();
     });
     assert_eq!(lost, 0, "losing it asks nothing");
     let gained = status_runs(&fake, &a, &mut t, |t| {
-        t.app.on_window_event(WindowEvent::Focused(true));
+        t.app.focus_gained();
     });
     assert_eq!(gained, 1);
 }

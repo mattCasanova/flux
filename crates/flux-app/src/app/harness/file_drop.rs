@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use flux_testlog::logged;
 use flux_types::{Key, Modifiers, NamedKey};
 use log::Level;
-use winit::event::WindowEvent;
 
 use crate::app::PopupState;
 use crate::keys::Action;
@@ -26,8 +25,7 @@ pub(super) const NOTES_TYPED: &str = "/tmp/old\\ notes.txt ";
 impl TestApp {
     /// `path` is dropped on the window, as winit says it.
     pub(super) fn drop_file(&mut self, path: &str) {
-        self.app
-            .on_window_event(WindowEvent::DroppedFile(PathBuf::from(path)));
+        self.app.on_file_dropped(PathBuf::from(path));
     }
 
     /// Run `command` at the prompt of shell 0, to its end.
