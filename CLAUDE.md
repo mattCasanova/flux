@@ -39,6 +39,17 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It names neither winit nor wgpu.
 
+Logging: every crate calls the `log` macros (`log::info!`, …) and
+none chooses where they go. Only `main` does, first thing
+(`flux-engine/src/logging.rs`, flexi_logger): a rolling file,
+`~/.local/state/flux/flux_rCURRENT.log` (or under `$XDG_STATE_HOME`),
+with warnings and errors also on the terminal, and a crash report
+per crash in `crashes/` beside it (`crash.rs`). Read both when
+something went wrong. An error is logged whole, cause by cause, with
+`logging::chain`. A test that makes Flux crash builds into a scratch
+`CARGO_TARGET_DIR`, never `target/`, so the binary Matt runs is never
+the broken one.
+
 A new crate is a new layer, made when a step needs it. Matt decides.
 
 ## Code rules

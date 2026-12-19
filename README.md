@@ -14,6 +14,11 @@ cargo run
 `rust-toolchain.toml` pins the compiler (Rust 1.100.1); rustup
 installs it on the first build.
 
+Logs go to `~/.local/state/flux/` (`$XDG_STATE_HOME/flux` when that
+is set): `flux_rCURRENT.log`, and a report in `crashes/` for each
+crash. Nothing is sent anywhere. `RUST_LOG` sets the level (`info`
+when unset).
+
 ## Layout
 
 - `crates/flux-window`: the window and its event loop.

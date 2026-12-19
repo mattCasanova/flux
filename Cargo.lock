@@ -433,6 +433,7 @@ dependencies = [
  "flexi_logger",
  "flux-renderer",
  "flux-window",
+ "log",
 ]
 
 [[package]]
