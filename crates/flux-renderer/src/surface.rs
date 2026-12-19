@@ -1,4 +1,4 @@
-use crate::constants::{MAX_FRAME_LATENCY, PRESENT_MODE};
+use crate::constants::{MAX_FRAME_LATENCY, OFFSCREEN_FORMAT, PRESENT_MODE};
 use crate::error::RenderError;
 
 pub(crate) fn config(
@@ -26,6 +26,19 @@ pub(crate) fn config(
     })
 }
 
+pub(crate) fn offscreen_config(width: u32, height: u32) -> wgpu::SurfaceConfiguration {
+    wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format: OFFSCREEN_FORMAT,
+        width: width.max(1),
+        height: height.max(1),
+        present_mode: PRESENT_MODE,
+        alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+        view_formats: vec![],
+        desired_maximum_frame_latency: MAX_FRAME_LATENCY,
+    }
+}
+
 // Flux's colors are sRGB already; a format that converts them to sRGB
 // again washes them out.
 fn pick_format(offered: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
@@ -40,7 +53,7 @@ fn pick_format(offered: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
 mod tests {
     use wgpu::TextureFormat;
 
-    use super::pick_format;
+    use super::{offscreen_config, pick_format};
 
     #[test]
     fn a_format_that_leaves_colors_alone_wins() {
@@ -57,5 +70,12 @@ mod tests {
     #[test]
     fn nothing_on_offer_is_no_format() {
         assert_eq!(pick_format(&[]), None);
+    }
+
+    #[test]
+    fn an_offscreen_frame_is_never_zero_wide() {
+        let config = offscreen_config(0, 40);
+        assert_eq!((config.width, config.height), (1, 40));
+        assert_eq!(config.format, TextureFormat::Rgba8Unorm);
     }
 }

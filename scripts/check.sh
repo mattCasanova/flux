@@ -28,6 +28,8 @@ if [ "$mode" = commit ]; then
 fi
 
 step cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings
+# The pixel tests skip where there is no GPU; here a missing GPU fails.
+step env FLUX_REQUIRE_GPU=1 cargo test -p flux-renderer --test capture --locked --quiet
 step cargo machete
 # Reads the advisory list from the network: outside Claude Code's sandbox.
 step cargo deny --locked check

@@ -3,6 +3,10 @@ pub(crate) const PRESENT_MODE: wgpu::PresentMode = wgpu::PresentMode::Fifo;
 pub(crate) const MAX_FRAME_LATENCY: u32 = 2;
 pub(crate) const DEVICE_LABEL: &str = "flux device";
 pub(crate) const FRAME_LABEL: &str = "flux frame";
+pub(crate) const CAPTURE_LABEL: &str = "flux capture";
+// No window to match: RGBA in the order a PNG wants, and not sRGB, for
+// the same reason as the window's format.
+pub(crate) const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub(crate) const QUADS_LABEL: &str = "flux quads";
 pub(crate) const QUAD_VERTEX_ENTRY: &str = "vs_main";
 pub(crate) const QUAD_FRAGMENT_ENTRY: &str = "fs_main";
