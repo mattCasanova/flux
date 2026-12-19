@@ -1,0 +1,285 @@
+use flux_renderer::{DrawList, Rect};
+use flux_views::{Action, Context, Point, Root, Scale, View};
+use flux_window::{Button, Input, Modifiers, PixelSize, Press};
+
+use crate::constants::THEME;
+use crate::keys::Keymap;
+
+// Everything Flux knows, with no window and no GPU, so a test drives
+// it the way the window does: inputs in, a draw list out.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct State {
+    size: PixelSize,
+    scale: Scale,
+    pointer: Option<Point>,
+    modifiers: Modifiers,
+    keymap: Keymap,
+    sidebar_shown: bool,
+}
+
+impl State {
+    pub(crate) fn new(size: PixelSize, scale: Scale, keymap: Keymap) -> Self {
+        Self {
+            size,
+            scale,
+            pointer: None,
+            modifiers: Modifiers::default(),
+            keymap,
+            sidebar_shown: true,
+        }
+    }
+
+    pub(crate) const fn resize(&mut self, size: PixelSize) {
+        self.size = size;
+    }
+
+    // True when what is drawn has changed.
+    #[must_use]
+    pub(crate) fn input(&mut self, input: Input) -> bool {
+        match input {
+            Input::Key(key) => self
+                .keymap
+                .action_for(&key, self.modifiers)
+                .map(|action| self.run(action))
+                .is_some(),
+            Input::Modifiers(modifiers) => {
+                self.modifiers = modifiers;
+                false
+            }
+            Input::PointerMoved(position) => {
+                self.pointer = Some(Point::new(position.x, position.y));
+                false
+            }
+            Input::PointerLeft => {
+                self.pointer = None;
+                false
+            }
+            Input::Button {
+                button: Button::Left,
+                press: Press::Pressed,
+            } => self.click(),
+            Input::Scale(scale) => {
+                self.scale = Scale(scale);
+                true
+            }
+            Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::FocusLost => false,
+        }
+    }
+
+    // Every way to do something ends here: a key, a click, and later
+    // the menu and the command palette.
+    pub(crate) fn run(&mut self, action: Action) {
+        log::debug!("action: {action:?}");
+        match action {
+            Action::ToggleSidebar => self.sidebar_shown = !self.sidebar_shown,
+        }
+    }
+
+    pub(crate) fn draw_list(&self) -> DrawList {
+        let mut list = DrawList::new();
+        self.root().draw(self.bounds(), self.context(), &mut list);
+        list
+    }
+
+    fn click(&mut self) -> bool {
+        let Some(at) = self.pointer else {
+            return false;
+        };
+        self.root()
+            .click(self.bounds(), self.context(), at)
+            .map(|action| self.run(action))
+            .is_some()
+    }
+
+    const fn root(&self) -> Root {
+        Root {
+            sidebar_shown: self.sidebar_shown,
+        }
+    }
+
+    const fn context(&self) -> Context<'static> {
+        Context {
+            theme: &THEME,
+            scale: self.scale,
+        }
+    }
+
+    const fn bounds(&self) -> Rect {
+        Rect::new(0.0, 0.0, side(self.size.width), side(self.size.height))
+    }
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "a window's side is far below 2^24, where an f32 stops counting whole pixels"
+)]
+const fn side(pixels: u32) -> f32 {
+    pixels as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_renderer::{Color, Rect};
+    use flux_views::{Action, Scale};
+    use flux_window::{Button, Input, Key, KeyInput, Modifiers, PixelPosition, PixelSize, Press};
+
+    use super::State;
+    use crate::constants::{DEFAULT_KEYS, LEADER, THEME};
+    use crate::keys::{Binding, Keymap};
+
+    const WINDOW: PixelSize = PixelSize {
+        width: 1000,
+        height: 600,
+    };
+    const ON_THE_BUTTON: PixelPosition = PixelPosition { x: 20.0, y: 20.0 };
+    const IN_THE_MAIN_AREA: PixelPosition = PixelPosition { x: 600.0, y: 300.0 };
+
+    fn flux() -> State {
+        State::new(WINDOW, Scale(1.0), Keymap::new(DEFAULT_KEYS))
+    }
+
+    fn press_key(state: &mut State, letter: &str, modifiers: Modifiers) -> bool {
+        assert!(
+            !state.input(Input::Modifiers(modifiers)),
+            "a modifier alone draws nothing"
+        );
+        state.input(Input::Key(KeyInput {
+            logical: Key::Character(letter.to_owned()),
+            unmodified: Key::Character(letter.to_owned()),
+            text: None,
+            press: Press::Pressed,
+            repeat: false,
+        }))
+    }
+
+    fn click(state: &mut State, at: PixelPosition) -> bool {
+        assert!(
+            !state.input(Input::PointerMoved(at)),
+            "moving draws nothing yet"
+        );
+        state.input(Input::Button {
+            button: Button::Left,
+            press: Press::Pressed,
+        })
+    }
+
+    fn sidebar_drawn(state: &State) -> Option<Rect> {
+        state
+            .draw_list()
+            .rects()
+            .find(|&(_, color)| color == THEME.sidebar)
+            .map(|(rect, _)| rect)
+    }
+
+    #[test]
+    fn flux_opens_with_the_sidebar_shown() {
+        assert_eq!(
+            sidebar_drawn(&flux()),
+            Some(Rect::new(0.0, 0.0, 230.0, 600.0))
+        );
+    }
+
+    #[test]
+    fn running_toggle_sidebar_hides_it_then_shows_it() {
+        let mut state = flux();
+        state.run(Action::ToggleSidebar);
+        assert_eq!(sidebar_drawn(&state), None);
+        state.run(Action::ToggleSidebar);
+        assert!(sidebar_drawn(&state).is_some());
+    }
+
+    #[test]
+    fn the_leader_and_b_run_toggle_sidebar() {
+        let mut state = flux();
+        assert!(press_key(&mut state, "b", LEADER));
+        assert_eq!(sidebar_drawn(&state), None);
+    }
+
+    #[test]
+    fn b_without_the_leader_changes_nothing() {
+        let mut state = flux();
+        assert!(!press_key(&mut state, "b", Modifiers::default()));
+        assert!(sidebar_drawn(&state).is_some());
+    }
+
+    #[test]
+    fn a_click_on_the_button_runs_toggle_sidebar_both_ways() {
+        let mut state = flux();
+        assert!(click(&mut state, ON_THE_BUTTON));
+        assert_eq!(sidebar_drawn(&state), None);
+        assert!(click(&mut state, ON_THE_BUTTON));
+        assert!(sidebar_drawn(&state).is_some());
+    }
+
+    #[test]
+    fn a_click_in_the_main_area_changes_nothing() {
+        let mut state = flux();
+        assert!(!click(&mut state, IN_THE_MAIN_AREA));
+        assert!(sidebar_drawn(&state).is_some());
+    }
+
+    #[test]
+    fn a_click_after_the_pointer_left_the_window_changes_nothing() {
+        let mut state = flux();
+        assert!(!state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(!state.input(Input::PointerLeft));
+        let pressed = state.input(Input::Button {
+            button: Button::Left,
+            press: Press::Pressed,
+        });
+        assert!(!pressed);
+        assert!(sidebar_drawn(&state).is_some());
+    }
+
+    #[test]
+    fn a_remapped_key_runs_the_action_and_the_old_one_does_not() {
+        let remapped = Keymap::new(&[Binding {
+            key: 'e',
+            modifiers: LEADER,
+            action: Action::ToggleSidebar,
+        }]);
+        let mut state = State::new(WINDOW, Scale(1.0), remapped);
+        assert!(!press_key(&mut state, "b", LEADER));
+        assert!(sidebar_drawn(&state).is_some());
+        assert!(press_key(&mut state, "e", LEADER));
+        assert_eq!(sidebar_drawn(&state), None);
+    }
+
+    #[test]
+    fn a_new_scale_redraws_at_the_new_size() {
+        let mut state = flux();
+        assert!(state.input(Input::Scale(2.0)));
+        assert_eq!(
+            sidebar_drawn(&state),
+            Some(Rect::new(0.0, 0.0, 460.0, 600.0))
+        );
+    }
+
+    #[test]
+    fn a_resize_lays_out_again() {
+        let mut state = flux();
+        state.resize(PixelSize {
+            width: 500,
+            height: 300,
+        });
+        assert_eq!(
+            sidebar_drawn(&state),
+            Some(Rect::new(0.0, 0.0, 230.0, 300.0))
+        );
+        let main = state
+            .draw_list()
+            .rects()
+            .find(|&(_, color)| color == THEME.background)
+            .map(|(rect, _)| rect);
+        assert_eq!(main, Some(Rect::new(230.0, 0.0, 270.0, 300.0)));
+    }
+
+    #[test]
+    fn the_theme_colors_are_the_ones_drawn() {
+        let colors: Vec<Color> = flux().draw_list().rects().map(|(_, color)| color).collect();
+        assert!(colors.contains(&THEME.sidebar));
+        assert!(colors.contains(&THEME.background));
+        assert!(colors.contains(&THEME.icon));
+    }
+}

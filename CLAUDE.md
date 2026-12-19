@@ -53,10 +53,14 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
-  asks for its own redraws. It holds all of the app's state, builds
-  the views from it, and applies the `Action`s that come back from a
-  click or from a key (`keys.rs`, with the table in `constants.rs`:
-  Cmd on a Mac, Ctrl+Shift on Linux). It names neither winit nor wgpu.
+  asks for its own redraws. It decides nothing: `State` (`state.rs`)
+  holds all of the app's state with no window or GPU, takes the
+  `Input`s, builds the views, and gives back the `DrawList`. Every way
+  to do something ends in `State::run(Action)`: a key (through the
+  `Keymap` the state owns, so remapping is handing it another table;
+  defaults in `constants.rs`, Cmd on a Mac, Ctrl+Shift on Linux), a
+  click, and later the menu and the command palette. It names neither
+  winit nor wgpu.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -110,6 +114,8 @@ it stays apart from the start. Matt decides.
   `crates/flux-renderer/tests/capture.rs` that reads pixels back, or
   a PNG from the snapshot example, which an agent can open and look
   at. Nor fake keys or clicks: they land in whatever app is in front.
+  A test drives `State` instead: it runs an `Action`, or hands in the
+  `Input`s a key or a click makes, and reads the `DrawList` back.
 - One agent, on the main checkout. No worktrees, no parallel agents,
   no review rounds by other agents unless Matt asks for one.
 - Port, don't drag: take an old piece only when a step needs it, read

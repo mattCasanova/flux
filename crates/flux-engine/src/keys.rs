@@ -8,23 +8,34 @@ pub(crate) struct Binding {
     pub(crate) action: Action,
 }
 
-// Matched on the key without its modifiers ("b" for Cmd+Shift+B), so a
-// binding names the letter and its modifiers apart.
-pub(crate) fn action_for(
-    bindings: &[Binding],
-    key: &KeyInput,
-    modifiers: Modifiers,
-) -> Option<Action> {
-    if key.press != Press::Pressed || key.repeat {
-        return None;
+// A value the state owns, so remapping a key is handing it another
+// table: from settings at step 14, from a test today.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Keymap {
+    bindings: Vec<Binding>,
+}
+
+impl Keymap {
+    pub(crate) fn new(bindings: &[Binding]) -> Self {
+        Self {
+            bindings: bindings.to_vec(),
+        }
     }
-    let Key::Character(pressed) = &key.unmodified else {
-        return None;
-    };
-    bindings
-        .iter()
-        .find(|binding| binding.modifiers == modifiers && is_only(pressed, binding.key))
-        .map(|binding| binding.action)
+
+    // Matched on the key without its modifiers ("b" for Cmd+Shift+B),
+    // so a binding names the letter and its modifiers apart.
+    pub(crate) fn action_for(&self, key: &KeyInput, modifiers: Modifiers) -> Option<Action> {
+        if key.press != Press::Pressed || key.repeat {
+            return None;
+        }
+        let Key::Character(pressed) = &key.unmodified else {
+            return None;
+        };
+        self.bindings
+            .iter()
+            .find(|binding| binding.modifiers == modifiers && is_only(pressed, binding.key))
+            .map(|binding| binding.action)
+    }
 }
 
 fn is_only(text: &str, wanted: char) -> bool {
@@ -38,10 +49,10 @@ fn is_only(text: &str, wanted: char) -> bool {
 #[cfg(test)]
 mod tests {
     use flux_views::Action;
-    use flux_window::{Key, KeyInput, Modifiers, Press};
+    use flux_window::{Key, KeyInput, Modifiers, NamedKey, Press};
 
-    use super::action_for;
-    use crate::constants::{BINDINGS, LEADER};
+    use super::Keymap;
+    use crate::constants::{DEFAULT_KEYS, LEADER};
 
     fn key(text: &str, press: Press, repeat: bool) -> KeyInput {
         KeyInput {
@@ -57,10 +68,14 @@ mod tests {
         key(text, Press::Pressed, false)
     }
 
+    fn keymap() -> Keymap {
+        Keymap::new(DEFAULT_KEYS)
+    }
+
     #[test]
     fn the_leader_and_b_toggle_the_sidebar() {
         assert_eq!(
-            action_for(BINDINGS, &press("b"), LEADER),
+            keymap().action_for(&press("b"), LEADER),
             Some(Action::ToggleSidebar)
         );
     }
@@ -68,17 +83,14 @@ mod tests {
     #[test]
     fn a_capital_letter_matches_its_binding() {
         assert_eq!(
-            action_for(BINDINGS, &press("B"), LEADER),
+            keymap().action_for(&press("B"), LEADER),
             Some(Action::ToggleSidebar)
         );
     }
 
     #[test]
     fn b_alone_is_typing_not_a_binding() {
-        assert_eq!(
-            action_for(BINDINGS, &press("b"), Modifiers::default()),
-            None
-        );
+        assert_eq!(keymap().action_for(&press("b"), Modifiers::default()), None);
     }
 
     #[test]
@@ -87,30 +99,30 @@ mod tests {
             alt: true,
             ..LEADER
         };
-        assert_eq!(action_for(BINDINGS, &press("b"), with_alt), None);
+        assert_eq!(keymap().action_for(&press("b"), with_alt), None);
     }
 
     #[test]
     fn holding_the_keys_down_toggles_once() {
         let repeat = key("b", Press::Pressed, true);
-        assert_eq!(action_for(BINDINGS, &repeat, LEADER), None);
+        assert_eq!(keymap().action_for(&repeat, LEADER), None);
     }
 
     #[test]
     fn letting_go_does_nothing() {
         let release = key("b", Press::Released, false);
-        assert_eq!(action_for(BINDINGS, &release, LEADER), None);
+        assert_eq!(keymap().action_for(&release, LEADER), None);
     }
 
     #[test]
     fn a_named_key_is_not_a_letter() {
         let enter = KeyInput {
-            logical: Key::Named(flux_window::NamedKey::Enter),
-            unmodified: Key::Named(flux_window::NamedKey::Enter),
+            logical: Key::Named(NamedKey::Enter),
+            unmodified: Key::Named(NamedKey::Enter),
             text: None,
             press: Press::Pressed,
             repeat: false,
         };
-        assert_eq!(action_for(BINDINGS, &enter, LEADER), None);
+        assert_eq!(keymap().action_for(&enter, LEADER), None);
     }
 }
