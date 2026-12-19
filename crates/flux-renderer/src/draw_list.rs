@@ -1,5 +1,6 @@
 use crate::color::Color;
 use crate::font::Font;
+use crate::icons::Icon;
 
 // In pixels, from the window's top left; y grows downward.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -34,8 +35,16 @@ pub struct Text {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Item {
-    Rect { rect: Rect, color: Color },
+    Rect {
+        rect: Rect,
+        color: Color,
+    },
     Text(Text),
+    Icon {
+        icon: Icon,
+        rect: Rect,
+        color: Color,
+    },
 }
 
 // Drawn in the order added: a later item covers an earlier one, text
@@ -59,18 +68,30 @@ impl DrawList {
         self.items.push(Item::Text(text));
     }
 
+    // Drawn in the largest square that fits the rect, in its middle.
+    pub fn icon(&mut self, icon: Icon, rect: Rect, color: Color) {
+        self.items.push(Item::Icon { icon, rect, color });
+    }
+
     // What a view drew, for its tests.
     pub fn rects(&self) -> impl Iterator<Item = (Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Rect { rect, color } => Some((*rect, *color)),
-            Item::Text(_) => None,
+            Item::Text(_) | Item::Icon { .. } => None,
         })
     }
 
     pub fn texts(&self) -> impl Iterator<Item = &Text> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Text(text) => Some(text),
-            Item::Rect { .. } => None,
+            Item::Rect { .. } | Item::Icon { .. } => None,
+        })
+    }
+
+    pub fn icons(&self) -> impl Iterator<Item = (Icon, Rect, Color)> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Icon { icon, rect, color } => Some((*icon, *rect, *color)),
+            Item::Rect { .. } | Item::Text(_) => None,
         })
     }
 

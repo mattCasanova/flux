@@ -12,6 +12,7 @@ wgpu = { workspace = true }
 pollster = { workspace = true }
 cosmic-text = { workspace = true }
 etagere = { workspace = true }
+resvg = { workspace = true }
 raw-window-handle = { workspace = true }
 log = { workspace = true }
 

@@ -26,7 +26,8 @@ when unset).
 ## Layout
 
 - `crates/flux-window`: the window and its event loop.
-- `crates/flux-renderer`: drawing with the GPU: rects and text.
+- `crates/flux-renderer`: drawing with the GPU: rects, text and
+  icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).
 - `crates/flux-views`: what Flux shows: views, drawn from the engine's
   state.
 - `crates/flux-engine`: the app, and the `flux` binary.

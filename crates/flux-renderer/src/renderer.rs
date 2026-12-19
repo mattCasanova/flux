@@ -8,7 +8,8 @@ use crate::draw_list::{DrawList, Item, Rect, Text};
 use crate::error::RenderError;
 use crate::frame::Frame;
 use crate::glyphs::{Glyph, Glyphs};
-use crate::num::{f32_from_i32, f32_from_u32};
+use crate::icons::{Icon, Icons};
+use crate::num::{f32_from_i32, f32_from_u32, whole_pixels};
 use crate::quads::{Quad, Quads};
 use crate::surface;
 
@@ -21,6 +22,7 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     atlas: Atlas,
     glyphs: Glyphs,
+    icons: Icons,
     quads: Quads,
 }
 
@@ -62,6 +64,7 @@ impl Renderer {
             config,
             atlas,
             glyphs: Glyphs::new(),
+            icons: Icons::default(),
             quads,
         }
     }
@@ -121,10 +124,30 @@ impl Renderer {
                             .line(&mut self.atlas, &self.queue, &text.content, text.font);
                     quads.extend(line.into_iter().map(|glyph| glyph_quad(text, glyph)));
                 }
+                Item::Icon { icon, rect, color } => {
+                    quads.extend(self.icon_quad(*icon, *rect, *color));
+                }
             }
         }
         self.quads
             .prepare(&self.device, &self.queue, &quads, &self.config);
+    }
+
+    fn icon_quad(&mut self, icon: Icon, rect: Rect, color: Color) -> Option<Quad> {
+        let square = square_in(rect);
+        let side = whole_pixels(square.width);
+        let uv = self.icons.get(&mut self.atlas, &self.queue, icon, side)?;
+        Some(Quad {
+            rect: Rect::new(
+                square.x.round(),
+                square.y.round(),
+                f32_from_u32(side),
+                f32_from_u32(side),
+            ),
+            uv,
+            color,
+            own_colors: false,
+        })
     }
 
     fn render(
@@ -189,6 +212,16 @@ fn glyph_quad(text: &Text, glyph: Glyph) -> Quad {
     }
 }
 
+fn square_in(rect: Rect) -> Rect {
+    let side = rect.width.min(rect.height).max(0.0);
+    Rect::new(
+        rect.x + (rect.width - side) / 2.0,
+        rect.y + (rect.height - side) / 2.0,
+        side,
+        side,
+    )
+}
+
 fn instance() -> wgpu::Instance {
     wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
 }
@@ -210,4 +243,24 @@ fn open_gpu(
     }))
     .map_err(|error| RenderError::Device(error.into()))?;
     Ok((adapter, device, queue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::square_in;
+    use crate::draw_list::Rect;
+
+    #[test]
+    fn an_icon_fills_the_largest_square_in_the_middle_of_its_rect() {
+        let wide = Rect::new(10.0, 20.0, 40.0, 16.0);
+        assert_eq!(square_in(wide), Rect::new(22.0, 20.0, 16.0, 16.0));
+        let tall = Rect::new(0.0, 0.0, 16.0, 40.0);
+        assert_eq!(square_in(tall), Rect::new(0.0, 12.0, 16.0, 16.0));
+    }
+
+    #[test]
+    fn a_rect_with_no_size_holds_no_icon() {
+        let flat = Rect::new(5.0, 5.0, -3.0, 10.0);
+        assert_eq!(square_in(flat).width, 0.0);
+    }
 }

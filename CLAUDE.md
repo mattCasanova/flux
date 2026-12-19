@@ -46,9 +46,12 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   glyph is kept the first time in one 2048-pixel texture packed by
   etagere (`atlas.rs`, `pixels.rs`). A rect samples a white pixel of
   that texture, so rects and glyphs share the one pipeline and keep
-  their order. The only crate that names cosmic-text, and none of its
-  types is in the public API: a `Font` is a size in pixels and a
-  `Weight`. `Renderer::headless` needs
+  their order. An `Icon` is one of Lucide's SVG files (`lucide/`, with
+  its license), drawn by resvg at the size it is asked for, in the
+  color it is given, and kept in the same texture (`icons.rs`). The
+  only crate that names cosmic-text or resvg, and none of their types
+  is in the public API: a `Font` is a size in pixels and a `Weight`.
+  `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).

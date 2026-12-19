@@ -4,10 +4,8 @@ use crate::units::Points;
 pub(crate) const SIDEBAR_WIDTH: Points = Points(230.0);
 pub(crate) const BUTTON_SIZE: Points = Points(28.0);
 pub(crate) const BUTTON_INSET: Points = Points(8.0);
-pub(crate) const ICON_WIDTH: Points = Points(16.0);
-pub(crate) const ICON_HEIGHT: Points = Points(12.0);
-pub(crate) const ICON_STROKE: Points = Points(1.5);
-pub(crate) const ICON_PANEL: Points = Points(5.0);
+// The old Flux's sidebar button: a 16-point icon.
+pub(crate) const ICON_SIZE: Points = Points(16.0);
 // The tab's row, below the sidebar button.
 pub(crate) const ROW_TOP: Points = Points(44.0);
 pub(crate) const ROW_HEIGHT: Points = Points(32.0);

@@ -18,6 +18,8 @@ pollster = "0.4"
 # Text: shaping and rasterizing (swash), and packing glyphs into the atlas.
 cosmic-text = "0.19"
 etagere = "0.3"
+# Icons: Lucide's SVG files, drawn at the size the screen asks for.
+resvg = { version = "0.51", default-features = false }
 
 log = "0.4"
 flexi_logger = "0.31"

@@ -34,3 +34,15 @@ pub(crate) const fn f32_from_i32(value: i32) -> f32 {
 pub(crate) const fn f32_from_u32(value: u32) -> f32 {
     value as f32
 }
+
+// Rounded to the nearest whole pixel; below zero, or not a number, is
+// none.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f32 to u32 has no named conversion; `as` saturates, so a negative or NaN side is 0"
+)]
+pub(crate) const fn whole_pixels(value: f32) -> u32 {
+    value.round() as u32
+}

@@ -369,11 +369,15 @@ mod tests {
 
     #[test]
     fn the_theme_colors_are_the_ones_drawn() {
-        let colors: Vec<Color> = flux().draw_list().rects().map(|(_, color)| color).collect();
+        let list = flux().draw_list();
+        let colors: Vec<Color> = list.rects().map(|(_, color)| color).collect();
         assert!(colors.contains(&THEME.sidebar));
         assert!(colors.contains(&THEME.background));
-        assert!(colors.contains(&THEME.icon));
         assert!(colors.contains(&THEME.tab));
+        let icons: Vec<Color> = list.icons().map(|(_, _, color)| color).collect();
+        assert_eq!(icons, [THEME.icon]);
+        let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
+        assert_eq!(texts, [THEME.tab_text]);
     }
 
     #[test]

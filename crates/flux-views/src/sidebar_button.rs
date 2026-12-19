@@ -1,29 +1,18 @@
-use flux_renderer::{DrawList, Rect};
+use flux_renderer::{DrawList, Icon, Rect};
 
 use crate::action::Action;
-use crate::constants::{ICON_HEIGHT, ICON_PANEL, ICON_STROKE, ICON_WIDTH};
+use crate::constants::ICON_SIZE;
 use crate::geometry::{Point, inside};
-use crate::shapes::outline;
 use crate::units::Scale;
 use crate::view::{Context, View};
 
-// Drawn from rects until icons are images: a box with a line down its
-// left part, the usual sign for a sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SidebarButton;
 
 impl View for SidebarButton {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let icon = icon_rect(bounds, context.scale);
-        let stroke = ICON_STROKE.pixels(context.scale);
-        outline(list, icon, stroke, context.theme.icon);
-        let divider = Rect::new(
-            icon.x + ICON_PANEL.pixels(context.scale),
-            icon.y + stroke,
-            stroke,
-            icon.height - 2.0 * stroke,
-        );
-        list.rect(divider, context.theme.icon);
+        list.icon(Icon::PanelLeft, icon, context.theme.icon);
     }
 
     fn click(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Action> {
@@ -32,19 +21,18 @@ impl View for SidebarButton {
 }
 
 fn icon_rect(bounds: Rect, scale: Scale) -> Rect {
-    let width = ICON_WIDTH.pixels(scale);
-    let height = ICON_HEIGHT.pixels(scale);
+    let side = ICON_SIZE.pixels(scale);
     Rect::new(
-        bounds.x + (bounds.width - width) / 2.0,
-        bounds.y + (bounds.height - height) / 2.0,
-        width,
-        height,
+        bounds.x + (bounds.width - side) / 2.0,
+        bounds.y + (bounds.height - side) / 2.0,
+        side,
+        side,
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{DrawList, Rect};
+    use flux_renderer::{DrawList, Icon, Rect};
 
     use super::{SidebarButton, icon_rect};
     use crate::action::Action;
@@ -66,23 +54,24 @@ mod tests {
     fn the_icon_sits_in_the_middle_of_the_button() {
         assert_eq!(
             icon_rect(BOUNDS, Scale(1.0)),
-            Rect::new(14.0, 16.0, 16.0, 12.0)
+            Rect::new(14.0, 14.0, 16.0, 16.0)
         );
     }
 
     #[test]
-    fn the_icon_is_an_outline_and_a_divider_all_in_the_icon_color() {
+    fn the_button_is_the_sidebar_icon_in_the_icon_color_and_nothing_else() {
         let retina = Rect::new(16.0, 16.0, 56.0, 56.0);
         let mut list = DrawList::new();
         SidebarButton.draw(retina, context(2.0), &mut list);
-        assert_eq!(list.rects().count(), 5);
-        assert!(list.rects().all(|(_, color)| color == THEME.icon));
         assert_eq!(
-            icon_rect(retina, Scale(2.0)),
-            Rect::new(28.0, 32.0, 32.0, 24.0)
+            list.icons().collect::<Vec<_>>(),
+            [(
+                Icon::PanelLeft,
+                Rect::new(28.0, 28.0, 32.0, 32.0),
+                THEME.icon
+            )]
         );
-        let divider = list.rects().last().map(|(rect, _)| rect);
-        assert_eq!(divider, Some(Rect::new(38.0, 35.0, 3.0, 18.0)));
+        assert_eq!(list.rects().count(), 0);
     }
 
     #[test]

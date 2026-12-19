@@ -78,7 +78,7 @@ impl View for Root<'_> {
 
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Rect};
+    use flux_renderer::{Color, DrawList, Icon, Rect};
 
     use super::{Layout, Root};
     use crate::action::Action;
@@ -152,7 +152,9 @@ mod tests {
             rects.get(2),
             Some(&(Rect::new(230.0, 0.0, 770.0, 600.0), THEME.background))
         );
-        assert!(rects.iter().skip(3).all(|&(_, color)| color == THEME.icon));
+        assert_eq!(rects.len(), 3);
+        let icons: Vec<_> = list.icons().map(|(icon, _, color)| (icon, color)).collect();
+        assert_eq!(icons, [(Icon::PanelLeft, THEME.icon)]);
     }
 
     #[test]

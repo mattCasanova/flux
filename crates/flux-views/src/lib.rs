@@ -3,7 +3,6 @@ mod constants;
 mod geometry;
 mod main_area;
 mod root;
-mod shapes;
 mod sidebar;
 mod sidebar_button;
 mod theme;

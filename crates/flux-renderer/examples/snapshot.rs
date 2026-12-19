@@ -8,7 +8,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use flux_renderer::{Color, DrawList, Font, Rect, Renderer, Text, Weight};
+use flux_renderer::{Color, DrawList, Font, Icon, Rect, Renderer, Text, Weight};
 
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 500;
@@ -83,6 +83,7 @@ fn scene() -> DrawList {
         small,
         INK,
     ));
+    list.icon(Icon::PanelLeft, Rect::new(740.0, 36.0, 24.0, 24.0), INK);
     list
 }
 

@@ -12,7 +12,6 @@ mod tests {
     };
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
-    const ICON: [u8; 4] = [0x8c, 0x99, 0xbf, 0xff];
     const WIDTH: u32 = 400;
     const HEIGHT: u32 = 300;
 
@@ -57,7 +56,7 @@ mod tests {
         assert_eq!(frame.pixel(100, 150), Some(SIDEBAR));
         assert_eq!(frame.pixel(229, 150), Some(SIDEBAR));
         assert_eq!(frame.pixel(230, 150), Some(BACKGROUND));
-        assert_eq!(frame.pixel(20, 16), Some(ICON));
+        assert!(icon_drawn(&frame));
     }
 
     #[test]
@@ -69,6 +68,16 @@ mod tests {
             return;
         };
         assert_eq!(frame.pixel(100, 150), Some(BACKGROUND));
-        assert_eq!(frame.pixel(20, 16), Some(ICON));
+        assert!(icon_drawn(&frame));
+    }
+
+    // The line down the sidebar icon: at 16 pixels its strokes are a
+    // pixel and a third wide, so no pixel takes the icon's color
+    // whole, but this one is most of the way there.
+    fn icon_drawn(frame: &Frame) -> bool {
+        let brightness = |pixel: [u8; 4]| pixel[..3].iter().map(|&c| u32::from(c)).sum::<u32>();
+        frame
+            .pixel(20, 22)
+            .is_some_and(|pixel| brightness(pixel) > brightness(SIDEBAR) + 200)
     }
 }
