@@ -74,6 +74,10 @@ impl App {
         self.refresh_notice();
         // The settings page fills the same space the panes do.
         self.refresh_settings();
+        // The scene paints the panes it was last given. Read them
+        // first: a new theme has just cleared the padding vote, and
+        // the previous grid would be counted as the program's color.
+        self.read_panes();
         // The footer strip lies along the panes' foot, or is gone.
         self.draw_footer();
         // The sidebar, the font or the scale may have changed the

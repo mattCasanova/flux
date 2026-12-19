@@ -91,7 +91,10 @@ impl App {
     }
 
     /// Hand the renderer a snapshot of each pane on screen.
-    fn read_panes(&mut self) {
+    ///
+    /// The scene paints whatever this last stored. A draw before
+    /// this runs repeats the previous grid.
+    pub(super) fn read_panes(&mut self) {
         let Some(tab) = self.term.mux.focused_tab_mut() else {
             return;
         };
