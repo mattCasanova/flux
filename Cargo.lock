@@ -430,9 +430,17 @@ dependencies = [
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
- "flexi_logger",
+ "flux-log",
  "flux-renderer",
  "flux-window",
+ "log",
+]
+
+[[package]]
+name = "flux-log"
+version = "0.7.0"
+dependencies = [
+ "flexi_logger",
  "log",
 ]
 

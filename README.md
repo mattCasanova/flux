@@ -24,6 +24,7 @@ when unset).
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU.
 - `crates/flux-engine`: the app, and the `flux` binary.
+- `crates/flux-log`: where log lines go, and crash reports.
 - `old/`: the previous Flux (0.6.0), kept to port from. It still
   builds and runs on its own: `cd old && cargo run`.
 

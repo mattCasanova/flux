@@ -6,15 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::constants::{COMMIT, CRASH_REPORT_EXTENSION, ISSUES_URL, VERSION};
+use crate::constants::CRASH_REPORT_EXTENSION;
+use crate::logger::LogConfig;
 
 // The hook keeps the folder it was given, so a crash does not have to
 // work out a path from a broken state.
-pub(crate) fn install(crashes: PathBuf) {
+pub(crate) fn install(crashes: PathBuf, config: LogConfig) {
     let default_hook = std::panic::take_hook();
-    // Only the first panic is reported. A panic inside a winit callback
-    // panics again on its way out ("cannot unwind"), and that second
-    // one says nothing about the cause.
+    // Only the first panic is reported. A panic inside a callback from
+    // the system panics again on its way out ("cannot unwind"), and
+    // that second one says nothing about the cause.
     let reported = AtomicBool::new(false);
     std::panic::set_hook(Box::new(move |info: &PanicHookInfo<'_>| {
         // The default hook prints the panic to the terminal first.
@@ -28,7 +29,7 @@ pub(crate) fn install(crashes: PathBuf) {
             return;
         }
         let backtrace = Backtrace::force_capture().to_string();
-        let report = report_text(&location, &message, &backtrace);
+        let report = report_text(&config, &location, &message, &backtrace);
         let written = write_report(&crashes, &report);
         match &written {
             Ok(path) => log::error!(
@@ -37,7 +38,7 @@ pub(crate) fn install(crashes: PathBuf) {
             ),
             Err(error) => log::error!("crashed at {location}: {message}; no report: {error}"),
         }
-        tell_user(&written);
+        tell_user(&config, &written);
     }));
 }
 
@@ -49,13 +50,15 @@ fn payload_text(payload: &(dyn Any + Send)) -> String {
         .unwrap_or_else(|| "<a panic with no text>".to_owned())
 }
 
-fn report_text(location: &str, message: &str, backtrace: &str) -> String {
+fn report_text(config: &LogConfig, location: &str, message: &str, backtrace: &str) -> String {
+    let title = format!("{} crash report", config.app_name);
+    let underline = "=".repeat(title.chars().count());
     format!(
-        "Flux crash report\n\
-         =================\n\
+        "{title}\n\
+         {underline}\n\
          \n\
-         Version:   {VERSION}\n\
-         Commit:    {COMMIT}\n\
+         Version:   {}\n\
+         Commit:    {}\n\
          OS:        {}\n\
          Arch:      {}\n\
          Location:  {location}\n\
@@ -65,6 +68,8 @@ fn report_text(location: &str, message: &str, backtrace: &str) -> String {
          \n\
          Backtrace:\n\
          {backtrace}\n",
+        config.version,
+        config.commit,
         std::env::consts::OS,
         std::env::consts::ARCH,
     )
@@ -91,9 +96,9 @@ fn unix_seconds() -> u64 {
     clippy::print_stderr,
     reason = "what Flux says when it has crashed, to the terminal it was started from"
 )]
-fn tell_user(written: &io::Result<PathBuf>) {
+fn tell_user(config: &LogConfig, written: &io::Result<PathBuf>) {
     eprintln!();
-    eprintln!("⚡ Flux crashed.");
+    eprintln!("⚡ {} crashed.", config.app_name);
     eprintln!();
     match written {
         Ok(path) => {
@@ -104,7 +109,7 @@ fn tell_user(written: &io::Result<PathBuf>) {
     }
     eprintln!();
     eprintln!("Please open an issue at:");
-    eprintln!("  {ISSUES_URL}");
+    eprintln!("  {}", config.issues_url);
     eprintln!("and attach the crash report. Nothing was sent anywhere:");
     eprintln!("the report exists only on this machine.");
     eprintln!();
@@ -148,6 +153,15 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::{payload_text, report_text, timestamp};
+    use crate::logger::LogConfig;
+
+    const CONFIG: LogConfig = LogConfig {
+        app_name: "Flux",
+        folder: "flux",
+        version: "1.2.3",
+        commit: "abc1234",
+        issues_url: "https://example.com/issues",
+    };
 
     #[test]
     fn the_epoch_is_the_first_second_of_1970() {
@@ -179,9 +193,10 @@ mod tests {
 
     #[test]
     fn the_report_names_the_build_the_place_and_the_message() {
-        let report = report_text("src/engine.rs:10:5", "no GPU", "0: main");
-        assert!(report.contains(concat!("Version:   ", env!("CARGO_PKG_VERSION"))));
-        assert!(report.contains(concat!("Commit:    ", env!("FLUX_GIT_SHA"))));
+        let report = report_text(&CONFIG, "src/engine.rs:10:5", "no GPU", "0: main");
+        assert!(report.starts_with("Flux crash report\n=================\n"));
+        assert!(report.contains("Version:   1.2.3"));
+        assert!(report.contains("Commit:    abc1234"));
         assert!(report.contains("Location:  src/engine.rs:10:5"));
         assert!(report.contains("Panic message:\nno GPU\n"));
         assert!(report.contains("Backtrace:\n0: main\n"));

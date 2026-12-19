@@ -38,19 +38,25 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It names neither winit nor wgpu.
+- `flux-log`: Flux's logging. The only crate that names flexi_logger,
+  and no flexi_logger type is in its public API.
+  It knows nothing of Flux: `main` hands `flux_log::start` a
+  `LogConfig` (name, folder, version, commit, issues link).
 
 Logging: every crate calls the `log` macros (`log::info!`, …) and
-none chooses where they go. Only `main` does, first thing
-(`flux-engine/src/logging.rs`, flexi_logger): a rolling file,
+none chooses where they go. Only `main` does, first thing, through
+`flux_log::start`: a rolling file,
 `~/.local/state/flux/flux_rCURRENT.log` (or under `$XDG_STATE_HOME`),
 with warnings and errors also on the terminal, and a crash report
-per crash in `crashes/` beside it (`crash.rs`). Read both when
-something went wrong. An error is logged whole, cause by cause, with
-`logging::chain`. A test that makes Flux crash builds into a scratch
-`CARGO_TARGET_DIR`, never `target/`, so the binary Matt runs is never
-the broken one.
+per crash in `crashes/` beside it. Read both when something went
+wrong. An error is logged whole, cause by cause, with
+`flux_log::chain`. A test that makes Flux crash runs on a copy of the
+source in the scratchpad, built there: never an edit to this checkout
+or a build into its `target/`, so what Matt runs is never broken.
 
-A new crate is a new layer, made when a step needs it. Matt decides.
+A new crate is a new layer. A piece we know will stand on its own
+gets its crate early, even with one user (the renderer, the log), so
+it stays apart from the start. Matt decides.
 
 ## Code rules
 

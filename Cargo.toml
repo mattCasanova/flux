@@ -21,6 +21,7 @@ flexi_logger = "0.31"
 
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
+flux-log = { path = "crates/flux-log" }
 
 # An overflow in a release build stops Flux with a report, as it does in
 # a debug build, instead of carrying on with a wrong number.
