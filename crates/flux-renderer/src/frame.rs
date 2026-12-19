@@ -1,5 +1,9 @@
+use std::io;
+use std::path::Path;
+
 use crate::error::RenderError;
 use crate::num::usize_from_u32;
+use crate::png;
 
 // Four bytes a pixel, red first, row 0 at the top.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,6 +49,16 @@ impl Frame {
         }
         let at = usize_from_u32(y) * usize_from_u32(self.width) + usize_from_u32(x);
         self.rgba.as_chunks::<4>().0.get(at).copied()
+    }
+
+    pub fn to_png(&self) -> io::Result<Vec<u8>> {
+        png::encode(self.width, self.height, &self.rgba)
+    }
+
+    // Encoded first, so a frame that cannot be a PNG leaves no file.
+    pub fn write_png(&self, path: &Path) -> io::Result<()> {
+        let png = self.to_png()?;
+        std::fs::write(path, png)
     }
 }
 

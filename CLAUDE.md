@@ -38,7 +38,10 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   handles, plus its size in pixels. `Renderer::draw` takes a
   background `Color` and a `DrawList` of colored `Rect`s (pixels from
   the top left, drawn in the order added), all in one instanced draw
-  call (`quads.rs`, `shaders/quad.wgsl`).
+  call (`quads.rs`, `shaders/quad.wgsl`). `Renderer::headless` needs
+  no window: its `capture` draws the same thing into a texture and
+  reads it back as a `Frame` of pixels, which can be written as a PNG
+  (`png.rs`, no image crate).
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
@@ -92,9 +95,10 @@ it stays apart from the start. Matt decides.
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks below passing, and a commit he says yes to.
 - No screen captures and no screen-recording permission: what is drawn
-  is checked by Matt looking, or by a test that renders off screen and
-  reads the pixels back. Nor fake keys or clicks: they land in
-  whatever app is in front.
+  is checked by Matt looking, or off screen: a test in
+  `crates/flux-renderer/tests/capture.rs` that reads pixels back, or
+  a PNG from the snapshot example, which an agent can open and look
+  at. Nor fake keys or clicks: they land in whatever app is in front.
 - One agent, on the main checkout. No worktrees, no parallel agents,
   no review rounds by other agents unless Matt asks for one.
 - Port, don't drag: take an old piece only when a step needs it, read
@@ -109,11 +113,15 @@ it stays apart from the start. Matt decides.
 scripts/check.sh            # everything, before a push
 scripts/check.sh --commit   # format, clippy, tests: what every commit runs
 cargo run                   # opens the window
+cargo run -p flux-renderer --example snapshot -- /tmp/flux.png
+                            # draws a fixed scene to a PNG, no window
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with
 `git config core.hooksPath .githooks`) runs `check.sh --commit`, a few
-seconds. The full run adds clippy for Linux, `cargo machete`
+seconds. There the pixel tests pass without running when no GPU opens
+(as in Claude Code's sandbox); the full run sets `FLUX_REQUIRE_GPU=1`,
+so there they must run. It also adds clippy for Linux, `cargo machete`
 (dependencies listed and never used) and `cargo deny` (`deny.toml`:
 allowed licenses, no crate with a known security advisory, crates.io
 only). Every warning is an error in the

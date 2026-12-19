@@ -1,0 +1,69 @@
+// Draws a fixed scene with no window and writes it as a PNG, so a
+// change to drawing can be looked at, by a person or an agent, without
+// running the app or recording the screen:
+//
+//     cargo run -p flux-renderer --example snapshot -- /tmp/flux.png
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use flux_renderer::{Color, DrawList, Rect, Renderer};
+
+const WIDTH: u32 = 800;
+const HEIGHT: u32 = 500;
+const BACKGROUND: Color = Color::WHITE;
+const SIDEBAR: Color = Color::new(0.16, 0.17, 0.21, 1.0);
+const TAB: Color = Color::new(0.26, 0.28, 0.34, 1.0);
+const SELECTED_TAB: Color = Color::new(0.2, 0.5, 1.0, 1.0);
+const PANE: Color = Color::new(0.93, 0.94, 0.96, 1.0);
+const OVERLAY: Color = Color::new(1.0, 0.45, 0.2, 0.6);
+
+fn main() -> ExitCode {
+    let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
+        say("usage: cargo run -p flux-renderer --example snapshot -- <file.png>");
+        return ExitCode::FAILURE;
+    };
+    match snapshot(&path) {
+        Ok(()) => {
+            say(&format!("wrote {}", path.display()));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            let mut links = vec![error.to_string()];
+            let mut cause = error.source();
+            while let Some(link) = cause {
+                links.push(link.to_string());
+                cause = link.source();
+            }
+            say(&format!("no snapshot: {}", links.join(": ")));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn snapshot(path: &Path) -> Result<(), Box<dyn Error>> {
+    let mut renderer = Renderer::headless(WIDTH, HEIGHT)?;
+    let frame = renderer.capture(BACKGROUND, &scene())?;
+    frame.write_png(path)?;
+    Ok(())
+}
+
+fn scene() -> DrawList {
+    let mut list = DrawList::new();
+    list.rect(Rect::new(0.0, 0.0, 200.0, 500.0), SIDEBAR);
+    list.rect(Rect::new(12.0, 16.0, 176.0, 36.0), SELECTED_TAB);
+    list.rect(Rect::new(12.0, 60.0, 176.0, 36.0), TAB);
+    list.rect(Rect::new(12.0, 104.0, 176.0, 36.0), TAB);
+    list.rect(Rect::new(216.0, 16.0, 568.0, 468.0), PANE);
+    list.rect(Rect::new(560.0, 300.0, 300.0, 120.0), OVERLAY);
+    list
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "a command-line tool reports on the terminal it was run from"
+)]
+fn say(message: &str) {
+    eprintln!("{message}");
+}

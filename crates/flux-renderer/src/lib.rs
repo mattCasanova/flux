@@ -5,6 +5,7 @@ mod draw_list;
 mod error;
 mod frame;
 mod num;
+mod png;
 mod quads;
 mod renderer;
 mod surface;
