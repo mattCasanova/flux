@@ -49,8 +49,8 @@ pub use page::{PageHit, PageRow, PageView, RowPart};
 pub use pane::{HeadingLook, PaneView};
 pub use popup::{MenuDetail, MenuSide, MenuStrip, PopupKind};
 pub use scene::{
-    CardStrip, ChangesStrip, DialogStrip, FindStrip, FooterStrip, NoticeStrip, OverlayStrip,
-    PageStrip, PaneStrip, Scene, SidebarStrip, TitlebarStrip,
+    CardStrip, ChangesStrip, DialogStrip, FindStrip, FooterStrip, FrameStrip, NoticeStrip,
+    OverlayStrip, PageStrip, PaneStrip, Scene, SidebarStrip, TitlebarStrip,
 };
 pub use selection::CellPos;
 pub use sidebar::{

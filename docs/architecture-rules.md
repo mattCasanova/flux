@@ -159,9 +159,8 @@ footer, the overlay panel and the notice tone are values in
 footer, the sidebar, the settings page, the palette, the
 changes columns, the notice, the dialog, the title bar, the
 find bar, the history panel, the sidebar card, the input
-bars, the completion menu and the panes arrive on `Scene`, and
-the renderer draws those from it. The frames round the panes still
-arrive by their own calls.
+bars, the completion menu, the panes and the frames round them
+arrive on `Scene`, and the renderer draws those from it.
 `CursorConfig::look` has left: the app turns the config's word into
 the renderer's cursor shape in `app/cursor.rs`, which is not model
 code.

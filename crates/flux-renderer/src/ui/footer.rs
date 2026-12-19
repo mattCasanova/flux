@@ -16,7 +16,7 @@ mod state;
 use crate::atlas::{Icon, ui_line_height};
 use crate::renderer::Renderer;
 use crate::ui::kit::{Canvas, cut_start_to_cells, cut_to_cells, has_room, measure};
-use flux_types::{Color, Point, Rect, Scene};
+use flux_types::{Color, FrameStrip, Point, Rect, Scene};
 
 pub use flux_types::{Chip, ChipKind, FooterLook, FooterView};
 use layout::{ChipPlace, Layout, Wants, strip_height};
@@ -179,16 +179,16 @@ impl Renderer {
     /// Today that is the footer strip, the sidebar, the settings
     /// page, the palette, the changes columns, the notice, the
     /// dialog, the title bar, the find bar, the history panel, the
-    /// sidebar card, the input bars, the completion menu and the
-    /// panes. The footer is over the panes and their frames and under
-    /// the sidebar. The frames round the panes are still set on their
-    /// own. No strip, no sidebar, no page, or no palette, takes that
-    /// region down. A column the scene does not name stays until it
-    /// is taken down on its own, and so does a notice, and so does a
-    /// dialog, and so does a title bar, and so does a find bar, and
-    /// so does a history panel, and so does a sidebar card, and so do
-    /// the input bars, and so does a completion menu, and so does a
-    /// pane.
+    /// sidebar card, the input bars, the completion menu, the panes
+    /// and the frames round them. The footer is over the panes and
+    /// their frames and under the sidebar. No strip, no sidebar, no
+    /// page, or no palette, takes that region down. A column the
+    /// scene does not name stays until it is taken down on its own,
+    /// and so does a notice, and so does a dialog, and so does a
+    /// title bar, and so does a find bar, and so does a history
+    /// panel, and so does a sidebar card, and so do the input bars,
+    /// and so does a completion menu, and so does a pane, and so do
+    /// the frames.
     /// A footer rect with no width or height, or not a number,
     /// is a mistake: the strip is taken down, and it is logged when
     /// the rect comes to have no room, not again until it has had
@@ -241,6 +241,14 @@ impl Renderer {
         }
         for pane in &scene.panes {
             self.set_pane_grid(pane.id, &pane.grid, pane.view);
+        }
+        self.paint_frames(scene.frames.as_ref());
+    }
+
+    /// The lines round the panes. None leaves the ones up.
+    fn paint_frames(&mut self, frames: Option<&FrameStrip>) {
+        if let Some(strip) = frames {
+            self.set_pane_frames(&strip.gutters, strip.focused, strip.room, strip.outer);
         }
     }
 

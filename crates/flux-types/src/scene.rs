@@ -1,10 +1,10 @@
 //! What the window shows. The engine builds it. The renderer draws it.
 //!
-//! Fourteen regions so far: the footer strip, the sidebar, the
+//! Fifteen regions so far: the footer strip, the sidebar, the
 //! settings page, the palette, the changes columns, the notice, the
 //! dialog, the title bar, the find bar, the history panel, the
-//! sidebar card, the input bars, the completion menu and the panes.
-//! The frames round the panes still arrive by their own calls.
+//! sidebar card, the input bars, the completion menu, the panes
+//! and the frames round them.
 
 use crate::card::SidebarCard;
 use crate::changes::{ChangesLook, ChangesView};
@@ -25,7 +25,7 @@ use crate::{FooterLook, FooterView, Rect, TerminalGrid};
 /// the sidebar, the settings page, the palette, the changes
 /// columns, the notice, the dialog, the title bar, the find bar, the
 /// history panel, the sidebar card, the input bars, the completion
-/// menu and the panes.
+/// menu, the panes and the frames round them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Scene {
     /// The strip along the foot, when the window shows one.
@@ -68,6 +68,23 @@ pub struct Scene {
     /// The panes on screen. Drawing paints these. A pane not named
     /// here is left as it was. An empty list does not take them down.
     pub panes: Vec<PaneStrip>,
+    /// The lines round the panes. Drawing paints them. None leaves
+    /// them up. Empty gutters take them down.
+    pub frames: Option<FrameStrip>,
+}
+
+/// The lines round the panes: the gutters, the focused pane, and
+/// the edges those lines run to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrameStrip {
+    /// The gutters between the panes. Empty takes the lines down.
+    pub gutters: Vec<Rect>,
+    /// The focused pane, when one is. None draws no border.
+    pub focused: Option<Rect>,
+    /// The space the panes share.
+    pub room: Rect,
+    /// Where a border at the room's edge runs out to.
+    pub outer: Rect,
 }
 
 /// One pane: which one, its cells, and where it is drawn.

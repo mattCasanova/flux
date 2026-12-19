@@ -8,6 +8,7 @@
 use super::App;
 use flux_types::num;
 
+mod frames;
 mod least;
 
 impl App {
@@ -242,34 +243,6 @@ impl App {
         self.view.request_redraw();
         // The pointer may be resting on it.
         self.aim_rail();
-    }
-
-    /// Push split dividers + focused accent to the renderer.
-    pub(super) fn update_pane_frames(&mut self) {
-        let (gutters, focused, bounds) = match self.term.mux.focused_tab() {
-            Some(tab) => (tab.dividers(), focus_frame(tab), tab.content()),
-            None => (Vec::new(), None, flux_types::Rect::new(0.0, 0.0, 0.0, 0.0)),
-        };
-        // The window's padding is inside the border: at the edge of
-        // the panes' room it runs along the titlebar, the sidebar and
-        // the window's own edge.
-        // The footer strip's top is the panes' foot: the border runs
-        // along it.
-        let left = self.sidebar_width_px();
-        let top = self.view.titlebar_height_px();
-        let bottom = match self.footer_rect() {
-            Some(strip) => strip.y,
-            None => num::f32_from_u32(self.view.screen.height),
-        };
-        let outer = flux_types::Rect::new(
-            left,
-            top,
-            (num::f32_from_u32(self.view.screen.width) - left).max(0.0),
-            (bottom - top).max(0.0),
-        );
-        if let Some(renderer) = &mut self.view.renderer {
-            renderer.set_pane_frames(&gutters, focused, bounds, outer);
-        }
     }
 
     pub(super) fn handle_resize(&mut self, width: u32, height: u32) {

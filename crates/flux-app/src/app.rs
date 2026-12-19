@@ -158,6 +158,10 @@ pub(crate) struct App {
     /// The panes last handed to the renderer. Empty before the first
     /// grid is read. A pane left off this list stays up.
     pub(crate) panes_drawn: Vec<flux_types::PaneStrip>,
+    /// The pane frames last handed to the renderer. None before the
+    /// first layout, so a draw does not take them down. Some with
+    /// no gutters is them taken down.
+    pub(crate) frames_drawn: Option<flux_types::FrameStrip>,
     /// What each surface (a leaf that is not a shell, such as the
     /// changes column) shows. Where each is, and which has the focus,
     /// is the mux's.
@@ -258,6 +262,7 @@ impl App {
             bars_drawn: None,
             completion_drawn: None,
             panes_drawn: Vec::new(),
+            frames_drawn: None,
             surfaces: surface::Surfaces::default(),
             sidebar,
             modifiers: Modifiers::empty(),

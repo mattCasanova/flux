@@ -316,7 +316,8 @@ impl Renderer {
     /// between them, over its divider line. Where it is at the edge
     /// of `room` (the space all the panes share) the border goes out
     /// to the same edge of `outer`: the titlebar, the sidebar, the
-    /// window's edge — the padding there is inside the border.
+    /// window's edge — the padding there is inside the border. The
+    /// same lines on the same screen send nothing again.
     pub fn set_pane_frames(
         &mut self,
         gutters: &[Rect],
@@ -324,6 +325,11 @@ impl Renderer {
         room: Rect,
         outer: Rect,
     ) {
+        let asked = super::frames::Asked::new(gutters, focused, room, outer);
+        let screen = self.screen();
+        if self.frames.same(&asked, &screen) {
+            return;
+        }
         self.frames.clear();
         for (index, gutter) in gutters.iter().enumerate() {
             let line = divider_line(*gutter, room, outer);
@@ -350,6 +356,7 @@ impl Renderer {
                     .push(FrameHit::Border(side), rect, self.ui.pane_accent);
             }
         }
+        self.frames.keep(&asked, screen);
         self.rebuild_combined_buffer();
     }
 }

@@ -4,6 +4,7 @@
 use super::tree;
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
+use crate::ui::kit::Screen;
 use flux_types::{Color, Rect};
 
 /// Which line of the frames a point is on.
@@ -28,11 +29,48 @@ pub enum FrameSide {
     Right,
 }
 
+/// What one painting of the frames was asked to show.
+#[derive(Debug)]
+pub(crate) struct Asked<'a> {
+    gutters: &'a [Rect],
+    focused: Option<Rect>,
+    room: Rect,
+    outer: Rect,
+}
+
+impl<'a> Asked<'a> {
+    /// The frames as they were asked for.
+    pub(crate) const fn new(
+        gutters: &'a [Rect],
+        focused: Option<Rect>,
+        room: Rect,
+        outer: Rect,
+    ) -> Self {
+        Self {
+            gutters,
+            focused,
+            room,
+            outer,
+        }
+    }
+}
+
+/// What the lines were last painted from.
+struct Kept {
+    gutters: Vec<Rect>,
+    focused: Option<Rect>,
+    room: Rect,
+    outer: Rect,
+    screen: Screen,
+}
+
 /// The divider lines and the focused pane's border.
 pub(crate) struct Place {
     /// The cells last drawn, dividers then border sides.
     pub(crate) instances: Vec<CellInstance>,
     boxes: Vec<(FrameHit, Rect)>,
+    /// Dropped when the lines are cleared, so the next paint is sent.
+    kept: Option<Kept>,
 }
 
 impl Place {
@@ -41,13 +79,46 @@ impl Place {
         Self {
             instances: Vec::new(),
             boxes: Vec::new(),
+            kept: None,
         }
     }
 
-    /// Forget every line.
+    /// Forget every line, and what they were painted from.
     pub(crate) fn clear(&mut self) {
         self.instances.clear();
         self.boxes.clear();
+        self.kept = None;
+    }
+
+    /// Whether these lines were painted from `asked` on `screen`.
+    pub(crate) fn same(&self, asked: &Asked<'_>, screen: &Screen) -> bool {
+        let Some(kept) = &self.kept else {
+            return false;
+        };
+        (
+            kept.gutters.as_slice(),
+            kept.focused,
+            kept.room,
+            kept.outer,
+            &kept.screen,
+        ) == (
+            asked.gutters,
+            asked.focused,
+            asked.room,
+            asked.outer,
+            screen,
+        )
+    }
+
+    /// Remember this painting.
+    pub(crate) fn keep(&mut self, asked: &Asked<'_>, screen: Screen) {
+        self.kept = Some(Kept {
+            gutters: asked.gutters.to_vec(),
+            focused: asked.focused,
+            room: asked.room,
+            outer: asked.outer,
+            screen,
+        });
     }
 
     /// Draw `rect` in `color`, answering `hit`. The last line drawn
@@ -82,7 +153,8 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::{FrameHit, FrameSide, Place};
+    use super::{Asked, FrameHit, FrameSide, Place};
+    use crate::ui::kit::Screen;
     use flux_types::{Color, Rect};
 
     /// The border is drawn after the divider, so it answers where
@@ -133,5 +205,28 @@ mod tests {
     #[test]
     fn no_frame_holds_nothing() {
         assert_eq!(Place::new().hit(0.0, 0.0), None);
+    }
+
+    /// The same lines on the same screen are the ones already painted.
+    /// A different gutter, a different screen, or a clear, is not.
+    #[test]
+    fn the_same_lines_are_the_ones_painted() {
+        let room = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let outer = Rect::new(0.0, 0.0, 12.0, 12.0);
+        let gutters = [Rect::new(1.0, 2.0, 3.0, 4.0)];
+        let asked = Asked::new(&gutters, None, room, outer);
+        let screen = Screen::plain();
+        let mut lines = Place::new();
+        assert!(!lines.same(&asked, &screen), "nothing painted");
+        lines.keep(&asked, screen.clone());
+        assert!(lines.same(&asked, &screen), "as painted");
+        let moved = [Rect::new(1.0, 2.0, 3.0, 5.0)];
+        let other = Asked::new(&moved, None, room, outer);
+        assert!(!lines.same(&other, &screen), "a different gutter");
+        let mut scaled = screen.clone();
+        scaled.scale = 2.0;
+        assert!(!lines.same(&asked, &scaled), "a different screen");
+        lines.clear();
+        assert!(!lines.same(&asked, &screen), "cleared");
     }
 }

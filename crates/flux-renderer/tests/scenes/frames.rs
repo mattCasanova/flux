@@ -1,7 +1,7 @@
 //! Scenes of pane frames: dividers and the focused pane's border.
 
 use crate::stage::{Camera, Stage};
-use flux_types::Rect;
+use flux_types::{Rect, Scene};
 
 /// Three panes side by side, and the two gutters between them.
 fn three_panes(stage: Stage) -> ([Rect; 3], [Rect; 2]) {
@@ -61,6 +61,8 @@ pub(crate) fn frame_scenes(camera: &mut Camera) {
             let (panes, gutters) = three_panes(stage);
             let focused = focus.map(|at: usize| panes[at]);
             renderer.set_pane_frames(&gutters, focused, room, outer);
+            // A scene that does not name the frames leaves these lines up.
+            renderer.draw(&Scene::default());
         });
     }
     camera.shot("frames-uneven-gutters", |renderer, stage| {
