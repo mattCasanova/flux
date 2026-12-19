@@ -13,6 +13,7 @@ mod clipboard;
 mod cursor;
 mod desktop;
 mod display;
+mod effect;
 mod event_loop;
 mod file_drop;
 mod footer;

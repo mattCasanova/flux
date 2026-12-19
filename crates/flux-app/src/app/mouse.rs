@@ -35,6 +35,7 @@ use flux_types::CellPos;
 use flux_types::PointerShape;
 
 use super::App;
+use super::effect::Effect;
 /// Minimum interval between drag-autoscroll steps (per scrolled line).
 const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
 
@@ -361,7 +362,7 @@ impl App {
         let shape = self.pointer_shape();
         if shape != self.mouse.pointer {
             self.mouse.pointer = shape;
-            self.view.show_pointer(shape);
+            self.view.run(&Effect::Cursor(shape));
         }
     }
 

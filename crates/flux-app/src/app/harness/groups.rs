@@ -5,9 +5,12 @@
 
 use std::ops::Range;
 
+use flux_types::PointerShape;
+
 use crate::app::PopupState;
 use crate::keys::Action;
 
+use super::super::effect::Effect;
 use super::scratch::Scratch;
 use super::test_app::{PROMPT, TestApp};
 
@@ -144,19 +147,41 @@ fn at_the_most_tabs_neither_key_starts_a_shell() {
 }
 
 /// The window's title is the tab on screen's, as it was before there
-/// were groups, and a group's name does not join it.
+/// were groups, and a group's name does not join it. Setting the
+/// title, and drawing the pointer, are asks the window runs.
 #[test]
 fn the_window_title_is_the_tabs_alone() {
     let scratch = Scratch::new("group-title");
     let Some(mut t) = TestApp::new() else { return };
     t.cd(0, &scratch.folder("build"));
     assert_eq!(t.app.window_title(), "build");
+    t.app.apply_focused_title();
+    assert_eq!(
+        t.app.view.last_effect(),
+        Some(Effect::Title("build".into()))
+    );
     t.act(Action::NewGroup);
     t.cd(1, &scratch.folder("deploy"));
     assert!(t.app.term.mux.name_group(1, Some("sites".into())));
     assert_eq!(t.app.window_title(), "deploy");
+    t.app.apply_focused_title();
+    assert_eq!(
+        t.app.view.last_effect(),
+        Some(Effect::Title("deploy".into()))
+    );
     t.act(Action::Group1);
     assert_eq!(t.app.window_title(), "build");
+    t.app.apply_focused_title();
+    assert_eq!(
+        t.app.view.last_effect(),
+        Some(Effect::Title("build".into()))
+    );
+    t.app.mouse.pointer = PointerShape::SplitAcross;
+    t.app.show_pointer_shape();
+    assert_eq!(
+        t.app.view.last_effect(),
+        Some(Effect::Cursor(PointerShape::Arrow))
+    );
 }
 
 /// Three groups, one tab each, the first open: with three, next and

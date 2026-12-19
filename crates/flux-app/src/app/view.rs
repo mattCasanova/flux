@@ -5,10 +5,10 @@ use std::time::Instant;
 
 use winit::window::Window;
 
+use super::effect::Effect;
 use super::os_input;
 use super::{CURSOR_BLINK, Screen};
 use flux_config::FluxConfig;
-use flux_types::PointerShape;
 use flux_types::num;
 
 /// The window, the surface it is drawn on, and what the drawing
@@ -17,8 +17,8 @@ use flux_types::num;
 /// The window is dropped before the renderer that draws on it.
 pub(crate) struct View {
     /// The window, once created. Only for what truly needs one:
-    /// asking for a redraw and setting the title. Size and scale live
-    /// in `screen`.
+    /// asking for a redraw and running the engine's effects. Size
+    /// and scale live in `screen`.
     pub(crate) window: Option<Arc<Window>>,
     /// Size and scale of the drawing surface.
     pub(crate) screen: Screen,
@@ -46,6 +46,10 @@ pub(crate) struct View {
     /// no window, asking does nothing else.
     #[cfg(test)]
     pub(crate) redraws_asked: std::cell::Cell<usize>,
+    /// The effects the engine has asked the window to run, oldest
+    /// first. With no window, this is all that happens.
+    #[cfg(test)]
+    effects_run: std::cell::RefCell<Vec<Effect>>,
 }
 
 impl View {
@@ -65,14 +69,29 @@ impl View {
             bar_cursor_drawn: false,
             #[cfg(test)]
             redraws_asked: std::cell::Cell::new(0),
+            #[cfg(test)]
+            effects_run: std::cell::RefCell::new(Vec::new()),
         }
     }
 
-    /// Draw the pointer as `shape`. No window yet: nothing to tell.
-    pub(super) fn show_pointer(&self, shape: PointerShape) {
-        if let Some(window) = &self.window {
-            window.set_cursor(os_input::cursor_icon(shape));
+    /// Do what the engine asked. With no window, the ask is kept for
+    /// tests and nothing else happens.
+    pub(super) fn run(&self, effect: &Effect) {
+        #[cfg(test)]
+        self.effects_run.borrow_mut().push(effect.clone());
+        let Some(window) = &self.window else {
+            return;
+        };
+        match effect {
+            Effect::Title(title) => window.set_title(title),
+            Effect::Cursor(shape) => window.set_cursor(os_input::cursor_icon(*shape)),
         }
+    }
+
+    /// The effect the engine asked for last.
+    #[cfg(test)]
+    pub(crate) fn last_effect(&self) -> Option<Effect> {
+        self.effects_run.borrow().last().cloned()
     }
 
     pub(super) fn request_redraw(&self) {

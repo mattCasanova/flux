@@ -13,6 +13,7 @@ use flux_renderer::NoticeTone;
 use flux_terminal::SpawnSpec;
 
 use super::App;
+use super::effect::Effect;
 use crate::mux::SplitAxis;
 
 use super::notice::short_path;
@@ -440,10 +441,7 @@ impl App {
 
     /// Window title follows the focused tab.
     pub(super) fn apply_focused_title(&self) {
-        let title = self.window_title();
-        if let Some(window) = &self.view.window {
-            window.set_title(&title);
-        }
+        self.view.run(&Effect::Title(self.window_title()));
     }
 
     /// The window's title: the focused tab's label, or the config's
