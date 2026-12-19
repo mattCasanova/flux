@@ -101,3 +101,24 @@ pub struct MenuStrip {
     /// anything.
     pub detail: Option<MenuDetail>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::PopupKind;
+
+    /// The word after a name is part of the menu. Each kind has its own.
+    #[test]
+    fn each_kind_is_named() {
+        let named = [
+            (PopupKind::Directory, "Directory"),
+            (PopupKind::File, "File"),
+            (PopupKind::Symlink, "Link"),
+            (PopupKind::Other, "Special"),
+            (PopupKind::Branch, "Branch"),
+            (PopupKind::CurrentBranch, "Checked out"),
+        ];
+        for (kind, word) in named {
+            assert_eq!(kind.label(), word);
+        }
+    }
+}
