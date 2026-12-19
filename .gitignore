@@ -1,6 +1,6 @@
-# Cargo build output
+# Cargo build output: the product's, and the old code's in old/
 /debug
-/target
+target/
 **/*.rs.bk
 *.pdb
 **/mutants.out*/
