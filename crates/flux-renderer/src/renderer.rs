@@ -12,7 +12,7 @@
 //! crate, `pub(crate)` is the right visibility.
 
 mod look;
-mod panes;
+pub(crate) mod panes;
 
 use std::sync::Arc;
 
@@ -125,9 +125,8 @@ pub struct Renderer {
     pub(crate) instance_count: u32,
     /// Per-pane output instances — rebuilt on `set_pane_grid`.
     pub(crate) pane_instances: std::collections::HashMap<u64, Vec<CellInstance>>,
-    /// Per-pane empty band among the rows, as last drawn (mouse
-    /// mapping reads it).
-    pub(crate) pane_gaps: std::collections::HashMap<u64, flux_types::Gap>,
+    /// Where each pane's grid sits, and the empty band in its rows.
+    pub(crate) pane_gaps: panes::Places,
     /// Per-pane scrollbar instances.
     pub(crate) pane_scrollbars: std::collections::HashMap<u64, Vec<CellInstance>>,
     /// The changes column of each surface that shows one, by the
@@ -283,7 +282,7 @@ impl Renderer {
             sent_before_sidebar: 0,
             instance_count: 0,
             pane_instances: std::collections::HashMap::new(),
-            pane_gaps: std::collections::HashMap::new(),
+            pane_gaps: panes::Places::new(),
             pane_scrollbars: std::collections::HashMap::new(),
             changes: crate::ui::changes::Columns::default(),
             frame_instances: Vec::new(),

@@ -207,3 +207,4 @@ one place; it does not make it impossible.
 - gate crates/flux-rules/src/layers.rs changed: stricter. The page, its rows, its controls, the footer, the overlay and the notice tone now live in `flux-types`. Settings names those, so the three pins that let it name the renderer are gone. Nothing was loosened.
 - gate crates/flux-rules/src/limits.rs changed: stricter. `MAP_ORS` goes from 34 to 33: the settings page walks its pressable parts as a view tree, so the search that used `map_or` is gone.
 - gate crates/flux-rules/src/limits.rs changed: stricter. `MAP_ORS` goes from 33 to 32: the palette walks its rows as a view tree, so the search that used `map_or` is gone.
+- gate crates/flux-rules/src/limits.rs changed: stricter. `UNWRAP_ORS` goes from 48 to 47: a pane not yet drawn has no band, and that is said with a match instead of `unwrap_or`.

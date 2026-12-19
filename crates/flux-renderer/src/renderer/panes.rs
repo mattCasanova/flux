@@ -1,10 +1,12 @@
 //! The panes the renderer knows of, and the frames round them: the
 //! dividers between split panes and the border of the focused one.
 
+use std::collections::HashMap;
+
 use crate::core::CellInstance;
 use crate::renderer::Renderer;
 use crate::ui::kit::Span;
-use flux_types::{Color, Rect};
+use flux_types::{Color, Gap, Node, Rect, num};
 
 /// Where a line `thick` pixels wide starts in a gutter `gap` wide to
 /// lie down its middle, on whole pixels: a divider and the side of
@@ -79,15 +81,125 @@ fn focus_border(f: Rect, gap: f32, line: f32, room: Rect, outer: Rect) -> [Rect;
     ]
 }
 
+/// Where each pane's grid was drawn, and the empty band among its
+/// rows. The last grid noted is the one in front.
+pub(crate) struct Places {
+    gaps: HashMap<u64, Gap>,
+    /// Draw order. The last is in front.
+    boxes: Vec<(u64, Rect)>,
+}
+
+impl Places {
+    /// No pane drawn.
+    pub(crate) fn new() -> Self {
+        Self {
+            gaps: HashMap::new(),
+            boxes: Vec::new(),
+        }
+    }
+
+    /// The band among `pane_id`'s rows. None before that pane is drawn.
+    pub(crate) fn gap(&self, pane_id: u64) -> Gap {
+        match self.gaps.get(&pane_id) {
+            Some(gap) => *gap,
+            None => Gap::NONE,
+        }
+    }
+
+    /// Remember `pane_id`'s band and the box its grid was drawn in.
+    /// Noting it again moves that grid to the front.
+    pub(crate) fn note(&mut self, pane_id: u64, gap: Gap, rect: Rect) {
+        self.gaps.insert(pane_id, gap);
+        self.boxes.retain(|(id, _)| *id != pane_id);
+        self.boxes.push((pane_id, rect));
+    }
+
+    /// Forget every pane.
+    pub(crate) fn clear(&mut self) {
+        self.gaps.clear();
+        self.boxes.clear();
+    }
+
+    /// Forget `pane_id`.
+    pub(crate) fn remove(&mut self, pane_id: u64) {
+        self.gaps.remove(&pane_id);
+        self.boxes.retain(|(id, _)| *id != pane_id);
+    }
+
+    /// Which grid holds (`x`, `y`). The one drawn later, where two do.
+    pub(crate) fn hit(&self, x: f32, y: f32) -> Option<u64> {
+        let area = cover(&self.boxes)?;
+        pane_tree(area, &self.boxes).hit(x, y).copied()
+    }
+}
+
+/// The box a grid of `cells` (columns, rows) is drawn in, from
+/// `origin`, each cell `cell` (width, height).
+pub(crate) const fn grid_box(origin: [f32; 2], cells: (usize, usize), cell: (f32, f32)) -> Rect {
+    Rect::new(
+        origin[0],
+        origin[1],
+        num::f32_from_usize(cells.0) * cell.0,
+        num::f32_from_usize(cells.1) * cell.1,
+    )
+}
+
+/// The grids as children of the box around all of them. That box
+/// answers nothing. The last grid is the one in front.
+fn pane_tree(area: Rect, panes: &[(u64, Rect)]) -> Node<u64> {
+    let mut root = Node::new(area, None);
+    let mut index = 0;
+    while let Some(&(id, rect)) = panes.get(index) {
+        index += 1;
+        root.push(shifted(area, id, rect));
+    }
+    root
+}
+
+/// `rect` moved into `area`, answering `id`.
+const fn shifted(area: Rect, id: u64, rect: Rect) -> Node<u64> {
+    Node::new(
+        Rect::new(rect.x - area.x, rect.y - area.y, rect.width, rect.height),
+        Some(id),
+    )
+}
+
+/// The box around every grid. None when there are none.
+fn cover(panes: &[(u64, Rect)]) -> Option<Rect> {
+    let mut panes = panes.iter().map(|(_, rect)| *rect);
+    let mut area = panes.next()?;
+    for rect in panes {
+        area = union(area, rect);
+    }
+    Some(area)
+}
+
+/// The box around `a` and `b`.
+const fn union(a: Rect, b: Rect) -> Rect {
+    let left = f32::min(a.x, b.x);
+    let top = f32::min(a.y, b.y);
+    let right = f32::max(a.x + a.width, b.x + b.width);
+    let bottom = f32::max(a.y + a.height, b.y + b.height);
+    Rect::new(left, top, (right - left).max(0.0), (bottom - top).max(0.0))
+}
+
 impl Renderer {
     /// The empty band among `pane_id`'s rows, as of its last
     /// `set_pane_grid` (none before it is drawn). The app's pixel→cell
     /// mapping goes by it so clicks land on the rows shown.
-    pub fn pane_gap(&self, pane_id: u64) -> flux_types::Gap {
-        self.pane_gaps
-            .get(&pane_id)
-            .copied()
-            .unwrap_or(flux_types::Gap::NONE)
+    pub fn pane_gap(&self, pane_id: u64) -> Gap {
+        self.pane_gaps.gap(pane_id)
+    }
+
+    /// Which pane's grid (`x`, `y`), in pixels, is over.
+    ///
+    /// Each grid is one view. Its left and top edges count, and its
+    /// right and bottom edges do not. Where two grids overlap, the
+    /// one drawn later answers. Nothing is there between them, or
+    /// when no pane is up. A press is not taken here.
+    #[must_use]
+    pub fn pane_hit(&self, x: f32, y: f32) -> Option<u64> {
+        self.pane_gaps.hit(x, y)
     }
 
     /// Forget every pane and every changes column (tab switch): the
@@ -106,7 +218,7 @@ impl Renderer {
     /// of that id.
     pub fn remove_pane(&mut self, pane_id: u64) {
         self.pane_instances.remove(&pane_id);
-        self.pane_gaps.remove(&pane_id);
+        self.pane_gaps.remove(pane_id);
         self.pane_scrollbars.remove(&pane_id);
         self.changes.forget(pane_id);
         self.rebuild_combined_buffer();
@@ -142,5 +254,41 @@ impl Renderer {
             }
         }
         self.rebuild_combined_buffer();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cover, pane_tree};
+    use flux_types::Rect;
+
+    /// The later grid is in front where they overlap. A grid's left
+    /// and top count. The gap between two grids answers nobody.
+    #[test]
+    fn the_later_pane_is_in_front() {
+        let panes = [
+            (1, Rect::new(10.0, 10.0, 40.0, 20.0)),
+            (2, Rect::new(30.0, 20.0, 40.0, 20.0)),
+        ];
+        let area = cover(&panes).expect("two panes");
+        let tree = pane_tree(area, &panes);
+        let seen = format!(
+            "{:?} {:?} {:?} {:?} {:?} {:?}",
+            tree.hit(10.0, 10.0).copied(),
+            tree.hit(49.0, 29.0).copied(),
+            tree.hit(69.0, 39.0).copied(),
+            tree.hit(70.0, 30.0).copied(),
+            tree.hit(20.0, 30.0).copied(),
+            tree.hit(9.0, 15.0).copied(),
+        );
+        assert_eq!(seen, "Some(1) Some(2) Some(2) None None None");
+    }
+
+    /// A grid with no width holds nothing, not even its corner.
+    #[test]
+    fn a_pane_with_no_width_holds_nothing() {
+        let panes = [(4, Rect::new(0.0, 0.0, 0.0, 10.0))];
+        let area = cover(&panes).expect("a pane");
+        assert_eq!(pane_tree(area, &panes).hit(0.0, 0.0).copied(), None);
     }
 }

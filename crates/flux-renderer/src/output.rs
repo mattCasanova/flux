@@ -17,6 +17,7 @@ pub(crate) use padding::PaddingVote;
 
 use crate::atlas::GlyphStyle;
 use crate::core::{CellInstance, color_matches};
+use crate::renderer::panes::grid_box;
 use crate::renderer::{CursorStyle, Renderer};
 use cell::{cells_wide, cut_wide, first_col, shows_text, text_color};
 use flux_types::{CellData, CellFlags, Color, Gap, TerminalGrid, UiColors, num, tinted};
@@ -148,7 +149,15 @@ impl Renderer {
     /// remembered for mouse mapping. Only the pane with
     /// `drives_clear_color` decides the window's padding color.
     pub fn set_pane_grid(&mut self, pane_id: u64, grid: &TerminalGrid, view: PaneView) {
-        self.pane_gaps.insert(pane_id, grid.gap);
+        self.pane_gaps.note(
+            pane_id,
+            grid.gap,
+            grid_box(
+                view.origin,
+                (grid.cols, grid.rows),
+                (self.atlas.cell_width, self.atlas.cell_height),
+            ),
+        );
         if view.drives_clear_color {
             self.effective_clear_color = self.padding_color(grid, view.main_screen);
         }
