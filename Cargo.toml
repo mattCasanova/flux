@@ -20,12 +20,15 @@ cosmic-text = "0.19"
 etagere = "0.3"
 # Icons: Lucide's SVG files, drawn at the size the screen asks for.
 resvg = { version = "0.51", default-features = false }
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
 
 log = "0.4"
 flexi_logger = "0.31"
 
 flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
+flux-types = { path = "crates/flux-types" }
+flux-theme = { path = "crates/flux-theme" }
 flux-keys = { path = "crates/flux-keys" }
 flux-testgpu = { path = "crates/flux-testgpu" }
 flux-window = { path = "crates/flux-window" }

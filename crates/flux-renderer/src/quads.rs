@@ -2,8 +2,8 @@ use flux_math::num::f32_from_f64;
 use flux_math::{Rect, Scale};
 
 use crate::atlas::Uv;
-use crate::color::Color;
 use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
+use flux_types::Color;
 
 const QUAD_BYTES: usize = size_of::<[f32; 16]>();
 #[expect(clippy::as_conversions, reason = "64 bytes fit a u64")]
@@ -250,7 +250,7 @@ mod tests {
 
     use super::{PixelRect, Quad, clip_corners, instance_bytes};
     use crate::atlas::Uv;
-    use crate::color::Color;
+    use flux_types::Color;
 
     const WHOLE: PixelRect = PixelRect {
         left: 0.0,

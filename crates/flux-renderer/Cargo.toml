@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 flux-math = { workspace = true }
+flux-types = { workspace = true }
 wgpu = { workspace = true }
 pollster = { workspace = true }
 cosmic-text = { workspace = true }

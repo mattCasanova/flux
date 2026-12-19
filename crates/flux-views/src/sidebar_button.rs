@@ -10,7 +10,11 @@ pub(crate) struct SidebarButton;
 
 impl View for SidebarButton {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        list.icon(Icon::PanelLeft, icon_rect(bounds), context.theme.icon);
+        list.icon(
+            Icon::PanelLeft,
+            icon_rect(bounds),
+            context.theme.ui.tab_text,
+        );
     }
 
     fn click(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Action> {
@@ -34,12 +38,11 @@ mod tests {
     use flux_renderer::{DrawList, Icon};
 
     use super::{SidebarButton, icon_rect};
-    use crate::theme::tests::THEME;
+    use crate::view::tests::theme;
     use crate::view::{Context, View};
     use flux_keys::Action;
 
     const BOUNDS: Rect = Rect::new(8.0, 8.0, 28.0, 28.0);
-    const CONTEXT: Context<'static> = Context { theme: &THEME };
 
     #[test]
     fn the_icon_sits_in_the_middle_of_the_button() {
@@ -48,14 +51,15 @@ mod tests {
 
     #[test]
     fn the_button_is_the_sidebar_icon_in_the_icon_color_and_nothing_else() {
+        let theme = theme();
         let mut list = DrawList::new();
-        SidebarButton.draw(BOUNDS, CONTEXT, &mut list);
+        SidebarButton.draw(BOUNDS, Context { theme: &theme }, &mut list);
         assert_eq!(
             list.icons().collect::<Vec<_>>(),
             [(
                 Icon::PanelLeft,
                 Rect::new(14.0, 14.0, 16.0, 16.0),
-                THEME.icon
+                theme.ui.tab_text
             )]
         );
         assert_eq!(list.rects().count(), 0);
@@ -63,16 +67,21 @@ mod tests {
 
     #[test]
     fn a_click_on_the_button_toggles_the_sidebar() {
+        let theme = theme();
         let at = Point::new(9.0, 35.0);
         assert_eq!(
-            SidebarButton.click(BOUNDS, CONTEXT, at),
+            SidebarButton.click(BOUNDS, Context { theme: &theme }, at),
             Some(Action::ToggleSidebar)
         );
     }
 
     #[test]
     fn a_click_beside_the_button_does_nothing() {
+        let theme = theme();
         let at = Point::new(36.0, 20.0);
-        assert_eq!(SidebarButton.click(BOUNDS, CONTEXT, at), None);
+        assert_eq!(
+            SidebarButton.click(BOUNDS, Context { theme: &theme }, at),
+            None
+        );
     }
 }

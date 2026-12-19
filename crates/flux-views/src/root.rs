@@ -82,10 +82,11 @@ impl View for Root<'_> {
 #[cfg(test)]
 mod tests {
     use flux_math::{Point, Rect};
-    use flux_renderer::{Color, DrawList, Icon};
+    use flux_renderer::{DrawList, Icon};
+    use flux_types::Color;
 
     use super::{Layout, Root};
-    use crate::theme::tests::THEME;
+    use crate::view::tests::theme;
     use crate::view::{Context, View};
     use flux_keys::Action;
 
@@ -98,8 +99,6 @@ mod tests {
         sidebar_shown: false,
         title: "flux",
     };
-
-    const CONTEXT: Context<'static> = Context { theme: &THEME };
 
     #[test]
     fn a_shown_sidebar_takes_its_width_from_the_left() {
@@ -130,36 +129,42 @@ mod tests {
 
     #[test]
     fn the_sidebar_is_drawn_first_and_the_button_last() {
+        let theme = theme();
         let mut list = DrawList::new();
-        SHOWN.draw(WINDOW, CONTEXT, &mut list);
+        SHOWN.draw(WINDOW, Context { theme: &theme }, &mut list);
         let rects: Vec<(Rect, Color)> = list.rects().collect();
         assert_eq!(
             rects.first(),
-            Some(&(Rect::new(0.0, 0.0, 230.0, 600.0), THEME.sidebar))
+            Some(&(Rect::new(0.0, 0.0, 230.0, 600.0), theme.ui.tab_bg))
         );
-        assert_eq!(rects.get(1).map(|&(_, color)| color), Some(THEME.tab));
+        assert_eq!(
+            rects.get(1).map(|&(_, color)| color),
+            Some(theme.ui.tab_focused_bg)
+        );
         assert_eq!(
             rects.get(2),
-            Some(&(Rect::new(230.0, 0.0, 770.0, 600.0), THEME.background))
+            Some(&(Rect::new(230.0, 0.0, 770.0, 600.0), theme.background))
         );
         assert_eq!(rects.len(), 3);
         let icons: Vec<_> = list.icons().map(|(icon, _, color)| (icon, color)).collect();
-        assert_eq!(icons, [(Icon::PanelLeft, THEME.icon)]);
+        assert_eq!(icons, [(Icon::PanelLeft, theme.ui.tab_text)]);
     }
 
     #[test]
     fn a_hidden_sidebar_draws_nothing() {
+        let theme = theme();
         let mut list = DrawList::new();
-        HIDDEN.draw(WINDOW, CONTEXT, &mut list);
-        assert!(list.rects().all(|(_, color)| color != THEME.sidebar));
+        HIDDEN.draw(WINDOW, Context { theme: &theme }, &mut list);
+        assert!(list.rects().all(|(_, color)| color != theme.ui.tab_bg));
     }
 
     #[test]
     fn the_button_toggles_the_sidebar_shown_or_hidden() {
+        let theme = theme();
         let on_button = Point::new(20.0, 20.0);
         for root in [SHOWN, HIDDEN] {
             assert_eq!(
-                root.click(WINDOW, CONTEXT, on_button),
+                root.click(WINDOW, Context { theme: &theme }, on_button),
                 Some(Action::ToggleSidebar)
             );
         }
@@ -167,8 +172,9 @@ mod tests {
 
     #[test]
     fn a_click_anywhere_else_does_nothing_yet() {
+        let theme = theme();
         for at in [Point::new(100.0, 300.0), Point::new(600.0, 300.0)] {
-            assert_eq!(SHOWN.click(WINDOW, CONTEXT, at), None);
+            assert_eq!(SHOWN.click(WINDOW, Context { theme: &theme }, at), None);
         }
     }
 }

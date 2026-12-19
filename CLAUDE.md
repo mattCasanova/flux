@@ -49,6 +49,23 @@ renderer turns points back into pixels as it draws.
   `Keymap` turns a key press into an action, with the defaults of
   each platform (Cmd on a Mac, Ctrl+Shift on Linux). The views use
   `Action` for clicks; the window will for the menu bar.
+- `flux-types`: plain types several crates share that have no crate
+  of their own yet. Today only `Color` (four channels from 0 to 1,
+  read from and written as `#rrggbbaa`). Matt, 2026-12-19: watch it,
+  so it never grows into a catch-all like the old Flux's `flux-types`;
+  when a few of its types belong together, they leave for a crate
+  named for them.
+- `flux-theme`: themes, ported from the old Flux's: colors and nothing
+  else, one file each. The 35 built-in files (`themes/`, with their
+  licenses and `NOTICE.md`) are compiled in. A `Theme` holds every
+  color the format has: the background, the text, the cursor, the
+  sixteen terminal colors, the block headers, and the 37 chrome colors
+  of `UiColors` (`theme.ui.tab_bg`, under the file's own names). Only
+  `background` and `foreground` must be set; whatever a theme leaves
+  out is worked out from its own colors and kept readable (`ui.rs`,
+  `shade.rs`). A file is read leniently and reported strictly: every
+  key that can be used is, and each mistake is a `Problem`, named,
+  while the rest still applies. The only crate that names `toml`.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
   and nothing else, as the old Flux's `flux-testlog`: `or_skip` runs
   a test where a GPU opens, skips it where none does, and fails it
@@ -94,15 +111,18 @@ renderer turns points back into pixels as it draws.
   (`draw`), and turns a click into an `Action` (`click`), both from
   the same layout. Views hold no state: the engine rebuilds them from
   its own (`Root { sidebar_shown }`) on every change. A `Context`
-  carries what all of them read: the `Theme`. Everything is in points,
+  carries what all of them read: the `flux-theme` `Theme`, its colors
+  read under the theme file's names. Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
   knows nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It decides nothing: `State` (`state.rs`)
-  holds all of the app's state with no window or GPU, takes the
-  `Input`s, builds the views, and gives back the `DrawList`. Every way
+  holds all of the app's state with no window or GPU, the `Theme`
+  among it, takes the `Input`s, builds the views, and gives back the
+  `DrawList`. The engine loads the theme at start: the built-in
+  default, until the settings file names one. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a click, and later the menu and the command palette. Every way out

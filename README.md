@@ -29,6 +29,9 @@ when unset).
   shared by every crate.
 - `crates/flux-input`: Flux's own key, mouse and window events.
 - `crates/flux-keys`: the actions, and the keys that run them.
+- `crates/flux-types`: shared plain types; today, `Color`.
+- `crates/flux-theme`: themes, and the 35 built-in theme files
+  (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).

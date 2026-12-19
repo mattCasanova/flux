@@ -1,0 +1,89 @@
+# Solarized Dark.
+# Colors from Solarized by Ethan Schoonover (MIT License, Copyright (c)
+# 2011 Ethan Schoonover), github.com/altercation/solarized: the sixteen
+# colors as its README maps them to terminal colors, and its base
+# tones for the rest as it gives them roles (base02 for background
+# highlights, base01 for lines and the selection, base00 for quiet
+# text, blue for the accent).
+# Changed for Flux: Solarized's bright black is its background
+# (base03) and cannot be seen on it; here it is the least step from
+# base02 toward base01 that can (#204852). The notice is base1 on
+# red (#dc322f) mixed 30% into base03, giving #422d34, as
+# Solarized's red is too dark to read on its own tint.
+# Made for Flux, as Solarized has no color for it: behind a failed
+# header, red mixed 25% into base02 (#073642), giving #3c353d.
+name = "Solarized Dark"
+
+background = "#002b36"
+foreground = "#839496"
+cursor     = "#839496"
+
+black   = "#073642"
+red     = "#dc322f"
+green   = "#859900"
+yellow  = "#b58900"
+blue    = "#268bd2"
+magenta = "#d33682"
+cyan    = "#2aa198"
+white   = "#eee8d5"
+
+bright_black   = "#204852"
+bright_red     = "#cb4b16"
+bright_green   = "#586e75"
+bright_yellow  = "#657b83"
+bright_blue    = "#839496"
+bright_magenta = "#6c71c4"
+bright_cyan    = "#93a1a1"
+bright_white   = "#fdf6e3"
+
+# Tint behind a finished command's prompt line.
+block_header = "#073642"
+
+[ui]
+accent  = "#268bd2"
+divider = "#586e75"
+cursor      = "#839496"
+cursor_text = "#002b36"
+
+selection      = "#586e754d"
+block_selected = "#268bd233"
+search_match   = "#b5890059"
+search_focus   = "#cb4b16a6"
+
+scrollbar_thumb = "#586e758c"
+scrollbar_track = "#586e751a"
+
+tab_bg           = "#002b36"
+tab_text         = "#657b83"
+tab_focused_bg   = "#073642"
+tab_focused_text = "#268bd2"
+sidebar_running  = "#859900"
+sidebar_finished = "#268bd2"
+sidebar_failed   = "#dc322f"
+sidebar_bell     = "#b58900"
+sidebar_blocked  = "#d33682"
+
+titlebar_bg = "#002b36"
+
+input_text = "#839496"
+input_dim  = "#657b83"
+
+popup_bg          = "#073642"
+popup_selected_bg = "#586e75"
+popup_selected_text = "#eee8d5"
+popup_directory   = "#268bd2"
+popup_file        = "#839496"
+popup_symlink     = "#d33682"
+
+sticky_bg   = "#073642f5"
+sticky_failed_bg   = "#3c353df5"
+sticky_failed_text = "#93a1a1"
+sticky_text = "#839496"
+
+notice_bg   = "#422d34"
+notice_text = "#93a1a1"
+
+pane_accent = "#268bd2e6"
+
+input_rule   = "#586e75"
+input_prompt = "#268bd2"

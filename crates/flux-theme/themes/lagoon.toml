@@ -1,0 +1,80 @@
+# Lagoon (dark).
+# Flux's own: an ocean green, the deep teal of still water with
+# seafoam for the accent and coral for what went wrong.
+# Green and cyan, and their brights, are kept 30 or more apart
+# (CIE76), so that ls shows a program and a link in two colors.
+name = "Lagoon"
+
+background = "#0e2826"
+foreground = "#cde6dc"
+cursor     = "#8ae2d3"
+
+black   = "#183a35"
+red     = "#f08a7e"
+green   = "#69d586"
+yellow  = "#e8cf86"
+blue    = "#6db9dc"
+magenta = "#d898c8"
+cyan    = "#5fd4c0"
+white   = "#a9c9be"
+
+bright_black   = "#46706a"
+bright_red     = "#f6a89e"
+bright_green   = "#8beea4"
+bright_yellow  = "#f2dea8"
+bright_blue    = "#94cdea"
+bright_magenta = "#e6b6da"
+bright_cyan    = "#8ae2d3"
+bright_white   = "#e9f5f0"
+
+# Tint behind a finished command's prompt line.
+block_header = "#18322f"
+
+[ui]
+accent  = "#5fd4c0"
+divider = "#20463f"
+cursor      = "#8ae2d3"
+cursor_text = "#0e2826"
+
+selection      = "#5fd4c040"
+block_selected = "#5fd4c033"
+search_match   = "#e8cf8659"
+search_focus   = "#f0a875a6"
+
+scrollbar_thumb = "#6b94888c"
+scrollbar_track = "#6b94881a"
+
+tab_bg           = "#0a1e1c"
+tab_text         = "#9cbfb2"
+tab_focused_bg   = "#163632"
+tab_focused_text = "#5fd4c0"
+sidebar_running  = "#69d586"
+sidebar_finished = "#6db9dc"
+sidebar_failed   = "#f08a7e"
+sidebar_bell     = "#e8cf86"
+sidebar_blocked  = "#d898c8"
+
+titlebar_bg = "#0e2826"
+
+input_text = "#cde6dc"
+input_dim  = "#6b9488"
+
+popup_bg          = "#0a1e1c"
+popup_selected_bg = "#20463f"
+popup_selected_text = "#cde6dc"
+popup_directory   = "#6db9dc"
+popup_file        = "#cde6dc"
+popup_symlink     = "#d898c8"
+
+sticky_bg   = "#163632f5"
+sticky_failed_bg   = "#4c4b45f5"
+sticky_failed_text = "#cde6dc"
+sticky_text = "#cde6dc"
+
+notice_bg   = "#373a36"
+notice_text = "#f08a7e"
+
+pane_accent = "#5fd4c0e6"
+
+input_rule   = "#20463f"
+input_prompt = "#5fd4c0"

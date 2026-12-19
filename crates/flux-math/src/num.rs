@@ -39,6 +39,27 @@ pub const fn f32_from_u32(value: u32) -> f32 {
     value as f32
 }
 
+#[expect(
+    clippy::as_conversions,
+    reason = "f32::from is not const; every u8 fits an f32 exactly"
+)]
+#[must_use]
+pub const fn f32_from_u8(value: u8) -> f32 {
+    value as f32
+}
+
+// Rounded to the nearest; held to 0 to 255, and not a number is 0.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f32 to u8 has no named conversion; `as` saturates"
+)]
+#[must_use]
+pub const fn nearest_u8(value: f32) -> u8 {
+    value.round() as u8
+}
+
 // Rounded to the nearest whole pixel; below zero, or not a number, is
 // none.
 #[expect(
@@ -54,7 +75,10 @@ pub const fn whole_pixels(value: f32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{f32_from_f64, f32_from_i32, f32_from_u32, usize_from_u32, whole_pixels};
+    use super::{
+        f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, nearest_u8, usize_from_u32,
+        whole_pixels,
+    };
 
     #[test]
     fn every_u32_fits_a_usize() {
@@ -72,6 +96,20 @@ mod tests {
     fn whole_numbers_up_to_2_to_the_24_stay_exact() {
         assert_eq!(f32_from_i32(-2048), -2048.0);
         assert_eq!(f32_from_u32(16_777_216), 16_777_216.0);
+    }
+
+    #[test]
+    fn every_byte_is_an_exact_f32() {
+        assert_eq!(f32_from_u8(0), 0.0);
+        assert_eq!(f32_from_u8(255), 255.0);
+    }
+
+    #[test]
+    fn a_byte_is_the_nearest_and_held_to_0_to_255() {
+        assert_eq!(nearest_u8(127.5), 128);
+        assert_eq!(nearest_u8(300.0), 255);
+        assert_eq!(nearest_u8(-4.0), 0);
+        assert_eq!(nearest_u8(f32::NAN), 0);
     }
 
     #[test]

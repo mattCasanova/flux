@@ -4,7 +4,9 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::atlas::Atlas;
 use crate::capture;
-use crate::color::Color;
+use flux_types::Color;
+
+use crate::color::wgpu_color;
 use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
 use crate::draw_list::{DrawList, Item};
 use crate::error::RenderError;
@@ -183,7 +185,7 @@ impl Renderer {
                 view,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(background.to_wgpu()),
+                    load: wgpu::LoadOp::Clear(wgpu_color(background)),
                     store: wgpu::StoreOp::Store,
                 },
                 depth_slice: None,

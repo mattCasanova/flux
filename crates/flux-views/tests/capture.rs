@@ -3,16 +3,10 @@
 #[cfg(test)]
 mod tests {
     use flux_math::{PixelSize, Rect, Scale};
-    use flux_renderer::{Color, DrawList, Frame, Renderer};
-    use flux_views::{Context, Root, Theme, View};
+    use flux_renderer::{DrawList, Frame, Renderer};
+    use flux_theme::{DEFAULT_THEME, built_in};
+    use flux_views::{Context, Root, View};
 
-    const THEME: Theme = Theme {
-        background: Color::hex(0x24_28_3b),
-        sidebar: Color::hex(0x1a_1c_2b),
-        icon: Color::hex(0x8c_99_bf),
-        tab: Color::hex(0x29_2e_47),
-        tab_text: Color::hex(0x7a_a2_f7),
-    };
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
     // At scale 1, so a pixel of the frame is a point of the layout.
@@ -23,13 +17,14 @@ mod tests {
 
     fn capture(root: Root<'_>) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
-        let context = Context { theme: &THEME };
+        let theme = built_in(DEFAULT_THEME).expect("the default theme").theme;
+        let context = Context { theme: &theme };
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         root.draw(bounds, context, &mut list);
         Some(
             renderer
-                .capture(THEME.background, &list)
+                .capture(theme.background, &list)
                 .expect("a capture"),
         )
     }

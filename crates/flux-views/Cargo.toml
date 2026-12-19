@@ -11,8 +11,10 @@ publish.workspace = true
 flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-renderer = { workspace = true }
+flux-theme = { workspace = true }
 
 [dev-dependencies]
+flux-types = { workspace = true }
 flux-testgpu = { workspace = true }
 
 [lints]

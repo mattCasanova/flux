@@ -1,8 +1,8 @@
 use flux_math::{Point, Rect};
 use flux_renderer::DrawList;
 
-use crate::theme::Theme;
 use flux_keys::Action;
+use flux_theme::Theme;
 
 // What every view reads and none owns, like SwiftUI's environment.
 #[derive(Clone, Copy, Debug)]
@@ -16,4 +16,15 @@ pub struct Context<'a> {
 pub trait View {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList);
     fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action>;
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use flux_theme::{DEFAULT_THEME, Theme, built_in};
+
+    pub(crate) fn theme() -> Theme {
+        built_in(DEFAULT_THEME)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .theme
+    }
 }

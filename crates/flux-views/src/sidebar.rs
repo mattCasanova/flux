@@ -14,9 +14,9 @@ pub(crate) struct Sidebar<'a> {
 
 impl View for Sidebar<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        list.rect(bounds, context.theme.sidebar);
+        list.rect(bounds, context.theme.ui.tab_bg);
         let row = row_rect(bounds);
-        list.rect(row, context.theme.tab);
+        list.rect(row, context.theme.ui.tab_focused_bg);
         let font = Font {
             size: TEXT_SIZE,
             weight: Weight::Regular,
@@ -28,7 +28,7 @@ impl View for Sidebar<'_> {
                 row.origin.y + (row.size.height - font.line_height()) / 2.0,
             ),
             font,
-            color: context.theme.tab_text,
+            color: context.theme.ui.tab_focused_text,
         });
     }
 
@@ -53,12 +53,11 @@ mod tests {
     use flux_renderer::{DrawList, Weight};
 
     use super::{Sidebar, row_rect};
-    use crate::theme::tests::THEME;
+    use crate::view::tests::theme;
     use crate::view::{Context, View};
 
     const BOUNDS: Rect = Rect::new(0.0, 0.0, 230.0, 600.0);
     const SIDEBAR: Sidebar<'static> = Sidebar { title: "flux" };
-    const CONTEXT: Context<'static> = Context { theme: &THEME };
 
     #[test]
     fn the_row_sits_below_the_button_inset_from_both_sides() {
@@ -73,13 +72,14 @@ mod tests {
 
     #[test]
     fn the_title_is_drawn_in_the_middle_of_the_row_in_the_tab_color() {
+        let theme = theme();
         let mut list = DrawList::new();
-        SIDEBAR.draw(BOUNDS, CONTEXT, &mut list);
+        SIDEBAR.draw(BOUNDS, Context { theme: &theme }, &mut list);
         let texts: Vec<_> = list.texts().collect();
         assert_eq!(texts.len(), 1);
         let title = texts[0];
         assert_eq!(title.content, "flux");
-        assert_eq!(title.color, THEME.tab_text);
+        assert_eq!(title.color, theme.ui.tab_focused_text);
         assert_eq!(
             (title.font.size, title.font.weight),
             (13.0, Weight::Regular)
@@ -91,9 +91,10 @@ mod tests {
 
     #[test]
     fn the_background_then_the_row_then_the_title() {
+        let theme = theme();
         let mut list = DrawList::new();
-        SIDEBAR.draw(BOUNDS, CONTEXT, &mut list);
+        SIDEBAR.draw(BOUNDS, Context { theme: &theme }, &mut list);
         let colors: Vec<_> = list.rects().map(|(_, color)| color).collect();
-        assert_eq!(colors, [THEME.sidebar, THEME.tab]);
+        assert_eq!(colors, [theme.ui.tab_bg, theme.ui.tab_focused_bg]);
     }
 }

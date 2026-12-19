@@ -3,7 +3,8 @@
 #[cfg(test)]
 mod tests {
     use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_renderer::{Color, DrawList, Font, Frame, Icon, Renderer, Text, Weight};
+    use flux_renderer::{DrawList, Font, Frame, Icon, Renderer, Text, Weight};
+    use flux_types::Color;
 
     const WHITE: [u8; 4] = [255, 255, 255, 255];
     const RED: [u8; 4] = [255, 0, 0, 255];

@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flux_math::{PixelSize, Point, Rect, Scale};
-use flux_renderer::{Color, DrawList, Font, Icon, Renderer, Text, Weight};
+use flux_renderer::{DrawList, Font, Icon, Renderer, Text, Weight};
+use flux_types::Color;
 
 // At scale 1, so the picture's pixels are the scene's points.
 const SIZE: PixelSize = PixelSize {

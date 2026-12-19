@@ -1,0 +1,82 @@
+# Catppuccin Mocha (dark).
+# Colors from Catppuccin (MIT License, Copyright (c) 2021 Catppuccin):
+# the official palette, github.com/catppuccin/palette (palette.json),
+# its terminal colors for the sixteen below and its named colors for
+# the rest, used as the Catppuccin style guide gives them roles
+# (mantle for side panels, surfaces for what is raised, mauve for the
+# accent). The license text is beside this file.
+name = "Catppuccin Mocha"
+
+background = "#1e1e2e"
+foreground = "#cdd6f4"
+cursor     = "#f5e0dc"
+
+black   = "#45475a"
+red     = "#f38ba8"
+green   = "#a6e3a1"
+yellow  = "#f9e2af"
+blue    = "#89b4fa"
+magenta = "#f5c2e7"
+cyan    = "#94e2d5"
+white   = "#a6adc8"
+
+bright_black   = "#585b70"
+bright_red     = "#f37799"
+bright_green   = "#89d88b"
+bright_yellow  = "#ebd391"
+bright_blue    = "#74a8fc"
+bright_magenta = "#f2aede"
+bright_cyan    = "#6bd7ca"
+bright_white   = "#bac2de"
+
+# Tint behind a finished command's prompt line.
+block_header = "#28293a"
+
+[ui]
+accent  = "#cba6f7"
+divider = "#45475a"
+cursor      = "#f5e0dc"
+cursor_text = "#1e1e2e"
+
+selection      = "#9399b24d"
+block_selected = "#cba6f733"
+search_match   = "#f9e2af59"
+search_focus   = "#fab387a6"
+
+scrollbar_thumb = "#7f849c8c"
+scrollbar_track = "#6c70861a"
+
+tab_bg           = "#181825"
+tab_text         = "#a6adc8"
+tab_focused_bg   = "#313244"
+tab_focused_text = "#cba6f7"
+sidebar_running  = "#a6e3a1"
+sidebar_finished = "#89b4fa"
+sidebar_failed   = "#f38ba8"
+sidebar_bell     = "#f9e2af"
+sidebar_blocked  = "#f5c2e7"
+
+titlebar_bg = "#1e1e2e"
+
+input_text = "#cdd6f4"
+input_dim  = "#7f849c"
+
+popup_bg          = "#181825"
+popup_selected_bg = "#45475a"
+popup_selected_text = "#cdd6f4"
+popup_directory   = "#89b4fa"
+popup_file        = "#cdd6f4"
+popup_symlink     = "#f5c2e7"
+
+sticky_bg   = "#313244f5"
+sticky_failed_bg   = "#62485df5"
+sticky_failed_text = "#cdd6f4"
+sticky_text = "#cdd6f4"
+
+notice_bg   = "#443244"
+notice_text = "#f38ba8"
+
+pane_accent = "#cba6f7e6"
+
+input_rule   = "#45475a"
+input_prompt = "#cba6f7"

@@ -1,8 +1,8 @@
 use flux_math::{Point, Rect};
 
-use crate::color::Color;
 use crate::font::Font;
 use crate::icons::Icon;
+use flux_types::Color;
 
 // One line. Its origin is the top left of its line box, not its
 // baseline.
@@ -86,8 +86,8 @@ mod tests {
     use flux_math::{Point, Rect};
 
     use super::{DrawList, Item, Text};
-    use crate::color::Color;
     use crate::font::{Font, Weight};
+    use flux_types::Color;
 
     const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 

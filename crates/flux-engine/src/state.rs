@@ -4,9 +4,9 @@ use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_renderer::DrawList;
+use flux_theme::Theme;
 use flux_views::{Context, Root, View};
 
-use crate::constants::THEME;
 use crate::pane::Pane;
 
 // Everything Flux knows, with no window and no GPU, so a test drives
@@ -20,13 +20,14 @@ pub(crate) struct State {
     home: Option<PathBuf>,
     // One tab with one pane until steps 12 and 13.
     pane: Pane,
+    theme: Theme,
     sidebar_shown: bool,
     quitting: bool,
 }
 
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
-    pub(crate) fn new(size: Size, keymap: Keymap, home: Option<PathBuf>) -> Self {
+    pub(crate) fn new(size: Size, keymap: Keymap, home: Option<PathBuf>, theme: Theme) -> Self {
         Self {
             size,
             pointer: None,
@@ -34,9 +35,14 @@ impl State {
             keymap,
             pane: Pane::new(home.clone()),
             home,
+            theme,
             sidebar_shown: true,
             quitting: false,
         }
+    }
+
+    pub(crate) const fn theme(&self) -> &Theme {
+        &self.theme
     }
 
     pub(crate) const fn resize(&mut self, size: Size) {
@@ -113,7 +119,7 @@ impl State {
         let title = self.title();
         let mut list = DrawList::new();
         self.root(&title)
-            .draw(self.bounds(), Self::context(), &mut list);
+            .draw(self.bounds(), self.context(), &mut list);
         list
     }
 
@@ -123,7 +129,7 @@ impl State {
         };
         let title = self.title();
         self.root(&title)
-            .click(self.bounds(), Self::context(), at)
+            .click(self.bounds(), self.context(), at)
             .map(|action| self.run(action))
             .is_some()
     }
@@ -139,8 +145,8 @@ impl State {
         }
     }
 
-    const fn context() -> Context<'static> {
-        Context { theme: &THEME }
+    const fn context(&self) -> Context<'_> {
+        Context { theme: &self.theme }
     }
 
     const fn bounds(&self) -> Rect {
@@ -158,10 +164,10 @@ mod tests {
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
-    use flux_renderer::Color;
+    use flux_theme::{DEFAULT_THEME, Theme, built_in};
+    use flux_types::Color;
 
     use super::State;
-    use crate::constants::THEME;
 
     const HOME: &str = "/Users/someone";
     const WINDOW: Size = Size::new(1000.0, 600.0);
@@ -169,7 +175,18 @@ mod tests {
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 
     fn flux() -> State {
-        State::new(WINDOW, Keymap::defaults(), Some(PathBuf::from(HOME)))
+        State::new(
+            WINDOW,
+            Keymap::defaults(),
+            Some(PathBuf::from(HOME)),
+            theme(),
+        )
+    }
+
+    fn theme() -> Theme {
+        built_in(DEFAULT_THEME)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .theme
     }
 
     // Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.
@@ -211,7 +228,7 @@ mod tests {
         state
             .draw_list()
             .rects()
-            .find(|&(_, color)| color == THEME.sidebar)
+            .find(|&(_, color)| color == state.theme.ui.tab_bg)
             .map(|(rect, _)| rect)
     }
 
@@ -283,7 +300,7 @@ mod tests {
         let default = chord_of(Action::ToggleSidebar);
         let e = Chord::new(default.modifiers, KeySpec::Char('e'));
         let remapped = Keymap::new(&[(Action::ToggleSidebar, e)]);
-        let mut state = State::new(WINDOW, remapped, Some(PathBuf::from(HOME)));
+        let mut state = State::new(WINDOW, remapped, Some(PathBuf::from(HOME)), theme());
         assert!(!press(&mut state, default));
         assert!(sidebar_drawn(&state).is_some());
         assert!(press(&mut state, e));
@@ -338,6 +355,7 @@ mod tests {
 
     #[test]
     fn a_resize_lays_out_again() {
+        let theme = theme();
         let mut state = flux();
         state.resize(Size::new(500.0, 300.0));
         assert_eq!(
@@ -347,22 +365,23 @@ mod tests {
         let main = state
             .draw_list()
             .rects()
-            .find(|&(_, color)| color == THEME.background)
+            .find(|&(_, color)| color == theme.background)
             .map(|(rect, _)| rect);
         assert_eq!(main, Some(Rect::new(230.0, 0.0, 270.0, 300.0)));
     }
 
     #[test]
     fn the_theme_colors_are_the_ones_drawn() {
+        let theme = theme();
         let list = flux().draw_list();
         let colors: Vec<Color> = list.rects().map(|(_, color)| color).collect();
-        assert!(colors.contains(&THEME.sidebar));
-        assert!(colors.contains(&THEME.background));
-        assert!(colors.contains(&THEME.tab));
+        assert!(colors.contains(&theme.ui.tab_bg));
+        assert!(colors.contains(&theme.background));
+        assert!(colors.contains(&theme.ui.tab_focused_bg));
         let icons: Vec<Color> = list.icons().map(|(_, _, color)| color).collect();
-        assert_eq!(icons, [THEME.icon]);
+        assert_eq!(icons, [theme.ui.tab_text]);
         let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
-        assert_eq!(texts, [THEME.tab_text]);
+        assert_eq!(texts, [theme.ui.tab_focused_text]);
     }
 
     #[test]
