@@ -1,33 +1,36 @@
+use flux_math::num::f32_from_f64;
+use flux_math::{Point, Scale};
+use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{Key as OsKey, ModifiersState, NamedKey as OsNamedKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-use crate::input::{
-    Button, Input, Key, KeyInput, Modifiers, NamedKey, PixelPosition, Press, Wheel,
-};
+use crate::input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
+use crate::window;
 
-pub(crate) fn input(event: &WindowEvent) -> Option<Input> {
+// The system gives places and distances in pixels; Flux works in points
+// from here on, so each is divided by the screen's scale.
+pub(crate) fn input(event: &WindowEvent, scale: Scale) -> Option<Input> {
     Some(match event {
         WindowEvent::KeyboardInput { event, .. } => Input::Key(key_input(event)),
         WindowEvent::ModifiersChanged(modifiers) => {
             Input::Modifiers(modifiers_from(modifiers.state()))
         }
-        WindowEvent::CursorMoved { position, .. } => Input::PointerMoved(PixelPosition {
-            x: pixels(position.x),
-            y: pixels(position.y),
-        }),
+        WindowEvent::CursorMoved { position, .. } => Input::PointerMoved(point(*position, scale)),
         WindowEvent::CursorLeft { .. } => Input::PointerLeft,
         WindowEvent::MouseInput { state, button, .. } => Input::Button {
             button: button_from(*button),
             press: press_from(*state),
         },
-        WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_from(*delta)),
+        WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_from(*delta, scale)),
         WindowEvent::Focused(true) => Input::FocusGained,
         WindowEvent::Focused(false) => Input::FocusLost,
         WindowEvent::Occluded(false) => Input::Shown,
         WindowEvent::Occluded(true) => Input::Hidden,
         WindowEvent::CloseRequested => Input::QuitRequested,
-        WindowEvent::ScaleFactorChanged { scale_factor, .. } => Input::Scale(*scale_factor),
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            Input::Scale(window::scale(*scale_factor))
+        }
         _ => return None,
     })
 }
@@ -131,25 +134,24 @@ const fn press_from(state: ElementState) -> Press {
     }
 }
 
-const fn wheel_from(delta: MouseScrollDelta) -> Wheel {
-    match delta {
-        MouseScrollDelta::LineDelta(x, y) => Wheel::Lines { x, y },
-        MouseScrollDelta::PixelDelta(moved) => Wheel::Pixels {
-            x: pixels(moved.x),
-            y: pixels(moved.y),
-        },
-    }
+const fn point(position: PhysicalPosition<f64>, scale: Scale) -> Point {
+    Point::new(
+        scale.points(f32_from_f64(position.x)),
+        scale.points(f32_from_f64(position.y)),
+    )
 }
 
-// winit reports pixels as f64; Flux lays out and draws in f32, which
-// holds any window's pixels exactly to well past a thousandth.
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "the one place a system pixel value becomes Flux's f32"
-)]
-const fn pixels(value: f64) -> f32 {
-    value as f32
+const fn wheel_from(delta: MouseScrollDelta, scale: Scale) -> Wheel {
+    match delta {
+        MouseScrollDelta::LineDelta(x, y) => Wheel::Lines { x, y },
+        MouseScrollDelta::PixelDelta(moved) => {
+            let distance = point(moved, scale);
+            Wheel::Distance {
+                x: distance.x,
+                y: distance.y,
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -160,8 +162,17 @@ mod tests {
         Key as OsKey, ModifiersState, NamedKey as OsNamedKey, NativeKey, SmolStr,
     };
 
-    use super::{button_from, input, key_from, modifiers_from, named_key, press_from, wheel_from};
+    use flux_math::{Point, Scale};
+
+    use super::{button_from, key_from, modifiers_from, named_key, point, press_from, wheel_from};
     use crate::input::{Button, Input, Key, Modifiers, NamedKey, Press, Wheel};
+    use crate::window;
+
+    const RETINA: Scale = Scale(2.0);
+
+    fn input(event: &WindowEvent) -> Option<Input> {
+        super::input(event, Scale(1.0))
+    }
 
     #[test]
     fn keys_flux_names_keep_their_names() {
@@ -215,20 +226,33 @@ mod tests {
     }
 
     #[test]
-    fn a_wheel_reports_lines_and_a_trackpad_pixels() {
+    fn a_wheel_reports_lines_and_a_trackpad_a_distance_in_points() {
         assert_eq!(
-            wheel_from(MouseScrollDelta::LineDelta(0.0, -1.0)),
+            wheel_from(MouseScrollDelta::LineDelta(0.0, -1.0), RETINA),
             Wheel::Lines { x: 0.0, y: -1.0 }
         );
         assert_eq!(
-            wheel_from(MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-                2.5_f64, 10.0_f64
-            ))),
-            Wheel::Pixels {
+            wheel_from(
+                MouseScrollDelta::PixelDelta(PhysicalPosition::new(5.0_f64, 20.0_f64)),
+                RETINA
+            ),
+            Wheel::Distance {
                 x: 2.5_f32,
                 y: 10.0_f32
             }
         );
+    }
+
+    #[test]
+    fn the_pointer_is_placed_in_points() {
+        let pixel = PhysicalPosition::new(301.0_f64, 40.0_f64);
+        assert_eq!(point(pixel, RETINA), Point::new(150.5, 20.0));
+        assert_eq!(point(pixel, Scale(1.0)), Point::new(301.0, 40.0));
+    }
+
+    #[test]
+    fn the_systems_scale_becomes_flux_scale() {
+        assert_eq!(window::scale(2.0), RETINA);
     }
 
     #[test]

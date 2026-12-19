@@ -1,0 +1,11 @@
+[package]
+name = "flux-math"
+description = "Flux's math: points, sizes, rects and the screen's scale, pure and shared by every layer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

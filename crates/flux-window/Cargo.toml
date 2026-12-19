@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+flux-math = { workspace = true }
 winit = { workspace = true }
 raw-window-handle = { workspace = true }
 log = { workspace = true }

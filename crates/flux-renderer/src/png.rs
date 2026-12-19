@@ -1,6 +1,6 @@
 use std::io;
 
-use crate::num::usize_from_u32;
+use flux_math::num::usize_from_u32;
 
 // 8-bit RGBA, no filtering, and "stored" (uncompressed) deflate blocks:
 // a large file, but valid everywhere, and no image crate.
@@ -102,7 +102,7 @@ fn adler32(data: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{CRC_START, adler32, crc32_more, encode, zlib_stored};
-    use crate::num::usize_from_u32;
+    use flux_math::num::usize_from_u32;
 
     fn crc32(data: &[u8]) -> u32 {
         !crc32_more(CRC_START, data)

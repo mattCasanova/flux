@@ -8,10 +8,14 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use flux_renderer::{Color, DrawList, Font, Icon, Rect, Renderer, Text, Weight};
+use flux_math::{PixelSize, Point, Rect, Scale};
+use flux_renderer::{Color, DrawList, Font, Icon, Renderer, Text, Weight};
 
-const WIDTH: u32 = 800;
-const HEIGHT: u32 = 500;
+// At scale 1, so the picture's pixels are the scene's points.
+const SIZE: PixelSize = PixelSize {
+    width: 800,
+    height: 500,
+};
 const BACKGROUND: Color = Color::WHITE;
 const SIDEBAR: Color = Color::new(0.16, 0.17, 0.21, 1.0);
 const TAB: Color = Color::new(0.26, 0.28, 0.34, 1.0);
@@ -45,7 +49,7 @@ fn main() -> ExitCode {
 }
 
 fn snapshot(path: &Path) -> Result<(), Box<dyn Error>> {
-    let mut renderer = Renderer::headless(WIDTH, HEIGHT)?;
+    let mut renderer = Renderer::headless(SIZE, Scale(1.0))?;
     let frame = renderer.capture(BACKGROUND, &scene())?;
     frame.write_png(path)?;
     Ok(())
@@ -90,8 +94,7 @@ fn scene() -> DrawList {
 fn label(content: &str, (x, y): (f32, f32), font: Font, color: Color) -> Text {
     Text {
         content: content.to_owned(),
-        x,
-        y,
+        origin: Point::new(x, y),
         font,
         color,
     }

@@ -12,6 +12,7 @@ name = "flux"
 path = "src/main.rs"
 
 [dependencies]
+flux-math = { workspace = true }
 flux-window = { workspace = true }
 flux-renderer = { workspace = true }
 flux-log = { workspace = true }

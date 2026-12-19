@@ -1,8 +1,9 @@
+use flux_math::num::f32_from_f64;
+use flux_math::{Rect, Scale};
+
 use crate::atlas::Uv;
 use crate::color::Color;
 use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
-use crate::draw_list::Rect;
-use crate::num::narrow;
 
 const QUAD_BYTES: usize = size_of::<[f32; 16]>();
 #[expect(clippy::as_conversions, reason = "64 bytes fit a u64")]
@@ -14,11 +15,35 @@ const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
     3 => Float32x4,
 ];
 
-// A rect or a glyph, as the GPU draws it: an area of the frame in
-// pixels, where it samples the atlas, and its color.
+// An area of the frame, its edges in pixels from the top left: the
+// renderer's own, as only it and the window meet pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct PixelRect {
+    pub(crate) left: f32,
+    pub(crate) top: f32,
+    pub(crate) right: f32,
+    pub(crate) bottom: f32,
+}
+
+impl PixelRect {
+    // Each edge on the nearest whole pixel. Rounding the edges, not the
+    // size, keeps two rects that touch in points touching in pixels.
+    pub(crate) fn from_points(rect: Rect, scale: Scale) -> Self {
+        let edge = |points: f32| scale.pixels(points).round();
+        Self {
+            left: edge(rect.origin.x),
+            top: edge(rect.origin.y),
+            right: edge(rect.right()),
+            bottom: edge(rect.bottom()),
+        }
+    }
+}
+
+// A rect, a glyph or an icon, as the GPU draws it: an area of the
+// frame, where it samples the atlas, and its color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Quad {
-    pub(crate) rect: Rect,
+    pub(crate) area: PixelRect,
     pub(crate) uv: Uv,
     pub(crate) color: Color,
     pub(crate) own_colors: bool,
@@ -191,7 +216,7 @@ fn buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
 fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(quads.len() * QUAD_BYTES);
     for quad in quads {
-        let [left, top, right, bottom] = clip_corners(quad.rect, width, height);
+        let [left, top, right, bottom] = clip_corners(quad.area, width, height);
         let Uv {
             left: u_left,
             top: v_top,
@@ -211,42 +236,78 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
 }
 
 // The GPU's clip space runs from -1 to 1 on each axis, with y up.
-fn clip_corners(rect: Rect, width: u32, height: u32) -> [f32; 4] {
+fn clip_corners(area: PixelRect, width: u32, height: u32) -> [f32; 4] {
     let width = f64::from(width);
     let height = f64::from(height);
-    let x = |pixels: f32| narrow(f64::from(pixels) / width * 2.0 - 1.0);
-    let y = |pixels: f32| narrow(1.0 - f64::from(pixels) / height * 2.0);
-    [
-        x(rect.x),
-        y(rect.y),
-        x(rect.x + rect.width),
-        y(rect.y + rect.height),
-    ]
+    let x = |pixels: f32| f32_from_f64(f64::from(pixels) / width * 2.0 - 1.0);
+    let y = |pixels: f32| f32_from_f64(1.0 - f64::from(pixels) / height * 2.0);
+    [x(area.left), y(area.top), x(area.right), y(area.bottom)]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Quad, clip_corners, instance_bytes};
+    use flux_math::{Rect, Scale};
+
+    use super::{PixelRect, Quad, clip_corners, instance_bytes};
     use crate::atlas::Uv;
     use crate::color::Color;
-    use crate::draw_list::Rect;
+
+    const WHOLE: PixelRect = PixelRect {
+        left: 0.0,
+        top: 0.0,
+        right: 800.0,
+        bottom: 600.0,
+    };
+
+    #[test]
+    fn a_rect_in_points_is_twice_the_pixels_on_retina() {
+        let rect = Rect::new(10.0, 20.0, 30.0, 40.0);
+        let area = PixelRect::from_points(rect, Scale(2.0));
+        assert_eq!(
+            area,
+            PixelRect {
+                left: 20.0,
+                top: 40.0,
+                right: 80.0,
+                bottom: 120.0,
+            }
+        );
+    }
+
+    #[test]
+    fn each_edge_lands_on_the_nearest_whole_pixel() {
+        let rect = Rect::new(0.3, 0.0, 10.0, 0.4);
+        let area = PixelRect::from_points(rect, Scale(1.0));
+        assert_eq!((area.left, area.right, area.bottom), (0.0, 10.0, 0.0));
+    }
+
+    #[test]
+    fn rects_that_touch_in_points_touch_in_pixels() {
+        let between = Scale(1.5);
+        let left = PixelRect::from_points(Rect::new(0.0, 0.0, 10.3, 5.0), between);
+        let right = PixelRect::from_points(Rect::new(10.3, 0.0, 10.0, 5.0), between);
+        assert_eq!(left.right, right.left);
+    }
 
     #[test]
     fn the_whole_window_is_the_whole_clip_space() {
-        let corners = clip_corners(Rect::new(0.0, 0.0, 800.0, 600.0), 800, 600);
-        assert_eq!(corners, [-1.0, 1.0, 1.0, -1.0]);
+        assert_eq!(clip_corners(WHOLE, 800, 600), [-1.0, 1.0, 1.0, -1.0]);
     }
 
     #[test]
     fn the_top_left_quarter_ends_at_the_centre() {
-        let corners = clip_corners(Rect::new(0.0, 0.0, 400.0, 300.0), 800, 600);
-        assert_eq!(corners, [-1.0, 1.0, 0.0, 0.0]);
+        let quarter = PixelRect {
+            right: 400.0,
+            bottom: 300.0,
+            ..WHOLE
+        };
+        assert_eq!(clip_corners(quarter, 800, 600), [-1.0, 1.0, 0.0, 0.0]);
     }
 
     #[test]
     fn each_quad_is_corners_atlas_color_and_kind_in_little_endian() {
         let quad = Quad {
-            rect: Rect::new(0.0, 0.0, 800.0, 600.0),
+            area: WHOLE,
             uv: Uv {
                 left: 0.125,
                 top: 0.25,

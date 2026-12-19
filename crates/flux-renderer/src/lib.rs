@@ -8,7 +8,6 @@ mod font;
 mod frame;
 mod glyphs;
 mod icons;
-mod num;
 mod pixels;
 mod png;
 mod quads;
@@ -16,7 +15,7 @@ mod renderer;
 mod surface;
 
 pub use color::Color;
-pub use draw_list::{DrawList, Rect, Text};
+pub use draw_list::{DrawList, Text};
 pub use error::RenderError;
 pub use font::{Font, Weight};
 pub use frame::Frame;

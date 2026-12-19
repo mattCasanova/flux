@@ -6,8 +6,7 @@ pub enum Weight {
     Semibold,
 }
 
-// The system's interface font. Its size is in pixels: the caller has
-// already multiplied points by the screen's scale.
+// The system's interface font, its size in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Font {
     pub size: f32,
@@ -17,7 +16,7 @@ pub struct Font {
 impl Font {
     #[must_use]
     pub fn line_height(self) -> f32 {
-        (self.size * LINE_SPACING).round()
+        self.size * LINE_SPACING
     }
 }
 
@@ -26,13 +25,11 @@ mod tests {
     use super::{Font, Weight};
 
     #[test]
-    fn a_line_is_a_third_taller_than_its_font_in_whole_pixels() {
+    fn a_line_is_three_tenths_taller_than_its_font() {
         let font = Font {
             size: 13.0,
             weight: Weight::Regular,
         };
-        assert_eq!(font.line_height(), 17.0);
-        let retina = Font { size: 26.0, ..font };
-        assert_eq!(retina.line_height(), 34.0);
+        assert!((font.line_height() - 16.9).abs() < 1e-4);
     }
 }

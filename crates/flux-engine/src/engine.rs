@@ -1,6 +1,6 @@
+use flux_math::PixelSize;
 use flux_renderer::Renderer;
-use flux_views::Scale;
-use flux_window::{App, Input, PixelSize, StartError, Window};
+use flux_window::{App, Input, StartError, Window};
 
 use crate::constants::{DEFAULT_KEYS, THEME};
 use crate::keys::Keymap;
@@ -16,13 +16,12 @@ pub(crate) struct Engine {
 
 impl Engine {
     pub(crate) fn start(window: Window) -> Result<Self, StartError> {
-        let size = window.pixel_size();
-        let renderer = Renderer::new(window.clone(), size.width, size.height)?;
+        let renderer = Renderer::new(window.clone(), window.pixel_size(), window.scale())?;
         let home = std::env::home_dir();
         if home.is_none() {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
         }
-        let state = State::new(size, Scale(window.scale()), Keymap::new(DEFAULT_KEYS), home);
+        let state = State::new(window.size(), Keymap::new(DEFAULT_KEYS), home);
         window.request_redraw();
         Ok(Self {
             window,
@@ -37,8 +36,8 @@ impl App for Engine {
     // dragged to a new size, macOS stretches the last frame shown to
     // fit, and a frame of the old size wobbles.
     fn resized(&mut self, size: PixelSize) {
-        self.state.resize(size);
-        self.renderer.resize(size.width, size.height);
+        self.renderer.resize(size);
+        self.state.resize(self.window.size());
         self.draw();
     }
 
@@ -49,6 +48,9 @@ impl App for Engine {
             log::trace!("input: {input:?}");
         } else {
             log::debug!("input: {input:?}");
+        }
+        if let Input::Scale(scale) = input {
+            self.renderer.set_scale(scale);
         }
         if self.state.input(input) {
             self.window.request_redraw();

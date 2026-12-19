@@ -1,7 +1,7 @@
 use etagere::{BucketedAtlasAllocator, size2};
+use flux_math::num::f32_from_f64;
 
 use crate::constants::{ATLAS_LABEL, ATLAS_SIZE, BYTES_PER_PIXEL, GLYPH_PADDING};
-use crate::num::narrow;
 
 // Where a quad samples the atlas, from 0 to 1 across the texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -149,7 +149,7 @@ impl Atlas {
 
 fn uv(x: u32, y: u32, width: u32, height: u32) -> Uv {
     let side = f64::from(ATLAS_SIZE);
-    let across = |pixels: u32| narrow(f64::from(pixels) / side);
+    let across = |pixels: u32| f32_from_f64(f64::from(pixels) / side);
     Uv {
         left: across(x),
         top: across(y),

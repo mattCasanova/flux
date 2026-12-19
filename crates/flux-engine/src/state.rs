@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use flux_renderer::{DrawList, Rect};
-use flux_views::{Action, Context, Point, Root, Scale, View};
-use flux_window::{Button, Input, Modifiers, PixelSize, Press};
+use flux_math::{Point, Rect, Size};
+use flux_renderer::DrawList;
+use flux_views::{Action, Context, Root, View};
+use flux_window::{Button, Input, Modifiers, Press};
 
 use crate::constants::THEME;
 use crate::keys::Keymap;
@@ -12,8 +13,7 @@ use crate::pane::Pane;
 // it the way the window does: inputs in, a draw list out.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct State {
-    size: PixelSize,
-    scale: Scale,
+    size: Size,
     pointer: Option<Point>,
     modifiers: Modifiers,
     keymap: Keymap,
@@ -26,15 +26,9 @@ pub(crate) struct State {
 
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
-    pub(crate) fn new(
-        size: PixelSize,
-        scale: Scale,
-        keymap: Keymap,
-        home: Option<PathBuf>,
-    ) -> Self {
+    pub(crate) fn new(size: Size, keymap: Keymap, home: Option<PathBuf>) -> Self {
         Self {
             size,
-            scale,
             pointer: None,
             modifiers: Modifiers::default(),
             keymap,
@@ -45,7 +39,7 @@ impl State {
         }
     }
 
-    pub(crate) const fn resize(&mut self, size: PixelSize) {
+    pub(crate) const fn resize(&mut self, size: Size) {
         self.size = size;
     }
 
@@ -62,8 +56,8 @@ impl State {
                 self.modifiers = modifiers;
                 false
             }
-            Input::PointerMoved(position) => {
-                self.pointer = Some(Point::new(position.x, position.y));
+            Input::PointerMoved(point) => {
+                self.pointer = Some(point);
                 false
             }
             Input::PointerLeft => {
@@ -74,14 +68,11 @@ impl State {
                 button: Button::Left,
                 press: Press::Pressed,
             } => self.click(),
-            Input::Scale(scale) => {
-                self.scale = Scale(scale);
-                true
-            }
-            // macOS gives no frame to draw into until the window is on
-            // screen, so the first frames at launch are lost: draw again
-            // once it shows.
-            Input::Shown => true,
+            // A new scale: the layout is in points and stays, and the
+            // renderer draws it again at the new size. Shown: macOS gives
+            // no frame to draw into until the window is on screen, so the
+            // first frames at launch are lost, and it is drawn again.
+            Input::Scale(_) | Input::Shown => true,
             Input::QuitRequested => {
                 self.quit();
                 false
@@ -122,7 +113,7 @@ impl State {
         let title = self.title();
         let mut list = DrawList::new();
         self.root(&title)
-            .draw(self.bounds(), self.context(), &mut list);
+            .draw(self.bounds(), Self::context(), &mut list);
         list
     }
 
@@ -132,7 +123,7 @@ impl State {
         };
         let title = self.title();
         self.root(&title)
-            .click(self.bounds(), self.context(), at)
+            .click(self.bounds(), Self::context(), at)
             .map(|action| self.run(action))
             .is_some()
     }
@@ -148,54 +139,38 @@ impl State {
         }
     }
 
-    const fn context(&self) -> Context<'static> {
-        Context {
-            theme: &THEME,
-            scale: self.scale,
-        }
+    const fn context() -> Context<'static> {
+        Context { theme: &THEME }
     }
 
     const fn bounds(&self) -> Rect {
-        Rect::new(0.0, 0.0, side(self.size.width), side(self.size.height))
+        Rect {
+            origin: Point::new(0.0, 0.0),
+            size: self.size,
+        }
     }
-}
-
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_precision_loss,
-    reason = "a window's side is far below 2^24, where an f32 stops counting whole pixels"
-)]
-const fn side(pixels: u32) -> f32 {
-    pixels as f32
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use flux_renderer::{Color, Rect};
-    use flux_views::{Action, Scale};
-    use flux_window::{Button, Input, Key, KeyInput, Modifiers, PixelPosition, PixelSize, Press};
+    use flux_math::{Point, Rect, Scale, Size};
+    use flux_renderer::Color;
+    use flux_views::Action;
+    use flux_window::{Button, Input, Key, KeyInput, Modifiers, Press};
 
     use super::State;
     use crate::constants::{DEFAULT_KEYS, LEADER, THEME};
     use crate::keys::{Binding, Keymap};
 
     const HOME: &str = "/Users/someone";
-    const WINDOW: PixelSize = PixelSize {
-        width: 1000,
-        height: 600,
-    };
-    const ON_THE_BUTTON: PixelPosition = PixelPosition { x: 20.0, y: 20.0 };
-    const IN_THE_MAIN_AREA: PixelPosition = PixelPosition { x: 600.0, y: 300.0 };
+    const WINDOW: Size = Size::new(1000.0, 600.0);
+    const ON_THE_BUTTON: Point = Point::new(20.0, 20.0);
+    const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 
     fn flux() -> State {
-        State::new(
-            WINDOW,
-            Scale(1.0),
-            Keymap::new(DEFAULT_KEYS),
-            Some(PathBuf::from(HOME)),
-        )
+        State::new(WINDOW, Keymap::new(DEFAULT_KEYS), Some(PathBuf::from(HOME)))
     }
 
     fn press_key(state: &mut State, letter: &str, modifiers: Modifiers) -> bool {
@@ -212,7 +187,7 @@ mod tests {
         }))
     }
 
-    fn click(state: &mut State, at: PixelPosition) -> bool {
+    fn click(state: &mut State, at: Point) -> bool {
         assert!(
             !state.input(Input::PointerMoved(at)),
             "moving draws nothing yet"
@@ -298,7 +273,7 @@ mod tests {
             modifiers: LEADER,
             action: Action::ToggleSidebar,
         }]);
-        let mut state = State::new(WINDOW, Scale(1.0), remapped, Some(PathBuf::from(HOME)));
+        let mut state = State::new(WINDOW, remapped, Some(PathBuf::from(HOME)));
         assert!(!press_key(&mut state, "b", LEADER));
         assert!(sidebar_drawn(&state).is_some());
         assert!(press_key(&mut state, "e", LEADER));
@@ -306,12 +281,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_scale_redraws_at_the_new_size() {
+    fn a_new_scale_redraws_and_the_layout_in_points_stays() {
         let mut state = flux();
-        assert!(state.input(Input::Scale(2.0)));
+        assert!(state.input(Input::Scale(Scale(2.0))));
         assert_eq!(
             sidebar_drawn(&state),
-            Some(Rect::new(0.0, 0.0, 460.0, 600.0))
+            Some(Rect::new(0.0, 0.0, 230.0, 600.0))
         );
     }
 
@@ -351,10 +326,7 @@ mod tests {
     #[test]
     fn a_resize_lays_out_again() {
         let mut state = flux();
-        state.resize(PixelSize {
-            width: 500,
-            height: 300,
-        });
+        state.resize(Size::new(500.0, 300.0));
         assert_eq!(
             sidebar_drawn(&state),
             Some(Rect::new(0.0, 0.0, 230.0, 300.0))

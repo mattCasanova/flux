@@ -4,8 +4,11 @@ use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
 };
 
+use flux_math::Scale;
+
 use crate::atlas::{Atlas, Uv};
-use crate::constants::MAC_UI_FAMILY;
+use crate::constants::{LINE_SPACING, MAC_UI_FAMILY};
+use crate::draw_list::Text;
 use crate::font::{Font, Weight};
 use crate::pixels;
 
@@ -67,10 +70,11 @@ impl Glyphs {
         &mut self,
         atlas: &mut Atlas,
         queue: &wgpu::Queue,
-        content: &str,
-        font: Font,
+        text: &Text,
+        scale: Scale,
     ) -> Vec<Glyph> {
-        let positions = self.shape(&one_line(content), font);
+        let Font { size, weight } = text.font;
+        let positions = self.shape(&one_line(&text.content), weight, scale.pixels(size));
         let mut glyphs = Vec::with_capacity(positions.len());
         for (key, pen_x, baseline) in positions {
             let region = if let Some(region) = self.regions.get(&key) {
@@ -95,20 +99,27 @@ impl Glyphs {
     }
 
     // Each glyph's key, with the pen's place and the baseline, in whole
-    // pixels from the line's top left.
-    fn shape(&mut self, content: &str, font: Font) -> Vec<(CacheKey, i32, i32)> {
-        if content.is_empty() || !(font.size.is_finite() && font.size > 0.0) {
+    // pixels from the line's top left. The line box is whole pixels too,
+    // as the old Flux had it.
+    fn shape(
+        &mut self,
+        content: &str,
+        weight: Weight,
+        pixel_size: f32,
+    ) -> Vec<(CacheKey, i32, i32)> {
+        if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
             return Vec::new();
         }
         let family = self
             .family
             .as_deref()
             .map_or(Family::SansSerif, Family::Name);
-        let attrs = Attrs::new().family(family).weight(match font.weight {
+        let attrs = Attrs::new().family(family).weight(match weight {
             Weight::Regular => cosmic_text::Weight::NORMAL,
             Weight::Semibold => cosmic_text::Weight::SEMIBOLD,
         });
-        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font.size, font.line_height()));
+        let line_height = (pixel_size * LINE_SPACING).round();
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(pixel_size, line_height));
         buffer.set_size(None, None);
         buffer.set_text(content, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
@@ -186,12 +197,9 @@ fn rasterize(
 #[cfg(test)]
 mod tests {
     use super::{Glyphs, one_line};
-    use crate::font::{Font, Weight};
+    use crate::font::Weight;
 
-    const FONT: Font = Font {
-        size: 20.0,
-        weight: Weight::Regular,
-    };
+    const REGULAR: Weight = Weight::Regular;
 
     #[test]
     fn a_line_break_or_tab_is_drawn_as_a_space() {
@@ -203,7 +211,7 @@ mod tests {
     #[test]
     fn a_word_shapes_to_its_letters_left_to_right() {
         let mut glyphs = Glyphs::new();
-        let shaped = glyphs.shape("Flux", FONT);
+        let shaped = glyphs.shape("Flux", REGULAR, 20.0);
         assert_eq!(shaped.len(), 4);
         assert!(shaped.windows(2).all(|pair| pair[0].1 < pair[1].1));
         assert!(
@@ -212,14 +220,16 @@ mod tests {
                 .all(|&(_, _, baseline)| baseline == shaped[0].2)
         );
         let baseline = shaped[0].2;
-        assert!(baseline > 0_i32 && f64::from(baseline) < f64::from(FONT.line_height()));
+        assert!(
+            (1_i32..26_i32).contains(&baseline),
+            "baseline {baseline} in a 26-pixel line"
+        );
     }
 
     #[test]
     fn nothing_to_draw_shapes_to_nothing() {
         let mut glyphs = Glyphs::new();
-        assert_eq!(glyphs.shape("", FONT), Vec::new());
-        let no_size = Font { size: 0.0, ..FONT };
-        assert_eq!(glyphs.shape("Flux", no_size), Vec::new());
+        assert_eq!(glyphs.shape("", REGULAR, 20.0), Vec::new());
+        assert_eq!(glyphs.shape("Flux", REGULAR, 0.0), Vec::new());
     }
 }

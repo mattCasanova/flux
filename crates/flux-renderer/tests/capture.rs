@@ -1,6 +1,9 @@
+// Clippy counts only a `#[cfg(test)]` module as test code: outside
+// one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Font, Frame, Icon, Rect, Renderer, Text, Weight};
+    use flux_math::{PixelSize, Point, Rect, Scale};
+    use flux_renderer::{Color, DrawList, Font, Frame, Icon, Renderer, Text, Weight};
 
     const WHITE: [u8; 4] = [255, 255, 255, 255];
     const RED: [u8; 4] = [255, 0, 0, 255];
@@ -10,7 +13,11 @@ mod tests {
     // a machine with no driver) each test says SKIPPED and passes, unless
     // FLUX_REQUIRE_GPU=1, which `scripts/check.sh` sets.
     fn capture(width: u32, height: u32, list: &DrawList) -> Option<Frame> {
-        let mut renderer = match Renderer::headless(width, height) {
+        capture_at(Scale(1.0), PixelSize { width, height }, list)
+    }
+
+    fn capture_at(scale: Scale, size: PixelSize, list: &DrawList) -> Option<Frame> {
+        let mut renderer = match Renderer::headless(size, scale) {
             Ok(renderer) => renderer,
             Err(error) => {
                 assert_ne!(
@@ -93,8 +100,7 @@ mod tests {
     fn word(content: &str) -> Text {
         Text {
             content: content.to_owned(),
-            x: 10.0,
-            y: 10.0,
+            origin: Point::new(10.0, 10.0),
             font: Font {
                 size: 24.0,
                 weight: Weight::Regular,
@@ -209,5 +215,51 @@ mod tests {
             .filter(|&(x, y)| frame.pixel(x, y) != Some(WHITE))
             .count();
         assert_eq!(outside, 0, "pixels drawn outside the icon's square");
+    }
+
+    // The draw list is in points: on a Retina screen each one is two
+    // pixels, and a rect's edges land on whole pixels.
+    #[test]
+    fn on_retina_a_rect_covers_twice_the_pixels() {
+        let mut list = DrawList::new();
+        list.rect(
+            Rect::new(5.0, 5.0, 10.0, 10.0),
+            Color::new(1.0, 0.0, 0.0, 1.0),
+        );
+        let size = PixelSize {
+            width: 40,
+            height: 40,
+        };
+        let Some(frame) = capture_at(Scale(2.0), size, &list) else {
+            return;
+        };
+        assert_eq!(frame.pixel(10, 10), Some(RED), "top left corner");
+        assert_eq!(frame.pixel(29, 29), Some(RED), "bottom right corner");
+        assert_eq!(frame.pixel(9, 10), Some(WHITE), "left of it");
+        assert_eq!(frame.pixel(30, 29), Some(WHITE), "right of it");
+    }
+
+    #[test]
+    fn on_retina_text_is_drawn_twice_as_tall() {
+        let mut list = DrawList::new();
+        list.text(word("Flux"));
+        let size = PixelSize {
+            width: 400,
+            height: 120,
+        };
+        let Some(frame) = capture_at(Scale(2.0), size, &list) else {
+            return;
+        };
+        let rows: Vec<u32> = (0..120)
+            .filter(|&y| dark_pixels(&frame, 0..400, y..y + 1) > 0)
+            .collect();
+        let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+            panic!("no text drawn");
+        };
+        assert!(top >= 20, "the text starts at 10 points, 20 pixels: {top}");
+        assert!(
+            bottom - top > 24,
+            "24-point letters are over 24 pixels tall: {top}..{bottom}"
+        );
     }
 }

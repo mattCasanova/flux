@@ -1,7 +1,10 @@
+// Clippy counts only a `#[cfg(test)]` module as test code: outside
+// one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Frame, Rect, Renderer};
-    use flux_views::{Context, Root, Scale, Theme, View};
+    use flux_math::{PixelSize, Rect, Scale};
+    use flux_renderer::{Color, DrawList, Frame, Renderer};
+    use flux_views::{Context, Root, Theme, View};
 
     const THEME: Theme = Theme {
         background: Color::hex(0x24_28_3b),
@@ -12,14 +15,17 @@ mod tests {
     };
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
-    const WIDTH: u32 = 400;
-    const HEIGHT: u32 = 300;
+    // At scale 1, so a pixel of the frame is a point of the layout.
+    const SIZE: PixelSize = PixelSize {
+        width: 400,
+        height: 300,
+    };
 
     // Needs a GPU. Where none can be opened (Claude Code's sandbox) it
     // says SKIPPED and passes, unless FLUX_REQUIRE_GPU=1, which
     // `scripts/check.sh` sets.
     fn capture(root: Root<'_>) -> Option<Frame> {
-        let mut renderer = match Renderer::headless(WIDTH, HEIGHT) {
+        let mut renderer = match Renderer::headless(SIZE, Scale(1.0)) {
             Ok(renderer) => renderer,
             Err(error) => {
                 assert_ne!(
@@ -31,10 +37,7 @@ mod tests {
                 return None;
             }
         };
-        let context = Context {
-            theme: &THEME,
-            scale: Scale(1.0),
-        };
+        let context = Context { theme: &THEME };
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         root.draw(bounds, context, &mut list);

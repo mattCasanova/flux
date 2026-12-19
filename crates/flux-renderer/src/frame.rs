@@ -2,8 +2,8 @@ use std::io;
 use std::path::Path;
 
 use crate::error::RenderError;
-use crate::num::usize_from_u32;
 use crate::png;
+use flux_math::num::usize_from_u32;
 
 // Four bytes a pixel, red first, row 0 at the top.
 #[derive(Clone, Debug, PartialEq, Eq)]

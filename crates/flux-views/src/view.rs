@@ -1,15 +1,13 @@
-use flux_renderer::{DrawList, Rect};
+use flux_math::{Point, Rect};
+use flux_renderer::DrawList;
 
 use crate::action::Action;
-use crate::geometry::Point;
 use crate::theme::Theme;
-use crate::units::Scale;
 
 // What every view reads and none owns, like SwiftUI's environment.
 #[derive(Clone, Copy, Debug)]
 pub struct Context<'a> {
     pub theme: &'a Theme,
-    pub scale: Scale,
 }
 
 // Views are rebuilt from the engine's state on every change, so they

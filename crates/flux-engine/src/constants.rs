@@ -1,7 +1,8 @@
 use flux_log::LogConfig;
+use flux_math::Size;
 use flux_renderer::Color;
 use flux_views::{Action, Theme};
-use flux_window::{Modifiers, PointSize};
+use flux_window::Modifiers;
 
 use crate::keys::Binding;
 
@@ -14,10 +15,7 @@ pub(crate) const LOG: LogConfig = LogConfig {
     issues_url: concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new"),
 };
 
-pub(crate) const WINDOW_SIZE: PointSize = PointSize {
-    width: 1200,
-    height: 800,
-};
+pub(crate) const WINDOW_SIZE: Size = Size::new(1200.0, 800.0);
 
 // The old Flux's default theme, Tokyo Night Storm.
 pub(crate) const THEME: Theme = Theme {

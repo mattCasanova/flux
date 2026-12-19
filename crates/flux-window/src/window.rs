@@ -1,29 +1,10 @@
 use std::sync::Arc;
 
+use flux_math::num::f32_from_f64;
+use flux_math::{PixelSize, Scale, Size};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PixelSize {
-    pub width: u32,
-    pub height: u32,
-}
-
-impl PixelSize {
-    pub(crate) const fn from_physical(size: winit::dpi::PhysicalSize<u32>) -> Self {
-        Self {
-            width: size.width,
-            height: size.height,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PointSize {
-    pub width: u32,
-    pub height: u32,
-}
 
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -38,15 +19,24 @@ impl Window {
         }
     }
 
+    // For the renderer, which draws pixels.
     #[must_use]
     pub fn pixel_size(&self) -> PixelSize {
-        PixelSize::from_physical(self.inner.inner_size())
+        pixel_size(self.inner.inner_size())
     }
 
-    // Pixels to a point: 2.0 on a Retina screen.
     #[must_use]
-    pub fn scale(&self) -> f64 {
-        self.inner.scale_factor()
+    pub fn size(&self) -> Size {
+        let points = self
+            .inner
+            .inner_size()
+            .to_logical::<f64>(self.inner.scale_factor());
+        Size::new(f32_from_f64(points.width), f32_from_f64(points.height))
+    }
+
+    #[must_use]
+    pub fn scale(&self) -> Scale {
+        scale(self.inner.scale_factor())
     }
 
     pub fn request_redraw(&self) {
@@ -64,4 +54,15 @@ impl HasDisplayHandle for Window {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
         self.inner.display_handle()
     }
+}
+
+pub(crate) const fn pixel_size(size: winit::dpi::PhysicalSize<u32>) -> PixelSize {
+    PixelSize {
+        width: size.width,
+        height: size.height,
+    }
+}
+
+pub(crate) const fn scale(factor: f64) -> Scale {
+    Scale(f32_from_f64(factor))
 }

@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use cosmic_text::{SwashContent, SwashImage};
 
 use crate::constants::BYTES_PER_PIXEL;
-use crate::num::usize_from_u32;
+use flux_math::num::usize_from_u32;
 
 // A color glyph is kept with each color already multiplied by its alpha:
 // the form the GPU can blend and sample between. The rasterizer gives

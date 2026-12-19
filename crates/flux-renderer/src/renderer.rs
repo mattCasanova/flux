@@ -1,16 +1,17 @@
+use flux_math::num::{f32_from_i32, f32_from_u32, whole_pixels};
+use flux_math::{PixelSize, Rect, Scale};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::atlas::Atlas;
 use crate::capture;
 use crate::color::Color;
 use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
-use crate::draw_list::{DrawList, Item, Rect, Text};
+use crate::draw_list::{DrawList, Item};
 use crate::error::RenderError;
 use crate::frame::Frame;
 use crate::glyphs::{Glyph, Glyphs};
 use crate::icons::{Icon, Icons};
-use crate::num::{f32_from_i32, f32_from_u32, whole_pixels};
-use crate::quads::{Quad, Quads};
+use crate::quads::{PixelRect, Quad, Quads};
 use crate::surface;
 
 #[derive(Debug)]
@@ -20,6 +21,8 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    // The draw list is in points; this turns them into pixels.
+    scale: Scale,
     atlas: Atlas,
     glyphs: Glyphs,
     icons: Icons,
@@ -27,7 +30,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new<W>(window: W, width: u32, height: u32) -> Result<Self, RenderError>
+    pub fn new<W>(window: W, size: PixelSize, scale: Scale) -> Result<Self, RenderError>
     where
         W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
     {
@@ -36,17 +39,17 @@ impl Renderer {
             .create_surface(window)
             .map_err(|error| RenderError::Surface(error.into()))?;
         let (adapter, device, queue) = open_gpu(&instance, Some(&surface))?;
-        let config = surface::config(&surface, &adapter, width, height)?;
+        let config = surface::config(&surface, &adapter, size.width, size.height)?;
         surface.configure(&device, &config);
-        Ok(Self::assemble(Some(surface), device, queue, config))
+        Ok(Self::assemble(Some(surface), device, queue, config, scale))
     }
 
     // No window: for tests and tools, which draw with `capture`.
-    pub fn headless(width: u32, height: u32) -> Result<Self, RenderError> {
+    pub fn headless(size: PixelSize, scale: Scale) -> Result<Self, RenderError> {
         let instance = instance();
         let (_, device, queue) = open_gpu(&instance, None)?;
-        let config = surface::offscreen_config(width, height);
-        Ok(Self::assemble(None, device, queue, config))
+        let config = surface::offscreen_config(size.width, size.height);
+        Ok(Self::assemble(None, device, queue, config, scale))
     }
 
     fn assemble(
@@ -54,6 +57,7 @@ impl Renderer {
         device: wgpu::Device,
         queue: wgpu::Queue,
         config: wgpu::SurfaceConfiguration,
+        scale: Scale,
     ) -> Self {
         let atlas = Atlas::new(&device, &queue);
         let quads = Quads::new(&device, config.format, atlas.view());
@@ -62,6 +66,7 @@ impl Renderer {
             device,
             queue,
             config,
+            scale,
             atlas,
             glyphs: Glyphs::new(),
             icons: Icons::default(),
@@ -69,16 +74,22 @@ impl Renderer {
         }
     }
 
-    pub fn resize(&mut self, width: u32, height: u32) {
+    pub fn resize(&mut self, size: PixelSize) {
         // A minimized window can be zero wide; a surface cannot.
-        if width == 0 || height == 0 {
+        if size.width == 0 || size.height == 0 {
             return;
         }
-        self.config.width = width;
-        self.config.height = height;
+        self.config.width = size.width;
+        self.config.height = size.height;
         if let Some(surface) = &self.surface {
             surface.configure(&self.device, &self.config);
         }
+    }
+
+    // The window moved to a screen with another scale: from the next
+    // draw, text and icons are drawn afresh at the new size.
+    pub const fn set_scale(&mut self, scale: Scale) {
+        self.scale = scale;
     }
 
     pub fn draw(&mut self, background: Color, list: &DrawList) {
@@ -113,16 +124,21 @@ impl Renderer {
         for item in list.items() {
             match item {
                 Item::Rect { rect, color } => quads.push(Quad {
-                    rect: *rect,
+                    area: PixelRect::from_points(*rect, self.scale),
                     uv: self.atlas.white(),
                     color: *color,
                     own_colors: false,
                 }),
                 Item::Text(text) => {
-                    let line =
-                        self.glyphs
-                            .line(&mut self.atlas, &self.queue, &text.content, text.font);
-                    quads.extend(line.into_iter().map(|glyph| glyph_quad(text, glyph)));
+                    let line = self
+                        .glyphs
+                        .line(&mut self.atlas, &self.queue, text, self.scale);
+                    let left = whole_pixel(text.origin.x, self.scale);
+                    let top = whole_pixel(text.origin.y, self.scale);
+                    quads.extend(
+                        line.into_iter()
+                            .map(|glyph| glyph_quad((left, top), glyph, text.color)),
+                    );
                 }
                 Item::Icon { icon, rect, color } => {
                     quads.extend(self.icon_quad(*icon, *rect, *color));
@@ -133,17 +149,21 @@ impl Renderer {
             .prepare(&self.device, &self.queue, &quads, &self.config);
     }
 
+    // The corner and the side each on whole pixels, apart, so the icon
+    // stays square wherever its corner lands.
     fn icon_quad(&mut self, icon: Icon, rect: Rect, color: Color) -> Option<Quad> {
         let square = square_in(rect);
-        let side = whole_pixels(square.width);
+        let side = whole_pixels(self.scale.pixels(square.size.width));
         let uv = self.icons.get(&mut self.atlas, &self.queue, icon, side)?;
+        let left = whole_pixel(square.origin.x, self.scale);
+        let top = whole_pixel(square.origin.y, self.scale);
         Some(Quad {
-            rect: Rect::new(
-                square.x.round(),
-                square.y.round(),
-                f32_from_u32(side),
-                f32_from_u32(side),
-            ),
+            area: PixelRect {
+                left,
+                top,
+                right: left + f32_from_u32(side),
+                bottom: top + f32_from_u32(side),
+            },
             uv,
             color,
             own_colors: false,
@@ -199,24 +219,34 @@ impl Renderer {
     }
 }
 
-// On whole pixels, as the glyph was rasterized: between two, the
-// nearest-pixel sampling would drop or double a column.
-fn glyph_quad(text: &Text, glyph: Glyph) -> Quad {
-    let x = text.x.round() + f32_from_i32(glyph.x);
-    let y = text.y.round() + f32_from_i32(glyph.y);
+// Text and icons go on whole pixels, as they were rasterized: between
+// two, the nearest-pixel sampling would drop or double a column.
+const fn whole_pixel(points: f32, scale: Scale) -> f32 {
+    scale.pixels(points).round()
+}
+
+fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) -> Quad {
+    let left = left + f32_from_i32(glyph.x);
+    let top = top + f32_from_i32(glyph.y);
     Quad {
-        rect: Rect::new(x, y, f32_from_u32(glyph.width), f32_from_u32(glyph.height)),
+        area: PixelRect {
+            left,
+            top,
+            right: left + f32_from_u32(glyph.width),
+            bottom: top + f32_from_u32(glyph.height),
+        },
         uv: glyph.uv,
-        color: text.color,
+        color,
         own_colors: glyph.own_colors,
     }
 }
 
 fn square_in(rect: Rect) -> Rect {
-    let side = rect.width.min(rect.height).max(0.0);
+    let Rect { origin, size } = rect;
+    let side = size.width.min(size.height).max(0.0);
     Rect::new(
-        rect.x + (rect.width - side) / 2.0,
-        rect.y + (rect.height - side) / 2.0,
+        origin.x + (size.width - side) / 2.0,
+        origin.y + (size.height - side) / 2.0,
         side,
         side,
     )
@@ -247,8 +277,9 @@ fn open_gpu(
 
 #[cfg(test)]
 mod tests {
-    use super::square_in;
-    use crate::draw_list::Rect;
+    use flux_math::{Rect, Scale};
+
+    use super::{square_in, whole_pixel};
 
     #[test]
     fn an_icon_fills_the_largest_square_in_the_middle_of_its_rect() {
@@ -261,6 +292,12 @@ mod tests {
     #[test]
     fn a_rect_with_no_size_holds_no_icon() {
         let flat = Rect::new(5.0, 5.0, -3.0, 10.0);
-        assert_eq!(square_in(flat).width, 0.0);
+        assert_eq!(square_in(flat).size.width, 0.0);
+    }
+
+    #[test]
+    fn half_a_point_on_retina_is_a_whole_pixel() {
+        assert_eq!(whole_pixel(10.5, Scale(2.0)), 21.0);
+        assert_eq!(whole_pixel(10.3, Scale(1.0)), 10.0);
     }
 }

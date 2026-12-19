@@ -4,7 +4,7 @@ use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 
 use crate::atlas::{Atlas, Uv};
-use crate::num::f32_from_u32;
+use flux_math::num::f32_from_u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {

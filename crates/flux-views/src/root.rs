@@ -1,12 +1,11 @@
-use flux_renderer::{DrawList, Rect};
+use flux_math::{Point, Rect};
+use flux_renderer::DrawList;
 
 use crate::action::Action;
 use crate::constants::{BUTTON_INSET, BUTTON_SIZE, SIDEBAR_WIDTH};
-use crate::geometry::Point;
 use crate::main_area::MainArea;
 use crate::sidebar::Sidebar;
 use crate::sidebar_button::SidebarButton;
-use crate::units::Scale;
 use crate::view::{Context, View};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,34 +26,38 @@ impl Root<'_> {
         Sidebar { title: self.title }
     }
 
-    fn layout(self, bounds: Rect, scale: Scale) -> Layout {
+    fn layout(self, bounds: Rect) -> Layout {
+        let Rect { origin, size } = bounds;
         let sidebar_width = if self.sidebar_shown {
-            SIDEBAR_WIDTH.pixels(scale).min(bounds.width)
+            SIDEBAR_WIDTH.min(size.width)
         } else {
             0.0
         };
-        let inset = BUTTON_INSET.pixels(scale);
-        let size = BUTTON_SIZE.pixels(scale);
         Layout {
             sidebar: self
                 .sidebar_shown
-                .then(|| Rect::new(bounds.x, bounds.y, sidebar_width, bounds.height)),
+                .then(|| Rect::new(origin.x, origin.y, sidebar_width, size.height)),
             main: Rect::new(
-                bounds.x + sidebar_width,
-                bounds.y,
-                bounds.width - sidebar_width,
-                bounds.height,
+                origin.x + sidebar_width,
+                origin.y,
+                size.width - sidebar_width,
+                size.height,
             ),
             // Always in the top left, so a hidden sidebar can be shown
             // again with a click.
-            button: Rect::new(bounds.x + inset, bounds.y + inset, size, size),
+            button: Rect::new(
+                origin.x + BUTTON_INSET,
+                origin.y + BUTTON_INSET,
+                BUTTON_SIZE,
+                BUTTON_SIZE,
+            ),
         }
     }
 }
 
 impl View for Root<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let layout = self.layout(bounds, context.scale);
+        let layout = self.layout(bounds);
         if let Some(sidebar) = layout.sidebar {
             self.sidebar().draw(sidebar, context, list);
         }
@@ -64,7 +67,7 @@ impl View for Root<'_> {
 
     // The topmost view gets the click first: the reverse of drawing.
     fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action> {
-        let layout = self.layout(bounds, context.scale);
+        let layout = self.layout(bounds);
         SidebarButton
             .click(layout.button, context, at)
             .or_else(|| MainArea.click(layout.main, context, at))
@@ -78,13 +81,12 @@ impl View for Root<'_> {
 
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Icon, Rect};
+    use flux_math::{Point, Rect};
+    use flux_renderer::{Color, DrawList, Icon};
 
     use super::{Layout, Root};
     use crate::action::Action;
-    use crate::geometry::Point;
     use crate::theme::tests::THEME;
-    use crate::units::Scale;
     use crate::view::{Context, View};
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
@@ -97,17 +99,12 @@ mod tests {
         title: "flux",
     };
 
-    const fn context(scale: f64) -> Context<'static> {
-        Context {
-            theme: &THEME,
-            scale: Scale(scale),
-        }
-    }
+    const CONTEXT: Context<'static> = Context { theme: &THEME };
 
     #[test]
     fn a_shown_sidebar_takes_its_width_from_the_left() {
         assert_eq!(
-            SHOWN.layout(WINDOW, Scale(1.0)),
+            SHOWN.layout(WINDOW),
             Layout {
                 sidebar: Some(Rect::new(0.0, 0.0, 230.0, 600.0)),
                 main: Rect::new(230.0, 0.0, 770.0, 600.0),
@@ -118,22 +115,15 @@ mod tests {
 
     #[test]
     fn a_hidden_sidebar_leaves_the_main_area_the_whole_window() {
-        let layout = HIDDEN.layout(WINDOW, Scale(1.0));
+        let layout = HIDDEN.layout(WINDOW);
         assert_eq!(layout.sidebar, None);
         assert_eq!(layout.main, WINDOW);
     }
 
     #[test]
-    fn on_a_retina_screen_every_size_doubles() {
-        let layout = SHOWN.layout(WINDOW, Scale(2.0));
-        assert_eq!(layout.sidebar, Some(Rect::new(0.0, 0.0, 460.0, 600.0)));
-        assert_eq!(layout.button, Rect::new(16.0, 16.0, 56.0, 56.0));
-    }
-
-    #[test]
     fn a_window_narrower_than_the_sidebar_is_all_sidebar() {
         let narrow = Rect::new(0.0, 0.0, 100.0, 600.0);
-        let layout = SHOWN.layout(narrow, Scale(1.0));
+        let layout = SHOWN.layout(narrow);
         assert_eq!(layout.sidebar, Some(narrow));
         assert_eq!(layout.main, Rect::new(100.0, 0.0, 0.0, 600.0));
     }
@@ -141,7 +131,7 @@ mod tests {
     #[test]
     fn the_sidebar_is_drawn_first_and_the_button_last() {
         let mut list = DrawList::new();
-        SHOWN.draw(WINDOW, context(1.0), &mut list);
+        SHOWN.draw(WINDOW, CONTEXT, &mut list);
         let rects: Vec<(Rect, Color)> = list.rects().collect();
         assert_eq!(
             rects.first(),
@@ -160,7 +150,7 @@ mod tests {
     #[test]
     fn a_hidden_sidebar_draws_nothing() {
         let mut list = DrawList::new();
-        HIDDEN.draw(WINDOW, context(1.0), &mut list);
+        HIDDEN.draw(WINDOW, CONTEXT, &mut list);
         assert!(list.rects().all(|(_, color)| color != THEME.sidebar));
     }
 
@@ -169,7 +159,7 @@ mod tests {
         let on_button = Point::new(20.0, 20.0);
         for root in [SHOWN, HIDDEN] {
             assert_eq!(
-                root.click(WINDOW, context(1.0), on_button),
+                root.click(WINDOW, CONTEXT, on_button),
                 Some(Action::ToggleSidebar)
             );
         }
@@ -178,7 +168,7 @@ mod tests {
     #[test]
     fn a_click_anywhere_else_does_nothing_yet() {
         for at in [Point::new(100.0, 300.0), Point::new(600.0, 300.0)] {
-            assert_eq!(SHOWN.click(WINDOW, context(1.0), at), None);
+            assert_eq!(SHOWN.click(WINDOW, CONTEXT, at), None);
         }
     }
 }

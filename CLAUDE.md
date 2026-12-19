@@ -23,6 +23,17 @@ Built like Matt's engines: Dilithium2D (`~/src/games/Dilithium2D`:
 LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
 `engine/`). The operating system's side and the app's side never mix.
 
+Flux works in points: one pixel on most screens, two on Retina. Only
+the window and the renderer, the two edges, meet pixels: the window
+turns the system's pixels into points as they come in, and the
+renderer turns points back into pixels as it draws.
+
+- `flux-math`: the pure types every layer shares, as the math module
+  of Matt's engines: `Point` (a place), `Size`, `Rect` (a `Point` and
+  a `Size`, with `contains`), all in points; `Scale` (pixels to a
+  point); `PixelSize` (whole pixels, for the window and the renderer
+  only); and `num`, every number conversion that needs an `as`. It
+  depends on nothing.
 - `flux-window`: the operating system's side, the window and its event
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
@@ -33,14 +44,18 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   only through `Window`'s raw handles (`raw-window-handle`). Keys,
   mouse, focus and scale reach the engine as Flux's own `Input`
   (`input.rs`) through `App::input`; `os_input.rs` is the one file
-  that reads winit's events to make them.
+  that reads winit's events to make them, with the mouse in points.
+  `Window` gives its size in points (`size`) and in pixels
+  (`pixel_size`, for the renderer), and its `scale`.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
-  handles, plus its size in pixels. `Renderer::draw` takes a
-  background `Color` and a `DrawList` of colored `Rect`s and lines of
-  `Text` (pixels from the top left, drawn in the order added), all in
-  one instanced draw call (`quads.rs`, `shaders/quad.wgsl`). Text is
+  handles, plus its size in pixels and its scale. `Renderer::draw`
+  takes a background `Color` and a `DrawList` of colored `Rect`s,
+  lines of `Text` and `Icon`s, in points and drawn in the order added,
+  all in one instanced draw call (`quads.rs`, `shaders/quad.wgsl`).
+  The scale makes them pixels there, each edge on the nearest whole
+  pixel (`PixelRect`, the renderer's own). Text is
   the old Flux's, ported: cosmic-text finds the system's fonts
   (`.SF NS` on a Mac), shapes and rasterizes (`glyphs.rs`), and each
   glyph is kept the first time in one 2048-pixel texture packed by
@@ -50,7 +65,7 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   its license), drawn by resvg at the size it is asked for, in the
   color it is given, and kept in the same texture (`icons.rs`). The
   only crate that names cosmic-text or resvg, and none of their types
-  is in the public API: a `Font` is a size in pixels and a `Weight`.
+  is in the public API: a `Font` is a size in points and a `Weight`.
   `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
@@ -60,9 +75,9 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   (`draw`), and turns a click into an `Action` (`click`), both from
   the same layout. Views hold no state: the engine rebuilds them from
   its own (`Root { sidebar_shown }`) on every change. A `Context`
-  carries what all of them read: the `Theme` and the `Scale`. Sizes
-  are `Points` (`constants.rs`), made pixels by the scale. It names
-  neither winit nor wgpu, and knows nothing of the window.
+  carries what all of them read: the `Theme`. Everything is in points,
+  so no view knows the scale. It names neither winit nor wgpu, and
+  knows nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
@@ -110,12 +125,15 @@ it stays apart from the start. Matt decides.
   when the code cannot (a limit of winit, a reason for a value). No
   doc comments on items, no file headers. A lint exception's reason
   goes in `#[expect(lint, reason = "…")]`.
-- A value's unit is its type (`PointSize`, `PixelSize`), not a
-  comment.
+- A value's unit is its type, not a comment. Every place and length
+  outside the window and the renderer is in points; a pixel value has
+  its own type (`PixelSize`, the renderer's `PixelRect`) and never
+  leaves those two.
 - No bare `as` casts: a conversion is named (`f64::from`,
   `u32::try_from`). Where none exists (`f64` to `f32`), `as` sits in
-  one small function with an `#[expect]` and its reason. Pixel
-  positions are `f32` from where they enter Flux (`os_input.rs`).
+  one small function in `flux_math::num`, with an `#[expect]` and its
+  reason. Places are `f32` points from where they enter Flux
+  (`os_input.rs`).
 - Unit-test anything that can be tested without a window or a GPU
   (pull the pure part out into a function if needed). Tests sit in a
   `#[cfg(test)] mod tests` at the foot of the file.

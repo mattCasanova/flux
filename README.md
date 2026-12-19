@@ -25,6 +25,8 @@ when unset).
 
 ## Layout
 
+- `crates/flux-math`: points, sizes, rects and the screen's scale,
+  shared by every crate.
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).

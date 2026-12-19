@@ -6,13 +6,14 @@ mod window;
 use std::error::Error;
 use std::fmt;
 
-pub use input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, PixelPosition, Press, Wheel};
-pub use window::{PixelSize, PointSize, Window};
+use flux_math::{PixelSize, Size};
+pub use input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
+pub use window::Window;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WindowConfig {
     pub title: String,
-    pub size: PointSize,
+    pub size: Size,
 }
 
 pub trait App {

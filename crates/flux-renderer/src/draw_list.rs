@@ -1,34 +1,15 @@
+use flux_math::{Point, Rect};
+
 use crate::color::Color;
 use crate::font::Font;
 use crate::icons::Icon;
 
-// In pixels, from the window's top left; y grows downward.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rect {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl Rect {
-    #[must_use]
-    pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self {
-            x,
-            y,
-            width,
-            height,
-        }
-    }
-}
-
-// One line, from (x, y): the top left of its line box, not its baseline.
+// One line. Its origin is the top left of its line box, not its
+// baseline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text {
     pub content: String,
-    pub x: f32,
-    pub y: f32,
+    pub origin: Point,
     pub font: Font,
     pub color: Color,
 }
@@ -47,8 +28,8 @@ pub(crate) enum Item {
     },
 }
 
-// Drawn in the order added: a later item covers an earlier one, text
-// and rects alike.
+// In points, drawn in the order added: a later item covers an earlier
+// one, text and rects alike.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawList {
     items: Vec<Item>,
@@ -102,7 +83,9 @@ impl DrawList {
 
 #[cfg(test)]
 mod tests {
-    use super::{DrawList, Item, Rect, Text};
+    use flux_math::{Point, Rect};
+
+    use super::{DrawList, Item, Text};
     use crate::color::Color;
     use crate::font::{Font, Weight};
 
@@ -111,8 +94,7 @@ mod tests {
     fn label(content: &str) -> Text {
         Text {
             content: content.to_owned(),
-            x: 4.0,
-            y: 8.0,
+            origin: Point::new(4.0, 8.0),
             font: Font {
                 size: 13.0,
                 weight: Weight::Regular,

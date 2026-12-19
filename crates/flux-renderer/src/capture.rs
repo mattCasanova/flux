@@ -3,7 +3,7 @@ use std::sync::mpsc;
 use crate::constants::CAPTURE_LABEL;
 use crate::error::RenderError;
 use crate::frame::Frame;
-use crate::num::usize_from_u32;
+use flux_math::num::usize_from_u32;
 
 pub(crate) fn capture<R>(
     device: &wgpu::Device,

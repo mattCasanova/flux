@@ -572,6 +572,7 @@ name = "flux-engine"
 version = "0.7.0"
 dependencies = [
  "flux-log",
+ "flux-math",
  "flux-renderer",
  "flux-views",
  "flux-window",
@@ -587,11 +588,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-math"
+version = "0.7.0"
+
+[[package]]
 name = "flux-renderer"
 version = "0.7.0"
 dependencies = [
  "cosmic-text",
  "etagere",
+ "flux-math",
  "log",
  "pollster",
  "raw-window-handle",
@@ -603,6 +609,7 @@ dependencies = [
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-math",
  "flux-renderer",
 ]
 
@@ -610,6 +617,7 @@ dependencies = [
 name = "flux-window"
 version = "0.7.0"
 dependencies = [
+ "flux-math",
  "log",
  "raw-window-handle",
  "winit",
