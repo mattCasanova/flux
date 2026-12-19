@@ -1,0 +1,21 @@
+[package]
+name = "flux-engine"
+description = "Flux: a GPU terminal with command blocks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "flux"
+path = "src/main.rs"
+
+[dependencies]
+flux-window = { workspace = true }
+wgpu = { workspace = true }
+pollster = { workspace = true }
+log = { workspace = true }
+flexi_logger = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+# The compiler the rewrite is built and checked with. Pinned so clippy
+# and rustfmt do not change under us; move it on purpose, as one
+# commit, after the checks pass on the new version.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-unknown-linux-gnu"]

@@ -1,0 +1,15 @@
+[package]
+name = "flux-window"
+description = "The window and its event loop: the operating system's side of Flux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+winit = { workspace = true }
+raw-window-handle = { workspace = true }
+log = { workspace = true }
+
+[lints]
+workspace = true

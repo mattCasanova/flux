@@ -1,0 +1,108 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.7.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/mattcasanova/flux"
+
+[workspace.dependencies]
+# The window and its event loop: flux-window only.
+winit = "0.30"
+# The neutral seam between the window and the GPU.
+raw-window-handle = "0.6"
+
+# GPU
+wgpu = "29"
+pollster = "0.4"
+
+# Logging
+log = "0.4"
+flexi_logger = "0.31"
+
+# Workspace crates
+flux-window = { path = "crates/flux-window" }
+
+# Carried over from the old workspace whole.
+[workspace.lints.rust]
+# Denied, not warned: a place that needs it says so by name.
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+missing_copy_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+unused_import_braces = "warn"
+unused_macro_rules = "warn"
+unused_extern_crates = "warn"
+single_use_lifetimes = "warn"
+redundant_lifetimes = "warn"
+redundant_imports = "warn"
+let_underscore_drop = "warn"
+meta_variable_misuse = "warn"
+explicit_outlives_requirements = "warn"
+elided_lifetimes_in_paths = "warn"
+unnameable_types = "warn"
+unit_bindings = "warn"
+non_ascii_idents = "warn"
+macro_use_extern_crate = "warn"
+absolute_paths_not_starting_with_crate = "warn"
+ambiguous_negative_literals = "warn"
+ffi_unwind_calls = "warn"
+closure_returning_async_block = "warn"
+deref_into_dyn_supertrait = "warn"
+impl_trait_redundant_captures = "warn"
+variant_size_differences = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+# Off, by name:
+# - redundant_pub_crate contradicts the compiler's `unreachable_pub`.
+#   The compiler's wins: an item says how far it can be reached.
+redundant_pub_crate = "allow"
+# - suboptimal_flops rewrites `a * b + c` as `a.mul_add(b, c)`:
+#   harder to read, a different rounding, and slow without the
+#   instruction.
+suboptimal_flops = "allow"
+# - option_if_let_else turns a plain `if let … else` into closures.
+option_if_let_else = "allow"
+# Shipped code does not panic on purpose (tests may: clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# No bare `as`: a conversion that loses nothing is `From`.
+as_conversions = "warn"
+cognitive_complexity = "warn"
+# No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+# Flux ends by returning from `main`, so every destructor runs.
+exit = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+cfg_not_test = "warn"
+mem_forget = "warn"
+lossy_float_literal = "warn"
+fn_to_numeric_cast_any = "warn"
+infinite_loop = "warn"
+empty_drop = "warn"
+filetype_is_file = "warn"
+iter_over_hash_type = "warn"
+assertions_on_result_states = "warn"
