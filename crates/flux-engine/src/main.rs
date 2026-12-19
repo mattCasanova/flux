@@ -1,6 +1,7 @@
 mod constants;
 mod engine;
 mod keys;
+mod pane;
 mod state;
 
 use std::process::ExitCode;

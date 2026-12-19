@@ -1,4 +1,5 @@
 use crate::color::Color;
+use crate::font::Font;
 
 // In pixels, from the window's top left; y grows downward.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -21,70 +22,115 @@ impl Rect {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Quad {
-    pub(crate) rect: Rect,
-    pub(crate) color: Color,
+// One line, from (x, y): the top left of its line box, not its baseline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text {
+    pub content: String,
+    pub x: f32,
+    pub y: f32,
+    pub font: Font,
+    pub color: Color,
 }
 
-// Drawn in the order added: a later rect covers an earlier one.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Item {
+    Rect { rect: Rect, color: Color },
+    Text(Text),
+}
+
+// Drawn in the order added: a later item covers an earlier one, text
+// and rects alike.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawList {
-    quads: Vec<Quad>,
+    items: Vec<Item>,
 }
 
 impl DrawList {
     #[must_use]
     pub const fn new() -> Self {
-        Self { quads: Vec::new() }
+        Self { items: Vec::new() }
     }
 
     pub fn rect(&mut self, rect: Rect, color: Color) {
-        self.quads.push(Quad { rect, color });
+        self.items.push(Item::Rect { rect, color });
+    }
+
+    pub fn text(&mut self, text: Text) {
+        self.items.push(Item::Text(text));
     }
 
     // What a view drew, for its tests.
-    pub fn rects(&self) -> impl ExactSizeIterator<Item = (Rect, Color)> + '_ {
-        self.quads.iter().map(|quad| (quad.rect, quad.color))
+    pub fn rects(&self) -> impl Iterator<Item = (Rect, Color)> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Rect { rect, color } => Some((*rect, *color)),
+            Item::Text(_) => None,
+        })
     }
 
-    pub(crate) fn quads(&self) -> &[Quad] {
-        &self.quads
+    pub fn texts(&self) -> impl Iterator<Item = &Text> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Text(text) => Some(text),
+            Item::Rect { .. } => None,
+        })
+    }
+
+    pub(crate) fn items(&self) -> &[Item] {
+        &self.items
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DrawList, Quad, Rect};
+    use super::{DrawList, Item, Rect, Text};
     use crate::color::Color;
+    use crate::font::{Font, Weight};
+
+    const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+
+    fn label(content: &str) -> Text {
+        Text {
+            content: content.to_owned(),
+            x: 4.0,
+            y: 8.0,
+            font: Font {
+                size: 13.0,
+                weight: Weight::Regular,
+            },
+            color: Color::WHITE,
+        }
+    }
 
     #[test]
-    fn rects_keep_the_order_they_were_added_in() {
+    fn rects_and_text_keep_the_order_they_were_added_in() {
         let mut list = DrawList::new();
         let back = Rect::new(0.0, 0.0, 100.0, 100.0);
         let front = Rect::new(10.0, 10.0, 20.0, 20.0);
         list.rect(back, Color::WHITE);
-        list.rect(front, Color::new(1.0, 0.0, 0.0, 1.0));
+        list.text(label("over the back"));
+        list.rect(front, RED);
         assert_eq!(
-            list.quads(),
+            list.items(),
             [
-                Quad {
+                Item::Rect {
                     rect: back,
                     color: Color::WHITE,
                 },
-                Quad {
+                Item::Text(label("over the back")),
+                Item::Rect {
                     rect: front,
-                    color: Color::new(1.0, 0.0, 0.0, 1.0),
+                    color: RED,
                 },
             ]
         );
     }
 
     #[test]
-    fn rects_read_back_what_was_added() {
+    fn rects_and_texts_read_back_apart() {
         let mut list = DrawList::new();
         let rect = Rect::new(1.0, 2.0, 3.0, 4.0);
         list.rect(rect, Color::WHITE);
+        list.text(label("flux"));
         assert_eq!(list.rects().collect::<Vec<_>>(), [(rect, Color::WHITE)]);
+        assert_eq!(list.texts().collect::<Vec<_>>(), [&label("flux")]);
     }
 }

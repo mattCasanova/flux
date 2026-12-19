@@ -3,9 +3,10 @@
 A GPU terminal with command blocks, written in Rust.
 
 Flux is being rebuilt from scratch, one step at a time. Today it opens
-a window with a sidebar and a main area. Cmd+B (Ctrl+Shift+B on Linux)
-hides and shows the sidebar, and so does the button at the top left.
-Cmd+W closes the one pane, which quits.
+a window with a sidebar and a main area. The sidebar has a row for
+the one tab, named by its folder (`~`, home, for now). Cmd+B
+(Ctrl+Shift+B on Linux) hides and shows the sidebar, and so does the
+button at the top left. Cmd+W closes the one pane, which quits.
 It logs the keys and mouse it gets (`RUST_LOG=info,flux=debug`).
 
 ## Build and run
@@ -25,7 +26,7 @@ when unset).
 ## Layout
 
 - `crates/flux-window`: the window and its event loop.
-- `crates/flux-renderer`: drawing with the GPU.
+- `crates/flux-renderer`: drawing with the GPU: rects and text.
 - `crates/flux-views`: what Flux shows: views, drawn from the engine's
   state.
 - `crates/flux-engine`: the app, and the `flux` binary.

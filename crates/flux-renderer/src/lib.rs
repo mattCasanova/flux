@@ -1,17 +1,22 @@
+mod atlas;
 mod capture;
 mod color;
 mod constants;
 mod draw_list;
 mod error;
+mod font;
 mod frame;
+mod glyphs;
 mod num;
+mod pixels;
 mod png;
 mod quads;
 mod renderer;
 mod surface;
 
 pub use color::Color;
-pub use draw_list::{DrawList, Rect};
+pub use draw_list::{DrawList, Rect, Text};
 pub use error::RenderError;
+pub use font::{Font, Weight};
 pub use frame::Frame;
 pub use renderer::Renderer;

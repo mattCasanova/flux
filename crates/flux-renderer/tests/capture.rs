@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Frame, Rect, Renderer};
+    use flux_renderer::{Color, DrawList, Font, Frame, Rect, Renderer, Text, Weight};
 
     const WHITE: [u8; 4] = [255, 255, 255, 255];
     const RED: [u8; 4] = [255, 0, 0, 255];
@@ -86,5 +86,105 @@ mod tests {
             assert!((127..=128).contains(&channel), "{channel} is not half way");
         }
         assert_eq!(alpha, 255);
+    }
+
+    const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
+
+    fn word(content: &str) -> Text {
+        Text {
+            content: content.to_owned(),
+            x: 10.0,
+            y: 10.0,
+            font: Font {
+                size: 24.0,
+                weight: Weight::Regular,
+            },
+            color: BLACK,
+        }
+    }
+
+    fn dark_pixels(frame: &Frame, xs: std::ops::Range<u32>, ys: std::ops::Range<u32>) -> usize {
+        ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .filter(|&(x, y)| frame.pixel(x, y).is_some_and(|[red, ..]| red < 128))
+            .count()
+    }
+
+    #[test]
+    fn text_is_drawn_inside_its_line_and_nowhere_else() {
+        let mut list = DrawList::new();
+        list.text(word("Flux"));
+        let Some(frame) = capture(200, 60, &list) else {
+            return;
+        };
+        let line = 10 + 31;
+        assert!(
+            dark_pixels(&frame, 10..120, 10..line) > 20,
+            "no letters drawn"
+        );
+        assert_eq!(dark_pixels(&frame, 0..200, 0..10), 0, "above the line");
+        assert_eq!(dark_pixels(&frame, 0..200, line..60), 0, "below the line");
+        assert_eq!(dark_pixels(&frame, 0..9, 0..60), 0, "left of the text");
+    }
+
+    #[test]
+    fn a_rect_added_after_text_covers_it() {
+        let mut list = DrawList::new();
+        list.text(word("Flux"));
+        list.rect(Rect::new(0.0, 0.0, 200.0, 60.0), Color::WHITE);
+        let Some(frame) = capture(200, 60, &list) else {
+            return;
+        };
+        assert_eq!(dark_pixels(&frame, 0..200, 0..60), 0);
+    }
+
+    #[test]
+    fn text_added_after_a_rect_is_drawn_over_it() {
+        let mut list = DrawList::new();
+        list.rect(
+            Rect::new(0.0, 0.0, 200.0, 60.0),
+            Color::new(1.0, 0.0, 0.0, 1.0),
+        );
+        list.text(Text {
+            color: Color::new(0.0, 0.0, 1.0, 1.0),
+            ..word("Flux")
+        });
+        let Some(frame) = capture(200, 60, &list) else {
+            return;
+        };
+        let blue = (10..120)
+            .flat_map(|x| (10..41).map(move |y| (x, y)))
+            .filter(|&(x, y)| frame.pixel(x, y) == Some([0, 0, 255, 255]))
+            .count();
+        assert!(blue > 10, "the letters' insides are pure blue");
+        assert_eq!(frame.pixel(150, 55), Some(RED));
+    }
+
+    // Every Mac has a color emoji font; another system may have none.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_emoji_keeps_its_own_colors_whatever_the_texts_color() {
+        let mut list = DrawList::new();
+        list.text(Text {
+            font: Font {
+                size: 32.0,
+                weight: Weight::Regular,
+            },
+            ..word("🍎")
+        });
+        let Some(frame) = capture(200, 60, &list) else {
+            return;
+        };
+        let red = (0..60)
+            .flat_map(|y| (0..200).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                frame
+                    .pixel(x, y)
+                    .is_some_and(|[red, green, blue, _]| red > 180 && green < 120 && blue < 120)
+            })
+            .count();
+        assert!(
+            red > 100,
+            "only {red} red pixels in a red apple drawn in black"
+        );
     }
 }

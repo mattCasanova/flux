@@ -15,6 +15,9 @@ raw-window-handle = "0.6"
 
 wgpu = "29"
 pollster = "0.4"
+# Text: shaping and rasterizing (swash), and packing glyphs into the atlas.
+cosmic-text = "0.19"
+etagere = "0.3"
 
 log = "0.4"
 flexi_logger = "0.31"

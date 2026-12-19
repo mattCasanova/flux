@@ -38,9 +38,17 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
   handles, plus its size in pixels. `Renderer::draw` takes a
-  background `Color` and a `DrawList` of colored `Rect`s (pixels from
-  the top left, drawn in the order added), all in one instanced draw
-  call (`quads.rs`, `shaders/quad.wgsl`). `Renderer::headless` needs
+  background `Color` and a `DrawList` of colored `Rect`s and lines of
+  `Text` (pixels from the top left, drawn in the order added), all in
+  one instanced draw call (`quads.rs`, `shaders/quad.wgsl`). Text is
+  the old Flux's, ported: cosmic-text finds the system's fonts
+  (`.SF NS` on a Mac), shapes and rasterizes (`glyphs.rs`), and each
+  glyph is kept the first time in one 2048-pixel texture packed by
+  etagere (`atlas.rs`, `pixels.rs`). A rect samples a white pixel of
+  that texture, so rects and glyphs share the one pipeline and keep
+  their order. The only crate that names cosmic-text, and none of its
+  types is in the public API: a `Font` is a size in pixels and a
+  `Weight`. `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).

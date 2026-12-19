@@ -18,7 +18,11 @@ impl Engine {
     pub(crate) fn start(window: Window) -> Result<Self, StartError> {
         let size = window.pixel_size();
         let renderer = Renderer::new(window.clone(), size.width, size.height)?;
-        let state = State::new(size, Scale(window.scale()), Keymap::new(DEFAULT_KEYS));
+        let home = std::env::home_dir();
+        if home.is_none() {
+            log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
+        }
+        let state = State::new(size, Scale(window.scale()), Keymap::new(DEFAULT_KEYS), home);
         window.request_redraw();
         Ok(Self {
             window,

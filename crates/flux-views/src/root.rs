@@ -10,8 +10,9 @@ use crate::units::Scale;
 use crate::view::{Context, View};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Root {
+pub struct Root<'a> {
     pub sidebar_shown: bool,
+    pub title: &'a str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,7 +22,11 @@ struct Layout {
     button: Rect,
 }
 
-impl Root {
+impl Root<'_> {
+    const fn sidebar(&self) -> Sidebar<'_> {
+        Sidebar { title: self.title }
+    }
+
     fn layout(self, bounds: Rect, scale: Scale) -> Layout {
         let sidebar_width = if self.sidebar_shown {
             SIDEBAR_WIDTH.pixels(scale).min(bounds.width)
@@ -47,11 +52,11 @@ impl Root {
     }
 }
 
-impl View for Root {
+impl View for Root<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let layout = self.layout(bounds, context.scale);
         if let Some(sidebar) = layout.sidebar {
-            Sidebar.draw(sidebar, context, list);
+            self.sidebar().draw(sidebar, context, list);
         }
         MainArea.draw(layout.main, context, list);
         SidebarButton.draw(layout.button, context, list);
@@ -66,7 +71,7 @@ impl View for Root {
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| Sidebar.click(sidebar, context, at))
+                    .and_then(|sidebar| self.sidebar().click(sidebar, context, at))
             })
     }
 }
@@ -78,21 +83,18 @@ mod tests {
     use super::{Layout, Root};
     use crate::action::Action;
     use crate::geometry::Point;
-    use crate::theme::Theme;
+    use crate::theme::tests::THEME;
     use crate::units::Scale;
     use crate::view::{Context, View};
 
-    const THEME: Theme = Theme {
-        background: Color::new(0.1, 0.1, 0.1, 1.0),
-        sidebar: Color::new(0.2, 0.2, 0.2, 1.0),
-        icon: Color::new(0.9, 0.9, 0.9, 1.0),
-    };
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
-    const SHOWN: Root = Root {
+    const SHOWN: Root<'static> = Root {
         sidebar_shown: true,
+        title: "flux",
     };
-    const HIDDEN: Root = Root {
+    const HIDDEN: Root<'static> = Root {
         sidebar_shown: false,
+        title: "flux",
     };
 
     const fn context(scale: f64) -> Context<'static> {
@@ -145,11 +147,12 @@ mod tests {
             rects.first(),
             Some(&(Rect::new(0.0, 0.0, 230.0, 600.0), THEME.sidebar))
         );
+        assert_eq!(rects.get(1).map(|&(_, color)| color), Some(THEME.tab));
         assert_eq!(
-            rects.get(1),
+            rects.get(2),
             Some(&(Rect::new(230.0, 0.0, 770.0, 600.0), THEME.background))
         );
-        assert!(rects.iter().skip(2).all(|&(_, color)| color == THEME.icon));
+        assert!(rects.iter().skip(3).all(|&(_, color)| color == THEME.icon));
     }
 
     #[test]

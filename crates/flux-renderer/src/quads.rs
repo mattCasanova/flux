@@ -1,23 +1,47 @@
+use crate::atlas::Uv;
+use crate::color::Color;
 use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
-use crate::draw_list::{DrawList, Quad, Rect};
+use crate::draw_list::Rect;
+use crate::num::narrow;
 
-const QUAD_BYTES: usize = size_of::<[f32; 8]>();
-#[expect(clippy::as_conversions, reason = "32 bytes fit a u64")]
+const QUAD_BYTES: usize = size_of::<[f32; 16]>();
+#[expect(clippy::as_conversions, reason = "64 bytes fit a u64")]
 const QUAD_STRIDE: wgpu::BufferAddress = QUAD_BYTES as wgpu::BufferAddress;
-const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
-    wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
+const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
+    0 => Float32x4,
+    1 => Float32x4,
+    2 => Float32x4,
+    3 => Float32x4,
+];
+
+// A rect or a glyph, as the GPU draws it: an area of the frame in
+// pixels, where it samples the atlas, and its color.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Quad {
+    pub(crate) rect: Rect,
+    pub(crate) uv: Uv,
+    pub(crate) color: Color,
+    pub(crate) own_colors: bool,
+}
 
 #[derive(Debug)]
 pub(crate) struct Quads {
     pipeline: wgpu::RenderPipeline,
+    atlas: wgpu::BindGroup,
     buffer: wgpu::Buffer,
     count: u32,
 }
 
 impl Quads {
-    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        atlas: &wgpu::TextureView,
+    ) -> Self {
+        let layout = atlas_layout(device);
         Self {
-            pipeline: pipeline(device, format),
+            pipeline: pipeline(device, format, &layout),
+            atlas: atlas_group(device, &layout, atlas),
             buffer: buffer(device, MIN_QUADS * QUAD_STRIDE),
             count: 0,
         }
@@ -27,14 +51,13 @@ impl Quads {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        list: &DrawList,
+        quads: &[Quad],
         surface: &wgpu::SurfaceConfiguration,
     ) {
-        let quads = list.quads();
         let bytes = instance_bytes(quads, surface.width, surface.height);
         let (Ok(count), Ok(needed)) = (u32::try_from(quads.len()), u64::try_from(bytes.len()))
         else {
-            log::error!("too many rectangles to draw: {}", quads.len());
+            log::error!("too many rects and glyphs to draw: {}", quads.len());
             self.count = 0;
             return;
         };
@@ -52,13 +75,74 @@ impl Quads {
             return;
         }
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.atlas, &[]);
         pass.set_vertex_buffer(0, self.buffer.slice(..));
         pass.draw(0..4, 0..self.count);
     }
 }
 
-fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+fn atlas_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(QUADS_LABEL),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
+fn atlas_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    atlas: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    // Nearest: a glyph is drawn pixel for pixel, at the size it was
+    // rasterized, so nothing is to be blended between pixels.
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some(QUADS_LABEL),
+        ..Default::default()
+    });
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(QUADS_LABEL),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(atlas),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&sampler),
+            },
+        ],
+    })
+}
+
+fn pipeline(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    atlas: &wgpu::BindGroupLayout,
+) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/quad.wgsl"));
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(QUADS_LABEL),
+        bind_group_layouts: &[Some(atlas)],
+        immediate_size: 0,
+    });
     let quad_layout = wgpu::VertexBufferLayout {
         array_stride: QUAD_STRIDE,
         step_mode: wgpu::VertexStepMode::Instance,
@@ -66,7 +150,7 @@ fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderP
     };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(QUADS_LABEL),
-        layout: None,
+        layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
             entry_point: Some(QUAD_VERTEX_ENTRY),
@@ -78,7 +162,7 @@ fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderP
             entry_point: Some(QUAD_FRAGMENT_ENTRY),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
@@ -108,8 +192,18 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(quads.len() * QUAD_BYTES);
     for quad in quads {
         let [left, top, right, bottom] = clip_corners(quad.rect, width, height);
-        let color = quad.color;
-        for value in [left, top, right, bottom, color.r, color.g, color.b, color.a] {
+        let Uv {
+            left: u_left,
+            top: v_top,
+            right: u_right,
+            bottom: v_bottom,
+        } = quad.uv;
+        let Color { r, g, b, a } = quad.color;
+        let kind = if quad.own_colors { 1.0 } else { 0.0 };
+        for value in [
+            left, top, right, bottom, u_left, v_top, u_right, v_bottom, r, g, b, a, kind, 0.0, 0.0,
+            0.0,
+        ] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
     }
@@ -120,8 +214,8 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
 fn clip_corners(rect: Rect, width: u32, height: u32) -> [f32; 4] {
     let width = f64::from(width);
     let height = f64::from(height);
-    let x = |pixels: f32| to_gpu(f64::from(pixels) / width * 2.0 - 1.0);
-    let y = |pixels: f32| to_gpu(1.0 - f64::from(pixels) / height * 2.0);
+    let x = |pixels: f32| narrow(f64::from(pixels) / width * 2.0 - 1.0);
+    let y = |pixels: f32| narrow(1.0 - f64::from(pixels) / height * 2.0);
     [
         x(rect.x),
         y(rect.y),
@@ -130,20 +224,12 @@ fn clip_corners(rect: Rect, width: u32, height: u32) -> [f32; 4] {
     ]
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "the GPU takes f32; a clip-space value is between -1 and 1"
-)]
-const fn to_gpu(value: f64) -> f32 {
-    value as f32
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{clip_corners, instance_bytes};
+    use super::{Quad, clip_corners, instance_bytes};
+    use crate::atlas::Uv;
     use crate::color::Color;
-    use crate::draw_list::{Quad, Rect};
+    use crate::draw_list::Rect;
 
     #[test]
     fn the_whole_window_is_the_whole_clip_space() {
@@ -158,24 +244,33 @@ mod tests {
     }
 
     #[test]
-    fn each_rect_is_its_corners_then_its_color_in_little_endian() {
+    fn each_quad_is_corners_atlas_color_and_kind_in_little_endian() {
         let quad = Quad {
             rect: Rect::new(0.0, 0.0, 800.0, 600.0),
+            uv: Uv {
+                left: 0.125,
+                top: 0.25,
+                right: 0.375,
+                bottom: 0.5,
+            },
             color: Color::new(0.25, 0.5, 0.75, 1.0),
+            own_colors: true,
         };
         let bytes = instance_bytes(&[quad, quad], 800, 600);
-        assert_eq!(bytes.len(), 64);
+        assert_eq!(bytes.len(), 128);
         let (chunks, _) = bytes.as_chunks::<4>();
         let floats: Vec<f32> = chunks
             .iter()
             .map(|chunk| f32::from_le_bytes(*chunk))
             .collect();
-        let one = [-1.0, 1.0, 1.0, -1.0, 0.25, 0.5, 0.75, 1.0];
+        let one = [
+            -1.0, 1.0, 1.0, -1.0, 0.125, 0.25, 0.375, 0.5, 0.25, 0.5, 0.75, 1.0, 1.0, 0.0, 0.0, 0.0,
+        ];
         assert_eq!(floats, [one, one].concat());
     }
 
     #[test]
-    fn no_rects_is_no_bytes() {
+    fn nothing_to_draw_is_no_bytes() {
         assert_eq!(instance_bytes(&[], 800, 600), Vec::<u8>::new());
     }
 }

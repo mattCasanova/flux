@@ -44,20 +44,15 @@ fn icon_rect(bounds: Rect, scale: Scale) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use flux_renderer::{Color, DrawList, Rect};
+    use flux_renderer::{DrawList, Rect};
 
     use super::{SidebarButton, icon_rect};
     use crate::action::Action;
     use crate::geometry::Point;
-    use crate::theme::Theme;
+    use crate::theme::tests::THEME;
     use crate::units::Scale;
     use crate::view::{Context, View};
 
-    const THEME: Theme = Theme {
-        background: Color::new(0.1, 0.1, 0.1, 1.0),
-        sidebar: Color::new(0.2, 0.2, 0.2, 1.0),
-        icon: Color::new(0.9, 0.9, 0.9, 1.0),
-    };
     const BOUNDS: Rect = Rect::new(8.0, 8.0, 28.0, 28.0);
 
     const fn context(scale: f64) -> Context<'static> {
@@ -80,7 +75,7 @@ mod tests {
         let retina = Rect::new(16.0, 16.0, 56.0, 56.0);
         let mut list = DrawList::new();
         SidebarButton.draw(retina, context(2.0), &mut list);
-        assert_eq!(list.rects().len(), 5);
+        assert_eq!(list.rects().count(), 5);
         assert!(list.rects().all(|(_, color)| color == THEME.icon));
         assert_eq!(
             icon_rect(retina, Scale(2.0)),

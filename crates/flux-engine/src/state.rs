@@ -1,9 +1,12 @@
+use std::path::PathBuf;
+
 use flux_renderer::{DrawList, Rect};
 use flux_views::{Action, Context, Point, Root, Scale, View};
 use flux_window::{Button, Input, Modifiers, PixelSize, Press};
 
 use crate::constants::THEME;
 use crate::keys::Keymap;
+use crate::pane::Pane;
 
 // Everything Flux knows, with no window and no GPU, so a test drives
 // it the way the window does: inputs in, a draw list out.
@@ -14,18 +17,29 @@ pub(crate) struct State {
     pointer: Option<Point>,
     modifiers: Modifiers,
     keymap: Keymap,
+    home: Option<PathBuf>,
+    // One tab with one pane until steps 12 and 13.
+    pane: Pane,
     sidebar_shown: bool,
     quitting: bool,
 }
 
 impl State {
-    pub(crate) fn new(size: PixelSize, scale: Scale, keymap: Keymap) -> Self {
+    // The first pane starts at home, as the old Flux's shell did.
+    pub(crate) fn new(
+        size: PixelSize,
+        scale: Scale,
+        keymap: Keymap,
+        home: Option<PathBuf>,
+    ) -> Self {
         Self {
             size,
             scale,
             pointer: None,
             modifiers: Modifiers::default(),
             keymap,
+            pane: Pane::new(home.clone()),
+            home,
             sidebar_shown: true,
             quitting: false,
         }
@@ -105,8 +119,10 @@ impl State {
     }
 
     pub(crate) fn draw_list(&self) -> DrawList {
+        let title = self.title();
         let mut list = DrawList::new();
-        self.root().draw(self.bounds(), self.context(), &mut list);
+        self.root(&title)
+            .draw(self.bounds(), self.context(), &mut list);
         list
     }
 
@@ -114,15 +130,21 @@ impl State {
         let Some(at) = self.pointer else {
             return false;
         };
-        self.root()
+        let title = self.title();
+        self.root(&title)
             .click(self.bounds(), self.context(), at)
             .map(|action| self.run(action))
             .is_some()
     }
 
-    const fn root(&self) -> Root {
+    fn title(&self) -> String {
+        self.pane.title(self.home.as_deref())
+    }
+
+    const fn root<'a>(&self, title: &'a str) -> Root<'a> {
         Root {
             sidebar_shown: self.sidebar_shown,
+            title,
         }
     }
 
@@ -149,6 +171,8 @@ const fn side(pixels: u32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use flux_renderer::{Color, Rect};
     use flux_views::{Action, Scale};
     use flux_window::{Button, Input, Key, KeyInput, Modifiers, PixelPosition, PixelSize, Press};
@@ -157,6 +181,7 @@ mod tests {
     use crate::constants::{DEFAULT_KEYS, LEADER, THEME};
     use crate::keys::{Binding, Keymap};
 
+    const HOME: &str = "/Users/someone";
     const WINDOW: PixelSize = PixelSize {
         width: 1000,
         height: 600,
@@ -165,7 +190,12 @@ mod tests {
     const IN_THE_MAIN_AREA: PixelPosition = PixelPosition { x: 600.0, y: 300.0 };
 
     fn flux() -> State {
-        State::new(WINDOW, Scale(1.0), Keymap::new(DEFAULT_KEYS))
+        State::new(
+            WINDOW,
+            Scale(1.0),
+            Keymap::new(DEFAULT_KEYS),
+            Some(PathBuf::from(HOME)),
+        )
     }
 
     fn press_key(state: &mut State, letter: &str, modifiers: Modifiers) -> bool {
@@ -268,7 +298,7 @@ mod tests {
             modifiers: LEADER,
             action: Action::ToggleSidebar,
         }]);
-        let mut state = State::new(WINDOW, Scale(1.0), remapped);
+        let mut state = State::new(WINDOW, Scale(1.0), remapped, Some(PathBuf::from(HOME)));
         assert!(!press_key(&mut state, "b", LEADER));
         assert!(sidebar_drawn(&state).is_some());
         assert!(press_key(&mut state, "e", LEADER));
@@ -343,5 +373,20 @@ mod tests {
         assert!(colors.contains(&THEME.sidebar));
         assert!(colors.contains(&THEME.background));
         assert!(colors.contains(&THEME.icon));
+        assert!(colors.contains(&THEME.tab));
+    }
+
+    #[test]
+    fn the_first_tab_starts_at_home_and_is_called_by_it() {
+        let list = flux().draw_list();
+        let titles: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
+        assert_eq!(titles, ["~"]);
+    }
+
+    #[test]
+    fn with_the_sidebar_hidden_no_title_is_drawn() {
+        let mut state = flux();
+        state.run(Action::ToggleSidebar);
+        assert_eq!(state.draw_list().texts().count(), 0);
     }
 }

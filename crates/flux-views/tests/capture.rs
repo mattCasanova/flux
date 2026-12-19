@@ -7,6 +7,8 @@ mod tests {
         background: Color::hex(0x24_28_3b),
         sidebar: Color::hex(0x1a_1c_2b),
         icon: Color::hex(0x8c_99_bf),
+        tab: Color::hex(0x29_2e_47),
+        tab_text: Color::hex(0x7a_a2_f7),
     };
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
@@ -17,7 +19,7 @@ mod tests {
     // Needs a GPU. Where none can be opened (Claude Code's sandbox) it
     // says SKIPPED and passes, unless FLUX_REQUIRE_GPU=1, which
     // `scripts/check.sh` sets.
-    fn capture(root: Root) -> Option<Frame> {
+    fn capture(root: Root<'_>) -> Option<Frame> {
         let mut renderer = match Renderer::headless(WIDTH, HEIGHT) {
             Ok(renderer) => renderer,
             Err(error) => {
@@ -48,6 +50,7 @@ mod tests {
     fn a_shown_sidebar_is_drawn_left_of_the_main_area() {
         let Some(frame) = capture(Root {
             sidebar_shown: true,
+            title: "flux",
         }) else {
             return;
         };
@@ -61,6 +64,7 @@ mod tests {
     fn a_hidden_sidebar_leaves_the_main_area_and_the_button() {
         let Some(frame) = capture(Root {
             sidebar_shown: false,
+            title: "flux",
         }) else {
             return;
         };

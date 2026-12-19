@@ -1,12 +1,15 @@
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
+use crate::atlas::Atlas;
 use crate::capture;
 use crate::color::Color;
 use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
-use crate::draw_list::DrawList;
+use crate::draw_list::{DrawList, Item, Rect, Text};
 use crate::error::RenderError;
 use crate::frame::Frame;
-use crate::quads::Quads;
+use crate::glyphs::{Glyph, Glyphs};
+use crate::num::{f32_from_i32, f32_from_u32};
+use crate::quads::{Quad, Quads};
 use crate::surface;
 
 #[derive(Debug)]
@@ -16,6 +19,8 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    atlas: Atlas,
+    glyphs: Glyphs,
     quads: Quads,
 }
 
@@ -48,12 +53,15 @@ impl Renderer {
         queue: wgpu::Queue,
         config: wgpu::SurfaceConfiguration,
     ) -> Self {
-        let quads = Quads::new(&device, config.format);
+        let atlas = Atlas::new(&device, &queue);
+        let quads = Quads::new(&device, config.format, atlas.view());
         Self {
             surface,
             device,
             queue,
             config,
+            atlas,
+            glyphs: Glyphs::new(),
             quads,
         }
     }
@@ -74,8 +82,7 @@ impl Renderer {
         let Some(frame) = self.next_frame() else {
             return;
         };
-        self.quads
-            .prepare(&self.device, &self.queue, list, &self.config);
+        self.prepare(list);
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -92,11 +99,32 @@ impl Renderer {
     // Draws exactly what `draw` would, into a texture that is read back
     // instead of shown.
     pub fn capture(&mut self, background: Color, list: &DrawList) -> Result<Frame, RenderError> {
-        self.quads
-            .prepare(&self.device, &self.queue, list, &self.config);
+        self.prepare(list);
         capture::capture(&self.device, &self.queue, &self.config, |encoder, view| {
             self.render(encoder, view, background);
         })
+    }
+
+    fn prepare(&mut self, list: &DrawList) {
+        let mut quads = Vec::with_capacity(list.items().len());
+        for item in list.items() {
+            match item {
+                Item::Rect { rect, color } => quads.push(Quad {
+                    rect: *rect,
+                    uv: self.atlas.white(),
+                    color: *color,
+                    own_colors: false,
+                }),
+                Item::Text(text) => {
+                    let line =
+                        self.glyphs
+                            .line(&mut self.atlas, &self.queue, &text.content, text.font);
+                    quads.extend(line.into_iter().map(|glyph| glyph_quad(text, glyph)));
+                }
+            }
+        }
+        self.quads
+            .prepare(&self.device, &self.queue, &quads, &self.config);
     }
 
     fn render(
@@ -145,6 +173,19 @@ impl Renderer {
                 None
             }
         }
+    }
+}
+
+// On whole pixels, as the glyph was rasterized: between two, the
+// nearest-pixel sampling would drop or double a column.
+fn glyph_quad(text: &Text, glyph: Glyph) -> Quad {
+    let x = text.x.round() + f32_from_i32(glyph.x);
+    let y = text.y.round() + f32_from_i32(glyph.y);
+    Quad {
+        rect: Rect::new(x, y, f32_from_u32(glyph.width), f32_from_u32(glyph.height)),
+        uv: glyph.uv,
+        color: text.color,
+        own_colors: glyph.own_colors,
     }
 }
 

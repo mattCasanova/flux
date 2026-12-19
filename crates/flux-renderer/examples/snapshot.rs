@@ -8,7 +8,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use flux_renderer::{Color, DrawList, Rect, Renderer};
+use flux_renderer::{Color, DrawList, Font, Rect, Renderer, Text, Weight};
 
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 500;
@@ -18,6 +18,8 @@ const TAB: Color = Color::new(0.26, 0.28, 0.34, 1.0);
 const SELECTED_TAB: Color = Color::new(0.2, 0.5, 1.0, 1.0);
 const PANE: Color = Color::new(0.93, 0.94, 0.96, 1.0);
 const OVERLAY: Color = Color::new(1.0, 0.45, 0.2, 0.6);
+const LABEL: Color = Color::new(0.93, 0.94, 0.96, 1.0);
+const INK: Color = Color::new(0.16, 0.17, 0.21, 1.0);
 
 fn main() -> ExitCode {
     let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
@@ -57,7 +59,41 @@ fn scene() -> DrawList {
     list.rect(Rect::new(12.0, 104.0, 176.0, 36.0), TAB);
     list.rect(Rect::new(216.0, 16.0, 568.0, 468.0), PANE);
     list.rect(Rect::new(560.0, 300.0, 300.0, 120.0), OVERLAY);
+    let tab = Font {
+        size: 15.0,
+        weight: Weight::Semibold,
+    };
+    for (top, name) in [
+        (16.0, "flux"),
+        (60.0, "LiquidMetal2D"),
+        (104.0, "games ✓ 🎮"),
+    ] {
+        list.text(label(name, (24.0, top + 9.0), tab, LABEL));
+    }
+    let body = Font {
+        size: 22.0,
+        weight: Weight::Regular,
+    };
+    let text = "Text over a pane: the quick brown fox";
+    list.text(label(text, (236.0, 40.0), body, INK));
+    let small = Font { size: 18.0, ..body };
+    list.text(label(
+        "and over the overlay too",
+        (580.0, 340.0),
+        small,
+        INK,
+    ));
     list
+}
+
+fn label(content: &str, (x, y): (f32, f32), font: Font, color: Color) -> Text {
+    Text {
+        content: content.to_owned(),
+        x,
+        y,
+        font,
+        color,
+    }
 }
 
 #[expect(
