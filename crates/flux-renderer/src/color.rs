@@ -14,6 +14,13 @@ impl Color {
         Self { r, g, b, a }
     }
 
+    // 0xRRGGBB, as a theme file writes it; fully opaque.
+    #[must_use]
+    pub const fn hex(rgb: u32) -> Self {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        Self::new(channel(r), channel(g), channel(b), 1.0)
+    }
+
     pub(crate) fn to_wgpu(self) -> wgpu::Color {
         wgpu::Color {
             r: f64::from(self.r),
@@ -22,6 +29,14 @@ impl Color {
             a: f64::from(self.a),
         }
     }
+}
+
+#[expect(
+    clippy::as_conversions,
+    reason = "f32::from is not const; every u8 fits an f32 exactly"
+)]
+const fn channel(byte: u8) -> f32 {
+    byte as f32 / 255.0
 }
 
 #[cfg(test)]
@@ -40,6 +55,17 @@ mod tests {
                 a: 0.0,
             }
         );
+    }
+
+    #[test]
+    fn hex_reads_red_green_blue_in_that_order() {
+        assert_eq!(Color::hex(0x33_66_99), Color::new(0.2, 0.4, 0.6, 1.0));
+        assert_eq!(Color::hex(0xff_00_00), Color::new(1.0, 0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn hex_ignores_bits_above_the_three_channels() {
+        assert_eq!(Color::hex(0xff_00_00_00), Color::new(0.0, 0.0, 0.0, 1.0));
     }
 
     #[test]

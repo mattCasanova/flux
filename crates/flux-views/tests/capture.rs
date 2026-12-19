@@ -1,0 +1,70 @@
+#[cfg(test)]
+mod tests {
+    use flux_renderer::{Color, DrawList, Frame, Rect, Renderer};
+    use flux_views::{Context, Root, Scale, Theme, View};
+
+    const THEME: Theme = Theme {
+        background: Color::hex(0x24_28_3b),
+        sidebar: Color::hex(0x1a_1c_2b),
+        icon: Color::hex(0x8c_99_bf),
+    };
+    const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
+    const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
+    const ICON: [u8; 4] = [0x8c, 0x99, 0xbf, 0xff];
+    const WIDTH: u32 = 400;
+    const HEIGHT: u32 = 300;
+
+    // Needs a GPU. Where none can be opened (Claude Code's sandbox) it
+    // says SKIPPED and passes, unless FLUX_REQUIRE_GPU=1, which
+    // `scripts/check.sh` sets.
+    fn capture(root: Root) -> Option<Frame> {
+        let mut renderer = match Renderer::headless(WIDTH, HEIGHT) {
+            Ok(renderer) => renderer,
+            Err(error) => {
+                assert_ne!(
+                    std::env::var("FLUX_REQUIRE_GPU").as_deref(),
+                    Ok("1"),
+                    "FLUX_REQUIRE_GPU is set, but no GPU could be opened: {error}"
+                );
+                eprintln!("SKIPPED: no GPU ({error})");
+                return None;
+            }
+        };
+        let context = Context {
+            theme: &THEME,
+            scale: Scale(1.0),
+        };
+        let mut list = DrawList::new();
+        let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
+        root.draw(bounds, context, &mut list);
+        Some(
+            renderer
+                .capture(THEME.background, &list)
+                .expect("a capture"),
+        )
+    }
+
+    #[test]
+    fn a_shown_sidebar_is_drawn_left_of_the_main_area() {
+        let Some(frame) = capture(Root {
+            sidebar_shown: true,
+        }) else {
+            return;
+        };
+        assert_eq!(frame.pixel(100, 150), Some(SIDEBAR));
+        assert_eq!(frame.pixel(229, 150), Some(SIDEBAR));
+        assert_eq!(frame.pixel(230, 150), Some(BACKGROUND));
+        assert_eq!(frame.pixel(20, 16), Some(ICON));
+    }
+
+    #[test]
+    fn a_hidden_sidebar_leaves_the_main_area_and_the_button() {
+        let Some(frame) = capture(Root {
+            sidebar_shown: false,
+        }) else {
+            return;
+        };
+        assert_eq!(frame.pixel(100, 150), Some(BACKGROUND));
+        assert_eq!(frame.pixel(20, 16), Some(ICON));
+    }
+}

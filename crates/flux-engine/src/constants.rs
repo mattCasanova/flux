@@ -1,6 +1,9 @@
 use flux_log::LogConfig;
-use flux_renderer::{Color, Rect};
-use flux_window::PointSize;
+use flux_renderer::Color;
+use flux_views::{Action, Theme};
+use flux_window::{Modifiers, PointSize};
+
+use crate::keys::Binding;
 
 pub(crate) const APP_NAME: &str = "Flux";
 pub(crate) const LOG: LogConfig = LogConfig {
@@ -15,10 +18,33 @@ pub(crate) const WINDOW_SIZE: PointSize = PointSize {
     width: 1200,
     height: 800,
 };
-pub(crate) const CLEAR_COLOR: Color = Color::WHITE;
 
-pub(crate) const PANEL: Rect = Rect::new(80.0, 80.0, 640.0, 400.0);
-pub(crate) const PANEL_COLOR: Color = Color::new(0.16, 0.17, 0.21, 1.0);
-pub(crate) const MARKER_SIZE: f32 = 96.0;
-pub(crate) const MARKER_COLOR: Color = Color::new(0.2, 0.5, 1.0, 0.6);
-pub(crate) const MARKER_PRESSED_COLOR: Color = Color::new(1.0, 0.45, 0.2, 0.8);
+// The old Flux's default theme, Tokyo Night Storm.
+pub(crate) const THEME: Theme = Theme {
+    background: Color::hex(0x24_28_3b),
+    sidebar: Color::hex(0x1a_1c_2b),
+    icon: Color::hex(0x8c_99_bf),
+};
+
+// Flux's own keys lead with Cmd on a Mac. Ctrl alone belongs to the
+// shell (Ctrl+B moves the cursor back), so Linux leads with Ctrl+Shift.
+#[cfg(target_os = "macos")]
+pub(crate) const LEADER: Modifiers = Modifiers {
+    shift: false,
+    control: false,
+    alt: false,
+    super_key: true,
+};
+#[cfg(not(target_os = "macos"))]
+pub(crate) const LEADER: Modifiers = Modifiers {
+    shift: true,
+    control: true,
+    alt: false,
+    super_key: false,
+};
+
+pub(crate) const BINDINGS: &[Binding] = &[Binding {
+    key: 'b',
+    modifiers: LEADER,
+    action: Action::ToggleSidebar,
+}];

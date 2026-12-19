@@ -43,6 +43,12 @@ impl Window {
         PixelSize::from_physical(self.inner.inner_size())
     }
 
+    // Pixels to a point: 2.0 on a Retina screen.
+    #[must_use]
+    pub fn scale(&self) -> f64 {
+        self.inner.scale_factor()
+    }
+
     pub fn request_redraw(&self) {
         self.inner.request_redraw();
     }

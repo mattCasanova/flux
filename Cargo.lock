@@ -432,6 +432,7 @@ version = "0.7.0"
 dependencies = [
  "flux-log",
  "flux-renderer",
+ "flux-views",
  "flux-window",
  "log",
 ]
@@ -452,6 +453,13 @@ dependencies = [
  "pollster",
  "raw-window-handle",
  "wgpu",
+]
+
+[[package]]
+name = "flux-views"
+version = "0.7.0"
+dependencies = [
+ "flux-renderer",
 ]
 
 [[package]]

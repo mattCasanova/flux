@@ -43,6 +43,11 @@ impl DrawList {
         self.quads.push(Quad { rect, color });
     }
 
+    // What a view drew, for its tests.
+    pub fn rects(&self) -> impl ExactSizeIterator<Item = (Rect, Color)> + '_ {
+        self.quads.iter().map(|quad| (quad.rect, quad.color))
+    }
+
     pub(crate) fn quads(&self) -> &[Quad] {
         &self.quads
     }
@@ -73,5 +78,13 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn rects_read_back_what_was_added() {
+        let mut list = DrawList::new();
+        let rect = Rect::new(1.0, 2.0, 3.0, 4.0);
+        list.rect(rect, Color::WHITE);
+        assert_eq!(list.rects().collect::<Vec<_>>(), [(rect, Color::WHITE)]);
     }
 }

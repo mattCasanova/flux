@@ -42,10 +42,21 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).
+- `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
+  itself out in the bounds it is given, adds itself to a `DrawList`
+  (`draw`), and turns a click into an `Action` (`click`), both from
+  the same layout. Views hold no state: the engine rebuilds them from
+  its own (`Root { sidebar_shown }`) on every change. A `Context`
+  carries what all of them read: the `Theme` and the `Scale`. Sizes
+  are `Points` (`constants.rs`), made pixels by the scale. It names
+  neither winit nor wgpu, and knows nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` gives
   `flux_window::run` a window config and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
-  asks for its own redraws. It names neither winit nor wgpu.
+  asks for its own redraws. It holds all of the app's state, builds
+  the views from it, and applies the `Action`s that come back from a
+  click or from a key (`keys.rs`, with the table in `constants.rs`:
+  Cmd on a Mac, Ctrl+Shift on Linux). It names neither winit nor wgpu.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
