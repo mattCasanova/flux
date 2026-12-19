@@ -572,6 +572,7 @@ name = "flux-config"
 version = "0.7.0"
 dependencies = [
  "flux-math",
+ "flux-testlog",
  "log",
  "toml",
 ]
@@ -586,6 +587,7 @@ dependencies = [
  "flux-log",
  "flux-math",
  "flux-renderer",
+ "flux-testlog",
  "flux-theme",
  "flux-types",
  "flux-views",
@@ -605,6 +607,7 @@ name = "flux-keys"
 version = "0.7.0"
 dependencies = [
  "flux-input",
+ "flux-testlog",
  "log",
 ]
 
@@ -641,10 +644,18 @@ name = "flux-testgpu"
 version = "0.7.0"
 
 [[package]]
+name = "flux-testlog"
+version = "0.7.0"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "flux-theme"
 version = "0.7.0"
 dependencies = [
  "flux-math",
+ "flux-testlog",
  "flux-types",
  "log",
  "toml",

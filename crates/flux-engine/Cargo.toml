@@ -24,6 +24,7 @@ flux-views = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+flux-testlog = { workspace = true }
 flux-types = { workspace = true }
 
 [lints]

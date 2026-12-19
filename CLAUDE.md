@@ -83,9 +83,14 @@ renderer turns points back into pixels as it draws.
   Values only: of Flux's crates it names only `flux-math`. With
   `flux-theme`, the only crates that name `toml`.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
-  and nothing else, as the old Flux's `flux-testlog`: `or_skip` runs
-  a test where a GPU opens, skips it where none does, and fails it
-  where none does and `FLUX_REQUIRE_GPU=1`.
+  and nothing else: `or_skip` runs a test where a GPU opens, skips it
+  where none does, and fails it where none does and
+  `FLUX_REQUIRE_GPU=1`.
+- `flux-testlog`: for tests only, as `flux-testgpu` is, ported from
+  the old Flux's: `logged(|| work())` gives back what the work
+  returned and what it logged on its thread, and `at` keeps one
+  level's lines. Tests running side by side never see each other's
+  lines. It holds the one exception to "no globals" (below).
 - `flux-window`: the operating system's side, the window and its event
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
@@ -197,7 +202,9 @@ old `flux-types`. Matt decides.
   (`os_input.rs`).
 - Unit-test anything that can be tested without a window or a GPU
   (pull the pure part out into a function if needed). Tests sit in a
-  `#[cfg(test)] mod tests` at the foot of the file.
+  `#[cfg(test)] mod tests` at the foot of the file. A should-not-happen
+  that is logged before a fallback is checked by a test that reads the
+  log (`flux_testlog::logged`).
 
 ## How the work goes
 
@@ -218,7 +225,11 @@ old `flux-types`. Matt decides.
   (`old/crates/`) and port that, rather than invent another.
 - A new third-party crate waits for Matt's yes.
 - No globals, singletons or mutable statics: everything hangs off an
-  object that is passed in.
+  object that is passed in. One exception, Matt's yes on 2026-12-19:
+  `flux-testlog`, which only tests depend on. The `log` crate sends
+  every line to one logger per process, set once, so the logger that
+  catches lines for tests is a static, and each test's lines are its
+  thread's own.
 
 ## Checks
 

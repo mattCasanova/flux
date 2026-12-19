@@ -369,11 +369,17 @@ mod tests {
     }
 
     #[test]
-    fn two_actions_on_one_chord_leave_it_to_the_first() {
-        let keymap = keymap(&[
-            (Action::ToggleSidebar, "cmd+b"),
-            (Action::ClosePane, "cmd+b"),
-        ]);
+    fn two_actions_on_one_chord_leave_it_to_the_first_and_the_log_says_so() {
+        let (keymap, lines) = flux_testlog::logged(|| {
+            keymap(&[
+                (Action::ToggleSidebar, "cmd+b"),
+                (Action::ClosePane, "cmd+b"),
+            ])
+        });
+        assert_eq!(
+            flux_testlog::at(&lines, log::Level::Error),
+            ["toggle_sidebar and close_pane are both bound to cmd+b: toggle_sidebar keeps it"]
+        );
         assert_eq!(
             keymap.action_for(&press("b"), CMD),
             Some(Action::ToggleSidebar)

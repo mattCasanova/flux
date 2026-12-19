@@ -288,6 +288,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use flux_math::Size;
+    use log::Level;
 
     use super::{Loaded, parse, read};
     use crate::config::Config;
@@ -365,6 +366,27 @@ mod tests {
                 "[window] padding_horizontal",
             ]
         );
+    }
+
+    #[test]
+    fn colors_left_in_the_theme_section_are_said_unused_when_a_theme_is_named() {
+        let (named, lines) =
+            flux_testlog::logged(|| parse("[theme]\nname = \"nord\"\nbackground = \"#000000\"\n"));
+        assert!(named.is_ok_and(|named| named.problems.is_empty()));
+        assert_eq!(
+            flux_testlog::at(&lines, Level::Info),
+            [
+                "[theme] names \"nord\"; the color keys in config.toml are not used. \
+                 Move them into a theme file to keep them."
+            ]
+        );
+        for text in [
+            "[theme]\nbackground = \"#000000\"\n",
+            "[theme]\nname = \"nord\"\n",
+        ] {
+            let (_, quiet) = flux_testlog::logged(|| parse(text).map(|loaded| loaded.problems));
+            assert_eq!(quiet, [], "{text}");
+        }
     }
 
     #[test]

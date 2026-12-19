@@ -42,6 +42,7 @@ when unset).
 - `crates/flux-engine`: the app, and the `flux` binary.
 - `crates/flux-log`: where log lines go, and crash reports.
 - `crates/flux-testgpu`: for the pixel tests: skip where no GPU opens.
+- `crates/flux-testlog`: for tests: read what the code logged.
 - `old/`: the previous Flux (0.6.0), kept to port from. It still
   builds and runs on its own: `cd old && cargo run`.
 

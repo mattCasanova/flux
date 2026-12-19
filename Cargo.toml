@@ -32,6 +32,7 @@ flux-theme = { path = "crates/flux-theme" }
 flux-config = { path = "crates/flux-config" }
 flux-keys = { path = "crates/flux-keys" }
 flux-testgpu = { path = "crates/flux-testgpu" }
+flux-testlog = { path = "crates/flux-testlog" }
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 flux-log = { path = "crates/flux-log" }

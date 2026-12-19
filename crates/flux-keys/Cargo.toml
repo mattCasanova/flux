@@ -11,5 +11,8 @@ publish.workspace = true
 flux-input = { workspace = true }
 log = { workspace = true }
 
+[dev-dependencies]
+flux-testlog = { workspace = true }
+
 [lints]
 workspace = true
