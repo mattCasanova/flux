@@ -1,7 +1,3 @@
-//! The renderer: the GPU, and the window's surface set up to draw
-//! into. Taken from the old renderer's `core/gpu.rs` and
-//! `core/render_pass.rs`.
-
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::color::Color;
@@ -9,7 +5,6 @@ use crate::constants::{CLEAR_LABEL, DEVICE_LABEL, POWER_PREFERENCE};
 use crate::error::RenderError;
 use crate::surface;
 
-/// Draws into one window.
 #[derive(Debug)]
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -19,14 +14,6 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// Set up the GPU to draw into `window`, which is `width` by
-    /// `height` pixels. The renderer keeps `window` as long as it
-    /// draws into it.
-    ///
-    /// # Errors
-    ///
-    /// When the window gives no surface, no GPU can draw to it, or the
-    /// GPU will not open.
     pub fn new<W>(window: W, width: u32, height: u32) -> Result<Self, RenderError>
     where
         W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
@@ -58,7 +45,6 @@ impl Renderer {
         })
     }
 
-    /// Draw at the window's new size, in pixels.
     pub fn resize(&mut self, width: u32, height: u32) {
         // A minimized window can be zero wide; a surface cannot.
         if width == 0 || height == 0 {
@@ -69,7 +55,6 @@ impl Renderer {
         self.surface.configure(&self.device, &self.config);
     }
 
-    /// Paint the whole window `color` and show it.
     pub fn clear(&self, color: Color) {
         let Some(frame) = self.next_frame() else {
             return;
@@ -82,7 +67,7 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some(CLEAR_LABEL),
             });
-        // The pass does nothing but clear: it ends as soon as it begins.
+        // Beginning a pass clears the frame; dropping it ends the pass.
         drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(CLEAR_LABEL),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -100,16 +85,11 @@ impl Renderer {
         frame.present();
     }
 
-    /// The texture to draw the next frame into, or None when this
-    /// frame is to be skipped.
     fn next_frame(&self) -> Option<wgpu::SurfaceTexture> {
         match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
-            // The window is hidden or the GPU was slow.
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => None,
-            // The surface changed under us: set it up again and draw
-            // the next frame.
             wgpu::CurrentSurfaceTexture::Outdated => {
                 log::info!("the window's surface was out of date: set up again");
                 self.surface.configure(&self.device, &self.config);

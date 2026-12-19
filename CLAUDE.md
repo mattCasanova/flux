@@ -46,9 +46,17 @@ A new crate is a new layer, made when a step needs it. Matt decides.
 - Fixed values (names, sizes, labels, colors, settings) live in the
   crate's `constants.rs`, never inline. Text in log and error messages
   stays where it is used.
-- Errors are values: a crate's own error enum, with `Display` for the
-  message and `source()` keeping the cause, so a log shows the whole
-  chain. No `unwrap`/`expect`/`panic!` in shipped code.
+- Errors are values: a crate's own error enum, with `Display` for its
+  own message and `source()` keeping the cause. The message leaves the
+  cause out, so a log that walks the chain shows each link once. No
+  `unwrap`/`expect`/`panic!` in shipped code.
+- No comment says what the code does: names, types and test names
+  do that, and the checks keep them true. A comment says why, only
+  when the code cannot (a limit of winit, a reason for a value). No
+  doc comments on items, no file headers. A lint exception's reason
+  goes in `#[expect(lint, reason = "…")]`.
+- A value's unit is its type (`PointSize`, `PixelSize`), not a
+  comment.
 - Unit-test anything that can be tested without a window or a GPU
   (pull the pure part out into a function if needed). Tests sit in a
   `#[cfg(test)] mod tests` at the foot of the file.
@@ -65,23 +73,30 @@ A new crate is a new layer, made when a step needs it. Matt decides.
 - No globals, singletons or mutable statics: everything hangs off an
   object that is passed in.
 
-## Checks (from the root)
+## Checks
 
 ```
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
-cargo test
-cargo deny check
-cargo run            # opens the window
+scripts/check.sh            # everything, before a push
+scripts/check.sh --commit   # format, clippy, tests: what every commit runs
+cargo run                   # opens the window
 ```
 
-The lints are in `Cargo.toml` (carried whole from the old workspace)
-and `clippy.toml`. An exception is `#[expect(lint, reason = "…")]`,
-never `#[allow]`. `deny.toml` is the dependency policy: allowed
-licenses, no crate with a known security advisory, crates.io only.
+The pre-commit hook (`.githooks/pre-commit`, turned on with
+`git config core.hooksPath .githooks`) runs `check.sh --commit`, a few
+seconds. The full run adds clippy for Linux, `cargo machete`
+(dependencies listed and never used) and `cargo deny` (`deny.toml`:
+allowed licenses, no crate with a known security advisory, crates.io
+only). Every warning is an error in the
+checks; a build in progress only warns. There is no CI.
+
+The lints are as strict as they go without two asking for opposite
+things: every rustc lint group, clippy's pedantic, nursery and cargo
+groups, and each restriction lint that contradicts nothing. The doc
+lints are off: Flux is an app, and no one reads its API docs.
+`Cargo.toml` names each lint left off and why. An exception in code is
+`#[expect(lint, reason = "…")]`, never `#[allow]`.
 
 Inside Claude Code's sandbox the window server is blocked (a run logs
 "Connection invalid"), and `cargo deny` cannot write its advisory
-cache. Both need a run outside the sandbox. The old git hooks are off
-(`core.hooksPath` unset); there is no CI.
+cache. Both need a run outside the sandbox, so `scripts/check.sh` does
+too.

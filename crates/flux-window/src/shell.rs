@@ -1,5 +1,3 @@
-//! The loop: winit calls this, and this calls the app.
-
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
@@ -14,7 +12,8 @@ where
     S: FnOnce(Window) -> Result<A, StartError>,
 {
     let event_loop = EventLoop::new().map_err(|error| RunError::EventLoop(error.to_string()))?;
-    // Nothing moves on its own yet: sleep until the system sends an event.
+    // Flux draws only when something changes, so the loop sleeps until
+    // the system sends an event.
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut shell = Shell {
         config,
@@ -30,22 +29,20 @@ where
 
 struct Shell<A, S> {
     config: WindowConfig,
-    /// How to build the app. Taken when the window opens.
     start: Option<S>,
-    /// The app, which owns the window. None until the window opens.
     app: Option<A>,
-    /// What stopped the loop early, for `run` to return.
+    // winit's callbacks cannot return an error, so a failure waits here
+    // for `run` to return it.
     failure: Option<RunError>,
 }
 
-/// Open the window and hand it to `start`, which builds the app.
 fn open<A, S>(event_loop: &ActiveEventLoop, config: &WindowConfig, start: S) -> Result<A, RunError>
 where
     S: FnOnce(Window) -> Result<A, StartError>,
 {
     let attributes = winit::window::Window::default_attributes()
         .with_title(config.title.clone())
-        .with_inner_size(LogicalSize::new(config.width, config.height));
+        .with_inner_size(LogicalSize::new(config.size.width, config.size.height));
     let window = event_loop
         .create_window(attributes)
         .map_err(|error| RunError::Window(error.to_string()))?;
@@ -58,8 +55,8 @@ where
     S: FnOnce(Window) -> Result<A, StartError>,
 {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        // A desktop resumes once, at launch; a phone resumes each time
-        // it comes back, and the window is already open.
+        // winit makes a window only once its loop is running, so the
+        // window opens here and not in `run`.
         let Some(start) = self.start.take() else {
             log::debug!("resumed with the window already open");
             return;
@@ -82,7 +79,6 @@ where
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => app.resized(PixelSize::from_physical(size)),
             WindowEvent::RedrawRequested => app.draw(),
-            // Not read yet: input, focus, and the rest.
             _ => {}
         }
     }

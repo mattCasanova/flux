@@ -7,47 +7,56 @@ version = "0.7.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/mattcasanova/flux"
+publish = false
 
 [workspace.dependencies]
-# The window and its event loop: flux-window only.
 winit = "0.30"
-# The neutral seam between the window and the GPU.
 raw-window-handle = "0.6"
 
-# The GPU: flux-renderer only.
 wgpu = "29"
 pollster = "0.4"
 
-# Logging
 log = "0.4"
 flexi_logger = "0.31"
 
-# Workspace crates
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 
-# Carried over from the old workspace whole.
+# An overflow in a release build stops Flux with a report, as it does in
+# a debug build, instead of carrying on with a wrong number.
+[profile.release]
+overflow-checks = true
+
+# Every lint is as strict as it can be without two lints asking for
+# opposite things. Each one left off is named, with why. The checks
+# (`scripts/check.sh`, the pre-commit hook) turn every warning into an
+# error; a build in progress only warns.
 [workspace.lints.rust]
+future_incompatible = { level = "warn", priority = -1 }
+let_underscore = { level = "warn", priority = -1 }
+nonstandard_style = { level = "warn", priority = -1 }
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused = { level = "warn", priority = -1 }
 # Denied, not warned: a place that needs it says so by name.
 unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_unsafe_on_extern = "deny"
+unsafe_attr_outside_unsafe = "deny"
+unstable_features = "deny"
 missing_debug_implementations = "warn"
-missing_docs = "warn"
 missing_copy_implementations = "warn"
 unreachable_pub = "warn"
+deprecated_in_future = "warn"
 unused_qualifications = "warn"
-trivial_casts = "warn"
-trivial_numeric_casts = "warn"
-unused_lifetimes = "warn"
 unused_import_braces = "warn"
+unused_lifetimes = "warn"
 unused_macro_rules = "warn"
-unused_extern_crates = "warn"
 single_use_lifetimes = "warn"
 redundant_lifetimes = "warn"
 redundant_imports = "warn"
-let_underscore_drop = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
 meta_variable_misuse = "warn"
-explicit_outlives_requirements = "warn"
-elided_lifetimes_in_paths = "warn"
 unnameable_types = "warn"
 unit_bindings = "warn"
 non_ascii_idents = "warn"
@@ -59,20 +68,58 @@ closure_returning_async_block = "warn"
 deref_into_dyn_supertrait = "warn"
 impl_trait_redundant_captures = "warn"
 variant_size_differences = "warn"
+# Left off, by name:
+# - unused_results: flags every `set.insert(x);` and `stack.pop();`.
+#   A result that matters is marked `#[must_use]`, and then it cannot
+#   be ignored.
+# - unused_crate_dependencies: wrong for a crate with tests and a
+#   binary (each target sees the others' dependencies as unused).
+#   `cargo machete` does this job in `scripts/check.sh`.
+# - the rust_20xx migration lints and their groups (keyword_idents,
+#   deprecated_safe, tail_expr_drop_order, if_let_rescope, ...): they
+#   help move code to the edition Flux is already on.
+# - lints only a nightly compiler knows (must_not_suspend,
+#   non_exhaustive_omitted_patterns, multiple_supertrait_upcastable,
+#   ...): stable refuses the name.
+# - dead_code_pub_in_binary: a library's tests build as a program, so
+#   it calls every public item a test does not use dead. In the one
+#   real program (the engine) `unreachable_pub` already forbids `pub`.
+# - linker_info: the system linker's own chatter.
+# - missing_docs, and clippy's missing_docs_in_private_items: Flux is
+#   an app, not a library, so no one reads its API docs; a doc comment
+#   on every item is a second copy of the code that can drift from it.
+#   A comment says why, only when the code cannot.
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
 # Off, by name:
-# - redundant_pub_crate contradicts the compiler's `unreachable_pub`.
-#   The compiler's wins: an item says how far it can be reached.
+# - multiple_crate_versions (cargo): winit and wgpu pull in two versions
+#   of objc2, bitflags and hashbrown, which Flux cannot change.
+#   `cargo deny` lists them.
+multiple_crate_versions = "allow"
+# - redundant_pub_crate (nursery) contradicts the compiler's
+#   `unreachable_pub`. The compiler's wins: an item says how far it
+#   can be reached.
 redundant_pub_crate = "allow"
-# - suboptimal_flops rewrites `a * b + c` as `a.mul_add(b, c)`:
+# - suboptimal_flops (nursery) rewrites `a * b + c` as `a.mul_add(b, c)`:
 #   harder to read, a different rounding, and slow without the
 #   instruction.
 suboptimal_flops = "allow"
-# - option_if_let_else turns a plain `if let … else` into closures.
+# - option_if_let_else (nursery) turns a plain `if let … else` into
+#   closures.
 option_if_let_else = "allow"
+# - missing_errors_doc, missing_panics_doc (pedantic): a doc comment on
+#   every public function, as missing_docs asks (left off above).
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# The restriction group cannot be turned on whole: it holds pairs that
+# ask for opposite things (`implicit_return` and `needless_return`,
+# `mod_module_files` and `self_named_module_files`). These are the
+# ones that ask for nothing another lint forbids.
+#
 # Shipped code does not panic on purpose (tests may: clippy.toml).
 unwrap_used = "warn"
 expect_used = "warn"
@@ -80,30 +127,107 @@ panic = "warn"
 unreachable = "warn"
 todo = "warn"
 unimplemented = "warn"
+unwrap_in_result = "warn"
+panic_in_result_fn = "warn"
+get_unwrap = "warn"
 indexing_slicing = "warn"
 string_slice = "warn"
+# No debugging left in.
 dbg_macro = "warn"
 print_stdout = "warn"
 print_stderr = "warn"
 # No bare `as`: a conversion that loses nothing is `From`.
 as_conversions = "warn"
-cognitive_complexity = "warn"
-# No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`.
+as_underscore = "warn"
+# No `#[allow]`: an exception is `#[expect(lint, reason = "…")]`,
+# which is itself an error once the lint no longer fires there.
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
+# Errors are handled, never dropped.
 let_underscore_must_use = "warn"
+let_underscore_untyped = "warn"
 map_err_ignore = "warn"
+unused_result_ok = "warn"
+try_err = "warn"
+error_impl_error = "warn"
 # Flux ends by returning from `main`, so every destructor runs.
 exit = "warn"
+# Each unsafe block says why it is sound, and does one unsafe thing.
 undocumented_unsafe_blocks = "warn"
 multiple_unsafe_ops_per_block = "warn"
-rest_pat_in_fully_bound_structs = "warn"
-cfg_not_test = "warn"
-mem_forget = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+# One way to write each thing.
+mod_module_files = "warn"
+unseparated_literal_suffix = "warn"
+str_to_string = "warn"
+string_add = "warn"
+format_push_string = "warn"
+clone_on_ref_ptr = "warn"
+empty_structs_with_brackets = "warn"
+empty_enum_variants_with_brackets = "warn"
+if_then_some_else_none = "warn"
+needless_raw_strings = "warn"
+redundant_type_annotations = "warn"
+unneeded_field_pattern = "warn"
+unnecessary_self_imports = "warn"
+ref_patterns = "warn"
+deref_by_slicing = "warn"
+impl_trait_in_params = "warn"
+string_lit_chars_any = "warn"
+verbose_file_reads = "warn"
+renamed_function_params = "warn"
+same_name_method = "warn"
+multiple_inherent_impl = "warn"
+partial_pub_fields = "warn"
+else_if_without_else = "warn"
+# Numbers say what type they are, and are not misread.
+default_numeric_fallback = "warn"
 lossy_float_literal = "warn"
+float_cmp_const = "warn"
 fn_to_numeric_cast_any = "warn"
+suspicious_xor_used_as_pow = "warn"
+precedence_bits = "warn"
+mixed_read_write_in_expression = "warn"
+# A name is not reused for something unrelated.
+shadow_unrelated = "warn"
+# Tests live in a test module and are not named `test_…`.
+tests_outside_test_module = "warn"
+redundant_test_prefix = "warn"
+assertions_on_result_states = "warn"
+cfg_not_test = "warn"
+# Clean today, and kept so.
+mem_forget = "warn"
 infinite_loop = "warn"
 empty_drop = "warn"
 filetype_is_file = "warn"
 iter_over_hash_type = "warn"
-assertions_on_result_states = "warn"
+create_dir = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+mutex_atomic = "warn"
+large_include_file = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+cognitive_complexity = "warn"
+# Restriction lints left off, by name:
+# - the other half of each pair: implicit_return, self_named_module_files,
+#   separated_literal_suffix, pub_with_shorthand / pub_without_shorthand,
+#   semicolon_inside_block / semicolon_outside_block.
+# - question_mark_used (bans `?`), shadow_reuse and shadow_same
+#   (`let x = f(x)`), pattern_type_mismatch, min_ident_chars
+#   (`f: &mut Formatter`), single_call_fn: each fights plain Rust.
+# - arithmetic_side_effects, integer_division, float_arithmetic: flag
+#   every sum; an overflow is a bug for a test to find, and release
+#   builds check for it (profile above).
+# - absolute_paths: would hide which crate a type is from
+#   (`wgpu::CurrentSurfaceTexture::Success`).
+# - use_debug: bans `{:?}`, which is how a log shows a value.
+# - wildcard_enum_match_arm: winit's event enum is open-ended and has
+#   dozens of kinds Flux does not read.
+# - module_name_repetitions, exhaustive_enums, exhaustive_structs,
+#   missing_inline_in_public_items: for crates published for others.
+# - std_instead_of_core, std_instead_of_alloc: for code without std.
+# - missing_assert_message: `assert_eq!` prints both sides already, and
+#   the test's name says what it checks.
+# - arbitrary_source_item_ordering, missing_trait_methods: one fights a
+#   file's reading order, the other a trait's default methods.

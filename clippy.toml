@@ -1,4 +1,3 @@
-# Limits clippy holds every function to, tests included.
 too-many-lines-threshold = 60
 cognitive-complexity-threshold = 15
 too-many-arguments-threshold = 5
@@ -11,7 +10,6 @@ allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 
-# Calls shipped code and tests alike may not make.
 disallowed-methods = [
     { path = "slice::get_unchecked", reason = "an index is checked: use `get`" },
     { path = "slice::get_unchecked_mut", reason = "an index is checked: use `get_mut`" },

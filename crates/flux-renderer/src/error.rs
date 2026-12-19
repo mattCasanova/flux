@@ -1,23 +1,14 @@
-//! Why the renderer could not be built.
-
 use std::error::Error;
 use std::fmt;
 
-/// What wgpu said went wrong. Kept as the cause, so a log can show it.
 type Cause = Box<dyn Error + Send + Sync>;
 
-/// Why the renderer could not be built.
 #[derive(Debug)]
 pub enum RenderError {
-    /// The window would not give the GPU a surface to draw on.
     Surface(Cause),
-    /// No GPU can draw to the window.
     Adapter(Cause),
-    /// The GPU would not open.
     Device(Cause),
-    /// The GPU offers no pixel format for the window.
     NoFormat,
-    /// The GPU offers no way to blend the window with the desktop.
     NoAlphaMode,
 }
 

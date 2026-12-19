@@ -1,17 +1,12 @@
-//! The window, as the engine sees it.
-
 use std::sync::Arc;
 
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
-/// A size in pixels, the unit the GPU draws in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelSize {
-    /// Width, in pixels.
     pub width: u32,
-    /// Height, in pixels.
     pub height: u32,
 }
 
@@ -24,10 +19,15 @@ impl PixelSize {
     }
 }
 
-/// The program's window. Every clone is the same window: the GPU
-/// keeps one to draw into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Window {
+    // Shared: the renderer's surface keeps a clone, so the window outlives it.
     inner: Arc<winit::window::Window>,
 }
 
@@ -38,14 +38,11 @@ impl Window {
         }
     }
 
-    /// The window's size in pixels, the size the GPU draws at.
     #[must_use]
     pub fn pixel_size(&self) -> PixelSize {
         PixelSize::from_physical(self.inner.inner_size())
     }
 
-    /// Ask for a frame. The loop calls [`crate::App::draw`] soon after;
-    /// several asks before then make one frame.
     pub fn request_redraw(&self) {
         self.inner.request_redraw();
     }

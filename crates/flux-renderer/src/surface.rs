@@ -1,17 +1,12 @@
-//! How the window's surface is set up. Taken from the old renderer's
-//! `core/gpu.rs`.
-
 use crate::constants::{MAX_FRAME_LATENCY, PRESENT_MODE};
 use crate::error::RenderError;
 
-/// How to set up `surface` to draw at `width` by `height` pixels.
 pub(crate) fn config(
     surface: &wgpu::Surface<'_>,
     adapter: &wgpu::Adapter,
     width: u32,
     height: u32,
 ) -> Result<wgpu::SurfaceConfiguration, RenderError> {
-    // Both lists are empty when the GPU cannot draw to the window.
     let caps = surface.get_capabilities(adapter);
     let format = pick_format(&caps.formats).ok_or(RenderError::NoFormat)?;
     let alpha_mode = caps
@@ -31,9 +26,8 @@ pub(crate) fn config(
     })
 }
 
-/// The pixel format to draw in: the first that leaves colors as they
-/// are, or else the first on offer. Flux's colors are sRGB already; a
-/// format that converts them to sRGB again washes them out.
+// Flux's colors are sRGB already; a format that converts them to sRGB
+// again washes them out.
 fn pick_format(offered: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     offered
         .iter()
