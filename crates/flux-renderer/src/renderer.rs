@@ -11,8 +11,12 @@
 //! methods and a flood of `mem::take` tricks. Since this is a single
 //! crate, `pub(crate)` is the right visibility.
 
+pub(crate) mod frames;
 mod look;
 pub(crate) mod panes;
+mod tree;
+
+pub use frames::{FrameHit, FrameSide};
 
 use std::sync::Arc;
 
@@ -133,8 +137,9 @@ pub struct Renderer {
     /// surface's id: its cells and what on it can be pressed. Painted
     /// in the order of the ids, over the panes and under their frames.
     pub(crate) changes: crate::ui::changes::Columns,
-    /// Split dividers + focused-pane accent, rebuilt by `set_pane_frames`.
-    pub(crate) frame_instances: Vec<CellInstance>,
+    /// Split dividers and the focused pane's border, rebuilt by
+    /// `set_pane_frames`.
+    pub(crate) frames: frames::Place,
     /// The footer strip along the foot of a tab: its cells and its
     /// chips. Painted over the frames.
     pub(crate) footer: crate::ui::footer::Footer,
@@ -285,7 +290,7 @@ impl Renderer {
             pane_gaps: panes::Places::new(),
             pane_scrollbars: std::collections::HashMap::new(),
             changes: crate::ui::changes::Columns::default(),
-            frame_instances: Vec::new(),
+            frames: frames::Place::new(),
             footer: crate::ui::footer::Footer::default(),
             history: crate::ui::history::Place::default(),
             card: crate::ui::card::Place::default(),

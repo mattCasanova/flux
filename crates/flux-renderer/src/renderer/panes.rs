@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 
-use crate::core::CellInstance;
+use super::frames::{FrameHit, FrameSide};
+use super::tree;
 use crate::renderer::{CursorStyle, Renderer};
 use crate::ui::kit::{Screen, Span};
 use flux_types::{Color, Gap, Node, PaneView, Rect, TerminalGrid, num};
@@ -228,40 +229,24 @@ pub(crate) const fn grid_box(origin: [f32; 2], cells: (usize, usize), cell: (f32
 /// The grids as children of the box around all of them. That box
 /// answers nothing. The last grid is the one in front.
 fn pane_tree(area: Rect, panes: &[(u64, Rect)]) -> Node<u64> {
-    let mut root = Node::new(area, None);
-    let mut index = 0;
-    while let Some(&(id, rect)) = panes.get(index) {
-        index += 1;
-        root.push(shifted(area, id, rect));
-    }
-    root
-}
-
-/// `rect` moved into `area`, answering `id`.
-const fn shifted(area: Rect, id: u64, rect: Rect) -> Node<u64> {
-    Node::new(
-        Rect::new(rect.x - area.x, rect.y - area.y, rect.width, rect.height),
-        Some(id),
-    )
+    tree::of(area, panes)
 }
 
 /// The box around every grid. None when there are none.
 fn cover(panes: &[(u64, Rect)]) -> Option<Rect> {
-    let mut panes = panes.iter().map(|(_, rect)| *rect);
-    let mut area = panes.next()?;
-    for rect in panes {
-        area = union(area, rect);
-    }
-    Some(area)
+    tree::cover(panes)
 }
 
-/// The box around `a` and `b`.
-const fn union(a: Rect, b: Rect) -> Rect {
-    let left = f32::min(a.x, b.x);
-    let top = f32::min(a.y, b.y);
-    let right = f32::max(a.x + a.width, b.x + b.width);
-    let bottom = f32::max(a.y + a.height, b.y + b.height);
-    Rect::new(left, top, (right - left).max(0.0), (bottom - top).max(0.0))
+/// `index` as the name of a divider. One past what a `u16` holds is
+/// logged: a window does not have that many splits.
+fn divider_index(index: usize) -> u16 {
+    match u16::try_from(index) {
+        Ok(index) => index,
+        Err(error) => {
+            log::error!("divider {index} is not a hit ({error})");
+            u16::MAX
+        }
+    }
 }
 
 impl Renderer {
@@ -311,7 +296,7 @@ impl Renderer {
         self.pane_gaps.clear();
         self.pane_scrollbars.clear();
         self.changes.clear();
-        self.frame_instances.clear();
+        self.frames.clear();
         self.rebuild_combined_buffer();
     }
 
@@ -339,19 +324,30 @@ impl Renderer {
         room: Rect,
         outer: Rect,
     ) {
-        let solid = |r: Rect, c: Color| CellInstance::solid([r.x, r.y], [r.width, r.height], c);
-        self.frame_instances.clear();
-        for gutter in gutters {
+        self.frames.clear();
+        for (index, gutter) in gutters.iter().enumerate() {
             let line = divider_line(*gutter, room, outer);
-            self.frame_instances.push(solid(line, self.ui.divider));
+            self.frames.push(
+                FrameHit::Divider(divider_index(index)),
+                line,
+                self.ui.divider,
+            );
         }
         if let Some(focused) = focused
             && let Some(gutter) = gutters.first()
         {
-            let line = self.ui_scale.round().max(1.0);
+            let thick = self.ui_scale.round().max(1.0);
             let gap = gutter.width.min(gutter.height);
-            for side in focus_border(focused, gap, line, room, outer) {
-                self.frame_instances.push(solid(side, self.ui.pane_accent));
+            let sides = focus_border(focused, gap, thick, room, outer);
+            let which = [
+                FrameSide::Top,
+                FrameSide::Bottom,
+                FrameSide::Left,
+                FrameSide::Right,
+            ];
+            for (side, rect) in which.into_iter().zip(sides) {
+                self.frames
+                    .push(FrameHit::Border(side), rect, self.ui.pane_accent);
             }
         }
         self.rebuild_combined_buffer();

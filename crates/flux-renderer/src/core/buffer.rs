@@ -71,7 +71,7 @@ impl Renderer {
         for column in self.changes.drawn() {
             slices.push(&column.instances);
         }
-        slices.push(&self.frame_instances);
+        slices.push(&self.frames.instances);
         slices.push(&self.footer.instances);
         slices.push(&self.input_bars.instances);
         slices.push(&self.page_instances);
