@@ -67,8 +67,8 @@ mod tests {
     use flux_renderer::{DrawList, Weight};
 
     use super::{Sidebar, edge, row_rect};
-    use crate::view::tests::theme;
-    use crate::view::{Context, View};
+    use crate::view::View;
+    use crate::view::tests::given;
 
     const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
     const SIDEBAR: Sidebar<'static> = Sidebar { title: "flux" };
@@ -93,21 +93,14 @@ mod tests {
 
     #[test]
     fn the_title_is_drawn_in_the_middle_of_the_row_in_the_tab_color() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        SIDEBAR.draw(
-            BOUNDS,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        SIDEBAR.draw(BOUNDS, given.context(None), &mut list);
         let texts: Vec<_> = list.texts().collect();
         assert_eq!(texts.len(), 1);
         let title = texts[0];
         assert_eq!(title.content, "flux");
-        assert_eq!(title.color, theme.ui.tab_focused_text);
+        assert_eq!(title.color, given.theme.ui.tab_focused_text);
         assert_eq!(
             (title.font.size, title.font.weight),
             (13.0, Weight::Regular)
@@ -119,20 +112,17 @@ mod tests {
 
     #[test]
     fn the_background_then_the_line_then_the_row() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        SIDEBAR.draw(
-            BOUNDS,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        SIDEBAR.draw(BOUNDS, given.context(None), &mut list);
         let colors: Vec<_> = list.rects().map(|(_, color)| color).collect();
         assert_eq!(
             colors,
-            [theme.ui.tab_bg, theme.ui.divider, theme.ui.tab_focused_bg]
+            [
+                given.theme.ui.tab_bg,
+                given.theme.ui.divider,
+                given.theme.ui.tab_focused_bg
+            ]
         );
     }
 }

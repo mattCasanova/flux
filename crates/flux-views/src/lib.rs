@@ -4,6 +4,7 @@ mod main_area;
 mod root;
 mod sidebar;
 mod title_bar;
+mod tooltip;
 mod view;
 
 pub use root::Root;

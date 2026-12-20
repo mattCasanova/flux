@@ -672,6 +672,7 @@ dependencies = [
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-input",
  "flux-keys",
  "flux-math",
  "flux-renderer",

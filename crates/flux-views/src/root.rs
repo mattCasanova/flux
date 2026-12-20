@@ -70,6 +70,10 @@ impl View for Root<'_> {
             self.sidebar().draw(sidebar, context, list);
         }
         MainArea.draw(layout.main, context, list);
+        // Last, so it lies over whatever is under the button.
+        if let Some(tooltip) = self.title_bar().tooltip(layout.title_bar, context) {
+            tooltip.draw(bounds, context, list);
+        }
     }
 
     // No two of them share a point, so the order is of no account.
@@ -93,8 +97,8 @@ mod tests {
     use flux_types::Color;
 
     use super::{Layout, Root};
-    use crate::view::tests::theme;
-    use crate::view::{Context, View};
+    use crate::view::View;
+    use crate::view::tests::{SIDEBAR_CHORD, given};
     use flux_keys::Action;
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
@@ -159,30 +163,29 @@ mod tests {
 
     #[test]
     fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        SHOWN.draw(
-            WINDOW,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        SHOWN.draw(WINDOW, given.context(None), &mut list);
         let rects: Vec<(Rect, Color)> = list.rects().collect();
         assert_eq!(
             rects,
             [
-                (Rect::new(0.0, 0.0, 1000.0, 34.0), theme.ui.titlebar_bg),
-                (Rect::new(0.0, 33.0, 1000.0, 1.0), theme.ui.divider),
+                (
+                    Rect::new(0.0, 0.0, 1000.0, 34.0),
+                    given.theme.ui.titlebar_bg
+                ),
+                (Rect::new(0.0, 33.0, 1000.0, 1.0), given.theme.ui.divider),
                 (
                     Rect::new(78.0, 3.0, 28.0, 28.0),
-                    theme.ui.tab_text.with_alpha(0.18)
+                    given.theme.ui.tab_text.with_alpha(0.18)
                 ),
-                (Rect::new(0.0, 34.0, 230.0, 566.0), theme.ui.tab_bg),
-                (Rect::new(229.0, 34.0, 1.0, 566.0), theme.ui.divider),
-                (Rect::new(6.0, 68.0, 218.0, 32.0), theme.ui.tab_focused_bg),
-                (Rect::new(230.0, 34.0, 770.0, 566.0), theme.background),
+                (Rect::new(0.0, 34.0, 230.0, 566.0), given.theme.ui.tab_bg),
+                (Rect::new(229.0, 34.0, 1.0, 566.0), given.theme.ui.divider),
+                (
+                    Rect::new(6.0, 68.0, 218.0, 32.0),
+                    given.theme.ui.tab_focused_bg
+                ),
+                (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
             ]
         );
         let icons: Vec<_> = list.icons().collect();
@@ -191,43 +194,66 @@ mod tests {
             [(
                 Icon::PanelLeft,
                 Rect::new(84.0, 9.0, 16.0, 16.0),
-                theme.ui.tab_text
+                given.theme.ui.tab_text
             )]
         );
     }
 
     #[test]
     fn a_hidden_sidebar_draws_nothing_and_the_button_stays() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        HIDDEN.draw(
-            WINDOW,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
+        HIDDEN.draw(WINDOW, given.context(None), &mut list);
+        assert!(
+            list.rects()
+                .all(|(_, color)| color != given.theme.ui.tab_bg)
         );
-        assert!(list.rects().all(|(_, color)| color != theme.ui.tab_bg));
         assert_eq!(list.texts().count(), 0);
         assert_eq!(list.icons().count(), 1);
         assert_eq!(list.shaped().count(), 0, "its button is no longer on");
     }
 
     #[test]
+    fn with_the_pointer_on_the_button_its_tooltip_is_drawn_last_over_the_rest() {
+        let given = given();
+        let on_button = Some(Point::new(90.0, 17.0));
+        let mut list = DrawList::new();
+        SHOWN.draw(WINDOW, given.context(on_button), &mut list);
+        let rects: Vec<(Rect, Color)> = list.rects().collect();
+        let Some(&(frame, color)) = rects.last() else {
+            panic!("nothing was drawn");
+        };
+        assert_eq!(color, given.theme.ui.popup_bg);
+        assert_eq!(frame.origin.y, 38.0, "under the title bar");
+        assert!(frame.origin.x >= 4.0 && frame.right() <= 996.0);
+        let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
+        assert_eq!(
+            said,
+            ["flux", "Toggle sidebar", &SIDEBAR_CHORD.to_symbols()]
+        );
+    }
+
+    #[test]
+    fn with_the_pointer_anywhere_else_no_tooltip_is_drawn() {
+        let given = given();
+        for pointer in [None, Some(Point::new(600.0, 17.0))] {
+            let mut list = DrawList::new();
+            SHOWN.draw(WINDOW, given.context(pointer), &mut list);
+            assert!(
+                list.rects()
+                    .all(|(_, color)| color != given.theme.ui.popup_bg)
+            );
+            assert_eq!(list.texts().count(), 1, "the tab's name and no more");
+        }
+    }
+
+    #[test]
     fn the_button_toggles_the_sidebar_shown_or_hidden() {
-        let theme = theme();
+        let given = given();
         let on_button = Point::new(90.0, 17.0);
         for root in [SHOWN, HIDDEN] {
             assert_eq!(
-                root.click(
-                    WINDOW,
-                    Context {
-                        theme: &theme,
-                        pointer: None,
-                    },
-                    on_button
-                ),
+                root.click(WINDOW, given.context(None), on_button),
                 Some(Action::ToggleSidebar)
             );
         }
@@ -235,23 +261,13 @@ mod tests {
 
     #[test]
     fn a_click_anywhere_else_does_nothing_yet() {
-        let theme = theme();
+        let given = given();
         for at in [
             Point::new(20.0, 20.0),
             Point::new(100.0, 300.0),
             Point::new(600.0, 300.0),
         ] {
-            assert_eq!(
-                SHOWN.click(
-                    WINDOW,
-                    Context {
-                        theme: &theme,
-                        pointer: None,
-                    },
-                    at
-                ),
-                None
-            );
+            assert_eq!(SHOWN.click(WINDOW, given.context(None), at), None);
         }
     }
 }

@@ -13,6 +13,12 @@ pub struct Font {
     pub weight: Weight,
 }
 
+// How wide a line of text is, in points. Text is laid out before it
+// is drawn, by views that cannot shape it, so they ask through this.
+pub trait Measure: std::fmt::Debug {
+    fn width(&self, content: &str, font: Font) -> f32;
+}
+
 impl Font {
     #[must_use]
     pub fn line_height(self) -> f32 {

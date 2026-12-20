@@ -2,6 +2,7 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
+    use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
     use flux_renderer::{DrawList, Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
@@ -12,6 +13,7 @@ mod tests {
     const TITLE_BAR: [u8; 4] = BACKGROUND;
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
     const LINE: [u8; 4] = [0x4d, 0x54, 0x73, 0xff];
+    const TOOLTIP: [u8; 4] = [0x1f, 0x23, 0x35, 0xff];
     // At scale 1, so a pixel of the frame is a point of the layout.
     const SIZE: PixelSize = PixelSize {
         width: 400,
@@ -24,12 +26,15 @@ mod tests {
             .load(DEFAULT_THEME)
             .expect("the default theme")
             .theme;
+        let keymap = Keymap::defaults();
+        let mut list = DrawList::new();
+        let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         let context = Context {
             theme: &theme,
             pointer,
+            keymap: &keymap,
+            text: &renderer,
         };
-        let mut list = DrawList::new();
-        let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         root.draw(bounds, context, &mut list);
         Some(
             renderer
@@ -92,6 +97,50 @@ mod tests {
         }
     }
 
+    // The box hangs from 38 down to 63.6, its middle under the button's
+    // at 92, around text the real font measured.
+    #[test]
+    fn under_the_pointer_the_button_has_a_tooltip_hung_below_it_over_the_sidebar() {
+        let Some(frame) = capture(root(true), Some(Point::new(90.0, 17.0))) else {
+            return;
+        };
+        assert_eq!(
+            frame.pixel(92, 36),
+            Some(SIDEBAR),
+            "the gap under the strip"
+        );
+        assert_eq!(frame.pixel(92, 38), Some(LINE), "the box's top edge");
+        assert_eq!(frame.pixel(92, 40), Some(TOOLTIP));
+        assert_eq!(frame.pixel(92, 61), Some(TOOLTIP));
+        assert_eq!(frame.pixel(92, 66), Some(SIDEBAR), "below the box");
+        let across: Vec<[u8; 4]> = (0..400).filter_map(|x| frame.pixel(x, 50)).collect();
+        let lettered = across
+            .iter()
+            .filter(|&&pixel| brightness(pixel) > brightness(TOOLTIP) + 200)
+            .count();
+        assert!(lettered > 20, "its words: {lettered} bright pixels");
+        let boxed = (0..400)
+            .filter(|&x| frame.pixel(x, 40) == Some(TOOLTIP))
+            .count();
+        assert!(
+            (60..200).contains(&boxed),
+            "{boxed} pixels wide above its words"
+        );
+    }
+
+    #[test]
+    fn with_the_pointer_elsewhere_there_is_no_tooltip() {
+        let Some(frame) = capture(root(true), Some(Point::new(300.0, 17.0))) else {
+            return;
+        };
+        assert_eq!(frame.pixel(92, 38), Some(SIDEBAR));
+        assert_eq!(frame.pixel(92, 50), Some(SIDEBAR));
+    }
+
+    fn brightness(pixel: [u8; 4]) -> u32 {
+        pixel[..3].iter().map(|&c| u32::from(c)).sum()
+    }
+
     #[test]
     fn a_button_left_alone_has_no_wash() {
         let Some(frame) = capture(root(false), Some(Point::new(300.0, 17.0))) else {
@@ -117,7 +166,6 @@ mod tests {
     // wide, so no pixel takes the icon's color whole, but this one is
     // most of the way there.
     fn icon_drawn(frame: &Frame) -> bool {
-        let brightness = |pixel: [u8; 4]| pixel[..3].iter().map(|&c| u32::from(c)).sum::<u32>();
         frame
             .pixel(90, 17)
             .is_some_and(|pixel| brightness(pixel) > brightness(TITLE_BAR) + 200)

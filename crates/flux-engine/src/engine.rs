@@ -67,14 +67,14 @@ impl App for Engine {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        if self.state.input(input) {
+        if self.state.input(input, &self.renderer) {
             self.window.request_redraw();
         }
     }
 
     fn draw(&mut self) {
-        self.renderer
-            .draw(self.state.theme().background, &self.state.draw_list());
+        let list = self.state.draw_list(&self.renderer);
+        self.renderer.draw(self.state.theme().background, &list);
     }
 
     fn quitting(&self) -> bool {

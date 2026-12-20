@@ -130,6 +130,9 @@ renderer turns points back into pixels as it draws.
   color it is given, and kept in the same texture (`icons.rs`). The
   only crate that names cosmic-text or resvg, and none of their types
   is in the public API: a `Font` is a size in points and a `Weight`.
+  Views lay text out before it is drawn and cannot shape it, so the
+  `Measure` trait gives a line's width in points; `Renderer` is one,
+  with the shaping it draws with.
   `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
@@ -146,9 +149,14 @@ renderer turns points back into pixels as it draws.
   whether it is `on`. It draws the old Flux's wash behind the icon
   while the pointer is on it or it is on, as the sidebar's button is
   while the sidebar shows; a new icon button is one more of these,
-  never a view of its own. A `Context`
+  never a view of its own. Under the pointer it also has a `Tooltip`,
+  made from its action alone: the action's label and the keys the
+  keymap gives it, so a rebound key is the one shown. `Root` draws the
+  tooltip last, over whatever is under the button. A `Context`
   carries what all of them read: the `flux-theme` `Theme`, its colors
-  read under the theme file's names, and where the pointer is. Everything is in points,
+  read under the theme file's names; where the pointer is; the
+  `Keymap`; and `text`, which measures a line of text (the renderer's
+  `Measure`; a made-up one in tests). Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
   knows nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` reads the
@@ -164,7 +172,9 @@ renderer turns points back into pixels as it draws.
   `[theme] name` names, else the default; one that cannot be loaded
   is said in the log, and the default stands in. A pointer
   move redraws only when what a click there would run has changed,
-  which is when a button's mark comes or goes. Every way
+  which is when a button's mark and tooltip come or go. `State` takes
+  the `Measure` with each input and each draw, as the layout a click
+  lands on is the one drawn; the engine hands it the renderer. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a click, and later the menu and the command palette. Every way out

@@ -4,6 +4,7 @@ use flux_renderer::{DrawList, Icon};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, LINE};
 use crate::icon_button::IconButton;
+use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
 // The strip across the window's top, where the system's title bar
@@ -21,6 +22,10 @@ impl TitleBar {
             action: Action::ToggleSidebar,
             on: self.sidebar_shown,
         }
+    }
+
+    pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+        self.sidebar_button().tooltip(self.button(bounds), context)
     }
 
     fn button(self, bounds: Rect) -> Rect {
@@ -61,11 +66,11 @@ mod tests {
     use flux_keys::Action;
     use flux_math::{Point, Rect};
     use flux_renderer::{DrawList, Icon};
-    use flux_theme::Theme;
 
     use super::TitleBar;
-    use crate::view::tests::theme;
-    use crate::view::{Context, View};
+    use crate::tooltip::Tooltip;
+    use crate::view::View;
+    use crate::view::tests::{Given, given};
 
     const BOUNDS: Rect = Rect::new(0.0, 0.0, 1000.0, 34.0);
     const ON_A_MAC: TitleBar = TitleBar {
@@ -78,99 +83,90 @@ mod tests {
     };
     const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
 
-    fn shaped(bar: TitleBar, theme: &Theme, pointer: Option<Point>) -> Vec<Rect> {
+    fn shaped(bar: TitleBar, given: &Given, pointer: Option<Point>) -> Vec<Rect> {
         let mut list = DrawList::new();
-        bar.draw(BOUNDS, Context { theme, pointer }, &mut list);
+        bar.draw(BOUNDS, given.context(pointer), &mut list);
         list.shaped().map(|(rect, _, _)| rect).collect()
     }
 
     #[test]
     fn the_strip_is_the_title_bar_color_with_a_line_under_it() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        ON_A_MAC.draw(
-            BOUNDS,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        ON_A_MAC.draw(BOUNDS, given.context(None), &mut list);
         assert_eq!(
             list.rects().collect::<Vec<_>>(),
             [
-                (BOUNDS, theme.ui.titlebar_bg),
-                (Rect::new(0.0, 33.0, 1000.0, 1.0), theme.ui.divider),
+                (BOUNDS, given.theme.ui.titlebar_bg),
+                (Rect::new(0.0, 33.0, 1000.0, 1.0), given.theme.ui.divider),
             ]
         );
     }
 
     #[test]
     fn the_sidebar_button_sits_right_of_the_windows_own_buttons() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        ON_A_MAC.draw(
-            BOUNDS,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        ON_A_MAC.draw(BOUNDS, given.context(None), &mut list);
         assert_eq!(
             list.icons().collect::<Vec<_>>(),
             [(
                 Icon::PanelLeft,
                 Rect::new(84.0, 9.0, 16.0, 16.0),
-                theme.ui.tab_text
+                given.theme.ui.tab_text
             )]
         );
     }
 
     #[test]
     fn the_sidebar_button_is_marked_while_the_sidebar_is_shown() {
-        let theme = theme();
+        let given = given();
         let shown = TitleBar {
             sidebar_shown: true,
             ..ON_A_MAC
         };
-        assert_eq!(shaped(shown, &theme, None), [WASH]);
-        assert_eq!(shaped(ON_A_MAC, &theme, None), []);
+        assert_eq!(shaped(shown, &given, None), [WASH]);
+        assert_eq!(shaped(ON_A_MAC, &given, None), []);
     }
 
     #[test]
     fn the_sidebar_button_is_marked_while_the_pointer_is_on_it() {
-        let theme = theme();
+        let given = given();
         assert_eq!(
-            shaped(ON_A_MAC, &theme, Some(Point::new(90.0, 17.0))),
+            shaped(ON_A_MAC, &given, Some(Point::new(90.0, 17.0))),
             [WASH]
         );
-        assert_eq!(shaped(ON_A_MAC, &theme, Some(Point::new(600.0, 17.0))), []);
+        assert_eq!(shaped(ON_A_MAC, &given, Some(Point::new(600.0, 17.0))), []);
+    }
+
+    #[test]
+    fn the_button_under_the_pointer_has_a_tooltip_hung_from_it() {
+        let given = given();
+        assert_eq!(
+            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(90.0, 17.0)))),
+            Some(Tooltip {
+                action: Action::ToggleSidebar,
+                anchor: Rect::new(78.0, 0.0, 28.0, 34.0),
+            })
+        );
+        for elsewhere in [None, Some(Point::new(600.0, 17.0))] {
+            assert_eq!(ON_A_MAC.tooltip(BOUNDS, given.context(elsewhere)), None);
+        }
     }
 
     #[test]
     fn where_the_window_has_no_buttons_of_its_own_the_button_starts_the_strip() {
-        let theme = theme();
+        let given = given();
         let mut list = DrawList::new();
-        ELSEWHERE.draw(
-            BOUNDS,
-            Context {
-                theme: &theme,
-                pointer: None,
-            },
-            &mut list,
-        );
+        ELSEWHERE.draw(BOUNDS, given.context(None), &mut list);
         let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).collect();
         assert_eq!(icons, [Rect::new(6.0, 9.0, 16.0, 16.0)]);
     }
 
     #[test]
     fn a_click_on_the_button_toggles_the_sidebar_at_any_height_of_the_strip() {
-        let theme = theme();
-        let context = Context {
-            theme: &theme,
-            pointer: None,
-        };
+        let given = given();
+        let context = given.context(None);
         for at in [Point::new(78.0, 0.0), Point::new(105.0, 33.0)] {
             assert_eq!(
                 ON_A_MAC.click(BOUNDS, context, at),
@@ -184,11 +180,8 @@ mod tests {
     // the rest of the strip is where the window is dragged from.
     #[test]
     fn a_click_on_the_strip_beside_the_button_does_nothing() {
-        let theme = theme();
-        let context = Context {
-            theme: &theme,
-            pointer: None,
-        };
+        let given = given();
+        let context = given.context(None);
         for at in [
             Point::new(40.0, 17.0),
             Point::new(77.0, 17.0),

@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use flux_math::num::{f32_from_i32, f32_from_u32, whole_pixels};
 use flux_math::{PixelSize, Rect, Scale};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -10,6 +12,7 @@ use crate::color::wgpu_color;
 use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
 use crate::draw_list::{DrawList, Item};
 use crate::error::RenderError;
+use crate::font::{Font, Measure};
 use crate::frame::Frame;
 use crate::glyphs::{Glyph, Glyphs};
 use crate::icons::{Icon, Icons};
@@ -26,7 +29,10 @@ pub struct Renderer {
     // The draw list is in points; this turns them into pixels.
     scale: Scale,
     atlas: Atlas,
-    glyphs: Glyphs,
+    // Shaping changes the font system's caches, and views measure
+    // text through a shared `&Renderer` while they lay out, so it is
+    // borrowed for the length of one shaping and never across a call.
+    glyphs: RefCell<Glyphs>,
     icons: Icons,
     quads: Quads,
 }
@@ -70,7 +76,7 @@ impl Renderer {
             config,
             scale,
             atlas,
-            glyphs: Glyphs::new(),
+            glyphs: RefCell::new(Glyphs::new()),
             icons: Icons::default(),
             quads,
         }
@@ -138,9 +144,10 @@ impl Renderer {
                     shape: Shape::from_points(*radius, *outline, self.scale),
                 }),
                 Item::Text(text) => {
-                    let line = self
-                        .glyphs
-                        .line(&mut self.atlas, &self.queue, text, self.scale);
+                    let line =
+                        self.glyphs
+                            .get_mut()
+                            .line(&mut self.atlas, &self.queue, text, self.scale);
                     let left = whole_pixel(text.origin.x, self.scale);
                     let top = whole_pixel(text.origin.y, self.scale);
                     quads.extend(
@@ -230,6 +237,16 @@ impl Renderer {
 
 // Text and icons go on whole pixels, as they were rasterized: between
 // two, the nearest-pixel sampling would drop or double a column.
+impl Measure for Renderer {
+    fn width(&self, content: &str, font: Font) -> f32 {
+        let pixels =
+            self.glyphs
+                .borrow_mut()
+                .width(content, font.weight, self.scale.pixels(font.size));
+        self.scale.points(pixels)
+    }
+}
+
 const fn whole_pixel(points: f32, scale: Scale) -> f32 {
     scale.pixels(points).round()
 }

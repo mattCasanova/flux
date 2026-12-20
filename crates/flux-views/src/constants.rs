@@ -7,6 +7,16 @@ pub(crate) const ICON_PADDING: f32 = 6.0;
 // this thin, with corners this round.
 pub(crate) const WASH_ALPHA: f32 = 0.18;
 pub(crate) const WASH_RADIUS: f32 = 4.0;
+// The old Flux had no tooltips, so these are Flux's own: smaller text
+// than a row's, the room around it, between a name and its keys,
+// under the button, and from the window's edge.
+pub(crate) const TOOLTIP_TEXT_SIZE: f32 = 12.0;
+pub(crate) const TOOLTIP_PADDING_X: f32 = 8.0;
+pub(crate) const TOOLTIP_PADDING_Y: f32 = 5.0;
+pub(crate) const TOOLTIP_GAP: f32 = 8.0;
+pub(crate) const TOOLTIP_DROP: f32 = 4.0;
+pub(crate) const TOOLTIP_MARGIN: f32 = 4.0;
+pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
 // The lines under the title bar and down the sidebar's edge.
 pub(crate) const LINE: f32 = 1.0;
 // The old Flux's sidebar: a gap under the title bar, then the band

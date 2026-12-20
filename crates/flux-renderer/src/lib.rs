@@ -16,7 +16,7 @@ mod surface;
 
 pub use draw_list::{DrawList, Outline, Text};
 pub use error::RenderError;
-pub use font::{Font, Weight};
+pub use font::{Font, Measure, Weight};
 pub use frame::Frame;
 pub use icons::Icon;
 pub use renderer::Renderer;

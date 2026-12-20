@@ -3,6 +3,7 @@ use flux_math::{Point, Rect};
 use flux_renderer::{DrawList, Icon};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, WASH_ALPHA, WASH_RADIUS};
+use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
 // Every button that is an icon is one of these, so each is marked
@@ -17,7 +18,16 @@ pub(crate) struct IconButton {
 
 impl IconButton {
     fn marked(self, bounds: Rect, context: Context<'_>) -> bool {
-        self.on || context.pointer.is_some_and(|at| bounds.contains(at))
+        self.on || pointed_at(bounds, context)
+    }
+
+    // Named for the action, so it says what a click runs and which
+    // keys run it too, with nothing written for each button.
+    pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+        pointed_at(bounds, context).then_some(Tooltip {
+            action: self.action,
+            anchor: bounds,
+        })
     }
 }
 
@@ -33,6 +43,10 @@ impl View for IconButton {
     fn click(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Action> {
         bounds.contains(at).then_some(self.action)
     }
+}
+
+fn pointed_at(bounds: Rect, context: Context<'_>) -> bool {
+    context.pointer.is_some_and(|at| bounds.contains(at))
 }
 
 fn icon_rect(bounds: Rect) -> Rect {
@@ -58,11 +72,11 @@ mod tests {
     use flux_keys::Action;
     use flux_math::{Point, Rect};
     use flux_renderer::{DrawList, Icon};
-    use flux_theme::Theme;
 
     use super::{IconButton, icon_rect, wash_rect};
-    use crate::view::tests::theme;
-    use crate::view::{Context, View};
+    use crate::tooltip::Tooltip;
+    use crate::view::View;
+    use crate::view::tests::{Given, given};
 
     const BOUNDS: Rect = Rect::new(78.0, 0.0, 28.0, 34.0);
     const ON_IT: Point = Point::new(79.0, 33.0);
@@ -74,9 +88,9 @@ mod tests {
     };
     const ON: IconButton = IconButton { on: true, ..OFF };
 
-    fn drawn(button: IconButton, theme: &Theme, pointer: Option<Point>) -> DrawList {
+    fn drawn(button: IconButton, given: &Given, pointer: Option<Point>) -> DrawList {
         let mut list = DrawList::new();
-        button.draw(BOUNDS, Context { theme, pointer }, &mut list);
+        button.draw(BOUNDS, given.context(pointer), &mut list);
         list
     }
 
@@ -92,15 +106,15 @@ mod tests {
 
     #[test]
     fn a_button_left_alone_is_its_icon_in_the_icon_color_and_nothing_else() {
-        let theme = theme();
+        let given = given();
         for pointer in [None, Some(BESIDE_IT)] {
-            let list = drawn(OFF, &theme, pointer);
+            let list = drawn(OFF, &given, pointer);
             assert_eq!(
                 list.icons().collect::<Vec<_>>(),
                 [(
                     Icon::PanelLeft,
                     Rect::new(84.0, 9.0, 16.0, 16.0),
-                    theme.ui.tab_text
+                    given.theme.ui.tab_text
                 )]
             );
             assert_eq!(list.rects().count(), 0, "{pointer:?}");
@@ -109,13 +123,13 @@ mod tests {
 
     #[test]
     fn under_the_pointer_the_icon_has_a_thin_round_wash_of_its_own_color_behind_it() {
-        let theme = theme();
-        let list = drawn(OFF, &theme, Some(ON_IT));
+        let given = given();
+        let list = drawn(OFF, &given, Some(ON_IT));
         assert_eq!(
             list.rects().collect::<Vec<_>>(),
             [(
                 Rect::new(78.0, 3.0, 28.0, 28.0),
-                theme.ui.tab_text.with_alpha(0.18)
+                given.theme.ui.tab_text.with_alpha(0.18)
             )]
         );
         assert_eq!(
@@ -127,20 +141,39 @@ mod tests {
 
     #[test]
     fn a_button_that_is_on_has_the_wash_wherever_the_pointer_is() {
-        let theme = theme();
-        let under_the_pointer = drawn(OFF, &theme, Some(ON_IT));
+        let given = given();
+        let under_the_pointer = drawn(OFF, &given, Some(ON_IT));
         for pointer in [None, Some(BESIDE_IT), Some(ON_IT)] {
-            assert_eq!(drawn(ON, &theme, pointer), under_the_pointer, "{pointer:?}");
+            assert_eq!(drawn(ON, &given, pointer), under_the_pointer, "{pointer:?}");
+        }
+    }
+
+    #[test]
+    fn under_the_pointer_a_button_has_a_tooltip_for_its_action_on_or_off() {
+        let given = given();
+        for button in [OFF, ON] {
+            assert_eq!(
+                button.tooltip(BOUNDS, given.context(Some(ON_IT))),
+                Some(Tooltip {
+                    action: Action::ToggleSidebar,
+                    anchor: BOUNDS,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn a_button_the_pointer_is_not_on_has_no_tooltip_even_when_on() {
+        let given = given();
+        for pointer in [None, Some(BESIDE_IT)] {
+            assert_eq!(ON.tooltip(BOUNDS, given.context(pointer)), None);
         }
     }
 
     #[test]
     fn a_click_on_the_button_runs_its_action() {
-        let theme = theme();
-        let context = Context {
-            theme: &theme,
-            pointer: None,
-        };
+        let given = given();
+        let context = given.context(None);
         assert_eq!(
             OFF.click(BOUNDS, context, ON_IT),
             Some(Action::ToggleSidebar)
@@ -157,11 +190,8 @@ mod tests {
 
     #[test]
     fn a_click_beside_the_button_does_nothing() {
-        let theme = theme();
-        let context = Context {
-            theme: &theme,
-            pointer: None,
-        };
+        let given = given();
+        let context = given.context(None);
         assert_eq!(OFF.click(BOUNDS, context, BESIDE_IT), None);
     }
 }

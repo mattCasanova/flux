@@ -4,7 +4,7 @@ use flux_config::Sidebar;
 use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
-use flux_renderer::DrawList;
+use flux_renderer::{DrawList, Measure};
 use flux_theme::Theme;
 use flux_views::{Context, Root, View};
 
@@ -66,9 +66,10 @@ impl State {
         self.window.size = size;
     }
 
-    // True when what is drawn has changed.
+    // True when what is drawn has changed. `text` measures for the
+    // layout, here as in `draw_list`, so a click lands on what is drawn.
     #[must_use]
-    pub(crate) fn input(&mut self, input: Input) -> bool {
+    pub(crate) fn input(&mut self, input: Input, text: &dyn Measure) -> bool {
         match input {
             Input::Key(key) => self
                 .keymap
@@ -79,12 +80,12 @@ impl State {
                 self.modifiers = modifiers;
                 false
             }
-            Input::PointerMoved(point) => self.point(Some(point)),
-            Input::PointerLeft => self.point(None),
+            Input::PointerMoved(point) => self.point(Some(point), text),
+            Input::PointerLeft => self.point(None, text),
             Input::Button {
                 button: Button::Left,
                 press: Press::Pressed,
-            } => self.click(),
+            } => self.click(text),
             // A new scale: the layout is in points and stays, and the
             // renderer draws it again at the new size. Shown: macOS gives
             // no frame to draw into until the window is on screen, so the
@@ -126,32 +127,33 @@ impl State {
         self.quitting = true;
     }
 
-    pub(crate) fn draw_list(&self) -> DrawList {
+    pub(crate) fn draw_list(&self, text: &dyn Measure) -> DrawList {
         let title = self.title();
         let mut list = DrawList::new();
         self.root(&title)
-            .draw(self.bounds(), self.context(), &mut list);
+            .draw(self.bounds(), self.context(text), &mut list);
         list
     }
 
-    fn click(&mut self) -> bool {
-        self.under_the_pointer()
+    fn click(&mut self, text: &dyn Measure) -> bool {
+        self.under_the_pointer(text)
             .map(|action| self.run(action))
             .is_some()
     }
 
     // What a click would run is what the views mark under the pointer,
     // so the pointer coming onto it or off it is all that redraws.
-    fn point(&mut self, pointer: Option<Point>) -> bool {
-        let before = self.under_the_pointer();
+    fn point(&mut self, pointer: Option<Point>, text: &dyn Measure) -> bool {
+        let before = self.under_the_pointer(text);
         self.pointer = pointer;
-        self.under_the_pointer() != before
+        self.under_the_pointer(text) != before
     }
 
-    fn under_the_pointer(&self) -> Option<Action> {
+    fn under_the_pointer(&self, text: &dyn Measure) -> Option<Action> {
         let at = self.pointer?;
         let title = self.title();
-        self.root(&title).click(self.bounds(), self.context(), at)
+        self.root(&title)
+            .click(self.bounds(), self.context(text), at)
     }
 
     fn title(&self) -> String {
@@ -167,10 +169,12 @@ impl State {
         }
     }
 
-    const fn context(&self) -> Context<'_> {
+    const fn context<'a>(&'a self, text: &'a dyn Measure) -> Context<'a> {
         Context {
             theme: &self.theme,
             pointer: self.pointer,
+            keymap: &self.keymap,
+            text,
         }
     }
 
@@ -190,6 +194,7 @@ mod tests {
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
+    use flux_renderer::{DrawList, Font, Measure};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use flux_types::Color;
 
@@ -205,6 +210,36 @@ mod tests {
     const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
     const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
+
+    // Made up, so these tests need no font: each character is as wide
+    // as half the font's size.
+    #[derive(Clone, Copy, Debug)]
+    struct HalfItsSize;
+
+    impl Measure for HalfItsSize {
+        fn width(&self, content: &str, font: Font) -> f32 {
+            let count = u16::try_from(content.chars().count()).unwrap_or(u16::MAX);
+            f32::from(count) * font.size / 2.0
+        }
+    }
+
+    impl State {
+        fn given(&mut self, input: Input) -> bool {
+            self.input(input, &HalfItsSize)
+        }
+
+        fn drawn(&self) -> DrawList {
+            self.draw_list(&HalfItsSize)
+        }
+    }
+
+    fn said(state: &State) -> Vec<String> {
+        state
+            .drawn()
+            .texts()
+            .map(|text| text.content.clone())
+            .collect()
+    }
 
     fn flux() -> State {
         with_sidebar(Config::default().sidebar)
@@ -239,10 +274,10 @@ mod tests {
             panic!("these tests press letters, not {chord:?}");
         };
         assert!(
-            !state.input(Input::Modifiers(chord.modifiers)),
+            !state.given(Input::Modifiers(chord.modifiers)),
             "a modifier alone draws nothing"
         );
-        state.input(Input::Key(KeyInput {
+        state.given(Input::Key(KeyInput {
             logical: Key::Character(letter.to_string()),
             unmodified: Key::Character(letter.to_string()),
             text: None,
@@ -252,8 +287,8 @@ mod tests {
     }
 
     fn click(state: &mut State, at: Point) -> bool {
-        let _redrawn = state.input(Input::PointerMoved(at));
-        state.input(Input::Button {
+        let _redrawn = state.given(Input::PointerMoved(at));
+        state.given(Input::Button {
             button: Button::Left,
             press: Press::Pressed,
         })
@@ -266,17 +301,21 @@ mod tests {
         })
     }
 
+    // The marks behind icon buttons, told from a tooltip's box by
+    // their color: the icon's own, thin.
     fn washes(state: &State) -> Vec<Rect> {
+        let wash = state.theme.ui.tab_text.with_alpha(0.18);
         state
-            .draw_list()
-            .shaped()
-            .map(|(rect, _, _)| rect)
+            .drawn()
+            .rects()
+            .filter(|&(_, color)| color == wash)
+            .map(|(rect, _)| rect)
             .collect()
     }
 
     fn sidebar_drawn(state: &State) -> Option<Rect> {
         state
-            .draw_list()
+            .drawn()
             .rects()
             .find(|&(_, color)| color == state.theme.ui.tab_bg)
             .map(|(rect, _)| rect)
@@ -370,41 +409,77 @@ mod tests {
     fn the_pointer_coming_onto_the_button_redraws_it_marked() {
         let mut state = hidden();
         assert_eq!(washes(&state), []);
-        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
         assert_eq!(washes(&state), [WASH]);
     }
 
     #[test]
     fn the_pointer_moving_on_the_button_draws_nothing_new() {
         let mut state = hidden();
-        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
-        assert!(!state.input(Input::PointerMoved(Point::new(95.0, 20.0))));
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(!state.given(Input::PointerMoved(Point::new(95.0, 20.0))));
         assert_eq!(washes(&state), [WASH]);
     }
 
     #[test]
     fn the_pointer_going_off_the_button_redraws_it_bare() {
         let mut state = hidden();
-        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
-        assert!(state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
         assert_eq!(washes(&state), []);
     }
 
     #[test]
     fn the_pointer_leaving_the_window_from_the_button_redraws_it_bare() {
         let mut state = hidden();
-        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
-        assert!(state.input(Input::PointerLeft));
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.given(Input::PointerLeft));
         assert_eq!(washes(&state), []);
     }
 
     #[test]
     fn the_pointer_moving_anywhere_else_draws_nothing() {
         let mut state = hidden();
-        assert!(!state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
-        assert!(!state.input(Input::PointerMoved(Point::new(700.0, 17.0))));
-        assert!(!state.input(Input::PointerLeft));
+        assert!(!state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert!(!state.given(Input::PointerMoved(Point::new(700.0, 17.0))));
+        assert!(!state.given(Input::PointerLeft));
         assert_eq!(washes(&state), []);
+    }
+
+    #[test]
+    fn the_pointer_on_the_button_shows_its_tooltip_with_the_keys_at_once() {
+        let mut state = hidden();
+        assert_eq!(said(&state), [""; 0]);
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert_eq!(
+            said(&state),
+            [
+                "Toggle sidebar",
+                &chord_of(Action::ToggleSidebar).to_symbols()
+            ]
+        );
+        assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert_eq!(said(&state), [""; 0]);
+    }
+
+    #[test]
+    fn the_tooltip_shows_a_remapped_key() {
+        let e = Chord::new(
+            chord_of(Action::ToggleSidebar).modifiers,
+            KeySpec::Char('e'),
+        );
+        let mut state = State::new(
+            WINDOW,
+            Keymap::new(&[(Action::ToggleSidebar, e)]),
+            Some(PathBuf::from(HOME)),
+            theme(),
+            Sidebar {
+                shown: false,
+                ..Config::default().sidebar
+            },
+        );
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert_eq!(said(&state), ["Toggle sidebar", &e.to_symbols()]);
     }
 
     #[test]
@@ -422,16 +497,16 @@ mod tests {
         assert!(click(&mut state, ON_THE_BUTTON));
         assert_eq!(sidebar_drawn(&state), None);
         assert_eq!(washes(&state), [WASH]);
-        assert!(state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
         assert_eq!(washes(&state), []);
     }
 
     #[test]
     fn a_click_after_the_pointer_left_the_window_changes_nothing() {
         let mut state = flux();
-        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
-        assert!(state.input(Input::PointerLeft));
-        let pressed = state.input(Input::Button {
+        assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.given(Input::PointerLeft));
+        let pressed = state.given(Input::Button {
             button: Button::Left,
             press: Press::Pressed,
         });
@@ -460,7 +535,7 @@ mod tests {
     #[test]
     fn a_new_scale_redraws_and_the_layout_in_points_stays() {
         let mut state = flux();
-        assert!(state.input(Input::Scale(Scale(2.0))));
+        assert!(state.given(Input::Scale(Scale(2.0))));
         assert_eq!(
             sidebar_drawn(&state),
             Some(Rect::new(0.0, 34.0, 230.0, 566.0))
@@ -492,15 +567,15 @@ mod tests {
     #[test]
     fn the_close_button_quits_while_nothing_runs() {
         let mut state = flux();
-        assert!(!state.input(Input::QuitRequested));
+        assert!(!state.given(Input::QuitRequested));
         assert!(state.quitting());
     }
 
     #[test]
     fn the_window_coming_on_screen_redraws_it() {
         let mut state = flux();
-        assert!(state.input(Input::Shown));
-        assert!(!state.input(Input::Hidden));
+        assert!(state.given(Input::Shown));
+        assert!(!state.given(Input::Hidden));
     }
 
     #[test]
@@ -515,7 +590,7 @@ mod tests {
         // The default theme's title bar is its background's color.
         assert_eq!(theme.ui.titlebar_bg, theme.background);
         let title_bar_and_main: Vec<Rect> = state
-            .draw_list()
+            .drawn()
             .rects()
             .filter(|&(_, color)| color == theme.background)
             .map(|(rect, _)| rect)
@@ -532,7 +607,7 @@ mod tests {
     #[test]
     fn the_theme_colors_are_the_ones_drawn() {
         let theme = theme();
-        let list = flux().draw_list();
+        let list = flux().drawn();
         let colors: Vec<Color> = list.rects().map(|(_, color)| color).collect();
         assert!(colors.contains(&theme.ui.titlebar_bg));
         assert!(colors.contains(&theme.ui.divider));
@@ -547,7 +622,7 @@ mod tests {
 
     #[test]
     fn the_first_tab_starts_at_home_and_is_called_by_it() {
-        let list = flux().draw_list();
+        let list = flux().drawn();
         let titles: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
         assert_eq!(titles, ["~"]);
     }
@@ -556,6 +631,6 @@ mod tests {
     fn with_the_sidebar_hidden_no_title_is_drawn() {
         let mut state = flux();
         state.run(Action::ToggleSidebar);
-        assert_eq!(state.draw_list().texts().count(), 0);
+        assert_eq!(state.drawn().texts().count(), 0);
     }
 }

@@ -98,18 +98,18 @@ impl Glyphs {
         glyphs
     }
 
-    // Each glyph's key, with the pen's place and the baseline, in whole
-    // pixels from the line's top left. The line box is whole pixels too,
-    // as the old Flux had it.
-    fn shape(
-        &mut self,
-        content: &str,
-        weight: Weight,
-        pixel_size: f32,
-    ) -> Vec<(CacheKey, i32, i32)> {
+    // In pixels, as wide as `line` draws it.
+    pub(crate) fn width(&mut self, content: &str, weight: Weight, pixel_size: f32) -> f32 {
         if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
-            return Vec::new();
+            return 0.0;
         }
+        self.shaped(&one_line(content), weight, pixel_size)
+            .layout_runs()
+            .next()
+            .map_or(0.0, |run| run.line_w)
+    }
+
+    fn shaped(&mut self, content: &str, weight: Weight, pixel_size: f32) -> Buffer {
         let family = self
             .family
             .as_deref()
@@ -123,6 +123,22 @@ impl Glyphs {
         buffer.set_size(None, None);
         buffer.set_text(content, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+    }
+
+    // Each glyph's key, with the pen's place and the baseline, in whole
+    // pixels from the line's top left. The line box is whole pixels too,
+    // as the old Flux had it.
+    fn shape(
+        &mut self,
+        content: &str,
+        weight: Weight,
+        pixel_size: f32,
+    ) -> Vec<(CacheKey, i32, i32)> {
+        if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
+            return Vec::new();
+        }
+        let buffer = self.shaped(content, weight, pixel_size);
         let positions: Vec<(CacheKey, i32, i32)> =
             buffer.layout_runs().next().map_or_else(Vec::new, |run| {
                 run.glyphs
@@ -224,6 +240,37 @@ mod tests {
             (1_i32..26_i32).contains(&baseline),
             "baseline {baseline} in a 26-pixel line"
         );
+    }
+
+    // Whichever font is installed: a word is wider than its first
+    // letter and no wider than its letters are tall, all told.
+    #[test]
+    fn a_word_is_as_wide_as_its_letters_together() {
+        let mut glyphs = Glyphs::new();
+        let word = glyphs.width("Flux", REGULAR, 20.0);
+        let letter = glyphs.width("F", REGULAR, 20.0);
+        assert!(letter > 0.0);
+        assert!(
+            word > 2.0 * letter && word < 80.0,
+            "{word} against {letter}"
+        );
+        let twice = glyphs.width("FluxFlux", REGULAR, 20.0);
+        assert!((twice - 2.0 * word).abs() < 2.0, "{twice} against {word}");
+    }
+
+    #[test]
+    fn a_larger_font_is_wider() {
+        let mut glyphs = Glyphs::new();
+        let small = glyphs.width("Flux", REGULAR, 20.0);
+        let large = glyphs.width("Flux", REGULAR, 40.0);
+        assert!((large - 2.0 * small).abs() < 2.0, "{large} against {small}");
+    }
+
+    #[test]
+    fn nothing_to_draw_is_no_width() {
+        let mut glyphs = Glyphs::new();
+        assert!(glyphs.width("", REGULAR, 20.0).abs() < f32::EPSILON);
+        assert!(glyphs.width("Flux", REGULAR, 0.0).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -15,6 +15,7 @@ flux-theme = { workspace = true }
 
 [dev-dependencies]
 flux-types = { workspace = true }
+flux-input = { workspace = true }
 flux-testgpu = { workspace = true }
 
 [lints]
