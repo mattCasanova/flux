@@ -13,7 +13,7 @@ use crate::error::RenderError;
 use crate::frame::Frame;
 use crate::glyphs::{Glyph, Glyphs};
 use crate::icons::{Icon, Icons};
-use crate::quads::{PixelRect, Quad, Quads};
+use crate::quads::{PixelRect, Quad, Quads, Shape};
 use crate::surface;
 
 #[derive(Debug)]
@@ -125,11 +125,17 @@ impl Renderer {
         let mut quads = Vec::with_capacity(list.items().len());
         for item in list.items() {
             match item {
-                Item::Rect { rect, color } => quads.push(Quad {
+                Item::Rect {
+                    rect,
+                    color,
+                    radius,
+                    outline,
+                } => quads.push(Quad {
                     area: PixelRect::from_points(*rect, self.scale),
                     uv: self.atlas.white(),
                     color: *color,
                     own_colors: false,
+                    shape: Shape::from_points(*radius, *outline, self.scale),
                 }),
                 Item::Text(text) => {
                     let line = self
@@ -169,6 +175,7 @@ impl Renderer {
             uv,
             color,
             own_colors: false,
+            shape: Shape::SQUARE,
         })
     }
 
@@ -240,6 +247,7 @@ fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) -> Quad {
         uv: glyph.uv,
         color,
         own_colors: glyph.own_colors,
+        shape: Shape::SQUARE,
     }
 }
 

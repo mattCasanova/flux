@@ -14,7 +14,7 @@ mod quads;
 mod renderer;
 mod surface;
 
-pub use draw_list::{DrawList, Text};
+pub use draw_list::{DrawList, Outline, Text};
 pub use error::RenderError;
 pub use font::{Font, Weight};
 pub use frame::Frame;

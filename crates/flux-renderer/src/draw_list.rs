@@ -14,11 +14,20 @@ pub struct Text {
     pub color: Color,
 }
 
+// A line just inside a box's edge, following its corners.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outline {
+    pub width: f32,
+    pub color: Color,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Item {
     Rect {
         rect: Rect,
         color: Color,
+        radius: f32,
+        outline: Option<Outline>,
     },
     Text(Text),
     Icon {
@@ -42,7 +51,22 @@ impl DrawList {
     }
 
     pub fn rect(&mut self, rect: Rect, color: Color) {
-        self.items.push(Item::Rect { rect, color });
+        self.outlined(rect, 0.0, color, None);
+    }
+
+    // A radius past half the rect's shorter side stops there: a
+    // square becomes a disc, a longer rect a pill.
+    pub fn rounded(&mut self, rect: Rect, radius: f32, color: Color) {
+        self.outlined(rect, radius, color, None);
+    }
+
+    pub fn outlined(&mut self, rect: Rect, radius: f32, color: Color, outline: Option<Outline>) {
+        self.items.push(Item::Rect {
+            rect,
+            color,
+            radius,
+            outline,
+        });
     }
 
     pub fn text(&mut self, text: Text) {
@@ -54,11 +78,24 @@ impl DrawList {
         self.items.push(Item::Icon { icon, rect, color });
     }
 
-    // What a view drew, for its tests.
+    // What a view drew, for its tests. Every rect, square or not.
     pub fn rects(&self) -> impl Iterator<Item = (Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
-            Item::Rect { rect, color } => Some((*rect, *color)),
+            Item::Rect { rect, color, .. } => Some((*rect, *color)),
             Item::Text(_) | Item::Icon { .. } => None,
+        })
+    }
+
+    // Only the rects with round corners or an outline, with both.
+    pub fn shaped(&self) -> impl Iterator<Item = (Rect, f32, Option<Outline>)> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Rect {
+                rect,
+                radius,
+                outline,
+                ..
+            } if *radius > 0.0 || outline.is_some() => Some((*rect, *radius, *outline)),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
     }
 
@@ -85,7 +122,7 @@ impl DrawList {
 mod tests {
     use flux_math::{Point, Rect};
 
-    use super::{DrawList, Item, Text};
+    use super::{DrawList, Item, Outline, Text};
     use crate::font::{Font, Weight};
     use flux_types::Color;
 
@@ -117,11 +154,15 @@ mod tests {
                 Item::Rect {
                     rect: back,
                     color: Color::WHITE,
+                    radius: 0.0,
+                    outline: None,
                 },
                 Item::Text(label("over the back")),
                 Item::Rect {
                     rect: front,
                     color: RED,
+                    radius: 0.0,
+                    outline: None,
                 },
             ]
         );
@@ -135,5 +176,25 @@ mod tests {
         list.text(label("flux"));
         assert_eq!(list.rects().collect::<Vec<_>>(), [(rect, Color::WHITE)]);
         assert_eq!(list.texts().collect::<Vec<_>>(), [&label("flux")]);
+    }
+
+    #[test]
+    fn rects_with_round_corners_or_an_outline_read_back_with_both() {
+        let mut list = DrawList::new();
+        let square = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let round = Rect::new(20.0, 0.0, 10.0, 10.0);
+        let lined = Rect::new(40.0, 0.0, 10.0, 10.0);
+        let line = Outline {
+            width: 1.0,
+            color: RED,
+        };
+        list.rect(square, Color::WHITE);
+        list.rounded(round, 4.0, Color::WHITE);
+        list.outlined(lined, 0.0, Color::WHITE, Some(line));
+        assert_eq!(
+            list.shaped().collect::<Vec<_>>(),
+            [(round, 4.0, None), (lined, 0.0, Some(line))]
+        );
+        assert_eq!(list.rects().count(), 3);
     }
 }

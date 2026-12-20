@@ -3,16 +3,19 @@ use flux_math::{Rect, Scale};
 
 use crate::atlas::Uv;
 use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
+use crate::draw_list::Outline;
 use flux_types::Color;
 
-const QUAD_BYTES: usize = size_of::<[f32; 16]>();
-#[expect(clippy::as_conversions, reason = "64 bytes fit a u64")]
+const QUAD_BYTES: usize = size_of::<[f32; 24]>();
+#[expect(clippy::as_conversions, reason = "96 bytes fit a u64")]
 const QUAD_STRIDE: wgpu::BufferAddress = QUAD_BYTES as wgpu::BufferAddress;
-const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
+const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
     0 => Float32x4,
     1 => Float32x4,
     2 => Float32x4,
     3 => Float32x4,
+    4 => Float32x4,
+    5 => Float32x4,
 ];
 
 // An area of the frame, its edges in pixels from the top left: the
@@ -39,14 +42,43 @@ impl PixelRect {
     }
 }
 
+// A box's round corners and the border just inside its edge, in
+// pixels, as the old Flux's shader drew them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Shape {
+    pub(crate) radius: f32,
+    pub(crate) border: f32,
+    pub(crate) border_color: Color,
+}
+
+impl Shape {
+    pub(crate) const SQUARE: Self = Self {
+        radius: 0.0,
+        border: 0.0,
+        border_color: Color::new(0.0, 0.0, 0.0, 0.0),
+    };
+
+    // Not on whole pixels: the shader fades a corner's edge across
+    // one, so half a pixel of radius is still drawn.
+    pub(crate) fn from_points(radius: f32, outline: Option<Outline>, scale: Scale) -> Self {
+        Self {
+            radius: scale.pixels(radius).max(0.0),
+            border: outline.map_or(0.0, |outline| scale.pixels(outline.width).max(0.0)),
+            border_color: outline.map_or(Self::SQUARE.border_color, |outline| outline.color),
+        }
+    }
+}
+
 // A rect, a glyph or an icon, as the GPU draws it: an area of the
-// frame, where it samples the atlas, and its color.
+// frame, where it samples the atlas, its color, and its shape if it
+// is a box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Quad {
     pub(crate) area: PixelRect,
     pub(crate) uv: Uv,
     pub(crate) color: Color,
     pub(crate) own_colors: bool,
+    pub(crate) shape: Shape,
 }
 
 #[derive(Debug)]
@@ -225,9 +257,38 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
         } = quad.uv;
         let Color { r, g, b, a } = quad.color;
         let kind = if quad.own_colors { 1.0 } else { 0.0 };
+        let Shape {
+            radius,
+            border,
+            border_color,
+        } = quad.shape;
+        let quad_width = quad.area.right - quad.area.left;
+        let quad_height = quad.area.bottom - quad.area.top;
         for value in [
-            left, top, right, bottom, u_left, v_top, u_right, v_bottom, r, g, b, a, kind, 0.0, 0.0,
+            left,
+            top,
+            right,
+            bottom,
+            u_left,
+            v_top,
+            u_right,
+            v_bottom,
+            r,
+            g,
+            b,
+            a,
+            kind,
+            radius,
+            border,
             0.0,
+            quad_width,
+            quad_height,
+            0.0,
+            0.0,
+            border_color.r,
+            border_color.g,
+            border_color.b,
+            border_color.a,
         ] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
@@ -248,8 +309,9 @@ fn clip_corners(area: PixelRect, width: u32, height: u32) -> [f32; 4] {
 mod tests {
     use flux_math::{Rect, Scale};
 
-    use super::{PixelRect, Quad, clip_corners, instance_bytes};
+    use super::{PixelRect, Quad, Shape, clip_corners, instance_bytes};
     use crate::atlas::Uv;
+    use crate::draw_list::Outline;
     use flux_types::Color;
 
     const WHOLE: PixelRect = PixelRect {
@@ -305,7 +367,29 @@ mod tests {
     }
 
     #[test]
-    fn each_quad_is_corners_atlas_color_and_kind_in_little_endian() {
+    fn a_shape_in_points_is_twice_the_pixels_on_retina() {
+        let outline = Outline {
+            width: 1.0,
+            color: Color::WHITE,
+        };
+        assert_eq!(
+            Shape::from_points(4.0, Some(outline), Scale(2.0)),
+            Shape {
+                radius: 8.0,
+                border: 2.0,
+                border_color: Color::WHITE,
+            }
+        );
+    }
+
+    #[test]
+    fn a_box_with_no_radius_and_no_outline_is_square() {
+        assert_eq!(Shape::from_points(0.0, None, Scale(2.0)), Shape::SQUARE);
+        assert_eq!(Shape::from_points(-3.0, None, Scale(1.0)), Shape::SQUARE);
+    }
+
+    #[test]
+    fn each_quad_is_corners_atlas_color_kind_size_and_border_in_little_endian() {
         let quad = Quad {
             area: WHOLE,
             uv: Uv {
@@ -316,16 +400,22 @@ mod tests {
             },
             color: Color::new(0.25, 0.5, 0.75, 1.0),
             own_colors: true,
+            shape: Shape {
+                radius: 4.0,
+                border: 1.5,
+                border_color: Color::new(0.1, 0.2, 0.3, 0.4),
+            },
         };
         let bytes = instance_bytes(&[quad, quad], 800, 600);
-        assert_eq!(bytes.len(), 128);
+        assert_eq!(bytes.len(), 192);
         let (chunks, _) = bytes.as_chunks::<4>();
         let floats: Vec<f32> = chunks
             .iter()
             .map(|chunk| f32::from_le_bytes(*chunk))
             .collect();
         let one = [
-            -1.0, 1.0, 1.0, -1.0, 0.125, 0.25, 0.375, 0.5, 0.25, 0.5, 0.75, 1.0, 1.0, 0.0, 0.0, 0.0,
+            -1.0, 1.0, 1.0, -1.0, 0.125, 0.25, 0.375, 0.5, 0.25, 0.5, 0.75, 1.0, 1.0, 4.0, 1.5,
+            0.0, 800.0, 600.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.4,
         ];
         assert_eq!(floats, [one, one].concat());
     }

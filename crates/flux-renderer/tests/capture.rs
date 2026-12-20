@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_renderer::{DrawList, Font, Frame, Icon, Renderer, Text, Weight};
+    use flux_renderer::{DrawList, Font, Frame, Icon, Outline, Renderer, Text, Weight};
     use flux_types::Color;
 
     const WHITE: [u8; 4] = [255, 255, 255, 255];
@@ -202,6 +202,109 @@ mod tests {
             .filter(|&(x, y)| frame.pixel(x, y) != Some(WHITE))
             .count();
         assert_eq!(outside, 0, "pixels drawn outside the icon's square");
+    }
+
+    const RED_INK: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+    const BLUE_INK: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+    const BOX: Rect = Rect::new(10.0, 10.0, 20.0, 20.0);
+
+    // Red over white: all of the red, and some of the white's green.
+    fn is_part_red(pixel: Option<[u8; 4]>) -> bool {
+        pixel.is_some_and(|[r, g, _, _]| r == 255 && g > 0 && g < 255)
+    }
+
+    #[test]
+    fn a_rounded_rect_leaves_its_corners_and_fills_the_rest() {
+        let mut list = DrawList::new();
+        list.rounded(BOX, 8.0, RED_INK);
+        let Some(frame) = capture(64, 48, &list) else {
+            return;
+        };
+        for (x, y) in [(10, 10), (29, 10), (10, 29), (29, 29)] {
+            assert_eq!(frame.pixel(x, y), Some(WHITE), "the corner at {x}, {y}");
+        }
+        for (x, y) in [(20, 20), (10, 20), (29, 20), (20, 10), (20, 29)] {
+            assert_eq!(frame.pixel(x, y), Some(RED), "inside at {x}, {y}");
+        }
+        assert_eq!(frame.pixel(9, 20), Some(WHITE), "left of it");
+        assert_eq!(frame.pixel(20, 30), Some(WHITE), "under it");
+        assert!(
+            is_part_red(frame.pixel(12, 12)),
+            "the curve's edge is smooth: {:?}",
+            frame.pixel(12, 12)
+        );
+    }
+
+    #[test]
+    fn a_radius_past_half_the_side_makes_a_disc() {
+        let mut list = DrawList::new();
+        list.rounded(BOX, 100.0, RED_INK);
+        let Some(frame) = capture(64, 48, &list) else {
+            return;
+        };
+        assert_eq!(frame.pixel(20, 20), Some(RED));
+        assert_eq!(frame.pixel(12, 12), Some(WHITE), "outside the disc");
+        assert_eq!(frame.pixel(17, 13), Some(RED), "inside the disc");
+    }
+
+    #[test]
+    fn an_outline_runs_just_inside_the_edge_and_follows_the_corners() {
+        let mut list = DrawList::new();
+        let outline = Outline {
+            width: 2.0,
+            color: BLUE_INK,
+        };
+        list.outlined(BOX, 4.0, RED_INK, Some(outline));
+        let Some(frame) = capture(64, 48, &list) else {
+            return;
+        };
+        assert_eq!(frame.pixel(10, 10), Some(WHITE), "the corner is cut");
+        for (x, y) in [(10, 20), (11, 20), (20, 10), (29, 20), (20, 28)] {
+            assert_eq!(frame.pixel(x, y), Some(BLUE), "the outline at {x}, {y}");
+        }
+        for (x, y) in [(12, 20), (20, 12), (27, 20), (20, 20)] {
+            assert_eq!(frame.pixel(x, y), Some(RED), "the fill at {x}, {y}");
+        }
+    }
+
+    #[test]
+    fn an_outline_on_square_corners_reaches_them() {
+        let mut list = DrawList::new();
+        let outline = Outline {
+            width: 1.0,
+            color: BLUE_INK,
+        };
+        list.outlined(BOX, 0.0, RED_INK, Some(outline));
+        let Some(frame) = capture(64, 48, &list) else {
+            return;
+        };
+        for (x, y) in [(10, 10), (29, 29), (10, 20), (20, 29)] {
+            assert_eq!(frame.pixel(x, y), Some(BLUE), "the outline at {x}, {y}");
+        }
+        assert_eq!(frame.pixel(11, 11), Some(RED));
+        assert_eq!(frame.pixel(28, 28), Some(RED));
+        assert_eq!(frame.pixel(9, 9), Some(WHITE));
+    }
+
+    #[test]
+    fn on_retina_a_corner_is_twice_as_round() {
+        let mut list = DrawList::new();
+        list.rounded(Rect::new(5.0, 5.0, 10.0, 10.0), 4.0, RED_INK);
+        let size = PixelSize {
+            width: 40,
+            height: 40,
+        };
+        let Some(frame) = capture_at(Scale(2.0), size, &list) else {
+            return;
+        };
+        assert_eq!(frame.pixel(10, 10), Some(WHITE), "the corner");
+        assert!(
+            is_part_red(frame.pixel(12, 12)),
+            "{:?}",
+            frame.pixel(12, 12)
+        );
+        assert_eq!(frame.pixel(10, 20), Some(RED), "the left edge");
+        assert_eq!(frame.pixel(20, 20), Some(RED));
     }
 
     // The draw list is in points: on a Retina screen each one is two

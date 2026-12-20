@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flux_math::{PixelSize, Point, Rect, Scale};
-use flux_renderer::{DrawList, Font, Icon, Renderer, Text, Weight};
+use flux_renderer::{DrawList, Font, Icon, Outline, Renderer, Text, Weight};
 use flux_types::Color;
 
 // At scale 1, so the picture's pixels are the scene's points.
@@ -25,6 +25,8 @@ const PANE: Color = Color::new(0.93, 0.94, 0.96, 1.0);
 const OVERLAY: Color = Color::new(1.0, 0.45, 0.2, 0.6);
 const LABEL: Color = Color::new(0.93, 0.94, 0.96, 1.0);
 const INK: Color = Color::new(0.16, 0.17, 0.21, 1.0);
+// The old Flux's mark behind an icon under the pointer.
+const WASH: Color = Color::new(0.16, 0.17, 0.21, 0.18);
 
 fn main() -> ExitCode {
     let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
@@ -88,7 +90,21 @@ fn scene() -> DrawList {
         small,
         INK,
     ));
+    list.rounded(Rect::new(734.0, 30.0, 36.0, 36.0), 4.0, WASH);
     list.icon(Icon::PanelLeft, Rect::new(740.0, 36.0, 24.0, 24.0), INK);
+    list.rounded(Rect::new(236.0, 100.0, 160.0, 60.0), 10.0, SELECTED_TAB);
+    let line = Outline {
+        width: 1.0,
+        color: INK,
+    };
+    list.outlined(
+        Rect::new(416.0, 100.0, 160.0, 60.0),
+        10.0,
+        BACKGROUND,
+        Some(line),
+    );
+    list.rounded(Rect::new(236.0, 180.0, 120.0, 24.0), 12.0, TAB);
+    list.rounded(Rect::new(376.0, 180.0, 24.0, 24.0), 12.0, SELECTED_TAB);
     list
 }
 

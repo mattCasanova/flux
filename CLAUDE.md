@@ -116,7 +116,10 @@ renderer turns points back into pixels as it draws.
   lines of `Text` and `Icon`s, in points and drawn in the order added,
   all in one instanced draw call (`quads.rs`, `shaders/quad.wgsl`).
   The scale makes them pixels there, each edge on the nearest whole
-  pixel (`PixelRect`, the renderer's own). Text is
+  pixel (`PixelRect`, the renderer's own). A rect may have round
+  corners (`rounded`) and an `Outline` just inside its edge
+  (`outlined`), drawn by the old Flux's shader math, each edge smooth
+  across one pixel. Text is
   the old Flux's, ported: cosmic-text finds the system's fonts
   (`.SF NS` on a Mac), shapes and rasterizes (`glyphs.rs`), and each
   glyph is kept the first time in one 2048-pixel texture packed by
