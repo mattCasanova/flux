@@ -572,6 +572,7 @@ name = "flux-config"
 version = "0.7.0"
 dependencies = [
  "flux-math",
+ "flux-testdir",
  "flux-testlog",
  "log",
  "toml",
@@ -588,6 +589,7 @@ dependencies = [
  "flux-math",
  "flux-paths",
  "flux-renderer",
+ "flux-testdir",
  "flux-testlog",
  "flux-theme",
  "flux-types",
@@ -645,6 +647,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-testdir"
+version = "0.7.0"
+
+[[package]]
 name = "flux-testgpu"
 version = "0.7.0"
 
@@ -660,6 +666,7 @@ name = "flux-theme"
 version = "0.7.0"
 dependencies = [
  "flux-math",
+ "flux-testdir",
  "flux-testlog",
  "flux-types",
  "log",

@@ -288,6 +288,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use flux_math::Size;
+    use flux_testdir::Scratch;
     use log::Level;
 
     use super::{Loaded, parse, read};
@@ -502,15 +503,6 @@ mod tests {
         assert!(cause.contains("duplicate key"), "{cause}");
     }
 
-    // A folder of its own for each test, as the tests run at once.
-    fn scratch(test: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("flux-config-{test}-{}", std::process::id()));
-        drop(std::fs::remove_dir_all(&folder));
-        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
-        folder
-    }
-
     fn refusal(file: &Path) -> String {
         match read(file) {
             Ok(_) => panic!("{} was read", file.display()),
@@ -520,11 +512,11 @@ mod tests {
 
     #[test]
     fn a_folder_where_the_file_should_be_is_refused() {
-        let folder = scratch("folder");
+        let scratch = Scratch::new("config-folder");
+        let folder = scratch.path();
         let file = folder.join("config.toml");
         std::fs::create_dir_all(&file).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(refusal(&file), "not a plain file");
-        std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
     }
 
     // Opening a pipe waits for a writer, so a reader that opened it
@@ -532,7 +524,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_pipe_where_the_file_should_be_is_refused_without_waiting() {
-        let folder = scratch("pipe");
+        let scratch = Scratch::new("config-pipe");
+        let folder = scratch.path();
         let file = folder.join("config.toml");
         let made = std::process::Command::new("mkfifo")
             .arg(&file)
@@ -540,12 +533,12 @@ mod tests {
             .unwrap_or_else(|error| panic!("mkfifo: {error}"));
         assert!(made.success(), "mkfifo: {made}");
         assert_eq!(refusal(&file), "not a plain file");
-        std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
     }
 
     #[test]
     fn a_file_far_too_big_is_refused() {
-        let folder = scratch("big");
+        let scratch = Scratch::new("config-big");
+        let folder = scratch.path();
         let file = folder.join("config.toml");
         let size = usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1;
         std::fs::write(&file, "#".repeat(size)).unwrap_or_else(|error| panic!("{error}"));
@@ -553,19 +546,18 @@ mod tests {
             refusal(&file),
             "1048577 bytes, far too big for a settings file"
         );
-        std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
     }
 
     #[test]
     fn a_plain_file_is_read() {
-        let folder = scratch("plain");
+        let scratch = Scratch::new("config-plain");
+        let folder = scratch.path();
         let file = folder.join("config.toml");
         std::fs::write(&file, "[sidebar]\nwidth = 269\n").unwrap_or_else(|error| panic!("{error}"));
         let width = read(&file)
             .unwrap_or_else(|error| panic!("{error}"))
             .map(|loaded| loaded.config.sidebar.width);
         assert_eq!(width, Some(269.0));
-        std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
     }
 
     #[test]

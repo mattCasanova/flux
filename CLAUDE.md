@@ -93,6 +93,11 @@ renderer turns points back into pixels as it draws.
   and nothing else: `or_skip` runs a test where a GPU opens, skips it
   where none does, and fails it where none does and
   `FLUX_REQUIRE_GPU=1`.
+- `flux-testdir`: for tests only, as `flux-testgpu` is, ported from
+  the old Flux's test harness: a `Scratch` folder for one test's
+  files, made empty (with the files asked for) and removed when it is
+  dropped, so a test that fails leaves nothing behind. Any test that
+  needs files on disk uses it; none makes its own folder.
 - `flux-testlog`: for tests only, as `flux-testgpu` is, ported from
   the old Flux's: `logged(|| work())` gives back what the work
   returned and what it logged on its thread, and `at` keeps one

@@ -1,0 +1,11 @@
+[package]
+name = "flux-testdir"
+description = "For Flux's tests only: a scratch folder that removes itself"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

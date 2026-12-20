@@ -183,6 +183,7 @@ mod tests {
     use std::error::Error;
     use std::path::{Path, PathBuf};
 
+    use flux_testdir::Scratch;
     use flux_types::Color;
     use log::Level;
 
@@ -191,22 +192,6 @@ mod tests {
     use crate::parse::Loaded;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
-
-    // A folder of its own for each test, as the tests run at once.
-    fn scratch(test: &str, files: &[(&str, &str)]) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("flux-themes-{test}-{}", std::process::id()));
-        drop(std::fs::remove_dir_all(&folder));
-        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
-        for (file, text) in files {
-            std::fs::write(folder.join(file), text).unwrap_or_else(|error| panic!("{error}"));
-        }
-        folder
-    }
-
-    fn remove(folder: &PathBuf) {
-        std::fs::remove_dir_all(folder).unwrap_or_else(|error| panic!("{error}"));
-    }
 
     fn load(themes: &Themes, name: &str) -> Loaded {
         themes
@@ -253,8 +238,8 @@ mod tests {
     #[test]
     fn a_persons_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
         let huge = "#".repeat(usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1);
-        let folder = scratch(
-            "own",
+        let scratch = Scratch::with_files(
+            "themes-own",
             &[
                 ("paper.toml", PAPER),
                 ("tokyo-night.toml", PAPER),
@@ -269,9 +254,10 @@ mod tests {
                 ),
             ],
         );
+        let folder = scratch.path();
         std::fs::create_dir_all(folder.join("folder.toml"))
             .unwrap_or_else(|error| panic!("{error}"));
-        let themes = Themes::with_folder(folder.clone());
+        let themes = Themes::with_folder(folder.to_path_buf());
 
         let mut names = built_in_names();
         names.extend(["broken", "huge", "paper"].map(String::from));
@@ -309,7 +295,6 @@ mod tests {
         ] {
             assert_eq!(said(&themes, name), message);
         }
-        remove(&folder);
     }
 
     fn warnings<T, W: FnOnce() -> T>(work: W) -> (T, Vec<String>) {
@@ -334,8 +319,12 @@ mod tests {
     // when the name is loaded.
     #[test]
     fn a_persons_file_a_built_in_name_hides_is_named_once_in_the_log() {
-        let folder = scratch("listed", &[("miami.toml", PAPER), ("mine.toml", PAPER)]);
-        let themes = Themes::with_folder(folder.clone());
+        let scratch = Scratch::with_files(
+            "themes-listed",
+            &[("miami.toml", PAPER), ("mine.toml", PAPER)],
+        );
+        let folder = scratch.path();
+        let themes = Themes::with_folder(folder.to_path_buf());
         let mut names = built_in_names();
         names.push("mine".to_owned());
 
@@ -344,7 +333,7 @@ mod tests {
             listed, names,
             "mine is listed, and miami once: the built-in"
         );
-        assert_eq!(listing_said, [hides_miami(&folder)]);
+        assert_eq!(listing_said, [hides_miami(folder)]);
         let (miami, loading_said) = warnings(|| load(&themes, "miami"));
         assert!(!is_paper(&miami), "the built-in miami");
         assert_eq!(loading_said, Vec::<String>::new(), "said already");
@@ -352,14 +341,17 @@ mod tests {
         let (again, again_said) = warnings(|| themes.names());
         assert_eq!(again, names);
         assert_eq!(again_said, Vec::<String>::new());
-        remove(&folder);
     }
 
     // The caller says it, at each start; then the listing does not.
     #[test]
     fn a_file_a_built_in_name_hides_is_found_without_a_word_in_the_log() {
-        let folder = scratch("found", &[("miami.toml", PAPER), ("mine.toml", PAPER)]);
-        let themes = Themes::with_folder(folder.clone());
+        let scratch = Scratch::with_files(
+            "themes-found",
+            &[("miami.toml", PAPER), ("mine.toml", PAPER)],
+        );
+        let folder = scratch.path();
+        let themes = Themes::with_folder(folder.to_path_buf());
         let (miami, loading_said) = warnings(|| load(&themes, "miami"));
         assert!(!is_paper(&miami));
         assert_eq!(loading_said, Vec::<String>::new(), "loading says nothing");
@@ -371,20 +363,20 @@ mod tests {
         let (listed, listing_said) = warnings(|| themes.names());
         assert_eq!(listed.len(), BUILT_IN.len() + 1, "miami.toml is not listed");
         assert_eq!(listing_said, Vec::<String>::new(), "said already");
-        remove(&folder);
     }
 
     // The message names the theme; the log names the file.
     #[test]
     fn a_persons_theme_that_cannot_be_used_is_named_by_its_file_in_the_log() {
-        let folder = scratch(
-            "unused",
+        let scratch = Scratch::with_files(
+            "themes-unused",
             &[(
                 "broken.toml",
                 "background = \"black\"\nforeground = \"#000000\"\n",
             )],
         );
-        let themes = Themes::with_folder(folder.clone());
+        let folder = scratch.path();
+        let themes = Themes::with_folder(folder.to_path_buf());
         let (loaded, warned) = warnings(|| themes.load("broken"));
         assert_eq!(loaded.map(|_| ()).unwrap_err().to_string(), "theme broken");
         assert_eq!(
@@ -394,16 +386,18 @@ mod tests {
                 folder.join("broken.toml").display()
             )]
         );
-        remove(&folder);
     }
 
     #[test]
     fn with_no_file_of_a_built_in_name_nothing_is_hidden() {
-        let folder = scratch("unhidden", &[("mine.toml", PAPER)]);
-        for themes in [Themes::with_folder(folder.clone()), Themes::built_in()] {
+        let scratch = Scratch::with_files("themes-unhidden", &[("mine.toml", PAPER)]);
+        let folder = scratch.path();
+        for themes in [
+            Themes::with_folder(folder.to_path_buf()),
+            Themes::built_in(),
+        ] {
             assert_eq!(themes.hidden_file("miami"), None, "no file is hidden");
         }
-        remove(&folder);
     }
 
     #[test]
