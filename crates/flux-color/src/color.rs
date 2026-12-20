@@ -29,6 +29,18 @@ impl Color {
         Self { a, ..self }
     }
 
+    // Halfway to another color, and opaque: the old Flux's fainter
+    // mark, made from two colors a theme already has.
+    #[must_use]
+    pub const fn between(self, other: Self) -> Self {
+        Self::new(
+            f32::midpoint(self.r, other.r),
+            f32::midpoint(self.g, other.g),
+            f32::midpoint(self.b, other.b),
+            1.0,
+        )
+    }
+
     // As a theme file writes one: "#rrggbb", or "#rrggbbaa", where the
     // last two digits are how opaque it is. The # may be left out.
     #[must_use]
@@ -85,6 +97,12 @@ mod tests {
             Color::new(0.1, 0.2, 0.3, 1.0).with_alpha(0.18),
             Color::new(0.1, 0.2, 0.3, 0.18)
         );
+    }
+
+    #[test]
+    fn between_two_colors_is_halfway_on_each_channel_and_opaque() {
+        let faint = Color::new(0.0, 0.2, 1.0, 0.5).between(Color::new(1.0, 0.4, 1.0, 0.5));
+        assert_eq!(faint, Color::new(0.5, 0.3, 1.0, 1.0));
     }
 
     #[test]

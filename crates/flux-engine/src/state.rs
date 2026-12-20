@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use flux_config::Sidebar;
+use flux_config::Sidebar as SidebarSettings;
 use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_input::{Button, Input, Modifiers, Press};
@@ -8,7 +8,9 @@ use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Mux, Step};
 use flux_theme::Theme;
-use flux_views::{Context, Root, View};
+use flux_views::{Context, Hit, Root, View};
+
+use crate::sidebar::Sidebar;
 
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
@@ -19,7 +21,9 @@ pub(crate) struct WindowShape {
 }
 
 // Everything Flux knows, with no window and no GPU, so a test drives
-// it the way the window does: inputs in, a draw list out.
+// it the way the window does: inputs in, a draw list out. It routes
+// and holds no rules of its own: an input goes to the part it belongs
+// to (the mux, the sidebar), which keeps its own state to itself.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct State {
     window: WindowShape,
@@ -29,8 +33,7 @@ pub(crate) struct State {
     home: Option<PathBuf>,
     mux: Mux,
     theme: Theme,
-    sidebar_shown: bool,
-    sidebar_width: f32,
+    sidebar: Sidebar,
     quitting: bool,
 }
 
@@ -41,7 +44,7 @@ impl State {
         keymap: Keymap,
         home: Option<PathBuf>,
         theme: Theme,
-        sidebar: Sidebar,
+        sidebar: SidebarSettings,
     ) -> Self {
         Self {
             window,
@@ -51,8 +54,7 @@ impl State {
             mux: Mux::new(home.clone()),
             home,
             theme,
-            sidebar_shown: sidebar.shown,
-            sidebar_width: sidebar.width,
+            sidebar: Sidebar::new(sidebar),
             quitting: false,
         }
     }
@@ -84,7 +86,7 @@ impl State {
             Input::Button {
                 button: Button::Left,
                 press: Press::Pressed,
-            } => self.click(text),
+            } => self.press(text),
             // A new scale: the layout is in points and stays, and the
             // renderer draws it again at the new size. Shown: macOS gives
             // no frame to draw into until the window is on screen, so the
@@ -102,12 +104,12 @@ impl State {
         }
     }
 
-    // Every way to do something ends here: a key, a click, and later
-    // the menu and the command palette.
+    // Every way to do something that has a name ends here: a key, a
+    // button, and later the menu and the command palette.
     pub(crate) fn run(&mut self, action: Action) {
         log::debug!("action: {action:?}");
         match action {
-            Action::ToggleSidebar => self.sidebar_shown = !self.sidebar_shown,
+            Action::ToggleSidebar => self.sidebar.toggle(),
             // A tab is one pane until panes split (step 13), so closing
             // its pane closes it; closing the last pane of the last tab
             // quits.
@@ -147,34 +149,40 @@ impl State {
         list
     }
 
-    fn click(&mut self, text: &dyn Measure) -> bool {
-        self.under_the_pointer(text)
-            .map(|action| self.run(action))
-            .is_some()
+    // A left press: the views say what is under the pointer, and the
+    // part it belongs to says what a press there does.
+    fn press(&mut self, text: &dyn Measure) -> bool {
+        match self.under_the_pointer(text) {
+            Some(Hit::Button(action)) => {
+                self.run(action);
+                true
+            }
+            Some(Hit::Sidebar(hit)) => Sidebar::press(hit, &mut self.mux),
+            None => false,
+        }
     }
 
-    // What a click would run is what the views mark under the pointer,
-    // so the pointer coming onto it or off it is all that redraws.
+    // What is under the pointer is what the views mark there, so the
+    // pointer coming onto a thing, or off it, is all that redraws.
     fn point(&mut self, pointer: Option<Point>, text: &dyn Measure) -> bool {
         let before = self.under_the_pointer(text);
         self.pointer = pointer;
         self.under_the_pointer(text) != before
     }
 
-    fn under_the_pointer(&self, text: &dyn Measure) -> Option<Action> {
+    fn under_the_pointer(&self, text: &dyn Measure) -> Option<Hit> {
         let at = self.pointer?;
-        self.with_root(|root| root.click(self.bounds(), self.context(text), at))
+        self.with_root(|root| root.hit(self.bounds(), self.context(text), at))
     }
 
     // The views borrow what they show, so they live only as long as
-    // the titles made for them here.
+    // the rows made for them here.
     fn with_root<T>(&self, see: impl FnOnce(Root<'_>) -> T) -> T {
-        let home = self.home.as_deref();
-        let titles: Vec<String> = self.mux.tabs().iter().map(|tab| tab.title(home)).collect();
-        let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+        let rows = Sidebar::rows(&self.mux, self.home.as_deref());
+        let titles: Vec<&str> = rows.iter().map(String::as_str).collect();
         see(Root {
-            sidebar_shown: self.sidebar_shown,
-            sidebar_width: self.sidebar_width,
+            sidebar_shown: self.sidebar.shown(),
+            sidebar_width: self.sidebar.width(),
             window_buttons_width: self.window.buttons_width,
             tab_titles: &titles,
             current_tab: self.mux.current(),
@@ -631,7 +639,7 @@ mod tests {
         assert!(colors.contains(&theme.background));
         assert!(colors.contains(&theme.ui.tab_focused_bg));
         let icons: Vec<Color> = list.icons().map(|(_, _, color)| color).collect();
-        assert_eq!(icons, [theme.ui.tab_text]);
+        assert_eq!(icons, [theme.ui.tab_text; 2], "the two buttons");
         let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
         assert_eq!(texts, [theme.ui.tab_focused_text]);
     }
@@ -744,6 +752,111 @@ mod tests {
         assert_eq!(rows(&state), [], "no row is left to draw");
     }
 
+    const ON_THE_PLUS: Point = Point::new(24.0, 54.0);
+    const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
+    const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
+
+    fn hovered(state: &State) -> Vec<Rect> {
+        let ui = theme().ui;
+        let faint = ui.tab_bg.between(ui.tab_focused_bg);
+        state
+            .drawn()
+            .rects()
+            .filter(|&(_, color)| color == faint)
+            .map(|(rect, _)| rect)
+            .collect()
+    }
+
+    #[test]
+    fn a_press_on_a_row_brings_its_tab_in_front() {
+        let mut state = with_tabs(3);
+        let before = ids(&state);
+        assert!(click(&mut state, ON_THE_FIRST_ROW));
+        assert_eq!(in_front(&state), [true, false, false]);
+        assert_eq!(ids(&state), before, "no tab opened, closed or moved");
+    }
+
+    #[test]
+    fn a_press_on_the_row_in_front_draws_nothing_new() {
+        let mut state = with_tabs(2);
+        assert!(
+            state.given(Input::PointerMoved(ON_THE_SECOND_ROW)),
+            "the pointer came onto a row"
+        );
+        assert_eq!(hovered(&state), [], "the row in front has its own mark");
+        assert!(!state.given(LEFT_PRESS));
+        assert_eq!(in_front(&state), [false, true]);
+    }
+
+    #[test]
+    fn a_press_on_the_plus_opens_a_tab() {
+        let mut state = flux();
+        assert!(click(&mut state, ON_THE_PLUS));
+        assert!(state.given(Input::PointerLeft), "its tooltip goes");
+        assert_eq!(in_front(&state), [false, true]);
+    }
+
+    #[test]
+    fn the_pointer_on_a_row_marks_it_and_the_next_row_takes_the_mark() {
+        let mut state = with_tabs(3);
+        assert_eq!(hovered(&state), []);
+        assert!(state.given(Input::PointerMoved(ON_THE_FIRST_ROW)));
+        assert_eq!(hovered(&state), [Rect::new(6.0, 68.0, 218.0, 32.0)]);
+        let along_it = Point::new(150.0, 90.0);
+        assert!(!state.given(Input::PointerMoved(along_it)), "the same row");
+        assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
+        assert_eq!(hovered(&state), [Rect::new(6.0, 101.0, 218.0, 32.0)]);
+        assert!(state.given(Input::PointerLeft));
+        assert_eq!(hovered(&state), []);
+    }
+
+    const LEFT_PRESS: Input = Input::Button {
+        button: Button::Left,
+        press: Press::Pressed,
+    };
+
+    // Nothing is kept of what the pointer was on: the hit is worked
+    // out from the rows as they are now, so neither a mark nor a press
+    // can land on a row that has gone.
+    #[test]
+    fn a_row_that_closes_under_a_still_pointer_leaves_nothing_there_to_press() {
+        let mut state = with_tabs(2);
+        assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
+        state.run(Action::CloseTab);
+        assert_eq!(in_front(&state), [true], "one row, above the pointer");
+        assert_eq!(hovered(&state), []);
+        assert!(!state.given(LEFT_PRESS), "no row is under it now");
+        assert_eq!(in_front(&state), [true]);
+    }
+
+    // The tab that was under the pointer slides up from under it. The
+    // mark, and a press, belong to the row that is there now.
+    #[test]
+    fn rows_that_slide_under_a_still_pointer_leave_the_mark_on_the_row_now_there() {
+        let mut state = with_tabs(3);
+        state.run(Action::NextTab);
+        assert_eq!(in_front(&state), [true, false, false]);
+        let before = ids(&state);
+        let second_row = Rect::new(6.0, 101.0, 218.0, 32.0);
+        assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
+        assert_eq!(hovered(&state), [second_row]);
+        state.run(Action::CloseTab);
+        assert_eq!(ids(&state), [before[1], before[2]]);
+        assert_eq!(in_front(&state), [true, false], "the second slid up");
+        assert_eq!(hovered(&state), [second_row], "on what was the third");
+        assert!(state.given(LEFT_PRESS));
+        assert_eq!(in_front(&state), [false, true]);
+        assert_eq!(state.mux.current_tab().map(Tab::id), Some(before[2]));
+    }
+
+    #[test]
+    fn the_pointer_on_the_plus_shows_new_tab_and_its_keys() {
+        let mut state = flux();
+        assert!(state.given(Input::PointerMoved(ON_THE_PLUS)));
+        let keys = chord_of(Action::NewTab).to_symbols();
+        assert_eq!(said(&state), ["~", "New tab", &keys]);
+    }
+
     #[test]
     fn the_sixty_fifth_tab_is_refused_and_the_log_says_why() {
         let mut state = with_tabs(64);
@@ -752,6 +865,6 @@ mod tests {
             at(&lines, Level::Warn),
             ["no new tab: 64 tabs are open, the most there may be"]
         );
-        assert_eq!(in_front(&state).len(), 64);
+        assert_eq!(ids(&state).len(), 64);
     }
 }

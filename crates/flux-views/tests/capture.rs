@@ -152,6 +152,72 @@ mod tests {
         assert_eq!(frame.pixel(92, 5), Some(TITLE_BAR));
     }
 
+    const ON_THE_PLUS: Point = Point::new(24.0, 54.0);
+
+    fn two_tabs() -> Root<'static> {
+        Root {
+            tab_titles: &["flux", "games"],
+            ..root(true)
+        }
+    }
+
+    // The middle of the plus, where its two strokes cross. At 16
+    // pixels a stroke is a pixel and a third wide and lies across two
+    // pixels, so each is most of the way to the icon's color.
+    fn plus_drawn(frame: &Frame) -> bool {
+        frame
+            .pixel(24, 54)
+            .is_some_and(|pixel| brightness(pixel) > brightness(SIDEBAR) + 150)
+    }
+
+    #[test]
+    fn the_plus_is_drawn_in_the_sidebars_head_and_bare_off_the_pointer() {
+        let Some(frame) = capture(root(true), None) else {
+            return;
+        };
+        assert!(plus_drawn(&frame), "{:?}", frame.pixel(24, 54));
+        assert_eq!(frame.pixel(18, 48), Some(SIDEBAR), "between its arms");
+        assert_eq!(frame.pixel(12, 42), Some(SIDEBAR), "no wash behind it");
+    }
+
+    #[test]
+    fn the_pointer_on_the_plus_washes_it_and_shows_its_tooltip() {
+        let Some(frame) = capture(root(true), Some(ON_THE_PLUS)) else {
+            return;
+        };
+        assert!(plus_drawn(&frame));
+        let wash = frame.pixel(13, 54).expect("a pixel");
+        assert!(
+            brightness(wash) > brightness(SIDEBAR) + 30,
+            "a wash behind it: {wash:?}"
+        );
+        assert_eq!(frame.pixel(8, 54), Some(SIDEBAR), "and not past it");
+        assert_eq!(frame.pixel(12, 76), Some(TOOLTIP), "under the button");
+    }
+
+    #[test]
+    fn the_row_under_the_pointer_is_halfway_to_the_mark_of_the_one_in_front() {
+        let Some(frame) = capture(two_tabs(), Some(Point::new(120.0, 110.0))) else {
+            return;
+        };
+        let in_front = frame.pixel(8, 72).expect("a pixel");
+        let hovered = frame.pixel(8, 105).expect("a pixel");
+        assert_ne!(in_front, SIDEBAR);
+        for channel in 0..3 {
+            let halfway = u8::midpoint(in_front[channel], SIDEBAR[channel]);
+            let got = hovered[channel];
+            assert!(
+                got.abs_diff(halfway) <= 1,
+                "{hovered:?} against {in_front:?}"
+            );
+        }
+        assert_eq!(frame.pixel(8, 150), Some(SIDEBAR), "no third row");
+        let Some(bare) = capture(two_tabs(), None) else {
+            return;
+        };
+        assert_eq!(bare.pixel(8, 105), Some(SIDEBAR), "bare off the pointer");
+    }
+
     // The icon's light color at 18 in 100 over the title bar: a little
     // lighter in every channel, and far from the icon's own color.
     fn washed(frame: &Frame, x: u32, y: u32) -> bool {

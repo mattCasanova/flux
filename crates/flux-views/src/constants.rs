@@ -20,7 +20,7 @@ pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
 // The lines under the title bar and down the sidebar's edge.
 pub(crate) const LINE: f32 = 1.0;
 // The old Flux's sidebar: a gap under the title bar, then the band
-// that will hold the plus button, then the rows.
+// that holds the plus button, then the rows.
 pub(crate) const SIDEBAR_TOP_PADDING: f32 = 6.0;
 pub(crate) const SIDEBAR_HEAD: f32 = 28.0;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;

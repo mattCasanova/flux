@@ -7,6 +7,7 @@ use crate::constants::{
     LINE, TOOLTIP_DROP, TOOLTIP_GAP, TOOLTIP_MARGIN, TOOLTIP_PADDING_X, TOOLTIP_PADDING_Y,
     TOOLTIP_RADIUS, TOOLTIP_TEXT_SIZE,
 };
+use crate::hit::Hit;
 use crate::view::{Context, View};
 
 const FONT: Font = Font {
@@ -89,7 +90,7 @@ impl View for Tooltip {
     }
 
     // The pointer is on the button while this shows, never on it.
-    fn click(&self, _bounds: Rect, _context: Context<'_>, _at: Point) -> Option<Action> {
+    fn hit(&self, _bounds: Rect, _context: Context<'_>, _at: Point) -> Option<Hit> {
         None
     }
 }
@@ -230,10 +231,10 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_it_does_nothing() {
+    fn a_point_on_it_hits_nothing() {
         let given = given();
         let at = Point::new(92.0, 45.0);
-        assert_eq!(tip(BUTTON).click(WINDOW, given.context(None), at), None);
+        assert_eq!(tip(BUTTON).hit(WINDOW, given.context(None), at), None);
     }
 
     fn drawn(tooltip: Tooltip, given: &Given, window: Rect) -> DrawList {

@@ -2,8 +2,10 @@ use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_math::{Point, Rect};
 
-use flux_keys::{Action, Keymap};
+use flux_keys::Keymap;
 use flux_theme::Theme;
+
+use crate::hit::Hit;
 
 // What every view reads and none owns, like SwiftUI's environment.
 #[derive(Clone, Copy, Debug)]
@@ -17,11 +19,11 @@ pub struct Context<'a> {
 }
 
 // Views are rebuilt from the engine's state on every change, so they
-// hold no state of their own. `draw` and `click` lay out from the same
-// bounds, so a click lands on what was drawn there.
+// hold no state of their own. `draw` and `hit` lay out from the same
+// bounds, so a press lands on what was drawn there.
 pub trait View {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList);
-    fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action>;
+    fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit>;
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, LINE};
+use crate::hit::Hit;
 use crate::icon_button::IconButton;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
@@ -46,9 +47,8 @@ impl View for TitleBar {
             .draw(self.button(bounds), context, list);
     }
 
-    fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action> {
-        self.sidebar_button()
-            .click(self.button(bounds), context, at)
+    fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
+        self.sidebar_button().hit(self.button(bounds), context, at)
     }
 }
 
@@ -68,6 +68,7 @@ mod tests {
     use flux_math::{Point, Rect};
 
     use super::TitleBar;
+    use crate::hit::Hit;
     use crate::tooltip::Tooltip;
     use crate::view::View;
     use crate::view::tests::{Given, given};
@@ -164,13 +165,13 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_the_button_toggles_the_sidebar_at_any_height_of_the_strip() {
+    fn a_point_on_the_button_hits_it_at_any_height_of_the_strip() {
         let given = given();
         let context = given.context(None);
         for at in [Point::new(78.0, 0.0), Point::new(105.0, 33.0)] {
             assert_eq!(
-                ON_A_MAC.click(BOUNDS, context, at),
-                Some(Action::ToggleSidebar),
+                ON_A_MAC.hit(BOUNDS, context, at),
+                Some(Hit::Button(Action::ToggleSidebar)),
                 "{at:?}"
             );
         }
@@ -179,7 +180,7 @@ mod tests {
     // The window's own buttons take a click there before Flux sees it;
     // the rest of the strip is where the window is dragged from.
     #[test]
-    fn a_click_on_the_strip_beside_the_button_does_nothing() {
+    fn a_point_on_the_strip_beside_the_button_hits_nothing() {
         let given = given();
         let context = given.context(None);
         for at in [
@@ -188,7 +189,7 @@ mod tests {
             Point::new(106.0, 17.0),
             Point::new(600.0, 17.0),
         ] {
-            assert_eq!(ON_A_MAC.click(BOUNDS, context, at), None, "{at:?}");
+            assert_eq!(ON_A_MAC.hit(BOUNDS, context, at), None, "{at:?}");
         }
     }
 }

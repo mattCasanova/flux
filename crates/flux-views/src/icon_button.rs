@@ -3,6 +3,7 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, WASH_ALPHA, WASH_RADIUS};
+use crate::hit::Hit;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
@@ -21,7 +22,7 @@ impl IconButton {
         self.on || pointed_at(bounds, context)
     }
 
-    // Named for the action, so it says what a click runs and which
+    // Named for the action, so it says what a press runs and which
     // keys run it too, with nothing written for each button.
     pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
         pointed_at(bounds, context).then_some(Tooltip {
@@ -40,8 +41,8 @@ impl View for IconButton {
         list.icon(self.icon, icon_rect(bounds), color);
     }
 
-    fn click(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Action> {
-        bounds.contains(at).then_some(self.action)
+    fn hit(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Hit> {
+        bounds.contains(at).then_some(Hit::Button(self.action))
     }
 }
 
@@ -74,6 +75,7 @@ mod tests {
     use flux_math::{Point, Rect};
 
     use super::{IconButton, icon_rect, wash_rect};
+    use crate::hit::Hit;
     use crate::tooltip::Tooltip;
     use crate::view::View;
     use crate::view::tests::{Given, given};
@@ -171,27 +173,27 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_the_button_runs_its_action() {
+    fn a_point_on_the_button_hits_it_with_its_action() {
         let given = given();
         let context = given.context(None);
         assert_eq!(
-            OFF.click(BOUNDS, context, ON_IT),
-            Some(Action::ToggleSidebar)
+            OFF.hit(BOUNDS, context, ON_IT),
+            Some(Hit::Button(Action::ToggleSidebar))
         );
         let closes = IconButton {
             action: Action::ClosePane,
             ..OFF
         };
         assert_eq!(
-            closes.click(BOUNDS, context, ON_IT),
-            Some(Action::ClosePane)
+            closes.hit(BOUNDS, context, ON_IT),
+            Some(Hit::Button(Action::ClosePane))
         );
     }
 
     #[test]
-    fn a_click_beside_the_button_does_nothing() {
+    fn a_point_beside_the_button_hits_nothing() {
         let given = given();
         let context = given.context(None);
-        assert_eq!(OFF.click(BOUNDS, context, BESIDE_IT), None);
+        assert_eq!(OFF.hit(BOUNDS, context, BESIDE_IT), None);
     }
 }

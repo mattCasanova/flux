@@ -1,6 +1,7 @@
 mod constants;
 mod engine;
 mod settings;
+mod sidebar;
 mod state;
 
 use std::error::Error;

@@ -2,11 +2,11 @@ use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 
 use crate::constants::TITLE_BAR_HEIGHT;
+use crate::hit::Hit;
 use crate::main_area::MainArea;
 use crate::sidebar::Sidebar;
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
-use flux_keys::Action;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root<'a> {
@@ -52,7 +52,7 @@ impl Root<'_> {
         };
         Layout {
             // Across the whole window, so its button stays put when
-            // the sidebar hides, and a click shows it again.
+            // the sidebar hides, and a press shows it again.
             title_bar: Rect::new(origin.x, origin.y, size.width, bar_height),
             sidebar: self
                 .sidebar_shown
@@ -75,22 +75,31 @@ impl View for Root<'_> {
             self.sidebar().draw(sidebar, context, list);
         }
         MainArea.draw(layout.main, context, list);
-        // Last, so it lies over whatever is under the button.
-        if let Some(tooltip) = self.title_bar().tooltip(layout.title_bar, context) {
+        // Last, so it lies over whatever is under its button. The
+        // pointer is on one button at most, so there is one at most.
+        let tooltip = self
+            .title_bar()
+            .tooltip(layout.title_bar, context)
+            .or_else(|| {
+                layout
+                    .sidebar
+                    .and_then(|sidebar| Sidebar::tooltip(sidebar, context))
+            });
+        if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
         }
     }
 
     // No two of them share a point, so the order is of no account.
-    fn click(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Action> {
+    fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         let layout = self.layout(bounds);
         self.title_bar()
-            .click(layout.title_bar, context, at)
-            .or_else(|| MainArea.click(layout.main, context, at))
+            .hit(layout.title_bar, context, at)
+            .or_else(|| MainArea.hit(layout.main, context, at))
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| self.sidebar().click(sidebar, context, at))
+                    .and_then(|sidebar| self.sidebar().hit(sidebar, context, at))
             })
     }
 }
@@ -102,6 +111,7 @@ mod tests {
     use flux_math::{Point, Rect};
 
     use super::{Layout, Root};
+    use crate::hit::{Hit, SidebarHit};
     use crate::view::View;
     use crate::view::tests::{SIDEBAR_CHORD, given};
     use flux_keys::Action;
@@ -197,11 +207,18 @@ mod tests {
         let icons: Vec<_> = list.icons().collect();
         assert_eq!(
             icons,
-            [(
-                Icon::PanelLeft,
-                Rect::new(84.0, 9.0, 16.0, 16.0),
-                given.theme.ui.tab_text
-            )]
+            [
+                (
+                    Icon::PanelLeft,
+                    Rect::new(84.0, 9.0, 16.0, 16.0),
+                    given.theme.ui.tab_text
+                ),
+                (
+                    Icon::Plus,
+                    Rect::new(16.0, 46.0, 16.0, 16.0),
+                    given.theme.ui.tab_text
+                ),
+            ]
         );
     }
 
@@ -259,21 +276,53 @@ mod tests {
         let on_button = Point::new(90.0, 17.0);
         for root in [SHOWN, HIDDEN] {
             assert_eq!(
-                root.click(WINDOW, given.context(None), on_button),
-                Some(Action::ToggleSidebar)
+                root.hit(WINDOW, given.context(None), on_button),
+                Some(Hit::Button(Action::ToggleSidebar))
             );
         }
     }
 
     #[test]
-    fn a_click_anywhere_else_does_nothing_yet() {
+    fn a_point_on_nothing_that_can_be_pressed_hits_nothing() {
         let given = given();
         for at in [
             Point::new(20.0, 20.0),
             Point::new(100.0, 300.0),
             Point::new(600.0, 300.0),
         ] {
-            assert_eq!(SHOWN.click(WINDOW, given.context(None), at), None);
+            assert_eq!(SHOWN.hit(WINDOW, given.context(None), at), None);
         }
+    }
+
+    #[test]
+    fn the_sidebars_row_and_plus_are_hit_only_while_it_is_shown() {
+        let given = given();
+        let on_the_row = Point::new(100.0, 80.0);
+        let on_the_plus = Point::new(24.0, 54.0);
+        assert_eq!(
+            SHOWN.hit(WINDOW, given.context(None), on_the_row),
+            Some(Hit::Sidebar(SidebarHit::Row(0)))
+        );
+        assert_eq!(
+            SHOWN.hit(WINDOW, given.context(None), on_the_plus),
+            Some(Hit::Button(Action::NewTab))
+        );
+        assert_eq!(HIDDEN.hit(WINDOW, given.context(None), on_the_row), None);
+        assert_eq!(HIDDEN.hit(WINDOW, given.context(None), on_the_plus), None);
+    }
+
+    #[test]
+    fn with_the_pointer_on_the_plus_its_tooltip_is_drawn_last() {
+        let given = given();
+        let mut list = DrawList::new();
+        SHOWN.draw(
+            WINDOW,
+            given.context(Some(Point::new(24.0, 54.0))),
+            &mut list,
+        );
+        let on_top = list.rects().last().map(|(_, color)| color);
+        assert_eq!(on_top, Some(given.theme.ui.popup_bg));
+        let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
+        assert_eq!(said, ["flux", "New tab"], "no key is bound in this keymap");
     }
 }

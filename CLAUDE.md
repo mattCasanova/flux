@@ -51,7 +51,9 @@ renderer turns points back into pixels as it draws.
   settings file's `[keys]` (`with_overrides`). A line there naming
   one of the old Flux's actions that Flux has not yet
   (`LATER_ACTIONS`) is no mistake: it waits for the action. The views
-  use `Action` for clicks; the window will for the menu bar.
+  use `Action` for buttons; the window will for the menu bar. An
+  action is something worth a key, a menu line or a palette line: a
+  setting's control, or a press on one tab's row, is not one.
 - `flux-mux`: tabs and panes, the model only, ported from the old
   Flux's (which was 12,000 lines; a piece comes over when its step
   does). A `Mux` holds every `Tab` in the sidebar's order and which
@@ -79,7 +81,7 @@ renderer turns points back into pixels as it draws.
   holds colored rects, lines of `Text`, and `Icon` names, in points,
   in the order added. `Text` holds a `Font` and a `Color`. An
   `Outline` is a stroke just inside a rect. An `Icon` is a name
-  (`PanelLeft` today); the renderer maps the name to Lucide's SVG.
+  (`PanelLeft`, `Plus`); the renderer maps the name to Lucide's SVG.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
 - `flux-file`: reads one of Flux's own TOML files up to its table, so
@@ -193,14 +195,21 @@ renderer turns points back into pixels as it draws.
   (`png.rs`, no image crate).
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
   itself out in the bounds it is given, adds itself to a `DrawList`
-  (`draw`), and turns a click into an `Action` (`click`), both from
-  the same layout. Views hold no state: the engine rebuilds them from
+  (`draw`), and says what of it is under a point (`hit`), both from
+  the same layout. A `Hit` is a place and never a deed: a `Button`
+  with its `Action`, or a part of one surface (`SidebarHit::Row`). The
+  same hit means one thing to a left press, another to a right one
+  and another to a resting pointer, and the engine decides which; a
+  new thing to press is a new variant, and the compiler asks the
+  engine for its arm. Views hold no state: the engine rebuilds them from
   its own (`Root { sidebar_shown }`) on every change. `Root` lays a
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
   the sidebar and the main area start below it. The `Sidebar` draws a
   row for each tab, in the mux's order and called by its title, with
-  the one in front marked. Every button that is
+  the one in front marked and the row under the pointer marked
+  fainter, down to the last row that fits whole; the plus in its head
+  opens a tab. Every button that is
   an icon is an `IconButton`: an icon, the `Action` a click runs, and
   whether it is `on`. It draws the old Flux's wash behind the icon
   while the pointer is on it or it is on, as the sidebar's button is
@@ -228,16 +237,26 @@ renderer turns points back into pixels as it draws.
   `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its
   size and its buttons' width), takes the `Input`s, builds the views, and gives back the
-  `DrawList`. The engine loads the theme at start: the one
+  `DrawList`. `State` routes and holds no rules: an area with state
+  of its own is a type of its own beside it, with private fields,
+  that `State` owns and hands its hits to (`Sidebar` in `sidebar.rs`:
+  whether it shows, how wide, what its rows are and what a press on
+  one does). The old Flux's app was one type across a hundred files,
+  each free to reach every field; here the compiler keeps the parts
+  apart. A rule lives in the part or the model crate, never in an
+  arm of `State`. The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
   is said in the log, and the default stands in. A pointer
-  move redraws only when what a click there would run has changed,
-  which is when a button's mark and tooltip come or go. `State` takes
+  move redraws only when the hit under it has changed, which is when
+  a mark or a tooltip comes or goes. No hover is kept: the mark is
+  worked out from the pointer and the layout as they are, so it
+  cannot point at a row that has gone. `State` takes
   the `Measure` with each input and each draw, as the layout a click
   lands on is the one drawn; the engine hands it the renderer. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
-  another), a click, and later the menu and the command palette. Every way out
+  another), a button, and later the menu and the command palette. A
+  press on anything else goes to its part (`State::press`). Every way out
   goes through `State::quit`, where Flux will ask first while a
   program runs. New, close, next and previous tab are the mux's,
   run from here; a new tab refused (`TabsFull`) is a warning in the
