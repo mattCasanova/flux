@@ -95,7 +95,14 @@ mod tests {
     fn the_title_is_drawn_in_the_middle_of_the_row_in_the_tab_color() {
         let theme = theme();
         let mut list = DrawList::new();
-        SIDEBAR.draw(BOUNDS, Context { theme: &theme }, &mut list);
+        SIDEBAR.draw(
+            BOUNDS,
+            Context {
+                theme: &theme,
+                pointer: None,
+            },
+            &mut list,
+        );
         let texts: Vec<_> = list.texts().collect();
         assert_eq!(texts.len(), 1);
         let title = texts[0];
@@ -114,7 +121,14 @@ mod tests {
     fn the_background_then_the_line_then_the_row() {
         let theme = theme();
         let mut list = DrawList::new();
-        SIDEBAR.draw(BOUNDS, Context { theme: &theme }, &mut list);
+        SIDEBAR.draw(
+            BOUNDS,
+            Context {
+                theme: &theme,
+                pointer: None,
+            },
+            &mut list,
+        );
         let colors: Vec<_> = list.rects().map(|(_, color)| color).collect();
         assert_eq!(
             colors,

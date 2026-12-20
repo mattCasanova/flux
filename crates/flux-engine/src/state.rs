@@ -79,14 +79,8 @@ impl State {
                 self.modifiers = modifiers;
                 false
             }
-            Input::PointerMoved(point) => {
-                self.pointer = Some(point);
-                false
-            }
-            Input::PointerLeft => {
-                self.pointer = None;
-                false
-            }
+            Input::PointerMoved(point) => self.point(Some(point)),
+            Input::PointerLeft => self.point(None),
             Input::Button {
                 button: Button::Left,
                 press: Press::Pressed,
@@ -141,14 +135,23 @@ impl State {
     }
 
     fn click(&mut self) -> bool {
-        let Some(at) = self.pointer else {
-            return false;
-        };
-        let title = self.title();
-        self.root(&title)
-            .click(self.bounds(), self.context(), at)
+        self.under_the_pointer()
             .map(|action| self.run(action))
             .is_some()
+    }
+
+    // What a click would run is what the views mark under the pointer,
+    // so the pointer coming onto it or off it is all that redraws.
+    fn point(&mut self, pointer: Option<Point>) -> bool {
+        let before = self.under_the_pointer();
+        self.pointer = pointer;
+        self.under_the_pointer() != before
+    }
+
+    fn under_the_pointer(&self) -> Option<Action> {
+        let at = self.pointer?;
+        let title = self.title();
+        self.root(&title).click(self.bounds(), self.context(), at)
     }
 
     fn title(&self) -> String {
@@ -165,7 +168,10 @@ impl State {
     }
 
     const fn context(&self) -> Context<'_> {
-        Context { theme: &self.theme }
+        Context {
+            theme: &self.theme,
+            pointer: self.pointer,
+        }
     }
 
     const fn bounds(&self) -> Rect {
@@ -198,6 +204,7 @@ mod tests {
     const ON_THE_BUTTON: Point = Point::new(90.0, 17.0);
     const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
+    const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
 
     fn flux() -> State {
         with_sidebar(Config::default().sidebar)
@@ -245,14 +252,26 @@ mod tests {
     }
 
     fn click(state: &mut State, at: Point) -> bool {
-        assert!(
-            !state.input(Input::PointerMoved(at)),
-            "moving draws nothing yet"
-        );
+        let _redrawn = state.input(Input::PointerMoved(at));
         state.input(Input::Button {
             button: Button::Left,
             press: Press::Pressed,
         })
+    }
+
+    fn hidden() -> State {
+        with_sidebar(Sidebar {
+            shown: false,
+            ..Config::default().sidebar
+        })
+    }
+
+    fn washes(state: &State) -> Vec<Rect> {
+        state
+            .draw_list()
+            .shaped()
+            .map(|(rect, _, _)| rect)
+            .collect()
     }
 
     fn sidebar_drawn(state: &State) -> Option<Rect> {
@@ -348,10 +367,70 @@ mod tests {
     }
 
     #[test]
+    fn the_pointer_coming_onto_the_button_redraws_it_marked() {
+        let mut state = hidden();
+        assert_eq!(washes(&state), []);
+        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert_eq!(washes(&state), [WASH]);
+    }
+
+    #[test]
+    fn the_pointer_moving_on_the_button_draws_nothing_new() {
+        let mut state = hidden();
+        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(!state.input(Input::PointerMoved(Point::new(95.0, 20.0))));
+        assert_eq!(washes(&state), [WASH]);
+    }
+
+    #[test]
+    fn the_pointer_going_off_the_button_redraws_it_bare() {
+        let mut state = hidden();
+        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert_eq!(washes(&state), []);
+    }
+
+    #[test]
+    fn the_pointer_leaving_the_window_from_the_button_redraws_it_bare() {
+        let mut state = hidden();
+        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.input(Input::PointerLeft));
+        assert_eq!(washes(&state), []);
+    }
+
+    #[test]
+    fn the_pointer_moving_anywhere_else_draws_nothing() {
+        let mut state = hidden();
+        assert!(!state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert!(!state.input(Input::PointerMoved(Point::new(700.0, 17.0))));
+        assert!(!state.input(Input::PointerLeft));
+        assert_eq!(washes(&state), []);
+    }
+
+    #[test]
+    fn the_button_is_marked_while_the_sidebar_is_shown() {
+        let mut state = flux();
+        assert_eq!(washes(&state), [WASH]);
+        state.run(Action::ToggleSidebar);
+        assert_eq!(washes(&state), []);
+    }
+
+    // The pointer is still on the button, so the mark stays.
+    #[test]
+    fn a_click_that_hides_the_sidebar_leaves_the_button_marked_under_the_pointer() {
+        let mut state = flux();
+        assert!(click(&mut state, ON_THE_BUTTON));
+        assert_eq!(sidebar_drawn(&state), None);
+        assert_eq!(washes(&state), [WASH]);
+        assert!(state.input(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert_eq!(washes(&state), []);
+    }
+
+    #[test]
     fn a_click_after_the_pointer_left_the_window_changes_nothing() {
         let mut state = flux();
-        assert!(!state.input(Input::PointerMoved(ON_THE_BUTTON)));
-        assert!(!state.input(Input::PointerLeft));
+        assert!(state.input(Input::PointerMoved(ON_THE_BUTTON)));
+        assert!(state.input(Input::PointerLeft));
         let pressed = state.input(Input::Button {
             button: Button::Left,
             press: Press::Pressed,

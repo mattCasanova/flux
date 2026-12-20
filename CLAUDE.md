@@ -141,9 +141,14 @@ renderer turns points back into pixels as it draws.
   its own (`Root { sidebar_shown }`) on every change. `Root` lays a
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
-  the sidebar and the main area start below it. A `Context`
+  the sidebar and the main area start below it. Every button that is
+  an icon is an `IconButton`: an icon, the `Action` a click runs, and
+  whether it is `on`. It draws the old Flux's wash behind the icon
+  while the pointer is on it or it is on, as the sidebar's button is
+  while the sidebar shows; a new icon button is one more of these,
+  never a view of its own. A `Context`
   carries what all of them read: the `flux-theme` `Theme`, its colors
-  read under the theme file's names. Everything is in points,
+  read under the theme file's names, and where the pointer is. Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
   knows nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` reads the
@@ -157,7 +162,9 @@ renderer turns points back into pixels as it draws.
   size and its buttons' width), takes the `Input`s, builds the views, and gives back the
   `DrawList`. The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
-  is said in the log, and the default stands in. Every way
+  is said in the log, and the default stands in. A pointer
+  move redraws only when what a click there would run has changed,
+  which is when a button's mark comes or goes. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a click, and later the menu and the command palette. Every way out

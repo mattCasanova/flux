@@ -27,6 +27,7 @@ impl Root<'_> {
     const fn title_bar(&self) -> TitleBar {
         TitleBar {
             window_buttons_width: self.window_buttons_width,
+            sidebar_shown: self.sidebar_shown,
         }
     }
 
@@ -160,13 +161,24 @@ mod tests {
     fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
         let theme = theme();
         let mut list = DrawList::new();
-        SHOWN.draw(WINDOW, Context { theme: &theme }, &mut list);
+        SHOWN.draw(
+            WINDOW,
+            Context {
+                theme: &theme,
+                pointer: None,
+            },
+            &mut list,
+        );
         let rects: Vec<(Rect, Color)> = list.rects().collect();
         assert_eq!(
             rects,
             [
                 (Rect::new(0.0, 0.0, 1000.0, 34.0), theme.ui.titlebar_bg),
                 (Rect::new(0.0, 33.0, 1000.0, 1.0), theme.ui.divider),
+                (
+                    Rect::new(78.0, 3.0, 28.0, 28.0),
+                    theme.ui.tab_text.with_alpha(0.18)
+                ),
                 (Rect::new(0.0, 34.0, 230.0, 566.0), theme.ui.tab_bg),
                 (Rect::new(229.0, 34.0, 1.0, 566.0), theme.ui.divider),
                 (Rect::new(6.0, 68.0, 218.0, 32.0), theme.ui.tab_focused_bg),
@@ -188,10 +200,18 @@ mod tests {
     fn a_hidden_sidebar_draws_nothing_and_the_button_stays() {
         let theme = theme();
         let mut list = DrawList::new();
-        HIDDEN.draw(WINDOW, Context { theme: &theme }, &mut list);
+        HIDDEN.draw(
+            WINDOW,
+            Context {
+                theme: &theme,
+                pointer: None,
+            },
+            &mut list,
+        );
         assert!(list.rects().all(|(_, color)| color != theme.ui.tab_bg));
         assert_eq!(list.texts().count(), 0);
         assert_eq!(list.icons().count(), 1);
+        assert_eq!(list.shaped().count(), 0, "its button is no longer on");
     }
 
     #[test]
@@ -200,7 +220,14 @@ mod tests {
         let on_button = Point::new(90.0, 17.0);
         for root in [SHOWN, HIDDEN] {
             assert_eq!(
-                root.click(WINDOW, Context { theme: &theme }, on_button),
+                root.click(
+                    WINDOW,
+                    Context {
+                        theme: &theme,
+                        pointer: None,
+                    },
+                    on_button
+                ),
                 Some(Action::ToggleSidebar)
             );
         }
@@ -214,7 +241,17 @@ mod tests {
             Point::new(100.0, 300.0),
             Point::new(600.0, 300.0),
         ] {
-            assert_eq!(SHOWN.click(WINDOW, Context { theme: &theme }, at), None);
+            assert_eq!(
+                SHOWN.click(
+                    WINDOW,
+                    Context {
+                        theme: &theme,
+                        pointer: None,
+                    },
+                    at
+                ),
+                None
+            );
         }
     }
 }

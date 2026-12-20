@@ -1,8 +1,8 @@
 mod constants;
+mod icon_button;
 mod main_area;
 mod root;
 mod sidebar;
-mod sidebar_button;
 mod title_bar;
 mod view;
 

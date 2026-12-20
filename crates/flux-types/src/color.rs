@@ -24,6 +24,11 @@ impl Color {
         Self::new(channel(r), channel(g), channel(b), 1.0)
     }
 
+    #[must_use]
+    pub const fn with_alpha(self, a: f32) -> Self {
+        Self { a, ..self }
+    }
+
     // As a theme file writes one: "#rrggbb", or "#rrggbbaa", where the
     // last two digits are how opaque it is. The # may be left out.
     #[must_use]
@@ -72,6 +77,14 @@ mod tests {
     fn hex_reads_red_green_blue_in_that_order() {
         assert_eq!(Color::hex(0x33_66_99), Color::new(0.2, 0.4, 0.6, 1.0));
         assert_eq!(Color::hex(0xff_00_00), Color::new(1.0, 0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn with_alpha_keeps_the_color_and_changes_how_opaque_it_is() {
+        assert_eq!(
+            Color::new(0.1, 0.2, 0.3, 1.0).with_alpha(0.18),
+            Color::new(0.1, 0.2, 0.3, 0.18)
+        );
     }
 
     #[test]

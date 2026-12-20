@@ -2,7 +2,7 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
-    use flux_math::{PixelSize, Rect, Scale};
+    use flux_math::{PixelSize, Point, Rect, Scale};
     use flux_renderer::{DrawList, Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
     use flux_views::{Context, Root, View};
@@ -18,13 +18,16 @@ mod tests {
         height: 300,
     };
 
-    fn capture(root: Root<'_>) -> Option<Frame> {
+    fn capture(root: Root<'_>, pointer: Option<Point>) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
         let theme = Themes::built_in()
             .load(DEFAULT_THEME)
             .expect("the default theme")
             .theme;
-        let context = Context { theme: &theme };
+        let context = Context {
+            theme: &theme,
+            pointer,
+        };
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         root.draw(bounds, context, &mut list);
@@ -46,7 +49,7 @@ mod tests {
 
     #[test]
     fn the_title_bar_is_drawn_over_a_shown_sidebar_and_the_main_area() {
-        let Some(frame) = capture(root(true)) else {
+        let Some(frame) = capture(root(true), None) else {
             return;
         };
         assert_eq!(frame.pixel(40, 20), Some(TITLE_BAR));
@@ -63,13 +66,50 @@ mod tests {
 
     #[test]
     fn a_hidden_sidebar_leaves_the_title_bar_its_button_and_the_main_area() {
-        let Some(frame) = capture(root(false)) else {
+        let Some(frame) = capture(root(false), None) else {
             return;
         };
         assert_eq!(frame.pixel(100, 33), Some(LINE));
         assert_eq!(frame.pixel(100, 150), Some(BACKGROUND));
         assert_eq!(frame.pixel(229, 150), Some(BACKGROUND));
         assert!(icon_drawn(&frame));
+    }
+
+    #[test]
+    fn the_button_has_a_round_wash_behind_it_under_the_pointer_or_while_the_sidebar_shows() {
+        let on_the_button = Some(Point::new(90.0, 17.0));
+        for (shown, pointer) in [(false, on_the_button), (true, None)] {
+            let Some(frame) = capture(root(shown), pointer) else {
+                return;
+            };
+            assert!(washed(&frame, 81, 16), "left of the icon: {shown}");
+            assert!(washed(&frame, 92, 5), "above the icon: {shown}");
+            assert_eq!(frame.pixel(78, 3), Some(TITLE_BAR), "a round corner");
+            assert_eq!(frame.pixel(77, 16), Some(TITLE_BAR), "left of the wash");
+            assert_eq!(frame.pixel(106, 16), Some(TITLE_BAR), "right of it");
+            assert_eq!(frame.pixel(92, 2), Some(TITLE_BAR), "above it");
+            assert!(icon_drawn(&frame));
+        }
+    }
+
+    #[test]
+    fn a_button_left_alone_has_no_wash() {
+        let Some(frame) = capture(root(false), Some(Point::new(300.0, 17.0))) else {
+            return;
+        };
+        assert_eq!(frame.pixel(81, 16), Some(TITLE_BAR));
+        assert_eq!(frame.pixel(92, 5), Some(TITLE_BAR));
+    }
+
+    // The icon's light color at 18 in 100 over the title bar: a little
+    // lighter in every channel, and far from the icon's own color.
+    fn washed(frame: &Frame, x: u32, y: u32) -> bool {
+        frame.pixel(x, y).is_some_and(|pixel| {
+            pixel[..3]
+                .iter()
+                .zip(&TITLE_BAR[..3])
+                .all(|(&got, &bare)| got > bare + 10 && got < bare + 60)
+        })
     }
 
     // The line down the sidebar icon, right of where a Mac's window

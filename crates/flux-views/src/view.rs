@@ -8,6 +8,8 @@ use flux_theme::Theme;
 #[derive(Clone, Copy, Debug)]
 pub struct Context<'a> {
     pub theme: &'a Theme,
+    // Where the pointer is, while it is over the window.
+    pub pointer: Option<Point>,
 }
 
 // Views are rebuilt from the engine's state on every change, so they

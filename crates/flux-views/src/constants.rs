@@ -3,6 +3,10 @@
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
 pub(crate) const ICON_SIZE: f32 = 16.0;
 pub(crate) const ICON_PADDING: f32 = 6.0;
+// The old Flux's mark behind an icon button: the icon's own color,
+// this thin, with corners this round.
+pub(crate) const WASH_ALPHA: f32 = 0.18;
+pub(crate) const WASH_RADIUS: f32 = 4.0;
 // The lines under the title bar and down the sidebar's edge.
 pub(crate) const LINE: f32 = 1.0;
 // The old Flux's sidebar: a gap under the title bar, then the band
