@@ -26,6 +26,12 @@ pub(crate) const LINE: f32 = 1.0;
 pub(crate) const SIDEBAR_HEAD: f32 = 34.0;
 pub(crate) const SIDEBAR_HEAD_INSET: f32 = 8.0;
 pub(crate) const SIDEBAR_TOP_PADDING: f32 = 6.0;
+// The old Flux's: how far either side of the sidebar's right edge a
+// press still takes hold of it.
+pub(crate) const SIDEBAR_EDGE_REACH: f32 = 3.0;
+// The old Flux's: the narrowest and widest a drag of its edge makes
+// the sidebar. The settings file may say less or more.
+pub(crate) const SIDEBAR_DRAG_WIDTHS: (f32, f32) = (120.0, 480.0);
 pub(crate) const SEARCH_PLACEHOLDER: &str = "Search tabs...";
 // The ends of a line that are not control characters, which a text
 // field keeps out already: it holds one line.

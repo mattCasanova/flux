@@ -1,10 +1,11 @@
-use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
+use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape, Press, Wheel};
 use flux_math::num::f32_from_f64;
 use flux_math::{Point, Scale};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{Key as OsKey, ModifiersState, NamedKey as OsNamedKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+use winit::window::CursorIcon;
 
 use crate::window;
 
@@ -116,6 +117,15 @@ fn modifiers_from(state: ModifiersState) -> Modifiers {
     }
 }
 
+// The one way out of this file: Flux's shape for the pointer, as the
+// system's. The old Flux's pairs.
+pub(crate) const fn cursor_icon(shape: PointerShape) -> CursorIcon {
+    match shape {
+        PointerShape::Arrow => CursorIcon::Default,
+        PointerShape::SplitAcross => CursorIcon::ColResize,
+    }
+}
+
 const fn button_from(button: MouseButton) -> Button {
     match button {
         MouseButton::Left => Button::Left,
@@ -162,10 +172,15 @@ mod tests {
         Key as OsKey, ModifiersState, NamedKey as OsNamedKey, NativeKey, SmolStr,
     };
 
-    use flux_input::{Button, Input, Key, Modifiers, NamedKey, Press, Wheel};
+    use winit::window::CursorIcon;
+
+    use flux_input::{Button, Input, Key, Modifiers, NamedKey, PointerShape, Press, Wheel};
     use flux_math::{Point, Scale};
 
-    use super::{button_from, key_from, modifiers_from, named_key, point, press_from, wheel_from};
+    use super::{
+        button_from, cursor_icon, key_from, modifiers_from, named_key, point, press_from,
+        wheel_from,
+    };
     use crate::window;
 
     const RETINA: Scale = Scale(2.0);
@@ -267,6 +282,15 @@ mod tests {
         assert_eq!(
             input(&WindowEvent::CloseRequested),
             Some(Input::QuitRequested)
+        );
+    }
+
+    #[test]
+    fn each_pointer_shape_is_the_systems_as_the_old_flux_paired_them() {
+        assert_eq!(cursor_icon(PointerShape::Arrow), CursorIcon::Default);
+        assert_eq!(
+            cursor_icon(PointerShape::SplitAcross),
+            CursorIcon::ColResize
         );
     }
 

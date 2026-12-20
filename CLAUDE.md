@@ -37,6 +37,9 @@ renderer turns points back into pixels as it draws.
 - `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
   (`pointer.rs`). No window type is in them; the window makes them.
+  One thing goes the other way: `PointerShape`, what the pointer is
+  drawn as (the old Flux's shapes, one by one as a step needs it),
+  which the engine hands the window.
   (The old Flux's `flux-input` was its command-line editor; that
   comes back under another name.)
 - `flux-keys`: what Flux can do and which keys do it, ported from the
@@ -162,7 +165,8 @@ renderer turns points back into pixels as it draws.
   Flux draws reaches the window's top, under a title bar that shows
   only its red, yellow and green buttons (`shell.rs`, the old Flux's
   window options); `buttons_width` says how far from the left they
-  reach, in points, and is nothing elsewhere.
+  reach, in points, and is nothing elsewhere. `set_pointer` shows a
+  `PointerShape` as the system's cursor.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
@@ -201,7 +205,9 @@ renderer turns points back into pixels as it draws.
   same hit means one thing to a left press, another to a right one
   and another to a resting pointer, and the engine decides which; a
   new thing to press is a new variant, and the compiler asks the
-  engine for its arm. What is on screen is one of three kinds
+  engine for its arm. A hit also says whether a pointer resting
+  there changes what is drawn (`shows_the_pointer`: a button and a
+  row do, the search field and the edge do not). What is on screen is one of three kinds
   (Matt, 2026-12-20). What Flux is about (the `Mux`, the settings, the
   theme, the keymap) is a crate of its own that draws nothing. A
   thing on screen with state of its own is one object that holds its
@@ -221,7 +227,13 @@ renderer turns points back into pixels as it draws.
   says what a press on one of its places does (`press`) and what a
   key does (`key`). The tabs are the mux's: it reads them from the
   `Context` at each draw and keeps none, and a press on a row is
-  handed the `Mux` to change. It draws a
+  handed the `Mux` to change. Its right edge can be dragged, as in
+  the old Flux: a press within 3 points of it takes hold
+  (`SidebarHit::Edge`), and until it is let go (`let_go`) the
+  sidebar is as wide as where the pointer is (`drag`), in whole
+  points, between the old Flux's narrowest and widest for a drag
+  (120 and 480; the settings file may say from 60 to 2000). While it
+  `holds_pointer`, no move is anything else's. It draws a
   head, then a row for each tab. The head is a band of the theme's
   `background` (the rows lie on `tab_bg`) with a line under it: the
   search field from its left, and at its right the plus that opens a
@@ -282,8 +294,14 @@ renderer turns points back into pixels as it draws.
   arm of `State`. The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
   is said in the log, and the default stands in. A pointer
-  move redraws only when the hit under it has changed, which is when
-  a mark or a tooltip comes or goes. No hover is kept: the mark is
+  move redraws only when the hit under it that shows the pointer has
+  changed, which is when a mark or a tooltip comes or goes. A drag
+  is held by the part it began on: while the sidebar holds the
+  pointer, `State` hands it every move and asks nothing what is
+  under the pointer, so no row is marked and no tooltip shown;
+  the button's release, or the window losing the keyboard, lets go.
+  `State::pointer_shape` says what the pointer is drawn as, and the
+  engine tells the window when that changes. No hover is kept: the mark is
   worked out from the pointer and the layout as they are, so it
   cannot point at a row that has gone. `State` takes
   the `Measure` with each input and each draw, as the layout a click

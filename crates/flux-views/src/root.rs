@@ -80,17 +80,18 @@ impl View for Root<'_> {
         }
     }
 
-    // No two of them share a point, so the order is of no account.
+    // The sidebar before the main area: its edge can be taken hold of
+    // from a little way into what is beside it.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         let layout = self.layout(bounds);
         self.title_bar()
             .hit(layout.title_bar, context, at)
-            .or_else(|| MainArea.hit(layout.main, context, at))
             .or_else(|| {
                 layout
                     .sidebar
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
+            .or_else(|| MainArea.hit(layout.main, context, at))
     }
 }
 
@@ -317,6 +318,22 @@ mod tests {
         for at in [on_the_row, on_the_search, ON_THE_PLUS] {
             assert_eq!(HIDDEN.hit(WINDOW, given.context(None), at), None);
         }
+    }
+
+    #[test]
+    fn the_sidebars_edge_is_hit_from_a_little_way_into_the_main_area_and_not_when_hidden() {
+        let given = given();
+        let edge = Some(Hit::Sidebar(SidebarHit::Edge));
+        for x in [228.0, 230.0, 232.0] {
+            let at = Point::new(x, 300.0);
+            assert_eq!(SHOWN.hit(WINDOW, given.context(None), at), edge, "{x}");
+            assert_eq!(HIDDEN.hit(WINDOW, given.context(None), at), None, "{x}");
+        }
+        let in_the_title_bar = Point::new(230.0, 20.0);
+        assert_eq!(
+            SHOWN.hit(WINDOW, given.context(None), in_the_title_bar),
+            None
+        );
     }
 
     #[test]

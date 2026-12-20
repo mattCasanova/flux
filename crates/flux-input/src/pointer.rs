@@ -8,6 +8,16 @@ pub enum Button {
     Other(u16),
 }
 
+// What the pointer is drawn as: the old Flux's shapes, one by one as
+// a step needs it. The window makes it the system's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PointerShape {
+    #[default]
+    Arrow,
+    // Over, or holding, an edge that moves left and right.
+    SplitAcross,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Wheel {
     Lines { x: f32, y: f32 },

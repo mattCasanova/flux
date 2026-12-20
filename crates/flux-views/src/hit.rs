@@ -11,10 +11,40 @@ pub enum Hit {
     Sidebar(SidebarHit),
 }
 
+impl Hit {
+    // Whether a pointer resting there changes what is drawn: a wash,
+    // a mark, a tooltip. A move between two places that show nothing
+    // has nothing to draw again.
+    #[must_use]
+    pub const fn shows_the_pointer(self) -> bool {
+        match self {
+            Self::Button(_) | Self::Sidebar(SidebarHit::Row(_)) => true,
+            Self::Sidebar(SidebarHit::Search | SidebarHit::Edge) => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SidebarHit {
     // By its place among the rows the sidebar was given.
     Row(usize),
     // The field over the rows, its icon with it.
     Search,
+    // Its right edge, which a drag moves.
+    Edge,
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_keys::Action;
+
+    use super::{Hit, SidebarHit};
+
+    #[test]
+    fn a_button_and_a_row_show_the_pointer_and_the_search_field_and_the_edge_do_not() {
+        assert!(Hit::Button(Action::NewTab).shows_the_pointer());
+        assert!(Hit::Sidebar(SidebarHit::Row(0)).shows_the_pointer());
+        assert!(!Hit::Sidebar(SidebarHit::Search).shows_the_pointer());
+        assert!(!Hit::Sidebar(SidebarHit::Edge).shows_the_pointer());
+    }
 }

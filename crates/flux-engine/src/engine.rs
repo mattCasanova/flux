@@ -1,5 +1,5 @@
 use flux_config::Config;
-use flux_input::Input;
+use flux_input::{Input, PointerShape};
 use flux_math::PixelSize;
 use flux_renderer::Renderer;
 use flux_theme::Themes;
@@ -14,6 +14,8 @@ pub(crate) struct Engine {
     window: Window,
     renderer: Renderer,
     state: State,
+    // What the window was last told, so it is told only of a change.
+    pointer_shape: PointerShape,
 }
 
 impl Engine {
@@ -42,6 +44,7 @@ impl Engine {
             window,
             renderer,
             state,
+            pointer_shape: PointerShape::default(),
         })
     }
 }
@@ -69,6 +72,11 @@ impl App for Engine {
         }
         if self.state.input(input, &self.renderer) {
             self.window.request_redraw();
+        }
+        let shape = self.state.pointer_shape(&self.renderer);
+        if shape != self.pointer_shape {
+            self.window.set_pointer(shape);
+            self.pointer_shape = shape;
         }
     }
 

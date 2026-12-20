@@ -6,7 +6,7 @@ use flux_math::{Point, Rect};
 use super::Sidebar;
 use crate::constants::{
     FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_INSET, ROW_PADDING,
-    SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING, TEXT_SIZE,
+    SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING, TEXT_SIZE,
 };
 use crate::hit::{Hit, SidebarHit};
 use crate::icon_button::IconButton;
@@ -47,7 +47,12 @@ impl View for Sidebar {
         draw_rows(bounds, context, list);
     }
 
+    // The edge reaches a little past the bounds, into what is beside
+    // the sidebar, so it is asked before anything there.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
+        if on_edge(bounds, at) {
+            return Some(Hit::Sidebar(SidebarHit::Edge));
+        }
         plus_rect(bounds)
             .and_then(|plus| PLUS.hit(plus, context, at))
             .or_else(|| search_rect(bounds).and_then(|search| self.search.hit(search, context, at)))
@@ -102,6 +107,14 @@ fn draw_rows(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
             },
         });
     }
+}
+
+// Either side of the right edge, from the sidebar's top to its foot.
+// Nothing of the sidebar's is as near its edge, so it hides none.
+fn on_edge(bounds: Rect, at: Point) -> bool {
+    (at.x - bounds.right()).abs() <= SIDEBAR_EDGE_REACH
+        && at.y >= bounds.origin.y
+        && at.y < bounds.bottom()
 }
 
 const fn head(bounds: Rect) -> Rect {
@@ -403,14 +416,49 @@ mod tests {
         for (at, why) in [
             (Point::new(4.0, 51.0), "in the head, left of the field"),
             (Point::new(193.0, 51.0), "between the field and the plus"),
-            (Point::new(226.0, 51.0), "right of the plus"),
+            (Point::new(225.0, 51.0), "right of the plus"),
             (Point::new(100.0, 70.0), "between the head and the rows"),
             (Point::new(100.0, 106.5), "in the gap between two rows"),
             (Point::new(100.0, 176.0), "under the last row"),
             (Point::new(3.0, 80.0), "left of a row"),
-            (Point::new(227.0, 80.0), "right of a row"),
+            (Point::new(226.0, 80.0), "right of a row"),
         ] {
             assert_eq!(hit(&given, BOUNDS, at), None, "{why}");
+        }
+    }
+
+    // The edge is at 230: the old Flux's 3 points either side of it,
+    // from the sidebar's top to its foot.
+    #[test]
+    fn a_point_within_reach_of_the_right_edge_hits_the_edge() {
+        let given = three();
+        let edge = Some(Hit::Sidebar(SidebarHit::Edge));
+        for x in [227.0, 229.5, 230.0, 233.0] {
+            assert_eq!(hit(&given, BOUNDS, Point::new(x, 300.0)), edge, "{x}");
+        }
+        assert_eq!(
+            hit(&given, BOUNDS, Point::new(230.0, 34.0)),
+            edge,
+            "its top"
+        );
+        assert_eq!(hit(&given, BOUNDS, Point::new(230.0, 599.0)), edge);
+        assert_eq!(
+            hit(&given, BOUNDS, Point::new(230.0, 51.0)),
+            edge,
+            "by the head"
+        );
+    }
+
+    #[test]
+    fn a_point_out_of_reach_of_the_edge_or_above_or_below_it_does_not_hit_it() {
+        let given = three();
+        for (x, y) in [
+            (226.5, 300.0),
+            (233.5, 300.0),
+            (230.0, 33.0),
+            (230.0, 600.0),
+        ] {
+            assert_eq!(hit(&given, BOUNDS, Point::new(x, y)), None, "{x}, {y}");
         }
     }
 

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use flux_input::PointerShape;
 use flux_math::num::f32_from_f64;
 use flux_math::{PixelSize, Scale, Size};
 use raw_window_handle::{
@@ -7,6 +8,7 @@ use raw_window_handle::{
 };
 
 use crate::constants::BUTTONS_WIDTH;
+use crate::os_input::cursor_icon;
 
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -54,6 +56,10 @@ impl Window {
 
     pub fn request_redraw(&self) {
         self.inner.request_redraw();
+    }
+
+    pub fn set_pointer(&self, shape: PointerShape) {
+        self.inner.set_cursor(cursor_icon(shape));
     }
 }
 

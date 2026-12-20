@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use flux_config::Sidebar as SidebarSettings;
 use flux_drawlist::DrawList;
 use flux_font::Measure;
-use flux_input::{Button, Input, KeyInput, Modifiers, Press};
+use flux_input::{Button, Input, KeyInput, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Mux, Step};
 use flux_theme::Theme;
-use flux_views::{Context, Hit, Root, Sidebar, View};
+use flux_views::{Context, Hit, Root, Sidebar, SidebarHit, View};
 
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
@@ -81,6 +81,14 @@ impl State {
                 button: Button::Left,
                 press: Press::Pressed,
             } => self.press(text),
+            // What was held is let go, and what is under the pointer
+            // is marked again. The window losing the keyboard lets go
+            // too: the button's release may go to another window.
+            Input::Button {
+                button: Button::Left,
+                press: Press::Released,
+            }
+            | Input::FocusLost => self.sidebar.let_go(),
             // A new scale: the layout is in points and stays, and the
             // renderer draws it again at the new size. Shown: macOS gives
             // no frame to draw into until the window is on screen, so the
@@ -90,11 +98,7 @@ impl State {
                 self.quit();
                 false
             }
-            Input::Button { .. }
-            | Input::Wheel(_)
-            | Input::FocusGained
-            | Input::FocusLost
-            | Input::Hidden => false,
+            Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::Hidden => false,
         }
     }
 
@@ -170,16 +174,52 @@ impl State {
     }
 
     // What is under the pointer is what the views mark there, so the
-    // pointer coming onto a thing, or off it, is all that redraws.
+    // pointer coming onto a thing that shows it, or off one, is all
+    // that redraws.
+    // While a part holds the pointer, a move is that part's and
+    // nothing is asked what is under it.
     fn point(&mut self, pointer: Option<Point>, text: &dyn Measure) -> bool {
-        let before = self.under_the_pointer(text);
+        if self.sidebar.holds_pointer() {
+            self.pointer = pointer;
+            // The sidebar's left is the window's.
+            return pointer.is_some_and(|at| self.sidebar.drag(at.x));
+        }
+        let before = self.shown_under_the_pointer(text);
         self.pointer = pointer;
-        self.under_the_pointer(text) != before
+        self.shown_under_the_pointer(text) != before
     }
 
+    // What under the pointer is drawn differently for its being
+    // there: a move onto, or off, anything else redraws nothing.
+    fn shown_under_the_pointer(&self, text: &dyn Measure) -> Option<Hit> {
+        self.under_the_pointer(text)
+            .filter(|hit| hit.shows_the_pointer())
+    }
+
+    // Nothing, while a part holds the pointer: no row is marked and
+    // no tooltip shown under a pointer that is dragging.
     fn under_the_pointer(&self, text: &dyn Measure) -> Option<Hit> {
-        let at = self.pointer?;
+        let at = self.free_pointer()?;
         self.root().hit(self.bounds(), self.context(text), at)
+    }
+
+    const fn free_pointer(&self) -> Option<Point> {
+        if self.sidebar.holds_pointer() {
+            None
+        } else {
+            self.pointer
+        }
+    }
+
+    // The old Flux's: the resize arrows over the sidebar's edge and
+    // for as long as it is held, wherever the pointer goes.
+    pub(crate) fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {
+        let on_the_edge = Some(Hit::Sidebar(SidebarHit::Edge));
+        if self.sidebar.holds_pointer() || self.under_the_pointer(text) == on_the_edge {
+            PointerShape::SplitAcross
+        } else {
+            PointerShape::Arrow
+        }
     }
 
     // Built for one draw or one hit: it holds nothing of its own.
@@ -193,7 +233,7 @@ impl State {
     fn context<'a>(&'a self, text: &'a dyn Measure) -> Context<'a> {
         Context {
             theme: &self.theme,
-            pointer: self.pointer,
+            pointer: self.free_pointer(),
             keymap: &self.keymap,
             text,
             tabs: &self.mux,
@@ -217,7 +257,7 @@ mod tests {
     use flux_config::{Config, Sidebar};
     use flux_drawlist::DrawList;
     use flux_font::{Font, Measure};
-    use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press};
+    use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
     use flux_mux::{Tab, TabId};
@@ -257,6 +297,10 @@ mod tests {
 
         fn drawn(&self) -> DrawList {
             self.draw_list(&HalfItsSize)
+        }
+
+        fn shape(&self) -> PointerShape {
+            self.pointer_shape(&HalfItsSize)
         }
     }
 
@@ -1035,14 +1079,185 @@ mod tests {
     }
 
     #[test]
-    fn the_pointer_moving_along_the_search_field_draws_nothing_new() {
+    fn the_pointer_coming_onto_the_search_field_or_off_it_draws_nothing_new() {
         let mut state = flux();
-        assert!(state.given(Input::PointerMoved(ON_THE_SEARCH)));
+        assert!(!state.given(Input::PointerMoved(ON_THE_SEARCH)));
         let along_it = Point::new(60.0, 45.0);
+        assert!(!state.given(Input::PointerMoved(along_it)));
+        assert!(!state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+        assert!(!state.given(Input::PointerMoved(ON_THE_SEARCH)));
+        assert!(state.given(Input::PointerMoved(ON_THE_FIRST_ROW)), "a row");
+        assert!(state.given(Input::PointerMoved(ON_THE_SEARCH)), "off it");
+    }
+
+    const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
+    const LEFT_RELEASE: Input = Input::Button {
+        button: Button::Left,
+        press: Press::Released,
+    };
+
+    // Where a test does not ask whether the move drew anything.
+    fn point_at(state: &mut State, at: Point) {
+        let _redrawn = state.given(Input::PointerMoved(at));
+    }
+
+    // With the sidebar's edge held, after a press on it.
+    fn holding_the_edge() -> State {
+        let mut state = flux();
         assert!(
-            !state.given(Input::PointerMoved(along_it)),
-            "the same field"
+            !click(&mut state, ON_THE_EDGE),
+            "a press alone draws nothing"
         );
+        state
+    }
+
+    fn sidebar_width(state: &State) -> Option<f32> {
+        sidebar_drawn(state).map(|sidebar| sidebar.size.width)
+    }
+
+    #[test]
+    fn the_pointer_is_the_resize_arrows_over_the_sidebars_edge_and_an_arrow_elsewhere() {
+        let mut state = flux();
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        assert!(
+            !state.given(Input::PointerMoved(ON_THE_EDGE)),
+            "the shape is the window's to show: nothing is drawn"
+        );
+        assert_eq!(state.shape(), PointerShape::SplitAcross);
+        for elsewhere in [IN_THE_MAIN_AREA, ON_THE_FIRST_ROW, ON_THE_BUTTON] {
+            point_at(&mut state, elsewhere);
+            assert_eq!(state.shape(), PointerShape::Arrow, "{elsewhere:?}");
+        }
+        point_at(&mut state, ON_THE_EDGE);
+        assert!(!state.given(Input::PointerLeft));
+        assert_eq!(state.shape(), PointerShape::Arrow, "off the window");
+    }
+
+    #[test]
+    fn a_hidden_sidebar_has_no_edge_to_take_hold_of() {
+        let mut state = hidden();
+        assert!(!click(&mut state, ON_THE_EDGE));
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        assert!(!state.given(Input::PointerMoved(Point::new(400.0, 300.0))));
+        state.run(Action::ToggleSidebar);
+        assert_eq!(sidebar_width(&state), Some(230.0));
+    }
+
+    #[test]
+    fn dragging_the_edge_makes_the_sidebar_as_wide_as_where_the_pointer_is() {
+        let mut state = holding_the_edge();
+        assert_eq!(
+            sidebar_width(&state),
+            Some(230.0),
+            "a press alone moves nothing"
+        );
+        assert!(state.given(Input::PointerMoved(Point::new(300.4, 310.0))));
+        assert_eq!(sidebar_width(&state), Some(300.0));
+        let theme = theme();
+        let main = state
+            .drawn()
+            .rects()
+            .filter(|&(_, color)| color == theme.background)
+            .map(|(rect, _)| rect)
+            .last();
+        assert_eq!(main, Some(Rect::new(300.0, 34.0, 700.0, 566.0)));
+        assert!(
+            !state.given(Input::PointerMoved(Point::new(299.8, 400.0))),
+            "the same whole point draws nothing new"
+        );
+        assert!(state.given(Input::PointerMoved(Point::new(150.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(150.0));
+    }
+
+    #[test]
+    fn a_drag_stops_at_the_narrowest_and_the_widest_a_drag_makes_it() {
+        let mut state = holding_the_edge();
+        assert!(state.given(Input::PointerMoved(Point::new(5.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(120.0));
+        assert!(state.given(Input::PointerMoved(Point::new(900.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(480.0));
+    }
+
+    #[test]
+    fn letting_go_of_the_edge_leaves_the_sidebar_as_wide_as_it_was_dragged() {
+        let mut state = holding_the_edge();
+        assert!(state.given(Input::PointerMoved(Point::new(300.0, 300.0))));
+        assert!(
+            state.given(LEFT_RELEASE),
+            "what is under the pointer shows again"
+        );
+        assert_eq!(
+            state.shape(),
+            PointerShape::SplitAcross,
+            "still on the edge"
+        );
+        assert!(!state.given(Input::PointerMoved(Point::new(500.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(300.0), "no longer held");
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        assert!(!state.given(LEFT_RELEASE), "nothing was held");
+    }
+
+    // The drag began on the edge and stays the edge's: nothing asks
+    // what the pointer crosses on its way.
+    #[test]
+    fn a_held_edge_keeps_the_pointer_from_everything_it_crosses() {
+        let mut state = with_tabs(2);
+        assert!(!click(&mut state, ON_THE_EDGE));
+        assert!(state.given(Input::PointerMoved(ON_THE_FIRST_ROW)));
+        assert_eq!(hovered(&state), [], "no row is marked under a drag");
+        assert_eq!(
+            state.shape(),
+            PointerShape::SplitAcross,
+            "far from the edge"
+        );
+        point_at(&mut state, ON_THE_BUTTON);
+        assert_eq!(said(&state).len(), 3, "the field, two rows, no tooltip");
+        assert_eq!(
+            washes(&state),
+            [WASH],
+            "the button's own, for a shown sidebar"
+        );
+        assert!(state.given(LEFT_RELEASE));
+        assert_eq!(
+            said(&state).len(),
+            5,
+            "let go on the button, its tooltip shows"
+        );
+    }
+
+    #[test]
+    fn the_window_losing_the_keyboard_lets_go_of_the_edge() {
+        let mut state = holding_the_edge();
+        assert!(state.given(Input::FocusLost));
+        assert!(!state.given(Input::PointerMoved(Point::new(400.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(230.0));
+        assert!(!state.given(Input::FocusLost), "nothing was held");
+    }
+
+    #[test]
+    fn the_pointer_leaving_the_window_does_not_let_go_of_the_edge() {
+        let mut state = holding_the_edge();
+        assert!(!state.given(Input::PointerLeft));
+        assert_eq!(state.shape(), PointerShape::SplitAcross);
+        assert!(state.given(Input::PointerMoved(Point::new(180.0, 300.0))));
+        assert_eq!(sidebar_width(&state), Some(180.0));
+    }
+
+    #[test]
+    fn hiding_the_sidebar_while_its_edge_is_held_ends_the_drag() {
+        let mut state = holding_the_edge();
+        state.run(Action::ToggleSidebar);
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        assert!(!state.given(Input::PointerMoved(Point::new(400.0, 300.0))));
+        state.run(Action::ToggleSidebar);
+        assert_eq!(sidebar_width(&state), Some(230.0));
+    }
+
+    #[test]
+    fn a_press_on_the_edge_takes_the_caret_from_the_search_field() {
+        let mut state = searching();
+        assert!(click(&mut state, ON_THE_EDGE));
+        assert_eq!(caret(&state), None);
     }
 
     #[test]
