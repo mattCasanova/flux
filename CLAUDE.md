@@ -81,7 +81,7 @@ renderer turns points back into pixels as it draws.
   holds colored rects, lines of `Text`, and `Icon` names, in points,
   in the order added. `Text` holds a `Font` and a `Color`. An
   `Outline` is a stroke just inside a rect. An `Icon` is a name
-  (`PanelLeft`, `Plus`); the renderer maps the name to Lucide's SVG.
+  (`PanelLeft`, `Plus`, `Search`); the renderer maps the name to Lucide's SVG.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
 - `flux-file`: reads one of Flux's own TOML files up to its table, so
@@ -201,15 +201,43 @@ renderer turns points back into pixels as it draws.
   same hit means one thing to a left press, another to a right one
   and another to a resting pointer, and the engine decides which; a
   new thing to press is a new variant, and the compiler asks the
-  engine for its arm. Views hold no state: the engine rebuilds them from
-  its own (`Root { sidebar_shown }`) on every change. `Root` lays a
+  engine for its arm. What is on screen is one of three kinds
+  (Matt, 2026-12-20). What Flux is about (the `Mux`, the settings, the
+  theme, the keymap) is a crate of its own that draws nothing. A
+  thing on screen with state of its own is one object that holds its
+  state, takes its input and draws itself (`TextField`): no second
+  type holds its state for it, and `draw(&self)` cannot change it. A
+  thing on screen with none is a plain value built for one draw and
+  dropped (`IconButton`, `Tooltip`, `TitleBar`, `Root`). Nothing that
+  can be worked out is stored: the mark under the pointer is worked
+  out at each draw. The `Sidebar` is still two types, a view here
+  and its state in the engine; they become one in the next step.
+  `Root` lays a
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
   the sidebar and the main area start below it. The `Sidebar` draws a
-  row for each tab, in the mux's order and called by its title, with
-  the one in front marked and the row under the pointer marked
-  fainter, down to the last row that fits whole; the plus in its head
-  opens a tab. Every button that is
+  head, then a row for each tab. The head is a band of the theme's
+  `background` (the rows lie on `tab_bg`) with a line under it: the
+  search field from its left, and at its right the plus that opens a
+  tab. The rows are in the mux's order and called by their titles,
+  with the one in front marked and the row under the pointer marked
+  fainter, down to the last row that fits whole. A `TextField` is one
+  line to type in (`text_field.rs`, and `text_field/draw.rs` for its
+  drawing): it holds what was typed, where the caret is and whether
+  the keys go to it (`focus`, `blur`), with the line editing of the
+  old Flux's `flux-input` (less its history, undo and completion,
+  which are the shell's box's) and the keys of its naming field.
+  `key` takes a key and says what it did (`Answer`): `Edited`,
+  `Nothing`, or `Enter` or `Escape`, which only its owner can act
+  on; without the keys it takes none. It holds one line: control
+  characters and line breaks are left out. It draws an icon, then
+  the words, or its placeholder while there are none, and a caret
+  only while it has the keys. While typing, the words before the
+  caret keep their end in view and those after it are cut where the
+  field ends, as in the old Flux. It has no box: what it is drawn on
+  is its background. Whoever owns one gives it its keys and its
+  place.
+  Every button that is
   an icon is an `IconButton`: an icon, the `Action` a click runs, and
   whether it is `on`. It draws the old Flux's wash behind the icon
   while the pointer is on it or it is on, as the sidebar's button is
@@ -240,8 +268,8 @@ renderer turns points back into pixels as it draws.
   `DrawList`. `State` routes and holds no rules: an area with state
   of its own is a type of its own beside it, with private fields,
   that `State` owns and hands its hits to (`Sidebar` in `sidebar.rs`:
-  whether it shows, how wide, what its rows are and what a press on
-  one does). The old Flux's app was one type across a hundred files,
+  whether it shows, how wide, what its rows are, what a press on one
+  does, and its search `TextField`). The old Flux's app was one type across a hundred files,
   each free to reach every field; here the compiler keeps the parts
   apart. A rule lives in the part or the model crate, never in an
   arm of `State`. The engine loads the theme at start: the one
@@ -256,7 +284,13 @@ renderer turns points back into pixels as it draws.
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a button, and later the menu and the command palette. A
-  press on anything else goes to its part (`State::press`). Every way out
+  press on anything else goes to its part (`State::press`). A key
+  goes to the keymap first: a chord's action runs whatever has the
+  keys, and only a key with no action is typing, which goes to the
+  sidebar's search field while it has them. A press on the field
+  gives it the keys; Escape, a press anywhere else, or hiding the
+  sidebar takes them away, and what was typed stays. Nothing is
+  searched yet: that waits for groups. Every way out
   goes through `State::quit`, where Flux will ask first while a
   program runs. New, close, next and previous tab are the mux's,
   run from here; a new tab refused (`TabsFull`) is a warning in the

@@ -5,10 +5,6 @@ use flux_keys::Action;
 // another to a right one and another to a pointer resting on it, and
 // only the engine knows the rest of what that takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(
-    variant_size_differences,
-    reason = "a hit is one small value made for a pointer event and dropped; boxing a row's place to even the sizes would cost more than it saves"
-)]
 pub enum Hit {
     // A button that does one fixed thing, wherever it is drawn.
     Button(Action),
@@ -19,4 +15,6 @@ pub enum Hit {
 pub enum SidebarHit {
     // By its place among the rows the sidebar was given.
     Row(usize),
+    // The field over the rows, its icon with it.
+    Search,
 }

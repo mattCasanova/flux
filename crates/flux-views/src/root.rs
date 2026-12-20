@@ -5,6 +5,7 @@ use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::Hit;
 use crate::main_area::MainArea;
 use crate::sidebar::Sidebar;
+use crate::text_field::TextField;
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
 
@@ -16,6 +17,8 @@ pub struct Root<'a> {
     // The tabs' titles in the mux's order, and which is in front.
     pub tab_titles: &'a [&'a str],
     pub current_tab: usize,
+    // The sidebar's search field, which draws itself.
+    pub search: &'a TextField,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +40,7 @@ impl Root<'_> {
         Sidebar {
             titles: self.tab_titles,
             current: self.current_tab,
+            search: self.search,
         }
     }
 
@@ -112,18 +116,24 @@ mod tests {
 
     use super::{Layout, Root};
     use crate::hit::{Hit, SidebarHit};
+    use crate::sidebar::search_field;
+    use crate::text_field::TextField;
     use crate::view::View;
     use crate::view::tests::{SIDEBAR_CHORD, given};
     use flux_keys::Action;
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
+    const EMPTY: TextField = search_field();
     const SHOWN: Root<'static> = Root {
         sidebar_shown: true,
         sidebar_width: 230.0,
         window_buttons_width: 78.0,
         tab_titles: &["flux"],
         current_tab: 0,
+        search: &EMPTY,
     };
+    const PLACEHOLDER: &str = "Search tabs...";
+    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
     const HIDDEN: Root<'static> = Root {
         sidebar_shown: false,
         ..SHOWN
@@ -196,9 +206,11 @@ mod tests {
                     given.theme.ui.tab_text.with_alpha(0.18)
                 ),
                 (Rect::new(0.0, 34.0, 230.0, 566.0), given.theme.ui.tab_bg),
+                (Rect::new(0.0, 34.0, 230.0, 34.0), given.theme.background),
+                (Rect::new(0.0, 67.0, 230.0, 1.0), given.theme.ui.divider),
                 (Rect::new(229.0, 34.0, 1.0, 566.0), given.theme.ui.divider),
                 (
-                    Rect::new(6.0, 68.0, 218.0, 32.0),
+                    Rect::new(6.0, 74.0, 218.0, 32.0),
                     given.theme.ui.tab_focused_bg
                 ),
                 (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
@@ -215,8 +227,13 @@ mod tests {
                 ),
                 (
                     Icon::Plus,
-                    Rect::new(16.0, 46.0, 16.0, 16.0),
+                    Rect::new(201.0, 43.0, 16.0, 16.0),
                     given.theme.ui.tab_text
+                ),
+                (
+                    Icon::Search,
+                    Rect::new(8.0, 43.0, 16.0, 16.0),
+                    given.theme.ui.input_dim
                 ),
             ]
         );
@@ -252,7 +269,12 @@ mod tests {
         let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
         assert_eq!(
             said,
-            ["flux", "Toggle sidebar", &SIDEBAR_CHORD.to_symbols()]
+            [
+                PLACEHOLDER,
+                "flux",
+                "Toggle sidebar",
+                &SIDEBAR_CHORD.to_symbols()
+            ]
         );
     }
 
@@ -266,7 +288,8 @@ mod tests {
                 list.rects()
                     .all(|(_, color)| color != given.theme.ui.popup_bg)
             );
-            assert_eq!(list.texts().count(), 1, "the tab's name and no more");
+            let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
+            assert_eq!(said, [PLACEHOLDER, "flux"], "and no more");
         }
     }
 
@@ -295,34 +318,39 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebars_row_and_plus_are_hit_only_while_it_is_shown() {
+    fn the_sidebars_row_search_field_and_plus_are_hit_only_while_it_is_shown() {
         let given = given();
         let on_the_row = Point::new(100.0, 80.0);
-        let on_the_plus = Point::new(24.0, 54.0);
+        let on_the_search = Point::new(100.0, 51.0);
         assert_eq!(
             SHOWN.hit(WINDOW, given.context(None), on_the_row),
             Some(Hit::Sidebar(SidebarHit::Row(0)))
         );
         assert_eq!(
-            SHOWN.hit(WINDOW, given.context(None), on_the_plus),
+            SHOWN.hit(WINDOW, given.context(None), on_the_search),
+            Some(Hit::Sidebar(SidebarHit::Search))
+        );
+        assert_eq!(
+            SHOWN.hit(WINDOW, given.context(None), ON_THE_PLUS),
             Some(Hit::Button(Action::NewTab))
         );
-        assert_eq!(HIDDEN.hit(WINDOW, given.context(None), on_the_row), None);
-        assert_eq!(HIDDEN.hit(WINDOW, given.context(None), on_the_plus), None);
+        for at in [on_the_row, on_the_search, ON_THE_PLUS] {
+            assert_eq!(HIDDEN.hit(WINDOW, given.context(None), at), None);
+        }
     }
 
     #[test]
     fn with_the_pointer_on_the_plus_its_tooltip_is_drawn_last() {
         let given = given();
         let mut list = DrawList::new();
-        SHOWN.draw(
-            WINDOW,
-            given.context(Some(Point::new(24.0, 54.0))),
-            &mut list,
-        );
+        SHOWN.draw(WINDOW, given.context(Some(ON_THE_PLUS)), &mut list);
         let on_top = list.rects().last().map(|(_, color)| color);
         assert_eq!(on_top, Some(given.theme.ui.popup_bg));
         let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
-        assert_eq!(said, ["flux", "New tab"], "no key is bound in this keymap");
+        assert_eq!(
+            said,
+            [PLACEHOLDER, "flux", "New tab"],
+            "no key is bound in this keymap"
+        );
     }
 }

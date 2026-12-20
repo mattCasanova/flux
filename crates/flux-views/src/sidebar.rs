@@ -4,21 +4,25 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 
 use crate::constants::{
-    ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_INSET, ROW_PADDING, SIDEBAR_HEAD,
-    SIDEBAR_TOP_PADDING, TEXT_SIZE,
+    FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_INSET, ROW_PADDING,
+    SEARCH_PLACEHOLDER, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING, TEXT_SIZE,
 };
 use crate::hit::{Hit, SidebarHit};
 use crate::icon_button::IconButton;
+use crate::text_field::TextField;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
-// A row a tab, in the mux's order, each called by its title. The tab
-// in front is marked, and so, fainter, is the row under the pointer.
-// The plus over the rows opens another tab.
+// A head, then a row a tab. The head is a band of the window's own
+// color with the search field and, at its right, the plus that opens
+// another tab. The rows are in the mux's order, each called by its
+// title: the tab in front is marked, and so, fainter, is the row
+// under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Sidebar<'a> {
     pub(crate) titles: &'a [&'a str],
     pub(crate) current: usize,
+    pub(crate) search: &'a TextField,
 }
 
 const FONT: Font = Font {
@@ -26,6 +30,17 @@ const FONT: Font = Font {
     size: TEXT_SIZE,
     weight: Weight::Regular,
 };
+
+// The sidebar's search field, as whoever owns the sidebar's state
+// makes it, until the sidebar is one object that holds its own.
+#[must_use]
+pub const fn search_field() -> TextField {
+    TextField::new(
+        Icon::Search,
+        SEARCH_PLACEHOLDER,
+        Hit::Sidebar(SidebarHit::Search),
+    )
+}
 
 const PLUS: IconButton = IconButton {
     icon: Icon::Plus,
@@ -37,15 +52,28 @@ impl Sidebar<'_> {
     pub(crate) fn tooltip(bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
         plus_rect(bounds).and_then(|plus| PLUS.tooltip(plus, context))
     }
+
+    // The head's band is the window's color, as the main area is, so
+    // the line down the sidebar's edge is drawn after it and runs the
+    // sidebar's whole height: the band stays the sidebar's.
+    fn draw_ground(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+        let ui = &context.theme.ui;
+        list.rect(bounds, ui.tab_bg);
+        list.rect(head(bounds), context.theme.background);
+        list.rect(head_line(bounds), ui.divider);
+        list.rect(edge(bounds), ui.divider);
+    }
 }
 
 impl View for Sidebar<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let ui = &context.theme.ui;
-        list.rect(bounds, ui.tab_bg);
-        list.rect(edge(bounds), ui.divider);
+        Self::draw_ground(bounds, context, list);
         if let Some(plus) = plus_rect(bounds) {
             PLUS.draw(plus, context, list);
+        }
+        if let Some(search) = search_rect(bounds) {
+            self.search.draw(search, context, list);
         }
         for (index, (&title, row)) in self.titles.iter().zip(rows(bounds)).enumerate() {
             let in_front = index == self.current;
@@ -80,6 +108,7 @@ impl View for Sidebar<'_> {
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         plus_rect(bounds)
             .and_then(|plus| PLUS.hit(plus, context, at))
+            .or_else(|| search_rect(bounds).and_then(|search| self.search.hit(search, context, at)))
             .or_else(|| {
                 rows(bounds)
                     .take(self.titles.len())
@@ -89,17 +118,49 @@ impl View for Sidebar<'_> {
     }
 }
 
-// Its icon over the left edge of the rows' words, in the middle of
-// the head. None where the sidebar has no room for it.
+const fn head(bounds: Rect) -> Rect {
+    Rect::new(
+        bounds.origin.x,
+        bounds.origin.y,
+        bounds.size.width,
+        SIDEBAR_HEAD.min(bounds.size.height),
+    )
+}
+
+// Inside the head's foot, between it and the rows.
+fn head_line(bounds: Rect) -> Rect {
+    let head = head(bounds);
+    let height = LINE.min(head.size.height);
+    Rect::new(
+        head.origin.x,
+        head.bottom() - height,
+        head.size.width,
+        height,
+    )
+}
+
+// At the head's right, as far from the sidebar's edge line as a row
+// is, in the middle of the head. None where the sidebar has no room
+// for it.
 fn plus_rect(bounds: Rect) -> Option<Rect> {
     let side = ICON_SIZE + 2.0 * ICON_PADDING;
     let plus = Rect::new(
-        bounds.origin.x + ROW_INSET + ROW_PADDING - ICON_PADDING,
-        bounds.origin.y + SIDEBAR_TOP_PADDING + (SIDEBAR_HEAD - side) / 2.0,
+        bounds.right() - LINE - ROW_INSET - side,
+        bounds.origin.y + (SIDEBAR_HEAD - side) / 2.0,
         side,
         side,
     );
-    (plus.right() <= bounds.right() && plus.bottom() <= bounds.bottom()).then_some(plus)
+    (plus.origin.x >= bounds.origin.x && plus.bottom() <= bounds.bottom()).then_some(plus)
+}
+
+// The head's whole height, so the field is easy to press, from inside
+// the sidebar's left to just short of the plus. None where that
+// leaves no room for words after its icon.
+fn search_rect(bounds: Rect) -> Option<Rect> {
+    let plus = plus_rect(bounds)?;
+    let left = bounds.origin.x + SIDEBAR_HEAD_INSET;
+    let width = plus.origin.x - FIELD_GAP - left;
+    (width > ICON_SIZE + FIELD_GAP).then(|| Rect::new(left, bounds.origin.y, width, SIDEBAR_HEAD))
 }
 
 // Where each row goes, down to the last that fits whole: as in the
@@ -121,7 +182,7 @@ fn first_row(bounds: Rect) -> Rect {
     let Rect { origin, size } = bounds;
     Rect::new(
         origin.x + ROW_INSET,
-        origin.y + SIDEBAR_TOP_PADDING + SIDEBAR_HEAD,
+        origin.y + SIDEBAR_HEAD + SIDEBAR_TOP_PADDING,
         (size.width - 2.0 * ROW_INSET).max(0.0),
         ROW_HEIGHT,
     )
@@ -141,27 +202,34 @@ fn edge(bounds: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use flux_color::Color;
-    use flux_drawlist::DrawList;
+    use flux_drawlist::{DrawList, Icon};
     use flux_font::Weight;
-    use flux_math::Rect;
-
-    use flux_drawlist::Icon;
     use flux_keys::Action;
-    use flux_math::Point;
+    use flux_math::{Point, Rect};
 
-    use super::{Sidebar, edge, first_row, plus_rect};
+    use super::{Sidebar, edge, first_row, plus_rect, search_field, search_rect};
+    use crate::constants::SEARCH_PLACEHOLDER;
     use crate::hit::{Hit, SidebarHit};
+    use crate::text_field::TextField;
     use crate::view::View;
     use crate::view::tests::{Given, given};
 
     const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
+    const EMPTY: TextField = search_field();
     const THREE: Sidebar<'static> = Sidebar {
         titles: &["flux", "games", "~"],
         current: 1,
+        search: &EMPTY,
     };
-    const ON_THE_PLUS: Point = Point::new(24.0, 54.0);
+    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+    const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
     const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
+    const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
     const ON_THE_THIRD_ROW: Point = Point::new(100.0, 150.0);
+    const SECOND_ROW: Rect = Rect::new(6.0, 107.0, 218.0, 32.0);
+    const THIRD_ROW: Rect = Rect::new(6.0, 140.0, 218.0, 32.0);
+    // The background, the head, its line and the edge line.
+    const BEFORE_THE_MARKS: usize = 4;
 
     fn drawn(titles: &[&str], current: usize, given: &Given) -> DrawList {
         drawn_under(titles, current, given, None)
@@ -173,10 +241,19 @@ mod tests {
         given: &Given,
         pointer: Option<Point>,
     ) -> DrawList {
-        let sidebar = Sidebar { titles, current };
+        let sidebar = Sidebar {
+            titles,
+            current,
+            ..THREE
+        };
         let mut list = DrawList::new();
         sidebar.draw(BOUNDS, given.context(pointer), &mut list);
         list
+    }
+
+    // The rows' words: the search field's come first.
+    fn titles(list: &DrawList) -> impl Iterator<Item = &flux_drawlist::Text> {
+        list.texts().skip(1)
     }
 
     fn hit(sidebar: Sidebar<'_>, bounds: Rect, at: Point) -> Option<Hit> {
@@ -184,33 +261,123 @@ mod tests {
     }
 
     #[test]
-    fn the_plus_is_in_the_head_with_its_icon_over_the_left_of_the_rows_words() {
-        assert_eq!(plus_rect(BOUNDS), Some(Rect::new(10.0, 40.0, 28.0, 28.0)));
+    fn the_head_is_a_band_of_the_window_s_color_with_a_line_under_it() {
         let given = given();
-        let list = drawn(&["flux"], 0, &given);
-        let icons: Vec<_> = list.icons().collect();
+        let list = drawn(&[], 0, &given);
         assert_eq!(
-            icons,
-            [(
-                Icon::Plus,
-                Rect::new(16.0, 46.0, 16.0, 16.0),
-                given.theme.ui.tab_text
-            )]
+            list.rects().collect::<Vec<_>>(),
+            [
+                (BOUNDS, given.theme.ui.tab_bg),
+                (Rect::new(0.0, 34.0, 230.0, 34.0), given.theme.background),
+                (Rect::new(0.0, 67.0, 230.0, 1.0), given.theme.ui.divider),
+                (Rect::new(229.0, 34.0, 1.0, 566.0), given.theme.ui.divider),
+            ]
         );
-        let words = list.texts().next().map(|text| text.origin.x);
-        assert_eq!(words, Some(16.0));
+        assert_ne!(given.theme.background, given.theme.ui.tab_bg);
+    }
+
+    // The head is the main area's color: without the line between
+    // them the two would run together.
+    #[test]
+    fn the_edge_line_is_drawn_over_the_head_so_it_runs_the_sidebars_whole_height() {
+        let given = given();
+        let list = drawn(&[], 0, &given);
+        let rects: Vec<Rect> = list.rects().map(|(rect, _)| rect).collect();
+        let band = Rect::new(0.0, 34.0, 230.0, 34.0);
+        let head = rects.iter().position(|rect| *rect == band);
+        let line = rects.iter().position(|rect| *rect == edge(BOUNDS));
+        assert!(head.is_some() && head < line, "{head:?} then {line:?}");
+        assert_eq!(edge(BOUNDS), Rect::new(229.0, 34.0, 1.0, 566.0));
     }
 
     #[test]
-    fn a_sidebar_with_no_room_for_the_plus_has_none() {
+    fn a_sidebar_shorter_than_its_head_keeps_the_band_inside_it() {
+        let short = Rect::new(0.0, 34.0, 230.0, 20.0);
+        let mut list = DrawList::new();
+        THREE.draw(short, given().context(None), &mut list);
+        let band = list.rects().nth(1).map(|(rect, _)| rect);
+        assert_eq!(band, Some(short));
+    }
+
+    #[test]
+    fn the_plus_is_at_the_right_of_the_head_in_its_middle() {
+        assert_eq!(plus_rect(BOUNDS), Some(Rect::new(195.0, 37.0, 28.0, 28.0)));
+        let given = given();
+        let list = drawn(&["flux"], 0, &given);
+        let plus = list.icons().find(|(icon, ..)| *icon == Icon::Plus);
+        assert_eq!(
+            plus,
+            Some((
+                Icon::Plus,
+                Rect::new(201.0, 43.0, 16.0, 16.0),
+                given.theme.ui.tab_text
+            ))
+        );
+    }
+
+    #[test]
+    fn the_search_field_runs_from_the_head_s_left_to_just_short_of_the_plus() {
+        assert_eq!(search_rect(BOUNDS), Some(Rect::new(8.0, 34.0, 183.0, 34.0)));
+        let given = given();
+        let list = drawn(&["flux"], 0, &given);
+        let search = list.icons().find(|(icon, ..)| *icon == Icon::Search);
+        assert_eq!(
+            search,
+            Some((
+                Icon::Search,
+                Rect::new(8.0, 43.0, 16.0, 16.0),
+                given.theme.ui.input_dim
+            ))
+        );
+        let words = list.texts().next();
+        assert_eq!(
+            words.map(|text| (text.content.as_str(), text.origin.x, text.color)),
+            Some((SEARCH_PLACEHOLDER, 28.0, given.theme.ui.input_dim))
+        );
+    }
+
+    #[test]
+    fn what_is_typed_in_the_search_field_is_drawn_with_its_caret_while_searching() {
+        let given = given();
+        let mut typed = search_field();
+        assert!(typed.focus());
+        typed.insert("fl");
+        let sidebar = Sidebar {
+            search: &typed,
+            ..THREE
+        };
+        let mut list = DrawList::new();
+        sidebar.draw(BOUNDS, given.context(None), &mut list);
+        let words = list.texts().next().map(|text| text.content.as_str());
+        assert_eq!(words, Some("fl"));
+        let caret = list.rects().find(|(_, color)| *color == given.theme.cursor);
+        assert_eq!(
+            caret.map(|(rect, _)| rect),
+            Some(Rect::new(42.0, 43.0, 1.5, 16.0))
+        );
+    }
+
+    #[test]
+    fn a_sidebar_with_no_room_for_the_plus_has_neither_it_nor_the_search_field() {
         let narrow = Rect::new(0.0, 34.0, 30.0, 566.0);
         assert_eq!(plus_rect(narrow), None);
+        assert_eq!(search_rect(narrow), None);
         let short = Rect::new(0.0, 34.0, 230.0, 30.0);
         assert_eq!(plus_rect(short), None);
         let mut list = DrawList::new();
         THREE.draw(narrow, given().context(None), &mut list);
         assert_eq!(list.icons().count(), 0);
-        assert_eq!(hit(THREE, narrow, ON_THE_PLUS), None);
+        assert_eq!(hit(THREE, narrow, Point::new(15.0, 51.0)), None);
+    }
+
+    #[test]
+    fn a_sidebar_with_room_for_the_plus_alone_has_no_search_field() {
+        // 28 for the plus and its 7 from the right, 8 from the left,
+        // and 4 between: 13 points are left, fewer than an icon needs.
+        let narrow = Rect::new(0.0, 34.0, 60.0, 566.0);
+        assert!(plus_rect(narrow).is_some());
+        assert_eq!(search_rect(narrow), None);
+        assert_eq!(hit(THREE, narrow, Point::new(15.0, 51.0)), None);
     }
 
     #[test]
@@ -222,11 +389,19 @@ mod tests {
     }
 
     #[test]
+    fn a_point_on_the_search_field_or_its_icon_hits_search() {
+        let search = Some(Hit::Sidebar(SidebarHit::Search));
+        assert_eq!(hit(THREE, BOUNDS, ON_THE_SEARCH), search);
+        assert_eq!(hit(THREE, BOUNDS, Point::new(12.0, 51.0)), search);
+        assert_eq!(hit(THREE, BOUNDS, Point::new(100.0, 36.0)), search);
+    }
+
+    #[test]
     fn the_pointer_on_the_plus_marks_it_and_gives_its_tooltip() {
         let given = given();
         let list = drawn_under(&["flux"], 0, &given, Some(ON_THE_PLUS));
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
-        assert_eq!(washes, [Rect::new(10.0, 40.0, 28.0, 28.0)]);
+        assert_eq!(washes, [Rect::new(195.0, 37.0, 28.0, 28.0)]);
         let tooltip = Sidebar::tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
         assert_eq!(tooltip.map(|tip| tip.action), Some(Action::NewTab));
         assert_eq!(Sidebar::tooltip(BOUNDS, given.context(None)), None);
@@ -236,16 +411,19 @@ mod tests {
     fn a_point_on_a_row_hits_that_row() {
         let row = |row| Some(Hit::Sidebar(SidebarHit::Row(row)));
         assert_eq!(hit(THREE, BOUNDS, ON_THE_FIRST_ROW), row(0));
-        assert_eq!(hit(THREE, BOUNDS, Point::new(100.0, 110.0)), row(1));
+        assert_eq!(hit(THREE, BOUNDS, ON_THE_SECOND_ROW), row(1));
         assert_eq!(hit(THREE, BOUNDS, ON_THE_THIRD_ROW), row(2));
     }
 
     #[test]
-    fn a_point_off_the_rows_and_the_plus_hits_nothing() {
+    fn a_point_off_the_rows_the_search_field_and_the_plus_hits_nothing() {
         for (at, why) in [
-            (Point::new(100.0, 54.0), "in the head, beside the plus"),
-            (Point::new(100.0, 100.5), "in the gap between two rows"),
-            (Point::new(100.0, 170.0), "under the last row"),
+            (Point::new(4.0, 51.0), "in the head, left of the field"),
+            (Point::new(193.0, 51.0), "between the field and the plus"),
+            (Point::new(226.0, 51.0), "right of the plus"),
+            (Point::new(100.0, 70.0), "between the head and the rows"),
+            (Point::new(100.0, 106.5), "in the gap between two rows"),
+            (Point::new(100.0, 176.0), "under the last row"),
             (Point::new(3.0, 80.0), "left of a row"),
             (Point::new(227.0, 80.0), "right of a row"),
         ] {
@@ -261,53 +439,40 @@ mod tests {
         let faint = ui.tab_bg.between(ui.tab_focused_bg);
         assert_ne!(faint, ui.tab_focused_bg);
         assert_ne!(faint, ui.tab_bg);
-        let marks: Vec<_> = list.rects().skip(2).collect();
-        assert_eq!(
-            marks,
-            [
-                (Rect::new(6.0, 101.0, 218.0, 32.0), ui.tab_focused_bg),
-                (Rect::new(6.0, 134.0, 218.0, 32.0), faint),
-            ]
-        );
-        let colors: Vec<Color> = list.texts().map(|text| text.color).collect();
+        let marks: Vec<_> = list.rects().skip(BEFORE_THE_MARKS).collect();
+        assert_eq!(marks, [(SECOND_ROW, ui.tab_focused_bg), (THIRD_ROW, faint)]);
+        let colors: Vec<Color> = titles(&list).map(|text| text.color).collect();
         assert_eq!(colors, [ui.tab_text, ui.tab_focused_text, ui.tab_text]);
     }
 
     #[test]
     fn the_row_in_front_keeps_its_mark_under_the_pointer() {
         let given = given();
-        let on_it = Some(Point::new(100.0, 110.0));
-        let marks: Vec<_> = drawn_under(THREE.titles, 1, &given, on_it)
+        let marks: Vec<_> = drawn_under(THREE.titles, 1, &given, Some(ON_THE_SECOND_ROW))
             .rects()
-            .skip(2)
+            .skip(BEFORE_THE_MARKS)
             .collect();
-        assert_eq!(
-            marks,
-            [(
-                Rect::new(6.0, 101.0, 218.0, 32.0),
-                given.theme.ui.tab_focused_bg
-            )]
-        );
+        assert_eq!(marks, [(SECOND_ROW, given.theme.ui.tab_focused_bg)]);
     }
 
     #[test]
     fn a_row_that_would_end_past_the_foot_is_neither_drawn_nor_hit() {
         // Room for the first row and all but a point of the second.
-        let short = Rect::new(0.0, 34.0, 230.0, 98.0);
+        let short = Rect::new(0.0, 34.0, 230.0, 104.0);
         let mut list = DrawList::new();
         THREE.draw(short, given().context(None), &mut list);
-        let said: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
+        let said: Vec<&str> = titles(&list).map(|text| text.content.as_str()).collect();
         assert_eq!(said, ["flux"]);
         assert_eq!(
             hit(THREE, short, ON_THE_FIRST_ROW),
             Some(Hit::Sidebar(SidebarHit::Row(0)))
         );
-        assert_eq!(hit(THREE, short, Point::new(100.0, 110.0)), None);
+        assert_eq!(hit(THREE, short, ON_THE_SECOND_ROW), None);
     }
 
     #[test]
-    fn the_first_row_sits_below_the_head_inset_from_both_sides() {
-        assert_eq!(first_row(BOUNDS), Rect::new(6.0, 68.0, 218.0, 32.0));
+    fn the_first_row_sits_a_gap_below_the_head_inset_from_both_sides() {
+        assert_eq!(first_row(BOUNDS), Rect::new(6.0, 74.0, 218.0, 32.0));
     }
 
     #[test]
@@ -327,7 +492,7 @@ mod tests {
     fn a_title_is_drawn_in_the_middle_of_its_row() {
         let given = given();
         let list = drawn(&["flux"], 0, &given);
-        let texts: Vec<_> = list.texts().collect();
+        let texts: Vec<_> = titles(&list).collect();
         assert_eq!(texts.len(), 1);
         let title = texts[0];
         assert_eq!(title.content, "flux");
@@ -337,15 +502,14 @@ mod tests {
         );
         assert_eq!(title.origin.x, 16.0);
         let middle = title.origin.y + title.font.line_height() / 2.0;
-        assert!((middle - (68.0 + 16.0)).abs() < 1e-4, "{middle}");
+        assert!((middle - (74.0 + 16.0)).abs() < 1e-4, "{middle}");
     }
 
     #[test]
     fn each_tab_has_a_row_one_under_the_other_in_the_mux_s_order() {
         let given = given();
         let list = drawn(&["flux", "games", "~"], 1, &given);
-        let rows: Vec<(&str, f32)> = list
-            .texts()
+        let rows: Vec<(&str, f32)> = titles(&list)
             .map(|text| (text.content.as_str(), text.origin.y))
             .collect();
         let first = rows[0].1;
@@ -364,23 +528,17 @@ mod tests {
         let given = given();
         let ui = &given.theme.ui;
         let list = drawn(&["flux", "games", "~"], 1, &given);
-        assert_eq!(
-            list.rects().collect::<Vec<_>>(),
-            [
-                (BOUNDS, ui.tab_bg),
-                (Rect::new(229.0, 34.0, 1.0, 566.0), ui.divider),
-                (Rect::new(6.0, 101.0, 218.0, 32.0), ui.tab_focused_bg),
-            ]
-        );
-        let colors: Vec<Color> = list.texts().map(|text| text.color).collect();
+        let marks: Vec<_> = list.rects().skip(BEFORE_THE_MARKS).collect();
+        assert_eq!(marks, [(SECOND_ROW, ui.tab_focused_bg)]);
+        let colors: Vec<Color> = titles(&list).map(|text| text.color).collect();
         assert_eq!(colors, [ui.tab_text, ui.tab_focused_text, ui.tab_text]);
     }
 
     #[test]
-    fn with_no_tab_left_only_the_background_and_its_line_are_drawn() {
+    fn with_no_tab_left_only_the_head_is_drawn_over_the_background() {
         let given = given();
         let list = drawn(&[], 0, &given);
-        assert_eq!(list.rects().count(), 2);
-        assert_eq!(list.texts().count(), 0);
+        assert_eq!(list.rects().count(), BEFORE_THE_MARKS);
+        assert_eq!(titles(&list).count(), 0);
     }
 }

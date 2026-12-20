@@ -19,10 +19,27 @@ pub(crate) const TOOLTIP_MARGIN: f32 = 4.0;
 pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
 // The lines under the title bar and down the sidebar's edge.
 pub(crate) const LINE: f32 = 1.0;
-// The old Flux's sidebar: a gap under the title bar, then the band
-// that holds the plus button, then the rows.
+// The sidebar's head, from Matt's picture of 2026-12-20: a band as
+// tall as the title bar with a line under it, the search field from
+// this far inside its left, and the plus at its right. The rows start
+// a gap below it.
+pub(crate) const SIDEBAR_HEAD: f32 = 34.0;
+pub(crate) const SIDEBAR_HEAD_INSET: f32 = 8.0;
 pub(crate) const SIDEBAR_TOP_PADDING: f32 = 6.0;
-pub(crate) const SIDEBAR_HEAD: f32 = 28.0;
+pub(crate) const SEARCH_PLACEHOLDER: &str = "Search tabs...";
+// The ends of a line that are not control characters, which a text
+// field keeps out already: it holds one line.
+pub(crate) const LINE_BREAKS: [char; 2] = ['\u{2028}', '\u{2029}'];
+// A text field: between its icon and its words, and between it and
+// what is beside it.
+pub(crate) const FIELD_GAP: f32 = 4.0;
+// The old Flux's text cursor: its width, the space before it, the
+// room kept for it at the field's end, and its height against the
+// text's size.
+pub(crate) const CARET_WIDTH: f32 = 1.5;
+pub(crate) const CARET_GAP: f32 = 1.0;
+pub(crate) const CARET_ROOM: f32 = 3.0;
+pub(crate) const CARET_PER_TEXT: f32 = 1.25;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
 // The old Flux's gap between two rows' highlights.
 pub(crate) const ROW_GAP: f32 = 1.0;

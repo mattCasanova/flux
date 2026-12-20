@@ -29,6 +29,7 @@ when unset).
   shared by every crate.
 - `crates/flux-input`: Flux's own key, mouse and window events.
 - `crates/flux-keys`: the actions, and the keys that run them.
+- `crates/flux-mux`: tabs and panes, the model only.
 - `crates/flux-color`: a color, four channels, read as `#rrggbbaa`.
 - `crates/flux-font`: the font a view asks for: a face, a size, a weight.
 - `crates/flux-drawlist`: the list a view hands the renderer: rects,

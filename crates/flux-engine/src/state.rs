@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use flux_config::Sidebar as SidebarSettings;
 use flux_drawlist::DrawList;
 use flux_font::Measure;
-use flux_input::{Button, Input, Modifiers, Press};
+use flux_input::{Button, Input, KeyInput, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Mux, Step};
@@ -72,11 +72,7 @@ impl State {
     #[must_use]
     pub(crate) fn input(&mut self, input: Input, text: &dyn Measure) -> bool {
         match input {
-            Input::Key(key) => self
-                .keymap
-                .action_for(&key, self.modifiers)
-                .map(|action| self.run(action))
-                .is_some(),
+            Input::Key(key) => self.key(&key),
             Input::Modifiers(modifiers) => {
                 self.modifiers = modifiers;
                 false
@@ -102,6 +98,16 @@ impl State {
             | Input::FocusLost
             | Input::Hidden => false,
         }
+    }
+
+    // A chord's action comes first, whatever has the keys: only a key
+    // the keymap gives no action is typing.
+    fn key(&mut self, key: &KeyInput) -> bool {
+        if let Some(action) = self.keymap.action_for(key, self.modifiers) {
+            self.run(action);
+            return true;
+        }
+        self.sidebar.key(key, self.modifiers)
     }
 
     // Every way to do something that has a name ends here: a key, a
@@ -150,15 +156,17 @@ impl State {
     }
 
     // A left press: the views say what is under the pointer, and the
-    // part it belongs to says what a press there does.
+    // part it belongs to says what a press there does. A press off
+    // the sidebar takes the keys from its search field.
     fn press(&mut self, text: &dyn Measure) -> bool {
         match self.under_the_pointer(text) {
             Some(Hit::Button(action)) => {
+                self.sidebar.leave_search();
                 self.run(action);
                 true
             }
-            Some(Hit::Sidebar(hit)) => Sidebar::press(hit, &mut self.mux),
-            None => false,
+            Some(Hit::Sidebar(hit)) => self.sidebar.press(hit, &mut self.mux),
+            None => self.sidebar.leave_search(),
         }
     }
 
@@ -186,6 +194,7 @@ impl State {
             window_buttons_width: self.window.buttons_width,
             tab_titles: &titles,
             current_tab: self.mux.current(),
+            search: self.sidebar.search(),
         })
     }
 
@@ -214,7 +223,7 @@ mod tests {
     use flux_config::{Config, Sidebar};
     use flux_drawlist::DrawList;
     use flux_font::{Font, Measure};
-    use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
+    use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
     use flux_mux::{Tab, TabId};
@@ -613,16 +622,17 @@ mod tests {
         );
         // The default theme's title bar is its background's color.
         assert_eq!(theme.ui.titlebar_bg, theme.background);
-        let title_bar_and_main: Vec<Rect> = state
+        let title_bar_head_and_main: Vec<Rect> = state
             .drawn()
             .rects()
             .filter(|&(_, color)| color == theme.background)
             .map(|(rect, _)| rect)
             .collect();
         assert_eq!(
-            title_bar_and_main,
+            title_bar_head_and_main,
             [
                 Rect::new(0.0, 0.0, 500.0, 34.0),
+                Rect::new(0.0, 34.0, 230.0, 34.0),
                 Rect::new(230.0, 34.0, 270.0, 266.0)
             ]
         );
@@ -639,16 +649,20 @@ mod tests {
         assert!(colors.contains(&theme.background));
         assert!(colors.contains(&theme.ui.tab_focused_bg));
         let icons: Vec<Color> = list.icons().map(|(_, _, color)| color).collect();
-        assert_eq!(icons, [theme.ui.tab_text; 2], "the two buttons");
+        assert_eq!(
+            icons,
+            [theme.ui.tab_text, theme.ui.tab_text, theme.ui.input_dim],
+            "the two buttons and the search field's"
+        );
         let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
-        assert_eq!(texts, [theme.ui.tab_focused_text]);
+        assert_eq!(texts, [theme.ui.input_dim, theme.ui.tab_focused_text]);
     }
 
     #[test]
     fn the_first_tab_starts_at_home_and_is_called_by_it() {
         let list = flux().drawn();
         let titles: Vec<&str> = list.texts().map(|text| text.content.as_str()).collect();
-        assert_eq!(titles, ["~"]);
+        assert_eq!(titles, [PLACEHOLDER, "~"]);
     }
 
     #[test]
@@ -657,6 +671,11 @@ mod tests {
         state.run(Action::ToggleSidebar);
         assert_eq!(state.drawn().texts().count(), 0);
     }
+
+    const PLACEHOLDER: &str = "Search tabs...";
+    // Top to bottom, where the sidebar's head is: its search field's
+    // words are there, and no row's.
+    const HEAD: std::ops::Range<f32> = 34.0..68.0;
 
     // Each row's top, in the sidebar's order, and whether it is the
     // one marked as in front.
@@ -671,6 +690,7 @@ mod tests {
         state
             .drawn()
             .texts()
+            .filter(|text| !HEAD.contains(&text.origin.y))
             .map(|text| {
                 let in_front = text.color == ui.tab_focused_text;
                 let on_the_mark = marked
@@ -707,7 +727,11 @@ mod tests {
         assert_eq!(in_front(&state), [false, true]);
         let tops: Vec<f32> = rows(&state).into_iter().map(|(top, _)| top).collect();
         assert!(tops[0] < tops[1], "{tops:?}");
-        assert_eq!(said(&state), ["~", "~"], "it starts where the first is");
+        assert_eq!(
+            said(&state),
+            [PLACEHOLDER, "~", "~"],
+            "it starts where the first is"
+        );
     }
 
     #[test]
@@ -752,7 +776,8 @@ mod tests {
         assert_eq!(rows(&state), [], "no row is left to draw");
     }
 
-    const ON_THE_PLUS: Point = Point::new(24.0, 54.0);
+    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+    const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
     const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
     const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
 
@@ -801,11 +826,11 @@ mod tests {
         let mut state = with_tabs(3);
         assert_eq!(hovered(&state), []);
         assert!(state.given(Input::PointerMoved(ON_THE_FIRST_ROW)));
-        assert_eq!(hovered(&state), [Rect::new(6.0, 68.0, 218.0, 32.0)]);
+        assert_eq!(hovered(&state), [Rect::new(6.0, 74.0, 218.0, 32.0)]);
         let along_it = Point::new(150.0, 90.0);
         assert!(!state.given(Input::PointerMoved(along_it)), "the same row");
         assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
-        assert_eq!(hovered(&state), [Rect::new(6.0, 101.0, 218.0, 32.0)]);
+        assert_eq!(hovered(&state), [Rect::new(6.0, 107.0, 218.0, 32.0)]);
         assert!(state.given(Input::PointerLeft));
         assert_eq!(hovered(&state), []);
     }
@@ -837,7 +862,7 @@ mod tests {
         state.run(Action::NextTab);
         assert_eq!(in_front(&state), [true, false, false]);
         let before = ids(&state);
-        let second_row = Rect::new(6.0, 101.0, 218.0, 32.0);
+        let second_row = Rect::new(6.0, 107.0, 218.0, 32.0);
         assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
         assert_eq!(hovered(&state), [second_row]);
         state.run(Action::CloseTab);
@@ -854,7 +879,176 @@ mod tests {
         let mut state = flux();
         assert!(state.given(Input::PointerMoved(ON_THE_PLUS)));
         let keys = chord_of(Action::NewTab).to_symbols();
-        assert_eq!(said(&state), ["~", "New tab", &keys]);
+        assert_eq!(said(&state), [PLACEHOLDER, "~", "New tab", &keys]);
+    }
+
+    fn type_key(state: &mut State, text: &str) -> bool {
+        state.given(Input::Key(KeyInput {
+            logical: Key::Character(text.to_owned()),
+            unmodified: Key::Character(text.to_lowercase()),
+            text: Some(text.to_owned()),
+            press: Press::Pressed,
+            repeat: false,
+        }))
+    }
+
+    fn press_named(state: &mut State, key: NamedKey) -> bool {
+        state.given(Input::Key(KeyInput {
+            logical: Key::Named(key),
+            unmodified: Key::Named(key),
+            text: None,
+            press: Press::Pressed,
+            repeat: false,
+        }))
+    }
+
+    // The search field's caret, told by its color: nothing else is
+    // drawn as a rect in the cursor's.
+    fn caret(state: &State) -> Option<Rect> {
+        state
+            .drawn()
+            .rects()
+            .find(|&(_, color)| color == state.theme.cursor)
+            .map(|(rect, _)| rect)
+    }
+
+    fn searched(state: &State) -> &str {
+        state.sidebar.search().text()
+    }
+
+    fn searching() -> State {
+        let mut state = flux();
+        assert!(click(&mut state, ON_THE_SEARCH), "the caret comes");
+        state
+    }
+
+    #[test]
+    fn typing_goes_nowhere_until_the_search_field_is_pressed() {
+        let mut state = flux();
+        assert_eq!(caret(&state), None);
+        assert!(!type_key(&mut state, "a"));
+        assert_eq!(searched(&state), "");
+        assert_eq!(said(&state), [PLACEHOLDER, "~"]);
+    }
+
+    #[test]
+    fn a_press_on_the_search_field_puts_the_caret_in_it_before_its_placeholder() {
+        let state = searching();
+        assert_eq!(caret(&state), Some(Rect::new(29.0, 43.0, 1.5, 16.0)));
+        assert_eq!(said(&state), [PLACEHOLDER, "~"]);
+    }
+
+    #[test]
+    fn a_second_press_on_the_search_field_draws_nothing_new() {
+        let mut state = searching();
+        assert!(!state.given(LEFT_PRESS));
+        assert!(caret(&state).is_some());
+    }
+
+    #[test]
+    fn what_is_typed_takes_the_placeholder_s_place_and_the_caret_follows_it() {
+        let mut state = searching();
+        assert!(type_key(&mut state, "f"));
+        assert!(type_key(&mut state, "l"));
+        assert_eq!(said(&state), ["fl", "~"]);
+        assert_eq!(caret(&state).map(|caret| caret.origin.x), Some(42.0));
+        assert!(press_named(&mut state, NamedKey::Backspace));
+        assert_eq!(said(&state), ["f", "~"]);
+        assert!(press_named(&mut state, NamedKey::Backspace));
+        assert_eq!(said(&state), [PLACEHOLDER, "~"]);
+        assert!(!press_named(&mut state, NamedKey::Backspace), "none left");
+    }
+
+    #[test]
+    fn a_capital_typed_with_shift_held_goes_in_as_a_capital() {
+        let mut state = searching();
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        assert!(!state.given(Input::Modifiers(shift)));
+        assert!(type_key(&mut state, "F"));
+        assert_eq!(searched(&state), "F");
+    }
+
+    #[test]
+    fn what_is_typed_leaves_no_row_out_yet() {
+        let mut state = with_tabs(3);
+        assert!(click(&mut state, ON_THE_SEARCH));
+        assert!(type_key(&mut state, "zzz"));
+        assert_eq!(in_front(&state), [false, false, true]);
+    }
+
+    #[test]
+    fn a_chord_runs_its_action_while_searching_and_types_nothing() {
+        let mut state = searching();
+        assert!(type_key(&mut state, "a"));
+        assert!(press(&mut state, chord_of(Action::NewTab)));
+        assert_eq!(in_front(&state), [false, true], "a tab opened");
+        assert_eq!(searched(&state), "a", "the chord's letter was not typed");
+        assert!(
+            caret(&state).is_some(),
+            "and the keys are still the field's"
+        );
+        assert!(!state.given(Input::Modifiers(Modifiers::default())));
+        assert!(type_key(&mut state, "b"));
+        assert_eq!(searched(&state), "ab");
+    }
+
+    #[test]
+    fn escape_takes_the_caret_away_and_keeps_what_was_typed() {
+        let mut state = searching();
+        assert!(type_key(&mut state, "a"));
+        assert!(press_named(&mut state, NamedKey::Escape));
+        assert_eq!(caret(&state), None);
+        assert_eq!(said(&state), ["a", "~"]);
+        assert!(!type_key(&mut state, "b"), "typing goes nowhere again");
+        assert_eq!(searched(&state), "a");
+        assert!(
+            !press_named(&mut state, NamedKey::Escape),
+            "nothing to leave"
+        );
+        assert!(!state.quitting());
+    }
+
+    #[test]
+    fn a_press_anywhere_else_takes_the_caret_away() {
+        for elsewhere in [IN_THE_MAIN_AREA, ON_THE_WINDOWS_BUTTONS, ON_THE_FIRST_ROW] {
+            let mut state = searching();
+            assert!(click(&mut state, elsewhere), "{elsewhere:?}");
+            assert_eq!(caret(&state), None, "{elsewhere:?}");
+            assert!(!type_key(&mut state, "a"));
+            assert_eq!(searched(&state), "");
+        }
+    }
+
+    #[test]
+    fn a_press_on_the_plus_takes_the_caret_away_and_opens_its_tab() {
+        let mut state = searching();
+        assert!(click(&mut state, ON_THE_PLUS));
+        assert_eq!(caret(&state), None);
+        assert_eq!(ids(&state).len(), 2);
+    }
+
+    #[test]
+    fn hiding_the_sidebar_takes_the_keys_from_its_search_field() {
+        let mut state = searching();
+        state.run(Action::ToggleSidebar);
+        assert!(!type_key(&mut state, "a"), "into a field no one can see");
+        state.run(Action::ToggleSidebar);
+        assert_eq!(searched(&state), "");
+        assert_eq!(caret(&state), None, "shown again, it waits for a press");
+    }
+
+    #[test]
+    fn the_pointer_moving_along_the_search_field_draws_nothing_new() {
+        let mut state = flux();
+        assert!(state.given(Input::PointerMoved(ON_THE_SEARCH)));
+        let along_it = Point::new(60.0, 45.0);
+        assert!(
+            !state.given(Input::PointerMoved(along_it)),
+            "the same field"
+        );
     }
 
     #[test]

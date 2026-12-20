@@ -7,7 +7,7 @@ mod tests {
     use flux_math::{PixelSize, Point, Rect, Scale};
     use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
-    use flux_views::{Context, Root, View};
+    use flux_views::{Context, Root, View, search_field};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     // The default theme's title bar is its background's color.
@@ -15,6 +15,9 @@ mod tests {
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
     const LINE: [u8; 4] = [0x4d, 0x54, 0x73, 0xff];
     const TOOLTIP: [u8; 4] = [0x1f, 0x23, 0x35, 0xff];
+    const CURSOR: [u8; 4] = [0xc0, 0xca, 0xf5, 0xff];
+    // The sidebar's head is the background's color too.
+    const HEAD: [u8; 4] = BACKGROUND;
     // At scale 1, so a pixel of the frame is a point of the layout.
     const SIZE: PixelSize = PixelSize {
         width: 400,
@@ -44,13 +47,19 @@ mod tests {
         )
     }
 
-    fn root(sidebar_shown: bool) -> Root<'static> {
+    const ROOT: Root<'static> = Root {
+        sidebar_shown: true,
+        sidebar_width: 230.0,
+        window_buttons_width: 78.0,
+        tab_titles: &["flux"],
+        current_tab: 0,
+        search: &search_field(),
+    };
+
+    const fn root(sidebar_shown: bool) -> Root<'static> {
         Root {
             sidebar_shown,
-            sidebar_width: 230.0,
-            window_buttons_width: 78.0,
-            tab_titles: &["flux"],
-            current_tab: 0,
+            ..ROOT
         }
     }
 
@@ -63,12 +72,29 @@ mod tests {
         assert_eq!(frame.pixel(300, 32), Some(TITLE_BAR));
         assert_eq!(frame.pixel(40, 33), Some(LINE), "under the title bar");
         assert_eq!(frame.pixel(300, 33), Some(LINE));
-        assert_eq!(frame.pixel(100, 34), Some(SIDEBAR));
+        assert_eq!(frame.pixel(100, 68), Some(SIDEBAR));
         assert_eq!(frame.pixel(100, 150), Some(SIDEBAR));
         assert_eq!(frame.pixel(228, 150), Some(SIDEBAR));
         assert_eq!(frame.pixel(229, 150), Some(LINE), "down the sidebar");
         assert_eq!(frame.pixel(230, 150), Some(BACKGROUND));
         assert!(icon_drawn(&frame));
+    }
+
+    // The head is the main area's color, so only the line down the
+    // sidebar's edge keeps the two apart: it must run beside the head.
+    #[test]
+    fn the_sidebars_head_is_a_band_with_a_line_under_it_and_the_edge_line_beside_it() {
+        let Some(frame) = capture(root(true), None) else {
+            return;
+        };
+        assert_eq!(frame.pixel(4, 34), Some(HEAD));
+        assert_eq!(frame.pixel(4, 66), Some(HEAD));
+        assert_eq!(frame.pixel(4, 67), Some(LINE), "under the head");
+        assert_eq!(frame.pixel(180, 67), Some(LINE));
+        assert_eq!(frame.pixel(228, 50), Some(HEAD), "the head's right end");
+        assert_eq!(frame.pixel(229, 36), Some(LINE), "the edge, at its top");
+        assert_eq!(frame.pixel(229, 50), Some(LINE));
+        assert_eq!(frame.pixel(230, 50), Some(BACKGROUND), "the main area");
     }
 
     #[test]
@@ -106,15 +132,11 @@ mod tests {
         let Some(frame) = capture(root(true), Some(Point::new(90.0, 17.0))) else {
             return;
         };
-        assert_eq!(
-            frame.pixel(92, 36),
-            Some(SIDEBAR),
-            "the gap under the strip"
-        );
+        assert_eq!(frame.pixel(92, 36), Some(HEAD), "the gap under the strip");
         assert_eq!(frame.pixel(92, 38), Some(LINE), "the box's top edge");
         assert_eq!(frame.pixel(92, 40), Some(TOOLTIP));
         assert_eq!(frame.pixel(92, 61), Some(TOOLTIP));
-        assert_eq!(frame.pixel(92, 66), Some(SIDEBAR), "below the box");
+        assert_eq!(frame.pixel(92, 66), Some(HEAD), "below the box");
         let across: Vec<[u8; 4]> = (0..400).filter_map(|x| frame.pixel(x, 50)).collect();
         let lettered = across
             .iter()
@@ -135,8 +157,8 @@ mod tests {
         let Some(frame) = capture(root(true), Some(Point::new(300.0, 17.0))) else {
             return;
         };
-        assert_eq!(frame.pixel(92, 38), Some(SIDEBAR));
-        assert_eq!(frame.pixel(92, 50), Some(SIDEBAR));
+        assert_eq!(frame.pixel(92, 38), Some(HEAD));
+        assert_eq!(frame.pixel(92, 61), Some(HEAD));
     }
 
     fn brightness(pixel: [u8; 4]) -> u32 {
@@ -152,12 +174,12 @@ mod tests {
         assert_eq!(frame.pixel(92, 5), Some(TITLE_BAR));
     }
 
-    const ON_THE_PLUS: Point = Point::new(24.0, 54.0);
+    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 
     fn two_tabs() -> Root<'static> {
         Root {
             tab_titles: &["flux", "games"],
-            ..root(true)
+            ..ROOT
         }
     }
 
@@ -166,18 +188,18 @@ mod tests {
     // pixels, so each is most of the way to the icon's color.
     fn plus_drawn(frame: &Frame) -> bool {
         frame
-            .pixel(24, 54)
-            .is_some_and(|pixel| brightness(pixel) > brightness(SIDEBAR) + 150)
+            .pixel(209, 51)
+            .is_some_and(|pixel| brightness(pixel) > brightness(HEAD) + 150)
     }
 
     #[test]
-    fn the_plus_is_drawn_in_the_sidebars_head_and_bare_off_the_pointer() {
+    fn the_plus_is_drawn_at_the_right_of_the_sidebars_head_and_bare_off_the_pointer() {
         let Some(frame) = capture(root(true), None) else {
             return;
         };
-        assert!(plus_drawn(&frame), "{:?}", frame.pixel(24, 54));
-        assert_eq!(frame.pixel(18, 48), Some(SIDEBAR), "between its arms");
-        assert_eq!(frame.pixel(12, 42), Some(SIDEBAR), "no wash behind it");
+        assert!(plus_drawn(&frame), "{:?}", frame.pixel(209, 51));
+        assert_eq!(frame.pixel(203, 45), Some(HEAD), "between its arms");
+        assert_eq!(frame.pixel(197, 39), Some(HEAD), "no wash behind it");
     }
 
     #[test]
@@ -186,13 +208,13 @@ mod tests {
             return;
         };
         assert!(plus_drawn(&frame));
-        let wash = frame.pixel(13, 54).expect("a pixel");
+        let wash = frame.pixel(198, 51).expect("a pixel");
         assert!(
-            brightness(wash) > brightness(SIDEBAR) + 30,
+            brightness(wash) > brightness(HEAD) + 30,
             "a wash behind it: {wash:?}"
         );
-        assert_eq!(frame.pixel(8, 54), Some(SIDEBAR), "and not past it");
-        assert_eq!(frame.pixel(12, 76), Some(TOOLTIP), "under the button");
+        assert_eq!(frame.pixel(193, 51), Some(HEAD), "and not past it");
+        assert_eq!(frame.pixel(209, 71), Some(TOOLTIP), "under the button");
     }
 
     #[test]
@@ -200,8 +222,8 @@ mod tests {
         let Some(frame) = capture(two_tabs(), Some(Point::new(120.0, 110.0))) else {
             return;
         };
-        let in_front = frame.pixel(8, 72).expect("a pixel");
-        let hovered = frame.pixel(8, 105).expect("a pixel");
+        let in_front = frame.pixel(8, 78).expect("a pixel");
+        let hovered = frame.pixel(8, 112).expect("a pixel");
         assert_ne!(in_front, SIDEBAR);
         for channel in 0..3 {
             let halfway = u8::midpoint(in_front[channel], SIDEBAR[channel]);
@@ -215,7 +237,86 @@ mod tests {
         let Some(bare) = capture(two_tabs(), None) else {
             return;
         };
-        assert_eq!(bare.pixel(8, 105), Some(SIDEBAR), "bare off the pointer");
+        assert_eq!(bare.pixel(8, 112), Some(SIDEBAR), "bare off the pointer");
+    }
+
+    // How many pixels of the search field's line of words, at the
+    // height of their middle, are lit well above the head behind them.
+    fn lettered(frame: &Frame, from: u32, to: u32) -> usize {
+        (from..to)
+            .filter_map(|x| frame.pixel(x, 51))
+            .filter(|&pixel| brightness(pixel) > brightness(HEAD) + 60)
+            .count()
+    }
+
+    // Lucide's magnifier at 16 pixels: a ring whose left side is on
+    // the icon's third pixel, around an empty middle.
+    #[test]
+    fn the_search_field_has_its_magnifier_and_its_placeholder_and_no_caret_at_rest() {
+        let Some(frame) = capture(root(true), None) else {
+            return;
+        };
+        let ring = frame.pixel(10, 50).expect("a pixel");
+        assert!(
+            brightness(ring) > brightness(HEAD) + 60,
+            "the ring: {ring:?}"
+        );
+        assert_eq!(frame.pixel(15, 50), Some(HEAD), "inside the ring");
+        assert_eq!(frame.pixel(25, 51), Some(HEAD), "between it and the words");
+        let words = lettered(&frame, 28, 191);
+        assert!(words > 10, "the placeholder: {words} lit pixels");
+        assert_eq!(
+            lettered(&frame, 130, 191),
+            0,
+            "it ends well short of the plus"
+        );
+        assert_ne!(frame.pixel(29, 45), Some(CURSOR));
+    }
+
+    #[test]
+    fn while_searching_the_caret_stands_at_the_start_of_an_empty_field() {
+        let mut field = search_field();
+        assert!(field.focus());
+        let searching = Root {
+            search: &field,
+            ..ROOT
+        };
+        let Some(frame) = capture(searching, None) else {
+            return;
+        };
+        for y in [43, 51, 58] {
+            assert_eq!(frame.pixel(29, y), Some(CURSOR), "the caret at {y}");
+        }
+        assert_ne!(frame.pixel(29, 41), Some(CURSOR), "above it");
+        assert_ne!(frame.pixel(29, 60), Some(CURSOR), "below it");
+        assert_ne!(frame.pixel(32, 45), Some(CURSOR), "right of it");
+    }
+
+    // The words are the text's own color, far brighter than the
+    // placeholder's, and the caret stands after them.
+    #[test]
+    fn what_is_typed_is_drawn_bright_with_the_caret_after_it() {
+        let mut typed = search_field();
+        assert!(typed.focus());
+        typed.insert("flux");
+        let searching = Root {
+            search: &typed,
+            ..ROOT
+        };
+        let Some(frame) = capture(searching, None) else {
+            return;
+        };
+        let bright = (28..191)
+            .filter_map(|x| frame.pixel(x, 51))
+            .filter(|&pixel| brightness(pixel) > brightness(HEAD) + 300)
+            .count();
+        assert!(bright > 3, "the words: {bright} bright pixels");
+        let caret = (28..191).find(|&x| frame.pixel(x, 44) == Some(CURSOR));
+        assert!(
+            caret.is_some_and(|x| (40..70).contains(&x)),
+            "the caret, after four letters: {caret:?}"
+        );
+        assert_eq!(lettered(&frame, 80, 191), 0, "no placeholder behind them");
     }
 
     // The icon's light color at 18 in 100 over the title bar: a little

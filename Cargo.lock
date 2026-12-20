@@ -724,7 +724,9 @@ dependencies = [
  "flux-math",
  "flux-renderer",
  "flux-testgpu",
+ "flux-testlog",
  "flux-theme",
+ "log",
 ]
 
 [[package]]
