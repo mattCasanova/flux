@@ -57,22 +57,12 @@ mod tests {
     use flux_testlog::{at, logged};
     use log::Level;
 
-    use super::{Saved, Settings};
-
-    // Notes each width it is asked to save, and saves none.
-    #[derive(Debug, Default)]
-    struct Noted(Rc<RefCell<Vec<f32>>>);
-
-    impl Settings for Noted {
-        fn save_sidebar_width(&self, width: f32) {
-            self.0.borrow_mut().push(width);
-        }
-    }
+    use super::Saved;
+    use crate::fakes::FakeSettings;
 
     // As at start, with the file holding the default width, 230.
     fn saved() -> (Saved, Rc<RefCell<Vec<f32>>>) {
-        let asked = Rc::new(RefCell::new(Vec::new()));
-        let settings = Noted(Rc::clone(&asked));
+        let (settings, asked) = FakeSettings::new();
         (
             Saved::new(Some(Box::new(settings)), &Config::default()),
             asked,

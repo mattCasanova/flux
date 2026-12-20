@@ -1,5 +1,8 @@
 mod constants;
 mod engine;
+#[cfg(test)]
+mod fakes;
+mod parts;
 mod saved;
 mod settings;
 mod state;

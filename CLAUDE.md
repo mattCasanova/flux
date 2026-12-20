@@ -320,7 +320,16 @@ renderer turns points back into pixels as it draws.
   default one is made there), then gives `flux_window::run` a window config
   and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
-  asks for its own redraws. It decides nothing: `State` (`state.rs`)
+  asks for its own redraws. It meets both through traits
+  (`parts.rs`: `EngineWindow`, `EngineRenderer`, what it asks of
+  each and no more), which `Window` and `Renderer` implement, so its
+  own rules are tested with stand-ins (`fakes.rs`, for tests only)
+  that note what they were asked: a frame is asked for only when
+  an input changed what is drawn, a resize draws at once, every
+  input ends a resize first, the window is told the pointer's shape
+  only on a change, and `Saved` is handed the width at rest. A new
+  thing the engine asks of the window or the renderer is a new
+  method on the trait, and the stand-in notes it. It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `flux-mux`
   `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its

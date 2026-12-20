@@ -266,7 +266,6 @@ mod tests {
     use flux_color::Color;
     use flux_config::{Config, Sidebar};
     use flux_drawlist::DrawList;
-    use flux_font::{Font, Measure};
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
@@ -276,6 +275,7 @@ mod tests {
     use log::Level;
 
     use super::{State, WindowShape};
+    use crate::fakes::HalfItsSize;
 
     const HOME: &str = "/Users/someone";
     // A Mac's: its three buttons cover the title bar's first 78 points.
@@ -287,18 +287,6 @@ mod tests {
     const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
     const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
     const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
-
-    // Made up, so these tests need no font: each character is as wide
-    // as half the font's size.
-    #[derive(Clone, Copy, Debug)]
-    struct HalfItsSize;
-
-    impl Measure for HalfItsSize {
-        fn width(&self, content: &str, font: Font) -> f32 {
-            let count = u16::try_from(content.chars().count()).unwrap_or(u16::MAX);
-            f32::from(count) * font.size / 2.0
-        }
-    }
 
     impl State {
         fn given(&mut self, input: Input) -> bool {

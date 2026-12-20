@@ -1,0 +1,56 @@
+use flux_color::Color;
+use flux_drawlist::DrawList;
+use flux_font::Measure;
+use flux_input::PointerShape;
+use flux_math::{PixelSize, Scale, Size};
+use flux_renderer::Renderer;
+use flux_window::Window;
+
+// What the engine asks of the window and of the renderer: traits, so
+// the engine's own rules are tested with stand-ins that note what
+// they were asked, with no window and no GPU.
+pub(crate) trait EngineWindow {
+    fn size(&self) -> Size;
+    fn request_redraw(&self);
+    fn set_pointer(&self, shape: PointerShape);
+}
+
+// It measures text too: the layout a click lands on is the one drawn.
+pub(crate) trait EngineRenderer: Measure {
+    fn resize(&mut self, size: PixelSize);
+    fn end_resize(&mut self);
+    fn set_scale(&mut self, scale: Scale);
+    fn draw(&mut self, background: Color, list: &DrawList);
+}
+
+impl EngineWindow for Window {
+    fn size(&self) -> Size {
+        Self::size(self)
+    }
+
+    fn request_redraw(&self) {
+        Self::request_redraw(self);
+    }
+
+    fn set_pointer(&self, shape: PointerShape) {
+        Self::set_pointer(self, shape);
+    }
+}
+
+impl EngineRenderer for Renderer {
+    fn resize(&mut self, size: PixelSize) {
+        Self::resize(self, size);
+    }
+
+    fn end_resize(&mut self) {
+        Self::end_resize(self);
+    }
+
+    fn set_scale(&mut self, scale: Scale) {
+        Self::set_scale(self, scale);
+    }
+
+    fn draw(&mut self, background: Color, list: &DrawList) {
+        Self::draw(self, background, list);
+    }
+}
