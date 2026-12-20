@@ -28,6 +28,9 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     // The draw list is in points; this turns them into pixels.
     scale: Scale,
+    // From a resize until `end_resize`, a frame goes up in the same
+    // step as the window's new size (`metal.rs`; a Mac's need alone).
+    in_step_with_window: bool,
     atlas: Atlas,
     // Shaping changes the font system's caches, and views measure
     // text through a shared `&Renderer` while they lay out, so it is
@@ -75,6 +78,7 @@ impl Renderer {
             queue,
             config,
             scale,
+            in_step_with_window: false,
             atlas,
             glyphs: RefCell::new(Glyphs::new()),
             icons: Icons::default(),
@@ -91,6 +95,25 @@ impl Renderer {
         self.config.height = size.height;
         if let Some(surface) = &self.surface {
             surface.configure(&self.device, &self.config);
+        }
+        self.present_in_step(true);
+    }
+
+    // The window has stopped changing size: frames go up as soon as
+    // they are drawn again, and wait for nothing.
+    pub fn end_resize(&mut self) {
+        self.present_in_step(false);
+    }
+
+    fn present_in_step(&mut self, on: bool) {
+        if self.in_step_with_window == on {
+            return;
+        }
+        self.in_step_with_window = on;
+        log::debug!("frames go up in step with the window's size: {on}");
+        #[cfg(target_os = "macos")]
+        if let Some(surface) = &self.surface {
+            crate::metal::present_with_the_window(surface, on);
         }
     }
 

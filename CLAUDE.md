@@ -193,6 +193,15 @@ renderer turns points back into pixels as it draws.
   family it loads. Views lay text out before it is drawn and cannot
   shape it, so `Renderer` implements `flux-font`'s `Measure`, with the
   shaping it draws with.
+  On a Mac, while the window changes size, a frame goes up in the
+  same step as the window's new size (`metal.rs`: the Metal layer's
+  `presentsWithTransaction`), so a resize never shows a frame
+  stretched to fit. It is on from `resize` until `end_resize`, which
+  the engine calls at the next input: winit does not say when a
+  resize ends, macOS sends nothing but sizes during one, and a key
+  is an input, so no typed frame waits on the window's step. wgpu
+  gives that layer only through `as_hal`, which is `unsafe`: the one
+  `unsafe` block in Flux.
   `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
@@ -363,6 +372,10 @@ small crates, each named for one thing. Matt decides.
   outside the window and the renderer is in points; a pixel value has
   its own type (`PixelSize`, the renderer's `PixelRect`) and never
   leaves those two.
+- No `unsafe`: the workspace denies it. One exception, Matt's yes
+  on 2026-12-20: `flux-renderer`'s `metal.rs`, behind
+  `#[expect(unsafe_code, reason = "…")]`. Another needs his yes; the
+  rule itself stays.
 - No bare `as` casts: a conversion is named (`f64::from`,
   `u32::try_from`). Where none exists (`f64` to `f32`), `as` sits in
   one small function in `flux_math::num`, with an `#[expect]` and its

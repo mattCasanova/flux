@@ -52,7 +52,9 @@ impl Engine {
 impl App for Engine {
     // Drawn before returning, not on a later redraw: while a window is
     // dragged to a new size, macOS stretches the last frame shown to
-    // fit, and a frame of the old size wobbles.
+    // fit, and a frame of the old size wobbles. From here until the
+    // next input the renderer shows each frame in step with the
+    // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
         self.state.resize(self.window.size());
@@ -67,6 +69,11 @@ impl App for Engine {
         } else {
             log::debug!("input: {input:?}");
         }
+        // winit does not say when a window stops being dragged to a
+        // new size. While it is, macOS sends nothing but the sizes,
+        // so the first input after one is the end of it; and a key is
+        // an input, so no typed frame waits on the window's step.
+        self.renderer.end_resize();
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }

@@ -6,6 +6,8 @@ mod error;
 mod frame;
 mod glyphs;
 mod icons;
+#[cfg(target_os = "macos")]
+mod metal;
 mod pixels;
 mod png;
 mod quads;
