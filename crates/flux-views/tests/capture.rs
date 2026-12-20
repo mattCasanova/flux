@@ -2,12 +2,16 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use flux_drawlist::DrawList;
+    use flux_input::{Key, KeyInput, Modifiers, Press};
     use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
+    use flux_mux::Mux;
     use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
-    use flux_views::{Context, Root, View, search_field};
+    use flux_views::{Context, Root, Sidebar, SidebarHit, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     // The default theme's title bar is its background's color.
@@ -24,13 +28,27 @@ mod tests {
         height: 300,
     };
 
-    fn capture(root: Root<'_>, pointer: Option<Point>) -> Option<Frame> {
+    const SHOWN: Sidebar = Sidebar::new(true, 230.0);
+    const HIDDEN: Sidebar = Sidebar::new(false, 230.0);
+    const HOME: &str = "/Users/someone";
+
+    fn capture(sidebar: &Sidebar, pointer: Option<Point>) -> Option<Frame> {
+        capture_with(sidebar, 1, pointer)
+    }
+
+    // With `tabs` tabs, the first in front.
+    fn capture_with(sidebar: &Sidebar, tabs: usize, pointer: Option<Point>) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
         let theme = Themes::built_in()
             .load(DEFAULT_THEME)
             .expect("the default theme")
             .theme;
         let keymap = Keymap::defaults();
+        let mut mux = Mux::new(Some(Path::new(HOME).join("flux")));
+        for _ in 1..tabs {
+            mux.new_tab().expect("room for a tab");
+        }
+        mux.select_tab(0);
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         let context = Context {
@@ -38,6 +56,12 @@ mod tests {
             pointer,
             keymap: &keymap,
             text: &renderer,
+            tabs: &mux,
+            home: Some(Path::new(HOME)),
+        };
+        let root = Root {
+            sidebar,
+            window_buttons_width: 78.0,
         };
         root.draw(bounds, context, &mut list);
         Some(
@@ -47,25 +71,27 @@ mod tests {
         )
     }
 
-    const ROOT: Root<'static> = Root {
-        sidebar_shown: true,
-        sidebar_width: 230.0,
-        window_buttons_width: 78.0,
-        tab_titles: &["flux"],
-        current_tab: 0,
-        search: &search_field(),
-    };
-
-    const fn root(sidebar_shown: bool) -> Root<'static> {
-        Root {
-            sidebar_shown,
-            ..ROOT
+    // The sidebar after a press on its search field and `typed`.
+    fn searching(typed: &str) -> Sidebar {
+        let mut sidebar = SHOWN;
+        let mut mux = Mux::new(None);
+        assert!(sidebar.press(SidebarHit::Search, &mut mux));
+        for letter in typed.chars() {
+            let key = KeyInput {
+                logical: Key::Character(letter.to_string()),
+                unmodified: Key::Character(letter.to_string()),
+                text: Some(letter.to_string()),
+                press: Press::Pressed,
+                repeat: false,
+            };
+            assert!(sidebar.key(&key, Modifiers::default()));
         }
+        sidebar
     }
 
     #[test]
     fn the_title_bar_is_drawn_over_a_shown_sidebar_and_the_main_area() {
-        let Some(frame) = capture(root(true), None) else {
+        let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
         assert_eq!(frame.pixel(40, 20), Some(TITLE_BAR));
@@ -84,7 +110,7 @@ mod tests {
     // sidebar's edge keeps the two apart: it must run beside the head.
     #[test]
     fn the_sidebars_head_is_a_band_with_a_line_under_it_and_the_edge_line_beside_it() {
-        let Some(frame) = capture(root(true), None) else {
+        let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
         assert_eq!(frame.pixel(4, 34), Some(HEAD));
@@ -99,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_hidden_sidebar_leaves_the_title_bar_its_button_and_the_main_area() {
-        let Some(frame) = capture(root(false), None) else {
+        let Some(frame) = capture(&HIDDEN, None) else {
             return;
         };
         assert_eq!(frame.pixel(100, 33), Some(LINE));
@@ -112,7 +138,8 @@ mod tests {
     fn the_button_has_a_round_wash_behind_it_under_the_pointer_or_while_the_sidebar_shows() {
         let on_the_button = Some(Point::new(90.0, 17.0));
         for (shown, pointer) in [(false, on_the_button), (true, None)] {
-            let Some(frame) = capture(root(shown), pointer) else {
+            let sidebar = if shown { &SHOWN } else { &HIDDEN };
+            let Some(frame) = capture(sidebar, pointer) else {
                 return;
             };
             assert!(washed(&frame, 81, 16), "left of the icon: {shown}");
@@ -129,7 +156,7 @@ mod tests {
     // at 92, around text the real font measured.
     #[test]
     fn under_the_pointer_the_button_has_a_tooltip_hung_below_it_over_the_sidebar() {
-        let Some(frame) = capture(root(true), Some(Point::new(90.0, 17.0))) else {
+        let Some(frame) = capture(&SHOWN, Some(Point::new(90.0, 17.0))) else {
             return;
         };
         assert_eq!(frame.pixel(92, 36), Some(HEAD), "the gap under the strip");
@@ -154,7 +181,7 @@ mod tests {
 
     #[test]
     fn with_the_pointer_elsewhere_there_is_no_tooltip() {
-        let Some(frame) = capture(root(true), Some(Point::new(300.0, 17.0))) else {
+        let Some(frame) = capture(&SHOWN, Some(Point::new(300.0, 17.0))) else {
             return;
         };
         assert_eq!(frame.pixel(92, 38), Some(HEAD));
@@ -167,7 +194,7 @@ mod tests {
 
     #[test]
     fn a_button_left_alone_has_no_wash() {
-        let Some(frame) = capture(root(false), Some(Point::new(300.0, 17.0))) else {
+        let Some(frame) = capture(&HIDDEN, Some(Point::new(300.0, 17.0))) else {
             return;
         };
         assert_eq!(frame.pixel(81, 16), Some(TITLE_BAR));
@@ -175,13 +202,6 @@ mod tests {
     }
 
     const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
-
-    fn two_tabs() -> Root<'static> {
-        Root {
-            tab_titles: &["flux", "games"],
-            ..ROOT
-        }
-    }
 
     // The middle of the plus, where its two strokes cross. At 16
     // pixels a stroke is a pixel and a third wide and lies across two
@@ -194,7 +214,7 @@ mod tests {
 
     #[test]
     fn the_plus_is_drawn_at_the_right_of_the_sidebars_head_and_bare_off_the_pointer() {
-        let Some(frame) = capture(root(true), None) else {
+        let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
         assert!(plus_drawn(&frame), "{:?}", frame.pixel(209, 51));
@@ -204,7 +224,7 @@ mod tests {
 
     #[test]
     fn the_pointer_on_the_plus_washes_it_and_shows_its_tooltip() {
-        let Some(frame) = capture(root(true), Some(ON_THE_PLUS)) else {
+        let Some(frame) = capture(&SHOWN, Some(ON_THE_PLUS)) else {
             return;
         };
         assert!(plus_drawn(&frame));
@@ -219,7 +239,7 @@ mod tests {
 
     #[test]
     fn the_row_under_the_pointer_is_halfway_to_the_mark_of_the_one_in_front() {
-        let Some(frame) = capture(two_tabs(), Some(Point::new(120.0, 110.0))) else {
+        let Some(frame) = capture_with(&SHOWN, 2, Some(Point::new(120.0, 110.0))) else {
             return;
         };
         let in_front = frame.pixel(8, 78).expect("a pixel");
@@ -234,7 +254,7 @@ mod tests {
             );
         }
         assert_eq!(frame.pixel(8, 150), Some(SIDEBAR), "no third row");
-        let Some(bare) = capture(two_tabs(), None) else {
+        let Some(bare) = capture_with(&SHOWN, 2, None) else {
             return;
         };
         assert_eq!(bare.pixel(8, 112), Some(SIDEBAR), "bare off the pointer");
@@ -253,7 +273,7 @@ mod tests {
     // the icon's third pixel, around an empty middle.
     #[test]
     fn the_search_field_has_its_magnifier_and_its_placeholder_and_no_caret_at_rest() {
-        let Some(frame) = capture(root(true), None) else {
+        let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
         let ring = frame.pixel(10, 50).expect("a pixel");
@@ -275,13 +295,7 @@ mod tests {
 
     #[test]
     fn while_searching_the_caret_stands_at_the_start_of_an_empty_field() {
-        let mut field = search_field();
-        assert!(field.focus());
-        let searching = Root {
-            search: &field,
-            ..ROOT
-        };
-        let Some(frame) = capture(searching, None) else {
+        let Some(frame) = capture(&searching(""), None) else {
             return;
         };
         for y in [43, 51, 58] {
@@ -296,14 +310,7 @@ mod tests {
     // placeholder's, and the caret stands after them.
     #[test]
     fn what_is_typed_is_drawn_bright_with_the_caret_after_it() {
-        let mut typed = search_field();
-        assert!(typed.focus());
-        typed.insert("flux");
-        let searching = Root {
-            search: &typed,
-            ..ROOT
-        };
-        let Some(frame) = capture(searching, None) else {
+        let Some(frame) = capture(&searching("flux"), None) else {
             return;
         };
         let bright = (28..191)

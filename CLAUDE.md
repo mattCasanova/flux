@@ -205,17 +205,23 @@ renderer turns points back into pixels as it draws.
   (Matt, 2026-12-20). What Flux is about (the `Mux`, the settings, the
   theme, the keymap) is a crate of its own that draws nothing. A
   thing on screen with state of its own is one object that holds its
-  state, takes its input and draws itself (`TextField`): no second
+  state, takes its input and draws itself (`Sidebar`, `TextField`): no second
   type holds its state for it, and `draw(&self)` cannot change it. A
   thing on screen with none is a plain value built for one draw and
   dropped (`IconButton`, `Tooltip`, `TitleBar`, `Root`). Nothing that
   can be worked out is stored: the mark under the pointer is worked
-  out at each draw. The `Sidebar` is still two types, a view here
-  and its state in the engine; they become one in the next step.
-  `Root` lays a
+  out at each draw. `Root` is the whole window, built for one draw
+  or hit from what the engine's state holds
+  (`Root { sidebar: &Sidebar, .. }`). It lays a
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
-  the sidebar and the main area start below it. The `Sidebar` draws a
+  the sidebar and the main area start below it. The `Sidebar` (`sidebar.rs`, and
+  `sidebar/draw.rs` for its drawing) holds whether it shows, how
+  wide it is and its search `TextField`, with private fields, and
+  says what a press on one of its places does (`press`) and what a
+  key does (`key`). The tabs are the mux's: it reads them from the
+  `Context` at each draw and keeps none, and a press on a row is
+  handed the `Mux` to change. It draws a
   head, then a row for each tab. The head is a band of the theme's
   `background` (the rows lie on `tab_bg`) with a line under it: the
   search field from its left, and at its right the plus that opens a
@@ -248,8 +254,10 @@ renderer turns points back into pixels as it draws.
   tooltip last, over whatever is under the button. A `Context`
   carries what all of them read: the `flux-theme` `Theme`, its colors
   read under the theme file's names; where the pointer is; the
-  `Keymap`; and `text`, which measures a line of text (`flux-font`'s
-  `Measure`; the renderer implements it, and tests use a made-up one).
+  `Keymap`; `text`, which measures a line of text (`flux-font`'s
+  `Measure`; the renderer implements it, and tests use a made-up one);
+  and what Flux is about, for whatever shows it: the `flux-mux` `Mux`
+  (`tabs`) and the home folder that cuts its titles short.
   Everything is in points, so no view knows the scale. The views name
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
@@ -266,10 +274,9 @@ renderer turns points back into pixels as it draws.
   among it and what the views need of the window (`WindowShape`: its
   size and its buttons' width), takes the `Input`s, builds the views, and gives back the
   `DrawList`. `State` routes and holds no rules: an area with state
-  of its own is a type of its own beside it, with private fields,
-  that `State` owns and hands its hits to (`Sidebar` in `sidebar.rs`:
-  whether it shows, how wide, what its rows are, what a press on one
-  does, and its search `TextField`). The old Flux's app was one type across a hundred files,
+  of its own is a type of its own, with private fields, that `State`
+  owns and hands its hits and keys to (the `flux-views` `Sidebar`).
+  The old Flux's app was one type across a hundred files,
   each free to reach every field; here the compiler keeps the parts
   apart. A rule lives in the part or the model crate, never in an
   arm of `State`. The engine loads the theme at start: the one

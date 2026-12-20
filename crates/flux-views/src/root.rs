@@ -4,21 +4,16 @@ use flux_math::{Point, Rect};
 use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::Hit;
 use crate::main_area::MainArea;
-use crate::sidebar::Sidebar;
-use crate::text_field::TextField;
+use crate::sidebar::{self, Sidebar};
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
 
+// The whole window, built for a draw or a hit and dropped: it holds
+// nothing, and lays out what does (the sidebar) and what does not.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root<'a> {
-    pub sidebar_shown: bool,
-    pub sidebar_width: f32,
+    pub sidebar: &'a Sidebar,
     pub window_buttons_width: f32,
-    // The tabs' titles in the mux's order, and which is in front.
-    pub tab_titles: &'a [&'a str],
-    pub current_tab: usize,
-    // The sidebar's search field, which draws itself.
-    pub search: &'a TextField,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,15 +27,7 @@ impl Root<'_> {
     const fn title_bar(&self) -> TitleBar {
         TitleBar {
             window_buttons_width: self.window_buttons_width,
-            sidebar_shown: self.sidebar_shown,
-        }
-    }
-
-    const fn sidebar(&self) -> Sidebar<'_> {
-        Sidebar {
-            titles: self.tab_titles,
-            current: self.current_tab,
-            search: self.search,
+            sidebar_shown: self.sidebar.shown(),
         }
     }
 
@@ -49,8 +36,9 @@ impl Root<'_> {
         let bar_height = TITLE_BAR_HEIGHT.min(size.height);
         let top = origin.y + bar_height;
         let height = size.height - bar_height;
-        let sidebar_width = if self.sidebar_shown {
-            self.sidebar_width.min(size.width)
+        let shown = self.sidebar.shown();
+        let sidebar_width = if shown {
+            self.sidebar.width().min(size.width)
         } else {
             0.0
         };
@@ -58,9 +46,7 @@ impl Root<'_> {
             // Across the whole window, so its button stays put when
             // the sidebar hides, and a press shows it again.
             title_bar: Rect::new(origin.x, origin.y, size.width, bar_height),
-            sidebar: self
-                .sidebar_shown
-                .then(|| Rect::new(origin.x, top, sidebar_width, height)),
+            sidebar: shown.then(|| Rect::new(origin.x, top, sidebar_width, height)),
             main: Rect::new(
                 origin.x + sidebar_width,
                 top,
@@ -76,7 +62,7 @@ impl View for Root<'_> {
         let layout = self.layout(bounds);
         self.title_bar().draw(layout.title_bar, context, list);
         if let Some(sidebar) = layout.sidebar {
-            self.sidebar().draw(sidebar, context, list);
+            self.sidebar.draw(sidebar, context, list);
         }
         MainArea.draw(layout.main, context, list);
         // Last, so it lies over whatever is under its button. The
@@ -87,7 +73,7 @@ impl View for Root<'_> {
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| Sidebar::tooltip(sidebar, context))
+                    .and_then(|sidebar| sidebar::tooltip(sidebar, context))
             });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
@@ -103,7 +89,7 @@ impl View for Root<'_> {
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| self.sidebar().hit(sidebar, context, at))
+                    .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
     }
 }
@@ -116,26 +102,20 @@ mod tests {
 
     use super::{Layout, Root};
     use crate::hit::{Hit, SidebarHit};
-    use crate::sidebar::search_field;
-    use crate::text_field::TextField;
+    use crate::sidebar::Sidebar;
     use crate::view::View;
     use crate::view::tests::{SIDEBAR_CHORD, given};
     use flux_keys::Action;
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
-    const EMPTY: TextField = search_field();
     const SHOWN: Root<'static> = Root {
-        sidebar_shown: true,
-        sidebar_width: 230.0,
+        sidebar: &Sidebar::new(true, 230.0),
         window_buttons_width: 78.0,
-        tab_titles: &["flux"],
-        current_tab: 0,
-        search: &EMPTY,
     };
     const PLACEHOLDER: &str = "Search tabs...";
     const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
     const HIDDEN: Root<'static> = Root {
-        sidebar_shown: false,
+        sidebar: &Sidebar::new(false, 230.0),
         ..SHOWN
     };
 
@@ -154,7 +134,7 @@ mod tests {
     #[test]
     fn the_sidebar_is_as_wide_as_the_settings_say() {
         let wide = Root {
-            sidebar_width: 269.0,
+            sidebar: &Sidebar::new(true, 269.0),
             ..SHOWN
         };
         let layout = wide.layout(WINDOW);

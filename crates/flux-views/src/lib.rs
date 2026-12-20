@@ -11,6 +11,6 @@ mod view;
 
 pub use hit::{Hit, SidebarHit};
 pub use root::Root;
-pub use sidebar::search_field;
+pub use sidebar::Sidebar;
 pub use text_field::{Answer, TextField};
 pub use view::{Context, View};

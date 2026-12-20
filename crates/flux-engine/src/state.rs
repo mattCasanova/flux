@@ -8,9 +8,7 @@ use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Mux, Step};
 use flux_theme::Theme;
-use flux_views::{Context, Hit, Root, View};
-
-use crate::sidebar::Sidebar;
+use flux_views::{Context, Hit, Root, Sidebar, View};
 
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
@@ -54,7 +52,7 @@ impl State {
             mux: Mux::new(home.clone()),
             home,
             theme,
-            sidebar: Sidebar::new(sidebar),
+            sidebar: Sidebar::new(sidebar.shown, sidebar.width),
             quitting: false,
         }
     }
@@ -151,7 +149,8 @@ impl State {
 
     pub(crate) fn draw_list(&self, text: &dyn Measure) -> DrawList {
         let mut list = DrawList::new();
-        self.with_root(|root| root.draw(self.bounds(), self.context(text), &mut list));
+        self.root()
+            .draw(self.bounds(), self.context(text), &mut list);
         list
     }
 
@@ -180,30 +179,25 @@ impl State {
 
     fn under_the_pointer(&self, text: &dyn Measure) -> Option<Hit> {
         let at = self.pointer?;
-        self.with_root(|root| root.hit(self.bounds(), self.context(text), at))
+        self.root().hit(self.bounds(), self.context(text), at)
     }
 
-    // The views borrow what they show, so they live only as long as
-    // the rows made for them here.
-    fn with_root<T>(&self, see: impl FnOnce(Root<'_>) -> T) -> T {
-        let rows = Sidebar::rows(&self.mux, self.home.as_deref());
-        let titles: Vec<&str> = rows.iter().map(String::as_str).collect();
-        see(Root {
-            sidebar_shown: self.sidebar.shown(),
-            sidebar_width: self.sidebar.width(),
+    // Built for one draw or one hit: it holds nothing of its own.
+    const fn root(&self) -> Root<'_> {
+        Root {
+            sidebar: &self.sidebar,
             window_buttons_width: self.window.buttons_width,
-            tab_titles: &titles,
-            current_tab: self.mux.current(),
-            search: self.sidebar.search(),
-        })
+        }
     }
 
-    const fn context<'a>(&'a self, text: &'a dyn Measure) -> Context<'a> {
+    fn context<'a>(&'a self, text: &'a dyn Measure) -> Context<'a> {
         Context {
             theme: &self.theme,
             pointer: self.pointer,
             keymap: &self.keymap,
             text,
+            tabs: &self.mux,
+            home: self.home.as_deref(),
         }
     }
 

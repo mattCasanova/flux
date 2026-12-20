@@ -722,6 +722,7 @@ dependencies = [
  "flux-input",
  "flux-keys",
  "flux-math",
+ "flux-mux",
  "flux-renderer",
  "flux-testgpu",
  "flux-testlog",
