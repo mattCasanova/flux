@@ -664,6 +664,11 @@ version = "0.7.0"
 [[package]]
 name = "flux-mux"
 version = "0.7.0"
+dependencies = [
+ "flux-math",
+ "flux-testlog",
+ "log",
+]
 
 [[package]]
 name = "flux-paths"

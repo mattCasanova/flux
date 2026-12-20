@@ -11,7 +11,13 @@ actions! {
         PrevTab => "prev_tab", "Previous tab";
     }
     Panes: "Panes" {
+        SplitRight => "split_right", "Split right";
+        SplitDown => "split_down", "Split down";
         ClosePane => "close_pane", "Close pane";
+        FocusPaneLeft => "focus_pane_left", "Focus pane to the left";
+        FocusPaneRight => "focus_pane_right", "Focus pane to the right";
+        FocusPaneUp => "focus_pane_up", "Focus pane above";
+        FocusPaneDown => "focus_pane_down", "Focus pane below";
     }
     View: "View" {
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
@@ -21,7 +27,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 48] = [
+pub(crate) const LATER_ACTIONS: [&str; 42] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -38,13 +44,7 @@ pub(crate) const LATER_ACTIONS: [&str; 48] = [
     "group_7",
     "group_8",
     "group_9",
-    "split_right",
-    "split_down",
     "zoom_pane",
-    "focus_pane_left",
-    "focus_pane_right",
-    "focus_pane_up",
-    "focus_pane_down",
     "prev_block",
     "next_block",
     "copy_block_output",
@@ -111,7 +111,7 @@ const CONTROL: Modifiers = Modifiers {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 6] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 12] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -133,7 +133,31 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 6] {
         (Action::CloseTab, Chord::new(sibling, KeySpec::Char('w'))),
         (Action::NextTab, next),
         (Action::PrevTab, previous),
+        (
+            Action::SplitRight,
+            Chord::new(leader, KeySpec::Named(NamedKey::Enter)),
+        ),
+        (
+            Action::SplitDown,
+            Chord::new(sibling, KeySpec::Named(NamedKey::Enter)),
+        ),
         (Action::ClosePane, Chord::new(leader, KeySpec::Char('w'))),
+        (
+            Action::FocusPaneLeft,
+            Chord::new(leader, KeySpec::Named(NamedKey::ArrowLeft)),
+        ),
+        (
+            Action::FocusPaneRight,
+            Chord::new(leader, KeySpec::Named(NamedKey::ArrowRight)),
+        ),
+        (
+            Action::FocusPaneUp,
+            Chord::new(leader, KeySpec::Named(NamedKey::ArrowUp)),
+        ),
+        (
+            Action::FocusPaneDown,
+            Chord::new(leader, KeySpec::Named(NamedKey::ArrowDown)),
+        ),
         (
             Action::ToggleSidebar,
             Chord::new(leader, KeySpec::Char('b')),

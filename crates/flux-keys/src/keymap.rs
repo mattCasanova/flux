@@ -161,7 +161,9 @@ mod tests {
 
     use super::Keymap;
     use crate::chord::Chord;
-    use crate::constants::{Action, LATER_ACTIONS, LINUX_LEADER, MAC_LEADER};
+    use crate::constants::{
+        Action, LATER_ACTIONS, LINUX_LEADER, LINUX_SIBLING, MAC_LEADER, MAC_SIBLING,
+    };
     use crate::error::OverrideProblem;
 
     const NONE: Modifiers = Modifiers {
@@ -220,6 +222,44 @@ mod tests {
                 Keymap::defaults_for(mac).action_for(&press("b"), leader),
                 Some(Action::ToggleSidebar)
             );
+        }
+    }
+
+    // The old Flux's: Cmd+Enter and Cmd+Shift+Enter on a Mac.
+    #[test]
+    fn enter_with_the_leader_splits_right_and_with_its_sibling_splits_down() {
+        let enter = key(Key::Named(NamedKey::Enter), Key::Named(NamedKey::Enter));
+        for (mac, leader, sibling) in [
+            (true, MAC_LEADER, MAC_SIBLING),
+            (false, LINUX_LEADER, LINUX_SIBLING),
+        ] {
+            let keymap = Keymap::defaults_for(mac);
+            assert_eq!(keymap.action_for(&enter, leader), Some(Action::SplitRight));
+            assert_eq!(keymap.action_for(&enter, sibling), Some(Action::SplitDown));
+            assert_eq!(keymap.action_for(&enter, Modifiers::default()), None);
+        }
+    }
+
+    // The old Flux's: Cmd and an arrow on a Mac.
+    #[test]
+    fn an_arrow_with_the_leader_moves_the_focus_that_way_on_both_platforms() {
+        let arrows = [
+            (NamedKey::ArrowLeft, Action::FocusPaneLeft),
+            (NamedKey::ArrowRight, Action::FocusPaneRight),
+            (NamedKey::ArrowUp, Action::FocusPaneUp),
+            (NamedKey::ArrowDown, Action::FocusPaneDown),
+        ];
+        for (mac, leader) in [(true, MAC_LEADER), (false, LINUX_LEADER)] {
+            let keymap = Keymap::defaults_for(mac);
+            for (arrow, action) in arrows {
+                let pressed = key(Key::Named(arrow), Key::Named(arrow));
+                assert_eq!(keymap.action_for(&pressed, leader), Some(action));
+                assert_eq!(
+                    keymap.action_for(&pressed, Modifiers::default()),
+                    None,
+                    "an arrow alone is the field's or the shell's"
+                );
+            }
         }
     }
 

@@ -1,9 +1,13 @@
 use std::path::PathBuf;
 
-use crate::constants::MAX_TABS;
-use crate::error::TabsFull;
-use crate::pane::Pane;
+use flux_math::Rect;
+
+use crate::constants::{MAX_PANES, MAX_PANES_PER_TAB, MAX_TABS};
+use crate::error::{NoSplit, TabsFull};
+use crate::pane::{Pane, PaneId};
 use crate::tab::{Tab, TabId};
+use crate::toward::Toward;
+use crate::tree::Axis;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -23,6 +27,7 @@ pub struct Mux {
     tabs: Vec<Tab>,
     current: usize,
     next_id: u64,
+    next_pane: u64,
 }
 
 impl Mux {
@@ -32,8 +37,9 @@ impl Mux {
             tabs: Vec::new(),
             current: 0,
             next_id: 0,
+            next_pane: 0,
         };
-        mux.add(Pane::new(folder));
+        mux.add(folder);
         mux
     }
 
@@ -64,10 +70,62 @@ impl Mux {
         if self.tabs.len() >= MAX_TABS {
             return Err(TabsFull);
         }
-        let folder = self
-            .current_tab()
-            .and_then(|tab| tab.pane().folder().map(PathBuf::from));
-        Ok(self.add(Pane::new(folder)))
+        let folder = self.folder_in_focus();
+        Ok(self.add(folder))
+    }
+
+    // The old Flux's: the pane in focus, of the tab in front, gives
+    // half its room to a new one, on its right or below, which starts
+    // in its folder and takes the focus.
+    pub fn split(&mut self, axis: Axis) -> Result<PaneId, NoSplit> {
+        let open: usize = self.tabs.iter().map(Tab::pane_count).sum();
+        let folder = self.folder_in_focus();
+        let id = PaneId(self.next_pane);
+        let Some(tab) = self.tabs.get_mut(self.current) else {
+            return Err(NoSplit::NoTab);
+        };
+        if tab.pane_count() >= MAX_PANES_PER_TAB {
+            return Err(NoSplit::TabFull);
+        }
+        if open >= MAX_PANES {
+            return Err(NoSplit::MuxFull);
+        }
+        tab.split(axis, Pane::new(id, folder));
+        self.next_pane += 1;
+        Ok(id)
+    }
+
+    // The pane in focus, of the tab in front, goes; a tab's only pane
+    // takes its tab with it. True when no tab is left.
+    pub fn close_pane(&mut self) -> bool {
+        let closed = self
+            .tabs
+            .get_mut(self.current)
+            .is_some_and(Tab::close_focused);
+        if closed {
+            return false;
+        }
+        self.close_tab(self.current)
+    }
+
+    // In the tab in front, whose panes lie in `room`: the focus goes
+    // to the nearest pane that way. True when it moved.
+    pub fn focus_toward(&mut self, toward: Toward, room: Rect) -> bool {
+        self.tabs
+            .get_mut(self.current)
+            .is_some_and(|tab| tab.focus_toward(toward, room))
+    }
+
+    // A pane of the tab in front is given the focus. True when it
+    // moved.
+    pub fn focus_pane(&mut self, id: PaneId) -> bool {
+        self.tabs
+            .get_mut(self.current)
+            .is_some_and(|tab| tab.focus_on(id))
+    }
+
+    fn folder_in_focus(&self) -> Option<PathBuf> {
+        self.current_tab()?.focused()?.folder().map(PathBuf::from)
     }
 
     // True when another tab came in front.
@@ -108,9 +166,11 @@ impl Mux {
         self.is_empty()
     }
 
-    fn add(&mut self, pane: Pane) -> TabId {
+    fn add(&mut self, folder: Option<PathBuf>) -> TabId {
         let id = TabId(self.next_id);
         self.next_id += 1;
+        let pane = Pane::new(PaneId(self.next_pane), folder);
+        self.next_pane += 1;
         self.tabs.push(Tab::new(id, pane));
         self.current = self.tabs.len() - 1;
         id
@@ -121,9 +181,14 @@ impl Mux {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use flux_math::Rect;
+
     use super::{Mux, Step};
-    use crate::error::TabsFull;
-    use crate::tab::TabId;
+    use crate::error::{NoSplit, TabsFull};
+    use crate::pane::PaneId;
+    use crate::tab::{Tab, TabId};
+    use crate::toward::Toward;
+    use crate::tree::Axis;
 
     const HOME: &str = "/Users/someone";
 
@@ -147,14 +212,37 @@ mod tests {
         mux.current_tab().map(|tab| tab.id().0)
     }
 
+    fn folder(tab: &Tab) -> Option<&Path> {
+        tab.focused().and_then(|pane| pane.folder())
+    }
+
+    const ROOM: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
+
+    // The panes of the tab in front, left to right and top to bottom.
+    fn panes(mux: &Mux) -> Vec<u64> {
+        mux.current_tab()
+            .map_or_default(|tab| tab.places(ROOM).iter().map(|(id, _)| id.0).collect())
+    }
+
+    fn focus(mux: &Mux) -> Option<u64> {
+        mux.current_tab().map(|tab| tab.focus().0)
+    }
+
+    fn split(mux: &mut Mux, times: usize) {
+        for _ in 0..times {
+            mux.split(Axis::Across)
+                .unwrap_or_else(|error| panic!("{error}"));
+        }
+    }
+
     #[test]
     fn a_mux_starts_with_one_tab_in_front_in_the_folder_given() {
         let mux = mux();
         assert_eq!(ids(&mux), [0]);
         assert_eq!(mux.current(), 0);
         assert!(!mux.is_empty());
-        let folder = mux.current_tab().and_then(|tab| tab.pane().folder());
-        assert_eq!(folder, Some(Path::new(HOME)));
+        assert_eq!(mux.current_tab().and_then(folder), Some(Path::new(HOME)));
+        assert_eq!((panes(&mux), focus(&mux)), (vec![0], Some(0)));
     }
 
     #[test]
@@ -170,11 +258,125 @@ mod tests {
     fn a_new_tab_starts_where_the_tab_in_front_is() {
         let mut mux = Mux::new(Some(PathBuf::from("/Users/someone/src/flux")));
         assert_eq!(mux.new_tab(), Ok(TabId(1)));
-        let folders: Vec<_> = mux.tabs().iter().map(|tab| tab.pane().folder()).collect();
+        let folders: Vec<_> = mux.tabs().iter().map(folder).collect();
         assert_eq!(folders, [Some(Path::new("/Users/someone/src/flux")); 2]);
         let mut nowhere = Mux::new(None);
         assert_eq!(nowhere.new_tab(), Ok(TabId(1)));
-        assert_eq!(nowhere.tabs()[1].pane().folder(), None);
+        assert_eq!(folder(&nowhere.tabs()[1]), None);
+    }
+
+    #[test]
+    fn a_split_puts_a_new_pane_beside_the_one_in_focus_and_gives_it_the_focus() {
+        let mut mux = mux();
+        assert_eq!(mux.split(Axis::Across), Ok(PaneId(1)));
+        assert_eq!((panes(&mux), focus(&mux)), (vec![0, 1], Some(1)));
+        assert_eq!(mux.split(Axis::Down), Ok(PaneId(2)));
+        assert_eq!((panes(&mux), focus(&mux)), (vec![0, 1, 2], Some(2)));
+        assert_eq!(ids(&mux), [0], "a split opens no tab");
+    }
+
+    #[test]
+    fn a_new_pane_starts_where_the_pane_in_focus_is() {
+        let mut mux = Mux::new(Some(PathBuf::from("/Users/someone/src/flux")));
+        split(&mut mux, 1);
+        assert_eq!(
+            mux.current_tab().and_then(folder),
+            Some(Path::new("/Users/someone/src/flux"))
+        );
+    }
+
+    #[test]
+    fn a_split_is_of_the_tab_in_front_and_no_other() {
+        let mut mux = with_tabs(2);
+        split(&mut mux, 1);
+        assert_eq!(mux.tabs()[0].pane_count(), 1);
+        assert_eq!(mux.tabs()[1].pane_count(), 2);
+    }
+
+    #[test]
+    fn a_panes_id_is_its_own_across_every_tab_and_never_used_again() {
+        let mut mux = with_tabs(2);
+        assert_eq!(mux.split(Axis::Across), Ok(PaneId(2)));
+        assert!(!mux.close_pane());
+        assert_eq!(mux.split(Axis::Across), Ok(PaneId(3)));
+        assert_eq!(panes(&mux), [1, 3]);
+    }
+
+    #[test]
+    fn closing_a_pane_hands_its_room_and_the_focus_to_its_neighbor() {
+        let mut mux = mux();
+        split(&mut mux, 2);
+        assert!(!mux.close_pane());
+        assert_eq!((panes(&mux), focus(&mux)), (vec![0, 1], Some(1)));
+        assert_eq!(ids(&mux), [0], "the tab stays");
+    }
+
+    #[test]
+    fn closing_a_tabs_only_pane_closes_the_tab() {
+        let mut mux = with_tabs(2);
+        assert!(!mux.close_pane());
+        assert_eq!(ids(&mux), [0]);
+        assert_eq!(in_front(&mux), Some(0));
+        assert!(
+            mux.close_pane(),
+            "the last pane of the last tab: none is left"
+        );
+        assert!(mux.is_empty());
+    }
+
+    #[test]
+    fn the_focus_moves_among_the_panes_of_the_tab_in_front_and_no_other() {
+        let mut mux = with_tabs(2);
+        assert!(mux.select_tab(0));
+        split(&mut mux, 1);
+        assert!(mux.focus_toward(Toward::Left, ROOM));
+        assert_eq!(focus(&mux), Some(0));
+        assert!(!mux.focus_toward(Toward::Left, ROOM), "none lies that way");
+        assert!(mux.focus_pane(PaneId(2)));
+        assert_eq!(focus(&mux), Some(2));
+        assert!(!mux.focus_pane(PaneId(1)), "a pane of the other tab");
+        assert!(mux.select_tab(1));
+        assert!(!mux.focus_toward(Toward::Left, ROOM), "one pane");
+        assert!(mux.select_tab(0));
+        assert_eq!(focus(&mux), Some(2), "a tab keeps its focus");
+    }
+
+    #[test]
+    fn the_thirty_third_pane_of_a_tab_is_refused_and_nothing_changes() {
+        let mut mux = mux();
+        split(&mut mux, 31);
+        let before = mux.clone();
+        assert_eq!(mux.split(Axis::Down), Err(NoSplit::TabFull));
+        assert_eq!(mux, before);
+        assert_eq!(mux.new_tab(), Ok(TabId(1)));
+        assert_eq!(
+            mux.split(Axis::Down),
+            Ok(PaneId(33)),
+            "another tab has room"
+        );
+    }
+
+    #[test]
+    fn the_hundred_and_twenty_ninth_pane_in_all_is_refused_and_nothing_changes() {
+        let mut mux = with_tabs(4);
+        for tab in 0..4 {
+            assert!(mux.select_tab(tab) || tab == 3);
+            split(&mut mux, 31);
+        }
+        assert_eq!(mux.new_tab(), Ok(TabId(4)), "a tab is not a split");
+        let before = mux.clone();
+        assert_eq!(mux.split(Axis::Across), Err(NoSplit::MuxFull));
+        assert_eq!(mux, before);
+    }
+
+    #[test]
+    fn with_no_tab_open_there_is_nothing_to_split_or_close() {
+        let mut mux = mux();
+        assert!(mux.close_pane());
+        let before = mux.clone();
+        assert_eq!(mux.split(Axis::Across), Err(NoSplit::NoTab));
+        assert!(mux.close_pane(), "still none");
+        assert_eq!(mux, before);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use flux_font::Measure;
 use flux_input::{Button, Input, KeyInput, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
-use flux_mux::{Mux, Step};
+use flux_mux::{Axis, Mux, Step, Toward};
 use flux_theme::Theme;
 use flux_views::{Context, Hit, Root, Sidebar, SidebarHit, View};
 
@@ -118,9 +118,6 @@ impl State {
         log::debug!("action: {action:?}");
         match action {
             Action::ToggleSidebar => self.sidebar.toggle(),
-            // A tab is one pane until panes split (step 13), so closing
-            // its pane closes it; closing the last pane of the last tab
-            // quits.
             Action::NewTab => {
                 if let Err(full) = self.mux.new_tab() {
                     log::warn!("no new tab: {full}");
@@ -132,12 +129,36 @@ impl State {
             Action::PrevTab => {
                 self.mux.cycle_tab(Step::Previous);
             }
-            Action::ClosePane | Action::CloseTab => {
+            Action::SplitRight => self.split(Axis::Across),
+            Action::SplitDown => self.split(Axis::Down),
+            Action::FocusPaneLeft => self.focus_toward(Toward::Left),
+            Action::FocusPaneRight => self.focus_toward(Toward::Right),
+            Action::FocusPaneUp => self.focus_toward(Toward::Up),
+            Action::FocusPaneDown => self.focus_toward(Toward::Down),
+            // The last pane of the last tab: none is left.
+            Action::ClosePane => {
+                if self.mux.close_pane() {
+                    self.quit();
+                }
+            }
+            Action::CloseTab => {
                 if self.mux.close_tab(self.mux.current()) {
                     self.quit();
                 }
             }
         }
+    }
+
+    fn split(&mut self, axis: Axis) {
+        if let Err(refused) = self.mux.split(axis) {
+            log::warn!("no split: {refused}");
+        }
+    }
+
+    // By where the panes lie on screen, which is the views' to say.
+    fn focus_toward(&mut self, toward: Toward) {
+        let room = self.root().panes_room(self.bounds());
+        self.mux.focus_toward(toward, room);
     }
 
     pub(crate) const fn quitting(&self) -> bool {
@@ -169,6 +190,10 @@ impl State {
                 true
             }
             Some(Hit::Sidebar(hit)) => self.sidebar.press(hit, &mut self.mux),
+            Some(Hit::Pane(pane)) => {
+                let left_search = self.sidebar.leave_search();
+                self.mux.focus_pane(pane) || left_search
+            }
             None => self.sidebar.leave_search(),
         }
     }
@@ -339,16 +364,17 @@ mod tests {
     }
 
     fn press(state: &mut State, chord: Chord) -> bool {
-        let KeySpec::Char(letter) = chord.key else {
-            panic!("these tests press letters, not {chord:?}");
+        let key = match chord.key {
+            KeySpec::Char(letter) => Key::Character(letter.to_string()),
+            KeySpec::Named(named) => Key::Named(named),
         };
         assert!(
             !state.given(Input::Modifiers(chord.modifiers)),
             "a modifier alone draws nothing"
         );
         state.given(Input::Key(KeyInput {
-            logical: Key::Character(letter.to_string()),
-            unmodified: Key::Character(letter.to_string()),
+            logical: key.clone(),
+            unmodified: key,
             text: None,
             press: Press::Pressed,
             repeat: false,
@@ -1281,6 +1307,259 @@ mod tests {
         let mut state = searching();
         assert!(click(&mut state, ON_THE_EDGE));
         assert_eq!(caret(&state), None);
+    }
+
+    // The sides of the line round the pane in focus: four while a
+    // tab has more than one pane, none while it has one.
+    fn outline_sides(state: &State) -> Vec<Rect> {
+        let accent = state.theme.ui.pane_accent;
+        state
+            .drawn()
+            .rects()
+            .filter(|&(_, color)| color == accent)
+            .map(|(rect, _)| rect)
+            .collect()
+    }
+
+    // The main area is from 230 to 1000 across and 34 to 600 down.
+    #[test]
+    fn the_split_right_chord_splits_the_main_area_and_outlines_the_new_pane() {
+        let mut state = flux();
+        assert_eq!(outline_sides(&state), [], "one pane has no outline");
+        assert!(press(&mut state, chord_of(Action::SplitRight)));
+        assert_eq!(
+            outline_sides(&state),
+            [
+                Rect::new(614.0, 34.0, 386.0, 1.0),
+                Rect::new(614.0, 599.0, 386.0, 1.0),
+                Rect::new(614.0, 34.0, 1.0, 566.0),
+                Rect::new(999.0, 34.0, 1.0, 566.0),
+            ],
+            "the right half"
+        );
+        assert_eq!(ids(&state).len(), 1, "a split opens no tab");
+    }
+
+    #[test]
+    fn the_split_down_chord_splits_the_pane_in_focus_and_outlines_the_one_below() {
+        let mut state = flux();
+        assert!(press(&mut state, chord_of(Action::SplitDown)));
+        assert_eq!(
+            outline_sides(&state),
+            [
+                Rect::new(230.0, 316.0, 770.0, 1.0),
+                Rect::new(230.0, 599.0, 770.0, 1.0),
+                Rect::new(230.0, 316.0, 1.0, 284.0),
+                Rect::new(999.0, 316.0, 1.0, 284.0),
+            ],
+            "the lower half"
+        );
+    }
+
+    #[test]
+    fn the_panes_follow_the_sidebar_and_the_window() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        state.run(Action::ToggleSidebar);
+        assert_eq!(
+            outline_sides(&state).first(),
+            Some(&Rect::new(499.0, 34.0, 501.0, 1.0)),
+            "the main area is the window's whole width"
+        );
+        state.resize(Size::new(800.0, 400.0));
+        assert_eq!(
+            outline_sides(&state).first(),
+            Some(&Rect::new(399.0, 34.0, 401.0, 1.0))
+        );
+    }
+
+    #[test]
+    fn the_close_pane_chord_closes_one_pane_of_several_and_the_tab_stays() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        assert!(press(&mut state, chord_of(Action::ClosePane)));
+        assert_eq!(outline_sides(&state), [], "one pane again");
+        assert_eq!(ids(&state).len(), 1);
+        assert!(!state.quitting());
+        assert!(press(&mut state, chord_of(Action::ClosePane)));
+        assert!(state.quitting(), "the last pane of the last tab");
+    }
+
+    #[test]
+    fn the_close_tab_chord_closes_a_tab_with_all_its_panes() {
+        let mut state = with_tabs(2);
+        state.run(Action::SplitRight);
+        state.run(Action::SplitDown);
+        let before = ids(&state);
+        assert!(press(&mut state, chord_of(Action::CloseTab)));
+        assert_eq!(ids(&state), [before[0]]);
+        assert_eq!(outline_sides(&state), [], "the tab left has one pane");
+    }
+
+    #[test]
+    fn each_tab_keeps_its_own_panes() {
+        let mut state = with_tabs(2);
+        state.run(Action::SplitRight);
+        state.run(Action::PrevTab);
+        assert_eq!(outline_sides(&state), [], "the first tab was not split");
+        state.run(Action::NextTab);
+        assert_eq!(outline_sides(&state).len(), 4);
+    }
+
+    // The left half of the main area, outlined: its right side is on
+    // the line down the gap, from 608 to 622.
+    const LEFT_HALF_OUTLINED: [Rect; 4] = [
+        Rect::new(230.0, 34.0, 385.0, 1.0),
+        Rect::new(230.0, 599.0, 385.0, 1.0),
+        Rect::new(230.0, 34.0, 1.0, 566.0),
+        Rect::new(614.0, 34.0, 1.0, 566.0),
+    ];
+    const IN_THE_LEFT_PANE: Point = Point::new(400.0, 300.0);
+    const IN_THE_RIGHT_PANE: Point = Point::new(800.0, 300.0);
+
+    #[test]
+    fn an_arrow_with_the_leader_moves_the_focus_to_the_pane_that_way() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        let on_the_right = outline_sides(&state);
+        assert!(press(&mut state, chord_of(Action::FocusPaneLeft)));
+        assert_eq!(outline_sides(&state), LEFT_HALF_OUTLINED);
+        let _nothing_lies_that_way = press(&mut state, chord_of(Action::FocusPaneLeft));
+        assert_eq!(outline_sides(&state), LEFT_HALF_OUTLINED);
+        assert!(press(&mut state, chord_of(Action::FocusPaneRight)));
+        assert_eq!(outline_sides(&state), on_the_right);
+    }
+
+    #[test]
+    fn up_and_down_move_the_focus_between_panes_one_over_the_other() {
+        let mut state = flux();
+        state.run(Action::SplitDown);
+        let below = outline_sides(&state);
+        assert!(press(&mut state, chord_of(Action::FocusPaneUp)));
+        assert_eq!(
+            outline_sides(&state).first(),
+            Some(&Rect::new(230.0, 34.0, 770.0, 1.0)),
+            "the upper half"
+        );
+        assert!(press(&mut state, chord_of(Action::FocusPaneDown)));
+        assert_eq!(outline_sides(&state), below);
+    }
+
+    // The arrows go by where the panes are drawn, so with the sidebar
+    // hidden they still find the pane beside.
+    #[test]
+    fn the_arrows_go_by_where_the_panes_lie_on_screen() {
+        let mut state = hidden();
+        state.run(Action::SplitRight);
+        state.run(Action::SplitDown);
+        state.run(Action::FocusPaneLeft);
+        assert_eq!(
+            outline_sides(&state).first(),
+            Some(&Rect::new(0.0, 34.0, 500.0, 1.0)),
+            "the left half of the whole window"
+        );
+    }
+
+    // A on the left; on the right, B1 over B2, over C1 beside C2.
+    // From A, B2 is straighter ahead and C1 is nearer: which is
+    // nearest turns on the room's shape, so the arrows must go by
+    // the room the panes are drawn in.
+    #[test]
+    fn which_pane_is_nearest_turns_on_the_shape_of_the_panes_room() {
+        for (width, the_lower) in [(800.0, false), (1600.0, true)] {
+            let mut state = hidden();
+            state.resize(Size::new(width, 600.0));
+            state.run(Action::SplitRight);
+            state.run(Action::SplitDown);
+            state.run(Action::SplitRight);
+            state.run(Action::FocusPaneUp);
+            state.run(Action::SplitDown);
+            assert!(click(&mut state, Point::new(100.0, 300.0)), "onto A");
+            state.run(Action::FocusPaneRight);
+            let top = outline_sides(&state)[0].origin.y;
+            assert_eq!(
+                top > 300.0,
+                the_lower,
+                "{width} wide: the outline's top is at {top}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_split_cuts_the_pane_the_focus_was_moved_to() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        state.run(Action::FocusPaneLeft);
+        state.run(Action::SplitDown);
+        assert_eq!(
+            outline_sides(&state).first(),
+            Some(&Rect::new(230.0, 316.0, 385.0, 1.0)),
+            "the lower left"
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_pane_gives_it_the_focus() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        assert!(click(&mut state, IN_THE_LEFT_PANE));
+        assert_eq!(outline_sides(&state), LEFT_HALF_OUTLINED);
+        assert!(
+            !click(&mut state, IN_THE_LEFT_PANE),
+            "it has the focus already: nothing new to draw"
+        );
+        assert!(click(&mut state, IN_THE_RIGHT_PANE));
+        assert_ne!(outline_sides(&state), LEFT_HALF_OUTLINED);
+    }
+
+    #[test]
+    fn a_click_in_the_gap_between_panes_moves_no_focus() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        let before = state.drawn();
+        let in_the_gap = Point::new(610.0, 300.0);
+        assert!(!click(&mut state, in_the_gap));
+        assert_eq!(state.drawn(), before);
+    }
+
+    #[test]
+    fn the_pointer_moving_over_the_panes_draws_nothing_new() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        assert!(!state.given(Input::PointerMoved(IN_THE_LEFT_PANE)));
+        assert!(!state.given(Input::PointerMoved(IN_THE_RIGHT_PANE)));
+    }
+
+    #[test]
+    fn a_click_on_a_pane_takes_the_keys_from_the_search_field() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        assert!(click(&mut state, ON_THE_SEARCH));
+        assert!(
+            click(&mut state, IN_THE_RIGHT_PANE),
+            "the pane has the focus already, and the caret still goes"
+        );
+        let typed = state.drawn();
+        let _typing = press(
+            &mut state,
+            Chord::new(Modifiers::default(), KeySpec::Char('a')),
+        );
+        assert_eq!(state.drawn(), typed, "the field no longer has the keys");
+    }
+
+    #[test]
+    fn the_thirty_third_pane_is_refused_and_the_log_says_why() {
+        let mut state = flux();
+        for _ in 0..31_u8 {
+            state.run(Action::SplitDown);
+        }
+        let before = state.drawn();
+        let ((), lines) = logged(|| state.run(Action::SplitDown));
+        assert_eq!(
+            at(&lines, Level::Warn),
+            ["no split: the tab has 32 panes, the most one may have"]
+        );
+        assert_eq!(state.drawn(), before);
     }
 
     #[test]

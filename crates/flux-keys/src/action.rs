@@ -122,8 +122,14 @@ mod tests {
         assert_eq!(Action::CloseTab.name(), "close_tab");
         assert_eq!(Action::NextTab.name(), "next_tab");
         assert_eq!(Action::PrevTab.name(), "prev_tab");
+        assert_eq!(Action::SplitRight.name(), "split_right");
+        assert_eq!(Action::SplitDown.name(), "split_down");
         assert_eq!(Action::ClosePane.name(), "close_pane");
+        assert_eq!(Action::FocusPaneLeft.name(), "focus_pane_left");
+        assert_eq!(Action::FocusPaneRight.name(), "focus_pane_right");
+        assert_eq!(Action::FocusPaneUp.name(), "focus_pane_up");
+        assert_eq!(Action::FocusPaneDown.name(), "focus_pane_down");
         assert_eq!(Action::ToggleSidebar.name(), "toggle_sidebar");
-        assert_eq!(Action::ALL.len(), 6, "a new action? add its name here");
+        assert_eq!(Action::ALL.len(), 12, "a new action? add its name here");
     }
 }

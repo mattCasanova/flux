@@ -3,11 +3,15 @@ mod error;
 mod mux;
 mod pane;
 mod tab;
+mod toward;
+mod tree;
 
-pub use error::TabsFull;
+pub use error::{NoSplit, TabsFull};
 pub use mux::{Mux, Step};
-pub use pane::Pane;
+pub use pane::{Pane, PaneId};
 pub use tab::{Tab, TabId};
+pub use toward::Toward;
+pub use tree::{Axis, Gap};
 
 #[cfg(test)]
 mod seam {

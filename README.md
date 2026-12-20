@@ -4,9 +4,13 @@ A GPU terminal with command blocks, written in Rust.
 
 Flux is being rebuilt from scratch, one step at a time. Today it opens
 a window with a sidebar and a main area. The sidebar has a row for
-the one tab, named by its folder (`~`, home, for now). Cmd+B
-(Ctrl+Shift+B on Linux) hides and shows the sidebar, and so does the
-button at the top left. Cmd+W closes the one pane, which quits.
+each tab, named by its folder (`~` is home). Cmd+B (Ctrl+Shift+B on
+Linux) hides and shows the sidebar, and so does the button at the
+top left. Cmd+T opens a tab. Cmd+Enter splits the pane in focus to
+the right and Cmd+Shift+Enter below it; Cmd and an arrow, or a
+click, moves the focus to another pane. The panes are empty, as no
+shell runs yet. Cmd+W closes a pane, and with a tab's last pane the
+tab, and with the last tab Flux.
 It logs the keys and mouse it gets (`RUST_LOG=info,flux=debug`).
 
 ## Build and run

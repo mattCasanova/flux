@@ -31,6 +31,13 @@ impl Root<'_> {
         }
     }
 
+    // Where the panes of the tab in front lie, as they are drawn:
+    // moving the focus by an arrow goes by where each pane is.
+    #[must_use]
+    pub fn panes_room(self, bounds: Rect) -> Rect {
+        self.layout(bounds).main
+    }
+
     fn layout(self, bounds: Rect) -> Layout {
         let Rect { origin, size } = bounds;
         let bar_height = TITLE_BAR_HEIGHT.min(size.height);
@@ -105,7 +112,7 @@ mod tests {
     use crate::hit::{Hit, SidebarHit};
     use crate::sidebar::Sidebar;
     use crate::view::View;
-    use crate::view::tests::{SIDEBAR_CHORD, given};
+    use crate::view::tests::{Given, SIDEBAR_CHORD, given};
     use flux_keys::Action;
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
@@ -286,15 +293,29 @@ mod tests {
         }
     }
 
+    // The one pane of the tab in front, as a hit.
+    fn the_pane(given: &Given) -> Option<Hit> {
+        given.tabs.current_tab().map(|tab| Hit::Pane(tab.focus()))
+    }
+
     #[test]
-    fn a_point_on_nothing_that_can_be_pressed_hits_nothing() {
+    fn a_point_on_the_bare_title_bar_or_below_the_sidebars_rows_hits_nothing() {
         let given = given();
-        for at in [
-            Point::new(20.0, 20.0),
-            Point::new(100.0, 300.0),
-            Point::new(600.0, 300.0),
-        ] {
+        for at in [Point::new(20.0, 20.0), Point::new(100.0, 300.0)] {
             assert_eq!(SHOWN.hit(WINDOW, given.context(None), at), None);
+        }
+    }
+
+    #[test]
+    fn a_point_in_the_main_area_hits_the_pane_there() {
+        let given = given();
+        let in_the_main_area = Point::new(600.0, 300.0);
+        assert!(the_pane(&given).is_some());
+        for root in [SHOWN, HIDDEN] {
+            assert_eq!(
+                root.hit(WINDOW, given.context(None), in_the_main_area),
+                the_pane(&given)
+            );
         }
     }
 
@@ -316,7 +337,11 @@ mod tests {
             Some(Hit::Button(Action::NewTab))
         );
         for at in [on_the_row, on_the_search, ON_THE_PLUS] {
-            assert_eq!(HIDDEN.hit(WINDOW, given.context(None), at), None);
+            assert_eq!(
+                HIDDEN.hit(WINDOW, given.context(None), at),
+                the_pane(&given),
+                "the main area is there instead"
+            );
         }
     }
 
@@ -327,7 +352,11 @@ mod tests {
         for x in [228.0, 230.0, 232.0] {
             let at = Point::new(x, 300.0);
             assert_eq!(SHOWN.hit(WINDOW, given.context(None), at), edge, "{x}");
-            assert_eq!(HIDDEN.hit(WINDOW, given.context(None), at), None, "{x}");
+            assert_eq!(
+                HIDDEN.hit(WINDOW, given.context(None), at),
+                the_pane(&given),
+                "{x}"
+            );
         }
         let in_the_title_bar = Point::new(230.0, 20.0);
         assert_eq!(

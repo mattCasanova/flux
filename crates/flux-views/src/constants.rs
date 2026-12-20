@@ -17,8 +17,11 @@ pub(crate) const TOOLTIP_GAP: f32 = 8.0;
 pub(crate) const TOOLTIP_DROP: f32 = 4.0;
 pub(crate) const TOOLTIP_MARGIN: f32 = 4.0;
 pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
-// The lines under the title bar and down the sidebar's edge.
+// The lines under the title bar and down the sidebar's edge, in the
+// gaps between panes and round the pane in focus.
 pub(crate) const LINE: f32 = 1.0;
+// The old Flux's: a pane within this of its room's edge is at it.
+pub(crate) const PANE_EDGE_SLACK: f32 = 1.0;
 // The sidebar's head, from Matt's picture of 2026-12-20: a band as
 // tall as the title bar with a line under it, the search field from
 // this far inside its left, and the plus at its right. The rows start

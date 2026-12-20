@@ -8,7 +8,7 @@ mod tests {
     use flux_input::{Key, KeyInput, Modifiers, Press};
     use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_mux::Mux;
+    use flux_mux::{Axis, Mux};
     use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
     use flux_views::{Context, Root, Sidebar, SidebarHit, View};
@@ -38,17 +38,21 @@ mod tests {
 
     // With `tabs` tabs, the first in front.
     fn capture_with(sidebar: &Sidebar, tabs: usize, pointer: Option<Point>) -> Option<Frame> {
+        let mut mux = Mux::new(Some(Path::new(HOME).join("flux")));
+        for _ in 1..tabs {
+            mux.new_tab().expect("room for a tab");
+        }
+        mux.select_tab(0);
+        capture_of(sidebar, &mux, pointer)
+    }
+
+    fn capture_of(sidebar: &Sidebar, mux: &Mux, pointer: Option<Point>) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
         let theme = Themes::built_in()
             .load(DEFAULT_THEME)
             .expect("the default theme")
             .theme;
         let keymap = Keymap::defaults();
-        let mut mux = Mux::new(Some(Path::new(HOME).join("flux")));
-        for _ in 1..tabs {
-            mux.new_tab().expect("room for a tab");
-        }
-        mux.select_tab(0);
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         let context = Context {
@@ -56,7 +60,7 @@ mod tests {
             pointer,
             keymap: &keymap,
             text: &renderer,
-            tabs: &mux,
+            tabs: mux,
             home: Some(Path::new(HOME)),
         };
         let root = Root {
@@ -87,6 +91,41 @@ mod tests {
             assert!(sidebar.key(&key, Modifiers::default()));
         }
         sidebar
+    }
+
+    // The sidebar hidden, so the main area is the frame below the
+    // title bar: 400 wide, from 34 to 300. A on the left; on the
+    // right, B over C, and C has the focus.
+    #[test]
+    fn panes_are_drawn_with_a_line_in_each_gap_and_the_one_in_focus_outlined() {
+        let mut mux = Mux::new(None);
+        mux.split(Axis::Across).expect("room for a pane");
+        mux.split(Axis::Down).expect("room for a pane");
+        let Some(frame) = capture_of(&HIDDEN, &mux, None) else {
+            return;
+        };
+        for (x, y) in [(100, 150), (300, 100), (300, 250)] {
+            assert_eq!(frame.pixel(x, y), Some(BACKGROUND), "inside a pane");
+        }
+        assert_eq!(frame.pixel(199, 100), Some(LINE), "between A and B");
+        assert_eq!(frame.pixel(198, 100), Some(BACKGROUND), "one pixel thick");
+        assert_eq!(frame.pixel(200, 100), Some(BACKGROUND));
+        let outline = frame.pixel(399, 250).expect("a pixel");
+        assert_ne!(outline, BACKGROUND);
+        assert_ne!(outline, LINE);
+        assert_eq!(frame.pixel(300, 299), Some(outline), "along the foot");
+        assert_eq!(frame.pixel(398, 250), Some(BACKGROUND), "one pixel thick");
+        let over_a_line = frame.pixel(300, 166).expect("a pixel");
+        assert_ne!(
+            over_a_line, LINE,
+            "the outline covers the line between B and C"
+        );
+        assert_eq!(
+            frame.pixel(199, 250),
+            Some(over_a_line),
+            "and the one beside A"
+        );
+        assert_eq!(frame.pixel(399, 100), Some(BACKGROUND), "B has no outline");
     }
 
     #[test]
