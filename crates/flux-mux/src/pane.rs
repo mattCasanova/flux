@@ -4,17 +4,24 @@ use crate::constants::{HOME_TITLE, NO_FOLDER_TITLE, ROOT_TITLE};
 
 // No shell runs in a pane yet: its folder is where one will start.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Pane {
+pub struct Pane {
     folder: Option<PathBuf>,
 }
 
 impl Pane {
-    pub(crate) const fn new(folder: Option<PathBuf>) -> Self {
+    #[must_use]
+    pub const fn new(folder: Option<PathBuf>) -> Self {
         Self { folder }
     }
 
+    #[must_use]
+    pub fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
+    }
+
     // The old Flux's name for a tab no one has named: its folder's.
-    pub(crate) fn title(&self, home: Option<&Path>) -> String {
+    #[must_use]
+    pub fn title(&self, home: Option<&Path>) -> String {
         let Some(folder) = self.folder.as_deref() else {
             return NO_FOLDER_TITLE.to_owned();
         };

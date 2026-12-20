@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use flux_input::{Key, KeyInput, Modifiers, Press};
 
 use crate::chord::Chord;
-use crate::constants::{Action, LATER_ACTIONS, LINUX_LEADER, MAC_LEADER, default_chords};
+use crate::constants::{Action, LATER_ACTIONS, default_chords};
 use crate::error::OverrideProblem;
 
 // A value the state owns, so remapping a key is handing it another
@@ -26,8 +26,7 @@ impl Keymap {
     // Apart from `defaults`, so a test checks both platforms' on either.
     #[must_use]
     pub fn defaults_for(mac: bool) -> Self {
-        let leader = if mac { MAC_LEADER } else { LINUX_LEADER };
-        Self::new(&default_chords(leader))
+        Self::new(&default_chords(mac))
     }
 
     // Two actions on one chord is a mistake in the table: the first
@@ -259,6 +258,29 @@ mod tests {
         }
     }
 
+    // A default that drifts moves a key under someone's fingers.
+    #[test]
+    fn the_tab_chords_are_the_old_flux_s_on_both_platforms() {
+        let mac = [
+            (Action::NewTab, "cmd+t"),
+            (Action::CloseTab, "cmd+shift+w"),
+            (Action::NextTab, "cmd+]"),
+            (Action::PrevTab, "cmd+["),
+        ];
+        let linux = [
+            (Action::NewTab, "ctrl+shift+t"),
+            (Action::CloseTab, "ctrl+alt+w"),
+            (Action::NextTab, "ctrl+pagedown"),
+            (Action::PrevTab, "ctrl+pageup"),
+        ];
+        for (is_mac, chords) in [(true, mac), (false, linux)] {
+            let keymap = Keymap::defaults_for(is_mac);
+            for (action, spelled) in chords {
+                assert_eq!(keymap.chord_for(action), Some(chord(spelled)), "{spelled}");
+            }
+        }
+    }
+
     #[test]
     fn the_linux_leader_is_ctrl_and_shift_so_ctrl_alone_reaches_the_shell() {
         let linux = Keymap::defaults_for(false);
@@ -451,11 +473,11 @@ mod tests {
 
     #[test]
     fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
-        let (keymap, problems) = overridden(&[("new_tab", "cmd+t"), ("quit", "cmd+q")]);
+        let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("quit", "cmd+q")]);
         assert_eq!(
             said(&problems),
             [
-                "[keys] new_tab: Flux has no such action yet; kept for when it does",
+                "[keys] new_group: Flux has no such action yet; kept for when it does",
                 "[keys] quit: Flux has no such action yet; kept for when it does",
             ]
         );

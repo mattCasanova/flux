@@ -4,11 +4,10 @@ use flux_config::Sidebar;
 use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
+use flux_mux::{Mux, Step};
 use flux_renderer::{DrawList, Measure};
 use flux_theme::Theme;
 use flux_views::{Context, Root, View};
-
-use crate::pane::Pane;
 
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
@@ -27,8 +26,7 @@ pub(crate) struct State {
     modifiers: Modifiers,
     keymap: Keymap,
     home: Option<PathBuf>,
-    // One tab with one pane until steps 12 and 13.
-    pane: Pane,
+    mux: Mux,
     theme: Theme,
     sidebar_shown: bool,
     sidebar_width: f32,
@@ -49,7 +47,7 @@ impl State {
             pointer: None,
             modifiers: Modifiers::default(),
             keymap,
-            pane: Pane::new(home.clone()),
+            mux: Mux::new(home.clone()),
             home,
             theme,
             sidebar_shown: sidebar.shown,
@@ -109,10 +107,25 @@ impl State {
         log::debug!("action: {action:?}");
         match action {
             Action::ToggleSidebar => self.sidebar_shown = !self.sidebar_shown,
-            // One tab with one pane until tabs and panes come (steps 12
-            // and 13): this pane is the last, and closing the last pane
-            // of the last tab quits.
-            Action::ClosePane => self.quit(),
+            // A tab is one pane until panes split (step 13), so closing
+            // its pane closes it; closing the last pane of the last tab
+            // quits.
+            Action::NewTab => {
+                if let Err(full) = self.mux.new_tab() {
+                    log::warn!("no new tab: {full}");
+                }
+            }
+            Action::NextTab => {
+                self.mux.cycle_tab(Step::Next);
+            }
+            Action::PrevTab => {
+                self.mux.cycle_tab(Step::Previous);
+            }
+            Action::ClosePane | Action::CloseTab => {
+                if self.mux.close_tab(self.mux.current()) {
+                    self.quit();
+                }
+            }
         }
     }
 
@@ -128,10 +141,8 @@ impl State {
     }
 
     pub(crate) fn draw_list(&self, text: &dyn Measure) -> DrawList {
-        let title = self.title();
         let mut list = DrawList::new();
-        self.root(&title)
-            .draw(self.bounds(), self.context(text), &mut list);
+        self.with_root(|root| root.draw(self.bounds(), self.context(text), &mut list));
         list
     }
 
@@ -151,22 +162,22 @@ impl State {
 
     fn under_the_pointer(&self, text: &dyn Measure) -> Option<Action> {
         let at = self.pointer?;
-        let title = self.title();
-        self.root(&title)
-            .click(self.bounds(), self.context(text), at)
+        self.with_root(|root| root.click(self.bounds(), self.context(text), at))
     }
 
-    fn title(&self) -> String {
-        self.pane.title(self.home.as_deref())
-    }
-
-    const fn root<'a>(&self, title: &'a str) -> Root<'a> {
-        Root {
+    // The views borrow what they show, so they live only as long as
+    // the titles made for them here.
+    fn with_root<T>(&self, see: impl FnOnce(Root<'_>) -> T) -> T {
+        let home = self.home.as_deref();
+        let titles: Vec<String> = self.mux.tabs().iter().map(|tab| tab.title(home)).collect();
+        let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
+        see(Root {
             sidebar_shown: self.sidebar_shown,
             sidebar_width: self.sidebar_width,
             window_buttons_width: self.window.buttons_width,
-            title,
-        }
+            tab_titles: &titles,
+            current_tab: self.mux.current(),
+        })
     }
 
     const fn context<'a>(&'a self, text: &'a dyn Measure) -> Context<'a> {
@@ -194,9 +205,12 @@ mod tests {
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
+    use flux_mux::{Tab, TabId};
     use flux_renderer::{DrawList, Font, Measure};
+    use flux_testlog::{at, logged};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use flux_types::Color;
+    use log::Level;
 
     use super::{State, WindowShape};
 
@@ -632,5 +646,110 @@ mod tests {
         let mut state = flux();
         state.run(Action::ToggleSidebar);
         assert_eq!(state.drawn().texts().count(), 0);
+    }
+
+    // Each row's top, in the sidebar's order, and whether it is the
+    // one marked as in front.
+    fn rows(state: &State) -> Vec<(f32, bool)> {
+        let ui = theme().ui;
+        let marked: Vec<Rect> = state
+            .drawn()
+            .rects()
+            .filter(|&(_, color)| color == ui.tab_focused_bg)
+            .map(|(rect, _)| rect)
+            .collect();
+        state
+            .drawn()
+            .texts()
+            .map(|text| {
+                let in_front = text.color == ui.tab_focused_text;
+                let on_the_mark = marked
+                    .iter()
+                    .any(|row| row.origin.y < text.origin.y && text.origin.y < row.bottom());
+                assert_eq!(in_front, on_the_mark, "the mark and the color agree");
+                (text.origin.y, in_front)
+            })
+            .collect()
+    }
+
+    fn in_front(state: &State) -> Vec<bool> {
+        rows(state).into_iter().map(|(_, front)| front).collect()
+    }
+
+    // Every tab is called `~`, so only its id says which is which.
+    fn ids(state: &State) -> Vec<TabId> {
+        state.mux.tabs().iter().map(Tab::id).collect()
+    }
+
+    fn with_tabs(count: usize) -> State {
+        let mut state = flux();
+        for _ in 1..count {
+            state.run(Action::NewTab);
+        }
+        state
+    }
+
+    #[test]
+    fn the_new_tab_chord_adds_a_row_under_the_last_and_brings_it_in_front() {
+        let mut state = flux();
+        assert_eq!(in_front(&state), [true]);
+        assert!(press(&mut state, chord_of(Action::NewTab)));
+        assert_eq!(in_front(&state), [false, true]);
+        let tops: Vec<f32> = rows(&state).into_iter().map(|(top, _)| top).collect();
+        assert!(tops[0] < tops[1], "{tops:?}");
+        assert_eq!(said(&state), ["~", "~"], "it starts where the first is");
+    }
+
+    #[test]
+    fn next_and_previous_tab_go_round_the_rows() {
+        let mut state = with_tabs(3);
+        state.run(Action::NextTab);
+        assert_eq!(in_front(&state), [true, false, false]);
+        state.run(Action::PrevTab);
+        assert_eq!(in_front(&state), [false, false, true]);
+        state.run(Action::PrevTab);
+        assert_eq!(in_front(&state), [false, true, false]);
+    }
+
+    #[test]
+    fn the_close_tab_chord_closes_the_tab_in_front_and_flux_stays_open() {
+        let mut state = with_tabs(3);
+        state.run(Action::PrevTab);
+        let before = ids(&state);
+        assert!(press(&mut state, chord_of(Action::CloseTab)));
+        assert_eq!(ids(&state), [before[0], before[2]], "the middle one");
+        assert_eq!(in_front(&state), [false, true]);
+        assert!(!state.quitting());
+    }
+
+    #[test]
+    fn closing_the_pane_of_a_tab_closes_the_tab_while_others_are_open() {
+        let mut state = with_tabs(2);
+        let before = ids(&state);
+        state.run(Action::ClosePane);
+        assert_eq!(ids(&state), [before[0]], "the one in front went");
+        assert_eq!(in_front(&state), [true]);
+        assert!(!state.quitting());
+    }
+
+    #[test]
+    fn closing_the_last_tab_quits() {
+        let mut state = with_tabs(2);
+        state.run(Action::CloseTab);
+        assert!(!state.quitting());
+        state.run(Action::CloseTab);
+        assert!(state.quitting());
+        assert_eq!(rows(&state), [], "no row is left to draw");
+    }
+
+    #[test]
+    fn the_sixty_fifth_tab_is_refused_and_the_log_says_why() {
+        let mut state = with_tabs(64);
+        let ((), lines) = logged(|| state.run(Action::NewTab));
+        assert_eq!(
+            at(&lines, Level::Warn),
+            ["no new tab: 64 tabs are open, the most there may be"]
+        );
+        assert_eq!(in_front(&state).len(), 64);
     }
 }

@@ -24,6 +24,8 @@ pub(crate) const LINE: f32 = 1.0;
 pub(crate) const SIDEBAR_TOP_PADDING: f32 = 6.0;
 pub(crate) const SIDEBAR_HEAD: f32 = 28.0;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
+// The old Flux's gap between two rows' highlights.
+pub(crate) const ROW_GAP: f32 = 1.0;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;
 pub(crate) const ROW_PADDING: f32 = 10.0;

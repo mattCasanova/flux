@@ -4,6 +4,12 @@ use crate::action::actions;
 use crate::chord::{Chord, KeySpec, Spelling};
 
 actions! {
+    Tabs: "Tabs" {
+        NewTab => "new_tab", "New tab";
+        CloseTab => "close_tab", "Close tab";
+        NextTab => "next_tab", "Next tab";
+        PrevTab => "prev_tab", "Previous tab";
+    }
     Panes: "Panes" {
         ClosePane => "close_pane", "Close pane";
     }
@@ -15,11 +21,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 52] = [
-    "new_tab",
-    "close_tab",
-    "next_tab",
-    "prev_tab",
+pub(crate) const LATER_ACTIONS: [&str; 48] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -86,11 +88,51 @@ pub(crate) const LINUX_LEADER: Modifiers = Modifiers {
     super_key: false,
 };
 
+// The leader's second tier: Cmd+Shift on a Mac, Ctrl+Alt on Linux.
+pub(crate) const MAC_SIBLING: Modifiers = Modifiers {
+    shift: true,
+    ..MAC_LEADER
+};
+pub(crate) const LINUX_SIBLING: Modifiers = Modifiers {
+    shift: false,
+    control: true,
+    alt: true,
+    super_key: false,
+};
+const CONTROL: Modifiers = Modifiers {
+    shift: false,
+    control: true,
+    alt: false,
+    super_key: false,
+};
+
 // The old Flux's defaults for the actions there are so far. W closes
 // the thing in front of you: the pane, and the tab or Flux with it
-// when it is the last.
-pub(crate) const fn default_chords(leader: Modifiers) -> [(Action, Chord); 2] {
+// when it is the last; with the second tier it closes the whole tab.
+// Next and previous tab are a Mac's brackets, and on Linux what
+// every terminal and browser there uses.
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 6] {
+    let (leader, sibling) = if mac {
+        (MAC_LEADER, MAC_SIBLING)
+    } else {
+        (LINUX_LEADER, LINUX_SIBLING)
+    };
+    let (next, previous) = if mac {
+        (
+            Chord::new(MAC_LEADER, KeySpec::Char(']')),
+            Chord::new(MAC_LEADER, KeySpec::Char('[')),
+        )
+    } else {
+        (
+            Chord::new(CONTROL, KeySpec::Named(NamedKey::PageDown)),
+            Chord::new(CONTROL, KeySpec::Named(NamedKey::PageUp)),
+        )
+    };
     [
+        (Action::NewTab, Chord::new(leader, KeySpec::Char('t'))),
+        (Action::CloseTab, Chord::new(sibling, KeySpec::Char('w'))),
+        (Action::NextTab, next),
+        (Action::PrevTab, previous),
         (Action::ClosePane, Chord::new(leader, KeySpec::Char('w'))),
         (
             Action::ToggleSidebar,

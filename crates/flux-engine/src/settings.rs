@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn a_key_line_that_is_wrong_is_a_warning_and_one_that_waits_is_not() {
         let keys = [
-            ("new_tab".to_owned(), "cmd+t".to_owned()),
+            ("new_group".to_owned(), "cmd+g".to_owned()),
             ("nope".to_owned(), "cmd+n".to_owned()),
         ];
         let (_, lines) = logged(|| keymap(&keys));
@@ -286,7 +286,7 @@ mod tests {
         );
         assert_eq!(
             at(&lines, Level::Info),
-            ["settings: [keys] new_tab: Flux has no such action yet; kept for when it does"]
+            ["settings: [keys] new_group: Flux has no such action yet; kept for when it does"]
         );
     }
 }

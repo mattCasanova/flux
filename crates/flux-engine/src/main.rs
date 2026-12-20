@@ -1,6 +1,5 @@
 mod constants;
 mod engine;
-mod pane;
 mod settings;
 mod state;
 

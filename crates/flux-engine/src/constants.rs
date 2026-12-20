@@ -10,8 +10,3 @@ pub(crate) const LOG: LogConfig = LogConfig {
     commit: env!("FLUX_GIT_SHA"),
     issues_url: concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new"),
 };
-
-// What a tab is called by its folder.
-pub(crate) const HOME_TITLE: &str = "~";
-pub(crate) const ROOT_TITLE: &str = "/";
-pub(crate) const NO_FOLDER_TITLE: &str = "shell";

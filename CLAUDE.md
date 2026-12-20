@@ -52,6 +52,18 @@ renderer turns points back into pixels as it draws.
   one of the old Flux's actions that Flux has not yet
   (`LATER_ACTIONS`) is no mistake: it waits for the action. The views
   use `Action` for clicks; the window will for the menu bar.
+- `flux-mux`: tabs and panes, the model only, ported from the old
+  Flux's (which was 12,000 lines; a piece comes over when its step
+  does). A `Mux` holds every `Tab` in the sidebar's order and which
+  is in front. A new tab goes to the end, comes in front, and starts
+  in the folder of the tab that was in front; a closed tab gives way
+  to the one that takes its place, else the new last; next and
+  previous go round the list; 64 tabs is the most (`TabsFull`). A
+  `Tab` has an id that outlives its place in the list, and one
+  `Pane` until panes split. A `Pane` is a folder, where its shell
+  will start, and is called by it (`~`, the folder's name). It
+  depends on nothing, and a test keeps it from naming the window, the
+  GPU or the views.
 - `flux-types`: plain types several crates share that have no crate
   of their own yet. Today only `Color` (four channels from 0 to 1,
   read from and written as `#rrggbbaa`). Matt, 2026-12-19: watch it,
@@ -173,7 +185,9 @@ renderer turns points back into pixels as it draws.
   its own (`Root { sidebar_shown }`) on every change. `Root` lays a
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
-  the sidebar and the main area start below it. Every button that is
+  the sidebar and the main area start below it. The `Sidebar` draws a
+  row for each tab, in the mux's order and called by its title, with
+  the one in front marked. Every button that is
   an icon is an `IconButton`: an icon, the `Action` a click runs, and
   whether it is `on`. It draws the old Flux's wash behind the icon
   while the pointer is on it or it is on, as the sidebar's button is
@@ -196,7 +210,8 @@ renderer turns points back into pixels as it draws.
   and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It decides nothing: `State` (`state.rs`)
-  holds all of the app's state with no window or GPU, the `Theme`
+  holds all of the app's state with no window or GPU, the `flux-mux`
+  `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its
   size and its buttons' width), takes the `Input`s, builds the views, and gives back the
   `DrawList`. The engine loads the theme at start: the one
@@ -210,7 +225,9 @@ renderer turns points back into pixels as it draws.
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a click, and later the menu and the command palette. Every way out
   goes through `State::quit`, where Flux will ask first while a
-  program runs. Flux always has a tab with a pane; closing the last
+  program runs. New, close, next and previous tab are the mux's,
+  run from here; a new tab refused (`TabsFull`) is a warning in the
+  log. Flux always has a tab with a pane; closing the last
   pane of the last tab quits. It names neither winit nor wgpu.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.

@@ -38,6 +38,7 @@ flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 flux-file = { path = "crates/flux-file" }
 flux-log = { path = "crates/flux-log" }
+flux-mux = { path = "crates/flux-mux" }
 flux-paths = { path = "crates/flux-paths" }
 flux-views = { path = "crates/flux-views" }
 

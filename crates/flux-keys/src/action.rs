@@ -70,6 +70,7 @@ pub(crate) use actions;
 // under, in the old Flux's order. A group comes with its first action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {
+    Tabs,
     Panes,
     View,
 }
@@ -117,8 +118,12 @@ mod tests {
     // A name in someone's settings file must keep meaning what it did.
     #[test]
     fn the_names_stay_as_the_old_flux_spelled_them() {
+        assert_eq!(Action::NewTab.name(), "new_tab");
+        assert_eq!(Action::CloseTab.name(), "close_tab");
+        assert_eq!(Action::NextTab.name(), "next_tab");
+        assert_eq!(Action::PrevTab.name(), "prev_tab");
         assert_eq!(Action::ClosePane.name(), "close_pane");
         assert_eq!(Action::ToggleSidebar.name(), "toggle_sidebar");
-        assert_eq!(Action::ALL.len(), 2, "a new action? add its name here");
+        assert_eq!(Action::ALL.len(), 6, "a new action? add its name here");
     }
 }

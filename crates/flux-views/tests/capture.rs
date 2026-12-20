@@ -48,7 +48,8 @@ mod tests {
             sidebar_shown,
             sidebar_width: 230.0,
             window_buttons_width: 78.0,
-            title: "flux",
+            tab_titles: &["flux"],
+            current_tab: 0,
         }
     }
 

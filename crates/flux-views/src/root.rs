@@ -13,7 +13,9 @@ pub struct Root<'a> {
     pub sidebar_shown: bool,
     pub sidebar_width: f32,
     pub window_buttons_width: f32,
-    pub title: &'a str,
+    // The tabs' titles in the mux's order, and which is in front.
+    pub tab_titles: &'a [&'a str],
+    pub current_tab: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,7 +34,10 @@ impl Root<'_> {
     }
 
     const fn sidebar(&self) -> Sidebar<'_> {
-        Sidebar { title: self.title }
+        Sidebar {
+            titles: self.tab_titles,
+            current: self.current_tab,
+        }
     }
 
     fn layout(self, bounds: Rect) -> Layout {
@@ -106,7 +111,8 @@ mod tests {
         sidebar_shown: true,
         sidebar_width: 230.0,
         window_buttons_width: 78.0,
-        title: "flux",
+        tab_titles: &["flux"],
+        current_tab: 0,
     };
     const HIDDEN: Root<'static> = Root {
         sidebar_shown: false,
