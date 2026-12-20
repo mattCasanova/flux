@@ -1,5 +1,6 @@
+use flux_drawlist::DrawList;
+use flux_font::Measure;
 use flux_math::{Point, Rect};
-use flux_renderer::{DrawList, Measure};
 
 use flux_keys::{Action, Keymap};
 use flux_theme::Theme;
@@ -25,10 +26,10 @@ pub trait View {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use flux_font::{Font, Measure};
     use flux_input::Modifiers;
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::Point;
-    use flux_renderer::{Font, Measure};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
 
     use super::Context;

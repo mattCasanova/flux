@@ -8,9 +8,11 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use flux_color::Color;
+use flux_drawlist::{DrawList, Icon, Outline, Text};
+use flux_font::{Face, Font, Weight};
 use flux_math::{PixelSize, Point, Rect, Scale};
-use flux_renderer::{DrawList, Font, Icon, Outline, Renderer, Text, Weight};
-use flux_types::Color;
+use flux_renderer::Renderer;
 
 // At scale 1, so the picture's pixels are the scene's points.
 const SIZE: PixelSize = PixelSize {
@@ -67,6 +69,7 @@ fn scene() -> DrawList {
     list.rect(Rect::new(216.0, 16.0, 568.0, 468.0), PANE);
     list.rect(Rect::new(560.0, 300.0, 300.0, 120.0), OVERLAY);
     let tab = Font {
+        face: Face::Ui,
         size: 15.0,
         weight: Weight::Semibold,
     };
@@ -78,6 +81,7 @@ fn scene() -> DrawList {
         list.text(label(name, (24.0, top + 9.0), tab, LABEL));
     }
     let body = Font {
+        face: Face::Ui,
         size: 22.0,
         weight: Weight::Regular,
     };

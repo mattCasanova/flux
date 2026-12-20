@@ -1,5 +1,5 @@
+use flux_color::Color;
 use flux_math::num::f32_from_i32;
-use flux_types::Color;
 
 use crate::constants::{
     FLARE, GAMMA, GAMMA_OFFSET, LIGHT_DEPTH, LIGHT_LUMA, LIGHTEN_STEP, LINEAR_BELOW, LINEAR_SLOPE,
@@ -95,7 +95,7 @@ fn lightened(step: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use flux_types::Color;
+    use flux_color::Color;
 
     use super::{blend, contrast, is_light, readable, recessed};
 

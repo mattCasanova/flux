@@ -1,4 +1,4 @@
-use flux_types::Color;
+use flux_color::Color;
 use toml::{Table, Value};
 
 use crate::constants::{
@@ -181,7 +181,7 @@ pub(crate) fn tidy(text: &str, most: usize) -> String {
 mod tests {
     use std::error::Error;
 
-    use flux_types::Color;
+    use flux_color::Color;
 
     use super::{Loaded, parse, tidy};
     use crate::constants::{BLUE, GREEN, RED};

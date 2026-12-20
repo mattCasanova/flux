@@ -29,7 +29,10 @@ when unset).
   shared by every crate.
 - `crates/flux-input`: Flux's own key, mouse and window events.
 - `crates/flux-keys`: the actions, and the keys that run them.
-- `crates/flux-types`: shared plain types; today, `Color`.
+- `crates/flux-color`: a color, four channels, read as `#rrggbbaa`.
+- `crates/flux-font`: the font a view asks for: a face, a size, a weight.
+- `crates/flux-drawlist`: the list a view hands the renderer: rects,
+  text, and icon names.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
 - `crates/flux-config`: the settings file, `~/.config/flux/config.toml`,

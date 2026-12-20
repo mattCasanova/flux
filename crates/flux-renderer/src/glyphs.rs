@@ -4,12 +4,12 @@ use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
 };
 
+use flux_drawlist::Text;
+use flux_font::{Face, Font, LINE_SPACING, Weight};
 use flux_math::Scale;
 
 use crate::atlas::{Atlas, Uv};
-use crate::constants::{LINE_SPACING, MAC_UI_FAMILY};
-use crate::draw_list::Text;
-use crate::font::{Font, Weight};
+use crate::constants::MAC_UI_FAMILY;
 use crate::pixels;
 
 // A glyph of a shaped line, in pixels from the line's top left.
@@ -73,8 +73,8 @@ impl Glyphs {
         text: &Text,
         scale: Scale,
     ) -> Vec<Glyph> {
-        let Font { size, weight } = text.font;
-        let positions = self.shape(&one_line(&text.content), weight, scale.pixels(size));
+        let Font { face, size, weight } = text.font;
+        let positions = self.shape(&one_line(&text.content), face, weight, scale.pixels(size));
         let mut glyphs = Vec::with_capacity(positions.len());
         for (key, pen_x, baseline) in positions {
             let region = if let Some(region) = self.regions.get(&key) {
@@ -99,21 +99,31 @@ impl Glyphs {
     }
 
     // In pixels, as wide as `line` draws it.
-    pub(crate) fn width(&mut self, content: &str, weight: Weight, pixel_size: f32) -> f32 {
+    pub(crate) fn width(
+        &mut self,
+        content: &str,
+        face: Face,
+        weight: Weight,
+        pixel_size: f32,
+    ) -> f32 {
         if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
             return 0.0;
         }
-        self.shaped(&one_line(content), weight, pixel_size)
+        self.shaped(&one_line(content), face, weight, pixel_size)
             .layout_runs()
             .next()
             .map_or(0.0, |run| run.line_w)
     }
 
-    fn shaped(&mut self, content: &str, weight: Weight, pixel_size: f32) -> Buffer {
-        let family = self
-            .family
-            .as_deref()
-            .map_or(Family::SansSerif, Family::Name);
+    fn shaped(&mut self, content: &str, face: Face, weight: Weight, pixel_size: f32) -> Buffer {
+        // The name is borrowed from this field alone, so shaping can
+        // still borrow the font system beside it.
+        let family = match face {
+            Face::Ui => self
+                .family
+                .as_deref()
+                .map_or(Family::SansSerif, Family::Name),
+        };
         let attrs = Attrs::new().family(family).weight(match weight {
             Weight::Regular => cosmic_text::Weight::NORMAL,
             Weight::Semibold => cosmic_text::Weight::SEMIBOLD,
@@ -132,13 +142,14 @@ impl Glyphs {
     fn shape(
         &mut self,
         content: &str,
+        face: Face,
         weight: Weight,
         pixel_size: f32,
     ) -> Vec<(CacheKey, i32, i32)> {
         if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
             return Vec::new();
         }
-        let buffer = self.shaped(content, weight, pixel_size);
+        let buffer = self.shaped(content, face, weight, pixel_size);
         let positions: Vec<(CacheKey, i32, i32)> =
             buffer.layout_runs().next().map_or_else(Vec::new, |run| {
                 run.glyphs
@@ -212,8 +223,9 @@ fn rasterize(
 
 #[cfg(test)]
 mod tests {
+    use flux_font::{Face, Weight};
+
     use super::{Glyphs, one_line};
-    use crate::font::Weight;
 
     const REGULAR: Weight = Weight::Regular;
 
@@ -227,7 +239,7 @@ mod tests {
     #[test]
     fn a_word_shapes_to_its_letters_left_to_right() {
         let mut glyphs = Glyphs::new();
-        let shaped = glyphs.shape("Flux", REGULAR, 20.0);
+        let shaped = glyphs.shape("Flux", Face::Ui, REGULAR, 20.0);
         assert_eq!(shaped.len(), 4);
         assert!(shaped.windows(2).all(|pair| pair[0].1 < pair[1].1));
         assert!(
@@ -247,36 +259,36 @@ mod tests {
     #[test]
     fn a_word_is_as_wide_as_its_letters_together() {
         let mut glyphs = Glyphs::new();
-        let word = glyphs.width("Flux", REGULAR, 20.0);
-        let letter = glyphs.width("F", REGULAR, 20.0);
+        let word = glyphs.width("Flux", Face::Ui, REGULAR, 20.0);
+        let letter = glyphs.width("F", Face::Ui, REGULAR, 20.0);
         assert!(letter > 0.0);
         assert!(
             word > 2.0 * letter && word < 80.0,
             "{word} against {letter}"
         );
-        let twice = glyphs.width("FluxFlux", REGULAR, 20.0);
+        let twice = glyphs.width("FluxFlux", Face::Ui, REGULAR, 20.0);
         assert!((twice - 2.0 * word).abs() < 2.0, "{twice} against {word}");
     }
 
     #[test]
     fn a_larger_font_is_wider() {
         let mut glyphs = Glyphs::new();
-        let small = glyphs.width("Flux", REGULAR, 20.0);
-        let large = glyphs.width("Flux", REGULAR, 40.0);
+        let small = glyphs.width("Flux", Face::Ui, REGULAR, 20.0);
+        let large = glyphs.width("Flux", Face::Ui, REGULAR, 40.0);
         assert!((large - 2.0 * small).abs() < 2.0, "{large} against {small}");
     }
 
     #[test]
     fn nothing_to_draw_is_no_width() {
         let mut glyphs = Glyphs::new();
-        assert!(glyphs.width("", REGULAR, 20.0).abs() < f32::EPSILON);
-        assert!(glyphs.width("Flux", REGULAR, 0.0).abs() < f32::EPSILON);
+        assert!(glyphs.width("", Face::Ui, REGULAR, 20.0).abs() < f32::EPSILON);
+        assert!(glyphs.width("Flux", Face::Ui, REGULAR, 0.0).abs() < f32::EPSILON);
     }
 
     #[test]
     fn nothing_to_draw_shapes_to_nothing() {
         let mut glyphs = Glyphs::new();
-        assert_eq!(glyphs.shape("", REGULAR, 20.0), Vec::new());
-        assert_eq!(glyphs.shape("Flux", REGULAR, 0.0), Vec::new());
+        assert_eq!(glyphs.shape("", Face::Ui, REGULAR, 20.0), Vec::new());
+        assert_eq!(glyphs.shape("Flux", Face::Ui, REGULAR, 0.0), Vec::new());
     }
 }

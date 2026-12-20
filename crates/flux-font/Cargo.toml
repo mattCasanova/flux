@@ -1,0 +1,11 @@
+[package]
+name = "flux-font"
+description = "The font a view asks for: a face, a size, and a weight"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

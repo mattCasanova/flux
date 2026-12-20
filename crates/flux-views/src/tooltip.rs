@@ -1,6 +1,7 @@
+use flux_drawlist::{DrawList, Outline, Text};
+use flux_font::{Face, Font, Weight};
 use flux_keys::{Action, Chord};
 use flux_math::{Point, Rect};
-use flux_renderer::{DrawList, Font, Outline, Text, Weight};
 
 use crate::constants::{
     LINE, TOOLTIP_DROP, TOOLTIP_GAP, TOOLTIP_MARGIN, TOOLTIP_PADDING_X, TOOLTIP_PADDING_Y,
@@ -9,6 +10,7 @@ use crate::constants::{
 use crate::view::{Context, View};
 
 const FONT: Font = Font {
+    face: Face::Ui,
     size: TOOLTIP_TEXT_SIZE,
     weight: Weight::Regular,
 };
@@ -101,9 +103,9 @@ fn in_window(left: f32, width: f32, window: Rect) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use flux_drawlist::{DrawList, Outline};
     use flux_keys::{Action, Keymap};
     use flux_math::{Point, Rect};
-    use flux_renderer::{DrawList, Outline};
 
     use super::{Layout, Tooltip};
     use crate::view::tests::{Given, SIDEBAR_CHORD, given};

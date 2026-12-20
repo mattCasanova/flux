@@ -568,6 +568,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "flux-color"
+version = "0.7.0"
+dependencies = [
+ "flux-math",
+]
+
+[[package]]
 name = "flux-config"
 version = "0.7.0"
 dependencies = [
@@ -580,10 +587,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-drawlist"
+version = "0.7.0"
+dependencies = [
+ "flux-color",
+ "flux-font",
+ "flux-math",
+]
+
+[[package]]
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-color",
  "flux-config",
+ "flux-drawlist",
+ "flux-font",
  "flux-input",
  "flux-keys",
  "flux-log",
@@ -594,7 +613,6 @@ dependencies = [
  "flux-testdir",
  "flux-testlog",
  "flux-theme",
- "flux-types",
  "flux-views",
  "flux-window",
  "log",
@@ -607,6 +625,10 @@ dependencies = [
  "flux-testdir",
  "toml",
 ]
+
+[[package]]
+name = "flux-font"
+version = "0.7.0"
 
 [[package]]
 name = "flux-input"
@@ -650,9 +672,11 @@ version = "0.7.0"
 dependencies = [
  "cosmic-text",
  "etagere",
+ "flux-color",
+ "flux-drawlist",
+ "flux-font",
  "flux-math",
  "flux-testgpu",
- "flux-types",
  "log",
  "pollster",
  "raw-window-handle",
@@ -679,33 +703,28 @@ dependencies = [
 name = "flux-theme"
 version = "0.7.0"
 dependencies = [
+ "flux-color",
  "flux-file",
  "flux-math",
  "flux-testdir",
  "flux-testlog",
- "flux-types",
  "log",
  "toml",
-]
-
-[[package]]
-name = "flux-types"
-version = "0.7.0"
-dependencies = [
- "flux-math",
 ]
 
 [[package]]
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-color",
+ "flux-drawlist",
+ "flux-font",
  "flux-input",
  "flux-keys",
  "flux-math",
  "flux-renderer",
  "flux-testgpu",
  "flux-theme",
- "flux-types",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
+use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
-use flux_renderer::{DrawList, Icon};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, LINE};
 use crate::icon_button::IconButton;
@@ -63,9 +63,9 @@ fn line_under(bounds: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use flux_drawlist::{DrawList, Icon};
     use flux_keys::Action;
     use flux_math::{Point, Rect};
-    use flux_renderer::{DrawList, Icon};
 
     use super::TitleBar;
     use crate::tooltip::Tooltip;

@@ -257,7 +257,7 @@ mod tests {
         let scratch = Scratch::with_files("settings-half", &[("half.toml", &half)]);
         let folder = scratch.path();
         let (picked, lines) = picked(&Themes::with_folder(folder.to_path_buf()), Some("half"));
-        assert_eq!(picked.background, flux_types::Color::hex(0xfa_fa_fa));
+        assert_eq!(picked.background, flux_color::Color::hex(0xfa_fa_fa));
         assert_eq!(
             at(&lines, Level::Warn),
             ["theme half: `colour` is not a key a theme has"]

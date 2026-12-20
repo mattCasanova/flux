@@ -1,4 +1,4 @@
-use flux_types::Color;
+use flux_color::Color;
 
 use crate::constants::{BLOCK_FAILED_SHARE, BLOCK_HEADER_SHARE, RED};
 use crate::shade::blend;
@@ -45,7 +45,7 @@ impl Theme {
 
 #[cfg(test)]
 mod tests {
-    use flux_types::Color;
+    use flux_color::Color;
     use toml::Table;
 
     use super::Theme;

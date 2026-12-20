@@ -1,8 +1,8 @@
+use flux_color::Color;
+use flux_font::Font;
 use flux_math::{Point, Rect};
 
-use crate::font::Font;
-use crate::icons::Icon;
-use flux_types::Color;
+use crate::icon::Icon;
 
 // One line. Its origin is the top left of its line box, not its
 // baseline.
@@ -22,7 +22,7 @@ pub struct Outline {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Item {
+pub enum Item {
     Rect {
         rect: Rect,
         color: Color,
@@ -113,18 +113,19 @@ impl DrawList {
         })
     }
 
-    pub(crate) fn items(&self) -> &[Item] {
+    #[must_use]
+    pub fn items(&self) -> &[Item] {
         &self.items
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use flux_color::Color;
+    use flux_font::{Face, Font, Weight};
     use flux_math::{Point, Rect};
 
     use super::{DrawList, Item, Outline, Text};
-    use crate::font::{Font, Weight};
-    use flux_types::Color;
 
     const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 
@@ -133,6 +134,7 @@ mod tests {
             content: content.to_owned(),
             origin: Point::new(4.0, 8.0),
             font: Font {
+                face: Face::Ui,
                 size: 13.0,
                 weight: Weight::Regular,
             },

@@ -1,14 +1,22 @@
 use crate::constants::LINE_SPACING;
 
+// A name for a family. The renderer maps it to the font it loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Face {
+    Ui,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Weight {
     Regular,
     Semibold,
 }
 
-// The system's interface font, its size in points.
+// Which face, and how large, in points. A header and a row are one
+// face at two sizes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Font {
+    pub face: Face,
     pub size: f32,
     pub weight: Weight,
 }
@@ -28,11 +36,12 @@ impl Font {
 
 #[cfg(test)]
 mod tests {
-    use super::{Font, Weight};
+    use super::{Face, Font, Weight};
 
     #[test]
     fn a_line_is_three_tenths_taller_than_its_font() {
         let font = Font {
+            face: Face::Ui,
             size: 13.0,
             weight: Weight::Regular,
         };

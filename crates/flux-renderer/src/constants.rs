@@ -19,7 +19,5 @@ pub(crate) const BYTES_PER_PIXEL: u32 = 4;
 // Clear pixels kept around each glyph, so sampling one never reads its
 // neighbor.
 pub(crate) const GLYPH_PADDING: i32 = 1;
-// A line's box is this many times its font's size: the old Flux's.
-pub(crate) const LINE_SPACING: f32 = 1.3;
 // macOS's own interface font, as the font list names it.
 pub(crate) const MAC_UI_FAMILY: &str = ".SF NS";

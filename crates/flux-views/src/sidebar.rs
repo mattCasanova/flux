@@ -1,5 +1,6 @@
+use flux_drawlist::{DrawList, Text};
+use flux_font::{Face, Font, Weight};
 use flux_math::{Point, Rect};
-use flux_renderer::{DrawList, Font, Text, Weight};
 
 use crate::constants::{
     LINE, ROW_GAP, ROW_HEIGHT, ROW_INSET, ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, TEXT_SIZE,
@@ -16,6 +17,7 @@ pub(crate) struct Sidebar<'a> {
 }
 
 const FONT: Font = Font {
+    face: Face::Ui,
     size: TEXT_SIZE,
     weight: Weight::Regular,
 };
@@ -76,9 +78,10 @@ fn edge(bounds: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use flux_color::Color;
+    use flux_drawlist::DrawList;
+    use flux_font::Weight;
     use flux_math::Rect;
-    use flux_renderer::{DrawList, Weight};
-    use flux_types::Color;
 
     use super::{Sidebar, edge, first_row};
     use crate::view::View;

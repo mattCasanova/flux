@@ -2,9 +2,10 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
+    use flux_drawlist::DrawList;
     use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_renderer::{DrawList, Frame, Renderer};
+    use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
     use flux_views::{Context, Root, View};
 

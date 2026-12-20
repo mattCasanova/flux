@@ -1,5 +1,5 @@
+use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
-use flux_renderer::DrawList;
 
 use crate::constants::TITLE_BAR_HEIGHT;
 use crate::main_area::MainArea;
@@ -97,9 +97,9 @@ impl View for Root<'_> {
 
 #[cfg(test)]
 mod tests {
+    use flux_color::Color;
+    use flux_drawlist::{DrawList, Icon};
     use flux_math::{Point, Rect};
-    use flux_renderer::{DrawList, Icon};
-    use flux_types::Color;
 
     use super::{Layout, Root};
     use crate::view::View;

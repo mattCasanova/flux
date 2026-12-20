@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
 use flux_config::Sidebar;
+use flux_drawlist::DrawList;
+use flux_font::Measure;
 use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Mux, Step};
-use flux_renderer::{DrawList, Measure};
 use flux_theme::Theme;
 use flux_views::{Context, Root, View};
 
@@ -201,15 +202,16 @@ impl State {
 mod tests {
     use std::path::PathBuf;
 
+    use flux_color::Color;
     use flux_config::{Config, Sidebar};
+    use flux_drawlist::DrawList;
+    use flux_font::{Font, Measure};
     use flux_input::{Button, Input, Key, KeyInput, Modifiers, Press};
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
     use flux_mux::{Tab, TabId};
-    use flux_renderer::{DrawList, Font, Measure};
     use flux_testlog::{at, logged};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
-    use flux_types::Color;
     use log::Level;
 
     use super::{State, WindowShape};

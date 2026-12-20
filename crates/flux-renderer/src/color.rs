@@ -1,4 +1,4 @@
-use flux_types::Color;
+use flux_color::Color;
 
 pub(crate) fn wgpu_color(color: Color) -> wgpu::Color {
     wgpu::Color {
@@ -11,7 +11,7 @@ pub(crate) fn wgpu_color(color: Color) -> wgpu::Color {
 
 #[cfg(test)]
 mod tests {
-    use flux_types::Color;
+    use flux_color::Color;
 
     use super::wgpu_color;
 

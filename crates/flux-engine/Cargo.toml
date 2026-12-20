@@ -20,6 +20,8 @@ flux-window = { workspace = true }
 flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
 flux-config = { workspace = true }
+flux-drawlist = { workspace = true }
+flux-font = { workspace = true }
 flux-log = { workspace = true }
 flux-paths = { workspace = true }
 flux-views = { workspace = true }
@@ -28,7 +30,7 @@ log = { workspace = true }
 [dev-dependencies]
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }
-flux-types = { workspace = true }
+flux-color = { workspace = true }
 
 [lints]
 workspace = true

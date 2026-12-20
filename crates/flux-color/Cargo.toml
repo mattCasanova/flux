@@ -1,6 +1,6 @@
 [package]
-name = "flux-types"
-description = "Plain types several of Flux's crates share and that belong to no crate of their own yet: today, Color"
+name = "flux-color"
+description = "A color: four channels from 0 to 1, read and written as #rrggbbaa"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

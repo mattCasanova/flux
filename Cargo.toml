@@ -27,7 +27,9 @@ flexi_logger = "0.31"
 
 flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
-flux-types = { path = "crates/flux-types" }
+flux-color = { path = "crates/flux-color" }
+flux-font = { path = "crates/flux-font" }
+flux-drawlist = { path = "crates/flux-drawlist" }
 flux-theme = { path = "crates/flux-theme" }
 flux-config = { path = "crates/flux-config" }
 flux-keys = { path = "crates/flux-keys" }

@@ -163,8 +163,8 @@ mod tests {
     use std::error::Error;
     use std::path::{Path, PathBuf};
 
+    use flux_color::Color;
     use flux_testdir::Scratch;
-    use flux_types::Color;
     use log::Level;
 
     use super::Themes;

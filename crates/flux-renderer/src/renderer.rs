@@ -6,16 +6,16 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::atlas::Atlas;
 use crate::capture;
-use flux_types::Color;
+use flux_color::Color;
+use flux_drawlist::{DrawList, Icon, Item};
+use flux_font::{Font, Measure};
 
 use crate::color::wgpu_color;
 use crate::constants::{DEVICE_LABEL, FRAME_LABEL, POWER_PREFERENCE};
-use crate::draw_list::{DrawList, Item};
 use crate::error::RenderError;
-use crate::font::{Font, Measure};
 use crate::frame::Frame;
 use crate::glyphs::{Glyph, Glyphs};
-use crate::icons::{Icon, Icons};
+use crate::icons::Icons;
 use crate::quads::{PixelRect, Quad, Quads, Shape};
 use crate::surface;
 
@@ -239,10 +239,12 @@ impl Renderer {
 // two, the nearest-pixel sampling would drop or double a column.
 impl Measure for Renderer {
     fn width(&self, content: &str, font: Font) -> f32 {
-        let pixels =
-            self.glyphs
-                .borrow_mut()
-                .width(content, font.weight, self.scale.pixels(font.size));
+        let pixels = self.glyphs.borrow_mut().width(
+            content,
+            font.face,
+            font.weight,
+            self.scale.pixels(font.size),
+        );
         self.scale.points(pixels)
     }
 }

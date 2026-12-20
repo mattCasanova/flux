@@ -1,6 +1,6 @@
+use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
-use flux_renderer::{DrawList, Icon};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, WASH_ALPHA, WASH_RADIUS};
 use crate::tooltip::Tooltip;
@@ -69,9 +69,9 @@ fn centered(bounds: Rect, side: f32) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use flux_drawlist::{DrawList, Icon};
     use flux_keys::Action;
     use flux_math::{Point, Rect};
-    use flux_renderer::{DrawList, Icon};
 
     use super::{IconButton, icon_rect, wash_rect};
     use crate::tooltip::Tooltip;

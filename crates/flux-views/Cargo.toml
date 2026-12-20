@@ -8,14 +8,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+flux-drawlist = { workspace = true }
+flux-font = { workspace = true }
 flux-keys = { workspace = true }
 flux-math = { workspace = true }
-flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
 
 [dev-dependencies]
-flux-types = { workspace = true }
+flux-color = { workspace = true }
 flux-input = { workspace = true }
+flux-renderer = { workspace = true }
 flux-testgpu = { workspace = true }
 
 [lints]

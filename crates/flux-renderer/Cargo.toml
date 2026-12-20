@@ -8,8 +8,10 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+flux-color = { workspace = true }
+flux-drawlist = { workspace = true }
+flux-font = { workspace = true }
 flux-math = { workspace = true }
-flux-types = { workspace = true }
 wgpu = { workspace = true }
 pollster = { workspace = true }
 cosmic-text = { workspace = true }

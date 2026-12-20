@@ -1,5 +1,5 @@
+use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
-use flux_renderer::DrawList;
 
 use crate::view::{Context, View};
 use flux_keys::Action;

@@ -4,18 +4,12 @@ use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 
 use crate::atlas::{Atlas, Uv};
+use flux_drawlist::Icon;
 use flux_math::num::f32_from_u32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Icon {
-    PanelLeft,
-}
-
-impl Icon {
-    const fn svg(self) -> &'static str {
-        match self {
-            Self::PanelLeft => include_str!("../lucide/panel-left.svg"),
-        }
+const fn svg(icon: Icon) -> &'static str {
+    match icon {
+        Icon::PanelLeft => include_str!("../lucide/panel-left.svg"),
     }
 }
 
@@ -46,7 +40,7 @@ impl Icons {
 // which is black here: only the alpha is kept.
 fn rasterize(icon: Icon, side: u32) -> Option<Vec<u8>> {
     let mut pixmap = Pixmap::new(side, side)?;
-    let tree = match Tree::from_str(icon.svg(), &Options::default(), &Resolvers::default()) {
+    let tree = match Tree::from_str(svg(icon), &Options::default(), &Resolvers::default()) {
         Ok(tree) => tree,
         Err(error) => {
             log::error!("the {icon:?} icon's SVG does not parse ({error}): it will be blank");
@@ -70,7 +64,9 @@ fn rasterize(icon: Icon, side: u32) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Icon, rasterize};
+    use flux_drawlist::Icon;
+
+    use super::rasterize;
 
     const EVERY: [Icon; 1] = [Icon::PanelLeft];
 

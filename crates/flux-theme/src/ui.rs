@@ -1,4 +1,4 @@
-use flux_types::Color;
+use flux_color::Color;
 
 use crate::constants::{
     BLOCK_SELECTED_ALPHA, BLUE, DIM_CONTRAST, DIVIDER_SHARE, FOCUSED_TAB_SHARE, FOLLOWS, GREEN,
@@ -158,7 +158,7 @@ pub(crate) fn follow(colors: &mut UiColors, set: impl Fn(&str) -> bool) {
 
 #[cfg(test)]
 mod tests {
-    use flux_types::Color;
+    use flux_color::Color;
 
     use super::{UiColors, follow, from_palette};
     use crate::constants::{BLUE, RED};

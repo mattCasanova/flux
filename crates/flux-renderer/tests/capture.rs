@@ -2,9 +2,11 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
+    use flux_color::Color;
+    use flux_drawlist::{DrawList, Icon, Outline, Text};
+    use flux_font::{Face, Font, Weight};
     use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_renderer::{DrawList, Font, Frame, Icon, Outline, Renderer, Text, Weight};
-    use flux_types::Color;
+    use flux_renderer::{Frame, Renderer};
 
     const WHITE: [u8; 4] = [255, 255, 255, 255];
     const RED: [u8; 4] = [255, 0, 0, 255];
@@ -89,6 +91,7 @@ mod tests {
             content: content.to_owned(),
             origin: Point::new(10.0, 10.0),
             font: Font {
+                face: Face::Ui,
                 size: 24.0,
                 weight: Weight::Regular,
             },
@@ -159,6 +162,7 @@ mod tests {
         let mut list = DrawList::new();
         list.text(Text {
             font: Font {
+                face: Face::Ui,
                 size: 32.0,
                 weight: Weight::Regular,
             },

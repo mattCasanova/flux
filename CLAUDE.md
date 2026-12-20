@@ -64,12 +64,24 @@ renderer turns points back into pixels as it draws.
   will start, and is called by it (`~`, the folder's name). It
   depends on nothing, and a test keeps it from naming the window, the
   GPU or the views.
-- `flux-types`: plain types several crates share that have no crate
-  of their own yet. Today only `Color` (four channels from 0 to 1,
-  read from and written as `#rrggbbaa`). Matt, 2026-12-19: watch it,
-  so it never grows into a catch-all like the old Flux's `flux-types`;
-  when a few of its types belong together, they leave for a crate
-  named for them.
+- `flux-color`: a color, four channels from 0 to 1, read from and
+  written as `#rrggbbaa`. It depends on `flux-math`. Themes use it.
+  The draw list uses it. A theme does not depend on the draw list.
+- `flux-font`: the font a view asks for. A `Font` is a `Face`, a size
+  in points, and a `Weight` (`Regular` or `Semibold`). `Face::Ui` is
+  the only face today; the shell's face comes later, so the match in
+  the renderer stays exhaustive. A header and a row are one face at
+  two sizes. `Measure` gives a line's width in points: a view lays
+  text out before it is drawn and never shapes it. `LINE_SPACING` is
+  1.3, the old Flux's, and the rasterizer uses the same number.
+  Loading the font stays in the renderer. It depends on nothing.
+- `flux-drawlist`: what a view asks the renderer to draw. A `DrawList`
+  holds colored rects, lines of `Text`, and `Icon` names, in points,
+  in the order added. `Text` holds a `Font` and a `Color`. An
+  `Outline` is a stroke just inside a rect. An `Icon` is a name
+  (`PanelLeft` today); the renderer maps the name to Lucide's SVG.
+  Views depend on this and on `flux-font`, not on the renderer. The
+  renderer walks the list and never sees a view.
 - `flux-file`: reads one of Flux's own TOML files up to its table, so
   no other crate checks, opens or versions a file. `read` refuses
   what is not a plain file (a pipe would hang the start) or is past
@@ -166,14 +178,15 @@ renderer turns points back into pixels as it draws.
   glyph is kept the first time in one 2048-pixel texture packed by
   etagere (`atlas.rs`, `pixels.rs`). A rect samples a white pixel of
   that texture, so rects and glyphs share the one pipeline and keep
-  their order. An `Icon` is one of Lucide's SVG files (`lucide/`, with
-  its license), drawn by resvg at the size it is asked for, in the
-  color it is given, and kept in the same texture (`icons.rs`). The
-  only crate that names cosmic-text or resvg, and none of their types
-  is in the public API: a `Font` is a size in points and a `Weight`.
-  Views lay text out before it is drawn and cannot shape it, so the
-  `Measure` trait gives a line's width in points; `Renderer` is one,
-  with the shaping it draws with.
+  their order. An `Icon` is a name from `flux-drawlist`; `icons.rs`
+  maps it to one of Lucide's SVG files (`lucide/`, with its license),
+  drawn by resvg at the size it is asked for, in the color it is
+  given, and kept in the same texture. The only crate that names
+  cosmic-text or resvg, and none of their types is in the public API.
+  A view's `Font` names a face; `glyphs.rs` maps `Face::Ui` to the one
+  family it loads. Views lay text out before it is drawn and cannot
+  shape it, so `Renderer` implements `flux-font`'s `Measure`, with the
+  shaping it draws with.
   `Renderer::headless` needs
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
@@ -198,10 +211,11 @@ renderer turns points back into pixels as it draws.
   tooltip last, over whatever is under the button. A `Context`
   carries what all of them read: the `flux-theme` `Theme`, its colors
   read under the theme file's names; where the pointer is; the
-  `Keymap`; and `text`, which measures a line of text (the renderer's
-  `Measure`; a made-up one in tests). Everything is in points,
-  so no view knows the scale. It names neither winit nor wgpu, and
-  knows nothing of the window.
+  `Keymap`; and `text`, which measures a line of text (`flux-font`'s
+  `Measure`; the renderer implements it, and tests use a made-up one).
+  Everything is in points, so no view knows the scale. The views name
+  neither winit nor wgpu. They do not depend on the renderer; a pixel
+  test may, to read a frame back. They know nothing of the window.
 - `flux-engine`: the app, and the `flux` binary. `main` asks
   `flux-paths` for the state and settings folders, starts the log,
   and reads the
@@ -251,8 +265,7 @@ gets its crate early, even with one user (the renderer, the log), so
 it stays apart from the start. Where the old Flux already cut a piece
 into a crate, that cut comes first, never a stand-in to move later:
 read the old crate and port its shape (as `flux-keys` was). Many
-small crates, each named for one thing; never a catch-all like the
-old `flux-types`. Matt decides.
+small crates, each named for one thing. Matt decides.
 
 ## Code rules
 
