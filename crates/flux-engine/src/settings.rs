@@ -151,6 +151,23 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_from_a_newer_flux_is_a_warning_and_the_defaults_stand_in() {
+        let newer = "version = 2\n[sidebar]\nwidth = 269\n";
+        let scratch = Scratch::with_files("settings-newer", &[("config.toml", newer)]);
+        let (config, lines) = logged(|| read_config(Ok(scratch.path())));
+        assert_eq!(config, Config::default(), "no part of it is used");
+        assert_eq!(
+            at(&lines, Level::Warn),
+            [
+                "settings file: version 2, from a newer Flux: this one reads up to version 1; \
+              Flux runs on its defaults"
+            ]
+        );
+        let left = std::fs::read_to_string(scratch.path().join("config.toml"));
+        assert_eq!(left.ok().as_deref(), Some(newer), "the file is untouched");
+    }
+
+    #[test]
     fn a_settings_file_that_is_not_toml_is_a_warning_and_the_defaults_stand_in() {
         let scratch = Scratch::with_files("settings-broken", &[("config.toml", "[window\n")]);
         let folder = scratch.path();

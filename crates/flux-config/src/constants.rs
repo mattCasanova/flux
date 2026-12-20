@@ -1,7 +1,14 @@
+use flux_file::Format;
+
 pub(crate) const FILE: &str = "config.toml";
 pub(crate) const THEMES: &str = "themes";
-// The old Flux's default settings file is about twelve kilobytes.
-pub(crate) const MAX_FILE_BYTES: u64 = 1024 * 1024;
+// The settings file's format: at version 1, the old Flux's, with no
+// migration yet. A file may be a megabyte: the old Flux's default
+// settings file is about twelve kilobytes.
+pub(crate) const FORMAT: Format = Format {
+    migrations: &[],
+    max_bytes: 1024 * 1024,
+};
 
 pub(crate) const WINDOW: &str = "window";
 pub(crate) const TITLE: &str = "title";
@@ -22,9 +29,8 @@ pub(crate) const USED: [(&str, &[&str]); 3] = [
 
 // The old Flux's settings that nothing here uses yet. A file that sets
 // one reads with no complaint, and the log lists it. Each leaves this
-// table for `USED` when Flux uses it. "" is the top of the file.
-pub(crate) const LATER: [(&str, &[&str]); 16] = [
-    ("", &["version"]),
+// table for `USED` when Flux uses it.
+pub(crate) const LATER: [(&str, &[&str]); 15] = [
     (
         "font",
         &["family", "size", "weight", "style", "line_height"],

@@ -36,6 +36,7 @@ flux-testgpu = { path = "crates/flux-testgpu" }
 flux-testlog = { path = "crates/flux-testlog" }
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
+flux-file = { path = "crates/flux-file" }
 flux-log = { path = "crates/flux-log" }
 flux-paths = { path = "crates/flux-paths" }
 flux-views = { path = "crates/flux-views" }

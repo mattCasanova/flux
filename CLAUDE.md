@@ -58,6 +58,19 @@ renderer turns points back into pixels as it draws.
   so it never grows into a catch-all like the old Flux's `flux-types`;
   when a few of its types belong together, they leave for a crate
   named for them.
+- `flux-file`: reads one of Flux's own TOML files up to its table, so
+  no other crate checks, opens or versions a file. `read` refuses
+  what is not a plain file (a pipe would hang the start) or is past
+  the format's size, parses the TOML (a mistake is given its line),
+  and reads `version`: left out, it is 1, as in the old Flux. A
+  `Format` is a file kind's list of migrations and its size limit;
+  each `Migration` turns one version's table into the next's, and
+  the current version is one more than there are, so the two cannot
+  disagree. A file from a newer Flux, or one whose version cannot be
+  told, is not read at all (`FileError`): no part of it is guessed
+  at, and the file is left as it is. `parse` does the same for text
+  compiled in. What it gives back has no `version` line: the reader
+  of the table need not know what version the file was.
 - `flux-theme`: themes, ported from the old Flux's: colors and nothing
   else, one file each. The 35 built-in files (`themes/`, with their
   licenses and `NOTICE.md`) are compiled in. A `Theme` holds every
@@ -68,7 +81,8 @@ renderer turns points back into pixels as it draws.
   out is worked out from its own colors and kept readable (`ui.rs`,
   `shade.rs`). A file is read leniently and reported strictly: every
   key that can be used is, and each mistake is a `Problem`, named,
-  while the rest still applies. `Themes` finds a theme by name: a
+  while the rest still applies. The file itself is read by `flux-file`
+  (`FORMAT` in `constants.rs`). `Themes` finds a theme by name: a
   built-in one, else `<name>.toml` in the person's themes folder. A
   built-in name always wins, and a file it hides is named in the log.
 - `flux-paths`: where Flux keeps its files, and the only crate that
@@ -87,8 +101,11 @@ renderer turns points back into pixels as it draws.
   `constants.rs` lists those Flux reads, `LATER` those it will, so the
   old Flux's file reads with no complaint and the log lists what
   waits. A setting leaves `LATER` for `USED` in the step that uses it.
-  Values only: of Flux's crates it names only `flux-math`. With
-  `flux-theme`, the only crates that name `toml`.
+  The file itself is read by `flux-file` (`FORMAT` in
+  `constants.rs`); a change to the format is a migration added
+  there, never a second reader. Values only: of Flux's crates it
+  names only `flux-math` and `flux-file`. With `flux-theme` and
+  `flux-file`, the only crates that name `toml`.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
   and nothing else: `or_skip` runs a test where a GPU opens, skips it
   where none does, and fails it where none does and

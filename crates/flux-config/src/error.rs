@@ -1,42 +1,4 @@
-use std::error::Error;
 use std::fmt;
-
-// A settings file that cannot be read at all: every setting is then
-// the default.
-#[derive(Debug)]
-pub enum ConfigError {
-    Unreadable(std::io::Error),
-    NotAFile,
-    TooBig(u64),
-    NotToml {
-        line: Option<usize>,
-        source: toml::de::Error,
-    },
-}
-
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreadable(_) => write!(f, "could not be read"),
-            Self::NotAFile => write!(f, "not a plain file"),
-            Self::TooBig(bytes) => write!(f, "{bytes} bytes, far too big for a settings file"),
-            Self::NotToml {
-                line: Some(line), ..
-            } => write!(f, "not valid TOML (line {line})"),
-            Self::NotToml { line: None, .. } => write!(f, "not valid TOML"),
-        }
-    }
-}
-
-impl Error for ConfigError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Unreadable(source) => Some(source),
-            Self::NotToml { source, .. } => Some(source),
-            Self::NotAFile | Self::TooBig(_) => None,
-        }
-    }
-}
 
 // A setting that is not used as written, while the rest of the file
 // still applies. Names from the file are quoted with their control

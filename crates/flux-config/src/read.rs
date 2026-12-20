@@ -1,7 +1,7 @@
 use std::fmt::Display;
-use std::io::ErrorKind;
 use std::path::Path;
 
+use flux_file::FileError;
 use flux_math::Size;
 use flux_math::num::f32_from_f64;
 use toml::{Table, Value};
@@ -9,10 +9,10 @@ use toml::{Table, Value};
 use crate::config::{Config, Sidebar, Window};
 use crate::constants::{
     DEFAULT_HEIGHT, DEFAULT_SIDEBAR_SHOWN, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TITLE, DEFAULT_WIDTH,
-    HEIGHT, KEYS, LATER, MAX_FILE_BYTES, NAME, SIDEBAR, SIDEBAR_WIDTH, THEME, THEME_COLORS, TITLE,
-    USED, VISIBLE, WIDTH, WINDOW, WINDOW_SIDE,
+    FORMAT, HEIGHT, KEYS, LATER, NAME, SIDEBAR, SIDEBAR_WIDTH, THEME, THEME_COLORS, TITLE, USED,
+    VISIBLE, WIDTH, WINDOW, WINDOW_SIDE,
 };
-use crate::error::{ConfigError, Problem, Wanted};
+use crate::error::{Problem, Wanted};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loaded {
@@ -23,61 +23,48 @@ pub struct Loaded {
 }
 
 // None when there is no file: Flux runs on its defaults and writes
-// nothing, so the old Flux's file is never touched.
-pub fn read(file: &Path) -> Result<Option<Loaded>, ConfigError> {
-    let about = match std::fs::metadata(file) {
-        Ok(about) => about,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(ConfigError::Unreadable(error)),
-    };
-    // Asked before the file is opened: this runs before the window
-    // opens, and opening a pipe waits until something writes into it.
-    if !about.is_file() {
-        return Err(ConfigError::NotAFile);
-    }
-    if about.len() > MAX_FILE_BYTES {
-        return Err(ConfigError::TooBig(about.len()));
-    }
-    let text = std::fs::read_to_string(file).map_err(ConfigError::Unreadable)?;
-    parse(&text).map(Some)
+// nothing, so the old Flux's file is never touched. A file that
+// cannot be read at all (`flux-file` says why) is an error, and every
+// setting is then the default.
+pub fn read(file: &Path) -> Result<Option<Loaded>, FileError> {
+    Ok(flux_file::read(file, &FORMAT)?.map(|table| settings(&table)))
+}
+
+#[cfg(test)]
+pub(crate) fn parse(text: &str) -> Result<Loaded, FileError> {
+    flux_file::parse(text, &FORMAT).map(|table| settings(&table))
 }
 
 // Read leniently and reported strictly, as a theme file is: every
 // setting that can be used is, and each that cannot is named and left
 // at its default, so one mistake never costs the rest of the file.
-pub(crate) fn parse(text: &str) -> Result<Loaded, ConfigError> {
-    let table: Table = text
-        .parse()
-        .map_err(|source: toml::de::Error| ConfigError::NotToml {
-            line: source.span().map(|span| line_of(text, span.start)),
-            source,
-        })?;
+fn settings(table: &Table) -> Loaded {
     let mut problems = Vec::new();
     let mut later = Vec::new();
-    check_names(&table, &mut problems, &mut later);
-    let theme = text_of(&table, THEME, NAME, &mut problems);
-    say_colors_unused(&table, theme.as_deref());
+    check_names(table, &mut problems, &mut later);
+    let theme = text_of(table, THEME, NAME, &mut problems);
+    say_colors_unused(table, theme.as_deref());
     let config = Config {
         window: Window {
-            title: text_of(&table, WINDOW, TITLE, &mut problems)
+            title: text_of(table, WINDOW, TITLE, &mut problems)
                 .unwrap_or_else(|| DEFAULT_TITLE.to_owned()),
             size: Size::new(
-                f32::from(side(&table, WIDTH, DEFAULT_WIDTH, &mut problems)),
-                f32::from(side(&table, HEIGHT, DEFAULT_HEIGHT, &mut problems)),
+                f32::from(side(table, WIDTH, DEFAULT_WIDTH, &mut problems)),
+                f32::from(side(table, HEIGHT, DEFAULT_HEIGHT, &mut problems)),
             ),
         },
         sidebar: Sidebar {
-            shown: flag(&table, SIDEBAR, VISIBLE, &mut problems).unwrap_or(DEFAULT_SIDEBAR_SHOWN),
-            width: sidebar_width(&table, &mut problems),
+            shown: flag(table, SIDEBAR, VISIBLE, &mut problems).unwrap_or(DEFAULT_SIDEBAR_SHOWN),
+            width: sidebar_width(table, &mut problems),
         },
         theme,
-        keys: keys(&table, &mut problems),
+        keys: keys(table, &mut problems),
     };
-    Ok(Loaded {
+    Loaded {
         config,
         problems,
         later,
-    })
+    }
 }
 
 fn check_names(table: &Table, problems: &mut Vec<Problem>, later: &mut Vec<String>) {
@@ -278,14 +265,10 @@ fn say_colors_unused(table: &Table, theme: Option<&str>) {
     }
 }
 
-fn line_of(text: &str, at: usize) -> usize {
-    text.bytes().take(at).filter(|byte| *byte == b'\n').count() + 1
-}
-
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use flux_math::Size;
     use flux_testdir::Scratch;
@@ -293,7 +276,6 @@ mod tests {
 
     use super::{Loaded, parse, read};
     use crate::config::Config;
-    use crate::constants::MAX_FILE_BYTES;
 
     // The old Flux's default settings file, as it shipped: the new
     // Flux reads the same file, so every setting in it must be known.
@@ -318,7 +300,7 @@ mod tests {
         assert_eq!(loaded.config.sidebar, defaults.sidebar);
         assert_eq!(loaded.config.theme.as_deref(), Some("tokyo-night-storm"));
         assert_eq!(loaded.config.keys, []);
-        assert!(loaded.later.contains(&"version".to_owned()));
+        assert!(!loaded.later.contains(&"version".to_owned()));
         assert!(loaded.later.contains(&"[font] family".to_owned()));
         assert!(loaded.later.contains(&"[accessibility] enabled".to_owned()));
     }
@@ -503,51 +485,6 @@ mod tests {
         assert!(cause.contains("duplicate key"), "{cause}");
     }
 
-    fn refusal(file: &Path) -> String {
-        match read(file) {
-            Ok(_) => panic!("{} was read", file.display()),
-            Err(error) => error.to_string(),
-        }
-    }
-
-    #[test]
-    fn a_folder_where_the_file_should_be_is_refused() {
-        let scratch = Scratch::new("config-folder");
-        let folder = scratch.path();
-        let file = folder.join("config.toml");
-        std::fs::create_dir_all(&file).unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(refusal(&file), "not a plain file");
-    }
-
-    // Opening a pipe waits for a writer, so a reader that opened it
-    // first would hang this test, not fail it.
-    #[cfg(unix)]
-    #[test]
-    fn a_pipe_where_the_file_should_be_is_refused_without_waiting() {
-        let scratch = Scratch::new("config-pipe");
-        let folder = scratch.path();
-        let file = folder.join("config.toml");
-        let made = std::process::Command::new("mkfifo")
-            .arg(&file)
-            .status()
-            .unwrap_or_else(|error| panic!("mkfifo: {error}"));
-        assert!(made.success(), "mkfifo: {made}");
-        assert_eq!(refusal(&file), "not a plain file");
-    }
-
-    #[test]
-    fn a_file_far_too_big_is_refused() {
-        let scratch = Scratch::new("config-big");
-        let folder = scratch.path();
-        let file = folder.join("config.toml");
-        let size = usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1;
-        std::fs::write(&file, "#".repeat(size)).unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(
-            refusal(&file),
-            "1048577 bytes, far too big for a settings file"
-        );
-    }
-
     #[test]
     fn a_plain_file_is_read() {
         let scratch = Scratch::new("config-plain");
@@ -558,6 +495,29 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}"))
             .map(|loaded| loaded.config.sidebar.width);
         assert_eq!(width, Some(269.0));
+    }
+
+    #[test]
+    fn a_file_from_a_newer_flux_is_not_read_and_the_error_says_so() {
+        let scratch = Scratch::with_files(
+            "config-newer",
+            &[("config.toml", "version = 2\n[sidebar]\nwidth = 269\n")],
+        );
+        let refused = read(&scratch.path().join("config.toml"))
+            .map(|_| ())
+            .unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "version 2, from a newer Flux: this one reads up to version 1"
+        );
+    }
+
+    #[test]
+    fn the_version_line_is_neither_a_problem_nor_a_setting_that_waits() {
+        let loaded = loaded("version = 1\n[sidebar]\nwidth = 269\n");
+        assert_eq!(said(&loaded), Vec::<String>::new());
+        assert_eq!(loaded.later, Vec::<String>::new());
+        assert!((loaded.config.sidebar.width - 269.0).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use toml::{Table, Value};
 
 use crate::constants::{
     ANSI_KEYS, BACKGROUND, BLOCK_HEADER, BUILT_IN, COLOR_CHARS, CURSOR, DEFAULT_THEME, FOREGROUND,
-    KEY_CHARS, LIGHT_STOCK, NAME, TITLE_CHARS, UI,
+    FORMAT, KEY_CHARS, LIGHT_STOCK, NAME, TITLE_CHARS, UI,
 };
 use crate::error::{ColorError, Problem, ThemeError};
 use crate::shade::is_light;
@@ -18,27 +18,27 @@ pub struct Loaded {
     pub problems: Vec<Problem>,
 }
 
+// A theme compiled in, or one a test writes.
+pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded, ThemeError> {
+    let table = flux_file::parse(text, &FORMAT).map_err(ThemeError::Read)?;
+    theme_of(&table, fallback_title)
+}
+
 // Read leniently, reported strictly. Only `background` and `foreground`
 // must be there and be colors; the rest is worked out from them when it
 // is left out, and named in `problems` when it is wrong.
-pub(crate) fn parse(text: &str, fallback_title: &str) -> Result<Loaded, ThemeError> {
-    let table: Table = text
-        .parse()
-        .map_err(|source: toml::de::Error| ThemeError::NotToml {
-            line: source.span().map(|span| line_of(text, span.start)),
-            source: Box::new(source),
-        })?;
+pub(crate) fn theme_of(table: &Table, fallback_title: &str) -> Result<Loaded, ThemeError> {
     let mut problems = Vec::new();
-    let background = required(&table, BACKGROUND)?;
-    let foreground = required(&table, FOREGROUND)?;
-    let cursor = optional(&table, CURSOR, false, &mut problems).unwrap_or(foreground);
-    let ansi = ansi_colors(&table, background, &mut problems)?;
+    let background = required(table, BACKGROUND)?;
+    let foreground = required(table, FOREGROUND)?;
+    let cursor = optional(table, CURSOR, false, &mut problems).unwrap_or(foreground);
+    let ansi = ansi_colors(table, background, &mut problems)?;
     let mut theme = Theme::from_palette(ansi, foreground, background, cursor);
-    if let Some(color) = optional(&table, BLOCK_HEADER, false, &mut problems) {
+    if let Some(color) = optional(table, BLOCK_HEADER, false, &mut problems) {
         theme.set_block_header(color);
     }
-    set_ui_colors(&table, &mut theme.ui, &mut problems);
-    let title = title(&table, fallback_title, &mut problems);
+    set_ui_colors(table, &mut theme.ui, &mut problems);
+    let title = title(table, fallback_title, &mut problems);
     for key in table.keys() {
         if !is_known(key) {
             problems.push(Problem::UnknownKey(tidy(key, KEY_CHARS)));
@@ -115,7 +115,7 @@ fn stock_ansi(name: &'static str) -> Result<[Color; 16], ThemeError> {
     let stock: Option<Table> = BUILT_IN
         .iter()
         .find(|(built_in, _)| *built_in == name)
-        .and_then(|(_, text)| text.parse().ok());
+        .and_then(|(_, text)| flux_file::parse(text, &FORMAT).ok());
     let stock = stock.ok_or(ThemeError::Stock { name, key: first })?;
     let mut colors = [Color::BLACK; 16];
     for (slot, key) in colors.iter_mut().zip(ANSI_KEYS) {
@@ -155,10 +155,6 @@ fn title(table: &Table, fallback: &str, problems: &mut Vec<Problem>) -> String {
             fallback.to_owned()
         }
     }
-}
-
-pub(crate) fn line_of(text: &str, at: usize) -> usize {
-    text.bytes().take(at).filter(|byte| *byte == b'\n').count() + 1
 }
 
 // Text from a file, fit to show: no control characters, none of the

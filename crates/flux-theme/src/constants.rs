@@ -1,3 +1,5 @@
+use flux_file::Format;
+
 pub const DEFAULT_THEME: &str = "tokyo-night-storm";
 
 // The sixteen terminal colors a light theme borrows when it does not
@@ -132,8 +134,12 @@ pub(crate) const FOLLOWS: [(&str, &str); 3] = [
 pub(crate) const TITLE_CHARS: usize = 40;
 pub(crate) const NAME_CHARS: usize = 30;
 pub(crate) const THEME_EXTENSION: &str = "toml";
-// A real theme file is two or three kilobytes.
-pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024;
+// A theme file's format: at version 1, the old Flux's, with no
+// migration yet. A real theme file is two or three kilobytes.
+pub(crate) const FORMAT: Format = Format {
+    migrations: &[],
+    max_bytes: 256 * 1024,
+};
 pub(crate) const KEY_CHARS: usize = 40;
 pub(crate) const COLOR_CHARS: usize = 20;
 

@@ -1,11 +1,10 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::constants::{BUILT_IN, MAX_FILE_BYTES, NAME_CHARS, THEME_EXTENSION};
+use crate::constants::{BUILT_IN, FORMAT, NAME_CHARS, THEME_EXTENSION};
 use crate::error::ThemeError;
-use crate::parse::{Loaded, parse, tidy};
+use crate::parse::{Loaded, parse, theme_of, tidy};
 
 // Where themes come from: the ones built in, and the person's folder
 // when there is one. A built-in name always means the built-in theme,
@@ -52,31 +51,12 @@ impl Themes {
             return Err(self.unknown(name));
         };
         let file = folder.join(format!("{name}.{THEME_EXTENSION}"));
-        let about = match std::fs::metadata(&file) {
-            Ok(about) => about,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Err(self.unknown(name)),
-            Err(error) => return Err(unreadable(name, &file, error)),
+        let table = match flux_file::read(&file, &FORMAT) {
+            Ok(Some(table)) => table,
+            Ok(None) => return Err(self.unknown(name)),
+            Err(error) => return Err(not_used(name, &file, ThemeError::Read(error))),
         };
-        // Not a pipe or a device, and not huge: this runs before the
-        // window opens, and must neither wait on one nor swallow it.
-        if !about.is_file() {
-            return Err(ThemeError::NotAFile(name.to_owned()));
-        }
-        if about.len() > MAX_FILE_BYTES {
-            return Err(ThemeError::TooBig {
-                name: name.to_owned(),
-                bytes: about.len(),
-            });
-        }
-        let text =
-            std::fs::read_to_string(&file).map_err(|error| unreadable(name, &file, error))?;
-        parse(&text, name).map_err(|source| {
-            log::warn!("{} was not used", file.display());
-            ThemeError::File {
-                name: name.to_owned(),
-                source: Box::new(source),
-            }
-        })
+        theme_of(&table, name).map_err(|error| not_used(name, &file, error))
     }
 
     // Every name `load` takes: the built-in ones in their own order,
@@ -146,11 +126,11 @@ impl Themes {
     }
 }
 
-fn unreadable(name: &str, file: &Path, error: std::io::Error) -> ThemeError {
-    log::warn!("could not read {}: {error}", file.display());
-    ThemeError::Unreadable {
+fn not_used(name: &str, file: &Path, source: ThemeError) -> ThemeError {
+    log::warn!("{} was not used", file.display());
+    ThemeError::File {
         name: name.to_owned(),
-        source: error,
+        source: Box::new(source),
     }
 }
 
@@ -188,7 +168,7 @@ mod tests {
     use log::Level;
 
     use super::Themes;
-    use crate::constants::{BUILT_IN, DEFAULT_THEME, MAX_FILE_BYTES};
+    use crate::constants::{BUILT_IN, DEFAULT_THEME, FORMAT};
     use crate::parse::Loaded;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
@@ -237,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_persons_themes_load_by_file_name_and_cannot_replace_a_built_in_one() {
-        let huge = "#".repeat(usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1);
+        let huge = "#".repeat(usize::try_from(FORMAT.max_bytes).unwrap_or(usize::MAX) + 1);
         let scratch = Scratch::with_files(
             "themes-own",
             &[
@@ -289,12 +269,39 @@ mod tests {
             ),
             (
                 "huge",
-                "theme huge: huge.toml is 262145 bytes, far too big for a theme",
+                "theme huge: 262145 bytes, far too big: the most is 262144",
             ),
-            ("folder", "theme folder: folder.toml is not a plain file"),
+            ("folder", "theme folder: not a plain file"),
         ] {
             assert_eq!(said(&themes, name), message);
         }
+    }
+
+    #[test]
+    fn a_theme_may_say_its_version_and_one_from_a_newer_flux_is_not_used() {
+        let scratch = Scratch::with_files(
+            "themes-versions",
+            &[
+                ("versioned.toml", &format!("version = 1\n{PAPER}")),
+                ("newer.toml", &format!("version = 2\n{PAPER}")),
+            ],
+        );
+        let themes = Themes::with_folder(scratch.path().to_path_buf());
+        let versioned = load(&themes, "versioned");
+        assert!(is_paper(&versioned));
+        assert_eq!(versioned.problems, [], "its version line is no mistake");
+        let (refused, warned) = warnings(|| said(&themes, "newer"));
+        assert_eq!(
+            refused,
+            "theme newer: version 2, from a newer Flux: this one reads up to version 1"
+        );
+        assert_eq!(
+            warned,
+            [format!(
+                "{} was not used",
+                scratch.path().join("newer.toml").display()
+            )]
+        );
     }
 
     fn warnings<T, W: FnOnce() -> T>(work: W) -> (T, Vec<String>) {

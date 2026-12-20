@@ -1,15 +1,16 @@
 use std::error::Error;
 use std::fmt;
 
+use flux_file::FileError;
+
 type Cause = Box<dyn Error + Send + Sync>;
 
 // A theme that cannot be used at all.
 #[derive(Debug)]
 pub enum ThemeError {
-    NotToml {
-        line: Option<usize>,
-        source: Cause,
-    },
+    // The file gave no table: `flux-file` says why, and this says
+    // the same, word for word.
+    Read(FileError),
     Missing(&'static str),
     BadColor {
         key: &'static str,
@@ -20,15 +21,6 @@ pub enum ThemeError {
         known: Vec<String>,
     },
     NotAName(String),
-    Unreadable {
-        name: String,
-        source: std::io::Error,
-    },
-    NotAFile(String),
-    TooBig {
-        name: String,
-        bytes: u64,
-    },
     File {
         name: String,
         source: Box<Self>,
@@ -48,10 +40,7 @@ pub enum ThemeError {
 impl fmt::Display for ThemeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotToml {
-                line: Some(line), ..
-            } => write!(f, "not valid TOML (line {line})"),
-            Self::NotToml { line: None, .. } => write!(f, "not valid TOML"),
+            Self::Read(error) => error.fmt(f),
             Self::Missing(key) => write!(f, "`{key}` is missing; a theme must set it"),
             Self::BadColor { key, why } => write!(f, "`{key}`: {why}"),
             // Naming what there is turns a typo into a one-line fix.
@@ -63,12 +52,6 @@ impl fmt::Display for ThemeError {
             Self::NotAName(name) => write!(
                 f,
                 "\"{name}\" is not a theme name: use letters, digits, - and _"
-            ),
-            Self::Unreadable { name, .. } => write!(f, "theme {name}: its file cannot be read"),
-            Self::NotAFile(name) => write!(f, "theme {name}: {name}.toml is not a plain file"),
-            Self::TooBig { name, bytes } => write!(
-                f,
-                "theme {name}: {name}.toml is {bytes} bytes, far too big for a theme"
             ),
             Self::File { name, .. } => write!(f, "theme {name}"),
             Self::BuiltIn { name, .. } => write!(f, "built-in theme {name}"),
@@ -82,15 +65,13 @@ impl fmt::Display for ThemeError {
 impl Error for ThemeError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::NotToml { source, .. } | Self::BuiltIn { source, .. } => Some(source.as_ref()),
-            Self::Unreadable { source, .. } => Some(source),
+            Self::Read(error) => error.source(),
+            Self::BuiltIn { source, .. } => Some(source.as_ref()),
             Self::File { source, .. } => Some(source.as_ref()),
             Self::Missing(_)
             | Self::BadColor { .. }
             | Self::Unknown { .. }
             | Self::NotAName(_)
-            | Self::NotAFile(_)
-            | Self::TooBig { .. }
             | Self::Stock { .. } => None,
         }
     }
