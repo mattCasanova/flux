@@ -211,6 +211,16 @@ impl State {
         }
     }
 
+    // None while its edge is held: a width on its way to another is
+    // not yet one to keep.
+    pub(crate) const fn sidebar_width_at_rest(&self) -> Option<f32> {
+        if self.sidebar.holds_pointer() {
+            None
+        } else {
+            Some(self.sidebar.width())
+        }
+    }
+
     // The old Flux's: the resize arrows over the sidebar's edge and
     // for as long as it is held, wherever the pointer goes.
     pub(crate) fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {
@@ -1167,6 +1177,31 @@ mod tests {
         );
         assert!(state.given(Input::PointerMoved(Point::new(150.0, 300.0))));
         assert_eq!(sidebar_width(&state), Some(150.0));
+    }
+
+    // What the engine saves: never a width the drag is still passing.
+    #[test]
+    fn the_sidebars_width_is_at_rest_only_while_its_edge_is_not_held() {
+        let mut state = flux();
+        assert_eq!(state.sidebar_width_at_rest(), Some(230.0));
+        assert!(!click(&mut state, ON_THE_EDGE));
+        assert_eq!(state.sidebar_width_at_rest(), None);
+        assert!(state.given(Input::PointerMoved(Point::new(300.0, 300.0))));
+        assert_eq!(state.sidebar_width_at_rest(), None);
+        assert!(state.given(LEFT_RELEASE));
+        assert_eq!(state.sidebar_width_at_rest(), Some(300.0));
+    }
+
+    #[test]
+    fn a_drag_ended_by_hiding_the_sidebar_or_losing_the_keyboard_leaves_its_width_at_rest() {
+        let mut hidden = holding_the_edge();
+        assert!(hidden.given(Input::PointerMoved(Point::new(300.0, 300.0))));
+        hidden.run(Action::ToggleSidebar);
+        assert_eq!(hidden.sidebar_width_at_rest(), Some(300.0));
+        let mut unfocused = holding_the_edge();
+        assert!(unfocused.given(Input::PointerMoved(Point::new(180.0, 300.0))));
+        assert!(unfocused.given(Input::FocusLost));
+        assert_eq!(unfocused.sidebar_width_at_rest(), Some(180.0));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use flux_renderer::Renderer;
 use flux_theme::Themes;
 use flux_window::{App, StartError, Window};
 
+use crate::saved::Saved;
 use crate::settings;
 use crate::state::{State, WindowShape};
 
@@ -16,6 +17,7 @@ pub(crate) struct Engine {
     state: State,
     // What the window was last told, so it is told only of a change.
     pointer_shape: PointerShape,
+    saved: Saved,
 }
 
 impl Engine {
@@ -23,6 +25,7 @@ impl Engine {
         window: Window,
         config: &Config,
         themes: &Themes,
+        saved: Saved,
     ) -> Result<Self, StartError> {
         let renderer = Renderer::new(window.clone(), window.pixel_size(), window.scale())?;
         let home = std::env::home_dir();
@@ -45,6 +48,7 @@ impl Engine {
             renderer,
             state,
             pointer_shape: PointerShape::default(),
+            saved,
         })
     }
 }
@@ -79,6 +83,9 @@ impl App for Engine {
         }
         if self.state.input(input, &self.renderer) {
             self.window.request_redraw();
+        }
+        if let Some(width) = self.state.sidebar_width_at_rest() {
+            self.saved.keep_sidebar_width(width);
         }
         let shape = self.state.pointer_shape(&self.renderer);
         if shape != self.pointer_shape {

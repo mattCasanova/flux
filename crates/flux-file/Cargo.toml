@@ -1,6 +1,6 @@
 [package]
 name = "flux-file"
-description = "Reads one of Flux's own TOML files up to its table: the checks, the version, the migrations"
+description = "Reads and writes Flux's own TOML files: the checks, the version, the migrations, one line changed"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,9 +9,12 @@ publish.workspace = true
 
 [dependencies]
 toml = { workspace = true }
+toml_edit = { workspace = true }
+log = { workspace = true }
 
 [dev-dependencies]
 flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
 
 [lints]
 workspace = true

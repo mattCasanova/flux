@@ -1,5 +1,6 @@
 mod constants;
 mod engine;
+mod saved;
 mod settings;
 mod state;
 
@@ -10,6 +11,7 @@ use flux_window::WindowConfig;
 
 use crate::constants::{APP_NAME, FOLDER, LOG};
 use crate::engine::Engine;
+use crate::saved::Saved;
 
 fn main() -> ExitCode {
     let state = match flux_paths::state(FOLDER) {
@@ -30,12 +32,13 @@ fn main() -> ExitCode {
     let folder = flux_paths::config(FOLDER);
     let config = settings::read_config(folder.as_deref());
     let themes = settings::themes(folder.as_deref().ok());
+    let saved = Saved::new(settings::file_to_save_in(folder.as_deref().ok()), &config);
     let window = WindowConfig {
         title: config.window.title.clone(),
         size: config.window.size,
     };
     match flux_window::run(window, move |window| {
-        Engine::start(window, &config, &themes)
+        Engine::start(window, &config, &themes, saved)
     }) {
         Ok(()) => {
             log::info!("{APP_NAME} closed");

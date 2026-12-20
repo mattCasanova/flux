@@ -33,6 +33,16 @@ pub fn read(file: &Path, format: &Format) -> Result<Option<Table>, FileError> {
 
 // As `read`, of text already in hand: a file compiled in.
 pub fn parse(text: &str, format: &Format) -> Result<Table, FileError> {
+    let (mut table, done) = as_written(text, format)?;
+    for migrate in format.migrations.iter().skip(done) {
+        migrate(&mut table);
+    }
+    Ok(table)
+}
+
+// The table as the file has it, less its `version` line, and how many
+// of the format's migrations its version already has behind it.
+pub(crate) fn as_written(text: &str, format: &Format) -> Result<(Table, usize), FileError> {
     let mut table: Table = text
         .parse()
         .map_err(|source: toml::de::Error| FileError::NotToml {
@@ -47,10 +57,7 @@ pub fn parse(text: &str, format: &Format) -> Result<Table, FileError> {
             current: format.current(),
         });
     }
-    for migrate in format.migrations.iter().skip(done) {
-        migrate(&mut table);
-    }
-    Ok(table)
+    Ok((table, done))
 }
 
 // The version tells Flux how to read all the rest, so one that cannot

@@ -73,12 +73,43 @@ pub const fn whole_pixels(value: f32) -> u32 {
     value.round() as u32
 }
 
+// The whole number a value is, if it is one: with no fraction, and
+// small enough that every whole number near it is an f32 too (2 to
+// the 24th), so the one given back is the one meant.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "f32 to i64 has no named conversion; `as` saturates, and the value kept is whole and far inside an i64"
+)]
+#[must_use]
+pub fn whole_i64(value: f32) -> Option<i64> {
+    (value.fract() == 0.0 && value.abs() <= MOST_EXACT_WHOLE).then_some(value as i64)
+}
+
+const MOST_EXACT_WHOLE: f32 = 16_777_216.0;
+
 #[cfg(test)]
 mod tests {
     use super::{
         f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, nearest_u8, usize_from_u32,
-        whole_pixels,
+        whole_i64, whole_pixels,
     };
+
+    #[test]
+    fn a_value_with_no_fraction_is_its_whole_number() {
+        assert_eq!(whole_i64(269.0), Some(269));
+        assert_eq!(whole_i64(-3.0), Some(-3));
+        assert_eq!(whole_i64(0.0), Some(0));
+        assert_eq!(whole_i64(16_777_216.0), Some(16_777_216));
+    }
+
+    #[test]
+    fn a_fraction_a_value_too_big_and_not_a_number_are_no_whole_number() {
+        assert_eq!(whole_i64(269.5), None);
+        assert_eq!(whole_i64(1.0e30), None);
+        assert_eq!(whole_i64(f32::INFINITY), None);
+        assert_eq!(whole_i64(f32::NAN), None);
+    }
 
     #[test]
     fn every_u32_fits_a_usize() {

@@ -36,8 +36,13 @@ when unset).
   text, and icon names.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
+- `crates/flux-paths`: where Flux keeps its files: the settings folder
+  and the one it writes for itself.
+- `crates/flux-file`: reads Flux's own TOML files, and writes one
+  line of one back, leaving the rest as you wrote it.
 - `crates/flux-config`: the settings file, `~/.config/flux/config.toml`,
-  the same one the old Flux reads.
+  the same one the old Flux reads. A sidebar width you drag to is
+  saved there.
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).
@@ -46,6 +51,8 @@ when unset).
 - `crates/flux-engine`: the app, and the `flux` binary.
 - `crates/flux-log`: where log lines go, and crash reports.
 - `crates/flux-testgpu`: for the pixel tests: skip where no GPU opens.
+- `crates/flux-testdir`: for tests that need files: a folder made
+  empty and removed after.
 - `crates/flux-testlog`: for tests: read what the code logged.
 - `old/`: the previous Flux (0.6.0), kept to port from. It still
   builds and runs on its own: `cd old && cargo run`.

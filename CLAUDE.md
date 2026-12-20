@@ -87,8 +87,9 @@ renderer turns points back into pixels as it draws.
   (`PanelLeft`, `Plus`, `Search`); the renderer maps the name to Lucide's SVG.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
-- `flux-file`: reads one of Flux's own TOML files up to its table, so
-  no other crate checks, opens or versions a file. `read` refuses
+- `flux-file`: reads and writes Flux's own TOML files, so no other
+  crate checks, opens, versions or changes a file. Reading gives a
+  file up to its table. `read` refuses
   what is not a plain file (a pipe would hang the start) or is past
   the format's size, parses the TOML (a mistake is given its line),
   and reads `version`: left out, it is 1, as in the old Flux. A
@@ -98,7 +99,25 @@ renderer turns points back into pixels as it draws.
   disagree. A file from a newer Flux, or one whose version cannot be
   told, is not read at all (`FileError`): no part of it is guessed
   at, and the file is left as it is. `parse` does the same for text
-  compiled in. What it gives back has no `version` line: the reader
+  compiled in. `set` writes, ported from the old Flux's: each
+  `Change` (a table, a key, a `NewValue`) is set in the file and
+  every other line, comment and blank line is left as the person
+  wrote it, with the file's line endings, permissions and its being
+  a link. The new text is written beside the file and moved into
+  place, so a failure leaves the old file whole. A file `read`
+  would refuse, one in an older format, a read-only one, or none at
+  all is not written (`WriteError`): Flux makes no file of its own
+  accord. A `Writer` is one file as something to send changes to:
+  a thread of its own writes them with `set`, so whoever asks (the
+  thread that draws) never waits on the disk. Changes that pile up
+  while one is written go in together, and of several for one key
+  only the last is written. What became of each write is told to
+  the `report` it was started with, on the writing thread. A
+  dropped `Writer` has written all it was sent, so nothing is lost
+  when Flux closes. Reading at start stays on the main thread: the
+  window's title and size are settings, and there is no window yet
+  to keep waiting. The only crate that names `toml_edit`, and none
+  of its types is in the public API. What it gives back has no `version` line: the reader
   of the table need not know what version the file was.
 - `flux-theme`: themes, ported from the old Flux's: colors and nothing
   else, one file each. The 35 built-in files (`themes/`, with their
@@ -123,7 +142,11 @@ renderer turns points back into pixels as it draws.
   works a folder out. It depends on nothing.
 - `flux-config`: the settings file, ported from the old Flux's: the
   same `config.toml` in the same folder (which `main` hands it), so
-  the old and the new Flux read one file, which Flux never writes.
+  the old and the new Flux read one file. Flux writes it only to
+  keep a setting the person changed in the window: one line, through
+  `flux-file`'s `Writer`. `SettingsFile` is the file as something to
+  save in, with a method for each such setting
+  (`save_sidebar_width`), which knows the line's table and key.
   Read as a theme is, leniently and reported strictly: each setting
   that can be used is, and each mistake is a `Problem` while the rest
   applies. Every setting of the old format is known: `USED` in
@@ -310,7 +333,17 @@ renderer turns points back into pixels as it draws.
   under the pointer, so no row is marked and no tooltip shown;
   the button's release, or the window losing the keyboard, lets go.
   `State::pointer_shape` says what the pointer is drawn as, and the
-  engine tells the window when that changes. No hover is kept: the mark is
+  engine tells the window when that changes. `Saved` (`saved.rs`)
+  knows what the settings file holds of the settings Flux itself
+  changes: after each input the engine hands it the sidebar's width
+  at rest (none while the edge is held), and it asks for the width
+  to be saved when it differs from the file's, once. Whatever
+  changes a setting need not say so. It reaches the file through a
+  trait (`Settings`, which `flux-config`'s `SettingsFile`
+  implements), so its rule is tested with a stand-in. What became
+  of a write is said in the log from the writing thread
+  (`settings.rs`); one that fails is not tried again, and the
+  change holds until Flux closes. No hover is kept: the mark is
   worked out from the pointer and the layout as they are, so it
   cannot point at a row that has gone. `State` takes
   the `Measure` with each input and each draw, as the layout a click
@@ -388,6 +421,14 @@ small crates, each named for one thing. Matt decides.
   log (`flux_testlog::logged`).
 
 ## How the work goes
+
+- Two things that do work for each other (the engine and the
+  settings file, the engine and the window) meet at a trait, so each
+  is tested with a stand-in for the other (Matt, 2026-12-20). A
+  value handed over (a `DrawList`, an `Input`) needs none: a test
+  makes the value.
+- Work that waits on something outside Flux (the disk; later the
+  shell) is not done on the thread that draws.
 
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks below passing, and a commit he says yes to.

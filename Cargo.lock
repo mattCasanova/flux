@@ -623,7 +623,10 @@ name = "flux-file"
 version = "0.7.0"
 dependencies = [
  "flux-testdir",
+ "flux-testlog",
+ "log",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2474,6 +2477,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

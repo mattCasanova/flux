@@ -1,9 +1,11 @@
 use std::path::Path;
 
-use flux_config::{Config, Loaded};
+use flux_config::{Config, Loaded, SettingsFile, WriteError, Written};
 use flux_keys::Keymap;
 use flux_paths::NoFolder;
 use flux_theme::{DEFAULT_THEME, Theme, ThemeError, Themes};
+
+use crate::saved::Settings;
 
 // What the person set, read once at start. No setting stops Flux: one
 // that cannot be used is said in the log, and its default stands in.
@@ -33,6 +35,48 @@ pub(crate) fn read_config(folder: Result<&Path, &NoFolder>) -> Config {
             );
             Config::default()
         }
+    }
+}
+
+// The settings file, to save in. None, said in the log, where there
+// is none to save in: what the person changes in the window then
+// holds until Flux closes.
+pub(crate) fn file_to_save_in(folder: Option<&Path>) -> Option<Box<dyn Settings>> {
+    let Some(folder) = folder else {
+        log::info!("no settings folder: nothing changed in the window is saved");
+        return None;
+    };
+    match SettingsFile::open(flux_config::file_in(folder), |written| {
+        say_written(&written);
+    }) {
+        Ok(settings) => Some(Box::new(settings)),
+        Err(error) => {
+            log::error!(
+                "nothing changed in the window is saved, the thread that writes the settings file did not start: {error}"
+            );
+            None
+        }
+    }
+}
+
+// On the thread that writes the file.
+fn say_written(written: &Written) {
+    say_saved(&written.changes_listed(), &written.file, &written.result);
+}
+
+// Flux makes no settings file of its own accord, so one that is not
+// there is no error.
+fn say_saved(changes: &str, file: &Path, result: &Result<(), WriteError>) {
+    let file = file.display();
+    match result {
+        Ok(()) => log::info!("saved {changes} in {file}"),
+        Err(WriteError::NoFile) => {
+            log::info!("{changes} is not saved, there is no {file}: it holds until Flux closes");
+        }
+        Err(error) => log::error!(
+            "{changes} is not saved in {file}: {}. It holds until Flux closes",
+            flux_log::chain(error)
+        ),
     }
 }
 
@@ -94,7 +138,9 @@ pub(crate) fn keymap(keys: &[(String, String)]) -> Keymap {
 
 #[cfg(test)]
 mod tests {
-    use flux_config::Config;
+    use std::path::Path;
+
+    use flux_config::{Config, FileError, WriteError};
     use flux_keys::{Action, Chord, Keymap};
     use flux_paths::NoFolder;
     use flux_testdir::Scratch;
@@ -102,7 +148,7 @@ mod tests {
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
 
-    use super::{keymap, read_config, theme};
+    use super::{file_to_save_in, keymap, read_config, say_saved, theme};
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
 
@@ -288,5 +334,61 @@ mod tests {
             at(&lines, Level::Info),
             ["settings: [keys] new_group: Flux has no such action yet; kept for when it does"]
         );
+    }
+
+    const WIDTH: &str = "[sidebar] width = 300";
+
+    fn said_of(result: &Result<(), WriteError>) -> Vec<(Level, String)> {
+        let ((), said) = logged(|| say_saved(WIDTH, Path::new("/etc/flux/config.toml"), result));
+        said
+    }
+
+    #[test]
+    fn a_setting_saved_is_said_with_its_file() {
+        let said = said_of(&Ok(()));
+        assert_eq!(
+            at(&said, Level::Info),
+            ["saved [sidebar] width = 300 in /etc/flux/config.toml"]
+        );
+    }
+
+    #[test]
+    fn a_setting_with_no_file_to_go_in_is_said_and_is_no_error() {
+        let said = said_of(&Err(WriteError::NoFile));
+        assert_eq!(
+            at(&said, Level::Info),
+            [
+                "[sidebar] width = 300 is not saved, there is no /etc/flux/config.toml: it holds until Flux closes"
+            ]
+        );
+        assert_eq!(at(&said, Level::Error), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_setting_that_could_not_be_saved_is_an_error_with_each_cause() {
+        let said = said_of(&Err(WriteError::Unread(FileError::NotAFile)));
+        assert_eq!(
+            at(&said, Level::Error),
+            [
+                "[sidebar] width = 300 is not saved in /etc/flux/config.toml: the file as it stands cannot be used: not a plain file. It holds until Flux closes"
+            ]
+        );
+    }
+
+    #[test]
+    fn with_no_settings_folder_there_is_no_file_to_save_in_and_the_log_says_so() {
+        let (settings, said) = logged(|| file_to_save_in(None));
+        assert!(settings.is_none());
+        assert_eq!(
+            at(&said, Level::Info),
+            ["no settings folder: nothing changed in the window is saved"]
+        );
+    }
+
+    #[test]
+    fn a_settings_folder_gives_a_file_to_save_in_whether_or_not_the_file_is_there() {
+        let scratch = Scratch::new("settings-to-save-in");
+        assert!(file_to_save_in(Some(scratch.path())).is_some());
+        assert!(!scratch.path().join("config.toml").exists(), "none is made");
     }
 }

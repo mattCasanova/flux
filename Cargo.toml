@@ -21,6 +21,8 @@ etagere = "0.3"
 # Icons: Lucide's SVG files, drawn at the size the screen asks for.
 resvg = { version = "0.51", default-features = false }
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
+# Changes one line of a file a person wrote and keeps the rest of it.
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 
 log = "0.4"
 flexi_logger = "0.31"

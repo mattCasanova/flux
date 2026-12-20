@@ -2,7 +2,13 @@ mod constants;
 mod error;
 mod format;
 mod read;
+mod write;
+mod write_error;
+mod writer;
 
 pub use error::FileError;
 pub use format::{Format, Migration};
 pub use read::{parse, read};
+pub use write::{Change, NewValue, set};
+pub use write_error::WriteError;
+pub use writer::{Writer, Written};
