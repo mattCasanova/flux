@@ -1,8 +1,5 @@
-pub(crate) const FOLDER: &str = "flux";
 pub(crate) const FILE: &str = "config.toml";
 pub(crate) const THEMES: &str = "themes";
-pub(crate) const CONFIG_ENV: &str = "XDG_CONFIG_HOME";
-pub(crate) const CONFIG_UNDER_HOME: &str = ".config";
 // The old Flux's default settings file is about twelve kilobytes.
 pub(crate) const MAX_FILE_BYTES: u64 = 1024 * 1024;
 

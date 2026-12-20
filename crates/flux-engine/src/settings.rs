@@ -2,14 +2,18 @@ use std::path::Path;
 
 use flux_config::{Config, Loaded};
 use flux_keys::Keymap;
+use flux_paths::NoFolder;
 use flux_theme::{DEFAULT_THEME, Theme, ThemeError, Themes};
 
 // What the person set, read once at start. No setting stops Flux: one
 // that cannot be used is said in the log, and its default stands in.
-pub(crate) fn read_config(folder: Option<&Path>) -> Config {
-    let Some(folder) = folder else {
-        log::warn!("no home folder (HOME is not set): no settings file is read");
-        return Config::default();
+pub(crate) fn read_config(folder: Result<&Path, &NoFolder>) -> Config {
+    let folder = match folder {
+        Ok(folder) => folder,
+        Err(error) => {
+            log::warn!("{error}: no settings file is read");
+            return Config::default();
+        }
     };
     let file = flux_config::file_in(folder);
     log::info!("settings: {}", file.display());
@@ -94,6 +98,7 @@ mod tests {
 
     use flux_config::Config;
     use flux_keys::{Action, Chord, Keymap};
+    use flux_paths::NoFolder;
     use flux_testlog::{at, logged};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
@@ -130,19 +135,26 @@ mod tests {
     }
 
     #[test]
-    fn with_no_home_folder_no_settings_are_read_and_the_log_says_so() {
-        let (config, lines) = logged(|| read_config(None));
+    fn with_no_settings_folder_no_settings_are_read_and_the_log_says_why() {
+        let none = NoFolder {
+            holds: "settings",
+            variable: "XDG_CONFIG_HOME",
+        };
+        let (config, lines) = logged(|| read_config(Err(&none)));
         assert_eq!(config, Config::default());
         assert_eq!(
             at(&lines, Level::Warn),
-            ["no home folder (HOME is not set): no settings file is read"]
+            [
+                "no settings folder: neither XDG_CONFIG_HOME nor HOME names one: \
+              no settings file is read"
+            ]
         );
     }
 
     #[test]
     fn with_no_settings_file_flux_runs_on_its_defaults_and_says_where_it_looked() {
         let folder = scratch("none", &[]);
-        let (config, lines) = logged(|| read_config(Some(&folder)));
+        let (config, lines) = logged(|| read_config(Ok(&folder)));
         assert_eq!(config, Config::default());
         assert_eq!(
             at(&lines, Level::Info),
@@ -158,7 +170,7 @@ mod tests {
     #[test]
     fn a_settings_file_that_is_not_toml_is_a_warning_and_the_defaults_stand_in() {
         let folder = scratch("broken", &[("config.toml", "[window\n")]);
-        let (config, lines) = logged(|| read_config(Some(&folder)));
+        let (config, lines) = logged(|| read_config(Ok(&folder)));
         assert_eq!(config, Config::default());
         let warned = at(&lines, Level::Warn);
         assert_eq!(warned.len(), 1, "{warned:?}");
@@ -180,7 +192,7 @@ mod tests {
                 "[window]\nwidht = 900\n[font]\nsize = 14.0\n[sidebar]\nwidth = 269\n",
             )],
         );
-        let (config, lines) = logged(|| read_config(Some(&folder)));
+        let (config, lines) = logged(|| read_config(Ok(&folder)));
         assert_eq!(config.sidebar.width, 269.0);
         assert_eq!(
             at(&lines, Level::Warn),

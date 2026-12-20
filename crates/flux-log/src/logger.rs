@@ -1,18 +1,17 @@
 use std::ffi::OsString;
 use std::fmt;
+use std::path::Path;
 
 use flexi_logger::{Cleanup, Criterion, Duplicate, FileSpec, Logger, LoggerHandle, Naming};
 
-use crate::constants::{
-    CRASHES_DIR, DEFAULT_LOG_LEVEL, LOG_ENV, LOG_FILES_KEPT, LOG_ROTATE_BYTES, STATE_ENV,
-};
+use crate::constants::{CRASHES_DIR, DEFAULT_LOG_LEVEL, LOG_ENV, LOG_FILES_KEPT, LOG_ROTATE_BYTES};
+use crate::crash;
 use crate::error::LogError;
-use crate::{crash, paths};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LogConfig {
     pub app_name: &'static str,
-    pub folder: &'static str,
+    pub file_name: &'static str,
     pub version: &'static str,
     pub commit: &'static str,
     pub issues_url: &'static str,
@@ -29,16 +28,10 @@ impl fmt::Debug for Log {
     }
 }
 
-// Logs and crash reports go in one folder, named by `config.folder`,
-// and the log file takes the same name.
-pub fn start(config: LogConfig) -> Result<Log, LogError> {
-    let state = paths::state_dir(
-        std::env::var_os(STATE_ENV),
-        std::env::home_dir(),
-        config.folder,
-    )
-    .ok_or(LogError::NoHome)?;
-    let crashes = state.join(CRASHES_DIR);
+// Logs and crash reports go in the one folder, which the caller
+// chooses: this crate knows nothing of where an app keeps its files.
+pub fn start(config: LogConfig, folder: &Path) -> Result<Log, LogError> {
+    let crashes = folder.join(CRASHES_DIR);
     std::fs::create_dir_all(&crashes).map_err(|cause| LogError::Folder {
         path: crashes.clone(),
         cause,
@@ -49,8 +42,8 @@ pub fn start(config: LogConfig) -> Result<Log, LogError> {
             logger
                 .log_to_file(
                     FileSpec::default()
-                        .directory(&state)
-                        .basename(config.folder),
+                        .directory(folder)
+                        .basename(config.file_name),
                 )
                 .rotate(
                     Criterion::Size(LOG_ROTATE_BYTES),
@@ -71,7 +64,7 @@ pub fn start(config: LogConfig) -> Result<Log, LogError> {
         config.commit,
         std::env::consts::OS,
         std::env::consts::ARCH,
-        state.display(),
+        folder.display(),
     );
     Ok(Log { _handle: handle })
 }

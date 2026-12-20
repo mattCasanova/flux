@@ -1,0 +1,11 @@
+[package]
+name = "flux-paths"
+description = "Where Flux keeps its files: the settings folder and the state folder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,5 +1,3 @@
-pub(crate) const STATE_ENV: &str = "XDG_STATE_HOME";
-pub(crate) const STATE_UNDER_HOME: &str = ".local/state";
 pub(crate) const CRASHES_DIR: &str = "crashes";
 pub(crate) const CRASH_REPORT_EXTENSION: &str = "log";
 

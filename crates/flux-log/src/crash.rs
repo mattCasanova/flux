@@ -157,7 +157,7 @@ mod tests {
 
     const CONFIG: LogConfig = LogConfig {
         app_name: "Flux",
-        folder: "flux",
+        file_name: "flux",
         version: "1.2.3",
         commit: "abc1234",
         issues_url: "https://example.com/issues",

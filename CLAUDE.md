@@ -71,8 +71,15 @@ renderer turns points back into pixels as it draws.
   while the rest still applies. `Themes` finds a theme by name: a
   built-in one, else `<name>.toml` in the person's themes folder. A
   built-in name always wins, and a file it hides is named in the log.
+- `flux-paths`: where Flux keeps its files, and the only crate that
+  reads the environment for them: `config` gives the settings folder
+  (`~/.config/flux`, or under `$XDG_CONFIG_HOME`) and `state` the one
+  Flux writes for itself (`~/.local/state/flux`, or under
+  `$XDG_STATE_HOME`), each a `NoFolder` error when nothing names one.
+  `main` asks it and hands each crate its folder; no other crate
+  works a folder out. It depends on nothing.
 - `flux-config`: the settings file, ported from the old Flux's: the
-  same `~/.config/flux/config.toml` (or under `$XDG_CONFIG_HOME`), so
+  same `config.toml` in the same folder (which `main` hands it), so
   the old and the new Flux read one file, which Flux never writes.
   Read as a theme is, leniently and reported strictly: each setting
   that can be used is, and each mistake is a `Problem` while the rest
@@ -159,7 +166,9 @@ renderer turns points back into pixels as it draws.
   `Measure`; a made-up one in tests). Everything is in points,
   so no view knows the scale. It names neither winit nor wgpu, and
   knows nothing of the window.
-- `flux-engine`: the app, and the `flux` binary. `main` reads the
+- `flux-engine`: the app, and the `flux` binary. `main` asks
+  `flux-paths` for the state and settings folders, starts the log,
+  and reads the
   settings (`settings.rs`) before the window opens, as its title and
   size are settings, then gives `flux_window::run` a window config
   and `Engine::start`; the engine
@@ -184,7 +193,8 @@ renderer turns points back into pixels as it draws.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
-  `LogConfig` (name, folder, version, commit, issues link).
+  `LogConfig` (name, file name, version, commit, issues link) and the
+  folder to write in.
 
 Logging: every crate calls the `log` macros (`log::info!`, …) and
 none chooses where they go. Only `main` does, first thing, through

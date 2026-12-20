@@ -4,16 +4,23 @@ mod pane;
 mod settings;
 mod state;
 
+use std::error::Error;
 use std::process::ExitCode;
 
-use flux_log::LogError;
 use flux_window::WindowConfig;
 
-use crate::constants::{APP_NAME, LOG};
+use crate::constants::{APP_NAME, FOLDER, LOG};
 use crate::engine::Engine;
 
 fn main() -> ExitCode {
-    let _log = match flux_log::start(LOG) {
+    let state = match flux_paths::state(FOLDER) {
+        Ok(state) => state,
+        Err(error) => {
+            tell_terminal(&error);
+            return ExitCode::FAILURE;
+        }
+    };
+    let _log = match flux_log::start(LOG, &state) {
         Ok(log) => log,
         Err(error) => {
             tell_terminal(&error);
@@ -21,9 +28,9 @@ fn main() -> ExitCode {
         }
     };
     // Before the window opens: its title and size are settings.
-    let folder = flux_config::folder();
+    let folder = flux_paths::config(FOLDER);
     let config = settings::read_config(folder.as_deref());
-    let themes = settings::themes(folder.as_deref());
+    let themes = settings::themes(folder.as_deref().ok());
     let window = WindowConfig {
         title: config.window.title.clone(),
         size: config.window.size,
@@ -46,7 +53,7 @@ fn main() -> ExitCode {
     clippy::print_stderr,
     reason = "the log did not start, so the terminal is the only place left to say why"
 )]
-fn tell_terminal(error: &LogError) {
+fn tell_terminal(error: &(dyn Error + 'static)) {
     eprintln!("{APP_NAME} could not start: {}", flux_log::chain(error));
 }
 
